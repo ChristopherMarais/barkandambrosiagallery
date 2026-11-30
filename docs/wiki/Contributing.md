@@ -47,7 +47,8 @@ For anything visible, add a screenshot. CI must be green. See [Git Workflow](Git
   key into an issue, PR or chat; compare fingerprints (`md5sum`) instead.
 
 These rules are also in [`CLAUDE.md`](https://github.com/ChristopherMarais/barkandambrosiagallery/blob/main/CLAUDE.md),
-which AI coding assistants working on the repo follow.
+which AI coding assistants working on the repo follow, together with a ten-step working checklist (explore, plan,
+check their own work, record lessons learned, and so on) and a report against it at the end of every task.
 
 ## Security problems
 
