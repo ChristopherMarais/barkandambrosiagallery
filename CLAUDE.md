@@ -1,5 +1,36 @@
 # Notes for Claude
 
+## Agentic workflow checklist
+Standing rules from the owner for every Claude task in this project.
+
+### Every task, every step
+Follow all ten steps on every agentic task, however small. A small task may get one line per step,
+but never skip a step silently.
+
+0. Prompt check: if the prompt lacks something important (goal, done-when, files, limits, how to check),
+   say so in at most 3 lines with a better wording, then carry on. Say nothing if the prompt is clear.
+1. Explore first: read this file, the README, decision logs, the code you will touch and its git log.
+2. Plan before coding: state the plan (files, steps, tests, risks); one line for a small fix.
+   For a complex task (several files, new behaviour, unclear scope) wait for the owner's OK first.
+3. Check your own work: run the tests and linters for what changed, read the logs, screenshot UI changes
+   at desktop and phone widths, fix and re-run until clean. Report what ran and the result.
+4. Keep project memory: add lasting facts (commands, gotchas, rules) to this file,
+   one short line each, in the same change.
+5. Get context: cite files as path:line; ask for missing files, screenshots, docs or reasons
+   instead of guessing.
+6. Use the tools: git, gh, the project's package manager and test runner, MCP connectors, APIs
+   and a headless browser, rather than working from memory.
+7. Automate repeats: if steps repeat (in this task or across tasks), propose a script,
+   slash command or CI job.
+8. Permissions: never widen them yourself; ask before anything risky, public or hard to undo.
+9. Parallelise safely: independent parts go to subagents or separate git worktrees,
+   never two agents in one checkout. Say so if nothing could run in parallel.
+10. Improve instructions: when a mistake repeats, add a dated one-line rule under "Lessons learned"
+    below. If the rule should hold in every project, tell the owner so they can add it to this
+    checklist everywhere.
+
+End every task with a checklist report: one line per step, done or not needed and why.
+
 ## Deployments and the server: the owner only
 - Never deploy this site. Do not run or dispatch the "Deploy App" workflow (`.github/workflows/deploy.yml`), publish a
   release (that deploys too), or run anything against the production server.
@@ -19,3 +50,16 @@
 - The house style is written down at the top of `beetlesgallery/static/css/input.css`: three button looks
   (`.btn-main` light grey with dark bold text, `.btn-primary` dark grey with white text, `.btn-secondary` white with
   a grey outline; never black), dark-grey ticks, numbers grouped in threes. Follow it on new pages.
+
+## Project facts
+<!-- Lasting commands and gotchas (checklist step 4), one short line each. -->
+- Run only the touched tests, in a throwaway stack with its own name (never the owner's project `barkandambrosiagallery`):
+  `docker compose -p bagtest -f docker-compose.yml run --rm web pixi run python manage.py test --noinput <modules>`,
+  then `docker compose -p bagtest -f docker-compose.yml down -v`.
+- `manage.py test --parallel` can crash with "cannot pickle 'traceback' object" when a subTest fails; re-run without it to see the failure.
+- Tests share one locmem cache: clear it in a test that reads cached Image Browser counts or filters, or it may see another test's.
+- Django writes invalid SQL for `OpClass` on an expression in a `GinIndex`: write such indexes as `RunSQL` (migration 0058).
+- Files are stored with LF in git and checked out with CRLF on Windows (`core.autocrlf`); keep a file's line endings when editing it.
+
+## Lessons learned
+<!-- One line per repeated mistake, newest first: date, the mistake, the rule. -->
