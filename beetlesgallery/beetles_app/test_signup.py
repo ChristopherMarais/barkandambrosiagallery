@@ -13,7 +13,6 @@ from django.core import mail
 from django.test import override_settings
 from django.urls import reverse
 
-from beetlesgallery.beetles_app import access
 from beetlesgallery.beetles_app.models import AccessRequest
 from beetlesgallery.beetles_app.test_access import APPROVERS, form_data
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
