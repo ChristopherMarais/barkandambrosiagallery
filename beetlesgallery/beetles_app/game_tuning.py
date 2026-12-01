@@ -106,7 +106,10 @@ GROUPS = [
         _t("GAME_REF_MODEL_MIN_CONFIDENCE", "Model: confidence to be a reference", 0.9,
            "The AI's name counts as a reference only when it is at least this sure about the beetle. How much it "
            "counts is judged like a player: fully where its sure calls of that name on validated beetles meet the "
-           "Naming expert rule, else by the judges' Elo-like curve.", 0, 1, 0.01),
+           "Naming expert rule (with the accuracy below), else by the judges' Elo-like curve.", 0, 1, 0.01),
+        _t("GAME_REF_MODEL_MIN_PRECISION", "Model: accuracy to count fully", 0.95,
+           "The AI counts fully only when its sure calls of that name were right at least this often: a little "
+           "above a Naming expert's accuracy (owner: the AI's bar is higher than a person's).", 0, 1, 0.01),
     ]),
     ("Naming confidence: what a beetle is, and is not", [
         _t("GAME_SELECT_TAP_WEIGHT", "A Find Them All tap, against a name", 0.8,
@@ -588,6 +591,8 @@ def checks():
          "Tapping a beetle among nine is a quicker, weaker judgement than naming it."),
         ("Naming experts must be very accurate", v["GAME_TRUST_MIN_ACCURACY"] >= 0.85,
          "Naming experts' labels reach curators as trusted: below 85% that trust is not earned."),
+        ("The AI's bar is at least a Naming expert's", v["GAME_REF_MODEL_MIN_PRECISION"] >= v["GAME_TRUST_MIN_ACCURACY"],
+         "The AI counts fully only when it is at least as accurate as a person must be to count fully."),
         *difficulty_checks(v, rank, pair, w),
     ]
 

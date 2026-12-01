@@ -8,8 +8,8 @@ For each rank of an unvalidated beetle, the reference is:
              sure of this beetle (GAME_REF_MODEL_MIN_CONFIDENCE, 0.9). The AI is judged like a player (owner,
              2026-12-01): its record is its sure calls of that very name at that rank on validated beetles, and
              Judges.model_weight turns that record into how much it counts. It counts fully where the record meets
-             the rule that proves a player a Naming expert (GAME_TRUST_MIN_JUDGED calls, GAME_TRUST_MIN_ACCURACY
-             right); otherwise like a player judge, by the Elo-like curve on its rating (the lower end of a Wilson
+             the rule that proves a player a Naming expert (GAME_TRUST_MIN_JUDGED calls), with a higher accuracy
+             than a person needs (GAME_REF_MODEL_MIN_PRECISION, 95%); otherwise like a player judge, by the Elo-like curve on its rating (the lower end of a Wilson
              interval, as a player's) against the player's, and not at all below the judges' bar. So a model that
              is good at Xyleborus but poor at Xylosandrus counts for the first, and the more it has proven, the more
              agreeing with it earns.

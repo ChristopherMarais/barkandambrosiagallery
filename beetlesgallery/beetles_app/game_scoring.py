@@ -606,7 +606,8 @@ class Judges:
         """
         How much the AI counts for this player at one name and rank, from its sure calls of that name on validated
         beetles (``right`` of ``checked``), judged as a player is (owner, 2026-12-01): fully (1) where that meets the
-        Naming expert rule (game_trust: at least GAME_TRUST_MIN_JUDGED, GAME_TRUST_MIN_ACCURACY of them right);
+        Naming expert rule (game_trust: at least GAME_TRUST_MIN_JUDGED), with a higher accuracy than a person's
+        (GAME_REF_MODEL_MIN_PRECISION, 95%, never below GAME_TRUST_MIN_ACCURACY);
         otherwise like a judge, its rating the lower end of a Wilson interval as a player's (ratings), by the same
         Elo-like curve against the player's, and nothing below a judge's bar (GAME_RATER_MIN_JUDGED calls, a rating
         at or above the median).
@@ -615,7 +616,8 @@ class Judges:
 
         if not checked:
             return 0.0
-        if checked >= setting("GAME_TRUST_MIN_JUDGED", 10) and right / checked >= min_accuracy():
+        bar = max(min_accuracy(), setting("GAME_REF_MODEL_MIN_PRECISION", 0.95))
+        if checked >= setting("GAME_TRUST_MIN_JUDGED", 10) and right / checked >= bar:
             return 1.0
         rating = wilson(right, checked)
         if checked < setting("GAME_RATER_MIN_JUDGED", 10) or rating <= 0 or rating < self.median:

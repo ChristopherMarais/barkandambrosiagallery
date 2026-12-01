@@ -26,7 +26,13 @@ class ModelWeightTests(TestCase):
 
     def test_a_record_that_meets_the_naming_expert_rule_counts_fully(self):
         self.assertEqual(self.judges.model_weight(10, 10, player_id=3), 1.0)
-        self.assertEqual(self.judges.model_weight(18, 20, player_id=3), 1.0)   # 90%: GAME_TRUST_MIN_ACCURACY
+        self.assertEqual(self.judges.model_weight(19, 20, player_id=3), 1.0)   # 95%: GAME_REF_MODEL_MIN_PRECISION
+
+    def test_the_ais_bar_is_higher_than_a_persons(self):
+        # 90% makes a person a Naming expert, but not the AI: it counts on the curve instead (owner, 2026-12-01)
+        self.assertLess(self.judges.model_weight(18, 20, player_id=3), 1.0)
+        with override_settings(GAME_REF_MODEL_MIN_PRECISION=0.5):   # never below a person's bar
+            self.assertLess(self.judges.model_weight(17, 20, player_id=3), 1.0)
 
     def test_otherwise_it_counts_like_a_judge_by_the_elo_like_curve(self):
         weak, strong = self.judges.model_weight(17, 20, 1), self.judges.model_weight(17, 20, 3)   # 85%: not proven
