@@ -2304,8 +2304,9 @@
     // the tiles, and the rings and dots need no legend
     const line = r.classify ? classifyLine(r.classify) : r.pair ? pairLine(r.pair) : r.grid ? parts(r.grid.note || []) : [];
     const votes = r.grid ? (r.grid.tiles || []).filter((t) => t && (t.state === "vote" || t.state === "pick")).length : 0;
-    const voted = votes ? [node("p", "rv-line", votes === 1 ? "1 of your picks counts as a vote: no one knows this one yet."
-                                                 : votes + " of your picks count as votes: no one knows these yet.")] : [];
+    // a pick on a beetle nobody has checked earns as stronger players or the AI agree (game_scoring._grid_agreement)
+    const voted = votes ? [node("p", "rv-line", votes === 1 ? "1 pick is on a beetle not checked yet: it earns as stronger players or the AI agree."
+                                                 : votes + " picks are on beetles not checked yet: they earn as stronger players or the AI agree.")] : [];
     voted.forEach((p) => { p.dataset.testid = "vote-line"; });
     holder.replaceChildren(head, ...(line.length ? [node("p", "rv-line", ...line)] : []), ...voted);
   }

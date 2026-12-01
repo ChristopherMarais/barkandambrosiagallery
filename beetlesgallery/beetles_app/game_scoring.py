@@ -37,8 +37,9 @@ Beetles we know the answer to (validated) are scored against the truth. These ea
   Select all         every validated member tapped earns a share of GAME_POINTS_SELECT_WEIGHT (1.25) times the Family
                      Ties points for the grid's rank (another subfamily 1 ... another species of one genus 7); every
                      validated non-member tapped costs k shares, and a member left out costs nothing. A grid never
-                     loses more than a perfect one earns. Taps on beetles nobody has validated are recorded, never
-                     scored. Skip earns GAME_POINTS_ODD_SKIP, as in Odd One Out.
+                     loses more than a perfect one earns. A tap on a beetle nobody has validated yet is scored like
+                     a name on it: by agreement that it is one of the group, never below zero (player report,
+                     2026-12-01). Skip earns GAME_POINTS_ODD_SKIP, as in Odd One Out.
                      In the reliability rating a grid counts once, at its rank: correct only when perfect (#381).
   Grid size          both grid games grow from 4 to 9, 16 and 25 beetles as the player gets better (game_grid_ladder), and
                      every point of a grid built on that ladder, gained or lost, is times GAME_GRID_SIZE_FACTOR for its
@@ -56,8 +57,11 @@ of what the same answer would earn on a validated beetle, and never less than ze
   * a stronger player who disagrees cancels out agreement from weaker ones, so siding with many weak players
     against one strong one earns nothing;
   * the more judges agree, the closer it gets to the cap;
-  * a rank the judges (or the experts and trusted model) disagree with costs k times what agreeing would have
-    earned, taken off the ranks they agree with: a deep guess on an unvalidated beetle doesn't pay either.
+  * a rank the judges (or the experts and the AI) disagree with costs k times what agreeing would have
+    earned, taken off the ranks they agree with: a deep guess on an unvalidated beetle doesn't pay either;
+  * the AI is judged like a player (game_reference, Judges.model_weight): fully where its record for that name meets
+    the Naming expert rule, else by the same Elo-like curve on its rating, so the more it has proven, the more
+    agreeing with it earns.
 
 Not sure / skip costs a little (GAME_POINTS_UNSURE, 0.25). Every real answer earns a small participation point
 (GAME_POINTS_PARTICIPATION, 0.5), so the score grows with play.
@@ -311,7 +315,7 @@ def odd_grid(answer, votes_for, judges, model_refs):
     for i, state in enumerate(grid["tiles"]):
         if state == "vote":
             tile = grid_tiles(answer)[i]
-            got, said = _odd_agreement(answer, tile.id if tile else None, votes_for, judges, model_refs, share)
+            got, said = _grid_agreement(answer, tile.id if tile else None, votes_for, judges, model_refs, share)
             points += got
             agreement[str(i)] = dict(said, points=round(got, 3))
     detail = {"right": right, "rank": answer.grid_rank, "worth": round(worth, 2), "share": round(share, 3),
@@ -323,8 +327,11 @@ def odd_grid(answer, votes_for, judges, model_refs):
 
 
 def open_picks(answer):
-    """The beetles nobody has validated that an Odd One Out answer picked (#540): scored by what others say of them."""
-    if answer.mode != "odd" or not answer.picks or answer.skipped:
+    """
+    The beetles nobody has validated that a grid answer picked: Odd One Out picks (#540) and Find Them All taps, scored
+    by what others say of them.
+    """
+    if answer.mode not in ("odd", "select") or not answer.picks or answer.skipped:
         return set()
     tiles = grid_tiles(answer)
     return {tiles[i].id for i in answer.picks if 0 <= i < len(tiles) and tiles[i] is not None and not is_truth(tiles[i])}
@@ -357,6 +364,12 @@ def grid_tiles(answer):
     return cached
 
 
+def select_worth(answer):
+    """What a perfect Find Them All grid is worth: its rank's Family Ties points, weighted, times its size factor."""
+    depth = game.RANKS.index(answer.grid_rank) - 1 if answer.grid_rank in game.RANKS else -1
+    return setting("GAME_POINTS_SELECT_WEIGHT", 1.25) * PAIR_POINTS[depth] * grid_size_factor(answer)
+
+
 def select_truth(answer):
     """
     (points, detail) for a Select all grid, or None if it holds no validated member to score against. Photos the player
@@ -366,8 +379,7 @@ def select_truth(answer):
     result = game.score_select(grid_tiles(answer), answer.picks, answer.grid_rank, answer.grid_group, answer.flagged)
     if not result["members"]:
         return None
-    depth = game.RANKS.index(answer.grid_rank) - 1 if answer.grid_rank in game.RANKS else -1
-    worth = setting("GAME_POINTS_SELECT_WEIGHT", 1.25) * PAIR_POINTS[depth] * grid_size_factor(answer)
+    worth = select_worth(answer)
     share = worth / result["members"]
     points = select_points(worth, result["members"], result["right"], result["wrong"])
     detail = {k: result[k] for k in ("right", "wrong", "missed", "members", "perfect", "tiles")}
@@ -382,6 +394,40 @@ def select_points(worth, members, right, wrong):
     """
     share = worth / members
     return max(-worth, share * (right - wrong_cost() * wrong))
+
+
+def select_grid(answer, votes_for, judges, model_refs):
+    """
+    (points, basis, detail) for a Find Them All grid: the validated beetles against the truth (select_truth), and each
+    tap on a beetle nobody has validated scored like a name on it, by agreement that it is one of the group
+    (_grid_agreement), a member's share at most, never below zero. Before, those taps earned nothing until a curator
+    checked the beetle (player report, 2026-12-01). TRUTH when the grid holds a validated member, else CONSENSUS.
+    """
+    result = game.score_select(grid_tiles(answer), answer.picks, answer.grid_rank, answer.grid_group, answer.flagged)
+    taps = [i for i, state in enumerate(result["tiles"]) if state == "vote"]
+    scored = select_truth(answer)
+    if scored:
+        points, detail = scored
+        share, basis = float(detail["worth"]) / detail["members"], AnswerPoints.Basis.TRUTH
+    elif taps and not result["wrong"]:
+        # no validated member to score against (none in the grid, or the player flagged it). A validated non-member
+        # tapped keeps the grid unscored, as before: otherwise flagging the member made wrong taps free (review)
+        worth = select_worth(answer)
+        share, basis, points = worth / len(taps), AnswerPoints.Basis.CONSENSUS, 0.0
+        detail = {"tiles": result["tiles"], "rank": answer.grid_rank, "worth": round(worth, 2),
+                  "share": round(share, 3), **_grid_detail(answer)}
+    else:
+        return 0.0, AnswerPoints.Basis.NONE, {}
+    agreement = {}
+    tiles = grid_tiles(answer)
+    for i in taps:
+        got, said = _grid_agreement(answer, tiles[i].id if tiles[i] else None, votes_for, judges, model_refs, share,
+                                    member=True)
+        points += got
+        agreement[str(i)] = dict(said, points=round(got, 3))
+    if agreement:
+        detail = dict(detail, votes=agreement)
+    return points, basis, detail
 
 
 def select_tile_points(detail):
@@ -400,14 +446,15 @@ def odd_consensus(answer, votes, judges, model_refs):
     judges' names for it, and what proven experts or a trusted model say, agree that it is not one of the group at
     the round's rank. Never negative.
     """
-    return _odd_agreement(answer, answer.roi_id, lambda rid: votes, judges, model_refs, odd_base(answer))
+    return _grid_agreement(answer, answer.roi_id, lambda rid: votes, judges, model_refs, odd_base(answer))
 
 
-def _odd_agreement(answer, roi_id, votes_for, judges, model_refs, base):
+def _grid_agreement(answer, roi_id, votes_for, judges, model_refs, base, member=False):
     """
-    (points, detail) for picking the unvalidated beetle ``roi_id`` out of an Odd One Out grid: up to
-    GAME_POINTS_CONSENSUS_CAP of ``base`` as the judges agree it is not one of the group, at least
-    GAME_POINTS_REFERENCE_CAP of it when proven experts or a trusted model say so. Never negative.
+    (points, detail) for a grid game's claim about the unvalidated beetle ``roi_id``: picking it out of an Odd One Out
+    grid says it is not one of the group, tapping it in Find Them All (``member``) that it is. Up to
+    GAME_POINTS_CONSENSUS_CAP of ``base`` as the judges agree, at least GAME_POINTS_REFERENCE_CAP of it times the
+    reference's weight when proven experts or the AI say so. Never negative.
     """
     rank, group = answer.grid_rank, (answer.grid_group or {}).get(answer.grid_rank, "")
     if not rank or not group or roi_id is None:
@@ -418,7 +465,7 @@ def _odd_agreement(answer, roi_id, votes_for, judges, model_refs, base):
         if rank not in labels:
             continue
         w = judges.weight(judge_id, answer.player_id, rank, labels)
-        if labels[rank].strip().lower() != group.strip().lower():
+        if (labels[rank].strip().lower() == group.strip().lower()) == member:
             agree += w
         else:
             disagree += w
@@ -428,10 +475,11 @@ def _odd_agreement(answer, roi_id, votes_for, judges, model_refs, base):
     about = SimpleNamespace(roi_id=roi_id, player_id=answer.player_id)   # the beetle picked, not the answer's own roi
     reference = game_reference.reference_for(about, votes, judges, model_refs).get(rank)
     if reference:
-        match = reference[0].strip().lower() != group.strip().lower()
+        name, source, weight = reference
+        match = (name.strip().lower() == group.strip().lower()) == member
         if match:
-            points = max(points, setting("GAME_POINTS_REFERENCE_CAP", 0.6) * base)
-        detail["reference"] = {rank: {"name": reference[0], "source": reference[1], "match": match}}
+            points = max(points, setting("GAME_POINTS_REFERENCE_CAP", 0.6) * base * weight)
+        detail["reference"] = {rank: {"name": name, "source": source, "match": match, "weight": round(weight, 3)}}
     return points, detail
 
 
@@ -542,6 +590,7 @@ class Judges:
         self.qualified = {
             pid for pid, (r, _, n) in rating_table.items() if n >= min_judged and r >= median and r > 0
         }
+        self.median = median
         self.trust = TrustContext(self.qualified)
         self.spread = setting("GAME_RATER_SPREAD", 0.1)
 
@@ -551,6 +600,29 @@ class Judges:
         if self.trust.trusted_through(judge_id, rank, labels):
             return 1.0  # a proven expert for this part of the tree
         diff = self.rating.get(judge_id, 0.0) - self.rating.get(player_id, 0.0)
+        return 1.0 / (1.0 + math.exp(-diff / self.spread))
+
+    def model_weight(self, right, checked, player_id):
+        """
+        How much the AI counts for this player at one name and rank, from its sure calls of that name on validated
+        beetles (``right`` of ``checked``), judged as a player is (owner, 2026-12-01): fully (1) where that meets the
+        Naming expert rule (game_trust: at least GAME_TRUST_MIN_JUDGED), with a higher accuracy than a person's
+        (GAME_REF_MODEL_MIN_PRECISION, 95%, never below GAME_TRUST_MIN_ACCURACY);
+        otherwise like a judge, its rating the lower end of a Wilson interval as a player's (ratings), by the same
+        Elo-like curve against the player's, and nothing below a judge's bar (GAME_RATER_MIN_JUDGED calls, a rating
+        at or above the median).
+        """
+        from .game_trust import min_accuracy
+
+        if not checked:
+            return 0.0
+        bar = max(min_accuracy(), setting("GAME_REF_MODEL_MIN_PRECISION", 0.95))
+        if checked >= setting("GAME_TRUST_MIN_JUDGED", 10) and right / checked >= bar:
+            return 1.0
+        rating = wilson(right, checked)
+        if checked < setting("GAME_RATER_MIN_JUDGED", 10) or rating <= 0 or rating < self.median:
+            return 0.0
+        diff = rating - self.rating.get(player_id, 0.0)
         return 1.0 / (1.0 + math.exp(-diff / self.spread))
 
 
@@ -687,10 +759,10 @@ def _score(answer, votes_for, judges, model_refs):
         return -setting("GAME_POINTS_UNSURE", 0.25), AnswerPoints.Basis.UNSURE, {}
     retry = setting("GAME_POINTS_RETRY_FACTOR", 0.5) if answer.is_retry else 1.0
     if answer.mode == "select":
-        scored = select_truth(answer)
-        if scored:
-            return scored[0] * retry, AnswerPoints.Basis.TRUTH, _retried(scored[1], answer, retry)
-        return 0.0, AnswerPoints.Basis.NONE, {}
+        points, basis, detail = select_grid(answer, votes_for, judges, model_refs)
+        if basis == AnswerPoints.Basis.TRUTH:
+            return points * retry, basis, _retried(detail, answer, retry)
+        return points, basis, detail
     if answer.mode == "odd" and answer.picks:   # picks: every answer since grids hid several odd ones (#540)
         points, basis, detail = odd_grid(answer, votes_for, judges, model_refs)
         if basis == AnswerPoints.Basis.TRUTH:
@@ -736,13 +808,17 @@ def _retried(detail, answer, factor):
     scaled = dict(detail, retry=True, worth=round(float(detail.get("worth", 0.0)) * factor, 2))
     if "share" in detail:
         scaled["share"] = round(float(detail["share"]) * factor, 3)
+    if detail.get("votes"):   # each unchecked pick's points, so the review's tiles add up to the scaled total
+        scaled["votes"] = {i: dict(v, points=round(float(v.get("points", 0.0)) * factor, 3))
+                           for i, v in detail["votes"].items()}
     return scaled
 
 
 def _with_reference(answer, reference, detail):
     """
-    Agreement points per rank, raised to the reference's where the answer matches what proven experts or a trusted
-    model say (game_reference), and lowered to k times the reference's points off where it names that rank otherwise.
+    Agreement points per rank, raised to the reference's where the answer matches what proven experts or the AI say
+    (game_reference; the AI's times its weight), and lowered to k times the reference's points off where it names
+    that rank otherwise.
     The best (or worst) of the two per rank, so nothing is counted twice; never negative in all.
     """
     claims = game.implied_labels(answer)
@@ -753,12 +829,13 @@ def _with_reference(answer, reference, detail):
     for r in claims:
         if r in matched:
             points += max(by_agreement[r], matched[r])
-        elif r in reference:   # the experts or a trusted model say otherwise
-            points += min(by_agreement[r], -wrong_cost() * setting("GAME_POINTS_REFERENCE_CAP", 0.6) * RANK_POINTS[r])
+        elif r in reference:   # the experts or the AI say otherwise
+            points += min(by_agreement[r], -wrong_cost() * setting("GAME_POINTS_REFERENCE_CAP", 0.6) * RANK_POINTS[r]
+                          * reference[r][2])
         else:
             points += by_agreement[r]
-    shown = {r: {"name": name, "source": source, "match": r in matched}
-             for r, (name, source) in reference.items() if r in claims}
+    shown = {r: {"name": name, "source": source, "match": r in matched, "weight": round(weight, 3)}
+             for r, (name, source, weight) in reference.items() if r in claims}
     return max(0.0, points), dict(detail, reference=shown)
 
 
@@ -951,8 +1028,8 @@ def score_new_answer(answer):
     roi_ids = set() if is_truth(answer.roi) else {answer.roi_id}
     roi_ids |= open_picks(answer)
     votes = votes_on(roi_ids) if roi_ids else {}
-    judges = Judges(cached_ratings()) if votes else _NoJudges()
     model_refs = game_reference.model_references(roi_ids) if roi_ids else {}
+    judges = Judges(cached_ratings()) if votes or model_refs else _NoJudges()
     points, basis, detail = score(answer, lambda rid: votes.get(rid, []), judges, model_refs)
     for attempt in range(2):   # a recompute may have re-created the row in between: try once more
         try:
@@ -978,6 +1055,9 @@ class _NoJudges:
     qualified = set()
 
     def weight(self, *args):
+        return 0.0
+
+    def model_weight(self, *args):
         return 0.0
 
 

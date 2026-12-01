@@ -1,6 +1,8 @@
 """
 Answers on beetles nobody has validated earn points straight away when they match a reference: what proven experts
-said, or the model's name where the model is sure and has been right about that taxon at that rank (#395).
+said, or the model's name where the model is sure and has been right about that taxon at that rank (#395). The AI is
+judged like a player since 2026-12-01: here its record of 3 sure calls meets the (lowered) Naming expert rule, so it
+counts fully; how much it counts otherwise is in test_ai_judge.
 """
 from django.core.cache import cache
 from django.test import override_settings
@@ -12,7 +14,8 @@ from beetlesgallery.beetles_app.test_game import TrustCase
 GENUS_ONLY = dict(subfamily="Scolytinae", tribe="Xyleborini", genus="Xyleborus")
 
 
-@override_settings(GAME_REF_MODEL_MIN_CHECKED=3, GAME_REF_MODEL_MIN_CONFIDENCE=0.9, GAME_REF_MODEL_MIN_PRECISION=0.95)
+@override_settings(GAME_TRUST_MIN_JUDGED=3, GAME_TRUST_MIN_ACCURACY=0.9, GAME_RATER_MIN_JUDGED=3,
+                   GAME_REF_MODEL_MIN_CONFIDENCE=0.9)
 class ReferenceTests(TrustCase):
     def predict(self, roi, genus="Xyleborus", conf=0.97, species=None, model="m1"):
         species = species or self.t_affinis
@@ -41,7 +44,7 @@ class ReferenceTests(TrustCase):
         self.assertGreaterEqual(row.points, expected)
 
     def test_a_model_without_a_track_record_for_that_taxon_is_not_used(self):
-        self.track_record(n=2)                                      # fewer sure calls than required
+        self.track_record(n=2)                                      # fewer sure calls than a judge needs
         target = self.roi(validated=False)
         self.predict(target)
         row = self.points(self.answer(self.user, target, check=False, **GENUS_ONLY))
