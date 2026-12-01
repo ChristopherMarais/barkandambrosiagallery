@@ -304,7 +304,8 @@ def odd_grid(answer, votes_for, judges, model_refs):
     """
     grid = game.score_odd_grid(grid_tiles(answer), answer.picks, answer.grid_rank, answer.grid_group, answer.flagged)
     worth = odd_worth(answer, grid)
-    share = worth / max(1, len(answer.picks))
+    # split over the odd ones asked for: picks past them (an AI beetle that looks odd too) don't thin the right ones'
+    share = worth / max(1, min(len(answer.picks), grid["odds"]) or len(answer.picks))
     right = game.odd_verdict(grid)
     points = share * (grid["right"] - wrong_cost() * grid["wrong"])
     agreement = {}
