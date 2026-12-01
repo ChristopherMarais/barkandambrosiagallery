@@ -81,7 +81,7 @@ class OddGridTests(GridCase):
         self.assertTrue(set(counts) <= {1, 2, 3}, counts)
         self.assertGreater(len(set(counts)), 1, counts)
 
-    def test_the_feed_says_how_many_and_takes_exactly_that_many(self):
+    def test_the_feed_says_how_many_and_takes_at_least_that_many(self):
         for k in (1, 2, 3):
             with self.subTest(odds=k), mock.patch.object(game, "odd_count", lambda size, odds, k=k: k):
                 GameRound.objects.all().delete()
@@ -92,8 +92,7 @@ class OddGridTests(GridCase):
                 grid = rnd.items[item["index"]]
                 self.assertEqual((item["odds"], len(grid["odds"])), (k, k))
                 places = [grid["tiles"].index(t) for t in grid["odds"]]
-                rest = next(i for i in range(len(grid["tiles"])) if i not in places)
-                body = {"picks": places + [rest], "index": item["index"]}
+                body = {"picks": places[:-1], "index": item["index"]}   # fewer; more are fine (test_odd_extra_picks)
                 self.assertEqual(self.post("game_answer", body, rnd.id).status_code, 400)
                 body = {"picks": places, "index": item["index"]}
                 self.assertEqual(self.post("game_answer", body, rnd.id).status_code, 200)

@@ -1051,6 +1051,9 @@
     };
     frame.addEventListener("dragstart", (e) => e.preventDefault());   // no native image drag to cancel the pan
     frame.addEventListener("wheel", (e) => {
+      // a grid's beetle zooms only on a pinch (a trackpad's comes as ctrl + wheel), never on a scroll: a scroll passing
+      // over the grid zoomed beetles unseen, and a zoomed one ignores a tap, so it couldn't be picked
+      if (immediate && !e.ctrlKey) return;
       e.preventDefault();
       measure();
       moving(true);
@@ -1113,7 +1116,12 @@
         return;
       }
       lastTap = now;
-      if (immediate) { if (z === 1) onTap(); return; }
+      // a grid's beetle: a tap zooms it back out and picks it, never nothing
+      if (immediate) {
+        if (z > 1) { z = 1; tx = 0; ty = 0; update(true); }
+        onTap();
+        return;
+      }
       tapTimer = setTimeout(() => { if (z === 1) onTap(); }, TAP_MS);
     });
     return { zoomed: () => z > 1, reset: () => {
@@ -3115,17 +3123,16 @@
 
   // ---------- Odd One Out: picking the odd ones (#540) ----------
   const oddPicks = new Set();
-  let oddWant = 1;   // how many odd ones this grid hides: one moves with each tap, several toggle like Find Them All
+  // How many odd ones this grid hides: Submit opens once that many are picked. A tap toggles, like Find Them All, and
+  // more may be picked: a beetle nobody has validated (an AI one) can look odd too, and picking it is a vote
+  let oddWant = 1;
   function pickTile(i) {
     if (MODE !== "odd" || busy || flagged.has(i)) return;
-    if (oddWant === 1) { oddPicks.clear(); oddPicks.add(i); }
-    else if (oddPicks.has(i)) oddPicks.delete(i);
-    else if (oddPicks.size < oddWant) oddPicks.add(i);
-    else return;   // capped at the number to find: untap one first
+    if (oddPicks.has(i)) oddPicks.delete(i); else oddPicks.add(i);
     $("photos").querySelectorAll(".cell").forEach((c, j) => c.classList.toggle("picked", oddPicks.has(j)));
     updateSubmit();
   }
-  const multiPick = () => MODE === "select" || (MODE === "odd" && oddWant > 1);   // the arrows point, Space taps
+  const multiPick = () => MODE === "select" || MODE === "odd";   // the arrows point, Space taps
 
   // ---------- Select all: tapping beetles ----------
   const tapped = new Set();
@@ -3188,7 +3195,7 @@
     const waitingNext = phase === "send" || phase === "next";
     const onReview = phase === "review" || waitingNext;
     $("submit-text").textContent = onReview ? "Next" : "Submit";
-    const ready = MODE === "classify" ? RANKS.some((r) => pick[r]) : MODE === "odd" ? oddPicks.size === oddWant
+    const ready = MODE === "classify" ? RANKS.some((r) => pick[r]) : MODE === "odd" ? oddPicks.size >= oddWant
       : MODE === "select" ? tapped.size > 0 : !!pairChoice;
     $("submit").disabled = !onReview && (busy || !ready);
     setOff($("submit"), waitingNext);

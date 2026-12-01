@@ -1,6 +1,6 @@
 """
 Odd One Out with several odd ones (#540): the ladder hides more odd ones as the grid grows (4·1, 9·1, 16·1, 9·2, 16·2,
-16·3 at each rank), the player picks exactly that many, each pick is a claim scored like Find Them All's taps (#530),
+16·3 at each rank), the player picks at least that many, each pick is a claim scored like Find Them All's taps (#530),
 and the review, the ladder, the votes and the round review read every pick and every odd one.
 """
 import importlib
@@ -97,10 +97,11 @@ class FeedTests(GridCase):
         self.assertEqual(item["odds"], 2)
         self.assertNotIn(self.grid["odds"][1], str(item))
 
-    def test_exactly_that_many_picks(self):
+    def test_at_least_that_many_picks(self):
+        # more are fine (an AI beetle that looks odd too); fewer, or one twice, are not (test_odd_extra_picks)
         self.start()
         for body in ({"picks": [self.odd_places[0]]}, {"pick": self.odd_places[0]},
-                     {"picks": [self.odd_places[0]] * 2}, {"picks": [*self.odd_places, self.rest[0]]}):
+                     {"picks": [self.odd_places[0]] * 2}):
             with self.subTest(body=body):
                 res = self.answer(**body)
                 self.assertEqual(res.status_code, 400)
@@ -288,12 +289,12 @@ class VoteTests(GridCase):
 
 
 class PageTests(GridCase):
-    def test_the_page_picks_up_to_that_many_and_sends_them_all(self):
+    def test_the_page_picks_at_least_that_many_and_sends_them_all(self):
         html = Path(settings.BASE_DIR, "beetlesgallery", "templates", "beetles", "game_play.html").read_text(encoding="utf-8")
         self.assertIn('oddWant = MODE === "odd" ? item.odds || 1 : 1;', html)
         self.assertIn('oddPrompt(item.rank, oddWant)', html)   # "Which 2 are a different genus?" (#569)
-        self.assertIn("else if (oddPicks.size < oddWant) oddPicks.add(i);", html)
-        self.assertIn('MODE === "odd" ? oddPicks.size === oddWant', html)
+        self.assertIn("if (oddPicks.has(i)) oddPicks.delete(i); else oddPicks.add(i);", html)
+        self.assertIn('MODE === "odd" ? oddPicks.size >= oddWant', html)
         self.assertIn("picks: Array.from(oddPicks).sort((a, b) => a - b)", html)
         self.assertIn("parts(r.grid.note || [])", html)   # the card's one line says "Odd ones: 1 · …" (#569)
 
