@@ -409,7 +409,9 @@ def select_grid(answer, votes_for, judges, model_refs):
     if scored:
         points, detail = scored
         share, basis = float(detail["worth"]) / detail["members"], AnswerPoints.Basis.TRUTH
-    elif taps:
+    elif taps and not result["wrong"]:
+        # no validated member to score against (none in the grid, or the player flagged it). A validated non-member
+        # tapped keeps the grid unscored, as before: otherwise flagging the member made wrong taps free (review)
         worth = select_worth(answer)
         share, basis, points = worth / len(taps), AnswerPoints.Basis.CONSENSUS, 0.0
         detail = {"tiles": result["tiles"], "rank": answer.grid_rank, "worth": round(worth, 2),
@@ -804,6 +806,9 @@ def _retried(detail, answer, factor):
     scaled = dict(detail, retry=True, worth=round(float(detail.get("worth", 0.0)) * factor, 2))
     if "share" in detail:
         scaled["share"] = round(float(detail["share"]) * factor, 3)
+    if detail.get("votes"):   # each unchecked pick's points, so the review's tiles add up to the scaled total
+        scaled["votes"] = {i: dict(v, points=round(float(v.get("points", 0.0)) * factor, 3))
+                           for i, v in detail["votes"].items()}
     return scaled
 
 

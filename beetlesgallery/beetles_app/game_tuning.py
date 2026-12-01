@@ -481,8 +481,8 @@ def select_tap_all(size):
 
     low, high = SELECT_MEMBERS[size]
     wrong = wrong_cost()
-    # an AI beetle tapped may earn up to the reference share, when the AI counts fully and says it is a member
-    ai = setting("GAME_POINTS_REFERENCE_CAP", 0.6)
+    # an AI beetle tapped may earn up to the larger cap: by agreement, or matching the AI or experts
+    ai = max(setting("GAME_POINTS_CONSENSUS_CAP", 0.6), setting("GAME_POINTS_REFERENCE_CAP", 0.6))
     return max((m + ai * a - wrong * (size - m - a)) / m for m in range(low, high + 1)
                for a in range(SELECT_AI[size][1] + 1) if size - m - a >= m)
 

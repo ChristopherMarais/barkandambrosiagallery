@@ -113,6 +113,30 @@ class FindThemAllTapTests(GridCase):
         self.assertEqual(tile["state"], "vote")
         self.assertAlmostEqual(tile["points"], row.detail["votes"]["0"]["points"], places=2)
 
+    def test_flagging_the_member_never_makes_wrong_taps_free(self):
+        # a grid whose only validated member was flagged: wrong taps keep it unscored, unchecked taps earn nothing
+        self.predict(self.open, 0.97, genus={"value": "Xyleborus", "confidence": 0.97})
+        member, other = self.known["affinis"][0], self.known["crassiusculus"][0]
+        rnd = GameRound.objects.create(player=self.user, mode="select", items=[])
+        answer = GameAnswer.objects.create(
+            round=rnd, player=self.user, mode="select", index=0, roi=member, is_check=True, picks=[1, 2], flagged=[0],
+            tiles=[str(t.id) for t in (member, other, self.open)], grid_rank="genus",
+            grid_group=game.lineage(self.taxa["affinis"], "genus"))
+        with mock.patch.object(game_reference, "model_precision", return_value=PROVEN):
+            row = self.points(answer)
+        self.assertEqual((row.points, row.basis), (0.0, AnswerPoints.Basis.NONE))
+
+    def test_a_retry_halves_the_unchecked_taps_shown_too(self):
+        self.predict(self.open, 0.97, genus={"value": "Xyleborus", "confidence": 0.97})
+        with mock.patch.object(game_reference, "model_precision", return_value=PROVEN):
+            first = self.points(self.answer([0, 1]))
+            GameAnswer.objects.all().delete()
+            answer = self.answer([0, 1])
+            GameAnswer.objects.filter(id=answer.id).update(is_retry=True)
+            answer.refresh_from_db()
+            again = self.points(answer)
+        self.assertAlmostEqual(again.detail["votes"]["0"]["points"], first.detail["votes"]["0"]["points"] / 2, places=2)
+
     def test_tapping_every_beetle_still_loses(self):
         for size in (4, 9, 16, 25):
             with self.subTest(size=size):
