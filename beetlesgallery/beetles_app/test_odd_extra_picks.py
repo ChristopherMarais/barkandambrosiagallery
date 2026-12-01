@@ -107,6 +107,11 @@ class PageTests(GridCase):
         super().setUp()
         self.html = PAGE.read_text(encoding="utf-8")
 
+    def test_the_question_and_the_hint_say_at_least(self):
+        self.assertIn('"At least " + (n > 1 ? n + " are" : "one is") + " a different " + rank + ". Which?"', self.html)
+        self.assertIn('return "Pick at least " + (oddWant > 1 ? oddWant : "one");', self.html)
+        self.assertIn("Select the ones that don't, at least as many as the question says", self.html)
+
     def test_submit_opens_at_the_asked_number_and_more_may_be_picked(self):
         self.assertIn('MODE === "odd" ? oddPicks.size >= oddWant', self.html)
         self.assertIn("if (oddPicks.has(i)) oddPicks.delete(i); else oddPicks.add(i);", self.html)

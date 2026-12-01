@@ -93,8 +93,8 @@ class PromptTests(PlayPageCase):
 
     def test_odd_one_out_asks_for_the_one_that_doesnt_share_the_rank(self):
         page = self.play_page()
-        self.assertIn('"Which one is a different " + rank + "?"', page)   # shorter since #569
-        self.assertIn('"Which " + n + " are a different " + rank + "?"', page)   # several odd ones
+        # "At least 2 are a different genus. Which?" (shorter since #569; "at least" since more may be picked)
+        self.assertIn('"At least " + (n > 1 ? n + " are" : "one is") + " a different " + rank + ". Which?"', page)
         self.assertIn("oddPrompt(item.rank, oddWant)", page)   # oddWant: item.odds, how many odd ones (#540)
         self.assertNotIn("Which one doesn't?", page)
 

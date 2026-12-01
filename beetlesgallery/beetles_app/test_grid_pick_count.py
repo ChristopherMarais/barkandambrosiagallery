@@ -101,7 +101,7 @@ class OddGridTests(GridCase):
     def test_the_question_states_the_number(self):
         page = Path(settings.BASE_DIR, "beetlesgallery", "templates", "beetles", "game_play.html").read_text(
             encoding="utf-8")
-        self.assertIn('return n > 1 ? "Which " + n + " are a different " + rank + "?"', page)
+        self.assertIn('return "At least " + (n > 1 ? n + " are" : "one is") + " a different " + rank + ". Which?";', page)
         self.assertIn("oddPrompt(item.rank, oddWant)", page)
 
 
