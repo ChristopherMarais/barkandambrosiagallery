@@ -196,15 +196,20 @@ members left out cost nothing; taps on unvalidated beetles are recorded, not sco
   c             = (Σ weight agreeing − Σ weight disagreeing) / (Σ all weights + 1)      from −1 to +1
   points        = cap × P[rank] × c          when c ≥ 0                             cap = {{ v.GAME_POINTS_CONSENSUS_CAP|floatformat:"-2" }}
                 = cap × P[rank] × k × c      when c &lt; 0 (judges disagree)         k = {{ wrong_cost|floatformat:2 }}
-if Naming experts (or a trusted model) name that rank:
-  you match     points = max(points, reference_cap × P[rank])                       reference_cap = {{ v.GAME_POINTS_REFERENCE_CAP|floatformat:"-2" }}
-  you don't     points = min(points, − k × reference_cap × P[rank])
+if Naming experts (weight 1) or the AI (weight w, below) name that rank:
+  you match     points = max(points, reference_cap × w × P[rank])                   reference_cap = {{ v.GAME_POINTS_REFERENCE_CAP|floatformat:"-2" }}
+  you don't     points = min(points, − k × reference_cap × w × P[rank])
+the AI's weight w, from its sure calls of that name at that rank on validated beetles (right of checked):
+  w             = 1                                        the Naming expert rule: ≥ {{ v.GAME_TRUST_MIN_JUDGED }} checked, ≥ {{ v.GAME_TRUST_MIN_ACCURACY|floatformat:"-2" }} right
+                = 1 / (1 + e^−(AI rating − your rating) / spread)   otherwise, AI rating = Wilson lower bound of right/checked
+                = 0                                        below a judge's bar (&lt; {{ v.GAME_RATER_MIN_JUDGED }} checked, or rating under the median)
 answer = max(0, Σ points)   (Naming answers then × weight {{ v.GAME_POINTS_CLASSIFY_WEIGHT|floatformat:"-2" }})</pre>
     <ul class="list-disc pl-5 text-sm space-y-1">
       <li><b>Judges</b> are players with at least {{ v.GAME_RATER_MIN_JUDGED }} answers on validated beetles and a rating at or above the median. Weaker players never move anyone's points.</li>
       <li>Agreeing with stronger players earns almost full credit; with weaker ones, very little. A stronger player who disagrees cancels out agreement from weaker ones, so a crowd of weak players can't outvote one strong one.</li>
       <li>The "+1" in c means one judge alone never gives full credit: the more strong players agree, the closer to the cap.</li>
-      <li><b>A trusted model</b> counts only when it is at least {{ v.GAME_REF_MODEL_MIN_CONFIDENCE|floatformat:"-2" }} sure of this beetle <em>and</em> has been correct {{ v.GAME_REF_MODEL_MIN_PRECISION|floatformat:"-2" }} of the time on at least {{ v.GAME_REF_MODEL_MIN_CHECKED }} of its sure calls in that same group.</li>
+      <li><b>The AI</b> is judged like a player. It counts only when it is at least {{ v.GAME_REF_MODEL_MIN_CONFIDENCE|floatformat:"-2" }} sure of this beetle; then fully where its sure calls of that very name meet the Naming expert rule, otherwise by the same Elo-like curve as a player judge. The more it has proven, the more agreeing with it earns.</li>
+      <li><b>Every game</b> scores these beetles this way: a name in Naming, and a pick in Odd One Out (that it isn't of the group) or Find Them All (that it is), at most a validated pick's share.</li>
       <li>These points move as more people answer, and are replaced by the real score once the beetle is validated. They never count towards accuracy or expertise.</li>
     </ul>
     </div>

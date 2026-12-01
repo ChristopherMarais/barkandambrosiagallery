@@ -94,9 +94,9 @@ GROUPS = [
            "An answer on an unvalidated beetle earns at most this share of what it would on a validated one, when "
            "strong players agree with it. A rank they disagree with costs k times as much, off the rest; never less "
            "than zero in all. Below 1, known beetles always pay more.", 0, 1),
-        _t("GAME_POINTS_REFERENCE_CAP", "Matching Naming experts or a trusted model", 0.6,
-           "An answer that matches what Naming experts (or a trusted model) say earns up to this share; a rank "
-           "they name otherwise costs k times it, off the rest.", 0, 1),
+        _t("GAME_POINTS_REFERENCE_CAP", "Matching Naming experts or the AI", 0.6,
+           "An answer that matches what Naming experts say earns up to this share (the AI's: times how much it "
+           "counts); a rank they name otherwise costs k times it, off the rest.", 0, 1),
         _t("GAME_RATER_MIN_JUDGED", "Answers on known beetles before a player can judge", 10,
            "Only players with at least this many answers on validated beetles, and a rating at or above the median, "
            "count as judges.", 1, 500, 1),
@@ -104,11 +104,9 @@ GROUPS = [
            "A judge counts by how their rating compares with yours (an Elo-like curve): smaller means stronger judges "
            "count far more than weaker ones.", 0.01, 1, 0.01),
         _t("GAME_REF_MODEL_MIN_CONFIDENCE", "Model: confidence to be a reference", 0.9,
-           "The AI's name counts as a reference only when it is at least this sure about the beetle...", 0, 1, 0.01),
-        _t("GAME_REF_MODEL_MIN_PRECISION", "Model: proven accuracy in that taxon", 0.95,
-           "...and has been right this often about that very taxon on validated beetles...", 0, 1, 0.01),
-        _t("GAME_REF_MODEL_MIN_CHECKED", "Model: sure calls checked in that taxon", 20,
-           "...over at least this many of its sure calls there.", 1, 1000, 1),
+           "The AI's name counts as a reference only when it is at least this sure about the beetle. How much it "
+           "counts is judged like a player: fully where its sure calls of that name on validated beetles meet the "
+           "Naming expert rule, else by the judges' Elo-like curve.", 0, 1, 0.01),
     ]),
     ("Naming confidence: what a beetle is, and is not", [
         _t("GAME_SELECT_TAP_WEIGHT", "A Find Them All tap, against a name", 0.8,
@@ -474,15 +472,18 @@ def odd_guess(size, odds=1):
 def select_tap_all(size):
     """
     What tapping every beetle of a Select all grid of ``size`` is worth, as a share of a perfect grid: every validated
-    member correct, every validated non-member wrong, AI beetles nothing. The grid with the most members for its
+    member correct, every validated non-member wrong, AI beetles at most the reference share (scored by agreement,
+    never below zero). The grid with the most members for its
     non-members is the test.
     """
     from .game import SELECT_AI, SELECT_MEMBERS
-    from .game_scoring import wrong_cost
+    from .game_scoring import setting, wrong_cost
 
     low, high = SELECT_MEMBERS[size]
     wrong = wrong_cost()
-    return max((m - wrong * (size - m - a)) / m for m in range(low, high + 1)
+    # an AI beetle tapped may earn up to the reference share, when the AI counts fully and says it is a member
+    ai = setting("GAME_POINTS_REFERENCE_CAP", 0.6)
+    return max((m + ai * a - wrong * (size - m - a)) / m for m in range(low, high + 1)
                for a in range(SELECT_AI[size][1] + 1) if size - m - a >= m)
 
 

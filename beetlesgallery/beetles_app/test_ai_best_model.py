@@ -75,7 +75,7 @@ class PreferenceTests(ClassifyCase):
         self.assertEqual(game_answer_review._ai([roi.id])[roi.id]["genus"]["value"], "Xyleborus")
         trusted = {(DINO_UPLOAD, "genus", "xyleborus"): (50, 50), ("annotator:rtdetrx", "genus", "ips"): (50, 50)}
         with mock.patch.object(game_reference, "model_precision", return_value=trusted):
-            self.assertEqual(game_reference.model_references([roi.id])[roi.id]["genus"], "Xyleborus")
+            self.assertEqual(game_reference.model_references([roi.id])[roi.id]["genus"], ("Xyleborus", 50, 50))
 
 
 class SavingTests(ClassifyCase):

@@ -4,15 +4,20 @@ Reference names for beetles nobody has validated yet (#395), so answers on them 
 For each rank of an unvalidated beetle, the reference is:
   * expert   what proven experts for that part of the tree said (game_trust), when every expert who named that
              rank agrees; or else
-  * model    the classifier's name for that rank (the best model's ModelPrediction, the one people see), but only
-             when it is sure of this beetle (GAME_REF_MODEL_MIN_CONFIDENCE, 0.9) *and* it has been right about that
-             very taxon at that rank on validated beetles (GAME_REF_MODEL_MIN_PRECISION, 95%, over at least
-             GAME_REF_MODEL_MIN_CHECKED, 20, of its sure calls). A model that is good at Xyleborus but poor at Xylosandrus is only used for the
-             first.
+  * model    the classifier's name for that rank (the best model's ModelPrediction, the one people see), when it is
+             sure of this beetle (GAME_REF_MODEL_MIN_CONFIDENCE, 0.9). The AI is judged like a player (owner,
+             2026-12-01): its record is its sure calls of that very name at that rank on validated beetles, and
+             Judges.model_weight turns that record into how much it counts. It counts fully where the record meets
+             the rule that proves a player a Naming expert (GAME_TRUST_MIN_JUDGED calls, GAME_TRUST_MIN_ACCURACY
+             right); otherwise like a player judge, by the Elo-like curve on its rating (the lower end of a Wilson
+             interval, as a player's) against the player's, and not at all below the judges' bar. So a model that
+             is good at Xyleborus but poor at Xylosandrus counts for the first, and the more it has proven, the more
+             agreeing with it earns.
 
 A reference is not the truth: an answer that matches it earns that rank's points up to GAME_POINTS_REFERENCE_CAP
-(60%, like agreement), an answer that doesn't simply earns nothing from it, and it never counts towards accuracy
-or expertise. Points move with it: when a beetle is validated, the real name takes over.
+(60%, like agreement) times the reference's weight (1 for proven experts), an answer that doesn't earns nothing from
+it, and it never counts towards accuracy or expertise. Points move with it: when a beetle is validated, the real name
+takes over.
 """
 from collections import defaultdict
 
@@ -68,14 +73,13 @@ def model_precision():
 
 def _model_reference(roi_ids):
     """
-    {roi_id: {rank: name}} where the prediction people see (the best model's, predictions.best_predictions) is sure
-    and that model has earned trust for that name.
+    {roi_id: {rank: (name, right, checked)}} where the prediction people see (the best model's,
+    predictions.best_predictions) is sure, with that model's record for that name at that rank (model_precision).
+    How much it counts is the judges' to say (Judges.model_weight).
     """
     from .predictions import best_predictions
 
     sure = game_setting("GAME_REF_MODEL_MIN_CONFIDENCE", 0.9)
-    min_precision = game_setting("GAME_REF_MODEL_MIN_PRECISION", 0.95)
-    min_checked = game_setting("GAME_REF_MODEL_MIN_CHECKED", 20)
     latest = best_predictions(ModelPrediction.objects.filter(roi_id__in=list(roi_ids)).select_related("taxon"))
     if not latest:
         return {}
@@ -85,8 +89,8 @@ def _model_reference(roi_ids):
         taxa = {p.valid_species_id: p.taxon} if p.taxon else {}
         for rank, (name, conf) in _model_ranks(p, taxa).items():
             right, checked = table.get((p.model_name, rank, name.lower()), (0, 0))
-            if conf >= sure and checked >= min_checked and right / checked >= min_precision:
-                out.setdefault(roi_id, {})[rank] = name
+            if conf >= sure and checked:
+                out.setdefault(roi_id, {})[rank] = (name, right, checked)
     return out
 
 
@@ -101,26 +105,32 @@ def _expert_reference(votes, trust):
 
 
 def model_references(roi_ids):
-    """{roi_id: {rank: name}} the model can be trusted on, for these unvalidated beetles (worked out once per batch)."""
+    """{roi_id: {rank: (name, right, checked)}} the model is sure of, for these unvalidated beetles (once per batch)."""
     return _model_reference(roi_ids)
 
 
 def reference_for(answer, votes, judges, model_refs):
     """
-    {rank: (name, "expert" | "model")} for the beetle of this answer. Experts outrank the model, and a player's own
-    answer is never their own reference.
+    {rank: (name, "expert" | "model", weight)} for the beetle of this answer. Proven experts count fully (1); the
+    model by its record against this player (Judges.model_weight), left out where that is nothing. Experts outrank
+    the model, and a player's own answer is never their own reference.
     """
-    out = {rank: (name, "model") for rank, name in (model_refs.get(answer.roi_id) or {}).items()}
+    out = {}
+    weigh = getattr(judges, "model_weight", None)
+    for rank, (name, right, checked) in (model_refs.get(answer.roi_id) or {}).items():
+        weight = weigh(right, checked, answer.player_id) if weigh else 0.0
+        if weight > 0:
+            out[rank] = (name, "model", weight)
     trust = getattr(judges, "trust", None)
     if trust is not None:
         others = [(pid, labels) for pid, labels in votes if pid != answer.player_id]
         for rank, name in _expert_reference(others, trust).items():
-            out[rank] = (name, "expert")
+            out[rank] = (name, "expert", 1.0)
     return out
 
 
 def reference_points(claims, reference, weight_of):
-    """{rank: points} for the claimed ranks that match the reference, before the Identification weight."""
+    """{rank: points} for the claimed ranks that match the reference (times its weight), before the Identification weight."""
     cap = game_setting("GAME_POINTS_REFERENCE_CAP", 0.6)
-    return {rank: cap * weight_of[rank] for rank, value in claims.items()
+    return {rank: cap * weight_of[rank] * reference[rank][2] for rank, value in claims.items()
             if rank in reference and reference[rank][0].strip().lower() == value.strip().lower()}
