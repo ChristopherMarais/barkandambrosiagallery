@@ -43,7 +43,7 @@ class GridNoteTests(ReviewCase):
         item = {"a": str(odd.id), "b": None, "check": True, "mode": "odd", "rank": "subfamily",
                 "tiles": [str(t.id) for t in [odd, *rest]], "group": {"subfamily": "Scolytinae"}}
         grid = self.answer(item, {"pick": 0})["grid"]
-        self.assertEqual(words(grid["note"]), "Odd one: 1 · Platypodinae")
+        self.assertEqual(words(grid["note"]), "Odd one: image #1 · Platypodinae")
         self.assertNotIn("lines", grid)
         self.assertNotIn("lead", grid)
 
