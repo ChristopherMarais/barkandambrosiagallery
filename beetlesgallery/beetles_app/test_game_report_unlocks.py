@@ -64,7 +64,7 @@ class ReportFromFeedTests(GameCase):
         page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         self.assertIn('id="report-cog"', page)
         self.assertIn('data-reason="bad_box"', page)
-        self.assertNotIn('data-reason="wrong_label"', page)   # only after answering (the round review)
+        self.assertIn('data-reason="wrong_label" data-review-only', page)   # only after answering (test_flag_wrong_name)
 
     def test_the_annotation_list_can_show_only_reported_photos(self):
         self.report()

@@ -65,7 +65,13 @@ DISCUSSIONS_URL = "https://github.com/ChristopherMarais/barkandambrosiagallery/d
 FEED_REPORT_REASONS = [("bad_box", "Box doesn't fit"), ("bad_image", "Bad photo"), ("other", "Something else")]
 # A short line under a reason in that menu (#360): a photo must show a good part of the beetle (#498)
 FEED_REPORT_HINTS = {"bad_box": "Misses the beetle or frames the label",
-                     "bad_image": "Blurry, dark, too little of the beetle, or not a beetle"}
+                     "bad_image": "Blurry, dark, too little of the beetle, or not a beetle",
+                     "wrong_label": "Say what it is in the note",
+                     "other": "Photos of different beetles, or anything else"}
+# Once the beetle is answered its names are on screen (the review after the answer, and Back): then the menu also
+# offers a wrong name, first. Never before answering, so the menu gives nothing away.
+REVIEW_REPORT_REASONS = [("wrong_label", "The name looks wrong")]
+REPORT_NOTE_MAX = 1000   # as on the round review (GameReport.note)
 
 
 def discussions_url():
@@ -444,6 +450,9 @@ def game_play(request, mode):
         # short, one line each, for the little report menu in the full-image view. No "Wrong name" here: that is
         # for after answering (the round review), so the menu never hints at the answer.
         "report_reasons": [(value, label, FEED_REPORT_HINTS.get(value, "")) for value, label in FEED_REPORT_REASONS],
+        # ...but once a beetle is answered its names show, and a wrong one can be flagged too (hidden until then)
+        "review_report_reasons": [(value, label, FEED_REPORT_HINTS.get(value, "")) for value, label in REVIEW_REPORT_REASONS],
+        "report_note_max": REPORT_NOTE_MAX,
         "mode": mode,
         "mode_label": GAME_NAMES[mode],
         "break_minutes": game.game_setting("GAME_BREAK_NUDGE_MINUTES", 60),   # 0 turns the break nudge off
@@ -568,8 +577,13 @@ def game_report_item(request):
     if not isinstance(which, int) or not 0 <= which < len(shown):
         return JsonResponse({"error": "Unknown image."}, status=400)
     reason = body.get("reason")
-    if reason not in dict(FEED_REPORT_REASONS):
+    if reason not in dict(FEED_REPORT_REASONS) and reason not in dict(REVIEW_REPORT_REASONS):
         return JsonResponse({"error": "Please choose a reason."}, status=400)
+    answer = rnd.answers.filter(index=index).first()
+    if reason in dict(REVIEW_REPORT_REASONS) and answer is None:   # the names only show once it is answered
+        return JsonResponse({"error": "Please choose a reason."}, status=400)
+    note = body.get("note")
+    note = note.strip()[:REPORT_NOTE_MAX] if isinstance(note, str) else ""
     roi = shown[which]
     photo = body.get("photo") or 0
     if photo:
@@ -577,7 +591,7 @@ def game_report_item(request):
         if not 1 <= photo <= len(others):
             return JsonResponse({"error": "Unknown photo."}, status=400)
         roi = others[photo - 1]
-    report = game_feedback.create_report(request.user, roi, reason, str(body.get("note") or ""))
+    report = game_feedback.create_report(request.user, roi, reason, note, answer)
     out = {"status": report.status, "reason": report.get_reason_display()}
     if rnd.items[index].get("tiles"):
         out["flagged"] = _flagged_places(shown, request.user)

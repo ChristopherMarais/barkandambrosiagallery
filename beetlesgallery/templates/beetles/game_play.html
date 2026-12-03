@@ -878,6 +878,11 @@
 <!-- The reasons for a Flag: opened right next to the Flag tapped (on a photo in play, or on the whole photo) -->
 <div id="report-menu" class="hidden fixed p-2 bg-white rounded-xl shadow-xl text-sm text-gray-800 whitespace-nowrap" role="menu" aria-label="Flag this photo" data-testid="report-menu">
   <div class="px-2 py-1 text-xs font-semibold text-gray-500">Flag this photo</div>
+  <!-- an optional note, sent with the reason tapped (e.g. what the beetle really is) -->
+  <input type="text" id="report-note" class="block w-full my-1 px-2 py-1 border border-gray-300 rounded-lg text-sm" maxlength="{{ report_note_max }}" placeholder="Note, e.g. this one is Platypodinae" aria-label="Note (optional)" autocomplete="off" data-testid="report-note">
+  {% for value, label, hint in review_report_reasons %}
+  <button type="button" class="report-reason hidden block w-full text-left px-2 py-2 rounded-lg hover:bg-gray-100" data-reason="{{ value }}" data-review-only role="menuitem">{{ label }}{% if hint %}<span class="block text-xs text-gray-500">{{ hint }}</span>{% endif %}</button>
+  {% endfor %}
   {% for value, label, hint in report_reasons %}
   <button type="button" class="report-reason block w-full text-left px-2 py-2 rounded-lg hover:bg-gray-100" data-reason="{{ value }}" role="menuitem">{{ label }}{% if hint %}<span class="block text-xs text-gray-500">{{ hint }}</span>{% endif %}</button>
   {% endfor %}
@@ -1367,7 +1372,7 @@
   $("lb-prev").addEventListener("click", (e) => { e.stopPropagation(); stepGallery(-1); });
   $("lb-next").addEventListener("click", (e) => { e.stopPropagation(); stepGallery(1); });
   document.addEventListener("keydown", (e) => {
-    if ($("lightbox").classList.contains("hidden") || gallery.length < 2) return;
+    if ($("lightbox").classList.contains("hidden") || gallery.length < 2 || e.target === $("report-note")) return;
     if (e.key === "ArrowLeft") stepGallery(-1);
     if (e.key === "ArrowRight") stepGallery(1);
   });
@@ -1400,9 +1405,14 @@
   function openReportMenu(anchor, target, toggle) {
     if (toggle && reportAnchor === anchor && !$("report-menu").classList.contains("hidden")) { closeReportMenu(); return; }
     closeReportMenu();
+    // a note half typed stays for the same photo; another photo starts with an empty one
+    const key = (t) => t && [t.image, t.photo, t.review ? t.review.round + "/" + t.review.index : (item && item.index)].join(" ");
+    if (key(target) !== key(reportTarget)) $("report-note").value = "";
     reportTarget = target;
     reportAnchor = anchor;
     anchor.classList.add("menu-open");
+    // a wrong name only once the beetle is answered: its names are on screen then, never before (it would give it away)
+    $("report-menu").querySelectorAll("[data-review-only]").forEach((b) => b.classList.toggle("hidden", !target.review));
     $("report-menu").classList.remove("hidden");
     placeReportMenu();
   }
@@ -1423,16 +1433,18 @@
   document.querySelectorAll(".report-reason").forEach((btn) => btn.addEventListener("click", async () => {
     const t = reportTarget;
     if (!t) return;
+    const note = $("report-note").value.trim();   // optional, kept with the report for the curators
     closeReportMenu();
+    $("report-note").value = "";
     try {
       if (t.review) {
-        await api(root.dataset.reportUrl, { round: t.review.round, index: t.review.index, image: t.image, photo: t.photo, reason: btn.dataset.reason });
+        await api(root.dataset.reportUrl, { round: t.review.round, index: t.review.index, image: t.image, photo: t.photo, reason: btn.dataset.reason, note });
         $("lightbox").classList.add("hidden");
         toast({ kind: "report", title: "Thanks!", text: "Sent to the curators to check." });
         return;
       }
       // photo > 0: one of the beetle's other photos (the server finds it the same way it listed them)
-      const data = await api(root.dataset.reportUrl, { round: roundId, index: item.index, image: t.image, photo: t.photo, reason: btn.dataset.reason });
+      const data = await api(root.dataset.reportUrl, { round: roundId, index: item.index, image: t.image, photo: t.photo, reason: btn.dataset.reason, note });
       $("lightbox").classList.add("hidden");
       if (data.flagged && !data.end) {
         // a grid carries on without that photo, until half of them are flagged (#489)
