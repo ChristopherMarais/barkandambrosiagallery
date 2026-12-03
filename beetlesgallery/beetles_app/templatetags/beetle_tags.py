@@ -308,3 +308,10 @@ def nav_section_title(context):
         if _in_section(path, prefix):
             return label
     return "Bark and Ambrosia Gallery"
+
+
+@register.filter
+def player_name(username):
+    """A username as other players see it: an email address is cut after the "@" (player_names.shown_name)."""
+    from ..player_names import shown_name
+    return shown_name(username)
