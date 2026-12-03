@@ -1,5 +1,6 @@
 import uuid
 import math
+import re
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import date, datetime
 
@@ -7,7 +8,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from beetlesgallery.beetles_app.models import UpdateBatch, Beetles, ImageAsset, Taxon
+from beetlesgallery.beetles_app.models import UpdateBatch, Beetles, ImageAsset, Synonym, Taxon
 from beetlesgallery.beetles_app.areas import BULK_VALIDATE, has_area
 from beetlesgallery.beetles_app.bbox_rules import BOX_COLUMNS, is_blank, parse_box
 from beetlesgallery.beetles_app.csv_columns import modern_columns
@@ -53,6 +54,25 @@ def _none(v):
         s = v.strip().lower()
         if s == "" or s == "nan": return None
     return v
+
+def _id_cell(v):
+    """A species ID cell as text, or None when blank. Pandas reads a numeric column with a blank as floats
+    (4521.0), so a trailing '.0' is dropped from a whole number; other text is kept as written."""
+    v = _none(v)
+    if v is None:
+        return None
+    s = str(v).strip()
+    if re.fullmatch(r"\d+\.0", s):
+        s = s[:-2]
+    return s or None
+
+
+# The species tables an ID must be in, with the name the Data management page uses for each.
+ID_TABLES = {
+    "depicts_valid_name_id": "Accepted species",
+    "depicts_described_name_id": "Synonyms and old names",
+}
+
 
 def _same_cell(new, current):
     """Does this CSV cell hold what is already stored (None for blank)? Used to leave old data alone."""
@@ -143,6 +163,10 @@ class Command(BaseCommand):
         # Validating or un-validating through a spreadsheet is bulk validation: its own permission. Batches with
         # no uploader were made by the owner on the server.
         may_validate = batch.uploaded_by is None or has_area(batch.uploaded_by, BULK_VALIDATE)
+        known_ids = {
+            "depicts_valid_name_id": set(Taxon.objects.values_list("valid_species_id", flat=True)),
+            "depicts_described_name_id": set(Synonym.objects.values_list("name_id", flat=True)),
+        }
         
         for i, row in df.iterrows():
             row_num = i + 2
@@ -216,6 +240,19 @@ class Command(BaseCommand):
                                   f"{', '.join(k for k, _ in Beetles.LabelSource.choices)} (or blank for No ID).")
                     continue
                 b_updates["label_source"] = source
+
+            # A species ID must be in its table, or the beetle would lose its name. Only a changed ID is checked,
+            # so an old record whose ID is no longer listed can still be edited. CLEAR (empty the field) is not an ID.
+            unknown = [
+                (col, val) for col, val in ((c, _id_cell(b_updates.get(c))) for c in ID_TABLES if c in b_updates)
+                if val is not None and val.lower() != "clear" and val not in known_ids[col]
+                and (is_new or val != _id_cell(getattr(beetle_obj, col)))
+            ]
+            if unknown:
+                col, val = unknown[0]
+                errors.append(f"Row {row_num}: {col} '{val}' is not in the {ID_TABLES[col]} table. "
+                              "Find the ID on the Taxonomy page.")
+                continue
 
             # 3. Bounding box rules (same as the annotator API). Only what this row changes is checked,
             # so old data that predates the rules does not block unrelated edits.
@@ -333,10 +370,7 @@ class Command(BaseCommand):
                         elif k in ("label_source", "label_source_detail"):
                             val = "" if is_blank(v) else str(v).strip()[:255]   # these are never NULL
                         elif k in ["depicts_valid_name_id", "depicts_described_name_id"]:
-                            val = _none(v)
-                            if val is not None:
-                                # Force to string and strip Pandas floating '.0' if present
-                                val = str(val).replace('.0', '').strip()
+                            val = _id_cell(v)
                         else: 
                             val = _none(v)
                         
