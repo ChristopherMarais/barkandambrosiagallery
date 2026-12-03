@@ -22,7 +22,7 @@ class DataManagementTextsTests(PageTestCase):
         html = self.page(self.superuser)
         self.assertIn("one row per beetle", html)
         self.assertIn("Start from a download", html)
-        self.assertIn("a blank cell clears that field", html)
+        self.assertIn("A blank cell leaves the field as it is; write <code>CLEAR</code> to empty it.", html)
         self.assertIn('data-testid="data-actions-intro"', html)
 
     def test_every_column_of_the_templates_is_defined(self):

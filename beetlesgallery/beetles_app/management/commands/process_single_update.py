@@ -54,6 +54,20 @@ def _none(v):
         if s == "" or s == "nan": return None
     return v
 
+# A blank cell leaves the stored value as it is; this word in a cell empties the field on purpose.
+CLEAR = "clear"
+VALIDATION_FLAGS = ("bbox_is_validated", "is_validated")   # true/false only: blank leaves them, CLEAR is an error
+
+
+def _is_clear(v):
+    return isinstance(v, str) and v.strip().lower() == CLEAR
+
+
+def _keep_or_clear(cells):
+    """Drop blank cells (the field stays as it is) and turn CLEAR into None (the field is emptied)."""
+    return {col: None if _is_clear(val) else val for col, val in cells.items() if not is_blank(val)}
+
+
 def _same_cell(new, current):
     """Does this CSV cell hold what is already stored (None for blank)? Used to leave old data alone."""
     if is_blank(new):
@@ -195,7 +209,14 @@ class Command(BaseCommand):
                 elif col in IMAGE_FIELDS:
                     # Update image fields
                     i_updates[col] = val
-            
+
+            flag = next((c for c in VALIDATION_FLAGS if _is_clear({**b_updates, **i_updates}.get(c))), None)
+            if flag:
+                errors.append(f"Row {row_num}: {flag} cannot be CLEAR; write true or false, or leave it blank.")
+                continue
+            box_cleared = [c for c in BOX_COLUMNS if _is_clear(b_updates.get(c))]
+            b_updates, i_updates = _keep_or_clear(b_updates), _keep_or_clear(i_updates)
+
             # A validation flag must be a readable true/false (blank leaves it alone). Otherwise a typo
             # would either be ignored or reach the database as a raw error.
             unreadable = [
@@ -213,7 +234,7 @@ class Command(BaseCommand):
                 source, ok = parse_tier(b_updates["label_source"])
                 if not ok:
                     errors.append(f"Row {row_num}: label_source '{b_updates['label_source']}' must be one of "
-                                  f"{', '.join(k for k, _ in Beetles.LabelSource.choices)} (or blank for No ID).")
+                                  f"{', '.join(k for k, _ in Beetles.LabelSource.choices)} (or CLEAR for No ID).")
                     continue
                 b_updates["label_source"] = source
 
@@ -228,7 +249,8 @@ class Command(BaseCommand):
             if box_touched and box_changed:
                 final_box, box_error = parse_box(*final_cells)
                 if box_error:
-                    errors.append(f"Row {row_num}: {box_error}.")
+                    hint = " (write CLEAR in all four to remove the box)" if box_cleared else ""
+                    errors.append(f"Row {row_num}: {box_error}{hint}.")
                     continue
             else:
                 stored_box, stored_error = parse_box(*current_cells)
@@ -254,9 +276,10 @@ class Command(BaseCommand):
                                   "Validate on the annotation page, or leave the cell as downloaded.")
                     continue
 
-            notes = _none(row.get("update_notes"))
+            notes = row.get("update_notes")
             updates_plan.append({
-                "notes": None if is_blank(notes) else str(notes).strip(),   # why (optional column)
+                # why (optional column): blank keeps the old note, CLEAR removes it
+                "notes": None if is_blank(notes) else "" if _is_clear(notes) else str(notes).strip(),
                 "beetle": beetle_obj,
                 "b_data": b_updates,
                 "i_data": i_updates,
@@ -351,7 +374,7 @@ class Command(BaseCommand):
                     
                     # Who changed the record and why (#350); a blank update_notes leaves the old note
                     if plan["notes"] is not None and plan["notes"] != (obj.update_notes or ""):
-                        obj.update_notes = plan["notes"]
+                        obj.update_notes = plan["notes"] or None
                         has_b_change = True
                     if plan["is_new"] or has_b_change:
                         obj.last_updated_by = batch.uploaded_by

@@ -129,25 +129,27 @@ class ProcessSingleUpdateTests(PageBehaviourCase):
 
     def test_valid_name_id_relinks_the_taxon(self):
         old, new = make_taxon(valid_species_id="17"), make_taxon(valid_species_id="4521")
-        moved, cleared = make_beetle(taxon=old), make_beetle(taxon=old)
+        moved, kept = make_beetle(taxon=old), make_beetle(taxon=old)
+        kept_id = kept.depicts_valid_name_id
 
         # The blank cell makes pandas read the column as floats (4521.0); the command must strip the ".0".
+        # A blank cell leaves the name as it is (CLEAR empties it: test_update_blank_keeps).
         self.run_rows(
             download_row(moved, depicts_valid_name_id="4521"),
-            download_row(cleared, depicts_valid_name_id=""),
+            download_row(kept, depicts_valid_name_id=""),
         )
 
-        moved, cleared = fresh(moved), fresh(cleared)
+        moved, kept = fresh(moved), fresh(kept)
         self.assertEqual((moved.depicts_valid_name_id, moved.taxon), ("4521", new))
-        self.assertEqual((cleared.depicts_valid_name_id, cleared.taxon), (None, None))
+        self.assertEqual((kept.depicts_valid_name_id, kept.taxon), (kept_id, old))
 
-    def test_blank_cell_clears_a_value_and_a_missing_column_leaves_it(self):
+    def test_blank_cell_and_a_missing_column_leave_the_value(self):
         beetle = make_beetle(specimen_notes="old note", collection_country="USA", image=make_image(photographer="A. Old"))
 
         self.run_rows({"record_id": str(beetle.id), "specimen_notes": "", "collection_country": "Chile"})
 
         beetle = fresh(beetle)
-        self.assertIsNone(beetle.specimen_notes)
+        self.assertEqual(beetle.specimen_notes, "old note")
         self.assertEqual(beetle.collection_country, "Chile")
         self.assertEqual(beetle.image_asset.photographer, "A. Old")
 
