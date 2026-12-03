@@ -41,9 +41,17 @@
     <div class="rounded-lg border border-gray-200 bg-white p-4 space-y-4">
       <p class="text-sm text-gray-600">Choose the username and password you will sign in with. We send a link to your email to confirm it; your account works once you open it.</p>
       <div>
-        <label for="id_username" class="block text-sm font-semibold text-gray-700 mb-2">Username</label>
-        <input id="id_username" name="username" type="text" maxlength="150" required autocomplete="username" value="{{ form.username.value|default:'' }}"
-          class="w-full px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700">
+        <label for="id_username" class="block text-sm font-semibold text-gray-700 mb-2">Username <span class="font-normal text-gray-500">(shown to other players)</span></label>
+        {% comment %}
+          A player name, suggested from "Your name" (the script below); "nickname" so browsers don't fill in the email.
+          Sign-in takes the username or the email (auth_backends), so nobody needs their email as a username.
+        {% endcomment %}
+        <div class="flex gap-2">
+          <input id="id_username" name="username" type="text" maxlength="150" required autocomplete="nickname" value="{{ form.username.value|default:'' }}"
+            data-testid="signup-username" class="w-full px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700">
+          <button type="button" class="btn-secondary shrink-0" data-testid="username-another" title="Suggest another" aria-label="Suggest another username" hidden>&#8635;</button>
+        </div>
+        <p class="text-sm text-gray-500 mt-1" data-testid="username-preview" aria-live="polite" hidden>On the leaderboard: <span class="font-semibold text-gray-900"></span></p>
         {% for error in form.username.errors %}<p class="text-sm text-red-700 mt-1">{{ error }}</p>{% endfor %}
       </div>
       <div class="grid gap-4 sm:grid-cols-2">
@@ -109,7 +117,56 @@
     var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
     if (event.persisted || (nav && nav.type === 'back_forward')) {
       document.querySelector('[data-testid="signup-form"]').reset();
+      if (typeof syncUsername === 'function') syncUsername();
     }
   });
 </script>
+{% if not signed_in %}
+<script>
+  // A player name from "Your name" (Jane Smith: jsmith, jane.smith, ...), kept until they type their own; the line
+  // under the box shows what other players will see.
+  var nameBox = document.getElementById('id_name');
+  var userBox = document.getElementById('id_username');
+  var another = document.querySelector('[data-testid="username-another"]');
+  var preview = document.querySelector('[data-testid="username-preview"]');
+  var suggested = '', turn = 0;
+
+  function usernameIdeas(name) {
+    var parts = name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+      .replace(/[^a-z0-9\s.'-]/g, ' ').replace(/['.-]/g, '').split(/\s+/).filter(Boolean);
+    if (!parts.length) return [];
+    var first = parts[0], last = parts[parts.length - 1];
+    var ideas = parts.length > 1
+      ? [first[0] + last, first + '.' + last, first + last, first + '_' + last[0], last + first[0]]
+      : [first];
+    var n = String(10 + Math.floor(Math.random() * 90));
+    ideas.push(ideas[0] + n, first + n);
+    return ideas.filter(function (idea, i) { return ideas.indexOf(idea) === i; });
+  }
+
+  function suggest() {
+    var ideas = usernameIdeas(nameBox.value);
+    suggested = ideas.length ? ideas[turn % ideas.length] : '';
+    userBox.value = suggested;
+    syncUsername();
+  }
+
+  function syncUsername() {
+    var value = userBox.value.trim();
+    preview.hidden = !value;
+    preview.querySelector('span').textContent = value;
+    another.hidden = !usernameIdeas(nameBox.value).length;
+  }
+
+  if (userBox && nameBox) {
+    suggested = userBox.value ? null : '';   // a name sent back with an error is theirs: leave it
+    nameBox.addEventListener('input', function () {
+      if (userBox.value === '' || userBox.value === suggested) { turn = 0; suggest(); } else syncUsername();
+    });
+    userBox.addEventListener('input', syncUsername);
+    another.addEventListener('click', function () { turn += 1; suggest(); userBox.focus(); });
+    syncUsername();
+  }
+</script>
+{% endif %}
 {% endblock %}
