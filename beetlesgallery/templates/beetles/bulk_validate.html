@@ -21,6 +21,9 @@
         <option value="">Any</option>
         {% for key, label in sources %}<option value="{{ key }}" {% if key == source %}selected{% endif %}>{{ label }}</option>{% endfor %}
       </select></label>
+    <label class="block"><span class="block text-xs font-semibold text-gray-600 mb-1">Photographer</span>
+      <input type="search" name="photographer" value="{{ photographer }}" placeholder="Name" class="w-64 max-w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" onchange="this.form.submit()"></label>
+    <label class="flex items-center gap-2 py-2 text-sm text-gray-700"><input type="checkbox" name="types" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if types_only %}checked{% endif %} onchange="this.form.submit()"> Type specimens only</label>
     <label class="flex items-center gap-2 py-2 text-sm text-gray-700"><input type="checkbox" name="named" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if named_only %}checked{% endif %} onchange="this.form.submit()"> Every ROI has a name</label>
   </form>
 
@@ -46,7 +49,7 @@
         </div>
         <ul class="mt-2 space-y-0.5 text-xs text-gray-700">
           {% for roi in image.active_rois %}
-          <li class="truncate">{% if roi.taxon %}<i>{{ roi.taxon.scientific_name }}</i>{% else %}<span class="text-gray-500">No name</span>{% endif %}{% if roi.bbox_x is None %} <span class="text-gray-500">(no box)</span>{% endif %}{% if roi.label_source %} <span class="text-gray-500">· {{ roi.get_label_source_display }}</span>{% endif %}</li>
+          <li class="truncate">{% if roi.taxon %}<i>{{ roi.taxon.scientific_name }}</i>{% else %}<span class="text-gray-500">No name</span>{% endif %}{% if roi.bbox_x is None %} <span class="text-gray-500">(no box)</span>{% endif %}{% if roi.specimen_type_status %} <span class="font-semibold">· {{ roi.specimen_type_status }}</span>{% endif %}{% if roi.label_source %} <span class="text-gray-500">· {{ roi.get_label_source_display }}</span>{% endif %}</li>
           {% endfor %}
         </ul>
         {# Caption: what is being validated (bulk-boxes, #618): the shared name (if any), box count and naming status. #}
@@ -56,7 +59,7 @@
         <div class="mt-1 flex items-center justify-between gap-2 text-xs text-gray-500">
           <span class="flex items-center gap-1.5">
             <input type="checkbox" name="image" value="{{ image.pk }}" class="bulk-pick h-4 w-4 rounded-sm border-gray-300">
-            <span class="truncate">{{ image.image_institution|default:"" }}</span>
+            <span class="truncate">{{ image.image_institution|default:"" }}{% if image.image_institution and image.photographer %} &middot; {% endif %}{{ image.photographer|default:"" }}</span>
           </span>
           <a href="{% url 'tool_annotate' %}?image={{ image.pk }}" target="_blank" rel="noopener" class="shrink-0 underline hover:text-gray-900 hit-area">Open</a>
         </div>
