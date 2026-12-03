@@ -17,8 +17,11 @@ PER_PAGE = 48
 MAX_AT_ONCE = 500
 
 
-def unvalidated_images(q="", source="", named_only=False):
-    """Unvalidated images that have at least one box (only those can be validated), newest first."""
+def unvalidated_images(q="", source="", named_only=False, types_only=False, photographer=""):
+    """
+    Unvalidated images that have at least one box (only those can be validated), newest first. ``types_only`` keeps
+    images of type specimens (any type status, as the gallery's "Type Specimen" filter); ``photographer`` is "contains".
+    """
     rois = Beetles.objects.filter(is_deleted=False)
     images = ImageAsset.objects.filter(is_deleted=False, is_validated=False).filter(
         Exists(rois.filter(image_asset=OuterRef("pk"), bbox_x__isnull=False)))
@@ -30,6 +33,12 @@ def unvalidated_images(q="", source="", named_only=False):
         images = images.filter(Exists(rois.filter(image_asset=OuterRef("pk"), label_source=source)))
     if named_only:
         images = images.exclude(Exists(rois.filter(image_asset=OuterRef("pk"), taxon__isnull=True)))
+    if types_only:
+        typed = rois.filter(image_asset=OuterRef("pk")).exclude(
+            Q(specimen_type_status__isnull=True) | Q(specimen_type_status=""))
+        images = images.filter(Exists(typed))
+    if photographer:
+        images = images.filter(photographer__icontains=photographer)
     return images.order_by("-created_at", "pk")
 
 
@@ -72,7 +81,10 @@ def bulk_validate(request):
     if source not in Beetles.LabelSource.values:
         source = ""
     named_only = request.GET.get("named") == "1"
-    images = unvalidated_images(q, source, named_only).annotate(roi_count=Count("specimens", filter=Q(specimens__is_deleted=False)))
+    types_only = request.GET.get("types") == "1"
+    photographer = (request.GET.get("photographer") or "").strip()[:100]
+    images = unvalidated_images(q, source, named_only, types_only, photographer).annotate(
+        roi_count=Count("specimens", filter=Q(specimens__is_deleted=False)))
     page = Paginator(images, PER_PAGE).get_page(request.GET.get("page"))
     page.object_list = list(page.object_list.prefetch_related(Prefetch(
         "specimens", queryset=Beetles.objects.filter(is_deleted=False).select_related("taxon").order_by("bbox_y", "bbox_x"),
@@ -80,6 +92,7 @@ def bulk_validate(request):
     for image in page.object_list:
         annotate_caption(image)
     return render(request, "beetles/bulk_validate.html", {
-        "page": page, "q": q, "source": source, "named_only": named_only,
+        "page": page, "q": q, "source": source, "named_only": named_only, "types_only": types_only,
+        "photographer": photographer,
         "sources": Beetles.LabelSource.choices, "total": page.paginator.count,
     })
