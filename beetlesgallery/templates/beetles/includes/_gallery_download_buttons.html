@@ -1,12 +1,12 @@
 {% comment %}
-One download control: ``form_suffix`` is "selected" or "all"; ``menu_up`` flips the staff dropdown to open
+One download control: ``form_suffix`` is "selected" or "all"; ``menu_up`` flips the dropdown to open
 upward (the bottom controls). Styled as .btn-secondary with a download icon, so it reads as a button rather
 than plain text, and "Download Selected" is disabled until something is ticked (#618 browser-download).
 {% endcomment %}
 {% load beetle_tags %}
 {% if form_suffix == "selected" %}
   {% with form_id="download-selected-form" label="Download selected" count_html='(<span class="selected-count">0</span>)' disabled_attr="disabled" %}
-    {% if areas.annotate and areas.download %}
+    {% if areas.download %}
       <div class="relative inline-block text-left">
         <button type="button" onclick="toggleDownloadMenu(this.nextElementSibling)" {{ disabled_attr }}
                 data-testid="download-selected" class="download-selected-btn btn-secondary text-sm">
@@ -28,17 +28,11 @@ than plain text, and "Download Selected" is disabled until something is ticked (
           </button>
         </div>
       </div>
-    {% elif areas.download %}
-      <button type="submit" form="{{ form_id }}" name="download_type" value="package" {{ disabled_attr }}
-              data-testid="download-selected" class="download-selected-btn btn-secondary text-sm">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v11m0 0l-4-4m4 4l4-4M4 20h16"></path></svg>
-        <span>{{ label }} {{ count_html|safe }}</span>
-      </button>
     {% endif %}
   {% endwith %}
 {% elif form_suffix == "all" and total_matches > 0 and request.user.is_authenticated %}
   {% with form_id="download-all-form" %}
-    {% if areas.annotate and areas.download %}
+    {% if areas.download %}
       <div class="relative inline-block text-left">
         <button type="button" onclick="toggleDownloadMenu(this.nextElementSibling)" data-testid="download-all" class="btn-secondary text-sm">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v11m0 0l-4-4m4 4l4-4M4 20h16"></path></svg>
@@ -59,11 +53,6 @@ than plain text, and "Download Selected" is disabled until something is ticked (
           </button>
         </div>
       </div>
-    {% elif areas.download %}
-      <button type="submit" form="{{ form_id }}" name="download_type" value="package" data-testid="download-all" class="btn-secondary text-sm">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v11m0 0l-4-4m4 4l4-4M4 20h16"></path></svg>
-        <span>Download All ({{ total_matches|digit_groups }})</span>
-      </button>
     {% endif %}
   {% endwith %}
 {% endif %}
