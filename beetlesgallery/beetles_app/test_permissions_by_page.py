@@ -142,7 +142,7 @@ class UpdateValidationTests(PageBehaviourCase):
 
     def test_clearing_a_box_is_not_validating(self):
         beetle = make_beetle(bbox="validated")
-        batch = self.run_rows(download_row(beetle, bbox_x="", bbox_y="", bbox_width="", bbox_height="",
+        batch = self.run_rows(download_row(beetle, bbox_x="CLEAR", bbox_y="CLEAR", bbox_width="CLEAR", bbox_height="CLEAR",
                                            bbox_is_validated="false"))
         self.assertEqual(batch.status, UpdateBatch.Status.APPLIED, batch.error_message)
         self.assertIsNone(Beetles.objects.get(id=beetle.id).bbox_x)

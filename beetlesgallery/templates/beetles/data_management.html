@@ -615,7 +615,7 @@
               <h3 class="text-lg font-medium leading-6 text-gray-900" id="modal-title-update">Update metadata</h3>
 
               <div class="mt-4 text-sm text-gray-500">
-                <p class="mb-3">Changes records that are already here, found by their <code>record_id</code>. <strong>Start from a download</strong> of the records (it has every column filled in) and edit only what should change: every cell is written, so a blank cell clears that field.</p>
+                <p class="mb-3">Changes records that are already here, found by their <code>record_id</code>. <strong>Start from a download</strong> of the records (it has every column filled in). <span data-testid="blank-or-clear">Edit only what should change. A blank cell leaves the field as it is; write <code>CLEAR</code> to empty it.</span></p>
                 <p class="mb-3">To add a box, fill the four <code>bbox_</code> columns on the record's row. To add another beetle to an image, add a row with <code>record_id</code> = <code>NEW</code> and the <code>image_id</code>.</p>
                 <p class="mb-3 rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800"><strong>Size limit:</strong> the CSV must be less than 10 MB.</p>
 
@@ -906,6 +906,7 @@
       </div>
 
       {# Modal Content (Scrollable) #}
+      <p class="px-6 py-3 text-sm text-gray-600 border-b border-gray-200 shrink-0" data-testid="definitions-blank-or-clear"><strong>Updates:</strong> edit only what should change. A blank cell leaves the field as it is; write <code>CLEAR</code> to empty it.</p>
       <div class="wide-table wide-table-both p-0">
         <table class="table-cards w-full text-sm text-left border-collapse">
           <thead class="bg-gray-100 text-xs uppercase text-gray-500 font-bold sticky top-0 shadow-xs z-10">
@@ -1005,7 +1006,7 @@
             </tr>
             <tr class="hover:bg-gray-50">
               <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">bbox_x</td>
-              <td class="px-6 py-3">Bounding box X coordinate: the left edge as a fraction of the image width (0-1, <strong>not pixels</strong>). A box needs all four of <code>bbox_x</code>, <code>bbox_y</code>, <code>bbox_width</code> and <code>bbox_height</code> and must fit inside the image; leave all four blank for no box.</td>
+              <td class="px-6 py-3">Bounding box X coordinate: the left edge as a fraction of the image width (0-1, <strong>not pixels</strong>). A box needs all four of <code>bbox_x</code>, <code>bbox_y</code>, <code>bbox_width</code> and <code>bbox_height</code> and must fit inside the image; leave all four blank for no box. On an update, <code>CLEAR</code> in all four removes a box.</td>
             </tr>
             <tr class="hover:bg-gray-50">
               <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">bbox_y</td>
@@ -1049,7 +1050,7 @@
             </tr>
             <tr class="hover:bg-gray-50">
               <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">label_source</td>
-              <td class="px-6 py-3" data-testid="label-source-help"><strong>Updates only, optional.</strong> How reliable the name is (its identification tier): <code>taxonomist</code> (Taxonomist ID: a taxonomist examined it, or the vial or specimen label says so), <code>expert</code> (Expert ID), <code>community</code> (Community ID), <code>external</code> (External ID), or blank for No ID. The older names <code>vial_label</code> and <code>game_consensus</code> still work.</td>
+              <td class="px-6 py-3" data-testid="label-source-help"><strong>Updates only, optional.</strong> How reliable the name is (its identification tier): <code>taxonomist</code> (Taxonomist ID: a taxonomist examined it, or the vial or specimen label says so), <code>expert</code> (Expert ID), <code>community</code> (Community ID), <code>external</code> (External ID), or <code>CLEAR</code> for No ID. The older names <code>vial_label</code> and <code>game_consensus</code> still work.</td>
             </tr>
             <tr class="hover:bg-gray-50">
               <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">label_source_detail</td>

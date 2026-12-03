@@ -1,5 +1,6 @@
 import uuid
 import math
+import re
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import date, datetime
 
@@ -9,7 +10,7 @@ from django.utils import timezone
 
 from beetlesgallery.beetles_app.models import UpdateBatch, Beetles, ImageAsset, Taxon
 from beetlesgallery.beetles_app.areas import BULK_VALIDATE, has_area
-from beetlesgallery.beetles_app.bbox_rules import BOX_COLUMNS, is_blank, parse_box
+from beetlesgallery.beetles_app.bbox_rules import BOX_COLUMNS, parse_box
 from beetlesgallery.beetles_app.csv_columns import modern_columns
 
 try:
@@ -46,17 +47,70 @@ UPDATE_IGNORED_COLS = {
 # -----------------------
 # Helpers
 # -----------------------
+def _blank(v):
+    """An empty cell. The file is read as text, so 'NA', 'None' or 'nan' are values, not blanks."""
+    if v is None:
+        return True
+    if isinstance(v, float) and math.isnan(v):
+        return True
+    return isinstance(v, str) and not v.strip()
+
+
 def _none(v):
-    if v is None: return None
-    if isinstance(v, float) and math.isnan(v): return None
-    if isinstance(v, str):
-        s = v.strip().lower()
-        if s == "" or s == "nan": return None
-    return v
+    return None if _blank(v) else v
+
+# A blank cell leaves the stored value as it is; this word in a cell empties the field on purpose.
+CLEAR = "clear"
+VALIDATION_FLAGS = ("bbox_is_validated", "is_validated")   # true/false only: blank leaves them, CLEAR is an error
+
+
+def _is_clear(v):
+    return isinstance(v, str) and v.strip().lower() == CLEAR
+
+
+def _keep_or_clear(cells):
+    """Drop blank cells (the field stays as it is) and turn CLEAR into None (the field is emptied)."""
+    return {col: None if _is_clear(val) else val for col, val in cells.items() if not _blank(val)}
+
+
+def _differs(new, current):
+    """Is this a change? Compared as text (Decimal, date), but the text 'None' is not an empty field."""
+    return (new is None) != (current is None) or str(new) != str(current)
+
+
+BOOL_FIELDS = {"image_has_multiple_individuals", "bbox_is_validated", "is_validated"}
+ID_FIELDS = {"depicts_valid_name_id", "depicts_described_name_id"}
+
+
+def _parse_cell(col, raw):
+    """A filled cell (not blank, not CLEAR) as its field's type. Returns (value, error): a value that can't be read
+    is an error, never an empty field."""
+    text = str(raw).strip()
+    if col in BOOL_FIELDS:
+        value = _to_bool(text)
+        return (value, None) if value is not None else (None, f"{col} '{text}' must be true or false")
+    if col in BOX_COLUMNS:
+        try:
+            value = float(text)
+        except ValueError:
+            value = math.nan
+        if math.isfinite(value):
+            return value, None
+        return None, f"{col} '{text}' is not a number (use a dot for decimals, e.g. 0.25)"
+    if col == "resolution_in_ppmm":
+        value = _to_decimal(text)
+        return (value, None) if value is not None else (None, f"{col} '{text}' must be a number like 12.5")
+    if col == "image_date_taken":
+        value = _to_date(text)
+        return (value, None) if value is not None else (None, f"{col} '{text}' must be a date like 2024-05-17")
+    if col in ID_FIELDS:
+        return text, None
+    return raw, None
+
 
 def _same_cell(new, current):
     """Does this CSV cell hold what is already stored (None for blank)? Used to leave old data alone."""
-    if is_blank(new):
+    if _blank(new):
         return current is None
     if current is None:
         return False
@@ -81,26 +135,28 @@ def _to_bool(v):
     if s in {"0", "false", "f", "no", "n"}: return False
     return None
 
+# Year first only (2024-05-17, 2024/05/17, with or without a time): 5/6/2024 could be May or June.
+_DATE = re.compile(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T].*)?")
+
+
 def _to_date(v):
     v = _none(v)
     if v is None: return None
     if isinstance(v, datetime): return v.date()
     if isinstance(v, date): return v
-    # pd.read_csv leaves dates as text; [:10] drops a time part such as "2024-05-17 10:30:00".
-    if isinstance(v, str):
-        try: return date.fromisoformat(v.strip()[:10])
-        except ValueError: return None
-    # Pandas timestamp fallback
-    try: return v.date() 
-    except Exception: return None
+    match = _DATE.fullmatch(str(v).strip())
+    if not match: return None
+    try: return date(*map(int, match.groups()))
+    except ValueError: return None
 
 def _to_decimal(v):
     v = _none(v)
     if v is None: return None
     try:
-        return Decimal(str(v)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+        value = Decimal(str(v).strip()).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
     except Exception:
         return None
+    return value if value.is_finite() else None
 
 class Command(BaseCommand):
     help = "Process a single UpdateBatch (validate + apply) with split schema support."
@@ -123,7 +179,8 @@ class Command(BaseCommand):
         batch.mark_validating()
 
         try:
-            df = pd.read_csv(batch.file.path)
+            # As text: 0123 keeps its zero, 4521 doesn't become 4521.0, and NA (Namibia) is a value, not a blank.
+            df = pd.read_csv(batch.file.path, dtype=str, keep_default_na=False)
             df.columns = modern_columns(df.columns)
         except Exception as e:
             self._fail(batch, f"Cannot read CSV: {e}")
@@ -195,25 +252,31 @@ class Command(BaseCommand):
                 elif col in IMAGE_FIELDS:
                     # Update image fields
                     i_updates[col] = val
-            
-            # A validation flag must be a readable true/false (blank leaves it alone). Otherwise a typo
-            # would either be ignored or reach the database as a raw error.
-            unreadable = [
-                (col, raw) for col, raw in (
-                    ("bbox_is_validated", b_updates.get("bbox_is_validated")),
-                    ("is_validated", i_updates.get("is_validated")),
-                ) if not is_blank(raw) and _to_bool(raw) is None
-            ]
-            if unreadable:
-                col, raw = unreadable[0]
-                errors.append(f"Row {row_num}: {col} '{raw}' must be true or false.")
+
+            flag = next((c for c in VALIDATION_FLAGS if _is_clear({**b_updates, **i_updates}.get(c))), None)
+            if flag:
+                errors.append(f"Row {row_num}: {flag} cannot be CLEAR; write true or false, or leave it blank.")
+                continue
+            box_cleared = [c for c in BOX_COLUMNS if _is_clear(b_updates.get(c))]
+            b_updates, i_updates = _keep_or_clear(b_updates), _keep_or_clear(i_updates)
+
+            # Every filled cell must be readable as its type (true/false, a number, a date). Otherwise a typo
+            # or a date Excel rewrote would empty the field, be ignored, or reach the database as a raw error.
+            problems = []
+            for cells in (b_updates, i_updates):
+                for col, raw in cells.items():
+                    if raw is not None:   # None: CLEAR
+                        cells[col], problem = _parse_cell(col, raw)
+                        problems += [problem] if problem else []
+            if problems:
+                errors.append(f"Row {row_num}: {problems[0]}.")
                 continue
 
-            if "label_source" in b_updates and not is_blank(b_updates["label_source"]):
+            if b_updates.get("label_source") is not None:
                 source, ok = parse_tier(b_updates["label_source"])
                 if not ok:
                     errors.append(f"Row {row_num}: label_source '{b_updates['label_source']}' must be one of "
-                                  f"{', '.join(k for k, _ in Beetles.LabelSource.choices)} (or blank for No ID).")
+                                  f"{', '.join(k for k, _ in Beetles.LabelSource.choices)} (or CLEAR for No ID).")
                     continue
                 b_updates["label_source"] = source
 
@@ -228,11 +291,14 @@ class Command(BaseCommand):
             if box_touched and box_changed:
                 final_box, box_error = parse_box(*final_cells)
                 if box_error:
-                    errors.append(f"Row {row_num}: {box_error}.")
+                    hint = " (write CLEAR in all four to remove the box)" if box_cleared else ""
+                    errors.append(f"Row {row_num}: {box_error}{hint}.")
                     continue
             else:
                 stored_box, stored_error = parse_box(*current_cells)
                 final_box = None if stored_error else stored_box
+            # Will the record be without a box after this row? (for the duplicate-box check below)
+            boxless = final_box is None if (box_touched and box_changed) else beetle_obj.bbox_x is None
 
             if "bbox_is_validated" in b_updates:
                 wants_validated = _to_bool(b_updates["bbox_is_validated"])
@@ -254,29 +320,37 @@ class Command(BaseCommand):
                                   "Validate on the annotation page, or leave the cell as downloaded.")
                     continue
 
-            notes = _none(row.get("update_notes"))
+            notes = row.get("update_notes")
             updates_plan.append({
-                "notes": None if is_blank(notes) else str(notes).strip(),   # why (optional column)
+                # why (optional column): blank keeps the old note, CLEAR removes it
+                "notes": None if _blank(notes) else "" if _is_clear(notes) else str(notes).strip(),
                 "beetle": beetle_obj,
                 "b_data": b_updates,
                 "i_data": i_updates,
                 "is_new": is_new,
                 "row_num": row_num,
                 "final_box": final_box,
+                "boxless": boxless,
             })
+
+        errors += self._clashes(updates_plan)
 
         # A new box on an image whose record has no box yet would leave that record behind, unboxed,
         # next to a duplicate. The box belongs on that record (use its record_id), as in the annotator.
-        boxed_here = {p["beetle"].pk for p in updates_plan if not p["is_new"] and p["final_box"]}
+        # Records in this batch count as they will be after it (a box added, or removed with CLEAR).
+        in_batch = [p for p in updates_plan if not p["is_new"]]
         unboxed_by_image = {}
         for plan in updates_plan:
             if not (plan["is_new"] and plan["final_box"]):
                 continue
             image_id = plan["beetle"].image_asset_id
             if image_id not in unboxed_by_image:
-                unboxed_by_image[image_id] = list(
+                unboxed_by_image[image_id] = [
+                    p["beetle"].pk for p in in_batch
+                    if p["beetle"].image_asset_id == image_id and p["boxless"] and not p["beetle"].is_deleted
+                ][:1] or list(
                     Beetles.objects.filter(image_asset_id=image_id, is_deleted=False, bbox_x__isnull=True)
-                    .exclude(pk__in=boxed_here).values_list("id", flat=True)[:1]
+                    .exclude(pk__in=[p["beetle"].pk for p in in_batch]).values_list("id", flat=True)[:1]
                 )
             if unboxed_by_image[image_id]:
                 errors.append(
@@ -331,17 +405,14 @@ class Command(BaseCommand):
                                 obj.bbox_validated_by = None
                                 obj.bbox_validated_at = None
                         elif k in ("label_source", "label_source_detail"):
-                            val = "" if is_blank(v) else str(v).strip()[:255]   # these are never NULL
-                        elif k in ["depicts_valid_name_id", "depicts_described_name_id"]:
-                            val = _none(v)
-                            if val is not None:
-                                # Force to string and strip Pandas floating '.0' if present
-                                val = str(val).replace('.0', '').strip()
+                            val = "" if v is None else str(v).strip()[:255]   # these are never NULL
+                        elif k in ID_FIELDS:
+                            val = None if v is None else str(v).strip()   # read as text: no pandas '.0' to undo
                         else: 
                             val = _none(v)
                         
                         current = getattr(obj, k, None)
-                        if str(val) != str(current):
+                        if _differs(val, current):
                             setattr(obj, k, val)
                             has_b_change = True
                             
@@ -351,7 +422,7 @@ class Command(BaseCommand):
                     
                     # Who changed the record and why (#350); a blank update_notes leaves the old note
                     if plan["notes"] is not None and plan["notes"] != (obj.update_notes or ""):
-                        obj.update_notes = plan["notes"]
+                        obj.update_notes = plan["notes"] or None
                         has_b_change = True
                     if plan["is_new"] or has_b_change:
                         obj.last_updated_by = batch.uploaded_by
@@ -388,8 +459,11 @@ class Command(BaseCommand):
                     # 2. Update ImageAsset
                     # We update image fields if provided. Note: this affects ALL specimens linked to this image.
                     has_i_change = False
-                    if i_data and obj.image_asset:
-                        img = obj.image_asset
+                    if i_data and obj.image_asset_id:
+                        # Fresh, and only the changed fields saved: an earlier row (or the validation the ROI save
+                        # above may have made) must not be overwritten by a copy read before the batch began.
+                        img = ImageAsset.objects.get(pk=obj.image_asset_id)
+                        changed_fields = []
                         for k, v in i_data.items():
                             if k == "image_has_multiple_individuals": val = _to_bool(v)
                             elif k == "is_validated":
@@ -406,13 +480,14 @@ class Command(BaseCommand):
                             current = getattr(img, k, None)
                             if k == "is_validated":
                                 current = start_image_validated.get(img.id, current)
-                            if str(val) != str(current):
+                            if _differs(val, current):
                                 setattr(img, k, val)
-                                has_i_change = True
-                        
+                                changed_fields.append(k)
+
+                        has_i_change = bool(changed_fields)
                         if has_i_change:
                             img.last_updated_by = batch.uploaded_by
-                            img.save()
+                            img.save(update_fields=changed_fields + ["last_updated_by", "updated_at"])
 
                     if plan["is_new"] or has_b_change or has_i_change:
                         changed_count += 1
@@ -428,6 +503,32 @@ class Command(BaseCommand):
 
         except Exception as e:
             self._fail(batch, f"Database error during apply: {e}")
+
+    @staticmethod
+    def _clashes(updates_plan):
+        """Rows that would overwrite each other: one record on two rows, or one image given two different values
+        for the same field (a download repeats an image's values on every row of that image)."""
+        def rows(nums):
+            nums = sorted(nums)
+            return f"Rows {', '.join(map(str, nums[:-1]))} and {nums[-1]}"
+
+        errors = []
+        by_record, by_image = {}, {}
+        for plan in updates_plan:
+            if not plan["is_new"]:
+                by_record.setdefault(plan["beetle"].pk, []).append(plan["row_num"])
+            for col, value in plan["i_data"].items():
+                key = value.strip() if isinstance(value, str) else value
+                by_image.setdefault((plan["beetle"].image_asset_id, col), {}).setdefault(key, []).append(plan["row_num"])
+        for pk, nums in by_record.items():
+            if len(nums) > 1:
+                errors.append(f"{rows(nums)} are the same record (record_id {pk}); put its changes on one row.")
+        for (image_id, col), values in by_image.items():
+            if len(values) > 1:
+                nums = [n for group in values.values() for n in group]
+                errors.append(f"{rows(nums)} give different {col} for the same image ({image_id}); "
+                              "make them the same, or leave all but one blank.")
+        return errors
 
     def _fail(self, batch, reason):
         self.stderr.write(self.style.ERROR(reason))
