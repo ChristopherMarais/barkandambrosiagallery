@@ -40,7 +40,7 @@ BEETLE_FIELDS = {
 from beetlesgallery.beetles_app.identification import parse_tier
 UPDATE_IGNORED_COLS = {
     "image_id", "taxonomy_scientific_name", "taxonomy_subfamily", 
-    "taxonomy_tribe", "taxonomy_genus", "taxonomy_species",
+    "taxonomy_tribe", "taxonomy_genus", "taxonomy_species", "original_filename",
 }   # update_notes is read on its own: why the record changed
 
 # -----------------------
