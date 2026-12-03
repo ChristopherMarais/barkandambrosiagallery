@@ -132,7 +132,7 @@ class ProcessSingleUpdateTests(PageBehaviourCase):
         moved, kept = make_beetle(taxon=old), make_beetle(taxon=old)
         kept_id = kept.depicts_valid_name_id
 
-        # The blank cell makes pandas read the column as floats (4521.0); the command must strip the ".0".
+        # The file is read as text, so a blank cell no longer turns 4521 into 4521.0.
         # A blank cell leaves the name as it is (CLEAR empties it: test_update_blank_keeps).
         self.run_rows(
             download_row(moved, depicts_valid_name_id="4521"),
