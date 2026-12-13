@@ -62,7 +62,7 @@ urlpatterns = [
     # Species, genus, tribe and subfamily pages: images, names and what the literature says (knowledge_views.py)
     path('taxonomy/species/<str:species_id>/', knowledge_views.species_page, name='species_page'),
     path('taxonomy/species/<str:species_id>/facts.csv', knowledge_views.species_csv, name='species_csv'),
-    path('taxonomy/facts/<str:fact_id>/', knowledge_views.fact_card, name='fact_card'),
+    path('taxonomy/facts/<path:fact_id>/', knowledge_views.fact_card, name='fact_card'),   # path: some ids have a slash
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/$', knowledge_views.group_page, name='group_page'),
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/facts\.csv$', knowledge_views.group_csv, name='group_csv'),
 

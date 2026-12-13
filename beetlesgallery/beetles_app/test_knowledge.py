@@ -298,6 +298,12 @@ class FactCardTests(KnowledgeCase):
         other = self.client.get(reverse("fact_card", args=["f7"]))
         self.assertEqual([f.pk for f in other.context["others"]], ["f8"])
 
+    def test_an_id_with_a_slash_opens_too(self):
+        tables = small_release()
+        tables["edges"][0]["object"] = "marker:mRNA/EST"
+        self.load(tables)
+        self.assertContains(self.client.get("/taxonomy/facts/dna%3Aspecies%3AT-1%3Amarker%3AmRNA%2FEST/"), "mRNA/EST")
+
 
 class DownloadTests(KnowledgeCase):
     def rows(self, url):
