@@ -203,7 +203,7 @@ button.kg-row:hover { background: #f3f4f6; }
 .kg-edit { margin: 0.5rem 0; }
 .kg-edit > summary, .kg-reason > summary { display: inline-flex; align-items: center; cursor: pointer; list-style: none; }
 .kg-edit > summary::-webkit-details-marker, .kg-reason > summary::-webkit-details-marker { display: none; }
-.kg-edit[open] > summary { background: #e5e7eb; }
+.kg-edit[open] > summary, .kg-reason[open] > summary { background: #e5e7eb; }
 .kg-form { margin-top: 0.5rem; padding: 0.75rem; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 0.625rem; }
 .kg-what-to-do { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin-bottom: 0.5rem; }
 .kg-what-to-do label { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2rem; font-size: 0.875rem; font-weight: 600; color: #1f2937; }
