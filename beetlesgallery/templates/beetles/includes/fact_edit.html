@@ -10,7 +10,8 @@ do with it. In the list of changes (next: the page to come back to) and in a fac
   {% if edit.note %}<p class="kg-comment-text">{{ edit.note|urlizetrunc:60|linebreaksbr }}</p>{% endif %}
   {% if edit.decider and edit.status != "accepted" or edit.decider and edit.decider != edit.by or edit.decision_note %}<p class="kg-note">{{ edit.get_status_display }} by {{ edit.decider|default:"a former member" }}, {{ edit.decided_at|date:"j M Y" }}{% if edit.decision_note %}: {{ edit.decision_note }}{% endif %}</p>{% endif %}
   {% if edit.status == "taken" %}<p class="kg-note">The knowledge graph now says the same.</p>{% endif %}
-  {% if edit.gone %}<p class="kg-note kg-again">The knowledge graph no longer has this fact, so it is off the page. Add it again if it should stay.</p>
+  {% if edit.check_again == "gone" %}<p class="kg-note kg-again">The knowledge graph no longer has this fact, so it is off the page. Add it again if it should stay.</p>
+  {% elif edit.check_again == "twice" %}<p class="kg-note kg-again">The knowledge graph now has this fact of its own too, so it is listed twice. Please remove one of them.</p>
   {% elif edit.check_again %}<p class="kg-note kg-again">The knowledge graph changed this fact since. Is the change still right?</p>{% endif %}
   {% if edit.can_decide or edit.can_undo or edit.can_accept_again or edit.can_keep or edit.own %}
   <form method="post" action="{% url 'fact_decide' %}" class="kg-decide"{% if card %} data-kg-form{% endif %}>{% csrf_token %}
@@ -20,7 +21,7 @@ do with it. In the list of changes (next: the page to come back to) and in a fac
     <button name="do" value="accept" class="btn-primary">Accept</button>
     <details class="kg-reason"><summary class="btn-secondary">Decline</summary><span><input name="why" maxlength="300" aria-label="Why decline it" placeholder="Why? The writer sees this"> <button name="do" value="decline" class="btn-secondary">Decline</button></span></details>
     {% elif edit.can_accept_again %}<button name="do" value="accept" class="btn-secondary">Accept after all</button>{% endif %}
-    {% if edit.can_keep %}<button name="do" value="keep" class="btn-primary">{% if edit.gone %}OK{% else %}Keep it{% endif %}</button>{% endif %}
+    {% if edit.can_keep %}<button name="do" value="keep" class="btn-primary">{% if edit.check_again == "changed" %}Keep it{% else %}OK{% endif %}</button>{% endif %}
     {% if edit.can_undo %}<button name="do" value="undo" class="{% if card %}kg-all{% else %}btn-secondary{% endif %}">Undo</button>{% endif %}
     {% if edit.own %}<button name="do" value="take_back" class="kg-all">Take it back</button>{% endif %}
   </form>

@@ -101,7 +101,8 @@ tribe and subfamily a moment later by the background worker.
 * the release now says the same: the change is done with, and shows as "In the knowledge graph". Should a later release go
   back on it, the change counts again;
 * the release has a fact that people had added: its sources, votes and comments move to the release's fact;
-* the release changed the same fact in another way, or dropped it: the change is listed under "Check again" for an editor;
+* the release changed the same fact in another way, dropped it, or has the corrected fact of its own as well: the change is
+  listed under "Check again" for an editor;
 * otherwise it simply stays on top.
 
 Editors can download all changes as a CSV from `/taxonomy/edits/`, to bring them into the next release.

@@ -101,7 +101,7 @@ def changes(request):
     if mine:
         rows = rows.filter(user=request.user)
     count = dict(rows.order_by().values_list("status").annotate(n=Count("pk")))
-    again = rows.filter(check_again=True)
+    again = rows.exclude(check_again="")
     tabs = [("waiting", "Waiting", count.get("waiting", 0)), ("accepted", "Accepted", count.get("accepted", 0) + count.get("taken", 0)),
             ("declined", "Declined", count.get("declined", 0)), ("undone", "Undone", count.get("undone", 0))]
     if n := again.count():

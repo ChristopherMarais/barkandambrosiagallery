@@ -231,6 +231,11 @@ class KnowledgeEdit(models.Model):
         UNDONE = "undone", "Undone"
         TAKEN = "taken", "In the knowledge graph"   # a later release says the same
 
+    class Again(models.TextChoices):
+        CHANGED = "changed", "The release changed the fact in another way"
+        GONE = "gone", "The release dropped the fact"
+        TWICE = "twice", "The release has the corrected fact of its own too"
+
     kind = models.CharField(max_length=10, choices=Kind.choices)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.WAITING)
     fact = models.ForeignKey(KnowledgeFact, on_delete=models.CASCADE, null=True, blank=True, related_name="edits",
@@ -252,7 +257,8 @@ class KnowledgeEdit(models.Model):
     decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     decided_at = models.DateTimeField(null=True, blank=True)
     decision_note = models.CharField(max_length=300, blank=True)
-    check_again = models.BooleanField(default=False, help_text="A later release changed the fact since")
+    check_again = models.CharField(max_length=10, choices=Again.choices, blank=True,
+                                   help_text="Why an editor should look at it again after a later release")
 
     class Meta:
         db_table = "knowledge_edit"

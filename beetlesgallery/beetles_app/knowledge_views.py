@@ -101,7 +101,8 @@ def fact_card(request, fact_id):
 
 def get_fact(fact_id):
     """The fact as it reads now, with accepted edits on it (fact.edited, fact.removed), or a 404."""
-    return edits.put_on([get_object_or_404(KnowledgeFact, pk=fact_id.replace("\x00", ""))], keep_removed=True, fact=fact_id)[0]
+    fact = get_object_or_404(KnowledgeFact, pk=fact_id.replace("\x00", ""))
+    return edits.put_on([fact], keep_removed=True, fact=fact.pk)[0]
 
 
 def card(request, fact, **more):

@@ -23,7 +23,7 @@ from .knowledge_people import Refused, is_editor, opened, shown_name
 from .knowledge_words import BOXES, PARTS, SENTENCES, SEXES, WRITTEN, Known, clean, key, read_source, sentence, tidy_text, year_of
 from .models import Taxon
 
-Kind, Status, S = KnowledgeEdit.Kind, KnowledgeEdit.Status, KnowledgeFact.Section
+Kind, Status, Again, S = KnowledgeEdit.Kind, KnowledgeEdit.Status, KnowledgeEdit.Again, KnowledgeFact.Section
 LIVE = (Status.ACCEPTED, Status.TAKEN)   # what counts: TAKEN is accepted too, only the release now says the same
 EDITS_PER_HOUR = 30
 LONGEST_NOTE = 2000
@@ -62,7 +62,8 @@ def put_on(facts, keep_removed=False, **which):
                     fact.edited = edit
                     for part, value in edit.after.items():
                         setattr(fact, part, value)
-                    fact.statement = sentence(edit.name, fact.predicate, parts_of(fact))
+                    if fact.predicate in SENTENCES:
+                        fact.statement = sentence(edit.name, fact.predicate, parts_of(fact))
             if edit.adds_source and not (edit.kind == Kind.ADD and fact.by_people):
                 fact.works += 1
         if keep_removed or not fact.removed:
@@ -132,6 +133,7 @@ class OutOfDate(Refused):
     """The form shows something older than the page."""
 
 
+IDENTITY = ("label", "group", "region", "target")   # these belong together, like a state and its country
 # The parts that decide which plant, place or character a fact is about
 LINKED = {S.SIZE: ("label", "aspect"), S.TRAITS: ("group", "aspect")}
 
@@ -155,7 +157,8 @@ def _correct(edit, fact, typed, known, listed):
             raise Refused(f"Please fill in: {boxes['label'].lower()}.")
         if new["sex"] not in SEXES:
             raise Refused("The sex must be female, male or empty.")
-    edit.after = {one: new[one] for one in PARTS if new[one] != now[one]}
+    together = IDENTITY if any(new[one] != now[one] for one in IDENTITY) else ()
+    edit.after = {one: new[one] for one in PARTS if new[one] != now[one] or one in together}
     edit.before = {one: now[one] for one in edit.after}
     if key(fact.predicate, new) != key(fact.predicate, now) and listed[(fact.subject, key(fact.predicate, new))]:
         raise Refused(TWICE.format(new["label"]))
@@ -220,7 +223,7 @@ def _decide(edits, status, editor, note=""):
     now = timezone.now()
     for edit in edits:
         edit.status, edit.decided_by, edit.decided_at, edit.decision_note = status, editor, now, note[:300]
-        edit.check_again = False
+        edit.check_again = ""
 
 
 DECIDED = ["status", "decided_by", "decided_at", "decision_note", "check_again", "fact"]
@@ -259,6 +262,8 @@ class _Pages:
         for one in (KnowledgeEdit.objects.filter(status=Status.ACCEPTED, kind=Kind.CORRECT, fact__in={e.fact_id for e in edits})
                     .order_by("decided_at", "id")):
             self.above[one.fact_id].append(one)
+        before = [e.fact_id for e in edits if e.kind == Kind.ADD and e.fact_id]   # added, undone, and perhaps added again
+        self.added = {f.pk: f for f in put_on(KnowledgeFact.objects.filter(pk__in=before), keep_removed=True, fact__in=before)}
 
     def accept(self, edit):
         """Take the edit in and return "", or say why it cannot be."""
@@ -266,7 +271,10 @@ class _Pages:
         if edit.status in LIVE:
             return "It was already accepted."
         if edit.kind == Kind.ADD:
-            new = (edit.subject, key(edit.predicate, edit.after))
+            again = self.added.get(edit.fact_id)
+            if again and again.removed:
+                return "It was removed since. Undo that first."
+            new = _key(again) if again else (edit.subject, key(edit.predicate, edit.after))
             if self.listed[new]:
                 return "This fact is listed already."
             self.listed[new] += 1
@@ -298,7 +306,7 @@ class _Pages:
         if edit.kind == Kind.CORRECT:
             above = self.above[fact.pk]
             later = above[[one.pk for one in above].index(edit.pk) + 1:]
-            if any(_touch(edit, one) for one in later):
+            if any(edit.after.keys() & one.after.keys() for one in later):
                 return "It was corrected again since. Undo that first."
             if why_not := self._change(fact, edit.before):
                 return why_not
@@ -315,13 +323,6 @@ class _Pages:
         for part, value in parts.items():
             setattr(fact, part, value)
         return ""
-
-
-IDENTITY = {"label", "group", "region", "target"}   # these belong together: a state and its country
-
-
-def _touch(one, other):
-    return bool(one.after.keys() & other.after.keys()) or bool(one.after.keys() & IDENTITY and other.after.keys() & IDENTITY)
 
 
 def _add_facts(edits):
@@ -344,7 +345,8 @@ def _sync_sources(edits):
     rows = KnowledgeEvidence.objects.filter(fact__in=facts, supports=True)
     released = set(rows.filter(edit=None, source__in=names).values_list("fact_id", "source_id"))
     wanted = {}
-    for edit in KnowledgeEdit.objects.filter(fact__in=facts, source_id__in=names, status__in=LIVE).order_by("decided_at", "id"):
+    naming = KnowledgeEdit.objects.filter(fact__in=facts, source_id__in=names, status__in=LIVE).order_by("decided_at", "id")
+    for edit in sorted(naming, key=lambda e: e.kind != Kind.ADD):   # what a fact was added with counts as its own
         if (edit.fact_id, edit.source_id) not in released:
             wanted.setdefault((edit.fact_id, edit.source_id), edit)
     giving = [e.pk for e in wanted.values()]
@@ -402,15 +404,17 @@ def undo(edits, editor, note=""):
 @transaction.atomic
 def keep(edits, editor):
     """A later release changed the fact, and the edit is still right: it now counts as made to what the release says."""
+    refused = [(e, "There is nothing to look at again.") for e in edits if not e.check_again]
+    edits = [e for e in edits if e.check_again]
     facts = KnowledgeFact.objects.in_bulk([e.fact_id for e in edits])
     for edit in edits:
         fact = facts[edit.fact_id]
-        if edit.kind == Kind.CORRECT and fact.in_release:
+        if edit.check_again == Again.CHANGED:
             first = _first(_corrections([fact.pk])[fact.pk])
             edit.before = {part: getattr(fact, part) if first.get(part) == edit else said for part, said in edit.before.items()}
-        edit.check_again = False
+        edit.check_again = ""
     KnowledgeEdit.objects.bulk_update(edits, ["before", "check_again"], batch_size=CHUNK)
-    return []
+    return refused
 
 
 @transaction.atomic
@@ -551,7 +555,8 @@ def after_load(shown=frozenset()):
                   .values_list("fact_id", "source_id"))
     for edit in edits:
         gone = not edit.fact.in_release
-        edit.check_again = gone and edit.kind != Kind.REMOVE and (edit.check_again or edit.fact_id in shown)
+        told = edit.check_again == Again.GONE or edit.fact_id in shown
+        edit.check_again = Again.GONE if gone and told and edit.kind != Kind.REMOVE else ""
         if edit.kind == Kind.REMOVE:
             edit.status = Status.TAKEN if gone else Status.ACCEPTED
         elif edit.kind == Kind.SOURCE:
@@ -561,6 +566,7 @@ def after_load(shown=frozenset()):
             _compare(chain)
     KnowledgeEdit.objects.bulk_update(edits, ["status", "check_again"], batch_size=CHUNK)
     edits += _merge(edits)
+    _find_doubles(edits)
     _sync_sources(edits)
     refresh(edits)
 
@@ -589,7 +595,7 @@ def _compare(chain):
     """Corrections of one fact, oldest first, against the release's fact. When the release says what the first few of them made
     of it, those are taken over."""
     fact, first = chain[0].fact, _first(chain)
-    said = {part: edit.before[part] for part, edit in first.items()}
+    said = {part: edit.before.get(part, "") for part, edit in first.items()}
     steps = [dict(said)]
     for edit in chain:
         steps.append({**steps[-1], **edit.after})
@@ -601,7 +607,7 @@ def _compare(chain):
     if not same:
         for part, edit in first.items():
             if released[part] not in (said[part], steps[-1][part]):
-                edit.check_again = True
+                edit.check_again = Again.CHANGED
 
 
 def _now_known():
@@ -619,8 +625,8 @@ def _now_known():
 
 
 def _merge(edits):
-    """Facts that people added, or corrected, and that the release now has under an id of its own: the sources, votes and
-    comments go there. Returns the edits that moved."""
+    """Facts that people added, and facts they corrected that the release dropped since, when the release has the same fact
+    under another id: their sources, votes and comments go there. Returns the edits that did."""
     subjects = sorted({e.subject for e in edits if e.fact.by_people or not e.fact.in_release})
     released, added, moved = {}, {}, []
     for start in range(0, len(subjects), CHUNK):
@@ -631,31 +637,54 @@ def _merge(edits):
                 released[_key(fact)] = fact
     for fact in added.values():
         if same := released.get(_key(fact)):
-            on_it = KnowledgeEdit.objects.filter(fact=fact)
-            on_it.filter(kind=Kind.CORRECT, status=Status.ACCEPTED).update(status=Status.TAKEN, check_again=False)
-            on_it.filter(kind=Kind.ADD).update(status=Status.TAKEN, check_again=False)
             KnowledgeFact.objects.filter(pk=fact.pk).update(in_release=False)
-            moving = list(on_it.exclude(kind=Kind.CORRECT).values_list("pk", flat=True))
-            KnowledgeEvidence.objects.filter(edit__in=moving).update(fact=same)
-            on_it.filter(pk__in=moving).update(fact=same)
-            _move_said(fact, same)
-            moved += KnowledgeEdit.objects.filter(pk__in=moving, status__in=LIVE).select_related("fact")
+            KnowledgeEdit.objects.filter(fact=fact, kind=Kind.ADD).update(status=Status.TAKEN)
+            moved += _move(fact, same)
     for fact_id, chain in _corrections({e.fact_id for e in edits if not e.fact.in_release}, edits).items():
         fact = chain[0].fact   # the release dropped it: perhaps because it now has the corrected one
         for edit in chain:
             for part, value in edit.after.items():
                 setattr(fact, part, value)
         if same := released.get(_key(fact)):
-            for edit in chain:
-                edit.status, edit.check_again = Status.TAKEN, False
-            KnowledgeEdit.objects.bulk_update(chain, ["status", "check_again"])
             fact.corrected_at = chain[-1].decided_at
-            _move_said(fact, same)
+            moved += _move(fact, same)
     return moved
 
 
+def _find_doubles(edits):
+    """A fact that people corrected, while the release has that fact of its own too: an editor should remove one of them."""
+    chains = _corrections({e.fact_id for e in edits if e.kind == Kind.CORRECT and e.status == Status.ACCEPTED and e.fact.in_release}, edits)
+    subjects = sorted({chain[0].subject for chain in chains.values()})
+    for start in range(0, len(subjects), CHUNK):
+        facts = facts_of(subjects[start:start + CHUNK])
+        there = _listed(facts)
+        for fact in facts:
+            if fact.pk in chains and there[_key(fact)] > 1 and _key(fact) != _key(chains[fact.pk][0].fact):
+                last = chains[fact.pk][-1]
+                last.check_again = Again.TWICE
+                last.save(update_fields=["check_again"])
+
+
+def _move(fact, same):
+    """Everything about a fact goes to the same fact of the release. Its corrections stay behind: the release says so now.
+    Only the sources they came with go along, as sources. Returns the edits that ``same`` has now."""
+    on_it = KnowledgeEdit.objects.filter(fact=fact)
+    moving = list(on_it.exclude(kind=Kind.CORRECT).exclude(kind=Kind.REMOVE, status__in=LIVE).values_list("pk", flat=True))
+    for edit in on_it.filter(kind=Kind.CORRECT, status=Status.ACCEPTED).exclude(source_id="").order_by("decided_at", "pk"):
+        written = edit.created_at
+        edit.pk, edit.kind, edit.before, edit.after, edit.check_again, edit.adds_source = None, Kind.SOURCE, {}, {}, "", False
+        edit.save(force_insert=True)
+        KnowledgeEdit.objects.filter(pk=edit.pk).update(created_at=written)
+        moving.append(edit.pk)
+    on_it.filter(kind=Kind.CORRECT, status=Status.ACCEPTED).update(status=Status.TAKEN, check_again="")
+    KnowledgeEvidence.objects.filter(fact=fact).exclude(edit=None).delete()   # made again where they belong (_sync_sources)
+    KnowledgeEdit.objects.filter(pk__in=moving).update(fact=same, check_again="", adds_source=False)
+    _move_said(fact, same)
+    return list(KnowledgeEdit.objects.filter(pk__in=moving, status__in=LIVE).select_related("fact"))
+
+
 def _move_said(fact, same):
-    """What people said about a fact moves along to the same fact of the release, except votes from before a correction."""
+    """What people said about a fact moves along too, except votes from before a correction."""
     votes = KnowledgeVote.objects.filter(fact=fact).exclude(
         user__in=list(KnowledgeVote.objects.filter(fact=same).values_list("user", flat=True)))
     if since := getattr(fact, "corrected_at", None):
@@ -674,17 +703,16 @@ def described(edits, user, editor=None):
         edit.section_title = S(section).label
         boxes = BOXES.get(section, {})
         edit.changes = [(boxes[part], edit.before.get(part, ""), edit.after[part]) for part in WRITTEN
-                        if part in edit.after and part in boxes] if edit.kind == Kind.CORRECT else []
+                        if part in boxes and edit.before.get(part) != edit.after.get(part)] if edit.kind == Kind.CORRECT else []
         edit.says = (sentence(edit.name, edit.predicate, edit.after) if edit.kind == Kind.ADD
                      else (edit.fact.statement or edit.fact.label) if edit.fact else "")
         edit.by = shown_name(edit.user.username) if edit.user else "a former member"
         edit.decider = shown_name(edit.decided_by.username) if edit.decided_by else ""
         edit.waits = edit.status == Status.WAITING
-        edit.gone = edit.check_again and edit.fact is not None and not edit.fact.in_release
         edit.own = edit.waits and edit.user_id == user.pk
         edit.can_decide = editor and edit.waits
         edit.can_undo = editor and edit.status == Status.ACCEPTED
-        edit.can_keep = editor and edit.check_again
+        edit.can_keep = editor and bool(edit.check_again)
         edit.can_accept_again = editor and edit.status in (Status.DECLINED, Status.UNDONE)
     return edits
 
