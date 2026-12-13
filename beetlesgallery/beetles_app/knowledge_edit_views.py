@@ -176,11 +176,11 @@ def _changes_rows():
     yield "\ufeff" + writer.writerow(CHANGES_COLUMNS)
     rows = KnowledgeEdit.objects.select_related("fact", "user", "decided_by").order_by("created_at", "id")
     for edit in rows.iterator(chunk_size=500):
-        said = edits.sentence(edit.name, edit.predicate, edit.after) if edit.kind == "add" else edit.fact.statement or edit.fact.label
+        before = edit.before if edit.kind == "correct" else {}
         yield writer.writerow([cell(str(one)) for one in [
             _minute(edit.created_at), shown_name(edit.user.username) if edit.user else "", edit.get_kind_display(),
-            edit.get_status_display(), edit.fact_id or "", edit.subject, edit.name, edit.predicate, said,
-            *(which.get(part, "") for part in WRITTEN for which in (edit.before, edit.after)),
+            edit.get_status_display(), edit.fact_id or "", edit.subject, edit.name, edit.predicate, edits.says(edit),
+            *(which.get(part, "") for part in WRITTEN for which in (before, edit.after)),
             edit.doi, edit.url, edit.citation, edit.where, edit.note, _minute(edit.decided_at),
             shown_name(edit.decided_by.username) if edit.decided_by else "", edit.decision_note]])
 

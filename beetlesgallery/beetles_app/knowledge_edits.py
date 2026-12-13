@@ -125,6 +125,8 @@ def prepare(kind, *, fact=None, subject="", name="", predicate="", typed=None, s
         raise Refused("Please give the source: a DOI or web address, or a full citation.")
     if edit.kind in (Kind.CORRECT, Kind.REMOVE) and not (edit.note or found):
         raise Refused("Please say why, or where a source says so.")
+    if edit.kind in (Kind.REMOVE, Kind.SOURCE):
+        edit.before = parts_of(fact)   # what it is about
     return edit
 
 
@@ -181,7 +183,7 @@ def suggest(user, kind, *, fact=None, subject="", seen="", **what):
         raise Refused("Please pick what you want to update.")
     if fact is not None and (not fact.in_release or fact.removed):
         raise Refused("This fact is no longer shown.")
-    if kind == Kind.CORRECT and seen and seen != code_of(fact):
+    if fact is not None and seen and seen != code_of(fact):
         raise OutOfDate("Somebody else corrected this fact in the meantime. Please look at what it says now.")
     if not editor and opened(subject) is None:
         raise Refused("This group is not open for updates yet.")
@@ -281,6 +283,8 @@ class _Pages:
             return ""
         if fact is None or fact.removed:
             return "The fact is no longer shown."
+        if edit.kind != Kind.CORRECT and key_of(fact, **edit.before) != key_of(fact):
+            return "The fact was changed in the meantime."
         if edit.kind == Kind.REMOVE:
             self._count(fact, -1)
             fact.removed = edit
@@ -353,7 +357,8 @@ def _sync_sources(edits):
     rows = KnowledgeEvidence.objects.filter(fact__in=facts, supports=True)
     released = set(rows.filter(edit=None, source__in=names).values_list("fact_id", "source_id"))
     wanted = {}
-    naming = KnowledgeEdit.objects.filter(fact__in=facts, source_id__in=names, status__in=LIVE).order_by("decided_at", "id")
+    naming = (KnowledgeEdit.objects.filter(fact__in=facts, source_id__in=names, status__in=LIVE)
+              .exclude(kind=Kind.REMOVE).order_by("decided_at", "id"))   # the source of a removal speaks against the fact
     for edit in sorted(naming, key=lambda e: e.kind != Kind.ADD):   # what a fact was added with counts as its own
         if (edit.fact_id, edit.source_id) not in released:
             wanted.setdefault((edit.fact_id, edit.source_id), edit)
@@ -703,6 +708,18 @@ def _move_said(fact, same):
 
 # --- showing edits -------------------------------------------------------------------------------------------------------
 
+def says(edit):
+    """What a fact said when somebody changed it, or what a new one says."""
+    if edit.kind == Kind.ADD:
+        return sentence(edit.name, edit.predicate, edit.after)
+    if not edit.fact:
+        return ""
+    now = parts_of(edit.fact)
+    if edit.predicate in SENTENCES and {**now, **edit.before} != now:   # it had been corrected before that
+        return sentence(edit.name, edit.predicate, {**now, **edit.before})
+    return edit.fact.statement or edit.fact.label
+
+
 def described(edits, user, editor=None):
     """Each edit ready for includes/fact_edit.html: what changed in words, who did it, and what this person may do with it."""
     editor = is_editor(user) if editor is None else editor
@@ -712,8 +729,7 @@ def described(edits, user, editor=None):
         boxes = BOXES.get(section, {})
         edit.changes = [(boxes[part], edit.before.get(part, ""), edit.after[part]) for part in WRITTEN
                         if part in boxes and edit.before.get(part) != edit.after.get(part)] if edit.kind == Kind.CORRECT else []
-        edit.says = (sentence(edit.name, edit.predicate, edit.after) if edit.kind == Kind.ADD
-                     else (edit.fact.statement or edit.fact.label) if edit.fact else "")
+        edit.says = says(edit)
         edit.by = shown_name(edit.user.username) if edit.user else "a former member"
         edit.decider = shown_name(edit.decided_by.username) if edit.decided_by else ""
         edit.waits = edit.status == Status.WAITING

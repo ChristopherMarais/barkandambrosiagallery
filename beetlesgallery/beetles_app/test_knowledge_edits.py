@@ -232,6 +232,30 @@ class DecideTests(EditCase):
         self.decide("accept", first)
         self.assertEqual(self.facts()["f4"].group, "Germany")
 
+    def test_a_removal_or_source_is_not_taken_for_what_the_fact_says_later(self):
+        removal = self.suggestion(kind="remove", note="Not in the paper")
+        source = self.suggestion("f7", kind="source", **NEW)
+        self.as_editor()
+        self.send(label="Picea abies", note="x")
+        self.send("f7", label="concave", note="x")
+        page = self.client.post(reverse("fact_decide"), {"do": "accept", "edit": [removal.pk, source.pk]}, follow=True)
+        self.assertContains(page, "changed in the meantime")
+        self.assertEqual((self.status(removal), self.status(source)), ("waiting", "waiting"))
+        self.assertEqual((self.label(), self.facts()["f7"].works), ("Picea abies (L.) H.Karst.", 1))
+
+    def test_the_list_says_what_the_fact_said_at_the_time(self):
+        self.as_editor()
+        self.send(label="Picea abies", note="x")
+        self.send(kind="remove", note="y")
+        removal, correction = self.client.get(reverse("fact_changes"), {"status": "accepted"}).context["edits"]
+        self.assertIn("Picea abies", removal.says)
+        self.assertIn("Pinus radiata", correction.says)
+
+    def test_the_source_of_a_removal_does_not_support_the_fact(self):
+        removal = edits.suggest(self.editor, "remove", fact=self.facts()["f1"], **NEW)
+        self.assertEqual((removal.status, removal.source_id), ("accepted", "doi:10.1234/abc.5"))
+        self.assertFalse(KnowledgeEvidence.objects.filter(source="doi:10.1234/abc.5").exists())
+
     def test_undoing_never_lists_a_fact_twice(self):
         self.as_editor()
         self.send(kind="remove", note="Better source below")
