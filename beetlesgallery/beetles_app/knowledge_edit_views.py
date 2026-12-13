@@ -24,7 +24,8 @@ from . import knowledge_edits as edits
 from .areas import FACTS, area_required
 from .knowledge_models import KnowledgeEdit
 from .knowledge_people import Refused, is_editor, shown_name
-from .knowledge_views import Echo, card, cell, get_fact
+from .knowledge_sheet import cell
+from .knowledge_views import Echo, card, get_fact
 from .knowledge_words import ADD, ADDABLE, WRITTEN, boxes
 
 Status = KnowledgeEdit.Status
@@ -137,7 +138,7 @@ def decide(request):
     Sent from the list, or with ``card`` from a fact's pop-up, which is then shown again."""
     what, note = request.POST.get("do", ""), request.POST.get("why", "")
     ids = [int(one) for one in request.POST.getlist("edit") if one.isdecimal() and len(one) < 16][:AT_ONCE]
-    some = list(KnowledgeEdit.objects.filter(pk__in=ids).select_related("fact").order_by("pk"))   # the oldest goes first
+    some = list(KnowledgeEdit.objects.filter(pk__in=ids).exclude(status=Status.DRAFT).select_related("fact").order_by("pk"))   # the oldest goes first
     error, done = "", ""
     try:
         if what == "take_back":
@@ -174,7 +175,7 @@ def decide(request):
 def _changes_rows():
     writer = csv.writer(Echo(), lineterminator="\r\n")
     yield "\ufeff" + writer.writerow(CHANGES_COLUMNS)
-    rows = KnowledgeEdit.objects.select_related("fact", "user", "decided_by").order_by("created_at", "id")
+    rows = KnowledgeEdit.objects.exclude(status=Status.DRAFT).select_related("fact", "user", "decided_by").order_by("created_at", "id")
     for edit in rows.iterator(chunk_size=500):
         before = edit.before if edit.kind == "correct" else {}
         yield writer.writerow([cell(str(one)) for one in [

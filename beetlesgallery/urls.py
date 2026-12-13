@@ -22,7 +22,7 @@ from beetlesgallery.beetles_app import interaction_upload_views
 from beetlesgallery.beetles_app import interaction_downloads
 from beetlesgallery.beetles_app import access_views
 from beetlesgallery.beetles_app import privacy_views
-from beetlesgallery.beetles_app import knowledge_edit_views, knowledge_views
+from beetlesgallery.beetles_app import knowledge_edit_views, knowledge_sheet_views, knowledge_views
 from beetlesgallery.beetles_app.views import LoginViewWithRedirectMessage, PostOnlyLogoutView
 
 urlpatterns = [
@@ -66,6 +66,9 @@ urlpatterns = [
     path('taxonomy/edits/', knowledge_edit_views.changes, name='fact_changes'),
     path('taxonomy/edits/add/', knowledge_edit_views.fact_add, name='fact_add'),
     path('taxonomy/edits/decide/', knowledge_edit_views.decide, name='fact_decide'),
+    path('taxonomy/edits/bulk/', knowledge_sheet_views.bulk, name='facts_bulk'),
+    path('taxonomy/edits/bulk/sheet.csv', knowledge_sheet_views.sheet_csv, name='facts_sheet'),
+    path('taxonomy/edits/bulk/<int:upload_id>/', knowledge_sheet_views.upload_page, name='facts_upload'),
     path('taxonomy/edits/changes.csv', knowledge_edit_views.changes_csv, name='changes_csv'),
     path('taxonomy/facts/votes.csv', knowledge_views.votes_csv, name='votes_csv'),
     path('taxonomy/facts/comments/<int:comment_id>/hide/', knowledge_views.comment_hide, name='comment_hide'),

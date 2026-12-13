@@ -32,7 +32,7 @@
         class="text-gray-500 underline hover:text-gray-800">Field definitions</button>.{% endif %}
     </p>
 
-    {% if areas.upload or areas.update or areas.predictions or areas.bulk_validate %}
+    {% if areas.upload or areas.update or areas.predictions or areas.bulk_validate or areas.facts %}
     <div class="mt-5 divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden">
 
       {# Staff Only: Upload & Update rows #}
@@ -79,6 +79,18 @@
         <span class="flex-1 min-w-0">
           <span class="block text-sm font-semibold text-gray-900">Bulk validation</span>
           <span class="block text-xs text-gray-500">Review and validate records in bulk.</span>
+        </span>
+        <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0"></i>
+      </a>
+      {% endif %}
+
+      {% if areas.facts %}
+      <a href="{% url 'facts_bulk' %}" data-testid="open-bulk-facts"
+        class="w-full flex items-center gap-4 px-4 py-3 text-left hover:bg-gray-50 transition">
+        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-document"></i></span>
+        <span class="flex-1 min-w-0">
+          <span class="block text-sm font-semibold text-gray-900">Facts on the species pages</span>
+          <span class="block text-xs text-gray-500">Update many facts at once with a spreadsheet.</span>
         </span>
         <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0"></i>
       </a>

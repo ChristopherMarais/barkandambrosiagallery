@@ -10,6 +10,7 @@ opens it with its sources. On the species and group pages, and in the taxonomy b
     {% if taxon %}<a href="{% url 'species_csv' csv_args %}" data-testid="facts-csv">Download (CSV)</a>
     {% elif rank != "subfamily" %}<a href="{% url 'group_csv' rank title %}" data-testid="facts-csv">Download with all its species (CSV)</a>{% endif %}
     <a href="{% url 'fact_changes' %}?taxon={{ subject|urlencode }}" data-testid="changes-link">Updates{% if n_waiting %} ({{ n_waiting|digit_groups }} waiting){% endif %}</a>
+    {% if editor and rank != "subfamily" %}<a href="{% url 'facts_bulk' %}?taxon={{ subject|urlencode }}" data-testid="bulk-link">Edit in a spreadsheet</a>{% endif %}
   </p>
   {% else %}
   <p class="kg-note" data-testid="no-facts">{% if rank %}Nothing from the literature about the {{ rank }} as a whole yet.{% else %}Nothing from the literature yet.{% endif %}</p>

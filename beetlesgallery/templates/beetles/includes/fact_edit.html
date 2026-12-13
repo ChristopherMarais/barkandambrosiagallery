@@ -1,13 +1,14 @@
 {% load beetle_tags %}{% comment %}
 One change to the facts (knowledge_edits.described): what it was and is, its source, who did it, and what this person may
-do with it. In the list of changes (next: the page to come back to) and in a fact's pop-up (card: the fact's id).
+do with it. In the list of changes (next: the page to come back to), in a fact's pop-up (card: the fact's id), and in the
+list of one upload (in_upload), which says at its top who made it, and why when that is the same for all (same_note).
 {% endcomment %}
 <div class="kg-change" data-testid="change">
-  <p class="kg-comment-by"><span class="kg-kind kg-kind-{{ edit.kind }}">{{ edit.get_kind_display }}</span> <b>{{ edit.by }}</b> <time datetime="{{ edit.created_at|date:"c" }}">{{ edit.created_at|date:"j M Y" }}</time>{% if edit.waits %} <em class="kg-waits">waiting</em>{% endif %}</p>
+  <p class="kg-comment-by"><span class="kg-kind kg-kind-{{ edit.kind }}">{{ edit.get_kind_display }}</span>{% if not in_upload %} <b>{{ edit.by }}</b> <time datetime="{{ edit.created_at|date:"c" }}">{{ edit.created_at|date:"j M Y" }}</time>{% endif %}{% if edit.waits %} <em class="kg-waits">waiting</em>{% endif %}{% if edit.upload_id and editor and not in_upload %} <a class="kg-in-upload" href="{% url 'facts_upload' edit.upload_id %}">from a sheet</a>{% endif %}</p>
   {% if not card %}<p class="kg-change-says">{% if edit.fact %}<button type="button" data-fact="{{ edit.fact_id }}">{{ edit.says }}</button>{% else %}{{ edit.says }}{% endif %}</p>{% endif %}
   {% if edit.changes %}<ul class="kg-diff">{% for title, old, new in edit.changes %}<li><span>{{ title }}</span> {% if old %}<del>{{ old }}</del>{% else %}<span class="kg-empty">empty</span>{% endif %} → {% if new %}<ins>{{ new }}</ins>{% else %}<span class="kg-empty">empty</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
   {% if edit.citation %}<p class="kg-change-source">{% if edit.url %}<a href="{{ edit.url }}" target="_blank" rel="noopener nofollow">{{ edit.citation }}</a>{% else %}{{ edit.citation }}{% endif %}{% if edit.where %} <small>{{ edit.where }}</small>{% endif %}</p>{% elif edit.where %}<p class="kg-change-source"><small>{{ edit.where }}</small></p>{% endif %}
-  {% if edit.note %}<p class="kg-comment-text">{{ edit.note|urlizetrunc:60|linebreaksbr }}</p>{% endif %}
+  {% if edit.note and edit.note != same_note %}<p class="kg-comment-text">{{ edit.note|urlizetrunc:60|linebreaksbr }}</p>{% endif %}
   {% if edit.decider and edit.status != "accepted" or edit.decider and edit.decider != edit.by or edit.decision_note %}<p class="kg-note">{{ edit.get_status_display }} by {{ edit.decider|default:"a former member" }}, {{ edit.decided_at|date:"j M Y" }}{% if edit.decision_note %}: {{ edit.decision_note }}{% endif %}</p>{% endif %}
   {% if edit.status == "taken" %}<p class="kg-note">The knowledge graph now says the same.</p>{% endif %}
   {% if edit.check_again == "gone" %}<p class="kg-note kg-again">The knowledge graph no longer has this fact, so it is off the page. Add it again if it should stay.</p>

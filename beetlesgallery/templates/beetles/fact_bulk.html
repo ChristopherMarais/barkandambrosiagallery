@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% load static beetle_tags %}
+{% block title %}Update many facts | Bark & Ambrosia Beetle Gallery{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/taxon_facts.css' %}">{% endblock %}
+
+{% block content %}
+<section class="kg max-w-3xl">
+  {% url 'fact_changes' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Updates" %}
+  <h1 class="page-title">Update many facts at once</h1>
+  <p class="text-gray-600 mb-6">Download a sheet, change it in a spreadsheet, and upload it. You see every update before it is applied, and a whole upload can be undone.</p>
+
+  {% if error %}<p class="kg-error" role="alert">{{ error }}</p>{% endif %}
+  {% if result %}
+  <div class="mb-6 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-900" role="alert" data-testid="problems">
+    <h2 class="text-lg font-semibold mb-1">{{ filename }} was not saved</h2>
+    <p class="mb-3">{{ result.problems|length|digit_groups }} row{{ result.problems|length|pluralize }} {{ result.problems|length|pluralize:"has,have" }} a problem. Please fix {{ result.problems|length|pluralize:"it,them" }} and upload the file again.</p>
+    <ul class="space-y-1">{% for number, text in result.listed %}<li><b>Row {{ number }}</b> {{ text }}</li>{% endfor %}</ul>
+    {% if result.more %}<p class="mt-2">And {{ result.more|digit_groups }} more.</p>{% endif %}
+  </div>
+  {% endif %}
+
+  <h2 class="section-heading">1. Get a sheet</h2>
+  <form action="{% url 'facts_sheet' %}" class="kg-get-sheet">
+    <input name="taxon" value="{{ taxon }}" required class="kg-input" aria-label="Species, genus or tribe" placeholder="Species, genus or tribe" autocomplete="off">
+    <button class="btn-secondary">Download</button>
+    <a href="{% url 'facts_sheet' %}">Empty sheet</a>
+  </form>
+
+  <h2 class="section-heading">2. Upload it</h2>
+  <form method="post" action="{% url 'facts_bulk' %}" enctype="multipart/form-data" class="kg-form mb-8">{% csrf_token %}
+    {% include "beetles/includes/drop_zone.html" with input_id="file" type_label=".csv" max_mb=max_mb accept=".csv,text/csv" required=True small=True %}
+    <label class="kg-field mt-3"><span>Why</span><input name="note" value="{{ draft.note }}" maxlength="2000" placeholder="For rows without a note of their own"></label>
+    <details class="kg-more-boxes"{% if draft.source or draft.citation or draft.where %} open{% endif %}><summary>One source for all new facts</summary>
+      <label class="kg-field"><span>Source</span><input name="source" value="{{ draft.source }}" maxlength="1000" placeholder="DOI or web address"></label>
+      <label class="kg-field"><span>Citation</span><input name="citation" value="{{ draft.citation }}" maxlength="1500" placeholder="Authors, year, title, journal"></label>
+      <label class="kg-field"><span>Page</span><input name="where" value="{{ draft.where }}" maxlength="120" placeholder="p. 12"></label>
+    </details>
+    <div class="kg-form-end"><button class="btn-primary">Check the file</button> <span class="kg-note">Nothing changes yet.</span></div>
+  </form>
+
+  <h2 class="section-heading">How to fill it in</h2>
+  <dl class="kg-how-to">
+    <div><dt>Correct</dt><dd>Change the cells <b>what</b>, <b>how</b>, <b>group</b> or <b>sex</b>. An empty cell changes nothing; write CLEAR to empty one.</dd></div>
+    <div><dt>Remove</dt><dd>Write <b>remove</b> in the column <b>action</b>. Deleting a row does nothing.</dd></div>
+    <div><dt>Add a source</dt><dd>Fill in <b>source</b> (a DOI or web address), <b>page</b>, and for a source that is new here the full <b>citation</b>.</dd></div>
+    <div><dt>Add a fact</dt><dd>Use a new row and leave <b>fact_id</b> and <b>check</b> empty. Fill in <b>taxon</b>, <b>kind</b>, <b>what</b> and a source. The kinds are: {{ kinds|join:", " }}.</dd></div>
+    <div><dt>Morphology</dt><dd><b>group</b> is the body part, <b>how</b> the character, and <b>what</b> what it is like: frons, shape, flat.</dd></div>
+    <div><dt>Once</dt><dd>A sheet can be used once. To go on after applying it, download a new one.</dd></div>
+    <div><dt>Leave alone</dt><dd><b>fact_id</b>, <b>check</b>, <b>works</b> and <b>statement</b>. Rows you do not change are skipped.</dd></div>
+    <div><dt>Excel</dt><dd>Save as “CSV UTF-8 (Comma delimited)”. Write a range as “4.5 to 5”, because Excel makes a date of 4-5. At most {{ max_changes|digit_groups }} updates in one file.</dd></div>
+  </dl>
+
+  {% if uploads %}
+  <h2 class="section-heading mt-8">Earlier uploads</h2>
+  <ul class="kg-list" data-testid="uploads">
+    {% for one in uploads %}<li><a class="kg-row" href="{% url 'facts_upload' one.pk %}">
+      <span class="kg-what">{{ one.filename }}</span><span class="kg-how">{{ one.by }}, {{ one.created_at|date:"j M Y" }}</span>
+      <span class="kg-works">{% if not one.applied_at %}<em>not applied</em>{% endif %}</span></a></li>{% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endblock %}

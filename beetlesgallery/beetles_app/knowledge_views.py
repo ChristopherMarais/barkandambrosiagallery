@@ -28,6 +28,7 @@ from . import knowledge, knowledge_edits as edits, knowledge_people as people
 from .areas import FACTS, area_required
 from .knowledge_models import (KnowledgeComment, KnowledgeConflict, KnowledgeEvidence, KnowledgeFact, KnowledgeOpenGroup,
                                KnowledgeTaxon, KnowledgeVote)
+from .knowledge_sheet import cell
 from .knowledge_words import SENTENCES, boxes
 from .models import Taxon
 
@@ -185,11 +186,6 @@ def group_open(request, rank, name):
 class Echo:
     def write(self, value):
         return value
-
-
-def cell(text):
-    """Text people typed: a spreadsheet must not run it as a formula."""
-    return f"'{text}" if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
 
 
 def _csv_rows(subjects, version):

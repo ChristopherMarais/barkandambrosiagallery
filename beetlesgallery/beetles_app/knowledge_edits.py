@@ -6,7 +6,6 @@ The release's own rows never change. Accepted edits are put on top of them when 
 so each can be undone. Functions here take many edits at a time: accepting a file of a thousand is as many queries as
 accepting one. The short box at the top of a page is worked out once and kept, so it is redone for the taxa that changed.
 """
-import hashlib
 import logging
 from collections import Counter, defaultdict
 from datetime import timedelta
@@ -20,7 +19,8 @@ from .knowledge_glance import LOOKS_ORDER, Glances
 from .knowledge_load import RANKS, SECTIONS
 from .knowledge_models import KnowledgeComment, KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeSource, KnowledgeTaxon, KnowledgeVote
 from .knowledge_people import Refused, is_editor, opened, shown_name
-from .knowledge_words import BOXES, PARTS, SENTENCES, SEXES, WRITTEN, Known, clean, key, read_source, sentence, tidy_text, year_of
+from .knowledge_words import (BOXES, PARTS, SENTENCES, SEXES, WRITTEN, Known, clean, code, key, read_source, sentence, tidy_text,
+                              year_of)
 from .models import Taxon
 
 Kind, Status, Again, S = KnowledgeEdit.Kind, KnowledgeEdit.Status, KnowledgeEdit.Again, KnowledgeFact.Section
@@ -39,8 +39,7 @@ def parts_of(fact):
 
 def code_of(fact):
     """Short code for what a fact says. Forms and sheets carry it, to see whether the fact was changed in the meantime."""
-    said = "|".join(tidy_text(getattr(fact, part), 1000) for part in WRITTEN)
-    return "c" + hashlib.sha1(said.encode()).hexdigest()[:9]   # the letter keeps a spreadsheet from reading it as a number
+    return code(parts_of(fact))
 
 
 def put_on(facts, keep_removed=False, **which):
@@ -118,7 +117,7 @@ def prepare(kind, *, fact=None, subject="", name="", predicate="", typed=None, s
             raise Refused("Please pick what kind of fact it is.")
         edit.after = clean(predicate, SECTIONS[predicate], typed or {}, known)
         if listed[(subject, key(predicate, edit.after))]:
-            raise Refused(TWICE.format(edit.after["label"]))
+            raise Twice(edit.after["label"], (subject, key(predicate, edit.after)))
         if not found:
             raise Refused("A new fact needs a source: a DOI or web address, or a full citation.")
     if edit.kind == Kind.SOURCE and not found:
@@ -130,7 +129,12 @@ def prepare(kind, *, fact=None, subject="", name="", predicate="", typed=None, s
     return edit
 
 
-TWICE = "“{}” is already listed here. You can add your source to it instead."
+class Twice(Refused):
+    def __init__(self, label, key):
+        super().__init__(f"“{label}” is already listed here. You can add your source to it instead.")
+        self.label, self.key = label, key
+
+
 class OutOfDate(Refused):
     """The form shows something older than the page."""
 
@@ -163,7 +167,7 @@ def _correct(edit, fact, typed, known, listed):
     edit.after = {one: new[one] for one in PARTS if new[one] != now[one] or one in together}
     edit.before = {one: now[one] for one in edit.after}
     if key(fact.predicate, new) != key(fact.predicate, now) and listed[(fact.subject, key(fact.predicate, new))]:
-        raise Refused(TWICE.format(new["label"]))
+        raise Twice(new["label"], (fact.subject, key(fact.predicate, new)))
 
 
 def key_of(fact, **changed):
@@ -396,6 +400,12 @@ def decline(edits, editor, note):
     return [(e, "It is no longer waiting.") for e in edits if e not in good]
 
 
+def set_aside(edits, editor, why):
+    """Changes of an upload that no longer fit when it was applied."""
+    _decide(edits, Status.DECLINED, editor, why)
+    KnowledgeEdit.objects.bulk_update(edits, DECIDED, batch_size=CHUNK)
+
+
 @transaction.atomic
 def undo(edits, editor, note=""):
     """Take accepted edits off the pages again. The edits stay in the list, and can be accepted again."""
@@ -626,7 +636,7 @@ def _compare(chain):
 def _now_known():
     """Plants, fungi and animals that people named and that the release now knows get the release's id."""
     known = Known()
-    for edit in KnowledgeEdit.objects.filter(status__in=(*LIVE, Status.WAITING), after__target__startswith="people:").select_related("fact"):
+    for edit in KnowledgeEdit.objects.filter(status__in=(*LIVE, Status.WAITING, Status.DRAFT), after__target__startswith="people:").select_related("fact"):
         section = SECTIONS[edit.predicate]
         found = known.partner(section, edit.after["label"]) if "label" in edit.after else None
         if found:

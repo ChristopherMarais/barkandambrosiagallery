@@ -107,6 +107,24 @@ tribe and subfamily a moment later by the background worker.
 
 Editors can download all updates as a CSV from `/taxonomy/edits/`, to bring them into the next release.
 
+### Many updates at once
+
+At `/taxonomy/edits/bulk/` editors download the facts of a species, genus or tribe as a CSV, change it in a spreadsheet and
+upload it again. The page explains how to fill it in. An empty cell changes nothing; `CLEAR` empties one.
+
+1. The whole file is checked. If any row has a problem, nothing is saved, and the page lists the rows and what is wrong.
+2. Otherwise the page shows every update. Nothing is on the species pages yet: the updates are kept as drafts until the
+   editor applies or cancels them. An editor has one draft at a time; a new upload replaces it.
+3. Applying is the same as accepting each update, so each one is in the list of updates and can be undone by itself, and
+   the whole upload can be undone, and applied again.
+
+The column `check` holds a short code of what the row said when the sheet was made. That is how unchanged rows are skipped,
+and how a row is refused when somebody changed the fact on the site in the meantime. One file can update 5,000 facts; that
+takes about 10 seconds to check and 15 to apply.
+
+A spreadsheet that uses a comma for decimals turns `1.25` into a date when it opens a CSV. Such cells are noticed: the fact
+stays as it is, and the preview says so.
+
 ## What is left out or tidied
 
 * Of the disagreements in a release only those between sources are shown. Works that give two values themselves, and
@@ -126,6 +144,7 @@ Editors can download all updates as a CSV from `/taxonomy/edits/`, to bring them
 | `knowledge_people.py` | Votes, comments, and which groups are open |
 | `knowledge_words.py` | Checking what people type and matching it to the release's names |
 | `knowledge_edits.py` | Suggesting, accepting and undoing changes, and putting them on the facts |
-| `knowledge_views.py`, `knowledge_edit_views.py` | The pages, the pop-up with sources, the forms, the CSVs |
+| `knowledge_sheet.py` | Many updates at once: writing and reading the sheet, and applying an upload |
+| `knowledge_views.py`, `knowledge_edit_views.py`, `knowledge_sheet_views.py` | The pages, the pop-up with sources, the forms, the CSVs |
 
 State and province names are from Natural Earth (public domain), in `data/places/subdivisions.json`.
