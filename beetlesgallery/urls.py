@@ -22,6 +22,7 @@ from beetlesgallery.beetles_app import interaction_upload_views
 from beetlesgallery.beetles_app import interaction_downloads
 from beetlesgallery.beetles_app import access_views
 from beetlesgallery.beetles_app import privacy_views
+from beetlesgallery.beetles_app import knowledge_views
 from beetlesgallery.beetles_app.views import LoginViewWithRedirectMessage, PostOnlyLogoutView
 
 urlpatterns = [
@@ -58,6 +59,12 @@ urlpatterns = [
     path('taxonomy/described-names/', beetles_views.described_names_for_species, name='described_names_for_species'),
     path('taxonomy/species-images/', beetles_views.species_images, name='species_images'),
     path('taxonomy/search/', beetles_views.taxonomy_search, name='taxonomy_search'),
+    # Species, genus, tribe and subfamily pages: images, names and what the literature says (knowledge_views.py)
+    path('taxonomy/species/<str:species_id>/', knowledge_views.species_page, name='species_page'),
+    path('taxonomy/species/<str:species_id>/facts.csv', knowledge_views.species_csv, name='species_csv'),
+    path('taxonomy/facts/<str:fact_id>/', knowledge_views.fact_card, name='fact_card'),
+    re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/$', knowledge_views.group_page, name='group_page'),
+    re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/facts\.csv$', knowledge_views.group_csv, name='group_csv'),
 
     # 4. /interactions/ -> Ecological Interactions (Pathogen & Parasite Database Preview)
     path('interactions/', beetles_views.interactions_preview, name='interactions_preview'),

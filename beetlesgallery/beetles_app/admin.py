@@ -4,6 +4,8 @@ from .models import (
     UploadBatch, UpdateBatch, Beetles, ImageAsset, DownloadJob, ImageLock,
     Taxon, Synonym, CategoryMapping, GameRound, GameAnswer, GridStep,
     PlayerSkill, SpeciesDiscovery, RetroCredit, AnswerPoints, NegativeLabel, PlayerScore, GamePreference, LabelReview, RoiDifficulty, GameReport, ModelPrediction, PathogenInteraction, AccessRequest, InteractionProposal, AreaGrant, SiteNotice, GameTuning, PredictionUpload, RoiName,
+    KnowledgeRelease, KnowledgeTaxon, KnowledgeSource, KnowledgeFact, KnowledgeEvidence, KnowledgeKey,
+    KnowledgeDescription, KnowledgeConflict,
 )
 from simple_history.admin import SimpleHistoryAdmin
 
@@ -985,3 +987,62 @@ class GameTuningAdmin(admin.ModelAdmin):
     """Scoring overrides; usually changed on the game's Scoring page, which explains each one and checks its limits."""
     list_display = ("key", "value", "updated_by", "updated_at")
     raw_id_fields = ("updated_by",)
+
+
+class KnowledgeAdmin(admin.ModelAdmin):
+    """The facts on the species pages come from a release (manage.py load_knowledge); here they can only be looked up."""
+    show_full_result_count = False   # some of these tables have a million rows
+    list_per_page = 50
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(KnowledgeRelease)
+class KnowledgeReleaseAdmin(KnowledgeAdmin):
+    list_display = ("version", "loaded_at", "facts", "sources")
+
+
+@admin.register(KnowledgeTaxon)
+class KnowledgeTaxonAdmin(KnowledgeAdmin):
+    list_display = ("subject", "name", "length_mm")
+    search_fields = ("=subject", "name")
+
+
+@admin.register(KnowledgeSource)
+class KnowledgeSourceAdmin(KnowledgeAdmin):
+    list_display = ("citation", "year", "kind", "doi")
+    list_filter = ("kind",)
+    search_fields = ("=source_id", "=doi", "citation")
+
+
+@admin.register(KnowledgeFact)
+class KnowledgeFactAdmin(KnowledgeAdmin):
+    list_display = ("statement", "section", "subject", "works", "disputed", "in_release")
+    list_filter = ("section", "in_release")
+    search_fields = ("=fact_id", "=subject")
+
+
+@admin.register(KnowledgeEvidence)
+class KnowledgeEvidenceAdmin(KnowledgeAdmin):
+    list_display = ("fact_id", "source_id", "supports", "where")
+    search_fields = ("=fact__fact_id",)
+
+
+@admin.register(KnowledgeKey, KnowledgeDescription)
+class KnowledgeWorkAdmin(KnowledgeAdmin):
+    list_display = ("subject", "citation", "year")
+    search_fields = ("=subject", "citation")
+
+
+@admin.register(KnowledgeConflict)
+class KnowledgeConflictAdmin(KnowledgeAdmin):
+    list_display = ("subject", "topic", "side_a", "side_b", "kind")
+    list_filter = ("kind",)
+    search_fields = ("=subject", "topic")
