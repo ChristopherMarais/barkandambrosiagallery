@@ -243,6 +243,20 @@ class DecideTests(EditCase):
         self.decide("undo", removal)
         self.assertEqual([pk for pk, f in self.facts().items() if f.target == "gbif:1"], ["f1", "f2"])
 
+    def test_undoing_when_the_release_itself_says_it_twice(self):
+        tables = wider_release()
+        tables["facts"].append({**next(f for f in tables["facts"] if f["fact_id"] == "f5"), "fact_id": "f5b"})
+        self.load(tables, "v1b")
+        removals = [self.suggestion(f, kind="remove", note="x") for f in ("f5", "f5b")]
+        change = self.suggestion("f5", label="3", note="x")
+        self.decide("accept", change)
+        self.decide("undo", change)
+        self.assertEqual(self.status(change), "undone")
+        self.decide("accept", *removals)
+        self.assertFalse({"f5", "f5b"} & set(self.facts()))
+        self.decide("undo", *removals)
+        self.assertLessEqual({"f5", "f5b"}, set(self.facts()))
+
     def test_enter_in_the_box_for_the_reason_does_not_accept(self):
         self.suggestion()
         page = self.client.get(reverse("fact_changes")).content.decode()

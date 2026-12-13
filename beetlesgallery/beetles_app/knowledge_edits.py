@@ -98,7 +98,7 @@ def waiting(subject):
 def prepare(kind, *, fact=None, subject="", name="", predicate="", typed=None, source="", citation="", where="", note="",
             known=None, listed=None):
     """Check what somebody wants to change and return it as an edit that is not saved yet. Refused when it cannot be right.
-    ``fact`` is the fact as it reads now; ``listed`` counts the keys of all facts the pages show (_listed)."""
+    ``fact`` is the fact as it reads now; ``listed`` counts the keys of all facts the pages show (listed)."""
     known, listed = known or Known(), Counter() if listed is None else listed
     found = read_source(source, citation, known)
     edit = KnowledgeEdit(
@@ -164,12 +164,12 @@ def _correct(edit, fact, typed, known, listed):
         raise Refused(TWICE.format(new["label"]))
 
 
-def _key(fact, **changed):
+def key_of(fact, **changed):
     return fact.subject, key(fact.predicate, {**parts_of(fact), **changed})
 
 
-def _listed(facts):
-    return Counter(_key(fact) for fact in facts)
+def listed(facts):
+    return Counter(key_of(fact) for fact in facts)
 
 
 @transaction.atomic
@@ -188,8 +188,8 @@ def suggest(user, kind, *, fact=None, subject="", seen="", **what):
     name = taxon_name(subject)
     if name is None:
         raise Refused("This species or group is not in the species list.")
-    listed = _listed(facts_of([subject])) if kind in (Kind.CORRECT, Kind.ADD) else None
-    edit = prepare(kind, fact=fact, subject=subject, name=name, listed=listed, **what)
+    there = listed(facts_of([subject])) if kind in (Kind.CORRECT, Kind.ADD) else None
+    edit = prepare(kind, fact=fact, subject=subject, name=name, listed=there, **what)
     edit.user = user
     if not editor:
         lately = KnowledgeEdit.objects.filter(user=user, created_at__gte=timezone.now() - timedelta(hours=1)).count()
@@ -252,13 +252,13 @@ class _Pages:
     that edits decided together do not contradict each other."""
 
     def __init__(self, edits):
-        self.now, self.listed, self.above = {}, Counter(), defaultdict(list)
+        self.now, self.listed, self.made, self.above = {}, Counter(), Counter(), defaultdict(list)
         subjects = sorted({e.subject for e in edits})
         for start in range(0, len(subjects), CHUNK):
             for fact in put_on(KnowledgeFact.objects.filter(subject__in=subjects[start:start + CHUNK], in_release=True),
                                keep_removed=True, subject__in=subjects[start:start + CHUNK]):
                 self.now[fact.pk] = fact
-                self.listed[_key(fact)] += not fact.removed
+                self._count(fact, 1)
         for one in (KnowledgeEdit.objects.filter(status=Status.ACCEPTED, kind=Kind.CORRECT, fact__in={e.fact_id for e in edits})
                     .order_by("decided_at", "id")):
             self.above[one.fact_id].append(one)
@@ -274,7 +274,7 @@ class _Pages:
             again = self.added.get(edit.fact_id)
             if again and again.removed:
                 return "It was removed since. Undo that first."
-            new = _key(again) if again else (edit.subject, key(edit.predicate, edit.after))
+            new = key_of(again) if again else (edit.subject, key(edit.predicate, edit.after))
             if self.listed[new]:
                 return "This fact is listed already."
             self.listed[new] += 1
@@ -282,12 +282,13 @@ class _Pages:
         if fact is None or fact.removed:
             return "The fact is no longer shown."
         if edit.kind == Kind.REMOVE:
+            self._count(fact, -1)
             fact.removed = edit
-            self.listed[_key(fact)] -= 1
         if edit.kind == Kind.CORRECT:
             if any(getattr(fact, part) != said for part, said in edit.before.items()):
                 return "The fact was changed in the meantime."
-            return self._change(fact, edit.after)
+            if not self._change(fact, edit.after, edit, self.listed):
+                return "What it would say is listed already."
         return ""
 
     def undo(self, edit):
@@ -296,33 +297,40 @@ class _Pages:
             return "It is not on the pages."
         if fact is None:   # the release dropped it
             return ""
-        if edit.kind == Kind.ADD and not fact.removed:
-            self.listed[_key(fact)] -= 1
+        if edit.kind == Kind.ADD:
+            self._count(fact, -1)
         if edit.kind == Kind.REMOVE:
-            if self.listed[_key(fact)]:
+            if self.made[key_of(fact)]:
                 return "The same fact was added since. Undo that first."
             fact.removed = None
-            self.listed[_key(fact)] += 1
+            self._count(fact, 1)
         if edit.kind == Kind.CORRECT:
             above = self.above[fact.pk]
             later = above[[one.pk for one in above].index(edit.pk) + 1:]
             if any(edit.after.keys() & one.after.keys() for one in later):
                 return "It was corrected again since. Undo that first."
-            if why_not := self._change(fact, edit.before):
-                return why_not
-            self.above[fact.pk] = [one for one in above if one.pk != edit.pk]
+            left = [one for one in above if one.pk != edit.pk]
+            if not self._change(fact, edit.before, left[-1] if left else None, self.made):
+                return "What it said before was added since. Undo that first."
+            self.above[fact.pk] = left
         return ""
 
-    def _change(self, fact, parts):
-        old, new = _key(fact), _key(fact, **parts)
+    def _count(self, fact, n):
         if not fact.removed:
-            if new != old and self.listed[new]:
-                return "What it would say is listed already."
-            self.listed[old] -= 1
-            self.listed[new] += 1
+            self.listed[key_of(fact)] += n
+            if fact.by_people or fact.edited:   # a release can say the same thing twice; only what people made is undone first
+                self.made[key_of(fact)] += n
+
+    def _change(self, fact, parts, edited, there):
+        """Let the fact say something else. False when ``there`` has that already."""
+        if not fact.removed and key_of(fact, **parts) != key_of(fact) and there[key_of(fact, **parts)]:
+            return False
+        self._count(fact, -1)
         for part, value in parts.items():
             setattr(fact, part, value)
-        return ""
+        fact.edited = edited
+        self._count(fact, 1)
+        return True
 
 
 def _add_facts(edits):
@@ -634,9 +642,9 @@ def _merge(edits):
             if fact.by_people:
                 added[fact.pk] = fact
             else:
-                released[_key(fact)] = fact
+                released[key_of(fact)] = fact
     for fact in added.values():
-        if same := released.get(_key(fact)):
+        if same := released.get(key_of(fact)):
             KnowledgeFact.objects.filter(pk=fact.pk).update(in_release=False)
             KnowledgeEdit.objects.filter(fact=fact, kind=Kind.ADD).update(status=Status.TAKEN)
             moved += _move(fact, same)
@@ -645,7 +653,7 @@ def _merge(edits):
         for edit in chain:
             for part, value in edit.after.items():
                 setattr(fact, part, value)
-        if same := released.get(_key(fact)):
+        if same := released.get(key_of(fact)):
             fact.corrected_at = chain[-1].decided_at
             moved += _move(fact, same)
     return moved
@@ -657,9 +665,9 @@ def _find_doubles(edits):
     subjects = sorted({chain[0].subject for chain in chains.values()})
     for start in range(0, len(subjects), CHUNK):
         facts = facts_of(subjects[start:start + CHUNK])
-        there = _listed(facts)
+        there = listed(facts)
         for fact in facts:
-            if fact.pk in chains and there[_key(fact)] > 1 and _key(fact) != _key(chains[fact.pk][0].fact):
+            if fact.pk in chains and there[key_of(fact)] > 1 and key_of(fact) != key_of(chains[fact.pk][0].fact):
                 last = chains[fact.pk][-1]
                 last.check_again = Again.TWICE
                 last.save(update_fields=["check_again"])
