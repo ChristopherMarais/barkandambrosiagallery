@@ -172,17 +172,18 @@ class KnowledgeOpenGroup(models.Model):
 
 
 class KnowledgeVote(models.Model):
-    """One person's True or Untrue on one fact. A vote is shown beside the fact; it never changes it."""
+    """One person agrees with a fact or questions it. A vote is shown beside the fact; it never changes it."""
     class Reason(models.TextChoices):
-        NOT_IN_SOURCE = "not_in_source", "The source does not say this"
-        SOURCE_WRONG = "source_wrong", "The source says it, but it is wrong"
-        SOMETIMES = "sometimes", "Only sometimes true (one sex, one region…)"
+        NOT_IN_SOURCE = "not_in_source", "Not in the source"
+        DOUBTFUL = "doubtful", "Doubtful"
+        NEEDS_DETAIL = "needs_detail", "Needs detail"
+        BETTER_SOURCE = "better_source", "Better source needed"
         OTHER = "other", "Something else"
 
     fact = models.ForeignKey(KnowledgeFact, on_delete=models.CASCADE, related_name="votes")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="fact_votes")
-    true = models.BooleanField()
-    reason = models.CharField(max_length=20, choices=Reason.choices, blank=True, help_text="Why it is untrue")
+    agrees = models.BooleanField()
+    reason = models.CharField(max_length=20, choices=Reason.choices, blank=True, help_text="Why the fact is questioned")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

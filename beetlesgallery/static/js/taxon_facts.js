@@ -3,7 +3,7 @@
 // loaded later.
 (function () {
   "use strict";
-  var latest = 0, at = -1;
+  var latest = 0, at = -1, current = "";
 
   function dialog() {
     var box = document.getElementById("fact-dialog");
@@ -32,6 +32,7 @@
 
   function showPlace(id) {
     var ids = factsOnPage(), found = ids.indexOf(id), nav = dialog().querySelector(".kg-nav");
+    current = id;
     if (found !== -1) at = found;   // a fact opened from inside the box may not be on this page: stay where we were
     nav.hidden = ids.length < 2;
     nav.querySelector("span").textContent = found === -1 ? "" : (found + 1) + " of " + ids.length;
@@ -45,11 +46,18 @@
     return res.text();
   }
 
-  function fill(body, html) {
-    body.innerHTML = html;
-    body.querySelectorAll(".kg-comment-text a").forEach(function (a) { a.target = "_blank"; a.rel = "noopener nofollow"; });
-    var tally = body.querySelector("[data-kg-tally]");
+  function parse(html) {
+    var box = document.createElement("template");
+    box.innerHTML = html;
+    var tally = box.content.querySelector("[data-kg-tally]");
     if (tally) showVotes(tally.dataset.kgTally, tally.content.firstElementChild);
+    return box.content;
+  }
+
+  function fill(body, content) {
+    body.replaceChildren(content);
+    body.inert = false;
+    body.querySelectorAll(".kg-comment-text a").forEach(function (a) { a.target = "_blank"; a.rel = "noopener nofollow"; });
   }
 
   // Put the votes beside the fact wherever the page lists it
@@ -67,16 +75,19 @@
 
   function openFact(id) {
     var box = dialog(), body = box.querySelector(".kg-dialog-body"), mine = ++latest;
+    body.inert = true;   // the fact that is still shown must not take a vote meant for the next one
     if (!box.open) { body.innerHTML = '<p class="kg-note animate-pulse">Loading…</p>'; box.showModal(); }
     showPlace(id);
     fetch("/taxonomy/facts/" + encodeURIComponent(id) + "/").then(read)
       .then(function (html) {
         if (mine !== latest) return;   // another fact was opened meanwhile
-        fill(body, html);
+        fill(body, parse(html));
         box.querySelector(".kg-dialog-inner").scrollTop = 0;
       })
       .catch(function () {
-        if (mine === latest) body.innerHTML = '<p class="kg-note">This fact could not be loaded. Please try again.</p>';
+        if (mine !== latest) return;
+        body.inert = false;
+        body.innerHTML = '<p class="kg-note">This fact could not be loaded. Please try again.</p>';
       });
   }
 
@@ -85,11 +96,11 @@
     if (fact) { openFact(fact.dataset.fact); return; }
     var step = e.target.closest("[data-kg-step]");
     if (step) { openFact(factsOnPage()[at + Number(step.dataset.kgStep)]); return; }
-    var untrue = e.target.closest("[data-kg-untrue]");
-    if (untrue) {
+    var question = e.target.closest("[data-kg-question]");
+    if (question) {
       var why = document.getElementById("kg-why");
       why.hidden = !why.hidden;
-      untrue.setAttribute("aria-expanded", String(!why.hidden));
+      question.setAttribute("aria-expanded", String(!why.hidden));
       return;
     }
     var all = e.target.closest("[data-kg-all]");
@@ -104,19 +115,29 @@
     var form = e.target.closest("[data-kg-form]");
     if (!form) return;
     e.preventDefault();
-    if (form.dataset.sending) return;
-    form.dataset.sending = "1";
-    var body = form.closest(".kg-dialog-body"), mine = ++latest, data = new FormData(form);
+    var body = form.closest(".kg-dialog-body"), mine = ++latest, data = new FormData(form), id = current;
     if (e.submitter && e.submitter.name) data.append(e.submitter.name, e.submitter.value);
+    // Until the answer is there: no second click, and no going on to the next fact
+    body.inert = true;
+    dialog().querySelectorAll("[data-kg-step]").forEach(function (one) { one.disabled = true; });
+    // Text typed in the other box (a comment, while voting) is kept
+    var drafts = Array.from(body.querySelectorAll("textarea")).filter(function (one) { return one.form !== form && one.value; });
     fetch(form.action, { method: "POST", body: data }).then(read)
       .then(function (html) {
+        var content = parse(html);   // the page's own tally is brought up to date in any case
         if (mine !== latest) return;
-        fill(body, html);
+        fill(body, content);
+        showPlace(id);
+        drafts.forEach(function (one) {
+          body.querySelectorAll("textarea").forEach(function (now) { if (now.form.action === one.form.action) now.value = one.value; });
+        });
         var error = body.querySelector(".kg-error");
         if (error) error.scrollIntoView({ block: "center" });
       })
       .catch(function () {
-        delete form.dataset.sending;
+        if (mine !== latest) return;
+        body.inert = false;
+        showPlace(id);
         var note = form.querySelector(".kg-error") || document.createElement("p");
         note.className = "kg-error";
         note.setAttribute("role", "alert");

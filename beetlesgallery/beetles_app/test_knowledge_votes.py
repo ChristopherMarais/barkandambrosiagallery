@@ -1,5 +1,5 @@
 """
-True or Untrue and comments on the facts of the species pages: only in groups an editor opened, one vote a person,
+Agreeing with the facts on the species pages or questioning them, and comments: only in groups an editor opened, one vote a person,
 shown beside the fact without changing it, and nothing deleted.
 """
 import csv
@@ -37,19 +37,19 @@ class VoteCase(KnowledgeCase):
 
 class VotingTests(VoteCase):
     def test_a_vote_is_kept_changed_and_taken_back(self):
-        self.vote(says="true")
-        self.assertEqual(list(KnowledgeVote.objects.values_list("fact", "user", "true", "reason")), [("f1", self.user.pk, True, "")])
-        self.vote(says="untrue", reason="sometimes")
-        self.assertEqual(list(KnowledgeVote.objects.values_list("true", "reason")), [(False, "sometimes")])
+        self.vote(says="agree")
+        self.assertEqual(list(KnowledgeVote.objects.values_list("fact", "user", "agrees", "reason")), [("f1", self.user.pk, True, "")])
+        self.vote(says="question", reason="needs_detail")
+        self.assertEqual(list(KnowledgeVote.objects.values_list("agrees", "reason")), [(False, "needs_detail")])
         self.vote(says="")
         self.assertFalse(KnowledgeVote.objects.exists())
 
-    def test_untrue_asks_why_and_the_text_becomes_a_comment(self):
-        self.assertContains(self.vote(says="untrue"), "Please say why", status_code=400)
-        refused = self.vote(says="untrue", reason="other", text=" ")
-        self.assertContains(refused, "Please write what is untrue", status_code=400)
+    def test_a_question_says_why_and_the_text_becomes_a_comment(self):
+        self.assertContains(self.vote(says="question"), "Please say why", status_code=400)
+        refused = self.vote(says="question", reason="other", text=" ")
+        self.assertContains(refused, "Please explain it", status_code=400)
         self.assertFalse(KnowledgeVote.objects.exists())
-        card = self.vote(says="untrue", reason="other", text="It is another species.")
+        card = self.vote(says="question", reason="other", text="It is another species.")
         self.assertContains(card, "It is another species.")
         self.assertEqual(KnowledgeComment.objects.get().user, self.user)
 
@@ -57,24 +57,24 @@ class VotingTests(VoteCase):
         self.assertEqual(self.vote(says="maybe").status_code, 400)
         self.assertEqual(self.vote().status_code, 400)
         self.assertEqual(self.client.get(reverse("fact_vote", args=["f1"])).status_code, 405)
-        self.assertEqual(self.vote("nope", says="true").status_code, 404)
+        self.assertEqual(self.vote("nope", says="agree").status_code, 404)
 
     def test_votes_show_beside_the_fact_and_change_nothing_else(self):
         before = KnowledgeFact.objects.values().get(pk="f1")
-        KnowledgeVote.objects.create(fact_id="f1", user=self.other, true=False, reason="source_wrong")
-        card = self.vote(says="true")
-        self.assertContains(card, "other@…: the source says it, but it is wrong")
+        KnowledgeVote.objects.create(fact_id="f1", user=self.other, agrees=False, reason="doubtful")
+        card = self.vote(says="agree")
+        self.assertContains(card, '<b class="kg-question">Doubtful</b> other@…')
         self.assertNotContains(card, "other@example.org")
         self.assertContains(card, 'data-kg-tally="f1"')
         page = self.page()
         fact = next(f for one in page.context["lists"] for f in one["facts"] if f.pk == "f1")
-        self.assertEqual((fact.yes, fact.no, fact.mine), (1, 1, True))
+        self.assertEqual((fact.agree, fact.question, fact.mine), (1, 1, True))
         self.assertContains(page, "people checked")
         self.assertEqual((page.context["n_voted"], page.context["n_facts"]), (1, 10))
         self.assertEqual(KnowledgeFact.objects.values().get(pk="f1"), before)
 
     def test_a_new_release_keeps_votes_and_comments_even_on_a_dropped_fact(self):
-        self.vote("f2", says="true")
+        self.vote("f2", says="agree")
         self.comment("Seen it", "f2")
         newer = small_release()
         newer["facts"] = [f for f in newer["facts"] if f["fact_id"] != "f2"]
@@ -84,17 +84,17 @@ class VotingTests(VoteCase):
         self.assertEqual(self.vote("f2", says="").status_code, 400)   # no more votes on it, and the old one stays
 
     def test_the_csv_counts_the_votes(self):
-        self.vote(says="true")
+        self.vote(says="agree")
         text = b"".join(self.client.get(reverse("species_csv", args=["T-1"])).streaming_content).decode("utf-8-sig")
         row = next(r for r in csv.DictReader(io.StringIO(text)) if r["fact_id"] == "f1")
-        self.assertEqual((row["people_true"], row["people_untrue"]), ("1", "0"))
+        self.assertEqual((row["people_agree"], row["people_question"]), ("1", "0"))
 
 
 class OpenGroupTests(VoteCase):
     def test_closed_groups_take_no_votes_or_comments(self):
-        self.vote(says="true")
+        self.vote(says="agree")
         self.open.delete()
-        self.assertEqual(self.vote("f2", says="true").status_code, 400)
+        self.assertEqual(self.vote("f2", says="agree").status_code, 400)
         self.assertEqual(self.comment("Hello").status_code, 400)
         card = self.client.get(reverse("fact_card", args=["f1"]))
         self.assertNotContains(card, 'data-testid="vote"')
@@ -140,6 +140,13 @@ class CommentTests(VoteCase):
         mine = KnowledgeComment.objects.get()
         self.assertNotContains(self.hide(mine), "Oops")
         self.assertTrue(KnowledgeComment.objects.filter(pk=mine.pk, hidden_at__isnull=False).exists())
+        self.client.force_login(self.editor)   # nobody brings it back, and it is not in the download
+        self.assertContains(self.hide(mine, show="1"), "The writer removed this comment", status_code=400)
+        self.assertNotContains(self.client.get(reverse("fact_card", args=["f1"])), "Oops")
+        self.assertNotIn(b"Oops", b"".join(self.client.get(reverse("votes_csv")).streaming_content))
+
+    def test_a_line_break_counts_once(self):
+        self.assertEqual(self.comment("a" * 1990 + "\r\n" * 9 + "b").status_code, 200)
 
     def test_only_an_editor_hides_somebody_elses_and_says_why(self):
         theirs = KnowledgeComment.objects.create(fact_id="f1", user=self.other, text="Buy my beetles")
@@ -154,6 +161,10 @@ class CommentTests(VoteCase):
         self.assertEqual(self.hide(theirs, show="1").status_code, 400)
         self.client.force_login(self.editor)
         self.assertContains(self.hide(theirs, show="1"), "Buy my beetles")
+        self.hide(theirs, reason="An advert")
+        self.client.force_login(self.user)
+        self.editor.delete()
+        self.assertContains(self.client.get(reverse("fact_card", args=["f1"])), "Comment hidden by a former member")
 
     def test_a_comment_outlives_the_account(self):
         KnowledgeComment.objects.create(fact_id="f1", user=self.other, text="Still here")
@@ -163,12 +174,12 @@ class CommentTests(VoteCase):
 
 class VotesDownloadTests(VoteCase):
     def test_editors_get_every_vote_and_comment(self):
-        self.vote(says="untrue", reason="not_in_source", text="=1+1")
+        self.vote(says="question", reason="not_in_source", text="=1+1")
         self.assertEqual(self.client.get(reverse("votes_csv")).status_code, 403)
         self.client.force_login(self.editor)
         text = b"".join(self.client.get(reverse("votes_csv")).streaming_content).decode("utf-8-sig")
         vote, comment = csv.DictReader(io.StringIO(text))
-        self.assertEqual((vote["fact_id"], vote["says"], vote["reason"]), ("f1", "untrue", "The source does not say this"))
+        self.assertEqual((vote["fact_id"], vote["says"], vote["reason"]), ("f1", "question", "Not in the source"))
         self.assertEqual(comment["comment"], "'=1+1")   # a spreadsheet must not run it
 
     def test_everything_needs_an_account(self):

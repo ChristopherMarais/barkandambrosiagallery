@@ -1,29 +1,28 @@
-{% comment %}True or Untrue on one fact, and who said what (knowledge_people.said). Forms are sent by taxon_facts.js.{% endcomment %}
+{% comment %}Agree with one fact or question it, and who said what (knowledge_people.said). Sent by taxon_facts.js.{% endcomment %}
 {% if error %}<p class="kg-error" role="alert">{{ error }}</p>{% endif %}
 {% if open %}
 <div class="kg-vote" data-testid="vote">
   <div class="kg-vote-row">
-    <span class="kg-vote-ask">Is this true?</span>
     <form method="post" action="{% url 'fact_vote' fact.fact_id %}" data-kg-form>{% csrf_token %}
-      <button name="says" value="{% if fact.mine is not True %}true{% endif %}" class="kg-vote-btn kg-vote-true{% if fact.mine is True %} kg-mine{% endif %}" aria-pressed="{% if fact.mine is True %}true{% else %}false{% endif %}"{% if fact.mine is True %} title="Take your vote back"{% endif %}>✓ True{% if fact.yes %} <b>{{ fact.yes }}</b>{% endif %}</button>
+      <button name="says" value="{% if fact.mine is not True %}agree{% endif %}" class="kg-vote-btn kg-vote-agree{% if fact.mine is True %} kg-mine{% endif %}" aria-pressed="{% if fact.mine is True %}true{% else %}false{% endif %}"{% if fact.mine is True %} title="Take your vote back"{% endif %}>✓ Agree{% if fact.agree %} <b>{{ fact.agree }}</b>{% endif %}</button>
     </form>
-    <button type="button" class="kg-vote-btn kg-vote-untrue{% if fact.mine is False %} kg-mine{% endif %}" data-kg-untrue aria-controls="kg-why" aria-expanded="{% if draft_reason %}true{% else %}false{% endif %}">✗ Untrue{% if fact.no %} <b>{{ fact.no }}</b>{% endif %}</button>
+    <button type="button" class="kg-vote-btn kg-vote-question{% if fact.mine is False %} kg-mine{% endif %}" data-kg-question aria-controls="kg-why" aria-expanded="{% if draft_reason %}true{% else %}false{% endif %}">? Question this{% if fact.question %} <b>{{ fact.question }}</b>{% endif %}</button>
   </div>
   <form id="kg-why" class="kg-why" method="post" action="{% url 'fact_vote' fact.fact_id %}" data-kg-form{% if not draft_reason %} hidden{% endif %}>{% csrf_token %}
     <fieldset>
-      <legend>Why is it untrue?</legend>
-      {% for value, label in reasons %}<label><input type="radio" name="reason" value="{{ value }}" required{% if draft_reason == value or not draft_reason and mine.reason == value %} checked{% endif %}> {{ label }}</label>{% endfor %}
+      <legend>What is the question?</legend>
+      {% for value, label, hint in reasons %}<label><input type="radio" name="reason" value="{{ value }}" required{% if draft_reason == value or not draft_reason and mine.reason == value %} checked{% endif %}> <span>{{ label }} <small>{{ hint }}</small></span></label>{% endfor %}
     </fieldset>
     <textarea name="text" rows="2" maxlength="2000" aria-label="Comment" placeholder="Say more, with a source if you have one">{% if draft_reason %}{{ draft }}{% endif %}</textarea>
-    <button name="says" value="untrue" class="btn-primary">Save</button>
-    {% if fact.mine is False %}<button name="says" value="" class="btn-secondary" formnovalidate>Take my vote back</button>{% endif %}
+    <button name="says" value="question" class="btn-primary">Save</button>
+    {% if fact.mine is False %}<button name="says" value="" class="btn-secondary" formnovalidate>Take my question back</button>{% endif %}
   </form>
 </div>
 {% endif %}
-{% if said_true or said_untrue %}
+{% if agreeing or questioning %}
 <ul class="kg-said" data-testid="said">
-  {% if said_true %}<li><b class="kg-yes">True</b> {% for v in said_true|slice:":12" %}{% if not forloop.first %}, {% endif %}{{ v.name }}{% endfor %}{% if said_true|length > 12 %} and {{ said_true|length|add:"-12" }} more{% endif %}</li>{% endif %}
-  {% for v in said_untrue|slice:":12" %}<li><b class="kg-no">Untrue</b> {{ v.name }}: {{ v.get_reason_display|lower }}</li>{% endfor %}
-  {% if said_untrue|length > 12 %}<li>and {{ said_untrue|length|add:"-12" }} more say untrue</li>{% endif %}
+  {% if agreeing %}<li><b class="kg-agree">Agree</b> {% for v in agreeing|slice:":12" %}{% if not forloop.first %}, {% endif %}{{ v.name }}{% endfor %}{% if agreeing|length > 12 %} and {{ agreeing|length|add:"-12" }} more{% endif %}</li>{% endif %}
+  {% for v in questioning|slice:":12" %}<li><b class="kg-question">{{ v.get_reason_display }}</b> {{ v.name }}</li>{% endfor %}
+  {% if questioning|length > 12 %}<li>and {{ questioning|length|add:"-12" }} more questions</li>{% endif %}
 </ul>
 {% endif %}

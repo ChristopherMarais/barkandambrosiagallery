@@ -30,7 +30,7 @@ from .models import Taxon
 
 SOURCES_SHOWN = 10
 CSV_COLUMNS = ["fact_id", "taxon_id", "taxon", "section", "group", "what", "how", "sex", "statement", "support",
-               "independent_works", "records_against", "sources_disagree", "people_true", "people_untrue", "sources", "links", "release"]
+               "independent_works", "records_against", "sources_disagree", "people_agree", "people_question", "sources", "links", "release"]
 VOTES_COLUMNS = ["date", "person", "says", "reason", "comment", "hidden", "fact_id", "taxon_id", "section", "statement"]
 
 
@@ -176,7 +176,7 @@ def _csv_rows(subjects, version):
             said = sources.get(f.pk, [])
             yield writer.writerow([
                 f.pk, f.subject, names.get(f.subject, ""), labels.get(f.section, f.section), f.group, f.label, f.aspect,
-                f.sex, f.statement, f.level, f.works, f.against, "yes" if f.disputed else "", f.yes, f.no,
+                f.sex, f.statement, f.level, f.works, f.against, "yes" if f.disputed else "", f.agree, f.question,
                 " | ".join(c for c, _ in said), " | ".join(u for _, u in said if u), version])
 
 
@@ -214,11 +214,11 @@ def _votes_rows():
     reasons = dict(KnowledgeVote.Reason.choices)
     for v in KnowledgeVote.objects.select_related("fact", "user").order_by("updated_at").iterator(chunk_size=500):
         yield writer.writerow([timezone.localtime(v.updated_at).strftime("%Y-%m-%d %H:%M"), _cell(people.shown_name(v.user.username)),
-                               "true" if v.true else "untrue", reasons.get(v.reason, ""), "", "", *_fact_cells(v.fact)])
-    for c in KnowledgeComment.objects.select_related("fact", "user").order_by("created_at").iterator(chunk_size=500):
-        hidden = (c.hidden_reason or "removed by the writer") if c.hidden_at else ""
+                               "agree" if v.agrees else "question", reasons.get(v.reason, ""), "", "", *_fact_cells(v.fact)])
+    comments = KnowledgeComment.objects.exclude(hidden_at__isnull=False, hidden_reason="")   # not those a writer took away
+    for c in comments.select_related("fact", "user").order_by("created_at").iterator(chunk_size=500):
         yield writer.writerow([timezone.localtime(c.created_at).strftime("%Y-%m-%d %H:%M"),
-                               _cell(people.shown_name(c.user.username)) if c.user else "", "", "", _cell(c.text), _cell(hidden),
+                               _cell(people.shown_name(c.user.username)) if c.user else "", "", "", _cell(c.text), _cell(c.hidden_reason),
                                *_fact_cells(c.fact)])
 
 

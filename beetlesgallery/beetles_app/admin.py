@@ -1057,8 +1057,8 @@ class KnowledgeOpenGroupAdmin(admin.ModelAdmin):
 
 @admin.register(KnowledgeVote)
 class KnowledgeVoteAdmin(admin.ModelAdmin):
-    list_display = ("fact", "user", "true", "reason", "updated_at")
-    list_filter = ("true", "reason")
+    list_display = ("fact", "user", "agrees", "reason", "updated_at")
+    list_filter = ("agrees", "reason")
     search_fields = ("=user__username", "=fact__fact_id", "=fact__subject")
     raw_id_fields = ("fact", "user")
 

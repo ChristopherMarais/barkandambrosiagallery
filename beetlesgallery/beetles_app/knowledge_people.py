@@ -1,5 +1,5 @@
 """
-What people say about the facts: True or Untrue, and comments.
+What people say about the facts: they agree with one or question it, and comment.
 
 Anyone with an account can vote and comment on the facts of a group that is open (KnowledgeOpenGroup). Votes are shown
 beside a fact and never change it. Editors (the "facts" area, areas.py) open groups and hide comments; nothing is deleted.
@@ -18,6 +18,16 @@ from .player_names import shown_name
 RANKS = ("subfamily", "tribe", "subtribe", "genus")
 COMMENTS_PER_HOUR = 30
 LONGEST_COMMENT = 2000
+
+
+# What each reason to question a fact means, shown under it
+HINTS = {
+    KnowledgeVote.Reason.NOT_IN_SOURCE: "The source says something else",
+    KnowledgeVote.Reason.DOUBTFUL: "The source says it, but it does not look right",
+    KnowledgeVote.Reason.NEEDS_DETAIL: "For example, only one sex or one region",
+    KnowledgeVote.Reason.BETTER_SOURCE: "It may be right, but this source is weak",
+    KnowledgeVote.Reason.OTHER: "Please explain in the comment",
+}
 
 
 class Refused(Exception):
@@ -49,27 +59,27 @@ def opened(subject):
 
 @transaction.atomic
 def vote(fact, user, says, reason="", text=""):
-    """Save "true" or "untrue" (with why), or take the vote back with "". Text sent with a vote becomes a comment."""
+    """Save "agree" or "question" (with why), or take the vote back with "". Text sent with a vote becomes a comment."""
     _check_open(fact)
-    if says not in ("true", "untrue", ""):
-        raise Refused("Please pick True or Untrue.")
-    if says == "untrue":
+    if says not in ("agree", "question", ""):
+        raise Refused("Please pick Agree or Question this.")
+    if says == "question":
         if reason not in KnowledgeVote.Reason.values:
-            raise Refused("Please say why it is untrue.")
+            raise Refused("Please say why you question it.")
         if reason == KnowledgeVote.Reason.OTHER and not text.strip():
-            raise Refused("Please write what is untrue about it.")
+            raise Refused("Please explain it in a comment.")
     if says and text.strip():
         comment(fact, user, text)
     if says:
         KnowledgeVote.objects.update_or_create(
-            fact=fact, user=user, defaults={"true": says == "true", "reason": reason if says == "untrue" else ""})
+            fact=fact, user=user, defaults={"agrees": says == "agree", "reason": reason if says == "question" else ""})
     else:
         KnowledgeVote.objects.filter(fact=fact, user=user).delete()
 
 
 def comment(fact, user, text):
     _check_open(fact)
-    text = text.replace("\x00", "").strip()
+    text = text.replace("\x00", "").replace("\r\n", "\n").strip()   # browsers send a line break as two characters
     if not text:
         raise Refused("The comment is empty.")
     if len(text) > LONGEST_COMMENT:
@@ -99,8 +109,11 @@ def hide(comment, user, reason=""):
 
 
 def show_again(comment, user):
+    """Undo an editor's hiding. A comment its writer took away stays away."""
     if not is_editor(user):
         raise Refused("Only an editor can show a hidden comment again.")
+    if not comment.hidden_reason:
+        raise Refused("The writer removed this comment.")
     comment.hidden_at, comment.hidden_by, comment.hidden_reason = None, None, ""
     comment.save(update_fields=["hidden_at", "hidden_by", "hidden_reason"])
 
@@ -108,15 +121,15 @@ def show_again(comment, user):
 # --- showing it ------------------------------------------------------------------------------------------------------
 
 def add_votes(facts, user, **which):
-    """Put the votes on each fact: fact.yes, fact.no, and fact.mine (True, False or None). Returns how many of these
+    """Put the votes on each fact: fact.agree, fact.question, and fact.mine (True, False or None). Returns how many of these
     facts have a vote. ``which`` picks the facts: subject="species:1733"."""
     where = {f"fact__{key}": value for key, value in which.items()}
     counts = {row["fact"]: row for row in KnowledgeVote.objects.filter(**where).values("fact").annotate(
-        yes=Count("id", filter=Q(true=True)), no=Count("id", filter=Q(true=False)))}
-    mine = dict(KnowledgeVote.objects.filter(user=user, **where).values_list("fact", "true")) if user else {}
+        agree=Count("id", filter=Q(agrees=True)), question=Count("id", filter=Q(agrees=False)))}
+    mine = dict(KnowledgeVote.objects.filter(user=user, **where).values_list("fact", "agrees")) if user else {}
     for fact in facts:
         row = counts.get(fact.pk, {})
-        fact.yes, fact.no, fact.mine = row.get("yes", 0), row.get("no", 0), mine.get(fact.pk)
+        fact.agree, fact.question, fact.mine = row.get("agree", 0), row.get("question", 0), mine.get(fact.pk)
     return sum(1 for fact in facts if fact.pk in counts)
 
 
@@ -128,18 +141,22 @@ def said(fact, user):
     comments = []
     for one in KnowledgeComment.objects.filter(fact=fact).select_related("user", "hidden_by"):
         one.own = one.user_id == user.pk
-        if one.hidden_at and not (one.hidden_reason or editor):
+        if one.hidden_at and not one.hidden_reason:
             continue   # the writer removed it
-        one.name = shown_name(one.user.username) if one.user else "a former member"
-        one.hider = shown_name(one.hidden_by.username) if one.hidden_by else ""
+        one.name = _name(one.user)
+        one.hider = _name(one.hidden_by)
         one.vote = by_user.get(one.user_id)
         comments.append(one)
     for v in votes:
-        v.name = shown_name(v.user.username)
+        v.name = _name(v.user)
     mine = by_user.get(user.pk)
-    fact.yes, fact.no = sum(v.true for v in votes), sum(not v.true for v in votes)
-    fact.mine = mine.true if mine else None
+    fact.agree, fact.question = sum(v.agrees for v in votes), sum(not v.agrees for v in votes)
+    fact.mine = mine.agrees if mine else None
     return {"open": fact.in_release and opened(fact.subject) is not None, "mine": mine, "editor": editor,
-            "said_true": [v for v in votes if v.true], "said_untrue": [v for v in votes if not v.true],
+            "agreeing": [v for v in votes if v.agrees], "questioning": [v for v in votes if not v.agrees],
             "comments": comments, "n_comments": sum(not c.hidden_at for c in comments),
-            "reasons": KnowledgeVote.Reason.choices, "my_name": shown_name(user.username)}
+            "reasons": [(r.value, r.label, HINTS[r]) for r in KnowledgeVote.Reason], "my_name": _name(user)}
+
+
+def _name(user):
+    return shown_name(user.username) if user else "a former member"

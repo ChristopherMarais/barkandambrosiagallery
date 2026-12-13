@@ -31,16 +31,17 @@ link to the species list, so uploading a new species list cannot delete them.
 
 ## What people say about the facts
 
-People can say whether a fact is true and comment on it. Their votes and comments are in tables of their own, which
+People can agree with a fact or question it, and comment on it. Their votes and comments are in tables of their own, which
 loading a release never touches, and a vote never changes the fact. The release stays the master copy; what people say is
 there to improve the next one.
 
 * **Voting starts closed.** An editor opens it on the page of a genus, tribe or subfamily; that opens everything in it.
   Closing it again keeps the votes and comments.
-* Anyone with an account votes True or Untrue, once per fact, and can change it or take it back. Untrue asks why: the
-  source does not say this, the source is wrong, it is only sometimes true, or something else.
-* Writers can remove their own comments. Editors can hide anyone's, with a reason that everyone sees, and show it again.
-  Nothing is deleted.
+* Anyone with an account can click Agree or Question this, once per fact, and can change it or take it back. A question
+  says what it is about, much like Wikipedia's tags: not in the source, doubtful, needs detail, better source needed, or
+  something else.
+* Writers can remove their own comments, and nobody can bring those back on the page. Editors can hide anyone's, with a
+  reason that everyone sees, and show it again. Nothing is deleted from the database.
 * **Editors** are people with the "Facts from publications" box on My account (superusers always have it).
 * Editors can download every vote and comment as a CSV, from the page of any genus, tribe or subfamily.
 

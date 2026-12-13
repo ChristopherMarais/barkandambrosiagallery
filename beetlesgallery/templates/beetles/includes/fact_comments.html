@@ -5,11 +5,11 @@
   {% for c in comments %}
   <div class="kg-comment{% if c.hidden_at %} kg-comment-hidden{% endif %}">
     {% if c.hidden_at %}
-    <p class="kg-note">{% if c.hidden_reason %}Comment hidden by {{ c.hider }}: {{ c.hidden_reason }}{% else %}Removed by {{ c.name }}{% endif %}</p>
+    <p class="kg-note">Comment hidden by {{ c.hider }}: {{ c.hidden_reason }}</p>
     {% if editor %}<p class="kg-comment-text">{{ c.text|urlizetrunc:60|linebreaksbr }}</p>
     <form method="post" action="{% url 'comment_hide' c.pk %}" data-kg-form>{% csrf_token %}<button name="show" value="1" class="kg-all">Show again</button></form>{% endif %}
     {% else %}
-    <p class="kg-comment-by"><b>{{ c.name }}</b>{% if c.vote %} <span class="{% if c.vote.true %}kg-yes{% else %}kg-no{% endif %}">{% if c.vote.true %}✓ true{% else %}✗ untrue{% endif %}</span>{% endif %} <time datetime="{{ c.created_at|date:"c" }}">{{ c.created_at|date:"j M Y" }}</time></p>
+    <p class="kg-comment-by"><b>{{ c.name }}</b>{% if c.vote %} <span class="{% if c.vote.agrees %}kg-agree{% else %}kg-question{% endif %}">{% if c.vote.agrees %}✓ agrees{% else %}? {{ c.vote.get_reason_display|lower }}{% endif %}</span>{% endif %} <time datetime="{{ c.created_at|date:"c" }}">{{ c.created_at|date:"j M Y" }}</time></p>
     <p class="kg-comment-text">{{ c.text|urlizetrunc:60|linebreaksbr }}</p>
     {% if c.own %}
     <form method="post" action="{% url 'comment_hide' c.pk %}" data-kg-form>{% csrf_token %}<button class="kg-all">Remove</button></form>

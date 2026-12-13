@@ -95,24 +95,25 @@ button.kg-row:hover { background: #f3f4f6; }
 .kg-others { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; padding: 0.5rem 0.75rem; background: #fffbeb; border: 1px solid #fde68a; border-radius: 0.5rem; font-size: 0.8125rem; color: #4b5563; }
 
 /* What people say: votes beside a fact, and in its pop-up the buttons and comments */
-.kg-yes { color: #15803d; }
-.kg-no { color: #b91c1c; }
+.kg-agree { color: #15803d; }
+.kg-question { color: #92400e; }
+.kg-dialog-body[inert] { opacity: 0.55; }
 .kg-tally { display: inline-flex; gap: 0.3rem; margin: 0 0.35rem; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
 .kg-tally .kg-mine { text-decoration: underline; text-underline-offset: 3px; }
 .kg-pill .kg-tally { margin: 0 0 0 0.35rem; font-size: 0.6875rem; }
 .kg-vote { margin: 0.75rem 0; padding: 0.625rem 0.75rem; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 0.625rem; }
 .kg-vote-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-.kg-vote-ask { font-size: 0.875rem; font-weight: 600; color: #374151; margin-right: 0.25rem; }
 .kg-vote-btn { min-height: 2.5rem; padding: 0.35rem 1rem; font-size: 0.875rem; font-weight: 600; color: #1f2937; background: #fff; border: 1px solid #d1d5db; border-radius: 0.5rem; }
 .kg-vote-btn:hover { background: #f3f4f6; }
 .kg-vote-btn b { margin-left: 0.2rem; font-weight: 700; }
-.kg-vote-true.kg-mine { color: #166534; background: #dcfce7; border-color: #16a34a; }
-.kg-vote-untrue.kg-mine { color: #991b1b; background: #fee2e2; border-color: #dc2626; }
+.kg-vote-agree.kg-mine { color: #166534; background: #dcfce7; border-color: #16a34a; }
+.kg-vote-question.kg-mine { color: #92400e; background: #fef3c7; border-color: #d97706; }
 .kg-why { margin-top: 0.75rem; }
 .kg-why[hidden] { display: none; }
 .kg-why legend { font-size: 0.8125rem; font-weight: 600; color: #374151; }
 .kg-why label { display: flex; gap: 0.5rem; align-items: center; min-height: 2rem; font-size: 0.875rem; color: #1f2937; }
-.kg-why input[type="radio"] { accent-color: #4b5563; }
+.kg-why label small { color: #6b7280; font-size: 0.75rem; margin-left: 0.25rem; }
+.kg-why input[type="radio"] { accent-color: #4b5563; flex: none; }
 .kg-why textarea, .kg-comment-form textarea, .kg-hide input { width: 100%; margin: 0.35rem 0; padding: 0.5rem 0.625rem; font-size: 0.875rem; background: #fff; border: 1px solid #d1d5db; border-radius: 0.5rem; }
 .kg-said { font-size: 0.8125rem; color: #4b5563; margin: 0.5rem 0; }
 .kg-said li { padding: 0.1rem 0; }
@@ -137,7 +138,6 @@ button.kg-row:hover { background: #f3f4f6; }
   .kg-trait { grid-template-columns: 7rem minmax(0, 1fr); }
   .kg-tiles { grid-template-columns: repeat(auto-fit, minmax(6.25rem, 1fr)); }
   .kg-strip a { width: 8.5rem; }
-  .kg-vote-ask { flex-basis: 100%; }
   .kg-strip img, .kg-strip a > span { height: 8.5rem; }
 }
 @media (pointer: coarse) {
