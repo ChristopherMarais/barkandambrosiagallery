@@ -44,12 +44,16 @@ class Place:
 
     def __init__(self, name, continent):
         self.name, self.continent = name, "Ocean islands" if continent == OCEAN else continent
-        self.works, self.fact_id, self.whole = 0, "", False
+        self.works, self._best = 0, (False, 0, "")
 
     def add(self, fact_id, works, whole):
-        if whole and not self.whole or not self.fact_id:   # the fact about the country, else one about a state
-            self.fact_id, self.whole = fact_id, whole
+        # The fact about the country, else the state that most works name; the same one in whatever order they come
+        self._best = max(self._best, (whole, works, fact_id))
         self.works = max(self.works, works)
+
+    @property
+    def fact_id(self):
+        return self._best[2]
 
 
 def main(counts):
@@ -95,14 +99,14 @@ class Glances:
         parts = {}
         for character, found in sorted(self.looks.get(subject, {}).items(), key=lambda kv: LOOKS_ORDER[kv[0]]):
             # the state most works give; when they tie, one that is not about one sex only, then the most usual one
-            state = max(found, key=lambda one: (one[0], one[1], self.usual[(character, one[2])]))[2]
+            state = max(found, key=lambda one: (one[0], one[1], self.usual[(character, one[2])], one[2]))[2]
             states = parts.setdefault(LOOKS[LOOKS_ORDER[character]][1], [])
             if state not in states:
                 states.append(state)
         return [[part, states] for part, states in parts.items()]
 
     def _list(self, rows, key):
-        rows = sorted(rows, key=lambda r: (-r[0], r[1]))
+        rows = sorted(rows, key=lambda r: (-r[0], r[1], r[4]))
         named = [(name, fact_id) for _, _, _, name, fact_id in rows]
         # "Picea abies" says more than "Picea": whole names first, then genera, then "conifers"
         best = ([n for n in named if " " in n[0]] or [n for n in named if n[0]]

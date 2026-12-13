@@ -102,6 +102,17 @@ class PlaceTests(GlanceCase):
         whole = self.place("US", 3, name="United States")
         self.assertEqual(self.glances.species("one")["countries"], {"US": [whole, "United States", "", "Europe"]})
 
+    def test_the_fact_of_a_country_does_not_depend_on_the_order(self):
+        """Loading reads the facts as they are in the file, an accepted update as the database gives them."""
+        states = [("f1", 2), ("f2", 5), ("f3", 5)]
+        found = set()
+        for order in (states, states[::-1]):
+            glances = Glances()
+            for fact_id, works in order:
+                glances.add((fact_id, "one", "", "occurs_in", "subdivision:US-CA", "", "United States", "Europe", "", "", "", "", works))
+            found.add(glances.species("one")["countries"]["US"][0])
+        self.assertEqual(found, {"f3"})
+
     def test_introduced_only_when_the_sources_say_so(self):
         self.place("CN", 5, said=["introduced"] + ["recorded"] * 25)             # one stray word
         self.place("GB", 5, said=["introduced"] * 3 + ["recorded"] * 25)
