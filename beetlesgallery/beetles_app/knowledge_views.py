@@ -75,9 +75,12 @@ def fact_card(request, fact_id):
     fact = get_object_or_404(KnowledgeFact, pk=fact_id)
     evidence = list(KnowledgeEvidence.objects.filter(fact=fact).select_related("source").order_by("second_hand", "-year"))
     # The other side, when sources differ
-    others = KnowledgeFact.objects.filter(in_release=True, pk__in=[
-        i for c in KnowledgeConflict.objects.filter(subject=fact.subject)
-        if fact_id in c.facts_a + c.facts_b for i in c.facts_a + c.facts_b if i != fact_id])
+    other_side = set()
+    for c in KnowledgeConflict.objects.filter(subject=fact.subject):
+        for here, there in ((c.facts_a, c.facts_b), (c.facts_b, c.facts_a)):
+            if fact_id in here:
+                other_side.update(there)
+    others = KnowledgeFact.objects.filter(in_release=True, pk__in=other_side - {fact_id})
     if fact.predicate in ("has_host", "not_a_host"):
         others = KnowledgeFact.objects.filter(in_release=True, subject=fact.subject, target=fact.target,
                                               predicate__in=("has_host", "not_a_host")).exclude(pk=fact_id)

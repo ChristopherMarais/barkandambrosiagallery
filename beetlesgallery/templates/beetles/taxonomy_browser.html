@@ -831,10 +831,11 @@
       });
       detailPlaceholder.classList.add("hidden");
       detailPanel.classList.remove("hidden");
-      detailPanel.innerHTML = '<p class="kg-note animate-pulse">Loading…</p>';
+      // a new element each time: an answer that comes late, after something else was opened, is then not shown
+      detailPanel.innerHTML = '<div><p class="kg-note animate-pulse">Loading…</p></div>';
       detailPanel.scrollTop = 0;
       if (window.matchMedia("(max-width: 899px)").matches) openMobileSpecies(node.level + ":" + node.name);
-      loadTaxonFacts(detailPanel, "/taxonomy/" + node.level + "/" + encodeURIComponent(node.name) + "/");
+      loadTaxonFacts(detailPanel.firstElementChild, "/taxonomy/" + node.level + "/" + encodeURIComponent(node.name) + "/");
     });
     return btn;
   }

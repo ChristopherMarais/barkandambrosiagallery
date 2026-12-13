@@ -297,6 +297,10 @@ class FactCardTests(KnowledgeCase):
         self.assertContains(card, "A computer read this")
         other = self.client.get(reverse("fact_card", args=["f7"]))
         self.assertEqual([f.pk for f in other.context["others"]], ["f8"])
+        # a source on the same side is not "another source that says otherwise"
+        KnowledgeConflict.objects.filter(pk="c1").update(facts_a=["f7", "f6"])
+        other = self.client.get(reverse("fact_card", args=["f7"]))
+        self.assertEqual([f.pk for f in other.context["others"]], ["f8"])
 
     def test_an_id_with_a_slash_opens_too(self):
         tables = small_release()
