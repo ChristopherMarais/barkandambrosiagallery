@@ -35,6 +35,7 @@ class KnowledgeTaxon(models.Model):
     length_mm = models.FloatField(null=True, blank=True)
     length_min = models.FloatField(null=True, blank=True)
     length_max = models.FloatField(null=True, blank=True)
+    glance = models.JSONField(default=dict, blank=True, help_text="The summary at the top of its page (knowledge_glance.py)")
 
     class Meta:
         db_table = "knowledge_taxon"

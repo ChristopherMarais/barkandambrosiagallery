@@ -11,11 +11,11 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from .areas import FACTS, has_area
+from .knowledge_load import RANKS
 from .knowledge_models import KnowledgeComment, KnowledgeOpenGroup, KnowledgeVote
 from .models import Taxon
 from .player_names import shown_name
 
-RANKS = ("subfamily", "tribe", "subtribe", "genus")
 COMMENTS_PER_HOUR = 30
 LONGEST_COMMENT = 2000
 

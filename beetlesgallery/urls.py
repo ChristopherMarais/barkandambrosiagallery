@@ -62,6 +62,7 @@ urlpatterns = [
     # Species, genus, tribe and subfamily pages: images, names and what the literature says (knowledge_views.py)
     path('taxonomy/species/<str:species_id>/', knowledge_views.species_page, name='species_page'),
     path('taxonomy/species/<str:species_id>/facts.csv', knowledge_views.species_csv, name='species_csv'),
+    path('taxonomy/find/', knowledge_views.taxon_find, name='taxon_find'),
     path('taxonomy/facts/votes.csv', knowledge_views.votes_csv, name='votes_csv'),
     path('taxonomy/facts/comments/<int:comment_id>/hide/', knowledge_views.comment_hide, name='comment_hide'),
     path('taxonomy/facts/<path:fact_id>/vote/', knowledge_views.fact_vote, name='fact_vote'),

@@ -17,6 +17,7 @@ from pathlib import Path
 
 from django.db import IntegrityError, connection, transaction
 
+from .knowledge_glance import Glances
 from .knowledge_models import (KnowledgeConflict, KnowledgeDescription, KnowledgeEvidence, KnowledgeFact, KnowledgeKey,
                                KnowledgeRelease, KnowledgeSource, KnowledgeTaxon)
 
@@ -24,6 +25,7 @@ TABLES = ("nodes", "species", "higher_taxa", "size_estimates", "country_regions"
           "morph_subparts", "morph_attributes", "facts", "evidence", "sources", "edges", "conflicts", "conflict_links",
           "species_keys", "key_catalog", "descriptions")
 S = KnowledgeFact.Section
+RANKS = ("subfamily", "tribe", "subtribe", "genus")
 SECTIONS = {
     "has_host": S.HOSTS, "recorded_on_plant": S.HOSTS, "not_a_host": S.HOSTS,
     "has_fungal_associate": S.FUNGI,
@@ -312,15 +314,21 @@ def keys(folder):
     return found.values()
 
 
-def taxa(folder):
+def taxa(folder, glances):
+    members = defaultdict(list)   # "genus:Ips" -> its species
     sizes = {r["valid_species_id"]: r for r in rows(folder, "size_estimates") if r["method"] == "measured"}
     for row in rows(folder, "species"):
         size = sizes.get(row["species_id"].split(":")[1], {})
+        for rank in RANKS:
+            if row.get(rank):
+                members[f"{rank}:{row[rank]}"].append(row["species_id"])
         yield KnowledgeTaxon(subject=row["species_id"], name=row["name"], length_mm=decimal(size.get("est_mm")),
-                             length_min=decimal(size.get("lo_mm")), length_max=decimal(size.get("hi_mm")))
+                             length_min=decimal(size.get("lo_mm")), length_max=decimal(size.get("hi_mm")),
+                             glance=glances.species(row["species_id"]))
     for row in rows(folder, "higher_taxa"):
         yield KnowledgeTaxon(subject=row["node_id"], name=row["name"], length_mm=decimal(row["size_median_mm"]),
-                             length_min=decimal(row["size_min_mm"]), length_max=decimal(row["size_max_mm"]))
+                             length_min=decimal(row["size_min_mm"]), length_max=decimal(row["size_max_mm"]),
+                             glance=glances.group(row["node_id"], members[row["node_id"]]))
 
 
 def replace(model, objects):
@@ -338,10 +346,12 @@ def load(folder, version, say=lambda text: None):
     fact_table, source_table, evidence_table = (m._meta.db_table for m in (KnowledgeFact, KnowledgeSource, KnowledgeEvidence))
     with transaction.atomic(), connection.cursor() as cursor:
         say("Facts...")
-        links = []
+        links, glances = [], Glances()
 
         def all_facts():
-            yield from facts(folder, look)
+            for fact in facts(folder, look):
+                glances.add(fact)
+                yield fact
             for fact, dna_link in dna(folder):
                 links.append((fact[0], dna_link["source_id"], True, link(dna_link["url"]), None, "", "", False, False))
                 yield fact
@@ -357,11 +367,14 @@ def load(folder, version, say=lambda text: None):
 
         def evidence():
             seen = set()   # a source read twice for one fact counts once
+            places = {place.fact_id for one in glances.places.values() for place in one.values()}
             for r in rows(folder, "evidence"):
                 kinds.setdefault(r["source_id"], r["source_kind"])
                 line = (r["fact_id"], r["source_id"], r["role"] == "support")
                 if line not in seen:
                     seen.add(line)
+                    if r["role"] == "support" and r["fact_id"] in places:
+                        glances.source(r["fact_id"], r["relation"])
                     yield line + (link(r["url"]), number(r["year"]), where(r),
                                   "" if r["relation"] in PLAIN else r["relation"].replace("_", " "),
                                   true(r["is_second_hand"]), r["method"].startswith("llm"))
@@ -382,7 +395,7 @@ def load(folder, version, say=lambda text: None):
         except IntegrityError as e:
             raise LoadError(f"The release names a fact or source that it does not have; nothing was changed. {e}")
         say("Keys, descriptions, disagreements...")
-        replace(KnowledgeTaxon, taxa(folder))
+        replace(KnowledgeTaxon, taxa(folder, glances))
         replace(KnowledgeKey, keys(folder))
         replace(KnowledgeDescription, descriptions(folder))
         replace(KnowledgeConflict, conflicts(folder))

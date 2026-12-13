@@ -50,12 +50,23 @@ def species_page(request, species_id):
                "csv_args": species_id, **knowledge.sections(knowledge.species_subject(species_id), request.user)}
     if request.GET.get("panel"):
         return render(request, "beetles/includes/taxon_facts.html", {**context, "panel": True})
-    context["images"], context["n_images"] = knowledge.images(depicts_valid_name_id=species_id)
+    context["images"], context["n_images"] = knowledge.images(species_id)
     context["all_images"] = {"genus": taxon.genus, "species": taxon.species, "subspecies": taxon.subspecies}
     context["tree"] = urlencode({"species": species_id})
     context["names"] = taxon.synonyms.order_by("year", "described_scientific_name")
     context["above"] = [(rank, getattr(taxon, rank)) for rank in ("subfamily", "tribe", "genus") if getattr(taxon, rank)]
+    context["before"], context["after"] = knowledge.beside("species", "", taxon)
     return render(request, "beetles/taxon_page.html", context)
+
+
+@login_required
+@require_GET
+def taxon_find(request):
+    """The search box on the pages. ?list=1: the suggestions; otherwise straight to the best one."""
+    found = knowledge.find(request.GET.get("q", ""))
+    if request.GET.get("list"):
+        return render(request, "beetles/includes/taxon_found.html", {"found": found, "q": request.GET.get("q", "")})
+    return redirect(found[0]["link"] if found else "taxonomy_browser")
 
 
 @login_required
@@ -65,8 +76,10 @@ def group_page(request, rank, name):
     first = Taxon.objects.filter(**{rank: name}).first()
     context = {"rank": rank, "title": name, "children": knowledge.children(rank, name), "below": knowledge.BELOW[rank],
                "below_title": {"species": "Species", "genus": "Genera", "tribe": "Tribes"}[knowledge.BELOW[rank]],
+               "glance_species": Taxon.objects.filter(**{rank: name}).count(),
                **knowledge.sections(f"{rank}:{name}", request.user)}
-    context["images"], context["n_images"] = knowledge.images(**{f"taxon__{rank}": name})
+    context["images"] = [card for card in context["children"] if card["thumb"]][:4]   # one of each of four of its taxa
+    context["before"], context["after"] = knowledge.beside(rank, name, first)
     context["all_images"] = {rank: name}
     context["above"] = [(r, getattr(first, r)) for r in ("subfamily", "tribe", "genus")
                         if people.RANKS.index(r) < people.RANKS.index(rank) and getattr(first, r)]

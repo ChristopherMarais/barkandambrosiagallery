@@ -7,6 +7,28 @@ its sources. The same facts show in the taxonomy browser when a species is picke
 The facts come from a **release of the knowledge graph** (a folder of `.csv.gz` tables), copied into ordinary tables in
 the site's own database. No graph database is needed.
 
+## At a glance
+
+Each page starts with the best photo, a short box (length, looks, main host plants, fungi and enemies, where it lives)
+and a map. The full lists come below it, with a bar that stays in view to jump between them. A genus shows a card for
+each species, which can be filtered by name, host genus or country; tribes and subfamilies do the same for what is in
+them. The search box and the previous/next links go from one page to another.
+
+The box is worked out once, when a release is loaded (`knowledge_glance.py`), so a page does not have to read thousands
+of facts. A single odd sentence should not decide what people see first:
+
+* names are ordered by how many works say so, whole species names before genera;
+* a country that few works name (under 3% of the best known one, or one work where others have three or more) is light
+  grey on the map, and a continent is named only with at least 5% of the works of the first one;
+* "introduced" needs more sources than "native", and at least three sources or half of them;
+* the first photo is a checked one with the fewest beetles in it.
+
+Nothing is left out of the lists below the box. A release loaded before this existed has no boxes: load it again.
+
+The map (`static/img/world.svg`) is made from Natural Earth's 1:50m map units (public domain), in the Equal Earth
+projection, with one shape per country named by its two-letter code. Very small countries are drawn as dots. Borders are
+Natural Earth's, not a statement about whose land it is.
+
 ## Loading a release
 
 Nothing shows until a release is loaded. Loading is always done by a person, never by the deploy:
@@ -59,6 +81,7 @@ there to improve the next one.
 | --- | --- |
 | `knowledge_models.py` | The tables |
 | `knowledge_load.py`, `management/commands/load_knowledge.py` | Reading a release |
+| `knowledge_glance.py` | The box, map and cards, worked out while loading |
 | `knowledge.py` | What a page shows |
 | `knowledge_people.py` | Votes, comments, and which groups are open |
 | `knowledge_views.py` | The pages, the pop-up with sources, the CSV |

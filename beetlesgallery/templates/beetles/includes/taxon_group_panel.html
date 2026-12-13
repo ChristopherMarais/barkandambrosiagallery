@@ -1,5 +1,4 @@
 {% comment %}A genus, tribe or subfamily in the taxonomy browser's panel.{% endcomment %}
 <h2 class="kg-panel-title">{% if rank == "genus" %}<i>{{ title }}</i>{% else %}{{ title }}{% endif %} <span class="kg-authority">{{ rank }}</span></h2>
-<p class="kg-note"><a href="{% url 'group_page' rank title %}">Open as a page</a></p>
-{% if images %}<div class="kg-strip">{% for image in images %}<a href="{{ image.link }}" target="_blank" rel="noopener" title="{{ image.name }}">{% if image.thumb %}<img src="{{ image.thumb }}" alt="{{ image.name }}" loading="lazy" decoding="async">{% else %}<span>No preview</span>{% endif %}<small>{{ image.name }}</small></a>{% endfor %}</div>{% endif %}
-{% include "beetles/includes/taxon_facts.html" %}
+<p class="kg-note"><a href="{% url 'group_page' rank title %}">Open as a page, with all its {{ below_title|lower }}</a></p>
+{% if release %}{% include "beetles/includes/taxon_facts.html" %}{% else %}<div class="kg">{% include "beetles/includes/taxon_glance.html" %}</div>{% endif %}

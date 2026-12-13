@@ -25,7 +25,7 @@
   function factsOnPage() {
     var seen = {}, ids = [];
     document.querySelectorAll("[data-fact]").forEach(function (el) {
-      if (!el.closest("#fact-dialog") && !seen[el.dataset.fact]) { seen[el.dataset.fact] = true; ids.push(el.dataset.fact); }
+      if (!el.closest("#fact-dialog, .kg-glance") && !seen[el.dataset.fact]) { seen[el.dataset.fact] = true; ids.push(el.dataset.fact); }
     });
     return ids;
   }
@@ -63,7 +63,7 @@
   // Put the votes beside the fact wherever the page lists it
   function showVotes(id, tally) {
     document.querySelectorAll("[data-fact]").forEach(function (el) {
-      if (el.dataset.fact !== id || el.closest("#fact-dialog")) return;
+      if (el.dataset.fact !== id || el.closest("#fact-dialog, .kg-glance")) return;
       var old = el.querySelector(".kg-tally");
       if (old) old.remove();
       if (tally && tally.childElementCount) {
@@ -144,6 +144,46 @@
         note.textContent = "That was not saved. Please try again, or sign in again.";
         form.append(note);
       });
+  });
+
+  // The box above the cards of a genus or tribe: keeps the cards whose name, hosts or countries have every word
+  document.addEventListener("input", function (e) {
+    var box = e.target.closest("[data-kg-filter]");
+    if (!box) return;
+    var words = box.value.toLowerCase().split(/\s+/).filter(Boolean), left = 0;
+    var section = box.closest("[data-kg-filtered]");
+    section.querySelectorAll("[data-find]").forEach(function (card) {
+      card.hidden = !words.every(function (word) { return card.dataset.find.includes(word); });
+      if (!card.hidden) left++;
+    });
+    section.querySelector("[data-kg-left]").textContent = left;
+    section.querySelector("[data-kg-none]").hidden = left > 0;
+  });
+
+  // The search box at the top of a page: suggestions while typing, Enter for the first one
+  document.querySelectorAll("[data-kg-search]").forEach(function (form) {
+    var input = form.querySelector("input"), list = form.querySelector(".kg-found"), asked = 0, wait;
+    function close() { list.hidden = true; }
+    input.addEventListener("input", function () {
+      clearTimeout(wait);
+      var mine = ++asked, words = input.value.trim();
+      if (words.length < 2) { close(); return; }
+      wait = setTimeout(function () {
+        fetch(form.action + "?list=1&q=" + encodeURIComponent(words)).then(read).then(function (html) {
+          if (mine !== asked) return;
+          list.innerHTML = html;
+          list.hidden = false;
+        }).catch(function () {});   // Enter still works
+      }, 150);
+    });
+    form.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") { close(); input.focus(); return; }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp" || list.hidden) return;
+      var links = Array.from(list.querySelectorAll("a")), to = links.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1);
+      e.preventDefault();
+      (links[to] || (to < 0 ? input : links[links.length - 1])).focus();
+    });
+    document.addEventListener("click", function (e) { if (!form.contains(e.target)) close(); });
   });
 
   // For the taxonomy browser: put the facts of a species, or the whole panel of a group, into an element.
