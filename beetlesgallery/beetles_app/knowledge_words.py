@@ -165,9 +165,9 @@ class Known:
         return self._sources[source_id]
 
 
-def clean(predicate, section, typed, known):
+def clean(predicate, section, typed, known, longest=200):
     """``typed`` ({"label", "group", "aspect", "sex"}) as the PARTS of a fact. Refused when it cannot be right."""
-    label, aspect, group = (tidy_text(typed.get(k), 200) for k in ("label", "aspect", "group"))
+    label, aspect, group = (tidy_text(typed.get(k), longest) for k in ("label", "aspect", "group"))
     sex = tidy_text(typed.get("sex"), 20).lower()
     if sex not in SEXES:
         raise Refused("The sex must be female, male or empty.")
@@ -177,7 +177,7 @@ def clean(predicate, section, typed, known):
     if section in PARTNERS:
         if not re.search(r"[^\W\d_]{2}", label):
             raise Refused(f"“{label}” is not a name.")
-        target, parts["label"], parts["group"] = known.partner(section, label) or (f"people:{label.lower()}", label, "")
+        target, parts["label"], parts["group"] = known.partner(section, label) or (f"people:{label.lower()}"[:300], label, "")
         parts["target"] = target
     elif section == S.PLACES:
         parts["target"], parts["label"], parts["group"], parts["region"] = known.place(label)

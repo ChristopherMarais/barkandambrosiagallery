@@ -101,6 +101,34 @@ class SuggestTests(EditCase):
         self.assertContains(page, 'value="Picea abies"', status_code=400)
         self.assertContains(page, 'value="p. 99"', status_code=400)
 
+    def test_a_form_opened_before_somebody_else_corrected_the_fact(self):
+        seen = self.client.get(reverse("fact_card", args=["f1"])).context["code"]
+        self.as_editor()
+        self.send(label="Picea abies", note="x")
+        answer = self.send(label="Pinus radiata D.Don", aspect="attacked", note="My reason", seen=seen)
+        self.assertContains(answer, "Somebody else corrected this fact", status_code=400)
+        self.assertContains(answer, 'value="Picea abies (L.) H.Karst."', status_code=400)   # the boxes say what it is now
+        self.assertContains(answer, "My reason", status_code=400)
+        self.assertEqual(self.label(), "Picea abies (L.) H.Karst.")
+
+    def test_a_long_text_of_the_release_does_not_stand_in_the_way(self):
+        KnowledgeFact.objects.filter(pk="f1").update(aspect="x" * 300)
+        self.as_editor()
+        self.assertContains(self.send(label="Picea abies", aspect="x" * 300, note="y"), "Saved.")
+        self.assertEqual(KnowledgeEdit.objects.get().after, {"label": "Picea abies (L.) H.Karst.", "target": "gbif:3"})
+
+    def test_odd_addresses_and_input_are_not_an_error(self):
+        self.as_editor()
+        for query in ("foo:bar", "species:a/b", "\x00", "genus:\x00"):
+            with self.subTest(query=query):
+                self.assertEqual(self.client.get(reverse("fact_changes"), {"taxon": query}).status_code, 200)
+                self.assertEqual(self.client.get(reverse("fact_add"), {"taxon": query}).status_code, 404)
+        for sent in ({"edit": "²"}, {"edit": "9" * 30}, {"edit": "1", "next": "foo"}, {"edit": "1", "next": "//evil.example"}):
+            with self.subTest(sent=sent):
+                answer = self.client.post(reverse("fact_decide"), {"do": "accept", **sent})
+                self.assertRedirects(answer, reverse("fact_changes"))
+        self.assertEqual(self.client.get("/taxonomy/facts/%00/").status_code, 404)
+
     def test_only_where_a_group_is_open_except_for_editors(self):
         KnowledgeOpenGroup.objects.all().delete()
         self.assertContains(self.send(kind="remove", note="wrong"), "not open", status_code=400)
@@ -187,6 +215,38 @@ class DecideTests(EditCase):
         self.assertEqual((self.label(), self.facts()["f1"].aspect), ("Picea abies (L.) H.Karst.", "attacked"))
         self.decide("undo", plant)
         self.assertEqual((self.label(), self.facts()["f1"].aspect), ("Pinus radiata D.Don", "attacked"))
+
+    def test_corrections_that_belong_together_are_undone_from_the_top(self):
+        self.as_editor()
+        for place in ("Germany", "Mexico"):
+            self.assertContains(self.send("f4", label=place, note="x"), "Saved.")
+        first, second = KnowledgeEdit.objects.order_by("pk")
+        self.assertContains(self.client.post(reverse("fact_decide"), {"do": "undo", "edit": first.pk}, follow=True),
+                            "corrected again since")
+        self.decide("undo", first, second)   # together is fine
+        fact = self.facts()["f4"]
+        self.assertEqual((fact.label, fact.group, fact.region), ("Chiapas", "Mexico", "North America"))
+        self.decide("accept", first)
+        self.assertEqual(self.facts()["f4"].group, "Germany")
+
+    def test_undoing_never_lists_a_fact_twice(self):
+        self.as_editor()
+        self.send(kind="remove", note="Better source below")
+        self.add(label="Pinus radiata")
+        removal, added = KnowledgeEdit.objects.order_by("pk")
+        self.decide("undo", removal)
+        self.assertEqual(self.status(removal), "accepted")
+        self.decide("undo", added)
+        self.decide("undo", removal)
+        self.assertEqual([pk for pk, f in self.facts().items() if f.target == "gbif:1"], ["f1", "f2"])
+
+    def test_enter_in_the_box_for_the_reason_does_not_accept(self):
+        self.suggestion()
+        page = self.client.get(reverse("fact_changes")).content.decode()
+        forms = [form for form in page.split("<form")[1:] if 'value="decline"' in form]
+        self.assertEqual(len(forms), 2)
+        for form in forms:   # Enter presses the first button of a form
+            self.assertTrue(form[form.index("<button"):].startswith("<button disabled hidden>"))
 
     def test_a_suggestion_that_no_longer_fits_is_not_accepted(self):
         first, second = self.suggestion(), self.suggestion(label="Abies alba")
@@ -278,6 +338,23 @@ class SourceTests(EditCase):
         self.send(kind="source", **NEW)
         self.assertEqual(self.facts()["f1"].works, 4)
         self.assertEqual(KnowledgeEvidence.objects.filter(fact="f1", source="doi:10.1234/abc.5").count(), 1)
+
+    def test_a_source_two_changes_name_stays_until_both_are_undone(self):
+        self.send(kind="source", **NEW)
+        self.send(label="Picea abies", **NEW)
+        first, second = KnowledgeEdit.objects.order_by("pk")
+        named = KnowledgeEvidence.objects.filter(fact="f1", source=first.source_id)
+        self.assertEqual((self.facts()["f1"].works, named.count()), (4, 1))
+        self.decide("undo", first)
+        self.assertEqual((self.facts()["f1"].works, named.count()), (4, 1))
+        self.decide("undo", second)
+        self.assertEqual((self.facts()["f1"].works, named.count()), (3, 0))
+
+    def test_a_wrong_citation_can_be_given_again(self):
+        self.send(kind="source", **{**NEW, "citation": "Smiht (2020). A citation with a mistake. Journal"})
+        self.decide("undo", KnowledgeEdit.objects.get())
+        self.send(kind="source", **NEW)
+        self.assertEqual(KnowledgeSource.objects.get(pk="doi:10.1234/abc.5").citation, CITATION)
 
     def test_filling_in_only_a_source_is_not_a_correction(self):
         self.send(label="Pinus radiata D.Don", aspect="breeding host", **NEW)
@@ -427,6 +504,98 @@ class NextReleaseTests(EditCase):
         self.assertEqual([pk for pk, f in self.facts().items() if f.label.startswith("Picea")], ["new"])   # not twice
         self.assertEqual(KnowledgeEvidence.objects.filter(fact="f5", source=source).count(), 1)
         self.assertEqual((KnowledgeVote.objects.get().fact_id, KnowledgeComment.objects.get().fact_id), ("new", "new"))
+
+    def test_there_and_back_again_stays(self):
+        self.send("f7", label="very flat", note="x")
+        self.send("f7", label="flat", note="No, it was right")
+        self.again()
+        self.assertEqual(self.status(), [("accepted", False)] * 2)
+        self.assertEqual(self.label("f7"), "flat")
+
+    def test_two_corrections_one_after_the_other(self):
+        self.send("f7", label="very flat", note="x")
+        self.send("f7", label="concave", note="y")
+        self.again()   # the release did not change
+        self.assertEqual((self.status(), self.label("f7")), ([("accepted", False)] * 2, "concave"))
+        self.again(lambda tables: self.row(tables, "f7").update(object_label="very flat"))   # it took the first one over
+        self.assertEqual((self.status(), self.label("f7")), ([("taken", False), ("accepted", False)], "concave"))
+        self.again(lambda tables: self.row(tables, "f7").update(object_label="concave"))   # and then the second
+        self.assertEqual((self.status(), self.label("f7")), ([("taken", False)] * 2, "concave"))
+        self.again()   # and went back to what it said at first
+        self.assertEqual((self.status(), self.label("f7")), ([("accepted", False)] * 2, "concave"))
+
+    def test_a_fact_that_was_removed_and_added_again_stays(self):
+        self.send(kind="remove", note="Better source below")
+        self.add(label="Pinus radiata")
+        for _ in range(2):
+            self.again()
+            self.assertEqual(self.status(), [("accepted", False)] * 2)
+            self.assertEqual([pk for pk, f in self.facts().items() if f.predicate == "has_host"],
+                             [KnowledgeFact.objects.get(by_people=True).pk])
+
+    def test_what_was_done_to_an_added_fact_goes_along_with_it(self):
+        other = {"source": "", "citation": "Jones (2021). Another work about Testus. Journal of Beetles", "where": ""}
+        self.add(label="Abies alba")
+        added = KnowledgeFact.objects.get(by_people=True)
+        self.send(added.pk, label="Picea abies", note="x")
+        self.send(added.pk, kind="source", **other)
+        self.again(lambda tables: tables["facts"].append(
+            fact("new", "has_host", object="gbif:3", object_label="Picea abies (L.) H.Karst.")))
+        spruce = [f for f in self.facts().values() if f.label.startswith("Picea")]
+        self.assertEqual([(f.pk, f.works) for f in spruce], [("new", 3)])   # its own work and the two that people gave
+        self.assertEqual(KnowledgeEvidence.objects.filter(fact="new").count(), 2)
+        self.assertEqual(self.status(), [("taken", False), ("taken", False), ("accepted", False)])
+        self.again(lambda tables: tables["facts"].append(
+            fact("new", "has_host", object="gbif:3", object_label="Picea abies (L.) H.Karst.")))
+        self.assertEqual(self.facts()["new"].works, 3)
+
+    def test_a_plant_the_release_did_not_know_before(self):
+        self.add(label="Quercus alba")
+
+        def change(tables):
+            tables["nodes"].append({"node_id": "gbif:9", "node_type": "plant", "props": '{"gbif_family": "Fagaceae"}'})
+            tables["facts"].append(fact("oak", "has_host", object="gbif:9", object_label="Quercus alba L."))
+        self.again(change)
+        self.assertEqual([pk for pk, f in self.facts().items() if "Quercus" in f.label], ["oak"])
+        self.assertEqual(self.status(), [("taken", False)])
+
+    def test_a_fact_the_release_dropped_is_shown_to_an_editor_and_remembers_its_correction(self):
+        self.send("f7", label="very flat", note="x")
+
+        def without(tables):
+            tables["facts"] = [f for f in tables["facts"] if f["fact_id"] != "f7"]
+        self.again(without)
+        self.assertEqual(self.status(), [("accepted", True)])
+        self.assertContains(self.client.get(reverse("fact_changes"), {"status": "again"}), "no longer has this fact")
+        self.decide("keep", KnowledgeEdit.objects.get())
+        self.again(without)   # it is said once
+        self.assertEqual(self.status(), [("accepted", False)])
+        self.again()
+        self.assertEqual(self.label("f7"), "very flat")
+
+    def test_a_removal_counts_again_when_the_fact_comes_back(self):
+        self.send("f7", kind="remove", note="x")
+        self.again(lambda tables: tables.update(facts=[f for f in tables["facts"] if f["fact_id"] != "f7"]))
+        self.assertEqual(self.status(), [("taken", False)])
+        self.again()
+        self.assertEqual(self.status(), [("accepted", False)])
+        self.assertNotIn("f7", self.facts())
+
+    def test_votes_about_what_it_said_before_do_not_come_back(self):
+        KnowledgeVote.objects.create(fact_id="f7", user=self.user, agrees=False, reason="doubtful")
+        self.send("f7", label="very flat", note="x")
+        self.again(lambda tables: self.row(tables, "f7").update(object_label="very flat"))
+        self.assertEqual(self.status(), [("taken", False)])
+        card = self.client.get(reverse("fact_card", args=["f7"]))
+        self.assertEqual((card.context["questioning"], card.context["n_before"]), ([], 1))
+
+    def test_boxes_from_before_changes_could_be_made(self):
+        for taxon in KnowledgeTaxon.objects.all():
+            for one in taxon.glance.get("countries", {}).values():
+                del one[3:]
+            taxon.save()
+        self.send("s3", kind="remove", note="x")
+        self.assertEqual(self.glance("genus:Testus")["continents"], ["Europe", "North America"])
 
     def test_an_editor_looks_again_when_the_release_changed_the_fact(self):
         self.send("f7", label="very flat", note="x")

@@ -37,6 +37,11 @@ CHANGES_COLUMNS = ["date", "person", "kind", "status", "fact_id", "taxon_id", "t
                    "source_doi", "source_url", "citation", "page", "note", "decided", "decided_by", "decision"]
 
 
+def _plain(sent):
+    """What was sent, without the character that a database cannot keep."""
+    return {name: value.replace("\x00", "") for name, value in sent.dict().items()}
+
+
 def _typed(request):
     return {one: request.POST[one] for one in WRITTEN if one in request.POST}
 
@@ -49,7 +54,9 @@ def fact_edit(request, fact_id):
     if kind == KnowledgeEdit.Kind.REMOVE:
         said = {"note": said["note"]}   # the boxes for a source are not shown then
     try:
-        edit = edits.suggest(request.user, kind, fact=fact, typed=_typed(request), **said)
+        edit = edits.suggest(request.user, kind, fact=fact, typed=_typed(request), seen=request.POST.get("seen", ""), **said)
+    except edits.OutOfDate as e:   # the boxes show what it says now; the rest of what was typed stays
+        return card(request, fact, error=str(e), edit_draft={"kind": kind, **said})
     except Refused as e:
         return card(request, fact, error=str(e), edit_draft=request.POST.dict())
     return card(request, get_fact(fact_id), changed=edit.status == Status.ACCEPTED,
@@ -59,7 +66,7 @@ def fact_edit(request, fact_id):
 @login_required
 def fact_add(request):
     """Two steps in one pop-up: which kind of fact, then the form for it."""
-    sent = request.POST if request.method == "POST" else request.GET
+    sent = _plain(request.POST if request.method == "POST" else request.GET)
     subject = sent.get("taxon", "")
     name = edits.taxon_name(subject)
     if name is None or not edits.may_suggest(request.user, subject):
@@ -85,14 +92,16 @@ def fact_add(request):
 @require_GET
 def changes(request):
     """Like the recent changes of Wikipedia: everyone can see who changed what, and why."""
-    editor, taxon, mine = is_editor(request.user), request.GET.get("taxon", ""), request.GET.get("mine", "")
+    sent = _plain(request.GET)
+    editor, taxon, mine = is_editor(request.user), sent.get("taxon", ""), sent.get("mine", "")
+    taxon_name = edits.taxon_name(taxon) if taxon else ""
     rows = KnowledgeEdit.objects.all()
     if taxon:
         rows = rows.filter(subject=taxon)
     if mine:
         rows = rows.filter(user=request.user)
     count = dict(rows.order_by().values_list("status").annotate(n=Count("pk")))
-    again = rows.filter(status=Status.ACCEPTED, check_again=True)
+    again = rows.filter(check_again=True)
     tabs = [("waiting", "Waiting", count.get("waiting", 0)), ("accepted", "Accepted", count.get("accepted", 0) + count.get("taken", 0)),
             ("declined", "Declined", count.get("declined", 0)), ("undone", "Undone", count.get("undone", 0))]
     if n := again.count():
@@ -112,14 +121,12 @@ def changes(request):
     return render(request, "beetles/fact_changes.html", {
         "page_obj": page, "edits": page.object_list, "editor": editor, "status": status, "taxon": taxon, "mine": mine,
         "tabs": [(key, label, n, urlencode({**keep, "status": key})) for key, label, n in tabs],
-        "base_params": urlencode({**keep, "status": status}), "taxon_name": edits.taxon_name(taxon) if taxon else "",
-        "taxon_link": page_of(taxon), "here": request.get_full_path()})
+        "base_params": urlencode({**keep, "status": status}), "taxon_name": taxon_name or "",
+        "taxon_link": page_of(taxon) if taxon_name else "", "here": request.get_full_path()})
 
 
 def page_of(subject):
     kind, _, name = subject.partition(":")
-    if not name:
-        return ""
     return reverse("species_page", args=[name]) if kind == "species" else reverse("group_page", args=[kind, name])
 
 
@@ -129,7 +136,7 @@ def decide(request):
     """One or many edits: accept, decline (with a reason), undo, keep (after a new release), or take back one's own.
     Sent from the list, or with ``card`` from a fact's pop-up, which is then shown again."""
     what, note = request.POST.get("do", ""), request.POST.get("why", "")
-    ids = [int(one) for one in request.POST.getlist("edit") if one.isdigit()][:AT_ONCE]
+    ids = [int(one) for one in request.POST.getlist("edit") if one.isdecimal() and len(one) < 16][:AT_ONCE]
     some = list(KnowledgeEdit.objects.filter(pk__in=ids).select_related("fact").order_by("pk"))   # the oldest goes first
     error, done = "", ""
     try:
@@ -160,7 +167,8 @@ def decide(request):
     if done:
         messages.success(request, done)
     back = request.POST.get("next", "")
-    return redirect(back if url_has_allowed_host_and_scheme(back, {request.get_host()}) else "fact_changes")
+    safe = back.startswith("/") and url_has_allowed_host_and_scheme(back, {request.get_host()})
+    return redirect(back if safe else reverse("fact_changes"))
 
 
 def _changes_rows():

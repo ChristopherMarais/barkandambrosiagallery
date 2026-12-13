@@ -146,8 +146,7 @@ def add_votes(facts, user, **which):
 
 def _corrected_at(fact):
     """When an editor last corrected it (knowledge_edits.put_on), or None."""
-    edit = getattr(fact, "edited", None)
-    return edit.decided_at if edit else None
+    return getattr(fact, "corrected_at", None)
 
 
 def said(fact, user):

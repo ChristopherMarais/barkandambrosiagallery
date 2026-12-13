@@ -52,6 +52,7 @@ class KnowledgeSource(models.Model):
     doi = models.CharField(max_length=255, blank=True)
     url = models.TextField(blank=True)
     kind = models.CharField(max_length=40, blank=True, help_text="paper, abstract, website, dataset, database record...")
+    by_people = models.BooleanField(db_default=False, default=False, help_text="Given on the site (KnowledgeEdit), not by a release")
 
     class Meta:
         db_table = "knowledge_source"

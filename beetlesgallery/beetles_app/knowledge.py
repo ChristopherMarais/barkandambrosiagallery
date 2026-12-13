@@ -90,17 +90,19 @@ def traits(facts):
 
 
 def conflicts(subject, facts, removed=frozenset()):
-    """Where two sources differ, with the facts on each side (the ones on this page). An editor settles one by removing or
-    correcting the facts of one side."""
+    """Where two sources differ, with the facts on each side (the ones on this page). An editor settles one by removing the
+    facts of one side, or by correcting them: so that both say the same, or at all when it is about a size or "native"."""
     here = {f.fact_id: f for f in facts}
     out = []
     for conflict in KnowledgeConflict.objects.filter(subject=subject):
         sides = [{"says": says, "facts": [here[i] for i in ids if i in here], "gone": ids and removed.issuperset(ids)}
                  for says, ids in ((conflict.side_a, conflict.facts_a), (conflict.side_b, conflict.facts_b))]
+        settled = sides[0]["gone"] or sides[1]["gone"]
         for side in sides:
-            if conflict.kind == "different character state" and any(f.edited for f in side["facts"]):
+            if any(f.edited for f in side["facts"]):
                 side["says"] = side["facts"][0].label
-        settled = sides[0]["gone"] or sides[1]["gone"] or sides[0]["says"] == sides[1]["says"]
+                settled = settled or conflict.kind != "different character state"
+        settled = settled or sides[0]["says"] == sides[1]["says"]
         if sides[0]["says"] and sides[1]["says"] and not settled:
             out.append({"topic": conflict.topic, "kind": conflict.kind, "sides": sides})
     # A plant one source calls a host and another says is not

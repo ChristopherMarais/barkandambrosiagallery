@@ -101,7 +101,7 @@ def fact_card(request, fact_id):
 
 def get_fact(fact_id):
     """The fact as it reads now, with accepted edits on it (fact.edited, fact.removed), or a 404."""
-    return edits.put_on([get_object_or_404(KnowledgeFact, pk=fact_id)], keep_removed=True, fact=fact_id)[0]
+    return edits.put_on([get_object_or_404(KnowledgeFact, pk=fact_id.replace("\x00", ""))], keep_removed=True, fact=fact_id)[0]
 
 
 def card(request, fact, **more):
@@ -129,7 +129,7 @@ def card(request, fact, **more):
         "shown": SOURCES_SHOWN if every and not request.GET.get("all") else max(n.values(), default=0), "every": every,
         "sources": listed[True], "n_sources": n.get(True, 0), "against": listed[False], "n_against": n.get(False, 0),
         "by_computer": evidence.filter(by_computer=True).exists(), **said, "edits": edits.about(fact, request.user, said["editor"]),
-        "can_edit": can_edit, "boxes": boxes(fact.predicate, fact.section, {**edits.parts_of(fact), **draft})
+        "can_edit": can_edit, "code": edits.code_of(fact), "boxes": boxes(fact.predicate, fact.section, {**edits.parts_of(fact), **draft})
         if can_edit and fact.predicate in SENTENCES else [], **more,
     }, status=400 if more.get("error") else 200)
 

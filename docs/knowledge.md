@@ -87,7 +87,9 @@ change facts in any group, and what they write is on the page at once.
 * DNA records, pest lists and interceptions can only be removed, not corrected.
 * `/taxonomy/edits/` lists every change with who made it and why, for everyone with an account. Editors accept or decline
   them there, many at once if they like. Declining needs a reason, which the writer sees.
-* Any accepted change can be undone, and accepted again. Nothing is deleted.
+* Any accepted change can be undone, and accepted again. Nothing is deleted. When two corrections of a fact build on each
+  other, the last one is undone first.
+* The length in the box at the top is the release's own estimate. Changing a size in the list does not change it.
 
 **How it is stored.** The release's own rows never change. Each change is a row in `knowledge_edit`, and a page puts the
 accepted ones on top of the release when it is made, with one small query. Added facts and added sources get rows of their
@@ -96,8 +98,10 @@ tribe and subfamily a moment later by the background worker.
 
 **When the next release is loaded**, each accepted change is compared with it:
 
-* the release now says the same: the change is done with, and shows as "In the knowledge graph";
-* the release changed the same fact in another way: the change stays, and is listed under "Check again" for an editor;
+* the release now says the same: the change is done with, and shows as "In the knowledge graph". Should a later release go
+  back on it, the change counts again;
+* the release has a fact that people had added: its sources, votes and comments move to the release's fact;
+* the release changed the same fact in another way, or dropped it: the change is listed under "Check again" for an editor;
 * otherwise it simply stays on top.
 
 Editors can download all changes as a CSV from `/taxonomy/edits/`, to bring them into the next release.

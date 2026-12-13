@@ -346,7 +346,9 @@ def load(folder, version, say=lambda text: None):
                         + ", ".join(f"{t}.csv.gz" for t in missing))
     look = Lookups(folder)
     fact_table, source_table, evidence_table = (m._meta.db_table for m in (KnowledgeFact, KnowledgeSource, KnowledgeEvidence))
+    from . import knowledge_edits   # it uses this module
     with transaction.atomic(), connection.cursor() as cursor:
+        shown = knowledge_edits.shown_before()
         say("Facts...")
         links, glances = [], Glances()
 
@@ -389,6 +391,7 @@ def load(folder, version, say=lambda text: None):
         n_sources = upsert(cursor, source_table, "source_id", SOURCE_COLUMNS, (
             (r["source_id"], plain(r["citation"]), number(r["year"]), r["doi"], link(r["url"]), kinds.get(r["source_id"], ""))
             for r in rows(folder, "sources")))
+        cursor.execute(f"UPDATE {source_table} s SET by_people = FALSE FROM new_{source_table} n WHERE s.by_people AND s.source_id = n.source_id")
         # The sources of a hidden fact, and those people added, stay as they were; all others are the release's
         cursor.execute(f"DELETE FROM {evidence_table} e USING new_{fact_table} n WHERE e.fact_id = n.fact_id AND e.edit_id IS NULL")
         try:
@@ -402,8 +405,7 @@ def load(folder, version, say=lambda text: None):
         replace(KnowledgeDescription, descriptions(folder))
         replace(KnowledgeConflict, conflicts(folder))
         say("What people changed...")
-        from .knowledge_edits import after_load   # it uses this module
-        after_load()
+        knowledge_edits.after_load(shown)
         release = KnowledgeRelease.objects.create(version=version, facts=n_facts, sources=n_sources)
     with connection.cursor() as cursor:
         cursor.execute(f"ANALYZE {fact_table}, {evidence_table}")
