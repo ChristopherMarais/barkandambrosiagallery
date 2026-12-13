@@ -35,7 +35,7 @@ SENTENCES = {
 }
 Addable = namedtuple("Addable", "predicate section title hows")
 ADDABLE = [
-    Addable("has_host", S.HOSTS, "Host plant", ("breeding host", "attacked", "reared from")),
+    Addable("has_host", S.HOSTS, "Host plant", ("breeding host", "reared from")),
     Addable("not_a_host", S.HOSTS, "Plant that is not a host", ()),
     Addable("has_fungal_associate", S.FUNGI, "Fungus", (
         "ambrosia fungus (larval food)", "mycangial symbiont", "vectored plant pathogen", "gut associate", "isolated from the beetle")),

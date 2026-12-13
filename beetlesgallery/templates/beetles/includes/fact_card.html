@@ -10,7 +10,7 @@
   {% if can_edit %}{% include "beetles/includes/fact_change_form.html" %}{% endif %}
   {% if edits %}
   <section class="kg-changes" data-testid="fact-changes">
-    <h3 class="kg-card-heading">Changes</h3>
+    <h3 class="kg-card-heading">Updates</h3>
     {% for edit in edits %}{% include "beetles/includes/fact_edit.html" with card=fact.fact_id %}{% endfor %}
   </section>
   {% endif %}

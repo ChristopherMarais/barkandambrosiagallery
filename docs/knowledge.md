@@ -46,7 +46,7 @@ Run the same command on the new folder. Facts keep their ids from one release to
 
 * a fact that is in both is updated in place;
 * a fact the new release dropped is hidden (`in_release = False`), not deleted, and comes back if a later release has it;
-* what people changed on the site stays on top of it (see "Changing the facts");
+* what people changed on the site stays on top of it (see "Updating the facts");
 * a kind of fact the site does not know yet stops the load with a message, and nothing changes.
 
 Facts belong to a species through its ID (`species:1733`) or to a group through its name (`genus:Ips`), not through a
@@ -70,12 +70,12 @@ there to improve the next one.
 * After an editor corrects a fact, only votes given since then count. The older ones were about what it said before; they
   are kept, and count again when the correction is undone.
 
-## Changing the facts
+## Updating the facts
 
-In a group that is open, anyone with an account can suggest a change; it waits until an editor accepts it. Editors can
+In a group that is open, anyone with an account can suggest an update; it waits until an editor accepts it. Editors can
 change facts in any group, and what they write is on the page at once.
 
-| Change | What it needs |
+| Update | What it needs |
 | --- | --- |
 | Correct a fact | What it should say, and why (or a source) |
 | Add a source to a fact | A DOI or web address, or a full citation |
@@ -85,9 +85,9 @@ change facts in any group, and what they write is on the page at once.
 * Plants, fungi, countries and body parts are matched to the names the release uses, so "picea abies" becomes the plant
   that is already listed, and a new country shows on the map. Countries and body parts must be in the lists.
 * DNA records, pest lists and interceptions can only be removed, not corrected.
-* `/taxonomy/edits/` lists every change with who made it and why, for everyone with an account. Editors accept or decline
+* `/taxonomy/edits/` lists every update with who made it and why, for everyone with an account. Editors accept or decline
   them there, many at once if they like. Declining needs a reason, which the writer sees.
-* Any accepted change can be undone, and accepted again. Nothing is deleted. When two corrections of a fact build on each
+* Any accepted update can be undone, and accepted again. Nothing is deleted. When two corrections of a fact build on each
   other, the last one is undone first.
 * The length in the box at the top is the release's own estimate. Changing a size in the list does not change it.
 
@@ -105,7 +105,7 @@ tribe and subfamily a moment later by the background worker.
   listed under "Check again" for an editor;
 * otherwise it simply stays on top.
 
-Editors can download all changes as a CSV from `/taxonomy/edits/`, to bring them into the next release.
+Editors can download all updates as a CSV from `/taxonomy/edits/`, to bring them into the next release.
 
 ## What is left out or tidied
 

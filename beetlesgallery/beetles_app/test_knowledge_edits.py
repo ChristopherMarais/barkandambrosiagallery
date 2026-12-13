@@ -148,7 +148,7 @@ class SuggestTests(EditCase):
     def test_not_too_many_in_an_hour(self):
         KnowledgeEdit.objects.bulk_create(
             KnowledgeEdit(kind="remove", subject="species:T-1", name="x", predicate="has_host", user=self.user) for _ in range(30))
-        self.assertContains(self.send(kind="remove", note="x"), "a lot of changes", status_code=400)
+        self.assertContains(self.send(kind="remove", note="x"), "a lot of updates", status_code=400)
 
     def test_everything_asks_to_sign_in(self):
         self.client.logout()

@@ -145,11 +145,11 @@ def decide(request):
                 edits.take_back(edit, request.user)
             done = "Taken back."
         elif not is_editor(request.user):
-            raise Refused("Only an editor can decide about a change.")
+            raise Refused("Only an editor can decide about an update.")
         elif what not in ("accept", "decline", "undo", "keep"):
             return HttpResponseBadRequest("Unknown action")
         elif not some:
-            raise Refused("Please tick the changes first.")
+            raise Refused("Please tick the updates first.")
         else:
             refused = (edits.accept(some, request.user, note) if what == "accept" else edits.decline(some, request.user, note)
                        if what == "decline" else edits.undo(some, request.user, note) if what == "undo"
@@ -193,5 +193,5 @@ def _minute(when):
 @require_GET
 def changes_csv(request):
     response = StreamingHttpResponse(_changes_rows(), content_type="text/csv; charset=utf-8")
-    response["Content-Disposition"] = f'attachment; filename="changes_{timezone.localtime().strftime("%Y%m%d")}.csv"'
+    response["Content-Disposition"] = f'attachment; filename="updates_{timezone.localtime().strftime("%Y%m%d")}.csv"'
     return response

@@ -12,7 +12,7 @@ do with it. In the list of changes (next: the page to come back to) and in a fac
   {% if edit.status == "taken" %}<p class="kg-note">The knowledge graph now says the same.</p>{% endif %}
   {% if edit.check_again == "gone" %}<p class="kg-note kg-again">The knowledge graph no longer has this fact, so it is off the page. Add it again if it should stay.</p>
   {% elif edit.check_again == "twice" %}<p class="kg-note kg-again">The knowledge graph now has this fact of its own too, so it is listed twice. Please remove one of them.</p>
-  {% elif edit.check_again %}<p class="kg-note kg-again">The knowledge graph changed this fact since. Is the change still right?</p>{% endif %}
+  {% elif edit.check_again %}<p class="kg-note kg-again">The knowledge graph changed this fact since. Is the update still right?</p>{% endif %}
   {% if edit.can_decide or edit.can_undo or edit.can_accept_again or edit.can_keep or edit.own %}
   <form method="post" action="{% url 'fact_decide' %}" class="kg-decide"{% if card %} data-kg-form{% endif %}>{% csrf_token %}
     <button disabled hidden></button>{# so that Enter in the box for the reason does not press Accept #}

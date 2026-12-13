@@ -1,16 +1,16 @@
 {% extends "base.html" %}
 {% load static beetle_tags %}
-{% block title %}Changes to the facts | Bark & Ambrosia Beetle Gallery{% endblock %}
+{% block title %}Updates | Bark & Ambrosia Beetle Gallery{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/taxon_facts.css' %}">{% endblock %}
 
 {% block content %}
 <section class="kg-page kg max-w-4xl">
   {% if taxon_link %}{% include "beetles/includes/back_link.html" with url=taxon_link label=taxon_name %}{% else %}{% url 'taxonomy_browser' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Taxonomy browser" %}{% endif %}
-  <h1 class="page-title">Changes to the facts</h1>
+  <h1 class="page-title">Updates</h1>
   <p class="kg-note">
-    {% if taxon_name %}About {{ taxon_name }}. <a href="{% url 'fact_changes' %}">All changes</a>
-    {% elif mine %}Yours. <a href="{% url 'fact_changes' %}">All changes</a>
-    {% else %}What people change on the species pages, and why. <a href="{% url 'fact_changes' %}?mine=1">Only mine</a>{% endif %}
+    {% if taxon_name %}About {{ taxon_name }}. <a href="{% url 'fact_changes' %}">All updates</a>
+    {% elif mine %}Yours. <a href="{% url 'fact_changes' %}">All updates</a>
+    {% else %}What people updated on the species pages, and why. <a href="{% url 'fact_changes' %}?mine=1">Only mine</a>{% endif %}
     {% if editor %}<a href="{% url 'changes_csv' %}">Download all (CSV)</a>{% endif %}
   </p>
 
@@ -32,14 +32,14 @@
   {% endif %}
   <ul class="kg-change-list">
     {% for edit in edits %}<li>
-      {% if editor and status == "waiting" %}<input type="checkbox" name="edit" value="{{ edit.pk }}" form="many" aria-label="Tick this change">{% endif %}
+      {% if editor and status == "waiting" %}<input type="checkbox" name="edit" value="{{ edit.pk }}" form="many" aria-label="Tick this update">{% endif %}
       <div>{% if not taxon %}<a class="kg-change-taxon" href="{% url 'fact_changes' %}?taxon={{ edit.subject|urlencode }}">{{ edit.name }}</a>{% endif %}
       {% include "beetles/includes/fact_edit.html" with next=here %}</div>
     </li>{% endfor %}
   </ul>
   {% include "beetles/includes/pager.html" with page=page_obj param="page" anchor="changes" %}
   {% else %}
-  {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="Nothing here yet. Changes people suggest on the species pages will appear here." compact=True %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="Nothing here yet. Updates people suggest on the species pages will appear here." compact=True %}
   {% endif %}
 </section>
 {% endblock %}

@@ -178,13 +178,13 @@ def suggest(user, kind, *, fact=None, subject="", seen="", **what):
     code_of the fact when the form was opened."""
     subject, editor = fact.subject if fact else subject, is_editor(user)
     if kind not in Kind.values or (fact is None) != (kind == Kind.ADD):
-        raise Refused("Please pick what you want to change.")
+        raise Refused("Please pick what you want to update.")
     if fact is not None and (not fact.in_release or fact.removed):
         raise Refused("This fact is no longer shown.")
     if kind == Kind.CORRECT and seen and seen != code_of(fact):
         raise OutOfDate("Somebody else corrected this fact in the meantime. Please look at what it says now.")
     if not editor and opened(subject) is None:
-        raise Refused("This group is not open for changes yet.")
+        raise Refused("This group is not open for updates yet.")
     name = taxon_name(subject)
     if name is None:
         raise Refused("This species or group is not in the species list.")
@@ -194,7 +194,7 @@ def suggest(user, kind, *, fact=None, subject="", seen="", **what):
     if not editor:
         lately = KnowledgeEdit.objects.filter(user=user, created_at__gte=timezone.now() - timedelta(hours=1)).count()
         if lately >= EDITS_PER_HOUR:
-            raise Refused("That is a lot of changes in one hour. Please try again later.")
+            raise Refused("That is a lot of updates in one hour. Please try again later.")
         if KnowledgeEdit.objects.filter(status=Status.WAITING, subject=subject, kind=edit.kind, fact=fact, after=edit.after,
                                         source_id=edit.source_id).exists():
             raise Refused("Somebody already suggested this. It is waiting for an editor.")
