@@ -1,0 +1,12 @@
+{% comment %}The boxes of a form about a fact (knowledge_words.boxes): what it says, then its source. draft: what was typed.{% endcomment %}
+{% for box in boxes %}
+<label class="kg-field kg-for-correct"><span>{{ box.title }}</span>
+  {% if box.choices %}<select name="{{ box.name }}"><option value="">Not given</option>{% for one in box.choices %}<option{% if box.value == one %} selected{% endif %}>{{ one }}</option>{% endfor %}</select>
+  {% else %}<input name="{{ box.name }}" value="{{ box.value }}" maxlength="200" autocomplete="off"{% if box.suggestions %} list="kg-{{ box.name }}"{% if box.name == "aspect" %} placeholder="such as {{ box.suggestions.0 }}"{% endif %}{% endif %}>
+  {% if box.suggestions %}<datalist id="kg-{{ box.name }}">{% for one in box.suggestions %}<option value="{{ one }}"></option>{% endfor %}</datalist>{% endif %}{% endif %}
+</label>
+{% endfor %}
+<label class="kg-field kg-for-source"><span>Source</span><input name="source" value="{{ draft.source }}" maxlength="1000" autocomplete="off" placeholder="DOI or web address"></label>
+<label class="kg-field kg-for-source"><span>Citation</span><input name="citation" value="{{ draft.citation }}" maxlength="1500" autocomplete="off" placeholder="Authors, year, title, journal"></label>
+<label class="kg-field kg-for-source"><span>Page</span><input name="where" value="{{ draft.where }}" maxlength="120" autocomplete="off" placeholder="p. 12"></label>
+<label class="kg-field"><span>{{ note_title|default:"Why" }}</span><textarea name="note" rows="2" maxlength="2000">{{ draft.note }}</textarea></label>

@@ -10,6 +10,7 @@ from collections import Counter, defaultdict
 from django.db.models import Count, F, Window
 from django.urls import reverse
 
+from .knowledge_edits import put_on, waiting
 from .knowledge_glance import split_name
 from .knowledge_load import INTERCEPTED, RANKS, REGULATED
 from .knowledge_models import (KnowledgeConflict, KnowledgeDescription, KnowledgeEvidence, KnowledgeFact, KnowledgeKey,
@@ -88,14 +89,19 @@ def traits(facts):
     return out
 
 
-def conflicts(subject, facts):
-    """Where two sources differ, with the facts on each side (the ones on this page)."""
+def conflicts(subject, facts, removed=frozenset()):
+    """Where two sources differ, with the facts on each side (the ones on this page). An editor settles one by removing or
+    correcting the facts of one side."""
     here = {f.fact_id: f for f in facts}
     out = []
     for conflict in KnowledgeConflict.objects.filter(subject=subject):
-        sides = [{"says": says, "facts": [here[i] for i in ids if i in here]} for says, ids in
-                 ((conflict.side_a, conflict.facts_a), (conflict.side_b, conflict.facts_b))]
-        if sides[0]["says"] and sides[1]["says"]:
+        sides = [{"says": says, "facts": [here[i] for i in ids if i in here], "gone": ids and removed.issuperset(ids)}
+                 for says, ids in ((conflict.side_a, conflict.facts_a), (conflict.side_b, conflict.facts_b))]
+        for side in sides:
+            if conflict.kind == "different character state" and any(f.edited for f in side["facts"]):
+                side["says"] = side["facts"][0].label
+        settled = sides[0]["gone"] or sides[1]["gone"] or sides[0]["says"] == sides[1]["says"]
+        if sides[0]["says"] and sides[1]["says"] and not settled:
             out.append({"topic": conflict.topic, "kind": conflict.kind, "sides": sides})
     # A plant one source calls a host and another says is not
     hosts = {f.target: f for f in facts if f.predicate == "has_host"}
@@ -158,7 +164,7 @@ def glance(taxon, rank=None):
                for name, more in known[key]["top"]]
         lists.append({"title": title, "section": section, "top": top, "more": known[key]["n"] - len(top)})
     countries = known.get("countries", {})
-    most = max((n for _, _, n in countries.values()), default=1) if rank else 1
+    most = max((one[2] for one in countries.values()), default=1) if rank else 1
     status = {one[2] for one in countries.values()}
     return {
         "length": _length(taxon, rank),
@@ -167,7 +173,7 @@ def glance(taxon, rank=None):
         "countries": [{"code": code, "name": name, "fact": fact, "species": n if rank else 0,
                        # four greys for a group: one species, ..., as many as anywhere
                        "look": f"shade-{1 + round(3 * math.log(n) / math.log(most)) if most > 1 else 4}" if rank else n or "recorded"}
-                      for code, (fact, name, n) in countries.items()],
+                      for code, (fact, name, n, *_) in countries.items()],
         "any_introduced": "introduced" in status, "any_few": "few" in status,
     }
 
@@ -189,7 +195,10 @@ def sections(subject, user):
     loaded = release()
     if loaded is None:
         return {}
-    facts = list(KnowledgeFact.objects.filter(subject=subject, in_release=True).defer("statement"))
+    facts = put_on(KnowledgeFact.objects.filter(subject=subject, in_release=True).defer("statement"), keep_removed=True,
+                   subject=subject)
+    removed = {f.pk for f in facts if f.removed}
+    facts = [f for f in facts if f.pk not in removed]
     n_voted = add_votes(facts, user, subject=subject)
     sorted_in = defaultdict(list)
     for fact in by_support(facts):
@@ -198,7 +207,8 @@ def sections(subject, user):
     keys = list(KnowledgeKey.objects.filter(subject=subject).order_by("-complete", "-year", "title"))
     described = list(KnowledgeDescription.objects.filter(subject=subject).order_by("-original", "-year"))
     taxon = KnowledgeTaxon.objects.filter(pk=subject).first()
-    differ = conflicts(subject, facts)
+    open_group, editor = opened(subject), is_editor(user)
+    differ = conflicts(subject, facts, removed)
     works, n_works = works_about(subject)
     dna = sorted(sorted_in[S.DNA], key=lambda f: (["has_sequences", "has_genome_assembly"].index(f.predicate)
                                                   if f.predicate != "has_reads_in" else 2, f.label))
@@ -221,7 +231,8 @@ def sections(subject, user):
         "n_places": len(sorted_in[S.PLACES]), "size": sorted_in[S.SIZE], "traits": traits(sorted_in[S.TRAITS]),
         "n_traits": len(sorted_in[S.TRAITS]), "dna": dna, "keys": keys, "described": described,
         "works": works, "n_works": n_works, "conflicts": differ, "gaps": gaps, "shown": SHOWN,
-        "n_voted": n_voted, "opened": opened(subject), "editor": is_editor(user),
+        "n_voted": n_voted, "opened": open_group, "editor": editor, "can_edit": editor or bool(open_group),
+        "n_waiting": waiting(subject),
     }
 
 
@@ -250,7 +261,7 @@ def children(rank, name):
             "continents": about.get("continents", []),
             # what the box above the cards searches in
             "find": " ".join([title, *hosts.get("genera", []), *about.get("continents", []),
-                              *(name for _, name, status in about.get("countries", {}).values() if status != "few")]).lower(),
+                              *(one[1] for one in about.get("countries", {}).values() if one[2] != "few")]).lower(),
         })
     return sorted(cards, key=lambda c: (not c["has_photo"], UNNAMED in c["name"], c["name"]))
 

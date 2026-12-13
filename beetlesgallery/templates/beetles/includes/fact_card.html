@@ -2,9 +2,18 @@
 <div data-testid="fact-card">
   <p class="card-label">{{ fact.get_section_display }}</p>
   <h2 class="kg-card-title">{{ fact.statement|default:fact.label }}</h2>
-  {% if not fact.in_release %}<p class="kg-note">This fact is no longer in the knowledge graph.</p>{% endif %}
+  {% if done %}<p class="kg-done" role="status"{% if changed %} data-kg-changed{% endif %}>{{ done }}</p>{% endif %}
+  {% if fact.removed %}<p class="kg-note">This fact was removed from the page.</p>
+  {% elif not fact.in_release %}<p class="kg-note">This fact is no longer {% if fact.by_people %}on the page{% else %}in the knowledge graph{% endif %}.</p>{% endif %}
 
   {% include "beetles/includes/fact_vote.html" %}
+  {% if can_edit %}{% include "beetles/includes/fact_change_form.html" %}{% endif %}
+  {% if edits %}
+  <section class="kg-changes" data-testid="fact-changes">
+    <h3 class="kg-card-heading">Changes</h3>
+    {% for edit in edits %}{% include "beetles/includes/fact_edit.html" with card=fact.fact_id %}{% endfor %}
+  </section>
+  {% endif %}
 
   {% if others %}
   <div class="kg-others">
@@ -13,20 +22,22 @@
   </div>
   {% endif %}
 
-  <h3 class="kg-card-heading">{{ sources|length|digit_groups }} source{{ sources|length|pluralize }}{% if fact.works and fact.works != sources|length %} <small>{{ fact.works|digit_groups }} independent work{{ fact.works|pluralize }}</small>{% endif %}</h3>
-  {% if fact.works and fact.works != sources|length %}<p class="kg-note">A work counts once, however many sources repeat it. One database can repeat many works.</p>{% endif %}
+  <h3 class="kg-card-heading">{{ n_sources|digit_groups }} source{{ n_sources|pluralize }}{% if fact.works and fact.works != n_sources %} <small>{{ fact.works|digit_groups }} independent work{{ fact.works|pluralize }}</small>{% endif %}</h3>
+  {% if fact.works and fact.works != n_sources %}<p class="kg-note">A work counts once, however many sources repeat it. One database can repeat many works.</p>{% endif %}
   {% if by_computer %}<p class="kg-note">A computer read this in the source and can be wrong. Please check the page given.</p>{% endif %}
   <ul class="kg-list kg-works-list">
     {% for e in sources %}<li{% if forloop.counter > shown %} hidden{% endif %}>{% include "beetles/includes/fact_source.html" %}</li>{% endfor %}
   </ul>
-  {% if sources|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ sources|length|digit_groups }}</button>{% endif %}
+  {% if not every %}{% if n_sources > sources|length %}<button type="button" class="kg-all" data-kg-every="{{ fact.fact_id }}">Show all {{ n_sources|digit_groups }}</button>{% endif %}
+  {% elif sources|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ n_sources|digit_groups }}</button>{% endif %}
 
   {% if against %}
-  <h3 class="kg-card-heading">Says otherwise ({{ against|length }})</h3>
+  <h3 class="kg-card-heading">Says otherwise ({{ n_against|digit_groups }})</h3>
   <ul class="kg-list kg-works-list">
     {% for e in against %}<li{% if forloop.counter > shown %} hidden{% endif %}>{% include "beetles/includes/fact_source.html" %}</li>{% endfor %}
   </ul>
-  {% if against|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ against|length }}</button>{% endif %}
+  {% if not every %}{% if n_against > against|length %}<button type="button" class="kg-all" data-kg-every="{{ fact.fact_id }}">Show all {{ n_against|digit_groups }}</button>{% endif %}
+  {% elif against|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ n_against|digit_groups }}</button>{% endif %}
   {% endif %}
 
   {% include "beetles/includes/fact_comments.html" %}

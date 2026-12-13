@@ -1,0 +1,189 @@
+"""
+Changing the facts on the species and group pages (knowledge_edits.py), and the list of changes.
+
+    POST /taxonomy/facts/<fact id>/edit/     suggest a correction, another source, or a removal (from the fact's pop-up)
+    /taxonomy/edits/add/?taxon=species:1733  the form for a new fact, and sending it
+    /taxonomy/edits/                         every change: waiting, accepted, declined, undone (?taxon=genus:Ips: that page's)
+    POST /taxonomy/edits/decide/             editors: accept, decline or undo one or many; writers: take one back
+    /taxonomy/edits/changes.csv              editors: all changes, for the next release of the knowledge graph
+"""
+import csv
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
+from django.db.models import Count
+from django.http import Http404, HttpResponseBadRequest, StreamingHttpResponse
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
+from django.views.decorators.http import require_GET, require_POST
+
+from . import knowledge_edits as edits
+from .areas import FACTS, area_required
+from .knowledge_models import KnowledgeEdit
+from .knowledge_people import Refused, is_editor, shown_name
+from .knowledge_views import Echo, card, cell, get_fact
+from .knowledge_words import ADD, ADDABLE, WRITTEN, boxes
+
+Status = KnowledgeEdit.Status
+PER_PAGE = 50
+AT_ONCE = 200
+THANKS = "Thank you. An editor will look at it."
+TYPED = ("source", "citation", "where", "note")
+CHANGES_COLUMNS = ["date", "person", "kind", "status", "fact_id", "taxon_id", "taxon", "relation", "statement",
+                   *(f"{when}_{part}" for part in WRITTEN for when in ("old", "new")),
+                   "source_doi", "source_url", "citation", "page", "note", "decided", "decided_by", "decision"]
+
+
+def _typed(request):
+    return {one: request.POST[one] for one in WRITTEN if one in request.POST}
+
+
+@login_required
+@require_POST
+def fact_edit(request, fact_id):
+    fact, kind = get_fact(fact_id), request.POST.get("kind", "")
+    said = {one: request.POST.get(one, "") for one in TYPED}
+    if kind == KnowledgeEdit.Kind.REMOVE:
+        said = {"note": said["note"]}   # the boxes for a source are not shown then
+    try:
+        edit = edits.suggest(request.user, kind, fact=fact, typed=_typed(request), **said)
+    except Refused as e:
+        return card(request, fact, error=str(e), edit_draft=request.POST.dict())
+    return card(request, get_fact(fact_id), changed=edit.status == Status.ACCEPTED,
+                done="Saved." if edit.status == Status.ACCEPTED else THANKS)
+
+
+@login_required
+def fact_add(request):
+    """Two steps in one pop-up: which kind of fact, then the form for it."""
+    sent = request.POST if request.method == "POST" else request.GET
+    subject = sent.get("taxon", "")
+    name = edits.taxon_name(subject)
+    if name is None or not edits.may_suggest(request.user, subject):
+        raise Http404("Not open for changes")
+    kind = ADD.get(sent.get("predicate", ""))
+    context = {"subject": subject, "name": name, "kind": kind, "kinds": ADDABLE, "editor": is_editor(request.user)}
+    if request.method == "POST":
+        try:
+            edit = edits.suggest(request.user, KnowledgeEdit.Kind.ADD, subject=subject, predicate=sent.get("predicate", ""),
+                                 typed=_typed(request), **{one: sent.get(one, "") for one in TYPED})
+        except Refused as e:
+            context.update(error=str(e), draft=sent)
+        else:
+            if edit.status == Status.ACCEPTED:
+                return card(request, get_fact(edit.fact_id), done="Added.", changed=True)
+            context.update(done=THANKS, added=edits.described([edit], request.user, False)[0])
+    if kind:
+        context["boxes"] = boxes(kind.predicate, kind.section, context.get("draft"))
+    return render(request, "beetles/includes/fact_add.html", context, status=400 if context.get("error") else 200)
+
+
+@login_required
+@require_GET
+def changes(request):
+    """Like the recent changes of Wikipedia: everyone can see who changed what, and why."""
+    editor, taxon, mine = is_editor(request.user), request.GET.get("taxon", ""), request.GET.get("mine", "")
+    rows = KnowledgeEdit.objects.all()
+    if taxon:
+        rows = rows.filter(subject=taxon)
+    if mine:
+        rows = rows.filter(user=request.user)
+    count = dict(rows.order_by().values_list("status").annotate(n=Count("pk")))
+    again = rows.filter(status=Status.ACCEPTED, check_again=True)
+    tabs = [("waiting", "Waiting", count.get("waiting", 0)), ("accepted", "Accepted", count.get("accepted", 0) + count.get("taken", 0)),
+            ("declined", "Declined", count.get("declined", 0)), ("undone", "Undone", count.get("undone", 0))]
+    if n := again.count():
+        tabs.insert(1, ("again", "Check again", n))
+    status = request.GET.get("status", "")
+    if status not in [key for key, _, _ in tabs]:
+        status = next((key for key, _, n in tabs if n), "waiting")
+    if status == "again":
+        rows = again
+    else:
+        rows = rows.filter(status__in=["accepted", "taken"] if status == "accepted" else [status])
+    rows = rows.select_related("fact", "user", "decided_by").order_by(
+        *(["created_at", "id"] if status == "waiting" else ["-decided_at", "-id"]))   # who waits longest comes first
+    page = Paginator(rows, PER_PAGE).get_page(request.GET.get("page"))
+    edits.described(page.object_list, request.user, editor)
+    keep = {key: value for key, value in (("taxon", taxon), ("mine", mine)) if value}
+    return render(request, "beetles/fact_changes.html", {
+        "page_obj": page, "edits": page.object_list, "editor": editor, "status": status, "taxon": taxon, "mine": mine,
+        "tabs": [(key, label, n, urlencode({**keep, "status": key})) for key, label, n in tabs],
+        "base_params": urlencode({**keep, "status": status}), "taxon_name": edits.taxon_name(taxon) if taxon else "",
+        "taxon_link": page_of(taxon), "here": request.get_full_path()})
+
+
+def page_of(subject):
+    kind, _, name = subject.partition(":")
+    if not name:
+        return ""
+    return reverse("species_page", args=[name]) if kind == "species" else reverse("group_page", args=[kind, name])
+
+
+@login_required
+@require_POST
+def decide(request):
+    """One or many edits: accept, decline (with a reason), undo, keep (after a new release), or take back one's own.
+    Sent from the list, or with ``card`` from a fact's pop-up, which is then shown again."""
+    what, note = request.POST.get("do", ""), request.POST.get("why", "")
+    ids = [int(one) for one in request.POST.getlist("edit") if one.isdigit()][:AT_ONCE]
+    some = list(KnowledgeEdit.objects.filter(pk__in=ids).select_related("fact").order_by("pk"))   # the oldest goes first
+    error, done = "", ""
+    try:
+        if what == "take_back":
+            for edit in some:
+                edits.take_back(edit, request.user)
+            done = "Taken back."
+        elif not is_editor(request.user):
+            raise Refused("Only an editor can decide about a change.")
+        elif what not in ("accept", "decline", "undo", "keep"):
+            return HttpResponseBadRequest("Unknown action")
+        elif not some:
+            raise Refused("Please tick the changes first.")
+        else:
+            refused = (edits.accept(some, request.user, note) if what == "accept" else edits.decline(some, request.user, note)
+                       if what == "decline" else edits.undo(some, request.user, note) if what == "undo"
+                       else edits.keep(some, request.user))
+            n = len(some) - len(refused)
+            done = {"accept": "Accepted", "decline": "Declined", "undo": "Undone", "keep": "Kept"}[what] + (f" ({n})." if len(some) > 1 else ".")
+            if refused:
+                error, done = " ".join(dict.fromkeys(f"{edit.name}: {why}" for edit, why in refused[:5])), done if n else ""
+    except Refused as e:
+        error = str(e)
+    if request.POST.get("card"):
+        return card(request, get_fact(request.POST["card"]), error=error, done=done, changed=bool(done) and what in ("accept", "undo"))
+    if error:
+        messages.error(request, error)
+    if done:
+        messages.success(request, done)
+    back = request.POST.get("next", "")
+    return redirect(back if url_has_allowed_host_and_scheme(back, {request.get_host()}) else "fact_changes")
+
+
+def _changes_rows():
+    writer = csv.writer(Echo(), lineterminator="\r\n")
+    yield "\ufeff" + writer.writerow(CHANGES_COLUMNS)
+    rows = KnowledgeEdit.objects.select_related("fact", "user", "decided_by").order_by("created_at", "id")
+    for edit in rows.iterator(chunk_size=500):
+        said = edits.sentence(edit.name, edit.predicate, edit.after) if edit.kind == "add" else edit.fact.statement or edit.fact.label
+        yield writer.writerow([cell(str(one)) for one in [
+            _minute(edit.created_at), shown_name(edit.user.username) if edit.user else "", edit.get_kind_display(),
+            edit.get_status_display(), edit.fact_id or "", edit.subject, edit.name, edit.predicate, said,
+            *(which.get(part, "") for part in WRITTEN for which in (edit.before, edit.after)),
+            edit.doi, edit.url, edit.citation, edit.where, edit.note, _minute(edit.decided_at),
+            shown_name(edit.decided_by.username) if edit.decided_by else "", edit.decision_note]])
+
+
+def _minute(when):
+    return timezone.localtime(when).strftime("%Y-%m-%d %H:%M") if when else ""
+
+
+@area_required(FACTS)
+@require_GET
+def changes_csv(request):
+    response = StreamingHttpResponse(_changes_rows(), content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="changes_{timezone.localtime().strftime("%Y%m%d")}.csv"'
+    return response

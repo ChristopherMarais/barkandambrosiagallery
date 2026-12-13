@@ -26,3 +26,5 @@
   {% if questioning|length > 12 %}<li>and {{ questioning|length|add:"-12" }} more questions</li>{% endif %}
 </ul>
 {% endif %}
+
+{% if n_before %}<p class="kg-note">{{ n_before }} vote{{ n_before|pluralize }} from before the correction {{ n_before|pluralize:"is,are" }} not counted.</p>{% endif %}

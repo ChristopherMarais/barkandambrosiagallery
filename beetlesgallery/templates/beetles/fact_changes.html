@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% load static beetle_tags %}
+{% block title %}Changes to the facts | Bark & Ambrosia Beetle Gallery{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/taxon_facts.css' %}">{% endblock %}
+
+{% block content %}
+<section class="kg-page kg max-w-4xl">
+  {% if taxon_link %}{% include "beetles/includes/back_link.html" with url=taxon_link label=taxon_name %}{% else %}{% url 'taxonomy_browser' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Taxonomy browser" %}{% endif %}
+  <h1 class="page-title">Changes to the facts</h1>
+  <p class="kg-note">
+    {% if taxon_name %}About {{ taxon_name }}. <a href="{% url 'fact_changes' %}">All changes</a>
+    {% elif mine %}Yours. <a href="{% url 'fact_changes' %}">All changes</a>
+    {% else %}What people change on the species pages, and why. <a href="{% url 'fact_changes' %}?mine=1">Only mine</a>{% endif %}
+    {% if editor %}<a href="{% url 'changes_csv' %}">Download all (CSV)</a>{% endif %}
+  </p>
+
+  <div class="mb-4 flex rounded-lg border border-gray-300 overflow-hidden" role="tablist">
+    {% for key, label, n, query in tabs %}
+    <a href="?{{ query }}" role="tab" aria-selected="{% if status == key %}true{% else %}false{% endif %}"
+      class="flex-1 min-w-0 whitespace-nowrap overflow-hidden text-center px-2 sm:px-4 py-2 text-xs sm:text-sm font-semibold {% if not forloop.first %}border-l border-gray-300{% endif %} {% if status == key %}bg-gray-600 text-white{% else %}bg-white text-gray-700 hover:bg-gray-100{% endif %}">
+      {{ label }} <span class="{% if status == key %}text-gray-300{% else %}text-gray-500{% endif %}">{{ n|digit_groups }}</span></a>
+    {% endfor %}
+  </div>
+
+  {% if edits %}
+  {% if editor and status == "waiting" %}
+  <form id="many" method="post" action="{% url 'fact_decide' %}" class="kg-many" data-testid="many">{% csrf_token %}<input type="hidden" name="next" value="{{ here }}">
+    <label><input type="checkbox" data-kg-tick-all> All on this page</label>
+    <button name="do" value="accept" class="btn-primary">Accept ticked</button>
+    <details class="kg-reason"><summary class="btn-secondary">Decline ticked</summary><span><input name="why" maxlength="300" aria-label="Why decline them" placeholder="Why? The writers see this"> <button name="do" value="decline" class="btn-secondary">Decline</button></span></details>
+  </form>
+  {% endif %}
+  <ul class="kg-change-list">
+    {% for edit in edits %}<li>
+      {% if editor and status == "waiting" %}<input type="checkbox" name="edit" value="{{ edit.pk }}" form="many" aria-label="Tick this change">{% endif %}
+      <div>{% if not taxon %}<a class="kg-change-taxon" href="{% url 'fact_changes' %}?taxon={{ edit.subject|urlencode }}">{{ edit.name }}</a>{% endif %}
+      {% include "beetles/includes/fact_edit.html" with next=here %}</div>
+    </li>{% endfor %}
+  </ul>
+  {% include "beetles/includes/pager.html" with page=page_obj param="page" anchor="changes" %}
+  {% else %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="Nothing here yet. Changes people suggest on the species pages will appear here." compact=True %}
+  {% endif %}
+</section>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'js/taxon_facts.js' %}" defer></script>{% endblock %}

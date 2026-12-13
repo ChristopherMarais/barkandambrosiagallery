@@ -25,10 +25,11 @@
 
   {% if rank and editor and release %}
   <form class="kg-editor" method="post" action="{% url 'group_open' rank title %}" data-testid="open-group">{% csrf_token %}
-    {% if not opened %}<span>Votes and comments: closed.</span> <button name="open" value="1" class="btn-secondary">Open for all of {{ title }}</button>
-    {% elif opened.subject == subject %}<span>Votes and comments: open.</span> <button name="open" value="" class="btn-secondary">Close</button>
-    {% else %}<span>Votes and comments: open for all of {{ opened.name }}.</span>{% endif %}
-    <a href="{% url 'votes_csv' %}">All votes and comments (CSV)</a>
+    {% if not opened %}<span>Votes, comments and changes: closed.</span> <button name="open" value="1" class="btn-secondary">Open for all of {{ title }}</button>
+    {% elif opened.subject == subject %}<span>Votes, comments and changes: open.</span> <button name="open" value="" class="btn-secondary">Close</button>
+    {% else %}<span>Votes, comments and changes: open for all of {{ opened.name }}.</span>{% endif %}
+    <span class="kg-editor-links"><a href="{% url 'fact_changes' %}">Changes to review</a>
+      <a href="{% url 'votes_csv' %}">All votes and comments (CSV)</a></span>
   </form>
   {% endif %}
 
