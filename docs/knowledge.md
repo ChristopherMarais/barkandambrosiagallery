@@ -29,6 +29,21 @@ Run the same command on the new folder. Facts keep their ids from one release to
 Facts belong to a species through its ID (`species:1733`) or to a group through its name (`genus:Ips`), not through a
 link to the species list, so uploading a new species list cannot delete them.
 
+## What people say about the facts
+
+People can say whether a fact is true and comment on it. Their votes and comments are in tables of their own, which
+loading a release never touches, and a vote never changes the fact. The release stays the master copy; what people say is
+there to improve the next one.
+
+* **Voting starts closed.** An editor opens it on the page of a genus, tribe or subfamily; that opens everything in it.
+  Closing it again keeps the votes and comments.
+* Anyone with an account votes True or Untrue, once per fact, and can change it or take it back. Untrue asks why: the
+  source does not say this, the source is wrong, it is only sometimes true, or something else.
+* Writers can remove their own comments. Editors can hide anyone's, with a reason that everyone sees, and show it again.
+  Nothing is deleted.
+* **Editors** are people with the "Facts from publications" box on My account (superusers always have it).
+* Editors can download every vote and comment as a CSV, from the page of any genus, tribe or subfamily.
+
 ## What is left out or tidied
 
 * Of the disagreements in a release only those between sources are shown. Works that give two values themselves, and
@@ -44,6 +59,7 @@ link to the species list, so uploading a new species list cannot delete them.
 | `knowledge_models.py` | The tables |
 | `knowledge_load.py`, `management/commands/load_knowledge.py` | Reading a release |
 | `knowledge.py` | What a page shows |
+| `knowledge_people.py` | Votes, comments, and which groups are open |
 | `knowledge_views.py` | The pages, the pop-up with sources, the CSV |
 
 State and province names are from Natural Earth (public domain), in `data/places/subdivisions.json`.

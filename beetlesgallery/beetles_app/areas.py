@@ -21,7 +21,7 @@ from django.shortcuts import render
 DETAILS, DOWNLOAD = "details", "download"
 BOXES, ANNOTATE, VALIDATE, AI_RECOMMEND = "boxes", "annotate", "validate", "ai_recommend"
 UPLOAD, UPDATE, BULK_VALIDATE, PREDICTIONS, SPECIES = "upload", "update", "bulk_validate", "predictions", "species_tables"
-INTERACTIONS, NOTICE = "interactions", "site_notice"
+INTERACTIONS, NOTICE, FACTS = "interactions", "site_notice", "facts"
 
 # What can be granted, grouped by the page it is used on: (page, [(key, label, description), ...])
 PAGES = [
@@ -45,6 +45,9 @@ PAGES = [
     ("Pathogens", [
         (INTERACTIONS, "Pathogen records", "Review proposed records, and upload or update records."),
     ]),
+    ("Species pages", [
+        (FACTS, "Facts from publications", "Open a genus for votes and comments, hide comments, and download them all."),
+    ]),
     ("Site", [
         (NOTICE, "Site notice", "Switch the notice at the top of every page on and off."),
     ]),
@@ -59,6 +62,7 @@ GROUP_OF = {
     DETAILS: "Viewing", DOWNLOAD: "Viewing",
     BOXES: "Editing", ANNOTATE: "Editing", VALIDATE: "Editing", AI_RECOMMEND: "Editing",
     UPLOAD: "Editing", UPDATE: "Editing", BULK_VALIDATE: "Editing", INTERACTIONS: "Editing",
+    FACTS: "Editing",
     PREDICTIONS: "Admin", SPECIES: "Admin", NOTICE: "Admin",
 }
 # Areas that come with another one: editing names and records includes boxes; bulk validation includes validating one at a time

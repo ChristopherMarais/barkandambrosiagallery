@@ -5,7 +5,7 @@ from .models import (
     Taxon, Synonym, CategoryMapping, GameRound, GameAnswer, GridStep,
     PlayerSkill, SpeciesDiscovery, RetroCredit, AnswerPoints, NegativeLabel, PlayerScore, GamePreference, LabelReview, RoiDifficulty, GameReport, ModelPrediction, PathogenInteraction, AccessRequest, InteractionProposal, AreaGrant, SiteNotice, GameTuning, PredictionUpload, RoiName,
     KnowledgeRelease, KnowledgeTaxon, KnowledgeSource, KnowledgeFact, KnowledgeEvidence, KnowledgeKey,
-    KnowledgeDescription, KnowledgeConflict,
+    KnowledgeDescription, KnowledgeConflict, KnowledgeOpenGroup, KnowledgeVote, KnowledgeComment,
 )
 from simple_history.admin import SimpleHistoryAdmin
 
@@ -1046,3 +1046,25 @@ class KnowledgeConflictAdmin(KnowledgeAdmin):
     list_display = ("subject", "topic", "side_a", "side_b", "kind")
     list_filter = ("kind",)
     search_fields = ("=subject", "topic")
+
+
+@admin.register(KnowledgeOpenGroup)
+class KnowledgeOpenGroupAdmin(admin.ModelAdmin):
+    """Which groups people may vote on; usually switched on the group's own page."""
+    list_display = ("subject", "opened_by", "opened_at")
+    raw_id_fields = ("opened_by",)
+
+
+@admin.register(KnowledgeVote)
+class KnowledgeVoteAdmin(admin.ModelAdmin):
+    list_display = ("fact", "user", "true", "reason", "updated_at")
+    list_filter = ("true", "reason")
+    search_fields = ("=user__username", "=fact__fact_id", "=fact__subject")
+    raw_id_fields = ("fact", "user")
+
+
+@admin.register(KnowledgeComment)
+class KnowledgeCommentAdmin(admin.ModelAdmin):
+    list_display = ("text", "fact", "user", "created_at", "hidden_at")
+    search_fields = ("text", "=user__username", "=fact__fact_id", "=fact__subject")
+    raw_id_fields = ("fact", "user", "hidden_by")

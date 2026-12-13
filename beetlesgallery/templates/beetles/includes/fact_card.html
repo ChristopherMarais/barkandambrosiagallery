@@ -1,8 +1,10 @@
-{% load beetle_tags %}{% comment %}One fact with its sources: the pop-up taxon_facts.js opens (knowledge_views.fact_card).{% endcomment %}
+{% load beetle_tags %}{% comment %}One fact with its sources, votes and comments: the pop-up taxon_facts.js opens (knowledge_views.fact_card).{% endcomment %}
 <div data-testid="fact-card">
   <p class="card-label">{{ fact.get_section_display }}</p>
   <h2 class="kg-card-title">{{ fact.statement|default:fact.label }}</h2>
   {% if not fact.in_release %}<p class="kg-note">This fact is no longer in the knowledge graph.</p>{% endif %}
+
+  {% include "beetles/includes/fact_vote.html" %}
 
   {% if others %}
   <div class="kg-others">
@@ -26,4 +28,7 @@
   </ul>
   {% if against|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ against|length }}</button>{% endif %}
   {% endif %}
+
+  {% include "beetles/includes/fact_comments.html" %}
+  <template data-kg-tally="{{ fact.fact_id }}">{% with f=fact %}{% include "beetles/includes/fact_tally.html" %}{% endwith %}</template>
 </div>

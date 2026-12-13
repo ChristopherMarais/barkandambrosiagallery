@@ -1,8 +1,9 @@
-// The facts on the species and group pages and in the taxonomy browser (includes/taxon_facts.html).
-// One listener on the document, so it also works for facts that are loaded later.
+// The facts on the species and group pages and in the taxonomy browser (includes/taxon_facts.html): opening one with its
+// sources, votes and comments, and going to the next. One listener on the document, so it also works for facts that are
+// loaded later.
 (function () {
   "use strict";
-  var latest = 0;
+  var latest = 0, at = -1;
 
   function dialog() {
     var box = document.getElementById("fact-dialog");
@@ -11,24 +12,68 @@
     box.id = "fact-dialog";
     box.setAttribute("aria-label", "One fact and its sources");
     box.innerHTML = '<div class="kg-dialog-inner kg"><button type="button" class="kg-close" aria-label="Close">×</button>' +
-      '<div class="kg-dialog-body"></div></div>';
+      '<div class="kg-dialog-body"></div></div>' +
+      '<div class="kg-nav"><button type="button" data-kg-step="-1">‹ Previous</button><span></span>' +
+      '<button type="button" data-kg-step="1">Next ›</button></div>';
     document.body.appendChild(box);
     box.querySelector(".kg-close").addEventListener("click", function () { box.close(); });
     box.addEventListener("click", function (e) { if (e.target === box) box.close(); });   // outside the box
     return box;
   }
 
+  // The facts of the page in the order they are listed, each once
+  function factsOnPage() {
+    var seen = {}, ids = [];
+    document.querySelectorAll("[data-fact]").forEach(function (el) {
+      if (!el.closest("#fact-dialog") && !seen[el.dataset.fact]) { seen[el.dataset.fact] = true; ids.push(el.dataset.fact); }
+    });
+    return ids;
+  }
+
+  function showPlace(id) {
+    var ids = factsOnPage(), found = ids.indexOf(id), nav = dialog().querySelector(".kg-nav");
+    if (found !== -1) at = found;   // a fact opened from inside the box may not be on this page: stay where we were
+    nav.hidden = ids.length < 2;
+    nav.querySelector("span").textContent = found === -1 ? "" : (found + 1) + " of " + ids.length;
+    nav.querySelector('[data-kg-step="-1"]').disabled = at <= 0;
+    nav.querySelector('[data-kg-step="1"]').disabled = at >= ids.length - 1;
+  }
+
+  function read(res) {
+    // A page asking to sign in again would otherwise be shown inside the box
+    if (res.redirected || !(res.ok || res.status === 400)) throw new Error(res.status);
+    return res.text();
+  }
+
+  function fill(body, html) {
+    body.innerHTML = html;
+    body.querySelectorAll(".kg-comment-text a").forEach(function (a) { a.target = "_blank"; a.rel = "noopener nofollow"; });
+    var tally = body.querySelector("[data-kg-tally]");
+    if (tally) showVotes(tally.dataset.kgTally, tally.content.firstElementChild);
+  }
+
+  // Put the votes beside the fact wherever the page lists it
+  function showVotes(id, tally) {
+    document.querySelectorAll("[data-fact]").forEach(function (el) {
+      if (el.dataset.fact !== id || el.closest("#fact-dialog")) return;
+      var old = el.querySelector(".kg-tally");
+      if (old) old.remove();
+      if (tally && tally.childElementCount) {
+        var works = el.querySelector(".kg-works");
+        if (works) works.prepend(tally.cloneNode(true)); else el.append(tally.cloneNode(true));
+      }
+    });
+  }
+
   function openFact(id) {
     var box = dialog(), body = box.querySelector(".kg-dialog-body"), mine = ++latest;
-    body.innerHTML = '<p class="kg-note animate-pulse">Loading…</p>';
-    if (!box.open) box.showModal();
-    fetch("/taxonomy/facts/" + encodeURIComponent(id) + "/")
-      .then(function (res) { if (!res.ok) throw new Error(res.status); return res.text(); })
+    if (!box.open) { body.innerHTML = '<p class="kg-note animate-pulse">Loading…</p>'; box.showModal(); }
+    showPlace(id);
+    fetch("/taxonomy/facts/" + encodeURIComponent(id) + "/").then(read)
       .then(function (html) {
         if (mine !== latest) return;   // another fact was opened meanwhile
-        body.innerHTML = html;
+        fill(body, html);
         box.querySelector(".kg-dialog-inner").scrollTop = 0;
-        box.scrollTop = 0;
       })
       .catch(function () {
         if (mine === latest) body.innerHTML = '<p class="kg-note">This fact could not be loaded. Please try again.</p>';
@@ -38,6 +83,15 @@
   document.addEventListener("click", function (e) {
     var fact = e.target.closest("[data-fact]");
     if (fact) { openFact(fact.dataset.fact); return; }
+    var step = e.target.closest("[data-kg-step]");
+    if (step) { openFact(factsOnPage()[at + Number(step.dataset.kgStep)]); return; }
+    var untrue = e.target.closest("[data-kg-untrue]");
+    if (untrue) {
+      var why = document.getElementById("kg-why");
+      why.hidden = !why.hidden;
+      untrue.setAttribute("aria-expanded", String(!why.hidden));
+      return;
+    }
     var all = e.target.closest("[data-kg-all]");
     if (all) {
       all.previousElementSibling.querySelectorAll(":scope > [hidden]").forEach(function (one) { one.hidden = false; });
@@ -45,10 +99,35 @@
     }
   });
 
+  // Votes and comments: send the form, then show the fact as it is now
+  document.addEventListener("submit", function (e) {
+    var form = e.target.closest("[data-kg-form]");
+    if (!form) return;
+    e.preventDefault();
+    if (form.dataset.sending) return;
+    form.dataset.sending = "1";
+    var body = form.closest(".kg-dialog-body"), mine = ++latest, data = new FormData(form);
+    if (e.submitter && e.submitter.name) data.append(e.submitter.name, e.submitter.value);
+    fetch(form.action, { method: "POST", body: data }).then(read)
+      .then(function (html) {
+        if (mine !== latest) return;
+        fill(body, html);
+        var error = body.querySelector(".kg-error");
+        if (error) error.scrollIntoView({ block: "center" });
+      })
+      .catch(function () {
+        delete form.dataset.sending;
+        var note = form.querySelector(".kg-error") || document.createElement("p");
+        note.className = "kg-error";
+        note.setAttribute("role", "alert");
+        note.textContent = "That was not saved. Please try again, or sign in again.";
+        form.append(note);
+      });
+  });
+
   // For the taxonomy browser: put the facts of a species, or the whole panel of a group, into an element.
   window.loadTaxonFacts = function (element, url) {
-    fetch(url + "?panel=1")
-      .then(function (res) { if (!res.ok) throw new Error(res.status); return res.text(); })
+    fetch(url + "?panel=1").then(read)
       .then(function (html) { if (element.isConnected) element.innerHTML = html; })
       .catch(function () {
         if (element.isConnected) element.innerHTML = '<p class="kg-note">The facts could not be loaded.</p>';

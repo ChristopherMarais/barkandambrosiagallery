@@ -11,6 +11,15 @@
   </nav>
   <h1 class="page-title">{% if taxon or rank == "genus" %}<i>{{ title }}</i>{% else %}{{ title }}{% endif %}{% if authority %} <span class="kg-authority">{{ authority }}</span>{% endif %}{% if rank %} <span class="kg-authority">{{ rank }}</span>{% endif %}</h1>
 
+  {% if rank and editor and release %}
+  <form class="kg-editor" method="post" action="{% url 'group_open' rank title %}" data-testid="open-group">{% csrf_token %}
+    {% if not opened %}<span>Votes and comments: closed.</span> <button name="open" value="1" class="btn-secondary">Open for all of {{ title }}</button>
+    {% elif opened.subject == subject %}<span>Votes and comments: open.</span> <button name="open" value="" class="btn-secondary">Close</button>
+    {% else %}<span>Votes and comments: open for all of {{ opened.name }}.</span>{% endif %}
+    <a href="{% url 'votes_csv' %}">All votes and comments (CSV)</a>
+  </form>
+  {% endif %}
+
   <section class="kg-images" data-testid="taxon-images">
     {% if images %}
     <div class="kg-strip">{% for image in images %}<a href="{{ image.link }}"{% if not taxon %} title="{{ image.name }}"{% endif %}>{% if image.thumb %}<img src="{{ image.thumb }}" alt="{{ image.name|default:title }}" loading="lazy" decoding="async">{% else %}<span>No preview</span>{% endif %}{% if not taxon %}<small>{{ image.name }}</small>{% endif %}</a>{% endfor %}</div>

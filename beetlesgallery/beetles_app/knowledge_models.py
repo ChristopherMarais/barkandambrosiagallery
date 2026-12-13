@@ -2,12 +2,14 @@
 What the literature says about each beetle (the knowledge graph), as ordinary tables.
 
 A fact is one statement about one species, genus, tribe or subfamily ("Ips typographus has the host plant Picea abies"),
-with the sources that state it. The rows come from a release of the knowledge graph (manage.py load_knowledge); nothing
-here is written by hand. docs/knowledge.md says how it fits together.
+with the sources that state it. The rows come from a release of the knowledge graph (manage.py load_knowledge). What
+people say about the facts is in the last three tables, which loading a release never touches. docs/knowledge.md says
+how it fits together.
 
 Facts are tied to the species list by ``subject`` ("species:" + valid_species_id, "genus:Ips"), not by a foreign key:
 uploading a new species list must never be able to delete facts.
 """
+from django.conf import settings
 from django.db import models
 
 
@@ -148,3 +150,57 @@ class KnowledgeConflict(models.Model):
 
     class Meta:
         db_table = "knowledge_conflict"
+
+
+# --- what people say about the facts ---------------------------------------------------------------------------------
+
+class KnowledgeOpenGroup(models.Model):
+    """A genus, tribe or subfamily whose facts (and its species') people may vote and comment on."""
+    subject = models.CharField(max_length=120, primary_key=True, help_text="genus:Ips")
+    opened_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    opened_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "knowledge_open_group"
+
+    def __str__(self):
+        return self.subject
+
+    @property
+    def name(self):
+        return self.subject.partition(":")[2]
+
+
+class KnowledgeVote(models.Model):
+    """One person's True or Untrue on one fact. A vote is shown beside the fact; it never changes it."""
+    class Reason(models.TextChoices):
+        NOT_IN_SOURCE = "not_in_source", "The source does not say this"
+        SOURCE_WRONG = "source_wrong", "The source says it, but it is wrong"
+        SOMETIMES = "sometimes", "Only sometimes true (one sex, one region…)"
+        OTHER = "other", "Something else"
+
+    fact = models.ForeignKey(KnowledgeFact, on_delete=models.CASCADE, related_name="votes")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="fact_votes")
+    true = models.BooleanField()
+    reason = models.CharField(max_length=20, choices=Reason.choices, blank=True, help_text="Why it is untrue")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "knowledge_vote"
+        constraints = [models.UniqueConstraint(fields=["fact", "user"], name="knowledge_vote_one_per_person")]
+
+
+class KnowledgeComment(models.Model):
+    """A comment on a fact. Removing one only hides it."""
+    fact = models.ForeignKey(KnowledgeFact, on_delete=models.CASCADE, related_name="comments")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="fact_comments")
+    text = models.TextField(max_length=2000)
+    created_at = models.DateTimeField(auto_now_add=True)
+    hidden_at = models.DateTimeField(null=True, blank=True)
+    hidden_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    hidden_reason = models.CharField(max_length=200, blank=True, help_text="Empty when the writer removed it")
+
+    class Meta:
+        db_table = "knowledge_comment"
+        ordering = ["created_at", "id"]
