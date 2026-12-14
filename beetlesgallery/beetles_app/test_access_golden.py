@@ -63,6 +63,7 @@ PARAMS = {
     "fact_comment": lambda f, who: {"fact_id": f["fact"]},
     "fact_card": lambda f, who: {"fact_id": f["fact"]},
     "group_page": lambda f, who: {"rank": "genus", "name": f["genus"]},
+    "group_shared": lambda f, who: {"rank": "genus", "name": f["genus"]},
     "group_csv": lambda f, who: {"rank": "genus", "name": f["genus"]},
     "group_open": lambda f, who: {"rank": "genus", "name": f["genus"]},
     "interactions_download": lambda f, who: {"name": "dataset", "ext": "csv"},

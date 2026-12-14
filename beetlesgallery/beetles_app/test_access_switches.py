@@ -23,7 +23,7 @@ from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, m
 
 User = get_user_model()
 
-MIGRATION = "0064_access_switches"   # renumber here too when it moves behind another migration
+MIGRATION = "0065_access_switches"   # renumber here too when it moves behind another migration
 
 # What the site did before there were switches, written out: the code's defaults must stay this.
 TICKED_TODAY = ["boxes", "annotate", "validate", "ai_recommend", "upload", "update", "bulk_validate", "predictions",

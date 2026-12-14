@@ -13,7 +13,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('beetles_app', '0063_knowledge_uploads'),
+        ('beetles_app', '0064_fact_game'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

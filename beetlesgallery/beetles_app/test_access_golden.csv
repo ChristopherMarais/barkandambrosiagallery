@@ -101,6 +101,14 @@ fact_decide,GET,sign in,wrong method,wrong method,wrong method,wrong method,wron
 fact_decide,POST,sign in,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,bad request,to fact_changes,to fact_changes,bad request
 fact_edit,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,wrong method
 fact_edit,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request,no access,no access,bad request
+fact_game,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+fact_game,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+fact_game_answer,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+fact_game_answer,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+fact_game_flag,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+fact_game_flag,POST,sign in,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
+fact_game_next,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+fact_game_next,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 fact_vote,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 fact_vote,POST,sign in,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
 facts_bulk,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,page
@@ -187,6 +195,8 @@ group_open,GET,sign in,no access,no access,no access,no access,no access,no acce
 group_open,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to group_page,no access,no access,to group_page
 group_page,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 group_page,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+group_shared,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+group_shared,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 image_browser,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 image_browser,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 imageasset-classify,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
