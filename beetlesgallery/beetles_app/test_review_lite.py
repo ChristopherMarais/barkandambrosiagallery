@@ -114,4 +114,4 @@ class PageTests(ReviewCase):
     def test_the_headline_dot_and_short_odd_question(self):
         page = self.page()
         self.assertIn('const dot = node("span", "rv-verdict " + (verdict || "none"));', page)
-        self.assertIn('"Which one is a different " + rank + "?"', page)
+        self.assertIn('(n > 1 ? n + " are" : "one is") + " a different " + rank + ". Which?"', page)

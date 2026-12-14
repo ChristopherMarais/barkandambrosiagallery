@@ -777,7 +777,7 @@
     <div class="p-5 text-gray-700 space-y-4 overflow-y-auto">
       <p class="hidden" data-help-mode="classify">Name it as far as you're sure: subfamily, tribe, genus, species.</p>
       <p class="hidden" data-help-mode="pair">How related are <strong>A</strong> and <strong>B</strong>? Pick the lowest line you're sure of.</p>
-      <p class="hidden" data-help-mode="odd">All but one share a name (bigger grids hide up to four). Select the ones that don't, then <strong>Submit</strong>. The grid grows as you get better. A photo's corner button shows it whole, with its Flag.</p>
+      <p class="hidden" data-help-mode="odd">All but one share a name (bigger grids hide up to four). Select the ones that don't, at least as many as the question says, then <strong>Submit</strong>. The grid grows as you get better. A photo's corner button shows it whole, with its Flag.</p>
       <p class="hidden" data-help-mode="select">Select every beetle of the group named below the photos, then <strong>Submit</strong>. A wrong tap costs, a missed one doesn't. The grid grows as you get better. A photo's corner button shows it whole, with its Flag.</p>
       <ul class="list-disc pl-5 space-y-2 text-sm" data-testid="help-rules">
         <li>Answer only as far as you're sure: a wrong guess costs more than stopping early.</li>
@@ -1051,6 +1051,9 @@
     };
     frame.addEventListener("dragstart", (e) => e.preventDefault());   // no native image drag to cancel the pan
     frame.addEventListener("wheel", (e) => {
+      // a grid's beetle zooms only on a pinch (a trackpad's comes as ctrl + wheel), never on a scroll: a scroll passing
+      // over the grid zoomed beetles unseen, and a zoomed one ignores a tap, so it couldn't be picked
+      if (immediate && !e.ctrlKey) return;
       e.preventDefault();
       measure();
       moving(true);
@@ -1113,7 +1116,12 @@
         return;
       }
       lastTap = now;
-      if (immediate) { if (z === 1) onTap(); return; }
+      // a grid's beetle: a tap zooms it back out and picks it, never nothing
+      if (immediate) {
+        if (z > 1) { z = 1; tx = 0; ty = 0; update(true); }
+        onTap();
+        return;
+      }
       tapTimer = setTimeout(() => { if (z === 1) onTap(); }, TAP_MS);
     });
     return { zoomed: () => z > 1, reset: () => {
@@ -1820,9 +1828,10 @@
   }
   $("caughtup-focus").addEventListener("click", () => savePrefs({ focus_rank: "" }));
 
-  // Odd One Out's question, short (#569): "Which one is a different genus?", or "Which 2 are…" when there are more
+  // Odd One Out's question, short (#569): "At least 2 are a different genus. Which?". "At least": more may be picked
+  // (an AI beetle can look odd too); the number first, so a phone's ellipsis never cuts it
   function oddPrompt(rank, n) {
-    return n > 1 ? "Which " + n + " are a different " + rank + "?" : "Which one is a different " + rank + "?";
+    return "At least " + (n > 1 ? n + " are" : "one is") + " a different " + rank + ". Which?";
   }
 
   // While the feed loads: one message at a time, under the spinner (#play-loading-double: a short line and a
@@ -2100,7 +2109,7 @@
       // the first time: how to play it (once on this device)
       setTimeout(() => window.gameTour.unlocked([{ key: "odd-intro", el: "photos", text:
         "Odd One Out: all but " + (oddWant > 1 ? oddWant : "one") + " of these share a " + item.rank + ". Select "
-        + (oddWant > 1 ? "the " + oddWant + " that don't" : "the one that doesn't") + ", then Submit. Not sure? Skip earns a little, a wrong pick costs." }]), 400);
+        + "at least " + (oddWant > 1 ? oddWant + " that don't" : "one that doesn't") + ", then Submit. Not sure? Skip earns a little, a wrong pick costs." }]), 400);
     }
     if (MODE === "select" && window.gameTour && window.gameTour.unlocked) {
       setTimeout(() => window.gameTour.unlocked([{ key: "select-intro", el: "photos", text:
@@ -3115,17 +3124,16 @@
 
   // ---------- Odd One Out: picking the odd ones (#540) ----------
   const oddPicks = new Set();
-  let oddWant = 1;   // how many odd ones this grid hides: one moves with each tap, several toggle like Find Them All
+  // How many odd ones this grid hides: Submit opens once that many are picked. A tap toggles, like Find Them All, and
+  // more may be picked: a beetle nobody has validated (an AI one) can look odd too, and picking it is a vote
+  let oddWant = 1;
   function pickTile(i) {
     if (MODE !== "odd" || busy || flagged.has(i)) return;
-    if (oddWant === 1) { oddPicks.clear(); oddPicks.add(i); }
-    else if (oddPicks.has(i)) oddPicks.delete(i);
-    else if (oddPicks.size < oddWant) oddPicks.add(i);
-    else return;   // capped at the number to find: untap one first
+    if (oddPicks.has(i)) oddPicks.delete(i); else oddPicks.add(i);
     $("photos").querySelectorAll(".cell").forEach((c, j) => c.classList.toggle("picked", oddPicks.has(j)));
     updateSubmit();
   }
-  const multiPick = () => MODE === "select" || (MODE === "odd" && oddWant > 1);   // the arrows point, Space taps
+  const multiPick = () => MODE === "select" || MODE === "odd";   // the arrows point, Space taps
 
   // ---------- Select all: tapping beetles ----------
   const tapped = new Set();
@@ -3176,7 +3184,7 @@
   function submitHint() {
     if (MODE === "classify") return "Pick a subfamily first";
     if (MODE === "pair") return "Choose how closely related they are";
-    if (MODE === "odd") return oddWant > 1 ? "Pick the odd ones out" : "Pick the odd one out";
+    if (MODE === "odd") return "Pick at least " + (oddWant > 1 ? oddWant : "one");
     if (MODE === "select") return "Select at least one";
     return "";
   }
@@ -3188,7 +3196,7 @@
     const waitingNext = phase === "send" || phase === "next";
     const onReview = phase === "review" || waitingNext;
     $("submit-text").textContent = onReview ? "Next" : "Submit";
-    const ready = MODE === "classify" ? RANKS.some((r) => pick[r]) : MODE === "odd" ? oddPicks.size === oddWant
+    const ready = MODE === "classify" ? RANKS.some((r) => pick[r]) : MODE === "odd" ? oddPicks.size >= oddWant
       : MODE === "select" ? tapped.size > 0 : !!pairChoice;
     $("submit").disabled = !onReview && (busy || !ready);
     setOff($("submit"), waitingNext);

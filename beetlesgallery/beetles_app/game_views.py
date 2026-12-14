@@ -1259,10 +1259,11 @@ def game_answer(request, round_id):
             if record.is_check:
                 scores = game.score_classification(answer, roi_a.taxon)
         elif record.mode == GameRound.Mode.ODD:
-            # As many picks as the grid has odd ones (#540); a lone "pick" is how the feed sent one before
+            # At least as many picks as the grid has odd ones (#540); more when the player sees more (an AI beetle that
+            # looks odd too: a vote). A lone "pick" is how the feed sent one before
             want = len(_odd_ones(item))
             picks = body.get("picks", [body["pick"]] if "pick" in body else None)
-            if (not isinstance(picks, list) or len(picks) != want or len(set(map(str, picks))) != len(picks)
+            if (not isinstance(picks, list) or len(picks) < want or len(set(map(str, picks))) != len(picks)
                     or any(not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < len(tiles) for i in picks)):
                 return JsonResponse({"error": "Please pick a beetle." if want == 1 else f"Please pick {want} beetles."},
                                     status=400)
