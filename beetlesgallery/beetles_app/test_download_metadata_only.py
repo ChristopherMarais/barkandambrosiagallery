@@ -19,14 +19,15 @@ class DownloadMenuTests(PageBehaviourCase):
 
     def test_download_only_account_gets_both_choices(self):
         make_beetle()
-        page = self.page_for(areas.DOWNLOAD, areas.UPDATE)
+        page = self.page_for(areas.UPDATE)
         for form in ("download-selected-form", "download-all-form"):
             with self.subTest(form=form):
                 self.assertIn(f'form="{form}" name="download_type" value="metadata_only"', page)
                 self.assertIn(f'form="{form}" name="download_type" value="package"', page)
         self.assertIn("Metadata only", page)
 
-    def test_no_download_area_no_menu(self):
+    def test_signed_out_visitor_gets_no_menu(self):
+        # Every signed-in account can download (#677); only signed-out visitors have no download menu.
         make_beetle()
-        page = self.page_for(areas.DETAILS)
+        page = self.client.get(reverse("beetles_image_browser")).content.decode()
         self.assertNotIn('value="metadata_only"', page)
