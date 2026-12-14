@@ -6,7 +6,9 @@ The species and group (genus, tribe, subfamily) pages: images, names and what th
     /taxonomy/facts/<fact id>/          one fact with its sources, for the pop-up
     /taxonomy/species/1733/facts.csv    download (a genus or tribe: with all its species)
 
-They need an account, like the taxonomy browser. What people say about the facts (knowledge_people.py):
+They need an account, like the taxonomy browser. Everyone reads the same page (Information). With ?edit=1 an editor gets
+the Edit view of a page or pop-up, with everything that updates the facts; anybody else gets the page as it reads.
+What people say about the facts (knowledge_people.py):
 
     POST /taxonomy/facts/<fact id>/vote/ and .../comment/, /taxonomy/facts/comments/<id>/hide/
     (changing them: knowledge_edit_views.py)
@@ -19,6 +21,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, F
 from django.http import Http404, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import urlencode
 from django.utils.text import slugify
@@ -31,6 +34,7 @@ from .knowledge_models import (KnowledgeComment, KnowledgeConflict, KnowledgeEvi
 from .knowledge_sheet import cell
 from .knowledge_words import SENTENCES, boxes
 from .models import Taxon
+from .site_sections import TAB_CURRENT_KEY, TAB_URLS_KEY
 
 SOURCES_SHOWN, SOURCES_SENT = 10, 50   # in a fact's pop-up; the rest is fetched when somebody asks for all of them
 CSV_COLUMNS = ["fact_id", "taxon_id", "taxon", "section", "group", "what", "how", "sex", "statement", "support",
@@ -47,12 +51,23 @@ def _group(rank, name):
     return getattr(taxon, rank)
 
 
+def editing(request):
+    """The Edit view was asked for (?edit=1), by an editor. The address alone never gives it."""
+    return bool(request.GET.get("edit")) and people.is_editor(request.user)
+
+
+def tabs_of(url, mode):
+    """For the Taxonomy section's tab strip (site_sections.py) on a taxon's page: Information and Edit are that same
+    page, read or ready for editing."""
+    return {TAB_URLS_KEY: {"information": url, "edit": f"{url}?edit=1"}, TAB_CURRENT_KEY: "edit" if mode else "information"}
+
+
 @login_required
 @require_GET
 def species_page(request, species_id):
     taxon = get_object_or_404(Taxon, valid_species_id=species_id)
-    context = {"taxon": taxon, "title": taxon.scientific_name, "authority": taxon.scientific_name_authority,
-               "csv_args": species_id, **knowledge.sections(knowledge.species_subject(species_id), request.user)}
+    context = {"taxon": taxon, "title": taxon.scientific_name, "authority": taxon.scientific_name_authority, "csv_args": species_id,
+               **knowledge.sections(knowledge.species_subject(species_id), request.user, editing(request))}
     if request.GET.get("panel"):
         return render(request, "beetles/includes/taxon_facts.html", {**context, "panel": True})
     context["images"], context["n_images"] = knowledge.images(species_id)
@@ -61,7 +76,7 @@ def species_page(request, species_id):
     context["names"] = taxon.synonyms.order_by("year", "described_scientific_name")
     context["above"] = [(rank, getattr(taxon, rank)) for rank in ("subfamily", "tribe", "genus") if getattr(taxon, rank)]
     context["before"], context["after"] = knowledge.beside("species", "", taxon)
-    return render(request, "beetles/taxon_page.html", context)
+    return render(request, "beetles/taxon_page.html", {**context, **tabs_of(reverse("species_page", args=[species_id]), context.get("editing"))})
 
 
 @login_required
@@ -82,7 +97,7 @@ def group_page(request, rank, name):
     context = {"rank": rank, "title": name, "children": knowledge.children(rank, name), "below": knowledge.BELOW[rank],
                "below_title": {"species": "Species", "genus": "Genera", "tribe": "Tribes"}[knowledge.BELOW[rank]],
                "glance_species": Taxon.objects.filter(**{rank: name}).count(),
-               **knowledge.sections(f"{rank}:{name}", request.user)}
+               **knowledge.sections(f"{rank}:{name}", request.user, editing(request))}
     context["images"] = [card for card in context["children"] if card["thumb"]][:4]   # one of each of four of its taxa
     context["before"], context["after"] = knowledge.beside(rank, name, first)
     context["all_images"] = {rank: name}
@@ -90,7 +105,8 @@ def group_page(request, rank, name):
                         if people.RANKS.index(r) < people.RANKS.index(rank) and getattr(first, r)]
     context["tree"] = urlencode([*context["above"], (rank, name)])
     template = "beetles/includes/taxon_group_panel.html" if request.GET.get("panel") else "beetles/taxon_page.html"
-    return render(request, template, {**context, "panel": bool(request.GET.get("panel"))})
+    return render(request, template, {**context, "panel": bool(request.GET.get("panel")),
+                                      **tabs_of(reverse("group_page", args=[rank, name]), context.get("editing"))})
 
 
 @login_required
@@ -107,7 +123,8 @@ def get_fact(fact_id):
 
 
 def card(request, fact, **more):
-    """The pop-up of one fact. ``done`` and ``error`` say how a change went; ``changed``: the page behind it is out of date."""
+    """The pop-up of one fact. ``done`` and ``error`` say how a change went; ``changed``: the page behind it is out of date.
+    In the Edit view (editing) it has the form to update the fact and an editor's buttons."""
     evidence = (KnowledgeEvidence.objects.filter(fact=fact).select_related("source", "edit__user")
                 .order_by("second_hand", F("year").desc(nulls_last=True), "pk"))
     n = dict(evidence.order_by().values_list("supports").annotate(n=Count("pk")))
@@ -123,14 +140,14 @@ def card(request, fact, **more):
     if fact.predicate in ("has_host", "not_a_host"):
         others = KnowledgeFact.objects.filter(in_release=True, subject=fact.subject, target=fact.target,
                                               predicate__in=("has_host", "not_a_host")).exclude(pk=fact.pk)
-    said = people.said(fact, request.user)
+    said, mode = people.said(fact, request.user), editing(request)
     draft = more.get("edit_draft") or {}
-    can_edit = fact.in_release and not fact.removed and (said["editor"] or said["open"])
+    can_edit = mode and fact.in_release and not fact.removed
     return render(request, "beetles/includes/fact_card.html", {
         "fact": fact, "others": edits.put_on(others, subject=fact.subject),
         "shown": SOURCES_SHOWN if every and not request.GET.get("all") else max(n.values(), default=0), "every": every,
         "sources": listed[True], "n_sources": n.get(True, 0), "against": listed[False], "n_against": n.get(False, 0),
-        "by_computer": evidence.filter(by_computer=True).exists(), **said, "edits": edits.about(fact, request.user, said["editor"]),
+        "by_computer": evidence.filter(by_computer=True).exists(), **said, "editing": mode, "edits": edits.about(fact, request.user, mode),
         "can_edit": can_edit, "code": edits.code_of(fact), "boxes": boxes(fact.predicate, fact.section, {**edits.parts_of(fact), **draft})
         if can_edit and fact.predicate in SENTENCES else [], **more,
     }, status=400 if more.get("error") else 200)
@@ -180,7 +197,7 @@ def group_open(request, rank, name):
         KnowledgeOpenGroup.objects.get_or_create(subject=f"{rank}:{name}", defaults={"opened_by": request.user})
     else:
         KnowledgeOpenGroup.objects.filter(subject=f"{rank}:{name}").delete()
-    return redirect("group_page", rank, name)
+    return redirect(reverse("group_page", args=[rank, name]) + "?edit=1")   # the box is on the Edit side
 
 
 class Echo:

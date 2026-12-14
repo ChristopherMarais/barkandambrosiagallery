@@ -1,6 +1,7 @@
 """
-Changing the facts: anyone with an account can suggest a correction, another source, a removal or a new fact in a group
-that is open; an editor accepts or declines it. What an editor writes is accepted at once, in any group.
+Changing the facts: a correction, another source, a removal or a new fact. What an editor writes is accepted at once, in
+any group. Anybody else's waits, in a group that is open, until an editor accepts or declines it; the pages themselves
+only let editors write (knowledge_edit_views.py).
 
 The release's own rows never change. Accepted edits are put on top of them when a page is made (put_on, one small query),
 so each can be undone. Functions here take many edits at a time: accepting a file of a thousand is as many queries as
@@ -83,11 +84,6 @@ def taxon_name(subject):
     if kind == "species":
         return Taxon.objects.filter(valid_species_id=name).values_list("scientific_name", flat=True).first()
     return name if kind in RANKS and Taxon.objects.filter(**{kind: name}).exists() else None
-
-
-def may_suggest(user, subject):
-    """Editors anywhere; everyone else where a group is open."""
-    return is_editor(user) or opened(subject) is not None
 
 
 def waiting(subject):

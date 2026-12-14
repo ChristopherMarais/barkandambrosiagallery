@@ -132,7 +132,6 @@ class HistoryTests(ScoringCase):
         self.assertLess(page.index(links[0]), page.index(links[1]))
         self.assertNotIn(reverse("game_round_review", args=[skipped.round_id]), page)
         self.assertIn("+15 pts", page)
-        self.assertIn("Identification", page)
 
     def test_nobody_sees_anyone_elses_history(self):
         from beetlesgallery.beetles_app import game

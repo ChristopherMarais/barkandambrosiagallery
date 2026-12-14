@@ -102,10 +102,11 @@ def has_area(user, area):
     return area in granted or bool(INCLUDED.get(area, set()) & granted)
 
 
-def area_required(area):
+def area_required(area, page="accounts/needs_access.html"):
     """
     For a page that needs one area: people not signed in go to the login page; signed-in people without the area
-    get a short page saying what it needs and where to ask for it (403).
+    get a short page saying what it needs and where to ask for it (403). ``page``: another template that says so,
+    for a view whose answer is shown inside a page.
     """
     def decorator(view):
         @wraps(view)
@@ -114,7 +115,7 @@ def area_required(area):
                 return view(request, *args, **kwargs)
             if not getattr(request.user, "is_authenticated", False):
                 return redirect_to_login(request.get_full_path(), "login")
-            return render(request, "accounts/needs_access.html", {"area": LABELS.get(area, area)}, status=403)
+            return render(request, page, {"area": LABELS.get(area, area)}, status=403)
         return wrapped
     return decorator
 

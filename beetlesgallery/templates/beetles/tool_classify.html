@@ -212,6 +212,9 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
 
             <div id="ranksPanel" class="hidden mt-4 divide-y divide-gray-100 text-sm" data-testid="ranks-panel"></div>
 
+            {# One link for the name the selected box is reported as, when our species list has it (taxon_links.py) #}
+            <p id="aboutTaxon" class="hidden mt-3 text-sm" data-testid="about-taxon"></p>
+
             <div id="tagsContainer" class="mt-4 flex flex-wrap gap-2 pt-4 border-t border-gray-100"></div>
 
             {# What happened to the photo (the "saved" answer), one line #}
@@ -329,6 +332,7 @@ document.addEventListener('DOMContentLoaded', () => {
         confCount: document.getElementById('confCount'),
         keepHint: document.getElementById('keepHint'),
         ranksPanel: document.getElementById('ranksPanel'),
+        aboutTaxon: document.getElementById('aboutTaxon'),
         serverNote: document.getElementById('serverNote'),
         modelSelect: document.getElementById('modelSelect'),
         dontKeep: document.getElementById('dontKeep'),
@@ -426,6 +430,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const det = state.detections[index];
         renderRanks(det);
+        renderAbout(det);
 
         // Update Chart Label
         ui.chartLabel.innerText = `${det.label} (${Math.round(confidenceOf(det) * 100)}%)`;
@@ -488,12 +493,45 @@ document.addEventListener('DOMContentLoaded', () => {
         ui.chartWrapper.classList.toggle('hidden', index === -1);
         if (index !== -1) { updateChartData(index); return; }
         ui.ranksPanel.classList.add('hidden');
+        ui.aboutTaxon.classList.add('hidden');
         ui.chartLabel.textContent = state.detections.length ? 'Move the slider left to see boxes' : 'No beetles found';
         ui.chartLabel.className = 'text-xs font-medium text-gray-500 bg-gray-100 px-2 py-1 rounded-sm';
         ui.chartLabel.style.backgroundColor = '';
     }
 
     ui.confRange.addEventListener('input', applyThreshold);
+
+    // A name that is in our species list links to what we know about it; the server says where (taxon_links.py).
+    // In a new tab, because the result lives only in this page. Only the site's own addresses become links.
+    function taxonLink(href, look, ...content) {
+        if (typeof href !== 'string' || !/^\/(?!\/)/.test(href)) return null;
+        const a = document.createElement('a');
+        a.href = href;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.title = 'Opens in a new tab';
+        a.className = look + ' hit-area';
+        a.append(...content);   // names go in as text, never as HTML: they come from the AI service
+        return a;
+    }
+    const inItalics = rank => rank === 'genus' || rank === 'species';
+
+    // One plain link for the name the selected box is reported as
+    function renderAbout(det) {
+        const best = det.best_taxon || {};
+        const name = document.createElement('span');
+        name.className = inItalics(best.rank) ? 'italic' : '';
+        name.textContent = best.name;
+        const text = document.createElement('span');
+        text.className = 'underline';
+        text.append('About ', name);
+        const icon = document.createElement('i');
+        icon.className = 'fi fi-rr-arrow-up-right-from-square ml-2 text-xs align-middle';
+        icon.setAttribute('aria-hidden', 'true');
+        const link = taxonLink(best.link, 'text-gray-600 hover:text-gray-800', text, icon);
+        ui.aboutTaxon.replaceChildren(...(link ? [link] : []));
+        ui.aboutTaxon.classList.toggle('hidden', !link);
+    }
 
     // Subfamily to species: what the model says at each rank, greyed where it is not sure
     function renderRanks(det) {
@@ -508,8 +546,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const name = document.createElement('span');
             name.innerHTML = `<span class="text-[10px] uppercase tracking-wide text-gray-500 mr-2">${rank}</span>`;
             const taxon = document.createElement('span');
-            taxon.className = rank === 'genus' || rank === 'species' ? 'italic' : '';
-            taxon.textContent = level.taxon + (level.known ? '' : ' ?');
+            taxon.className = inItalics(rank) ? 'italic' : '';
+            // a name of ours is a link; the "?" of a rank the model is not sure of stays outside it
+            const link = taxonLink(level.link, 'underline hover:text-black', level.taxon);
+            taxon.append(link || level.taxon, level.known ? '' : ' ?');
             name.appendChild(taxon);
             const pct = document.createElement('span');
             pct.className = 'tabular-nums text-xs';

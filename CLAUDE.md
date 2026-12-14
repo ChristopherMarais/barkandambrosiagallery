@@ -60,6 +60,9 @@ End every task with a checklist report: one line per step, done or not needed an
 - Tests share one locmem cache: clear it in a test that reads cached Image Browser counts or filters, or it may see another test's.
 - Django writes invalid SQL for `OpClass` on an expression in a `GinIndex`: write such indexes as `RunSQL` (migration 0058).
 - Files are stored with LF in git and checked out with CRLF on Windows (`core.autocrlf`); keep a file's line endings when editing it.
+- The site has sections (Images, Taxonomy, AI, the game, Account), each with its pages as tabs. One list drives the
+  menus, the phone's title bar, the tab strip and the home buttons: `beetles_app/site_sections.py`. Adding a page to
+  a section is one `Tab(...)` entry there, whose `allowed` must repeat the view's own access rule.
 
 ## Lessons learned
 <!-- One line per repeated mistake, newest first: date, the mistake, the rule. -->

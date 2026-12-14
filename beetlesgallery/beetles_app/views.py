@@ -1415,10 +1415,30 @@ def _hourly_saves(request):
     return key, cache.get(key, 0)
 
 
-def _keep_classifier_image(request, image_file, data):
+def _prepare_to_keep(request, image_bytes):
+    """
+    Start making a submitted image ready to keep while IBBI-AI answers (classify_assist.prepare_ahead), so that work
+    no longer adds to the wait for the answer. None, and nothing is done, when the image will not be kept whatever
+    IBBI-AI finds: the person opted out, an example, the hourly limit, too large. Never fails the classification.
+    """
+    from . import classify_assist
+
+    try:
+        if request.POST.get("keep_image") == "0" or len(image_bytes) > classify_assist.MAX_SUBMISSION_BYTES:
+            return None
+        if _hourly_saves(request)[1] >= classify_assist.SUBMISSIONS_PER_HOUR:
+            return None
+        return classify_assist.prepare_ahead(image_bytes)
+    except Exception:
+        logger.exception("Could not start making the image sent to the classifier ready to keep")
+        return None
+
+
+def _keep_classifier_image(request, image_bytes, filename, data, ahead=None):
     """
     Keep a submitted image that has a beetle in it (unvalidated, with the proposed labels). Never fails the
-    classification, and is limited per person so the public page cannot be used to fill the disk.
+    classification, and is limited per person so the public page cannot be used to fill the disk. ``ahead`` is the
+    work on the image that was started before IBBI-AI answered (_prepare_to_keep), if any.
     """
     from django.core.cache import cache
     from . import classify_assist
@@ -1431,8 +1451,8 @@ def _keep_classifier_image(request, image_file, data):
         key, count = _hourly_saves(request)
         if count >= classify_assist.SUBMISSIONS_PER_HOUR:
             return classify_assist.NOT_SAVED
-        image_file.seek(0)
-        outcome = classify_assist.save_classifier_submission(image_file.read(), image_file.name, data, request.user)
+        prepared = ahead.wait() if ahead is not None else None   # ready long before the answer, as a rule
+        outcome = classify_assist.save_classifier_submission(image_bytes, filename, data, request.user, prepared)
         if outcome == classify_assist.SAVED:
             cache.set(key, count + 1, 3600)
         return outcome
@@ -1534,9 +1554,12 @@ def tool_classify(request):
                 data["saved"], data["attached"] = _keep_ai_suggestions(request, asset, data)
             else:
                 image_file = request.FILES['image']
-                data = classify_assist.call_classifier(image_file.read(), image_file.name, image_file.content_type,
+                image_bytes = image_file.read()
+                # An image that may be kept is made ready while IBBI-AI answers: keeping it adds little to the wait
+                ahead = _prepare_to_keep(request, image_bytes)
+                data = classify_assist.call_classifier(image_bytes, image_file.name, image_file.content_type,
                                                        architecture, threshold)
-                data["saved"] = _keep_classifier_image(request, image_file, data)
+                data["saved"] = _keep_classifier_image(request, image_bytes, image_file.name, data, ahead)
         except classify_assist.ClassifyTimeout:
             # The one hint worth giving: the model is starting up. A fixed text, so nothing of the error leaks.
             logger.warning("AI classification service timed out")
@@ -1557,6 +1580,8 @@ def tool_classify(request):
                 "message": "Processing failed. Please try again later."
             }, status=500)
         data["keep_threshold"] = classify_assist.KEEP_THRESHOLD   # what was kept, whatever the slider says
+        from . import taxon_links
+        taxon_links.add_links(data)   # each name that is in our species list leads to it; never fails the answer
         return JsonResponse(data)
     if request.method == 'POST' and request.POST.get("asset"):
         return JsonResponse({"status": "error", "message": "That photo is not in the gallery."}, status=404)

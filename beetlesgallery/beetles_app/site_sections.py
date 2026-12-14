@@ -1,0 +1,166 @@
+"""
+The site's sections and the pages (tabs) inside each one: the one list the side menus, the phone's title bar, the
+tab strip at the top of a section's pages and the home page's buttons all read (site sections, 14 Dec 2026).
+
+Adding a page to a section is one Tab(...) entry below. Each tab carries one access rule, as data (`access`), and
+every check goes through one function, may_open(). A tab is shown only to people its page lets in: its rule repeats
+the view's own decorator (area_required, login_required, superuser_required), so hiding a tab never stands in for
+the view refusing. With one tab left for someone, no strip is drawn.
+
+Which section and tab a page belongs to comes from its address: the longest matching prefix wins, so
+/my-uploads/facts/ is Taxonomy even though /my-uploads/ is Account. A page can override a tab's address and say
+which tab is current through its context (TAB_URLS_KEY, TAB_CURRENT_KEY): see section_tabs.
+"""
+from dataclasses import dataclass
+
+from django.urls import reverse
+
+from .areas import BOXES, BULK_FACTS, BULK_VALIDATE, FACTS, NOTICE, PREDICTIONS, has_area
+
+# A page's context may hold these two keys: {tab key: address} to point a tab somewhere else on this page (e.g. the
+# same taxon with ?edit=1), and the key of the tab to mark current (instead of the one the address picks).
+TAB_URLS_KEY = "section_tab_urls"
+TAB_CURRENT_KEY = "section_tab_current"
+
+# The access rules a tab or a menu entry can carry: one of these words, an area key from areas.py, or a tuple of
+# area keys (any one of them will do).
+EVERYONE, ACCOUNT, SUPERUSER = "everyone", "account", "superuser"
+
+
+def may_open(user, rule):
+    """
+    The one access check for the menus, the tab strip and the home buttons. `rule` is a tab's or a section's
+    `access` (or the tab or section itself): "everyone", "account" (signed in), "superuser", an area key (has_area,
+    as @area_required), or a tuple of area keys of which any one is enough.
+    """
+    rule = getattr(rule, "access", rule)
+    if rule == EVERYONE:
+        return True
+    if not (getattr(user, "is_authenticated", False) and getattr(user, "is_active", False)):
+        return False
+    if rule == ACCOUNT:
+        return True
+    if rule == SUPERUSER:
+        return bool(user.is_superuser)
+    keys = rule if isinstance(rule, tuple) else (rule,)
+    return any(has_area(user, key) for key in keys)
+
+
+@dataclass(frozen=True)
+class Tab:
+    key: str
+    label: str
+    url_name: str
+    prefixes: tuple
+    access: object = EVERYONE   # who may open the page: the view decorator's rule, checked by may_open
+
+
+@dataclass(frozen=True)
+class Section:
+    key: str
+    label: str            # the game's comes from game_name at run time
+    icon: str
+    blurb: str            # the home page's one line; empty for sections without a home button
+    tabs: tuple = ()
+    in_menu: bool = True  # Images, Taxonomy, AI and the game; Account sits in the menus' footer instead
+    access: object = EVERYONE   # who sees the section in the menus and on the home page (may_open)
+
+    @property
+    def url_name(self):
+        """The section's front page: its first tab."""
+        return self.tabs[0].url_name
+
+
+SECTIONS = (
+    Section("images", "Images", "fi-rr-picture", "Explore the images and specimen data.", (
+        Tab("browse", "Browse", "beetles_image_browser", ("/beetles/",)),   # specimen pages too
+        Tab("annotate", "Annotate", "tool_annotate", ("/tools/annotate/",), BOXES),
+        Tab("bulk_validate", "Bulk validate", "bulk_validate", ("/tools/bulk-validate/",), BULK_VALIDATE),
+    )),
+    # In the menu for everyone, as before: signed out, the Taxonomy page asks to sign in
+    Section("taxonomy", "Taxonomy", "fi-rr-chart-tree", "Read about every beetle, from subfamily to species.", (
+        Tab("information", "Information", "taxonomy_browser", ("/taxonomy/",), ACCOUNT),
+        # The editors' side. On a taxon's page it is that page ready for editing (knowledge_views.tabs_of); from the
+        # browser it is the list of updates. Every account may still read that list: only editors have it as a tab.
+        Tab("edit", "Edit", "fact_changes", ("/taxonomy/edits/",), FACTS),
+        Tab("bulk_facts", "Bulk update facts", "facts_bulk", ("/my-uploads/facts/",), BULK_FACTS),
+    )),
+    Section("ai", "AI", "fi-rr-sparkles", "Identify a beetle from a photo with IBBI-AI.", (
+        Tab("identify", "Identify", "tool_classify", ("/tools/classify/",)),
+        Tab("predictions", "Predictions", "upload_predictions", ("/tools/predictions/",), PREDICTIONS),
+    )),
+    # The game has its own way around its pages: one tab, so never a strip
+    Section("game", "", "fi-rr-gamepad", "Test your eye and help label beetle images.", (
+        Tab("play", "Play", "game_home", ("/game/",)),
+    )),
+    # Signed out, the menus show Login here instead (the login and sign-up pages live under /accounts/ too)
+    Section("account", "Account & settings", "fi-rr-user", "", (
+        Tab("account", "Account", "my_account", ("/accounts/",), ACCOUNT),
+        Tab("data", "Data management", "data_management", ("/my-uploads/", "/upload/", "/updates/"), ACCOUNT),
+        Tab("access_requests", "Access requests", "access_requests", ("/tools/access-requests/",), SUPERUSER),
+        Tab("site_notice", "Site notice", "site_notice", ("/tools/site-notice/",), NOTICE),
+    ), in_menu=False, access=ACCOUNT),
+)
+
+BY_KEY = {section.key: section for section in SECTIONS}
+
+# Pages below Home: "/" itself would match every address, so it is an exact match and these are prefixes
+HOME_PREFIXES = ("/team/", "/privacy/")
+# Pages in no section: no menu entry is marked on them, but the phone's title bar still names them
+UNLISTED_TITLES = (("/interactions/", "Pathogens"),)
+
+
+def find(path):
+    """(section, tab) for an address by the longest matching prefix, or (None, None) when no section owns it."""
+    best, best_len = (None, None), 0
+    for section in SECTIONS:
+        for tab in section.tabs:
+            for prefix in tab.prefixes:
+                if path.startswith(prefix) and len(prefix) > best_len:
+                    best, best_len = (section, tab), len(prefix)
+    return best
+
+
+def is_home(path):
+    return path == "/" or path.startswith(HOME_PREFIXES)
+
+
+def label(section, game_name=None):
+    """A section's name: the game's is whatever the game is called."""
+    if section.key == "game":
+        return game_name or "Beetle Detective"
+    return section.label
+
+
+def menu_sections(user):
+    """The sections for the side menus and the home buttons, in order, that this person may see."""
+    return [section for section in SECTIONS if section.in_menu and may_open(user, section)]
+
+
+def visible_tabs(section, user):
+    """The tabs of a section this person may open, in the list's order."""
+    return [tab for tab in section.tabs if may_open(user, tab)]
+
+
+def section_tabs(path, user, context=None):
+    """
+    The tab strip for the page at `path`: a list of {"key", "label", "url", "current", "testid"} for the tabs this
+    person may use, or [] when the page is in no section or only one tab is left (no strip then). `context` (a
+    page's template context) may point a tab elsewhere (TAB_URLS_KEY) and pick the current tab (TAB_CURRENT_KEY).
+    """
+    section, here = find(path)
+    if section is None:
+        return []
+    tabs = visible_tabs(section, user)
+    if len(tabs) < 2:
+        return []
+    context = context or {}
+    urls = context.get(TAB_URLS_KEY) or {}
+    current = context.get(TAB_CURRENT_KEY) or (here.key if here else None)
+    return [{
+        "key": tab.key,
+        "label": tab.label,
+        "url": urls.get(tab.key) or reverse(tab.url_name),
+        "current": tab.key == current,
+        "testid": f"tab-{section.key}-{tab.key}",
+    } for tab in tabs]

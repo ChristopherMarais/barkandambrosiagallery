@@ -1,5 +1,8 @@
 {% extends 'base.html' %}
-{% load static ibbi_tags %}
+{% load static ibbi_tags beetle_tags %}
+
+{# The tab strip sits beside the title instead (below), so it takes no height from the canvas #}
+{% block section_tabs %}{% endblock %}
 
 {% block content %}
 <style>
@@ -118,7 +121,7 @@
   #annotation-canvas { touch-action: none; }   /* a finger draws and drags boxes instead of scrolling the page */
   #annot-tabs { display: none; }
   @media (max-width: 1023px) {
-    #annot-row { display: block !important; height: calc(100vh - 13.5rem) !important; height: calc(100dvh - 13.5rem) !important; }
+    #annot-row { display: block !important; height: calc(100vh - 16.5rem) !important; height: calc(100dvh - 16.5rem) !important; }
     #annot-row > .resizer { display: none !important; }
     #annot-row > #panel-left, #annot-row > #panel-center, #annot-row > #panel-right {
       display: none !important; width: 100% !important; min-width: 0 !important; max-width: none !important; height: 100% !important; opacity: 1 !important;
@@ -135,7 +138,7 @@
 </style>
 
 <div class="h-full flex flex-col">
-  <div class="flex items-center justify-between mb-4 shrink-0">
+  <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-4 shrink-0">
     <div>
       <h1 class="page-title" style="margin-bottom: 0.25rem">Image annotation</h1>
       <p class="text-xs text-gray-500 mt-1 hidden md:block">
@@ -146,6 +149,8 @@
         <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded-sm text-[10px] ml-2">Space</kbd> Validate all & next
       </p>
     </div>
+    {# Beside the title on a wide screen; on a phone on its own line (the 16.5rem above counts it) #}
+    {% section_tabs as tabs %}{% include "beetles/includes/page_tabs.html" with tabs=tabs %}
   </div>
 
   <div id="annot-row" class="flex h-full min-h-0" style="height: calc(100vh - 8rem);">
