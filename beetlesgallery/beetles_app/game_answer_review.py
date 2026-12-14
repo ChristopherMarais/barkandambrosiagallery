@@ -245,6 +245,7 @@ def _select(answer, item, basis, row, losses, opinions):
     states = detail["tiles"] if scored else ["flagged" if i in flagged else "vote" if i in picked else ""
                                              for i in range(len(tiles))]
     gain, cost = game_scoring.select_tile_points(detail) if scored else (0.0, 0.0)
+    votes = detail.get("votes") or {}   # what each tap on a beetle nobody has validated earned by agreement
     views = _grid_views(tiles, opinions, rank, target)
     cells = []
     for i, tile in enumerate(tiles):
@@ -256,7 +257,8 @@ def _select(answer, item, basis, row, losses, opinions):
             cells.append({"validated": False, "name": "", "state": "flagged", "points": None})
             continue
         judged = state in JUDGED
-        points = gain if state == "right" else cost if state == "wrong" else 0.0 if judged else None
+        points = (gain if state == "right" else cost if state == "wrong" else 0.0 if judged
+                  else (votes.get(str(i)) or {}).get("points") if state == "vote" and row else None)
         cell = {"validated": judged, "name": _name_at(tile, rank) if judged else "", "state": state,
                 "points": None if points is None else round(points, 2)}
         if i in views:   # tapping a beetle says it is one of the group: that pays once it is confirmed it is
