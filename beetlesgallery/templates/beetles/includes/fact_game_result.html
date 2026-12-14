@@ -1,0 +1,52 @@
+{% load fact_game_tags %}
+{% comment %}
+The result card of Check the Source (fact_game.look): what we have, the points, how sure we are, what other readers
+chose (numbers only), and "Flag this fact" on a real question. Only ever shown after the answer.
+{% endcomment %}
+<div class="fg-card" data-testid="fg-result">
+  <div class="card-label">{{ question.kind }}</div>
+  <h2 class="fg-ask">{{ question.ask }}</h2>
+  <p class="fg-verdict {% if row.right %}fg-right{% else %}fg-wrong{% endif %}" data-testid="fg-verdict">
+    <i class="fi {% if row.right %}fi-rr-check{% else %}fi-rr-cross-small{% endif %}" aria-hidden="true"></i>
+    <span>{% if against %}{% if row.right %}Right for now: readers{% else %}Readers{% endif %} agree that this source does not say any of these.{% elif nothing %}{% if row.right %}Right: we{% else %}We{% endif %} have none of these for this source.{% elif row.right %}That matches what we have.{% else %}We have {% for text in have %}{% if not forloop.first %} and {% endif %}{% if italic %}<i>{{ text }}</i>{% else %}{{ text }}{% endif %}{% endfor %} for this source.{% endif %}</span>
+    <strong class="fg-points" data-testid="fg-points">{{ row.points|signed_points }} points</strong>
+  </p>
+  <p class="fg-sure" data-testid="fg-sure">{% if row.settled == "editor" %}An editor checked this, so it is settled.{% elif row.settled == "readers" %}Readers agree on this, so it is settled.{% elif sure %}We are fairly sure of this{% if not nothing %} fact{% endif %}.{% else %}We are not sure of this{% if not nothing %} fact{% endif %} yet, so it counts for little until it is settled.{% endif %}</p>
+  <ul class="fg-options fg-done" data-testid="fg-chosen">
+    {% for option in options %}
+    <li class="fg-option{% if option.have %} fg-have{% endif %}"><span>{% if italic %}<i>{{ option.text }}</i>{% else %}{{ option.text }}{% endif %}{% if option.mine %} <span class="fg-tag">Your answer</span>{% endif %}{% if option.have %} <span class="fg-tag">What we have</span>{% endif %}</span><span class="fg-count">{{ option.n }}</span></li>
+    {% endfor %}
+    <li class="fg-option"><span>The source does not say any of these{% if absent.mine %} <span class="fg-tag">Your answer</span>{% endif %}</span><span class="fg-count">{{ absent.n }}</span></li>
+    {% if elsewhere %}<li class="fg-option"><span>Another name</span><span class="fg-count">{{ elsewhere }}</span></li>{% endif %}
+  </ul>
+  <p class="fg-hint">{% if readers %}The numbers: what {{ readers }} other reader{{ readers|pluralize }} chose.{% else %}No other reader has answered this one yet.{% endif %}</p>
+  {% if nothing and not against and not row.right %}<p class="fg-hint">If the source does state it, you can add the fact on the species page.</p>{% endif %}
+  <p><a href="{{ species }}" target="_blank" rel="noopener" class="fg-link fg-tap" data-testid="fg-species">See the facts on the species page</a></p>
+  {% if can_flag %}
+  <details class="fg-flag"{% if reason and not flagged %} open{% endif %} data-testid="fg-flag">
+    <summary class="fg-tap"><i class="fi fi-rr-flag" aria-hidden="true"></i>Flag this fact</summary>
+    <div data-fg="flag-box">
+    {% if flagged %}
+    <p class="fg-hint">You have flagged this fact. It shows beside the fact on its page.</p>
+    {% else %}
+    <form method="post" action="{% url 'fact_game_flag' %}" data-fg="flag">{% csrf_token %}
+      <input type="hidden" name="id" value="{{ row.pk }}">
+      <fieldset class="fg-options">
+        <legend class="fg-sr">Why?</legend>
+        {% for value, label in reasons %}
+        <label class="fg-option"><input type="radio" name="reason" value="{{ value }}"{% if value == reason %} checked{% endif %} required><span>{{ label }}</span></label>
+        {% endfor %}
+      </fieldset>
+      <label class="fg-sr" for="fg-flag-text">Comment</label>
+      <textarea id="fg-flag-text" name="text" rows="2" maxlength="2000" placeholder="Comment (optional)"></textarea>
+      <p class="fg-error" role="alert" hidden></p>
+      <button type="submit" class="btn-secondary fg-tap" data-testid="fg-flag-send">Send flag</button>
+    </form>
+    {% endif %}
+    </div>
+  </details>
+  {% endif %}
+  <form method="post" action="{% url 'fact_game_next' %}" data-fg="next" class="fg-actions">{% csrf_token %}
+    <button type="submit" class="btn-primary fg-tap" data-testid="fg-next">Next</button>
+  </form>
+</div>

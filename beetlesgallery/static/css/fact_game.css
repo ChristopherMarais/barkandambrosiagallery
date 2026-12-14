@@ -1,0 +1,75 @@
+/* Check the Source, the reading game (templates/beetles/fact_game.html and its includes).
+   Plain CSS on the site's greys, phone first. Buttons and headings are the site's own (.btn-main, .btn-primary,
+   .btn-secondary, .page-title, .section-heading, .card-label); everything a finger taps is at least 44px high. */
+.fg-page { max-width: 42rem; margin: 0 auto; }
+.fg-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.fg-tap { min-height: 2.75rem; }
+
+.fg-focus { display: flex; align-items: center; gap: 0.5rem; margin: 1rem 0; font-size: 0.875rem; color: #4b5563; }
+.fg-focus select { flex: 1 1 auto; min-width: 0; max-width: 20rem; min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid #d1d5db; border-radius: 0.5rem; background-color: #fff; color: #111827; }
+
+.fg-card { padding: 1rem; border: 1px solid #e5e7eb; border-radius: 1rem; background: #fff; }
+.fg-card[aria-busy="true"] { opacity: 0.6; }
+.fg-wait, .fg-none { padding: 1rem; border: 1px solid #e5e7eb; border-radius: 1rem; color: #4b5563; }
+.fg-none { margin-top: 1rem; }
+.fg-note { margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: #f3f4f6; font-size: 0.875rem; color: #374151; }
+.fg-ask { margin: 0.25rem 0 0.75rem; font-size: 1.125rem; font-weight: 600; line-height: 1.4; color: #111827; overflow-wrap: anywhere; }
+
+.fg-source { margin-bottom: 0.75rem; padding: 0.75rem; border: 1px solid #f3f4f6; border-radius: 0.75rem; background: #f9fafb; }
+.fg-citation { margin: 0.25rem 0 0.5rem; font-size: 0.875rem; line-height: 1.45; color: #374151; overflow-wrap: anywhere; }
+.fg-where { margin: 0 0 0.5rem; font-size: 0.875rem; font-weight: 600; color: #111827; }
+
+.fg-options { display: grid; gap: 0.5rem; margin: 0; padding: 0; border: 0; list-style: none; min-width: 0; }
+.fg-option { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid #d1d5db; border-radius: 0.75rem; color: #111827; cursor: pointer; overflow-wrap: anywhere; }
+.fg-option:hover { background: #f9fafb; }
+.fg-option:has(input:checked) { border-color: #6b7280; background: #f3f4f6; }
+.fg-option input { flex: none; width: 1.125rem; height: 1.125rem; margin: 0; }
+
+.fg-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+.fg-actions .btn-main { flex: 1 1 100%; }
+.fg-actions .btn-main:disabled { opacity: 0.5; cursor: not-allowed; }
+.fg-actions .btn-secondary, .fg-actions .btn-primary { flex: 1 1 auto; }
+.fg-hint { margin: 0.5rem 0 0; font-size: 0.875rem; color: #6b7280; }
+.fg-error { margin: 0.75rem 0 0; font-size: 0.875rem; font-weight: 600; color: #b91c1c; }
+.fg-link { display: inline-flex; align-items: center; color: #374151; text-decoration: underline; }
+.fg-link:hover { color: #111827; }
+
+/* The result card */
+.fg-verdict { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0; color: #111827; }
+.fg-verdict > i { flex: none; margin-top: 0.2rem; }
+.fg-right > i { color: #16a34a; }
+.fg-wrong > i { color: #dc2626; }
+.fg-points { flex: none; margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fg-sure { margin: 0.25rem 0 0.75rem; font-size: 0.875rem; color: #4b5563; }
+.fg-done .fg-option { justify-content: space-between; cursor: default; }
+.fg-done .fg-option:hover { background: none; }
+.fg-done .fg-have, .fg-done .fg-have:hover { border-color: #6b7280; background: #f9fafb; }
+.fg-tag { display: inline-block; margin-left: 0.25rem; padding: 0 0.5rem; border-radius: 999px; background: #e5e7eb; font-size: 0.75rem; font-style: normal; line-height: 1.5rem; color: #374151; white-space: nowrap; }
+.fg-count { flex: none; color: #6b7280; font-variant-numeric: tabular-nums; }
+
+.fg-flag { margin-top: 0.75rem; padding-top: 0.25rem; border-top: 1px solid #f3f4f6; }
+.fg-flag > summary { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; font-weight: 600; color: #374151; cursor: pointer; list-style: none; }
+.fg-flag > summary::-webkit-details-marker { display: none; }
+.fg-flag textarea { display: block; width: 100%; margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: 1px solid #d1d5db; border-radius: 0.5rem; font-size: 0.875rem; color: #111827; }
+
+/* Your reading */
+.fg-reading { margin-top: 2rem; }
+.fg-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin: 0; }
+.fg-totals > div { padding: 0.75rem; border: 1px solid #f3f4f6; border-radius: 1rem; background: #f9fafb; }
+.fg-totals dt { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: #6b7280; }
+.fg-totals dd { margin: 0.25rem 0 0; font-size: 1.125rem; font-weight: 700; color: #111827; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fg-last { margin: 0.75rem 0 0; padding: 0; list-style: none; }
+.fg-last li { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.625rem 0; border-top: 1px solid #f3f4f6; font-size: 0.875rem; color: #374151; }
+.fg-what { min-width: 0; overflow-wrap: anywhere; }
+.fg-said { color: #6b7280; }
+.fg-state { flex: none; max-width: 50%; text-align: right; color: #6b7280; font-variant-numeric: tabular-nums; }
+.fg-state strong { color: #111827; }
+.fg-first { font-size: 0.75rem; }
+.fg-more { margin-top: 1.5rem; font-size: 0.875rem; }
+.fg-more a { color: #4b5563; text-decoration: underline; }
+
+@media (min-width: 40rem) {
+    .fg-card { padding: 1.5rem; }
+    .fg-actions .btn-main { flex: 0 1 auto; }
+    .fg-actions .btn-secondary, .fg-actions .btn-primary { flex: 0 1 auto; }
+}

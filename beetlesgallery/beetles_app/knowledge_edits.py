@@ -462,6 +462,8 @@ def refresh(edits):
         _refresh_species(species[start:start + CHUNK], looks, names)
     if names:
         _later(sorted(names), sorted(looks))
+    from .fact_game_scores import facts_changed   # Check the Source judges its answers about these taxa again
+    facts_changed(names)
 
 
 def _later(subjects, looks):

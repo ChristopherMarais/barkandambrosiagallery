@@ -1,0 +1,83 @@
+"""
+Check the Source, the reading game on the facts from publications (docs/fact_game.md).
+
+A player gets one fact with one of its sources and says what the source states. Every question handed out is a row here,
+with exactly what was shown, so it can be judged again whenever the fact is updated.
+
+Rows name facts, sources and taxa by their ids as text, not through foreign keys: loading a release, undoing an update or
+uploading a new species list must never be able to delete an answer.
+"""
+from django.conf import settings
+from django.db import models
+
+
+class FactGameAnswer(models.Model):
+    """One question handed to one player, and what they answered. ``choice`` is empty until they did."""
+    class Choice(models.TextChoices):
+        SAME = "same", "The name we have"
+        OTHER = "other", "Another name"
+        ABSENT = "absent", "The source does not say any of these"
+        SKIP = "skip", "Skipped"
+        NO_ACCESS = "no_access", "Could not open the source"
+
+    class Settled(models.TextChoices):
+        EDITOR = "editor", "An editor's update"
+        READERS = "readers", "Readers agree"
+
+    class Why(models.TextChoices):
+        UPDATED = "updated", "the fact was updated"
+        READERS = "readers", "readers settled it"
+        RELEASE = "release", "a new release of the facts"
+        MOVED = "moved", "more readers answered"
+
+    player = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="fact_game_answers")
+    question = models.CharField(max_length=40, help_text="Key of the question: the fact and the source; for a decoy the "
+                                                           "taxon, section, source and names shown")
+    fact_id = models.CharField(max_length=80, blank=True, help_text="KnowledgeFact.fact_id; empty for a decoy")
+    subject = models.CharField(max_length=120, help_text="species:<valid_species_id>")
+    section = models.CharField(max_length=10)
+    predicate = models.CharField(max_length=40)
+    source_id = models.CharField(max_length=300, help_text="KnowledgeSource.source_id")
+    decoy = models.BooleanField(default=False, help_text="A test: none of the names shown is a fact we have")
+    shown = models.JSONField(default=dict, help_text="Exactly what the player saw: the names in order, the citation, the link")
+    choice = models.CharField(max_length=10, choices=Choice.choices, blank=True)
+    picked = models.CharField(max_length=500, blank=True, help_text="The name picked, when one was")
+    # How the answer stands at the last scoring (fact_game_scores.rescore)
+    right = models.BooleanField(null=True, blank=True)
+    confidence = models.FloatField(null=True, blank=True, help_text="How sure we are of the right answer, 0 to 1")
+    settled = models.CharField(max_length=10, choices=Settled.choices, blank=True, help_text="Empty while it is open")
+    sure = models.BooleanField(default=False, help_text="The release and the editors alone are sure of the right answer")
+    proof = models.BooleanField(null=True, blank=True, help_text="Right or wrong by the release and the editors alone, "
+                                                                 "when they are sure: what proves a reader")
+    points_first = models.FloatField(null=True, blank=True, help_text="The points when it was answered")
+    points = models.FloatField(default=0, help_text="The points now")
+    why = models.CharField(max_length=10, choices=Why.choices, blank=True, help_text="Why the points last changed")
+    created_at = models.DateTimeField(auto_now_add=True)
+    answered_at = models.DateTimeField(null=True, blank=True)
+    seconds = models.PositiveIntegerField(null=True, blank=True, help_text="How long the player took")
+
+    class Meta:
+        db_table = "fact_game_answer"
+        constraints = [models.UniqueConstraint(fields=["player", "question"], name="fact_game_one_answer")]
+        indexes = [models.Index(fields=["question"], name="fact_game_question"),
+                   models.Index(fields=["subject"], name="fact_game_subject")]
+
+    def __str__(self):
+        return f"{self.player_id}: {self.subject} {self.section} ({self.choice or 'open'})"
+
+
+class FactGameReader(models.Model):
+    """A player's totals, always counted again from their answers (never added to), and whether they are a proven reader."""
+    player = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True, related_name="fact_game_reader")
+    judged = models.PositiveIntegerField(default=0, help_text="Answers that are right or wrong (not skipped)")
+    right = models.PositiveIntegerField(default=0)
+    sure = models.PositiveIntegerField(default=0, help_text="Judged answers on questions we are sure of")
+    sure_right = models.PositiveIntegerField(default=0)
+    points = models.FloatField(default=0)
+    proven = models.BooleanField(default=False, help_text="Their answers count for other readers' points")
+
+    class Meta:
+        db_table = "fact_game_reader"
+
+    def __str__(self):
+        return f"{self.player_id}: {self.points:g} points"

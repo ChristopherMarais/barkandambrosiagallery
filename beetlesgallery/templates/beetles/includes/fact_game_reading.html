@@ -1,0 +1,26 @@
+{% load fact_game_tags %}
+{% comment %}
+"Your reading" under Check the Source (fact_game.reading): the totals, and the last answers with the points they
+have now. The first points are shown beside them when an update or other readers changed them since.
+{% endcomment %}
+{% if answers %}
+<h2 class="section-heading">Your reading</h2>
+<dl class="fg-totals" data-testid="fg-totals">
+  <div><dt>Answers</dt><dd>{{ answers }}</dd></div>
+  <div><dt>Right</dt><dd>{{ reader.right }} of {{ reader.judged }}</dd></div>
+  <div><dt>Source points</dt><dd>{{ reader.points|signed_points }}</dd></div>
+</dl>
+<p class="fg-hint" data-testid="fg-proven">{% if reader.proven %}You are a proven reader: your answers count for what other readers earn.{% else %}Not a proven reader yet. That takes {{ least }} answers on facts we are sure of, nearly all of them right; you have {{ reader.sure }}.{% endif %}</p>
+<ul class="fg-last" data-testid="fg-last">
+  {% for one in last %}
+  <li>
+    <span class="fg-what"><i>{{ one.name }}</i> &middot; {{ one.kind }}<br><span class="fg-said">{% if one.italic %}<i>{{ one.said }}</i>{% else %}{{ one.said }}{% endif %}</span></span>
+    {% if one.judged %}
+    <span class="fg-state"><strong>{{ one.points|signed_points }}</strong> {% if one.settled %}settled{% else %}open{% endif %}{% if one.first is not None %}<br><span class="fg-first">first {{ one.first|signed_points }}: {{ one.why }}</span>{% endif %}</span>
+    {% else %}
+    <span class="fg-state">not judged</span>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
