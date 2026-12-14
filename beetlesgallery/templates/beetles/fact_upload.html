@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load static beetle_tags %}
+{% block title %}{{ upload.filename }} | Bark & Ambrosia Beetle Gallery{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/taxon_facts.css' %}">{% endblock %}
+
+{% block content %}
+<section class="kg-page kg max-w-4xl">
+  {% url 'facts_bulk' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Bulk update facts" %}
+  <h1 class="page-title">{% if not upload.applied_at %}Check the updates{% else %}{{ upload.filename }}{% endif %}</h1>
+  <p class="kg-note" data-testid="upload-counts">
+    {% if not upload.applied_at %}{{ upload.filename }} updates {{ n|digit_groups }} fact{{ n|pluralize }} of {{ n_species|digit_groups }} species or group{{ n_species|pluralize }}. {% if upload.unchanged %}{{ upload.unchanged|digit_groups }} row{{ upload.unchanged|pluralize }} stay{{ upload.unchanged|pluralize:"s," }} as {{ upload.unchanged|pluralize:"it is,they are" }}. {% endif %}Nothing is on the pages yet.{% if by != viewer %} Uploaded by {{ by }}.{% endif %}
+    {% else %}Uploaded by {{ by }}, applied{% if applier and applier != by %} by {{ applier }}{% endif %} on {{ upload.applied_at|date:"j M Y" }}. {{ n_on|digit_groups }} of {{ n|digit_groups }} update{{ n|pluralize }} {{ n_on|pluralize:"is,are" }} on the pages.{% endif %}
+  </p>
+
+  {% if same_note %}<p class="kg-comment-text mb-3">{{ same_note|urlizetrunc:60|linebreaksbr }}</p>{% endif %}
+  {% if not upload.applied_at and upload.warnings %}
+  <div class="kg-warnings" data-testid="warnings"><ul>{% for text in upload.warnings %}<li>{{ text }}</li>{% endfor %}</ul></div>
+  {% endif %}
+
+  <form method="post" class="kg-many mb-4" data-testid="upload-actions">{% csrf_token %}
+    {% if not upload.applied_at %}
+    <button name="do" value="apply" class="btn-primary">Apply {{ n|digit_groups_text }} update{{ n|pluralize }}</button>
+    <button name="do" value="cancel" class="btn-secondary">Cancel</button>
+    {% else %}
+    {% if n_on %}<button name="do" value="undo" class="btn-secondary">Undo this upload</button>{% endif %}
+    {% if n_again %}<button name="do" value="apply" class="btn-secondary">Apply again ({{ n_again|digit_groups_text }})</button>{% endif %}
+    {% endif %}
+  </form>
+
+  <div class="mb-4 flex rounded-lg border border-gray-300 overflow-x-auto" role="tablist">
+    {% for label, n, on, link in tabs %}
+    <a href="{{ link }}" role="tab" aria-selected="{% if on %}true{% else %}false{% endif %}"
+      class="flex-1 whitespace-nowrap text-center px-2 sm:px-4 py-2 text-xs sm:text-sm font-semibold {% if not forloop.first %}border-l border-gray-300{% endif %} {% if on %}bg-gray-600 text-white{% else %}bg-white text-gray-700 hover:bg-gray-100{% endif %}">
+      {{ label }} <span class="{% if on %}text-gray-300{% else %}text-gray-500{% endif %}">{{ n|digit_groups }}</span></a>
+    {% endfor %}
+  </div>
+
+  <ul class="kg-change-list">
+    {% for edit in edits %}<li><div>{% ifchanged edit.name %}<h2 class="kg-change-taxon">{{ edit.name }}</h2>{% endifchanged %}
+      {% include "beetles/includes/fact_edit.html" with next=here in_upload=True %}</div></li>{% endfor %}
+  </ul>
+  {% include "beetles/includes/pager.html" with page=page_obj param="page" anchor="changes" %}
+</section>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'js/taxon_facts.js' %}" defer></script>{% endblock %}

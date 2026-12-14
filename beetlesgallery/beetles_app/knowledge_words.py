@@ -91,6 +91,12 @@ def key(predicate, parts):
     return (predicate, *(parts[k].lower() for k in WRITTEN))
 
 
+def code(parts, *more):
+    """Short code for what a fact says."""
+    said = "|".join(" ".join(one.split()) for one in (*(parts[one] for one in WRITTEN), *more))
+    return "c" + hashlib.sha1(said.encode()).hexdigest()[:9]   # the letter keeps a spreadsheet from reading it as a number
+
+
 class Known:
     """What the release calls things. Keep one while reading a file, so each list is read once."""
 
@@ -159,6 +165,10 @@ class Known:
             self._body = parts, characters
         return self._body
 
+    def read_sources(self, source_ids):
+        """Read many at a time, before they are asked for one by one."""
+        self._sources = {**dict.fromkeys(source_ids), **KnowledgeSource.objects.in_bulk(source_ids)}
+
     def source(self, source_id):
         if source_id not in self._sources:
             self._sources[source_id] = KnowledgeSource.objects.filter(pk=source_id).first()
@@ -208,29 +218,33 @@ def _size(text):
     return f"{span(low, high)} mm"
 
 
+def _doi(text):
+    found = DOI.match(text)
+    return found.group(1).rstrip(".,;").lower() if found else ""
+
+
+def source_id_of(text, citation):
+    """The id of a source as somebody wrote it: that of the release for a DOI, else one made of the address or citation."""
+    text, citation = " ".join(text.split()), " ".join(citation.split())
+    if _doi(text):
+        return f"doi:{_doi(text)}"
+    said = text or citation.lower()
+    return f"people:{hashlib.sha1(said.encode()).hexdigest()[:20]}" if said else ""
+
+
 def read_source(text, citation, known):
     """The source somebody gives, or None. Either a DOI or web address, or a full citation, or both."""
     text, citation = tidy_text(text, 1000), tidy_text(citation, 1500)
     if not text and not citation:
         return None
-    doi = DOI.match(text)
-    if doi:
-        doi = doi.group(1).rstrip(".,;").lower()
-        if len(doi) > 250:
-            raise Refused("That DOI is too long.")
-        listed = known.source(f"doi:{doi}")
-        if listed:
-            return Source(listed.source_id, doi, listed.url or f"https://doi.org/{doi}", listed.citation or citation or doi)
-        source_id, url = f"doi:{doi}", f"https://doi.org/{doi}"
-    elif text.lower().startswith(("https://", "http://")):
-        doi, url = "", text
-        source_id = f"people:{hashlib.sha1(url.encode()).hexdigest()[:20]}"
-    elif text:
+    doi = _doi(text)
+    if len(doi) > 250:
+        raise Refused("That DOI is too long.")
+    if text and not doi and not text.lower().startswith(("https://", "http://")):
         raise Refused("The source must be a DOI (10.…) or a web address. For a work without one, only fill in the citation.")
-    else:
-        doi, url, source_id = "", "", f"people:{hashlib.sha1(citation.lower().encode()).hexdigest()[:20]}"
+    source_id, url = source_id_of(text, citation), f"https://doi.org/{doi}" if doi else text
     if listed := known.source(source_id):
-        return Source(source_id, doi, url, listed.citation)
+        return Source(source_id, doi, (doi and listed.url) or url, listed.citation or citation or doi)
     if len(citation) < 20 or not YEAR.search(citation):
         raise Refused(FULL if text == "" else f"This source is not in our list yet. {FULL}")
     return Source(source_id, doi, url, citation)

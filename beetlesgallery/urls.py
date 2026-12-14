@@ -22,7 +22,7 @@ from beetlesgallery.beetles_app import interaction_upload_views
 from beetlesgallery.beetles_app import interaction_downloads
 from beetlesgallery.beetles_app import access_views
 from beetlesgallery.beetles_app import privacy_views
-from beetlesgallery.beetles_app import knowledge_edit_views, knowledge_views
+from beetlesgallery.beetles_app import knowledge_edit_views, knowledge_sheet_views, knowledge_views
 from beetlesgallery.beetles_app.views import LoginViewWithRedirectMessage, PostOnlyLogoutView
 
 urlpatterns = [
@@ -97,6 +97,9 @@ urlpatterns = [
     path('upload/chunk/', chunked_upload.upload_chunk, name='upload_chunk'),
     path('upload/chunk/status/', chunked_upload.upload_chunk_status, name='upload_chunk_status'),
     path("my-uploads/", beetles_views.data_management, name="data_management"),
+    path('my-uploads/facts/', knowledge_sheet_views.bulk, name='facts_bulk'),
+    path('my-uploads/facts/sheet.csv', knowledge_sheet_views.sheet_csv, name='facts_sheet'),
+    path('my-uploads/facts/<int:upload_id>/', knowledge_sheet_views.upload_page, name='facts_upload'),
     path("events/", beetles_views.stream_updates, name="stream_updates"),
     path("downloads/start/", beetles_views.start_batch_download, name="start_batch_download"),
     path("updates/", beetles_views.update_upload, name="update_upload"),

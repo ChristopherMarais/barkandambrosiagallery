@@ -225,6 +225,7 @@ class KnowledgeEdit(models.Model):
         ADD = "add", "New fact"
 
     class Status(models.TextChoices):
+        DRAFT = "draft", "Not applied yet"   # from an upload that its editor is still looking at
         WAITING = "waiting", "Waiting"
         ACCEPTED = "accepted", "Accepted"
         DECLINED = "declined", "Declined"
@@ -259,6 +260,8 @@ class KnowledgeEdit(models.Model):
     decision_note = models.CharField(max_length=300, blank=True)
     check_again = models.CharField(max_length=10, choices=Again.choices, blank=True,
                                    help_text="Why an editor should look at it again after a later release")
+    upload = models.ForeignKey("KnowledgeUpload", on_delete=models.SET_NULL, null=True, blank=True, related_name="edits",
+                               help_text="The sheet it came in with, if any")
 
     class Meta:
         db_table = "knowledge_edit"
@@ -268,3 +271,22 @@ class KnowledgeEdit(models.Model):
 
     def __str__(self):
         return f"{self.get_kind_display()}: {self.name}"
+
+
+class KnowledgeUpload(models.Model):
+    """A sheet with many changes (knowledge_sheet.py). Its edits are drafts until an editor applies them all."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="fact_uploads")
+    filename = models.CharField(max_length=200)
+    created_at = models.DateTimeField(auto_now_add=True)
+    applied_at = models.DateTimeField(null=True, blank=True)
+    applied_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    rows = models.PositiveIntegerField(default=0)
+    unchanged = models.PositiveIntegerField(default=0, help_text="Rows that said what the page says already")
+    warnings = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        db_table = "knowledge_upload"
+        ordering = ["-id"]
+
+    def __str__(self):
+        return self.filename
