@@ -344,7 +344,6 @@
 {% block content %}
 <section class="relative z-0">
   <h1 class="page-title">Taxonomy browser</h1>
-  {% url 'taxonomy_browser' as info_url %}{% url 'fact_changes' as edit_url %}{% include "beetles/includes/taxon_tabs.html" %}
 
   {% if not taxonomy_tree_json or taxonomy_tree_json == "[]" %}
     <div class="rounded-lg border border-gray-200 bg-gray-50 p-6 text-gray-600">

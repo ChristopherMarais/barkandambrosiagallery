@@ -1,17 +1,17 @@
 """
 The two sides of the taxonomy pages. Information is what every account reads: the facts and their sources, Agree and
-Question this, comments. Edit, with everything that updates a fact, is only for editors (the "facts" area): they see
-the two tabs, the address alone gives the Edit side to nobody, and the forms refuse everybody else.
-The facts here are made up (test_knowledge.small_release).
+Question this, comments. Edit, with everything that updates a fact, is only for editors (the "facts" area): they have
+the Edit tab in the Taxonomy section's strip (site_sections.py), the address alone gives the Edit side to nobody, and
+the forms refuse everybody else. The facts here are made up (test_knowledge.small_release).
 """
 import re
 
 from django.urls import reverse
 
-from beetlesgallery.beetles_app.models import KnowledgeComment, KnowledgeEdit, KnowledgeOpenGroup, KnowledgeVote
+from beetlesgallery.beetles_app.models import AreaGrant, KnowledgeComment, KnowledgeEdit, KnowledgeOpenGroup, KnowledgeVote
 from beetlesgallery.beetles_app.test_knowledge_edits import NEW, EditCase
 
-TAB = re.compile(r'<a href="([^"]*)" class="[^"]*"( aria-current="page")?>(Information|Edit)</a>')
+TAB = re.compile(r'<a href="([^"]*)" class="[^"]*"( aria-current="page")? data-testid="tab-taxonomy-(\w+)">')
 # What only the Edit side has: on a page, and in a fact's pop-up
 ON_PAGE = ('data-kg-edit', 'class="kg-add"', 'data-testid="add-fact"')
 IN_POPUP = ('data-testid="edit-fact"',)
@@ -27,12 +27,9 @@ class TabsCase(EditCase):
         self.popup = reverse("fact_card", args=["f1"])
 
     def tabs(self, url, **query):
-        """{label: address} of the Information and Edit tabs on a page, and which one is current. {} without them."""
-        html = self.client.get(url, query).content.decode()
-        if 'data-testid="taxon-tabs"' not in html:
-            return {}, None
-        found = TAB.findall(html.split('data-testid="taxon-tabs"')[1].split("</nav>")[0])
-        return {label: href.replace("&amp;", "&") for href, _, label in found}, [label for _, now, label in found if now]
+        """({tab: address}, [the current tab]) of the Taxonomy section's strip on a page; ({}, []) without a strip."""
+        found = TAB.findall(self.client.get(url, query).content.decode())
+        return {key: href for href, _, key in found}, [key for _, now, key in found if now]
 
     def has(self, url, *marks, **query):
         """Which of these marks the page (or pop-up) has."""
@@ -43,26 +40,31 @@ class TabsCase(EditCase):
 class WhoSeesTheTabsTests(TabsCase):
     def test_an_ordinary_account_has_the_information_side_alone(self):
         for url in (self.browser, self.species, self.genus, self.updates):
-            self.assertEqual(self.tabs(url), ({}, None), url)
+            self.assertEqual(self.tabs(url), ({}, []), url)   # one tab left: no strip
+            self.assertEqual(self.tabs(url, edit=1), ({}, []), url)
+
+    def test_another_tab_of_the_section_does_not_bring_edit(self):
+        AreaGrant.objects.create(user=self.user, area="bulk_facts")
+        for url in (self.browser, self.species, self.updates):
+            links, current = self.tabs(url, edit=1)
+            self.assertEqual((sorted(links), current), (["bulk_facts", "information"], ["information"]), url)
 
     def test_an_editor_has_both_and_they_lead_to_the_same_taxon(self):
         self.as_editor()
         for url in (self.species, self.genus):
-            there = {"Information": url, "Edit": url + "?edit=1"}
-            self.assertEqual(self.tabs(url), (there, ["Information"]))
-            self.assertEqual(self.tabs(url, edit=1), (there, ["Edit"]))
+            there = {"information": url, "edit": url + "?edit=1"}
+            self.assertEqual(self.tabs(url), (there, ["information"]))
+            self.assertEqual(self.tabs(url, edit=1), (there, ["edit"]))
 
     def test_for_the_browser_the_edit_side_is_the_list_of_updates(self):
         self.as_editor()
-        there = {"Information": self.browser, "Edit": self.updates}
-        self.assertEqual(self.tabs(self.browser), (there, ["Information"]))
-        self.assertEqual(self.tabs(self.updates), (there, ["Edit"]))
+        there = {"information": self.browser, "edit": self.updates}
+        self.assertEqual(self.tabs(self.browser), (there, ["information"]))
+        self.assertEqual(self.tabs(self.updates), (there, ["edit"]))
 
     def test_the_updates_of_one_taxon_lead_back_to_its_page(self):
         self.as_editor()
-        links, current = self.tabs(self.updates, taxon="species:T-1")
-        self.assertEqual((links["Information"], current), (self.species, ["Edit"]))
-        self.assertIn("taxon=species", links["Edit"])
+        self.assertEqual(self.tabs(self.updates, taxon="species:T-1"), ({"information": self.species, "edit": self.updates}, ["edit"]))
 
 
 class InformationTests(TabsCase):

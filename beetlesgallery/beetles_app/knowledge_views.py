@@ -34,6 +34,7 @@ from .knowledge_models import (KnowledgeComment, KnowledgeConflict, KnowledgeEvi
 from .knowledge_sheet import cell
 from .knowledge_words import SENTENCES, boxes
 from .models import Taxon
+from .site_sections import TAB_CURRENT_KEY, TAB_URLS_KEY
 
 SOURCES_SHOWN, SOURCES_SENT = 10, 50   # in a fact's pop-up; the rest is fetched when somebody asks for all of them
 CSV_COLUMNS = ["fact_id", "taxon_id", "taxon", "section", "group", "what", "how", "sex", "statement", "support",
@@ -55,6 +56,12 @@ def editing(request):
     return bool(request.GET.get("edit")) and people.is_editor(request.user)
 
 
+def tabs_of(url, mode):
+    """For the Taxonomy section's tab strip (site_sections.py) on a taxon's page: Information and Edit are that same
+    page, read or ready for editing."""
+    return {TAB_URLS_KEY: {"information": url, "edit": f"{url}?edit=1"}, TAB_CURRENT_KEY: "edit" if mode else "information"}
+
+
 @login_required
 @require_GET
 def species_page(request, species_id):
@@ -69,7 +76,7 @@ def species_page(request, species_id):
     context["names"] = taxon.synonyms.order_by("year", "described_scientific_name")
     context["above"] = [(rank, getattr(taxon, rank)) for rank in ("subfamily", "tribe", "genus") if getattr(taxon, rank)]
     context["before"], context["after"] = knowledge.beside("species", "", taxon)
-    return render(request, "beetles/taxon_page.html", context)
+    return render(request, "beetles/taxon_page.html", {**context, **tabs_of(reverse("species_page", args=[species_id]), context.get("editing"))})
 
 
 @login_required
@@ -98,7 +105,8 @@ def group_page(request, rank, name):
                         if people.RANKS.index(r) < people.RANKS.index(rank) and getattr(first, r)]
     context["tree"] = urlencode([*context["above"], (rank, name)])
     template = "beetles/includes/taxon_group_panel.html" if request.GET.get("panel") else "beetles/taxon_page.html"
-    return render(request, template, {**context, "panel": bool(request.GET.get("panel"))})
+    return render(request, template, {**context, "panel": bool(request.GET.get("panel")),
+                                      **tabs_of(reverse("group_page", args=[rank, name]), context.get("editing"))})
 
 
 @login_required
