@@ -3,6 +3,7 @@
 {% load static %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/taxon_facts.css' %}">
 <style>
   /* --------------------------------------------------------
      Taxonomy browser layout
@@ -307,6 +308,7 @@
     background: #f3f4f6;            /* gray-100 */
     transition: border-color 0.15s, box-shadow 0.15s;
   }
+  .species-thumb-link[hidden] { display: none; }
   .species-thumb-link:hover {
     border-color: #6b7280;          /* grey (was blue-500) */
     box-shadow: 0 0 0 2px #d1d5db;  /* grey (was blue-200) */
@@ -431,6 +433,7 @@
 {# Inline script – only present when tree data is available   #}
 {# ---------------------------------------------------------- #}
 {% if taxonomy_tree_json and taxonomy_tree_json != "[]" %}
+<script src="{% static 'js/taxon_facts.js' %}"></script>
 <script>
 (function () {
   "use strict";
@@ -556,6 +559,10 @@
     return link;
   }
 
+  function speciesPageUrl(speciesId) {
+    return "/taxonomy/species/" + encodeURIComponent(speciesId) + "/";
+  }
+
   // Numbers in groups of three ("12 345"), like digit_groups.js, which is deferred and so not loaded yet here.
   function groupDigits(n) {
     return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
@@ -593,6 +600,7 @@
     });
 
     container.appendChild(btn);
+    if (node.name.indexOf("Unknown ") !== 0) container.appendChild(groupInfoButton(node));
     container.appendChild(browseLink);
     li.appendChild(container);
 
@@ -709,8 +717,14 @@
           '<svg class="copy-accepted-icon" width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>' +
           '<svg class="copy-accepted-check" width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="display:none; color:#16a34a;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>' +
         '</button>' +
+        '<a href="' + speciesPageUrl(node.species_id) + '" data-testid="open-species-page" style="margin-left:auto; color:#374151; text-decoration:underline;">Open as a page</a>' +
       '</p>' +
-      '<div style="margin-bottom:16px;">' +
+      '<div id="images-section">' +
+        '<h3 style="font-size:0.85rem; font-weight:600; color:#4b5563; margin:0 0 8px 0;">Images</h3>' +
+        '<p class="animate-pulse" style="font-size:0.85rem; color:#6b7280; font-style:italic;">Loading…</p>' +
+      '</div>' +
+      '<div id="facts-section"></div>' +
+      '<div style="margin:20px 0 16px;">' +
         fieldRow("Subfamily",        ref.subfamily) +
         fieldRow("Tribe",            ref.tribe) +
         fieldRow("Subtribe",         ref.subtribe) +
@@ -723,11 +737,10 @@
       '<div id="synonyms-section">' +
         '<h3 style="font-size:0.85rem; font-weight:600; color:#4b5563; margin:0 0 8px 0;">Described names / synonyms</h3>' +
         '<p class="animate-pulse" style="font-size:0.85rem; color:#6b7280; font-style:italic;">Loading…</p>' +
-      '</div>' +
-      '<div id="images-section" style="margin-top:20px;">' +
-        '<h3 style="font-size:0.85rem; font-weight:600; color:#4b5563; margin:0 0 8px 0;">Images</h3>' +
-        '<p class="animate-pulse" style="font-size:0.85rem; color:#6b7280; font-style:italic;">Loading…</p>' +
       '</div>';
+
+    // What the literature says, with its sources (knowledge_views.species_page)
+    loadTaxonFacts(document.getElementById("facts-section"), speciesPageUrl(node.species_id));
 
     // Fetch synonyms via AJAX
     fetch("/taxonomy/described-names/?species_id=" + encodeURIComponent(node.species_id))
@@ -778,9 +791,10 @@
           return;
         }
 
-        var thumbsHtml = images.map(function (img) {
+        // The first dozen: a species can have hundreds, and the facts come below them
+        var thumbsHtml = images.map(function (img, i) {
           var src = img.thumb_url || "";
-          return '<a href="' + escapeHtml(img.detail_url) + '" class="species-thumb-link" target="_blank" rel="noopener">' +
+          return '<a href="' + escapeHtml(img.detail_url) + '" class="species-thumb-link"' + (i >= 12 ? ' hidden' : '') + ' target="_blank" rel="noopener">' +
             (src
               ? '<img src="' + escapeHtml(src) + '" alt="Beetle ' + escapeHtml(img.beetle_id) + '" class="species-thumb-img" loading="lazy" decoding="async" />'
               : '<div class="species-thumb-placeholder">No image</div>'
@@ -790,7 +804,8 @@
 
         container.innerHTML =
           '<h3 style="font-size:0.85rem; font-weight:600; color:#4b5563; margin:0 0 8px 0;">Images <span style="font-weight:400; color:#6b7280;">(' + images.length + ')</span></h3>' +
-          '<div class="species-thumb-grid">' + thumbsHtml + '</div>';
+          '<div class="species-thumb-grid">' + thumbsHtml + '</div>' +
+          (images.length > 12 ? '<button type="button" class="kg-all show-all-images">Show all ' + groupDigits(images.length) + '</button>' : '');
       })
       .catch(function () {
         var container = document.getElementById("images-section");
@@ -800,6 +815,29 @@
             '<p style="font-size:0.85rem; color:#ef4444; font-style:italic;">Failed to load images</p>';
         }
       });
+  }
+
+  /** The "i" beside a subfamily, tribe or genus: its images and facts in the panel, like a species'. */
+  function groupInfoButton(node) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "tree-browse-link";
+    btn.title = "About " + node.name;
+    btn.setAttribute("aria-label", "About " + node.name);
+    btn.innerHTML = '<i class="fi fi-rr-info tree-browse-icon" aria-hidden="true"></i>';
+    btn.addEventListener("click", function () {
+      document.querySelectorAll(".tree-species-btn--active").forEach(function (el) {
+        el.classList.remove("tree-species-btn--active");
+      });
+      detailPlaceholder.classList.add("hidden");
+      detailPanel.classList.remove("hidden");
+      // a new element each time: an answer that comes late, after something else was opened, is then not shown
+      detailPanel.innerHTML = '<div><p class="kg-note animate-pulse">Loading…</p></div>';
+      detailPanel.scrollTop = 0;
+      if (window.matchMedia("(max-width: 899px)").matches) openMobileSpecies(node.level + ":" + node.name);
+      loadTaxonFacts(detailPanel.firstElementChild, "/taxonomy/" + node.level + "/" + encodeURIComponent(node.name) + "/");
+    });
+    return btn;
   }
 
   /**
@@ -1185,6 +1223,12 @@
 
   // #618 tax-synonyms: reveal the lines past the first 5.
   document.addEventListener("click", function (e) {
+    var allImages = e.target.closest(".show-all-images");
+    if (allImages) {
+      allImages.previousElementSibling.querySelectorAll("[hidden]").forEach(function (a) { a.hidden = false; });
+      allImages.remove();
+      return;
+    }
     var btn = e.target.closest(".show-all-synonyms");
     if (!btn) return;
     var container = document.getElementById("synonyms-section");

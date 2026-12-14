@@ -2078,3 +2078,7 @@ def _forget_tuning(**kwargs):
 
 models.signals.post_save.connect(_forget_tuning, sender=GameTuning, dispatch_uid="game_tuning_saved")
 models.signals.post_delete.connect(_forget_tuning, sender=GameTuning, dispatch_uid="game_tuning_deleted")
+
+
+# What the literature says about each beetle (its own file; imported here so Django finds the tables)
+from .knowledge_models import *   # noqa: E402,F401,F403
