@@ -2,6 +2,7 @@
 {% load beetle_tags %}
 
 {% block content %}
+{% load fact_game_tags %}{% source_game_available as source_on %}
 <div class="max-w-3xl mx-auto">
   {% url 'game_home' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label=game_name %}
   <h1 class="page-title">How the game works</h1>
@@ -42,6 +43,7 @@
       <a href="#levels" class="px-3 py-1.5 rounded-full border border-gray-300 hover:bg-gray-50">Levels</a>
       <a href="#labels" class="px-3 py-1.5 rounded-full border border-gray-300 hover:bg-gray-50">Your labels</a>
       <a href="#leaderboard" class="px-3 py-1.5 rounded-full border border-gray-300 hover:bg-gray-50">Leaderboard</a>
+      {% if source_on %}<a href="#source" class="px-3 py-1.5 rounded-full border border-gray-300 hover:bg-gray-50">Check the Source</a>{% endif %}
       <a href="#faq" class="px-3 py-1.5 rounded-full border border-gray-300 hover:bg-gray-50">Quick answers</a>
     </nav>
     <select class="select-chevron sm:hidden w-full h-10 px-3 border border-gray-300 rounded-lg bg-white" aria-label="Jump to section" data-jump-to>
@@ -55,6 +57,7 @@
       <option value="levels">Levels</option>
       <option value="labels">Your labels</option>
       <option value="leaderboard">Leaderboard</option>
+      {% if source_on %}<option value="source">Check the Source</option>{% endif %}
       <option value="faq">Quick answers</option>
     </select>
   </div>
@@ -193,6 +196,7 @@
       </div>
       </details>
     </section>
+    {% if source_on %}{% include "beetles/includes/fact_game_how.html" %}{% endif %}
   </div>
 
   <h2 class="text-xl font-semibold text-gray-900 mt-10 mb-3 scroll-mt-16" id="faq">Quick answers</h2>

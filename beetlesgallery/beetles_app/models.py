@@ -2082,3 +2082,5 @@ models.signals.post_delete.connect(_forget_tuning, sender=GameTuning, dispatch_u
 
 # What the literature says about each beetle (its own file; imported here so Django finds the tables)
 from .knowledge_models import *   # noqa: E402,F401,F403
+# The reading game on those facts, Check the Source (its own file too)
+from .fact_game_models import *   # noqa: E402,F401,F403

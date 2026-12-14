@@ -12,6 +12,7 @@ from beetlesgallery.cache_policy import media_cache_control
 from beetlesgallery.beetles_app import views as beetles_views
 from beetlesgallery.beetles_app import chunked_upload
 from beetlesgallery.beetles_app import game_views
+from beetlesgallery.beetles_app import fact_game_views
 from beetlesgallery.beetles_app import game_tuning_views
 from beetlesgallery.beetles_app import site_notice
 from beetlesgallery.beetles_app import bulk_validate
@@ -122,6 +123,11 @@ urlpatterns = [
     path('game/api/exit/', game_views.game_exit, name='game_exit'),
     path('game/me/', game_views.game_report, name='game_report'),
     path('game/how-it-works/', game_views.game_how, name='game_how'),
+    # Check the Source, the reading game on the facts from publications (fact_game_views.py)
+    path('game/source/', fact_game_views.page, name='fact_game'),
+    path('game/source/next/', fact_game_views.next_question, name='fact_game_next'),
+    path('game/source/answer/', fact_game_views.answer, name='fact_game_answer'),
+    path('game/source/flag/', fact_game_views.flag, name='fact_game_flag'),
     path('game/unlocks/', game_views.game_unlocks, name='game_unlocks'),
     path('game/api/prefs/', game_views.game_prefs, name='game_prefs'),
     path('game/api/warm/', game_views.game_warm_others, name='game_warm'),
