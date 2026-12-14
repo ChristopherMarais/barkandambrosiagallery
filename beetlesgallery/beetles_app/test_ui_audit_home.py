@@ -39,10 +39,9 @@ class AboveTheFoldTests(HomeTestCase):
     def test_the_three_cards_come_right_after_the_header(self):
         page = self.page()
         header_end = page.index("</header>")
-        # "AI Identification" is also the sidebar's label elsewhere on the page, so look for the hero's
-        # own copy (the first one after the header, not wherever it happens to sit first in the DOM).
-        browse_at = page.index("Image Browser", header_end)
-        ai_at = page.index("AI Identification", header_end)
+        # The cards carry the sidebar's labels, so look for the hero's own copy (the first one after the header).
+        browse_at = page.index(">Images</h2>", header_end)
+        ai_at = page.index(">AI</h2>", header_end)
         self.assertLess(header_end, browse_at)
         self.assertLess(browse_at, ai_at)
         # Nothing else (no attribution block, no team section) sits between the header and the first card.
@@ -55,8 +54,8 @@ class NoDuplicateButtonsTests(HomeTestCase):
     def test_each_card_appears_once_in_the_hero(self):
         page = self.page()
         hero = page[page.index("<header"):page.index("border-t border-b border-gray-100")]
-        self.assertEqual(hero.count("Image Browser"), 1)
-        self.assertEqual(hero.count("AI Identification"), 1)
+        self.assertEqual(hero.count(">Images</h2>"), 1)
+        self.assertEqual(hero.count(">AI</h2>"), 1)
 
 
 class StatsLinkTests(HomeTestCase):
@@ -220,8 +219,9 @@ class HomeCardIconTests(HomeTestCase):
 
     def test_the_cards_use_the_sidebar_names(self):
         hero = self.hero()
-        self.assertIn(">Image Browser</h2>", hero)
-        self.assertIn(">AI Identification</h2>", hero)
+        self.assertIn(">Images</h2>", hero)
+        self.assertIn(">Taxonomy</h2>", hero)
+        self.assertIn(">AI</h2>", hero)
         self.assertNotIn("Browse Images", hero)
 
 

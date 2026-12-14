@@ -88,8 +88,9 @@ class ClosedSidebarTests(SimpleTestCase):
         self.assertRegex(self.css, r'<aside id="sidenav" class="[^"]*\bborder-r\b')
         self.assertRegex(self.css, r'<div id="sideItems" class="[^"]*\bp-2\b')
         sidebar = self.css[self.css.index('<aside id="sidenav"'):self.css.index("</aside>")]
-        icons = re.findall(r'<i class="fi fi-rr-[^"]*"', sidebar)
-        self.assertGreaterEqual(len(icons), 8)
+        # the sections' icons come from site_sections.py through one loop: "fi {{ s.icon }} ..."
+        icons = re.findall(r'<i class="fi (?:fi-rr-[^ "]*|\{\{ s.icon \}\})[^"]*"', sidebar)
+        self.assertGreaterEqual(len(icons), 4)
         self.assertTrue(all(" w-8 " in icon for icon in icons), icons)
 
     def test_no_scrollbar_narrows_the_closed_rows(self):

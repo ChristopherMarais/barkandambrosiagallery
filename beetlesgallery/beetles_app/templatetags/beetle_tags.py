@@ -231,83 +231,73 @@ def dash(value):
     return value
 
 
-# The site's sections and their nav prefix, home excepted (it is "/", which would match everything): shared by
-# nav_active (which nav item is current) and nav_section_title (the mobile top bar's section name), so a sub-page
-# added under one of these prefixes is picked up by both without template changes (nav-active, nav-mobile-title,
-# #618).
-def _nav_sections(context):
-    """Not a template tag: a plain helper for nav_section_title below."""
-    game_name = context.get("game_name") or "Beetle Detective"
-    return (
-        ("/beetles/", "Image Browser"),
-        ("/taxonomy/", "Taxonomy Browser"),
-        ("/interactions/", "Pathogens"),
-        ("/tools/classify/", "AI Identification"),
-        ("/tools/annotate/", "Image Annotation"),
-        ("/game/", game_name),
-        ("/my-uploads/", "Data Management"),
-        ("/accounts/me/", "Account & settings"),
-        ("/accounts/login/", "Login"),
-    )
+# The menus, the phone's title bar and the tab strip all come from one list, beetles_app/site_sections.py (site
+# sections, 14 Dec 2026): a page belongs to a section by the longest matching address prefix, so every sub-page of a
+# section marks it current without template changes.
+ACTIVE, INACTIVE = "bg-gray-200 font-semibold", "hover:bg-gray-200"
 
 
-# Pages that live outside their section's own URL prefix but sit below it in the menu (nav-active, #618): the nav
-# item's prefix -> the other prefixes that mark it current too. Account and Login are never shown together (one for
-# signed-in visitors, one for the rest), so the sign-up pages can sit under both.
-NAV_EXTRA_PREFIXES = {
-    "/my-uploads/": ("/tools/predictions/", "/tools/bulk-validate/", "/upload/", "/updates/"),
-    "/accounts/me/": ("/tools/site-notice/", "/tools/access-requests/", "/accounts/create-account/",
-                      "/accounts/signup/", "/accounts/request-access/"),
-    "/accounts/login/": ("/accounts/signup/", "/accounts/request-access/", "/accounts/password-reset/",
-                         "/accounts/set-password/", "/accounts/verify-email/"),
-}
-# Pages below Home, which can't use a prefix of its own ("/" would match everything).
-NAV_HOME_PREFIXES = ("/team/",)
+def _path(context):
+    return getattr(context.get("request"), "path", "") or ""
 
 
-def _in_section(path, prefix):
-    return path.startswith(prefix) or any(path.startswith(p) for p in NAV_EXTRA_PREFIXES.get(prefix, ()))
+def _user(context):
+    return context.get("user") or getattr(context.get("request"), "user", None)
 
 
 @register.simple_tag(takes_context=True)
-def nav_active(context, prefix):
-    """
-    The classes for a nav item, current or not (nav-active, #618): matched by URL prefix (e.g. "/game/"), not an
-    exact page name, so every sub-page of a section (Leaderboard, Unlocks, ... under "/game/") marks its parent nav
-    item too, as do the pages listed for it in NAV_EXTRA_PREFIXES (Predictions under Data Management, ...). Not for
-    the home link, whose own prefix ("/") would match every page: see nav_home_active.
-    """
-    request = context.get("request")
-    path = getattr(request, "path", "") or ""
-    return "bg-gray-200 font-semibold" if _in_section(path, prefix) else "hover:bg-gray-200"
+def nav_active(context, key):
+    """The classes for a menu entry, by section key ("images", "account", ...): current on every page of its section."""
+    from ..site_sections import find
+    section, _ = find(_path(context))
+    return ACTIVE if section is not None and section.key == key else INACTIVE
 
 
 @register.simple_tag(takes_context=True)
 def nav_home_active(context):
-    """The home link's classes: current on the home page itself and on the pages below it (NAV_HOME_PREFIXES)."""
-    request = context.get("request")
-    path = getattr(request, "path", "") or ""
-    if path == "/" or any(path.startswith(p) for p in NAV_HOME_PREFIXES):
-        return "bg-gray-200 font-semibold"
-    return "hover:bg-gray-200"
+    """The home link's classes: current on the home page itself and on the pages below it (HOME_PREFIXES)."""
+    from ..site_sections import is_home
+    return ACTIVE if is_home(_path(context)) else INACTIVE
+
+
+@register.simple_tag(takes_context=True)
+def site_menu(context):
+    """The sections in the side menus and on the home page, in order: {"key", "label", "icon", "url", "classes", "blurb"}."""
+    from django.urls import reverse
+
+    from ..site_sections import find, label, menu_sections
+    current, _ = find(_path(context))
+    return [{
+        "key": section.key,
+        "label": label(section, context.get("game_name")),
+        "icon": section.icon,
+        "url": reverse(section.url_name),
+        "blurb": section.blurb,
+        "classes": ACTIVE if current is section else INACTIVE,
+    } for section in menu_sections(_user(context))]
+
+
+@register.simple_tag(takes_context=True)
+def section_tabs(context):
+    """The tab strip for this page (site_sections.section_tabs): [] when there is nothing to switch between."""
+    from ..site_sections import section_tabs as tabs
+    return tabs(_path(context), _user(context), context)
 
 
 @register.simple_tag(takes_context=True)
 def nav_section_title(context):
     """The current section's short name for the mobile top bar, next to the menu button (nav-mobile-title, #618)."""
-    request = context.get("request")
-    path = getattr(request, "path", "") or ""
+    from ..site_sections import UNLISTED_TITLES, find, label
+    path = _path(context)
+    site = "Bark and Ambrosia Gallery"
     if path == "/":
-        return "Bark and Ambrosia Gallery"
-    user = context.get("user") or getattr(request, "user", None)
-    signed_in = bool(getattr(user, "is_authenticated", False))
-    for prefix, label in _nav_sections(context):
-        # the same rule as the menu: Account only for signed-in visitors, Login only for the rest
-        if prefix == ("/accounts/login/" if signed_in else "/accounts/me/") and not path.startswith(prefix):
-            continue
-        if _in_section(path, prefix):
-            return label
-    return "Bark and Ambrosia Gallery"
+        return site
+    section, _ = find(path)
+    if section is None:
+        return next((title for prefix, title in UNLISTED_TITLES if path.startswith(prefix)), site)
+    if section.key == "account" and not getattr(_user(context), "is_authenticated", False):
+        return "Login"   # the menu's entry for this section when signed out
+    return label(section, context.get("game_name"))
 
 
 @register.filter

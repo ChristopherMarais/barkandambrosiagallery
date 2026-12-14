@@ -21,16 +21,17 @@ class PathogensNameTests(SimpleTestCase):
     def test_the_address_stays(self):
         self.assertEqual(reverse("interactions_preview"), "/interactions/")
 
-    def test_the_rail_and_the_drawer_say_pathogens(self):
+    def test_the_menus_no_longer_link_it_and_the_home_page_says_pathogens(self):
+        # Pathogens left the menus (owner, 14 Dec 2026): its only link is on the home page
         base = read("base.html")
-        self.assertIn('<span class="font-medium text-gray-700 ml-1">Pathogens</span>', base)   # the drawer
-        self.assertIn('title="Pathogens">', base)                                              # the rail
+        self.assertNotIn("Pathogens", base)
+        self.assertIn(">Pathogens (preview)</a>", read("landing.html"))
         self.assertNotIn("Ecological Interactions", base)
         self.assertNotIn(">Interactions<", base)
 
     def test_the_phone_header_and_the_back_links_say_pathogens(self):
-        tags = (Path(__file__).resolve().parent / "templatetags" / "beetle_tags.py").read_text(encoding="utf-8")
-        self.assertIn('("/interactions/", "Pathogens"),', tags)
+        sections = (Path(__file__).resolve().parent / "site_sections.py").read_text(encoding="utf-8")
+        self.assertIn('("/interactions/", "Pathogens"),', sections)
         for name in ("interaction_review.html", "upload_interaction_proposals.html", "upload_interactions.html"):
             self.assertIn('label="Pathogens" %}', read("beetles/" + name), name)
 
@@ -41,8 +42,8 @@ class PathogensNameTests(SimpleTestCase):
 
 
 class CrossedOutBeetleIconTests(SimpleTestCase):
-    def test_both_menus_and_the_about_box_use_it(self):
-        self.assertEqual(read("base.html").count(ICON), 2)
+    def test_the_about_box_uses_it(self):
+        self.assertNotIn(ICON, read("base.html"))   # off the menus
         self.assertIn('<i class="fi fi-rr-bug-slash text-xl text-gray-700"></i>', read("beetles/interactions_preview.html"))
         for name in ("base.html", "beetles/interactions_preview.html"):
             self.assertNotIn("fi-rr-diagram-project", read(name))

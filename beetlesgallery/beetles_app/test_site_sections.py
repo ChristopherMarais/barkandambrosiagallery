@@ -1,0 +1,195 @@
+"""The site's sections (site_sections.py): who sees which tab, the strip, the menus, the home page and Pathogens."""
+from types import SimpleNamespace
+
+from django.contrib.auth.models import AnonymousUser
+from django.template import Context
+from django.test import SimpleTestCase
+from django.urls import resolve, reverse
+
+from beetlesgallery.beetles_app import site_sections
+from beetlesgallery.beetles_app.areas import BOXES, BULK_FACTS, BULK_VALIDATE, NOTICE, PREDICTIONS
+from beetlesgallery.beetles_app.models import AreaGrant
+from beetlesgallery.beetles_app.site_sections import (
+    SECTIONS, TAB_CURRENT_KEY, TAB_URLS_KEY, find, may_open, section_tabs,
+)
+from beetlesgallery.beetles_app.templatetags.beetle_tags import nav_active, nav_home_active, nav_section_title
+from beetlesgallery.beetles_app.testing import PageBehaviourCase
+
+ACTIVE = "bg-gray-200 font-semibold"
+
+
+def ctx(path, signed_in=True, **extra):
+    user = SimpleNamespace(is_authenticated=signed_in)
+    return Context({"request": SimpleNamespace(path=path, user=user), "user": user, "game_name": "Beetle Detective",
+                    **extra})
+
+
+def keys(tabs):
+    return [tab["key"] for tab in tabs]
+
+
+class ListTests(SimpleTestCase):
+    def test_every_url_name_resolves(self):
+        for section in SECTIONS:
+            for tab in section.tabs:
+                with self.subTest(tab=tab.key):
+                    url = reverse(tab.url_name)
+                    self.assertEqual(find(url)[1], tab, url)   # each tab's own page is in that tab
+
+    def test_menu_order_and_labels(self):
+        self.assertEqual([s.key for s in SECTIONS if s.in_menu], ["images", "taxonomy", "ai", "game"])
+        self.assertEqual([s.label for s in SECTIONS if s.in_menu][:3], ["Images", "Taxonomy", "AI"])
+
+    def test_every_access_rule_is_data(self):
+        known = {site_sections.EVERYONE, site_sections.ACCOUNT, site_sections.SUPERUSER,
+                 BOXES, BULK_VALIDATE, BULK_FACTS, PREDICTIONS, NOTICE}
+        for section in SECTIONS:
+            self.assertIn(section.access, known)
+            for tab in section.tabs:
+                self.assertIn(tab.access, known, tab.key)
+
+    def test_the_longest_prefix_wins(self):
+        cases = {
+            "/my-uploads/facts/": ("taxonomy", "bulk_facts"),
+            "/my-uploads/facts/12/": ("taxonomy", "bulk_facts"),
+            "/my-uploads/": ("account", "data"),
+            "/upload/": ("account", "data"),
+            "/updates/": ("account", "data"),
+            "/beetles/0b0b0b0b-0000-0000-0000-000000000000/": ("images", "browse"),
+            "/tools/annotate/": ("images", "annotate"),
+            "/tools/bulk-validate/": ("images", "bulk_validate"),
+            "/taxonomy/species/X/": ("taxonomy", "information"),
+            "/tools/predictions/0b0b0b0b-0000-0000-0000-000000000000/": ("ai", "predictions"),
+            "/game/leaderboard/": ("game", "play"),
+            "/tools/site-notice/": ("account", "site_notice"),
+            "/tools/access-requests/": ("account", "access_requests"),
+            "/accounts/signup/": ("account", "account"),
+        }
+        for path, (section, tab) in cases.items():
+            with self.subTest(path=path):
+                found_section, found_tab = find(path)
+                self.assertEqual((found_section.key, found_tab.key), (section, tab))
+
+    def test_home_and_pathogens_belong_to_no_section(self):
+        for path in ("/", "/team/", "/privacy/", "/interactions/", "/interactions/review/"):
+            self.assertEqual(find(path), (None, None), path)
+
+    def test_menu_marks_the_section_on_all_its_pages(self):
+        self.assertEqual(nav_active(ctx("/tools/bulk-validate/"), "images"), ACTIVE)
+        self.assertEqual(nav_active(ctx("/my-uploads/facts/"), "taxonomy"), ACTIVE)
+        self.assertEqual(nav_active(ctx("/my-uploads/facts/"), "account"), "hover:bg-gray-200")
+        self.assertEqual(nav_active(ctx("/tools/predictions/"), "ai"), ACTIVE)
+        for key in ("images", "taxonomy", "ai", "game", "account"):
+            self.assertEqual(nav_active(ctx("/interactions/"), key), "hover:bg-gray-200")
+        self.assertEqual(nav_home_active(ctx("/privacy/")), ACTIVE)
+
+    def test_phone_title(self):
+        self.assertEqual(nav_section_title(ctx("/tools/annotate/")), "Images")
+        self.assertEqual(nav_section_title(ctx("/my-uploads/facts/")), "Taxonomy")
+        self.assertEqual(nav_section_title(ctx("/tools/predictions/")), "AI")
+        self.assertEqual(nav_section_title(ctx("/game/")), "Beetle Detective")
+        self.assertEqual(nav_section_title(ctx("/my-uploads/")), "Account & settings")
+        self.assertEqual(nav_section_title(ctx("/accounts/login/", signed_in=False)), "Login")
+        self.assertEqual(nav_section_title(ctx("/interactions/")), "Pathogens")
+
+
+class WhoSeesWhichTabTests(PageBehaviourCase):
+    def grant(self, *areas):
+        for key in areas:
+            AreaGrant.objects.create(user=self.user, area=key)
+        if hasattr(self.user, "_granted_areas"):
+            del self.user._granted_areas
+
+    def test_signed_out_and_basic_see_no_strip(self):
+        """Outside Account, where every account has Account and Data management (it left the menu for a tab)."""
+        for user in (AnonymousUser(), self.user):
+            for section in [s for s in SECTIONS if s.key != "account"]:
+                for tab in section.tabs:
+                    with self.subTest(user=str(user), tab=tab.key):
+                        self.assertEqual(section_tabs(reverse(tab.url_name), user), [])
+
+    def test_one_area_at_a_time_adds_exactly_its_tab(self):
+        cases = {
+            BOXES: ("/beetles/", ["browse", "annotate"]),
+            BULK_VALIDATE: ("/beetles/", ["browse", "bulk_validate"]),
+            BULK_FACTS: ("/taxonomy/", ["information", "bulk_facts"]),
+            PREDICTIONS: ("/tools/classify/", ["identify", "predictions"]),
+            NOTICE: ("/accounts/me/", ["account", "data", "site_notice"]),
+        }
+        for key, (path, expected) in cases.items():
+            AreaGrant.objects.filter(user=self.user).delete()
+            self.grant(key)
+            with self.subTest(area=key):
+                self.assertEqual(keys(section_tabs(path, self.user)), expected)
+                others = [p for k, (p, _) in cases.items() if k != key and p != path and p != "/accounts/me/"]
+                self.assertEqual([p for p in others if section_tabs(p, self.user)], [])
+
+    def test_signed_out_sees_no_account_strip(self):
+        self.assertEqual(section_tabs("/accounts/login/", AnonymousUser()), [])
+
+    def test_basic_account_has_account_and_data_tabs_only(self):
+        self.assertEqual(keys(section_tabs("/accounts/me/", self.user)), ["account", "data"])
+
+    def test_superuser_sees_everything(self):
+        su = self.superuser
+        self.assertEqual(keys(section_tabs("/beetles/", su)), ["browse", "annotate", "bulk_validate"])
+        self.assertEqual(keys(section_tabs("/taxonomy/", su)), ["information", "bulk_facts"])
+        self.assertEqual(keys(section_tabs("/tools/classify/", su)), ["identify", "predictions"])
+        self.assertEqual(keys(section_tabs("/accounts/me/", su)), ["account", "data", "access_requests", "site_notice"])
+        self.assertEqual(section_tabs("/game/", su), [])
+
+    def test_a_tab_shows_exactly_when_its_page_opens(self):
+        """may_open agrees with each view: a hidden tab's page refuses, a shown tab's page answers."""
+        self.grant(BOXES, PREDICTIONS)
+        self.client.force_login(self.user)
+        for section in SECTIONS:
+            for tab in section.tabs:
+                with self.subTest(tab=tab.key):
+                    status = self.client.get(reverse(tab.url_name)).status_code
+                    self.assertEqual(may_open(self.user, tab), status == 200, status)
+
+    def test_the_current_tab_and_the_override_hook(self):
+        su = self.superuser
+        tabs = section_tabs("/beetles/0b0b0b0b-0000-0000-0000-000000000000/", su)
+        self.assertEqual([t["key"] for t in tabs if t["current"]], ["browse"])
+        tabs = section_tabs("/taxonomy/species/X/", su, {TAB_URLS_KEY: {"information": "?edit=1"},
+                                                         TAB_CURRENT_KEY: "bulk_facts"})
+        self.assertEqual(tabs[0]["url"], "?edit=1")
+        self.assertEqual([t["key"] for t in tabs if t["current"]], ["bulk_facts"])
+        self.assertEqual(tabs[1]["url"], reverse("facts_bulk"))
+
+
+class PageTests(PageBehaviourCase):
+    def test_strip_drawn_only_with_two_tabs(self):
+        self.client.force_login(self.user)
+        self.assertNotIn('data-testid="page-tabs"', self.client.get(reverse("beetles_image_browser")).content.decode())
+        AreaGrant.objects.create(user=self.user, area=BOXES)
+        page = self.client.get(reverse("beetles_image_browser")).content.decode()
+        self.assertIn('data-testid="page-tabs"', page)
+        self.assertIn('data-testid="tab-images-annotate"', page)
+        self.assertNotIn('data-testid="tab-images-bulk_validate"', page)
+
+    def test_annotate_draws_the_strip_once(self):
+        self.client.force_login(self.superuser)
+        page = self.client.get(reverse("tool_annotate")).content.decode()
+        self.assertEqual(page.count('data-testid="page-tabs"'), 1)
+
+    def test_home_buttons_and_the_only_pathogens_link(self):
+        page = self.client.get(reverse("image_browser")).content.decode()
+        for key in ("images", "taxonomy", "ai", "game"):
+            self.assertIn(f'data-testid="home-section-{key}"', page)
+        pathogens = reverse("interactions_preview")
+        self.assertEqual(page.count(f'href="{pathogens}"'), 1)
+        self.assertIn("Pathogens (preview)", page)
+
+    def test_no_menu_links_to_pathogens(self):
+        self.client.force_login(self.superuser)
+        pathogens = reverse("interactions_preview")
+        for name in ("beetles_image_browser", "taxonomy_browser", "tool_classify", "my_account", "data_management"):
+            with self.subTest(page=name):
+                self.assertNotIn(f'href="{pathogens}"', self.client.get(reverse(name)).content.decode())
+        page = self.client.get(pathogens).content.decode()
+        menus = page[page.index('id="sidenavWrap"'):page.index("</aside>")]
+        self.assertNotIn(f'href="{pathogens}"', menus)
+        self.assertNotIn(ACTIVE, menus)
+        self.assertEqual(resolve(pathogens).url_name, "interactions_preview")

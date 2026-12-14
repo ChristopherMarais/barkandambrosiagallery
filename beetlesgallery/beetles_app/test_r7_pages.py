@@ -178,13 +178,11 @@ class AnnotatorBoxTests(GameCase):
 
 
 class MenuOrderTests(GameCase):
-    """E1: Interactions is last of the pages in the rail and the drawer."""
+    """Pathogens left the menus (owner, 14 Dec 2026): its only link is on the home page (test_site_sections)."""
 
-    def test_interactions_comes_after_data_management(self):
+    def test_pathogens_is_in_no_menu(self):
         source = read("base.html")
-        for start in (source.index('id="mobile-menu"') if 'id="mobile-menu"' in source else 0, source.index('id="sidenav"')):
-            interactions = source.index("{% url 'interactions_preview' %}", start)
-            data = source.index("{% url 'data_management' %}", start)
-            self.assertLess(data, interactions)
+        self.assertNotIn("interactions_preview", source)
+        self.assertNotIn("data_management", source)   # a tab under Account now
         for pill in re.findall(r'<span class="[^"]*bg-amber-100[^"]*">Preview</span>', source):
             self.assertIn("justify-center", pill)

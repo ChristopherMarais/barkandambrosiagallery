@@ -54,40 +54,23 @@
       </div>
 
       {% comment %}
-      Three ways in, and only these three (#618 home-dup-buttons). Same names and icons as the sidebar
-      (#618 home-cards-icons, site-icons: picture = Image Browser, sparkles = IBBI-AI, play = the game).
+      One button per section, in the menu's order and with its names and icons (site sections): both come from
+      beetles_app/site_sections.py. Below them the only link to the Pathogens page on the whole site (owner, 14 Dec 2026).
       {% endcomment %}
-      <div class="lg:col-span-5 flex flex-col gap-4 w-full max-w-md mx-auto">
-
-        <a href="{% url 'beetles_image_browser' %}" class="group relative flex items-center gap-4 p-5 bg-white border border-gray-200 rounded-2xl hover:border-gray-300 hover:bg-gray-50 transition-colors">
+      <div class="lg:col-span-5 flex flex-col gap-4 w-full max-w-md mx-auto" data-testid="home-sections">
+        {% site_menu as home_sections %}
+        {% for s in home_sections %}
+        <a href="{{ s.url }}" class="group relative flex items-center gap-4 p-5 bg-white border border-gray-200 rounded-2xl hover:border-gray-300 hover:bg-gray-50 transition-colors" data-testid="home-section-{{ s.key }}">
           <div class="flex items-center justify-center w-12 h-12 shrink-0 bg-gray-100 text-gray-700 rounded-xl">
-            <i class="fi fi-rr-picture flex text-xl"></i>
+            <i class="fi {{ s.icon }} flex text-xl"></i>
           </div>
           <div>
-            <h2 class="font-bold text-gray-900 text-lg">Image Browser</h2>
-            <p class="text-sm text-gray-500">Explore the images and specimen data.</p>
+            <h2 class="font-bold text-gray-900 text-lg">{{ s.label }}</h2>
+            <p class="text-sm text-gray-500">{{ s.blurb }}</p>
           </div>
         </a>
-
-        <a href="{% url 'tool_classify' %}" class="group relative flex items-center gap-4 p-5 bg-white border border-gray-200 rounded-2xl hover:border-gray-300 hover:bg-gray-50 transition-colors">
-          <div class="flex items-center justify-center w-12 h-12 shrink-0 bg-gray-100 text-gray-700 rounded-xl">
-            <i class="fi fi-rr-sparkles flex text-xl"></i>
-          </div>
-          <div>
-            <h2 class="font-bold text-gray-900 text-lg">AI Identification</h2>
-            <p class="text-sm text-gray-500">Identify a beetle from a photo with IBBI-AI.</p>
-          </div>
-        </a>
-
-        <a href="{% url 'game_home' %}" class="group relative flex items-center gap-4 p-5 bg-white border border-gray-200 rounded-2xl hover:border-gray-300 hover:bg-gray-50 transition-colors">
-          <div class="flex items-center justify-center w-12 h-12 shrink-0 bg-gray-100 text-gray-700 rounded-xl">
-            <i class="fi fi-rr-gamepad flex text-xl"></i>
-          </div>
-          <div>
-            <h2 class="font-bold text-gray-900 text-lg">{{ game_name }}</h2>
-            <p class="text-sm text-gray-500">Test your eye and help label beetle images.</p>
-          </div>
-        </a>
+        {% endfor %}
+        <a href="{% url 'interactions_preview' %}" class="self-center text-sm text-gray-500 underline hover:text-gray-800 py-3 -my-3" data-testid="home-pathogens-link">Pathogens (preview)</a>
       </div>
     </div>
   </div>
