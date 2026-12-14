@@ -75,7 +75,7 @@ class OddOneOutLinesTests(ReviewCase):
     def test_the_card_names_the_odd_one_and_nothing_more(self):
         review = self.grid([self.rest[0], self.odd, self.rest[1], self.rest[2]], {"pick": 2})
         grid = review["grid"]
-        self.assertEqual(text(grid["note"]), "Odd one: 2 · Platypus")   # one short line (#569)
+        self.assertEqual(text(grid["note"]), "Odd one: image #2 · Platypus")   # one short line (#569)
         self.assertNotIn("lines", grid)
         self.assertNotIn("lead", grid)
         self.assertEqual([(t["belongs"], t["chosen"]) for t in grid["tiles"]],
@@ -85,14 +85,14 @@ class OddOneOutLinesTests(ReviewCase):
 
     def test_the_right_pick_reads_the_same(self):
         grid = self.grid([self.rest[0], self.odd, self.rest[1], self.rest[2]], {"pick": 1})["grid"]
-        self.assertEqual(text(grid["note"]), "Odd one: 2 · Platypus")
+        self.assertEqual(text(grid["note"]), "Odd one: image #2 · Platypus")
 
     def test_beetles_nobody_has_checked_are_left_out_of_the_line(self):
         inside, outside = self.roi(validated=False), self.roi(validated=False)
         self.predict(inside, self.t_affinis, 0.95)
         self.predict(outside, self.t_plat, 0.8)   # IBBI-AI calls it odd, but that is not known
         grid = self.grid([self.rest[0], inside, self.odd, outside], {"pick": 1})["grid"]
-        self.assertEqual(text(grid["note"]), "Odd one: 3 · Platypus")
+        self.assertEqual(text(grid["note"]), "Odd one: image #3 · Platypus")
         self.assertIsNone(grid["tiles"][1]["belongs"])
 
     def test_a_flagged_photo_is_left_out(self):
@@ -101,7 +101,7 @@ class OddOneOutLinesTests(ReviewCase):
         GameAnswer.objects.filter(pk=answer.pk).update(flagged=[3])   # as if the photo had been flagged in play
         review = game_answer_review.past(answer.round, 0)
         self.assertEqual(review["grid"]["tiles"][3]["state"], "flagged")
-        self.assertEqual(text(review["grid"]["note"]), "Odd one: 2 · Platypus")
+        self.assertEqual(text(review["grid"]["note"]), "Odd one: image #2 · Platypus")
         self.assertIsNone(review["beetles"][3])
 
 
@@ -121,7 +121,7 @@ class FindThemAllLinesTests(ReviewCase):
         self.predict(tap, self.t_affinis, 0.9)
         ferr = self.roi(self.t_ferr)   # another Xyleborus
         review = self.grid([*self.members, *self.others, ferr, tap], [0, 2, 4])
-        self.assertEqual(text(review["grid"]["note"]), "Missed 2, 4 · Xyleborus")   # #569
+        self.assertEqual(text(review["grid"]["note"]), "Missed images #2, #4 · Xyleborus")   # #569
         self.assertRegex(review["headline"], r"^Found 1 of 3 · 1 wrong · ")
         tiles = review["grid"]["tiles"]
         self.assertEqual([(t["belongs"], t["chosen"]) for t in tiles],

@@ -245,6 +245,7 @@ def _select(answer, item, basis, row, losses, opinions):
     states = detail["tiles"] if scored else ["flagged" if i in flagged else "vote" if i in picked else ""
                                              for i in range(len(tiles))]
     gain, cost = game_scoring.select_tile_points(detail) if scored else (0.0, 0.0)
+    votes = detail.get("votes") or {}   # what each tap on a beetle nobody has validated earned by agreement
     views = _grid_views(tiles, opinions, rank, target)
     cells = []
     for i, tile in enumerate(tiles):
@@ -256,7 +257,8 @@ def _select(answer, item, basis, row, losses, opinions):
             cells.append({"validated": False, "name": "", "state": "flagged", "points": None})
             continue
         judged = state in JUDGED
-        points = gain if state == "right" else cost if state == "wrong" else 0.0 if judged else None
+        points = (gain if state == "right" else cost if state == "wrong" else 0.0 if judged
+                  else (votes.get(str(i)) or {}).get("points") if state == "vote" and row else None)
         cell = {"validated": judged, "name": _name_at(tile, rank) if judged else "", "state": state,
                 "points": None if points is None else round(points, 2)}
         if i in views:   # tapping a beetle says it is one of the group: that pays once it is confirmed it is
@@ -282,9 +284,10 @@ def _explain(mode, tiles, cells, chosen, rank, target):
     """
     Adds "belongs" (to the grid's group: True or False on a validated beetle, None while nobody knows) and "chosen" to
     each tile, and returns {"note"}: at most one short line of what is worth learning, as a list of parts (text, and
-    {"name", "rank"} for a name): Odd One Out names the odd ones ("Odd one: 1 · Platypodinae"), Find Them All the
-    beetles of the group left out ("Missed 4 · Ipini"). Everything else is on the photos: every name, the rings and
-    each tile's points.
+    {"name", "rank"} for a name): Odd One Out names the odd ones ("Odd ones: images #2, #7 · Platypodinae", grouped by
+    name), Find Them All the beetles of the group left out ("Missed image #4 · Ipini"). The numbers are the ones on
+    the photos, said as image numbers: a bare "2 · Platypodinae" read as a count (player report, 2026-12-01).
+    Everything else is on the photos: every name, the rings and each tile's points.
     """
     group = game._norm(target)
     odd_ones, missed = [], []
@@ -301,11 +304,19 @@ def _explain(mode, tiles, cells, chosen, rank, target):
     note = []
     if mode == "odd" and odd_ones:
         note = ["Odd ones: " if len(odd_ones) > 1 else "Odd one: "]   # several since #540
-        for n, i in enumerate(odd_ones):
-            note += [", " if n else "", f"{i + 1} · ", _part(_name_at(tiles[i], rank), rank)]
+        names = {}   # name -> its places, in the order shown
+        for i in odd_ones:
+            names.setdefault(_name_at(tiles[i], rank), []).append(i)
+        for n, (name, places) in enumerate(names.items()):
+            note += ["; " if n else "", _photo_numbers(places) + " · ", _part(name, rank)]
     elif mode == "select" and missed:
-        note = ["Missed " + ", ".join(str(i + 1) for i in missed) + " · ", _part(target, rank)]
+        note = ["Missed " + _photo_numbers(missed) + " · ", _part(target, rank)]
     return {"note": note}
+
+
+def _photo_numbers(places):
+    """Places in a grid as the numbers on its photos: "image #2", "images #2, #7"."""
+    return ("images " if len(places) > 1 else "image ") + ", ".join(f"#{i + 1}" for i in places)
 
 
 def _part(name, rank):
