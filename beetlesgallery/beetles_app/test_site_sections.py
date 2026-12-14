@@ -58,7 +58,7 @@ class ListTests(SimpleTestCase):
             "/beetles/0b0b0b0b-0000-0000-0000-000000000000/": ("images", "browse"),
             "/tools/annotate/": ("images", "annotate"),
             "/tools/bulk-validate/": ("images", "bulk_validate"),
-            "/taxonomy/species/X/": ("taxonomy", "information"),
+            "/taxonomy/species/X/": ("taxonomy", "browse"),
             "/taxonomy/edits/": ("taxonomy", "edit"),
             "/tools/predictions/0b0b0b0b-0000-0000-0000-000000000000/": ("ai", "predictions"),
             "/game/leaderboard/": ("game", "play"),
@@ -113,8 +113,8 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
         cases = {
             BOXES: ("/beetles/", ["browse", "annotate"]),
             BULK_VALIDATE: ("/beetles/", ["browse", "bulk_validate"]),
-            FACTS: ("/taxonomy/", ["information", "edit"]),
-            BULK_FACTS: ("/taxonomy/", ["information", "bulk_facts"]),
+            FACTS: ("/taxonomy/", ["browse", "edit"]),
+            BULK_FACTS: ("/taxonomy/", ["browse", "bulk_facts"]),
             PREDICTIONS: ("/tools/classify/", ["identify", "predictions"]),
             NOTICE: ("/accounts/me/", ["account", "data", "site_notice"]),
         }
@@ -135,7 +135,7 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
     def test_superuser_sees_everything(self):
         su = self.superuser
         self.assertEqual(keys(section_tabs("/beetles/", su)), ["browse", "annotate", "bulk_validate"])
-        self.assertEqual(keys(section_tabs("/taxonomy/", su)), ["information", "edit", "bulk_facts"])
+        self.assertEqual(keys(section_tabs("/taxonomy/", su)), ["browse", "edit", "bulk_facts"])
         self.assertEqual(keys(section_tabs("/tools/classify/", su)), ["identify", "predictions"])
         self.assertEqual(keys(section_tabs("/accounts/me/", su)), ["account", "data", "access_requests", "site_notice"])
         self.assertEqual(section_tabs("/game/", su), [])
@@ -156,7 +156,7 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
         su = self.superuser
         tabs = section_tabs("/beetles/0b0b0b0b-0000-0000-0000-000000000000/", su)
         self.assertEqual([t["key"] for t in tabs if t["current"]], ["browse"])
-        tabs = section_tabs("/taxonomy/species/X/", su, {TAB_URLS_KEY: {"information": "?edit=1"},
+        tabs = section_tabs("/taxonomy/species/X/", su, {TAB_URLS_KEY: {"browse": "?edit=1"},
                                                          TAB_CURRENT_KEY: "bulk_facts"})
         self.assertEqual(tabs[0]["url"], "?edit=1")
         self.assertEqual([t["key"] for t in tabs if t["current"]], ["bulk_facts"])

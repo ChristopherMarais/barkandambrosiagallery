@@ -1,0 +1,133 @@
+"""
+The taxonomy browser is where a taxon is read: its images and facts beside the tree, for a species and for a group, with
+an "Edit" link for editors only. And what staging showed with no facts loaded: the Edit side has to say so and still be
+the Edit side, a synonym's year is printed once, and the list of updates says how it belongs to Edit. Facts are made up.
+"""
+from django.contrib.auth import get_user_model
+from django.urls import reverse
+
+from beetlesgallery.beetles_app.models import AreaGrant, Synonym
+from beetlesgallery.beetles_app.test_knowledge import KnowledgeCase, small_release
+from beetlesgallery.beetles_app.test_taxonomy_tabs import TAB
+
+EDIT_LINK = 'data-testid="edit-taxon"'
+NO_FACTS = "No literature facts are loaded yet"
+
+
+class BrowseCase(KnowledgeCase):
+    """No release is loaded unless a test loads one: the site as it is before its first facts."""
+
+    def setUp(self):
+        super().setUp()
+        self.editor = get_user_model().objects.create_user("editor", password="pw")
+        AreaGrant.objects.create(user=self.editor, area="facts")
+        self.species = reverse("species_page", args=["T-1"])
+        self.genus = reverse("group_page", args=["genus", "Testus"])
+        self.browser, self.updates = reverse("taxonomy_browser"), reverse("fact_changes")
+
+    def html(self, url, **query):
+        response = self.client.get(url, query)
+        self.assertEqual(response.status_code, 200, url)
+        return response.content.decode()
+
+    def current(self, html):
+        return [key for _, now, key in TAB.findall(html) if now]
+
+
+class EditSideWithoutFactsTests(BrowseCase):
+    def test_an_editor_is_on_the_edit_side_and_is_told_why_it_is_empty(self):
+        self.client.force_login(self.editor)
+        for url in (self.species, self.genus):
+            html = self.html(url, edit=1)
+            self.assertEqual(self.current(html), ["edit"], url)
+            for mark in ("data-kg-edit", 'data-testid="edit-side"', NO_FACTS, f'href="{self.updates}"'):
+                self.assertIn(mark, html, url)
+            reading = self.html(url)
+            self.assertEqual(self.current(reading), ["browse"], url)
+            for mark in ("data-kg-edit", 'data-testid="edit-side"', NO_FACTS):
+                self.assertNotIn(mark, reading, url)
+
+    def test_the_address_alone_still_gives_it_to_nobody(self):
+        for url in (self.species, self.genus):
+            html = self.html(url, edit=1)
+            for mark in ("data-kg-edit", 'data-testid="edit-side"', NO_FACTS):
+                self.assertNotIn(mark, html, url)
+
+    def test_with_facts_the_edit_side_links_to_the_updates_and_says_nothing_of_missing_facts(self):
+        self.load(small_release())
+        self.client.force_login(self.editor)
+        for url in (self.species, self.genus):
+            html = self.html(url, edit=1)
+            self.assertIn('data-testid="edit-side"', html, url)
+            self.assertIn(f'href="{self.updates}"', html.split('data-testid="edit-side"')[1].split("</p>")[0], url)
+            self.assertNotIn(NO_FACTS, html, url)
+
+
+class BrowserPanelTests(BrowseCase):
+    def test_only_an_editor_gets_the_edit_link_for_a_species(self):
+        self.assertIn("const CAN_EDIT = false;", self.html(self.browser))
+        self.client.force_login(self.editor)
+        html = self.html(self.browser)
+        self.assertIn("const CAN_EDIT = true;", html)
+        self.assertIn(EDIT_LINK, html)   # written by the script, only when CAN_EDIT
+
+    def test_only_an_editor_gets_the_edit_link_for_a_group(self):
+        for loaded in (False, True):
+            if loaded: self.load(small_release())
+            self.client.force_login(self.user)
+            self.assertNotIn(EDIT_LINK, self.html(self.genus, panel=1))
+            self.client.force_login(self.editor)
+            self.assertIn(f'href="{self.genus}?edit=1" {EDIT_LINK}', self.html(self.genus, panel=1))
+
+    def test_the_panels_open_without_facts(self):
+        for url in (self.species, self.genus):
+            html = self.html(url, panel=1)
+            self.assertNotIn("<h2>", html, url)   # no fact heading over nothing
+
+    def test_a_group_opens_from_its_name_and_from_an_address(self):
+        html = self.html(self.browser)
+        self.assertIn("e.isTrusted && hasPanel(node) && !isPhone()", html)          # its name, on a wide screen
+        self.assertIn("if (!isPhone() && hasPanel(target.taxNode)) showGroupDetail(target.taxNode, target);", html)
+        self.assertIn("@media (min-width: 900px) { .tree-group-info { display: none; } }", html)   # the "i": phones
+
+    def test_the_empty_panel_says_what_will_appear(self):
+        self.assertIn("its images and names appear here", self.html(self.browser))
+        self.load(small_release())
+        html = self.html(self.browser)
+        self.assertIn("its images and facts appear here", html)
+        self.assertNotIn("Select a species from the tree", html)
+
+    def test_no_images_is_one_line(self):
+        html = self.html(self.browser)
+        self.assertIn("No images yet.", html)
+        self.assertNotIn("No images recorded", html)
+
+
+class SynonymYearTests(BrowseCase):
+    def names(self):
+        return {n["name_id"]: n["authority_line"] for n in
+                self.client.get("/taxonomy/described-names/", {"species_id": "T-1"}).json()["names"]}
+
+    def test_the_year_is_printed_once(self):
+        both = {"taxon": self.one, "described_scientific_name": "Bostrichus unus", "year": "1837"}
+        Synonym.objects.create(name_id="N-1", described_scientific_name_authority="Ratzeburg, 1837", authority="Ratzeburg", **both)
+        Synonym.objects.create(name_id="N-2", described_scientific_name_authority="(Ratzeburg, 1837)", **both)
+        Synonym.objects.create(name_id="N-3", authority="Ratzeburg", **both)
+        Synonym.objects.create(name_id="N-4", described_scientific_name_authority="Ratzeburg", taxon=self.one,
+                               described_scientific_name="Bostrichus duo")
+        self.assertEqual(self.names(), {"N-1": "Ratzeburg, 1837", "N-2": "(Ratzeburg, 1837)", "N-3": "Ratzeburg, 1837",
+                                        "N-4": "Ratzeburg"})
+
+    def test_the_browser_prints_that_line_and_adds_no_year_itself(self):
+        html = self.html(self.browser)
+        self.assertIn("n.authority_line", html)
+        self.assertNotIn("n.year", html)
+
+
+class UpdatesPageTests(BrowseCase):
+    def test_it_tells_an_editor_how_it_belongs_to_edit(self):
+        self.assertNotIn('data-testid="edit-how"', self.html(self.updates))
+        self.client.force_login(self.editor)
+        line = self.html(self.updates).split('data-testid="edit-how"')[1].split("</p>")[0]
+        self.assertIn("choose Edit", line)
+        self.assertIn(f'href="{self.browser}"', line)

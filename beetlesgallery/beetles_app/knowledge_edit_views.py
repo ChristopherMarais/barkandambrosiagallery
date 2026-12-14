@@ -28,7 +28,7 @@ from .areas import FACTS, area_required
 from .knowledge_models import KnowledgeEdit, KnowledgeVote
 from .knowledge_people import Refused, is_editor, shown_name
 from .knowledge_sheet import cell
-from .knowledge_views import Echo, card, get_fact
+from .knowledge_views import Echo, card, get_fact, tree_at
 from .knowledge_words import ADD, ADDABLE, WRITTEN, boxes
 from .site_sections import TAB_CURRENT_KEY, TAB_URLS_KEY
 
@@ -129,9 +129,10 @@ def changes(request):
     keep = {key: value for key, value in (("taxon", taxon), ("mine", mine)) if value}
     link = page_of(taxon) if taxon_name else ""
     return render(request, "beetles/fact_changes.html", {
-        # The section's tabs (site_sections.py): Information leads back to the taxon these updates are about. Edit is
-        # the editors' tab; for everybody else this list is something to read, so Information stays the current one.
-        TAB_URLS_KEY: {"information": link}, TAB_CURRENT_KEY: "edit" if editor else "information",
+        # The section's tabs (site_sections.py): Browse leads to the browser at the taxon these updates are about. Edit
+        # is the editors' tab; for everybody else this list is something to read, so Browse stays the current one.
+        TAB_URLS_KEY: {"browse": f"{reverse('taxonomy_browser')}?{tree_at(taxon)}" if link else ""},
+        TAB_CURRENT_KEY: "edit" if editor else "browse",
         "page_obj": page, "edits": page.object_list, "editor": editor, "status": status, "taxon": taxon, "mine": mine,
         "tabs": [(key, label, n, urlencode({**keep, "status": key})) for key, label, n in tabs],
         "base_params": urlencode({**keep, "status": status}), "taxon_name": taxon_name or "",

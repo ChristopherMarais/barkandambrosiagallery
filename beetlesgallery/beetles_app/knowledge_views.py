@@ -6,7 +6,7 @@ The species and group (genus, tribe, subfamily) pages: images, names and what th
     /taxonomy/facts/<fact id>/          one fact with its sources, for the pop-up
     /taxonomy/species/1733/facts.csv    download (a genus or tribe: with all its species)
 
-They need an account, like the taxonomy browser. Everyone reads the same page (Information). With ?edit=1 an editor gets
+They need an account, like the taxonomy browser, which shows the same images and facts beside its tree. With ?edit=1 an editor gets
 the Edit view of a page or pop-up, with everything that updates the facts; anybody else gets the page as it reads.
 What people say about the facts (knowledge_people.py):
 
@@ -56,18 +56,31 @@ def editing(request):
     return bool(request.GET.get("edit")) and people.is_editor(request.user)
 
 
-def tabs_of(url, mode):
-    """For the Taxonomy section's tab strip (site_sections.py) on a taxon's page: Information and Edit are that same
-    page, read or ready for editing."""
-    return {TAB_URLS_KEY: {"information": url, "edit": f"{url}?edit=1"}, TAB_CURRENT_KEY: "edit" if mode else "information"}
+def tree_at(subject):
+    """The query that opens the taxonomy browser at a taxon: species=<id>, or subfamily=&tribe=&genus= down to a group."""
+    rank, _, name = subject.partition(":")
+    if rank == "species":
+        return urlencode({"species": name})
+    first = Taxon.objects.filter(**{rank: name}).first() if rank in people.RANKS else None
+    above = [(r, getattr(first, r)) for r in ("subfamily", "tribe", "genus")
+             if first and people.RANKS.index(r) < people.RANKS.index(rank) and getattr(first, r)]
+    return urlencode([*above, (rank, name)])
+
+
+def tabs_of(url, mode, tree):
+    """For the Taxonomy section's tab strip (site_sections.py) on a taxon's own page: Browse is the taxonomy browser opened
+    at this taxon (``tree``: its query there), Edit is this page ready for editing."""
+    return {TAB_URLS_KEY: {"browse": f"{reverse('taxonomy_browser')}?{tree}", "edit": f"{url}?edit=1"},
+            TAB_CURRENT_KEY: "edit" if mode else "browse"}
 
 
 @login_required
 @require_GET
 def species_page(request, species_id):
     taxon = get_object_or_404(Taxon, valid_species_id=species_id)
+    mode = editing(request)   # worked out here, not read back from the sections: without a release there are none
     context = {"taxon": taxon, "title": taxon.scientific_name, "authority": taxon.scientific_name_authority, "csv_args": species_id,
-               **knowledge.sections(knowledge.species_subject(species_id), request.user, editing(request), species=taxon)}
+               "editing": mode, **knowledge.sections(knowledge.species_subject(species_id), request.user, mode, species=taxon)}
     if request.GET.get("panel"):
         return render(request, "beetles/includes/taxon_facts.html", {**context, "panel": True})
     context["images"], context["n_images"] = knowledge.images(species_id)
@@ -77,7 +90,7 @@ def species_page(request, species_id):
     context["names"] = taxon.synonyms.order_by("year", "described_scientific_name")
     context["above"] = [(rank, getattr(taxon, rank)) for rank in ("subfamily", "tribe", "genus") if getattr(taxon, rank)]
     context["before"], context["after"] = knowledge.beside("species", "", taxon)
-    return render(request, "beetles/taxon_page.html", {**context, **tabs_of(reverse("species_page", args=[species_id]), context.get("editing"))})
+    return render(request, "beetles/taxon_page.html", {**context, **tabs_of(reverse("species_page", args=[species_id]), mode, context["tree"])})
 
 
 @login_required
@@ -95,10 +108,11 @@ def taxon_find(request):
 def group_page(request, rank, name):
     name = _group(rank, name)
     first = Taxon.objects.filter(**{rank: name}).first()
+    mode = editing(request)
     context = {"rank": rank, "title": name, "children": knowledge.children(rank, name), "below": knowledge.BELOW[rank],
                "below_title": {"species": "Species", "genus": "Genera", "tribe": "Tribes"}[knowledge.BELOW[rank]],
                "glance_species": Taxon.objects.filter(**{rank: name}).count(),
-               **knowledge.sections(f"{rank}:{name}", request.user, editing(request))}
+               "editing": mode, **knowledge.sections(f"{rank}:{name}", request.user, mode)}
     context["images"] = [card for card in context["children"] if card["thumb"]][:4]   # one of each of four of its taxa
     context["before"], context["after"] = knowledge.beside(rank, name, first)
     context["all_images"] = urlencode({rank: name})
@@ -107,7 +121,7 @@ def group_page(request, rank, name):
     context["tree"] = urlencode([*context["above"], (rank, name)])
     template = "beetles/includes/taxon_group_panel.html" if request.GET.get("panel") else "beetles/taxon_page.html"
     return render(request, template, {**context, "panel": bool(request.GET.get("panel")),
-                                      **tabs_of(reverse("group_page", args=[rank, name]), context.get("editing"))})
+                                      **tabs_of(reverse("group_page", args=[rank, name]), mode, context["tree"])})
 
 
 @login_required

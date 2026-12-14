@@ -26,7 +26,7 @@ from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.core.files.storage import default_storage
 from django.core.management import CommandError, call_command
 
-from . import chunked_upload
+from . import chunked_upload, knowledge
 from .areas import (CURATOR_AREAS, page_groups, AI_RECOMMEND, ANNOTATE, BOXES, PREDICTIONS, UPDATE, VALIDATE, DETAILS,
                     DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
 from .csv_columns import modern_columns
@@ -1778,6 +1778,7 @@ def taxonomy_browser(request):
     return render(request, 'beetles/taxonomy_browser.html', {
         'taxonomy_tree_json': json.dumps(tree_data, cls=DjangoJSONEncoder, ensure_ascii=False),
         'species_map_json': json.dumps(species_map, cls=DjangoJSONEncoder, ensure_ascii=False),
+        'facts_loaded': knowledge.release() is not None,   # the empty panel says what will appear in it
     })
 
 
@@ -1805,8 +1806,13 @@ def described_names_for_species(request):
         "authority", 
         "year"
     )
+    names = list(synonyms)
+    for name in names:
+        # "Ratzeburg, 1837" once: the full authority usually carries its year already
+        authority, year = name["described_scientific_name_authority"] or name["authority"] or "", name["year"] or ""
+        name["authority_line"] = authority if year and year in authority else ", ".join(filter(None, [authority, year]))
 
-    return JsonResponse({"names": list(synonyms)})
+    return JsonResponse({"names": names})
 
 
 def species_images(request):
