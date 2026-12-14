@@ -124,6 +124,13 @@ button.kg-row:hover { background: #f3f4f6; }
 .kg-pill b { font-size: 0.6875rem; font-weight: 600; color: #4b5563; margin-left: 0.15rem; }
 .kg-pill-differ { background: #fffbeb; border-color: #fcd34d; }
 .kg-pill-differ:hover { background: #fef3c7; }
+/* What the genus shares, not recorded for the species itself */
+.kg-pill-above { background: #fff; border-style: dashed; border-color: #9ca3af; color: #4b5563; }
+.kg-hint { font-size: 0.875rem; color: #374151; padding: 0.4rem 0.5rem; }
+.kg-hint small { color: #6b7280; }
+.kg-hint a { text-decoration: underline; text-underline-offset: 2px; }
+.kg-hint button:hover { text-decoration: underline; text-underline-offset: 2px; }
+.kg-shared-body { margin-top: 0.75rem; }
 .kg-parts { padding: 0 0.5rem 0.5rem; }
 .kg-parts .kg-pill { font-size: 0.75rem; }
 .kg-body { columns: 20rem 2; column-gap: 2rem; }
@@ -235,6 +242,10 @@ button.kg-row:hover { background: #f3f4f6; }
 .kg-reason > span { display: flex; gap: 0.5rem; flex: 1 1 14rem; }
 .kg-many { padding: 0.5rem 0.75rem; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 0.625rem; font-size: 0.875rem; }
 .kg-many label { display: inline-flex; align-items: center; gap: 0.5rem; margin-right: auto; }
+/* The lists of the Updates page: five or six names do not fit on a phone, so the row scrolls sideways instead of cutting them */
+.kg-lists { overflow-x: auto; }
+.kg-lists > a { flex: 1 0 auto; overflow: visible; }
+@media (pointer: coarse) { .kg-lists > a { display: flex; align-items: center; justify-content: center; gap: 0.25rem; min-height: 44px; } }
 .kg-change-list > li { display: flex; gap: 0.75rem; padding: 0.5rem 0; border-bottom: 1px solid #e5e7eb; }
 .kg-change-list > li > div { flex: 1 1 auto; min-width: 0; }
 .kg-change-list input[type="checkbox"], .kg-many input[type="checkbox"] { width: 1.1rem; height: 1.1rem; accent-color: #4b5563; flex: none; }

@@ -2,7 +2,8 @@
 
 Every species, genus, tribe and subfamily has a page with its images, its names and what publications say about it:
 host plants, fungi, enemies, distribution, size, morphology, identification keys and DNA records. Each fact opens with
-its sources. The same facts show in the taxonomy browser when a species is picked, or a group's "i" button.
+its sources. The taxonomy browser is where a taxon is read: pick a species, or a subfamily, tribe or genus (its name on
+a wide screen, its "i" button on a phone), and its images and facts show beside the tree.
 
 The facts come from a **release of the knowledge graph** (a folder of `.csv.gz` tables), copied into ordinary tables in
 the site's own database. No graph database is needed.
@@ -52,6 +53,23 @@ Run the same command on the new folder. Facts keep their ids from one release to
 Facts belong to a species through its ID (`species:1733`) or to a group through its name (`genus:Ips`), not through a
 link to the species list, so uploading a new species list cannot delete them.
 
+## What a group and its species say about each other
+
+Worked out by the site (`knowledge_shared.py`), never stored as facts, so it cannot be voted on and is not in the CSV.
+
+* **Up.** A genus, tribe or subfamily page has "Shared by its species": what all of its species with records have, or at
+  least 80% of them, with the number of species. It takes at least three species with records and a tenth of the group.
+  It is said as exactly as they agree: a host species, else its genus, else its family; a country, else a continent.
+  A line opens the species behind it.
+* **Down.** On a character a species has no record of, its page shows what its genus shares, with a dashed line. Where a
+  species has no hosts, fungi, enemies or places, there is one line about its genus.
+* What sources say about a group as a whole is **not** passed on to its species. Tested on v2.29 against species that do
+  have a record, such a statement held for fewer than two in three species of a genus, and what a genus shares for nine in
+  ten. The release's own view `morphology_inherited` does pass them on.
+
+It is made when a release is loaded and again after an update (in the background). A release loaded before this existed
+gets it at the first update of a group, or when it is loaded again.
+
 ## What people say about the facts
 
 People can agree with a fact or question it, and comment on it. Their votes and comments are in tables of their own, which
@@ -74,13 +92,15 @@ there to improve the next one.
 
 Only editors update facts. The taxonomy pages have two sides:
 
-* **Information** is what everyone with an account sees: the facts and their sources, Agree and Question this, comments
-  and the downloads. Nothing on it changes a fact, for editors too.
+* **Reading** is what everyone with an account does, in the taxonomy browser or on a taxon's own page: the facts and
+  their sources, Agree and Question this, comments and the downloads. Nothing there changes a fact, for editors too.
 * **Edit** is for editors only: the same page with everything that updates it (correct a fact, add a source, remove a
   fact, add a fact), the box that opens or closes a group, and the editor's buttons on updates and comments. For the
   taxonomy browser, the Edit side is the list of updates, `/taxonomy/edits/`.
 
-Editors move between the two with the Information and Edit tabs. The Edit side of a page is its address with `?edit=1`.
+Editors move between the two with the Browse and Edit tabs, and with the "Edit" link beside "Open as a page" in the
+browser's panel. On a taxon's own page, Browse leads to the browser opened at that taxon. The Edit side of a page is its
+address with `?edit=1`; it has a link to the list of updates, and says so when no facts are loaded yet.
 The address alone gives it to nobody: without the access the page reads as always, and the forms behind it refuse (403).
 An editor updates facts in any group, open or not, and what they write is on the page at once. Other accounts question
 a fact or comment on it; they no longer suggest updates on the pages.
@@ -98,6 +118,8 @@ a fact or comment on it; they no longer suggest updates on the pages.
 * `/taxonomy/edits/` lists every update with who made it and why, for everyone with an account. An update can still
   wait for an editor, who accepts or declines it there (many at once if they like; declining needs a reason, which the
   writer sees), but no page makes a waiting update now.
+* For editors that page also has a list **Questioned**: the facts on the pages that people question, the most questioned
+  first, with the reasons and how many agree. Each opens on its taxon's page, ready for editing.
 * Any accepted update can be undone, and accepted again. Nothing is deleted. When two corrections of a fact build on each
   other, the last one is undone first.
 * The length in the box at the top is the release's own estimate. Changing a size in the list does not change it.

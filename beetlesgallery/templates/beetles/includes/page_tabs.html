@@ -6,7 +6,7 @@ Usage: {% section_tabs as tabs %}{% include "beetles/includes/page_tabs.html" wi
 tabs: from the section_tabs tag (beetles_app/site_sections.py), only the tabs this person may open. With fewer than two
 nothing is drawn. On a phone the strip scrolls sideways; .hit-area gives each tab a 44px tap target (py-1 keeps it
 inside the scrolling box). classes: spacing for where it sits.
-{% endcomment %}{% if tabs|length > 1 %}<div class="max-w-full overflow-x-auto py-1{% if classes %} {{ classes }}{% endif %}">
+{% endcomment %}{% if tabs|length > 1 %}<div style="scrollbar-width: none" class="max-w-full overflow-x-auto py-1{% if classes %} {{ classes }}{% endif %}">
   <nav class="tab-segmented-group" aria-label="{{ label|default:'Pages in this section' }}" data-testid="page-tabs">
     {% for tab in tabs %}
     <a href="{{ tab.url }}" class="tab-segment hit-area whitespace-nowrap {% if tab.current %}tab-segment-active{% else %}tab-segment-inactive{% endif %}"{% if tab.current %} aria-current="page"{% endif %} data-testid="{{ tab.testid }}">{{ tab.label }}</a>

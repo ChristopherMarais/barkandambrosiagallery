@@ -77,7 +77,9 @@ SECTIONS = (
     )),
     # In the menu for everyone, as before: signed out, the Taxonomy page asks to sign in
     Section("taxonomy", "Taxonomy", "fi-rr-chart-tree", "Read about every beetle, from subfamily to species.", (
-        Tab("information", "Information", "taxonomy_browser", ("/taxonomy/",), ACCOUNT),
+        # The taxonomy browser is where a taxon is read: the tree, and its images and facts beside it. A taxon's own
+        # page points this tab at the browser opened at that taxon (knowledge_views.tabs_of).
+        Tab("browse", "Browse", "taxonomy_browser", ("/taxonomy/",), ACCOUNT),
         # The editors' side. On a taxon's page it is that page ready for editing (knowledge_views.tabs_of); from the
         # browser it is the list of updates. Every account may still read that list: only editors have it as a tab.
         Tab("edit", "Edit", "fact_changes", ("/taxonomy/edits/",), FACTS),

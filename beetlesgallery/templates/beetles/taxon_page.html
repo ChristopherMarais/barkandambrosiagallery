@@ -23,23 +23,26 @@
   {% endif %}
   <h1 class="page-title">{% if taxon or rank == "genus" %}<i>{{ title }}</i>{% else %}{{ title }}{% endif %}{% if authority %} <span class="kg-authority">{{ authority }}</span>{% endif %}{% if rank %} <span class="kg-authority">{{ rank }}</span>{% endif %}</h1>
 
+  {% if editing %}
+  <p class="kg-note" data-testid="edit-side">{% if not release %}No literature facts are loaded yet, so there is nothing to edit here. {% endif %}<a href="{% url 'fact_changes' %}">See all updates</a></p>
+  {% endif %}
   {% if rank and editing %}
   <form class="kg-editor" method="post" action="{% url 'group_open' rank title %}" data-testid="open-group">{% csrf_token %}
     {% if not opened %}<span>Votes and comments: closed.</span> <button name="open" value="1" class="btn-secondary">Open for all of {{ title }}</button>
     {% elif opened.subject == subject %}<span>Votes and comments: open.</span> <button name="open" value="" class="btn-secondary">Close</button>
     {% else %}<span>Votes and comments: open for all of {{ opened.name }}.</span>{% endif %}
-    <span class="kg-editor-links"><a href="{% url 'fact_changes' %}">Updates to review</a>
-      <a href="{% url 'votes_csv' %}">All votes and comments (CSV)</a></span>
+    <span class="kg-editor-links"><a href="{% url 'votes_csv' %}">All votes and comments (CSV)</a></span>
   </form>
   {% endif %}
 
   <div class="kg">
     {% include "beetles/includes/taxon_glance.html" %}
-    {% if taxon %}{% if images %}<a class="kg-more-images" href="{% url 'beetles_image_browser' %}?{% for key, value in all_images.items %}{% if value %}{{ key }}={{ value|urlencode }}&amp;{% endif %}{% endfor %}">{{ n_images|digit_groups }} image{{ n_images|pluralize }} in the image browser</a>{% else %}<p class="kg-note">No images yet.</p>{% endif %}
-    {% elif images %}<a class="kg-more-images" href="{% url 'beetles_image_browser' %}?{% for key, value in all_images.items %}{{ key }}={{ value|urlencode }}{% endfor %}">All images in the image browser</a>{% endif %}
+    {% if taxon %}{% if images %}<a class="kg-more-images" href="{% url 'beetles_image_browser' %}?{{ all_images }}">{{ n_images|digit_groups }} image{{ n_images|pluralize }} in the image browser</a>{% else %}<p class="kg-note">No images yet.</p>{% endif %}
+    {% elif images %}<a class="kg-more-images" href="{% url 'beetles_image_browser' %}?{{ all_images }}">All images in the image browser</a>{% endif %}
   </div>
 
   {% if children %}{% include "beetles/includes/taxon_cards.html" %}{% endif %}
+  {% include "beetles/includes/taxon_shared.html" %}
   {% if rank and release %}<h2 class="kg-whole">About the {{ rank }} as a whole</h2>{% endif %}
   {% include "beetles/includes/taxon_facts.html" %}
 

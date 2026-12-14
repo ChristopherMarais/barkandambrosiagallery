@@ -1,0 +1,7 @@
+{% load fact_game_tags %}{# Check the Source on the game home ({% source_game_tile %}): nothing unless the game has questions. #}
+{% if on %}
+<a href="{% url 'fact_game' %}" class="mt-3 p-3 bg-gray-50 border border-gray-100 rounded-2xl flex items-center gap-2 text-sm hover:border-gray-300 hover:bg-gray-100" data-testid="source-game-tile">
+  <i class="fi fi-rr-book-alt text-gray-400"></i>
+  <span><span class="text-sm font-semibold text-gray-900">Check the Source</span><br><span class="text-xs text-gray-500">Read a source and say whether it states a fact.{% if reader and reader.answers %} {{ reader.points|signed_points }} Source points.{% endif %}</span></span>
+</a>
+{% endif %}

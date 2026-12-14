@@ -10,6 +10,7 @@ A species:
 A genus, tribe or subfamily: its own "looks", and for the rest how many of its species have it:
     {"species": 48, "hosts": {"top": [["Pinus", 38], ...]}, ..., "countries": {"DE": ["", "Germany", 12, "Europe"]}}
 A group is worked out from the boxes of its species, not from their facts, so it can be redone when one of them changes.
+Its "shared", what its species have in common, is made by knowledge_shared.py.
 
 One stray sentence in one paper must not put a European beetle in Brazil, so places are weighed by how many works name
 them: see FEW and MAIN.
@@ -142,6 +143,7 @@ class Glances:
 
     def group(self, subject, members):
         """``members`` are the glances of its species."""
+        members = list(members)
         out = {"species": len(members)}
         if looks := self._looks(subject):
             out["looks"] = looks

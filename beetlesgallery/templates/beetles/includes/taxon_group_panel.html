@@ -1,4 +1,4 @@
 {% comment %}A genus, tribe or subfamily in the taxonomy browser's panel.{% endcomment %}
 <h2 class="kg-panel-title">{% if rank == "genus" %}<i>{{ title }}</i>{% else %}{{ title }}{% endif %} <span class="kg-authority">{{ rank }}</span></h2>
-<p class="kg-note"><a href="{% url 'group_page' rank title %}">Open as a page, with all its {{ below_title|lower }}</a></p>
+<p class="kg-note"><a href="{% url 'group_page' rank title %}">Open as a page, with all its {{ below_title|lower }}</a>{% if areas.facts %} <a href="{% url 'group_page' rank title %}?edit=1" data-testid="edit-taxon">Edit</a>{% endif %}</p>
 {% if release %}{% include "beetles/includes/taxon_facts.html" %}{% else %}<div class="kg">{% include "beetles/includes/taxon_glance.html" %}</div>{% endif %}
