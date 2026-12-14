@@ -154,7 +154,6 @@ def said(fact, user):
     every = list(KnowledgeVote.objects.filter(fact=fact).select_related("user").order_by("created_at"))
     since = _corrected_at(fact)
     votes = [v for v in every if since is None or v.updated_at >= since]
-    editor = is_editor(user)
     by_user = {v.user_id: v for v in votes}
     comments = []
     for one in KnowledgeComment.objects.filter(fact=fact).select_related("user", "hidden_by"):
@@ -170,7 +169,7 @@ def said(fact, user):
     mine = by_user.get(user.pk)
     fact.agree, fact.question = sum(v.agrees for v in votes), sum(not v.agrees for v in votes)
     fact.mine = mine.agrees if mine else None
-    return {"open": fact.in_release and not getattr(fact, "removed", None) and opened(fact.subject) is not None, "mine": mine, "editor": editor,
+    return {"open": fact.in_release and not getattr(fact, "removed", None) and opened(fact.subject) is not None, "mine": mine,
             "agreeing": [v for v in votes if v.agrees], "questioning": [v for v in votes if not v.agrees],
             "n_before": len(every) - len(votes),
             "comments": comments, "n_comments": sum(not c.hidden_at for c in comments),

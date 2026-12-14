@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from django.urls import reverse
 
-from .areas import BOXES, BULK_FACTS, BULK_VALIDATE, NOTICE, PREDICTIONS, has_area
+from .areas import BOXES, BULK_FACTS, BULK_VALIDATE, FACTS, NOTICE, PREDICTIONS, has_area
 
 # A page's context may hold these two keys: {tab key: address} to point a tab somewhere else on this page (e.g. the
 # same taxon with ?edit=1), and the key of the tab to mark current (instead of the one the address picks).
@@ -80,6 +80,9 @@ SECTIONS = (
     # In the menu for everyone, as before: signed out, the Taxonomy page asks to sign in
     Section("taxonomy", "Taxonomy", "fi-rr-chart-tree", "Read about every beetle, from subfamily to species.", (
         Tab("information", "Information", "taxonomy_browser", ("/taxonomy/",), ACCOUNT),
+        # The editors' side. On a taxon's page it is that page ready for editing (knowledge_views.tabs_of); from the
+        # browser it is the list of updates. Every account may still read that list: only editors have it as a tab.
+        Tab("edit", "Edit", "fact_changes", ("/taxonomy/edits/",), FACTS),
         Tab("bulk_facts", "Bulk update facts", "facts_bulk", ("/my-uploads/facts/",), BULK_FACTS),
     )),
     Section("ai", "AI", "fi-rr-sparkles", "Identify a beetle from a photo with IBBI-AI.", (

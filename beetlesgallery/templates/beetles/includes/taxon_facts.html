@@ -6,7 +6,7 @@ opens it with its sources. On the species and group pages, and in the taxonomy b
   {% if panel %}{% include "beetles/includes/taxon_glance.html" %}{% endif %}
   {% if n_facts %}
   <p class="kg-note">
-    {% if rank %}What sources say about the {{ rank }} as a whole; each species has its own page. {% endif %}Collected from publications by computer; {% if n_voted %}people checked {{ n_voted|digit_groups }} of {{ n_facts|digit_groups }}{% else %}not yet checked by people{% endif %}. Open a fact to see its sources{% if opened %}, agree or question it, or suggest a change{% endif %}.
+    {% if rank %}What sources say about the {{ rank }} as a whole; each species has its own page. {% endif %}Collected from publications by computer; {% if n_voted %}people checked {{ n_voted|digit_groups }} of {{ n_facts|digit_groups }}{% else %}not yet checked by people{% endif %}. Open a fact to see its sources{% if opened %}, agree or question it, or comment{% endif %}.
     {% if taxon %}<a href="{% url 'species_csv' csv_args %}" data-testid="facts-csv">Download (CSV)</a>
     {% elif rank != "subfamily" %}<a href="{% url 'group_csv' rank title %}" data-testid="facts-csv">Download with all its species (CSV)</a>{% endif %}
     <a href="{% url 'fact_changes' %}?taxon={{ subject|urlencode }}" data-testid="changes-link">Updates{% if n_waiting %} ({{ n_waiting|digit_groups }} waiting){% endif %}</a>
@@ -143,7 +143,7 @@ opens it with its sources. On the species and group pages, and in the taxonomy b
   {% endif %}
 
   {% if n_facts and gaps %}<p class="kg-note" data-testid="gaps"><b>Nothing recorded yet:</b> {{ gaps|join:", " }}.</p>{% endif %}
-  {% if can_edit %}<button type="button" class="btn-secondary" data-kg-load="{% url 'fact_add' %}?taxon={{ subject|urlencode }}" data-testid="add-fact">+ Add a fact</button>{% endif %}
+  {% if editing %}<button type="button" class="btn-secondary" data-kg-load="{% url 'fact_add' %}?taxon={{ subject|urlencode }}" data-testid="add-fact">+ Add a fact</button>{% endif %}
   <p class="kg-note">Knowledge graph {{ release.version }}</p>
 </div>
 {% endif %}

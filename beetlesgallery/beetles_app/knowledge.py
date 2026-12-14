@@ -15,7 +15,7 @@ from .knowledge_glance import split_name
 from .knowledge_load import INTERCEPTED, RANKS, REGULATED
 from .knowledge_models import (KnowledgeConflict, KnowledgeDescription, KnowledgeEvidence, KnowledgeFact, KnowledgeKey,
                                KnowledgeRelease, KnowledgeTaxon)
-from .knowledge_people import add_votes, is_editor, opened
+from .knowledge_people import add_votes, opened
 from .models import Beetles, ImageAsset, Synonym, Taxon
 
 S = KnowledgeFact.Section
@@ -191,9 +191,9 @@ def _length(taxon, rank=None):
     return f"{taxon.length_mm:.1f} mm" + (f" ({spread})" if spread else "")
 
 
-def sections(subject, user):
+def sections(subject, user, editing=False):
     """Everything the release says about one taxon and what people say about it, ready for includes/taxon_facts.html.
-    {} when nothing is loaded."""
+    {} when nothing is loaded. ``editing``: an editor's Edit view, which has the buttons to add facts."""
     loaded = release()
     if loaded is None:
         return {}
@@ -209,7 +209,6 @@ def sections(subject, user):
     keys = list(KnowledgeKey.objects.filter(subject=subject).order_by("-complete", "-year", "title"))
     described = list(KnowledgeDescription.objects.filter(subject=subject).order_by("-original", "-year"))
     taxon = KnowledgeTaxon.objects.filter(pk=subject).first()
-    open_group, editor = opened(subject), is_editor(user)
     differ = conflicts(subject, facts, removed)
     works, n_works = works_about(subject)
     dna = sorted(sorted_in[S.DNA], key=lambda f: (["has_sequences", "has_genome_assembly"].index(f.predicate)
@@ -233,8 +232,7 @@ def sections(subject, user):
         "n_places": len(sorted_in[S.PLACES]), "size": sorted_in[S.SIZE], "traits": traits(sorted_in[S.TRAITS]),
         "n_traits": len(sorted_in[S.TRAITS]), "dna": dna, "keys": keys, "described": described,
         "works": works, "n_works": n_works, "conflicts": differ, "gaps": gaps, "shown": SHOWN,
-        "n_voted": n_voted, "opened": open_group, "editor": editor, "can_edit": editor or bool(open_group),
-        "n_waiting": waiting(subject),
+        "n_voted": n_voted, "opened": opened(subject), "editing": editing, "n_waiting": waiting(subject),
     }
 
 

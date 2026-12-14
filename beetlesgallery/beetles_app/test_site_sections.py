@@ -7,7 +7,7 @@ from django.test import SimpleTestCase
 from django.urls import resolve, reverse
 
 from beetlesgallery.beetles_app import site_sections
-from beetlesgallery.beetles_app.areas import BOXES, BULK_FACTS, BULK_VALIDATE, NOTICE, PREDICTIONS
+from beetlesgallery.beetles_app.areas import BOXES, BULK_FACTS, BULK_VALIDATE, FACTS, NOTICE, PREDICTIONS
 from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.site_sections import (
     SECTIONS, TAB_CURRENT_KEY, TAB_URLS_KEY, find, may_open, section_tabs,
@@ -42,7 +42,7 @@ class ListTests(SimpleTestCase):
 
     def test_every_access_rule_is_data(self):
         known = {site_sections.EVERYONE, site_sections.ACCOUNT, site_sections.SUPERUSER,
-                 BOXES, BULK_VALIDATE, BULK_FACTS, PREDICTIONS, NOTICE}
+                 BOXES, BULK_VALIDATE, FACTS, BULK_FACTS, PREDICTIONS, NOTICE}
         for section in SECTIONS:
             self.assertIn(section.access, known)
             for tab in section.tabs:
@@ -59,6 +59,7 @@ class ListTests(SimpleTestCase):
             "/tools/annotate/": ("images", "annotate"),
             "/tools/bulk-validate/": ("images", "bulk_validate"),
             "/taxonomy/species/X/": ("taxonomy", "information"),
+            "/taxonomy/edits/": ("taxonomy", "edit"),
             "/tools/predictions/0b0b0b0b-0000-0000-0000-000000000000/": ("ai", "predictions"),
             "/game/leaderboard/": ("game", "play"),
             "/tools/site-notice/": ("account", "site_notice"),
@@ -112,6 +113,7 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
         cases = {
             BOXES: ("/beetles/", ["browse", "annotate"]),
             BULK_VALIDATE: ("/beetles/", ["browse", "bulk_validate"]),
+            FACTS: ("/taxonomy/", ["information", "edit"]),
             BULK_FACTS: ("/taxonomy/", ["information", "bulk_facts"]),
             PREDICTIONS: ("/tools/classify/", ["identify", "predictions"]),
             NOTICE: ("/accounts/me/", ["account", "data", "site_notice"]),
@@ -133,20 +135,22 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
     def test_superuser_sees_everything(self):
         su = self.superuser
         self.assertEqual(keys(section_tabs("/beetles/", su)), ["browse", "annotate", "bulk_validate"])
-        self.assertEqual(keys(section_tabs("/taxonomy/", su)), ["information", "bulk_facts"])
+        self.assertEqual(keys(section_tabs("/taxonomy/", su)), ["information", "edit", "bulk_facts"])
         self.assertEqual(keys(section_tabs("/tools/classify/", su)), ["identify", "predictions"])
         self.assertEqual(keys(section_tabs("/accounts/me/", su)), ["account", "data", "access_requests", "site_notice"])
         self.assertEqual(section_tabs("/game/", su), [])
 
     def test_a_tab_shows_exactly_when_its_page_opens(self):
-        """may_open agrees with each view: a hidden tab's page refuses, a shown tab's page answers."""
+        """may_open agrees with each view: a hidden tab's page refuses, a shown tab's page answers. One exception:
+        every account reads the list of updates, but only editors have it as their Edit tab (what editing needs is
+        refused by its own views: test_taxonomy_tabs.py)."""
         self.grant(BOXES, PREDICTIONS)
         self.client.force_login(self.user)
         for section in SECTIONS:
             for tab in section.tabs:
                 with self.subTest(tab=tab.key):
                     status = self.client.get(reverse(tab.url_name)).status_code
-                    self.assertEqual(may_open(self.user, tab), status == 200, status)
+                    self.assertEqual(may_open(self.user, tab) or tab.key == "edit", status == 200, status)
 
     def test_the_current_tab_and_the_override_hook(self):
         su = self.superuser
@@ -156,7 +160,7 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
                                                          TAB_CURRENT_KEY: "bulk_facts"})
         self.assertEqual(tabs[0]["url"], "?edit=1")
         self.assertEqual([t["key"] for t in tabs if t["current"]], ["bulk_facts"])
-        self.assertEqual(tabs[1]["url"], reverse("facts_bulk"))
+        self.assertEqual(tabs[-1]["url"], reverse("facts_bulk"))
 
 
 class PageTests(PageBehaviourCase):

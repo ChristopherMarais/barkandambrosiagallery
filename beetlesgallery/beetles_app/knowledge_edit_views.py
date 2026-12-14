@@ -1,8 +1,9 @@
 """
-Changing the facts on the species and group pages (knowledge_edits.py), and the list of changes.
+Changing the facts on the species and group pages (knowledge_edits.py), and the list of changes. Only editors (the "facts"
+area) change facts here; everybody with an account can read the list.
 
-    POST /taxonomy/facts/<fact id>/edit/     suggest a correction, another source, or a removal (from the fact's pop-up)
-    /taxonomy/edits/add/?taxon=species:1733  the form for a new fact, and sending it
+    POST /taxonomy/facts/<fact id>/edit/     editors: correct a fact, add a source to it, or remove it (from its pop-up)
+    /taxonomy/edits/add/?taxon=species:1733  editors: the form for a new fact, and sending it
     /taxonomy/edits/                         every change: waiting, accepted, declined, undone (?taxon=genus:Ips: that page's)
     POST /taxonomy/edits/decide/             editors: accept, decline or undo one or many; writers: take one back
     /taxonomy/edits/changes.csv              editors: all changes, for the next release of the knowledge graph
@@ -27,11 +28,12 @@ from .knowledge_people import Refused, is_editor, shown_name
 from .knowledge_sheet import cell
 from .knowledge_views import Echo, card, get_fact
 from .knowledge_words import ADD, ADDABLE, WRITTEN, boxes
+from .site_sections import TAB_CURRENT_KEY, TAB_URLS_KEY
 
 Status = KnowledgeEdit.Status
 PER_PAGE = 50
 AT_ONCE = 200
-THANKS = "Thank you. An editor will look at it."
+IN_POPUP = "beetles/includes/fact_needs_access.html"   # what an account without the area is told, inside the pop-up
 TYPED = ("source", "citation", "where", "note")
 CHANGES_COLUMNS = ["date", "person", "kind", "status", "fact_id", "taxon_id", "taxon", "relation", "statement",
                    *(f"{when}_{part}" for part in WRITTEN for when in ("old", "new")),
@@ -47,33 +49,33 @@ def _typed(request):
     return {one: request.POST[one] for one in WRITTEN if one in request.POST}
 
 
-@login_required
+@area_required(FACTS, IN_POPUP)
 @require_POST
 def fact_edit(request, fact_id):
+    """An editor corrects a fact, adds a source to it or removes it. It is on the page at once."""
     fact, kind = get_fact(fact_id), request.POST.get("kind", "")
     said = {one: request.POST.get(one, "") for one in TYPED}
     if kind == KnowledgeEdit.Kind.REMOVE:
         said = {"note": said["note"]}   # the boxes for a source are not shown then
     try:
-        edit = edits.suggest(request.user, kind, fact=fact, typed=_typed(request), seen=request.POST.get("seen", ""), **said)
+        edits.suggest(request.user, kind, fact=fact, typed=_typed(request), seen=request.POST.get("seen", ""), **said)
     except edits.OutOfDate as e:   # the boxes show what it says now; the rest of what was typed stays
         return card(request, fact, error=str(e), edit_draft={"kind": kind, **said})
     except Refused as e:
         return card(request, fact, error=str(e), edit_draft=request.POST.dict())
-    return card(request, get_fact(fact_id), changed=edit.status == Status.ACCEPTED,
-                done="Saved." if edit.status == Status.ACCEPTED else THANKS)
+    return card(request, get_fact(fact_id), changed=True, done="Saved.")
 
 
-@login_required
+@area_required(FACTS, IN_POPUP)
 def fact_add(request):
-    """Two steps in one pop-up: which kind of fact, then the form for it."""
+    """An editor adds a fact. Two steps in one pop-up: which kind of fact, then the form for it."""
     sent = _plain(request.POST if request.method == "POST" else request.GET)
     subject = sent.get("taxon", "")
     name = edits.taxon_name(subject)
-    if name is None or not edits.may_suggest(request.user, subject):
-        raise Http404("Not open for changes")
+    if name is None:
+        raise Http404("No such species or group")
     kind = ADD.get(sent.get("predicate", ""))
-    context = {"subject": subject, "name": name, "kind": kind, "kinds": ADDABLE, "editor": is_editor(request.user)}
+    context = {"subject": subject, "name": name, "kind": kind, "kinds": ADDABLE}
     if request.method == "POST":
         try:
             edit = edits.suggest(request.user, KnowledgeEdit.Kind.ADD, subject=subject, predicate=sent.get("predicate", ""),
@@ -81,9 +83,7 @@ def fact_add(request):
         except Refused as e:
             context.update(error=str(e), draft=sent)
         else:
-            if edit.status == Status.ACCEPTED:
-                return card(request, get_fact(edit.fact_id), done="Added.", changed=True)
-            context.update(done=THANKS, added=edits.described([edit], request.user, False)[0])
+            return card(request, get_fact(edit.fact_id), done="Added.", changed=True)
     if kind:
         context["boxes"] = boxes(kind.predicate, kind.section, context.get("draft"))
     return render(request, "beetles/includes/fact_add.html", context, status=400 if context.get("error") else 200)
@@ -119,11 +119,15 @@ def changes(request):
     page = Paginator(rows, PER_PAGE).get_page(request.GET.get("page"))
     edits.described(page.object_list, request.user, editor)
     keep = {key: value for key, value in (("taxon", taxon), ("mine", mine)) if value}
+    link = page_of(taxon) if taxon_name else ""
     return render(request, "beetles/fact_changes.html", {
+        # The section's tabs (site_sections.py): Information leads back to the taxon these updates are about. Edit is
+        # the editors' tab; for everybody else this list is something to read, so Information stays the current one.
+        TAB_URLS_KEY: {"information": link}, TAB_CURRENT_KEY: "edit" if editor else "information",
         "page_obj": page, "edits": page.object_list, "editor": editor, "status": status, "taxon": taxon, "mine": mine,
         "tabs": [(key, label, n, urlencode({**keep, "status": key})) for key, label, n in tabs],
         "base_params": urlencode({**keep, "status": status}), "taxon_name": taxon_name or "",
-        "taxon_link": page_of(taxon) if taxon_name else "", "here": request.get_full_path()})
+        "taxon_link": link, "here": request.get_full_path()})
 
 
 def page_of(subject):

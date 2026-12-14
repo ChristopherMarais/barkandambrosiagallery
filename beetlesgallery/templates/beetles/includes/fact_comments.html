@@ -6,14 +6,14 @@
   <div class="kg-comment{% if c.hidden_at %} kg-comment-hidden{% endif %}">
     {% if c.hidden_at %}
     <p class="kg-note">Comment hidden by {{ c.hider }}: {{ c.hidden_reason }}</p>
-    {% if editor %}<p class="kg-comment-text">{{ c.text|urlizetrunc:60|linebreaksbr }}</p>
+    {% if editing %}<p class="kg-comment-text">{{ c.text|urlizetrunc:60|linebreaksbr }}</p>
     <form method="post" action="{% url 'comment_hide' c.pk %}" data-kg-form>{% csrf_token %}<button name="show" value="1" class="kg-all">Show again</button></form>{% endif %}
     {% else %}
     <p class="kg-comment-by"><b>{{ c.name }}</b>{% if c.vote %} <span class="{% if c.vote.agrees %}kg-agree{% else %}kg-question{% endif %}">{% if c.vote.agrees %}✓ agrees{% else %}? {{ c.vote.get_reason_display|lower }}{% endif %}</span>{% endif %} <time datetime="{{ c.created_at|date:"c" }}">{{ c.created_at|date:"j M Y" }}</time></p>
     <p class="kg-comment-text">{{ c.text|urlizetrunc:60|linebreaksbr }}</p>
     {% if c.own %}
     <form method="post" action="{% url 'comment_hide' c.pk %}" data-kg-form>{% csrf_token %}<button class="kg-all">Remove</button></form>
-    {% elif editor %}
+    {% elif editing %}
     <details><summary class="kg-all">Hide</summary>
       <form method="post" action="{% url 'comment_hide' c.pk %}" class="kg-hide" data-kg-form>{% csrf_token %}<input name="reason" required maxlength="200" aria-label="Why hide it" placeholder="Why? Everyone sees this"> <button class="btn-secondary">Hide</button></form>
     </details>
