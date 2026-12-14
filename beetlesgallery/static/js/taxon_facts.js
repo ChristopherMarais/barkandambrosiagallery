@@ -223,7 +223,11 @@
   window.loadTaxonFacts = function (element, url) {
     element.dataset.kgUrl = url;
     fetch(url + "?panel=1").then(read)
-      .then(function (html) { if (element.isConnected) element.innerHTML = html; })
+      .then(function (html) {
+        if (!element.isConnected) return;
+        element.innerHTML = html;
+        if (window.progressiveImages) window.progressiveImages(element);   // its large photos, sharp
+      })
       .catch(function () {
         if (element.isConnected) element.innerHTML = '<p class="kg-note">The facts could not be loaded.</p>';
       });

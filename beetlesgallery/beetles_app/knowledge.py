@@ -126,19 +126,26 @@ def _thumb(name):
     return ImageAsset._meta.get_field("thumb_small").storage.url(name) if name else ""
 
 
+def _full(file, sha256):
+    """The whole photo, as the specimen pages show it: a thumbnail is far too small for a large place (BUG-2, staging review)."""
+    return ImageAsset(image_file=file, image_sha256=sha256).display_url if file else ""
+
+
 def images(species_id):
     """(the first photos of a species, how many there are). Checked photos first, then those with the fewest beetles in
     them: one beetle says more about what it is than a tray of forty."""
     rows = list(Beetles.objects.filter(is_deleted=False, image_asset__isnull=False, depicts_valid_name_id=species_id)
-                .order_by("id").values_list("image_asset_id", "id", "image_asset__thumb_small", "image_asset__is_validated"))
+                .order_by("id").values_list("image_asset_id", "id", "image_asset__thumb_small", "image_asset__is_validated",
+                             "image_asset__image_file", "image_asset__image_sha256"))
     beetles = Counter(asset for asset, *_ in rows)
     photos = sorted({row[0]: row for row in reversed(rows)}.values(), key=lambda r: (not r[2], not r[3], beetles[r[0]], str(r[0])))
-    return [{"thumb": _thumb(thumb), "link": reverse("beetle_detail", kwargs={"beetle_id": beetle}), "name": ""}
-            for _, beetle, thumb, _ in photos[:IMAGES_SHOWN]], len(photos)
+    return [{"thumb": _thumb(thumb), "full": "" if i else _full(file, sha256), "name": "",   # only the first one is shown large
+             "link": reverse("beetle_detail", kwargs={"beetle_id": beetle})}
+            for i, (_, beetle, thumb, _, file, sha256) in enumerate(photos[:IMAGES_SHOWN])], len(photos)
 
 
 def _thumbs(rank, name):
-    """{species id, genus or tribe: its best photo} for everything one step below a group."""
+    """{species id, genus or tribe: (its best photo small, and whole)} for everything one step below a group."""
     below = BELOW[rank]
     found = Beetles.objects.filter(is_deleted=False, image_asset__thumb_small__gt="", **{f"taxon__{rank}": name})
     if below == "species":
@@ -148,8 +155,8 @@ def _thumbs(rank, name):
     else:
         key = first = f"taxon__{below}"
         order = (first, "-image_asset__is_validated", "id")
-    return {one: _thumb(thumb) for one, thumb in
-            found.order_by(*order).distinct(first).values_list(key, "image_asset__thumb_small")}
+    return {one: (_thumb(thumb), _full(file, sha256)) for one, thumb, file, sha256 in found.order_by(*order).distinct(first)
+            .values_list(key, "image_asset__thumb_small", "image_asset__image_file", "image_asset__image_sha256")}
 
 
 def glance(taxon, rank=None):
@@ -255,7 +262,8 @@ def children(rank, name):
         about = taxon.glance if taxon else {}
         hosts = about.get("hosts") or about.get("collected") or {}
         cards.append({
-            "name": title, "link": link, "thumb": thumbs.get(key, ""), "has_photo": key in thumbs, "species": about.get("species", 0),
+            "name": title, "link": link, "thumb": thumbs.get(key, ("", ""))[0], "full": thumbs.get(key, ("", ""))[1],
+            "has_photo": key in thumbs, "species": about.get("species", 0),
             "length": _length(taxon, None if below == "species" else below) if taxon else "",
             "hosts": [one for one, _ in hosts.get("top", [])[:2 if below == "species" else 3]],
             "continents": about.get("continents", []),

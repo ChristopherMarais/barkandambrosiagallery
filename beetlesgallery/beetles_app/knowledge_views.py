@@ -71,7 +71,8 @@ def species_page(request, species_id):
     if request.GET.get("panel"):
         return render(request, "beetles/includes/taxon_facts.html", {**context, "panel": True})
     context["images"], context["n_images"] = knowledge.images(species_id)
-    context["all_images"] = {"genus": taxon.genus, "species": taxon.species, "subspecies": taxon.subspecies}
+    names = (("genus", taxon.genus), ("species", taxon.species), ("subspecies", taxon.subspecies))
+    context["all_images"] = urlencode([(rank, name) for rank, name in names if name])
     context["tree"] = urlencode({"species": species_id})
     context["names"] = taxon.synonyms.order_by("year", "described_scientific_name")
     context["above"] = [(rank, getattr(taxon, rank)) for rank in ("subfamily", "tribe", "genus") if getattr(taxon, rank)]
@@ -100,7 +101,7 @@ def group_page(request, rank, name):
                **knowledge.sections(f"{rank}:{name}", request.user, editing(request))}
     context["images"] = [card for card in context["children"] if card["thumb"]][:4]   # one of each of four of its taxa
     context["before"], context["after"] = knowledge.beside(rank, name, first)
-    context["all_images"] = {rank: name}
+    context["all_images"] = urlencode({rank: name})
     context["above"] = [(r, getattr(first, r)) for r in ("subfamily", "tribe", "genus")
                         if people.RANKS.index(r) < people.RANKS.index(rank) and getattr(first, r)]
     context["tree"] = urlencode([*context["above"], (rank, name)])
