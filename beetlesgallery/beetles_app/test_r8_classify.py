@@ -54,16 +54,19 @@ class OptionsTests(PageCase):
     def options(self, page):
         return between(page, '<details id="optionsPanel"', "</details>")
 
-    def test_one_disclosure_holds_the_model_the_checkbox_and_the_examples(self):
+    def test_one_disclosure_holds_the_model_and_the_checkbox(self):
         page = self.page()
         tool = between(page, '<h1 class="page-title">IBBI-AI</h1>', 'id="canvasContainer"')
         self.assertEqual(tool.count("<details"), 1)   # one disclosure, not one per setting
         options = self.options(page)
         self.assertRegex(options, r"</i>\s*Options\s*</span>")
-        for marker in ('id="modelSelect"', 'data-testid="ibbi-link"', 'data-testid="model-help"', 'id="dontKeep"',
-                       'class="example-btn', "Try an example"):
+        for marker in ('id="modelSelect"', 'data-testid="ibbi-link"', 'data-testid="model-help"', 'id="dontKeep"'):
             self.assertIn(marker, options, marker)
         self.assertNotRegex(opening_tag(page, 'id="optionsPanel"'), r"\sopen[\s>=]")   # folded away until wanted
+        # Examples sit visibly outside Options (A3 / UX-4)
+        self.assertNotIn('class="example-btn', options)
+        self.assertIn('class="example-btn', tool)
+        self.assertIn("Try an example", tool)
 
     def test_the_model_and_the_checkbox_are_sent_with_the_form(self):
         page = self.page()
@@ -198,7 +201,7 @@ class LessTextTests(PageCase):
         button = page[page.index('class="example-btn'):]
         button = button[:button.index("</button>")]
         self.assertIn("title=", button)
-        self.assertIn("TH Atkinson", page[page.index('class="example-btn'):page.index("</details>")])
+        self.assertIn("TH Atkinson", page[page.index('data-testid="classify-examples"'):page.index('id="classifyForm"')])
 
 
 class CentredPillTests(SimpleTestCase):
