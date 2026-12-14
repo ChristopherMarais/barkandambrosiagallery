@@ -48,7 +48,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
             </div>
         </div>
 
-        {% comment %} Options: the model, the "don't keep my image" choice and the examples, folded away (owner, round 8). The
+        {% comment %} Options: the model and the "don't keep my image" choice, folded away (owner, round 8). The
            picker and the checkbox sit outside the form, so form="classifyForm" keeps them in what Classify sends. The
            summary line says which model is picked and whether the image is kept, so nothing is hidden by surprise. {% endcomment %}
         <details id="optionsPanel" class="group rounded-lg border border-gray-200 bg-white shadow-xs" data-testid="classify-options">
@@ -88,23 +88,23 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
                     Unless you tick this, an image with a bark or ambrosia beetle in it is added to the gallery as an unvalidated image for experts to check (location data removed).
                     <a href="#" id="showTerms" class="underline hover:text-black">Details</a></span>
                 </label>
-
-                {% if examples %}
-                <div>
-                    <div class="card-label mb-2">Try an example</div>
-                    {# Each photo's credit and licence is its tooltip (CC-BY: the attribution stays with the photo) #}
-                    <div class="flex flex-wrap gap-2">
-                        {% for ex in examples %}
-                        <button type="button" class="example-btn group text-left rounded-lg border border-gray-200 overflow-hidden hover:border-gray-500 transition w-16 shrink-0"
-                            data-src="{{ ex.src }}" data-name="{{ ex.file }}" title="{{ ex.title }}{% if ex.credit %} &middot; {{ ex.credit }}{% endif %}{% if ex.licence %} &middot; {{ ex.licence }}{% endif %}">
-                            <img src="{{ ex.src }}" alt="{{ ex.title }}{% if ex.credit %}, photo: {{ ex.credit }}{% endif %}{% if ex.licence %} ({{ ex.licence }}){% endif %}" class="block w-full h-16 object-cover bg-gray-100" loading="lazy" decoding="async">
-                        </button>
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endif %}
             </div>
         </details>
+
+        {% if examples %}
+        <div data-testid="classify-examples">
+            <div class="card-label mb-2">Try an example</div>
+            {# Each photo's credit and licence is its tooltip (CC-BY: the attribution stays with the photo) #}
+            <div class="flex flex-wrap gap-2">
+                {% for ex in examples %}
+                <button type="button" class="example-btn group text-left rounded-lg border border-gray-200 overflow-hidden hover:border-gray-500 transition w-16 shrink-0"
+                    data-src="{{ ex.src }}" data-name="{{ ex.file }}" title="{{ ex.title }}{% if ex.credit %} &middot; {{ ex.credit }}{% endif %}{% if ex.licence %} &middot; {{ ex.licence }}{% endif %}">
+                    <img src="{{ ex.src }}" alt="{{ ex.title }}{% if ex.credit %}, photo: {{ ex.credit }}{% endif %}{% if ex.licence %} ({{ ex.licence }}){% endif %}" class="block w-full h-16 object-cover bg-gray-100" loading="lazy" decoding="async">
+                </button>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
 
         <div class="flex flex-col gap-2">
             {# Classify sits between the options and the photo (owner, round 8); it waits, greyed, until there is a photo #}
@@ -214,6 +214,27 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
 
             {# One link for the name the selected box is reported as, when our species list has it (taxon_links.py) #}
             <p id="aboutTaxon" class="hidden mt-3 text-sm" data-testid="about-taxon"></p>
+
+            {% if user.is_authenticated %}
+            {# Flag a wrong box or name on a kept photo; posts to report_roi (GameReport) for curators #}
+            <div id="aiFlag" class="hidden mt-3" data-testid="ai-flag" data-flag-url="{% url 'report_roi' '00000000-0000-0000-0000-000000000000' %}">
+                <div class="flex flex-wrap items-center gap-3">
+                    <button type="button" id="aiFlagBtn" class="btn-secondary text-xs" aria-expanded="false" aria-controls="aiFlagPanel" data-testid="ai-flag-btn">
+                        <i class="fi fi-rr-flag cls-icon" aria-hidden="true"></i>
+                        <span>Flag wrong box or name</span>
+                    </button>
+                    <span id="aiFlagStatus" class="hidden text-xs text-gray-600" role="status" aria-live="polite" data-testid="ai-flag-status"></span>
+                </div>
+                <div id="aiFlagPanel" class="hidden mt-2 p-3 rounded-lg border border-gray-200 bg-gray-50 space-y-2" data-testid="ai-flag-panel">
+                    <input type="text" id="aiFlagNote" maxlength="300" placeholder="Optional note (e.g. correct species)" aria-label="Optional note"
+                        class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-xs text-gray-700 focus:border-gray-500" data-testid="ai-flag-note">
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" class="ai-flag-reason btn-secondary text-xs" data-reason="wrong_label" data-testid="ai-flag-wrong-name">Wrong name</button>
+                        <button type="button" class="ai-flag-reason btn-secondary text-xs" data-reason="bad_box" data-testid="ai-flag-bad-box">Box doesn't fit</button>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
 
             <div id="tagsContainer" class="mt-4 flex flex-wrap gap-2 pt-4 border-t border-gray-100"></div>
 
@@ -333,6 +354,11 @@ document.addEventListener('DOMContentLoaded', () => {
         keepHint: document.getElementById('keepHint'),
         ranksPanel: document.getElementById('ranksPanel'),
         aboutTaxon: document.getElementById('aboutTaxon'),
+        aiFlag: document.getElementById('aiFlag'),
+        aiFlagBtn: document.getElementById('aiFlagBtn'),
+        aiFlagPanel: document.getElementById('aiFlagPanel'),
+        aiFlagNote: document.getElementById('aiFlagNote'),
+        aiFlagStatus: document.getElementById('aiFlagStatus'),
         serverNote: document.getElementById('serverNote'),
         modelSelect: document.getElementById('modelSelect'),
         dontKeep: document.getElementById('dontKeep'),
@@ -372,6 +398,7 @@ document.addEventListener('DOMContentLoaded', () => {
         crop: null,        // that part, in the shown photo's pixels: {x, y, w, h}
         showingCrop: false, // the preview (and the last answer) is the cropped part
         assetId: null, // A gallery photo: the server classifies its own copy (no upload)
+        flagged: new Map(), // roi_id -> status text after flagging a kept box
         cameraStreamObj: null
     };
 
@@ -431,6 +458,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const det = state.detections[index];
         renderRanks(det);
         renderAbout(det);
+        renderFlag(det);
 
         // Update Chart Label
         ui.chartLabel.innerText = `${det.label} (${Math.round(confidenceOf(det) * 100)}%)`;
@@ -494,6 +522,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (index !== -1) { updateChartData(index); return; }
         ui.ranksPanel.classList.add('hidden');
         ui.aboutTaxon.classList.add('hidden');
+        renderFlag(null);
         ui.chartLabel.textContent = state.detections.length ? 'Move the slider left to see boxes' : 'No beetles found';
         ui.chartLabel.className = 'text-xs font-medium text-gray-500 bg-gray-100 px-2 py-1 rounded-sm';
         ui.chartLabel.style.backgroundColor = '';
@@ -531,6 +560,61 @@ document.addEventListener('DOMContentLoaded', () => {
         const link = taxonLink(best.link, 'text-gray-600 hover:text-gray-800', text, icon);
         ui.aboutTaxon.replaceChildren(...(link ? [link] : []));
         ui.aboutTaxon.classList.toggle('hidden', !link);
+    }
+
+    // Flag a kept box (signed-in users only): posts to report_roi (GameReport) for curators
+    function renderFlag(det) {
+        if (!ui.aiFlag) return;
+        const roiId = det && det.roi_id;
+        ui.aiFlag.classList.toggle('hidden', !roiId);
+        if (!roiId) return;
+        ui.aiFlagPanel.classList.add('hidden');
+        ui.aiFlagBtn.setAttribute('aria-expanded', 'false');
+        ui.aiFlagNote.value = '';
+        const msg = state.flagged.get(roiId) || '';
+        ui.aiFlagStatus.textContent = msg;
+        ui.aiFlagStatus.classList.toggle('hidden', !msg);
+    }
+
+    if (ui.aiFlagBtn && ui.aiFlagPanel) {
+        ui.aiFlagBtn.addEventListener('click', () => {
+            const open = ui.aiFlagPanel.classList.toggle('hidden') === false;
+            ui.aiFlagBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (open) ui.aiFlagNote.focus();
+        });
+        ui.aiFlagPanel.querySelectorAll('.ai-flag-reason').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const det = state.detections[state.selectedIndex];
+                if (!det || !det.roi_id) return;
+                const roiId = det.roi_id;
+                const url = ui.aiFlag.dataset.flagUrl.replace('00000000-0000-0000-0000-000000000000', roiId);
+                const csrf = ui.form.querySelector('input[name="csrfmiddlewaretoken"]')?.value || '';
+                const buttons = ui.aiFlagPanel.querySelectorAll('.ai-flag-reason');
+                buttons.forEach(b => { b.disabled = true; });
+                try {
+                    const res = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+                        body: JSON.stringify({ reason: btn.dataset.reason, note: ui.aiFlagNote.value.trim() }),
+                    });
+                    const payload = res.ok ? await res.json() : null;
+                    const msg = payload ? (payload.already ? 'Already flagged.' : 'Flagged for curators.') : 'Could not send flag. Please try again.';
+                    if (payload) {
+                        state.flagged.set(roiId, msg);
+                        ui.aiFlagPanel.classList.add('hidden');
+                        ui.aiFlagBtn.setAttribute('aria-expanded', 'false');
+                        ui.aiFlagNote.value = '';
+                    }
+                    ui.aiFlagStatus.textContent = msg;
+                    ui.aiFlagStatus.classList.remove('hidden');
+                } catch (err) {
+                    ui.aiFlagStatus.textContent = 'Could not send flag. Please try again.';
+                    ui.aiFlagStatus.classList.remove('hidden');
+                } finally {
+                    buttons.forEach(b => { b.disabled = false; });
+                }
+            });
+        });
     }
 
     // Subfamily to species: what the model says at each rank, greyed where it is not sure
@@ -774,6 +858,8 @@ document.addEventListener('DOMContentLoaded', () => {
         state.detections = [];
         state.selectedIndex = -1;
         state.hoveredIndex = -1;
+        state.flagged = new Map();
+        renderFlag(null);
         ui.analysisDetails.classList.add('hidden');
         ui.confidenceBar.classList.add('hidden');
     }
@@ -1263,6 +1349,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 state.classNames = data.class_names;
                 state.keepThreshold = data.keep_threshold ?? state.keepThreshold;
                 state.kept = ['saved', 'attached'].includes(data.saved);
+                state.flagged = new Map();
                 state.selectedIndex = -1;
                 state.hoveredIndex = -1;
 
@@ -1270,14 +1357,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 initChart();
 
                 // Tags (the slider hides those below it): pills with their dot and text centred
-                ui.tagsContainer.innerHTML = '';
+                ui.tagsContainer.replaceChildren();
                 state.detections.forEach((det, i) => {
                     const btn = document.createElement('button');
                     btn.type = 'button';
                     btn.dataset.index = i;
                     btn.className = "cls-pill h-8 px-3 gap-2 bg-gray-100 hover:bg-gray-200 text-xs font-medium transition-colors border border-transparent focus:border-gray-500";
-                    const color = getBoxColor(i);
-                    btn.innerHTML = `<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${color}"></span><span>${det.label}</span><span class="text-gray-500">${Math.round(confidenceOf(det)*100)}%</span>`;
+                    const dot = document.createElement('span');
+                    dot.className = 'w-2.5 h-2.5 rounded-full shrink-0';
+                    dot.style.backgroundColor = getBoxColor(i);
+                    const labelSpan = document.createElement('span');
+                    labelSpan.textContent = det.label;
+                    const pctSpan = document.createElement('span');
+                    pctSpan.className = 'text-gray-500';
+                    pctSpan.textContent = `${Math.round(confidenceOf(det) * 100)}%`;
+                    btn.append(dot, labelSpan, pctSpan);
                     btn.onclick = () => {
                         select(i);
                         draw();

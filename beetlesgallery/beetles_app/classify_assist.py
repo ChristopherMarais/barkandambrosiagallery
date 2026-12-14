@@ -318,6 +318,7 @@ def add_rois(asset, result, user):
         for box, det in suggestions.detections(width, height):
             there = _overlapping(box, existing)
             if there is not None:
+                det["roi_id"] = str(there.id)
                 # Not a new beetle, but the AI's name for it is still kept (once per model; never a label)
                 if there.id in before and there.id not in suggested and suggestions.save(there, det):
                     suggested.add(there.id)
@@ -347,6 +348,7 @@ def add_rois(asset, result, user):
                     image_asset=asset, depicts_valid_name_id=taxon.valid_species_id if taxon else None,
                     **inherited, **audit,
                 )
+            det["roi_id"] = str(roi.id)
             if roi.id not in suggested and suggestions.save(roi, det):
                 suggested.add(roi.id)
             existing.append((box, roi))
@@ -376,6 +378,7 @@ def attach_suggestions(asset, result, user):
                 roi, only_boxless = only_boxless, None
             if roi is None or roi.id in suggested:
                 continue
+            det["roi_id"] = str(roi.id)
             if suggestions.save(roi, det):
                 suggested.add(roi.id)
                 attached += 1

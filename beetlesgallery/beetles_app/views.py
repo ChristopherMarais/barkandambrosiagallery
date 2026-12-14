@@ -1580,6 +1580,10 @@ def tool_classify(request):
                 "message": "Processing failed. Please try again later."
             }, status=500)
         data["keep_threshold"] = classify_assist.KEEP_THRESHOLD   # what was kept, whatever the slider says
+        # Only signed-in users can flag a kept box on the AI page (report_roi requires login)
+        if not request.user.is_authenticated:
+            for det in data.get("detections") or []:
+                det.pop("roi_id", None)
         from . import taxon_links
         taxon_links.add_links(data)   # each name that is in our species list leads to it; never fails the answer
         return JsonResponse(data)
