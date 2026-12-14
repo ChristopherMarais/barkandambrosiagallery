@@ -98,6 +98,8 @@ a fact or comment on it; they no longer suggest updates on the pages.
 * `/taxonomy/edits/` lists every update with who made it and why, for everyone with an account. An update can still
   wait for an editor, who accepts or declines it there (many at once if they like; declining needs a reason, which the
   writer sees), but no page makes a waiting update now.
+* For editors that page also has a list **Questioned**: the facts on the pages that people question, the most questioned
+  first, with the reasons and how many agree. Each opens on its taxon's page, ready for editing.
 * Any accepted update can be undone, and accepted again. Nothing is deleted. When two corrections of a fact build on each
   other, the last one is undone first.
 * The length in the box at the top is the release's own estimate. Changing a size in the list does not change it.

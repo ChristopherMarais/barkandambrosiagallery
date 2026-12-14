@@ -8,13 +8,14 @@
   {% if taxon_link %}{% include "beetles/includes/back_link.html" with url=taxon_link label=taxon_name %}{% else %}{% url 'taxonomy_browser' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Taxonomy browser" %}{% endif %}
   <h1 class="page-title">Updates</h1>
   <p class="kg-note">
-    {% if taxon_name %}About {{ taxon_name }}. <a href="{% url 'fact_changes' %}">All updates</a>
+    {% if status == "questioned" %}Facts that people question, the most questioned first.{% if taxon_name %} About {{ taxon_name }}. <a href="{% url 'fact_changes' %}?status=questioned">All of them</a>{% endif %}
+    {% elif taxon_name %}About {{ taxon_name }}. <a href="{% url 'fact_changes' %}">All updates</a>
     {% elif mine %}Yours. <a href="{% url 'fact_changes' %}">All updates</a>
     {% else %}What people updated on the species pages, and why. <a href="{% url 'fact_changes' %}?mine=1">Only mine</a>{% endif %}
     {% if editor %}<a href="{% url 'changes_csv' %}">Download all (CSV)</a>{% endif %}
   </p>
 
-  <div class="mb-4 flex rounded-lg border border-gray-300 overflow-hidden" role="tablist">
+  <div class="kg-lists mb-4 flex rounded-lg border border-gray-300 overflow-hidden" role="tablist">
     {% for key, label, n, query in tabs %}
     <a href="?{{ query }}" role="tab" aria-selected="{% if status == key %}true{% else %}false{% endif %}"
       class="flex-1 min-w-0 whitespace-nowrap overflow-hidden text-center px-2 sm:px-4 py-2 text-xs sm:text-sm font-semibold {% if not forloop.first %}border-l border-gray-300{% endif %} {% if status == key %}bg-gray-600 text-white{% else %}bg-white text-gray-700 hover:bg-gray-100{% endif %}">
@@ -22,7 +23,18 @@
     {% endfor %}
   </div>
 
-  {% if edits %}
+  {% if status == "questioned" and edits %}
+  <ul class="kg-change-list" data-testid="questioned">
+    {% for fact in page_obj %}<li><div class="kg-change">
+      <p class="kg-comment-by">{% if not taxon %}<b>{{ fact.taxon|default:fact.subject }}</b> {% endif %}Questioned by {{ fact.n_question|digit_groups }}{% if fact.reasons %}: {% for words, n in fact.reasons %}{{ words }} {{ n|digit_groups }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}. Agreed by {{ fact.n_agree|digit_groups }}.</p>
+      <p class="kg-change-says"><button type="button" data-fact="{{ fact.fact_id }}">{{ fact.says }}</button></p>
+      <p class="kg-note"><a href="{{ fact.link }}" data-testid="questioned-link">Open on its page</a></p>
+    </div></li>{% endfor %}
+  </ul>
+  {% include "beetles/includes/pager.html" with page=page_obj param="page" anchor="changes" %}
+  {% elif status == "questioned" %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="Nobody questions a fact right now." compact=True %}
+  {% elif edits %}
   {% if editor and status == "waiting" %}
   <form id="many" method="post" action="{% url 'fact_decide' %}" class="kg-many" data-testid="many">{% csrf_token %}<button disabled hidden></button><input type="hidden" name="next" value="{{ here }}">
     <label><input type="checkbox" data-kg-tick-all> All on this page</label>

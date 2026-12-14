@@ -13,7 +13,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from .knowledge_glance import LOOKS_ORDER, Glances
@@ -69,6 +69,25 @@ def put_on(facts, keep_removed=False, **which):
         if keep_removed or not fact.removed:
             out.append(fact)
     return out
+
+
+def questioned(**which):
+    """The facts on the pages that somebody questions, the most questioned first: for editors. One query, each fact with
+    n_question, n_agree, how many give each reason (q_<reason>) and its taxon's name (taxon). As on the pages (put_on and
+    knowledge_people.add_votes), a removed fact is left out and votes from before the last correction do not count.
+    ``which`` picks the facts: subject="species:1733"."""
+    mine = KnowledgeEdit.objects.filter(fact=OuterRef("pk"))
+    since = Q(corrected__isnull=True) | Q(votes__updated_at__gte=F("corrected"))
+    asks = Q(votes__agrees=False) & since
+    some = KnowledgeVote.objects.filter(agrees=False).values("fact")   # start from the few votes, not from every fact
+    return (KnowledgeFact.objects.filter(~Exists(mine.filter(kind=Kind.REMOVE, status=Status.ACCEPTED)), pk__in=some,
+                                         in_release=True, **which)
+            .annotate(corrected=Subquery(mine.filter(kind=Kind.CORRECT, status__in=LIVE).order_by("-decided_at", "-id")
+                                         .values("decided_at")[:1]),
+                      taxon=Subquery(KnowledgeTaxon.objects.filter(pk=OuterRef("subject")).values("name")[:1]))
+            .annotate(n_question=Count("votes", filter=asks), n_agree=Count("votes", filter=Q(votes__agrees=True) & since),
+                      **{f"q_{key}": Count("votes", filter=asks & Q(votes__reason=key)) for key in KnowledgeVote.Reason.values})
+            .filter(n_question__gt=0).order_by("-n_question", "subject", "fact_id"))
 
 
 def facts_of(subjects, **more):
