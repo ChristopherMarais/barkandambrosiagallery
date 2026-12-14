@@ -1,0 +1,25 @@
+{% load beetle_tags %}{% comment %}
+A card for each taxon one step down (knowledge.children), with a box that filters them. Those without a photo come after
+the others, as smaller cards.
+{% endcomment %}
+<section class="kg-section" id="kg-children" data-testid="children" data-kg-filtered>
+  <div class="kg-cards-head">
+    <h2>{{ below_title }} <span data-kg-left>{{ children|length|digit_groups }}</span></h2>
+    {% if children|length > 6 %}<input type="search" class="kg-input" data-kg-filter aria-label="Filter {{ below_title|lower }}" placeholder="{% if release %}Name, host genus or country{% else %}Name{% endif %}">{% endif %}
+  </div>
+  {% regroup children by has_photo as halves %}
+  {% for half in halves %}
+  {% if not half.grouper and halves|length > 1 %}<h3 class="kg-no-photo">No photo yet</h3>{% endif %}
+  <ul class="kg-cards{% if not half.grouper %} kg-cards-plain{% endif %}">
+    {% for c in half.list %}<li data-find="{{ c.find }}"><a href="{{ c.link }}">
+      {% if c.thumb %}<img src="{{ c.thumb }}" alt="" loading="lazy" decoding="async">{% endif %}
+      <span class="kg-card-text">
+        <b>{% if below == "tribe" %}{{ c.name }}{% else %}<i>{{ c.name }}</i>{% endif %}</b>
+        {% if c.species or c.length %}<span>{% if c.species %}{{ c.species|digit_groups }} species{% if c.length %} · {% endif %}{% endif %}{{ c.length }}</span>{% endif %}
+        {% if c.hosts %}<span>On {% for h in c.hosts %}{% if not forloop.first %}, {% endif %}<i>{{ h }}</i>{% endfor %}</span>{% endif %}
+        {% if c.continents %}<span>{{ c.continents|slice:":3"|join:", " }}{% if c.continents|length > 3 %} and more{% endif %}</span>{% endif %}
+      </span></a></li>{% endfor %}
+  </ul>
+  {% endfor %}
+  <p class="kg-note" data-kg-none hidden>None of them match.</p>
+</section>

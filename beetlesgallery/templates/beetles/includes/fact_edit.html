@@ -1,0 +1,30 @@
+{% load beetle_tags %}{% comment %}
+One change to the facts (knowledge_edits.described): what it was and is, its source, who did it, and what this person may
+do with it. In the list of changes (next: the page to come back to), in a fact's pop-up (card: the fact's id), and in the
+list of one upload (in_upload), which says at its top who made it, and why when that is the same for all (same_note).
+{% endcomment %}
+<div class="kg-change" data-testid="change">
+  <p class="kg-comment-by"><span class="kg-kind kg-kind-{{ edit.kind }}">{{ edit.get_kind_display }}</span>{% if not in_upload %} <b>{{ edit.by }}</b> <time datetime="{{ edit.created_at|date:"c" }}">{{ edit.created_at|date:"j M Y" }}</time>{% endif %}{% if edit.waits %} <em class="kg-waits">waiting</em>{% endif %}{% if edit.upload_id and areas.bulk_facts and not in_upload %} <a class="kg-in-upload" href="{% url 'facts_upload' edit.upload_id %}">from a sheet</a>{% endif %}</p>
+  {% if not card %}<p class="kg-change-says">{% if edit.fact %}<button type="button" data-fact="{{ edit.fact_id }}">{{ edit.says }}</button>{% else %}{{ edit.says }}{% endif %}</p>{% endif %}
+  {% if edit.changes %}<ul class="kg-diff">{% for title, old, new in edit.changes %}<li><span>{{ title }}</span> {% if old %}<del>{{ old }}</del>{% else %}<span class="kg-empty">empty</span>{% endif %} → {% if new %}<ins>{{ new }}</ins>{% else %}<span class="kg-empty">empty</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if edit.citation %}<p class="kg-change-source">{% if edit.url %}<a href="{{ edit.url }}" target="_blank" rel="noopener nofollow">{{ edit.citation }}</a>{% else %}{{ edit.citation }}{% endif %}{% if edit.where %} <small>{{ edit.where }}</small>{% endif %}</p>{% elif edit.where %}<p class="kg-change-source"><small>{{ edit.where }}</small></p>{% endif %}
+  {% if edit.note and edit.note != same_note %}<p class="kg-comment-text">{{ edit.note|urlizetrunc:60|linebreaksbr }}</p>{% endif %}
+  {% if edit.decider and edit.status != "accepted" or edit.decider and edit.decider != edit.by or edit.decision_note %}<p class="kg-note">{{ edit.get_status_display }} by {{ edit.decider|default:"a former member" }}, {{ edit.decided_at|date:"j M Y" }}{% if edit.decision_note %}: {{ edit.decision_note }}{% endif %}</p>{% endif %}
+  {% if edit.status == "taken" %}<p class="kg-note">The knowledge graph now says the same.</p>{% endif %}
+  {% if edit.check_again == "gone" %}<p class="kg-note kg-again">The knowledge graph no longer has this fact, so it is off the page. Add it again if it should stay.</p>
+  {% elif edit.check_again == "twice" %}<p class="kg-note kg-again">The knowledge graph now has this fact of its own too, so it is listed twice. Please remove one of them.</p>
+  {% elif edit.check_again %}<p class="kg-note kg-again">The knowledge graph changed this fact since. Is the update still right?</p>{% endif %}
+  {% if edit.can_decide or edit.can_undo or edit.can_accept_again or edit.can_keep or edit.own %}
+  <form method="post" action="{% url 'fact_decide' %}" class="kg-decide"{% if card %} data-kg-form{% endif %}>{% csrf_token %}
+    <button disabled hidden></button>{# so that Enter in the box for the reason does not press Accept #}
+    <input type="hidden" name="edit" value="{{ edit.pk }}">{% if card %}<input type="hidden" name="card" value="{{ card }}">{% else %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    {% if edit.can_decide %}
+    <button name="do" value="accept" class="btn-primary">Accept</button>
+    <details class="kg-reason"><summary class="btn-secondary">Decline</summary><span><input name="why" maxlength="300" aria-label="Why decline it" placeholder="Why? The writer sees this"> <button name="do" value="decline" class="btn-secondary">Decline</button></span></details>
+    {% elif edit.can_accept_again %}<button name="do" value="accept" class="btn-secondary">Accept after all</button>{% endif %}
+    {% if edit.can_keep %}<button name="do" value="keep" class="btn-primary">{% if edit.check_again == "changed" %}Keep it{% else %}OK{% endif %}</button>{% endif %}
+    {% if edit.can_undo %}<button name="do" value="undo" class="{% if card %}kg-all{% else %}btn-secondary{% endif %}">Undo</button>{% endif %}
+    {% if edit.own %}<button name="do" value="take_back" class="kg-all">Take it back</button>{% endif %}
+  </form>
+  {% endif %}
+</div>

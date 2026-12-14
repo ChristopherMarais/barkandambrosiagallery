@@ -5,36 +5,43 @@
 
 {% block content %}
 <div class="kg-page">
-  <nav class="kg-crumbs" aria-label="Classification">
-    <a href="{% url 'taxonomy_browser' %}?{{ tree }}">Taxonomy browser</a>
-    {% for above_rank, name in above %}<span>›</span> <a href="{% url 'group_page' above_rank name %}">{{ name }}</a>{% endfor %}
+  <div class="kg-top">
+    <nav class="kg-crumbs" aria-label="Classification">
+      <a href="{% url 'taxonomy_browser' %}?{{ tree }}">Taxonomy browser</a>
+      {% for above_rank, name in above %}<span>›</span> <a href="{% url 'group_page' above_rank name %}">{{ name }}</a>{% endfor %}
+    </nav>
+    <form class="kg-search" action="{% url 'taxon_find' %}" role="search" data-kg-search>
+      <input type="search" name="q" class="kg-input" autocomplete="off" required minlength="2" aria-label="Go to a species, genus or tribe" placeholder="Go to a species, genus or tribe">
+      <ul class="kg-found" hidden></ul>
+    </form>
+  </div>
+  {% if before or after %}
+  <nav class="kg-beside" aria-label="{% if taxon %}Other species of this genus{% else %}Other {{ rank }} pages{% endif %}">
+    {% if before %}<a href="{{ before.link }}" rel="prev">‹ {% if taxon or rank == "genus" %}<i>{{ before.name }}</i>{% else %}{{ before.name }}{% endif %}</a>{% endif %}
+    {% if after %}<a href="{{ after.link }}" rel="next">{% if taxon or rank == "genus" %}<i>{{ after.name }}</i>{% else %}{{ after.name }}{% endif %} ›</a>{% endif %}
   </nav>
+  {% endif %}
   <h1 class="page-title">{% if taxon or rank == "genus" %}<i>{{ title }}</i>{% else %}{{ title }}{% endif %}{% if authority %} <span class="kg-authority">{{ authority }}</span>{% endif %}{% if rank %} <span class="kg-authority">{{ rank }}</span>{% endif %}</h1>
 
   {% if rank and editor and release %}
   <form class="kg-editor" method="post" action="{% url 'group_open' rank title %}" data-testid="open-group">{% csrf_token %}
-    {% if not opened %}<span>Votes and comments: closed.</span> <button name="open" value="1" class="btn-secondary">Open for all of {{ title }}</button>
-    {% elif opened.subject == subject %}<span>Votes and comments: open.</span> <button name="open" value="" class="btn-secondary">Close</button>
-    {% else %}<span>Votes and comments: open for all of {{ opened.name }}.</span>{% endif %}
-    <a href="{% url 'votes_csv' %}">All votes and comments (CSV)</a>
+    {% if not opened %}<span>Votes, comments and updates: closed.</span> <button name="open" value="1" class="btn-secondary">Open for all of {{ title }}</button>
+    {% elif opened.subject == subject %}<span>Votes, comments and updates: open.</span> <button name="open" value="" class="btn-secondary">Close</button>
+    {% else %}<span>Votes, comments and updates: open for all of {{ opened.name }}.</span>{% endif %}
+    <span class="kg-editor-links"><a href="{% url 'fact_changes' %}">Updates to review</a>
+      <a href="{% url 'votes_csv' %}">All votes and comments (CSV)</a></span>
   </form>
   {% endif %}
 
-  <section class="kg-images" data-testid="taxon-images">
-    {% if images %}
-    <div class="kg-strip">{% for image in images %}<a href="{{ image.link }}"{% if not taxon %} title="{{ image.name }}"{% endif %}>{% if image.thumb %}<img src="{{ image.thumb }}" alt="{{ image.name|default:title }}" loading="lazy" decoding="async">{% else %}<span>No preview</span>{% endif %}{% if not taxon %}<small>{{ image.name }}</small>{% endif %}</a>{% endfor %}</div>
-    <a class="kg-more-images" href="{% url 'beetles_image_browser' %}?{% for key, value in all_images.items %}{% if value %}{{ key }}={{ value|urlencode }}&amp;{% endif %}{% endfor %}">{{ n_images|digit_groups }} image{{ n_images|pluralize }} in the image browser</a>
-    {% else %}<p class="kg-note">No images yet.</p>{% endif %}
-  </section>
+  <div class="kg">
+    {% include "beetles/includes/taxon_glance.html" %}
+    {% if taxon %}{% if images %}<a class="kg-more-images" href="{% url 'beetles_image_browser' %}?{% for key, value in all_images.items %}{% if value %}{{ key }}={{ value|urlencode }}&amp;{% endif %}{% endfor %}">{{ n_images|digit_groups }} image{{ n_images|pluralize }} in the image browser</a>{% else %}<p class="kg-note">No images yet.</p>{% endif %}
+    {% elif images %}<a class="kg-more-images" href="{% url 'beetles_image_browser' %}?{% for key, value in all_images.items %}{{ key }}={{ value|urlencode }}{% endfor %}">All images in the image browser</a>{% endif %}
+  </div>
 
+  {% if children %}{% include "beetles/includes/taxon_cards.html" %}{% endif %}
+  {% if rank and release %}<h2 class="kg-whole">About the {{ rank }} as a whole</h2>{% endif %}
   {% include "beetles/includes/taxon_facts.html" %}
-
-  {% if children %}
-  <section class="kg-section" id="kg-children">
-    <h2>{{ below_title }} <span>{{ children|length|digit_groups }}</span></h2>
-    <ul class="kg-children">{% for c in children %}<li><a href="{{ c.link }}">{% if below == "tribe" %}{{ c.name }}{% else %}<i>{{ c.name }}</i>{% endif %}</a>{% if release %} <small>{{ c.facts|digit_groups }} fact{{ c.facts|pluralize }}</small>{% endif %}</li>{% endfor %}</ul>
-  </section>
-  {% endif %}
 
   {% if names %}
   <section class="kg-section">

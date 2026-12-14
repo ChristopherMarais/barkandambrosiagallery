@@ -5,7 +5,7 @@ from .models import (
     Taxon, Synonym, CategoryMapping, GameRound, GameAnswer, GridStep,
     PlayerSkill, SpeciesDiscovery, RetroCredit, AnswerPoints, NegativeLabel, PlayerScore, GamePreference, LabelReview, RoiDifficulty, GameReport, ModelPrediction, PathogenInteraction, AccessRequest, InteractionProposal, AreaGrant, SiteNotice, GameTuning, PredictionUpload, RoiName,
     KnowledgeRelease, KnowledgeTaxon, KnowledgeSource, KnowledgeFact, KnowledgeEvidence, KnowledgeKey,
-    KnowledgeDescription, KnowledgeConflict, KnowledgeOpenGroup, KnowledgeVote, KnowledgeComment,
+    KnowledgeDescription, KnowledgeConflict, KnowledgeOpenGroup, KnowledgeVote, KnowledgeComment, KnowledgeEdit, KnowledgeUpload,
 )
 from simple_history.admin import SimpleHistoryAdmin
 
@@ -1068,3 +1068,16 @@ class KnowledgeCommentAdmin(admin.ModelAdmin):
     list_display = ("text", "fact", "user", "created_at", "hidden_at")
     search_fields = ("text", "=user__username", "=fact__fact_id", "=fact__subject")
     raw_id_fields = ("fact", "user", "hidden_by")
+
+
+@admin.register(KnowledgeEdit)
+class KnowledgeEditAdmin(KnowledgeAdmin):
+    """Changes to the facts, to look up. Editors decide about them on the site itself (/taxonomy/edits/)."""
+    list_display = ("name", "kind", "status", "user", "created_at", "decided_by")
+    list_filter = ("status", "kind")
+    search_fields = ("=user__username", "=fact__fact_id", "=subject", "name")
+
+
+@admin.register(KnowledgeUpload)
+class KnowledgeUploadAdmin(KnowledgeAdmin):
+    list_display = ("filename", "user", "created_at", "applied_at", "rows")

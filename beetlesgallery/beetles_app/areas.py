@@ -10,6 +10,7 @@ access request).
   into Django's own admin pages).
 * Validation is separate from editing: VALIDATE for one record at a time, BULK_VALIDATE for many at once. New
   uploads always arrive unvalidated.
+* So is updating facts: FACTS for one fact at a time, BULK_FACTS for many at once. Neither comes with the other.
 
 Specimen pages ("details") and downloads ("download") used to be granted one by one too; they are now part of every
 account (BASIC_AREAS), so old grants of them change nothing. Someone signed in can ask for more with a short note;
@@ -23,7 +24,7 @@ from django.shortcuts import render
 DETAILS, DOWNLOAD = "details", "download"
 BOXES, ANNOTATE, VALIDATE, AI_RECOMMEND = "boxes", "annotate", "validate", "ai_recommend"
 UPLOAD, UPDATE, BULK_VALIDATE, PREDICTIONS, SPECIES = "upload", "update", "bulk_validate", "predictions", "species_tables"
-INTERACTIONS, NOTICE, FACTS = "interactions", "site_notice", "facts"
+INTERACTIONS, NOTICE, FACTS, BULK_FACTS = "interactions", "site_notice", "facts", "bulk_facts"
 
 # Part of every account: nothing to grant (has_area is True for any signed-in, active account)
 BASIC_AREAS = [
@@ -45,13 +46,14 @@ PAGES = [
         (UPDATE, "Update metadata", "Change existing records from a CSV (not their validation)."),
         (BULK_VALIDATE, "Bulk validate", "Validate many records at once, from an update CSV or the validation list."),
         (PREDICTIONS, "Model predictions", "Upload AI model predictions for many images."),
+        (BULK_FACTS, "Bulk update facts", "Update many facts on the species pages at once, from a CSV. They are on the pages without another editor's review."),
         (SPECIES, "Species tables", "Upload and download the accepted species and the synonyms and old names."),
     ]),
     ("Pathogens", [
         (INTERACTIONS, "Pathogen records", "Review proposed records, and upload or update records."),
     ]),
     ("Species pages", [
-        (FACTS, "Facts from publications", "Open a genus for votes and comments, hide comments, and download them all."),
+        (FACTS, "Facts from publications", "Update facts, decide about the updates others suggest, open a genus for votes and comments, and hide comments."),
     ]),
     ("Site", [
         (NOTICE, "Site notice", "Switch the notice at the top of every page on and off."),
@@ -65,7 +67,7 @@ GROUP_ORDER = ["Editing", "Admin"]
 GROUP_OF = {
     BOXES: "Editing", ANNOTATE: "Editing", VALIDATE: "Editing", AI_RECOMMEND: "Editing",
     UPLOAD: "Editing", UPDATE: "Editing", BULK_VALIDATE: "Editing", INTERACTIONS: "Editing",
-    FACTS: "Editing",
+    FACTS: "Editing", BULK_FACTS: "Editing",
     PREDICTIONS: "Admin", SPECIES: "Admin", NOTICE: "Admin",
 }
 # What an approver can give through an access request: never the Admin areas (owner, 2026-11-18). A superuser can

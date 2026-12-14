@@ -2,7 +2,8 @@
 What people say about the facts: they agree with one or question it, and comment.
 
 Anyone with an account can vote and comment on the facts of a group that is open (KnowledgeOpenGroup). Votes are shown
-beside a fact and never change it. Editors (the "facts" area, areas.py) open groups and hide comments; nothing is deleted.
+beside a fact and never change it. After an editor corrects a fact, only votes given since then count: the others were
+about what it said before. Editors (the "facts" area, areas.py) open groups and hide comments; nothing is deleted.
 """
 from datetime import timedelta
 
@@ -11,11 +12,11 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from .areas import FACTS, has_area
+from .knowledge_load import RANKS
 from .knowledge_models import KnowledgeComment, KnowledgeOpenGroup, KnowledgeVote
 from .models import Taxon
 from .player_names import shown_name
 
-RANKS = ("subfamily", "tribe", "subtribe", "genus")
 COMMENTS_PER_HOUR = 30
 LONGEST_COMMENT = 2000
 
@@ -91,7 +92,7 @@ def comment(fact, user, text):
 
 
 def _check_open(fact):
-    if not fact.in_release or opened(fact.subject) is None:
+    if not fact.in_release or getattr(fact, "removed", None) or opened(fact.subject) is None:
         raise Refused("This fact is not open for votes and comments.")
 
 
@@ -127,15 +128,32 @@ def add_votes(facts, user, **which):
     counts = {row["fact"]: row for row in KnowledgeVote.objects.filter(**where).values("fact").annotate(
         agree=Count("id", filter=Q(agrees=True)), question=Count("id", filter=Q(agrees=False)))}
     mine = dict(KnowledgeVote.objects.filter(user=user, **where).values_list("fact", "agrees")) if user else {}
+    corrected = {fact.pk: fact for fact in facts if _corrected_at(fact)}
+    for fact_id in corrected:
+        counts.pop(fact_id, None)
+        mine.pop(fact_id, None)
+    for one in KnowledgeVote.objects.filter(fact__in=corrected) if corrected else ():
+        if one.updated_at >= _corrected_at(corrected[one.fact_id]):
+            row = counts.setdefault(one.fact_id, {"agree": 0, "question": 0})
+            row["agree" if one.agrees else "question"] += 1
+            if user and one.user_id == user.pk:
+                mine[one.fact_id] = one.agrees
     for fact in facts:
         row = counts.get(fact.pk, {})
         fact.agree, fact.question, fact.mine = row.get("agree", 0), row.get("question", 0), mine.get(fact.pk)
     return sum(1 for fact in facts if fact.pk in counts)
 
 
+def _corrected_at(fact):
+    """When an editor last corrected it (knowledge_edits.put_on), or None."""
+    return getattr(fact, "corrected_at", None)
+
+
 def said(fact, user):
     """Everything people said about one fact, for its pop-up (includes/fact_people.html)."""
-    votes = list(KnowledgeVote.objects.filter(fact=fact).select_related("user").order_by("created_at"))
+    every = list(KnowledgeVote.objects.filter(fact=fact).select_related("user").order_by("created_at"))
+    since = _corrected_at(fact)
+    votes = [v for v in every if since is None or v.updated_at >= since]
     editor = is_editor(user)
     by_user = {v.user_id: v for v in votes}
     comments = []
@@ -152,8 +170,9 @@ def said(fact, user):
     mine = by_user.get(user.pk)
     fact.agree, fact.question = sum(v.agrees for v in votes), sum(not v.agrees for v in votes)
     fact.mine = mine.agrees if mine else None
-    return {"open": fact.in_release and opened(fact.subject) is not None, "mine": mine, "editor": editor,
+    return {"open": fact.in_release and not getattr(fact, "removed", None) and opened(fact.subject) is not None, "mine": mine, "editor": editor,
             "agreeing": [v for v in votes if v.agrees], "questioning": [v for v in votes if not v.agrees],
+            "n_before": len(every) - len(votes),
             "comments": comments, "n_comments": sum(not c.hidden_at for c in comments),
             "reasons": [(r.value, r.label, HINTS[r]) for r in KnowledgeVote.Reason], "my_name": _name(user)}
 

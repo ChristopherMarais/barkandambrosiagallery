@@ -37,7 +37,8 @@ def small_release():
             {"node_id": "gbif:1", "node_type": "plant", "props": '{"gbif_family": "Pinaceae"}'},
             {"node_id": "gbif:2", "node_type": "fungus", "props": '{"gbif_family": "Ophiostomataceae", "gbif_kingdom": "Fungi"}'},
         ],
-        "species": [{"species_id": "species:T-1", "name": "Testus unus"}, {"species_id": "species:T-2", "name": "Testus duo"}],
+        "species": [{"species_id": "species:T-1", "name": "Testus unus", "genus": "Testus", "tribe": "Testini"},
+                    {"species_id": "species:T-2", "name": "Testus duo", "genus": "Testus", "tribe": "Testini"}],
         "higher_taxa": [{"node_id": "genus:Testus", "name": "Testus", "size_min_mm": "1", "size_median_mm": "2", "size_max_mm": "3"}],
         "size_estimates": [
             {"valid_species_id": "T-1", "est_mm": "2.25", "lo_mm": "2.0", "hi_mm": "2.5", "method": "measured"},
@@ -276,7 +277,7 @@ class GroupPageTests(KnowledgeCase):
         page = self.client.get(reverse("group_page", args=["genus", "testus"]))
         self.assertContains(page, 'data-fact="g1"')
         self.assertNotContains(page, 'data-fact="f1"')
-        self.assertEqual([(c["name"], c["facts"]) for c in page.context["children"]], [("Testus duo", 1), ("Testus unus", 10)])
+        self.assertEqual([c["name"] for c in page.context["children"]], ["Testus duo", "Testus unus"])
 
     def test_a_tribe_lists_genera_and_a_subfamily_tribes(self):
         for rank, name, below in (("tribe", "Testini", "Testus"), ("subfamily", "Scolytinae", "Testini")):

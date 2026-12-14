@@ -1,0 +1,2 @@
+{% comment %}Suggestions under the search box of the species and group pages (knowledge.find).{% endcomment %}
+{% for one in found %}<li><a href="{{ one.link }}">{% if one.italic %}<i>{{ one.name }}</i>{% else %}{{ one.name }}{% endif %}{% if one.note %} <small>{{ one.note }}</small>{% endif %}</a></li>{% empty %}<li class="kg-note">Nothing found for “{{ q }}”.</li>{% endfor %}

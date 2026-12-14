@@ -7,6 +7,28 @@ its sources. The same facts show in the taxonomy browser when a species is picke
 The facts come from a **release of the knowledge graph** (a folder of `.csv.gz` tables), copied into ordinary tables in
 the site's own database. No graph database is needed.
 
+## At a glance
+
+Each page starts with the best photo, a short box (length, looks, main host plants, fungi and enemies, where it lives)
+and a map. The full lists come below it, with a bar that stays in view to jump between them. A genus shows a card for
+each species, which can be filtered by name, host genus or country; tribes and subfamilies do the same for what is in
+them. The search box and the previous/next links go from one page to another.
+
+The box is worked out once, when a release is loaded (`knowledge_glance.py`), so a page does not have to read thousands
+of facts. A single odd sentence should not decide what people see first:
+
+* names are ordered by how many works say so, whole species names before genera;
+* a country that few works name (under 3% of the best known one, or one work where others have three or more) is light
+  grey on the map, and a continent is named only with at least 5% of the works of the first one;
+* "introduced" needs more sources than "native", and at least three sources or half of them;
+* the first photo is a checked one with the fewest beetles in it.
+
+Nothing is left out of the lists below the box. A release loaded before this existed has no boxes: load it again.
+
+The map (`static/img/world.svg`) is made from Natural Earth's 1:50m map units (public domain), in the Equal Earth
+projection, with one shape per country named by its two-letter code. Very small countries are drawn as dots. Borders are
+Natural Earth's, not a statement about whose land it is.
+
 ## Loading a release
 
 Nothing shows until a release is loaded. Loading is always done by a person, never by the deploy:
@@ -24,6 +46,7 @@ Run the same command on the new folder. Facts keep their ids from one release to
 
 * a fact that is in both is updated in place;
 * a fact the new release dropped is hidden (`in_release = False`), not deleted, and comes back if a later release has it;
+* what people changed on the site stays on top of it (see "Updating the facts");
 * a kind of fact the site does not know yet stops the load with a message, and nothing changes.
 
 Facts belong to a species through its ID (`species:1733`) or to a group through its name (`genus:Ips`), not through a
@@ -35,8 +58,8 @@ People can agree with a fact or question it, and comment on it. Their votes and 
 loading a release never touches, and a vote never changes the fact. The release stays the master copy; what people say is
 there to improve the next one.
 
-* **Voting starts closed.** An editor opens it on the page of a genus, tribe or subfamily; that opens everything in it.
-  Closing it again keeps the votes and comments.
+* **Everything starts closed.** An editor opens a genus, tribe or subfamily on its page; that opens everything in it for
+  votes, comments and suggested changes. Closing it again keeps them.
 * Anyone with an account can click Agree or Question this, once per fact, and can change it or take it back. A question
   says what it is about, much like Wikipedia's tags: not in the source, doubtful, needs detail, better source needed, or
   something else.
@@ -44,6 +67,65 @@ there to improve the next one.
   reason that everyone sees, and show it again. Nothing is deleted from the database.
 * **Editors** are people with the "Facts from publications" box on My account (superusers always have it).
 * Editors can download every vote and comment as a CSV, from the page of any genus, tribe or subfamily.
+* After an editor corrects a fact, only votes given since then count. The older ones were about what it said before; they
+  are kept, and count again when the correction is undone.
+
+## Updating the facts
+
+In a group that is open, anyone with an account can suggest an update; it waits until an editor accepts it. Editors can
+change facts in any group, and what they write is on the page at once.
+
+| Update | What it needs |
+| --- | --- |
+| Correct a fact | What it should say, and why (or a source) |
+| Add a source to a fact | A DOI or web address, or a full citation |
+| Remove a fact | Why |
+| Add a fact | A source. What somebody saw themselves belongs in a comment |
+
+* Plants, fungi, countries and body parts are matched to the names the release uses, so "picea abies" becomes the plant
+  that is already listed, and a new country shows on the map. Countries and body parts must be in the lists.
+* DNA records, pest lists and interceptions can only be removed, not corrected.
+* `/taxonomy/edits/` lists every update with who made it and why, for everyone with an account. Editors accept or decline
+  them there, many at once if they like. Declining needs a reason, which the writer sees.
+* Any accepted update can be undone, and accepted again. Nothing is deleted. When two corrections of a fact build on each
+  other, the last one is undone first.
+* The length in the box at the top is the release's own estimate. Changing a size in the list does not change it.
+
+**How it is stored.** The release's own rows never change. Each change is a row in `knowledge_edit`, and a page puts the
+accepted ones on top of the release when it is made, with one small query. Added facts and added sources get rows of their
+own, marked as people's. The short box at the top of a page is made again for the species right away, and for its genus,
+tribe and subfamily a moment later by the background worker.
+
+**When the next release is loaded**, each accepted change is compared with it:
+
+* the release now says the same: the change is done with, and shows as "In the knowledge graph". Should a later release go
+  back on it, the change counts again;
+* the release has a fact that people had added: its sources, votes and comments move to the release's fact;
+* the release changed the same fact in another way, dropped it, or has the corrected fact of its own as well: the change is
+  listed under "Check again" for an editor;
+* otherwise it simply stays on top.
+
+Editors can download all updates as a CSV from `/taxonomy/edits/`, to bring them into the next release.
+
+### Many updates at once
+
+On Data management, people with the "Bulk update facts" box on My account (superusers always have it) can update many facts
+at once. It is a permission of its own: being an editor is not enough. They download the facts of a species, genus or tribe
+as a CSV, change it in a spreadsheet and upload it again. The page explains how to fill it in. An empty cell changes nothing;
+`CLEAR` empties one.
+
+1. The whole file is checked. If any row has a problem, nothing is saved, and the page lists the rows and what is wrong.
+2. Otherwise the page shows every update. Nothing is on the species pages yet: the updates are kept as drafts until they
+   are applied or cancelled. A person has one draft at a time; a new upload replaces it.
+3. Applying is the same as accepting each update, so each one is in the list of updates and an editor can undo it by
+   itself. The whole upload can be undone too, and applied again.
+
+The column `check` holds a short code of what the row said when the sheet was made. That is how unchanged rows are skipped,
+and how a row is refused when somebody changed the fact on the site in the meantime. One file can update 5,000 facts; that
+takes about 10 seconds to check and 15 to apply.
+
+A spreadsheet that uses a comma for decimals turns `1.25` into a date when it opens a CSV. Such cells are noticed: the fact
+stays as it is, and the preview says so.
 
 ## What is left out or tidied
 
@@ -59,8 +141,12 @@ there to improve the next one.
 | --- | --- |
 | `knowledge_models.py` | The tables |
 | `knowledge_load.py`, `management/commands/load_knowledge.py` | Reading a release |
+| `knowledge_glance.py` | The box, map and cards, worked out while loading |
 | `knowledge.py` | What a page shows |
 | `knowledge_people.py` | Votes, comments, and which groups are open |
-| `knowledge_views.py` | The pages, the pop-up with sources, the CSV |
+| `knowledge_words.py` | Checking what people type and matching it to the release's names |
+| `knowledge_edits.py` | Suggesting, accepting and undoing changes, and putting them on the facts |
+| `knowledge_sheet.py` | Many updates at once: writing and reading the sheet, and applying an upload |
+| `knowledge_views.py`, `knowledge_edit_views.py`, `knowledge_sheet_views.py` | The pages, the pop-up with sources, the forms, the CSVs |
 
 State and province names are from Natural Earth (public domain), in `data/places/subdivisions.json`.
