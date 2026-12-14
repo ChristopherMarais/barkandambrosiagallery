@@ -5,7 +5,7 @@ from .models import (
     Taxon, Synonym, CategoryMapping, GameRound, GameAnswer, GridStep,
     PlayerSkill, SpeciesDiscovery, RetroCredit, AnswerPoints, NegativeLabel, PlayerScore, GamePreference, LabelReview, RoiDifficulty, GameReport, ModelPrediction, PathogenInteraction, AccessRequest, InteractionProposal, AreaGrant, AccessChange, AccessDefault, SiteNotice, GameTuning, PredictionUpload, RoiName,
     KnowledgeRelease, KnowledgeTaxon, KnowledgeSource, KnowledgeFact, KnowledgeEvidence, KnowledgeKey,
-    KnowledgeDescription, KnowledgeConflict, KnowledgeOpenGroup, KnowledgeVote, KnowledgeComment, KnowledgeEdit, KnowledgeUpload,
+    KnowledgeDescription, KnowledgeConflict, KnowledgeOpenGroup, KnowledgeVote, KnowledgeComment, KnowledgeEdit, KnowledgeUpload, KnowledgeLoadJob,
 )
 from simple_history.admin import SimpleHistoryAdmin
 
@@ -1142,6 +1142,14 @@ class KnowledgeEditAdmin(KnowledgeAdmin):
 @admin.register(KnowledgeUpload)
 class KnowledgeUploadAdmin(KnowledgeAdmin):
     list_display = ("filename", "user", "created_at", "applied_at", "rows")
+
+
+@admin.register(KnowledgeLoadJob)
+class KnowledgeLoadJobAdmin(KnowledgeAdmin):
+    list_display = ("version", "status", "uploaded_by", "created_at", "finished_at", "facts_loaded", "sources_loaded")
+    list_filter = ("status",)
+    search_fields = ("version", "original_filename", "=uploaded_by__username")
+    exclude = ("zip_path",)
 
 
 # --- Check the Source, the reading game (fact_game_models.py): to look up; the game itself judges the answers ---------------

@@ -27,11 +27,11 @@ MIGRATION = "0065_access_switches"   # renumber here too when it moves behind an
 
 # What the site did before there were switches, written out: the code's defaults must stay this.
 TICKED_TODAY = ["boxes", "annotate", "validate", "ai_recommend", "upload", "update", "bulk_validate", "predictions",
-                "species_tables", "interactions", "site_notice", "facts", "bulk_facts"]
+                "species_tables", "interactions", "site_notice", "facts", "bulk_facts", "load_data"]
 EVERY_ACCOUNT_TODAY = ["details", "download"]
 REQUESTABLE_TODAY = ["boxes", "annotate", "validate", "ai_recommend", "upload", "update", "bulk_validate", "bulk_facts",
                      "interactions", "facts"]
-SITE_TOOLS = ["site_notice", "species_tables", "predictions"]
+SITE_TOOLS = ["site_notice", "species_tables", "predictions", "load_data"]
 
 
 def fresh(user):

@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% load beetle_tags %}
+
+{% block title %}Load data | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block content %}
+<section class="max-w-4xl space-y-6" data-testid="knowledge-load-page">
+  <div>
+    <h1 class="page-title">Load data</h1>
+    <p class="page-intro">Upload a knowledge-graph release ZIP (flat <code>.csv.gz</code> tables) to check it first, then load it into the species pages in one transaction.</p>
+  </div>
+
+  <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-xs" data-testid="current-release">
+    <h2 class="text-sm font-semibold text-gray-800 mb-1">Currently loaded release</h2>
+    {% if latest_release %}
+    <p class="text-sm text-gray-700">
+      <strong>{{ latest_release.version }}</strong>
+      &middot; {{ latest_release.facts|digit_groups }} facts
+      &middot; {{ latest_release.sources|digit_groups }} sources
+      &middot; loaded {{ latest_release.loaded_at|date:"Y-m-d H:i" }}
+    </p>
+    {% else %}
+    <p class="text-sm text-gray-500">No release loaded yet.</p>
+    {% endif %}
+  </div>
+
+  {% if active_job %}
+  <div id="activeLoadCard" class="rounded-xl border border-gray-300 bg-gray-50 p-5 space-y-3" data-testid="active-load" data-status-url="{% url 'knowledge_load_status' active_job.id %}">
+    <div class="flex items-center justify-between gap-3">
+      <h2 class="text-sm font-semibold text-gray-900">Loading {{ active_job.version }}</h2>
+      <span id="activeLoadStatus" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-gray-200 text-gray-800">{{ active_job.get_status_display }}</span>
+    </div>
+    <p id="activeLoadStage" class="text-sm text-gray-700" role="status" aria-live="polite">{{ active_job.stage|default:"Working..." }}</p>
+    <p class="text-xs text-gray-500">The pages keep showing the previous release until every table succeeds. This page refreshes automatically when finished.</p>
+  </div>
+  {% endif %}
+
+  {% if checked_job %}
+  <div class="rounded-xl border border-gray-300 bg-white p-5 shadow-xs space-y-4" data-testid="checked-release">
+    <div class="flex flex-wrap items-baseline justify-between gap-2">
+      <div>
+        <h2 class="text-base font-semibold text-gray-900">Checked: {{ checked_job.version }}</h2>
+        <p class="text-xs text-gray-500">File: {{ checked_job.original_filename }} &middot; {{ checked_job.summary.total_rows|default:0|digit_groups }} total rows &middot; Nothing has changed yet.</p>
+      </div>
+      <div class="flex items-center gap-2">
+        {% if checked_job.summary.ok and not busy %}
+        <form method="post" action="{% url 'knowledge_load_start' checked_job.id %}">
+          {% csrf_token %}
+          <button type="submit" class="btn-primary text-sm" data-testid="start-load-btn">Load release</button>
+        </form>
+        {% endif %}
+        <form method="post" action="{% url 'knowledge_load_discard' checked_job.id %}">
+          {% csrf_token %}
+          <button type="submit" class="btn-secondary text-sm" data-testid="discard-load-btn">Discard</button>
+        </form>
+      </div>
+    </div>
+
+    {% if checked_job.summary.already_loaded %}
+    <div class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="already-loaded-warning">
+      Release <strong>{{ checked_job.version }}</strong> has already been loaded before. Loading it again will update facts in place and recompute shared group summaries.
+    </div>
+    {% endif %}
+
+    {% if checked_job.summary.missing %}
+    <div class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" data-testid="missing-tables-warning">
+      Missing required tables: {{ checked_job.summary.missing|join:", " }}. Add them and upload again.
+    </div>
+    {% endif %}
+
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-sm border border-gray-200 rounded-lg overflow-hidden" data-testid="checked-tables">
+        <thead class="bg-gray-50 text-left text-xs uppercase text-gray-500">
+          <tr>
+            <th class="px-3 py-2">Table</th>
+            <th class="px-3 py-2">Status</th>
+            <th class="px-3 py-2 text-right">Rows</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          {% for row in checked_job.summary.tables %}
+          <tr>
+            <td class="px-3 py-1.5 font-mono text-xs text-gray-800">{{ row.table }}.csv.gz</td>
+            <td class="px-3 py-1.5 text-xs">{% if row.present %}<span class="text-gray-700">Present</span>{% else %}<span class="font-semibold text-red-700">Missing</span>{% endif %}</td>
+            <td class="px-3 py-1.5 text-right tabular-nums text-gray-700">{% if row.present %}{{ row.rows|digit_groups }}{% else %}-{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="rounded-xl border border-gray-200 bg-gray-50 p-5 space-y-4">
+    <h2 class="text-base font-semibold text-gray-900">Check a new release ZIP</h2>
+    {% if error %}
+    <div class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert" data-testid="load-error">{{ error }}</div>
+    {% endif %}
+    <form method="post" enctype="multipart/form-data" class="space-y-4" data-testid="check-release-form">
+      {% csrf_token %}
+      <div>
+        <label for="id_version" class="block text-sm font-semibold text-gray-700 mb-1">Release name</label>
+        <input id="id_version" name="version" type="text" maxlength="40" required placeholder="e.g. v2.29"
+          class="w-full max-w-xs px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-800">
+      </div>
+      <div>
+        <label for="id_zip_file" class="block text-sm font-semibold text-gray-700 mb-1">Release ZIP</label>
+        <input id="id_zip_file" name="zip_file" type="file" accept=".zip,application/zip" required
+          class="block w-full text-sm text-gray-700">
+        <p class="text-xs text-gray-500 mt-1">Flat ZIP containing the release's <code>.csv.gz</code> tables (no nested folders). Stored privately outside media and deleted automatically after loading.</p>
+      </div>
+      <button type="submit" class="btn-main text-sm" data-testid="check-release-btn">Check release</button>
+    </form>
+  </div>
+
+  <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-xs space-y-3" data-testid="load-history">
+    <h2 class="text-base font-semibold text-gray-900">Recent loads</h2>
+    {% if history %}
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-sm">
+        <thead class="text-left text-xs uppercase text-gray-500 border-b border-gray-200">
+          <tr>
+            <th class="py-2 pr-3">Release</th>
+            <th class="py-2 pr-3">Status</th>
+            <th class="py-2 pr-3">By</th>
+            <th class="py-2 pr-3">When</th>
+            <th class="py-2 pr-3 text-right">Facts</th>
+            <th class="py-2 text-right">Sources</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          {% for item in history %}
+          <tr>
+            <td class="py-2 pr-3 font-semibold text-gray-900">{{ item.version }}</td>
+            <td class="py-2 pr-3 text-xs text-gray-700">{{ item.get_status_display }}{% if item.error %} &middot; <span class="text-red-700">{{ item.error|truncatechars:80 }}</span>{% endif %}</td>
+            <td class="py-2 pr-3 text-gray-600">{{ item.uploaded_by.username|default:"-" }}</td>
+            <td class="py-2 pr-3 text-xs text-gray-500 whitespace-nowrap">{{ item.created_at|date:"Y-m-d H:i" }}</td>
+            <td class="py-2 pr-3 text-right tabular-nums text-gray-700">{{ item.facts_loaded|digit_groups }}</td>
+            <td class="py-2 text-right tabular-nums text-gray-700">{{ item.sources_loaded|digit_groups }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="text-sm text-gray-500">No web loads recorded yet.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+{% if active_job %}
+<script>
+(function () {
+  var card = document.getElementById("activeLoadCard");
+  if (!card) return;
+  var url = card.dataset.statusUrl;
+  var statusEl = document.getElementById("activeLoadStatus");
+  var stageEl = document.getElementById("activeLoadStage");
+  function poll() {
+    fetch(url, { headers: { "X-Requested-With": "XMLHttpRequest" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data) return;
+        statusEl.textContent = data.status_display;
+        if (data.stage) stageEl.textContent = data.stage;
+        if (data.finished) { window.location.reload(); return; }
+        setTimeout(poll, 3000);
+      })
+      .catch(function () { setTimeout(poll, 5000); });
+  }
+  setTimeout(poll, 2500);
+})();
+</script>
+{% endif %}
+{% endblock %}

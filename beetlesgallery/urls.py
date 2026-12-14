@@ -24,7 +24,7 @@ from beetlesgallery.beetles_app import interaction_downloads
 from beetlesgallery.beetles_app import access_views
 from beetlesgallery.beetles_app import access_tab_views
 from beetlesgallery.beetles_app import privacy_views
-from beetlesgallery.beetles_app import knowledge_edit_views, knowledge_sheet_views, knowledge_views
+from beetlesgallery.beetles_app import knowledge_edit_views, knowledge_load_views, knowledge_sheet_views, knowledge_views
 from beetlesgallery.beetles_app.views import LoginViewWithRedirectMessage, PostOnlyLogoutView
 
 urlpatterns = [
@@ -69,6 +69,10 @@ urlpatterns = [
     path('taxonomy/edits/add/', knowledge_edit_views.fact_add, name='fact_add'),
     path('taxonomy/edits/decide/', knowledge_edit_views.decide, name='fact_decide'),
     path('taxonomy/edits/changes.csv', knowledge_edit_views.changes_csv, name='changes_csv'),
+    path('taxonomy/load/', knowledge_load_views.load_page, name='knowledge_load'),
+    path('taxonomy/load/<uuid:job_id>/start/', knowledge_load_views.load_start, name='knowledge_load_start'),
+    path('taxonomy/load/<uuid:job_id>/discard/', knowledge_load_views.load_discard, name='knowledge_load_discard'),
+    path('taxonomy/load/<uuid:job_id>/status/', knowledge_load_views.load_status, name='knowledge_load_status'),
     path('taxonomy/facts/votes.csv', knowledge_views.votes_csv, name='votes_csv'),
     path('taxonomy/facts/comments/<int:comment_id>/hide/', knowledge_views.comment_hide, name='comment_hide'),
     path('taxonomy/facts/<path:fact_id>/vote/', knowledge_views.fact_vote, name='fact_vote'),

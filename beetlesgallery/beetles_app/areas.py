@@ -43,7 +43,7 @@ logger = logging.getLogger(__name__)
 DETAILS, DOWNLOAD = "details", "download"
 BOXES, ANNOTATE, VALIDATE, AI_RECOMMEND = "boxes", "annotate", "validate", "ai_recommend"
 UPLOAD, UPDATE, BULK_VALIDATE, PREDICTIONS, SPECIES = "upload", "update", "bulk_validate", "predictions", "species_tables"
-INTERACTIONS, NOTICE, FACTS, BULK_FACTS = "interactions", "site_notice", "facts", "bulk_facts"
+INTERACTIONS, NOTICE, FACTS, BULK_FACTS, LOAD_DATA = "interactions", "site_notice", "facts", "bulk_facts", "load_data"
 
 # The default of a switch for the whole site: who has it without anybody giving it to them
 VISITORS, ACCOUNTS, TICKED = "visitors", "accounts", "ticked"
@@ -108,6 +108,8 @@ SWITCHES = (
     Switch(BULK_FACTS, "Bulk update facts", "Update many facts on the species pages at once, from a CSV. They are on the pages without another editor's review.",
            "taxonomy", "data", TICKED, EDITING),
     Switch(SPECIES, "Species tables", "Upload and download the accepted species and the synonyms and old names.",
+           "taxonomy", "data", TICKED, SITE_TOOLS, site_tool=True),
+    Switch(LOAD_DATA, "Load data", "Upload and load a release of facts from publications (ZIP of .csv.gz tables).",
            "taxonomy", "data", TICKED, SITE_TOOLS, site_tool=True),
     Switch(PREDICTIONS, "Model predictions", "Upload AI model predictions for many images.",
            "ai", "predictions", TICKED, SITE_TOOLS, site_tool=True),

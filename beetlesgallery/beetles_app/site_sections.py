@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from django.urls import reverse
 
-from .areas import BOXES, BULK_FACTS, BULK_VALIDATE, FACTS, NOTICE, PREDICTIONS, has_area
+from .areas import BOXES, BULK_FACTS, BULK_VALIDATE, FACTS, LOAD_DATA, NOTICE, PREDICTIONS, has_area
 
 # A page's context may hold these two keys: {tab key: address} to point a tab somewhere else on this page (e.g. the
 # same taxon with ?edit=1), and the key of the tab to mark current (instead of the one the address picks).
@@ -84,6 +84,7 @@ SECTIONS = (
         # browser it is the list of updates. Every account may still read that list: only editors have it as a tab.
         Tab("edit", "Edit", "fact_changes", ("/taxonomy/edits/",), FACTS),
         Tab("bulk_facts", "Bulk update facts", "facts_bulk", ("/my-uploads/facts/",), BULK_FACTS),
+        Tab("load_data", "Load data", "knowledge_load", ("/taxonomy/load/",), LOAD_DATA),
     )),
     Section("ai", "AI", "fi-rr-sparkles", "Identify a beetle from a photo with IBBI-AI.", (
         Tab("identify", "Identify", "tool_classify", ("/tools/classify/",)),

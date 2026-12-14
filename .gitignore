@@ -33,6 +33,7 @@ celerybeat-schedule
 
 # --- 6. Folders ---
 tmp_uploads/
+.private_knowledge_uploads/
 node_modules/
 
 # --- 7. IDE & OS Junk ---
