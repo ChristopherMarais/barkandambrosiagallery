@@ -187,7 +187,7 @@ class UpdateBoxTests(PageBehaviourCase):
         record = make_beetle(bbox="validated")
         Beetles.objects.filter(pk=record.pk).update(bbox_validated_by=self.staff, bbox_created_by=self.staff)
         batch = self.run_rows(download_row(
-            record, bbox_x="", bbox_y="", bbox_width="", bbox_height="", bbox_is_validated="false"
+            record, bbox_x="CLEAR", bbox_y="CLEAR", bbox_width="CLEAR", bbox_height="CLEAR", bbox_is_validated="false"
         ))
         self.assertEqual(batch.status, UpdateBatch.Status.APPLIED, batch.error_message)
         record = fresh(record)

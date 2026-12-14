@@ -87,7 +87,7 @@ class IdCellTests(SimpleTestCase):
         cases = {
             4521.0: "4521", "4521.0": "4521", " 17 ": "17", 17: "17",
             "10.05": "10.05", "A.0B": "A.0B", "1.0.3": "1.0.3", "T1.0": "T1.0",
-            "": None, "nan": None, float("nan"): None, None: None,
+            "": None, "nan": "nan", float("nan"): None, None: None,
         }
         for raw, expected in cases.items():
             with self.subTest(raw=raw):

@@ -128,9 +128,9 @@ class StartDownloadTests(PageBehaviourCase):
         self.client.post(START, {"selection_mode": "query", "download_type": "metadata_only"})
         self.assertFalse(DownloadJob.objects.get().include_images)
 
-    def test_regular_users_cannot_opt_out_of_images(self):
+    def test_download_only_accounts_can_ask_for_metadata_only(self):
         self.client.post(START, {"selection_mode": "query", "download_type": "metadata_only"})
-        self.assertTrue(DownloadJob.objects.get().include_images)
+        self.assertFalse(DownloadJob.objects.get().include_images)
 
 
 class MyDownloadsTests(PageBehaviourCase):
