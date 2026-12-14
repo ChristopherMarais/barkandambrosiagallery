@@ -62,9 +62,9 @@ class SiteNoticePreviewTests(PageBehaviourCase):
         self.assertContains(page, "Testing today")
         self.assertContains(page, "bg-gray-800")   # the real banner's own colour (base.html)
 
-    def test_the_back_link_says_account(self):
+    def test_the_way_back_to_the_account_is_its_tab(self):
         page = self.client.get(reverse("site_notice"))
-        self.assertContains(page, '&larr; Account</a>')
+        self.assertContains(page, 'data-testid="tab-account-account">Account</a>')
         self.assertNotContains(page, "My account")
         self.assertNotContains(page, "Account Management")
 

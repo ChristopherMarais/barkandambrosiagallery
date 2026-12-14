@@ -5,14 +5,14 @@ pages, and in the taxonomy browser's panel (there the browser shows a species' p
 <div class="kg-glance{% if not images or panel and taxon %} kg-glance-no-photo{% endif %}" data-testid="glance">
   {% if images and not panel or images and rank %}
   <div class="kg-photos{% if rank %} kg-photos-group{% endif %}" data-testid="taxon-images">
-    {% for image in images %}<a href="{{ image.link }}"{% if image.name %} title="{{ image.name }}"{% endif %}>{% if image.thumb %}<img src="{{ image.thumb }}" alt="{{ image.name|default:title }}"{% if not forloop.first %} loading="lazy"{% endif %} decoding="async">{% else %}<span>No preview</span>{% endif %}{% if image.name %}<small>{{ image.name }}</small>{% endif %}</a>{% endfor %}
+    {% for image in images %}<a href="{{ image.link }}"{% if image.name %} title="{{ image.name }}"{% endif %}>{% if image.thumb %}<img src="{{ image.thumb }}"{% if image.full %} data-full-src="{{ image.full }}"{% endif %} alt="{{ image.name|default:title }}"{% if not forloop.first %} loading="lazy"{% endif %} decoding="async">{% else %}<span>No preview</span>{% endif %}{% if image.name %}<small>{{ image.name }}</small>{% endif %}</a>{% endfor %}
   </div>
   {% endif %}
 
   <div class="kg-about">
     {% if glance.length or glance.looks or glance.lists or glance.continents or children %}
     <dl class="kg-box">
-      {% if children %}<div><dt><a href="#kg-children">{{ below_title }}</a></dt><dd>{{ children|length|digit_groups }}{% if below != "species" and glance_species %} ({{ glance_species|digit_groups }} species){% endif %}</dd></div>{% endif %}
+      {% if children %}<div><dt><a href="{% if panel %}{% url 'group_page' rank title %}{% endif %}#kg-children">{{ below_title }}</a></dt><dd>{{ children|length|digit_groups }}{% if below != "species" and glance_species %} ({{ glance_species|digit_groups }} species){% endif %}</dd></div>{% endif %}
       {% if glance.length %}<div><dt>Length</dt><dd>{{ glance.length }}</dd></div>{% endif %}
       {% if glance.looks %}<div><dt>Looks</dt><dd>{{ glance.looks|capfirst }}</dd></div>{% endif %}
       {% for list in glance.lists %}
