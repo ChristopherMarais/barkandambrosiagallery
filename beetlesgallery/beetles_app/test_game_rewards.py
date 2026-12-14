@@ -137,7 +137,7 @@ class PlayEventsTests(RewardsCase):
         self.answers(1)
         before = rewards.progress(self.user)
         self.answers(1)
-        [event] = rewards.play_events(self.user, before)
+        [event] = rewards.play_events(self.user, before, badges=False)   # on a Sunday this also earns the weekend badge
         self.assertEqual((event["kind"], event["text"]), ("goal", "2 beetles today. 2-day streak!"))
 
     def set_score(self, score, rating=0.0):
