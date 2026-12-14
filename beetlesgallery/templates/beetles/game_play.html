@@ -778,7 +778,7 @@
       <p class="hidden" data-help-mode="classify">Name it as far as you're sure: subfamily, tribe, genus, species.</p>
       <p class="hidden" data-help-mode="pair">How related are <strong>A</strong> and <strong>B</strong>? Pick the lowest line you're sure of.</p>
       <p class="hidden" data-help-mode="odd">All but one share a name (bigger grids hide up to four). Select the ones that don't, at least as many as the question says, then <strong>Submit</strong>. The grid grows as you get better. A photo's corner button shows it whole, with its Flag.</p>
-      <p class="hidden" data-help-mode="select">Select every beetle of the group named below the photos, then <strong>Submit</strong>. A wrong tap costs, a missed one doesn't. The grid grows as you get better. A photo's corner button shows it whole, with its Flag.</p>
+      <p class="hidden" data-help-mode="select">Select every beetle of the group named below the photos, then <strong>Submit</strong>. A wrong tap loses points, a missed one doesn't. The grid grows as you get better. A photo's corner button shows it whole, with its Flag.</p>
       <ul class="list-disc pl-5 space-y-2 text-sm" data-testid="help-rules">
         <li>Answer only as far as you're sure: a wrong guess costs more than stopping early.</li>
         <li>Unsure? <strong>Skip</strong> <span data-help-mode="classify pair">costs very little</span><span class="hidden" data-help-mode="odd select">earns a little</span>. Flagging a bad photo costs nothing.</li>
@@ -2121,11 +2121,11 @@
       // the first time: how to play it (once on this device)
       setTimeout(() => window.gameTour.unlocked([{ key: "odd-intro", el: "photos", text:
         "Odd One Out: all but " + (oddWant > 1 ? oddWant : "one") + " of these share a " + item.rank + ". Select "
-        + "at least " + (oddWant > 1 ? oddWant + " that don't" : "one that doesn't") + ", then Submit. Not sure? Skip earns a little, a wrong pick costs." }]), 400);
+        + "at least " + (oddWant > 1 ? oddWant + " that don't" : "one that doesn't") + ", then Submit. Not sure? Skip for a small bonus. A wrong pick loses points." }]), 400);
     }
     if (MODE === "select" && window.gameTour && window.gameTour.unlocked) {
       setTimeout(() => window.gameTour.unlocked([{ key: "select-intro", el: "photos", text:
-        "Find Them All: select every beetle of the group named below, then Submit. Leave out any you're unsure of: a wrong tap costs, a missed one doesn't." }]), 400);
+        "Find Them All: select every beetle of the group named below, then Submit. Leave out any you're unsure of: a wrong tap loses points, a missed one doesn't." }]), 400);
     }
     shownAt = Date.now();
     readyAt = performance.now() + MASH_GUARD_MS;
