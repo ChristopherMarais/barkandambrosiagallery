@@ -19,6 +19,7 @@ from pathlib import Path
 from django.db import IntegrityError, connection, transaction
 
 from .knowledge_glance import Glances
+from .knowledge_shared import COLUMNS, Shared
 from .knowledge_models import (KnowledgeConflict, KnowledgeDescription, KnowledgeEvidence, KnowledgeFact, KnowledgeKey,
                                KnowledgeRelease, KnowledgeSource, KnowledgeTaxon)
 
@@ -315,22 +316,23 @@ def keys(folder):
     return found.values()
 
 
-def taxa(folder, glances):
-    members = defaultdict(list)   # "genus:Ips" -> the glances of its species
+def taxa(folder, glances, shared):
+    members = defaultdict(dict)   # "genus:Ips" -> {species: its glance}
     sizes = {r["valid_species_id"]: r for r in rows(folder, "size_estimates") if r["method"] == "measured"}
     for row in rows(folder, "species"):
         size = sizes.get(row["species_id"].split(":")[1], {})
         glance = glances.species(row["species_id"])
         for rank in RANKS:
             if row.get(rank):
-                members[f"{rank}:{row[rank]}"].append(glance)
+                members[f"{rank}:{row[rank]}"][row["species_id"]] = glance
         yield KnowledgeTaxon(subject=row["species_id"], name=row["name"], length_mm=decimal(size.get("est_mm")),
                              length_min=decimal(size.get("lo_mm")), length_max=decimal(size.get("hi_mm")),
                              glance=glance)
     for row in rows(folder, "higher_taxa"):
+        species = members[row["node_id"]]
         yield KnowledgeTaxon(subject=row["node_id"], name=row["name"], length_mm=decimal(row["size_median_mm"]),
                              length_min=decimal(row["size_min_mm"]), length_max=decimal(row["size_max_mm"]),
-                             glance=glances.group(row["node_id"], members[row["node_id"]]))
+                             glance={**glances.group(row["node_id"], species.values()), "shared": shared.group(species)})
 
 
 def replace(model, objects):
@@ -350,11 +352,13 @@ def load(folder, version, say=lambda text: None):
     with transaction.atomic(), connection.cursor() as cursor:
         shown = knowledge_edits.shown_before()
         say("Facts...")
-        links, glances = [], Glances()
+        links, glances, shared = [], Glances(), Shared()
+        shown_in = [FACT_COLUMNS.index(column) for column in COLUMNS]
 
         def all_facts():
             for fact in facts(folder, look):
                 glances.add(fact)
+                shared.add(*(fact[i] for i in shown_in))
                 yield fact
             for fact, dna_link in dna(folder):
                 links.append((fact[0], dna_link["source_id"], True, link(dna_link["url"]), None, "", "", False, False))
@@ -400,7 +404,7 @@ def load(folder, version, say=lambda text: None):
         except IntegrityError as e:
             raise LoadError(f"The release names a fact or source that it does not have; nothing was changed. {e}")
         say("Keys, descriptions, disagreements...")
-        replace(KnowledgeTaxon, taxa(folder, glances))
+        replace(KnowledgeTaxon, taxa(folder, glances, shared))
         replace(KnowledgeKey, keys(folder))
         replace(KnowledgeDescription, descriptions(folder))
         replace(KnowledgeConflict, conflicts(folder))

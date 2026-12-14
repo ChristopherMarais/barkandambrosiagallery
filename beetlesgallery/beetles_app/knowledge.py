@@ -6,16 +6,19 @@ the names and the images only.
 """
 import math
 from collections import Counter, defaultdict
+from types import SimpleNamespace
 
 from django.db.models import Count, F, Window
 from django.urls import reverse
+from django.utils.http import urlencode
 
-from .knowledge_edits import put_on, waiting
+from .knowledge_edits import facts_of, put_on, waiting
 from .knowledge_glance import split_name
 from .knowledge_load import INTERCEPTED, RANKS, REGULATED
 from .knowledge_models import (KnowledgeConflict, KnowledgeDescription, KnowledgeEvidence, KnowledgeFact, KnowledgeKey,
                                KnowledgeRelease, KnowledgeTaxon)
 from .knowledge_people import add_votes, opened
+from .knowledge_shared import KINDS, TRAIT, place_steps, steps
 from .models import Beetles, ImageAsset, Synonym, Taxon
 
 S = KnowledgeFact.Section
@@ -28,6 +31,11 @@ WORKS_LISTED = 100
 IMAGES_SHOWN = 12
 FOUND = 10         # suggestions under the search box
 UNNAMED = "undetermined"
+SHARED = (("hosts", "Host plants"), ("fungi", "Fungi"), ("enemies", "Enemies"), ("places", "Lives in"))
+# What a species' page says about its genus where the species has no record: section -> (in "shared", relation)
+HINTS = {S.HOSTS: ("hosts", "has_host"), S.FUNGI: ("fungi", "has_fungal_associate"), S.ORGANISMS: ("enemies", "has_natural_enemy"),
+         S.PLACES: ("places", "occurs_in")}
+SHARING_SHOWN = 200
 
 
 def placeholder(rank, name, above):
@@ -78,13 +86,14 @@ def places(facts):
 
 
 def traits(facts):
-    """[(body part, [(character, [facts])])], head to tail; inside a part the best supported character first."""
+    """[(body part, [(character, [facts])])], head to tail; inside a part the best supported character first, and what the
+    species has from its genus last."""
     parts = defaultdict(lambda: defaultdict(list))
     for fact in facts:
         parts[(body_order(fact.region), fact.group)][fact.aspect].append(fact)
     out = []
     for (_, part), characters in sorted(parts.items(), key=lambda kv: (kv[0][0], -sum(map(len, kv[1].values())))):
-        ordered = sorted(characters.items(), key=lambda kv: (-max(f.works for f in kv[1]), kv[0]))
+        ordered = sorted(characters.items(), key=lambda kv: (all(hasattr(f, "of") for f in kv[1]), -max(f.works for f in kv[1]), kv[0]))
         out.append((part, [(aspect, by_support(some)) for aspect, some in ordered]))
     return out
 
@@ -191,9 +200,90 @@ def _length(taxon, rank=None):
     return f"{taxon.length_mm:.1f} mm" + (f" ({spread})" if spread else "")
 
 
-def sections(subject, user, editing=False):
+def shared(rank, name, known):
+    """What the species of a group have in common (knowledge_shared.py), ready for includes/taxon_shared.html."""
+    link = reverse("group_shared", args=[rank, name])
+
+    def shown(level, value, n, of, **more):
+        return {"name": value, "italic": level in ("genus", "species"), "n": n, "of": of,
+                "link": f"{link}?{urlencode({'level': level, 'value': value, **more})}"}
+
+    lists = [{"title": title, "of": known[kind]["of"], **{
+        part: [shown(level, value, n, known[kind]["of"], kind=kind) for level, value, n in known[kind][part]] for part in ("all", "most")}}
+        for kind, title in SHARED if kind in known]
+    parts = defaultdict(list)
+    for target, sex, region, part, aspect, state, n, of in known.get("traits", ()):
+        parts[(body_order(region), part)].append(
+            {"aspect": aspect, "sex": sex, **shown("state", state, n, of, kind="traits", character=target, sex=sex)})
+    return {"lists": lists, "parts": [(part, some) for (_, part), some in sorted(parts.items(), key=lambda kv: (kv[0][0], -len(kv[1]), kv[0][1]))]}
+
+
+def sharing(rank, name, kind, level, value, character="", sex=""):
+    """The species behind one line of shared(): those that have it, each with the fact that says so, and those with other
+    records of that kind."""
+    names = {species_subject(i): n for i, n in Taxon.objects.filter(**{rank: name}).values_list("valid_species_id", "scientific_name") if n}
+    has, others, about = {}, set(), dict(SHARED).get(kind, "")
+    if kind == "places":
+        for subject, box in KnowledgeTaxon.objects.filter(pk__in=names).values_list("subject", "glance"):
+            at = next((one[0] for one in box.get("countries", {}).values() if one[2] != "few" and value == one[1 if level == "country" else 3]), None)
+            if at:
+                has[subject] = at
+            elif place_steps(box):
+                others.add(subject)
+    else:
+        only = {"predicate": TRAIT, "target": character, "sex": sex} if kind == "traits" else {
+            "predicate": next((predicate for predicate, one in KINDS.items() if one == kind), "")}
+        for fact in by_support(facts_of(names, **only)):
+            if fact.level == "doubted":
+                continue
+            others.add(fact.subject)
+            if fact.label == value if kind == "traits" else (level, value) in steps(fact.target, fact.label, fact.group, kind):
+                has.setdefault(fact.subject, fact.pk)
+                about = about or f"{fact.group}, {fact.aspect}"
+    return {"has": sorted(((names[s], fact) for s, fact in has.items())), "others": sorted(names[s] for s in others if s not in has), "about": about}
+
+
+def inherited(species, facts):
+    """Morphology the genus shares, on the characters this species has no record of. Not facts: rows made to look like them
+    for traits(), with ``of``: how many species say so, of how many."""
+    own = {f.target for f in facts if f.section == S.TRAITS}
+    link = reverse("group_shared", args=["genus", species.genus]) if species.genus else ""
+    return [SimpleNamespace(region=region, group=part, aspect=aspect, sex=sex, label=state, works=0, n=n, of=of,
+                            link=f"{link}?{urlencode({'kind': 'traits', 'level': 'state', 'value': state, 'character': target, 'sex': sex})}")
+            for target, sex, region, part, aspect, state, n, of in _genus_shares(species).get("traits", ()) if target not in own]
+
+
+def _genus_shares(species):
+    if not species.genus:
+        return {}
+    known = KnowledgeTaxon.objects.filter(pk=f"genus:{species.genus}").values_list("glance", flat=True).first()
+    return (known or {}).get("shared", {})
+
+
+def hints(species, missing):
+    """{section: what the genus says}, for the sections a species has no record in: what its species share, else what sources
+    say about the genus as a whole."""
+    missing = [section for section in HINTS if section in missing]
+    if not missing or not species.genus:
+        return {}
+    known = _genus_shares(species)
+    stated = defaultdict(list)
+    for fact in named(by_support(facts_of([f"genus:{species.genus}"], predicate__in=[HINTS[section][1] for section in missing]))):
+        stated[fact.section].append(fact)
+    out = {}
+    for section in missing:
+        rows = known.get(HINTS[section][0], {})
+        lines = [{"name": value, "italic": level in ("genus", "species"), "n": n, "of": rows["of"]}
+                 for level, value, n in (rows["all"] + rows["most"])[:3]] if rows else []
+        if lines or stated[section]:
+            out[section] = {"title": section.label, "key": section, "shared": lines, "stated": [] if lines else stated[section][:4]}
+    return out
+
+
+def sections(subject, user, editing=False, species=None):
     """Everything the release says about one taxon and what people say about it, ready for includes/taxon_facts.html.
-    {} when nothing is loaded. ``editing``: an editor's Edit view, which has the buttons to add facts."""
+    {} when nothing is loaded. ``editing``: an editor's Edit view, which has the buttons to add facts. ``species``: the Taxon,
+    for what its genus says about it."""
     loaded = release()
     if loaded is None:
         return {}
@@ -211,25 +301,31 @@ def sections(subject, user, editing=False):
     taxon = KnowledgeTaxon.objects.filter(pk=subject).first()
     differ = conflicts(subject, facts, removed)
     works, n_works = works_about(subject)
+    from_group = inherited(species, facts) if species else []
+    of_genus = hints(species, {section for section in HINTS if not sorted_in[section]}) if species else {}
     dna = sorted(sorted_in[S.DNA], key=lambda f: (["has_sequences", "has_genome_assembly"].index(f.predicate)
                                                   if f.predicate != "has_reads_in" else 2, f.label))
     jump = [
         ("hosts", "Host plants", len(sorted_in[S.HOSTS])), ("fungi", "Fungi", len(sorted_in[S.FUNGI])),
         ("organisms", "Enemies and others", len(sorted_in[S.ORGANISMS])), ("places", "Distribution", len(sorted_in[S.PLACES])),
-        ("size", "Size", len(sorted_in[S.SIZE])), ("traits", "Morphology", len(sorted_in[S.TRAITS])),
+        ("size", "Size", len(sorted_in[S.SIZE])), ("traits", "Morphology", len(sorted_in[S.TRAITS]) or len(from_group)),
         ("differ", "Sources differ", len(differ)), ("keys", "Keys", len(keys)), ("described", "Descriptions", len(described)),
         ("works", "Publications", n_works), ("dna", "DNA", len(dna)),
     ]
     gaps = [title for key, title, has in (
-        ("hosts", "host plants", sorted_in[S.HOSTS]), ("fungi", "fungi", sorted_in[S.FUNGI]),
-        ("organisms", "enemies and other organisms", sorted_in[S.ORGANISMS]), ("places", "distribution", sorted_in[S.PLACES]),
-        ("size", "size", sorted_in[S.SIZE]), ("traits", "morphology", sorted_in[S.TRAITS]),
+        ("hosts", "host plants", sorted_in[S.HOSTS] or S.HOSTS in of_genus), ("fungi", "fungi", sorted_in[S.FUNGI] or S.FUNGI in of_genus),
+        ("organisms", "enemies and other organisms", sorted_in[S.ORGANISMS] or S.ORGANISMS in of_genus),
+        ("places", "distribution", sorted_in[S.PLACES] or S.PLACES in of_genus),
+        ("size", "size", sorted_in[S.SIZE]), ("traits", "morphology", sorted_in[S.TRAITS] or from_group),
         ("keys", "identification keys", keys), ("dna", "DNA records", sorted_in[S.DNA])) if not has]
+    rank, _, name = subject.partition(":")
     return {
         "release": loaded, "subject": subject, "n_facts": len(facts), "jump": [j for j in jump if j[2]],
-        "glance": glance(taxon, None if subject.startswith("species:") else subject.partition(":")[0]),
+        "glance": glance(taxon, None if rank == "species" else rank),
+        "shared": shared(rank, name, taxon.glance["shared"]) if taxon and taxon.glance.get("shared") else None,
         "lists": [one for one in lists if one["facts"]], "places": places(sorted_in[S.PLACES]),
-        "n_places": len(sorted_in[S.PLACES]), "size": sorted_in[S.SIZE], "traits": traits(sorted_in[S.TRAITS]),
+        "n_places": len(sorted_in[S.PLACES]), "size": sorted_in[S.SIZE],
+        "traits": traits(sorted_in[S.TRAITS] + from_group), "n_from_group": len(from_group), "hints": list(of_genus.values()),
         "n_traits": len(sorted_in[S.TRAITS]), "dna": dna, "keys": keys, "described": described,
         "works": works, "n_works": n_works, "conflicts": differ, "gaps": gaps, "shown": SHOWN,
         "n_voted": n_voted, "opened": opened(subject), "editing": editing, "n_waiting": waiting(subject),

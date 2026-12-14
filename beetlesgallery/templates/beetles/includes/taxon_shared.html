@@ -1,0 +1,22 @@
+{% load beetle_tags %}{% comment %}
+What the species of a genus, tribe or subfamily have in common (knowledge.shared). A line opens the species behind it.
+{% endcomment %}{% if shared.lists or shared.parts %}
+<div class="kg"><section class="kg-section" id="kg-shared" data-testid="shared">
+  <h2>Shared by its species</h2>
+  <p class="kg-note">What all or at least 80% of its species with records have in common. This site works it out from the facts of the species. Open a line to see which species.</p>
+  {% if shared.lists %}<dl class="kg-box">
+    {% for list in shared.lists %}<div><dt>{{ list.title }}</dt><dd>
+      {% if list.all %}<p>{% for one in list.all %}<button type="button" data-kg-load="{{ one.link }}">{% if one.italic %}<i>{{ one.name }}</i>{% else %}{{ one.name }}{% endif %}</button>{% if not forloop.last %}, {% endif %}{% endfor %} <small>all {{ list.of|digit_groups }} species with records</small></p>{% endif %}
+      {% if list.most %}<p>{% for one in list.most %}<button type="button" data-kg-load="{{ one.link }}">{% if one.italic %}<i>{{ one.name }}</i>{% else %}{{ one.name }}{% endif %}</button> <small>{{ one.n|digit_groups }} of {{ one.of|digit_groups }}</small>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+    </dd></div>{% endfor %}
+  </dl>{% endif %}
+  {% if shared.parts %}<div class="kg-body kg-shared-body">
+    {% for part, rows in shared.parts %}<div class="kg-bodypart">
+      <h3>{{ part|capfirst }}</h3>
+      <ul class="kg-list">{% for one in rows %}<li class="kg-trait"{% if forloop.counter > 4 %} hidden{% endif %}><span class="kg-how">{{ one.aspect }}</span>
+        <span class="kg-pills"><button type="button" class="kg-pill" data-kg-load="{{ one.link }}">{{ one.name }}{% if one.sex %} <small>{{ one.sex }}</small>{% endif %} <small>{% if one.n == one.of %}all {{ one.of|digit_groups }}{% else %}{{ one.n|digit_groups }} of {{ one.of|digit_groups }}{% endif %}</small></button></span></li>{% endfor %}</ul>
+      {% if rows|length > 4 %}<button type="button" class="kg-all" data-kg-all>Show all {{ rows|length }}</button>{% endif %}
+    </div>{% endfor %}
+  </div>{% endif %}
+</section></div>
+{% endif %}

@@ -52,6 +52,23 @@ Run the same command on the new folder. Facts keep their ids from one release to
 Facts belong to a species through its ID (`species:1733`) or to a group through its name (`genus:Ips`), not through a
 link to the species list, so uploading a new species list cannot delete them.
 
+## What a group and its species say about each other
+
+Worked out by the site (`knowledge_shared.py`), never stored as facts, so it cannot be voted on and is not in the CSV.
+
+* **Up.** A genus, tribe or subfamily page has "Shared by its species": what all of its species with records have, or at
+  least 80% of them, with the number of species. It takes at least three species with records and a tenth of the group.
+  It is said as exactly as they agree: a host species, else its genus, else its family; a country, else a continent.
+  A line opens the species behind it.
+* **Down.** On a character a species has no record of, its page shows what its genus shares, with a dashed line. Where a
+  species has no hosts, fungi, enemies or places, there is one line about its genus.
+* What sources say about a group as a whole is **not** passed on to its species. Tested on v2.29 against species that do
+  have a record, such a statement held for fewer than two in three species of a genus, and what a genus shares for nine in
+  ten. The release's own view `morphology_inherited` does pass them on.
+
+It is made when a release is loaded and again after an update (in the background). A release loaded before this existed
+gets it at the first update of a group, or when it is loaded again.
+
 ## What people say about the facts
 
 People can agree with a fact or question it, and comment on it. Their votes and comments are in tables of their own, which

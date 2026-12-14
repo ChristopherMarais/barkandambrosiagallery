@@ -17,6 +17,7 @@ from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from .knowledge_glance import LOOKS_ORDER, Glances
+from .knowledge_shared import COLUMNS, KINDS, TRAIT, Shared
 from .knowledge_load import RANKS, SECTIONS
 from .knowledge_models import KnowledgeComment, KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeSource, KnowledgeTaxon, KnowledgeVote
 from .knowledge_people import Refused, is_editor, opened, shown_name
@@ -511,14 +512,43 @@ def refresh_groups(subjects, looks):
     _name_continents(boxes.values())
     glances, taxa = Glances(), KnowledgeTaxon.objects.in_bulk(groups)
     _give_looks(glances, [s for s in groups if s in looks])
+    members = {subject: {s: boxes[s] for s in members[subject] if s in boxes} for subject in groups}
+    # Reading the morphology of every species of a subfamily takes seconds: only where it changed
+    before = {subject: taxa[subject].glance.get("shared") if subject in taxa else None for subject in groups}
+    reread = {subject for subject in groups if before[subject] is None or not members[subject].keys().isdisjoint(looks)}
+    shared = _shared(members, reread)
     for subject in groups:
-        new = glances.group(subject, [boxes[s] for s in members[subject] if s in boxes])
+        new = glances.group(subject, members[subject].values())
+        new["shared"] = shared.lists(members[subject])
+        if traits := shared.traits(members[subject]) if subject in reread else before[subject].get("traits"):
+            new["shared"]["traits"] = traits
         taxon = taxa.setdefault(subject, KnowledgeTaxon(subject=subject, name=subject.partition(":")[2]))
         if subject not in looks and "looks" in taxon.glance:
             new["looks"] = taxon.glance["looks"]
         taxon.glance = new
     KnowledgeTaxon.objects.bulk_create(taxa.values(), batch_size=CHUNK, update_conflicts=True, unique_fields=["subject"],
                                        update_fields=["glance"])
+
+
+def _shared(members, reread):
+    """A Shared with the facts of the species in these groups, and their morphology for the groups in ``reread``."""
+    shared = Shared()
+    for groups, predicates in ((members, list(KINDS)), (reread, [TRAIT])):
+        species = sorted({s for subject in groups for s in members[subject]})
+        for start in range(0, len(species), CHUNK):
+            for fact in _read_now(species[start:start + CHUNK], predicates):
+                shared.add(*fact)
+    return shared
+
+
+def _read_now(subjects, predicates):
+    """Like facts_of, but only the columns Shared needs, and without an object for each of the many facts nobody changed."""
+    edited = set(KnowledgeEdit.objects.filter(status__in=LIVE, subject__in=subjects).values_list("fact", flat=True))
+    found = KnowledgeFact.objects.filter(subject__in=subjects, section__in={SECTIONS[p] for p in predicates},   # it has an index
+                                         predicate__in=predicates, in_release=True)
+    yield from found.exclude(pk__in=edited).values_list(*COLUMNS).iterator()
+    for fact in put_on(found.filter(pk__in=edited), subject__in=subjects):
+        yield tuple(getattr(fact, column) for column in COLUMNS)
 
 
 def _name_continents(boxes):
