@@ -64,7 +64,7 @@ class SeveralOddReviewTests(SeveralOddCase):
         note = words(grid["note"])   # one short line (#569)
         self.assertTrue(note.startswith("Odd ones: "), note)
         for place in self.odd_places:
-            self.assertIn(f"{place + 1} · ", note)
+            self.assertIn(f"#{place + 1}", note)
         self.assertNotIn("lines", grid)
         self.assertEqual((grid["found"], grid["wrong"], grid["count"]), (1, 1, 2))
         self.assertEqual({grid["tiles"][p]["state"] for p in self.odd_places}, {"right", "odd"})
