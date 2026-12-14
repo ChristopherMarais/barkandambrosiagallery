@@ -93,11 +93,13 @@ class DownloadTests(SheetCase):
 
 
 class WhereTests(SheetCase):
-    def test_the_way_in_is_on_data_management_only(self):
+    def test_the_way_in_is_data_management_and_the_taxonomy_tab(self):
         link = reverse("facts_bulk")
         self.assertContains(self.client.get(reverse("data_management")), link)
+        tab = f'href="{link}" class="tab-segment'   # the Taxonomy section's tab (site_sections.py), nothing else
         for url in (reverse("species_page", args=["T-1"]), reverse("fact_changes")):
-            self.assertNotContains(self.client.get(url, follow=True), link)
+            page = self.client.get(url, follow=True).content.decode()
+            self.assertEqual(page.count(link), page.count(tab), url)
         AreaGrant.objects.filter(area="bulk_facts").delete()   # still an editor of facts
         self.assertNotContains(self.client.get(reverse("data_management")), link)
 
