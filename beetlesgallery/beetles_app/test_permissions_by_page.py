@@ -31,7 +31,9 @@ class GroupsTests(PageBehaviourCase):
         keys = [a["key"] for group in areas.page_groups() for a in group["areas"]]
         self.assertEqual(sorted(keys), sorted(areas.KEYS))
         self.assertEqual(len(keys), len(set(keys)))
-        self.assertEqual([g["page"] for g in areas.page_groups()][:3], ["Image browser", "Image annotation", "Data management"])
+        # specimen pages and downloads (the Image browser's) are in every account, so nothing to grant there
+        self.assertEqual([g["page"] for g in areas.page_groups()][:2], ["Image annotation", "Data management"])
+        self.assertFalse(areas.BASIC_KEYS & set(keys))
 
     def test_bulk_validation_includes_validating_one_at_a_time(self):
         bulk = person("bulk", areas.BULK_VALIDATE)
@@ -142,7 +144,7 @@ class UpdateValidationTests(PageBehaviourCase):
 
     def test_clearing_a_box_is_not_validating(self):
         beetle = make_beetle(bbox="validated")
-        batch = self.run_rows(download_row(beetle, bbox_x="", bbox_y="", bbox_width="", bbox_height="",
+        batch = self.run_rows(download_row(beetle, bbox_x="CLEAR", bbox_y="CLEAR", bbox_width="CLEAR", bbox_height="CLEAR",
                                            bbox_is_validated="false"))
         self.assertEqual(batch.status, UpdateBatch.Status.APPLIED, batch.error_message)
         self.assertIsNone(Beetles.objects.get(id=beetle.id).bbox_x)

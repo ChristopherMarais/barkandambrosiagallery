@@ -248,7 +248,8 @@ class SelectAllTests(ReviewCase):
         self.assertGreater(grid["tiles"][0]["points"], 0)
         self.assertAlmostEqual(grid["tiles"][3]["points"], -game_scoring.wrong_cost() * grid["tiles"][0]["points"],
                                delta=0.01)
-        self.assertEqual((grid["tiles"][2]["points"], grid["tiles"][6]["points"]), (0.0, None))
+        # the unchecked tap is scored by agreement now (test_ai_judge): nothing here, the AI has no record yet
+        self.assertEqual((grid["tiles"][2]["points"], grid["tiles"][6]["points"]), (0.0, 0.0))
         vote = grid["tiles"][6]
         self.assertEqual((vote["validated"], vote["ai"]["in"], vote["pays"]), (False, True, True))
         self.assertEqual(review["headline"], "Found 2 of 3 · 1 wrong · −1")

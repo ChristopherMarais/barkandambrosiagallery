@@ -1751,11 +1751,13 @@ def score_odd_grid(tiles, picks, rank, group, flagged=()):
 def odd_verdict(grid):
     """
     Whether an Odd One Out grid's picks were right (score_odd_grid): False once any is a beetle of the group, True when
-    every one is a validated odd one, None while picks on beetles nobody has validated are what is left to tell.
+    every one is a validated odd one, or when every validated odd one was found and the picks past them are on beetles
+    nobody has validated (a player may pick more than asked: an AI beetle that looks odd too), None
+    while picks on beetles nobody has validated are what is left to tell.
     """
     if grid["wrong"]:
         return False
-    return True if grid["right"] and not grid["votes"] else None
+    return True if grid["right"] and (not grid["votes"] or not grid["missed"]) else None
 
 
 def odd_picks(answer):
