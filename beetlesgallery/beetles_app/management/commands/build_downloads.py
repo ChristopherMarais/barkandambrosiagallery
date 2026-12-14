@@ -16,6 +16,11 @@ from django.core.files import File
 from beetlesgallery.beetles_app import storage_cleanup
 from beetlesgallery.beetles_app.models import Beetles, DownloadJob
 
+def original_filename(path):
+    """The image's file name when it was first uploaded, without its folders (they can hold personal names)."""
+    return (path or "").replace("\\", "/").rsplit("/", 1)[-1]
+
+
 class Command(BaseCommand):
     help = "Build CSV + ZIP for pending DownloadJobs."
 
@@ -335,6 +340,7 @@ class Command(BaseCommand):
                 "record_id",
                 "image_id",
                 "alias_id",
+                "original_filename",
                 "image_institution",
                 "photographer",
                 "image_email",
@@ -404,6 +410,7 @@ class Command(BaseCommand):
                     str(b.id),                                      # record_id
                     str(img.id) if img else "",                     # image_id
                     b.alias_id or "",
+                    original_filename(img.full_path_at_import if img else ""),
                     img.image_institution if img else "",
                     img.photographer if img else "",
                     img.image_email if img else "",
