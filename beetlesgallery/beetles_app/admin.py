@@ -3,7 +3,7 @@ from django.utils.html import format_html, mark_safe
 from .models import (
     UploadBatch, UpdateBatch, Beetles, ImageAsset, DownloadJob, ImageLock,
     Taxon, Synonym, CategoryMapping, GameRound, GameAnswer, GridStep,
-    PlayerSkill, SpeciesDiscovery, RetroCredit, AnswerPoints, NegativeLabel, PlayerScore, GamePreference, LabelReview, RoiDifficulty, GameReport, ModelPrediction, PathogenInteraction, AccessRequest, InteractionProposal, AreaGrant, SiteNotice, GameTuning, PredictionUpload, RoiName,
+    PlayerSkill, SpeciesDiscovery, RetroCredit, AnswerPoints, NegativeLabel, PlayerScore, GamePreference, LabelReview, RoiDifficulty, GameReport, ModelPrediction, PathogenInteraction, AccessRequest, InteractionProposal, AreaGrant, AccessChange, AccessDefault, SiteNotice, GameTuning, PredictionUpload, RoiName,
     KnowledgeRelease, KnowledgeTaxon, KnowledgeSource, KnowledgeFact, KnowledgeEvidence, KnowledgeKey,
     KnowledgeDescription, KnowledgeConflict, KnowledgeOpenGroup, KnowledgeVote, KnowledgeComment, KnowledgeEdit, KnowledgeUpload,
 )
@@ -950,11 +950,72 @@ class InteractionProposalAdmin(admin.ModelAdmin):
     list_per_page = 50
 
 
+class SuperusersOnly:
+    """Who may use what is for superusers only (areas.py), here as on the site: no permission of Django's own opens it."""
+
+    def has_module_permission(self, request):
+        return bool(request.user.is_active and request.user.is_superuser)
+
+    def has_view_permission(self, request, obj=None):
+        return self.has_module_permission(request)
+
+    has_add_permission = has_change_permission = has_delete_permission = has_view_permission
+
+
+class ReadOnly(SuperusersOnly):
+    """Shown here, changed on Account -> Access (which asks first, logs the change and clears the cache)."""
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    has_change_permission = has_delete_permission = has_add_permission
+
+
 @admin.register(AreaGrant)
-class AreaGrantAdmin(admin.ModelAdmin):
-    list_display = ("user", "area", "granted_by", "created_at")
-    list_filter = ("area",)
+class AreaGrantAdmin(SuperusersOnly, admin.ModelAdmin):
+    """Usually set in the person's window on the Account page. A change made here is logged like one made there."""
+    list_display = ("user", "area", "allowed", "granted_by", "created_at")
+    list_filter = ("area", "allowed")
     raw_id_fields = ("user", "granted_by")
+
+    def get_readonly_fields(self, request, obj=None):
+        return ("user", "area") if obj else ()   # an existing row keeps its person and switch: only given or taken away
+
+    @staticmethod
+    def _state(row):
+        from .access_switches import GIVEN, TAKEN
+        return GIVEN if row.allowed else TAKEN
+
+    def save_model(self, request, obj, form, change):
+        from . import access_switches
+        was = AreaGrant.objects.filter(pk=obj.pk).first() if change else None
+        before = self._state(was) if was else access_switches.EVERYONE
+        super().save_model(request, obj, form, change)
+        if before != self._state(obj):
+            access_switches.log(request.user, obj.area, before, self._state(obj), access_switches.ADMIN, person=obj.user)
+
+    def delete_model(self, request, obj):
+        from . import access_switches
+        access_switches.log(request.user, obj.area, self._state(obj), access_switches.EVERYONE, access_switches.ADMIN, person=obj.user)
+        super().delete_model(request, obj)
+
+    def delete_queryset(self, request, queryset):
+        from . import access_switches
+        for row in queryset.select_related("user"):
+            access_switches.log(request.user, row.area, self._state(row), access_switches.EVERYONE, access_switches.ADMIN, person=row.user)
+        super().delete_queryset(request, queryset)
+
+
+@admin.register(AccessDefault)
+class AccessDefaultAdmin(ReadOnly, admin.ModelAdmin):
+    list_display = ("key", "level", "changed_by", "changed_at")
+
+
+@admin.register(AccessChange)
+class AccessChangeAdmin(ReadOnly, admin.ModelAdmin):
+    list_display = ("created_at", "by_name", "person_name", "whole_site", "switch", "before", "after", "via")
+    list_filter = ("via", "whole_site", "switch")
+    search_fields = ("by_name", "person_name")
 
 
 @admin.register(SiteNotice)

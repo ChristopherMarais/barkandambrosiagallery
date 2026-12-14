@@ -29,11 +29,13 @@ def person(name, *grants):
 class GroupsTests(PageBehaviourCase):
     def test_every_permission_is_on_exactly_one_page(self):
         keys = [a["key"] for group in areas.page_groups() for a in group["areas"]]
-        self.assertEqual(sorted(keys), sorted(areas.KEYS))
+        self.assertEqual(sorted(keys), sorted(areas.ALL_KEYS))
         self.assertEqual(len(keys), len(set(keys)))
-        # specimen pages and downloads (the Image browser's) are in every account, so nothing to grant there
-        self.assertEqual([g["page"] for g in areas.page_groups()][:2], ["Image annotation", "Data management"])
-        self.assertFalse(areas.BASIC_KEYS & set(keys))
+        # by section and tab (access switches, 14 Dec 2026). Specimen pages and downloads are in every account by
+        # default, and listed too: each can be taken away from one person
+        self.assertEqual([g["page"] for g in areas.page_groups()][:2], ["Images: Browse", "Images: Annotate"])
+        self.assertEqual(areas.BASIC_KEYS, {a["key"] for a in areas.page_groups()[0]["areas"]})
+        self.assertFalse(areas.BASIC_KEYS & set(areas.KEYS))
 
     def test_bulk_validation_includes_validating_one_at_a_time(self):
         bulk = person("bulk", areas.BULK_VALIDATE)

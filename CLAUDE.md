@@ -63,6 +63,10 @@ End every task with a checklist report: one line per step, done or not needed an
 - The site has sections (Images, Taxonomy, AI, the game, Account), each with its pages as tabs. One list drives the
   menus, the phone's title bar, the tab strip and the home buttons: `beetles_app/site_sections.py`. Adding a page to
   a section is one `Tab(...)` entry there, whose `allowed` must repeat the view's own access rule.
+- Every new page, tab or action needs an access switch: one `Switch(...)` line in `beetles_app/areas.py`, checked in
+  the view with `@area_required(key)` or `has_area(user, key)` (never only by hiding a link). Superusers set who has
+  it on Account -> Access. `test_access_golden.py` fails for an address that is not in its table; `docs/access.md`
+  says how to record it again and what the rule is.
 
 ## Lessons learned
 <!-- One line per repeated mistake, newest first: date, the mistake, the rule. -->

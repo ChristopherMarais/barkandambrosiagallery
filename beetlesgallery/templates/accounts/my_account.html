@@ -41,6 +41,14 @@
     </a>
     {% endif %}
 
+    {% if request.user.is_superuser %}
+    <a href="{% url 'access_switches' %}" class="flex w-full items-center gap-3 px-4 py-3.5 hover:bg-gray-50 transition" data-testid="access-link">
+      <i class="fi fi-rr-key text-lg text-gray-500 w-6 text-center"></i>
+      <span class="flex-1 text-sm font-medium text-gray-800">Access</span>
+      <i class="fi fi-rr-angle-right text-gray-400"></i>
+    </a>
+    {% endif %}
+
     {% if areas.site_notice %}
     <a href="{% url 'site_notice' %}" data-testid="site-notice-link" class="flex w-full items-center gap-3 px-4 py-3.5 hover:bg-gray-50 transition">
       <i class="fi fi-rr-megaphone text-lg text-gray-500 w-6 text-center"></i>
@@ -83,7 +91,8 @@
              '{{ u.username|escapejs }}',
              '{% if u.is_superuser %}superuser{% elif u.is_staff %}staff{% else %}standard{% endif %}',
              '{{ u.is_active|lower }}',
-             '{{ u.granted_areas }}'
+             '{{ u.granted_areas }}',
+             '{{ u.removed_areas }}'
            )"
            class="flex w-full items-center gap-3 px-4 py-3 text-left">
           <div class="min-w-0 flex-1">
@@ -142,6 +151,7 @@
                       <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-800">Standard</span>
                     {% endif %}
                     {% if u.granted_areas and not u.is_superuser %}<span class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800" title="{{ u.granted_areas }}">+ extra access</span>{% endif %}
+                    {% if u.removed_areas and not u.is_superuser %}<span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-800" title="{{ u.removed_areas }}" data-testid="less-access">&minus; less access</span>{% endif %}
                   </div>
               </td>
               <td class="px-4 py-3 text-gray-600 whitespace-nowrap">{{ u.date_joined|date:"M d, Y" }}</td>
@@ -159,13 +169,14 @@
               {# Actions Cell #}
               <td class="px-4 py-3 text-right">
                 {% if request.user.is_superuser %}
-                <button type="button" data-edit-user
+                <button type="button" data-edit-user data-user-id="{{ u.id }}"
                    onclick="openEditUserModal(
                      '{{ u.id }}', 
                      '{{ u.username|escapejs }}', 
                      '{% if u.is_superuser %}superuser{% elif u.is_staff %}staff{% else %}standard{% endif %}',
                      '{{ u.is_active|lower }}',
-                     '{{ u.granted_areas }}'
+                     '{{ u.granted_areas }}',
+                     '{{ u.removed_areas }}'
                    )"
                    class="text-gray-500 hover:text-gray-900 transition p-1 rounded-md hover:bg-gray-100"
                    title="Edit user">
@@ -330,23 +341,41 @@
                         <option value="staff">Staff</option>
                         <option value="superuser">Superuser (everything)</option>
                     </select>
-                    <p class="text-xs text-gray-500 mt-1" data-testid="role-help">Standard and Staff can only do what is ticked below.
+                    <p class="text-xs text-gray-500 mt-1" data-testid="role-help">Standard and Staff have what every account has, and what is given below.
                       Choosing Staff ticks the curator set and also opens the Django admin. Superusers can do everything.</p>
                 </div>
 
-                {# Extra areas (superusers only) #}
+                {% comment %}
+                  The person's access switches (superusers only), by section and tab (areas.py). A switch nobody has
+                  by default is a tick box: ticked is given. A switch every account has is a choice of three: as
+                  everyone, give, take away. views._switches_sent reads both.
+                {% endcomment %}
                 {% if request.user.is_superuser %}
-                <div class="border rounded-md p-3 bg-gray-50">
+                <div class="border rounded-md p-3 bg-gray-50" data-testid="edit-switches">
                     <span class="text-sm font-medium text-gray-900">Permissions</span>
-                    <p class="text-xs text-gray-500 mb-2">Grouped by page. Superusers have all of them. Every account can open specimen pages and download without any of these.</p>
+                    <p class="text-xs text-gray-500 mb-2">By section and tab. Tick a box to give it. Where every account has something, choose to leave it, give it or take it away.</p>
+                    <p class="hidden mb-2 text-sm font-medium text-gray-800" id="edit-superuser-note" data-testid="superuser-has-everything">A superuser has everything: nothing below applies.</p>
                     {% for group in permission_pages %}
-                    <fieldset class="mb-2" data-testid="permission-page">
+                    <fieldset class="mb-2" data-testid="permission-page" data-switch-group>
                       <legend class="text-xs font-bold uppercase text-gray-500 mt-1">{{ group.page }}</legend>
                       {% for area in group.areas %}
-                      <label class="flex items-start gap-2 py-1 text-sm text-gray-700">
+                      {% if area.everyone %}
+                      <div class="py-2 text-sm text-gray-700" data-testid="switch-choice">
+                          <label for="switch-{{ area.key }}"><span class="font-medium">{{ area.label }}</span><span class="block text-xs text-gray-500">{{ area.description }}</span></label>
+                          <select name="switch_{{ area.key }}" id="switch-{{ area.key }}" data-switch="{{ area.key }}"
+                                  class="mt-1 block w-full min-h-11 rounded-md border border-gray-300 bg-white p-2 text-sm">
+                              <option value="everyone">As everyone: on ({{ area.level_label|lower }})</option>
+                              <option value="given">Give: on, whatever the default</option>
+                              <option value="taken">Take away: off</option>
+                          </select>
+                      </div>
+                      {% else %}
+                      <label class="flex items-start gap-2 py-2 text-sm text-gray-700">
                           <input type="checkbox" name="areas" value="{{ area.key }}" class="mt-0.5 h-4 w-4 rounded-sm border-gray-300">
-                          <span><span class="font-medium">{{ area.label }}</span><span class="block text-xs text-gray-500">{{ area.description }}</span></span>
+                          <span><span class="font-medium">{{ area.label }}</span><span class="block text-xs text-gray-500">{{ area.description }}</span>
+                            <span class="hidden text-xs text-gray-700" data-taken-note>Taken away: stays off if this is opened to every account.</span></span>
                       </label>
+                      {% endif %}
                       {% endfor %}
                     </fieldset>
                     {% endfor %}
@@ -392,7 +421,16 @@
   }
 
   // --- Edit User Modal Logic ---
-  function openEditUserModal(id, username, role, isActive, areas) {
+  // A superuser has everything: say so, and switch the choices off (the server changes none of them for one)
+  function showSuperuser(on) {
+      document.getElementById('edit-superuser-note')?.classList.toggle('hidden', !on);
+      document.querySelectorAll('fieldset[data-switch-group]').forEach(group => {
+          group.disabled = on;
+          group.classList.toggle('opacity-50', on);
+      });
+  }
+
+  function openEditUserModal(id, username, role, isActive, areas, removed) {
       // 1. Populate the form fields with data from the row
       document.getElementById('edit-user-id').value = id;
       document.getElementById('edit-username').value = username;
@@ -401,9 +439,16 @@
       // isActive comes in as string "true" or "false"
       document.getElementById('edit-is-active').checked = (isActive === 'true');
       
-      // Extra areas on top of the role
-      const granted = (areas || '').split(',');
-      document.querySelectorAll('input[name=areas]').forEach(box => { box.checked = granted.includes(box.value); });
+      // The person's switches: given (a tick, or "Give") and taken away
+      const granted = (areas || '').split(','), taken = (removed || '').split(',');
+      document.querySelectorAll('input[name=areas]').forEach(box => {
+          box.checked = granted.includes(box.value);
+          box.closest('label').querySelector('[data-taken-note]')?.classList.toggle('hidden', !taken.includes(box.value));
+      });
+      document.querySelectorAll('select[data-switch]').forEach(choice => {
+          choice.value = granted.includes(choice.dataset.switch) ? 'given' : taken.includes(choice.dataset.switch) ? 'taken' : 'everyone';
+      });
+      showSuperuser(role === 'superuser');
 
       // 2. Clear the password field (security)
       document.getElementsByName('new_password')[0].value = "";
@@ -415,8 +460,10 @@
   // Staff is a preset: choosing it ticks the curator permissions (they can still be changed one by one).
   const CURATOR_AREAS = {{ curator_areas|safe }};
   document.getElementById('edit-role')?.addEventListener('change', (e) => {
+      showSuperuser(e.target.value === 'superuser');
       if (e.target.value !== 'staff') return;
       document.querySelectorAll('input[name=areas]').forEach(box => { if (CURATOR_AREAS.includes(box.value)) box.checked = true; });
+      document.querySelectorAll('select[data-switch]').forEach(choice => { if (CURATOR_AREAS.includes(choice.dataset.switch)) choice.value = 'given'; });
   });
 
   // --- 2. DOM Ready Logic ---
@@ -425,6 +472,11 @@
       const activeModal = "{{ active_modal|default:'' }}";
       if (activeModal) {
           openModal(activeModal);
+      }
+      // A name on the Access page links here with ?edit=<account id>: open that person's window
+      const wanted = new URLSearchParams(window.location.search).get('edit');
+      if (wanted && /^\d+$/.test(wanted)) {
+          document.querySelector('[data-edit-user][data-user-id="' + wanted + '"]')?.click();
       }
   });
 

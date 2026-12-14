@@ -132,14 +132,12 @@ def my_account(request):
 
             target_user.save()
 
-            # 5. Extra areas on top of the role (superusers only)
-            if user.is_superuser:
-                from .models import AreaGrant
-                from .areas import KEYS
-                wanted = set(request.POST.getlist("areas")) & set(KEYS)
-                AreaGrant.objects.filter(user=target_user).exclude(area__in=wanted).delete()
-                for area in wanted:
-                    AreaGrant.objects.get_or_create(user=target_user, area=area, defaults={"granted_by": user})
+            # 5. The person's switches: given, taken away or as everyone. Only what differs is written, and it is
+            #    logged (access_switches.py). A superuser has everything: nothing is changed for one.
+            if user.is_superuser and not target_user.is_superuser:
+                from . import access_switches
+                access_switches.set_person(target_user, _switches_sent(request.POST, target_user), user,
+                                           access_switches.ACCOUNT)
             messages.success(request, f"User '{target_user.username}' updated successfully.")
             return redirect("my_account")
         
@@ -149,11 +147,12 @@ def my_account(request):
         User = get_user_model()
         users_list = list(User.objects.all().order_by('-date_joined'))
         from .models import AreaGrant
-        grants = {}
-        for uid, area in AreaGrant.objects.values_list("user_id", "area"):
-            grants.setdefault(uid, []).append(area)
+        given, taken = {}, {}
+        for uid, area, allowed in AreaGrant.objects.values_list("user_id", "area", "allowed"):
+            (given if allowed else taken).setdefault(uid, []).append(area)
         for u in users_list:
-            u.granted_areas = ",".join(sorted(grants.get(u.id, [])))
+            u.granted_areas = ",".join(sorted(given.get(u.id, [])))
+            u.removed_areas = ",".join(sorted(taken.get(u.id, [])))
 
     return render(
         request,
@@ -169,6 +168,26 @@ def my_account(request):
             "pending_access_requests": _pending_access_requests(user),
         },
     )
+
+def _switches_sent(post, person):
+    """
+    {switch key: state} from the person's window. A switch with a three-way choice sends switch_<key> (everyone,
+    given or taken). One shown as a tick box sends areas=<key> when ticked, as before: ticked is given, and not ticked
+    is "not given", which leaves a switch that was taken away as it is.
+    """
+    from . import access_switches
+    from .areas import ALL_KEYS
+    have, ticked, wanted = access_switches.states_of(person), set(post.getlist("areas")), {}
+    for key in ALL_KEYS:
+        choice = post.get(f"switch_{key}")
+        if choice in access_switches.STATE_LABELS:
+            wanted[key] = choice
+        elif key in ticked:
+            wanted[key] = access_switches.GIVEN
+        elif have.get(key) == access_switches.GIVEN:
+            wanted[key] = access_switches.EVERYONE
+    return wanted
+
 
 def _pending_access_requests(user):
     """How many verified requests wait for a decision (superusers only; everyone else sees 0)."""
