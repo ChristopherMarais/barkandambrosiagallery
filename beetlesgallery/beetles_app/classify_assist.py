@@ -392,6 +392,9 @@ SUBMISSIONS_PER_HOUR = 20
 # At most this many photos are made ready ahead of IBBI-AI's answer at one time in one server process (prepare_ahead).
 # A photo over that is made ready after the answer, as every photo was before.
 PREPARED_AHEAD = 4
+# And only a photo of at most this many pixels (width times height): the page sends none over about 4 million, and a
+# larger one costs too much to open before we know that it is kept. It is made ready after the answer as well.
+PREPARED_AHEAD_PIXELS = 16_000_000
 _ahead = threading.BoundedSemaphore(PREPARED_AHEAD)
 
 
@@ -453,8 +456,28 @@ class PreparedAhead:
         return self._made
 
 
+def _pixels(image_bytes):
+    """How many pixels this photo has, read from its header (the photo is not decoded). None if that cannot be read."""
+    import io
+
+    from PIL import Image
+
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as probe:
+            return probe.width * probe.height
+    except Exception:
+        return None
+
+
 def prepare_ahead(image_bytes):
-    """A PreparedAhead for this photo, or None when PREPARED_AHEAD photos are being made ready already."""
+    """
+    A PreparedAhead for this photo. None when it is made ready after the answer instead, as every photo was before:
+    it has more than PREPARED_AHEAD_PIXELS pixels, its header cannot be read, or PREPARED_AHEAD photos are being made
+    ready already.
+    """
+    pixels = _pixels(image_bytes)
+    if pixels is None or pixels > PREPARED_AHEAD_PIXELS:
+        return None
     slots = _ahead
     if not slots.acquire(blocking=False):
         return None

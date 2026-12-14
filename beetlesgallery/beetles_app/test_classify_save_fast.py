@@ -304,6 +304,79 @@ class OverlapTests(KeepCase):
         self.assertEqual(len(self.stored()), 2)
 
 
+class PixelCapTests(KeepCase):
+    """
+    Only a photo of at most PREPARED_AHEAD_PIXELS pixels is made ready ahead of the answer. A larger one costs no
+    photo work before IBBI-AI has found a beetle in it: it is made ready after the answer, as every photo was before.
+    """
+
+    PIXELS = 1000 * 500   # of self.photo
+
+    def send(self, cap, detections=(SURE,)):
+        """Send self.photo with this cap: (the answer, the photo work done when IBBI-AI answered, all of it)."""
+        prepare = mock.Mock(wraps=classify_assist.prepare_submission)
+        self.save = mock.Mock(wraps=classify_assist.save_classifier_submission)
+        made_when_answered = []
+
+        def ai(*args, **kwargs):
+            made_when_answered.append(prepare.call_count)
+            return answer(*detections)
+
+        with mock.patch.object(classify_assist, "PREPARED_AHEAD_PIXELS", cap), \
+                mock.patch.object(classify_assist, "prepare_submission", prepare), \
+                mock.patch.object(classify_assist, "save_classifier_submission", self.save):
+            response = self.classify(ai=ai)
+        return response, made_when_answered, prepare.call_count
+
+    def assertKeptAsBefore(self, response):
+        saved, files = as_before(self.photo)
+        self.assertEqual((response.status_code, response.json()["saved"]), (200, "saved"))
+        self.assertEqual(self.stored(), files)
+        asset = ImageAsset.objects.get(image_sha256=hashlib.sha256(self.photo).hexdigest())
+        self.assertEqual(((asset.image_width, asset.image_height), (asset.thumb_width, asset.thumb_height)),
+                         (saved["image_size"], saved["thumb_size"]))
+        self.assertEqual(Beetles.objects.filter(image_asset=asset).count(), 1)
+
+    def assertNotReadyAheadAndNotKept(self, response):
+        self.assertEqual(self.ahead, [None])
+        self.assertEqual((response.status_code, response.json()["saved"], len(response.json()["detections"])),
+                         (200, "not_saved", 1))
+        self.assertNothingKept()
+
+    def test_a_photo_over_the_cap_is_made_ready_after_the_answer_and_kept_as_before(self):
+        response, made_when_answered, made = self.send(self.PIXELS - 1)
+        self.assertEqual((self.ahead, made_when_answered), ([None], [0]))   # no photo work until IBBI-AI has answered
+        self.assertIsNone(self.save.call_args.args[4])                      # kept the way it was before: nothing ready
+        self.assertEqual(made, 1)
+        self.assertKeptAsBefore(response)
+
+    def test_a_photo_over_the_cap_without_a_beetle_costs_no_photo_work(self):
+        response, _, made = self.send(self.PIXELS - 1, detections=())
+        self.assertEqual((self.ahead, response.json()["saved"], made), ([None], "not_saved", 0))
+        self.assertFalse(self.save.called)
+        self.assertNothingKept()
+
+    def test_a_photo_at_the_cap_is_made_ready_ahead_like_any_other(self):
+        response, _, made = self.send(self.PIXELS)
+        self.assertIsInstance(self.ahead[0], classify_assist.PreparedAhead)
+        self.assertEqual(self.save.call_args.args[4]["sha256"], hashlib.sha256(self.photo).hexdigest())   # ready ahead
+        self.assertEqual(made, 1)   # and not made again
+        self.assertKeptAsBefore(response)
+
+    def test_the_cap_is_over_what_the_page_sends_and_under_what_is_kept(self):
+        # the page shrinks a photo to 2048 px on its longest side before it sends it (tool_classify.html)
+        self.assertGreaterEqual(classify_assist.PREPARED_AHEAD_PIXELS, 2048 * 2048)
+        self.assertLess(classify_assist.PREPARED_AHEAD_PIXELS, classify_assist.MAX_SUBMISSION_PIXELS)
+
+    def test_a_file_that_is_not_an_image_is_not_made_ready_ahead(self):
+        self.assertNotReadyAheadAndNotKept(self.classify(content=b"not really an image"))
+
+    def test_a_header_read_that_raises_never_fails_the_classification(self):
+        with mock.patch.object(Image, "open", side_effect=RuntimeError("odd")):
+            response = self.classify()
+        self.assertNotReadyAheadAndNotKept(response)
+
+
 class NeverInTheWayTests(KeepCase):
     """Keeping can never fail the classification: what goes wrong is logged and the photo is just not kept."""
 
