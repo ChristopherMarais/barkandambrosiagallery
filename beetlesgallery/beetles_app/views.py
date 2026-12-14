@@ -199,8 +199,14 @@ class ApprovalAwareAuthenticationForm(AuthenticationForm):
         except ValidationError:
             from .models import AccessRequest
             username, password = self.cleaned_data.get("username"), self.cleaned_data.get("password")
-            user = get_user_model().objects.filter(username__iexact=username, is_active=False).first() if username else None
-            if user is not None and user.check_password(password or ""):
+            # the username or, as sign-in takes either (auth_backends), the email
+            match = Q(username__iexact=username)
+            if "@" in (username or ""):
+                match |= Q(email__iexact=username.strip())
+            closed = get_user_model().objects.filter(match, is_active=False).order_by("id") if username else []
+            # an email can be on a closed account and on a new sign-up: the one whose password this is
+            user = next((u for u in closed if u.check_password(password or "")), None)
+            if user is not None:
                 waiting = AccessRequest.objects.filter(user=user, status=AccessRequest.Status.PENDING).first()
                 if waiting is not None and waiting.email_verified_at is None:
                     raise ValidationError("Please confirm your email first: we sent a link to the address you gave.", code="unconfirmed")

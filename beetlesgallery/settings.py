@@ -187,6 +187,13 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # --- Beetles App Configuration ---
 
+# Sign in with the username or the email (beetles_app/auth_backends.py). ModelBackend stays listed: a session records
+# the backend that signed it in, so without it everyone signed in before this would be signed out.
+AUTHENTICATION_BACKENDS = [
+    "beetlesgallery.beetles_app.auth_backends.EmailOrUsernameBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
+
 # Auth Redirects
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "image_browser"
