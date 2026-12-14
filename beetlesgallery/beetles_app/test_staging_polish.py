@@ -1,7 +1,6 @@
 """Small things found while looking at the staging site on 14 December 2026."""
 from pathlib import Path
 
-from django.test import TestCase
 from django.urls import reverse
 
 from beetlesgallery.beetles_app import knowledge
@@ -57,6 +56,6 @@ class BackLinkTests(PageBehaviourCase):
         self.assertContains(self.client.get(reverse("fact_changes")), "&larr; Taxonomy browser")
 
 
-class LoginPageTests(TestCase):
+class LoginPageTests(PageBehaviourCase):
     def test_there_is_one_main(self):
         self.assertContains(self.client.get(reverse("login")), "<main", count=1)
