@@ -58,8 +58,8 @@ People can agree with a fact or question it, and comment on it. Their votes and 
 loading a release never touches, and a vote never changes the fact. The release stays the master copy; what people say is
 there to improve the next one.
 
-* **Everything starts closed.** An editor opens a genus, tribe or subfamily on its page; that opens everything in it for
-  votes, comments and suggested changes. Closing it again keeps them.
+* **Everything starts closed.** An editor opens a genus, tribe or subfamily on the Edit side of its page; that opens
+  everything in it for votes and comments. Closing it again keeps them.
 * Anyone with an account can click Agree or Question this, once per fact, and can change it or take it back. A question
   says what it is about, much like Wikipedia's tags: not in the source, doubtful, needs detail, better source needed, or
   something else.
@@ -72,8 +72,18 @@ there to improve the next one.
 
 ## Updating the facts
 
-In a group that is open, anyone with an account can suggest an update; it waits until an editor accepts it. Editors can
-change facts in any group, and what they write is on the page at once.
+Only editors update facts. The taxonomy pages have two sides:
+
+* **Information** is what everyone with an account sees: the facts and their sources, Agree and Question this, comments
+  and the downloads. Nothing on it changes a fact, for editors too.
+* **Edit** is for editors only: the same page with everything that updates it (correct a fact, add a source, remove a
+  fact, add a fact), the box that opens or closes a group, and the editor's buttons on updates and comments. For the
+  taxonomy browser, the Edit side is the list of updates, `/taxonomy/edits/`.
+
+Editors move between the two with the Information and Edit tabs. The Edit side of a page is its address with `?edit=1`.
+The address alone gives it to nobody: without the access the page reads as always, and the forms behind it refuse (403).
+An editor updates facts in any group, open or not, and what they write is on the page at once. Other accounts question
+a fact or comment on it; they no longer suggest updates on the pages.
 
 | Update | What it needs |
 | --- | --- |
@@ -85,8 +95,9 @@ change facts in any group, and what they write is on the page at once.
 * Plants, fungi, countries and body parts are matched to the names the release uses, so "picea abies" becomes the plant
   that is already listed, and a new country shows on the map. Countries and body parts must be in the lists.
 * DNA records, pest lists and interceptions can only be removed, not corrected.
-* `/taxonomy/edits/` lists every update with who made it and why, for everyone with an account. Editors accept or decline
-  them there, many at once if they like. Declining needs a reason, which the writer sees.
+* `/taxonomy/edits/` lists every update with who made it and why, for everyone with an account. An update can still
+  wait for an editor, who accepts or declines it there (many at once if they like; declining needs a reason, which the
+  writer sees), but no page makes a waiting update now.
 * Any accepted update can be undone, and accepted again. Nothing is deleted. When two corrections of a fact build on each
   other, the last one is undone first.
 * The length in the box at the top is the release's own estimate. Changing a size in the list does not change it.

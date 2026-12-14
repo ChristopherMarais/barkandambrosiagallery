@@ -50,8 +50,17 @@
 
   function read(res) {
     // A page asking to sign in again would otherwise be shown inside the box
-    if (res.redirected || !(res.ok || res.status === 400)) throw new Error(res.status);
-    return res.text();
+    if (res.redirected || !(res.ok || res.status === 400 || res.status === 403)) throw new Error(res.status);
+    return res.text().then(function (html) {
+      // 403: only the short answer made for the box (includes/fact_needs_access.html), never a whole page
+      if (res.status === 403 && html.indexOf("data-kg-refused") === -1) throw new Error(403);
+      return html;
+    });
+  }
+
+  // On an editor's Edit side (data-kg-edit on the page) the box has the forms to update a fact too: the server is told
+  function inMode(url) {
+    return document.querySelector("[data-kg-edit]") ? url + (url.indexOf("?") === -1 ? "?" : "&") + "edit=1" : url;
   }
 
   function parse(html) {
@@ -92,7 +101,7 @@
     body.inert = true;   // the fact that is still shown must not take a vote meant for the next one
     if (!box.open) { body.innerHTML = '<p class="kg-note animate-pulse">Loading…</p>'; box.showModal(); }
     if (id) showPlace(id); else { current = ""; box.querySelector(".kg-nav").hidden = true; }
-    fetch(url).then(read)
+    fetch(inMode(url)).then(read)
       .then(function (html) {
         if (mine !== latest) return;   // another fact was opened meanwhile
         fill(body, parse(html));
@@ -140,7 +149,7 @@
     dialog().querySelectorAll("[data-kg-step]").forEach(function (one) { one.disabled = true; });
     // Text typed in the other box (a comment, while voting) is kept
     var drafts = Array.from(body.querySelectorAll(".kg-why textarea, .kg-comment-form textarea")).filter(function (one) { return one.form !== form && one.value; });
-    fetch(form.action, { method: "POST", body: data }).then(read)
+    fetch(inMode(form.action), { method: "POST", body: data }).then(read)
       .then(function (html) {
         var content = parse(html);   // the page's own tally is brought up to date in any case
         if (mine !== latest) return;

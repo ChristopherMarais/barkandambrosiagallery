@@ -3,12 +3,7 @@
   <p class="card-label">New fact</p>
   <h2 class="kg-card-title">{{ name }}{% if kind %}: {{ kind.title|lower }}{% endif %}</h2>
   {% if error %}<p class="kg-error" role="alert">{{ error }}</p>{% endif %}
-  {% if done %}
-  <p class="kg-done" role="status">{{ done }}</p>
-  {% include "beetles/includes/fact_edit.html" with edit=added next="" %}
-  {% url 'fact_add' as add_url %}
-  <button type="button" class="btn-secondary" data-kg-load="{{ add_url }}?taxon={{ subject|urlencode }}&amp;predicate={{ kind.predicate }}">Add another</button>
-  {% elif not kind %}
+  {% if not kind %}
   <p class="kg-note">What do you want to add? It needs a source. Put what you saw yourself in a comment.</p>
   <div class="kg-choices">{% for one in kinds %}<button type="button" class="btn-secondary" data-kg-load="{% url 'fact_add' %}?taxon={{ subject|urlencode }}&amp;predicate={{ one.predicate }}">{{ one.title }}</button>{% endfor %}</div>
   {% else %}
@@ -16,7 +11,7 @@
     <input type="hidden" name="taxon" value="{{ subject }}"><input type="hidden" name="predicate" value="{{ kind.predicate }}">
     {% include "beetles/includes/fact_boxes.html" with note_title="Note" %}
     <p class="kg-note">The citation is only needed when the source is not in our list yet. Your name is shown beside the fact.</p>
-    <div class="kg-form-end"><button class="btn-primary">{% if editor %}Add{% else %}Send to the editors{% endif %}</button>
+    <div class="kg-form-end"><button class="btn-primary">Add</button>
       <button type="button" class="kg-all" data-kg-load="{% url 'fact_add' %}?taxon={{ subject|urlencode }}">Something else</button></div>
   </form>
   {% endif %}

@@ -1,6 +1,6 @@
 """
-Changing the facts: what can be suggested and by whom, what an editor's decision does to the pages, undoing it, and what
-happens to people's changes when the next release of the knowledge graph is loaded.
+Changing the facts: only editors do it on the pages, what is refused, what an editor's decision about a waiting update does
+to the pages, undoing it, and what happens to people's changes when the next release of the knowledge graph is loaded.
 """
 import csv
 import io
@@ -12,8 +12,10 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from beetlesgallery.beetles_app import knowledge_edits as edits
+from beetlesgallery.beetles_app.knowledge_edit_views import TYPED
 from beetlesgallery.beetles_app.knowledge_people import Refused
-from beetlesgallery.beetles_app.knowledge_words import Known, clean, read_source
+from beetlesgallery.beetles_app.knowledge_views import get_fact
+from beetlesgallery.beetles_app.knowledge_words import WRITTEN, Known, clean, read_source
 from beetlesgallery.beetles_app.models import (AreaGrant, KnowledgeComment, KnowledgeEdit, KnowledgeEvidence, KnowledgeFact,
                                                KnowledgeOpenGroup, KnowledgeSource, KnowledgeTaxon, KnowledgeVote)
 from beetlesgallery.beetles_app.test_knowledge import KnowledgeCase, evidence, fact, small_release
@@ -46,10 +48,23 @@ class EditCase(KnowledgeCase):
         AreaGrant.objects.create(user=self.editor, area="facts")
 
     def send(self, fact_id="f1", kind="correct", **data):
-        return self.client.post(reverse("fact_edit", args=[fact_id]), {"kind": kind, **data})
+        """The form in a fact's pop-up, on the Edit side of a page (taxon_facts.js sends ?edit=1 from there)."""
+        return self.client.post(reverse("fact_edit", args=[fact_id]) + "?edit=1", {"kind": kind, **data})
 
     def add(self, predicate="has_host", taxon="species:T-1", **data):
-        return self.client.post(reverse("fact_add"), {"taxon": taxon, "predicate": predicate, **NEW, **data})
+        return self.client.post(reverse("fact_add") + "?edit=1", {"taxon": taxon, "predicate": predicate, **NEW, **data})
+
+    def suggest(self, fact_id="f1", kind="correct", **data):
+        """An update that waits for an editor: what an account that is not an editor writes. No page takes one any more
+        (only editors update facts there), so it is made the way the form made it; reviewing one still works."""
+        if kind == "add":
+            data = {**NEW, **data}
+        said, typed = {one: data.get(one, "") for one in TYPED}, {one: data[one] for one in WRITTEN if one in data}
+        if kind == "add":
+            return edits.suggest(self.user, kind, subject="species:T-1", predicate="has_host", typed=typed, **said)
+        if kind == "remove":
+            said = {"note": said["note"]}
+        return edits.suggest(self.user, kind, fact=get_fact(fact_id), typed=typed, **said)
 
     def decide(self, do, *some, **data):
         return self.client.post(reverse("fact_decide"), {"do": do, "edit": [e.pk for e in some], **data})
@@ -70,7 +85,7 @@ class EditCase(KnowledgeCase):
 
 class SuggestTests(EditCase):
     def test_a_suggestion_waits_and_changes_nothing_yet(self):
-        self.assertContains(self.send(label="picea abies", note="The paper says spruce"), "An editor will look at it")
+        self.suggest(label="picea abies", note="The paper says spruce")
         edit = KnowledgeEdit.objects.get()
         self.assertEqual((edit.kind, edit.status, edit.user), ("correct", "waiting", self.user))
         self.assertEqual((edit.after["label"], edit.after["target"]), ("Picea abies (L.) H.Karst.", "gbif:3"))   # the plant the release knows
@@ -79,6 +94,7 @@ class SuggestTests(EditCase):
         self.assertEqual(self.page().context["n_waiting"], 1)
 
     def test_what_is_refused(self):
+        self.as_editor()
         for data, why in (
                 ({"label": "Pinus radiata D.Don"}, "Nothing was changed"),
                 ({"label": "Picea abies"}, "Please say why"),
@@ -97,6 +113,7 @@ class SuggestTests(EditCase):
         self.assertFalse(KnowledgeEdit.objects.exists())
 
     def test_what_was_typed_is_still_there_after_a_refusal(self):
+        self.as_editor()
         page = self.send(label="Picea abies", where="p. 99")
         self.assertContains(page, 'value="Picea abies"', status_code=400)
         self.assertContains(page, 'value="p. 99"', status_code=400)
@@ -132,23 +149,29 @@ class SuggestTests(EditCase):
         self.add(label="Abies alba")
         self.client.post(reverse("fact_decide"), {"do": "keep", "edit": KnowledgeEdit.objects.get().pk})
 
-    def test_only_where_a_group_is_open_except_for_editors(self):
+    def test_only_editors_update_facts_and_they_do_in_a_closed_group_too(self):
+        self.assertEqual(self.send(kind="remove", note="wrong").status_code, 403)   # an open group does not change that
+        self.assertEqual(self.add(label="Abies alba").status_code, 403)
         KnowledgeOpenGroup.objects.all().delete()
-        self.assertContains(self.send(kind="remove", note="wrong"), "not open", status_code=400)
-        self.assertEqual(self.add(label="Abies alba").status_code, 404)
-        self.assertNotContains(self.page(), reverse("fact_add"))
+        with self.assertRaisesMessage(Refused, "not open"):
+            self.suggest(kind="remove", note="wrong")
+        self.assertFalse(KnowledgeEdit.objects.exists())
+        self.assertNotContains(self.page(edit=1), reverse("fact_add"))
         self.as_editor()
-        self.assertContains(self.page(), reverse("fact_add"))
+        self.assertNotContains(self.page(), reverse("fact_add"))   # Information, for an editor too
+        self.assertContains(self.page(edit=1), reverse("fact_add"))
         self.assertContains(self.send(kind="remove", note="wrong"), "Saved.")
 
     def test_the_same_suggestion_twice(self):
-        self.send(kind="remove", note="Not a plant")
-        self.assertContains(self.send(kind="remove", note="I agree"), "already suggested", status_code=400)
+        self.suggest(kind="remove", note="Not a plant")
+        with self.assertRaisesMessage(Refused, "already suggested"):
+            self.suggest(kind="remove", note="I agree")
 
     def test_not_too_many_in_an_hour(self):
         KnowledgeEdit.objects.bulk_create(
             KnowledgeEdit(kind="remove", subject="species:T-1", name="x", predicate="has_host", user=self.user) for _ in range(30))
-        self.assertContains(self.send(kind="remove", note="x"), "a lot of updates", status_code=400)
+        with self.assertRaisesMessage(Refused, "a lot of updates"):
+            self.suggest(kind="remove", note="x")
 
     def test_everything_asks_to_sign_in(self):
         self.client.logout()
@@ -160,11 +183,10 @@ class SuggestTests(EditCase):
 
 class DecideTests(EditCase):
     def suggestion(self, fact_id="f1", **data):
-        """What somebody sent, with an editor signed in afterwards."""
-        self.client.force_login(self.user)
-        self.assertEqual(self.send(fact_id, **{"label": "Picea abies", "note": "The paper says spruce", **data}).status_code, 200)
+        """What somebody who is not an editor wrote, with an editor signed in afterwards."""
+        edit = self.suggest(fact_id, **{"label": "Picea abies", "note": "The paper says spruce", **data})
         self.as_editor()
-        return KnowledgeEdit.objects.latest("pk")
+        return edit
 
     def status(self, edit):
         edit.refresh_from_db()
@@ -424,8 +446,8 @@ class SourceTests(EditCase):
 
 class AddTests(EditCase):
     def test_a_new_fact_waits_then_shows_with_its_source(self):
-        self.assertContains(self.add(label="picea abies", aspect="attacked"), "An editor will look at it")
-        edit = KnowledgeEdit.objects.get()
+        edit = self.suggest(kind="add", label="picea abies", aspect="attacked")
+        self.assertEqual(edit.status, "waiting")
         self.as_editor()
         self.decide("accept", edit)
         added = KnowledgeFact.objects.get(by_people=True)
@@ -453,11 +475,13 @@ class AddTests(EditCase):
         self.assertEqual(len([f for f in self.facts().values() if f.target == "gbif:3"]), 1)
 
     def test_it_needs_a_source_and_must_be_new(self):
+        self.as_editor()
         self.assertContains(self.add(label="Abies alba", source="", citation=""), "needs a source", status_code=400)
         self.assertContains(self.add(label="Pinus radiata"), "already listed", status_code=400)
         self.assertContains(self.add(predicate="has_sequences", label="COI"), "Please pick", status_code=400)
 
     def test_the_form_asks_for_what_that_kind_of_fact_needs(self):
+        self.as_editor()
         url = reverse("fact_add")
         self.assertContains(self.client.get(url, {"taxon": "species:T-1"}), "Host plant")
         self.assertContains(self.client.get(url, {"taxon": "species:T-1", "predicate": "occurs_in"}), '<option value="Germany">')
@@ -709,7 +733,7 @@ class NextReleaseTests(EditCase):
 
 class ChangesPageTests(EditCase):
     def test_everyone_sees_who_changed_what(self):
-        self.send(label="Picea abies", note="=cmd()")
+        self.suggest(label="Picea abies", note="=cmd()")
         page = self.client.get(reverse("fact_changes"))
         for text in ("Testus unus", "Pinus radiata D.Don", "Picea abies (L.) H.Karst.", self.user.username, 'value="take_back"'):
             self.assertContains(page, text)
@@ -717,10 +741,10 @@ class ChangesPageTests(EditCase):
         self.assertEqual(self.client.get(reverse("fact_changes"), {"taxon": "nonsense", "status": "x", "page": "-1"}).status_code, 200)
 
     def test_editors_download_them_all(self):
-        self.send(label="Picea abies", note="=cmd()")
-        self.add(label="Abies alba")
         self.assertIn(self.client.get(reverse("changes_csv")).status_code, (302, 403))
         self.as_editor()
+        self.send(label="Picea abies", note="=cmd()")
+        self.add(label="Abies alba")
         text = b"".join(self.client.get(reverse("changes_csv")).streaming_content).decode("utf-8-sig")
         correction, added = csv.DictReader(io.StringIO(text))
         self.assertEqual((correction["old_label"], correction["new_label"]), ("Pinus radiata D.Don", "Picea abies (L.) H.Karst."))
@@ -728,9 +752,8 @@ class ChangesPageTests(EditCase):
         self.assertEqual(added["source_doi"], "10.1234/abc.5")
 
     def test_the_way_back_is_never_another_site(self):
-        self.send(kind="remove", note="x")
+        edit = self.suggest(kind="remove", note="x")
         self.as_editor()
-        edit = KnowledgeEdit.objects.get()
         self.assertRedirects(self.decide("accept", edit, next="https://evil.example/"), reverse("fact_changes"))
 
     def test_a_full_page_takes_few_queries(self):

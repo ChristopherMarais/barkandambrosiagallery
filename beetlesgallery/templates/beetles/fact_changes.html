@@ -4,9 +4,11 @@
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/taxon_facts.css' %}">{% endblock %}
 
 {% block content %}
-<section class="kg-page kg max-w-4xl">
-  {% if taxon_link %}{% include "beetles/includes/back_link.html" with url=taxon_link label=taxon_name %}{% else %}{% url 'taxonomy_browser' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Taxonomy browser" %}{% endif %}
+<section class="kg-page kg max-w-4xl"{% if editor %} data-kg-edit{% endif %}>
+  {% url 'taxonomy_browser' as browser %}
+  {% if not editor %}{% include "beetles/includes/back_link.html" with url=taxon_link|default:browser label=taxon_name|default:"Taxonomy browser" %}{% endif %}
   <h1 class="page-title">Updates</h1>
+  {% include "beetles/includes/taxon_tabs.html" with info_url=taxon_link|default:browser edit_url=here editing=True %}
   <p class="kg-note">
     {% if taxon_name %}About {{ taxon_name }}. <a href="{% url 'fact_changes' %}">All updates</a>
     {% elif mine %}Yours. <a href="{% url 'fact_changes' %}">All updates</a>
@@ -39,7 +41,7 @@
   </ul>
   {% include "beetles/includes/pager.html" with page=page_obj param="page" anchor="changes" %}
   {% else %}
-  {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="Nothing here yet. Updates people suggest on the species pages will appear here." compact=True %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="Nothing here yet. Updates to the species pages will appear here." compact=True %}
   {% endif %}
 </section>
 {% endblock %}

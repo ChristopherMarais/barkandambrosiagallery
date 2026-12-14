@@ -4,7 +4,7 @@
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/taxon_facts.css' %}">{% endblock %}
 
 {% block content %}
-<div class="kg-page">
+<div class="kg-page"{% if editing %} data-kg-edit{% endif %}>
   <div class="kg-top">
     <nav class="kg-crumbs" aria-label="Classification">
       <a href="{% url 'taxonomy_browser' %}?{{ tree }}">Taxonomy browser</a>
@@ -23,11 +23,12 @@
   {% endif %}
   <h1 class="page-title">{% if taxon or rank == "genus" %}<i>{{ title }}</i>{% else %}{{ title }}{% endif %}{% if authority %} <span class="kg-authority">{{ authority }}</span>{% endif %}{% if rank %} <span class="kg-authority">{{ rank }}</span>{% endif %}</h1>
 
-  {% if rank and editor and release %}
+  {% if release %}{% include "beetles/includes/taxon_tabs.html" with info_url=request.path|urlencode edit_url=request.path|urlencode|add:"?edit=1" %}{% endif %}
+  {% if rank and editing %}
   <form class="kg-editor" method="post" action="{% url 'group_open' rank title %}" data-testid="open-group">{% csrf_token %}
-    {% if not opened %}<span>Votes, comments and updates: closed.</span> <button name="open" value="1" class="btn-secondary">Open for all of {{ title }}</button>
-    {% elif opened.subject == subject %}<span>Votes, comments and updates: open.</span> <button name="open" value="" class="btn-secondary">Close</button>
-    {% else %}<span>Votes, comments and updates: open for all of {{ opened.name }}.</span>{% endif %}
+    {% if not opened %}<span>Votes and comments: closed.</span> <button name="open" value="1" class="btn-secondary">Open for all of {{ title }}</button>
+    {% elif opened.subject == subject %}<span>Votes and comments: open.</span> <button name="open" value="" class="btn-secondary">Close</button>
+    {% else %}<span>Votes and comments: open for all of {{ opened.name }}.</span>{% endif %}
     <span class="kg-editor-links"><a href="{% url 'fact_changes' %}">Updates to review</a>
       <a href="{% url 'votes_csv' %}">All votes and comments (CSV)</a></span>
   </form>

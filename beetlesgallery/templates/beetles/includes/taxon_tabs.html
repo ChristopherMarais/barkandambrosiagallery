@@ -1,0 +1,9 @@
+{% comment %}
+Information | Edit: the two sides of the taxonomy pages, as links. Only people with the "Facts from publications" access
+(areas.facts) see it; everybody else has the Information side alone. info_url, edit_url; editing: we are on the Edit side.
+{% endcomment %}{% if areas.facts %}
+<nav class="tab-segmented-group mb-4" aria-label="Information or Edit" data-testid="taxon-tabs">
+  <a href="{{ info_url }}" class="tab-segment hit-area {% if editing %}tab-segment-inactive{% else %}tab-segment-active{% endif %}"{% if not editing %} aria-current="page"{% endif %}>Information</a>
+  <a href="{{ edit_url }}" class="tab-segment hit-area {% if editing %}tab-segment-active{% else %}tab-segment-inactive{% endif %}"{% if editing %} aria-current="page"{% endif %}>Edit</a>
+</nav>
+{% endif %}
