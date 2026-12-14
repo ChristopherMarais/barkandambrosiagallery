@@ -1081,3 +1081,22 @@ class KnowledgeEditAdmin(KnowledgeAdmin):
 @admin.register(KnowledgeUpload)
 class KnowledgeUploadAdmin(KnowledgeAdmin):
     list_display = ("filename", "user", "created_at", "applied_at", "rows")
+
+
+# --- Check the Source, the reading game (fact_game_models.py): to look up; the game itself judges the answers ---------------
+
+from .fact_game_models import FactGameAnswer, FactGameReader   # noqa: E402
+
+
+@admin.register(FactGameAnswer)
+class FactGameAnswerAdmin(KnowledgeAdmin):
+    list_display = ("player", "subject", "predicate", "kind", "choice", "flag", "points", "settled", "answered_at")
+    list_filter = ("kind", "choice", "flag", "settled")
+    search_fields = ("=player__username", "=fact_id", "=subject")
+
+
+@admin.register(FactGameReader)
+class FactGameReaderAdmin(KnowledgeAdmin):
+    list_display = ("player", "answers", "checks", "checks_right", "points", "proven")
+    list_filter = ("proven",)
+    search_fields = ("=player__username",)
