@@ -18,6 +18,7 @@ from django.utils import timezone
 from . import game, game_levels, game_rewards, game_trust
 from .game_scale import value_step
 from .models import AnswerPoints, GameAnswer, PlayerScore, PlayerSkill, SpeciesDiscovery
+from .player_names import shown_name
 
 SORTS = {"score": "Score", "identification": "Naming accuracy", "similarity": "Similarity accuracy",
          "odd": "Odd One Out accuracy", "select": "Find Them All accuracy", "viewed": "Beetles seen"}
@@ -170,7 +171,8 @@ def board(sort="score", period="week", q="", limit=50):
     for pid, s in scores.items():
         if pid not in names or (s.viewed == 0):
             continue
-        if q and q.lower() not in names[pid].lower():
+        # what other players see: a guessed email address finds nobody (player_names)
+        if q and q.lower() not in str(shown_name(names[pid])).lower():
             continue
         level = game_levels.describe(s.score, s.rating)
         score, viewed = (max(0.0, week_points.get(pid, 0.0)), week_viewed.get(pid, 0)) if since else (s.score, s.viewed)
