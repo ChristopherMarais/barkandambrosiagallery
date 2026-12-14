@@ -1,8 +1,12 @@
 address,method,visitor,basic,boxes,annotate,validate,ai_recommend,upload,update,bulk_validate,predictions,species_tables,interactions,site_notice,facts,bulk_facts,staff,superuser
 ^media/(?P<path>.*)$,GET,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
 ^media/(?P<path>.*)$,POST,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+access_csv,GET,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,page
+access_csv,POST,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,wrong method
 access_requests,GET,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,page
 access_requests,POST,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,to access_requests
+access_switches,GET,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,page
+access_switches,POST,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,to access_switches
 accounts/request-access/sent/,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 accounts/request-access/sent/,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 admin:area grants,GET,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,no access,page
