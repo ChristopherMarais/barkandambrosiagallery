@@ -2,7 +2,8 @@
 
 Every species, genus, tribe and subfamily has a page with its images, its names and what publications say about it:
 host plants, fungi, enemies, distribution, size, morphology, identification keys and DNA records. Each fact opens with
-its sources. The same facts show in the taxonomy browser when a species is picked, or a group's "i" button.
+its sources. The taxonomy browser is where a taxon is read: pick a species, or a subfamily, tribe or genus (its name on
+a wide screen, its "i" button on a phone), and its images and facts show beside the tree.
 
 The facts come from a **release of the knowledge graph** (a folder of `.csv.gz` tables), copied into ordinary tables in
 the site's own database. No graph database is needed.
@@ -74,13 +75,15 @@ there to improve the next one.
 
 Only editors update facts. The taxonomy pages have two sides:
 
-* **Information** is what everyone with an account sees: the facts and their sources, Agree and Question this, comments
-  and the downloads. Nothing on it changes a fact, for editors too.
+* **Reading** is what everyone with an account does, in the taxonomy browser or on a taxon's own page: the facts and
+  their sources, Agree and Question this, comments and the downloads. Nothing there changes a fact, for editors too.
 * **Edit** is for editors only: the same page with everything that updates it (correct a fact, add a source, remove a
   fact, add a fact), the box that opens or closes a group, and the editor's buttons on updates and comments. For the
   taxonomy browser, the Edit side is the list of updates, `/taxonomy/edits/`.
 
-Editors move between the two with the Information and Edit tabs. The Edit side of a page is its address with `?edit=1`.
+Editors move between the two with the Browse and Edit tabs, and with the "Edit" link beside "Open as a page" in the
+browser's panel. On a taxon's own page, Browse leads to the browser opened at that taxon. The Edit side of a page is its
+address with `?edit=1`; it has a link to the list of updates, and says so when no facts are loaded yet.
 The address alone gives it to nobody: without the access the page reads as always, and the forms behind it refuse (403).
 An editor updates facts in any group, open or not, and what they write is on the page at once. Other accounts question
 a fact or comment on it; they no longer suggest updates on the pages.

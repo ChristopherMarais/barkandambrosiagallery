@@ -180,6 +180,8 @@
 
   /* the taxon a link opened the tree at */
   .tree-node-container--focus { background: #f3f4f6; border-radius: 0.375rem; }
+  /* On a wide screen a group's name opens its panel, so the "i" is only for phones */
+  @media (min-width: 900px) { .tree-group-info { display: none; } }
 
   /* ---------- leaf (species) ---------- */
   .tree-leaf {
@@ -414,9 +416,9 @@
           Taxonomy
         </button>
 
-        {# placeholder shown until a species is clicked #}
+        {# shown until a species or a group is chosen in the tree #}
         <div id="species-detail-placeholder" class="flex flex-col items-center justify-center text-gray-500 p-12 flex-1">
-          <p class="text-sm">Select a species from the tree to view details</p>
+          <p class="text-sm text-center">Choose a species or a group in the tree: its images and {% if facts_loaded %}facts{% else %}names{% endif %} appear here.</p>
         </div>
 
         {# populated by JS when a species leaf is clicked #}
@@ -441,6 +443,7 @@
   // ---------- data ----------
   const TREE       = {{ taxonomy_tree_json|safe }};
   const SPECIES_MAP = {{ species_map_json|safe }};
+  const CAN_EDIT = {% if areas.facts %}true{% else %}false{% endif %};   // an editor's "Edit" link in the panel; the server decides again
 
   // ---------- autocomplete data ----------
   var autocompleteData = {
@@ -600,7 +603,7 @@
     });
 
     container.appendChild(btn);
-    if (node.name.indexOf("Unknown ") !== 0) container.appendChild(groupInfoButton(node));
+    if (hasPanel(node)) container.appendChild(groupInfoButton(node, li));
     container.appendChild(browseLink);
     li.appendChild(container);
 
@@ -616,13 +619,17 @@
     li.appendChild(ul);
 
     // toggle open/close
-    btn.addEventListener("click", function () {
+    btn.addEventListener("click", function (e) {
       const open = btn.getAttribute("aria-expanded") === "true";
       btn.setAttribute("aria-expanded", String(!open));
       btn.querySelector(".tree-toggle-icon").textContent = open ? "+" : "−";
       ul.setAttribute("aria-hidden", String(open));
       ul.classList.toggle("tree-children--open", !open);
+      // On a wide screen the name also shows the group beside the tree. Not on a phone, where the panel covers the
+      // tree (the "i" is for that), and not for the clicks this script makes itself to open a branch.
+      if (e.isTrusted && hasPanel(node) && !isPhone() && shownTaxon !== node.level + ":" + node.name) showGroupDetail(node, li);
     });
+    li.taxNode = node;   // for an address that opens the tree here (focusBranchFromUrl)
 
     // store refs for expand/collapse all
     li.dataset.branch = "true";
@@ -680,9 +687,10 @@
 
     detailPlaceholder.classList.add("hidden");
     detailPanel.classList.remove("hidden");
+    markShown(node.species_id, null);
     // #618 tax-mobile: on a phone, open the species as its own full-screen page over the tree (CSS:
     // .mobile-species-open), with a back button, instead of a panel below a tall tree you'd have to scroll to see.
-    if (window.matchMedia("(max-width: 899px)").matches) {
+    if (isPhone()) {
       openMobileSpecies(node.species_id);
     }
 
@@ -699,8 +707,7 @@
     // list of 19 used to run about ten screens. The lines past the 5th start hidden (see the caller).
     function synonymLine(n, extra) {
       var name = n.described_scientific_name || [n.genus, n.species].filter(Boolean).join(" ") || "—";
-      var authority = n.described_scientific_name_authority || n.authority || "";
-      var tail = [authority, n.year].filter(Boolean).join(", ");
+      var tail = n.authority_line || "";   // the authority with its year once (views.described_names_for_species)
       return '<li class="' + (extra ? 'synonym-extra' : '') + '" style="padding:4px 0; font-size:0.85rem; color:#1f2937; ' +
         'border-bottom:1px solid #f3f4f6;' + (extra ? ' display:none;' : '') + '">' +
         '<i style="font-style:italic;">' + escapeHtml(name) + '</i>' +
@@ -718,6 +725,7 @@
           '<svg class="copy-accepted-check" width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="display:none; color:#16a34a;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>' +
         '</button>' +
         '<a href="' + speciesPageUrl(node.species_id) + '" data-testid="open-species-page" style="margin-left:auto; color:#374151; text-decoration:underline;">Open as a page</a>' +
+        (CAN_EDIT ? '<a href="' + speciesPageUrl(node.species_id) + '?edit=1" data-testid="edit-taxon" style="margin-left:8px; color:#374151; text-decoration:underline;">Edit</a>' : '') +
       '</p>' +
       '<div id="images-section">' +
         '<h3 style="font-size:0.85rem; font-weight:600; color:#4b5563; margin:0 0 8px 0;">Images</h3>' +
@@ -784,10 +792,8 @@
         if (!container) return;
 
         var images = data.images || [];
-        if (images.length === 0) {
-          container.innerHTML =
-            '<h3 style="font-size:0.85rem; font-weight:600; color:#4b5563; margin:0 0 8px 0;">Images</h3>' +
-            '<p style="font-size:0.85rem; color:#6b7280; font-style:italic;">No images recorded</p>';
+        if (images.length === 0) {   // one short line, so the facts stay near the top
+          container.innerHTML = '<p style="font-size:0.85rem; color:#6b7280; margin:0;">No images yet.</p>';
           return;
         }
 
@@ -817,26 +823,41 @@
       });
   }
 
-  /** The "i" beside a subfamily, tribe or genus: its images and facts in the panel, like a species'. */
-  function groupInfoButton(node) {
+  function isPhone() { return window.matchMedia("(max-width: 899px)").matches; }
+  function hasPanel(node) { return node.name.indexOf("Unknown ") !== 0; }
+
+  // What the panel shows now ("genus:Ips", or a species id), and its row in the tree marked when it is a group.
+  var shownTaxon = null;
+  function markShown(key, li) {
+    shownTaxon = key;
+    rootEl.querySelectorAll(".tree-node-container--focus").forEach(function (el) { el.classList.remove("tree-node-container--focus"); });
+    if (li) li.querySelector(":scope > .tree-node-container").classList.add("tree-node-container--focus");
+  }
+
+  /** A subfamily, tribe or genus in the panel: its images and facts, like a species'. */
+  function showGroupDetail(node, li) {
+    document.querySelectorAll(".tree-species-btn--active").forEach(function (el) {
+      el.classList.remove("tree-species-btn--active");
+    });
+    markShown(node.level + ":" + node.name, li);
+    detailPlaceholder.classList.add("hidden");
+    detailPanel.classList.remove("hidden");
+    // a new element each time: an answer that comes late, after something else was opened, is then not shown
+    detailPanel.innerHTML = '<div><p class="kg-note animate-pulse">Loading…</p></div>';
+    detailPanel.scrollTop = 0;
+    if (isPhone()) openMobileSpecies(node.level + ":" + node.name);
+    loadTaxonFacts(detailPanel.firstElementChild, "/taxonomy/" + node.level + "/" + encodeURIComponent(node.name) + "/");
+  }
+
+  /** The "i" beside a subfamily, tribe or genus, for phones: there a tap on the name only opens the branch. */
+  function groupInfoButton(node, li) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "tree-browse-link";
+    btn.className = "tree-browse-link tree-group-info";
     btn.title = "About " + node.name;
     btn.setAttribute("aria-label", "About " + node.name);
     btn.innerHTML = '<i class="fi fi-rr-info tree-browse-icon" aria-hidden="true"></i>';
-    btn.addEventListener("click", function () {
-      document.querySelectorAll(".tree-species-btn--active").forEach(function (el) {
-        el.classList.remove("tree-species-btn--active");
-      });
-      detailPlaceholder.classList.add("hidden");
-      detailPanel.classList.remove("hidden");
-      // a new element each time: an answer that comes late, after something else was opened, is then not shown
-      detailPanel.innerHTML = '<div><p class="kg-note animate-pulse">Loading…</p></div>';
-      detailPanel.scrollTop = 0;
-      if (window.matchMedia("(max-width: 899px)").matches) openMobileSpecies(node.level + ":" + node.name);
-      loadTaxonFacts(detailPanel.firstElementChild, "/taxonomy/" + node.level + "/" + encodeURIComponent(node.name) + "/");
-    });
+    btn.addEventListener("click", function () { showGroupDetail(node, li); });
     return btn;
   }
 
@@ -1012,6 +1033,8 @@
     var row = target.querySelector(":scope > .tree-node-container");
     row.classList.add("tree-node-container--focus");
     row.scrollIntoView({ block: "center" });
+    // On a wide screen the group is shown beside the tree as well; on a phone the tree stays in view.
+    if (!isPhone() && hasPanel(target.taxNode)) showGroupDetail(target.taxNode, target);
   })();
 
   // ---------- filter controls with autocomplete ----------

@@ -158,7 +158,7 @@ class SuggestTests(EditCase):
         self.assertFalse(KnowledgeEdit.objects.exists())
         self.assertNotContains(self.page(edit=1), reverse("fact_add"))
         self.as_editor()
-        self.assertNotContains(self.page(), reverse("fact_add"))   # Information, for an editor too
+        self.assertNotContains(self.page(), reverse("fact_add"))   # reading, for an editor too
         self.assertContains(self.page(edit=1), reverse("fact_add"))
         self.assertContains(self.send(kind="remove", note="wrong"), "Saved.")
 

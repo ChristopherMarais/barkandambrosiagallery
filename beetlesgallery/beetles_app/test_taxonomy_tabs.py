@@ -1,10 +1,11 @@
 """
-The two sides of the taxonomy pages. Information is what every account reads: the facts and their sources, Agree and
-Question this, comments. Edit, with everything that updates a fact, is only for editors (the "facts" area): they have
+The two sides of the taxonomy pages. Reading is what every account does: the facts and their sources, Agree and
+Question this, comments; the Browse tab leads to the taxonomy browser, opened at the taxon of the page. Edit, with everything that updates a fact, is only for editors (the "facts" area): they have
 the Edit tab in the Taxonomy section's strip (site_sections.py), the address alone gives the Edit side to nobody, and
 the forms refuse everybody else. The facts here are made up (test_knowledge.small_release).
 """
 import re
+from html import unescape
 
 from django.urls import reverse
 
@@ -25,11 +26,14 @@ class TabsCase(EditCase):
         self.genus = reverse("group_page", args=["genus", "Testus"])
         self.browser, self.updates = reverse("taxonomy_browser"), reverse("fact_changes")
         self.popup = reverse("fact_card", args=["f1"])
+        # the browser opened at the species, and at the genus
+        self.at = {self.species: self.browser + "?species=T-1",
+                   self.genus: self.browser + "?subfamily=Scolytinae&tribe=Testini&genus=Testus"}
 
     def tabs(self, url, **query):
         """({tab: address}, [the current tab]) of the Taxonomy section's strip on a page; ({}, []) without a strip."""
         found = TAB.findall(self.client.get(url, query).content.decode())
-        return {key: href for href, _, key in found}, [key for _, now, key in found if now]
+        return {key: unescape(href) for href, _, key in found}, [key for _, now, key in found if now]
 
     def has(self, url, *marks, **query):
         """Which of these marks the page (or pop-up) has."""
@@ -38,7 +42,7 @@ class TabsCase(EditCase):
 
 
 class WhoSeesTheTabsTests(TabsCase):
-    def test_an_ordinary_account_has_the_information_side_alone(self):
+    def test_an_ordinary_account_reads_and_has_no_strip(self):
         for url in (self.browser, self.species, self.genus, self.updates):
             self.assertEqual(self.tabs(url), ({}, []), url)   # one tab left: no strip
             self.assertEqual(self.tabs(url, edit=1), ({}, []), url)
@@ -47,27 +51,28 @@ class WhoSeesTheTabsTests(TabsCase):
         AreaGrant.objects.create(user=self.user, area="bulk_facts")
         for url in (self.browser, self.species, self.updates):
             links, current = self.tabs(url, edit=1)
-            self.assertEqual((sorted(links), current), (["bulk_facts", "information"], ["information"]), url)
+            self.assertEqual((sorted(links), current), (["browse", "bulk_facts"], ["browse"]), url)
 
     def test_an_editor_has_both_and_they_lead_to_the_same_taxon(self):
         self.as_editor()
         for url in (self.species, self.genus):
-            there = {"information": url, "edit": url + "?edit=1"}
-            self.assertEqual(self.tabs(url), (there, ["information"]))
+            there = {"browse": self.at[url], "edit": url + "?edit=1"}   # reading is in the browser, at this taxon
+            self.assertEqual(self.tabs(url), (there, ["browse"]))
             self.assertEqual(self.tabs(url, edit=1), (there, ["edit"]))
 
     def test_for_the_browser_the_edit_side_is_the_list_of_updates(self):
         self.as_editor()
-        there = {"information": self.browser, "edit": self.updates}
-        self.assertEqual(self.tabs(self.browser), (there, ["information"]))
+        there = {"browse": self.browser, "edit": self.updates}
+        self.assertEqual(self.tabs(self.browser), (there, ["browse"]))
         self.assertEqual(self.tabs(self.updates), (there, ["edit"]))
 
-    def test_the_updates_of_one_taxon_lead_back_to_its_page(self):
+    def test_the_updates_of_one_taxon_lead_back_to_it_in_the_browser(self):
         self.as_editor()
-        self.assertEqual(self.tabs(self.updates, taxon="species:T-1"), ({"information": self.species, "edit": self.updates}, ["edit"]))
+        for taxon, page in (("species:T-1", self.species), ("genus:Testus", self.genus)):
+            self.assertEqual(self.tabs(self.updates, taxon=taxon), ({"browse": self.at[page], "edit": self.updates}, ["edit"]))
 
 
-class InformationTests(TabsCase):
+class ReadingTests(TabsCase):
     def test_it_has_nothing_that_updates_a_fact_for_an_editor_either(self):
         for who in (None, self.as_editor):
             if who: who()
