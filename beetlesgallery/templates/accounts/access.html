@@ -42,7 +42,7 @@
     <h3 class="card-label mb-2">{{ group.page }}</h3>
     <div class="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white">
       {% for area in group.areas %}
-      <div class="p-4 sm:flex sm:items-start sm:gap-4" data-testid="switch-row" data-switch="{{ area.key }}">
+      <div class="p-4 sm:flex sm:gap-4" data-testid="switch-row" data-switch="{{ area.key }}">
         <div class="min-w-0 flex-1">
           <p class="font-semibold text-gray-900">{{ area.label }}</p>
           <p class="text-sm text-gray-500">{{ area.description }}</p>
@@ -50,28 +50,28 @@
             {% if area.given %}
             <details data-testid="switch-given">
               <summary class="cursor-pointer py-1">Given to {{ area.given|length }}</summary>
-              <p class="pb-1 pl-4 break-words">{% for p in area.given %}<a href="{% url 'my_account' %}?edit={{ p.id }}" class="underline hover:text-black">{{ p.username }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+              <p class="pb-1 pl-4 break-all">{% for p in area.given %}<a href="{% url 'my_account' %}?edit={{ p.id }}" class="underline hover:text-black">{{ p.username }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
             </details>
             {% else %}<p class="py-1 text-gray-500">Given to nobody</p>{% endif %}
             {% if area.taken %}
             <details data-testid="switch-taken">
               <summary class="cursor-pointer py-1">Taken from {{ area.taken|length }}</summary>
-              <p class="pb-1 pl-4 break-words">{% for p in area.taken %}<a href="{% url 'my_account' %}?edit={{ p.id }}" class="underline hover:text-black">{{ p.username }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+              <p class="pb-1 pl-4 break-all">{% for p in area.taken %}<a href="{% url 'my_account' %}?edit={{ p.id }}" class="underline hover:text-black">{{ p.username }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
             </details>
             {% endif %}
           </div>
         </div>
         {% if area.levels|length > 1 %}
-        <form method="get" action="{% url 'access_switches' %}" class="mt-3 flex shrink-0 items-center gap-2 sm:mt-0">
+        <form method="get" action="{% url 'access_switches' %}" class="mt-3 flex shrink-0 items-center gap-2 self-start">
           <input type="hidden" name="switch" value="{{ area.key }}">
           <select name="level" aria-label="Who has {{ area.label }} without asking" data-testid="switch-level"
-                  class="min-h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800">
+                  class="h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800">
             {% for value, label in area.levels %}<option value="{{ value }}" {% if value == area.level %}selected{% endif %}>{{ label }}</option>{% endfor %}
           </select>
           <button type="submit" class="btn-secondary">Change</button>
         </form>
         {% else %}
-        <p class="mt-3 shrink-0 text-sm text-gray-700 sm:mt-0" data-testid="switch-level-fixed">{{ area.level_label }}<span class="block text-xs text-gray-500">Cannot be opened wider</span></p>
+        <p class="mt-3 shrink-0 text-sm text-gray-700" data-testid="switch-level-fixed">{{ area.level_label }}<span class="block text-xs text-gray-500">Cannot be opened wider</span></p>
         {% endif %}
       </div>
       {% endfor %}
@@ -83,10 +83,10 @@
   <form method="get" action="{% url 'access_switches' %}#who" class="mb-3 flex flex-wrap items-end gap-3" data-testid="who-filter">
     <label class="text-sm font-semibold text-gray-700">Person
       <input type="search" name="person" value="{{ person }}" placeholder="Name or email"
-             class="mt-1 block min-h-11 w-48 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
+             class="mt-1 block h-11 w-64 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
     </label>
     <label class="text-sm font-semibold text-gray-700">Switch
-      <select name="only" class="mt-1 block min-h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
+      <select name="only" class="mt-1 block h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
         <option value="">All switches</option>
         {% for switch in switches %}<option value="{{ switch.key }}" {% if switch.key == only %}selected{% endif %}>{{ switch.label }}</option>{% endfor %}
       </select>
@@ -103,16 +103,16 @@
       <tbody class="divide-y divide-gray-100">
         {% for row in rows %}
         <tr data-testid="who-row">
-          <td class="px-4 py-2 align-top" data-label="Person"><a href="{% url 'my_account' %}?edit={{ row.user.id }}" class="font-semibold text-gray-900 underline decoration-gray-300 underline-offset-2">{{ row.user.username }}</a></td>
-          <td class="px-4 py-2 align-top text-gray-600" data-label="Role">{{ row.role|capfirst }}{% if not row.user.is_active %} (switched off){% endif %}</td>
+          <td class="px-4 py-2" data-label="Person"><a href="{% url 'my_account' %}?edit={{ row.user.id }}" class="font-semibold text-gray-900 underline decoration-gray-300 underline-offset-2">{{ row.user.username }}</a></td>
+          <td class="px-4 py-2 text-gray-600" data-label="Role">{{ row.role|capfirst }}{% if not row.user.is_active %} (switched off){% endif %}</td>
           {% if only_switch %}
           {% with cell=row.cells.0 %}
-          <td class="px-4 py-2 align-top" data-label="{{ only_switch.label }}">{% if cell.has %}<span class="font-semibold text-gray-900">Yes</span>{% else %}<span class="text-gray-500">No</span>{% endif %}</td>
-          <td class="px-4 py-2 align-top text-gray-600" data-label="Why">{{ cell.why|capfirst }}</td>
+          <td class="px-4 py-2" data-label="{{ only_switch.label }}">{% if cell.has %}<span class="font-semibold text-gray-900">Yes</span>{% else %}<span class="text-gray-500">No</span>{% endif %}</td>
+          <td class="px-4 py-2 text-gray-600" data-label="Why">{{ cell.why|capfirst }}</td>
           {% endwith %}
           {% else %}
-          <td class="px-4 py-2 align-top text-gray-700" data-label="Has">{% if row.user.is_superuser and row.user.is_active %}Everything{% else %}{% for cell in row.has %}<span {% if cell.why == "given" %}class="font-semibold text-gray-900"{% endif %}>{{ cell.switch.label }}</span>{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-gray-500">Nothing</span>{% endfor %}{% endif %}</td>
-          <td class="px-4 py-2 align-top text-gray-700" data-label="Taken away">{% for cell in row.taken %}{{ cell.switch.label }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+          <td class="px-4 py-2 text-gray-700" data-label="Has">{% if row.user.is_superuser and row.user.is_active %}Everything{% else %}{% for cell in row.has %}<span {% if cell.why == "given" %}class="font-semibold text-gray-900"{% endif %}>{{ cell.switch.label }}</span>{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-gray-500">Nothing</span>{% endfor %}{% endif %}</td>
+          <td class="px-4 py-2 text-gray-700" data-label="Taken away">{% for cell in row.taken %}{{ cell.switch.label }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
           {% endif %}
         </tr>
         {% empty %}
