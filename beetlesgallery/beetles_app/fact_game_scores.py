@@ -170,10 +170,10 @@ def score(rows, cause="", others=None):
     pages.load_votes(rows)
     if others is None:
         others = FactGameAnswer.objects.filter(question__in={row.question for row in rows}, choice__in=JUDGED).only(
-            "question", "player", "section", "choice", "picked", "shown")
+            "question", "player", "section", "choice", "picked", "shown", "source_shown")
     answers = defaultdict(list)
     for other in others:
-        if other.choice in JUDGED:
+        if other.choice in JUDGED and other.source_shown:   # only who had the source to read says what it states
             answers[other.question].append(other)
     others = answers
     players = {other.player_id for each in others.values() for other in each}

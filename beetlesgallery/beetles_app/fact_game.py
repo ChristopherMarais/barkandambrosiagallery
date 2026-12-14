@@ -418,7 +418,7 @@ def answer(player, row_id, pick, seconds=None):
     with transaction.atomic():
         # Every answer to the question, always in the same order: two players who answer it at once wait for each other
         rows = list(FactGameAnswer.objects.select_for_update().filter(question=question).order_by("pk"))
-        row = next((one for one in rows if one.player_id == player.pk), None)
+        row = next((one for one in rows if one.pk == row_id and one.player_id == player.pk), None)
         if row is None:
             raise Gone()
         if row.choice:
@@ -503,7 +503,7 @@ def _line(row):
     moved = row.points_first is not None and round(row.points_first) != round(row.points)
     return {"name": row.shown.get("name", ""), "kind": ASKS[row.predicate][0], "said": said, "italic": named and row.section not in ("places", "size"),
             "judged": row.choice in JUDGED, "right": row.right, "settled": bool(row.settled), "points": row.points,
-            "first": row.points_first if moved else None, "why": row.get_why_display() if moved else ""}
+            "first": row.points_first if moved else None, "why": dict(FactGameAnswer.Why.choices).get(row.why, "") if moved else ""}
 
 
 def reading(player, last=10):

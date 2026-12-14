@@ -18,14 +18,14 @@ from beetlesgallery.beetles_app.models import AreaGrant, FactGameAnswer, FactGam
 from beetlesgallery.beetles_app.test_knowledge import KnowledgeCase, evidence, fact, small_release
 from beetlesgallery.beetles_app.testing import make_taxon
 
-WOOD, SCHEDL, WEB, RECORDS = "doi:10.1234/wood", "doi:10.1234/schedl", "web:testus", "records:1"
+WOOD, SCHEDL, RECORDS, UNSAFE = "doi:10.1234/wood", "doi:10.1234/schedl", "records:1", "web:unsafe"
 PLANTS = {
     "gbif:1": ("Pinus radiata D.Don", "Pinaceae"), "gbif:3": ("Picea abies (L.) H.Karst.", "Pinaceae"),
     "gbif:4": ("Abies alba Mill.", "Pinaceae"), "gbif:5": ("Larix decidua Mill.", "Pinaceae"),
     "gbif:6": ("Quercus robur L.", "Fagaceae"), "gbif:7": ("Fagus sylvatica L.", "Fagaceae"),
     "gbif:8": ("Betula pendula Roth", "Betulaceae"), "gbif:9": ("Pinus L.", "Pinaceae"),
     "gbif:10": ("Ulmus glabra Huds.", "Ulmaceae"), "gbif:11": ("Acer campestre L.", "Sapindaceae"),
-    "gbif:12": ("Tilia cordata Mill.", "Malvaceae"),
+    "gbif:12": ("Tilia cordata Mill.", "Malvaceae"), "gbif:13": ("Sorbus aucuparia L.", "Rosaceae"),
 }
 COUNTRIES = {"MX": ("Mexico", "North America"), "US": ("United States", "North America"), "CA": ("Canada", "North America"),
              "DE": ("Germany", "Europe"), "FR": ("France", "Europe"), "IT": ("Italy", "Europe"), "JP": ("Japan", "Asia")}
@@ -48,7 +48,8 @@ def reading_release():
     """A made-up release with enough to ask about: three open species (genus Testus) and one of a closed genus.
 
     Of Testus unus (T-1): h1 a host we are sure of, with two works; h2 one we are less sure of; h3 a plant the release
-    could not match; h4 "not a host"; h5 only in a database; p1 a country; z1 a size.
+    could not match; h4 "not a host"; h5 only in a database; h6 with a link that is not a web address; p1 a country;
+    z1 a size. Of Testus duo (T-2), s4 is a whole genus of plants: no other genus is there to stand beside it.
     """
     tables = small_release()
     tables["nodes"] = [{"node_id": node, "node_type": "plant", "props": '{"gbif_family": "%s"}' % family} for node, (_, family) in PLANTS.items()]
@@ -62,6 +63,7 @@ def reading_release():
         fact("h3", "has_host", object="unmatched:plant:southern pines", object_label="southern pines", relations="host", level="low"),
         host("h4", "gbif:6", predicate="not_a_host"),
         host("h5", "gbif:5"),
+        host("h6", "gbif:13"),
         place("p1", "MX"),
         size("z1", "2.0", "2.50", level="high"),
         host("s1", "gbif:4", "species:T-2"), host("s2", "gbif:7", "species:T-2"), host("s3", "gbif:8", "species:T-2"),
@@ -76,6 +78,7 @@ def reading_release():
     tables["evidence"] = [
         evidence("h1", WOOD), evidence("h1", SCHEDL, locator=""), evidence("h2", SCHEDL, locator="p. 40"), evidence("h3", WOOD),
         evidence("h4", WOOD), evidence("h5", RECORDS, source_kind="database record"), evidence("p1", WOOD, locator="p. 3"),
+        evidence("h6", UNSAFE, source_kind="website", url="javascript:alert(1)", locator=""),
         evidence("z1", WOOD, locator="p. 5"),
         *(evidence(one, WOOD) for one in ("s1", "s2", "s4", "q1", "q2", "q3", "y1", "y2", "r1", "r2", "x1", "x2", "o1", "o2", "o3")),
         *(evidence(one, SCHEDL) for one in ("s3", "t1", "t2", "t3")),
@@ -84,6 +87,7 @@ def reading_release():
         {"source_id": WOOD, "citation": "Wood (1990). The Testus of the north. Journal of Made-up Beetles 1: 1-90", "year": "1990", "doi": "10.1234/wood", "url": "https://example.org/wood"},
         {"source_id": SCHEDL, "citation": "Schedl (1950). More Testus. Journal of Made-up Beetles 2: 1-50", "year": "1950", "doi": "10.1234/schedl", "url": "https://example.org/schedl"},
         {"source_id": RECORDS, "citation": "A database of records", "year": "", "doi": "", "url": "https://example.org/records"},
+        {"source_id": UNSAFE, "citation": "A page", "year": "", "doi": "", "url": "javascript:alert(1)"},
     ]
     for table in ("edges", "conflicts", "conflict_links", "descriptions", "species_keys", "key_catalog", "size_estimates"):
         tables[table] = []
