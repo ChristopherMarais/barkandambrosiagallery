@@ -2,13 +2,14 @@
 Check the Source: judging the answers again (docs/fact_game.md).
 
 No answer is judged once and for all. rescore() looks at the pages as they are now and applies the one rule of
-fact_game_rules.py to the answers it is given. It runs after every new answer (for the other answers to that question),
+fact_game_rules.py to the answers it is given. It runs after every new answer (for the other answers to that statement),
 when an editor accepts or undoes an update or a release is loaded (facts_changed, which knowledge_edits.refresh calls),
 and every night for all of them (recompute_game_scores).
 
-It gives the same result however often and in whatever order it runs. An answer is worked out from the pages and from
-the other answers to its question, never from what it was before, and a player's totals are counted from their rows.
-What proves a reader depends on the release and the editors only, not on other readers, so nothing goes in a circle.
+It gives the same result however often and in whatever order it runs. An answer is worked out from the pages, from the
+other answers to its statement and from what was decided when it was given (what was shown, and whether the reader's
+checks were good then), never from the points it had before. A player's totals are counted from their rows. What makes
+a check right or wrong depends on the release and the editors only, not on other readers, so nothing goes in a circle.
 """
 import logging
 from collections import defaultdict
@@ -31,43 +32,51 @@ JUDGED = rules.JUDGED
 CHUNK = 200                          # taxa judged in one transaction
 RELEASE_SEEN = "fact_game:release"   # cache: the release the answers were last judged against
 JUST_NOW = timedelta(minutes=2)
-SCORED = ["right", "confidence", "settled", "sure", "proof", "points", "points_first", "why"]
-COUNTED = ["judged", "right", "sure", "sure_right", "points", "proven"]
+SCORED = ["right", "confidence", "settled", "proof", "points", "points_first", "why"]
+COUNTED = ["answers", "checks", "checks_right", "points", "proven"]
 
 
-def full_points():
-    """What a right answer earns when we are certain of it."""
-    return float(game_setting("GAME_POINTS_SOURCE", 100))
+def work_points():
+    """What reading a source and answering earns, whatever the answer."""
+    return float(game_setting("GAME_POINTS_SOURCE_READ", 50))
+
+
+def settled_bonus():
+    """What is added when a statement is settled the way the reader answered."""
+    return float(game_setting("GAME_POINTS_SOURCE_SETTLED", 25))
 
 
 def trust():
-    """(judged answers on questions we are sure of, share of them right) that make a proven reader."""
+    """(checks answered, share of them right) that make a proven reader."""
     return int(game_setting("GAME_TRUST_MIN_JUDGED", 10)), float(game_setting("GAME_TRUST_MIN_ACCURACY", 0.9))
 
 
-def option_keys(section, option):
-    """What a name that was shown goes by (fact_game_rules.name_keys)."""
-    return rules.name_keys(section, option.get("label", ""), option.get("target", ""), option.get("group", ""))
+def guard():
+    """(how many of a reader's latest checks are looked at, the share of them that must be right, how many checks a
+    new reader answers before that is asked of them)."""
+    return (int(game_setting("GAME_SOURCE_CHECKS_LAST", 20)), float(game_setting("GAME_SOURCE_CHECKS_RIGHT", 0.8)),
+            int(game_setting("GAME_SOURCE_CHECKS_GRACE", 5)))
 
 
-def pick_keys(row):
-    """What the name a player picked goes by; () for "the source does not say any of these"."""
-    if row.choice == FactGameAnswer.Choice.ABSENT:
-        return ()
-    for option in row.shown.get("options", ()):
-        if option.get("label") == row.picked:
-            return option_keys(row.section, option)
-    return rules.name_keys(row.section, row.picked)
+def latest_checks(player, but=None):
+    """How this reader's latest checks went, the newest first: True for right."""
+    last, _, _ = guard()
+    checks = FactGameAnswer.objects.filter(player=player, proof__isnull=False)
+    if but is not None:
+        checks = checks.exclude(pk=but)
+    return list(checks.order_by("-answered_at", "-pk").values_list("proof", flat=True)[:last])
 
 
-def as_shown(mine, keys):
-    """The key an answer is counted by: that of the name it means among those a row was shown, else its own."""
-    if not keys:
-        return ""
-    for own in mine:
-        if set(own).intersection(keys):
-            return own[0]
-    return keys[0]
+def reliable(player, but=None):
+    """Whether what this reader answers now earns points, and their flags are sent (fact_game_rules.reliable)."""
+    _, share, grace = guard()
+    return rules.reliable(latest_checks(player, but), grace, share)
+
+
+def statement_keys(row):
+    """What the statement a row showed goes by (fact_game_rules.name_keys)."""
+    said = row.shown.get("statement") or {}
+    return rules.name_keys(row.section, said.get("label", ""), said.get("target", ""), said.get("group", ""))
 
 
 class Pages:
@@ -99,22 +108,14 @@ class Pages:
         self.votes, self._states = defaultdict(list), {}
 
     def states(self, row):
-        """{key of a name the row was shown: the facts that say it now with the row's source behind them}"""
+        """The facts that say the row's statement now, with the row's source behind them."""
         if row.pk not in self._states:
-            found, aspect = {}, row.shown.get("aspect", "")
-            for option in row.shown.get("options", ()):
-                keys = option_keys(row.section, option)
-                for fact in self.facts.get((row.subject, row.section), ()):
-                    if (row.source_id in self.sources.get(fact.pk, ()) and fact.keys.intersection(keys)
-                            and (row.section != "size" or fact.aspect == aspect)):
-                        found.setdefault(keys[0], []).append(fact)
-            self._states[row.pk] = found
+            keys, aspect = statement_keys(row), row.shown.get("aspect", "")
+            self._states[row.pk] = [
+                fact for fact in self.facts.get((row.subject, row.section), ())
+                if row.source_id in self.sources.get(fact.pk, ()) and fact.keys.intersection(keys)
+                and (row.section != "size" or fact.aspect == aspect)]
         return self._states[row.pk]
-
-    def stated(self, row):
-        """The names the row was shown that are right now, as they were shown."""
-        states = self.states(row)
-        return [option for option in row.shown.get("options", ()) if option_keys(row.section, option)[0] in states]
 
     def by_editor(self, fact, source_id):
         """An editor's accepted update made this fact what it is, or gave it this source."""
@@ -122,46 +123,43 @@ class Pages:
                     or self.sources[fact.pk].get(source_id))
 
     def gone(self, row):
-        """Why the pages no longer say, with this source, the name a question was about."""
+        """Why the pages no longer say, with this source, the fact a statement was."""
         fact = self.by_id.get(row.fact_id)
         renamed = fact is not None and fact.corrected_at and row.source_id in self.sources.get(fact.pk, ())
         return rules.EDITOR if renamed or row.fact_id in self.removed else rules.DROPPED
 
     def load_votes(self, rows):
         """The votes on the pages of the facts that these rows are judged by. An editor's fact needs none."""
-        facts = {fact.pk for row in rows for facts in self.states(row).values() for fact in facts
-                 if not self.by_editor(fact, row.source_id)}
+        facts = {fact.pk for row in rows for fact in self.states(row) if not self.by_editor(fact, row.source_id)}
         if facts:
             for fact_id, user_id, agrees in KnowledgeVote.objects.filter(fact__in=facts).values_list("fact_id", "user_id", "agrees"):
                 self.votes[fact_id].append((user_id, agrees))
 
     def case(self, row, others, proven):
-        """What an answer to this row's question is judged by now, for fact_game_rules.judge: (the names stated, what
-        the other proven readers answered, why nothing is stated). ``others``: the other players' answers to the same
-        question; ``proven``: the players among them whose answers count."""
-        mine = [option_keys(row.section, option) for option in row.shown.get("options", ())]
+        """What an answer to this row's statement is judged by now, for fact_game_rules.judge: (how the pages state it,
+        what the other proven readers answered, why it is not stated). ``others``: the other players' answers to the
+        same statement; ``proven``: the players among them whose answers count."""
         readers, counted = [], {row.player_id}   # nobody counts twice: not with an answer and a vote, and never for themselves
         for other in others:
             if other.player_id in proven:
                 counted.add(other.player_id)
-                readers.append(as_shown(mine, pick_keys(other)))
-        stated = {}
-        for key, facts in self.states(row).items():
-            editor = any(self.by_editor(fact, row.source_id) for fact in facts)
-            votes = [] if editor else [agrees for fact in facts for user, agrees in self.votes.get(fact.pk, ()) if user not in counted]
-            base = max(rules.release_confidence(fact.level, fact.disputed, fact.against) for fact in facts)
-            stated[key] = rules.Stated(base, editor, sum(votes), len(votes) - sum(votes))
-        return stated, readers, self.gone(row) if not stated and row.fact_id else ""
+                readers.append(other.choice == rules.YES)
+        facts = self.states(row)
+        if not facts:
+            return None, readers, self.gone(row) if row.fact_id else ""
+        editor = any(self.by_editor(fact, row.source_id) for fact in facts)
+        votes = [] if editor else [agrees for fact in facts for user, agrees in self.votes.get(fact.pk, ()) if user not in counted]
+        base = max(rules.release_confidence(fact.level, fact.disputed, fact.against) for fact in facts)
+        return rules.Stated(base, editor, sum(votes), len(votes) - sum(votes)), readers, ""
 
     def judge(self, row, others, proven):
         """How this answer stands now."""
-        mine = [option_keys(row.section, option) for option in row.shown.get("options", ())]
-        return rules.judge(row.choice, as_shown(mine, pick_keys(row)), *self.case(row, others, proven))
+        return rules.judge(row.choice, row.kind, *self.case(row, others, proven))
 
 
 def score(rows, cause="", others=None):
     """Judge these answers again and save what changed. The caller holds their rows (select_for_update), so two runs at
-    once cannot write over each other. ``others``: every answer to their questions, when the caller has them at hand.
+    once cannot write over each other. ``others``: every answer to their statements, when the caller has them at hand.
     Returns the players whose answers changed."""
     rows = [row for row in rows if row.choice in JUDGED]
     if not rows:
@@ -170,7 +168,7 @@ def score(rows, cause="", others=None):
     pages.load_votes(rows)
     if others is None:
         others = FactGameAnswer.objects.filter(question__in={row.question for row in rows}, choice__in=JUDGED).only(
-            "question", "player", "section", "choice", "picked", "shown", "source_shown")
+            "question", "player", "choice", "source_shown")
     answers = defaultdict(list)
     for other in others:
         if other.choice in JUDGED and other.source_shown:   # only who had the source to read says what it states
@@ -178,15 +176,15 @@ def score(rows, cause="", others=None):
     others = answers
     players = {other.player_id for each in others.values() for other in each}
     proven = set(FactGameReader.objects.filter(proven=True, player__in=players).values_list("player_id", flat=True))
-    full, cost, changed = full_points(), wrong_cost(), []
+    work, bonus, cost, changed = work_points(), settled_bonus(), wrong_cost(), []
     for row in rows:
         outcome = pages.judge(row, [other for other in others[row.question] if other.player_id != row.player_id], proven)
-        new = {"right": outcome.right, "confidence": round(outcome.confidence, 4), "settled": outcome.settled, "sure": outcome.sure,
-               "proof": outcome.proof, "points": rules.points(outcome.right, outcome.confidence, full, cost)}
+        new = {"right": outcome.right, "confidence": round(outcome.confidence, 4), "settled": outcome.settled, "proof": outcome.proof,
+               "points": rules.points(row.choice, outcome, row.paid, work, bonus, cost)}
         if row.points_first is None:
             new["points_first"] = new["points"]
         elif new["points"] != row.points:
-            new["why"] = rules.why(cause, outcome.settled, row.right != outcome.right)
+            new["why"] = rules.why(cause, outcome.settled)
         if any(getattr(row, name) != value for name, value in new.items()):
             for name, value in new.items():
                 setattr(row, name, value)
@@ -208,15 +206,15 @@ def count_again(players):
             FactGameReader.objects.bulk_create([FactGameReader(player_id=pk) for pk in players], ignore_conflicts=True)
             readers = list(FactGameReader.objects.select_for_update().filter(pk__in=players).order_by("pk"))
         sums = {one["player"]: one for one in FactGameAnswer.objects.filter(player__in=players, choice__in=JUDGED).values("player").annotate(
-            n_judged=Count("id"), n_right=Count("id", filter=Q(right=True)), n_sure=Count("id", filter=Q(proof__isnull=False)),
-            n_sure_right=Count("id", filter=Q(proof=True)), total=Sum("points"))}
+            n_answers=Count("id"), n_checks=Count("id", filter=Q(proof__isnull=False)), n_checks_right=Count("id", filter=Q(proof=True)),
+            total=Sum("points"))}
         for reader in readers:
             found = sums.get(reader.pk, {})
             was = reader.proven
-            for name in ("judged", "right", "sure", "sure_right"):
+            for name in ("answers", "checks", "checks_right"):
                 setattr(reader, name, found.get(f"n_{name}") or 0)
             reader.points = round(found.get("total") or 0.0, 2)
-            reader.proven = rules.proven(reader.sure, reader.sure_right, least, accuracy)
+            reader.proven = rules.proven(reader.checks, reader.checks_right, least, accuracy)
             if reader.proven != was:
                 flipped.add(reader.pk)
         FactGameReader.objects.bulk_update(readers, COUNTED, batch_size=500)
@@ -227,7 +225,7 @@ def rescore(cause="", *, subjects=None, questions=None, players=None, facts=None
     """
     Judge answers again against the pages as they are now, and count their players' totals again.
 
-    Which answers: those about these taxa, to these questions, of these players, about these facts; all of them when
+    Which answers: those about these taxa, to these statements, of these players, about these facts; all of them when
     nothing is given. ``cause`` is why, when the caller knows: "updated" (an editor's update) or "release". It is
     written beside an answer whose points changed. Returns how many answers changed.
     """
@@ -249,7 +247,7 @@ def rescore(cause="", *, subjects=None, questions=None, players=None, facts=None
 
 def follow(proved):
     """When a reader became proven, or no longer is, their answers start or stop counting for other readers: the
-    questions they answered are judged once more. That cannot prove or disprove anybody (see the top of this file), so
+    statements they answered are judged once more. That cannot prove or disprove anybody (see the top of this file), so
     one more round is the end of it. Never inside a transaction that holds readers' totals. Returns how many answers
     changed."""
     if not proved:

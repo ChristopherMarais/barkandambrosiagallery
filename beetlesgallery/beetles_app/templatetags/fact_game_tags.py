@@ -4,6 +4,7 @@ opened."""
 from django import template
 
 from beetlesgallery.beetles_app import fact_game, fact_game_scores
+from beetlesgallery.beetles_app.game_scoring import wrong_cost
 from beetlesgallery.beetles_app.fact_game_models import FactGameReader
 
 register = template.Library()
@@ -24,9 +25,11 @@ def source_game_tile(context):
 
 
 @register.simple_tag
-def source_game_points():
-    """What a right answer earns when we are certain of the fact."""
-    return round(fact_game_scores.full_points())
+def source_game_numbers():
+    """{% source_game_numbers as n %}: the points and limits of the game, as the settings have them now."""
+    work, (last, share, _) = fact_game_scores.work_points(), fact_game_scores.guard()
+    return {"read": round(work), "cost": round(work * wrong_cost()), "bonus": round(fact_game_scores.settled_bonus()),
+            "last": last, "right": f"{share:.0%}"}
 
 
 @register.filter

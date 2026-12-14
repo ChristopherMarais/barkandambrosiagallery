@@ -7,7 +7,7 @@
 <div class="fg-page" id="fact-game" data-next="{% url 'fact_game_next' %}">
   {% url 'game_home' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label=game_name %}
   <h1 class="page-title">Check the Source</h1>
-  <p class="page-intro">One fact, one source. Open the source and say what it states.</p>
+  <p class="page-intro">One statement, one source. Open the source and say whether it states that.</p>
 
   {% if available %}
   <form class="fg-focus" method="post" action="{% url 'fact_game_next' %}" data-fg="focus">{% csrf_token %}
@@ -17,10 +17,10 @@
       {% for value, label in kinds %}<option value="{{ value }}"{% if value == focus %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </form>
-  <div id="fg-card" aria-live="polite"><p class="fg-wait">Finding a question&hellip;</p></div>
+  <div id="fg-card" aria-live="polite"><p class="fg-wait">Finding something to read&hellip;</p></div>
   <noscript><p class="fg-none">This game needs JavaScript.</p></noscript>
   {% else %}
-  <p class="fg-none" data-testid="fg-nothing">There is nothing to read yet. Questions appear here once the facts of a group of beetles are open.</p>
+  <p class="fg-none" data-testid="fg-nothing">There is nothing to read yet. Statements appear here once the facts of a group of beetles are open.</p>
   {% endif %}
 
   <section id="fg-reading" class="fg-reading">{% include "beetles/includes/fact_game_reading.html" %}</section>

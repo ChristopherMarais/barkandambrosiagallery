@@ -1,34 +1,38 @@
 {% load fact_game_tags %}
 {% comment %}
-The result card of Check the Source (fact_game.look): what we have, the points, how sure we are, what other readers
-chose (numbers only), and "Flag this fact" on a real question. Only ever shown after the answer.
+The result card of Check the Source (fact_game.look): what the statement was (a fact of ours, or a check), the points,
+what other readers answered (numbers only), and where the answer went. Only ever shown after the answer.
 {% endcomment %}
 <div class="fg-card" data-testid="fg-result">
   <div class="card-label">{{ question.kind }}</div>
-  <h2 class="fg-ask">{{ question.ask }}</h2>
-  <p class="fg-verdict {% if row.right %}fg-right{% else %}fg-wrong{% endif %}" data-testid="fg-verdict">
-    <i class="fi {% if row.right %}fi-rr-check{% else %}fi-rr-cross-small{% endif %}" aria-hidden="true"></i>
-    <span>{% if against %}{% if row.right %}Right for now: readers{% else %}Readers{% endif %} agree that this source does not say any of these.{% elif nothing %}{% if row.right %}Right: we{% else %}We{% endif %} have none of these for this source.{% elif row.right %}That matches what we have.{% else %}We have {% for text in have %}{% if not forloop.first %} and {% endif %}{% if italic %}<i>{{ text }}</i>{% else %}{{ text }}{% endif %}{% endfor %} for this source.{% endif %}</span>
+  <h2 class="fg-ask"><i>{{ question.name }}</i></h2>
+  <p class="fg-says"><strong>{{ question.says.what }} = {% if question.says.italic %}<i>{{ question.says.value }}</i>{% else %}{{ question.says.value }}{% endif %}</strong></p>
+  <p class="fg-verdict fg-{{ verdict }}" data-testid="fg-verdict">
+    <i class="fi {% if verdict == "failed" or verdict == "missed" %}fi-rr-cross-small{% else %}fi-rr-check{% endif %}" aria-hidden="true"></i>
+    <span>{% if verdict == "passed" %}Right. This was a check: {% if made %}we made this statement up.{% elif settled %}this fact is settled.{% else %}we are fairly sure of this fact.{% endif %}
+      {% elif verdict == "failed" %}This was a check: {% if made %}we made this statement up. We have no record that this source says it.{% elif settled == "editor" %}this fact is settled, an editor checked it.{% else %}this fact is settled, readers agree on it.{% endif %}
+      {% elif verdict == "missed" %}This was a check: we are fairly sure the source says this. The release can be wrong, so it costs nothing.
+      {% elif verdict == "matched" %}Thank you. It is settled the way you answered{% if settled == "editor" %}: an editor decided it{% else %}: readers agree{% endif %}.
+      {% elif verdict == "other" %}Thank you. It is settled the other way{% if settled == "editor" %}: an editor decided it{% else %}: readers agree{% endif %}. That costs nothing.
+      {% else %}Thank you. This fact is not settled yet.{% endif %}</span>
     <strong class="fg-points" data-testid="fg-points">{{ row.points|signed_points }} points</strong>
   </p>
-  <p class="fg-sure" data-testid="fg-sure">{% if row.settled == "editor" %}An editor checked this, so it is settled.{% elif row.settled == "readers" %}Readers agree on this, so it is settled.{% elif sure %}We are fairly sure of this{% if not nothing %} fact{% endif %}.{% else %}We are not sure of this{% if not nothing %} fact{% endif %} yet, so it counts for little until it is settled.{% endif %}</p>
+  {% if not row.paid and verdict != "failed" %}<p class="fg-sure" data-testid="fg-unpaid">This answer earns nothing just now: too many of your latest checks were wrong. Once {{ needs }} of them are right again, your answers earn points as before.</p>
+  {% elif verdict == "open" %}<p class="fg-sure">The points are for the reading. If it is settled the way you answered, you get {{ bonus }} more.</p>{% endif %}
+  {% if sent %}<p class="fg-sure" data-testid="fg-sent">Your answer{% if row.text %} and your note{% endif %} went to the editors, and show beside the fact on its species page.</p>
+  {% elif held %}<p class="fg-sure" data-testid="fg-held">Your answer is kept here. It was not sent to the editors, because too many of your latest checks were wrong.</p>{% endif %}
+  {% if verdict == "failed" and made %}<p class="fg-hint">If the source does say it, add the fact on the species page. When an editor accepts it, you get these points back.</p>{% endif %}
   <ul class="fg-options fg-done" data-testid="fg-chosen">
-    {% for option in options %}
-    <li class="fg-option{% if option.have %} fg-have{% endif %}"><span>{% if italic %}<i>{{ option.text }}</i>{% else %}{{ option.text }}{% endif %}{% if option.mine %} <span class="fg-tag">Your answer</span>{% endif %}{% if option.have %} <span class="fg-tag">What we have</span>{% endif %}</span><span class="fg-count">{{ option.n }}</span></li>
+    {% for label, n, mine in counts %}
+    <li class="fg-option{% if mine %} fg-mine{% endif %}"><span>{{ label }}{% if mine %} <span class="fg-tag">Your answer</span>{% endif %}</span><span class="fg-count">{{ n }}</span></li>
     {% endfor %}
-    <li class="fg-option"><span>The source does not say any of these{% if absent.mine %} <span class="fg-tag">Your answer</span>{% endif %}</span><span class="fg-count">{{ absent.n }}</span></li>
-    {% if elsewhere %}<li class="fg-option"><span>Another name</span><span class="fg-count">{{ elsewhere }}</span></li>{% endif %}
   </ul>
-  <p class="fg-hint">{% if readers %}The numbers: what {{ readers }} other reader{{ readers|pluralize }} chose.{% else %}No other reader has answered this one yet.{% endif %}</p>
-  {% if nothing and not against and not row.right %}<p class="fg-hint">If the source does state it, you can add the fact on the species page.</p>{% endif %}
+  <p class="fg-hint">{% if readers %}The numbers: what {{ readers }} other reader{{ readers|pluralize }} answered.{% else %}No other reader has answered this one yet.{% endif %}</p>
   <p><a href="{{ species }}" target="_blank" rel="noopener" class="fg-link fg-tap" data-testid="fg-species">See the facts on the species page</a></p>
   {% if can_flag %}
-  <details class="fg-flag"{% if reason and not flagged %} open{% endif %} data-testid="fg-flag">
-    <summary class="fg-tap"><i class="fi fi-rr-flag" aria-hidden="true"></i>Flag this fact</summary>
+  <details class="fg-flag"{% if denied %} open{% endif %} data-testid="fg-flag">
+    <summary class="fg-tap"><i class="fi fi-rr-flag" aria-hidden="true"></i>{% if denied and verdict == "failed" %}Still sure? Flag this fact for the editors{% else %}Flag this fact{% endif %}</summary>
     <div data-fg="flag-box">
-    {% if flagged %}
-    <p class="fg-hint">You have flagged this fact. It shows beside the fact on its page.</p>
-    {% else %}
     <form method="post" action="{% url 'fact_game_flag' %}" data-fg="flag">{% csrf_token %}
       <input type="hidden" name="id" value="{{ row.pk }}">
       <fieldset class="fg-options">
@@ -38,11 +42,10 @@ chose (numbers only), and "Flag this fact" on a real question. Only ever shown a
         {% endfor %}
       </fieldset>
       <label class="fg-sr" for="fg-flag-text">Comment</label>
-      <textarea id="fg-flag-text" name="text" rows="2" maxlength="2000" placeholder="Comment (optional)"></textarea>
+      <textarea id="fg-flag-text" name="text" rows="2" maxlength="2000" placeholder="Comment (optional)">{{ row.text }}</textarea>
       <p class="fg-error" role="alert" hidden></p>
       <button type="submit" class="btn-secondary fg-tap" data-testid="fg-flag-send">Send flag</button>
     </form>
-    {% endif %}
     </div>
   </details>
   {% endif %}

@@ -1,14 +1,16 @@
 """
-The rules of Check the Source (docs/fact_game.md): which answer is right, how sure we are of it, and what it pays.
+The rules of Check the Source (docs/fact_game.md): what an answer means, and what it pays.
 
 No database here. fact_game_scores.py reads the pages as they are now and hands these functions what they need, so an
 answer can be judged again, the same way, whenever a fact is updated.
 
-One rule gives the first score and every later one. Of the names a player was shown, those that the pages now list for
-that taxon with that source are right; when there are none, "the source does not say any of these" is. How sure we are
-of that (the confidence, 0 to 1) comes from the release, moved by what other proven readers answered and by the votes on
-the fact's page. An editor's accepted update, or enough proven readers who agree, settles a question: confidence 1.
-A right answer earns the full points times the confidence; a wrong one costs only where we are more sure than not.
+A reader gets one statement about a species with one source and says: yes, the source says this; no, it says something
+else; or it does not mention this. Reading pays for the work, a flat amount, whatever the answer. It costs points only
+on a check answered wrong, and only where we are certain: a statement we made up on purpose and that was confirmed, or
+a settled fact that was denied. When a statement is settled later, by an editor or by enough proven readers, those who
+answered that way get a bonus; nobody loses anything then.
+
+One rule gives the first points and every later ones: judge() looks at how the statement stands now.
 """
 import re
 from collections import namedtuple
@@ -22,25 +24,38 @@ PREDICATES = ("has_host", "recorded_on_plant", "has_fungal_associate", "has_natu
 SECTIONS = ("hosts", "places", "fungi", "organisms", "size")
 READABLE = ("paper", "abstract", "website")   # the kinds of source a person can open and read
 
-JUDGED = ("same", "other", "absent")   # skip and no_access are never judged
+YES, NO, ABSENT = "yes", "no", "absent"
+JUDGED = (YES, NO, ABSENT)   # answers that say something about the source; skip and no_access never count
+# What a statement was when it was handed out. REAL: a fact of ours that is not settled. The others are checks.
+# MADE: made up on purpose, no source gives it for that species. SETTLED: a fact that an editor or enough proven
+# readers settled. SURE: a fact the release is sure of, used while there is no settled one to show; the release can be
+# wrong, so denying it costs nothing
+REAL, MADE, SETTLED, SURE = "real", "made", "settled", "sure"
 # How sure we are before anybody read the source: the release's level of the fact; "disputed" when sources differ or
-# records say otherwise; "not there" that a source does not say a name we have no record of (a decoy); "dropped" that it
-# does not say a name we did have, until a release left the fact out: nobody decided that, so nobody is charged for it
+# records say otherwise; "not there" that a source does not say a statement we made up; "dropped" that it does not say
+# one we did have, until a release left the fact out (nobody decided that)
 CONFIDENCE = {"high": 0.8, "medium": 0.6, "low": 0.4, "doubted": 0.25, "disputed": 0.25, "not there": 0.9, "dropped": 0.5}
-SURE = 0.8               # from here a question helps to prove a reader
+SURE_FROM = 0.8          # from here the release is sure enough of a fact for it to be a check
 RELEASE_COUNTS_AS = 2    # answers
 VOTE = 0.5               # an Agree or Question this on the fact's page, beside a reader's answer
 SETTLE_READERS, SETTLE_SHARE = 3, 0.8
-EDITOR, READERS = "editor", "readers"   # who settled a question
+EDITOR, READERS = "editor", "readers"   # who settled a statement
 DROPPED = "dropped"
+CERTAIN, FAIRLY = "certain", "fairly"   # a check that costs points when it is missed, and one that does not
 
-# A name among those shown that the pages now list for the taxon with this source. ``base``: release_confidence of its
-# fact; ``editor``: an editor's accepted update made the fact what it is, or gave it this source; ``agree`` and
-# ``question``: other people's votes on the fact's page
+# The statement, when the pages now list it for the taxon with this source. ``base``: release_confidence of its fact;
+# ``editor``: an editor's accepted update made the fact what it is, or gave it this source; ``agree`` and ``question``:
+# other people's votes on the fact's page
 Stated = namedtuple("Stated", "base editor agree question", defaults=(False, 0, 0))
-# How an answer stands. ``sure`` and ``proof`` leave other readers out: whether the release and the editors alone are
-# sure of the right answer, and whether the answer is right by them (None when they are not sure, or it is not judged)
-Outcome = namedtuple("Outcome", "right confidence settled sure proof")
+# How an answer stands.
+#   says        whether the source says the statement, as far as we know
+#   confidence  how sure we are of that, 0 to 1
+#   settled     who settled it: EDITOR, READERS, or "" while it is open
+#   check       whether the statement stands as a check now: CERTAIN, FAIRLY or ""
+#   right       whether the answer agrees with the check, or with how the statement was settled; None while it is open
+#   proof       for a check, right or wrong by the release and the editors alone (never by other readers): what a
+#               reader's check rate and a proven reader are made of. None for anything else
+Outcome = namedtuple("Outcome", "says confidence settled check right proof")
 
 
 def release_confidence(level, disputed=False, against=0):
@@ -60,85 +75,107 @@ def settled_by(same, readers):
 
 
 def not_there(gone=""):
-    """How sure the release and the editors alone are that the source says none of the names, when the pages list none."""
+    """How sure the release and the editors alone are that the source does not say a statement the pages do not list."""
     return 1.0 if gone == EDITOR else CONFIDENCE[DROPPED if gone == DROPPED else "not there"]
 
 
-def sureness(stated, gone=""):
-    """How sure the release and the editors alone are of the right answer."""
-    if stated:
-        return max(1.0 if name.editor else name.base for name in stated.values())
-    return not_there(gone)
+def firm(stated):
+    """Whether the release and the editors alone are sure that the source says it."""
+    return stated is not None and (stated.editor or stated.base >= SURE_FROM)
 
 
-def judge(choice, picked, stated, readers=(), gone=""):
+def judge(choice, kind, stated, readers=(), gone=""):
     """
     How an answer stands now.
 
-    ``choice``    same, other or absent; anything else is not judged
-    ``picked``    the key of the name picked, "" for "the source does not say any of these"
-    ``stated``    {key: Stated}: the names shown that the pages now list for the taxon with this source
-    ``readers``   what each other proven reader answered to the same question: the key picked, "" for "does not say"
-    ``gone``      why nothing is stated, when the question was about a fact we had: EDITOR, an editor removed it or
-                  corrected it to another name; DROPPED, it is no longer on the pages and no editor decided so
+    ``choice``    YES, NO or ABSENT; anything else is not judged
+    ``kind``      what the statement was when it was handed out: REAL, MADE, SETTLED or SURE
+    ``stated``    a Stated when the pages now list the statement for the taxon with this source, else None
+    ``readers``   what each other proven reader answered to the same statement: True for yes, False for no or absent
+    ``gone``      why it is not stated, when it was a fact of ours: EDITOR, an editor removed it or corrected it to
+                  something else; DROPPED, it is no longer on the pages and no editor decided so. "" for a made-up one
+
+    An editor's decision always wins over readers. Readers can settle a fact of ours either way, and that a statement
+    we do not have is not in the source; they cannot settle that it is, there is no fact to settle.
     """
-    sure = sureness(stated, gone) >= SURE
+    yes = sum(1 for one in readers if one)
+    no = len(readers) - yes
+    if stated is not None:
+        if stated.editor:
+            says, confidence, settled = True, 1.0, EDITOR
+        elif settled_by(yes, len(readers)):
+            says, confidence, settled = True, 1.0, READERS
+        elif settled_by(no, len(readers)):
+            says, confidence, settled = False, 1.0, READERS   # against what we have
+        else:
+            says, confidence, settled = True, moved(stated.base, yes + VOTE * stated.agree, no + VOTE * stated.question), ""
+    elif gone == EDITOR:
+        says, confidence, settled = False, 1.0, EDITOR
+    elif settled_by(no, len(readers)):
+        says, confidence, settled = False, 1.0, READERS
+    else:   # every reader who found it speaks against "not there"
+        says, confidence, settled = False, moved(not_there(gone), no, yes), ""
+
+    # Whether it still stands as the check it was handed out as. A check that no longer holds (the made-up statement
+    # became a fact, the settled fact was removed or is open again) is judged like any other statement: no cost
+    check = ""
+    if kind == MADE:
+        check = CERTAIN if stated is None else ""
+    elif kind in (SETTLED, SURE) and says:
+        if settled and kind == SETTLED:
+            check = CERTAIN
+        elif settled or firm(stated):
+            check = FAIRLY
     if choice not in JUDGED:
-        return Outcome(None, None, "", sure, None)
-    says_absent = choice == "absent"
-    proof = (picked in stated if stated else says_absent) if sure else None
-    absent = sum(1 for one in readers if not one)
-    if not stated:
-        if gone == EDITOR:
-            confidence, how = 1.0, EDITOR
-        elif settled_by(absent, len(readers)):
-            confidence, how = 1.0, READERS
-        else:   # every reader who found a name speaks against "not there"
-            confidence, how = moved(not_there(gone), absent, len(readers) - absent), ""
-        return Outcome(says_absent, confidence, how, sure, proof)
-    if settled_by(absent, len(readers)) and not any(name.editor for name in stated.values()):
-        return Outcome(says_absent, 1.0, READERS, sure, proof)   # readers settled it against what we have
-    each = {key: _how_sure(key, name, readers, absent) for key, name in stated.items()}
-    if picked in each:
-        return Outcome(True, *each[picked], sure, proof)
-    # wrong: as sure as we are of the surest name that is there
-    return Outcome(False, *max(each.values(), key=lambda one: (one[0], one[1] == EDITOR)), sure, proof)
+        return Outcome(says, confidence, settled, check, None, None)
+    agrees = (choice == YES) == says
+    proof = None
+    if kind == MADE and stated is None:
+        proof = choice != YES
+    elif kind in (SETTLED, SURE) and firm(stated):
+        proof = choice == YES
+    return Outcome(says, confidence, settled, check, agrees if check or settled else None, proof)
 
 
-def _how_sure(key, name, readers, absent):
-    """(confidence, how it was settled) of one name the source states."""
-    if name.editor:
-        return 1.0, EDITOR
-    same = sum(1 for one in readers if one == key)
-    if settled_by(same, len(readers)):
-        return 1.0, READERS
-    return moved(name.base, same + VOTE * name.agree, absent + VOTE * name.question), ""
+def points(choice, outcome, paid, work, bonus, wrong_cost):
+    """
+    What an answer is worth now.
 
+    ``paid``         whether the reader's checks were good enough when they answered (reliable)
+    ``work``         the flat points for reading a source and answering
+    ``bonus``        what is added when the statement was settled the way the reader answered
+    ``wrong_cost``   what a wrong claim costs for each point it earns when right (game_scoring.wrong_cost)
 
-def points(right, confidence, full, wrong_cost):
-    """A right answer earns in proportion to how sure we are; a wrong one costs only where we are more sure than not."""
-    if right is None:
+    A check answered right earns the work points; missed, it costs where we are certain and earns nothing where we are
+    only fairly sure. Anything else earns the work points whatever the answer, and the bonus once it is settled that
+    way. An answer given while the reader's checks were bad earns nothing, but a missed check still costs.
+    """
+    if choice not in JUDGED:
         return 0.0
-    if right:
-        return round(full * confidence, 2)
-    return -round(wrong_cost * full * max(0.0, 2 * confidence - 1), 2) or 0.0   # never -0.0
+    if outcome.check and not outcome.right:
+        return -round(wrong_cost * work, 2) if outcome.check == CERTAIN else 0.0
+    if not paid:
+        return 0.0
+    return round(work + (bonus if outcome.settled and outcome.right and not outcome.check else 0.0), 2)
 
 
-def why(cause, settled, flipped):
+def why(cause, settled):
     """Why the points of an answer changed. ``cause`` when the caller knows (an update, a release); else from how it
-    stands now, and whether right turned into wrong or back."""
+    stands now."""
     if cause:
         return cause
-    if settled == READERS:
-        return "readers"
-    if settled == EDITOR:
-        return "updated"
-    return "release" if flipped else "moved"
+    return {READERS: "readers", EDITOR: "updated"}.get(settled, "moved")
 
 
-def proven(sure, sure_right, least, accuracy):
-    """A reader whose answers count for others: enough answers on questions we are sure of, nearly all right."""
-    return sure >= least and sure_right + 1e-9 >= accuracy * sure
+def reliable(recent, grace, share):
+    """Whether a reader's answers earn points and their flags are sent just now. ``recent``: how their latest checks
+    went, True for right. The first few checks are a grace period."""
+    return len(recent) < grace or sum(1 for one in recent if one) + 1e-9 >= share * len(recent)
+
+
+def proven(checks, right, least, accuracy):
+    """A reader whose answers count toward settling a fact: enough checks, nearly all right."""
+    return checks >= least and right + 1e-9 >= accuracy * checks
 
 
 # --- names ---------------------------------------------------------------------------------------------------------------
@@ -159,9 +196,9 @@ def scientific(label):
 
 
 def grain(section, label, target, aspect=""):
-    """How fine a name is: one question only has names of the same grain (countries, or states; species, or genera;
-    sizes of the same thing). None for a name that is not asked: one the release could not match to a known plant,
-    fungus or animal, a family, a size that is not a number."""
+    """How fine a name is: a made-up statement has a name as fine as the fact it stands in for (a country, or a state;
+    a species, or a genus; a size of the same thing). None for a name that is not asked: one the release could not
+    match to a known plant, fungus or animal, a family, a size that is not a number."""
     if section == "places":
         kind = target.partition(":")[0]
         return kind if kind in ("country", "subdivision") else None
@@ -172,7 +209,7 @@ def grain(section, label, target, aspect=""):
 
 
 def name_keys(section, label, target="", group=""):
-    """What a name goes by. Two names with a key in common mean the same; answers are counted by the first key."""
+    """What a name goes by. Two names with a key in common mean the same; a statement is known by the first key."""
     if section == "places":
         named = f"place:{label}, {group}".casefold()
         return (target, named) if target.startswith(("country:", "subdivision:")) else (named,)

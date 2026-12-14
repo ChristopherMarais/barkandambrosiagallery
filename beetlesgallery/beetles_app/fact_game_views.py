@@ -1,10 +1,10 @@
 """
-The page of Check the Source, the reading game (docs/fact_game.md), and what it posts: the next question, an answer,
+The page of Check the Source, the reading game (docs/fact_game.md), and what it posts: the next statement, an answer,
 a flag. The game itself is in fact_game.py.
 
-The server builds and remembers each question (a FactGameAnswer row). A question's page carries the id of that row and
-the texts to show, nothing else: not the fact, not which name we have, not whether it is a decoy. An answer names the
-place of the name picked. Everything that changes something is a POST from a signed-in player.
+The server builds and remembers each statement (a FactGameAnswer row). Its card carries the id of that row and the
+texts to show, nothing else: not the fact, and not whether it is a fact of ours, a settled one or one we made up.
+Everything that changes something is a POST from a signed-in player.
 """
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
@@ -17,7 +17,7 @@ from .fact_game_rules import JUDGED, SECTIONS
 from .knowledge_people import Refused
 
 FOCUS = "fact_game_focus"   # in the session: the kind of fact this player wants to read about, "" for any
-GONE = "That question was updated in the meantime. Here is another one."
+GONE = "That one was updated in the meantime. Here is another."
 
 
 def _focus(request):
@@ -32,7 +32,7 @@ def _reading(request):
 
 
 def _question(request, note=""):
-    """The card with the question this player answers next, or the one that says there is none."""
+    """The card with the statement this player answers next, or the one that says there is none."""
     focus = _focus(request)
     row = fact_game.next_question(request.user, focus)
     context = {"q": fact_game.question(row) if row is not None else None, "note": note,
@@ -60,17 +60,18 @@ def next_question(request):
 @login_required
 @require_POST
 def answer(request):
-    """One answer to one question. Sent a second time, it gives the first result again and scores nothing."""
+    """One answer to one statement. Sent a second time, it gives the first result again and scores nothing."""
     sent = request.POST.get("id", "")
     try:
         if not sent.isdigit() or len(sent) > 15:
             raise fact_game.Gone()
-        row, _ = fact_game.answer(request.user, int(sent), request.POST.get("pick", ""), request.POST.get("seconds"))
+        row, _ = fact_game.answer(request.user, int(sent), request.POST.get("pick", ""), request.POST.get("text", ""),
+                                  request.POST.get("seconds"))
     except fact_game.Gone:
         return JsonResponse({"card": _question(request, GONE)})
     except Refused as e:
         return JsonResponse({"error": str(e)}, status=400)
-    # A skipped question shows nothing about itself: straight on to the next one
+    # A skipped statement shows nothing about itself: straight on to the next one
     card = _result(request, row) if row.choice in JUDGED else _question(request)
     return JsonResponse({"card": card, "reading": _reading(request)})
 

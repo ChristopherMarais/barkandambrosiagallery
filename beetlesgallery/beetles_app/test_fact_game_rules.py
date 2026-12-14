@@ -1,18 +1,26 @@
 """
-Check the Source: the rules by themselves (fact_game_rules.py). Which answer is right, how sure we are of it, what it
-pays, when readers or an editor settle a question, and which names can stand beside each other. No database.
+Check the Source: the rules by themselves (fact_game_rules.py). What an answer means, what it pays, when readers or an
+editor settle a statement, what a check is, and which names can stand in for each other. No database.
 """
 from django.test import SimpleTestCase
 
 from beetlesgallery.beetles_app import fact_game_rules as rules
-from beetlesgallery.beetles_app.fact_game_rules import Stated, grain, judge, mm, name_keys, points, scientific
+from beetlesgallery.beetles_app.fact_game_rules import MADE, REAL, SETTLED, SURE, Stated, grain, judge, mm, name_keys, scientific
 
 K = 0.7 / 0.3   # what a wrong claim costs for each point it earns when right (game_scoring.wrong_cost)
-PINE, SPRUCE, FIR = "name:pinus radiata", "name:picea abies", "name:abies alba"
+WORK, BONUS, COST = 50, 25, -116.67
+ANSWERS = ("yes", "no", "absent")
+OPEN, HIGH, EDITED = Stated(0.6), Stated(0.8), Stated(0.6, editor=True)
+AGREE, DENY = [True] * 3, [False] * 3   # three proven readers
 
 
-def paid(outcome):
-    return points(outcome.right, outcome.confidence, 100, K)
+def paid(choice, kind, stated, readers=(), gone="", reliable=True):
+    return rules.points(choice, judge(choice, kind, stated, readers, gone), reliable, WORK, BONUS, K)
+
+
+def all_three(kind, stated, readers=(), gone="", reliable=True):
+    """The points for yes, no and not mentioned."""
+    return [paid(choice, kind, stated, readers, gone, reliable) for choice in ANSWERS]
 
 
 class ConfidenceTests(SimpleTestCase):
@@ -36,157 +44,167 @@ class ConfidenceTests(SimpleTestCase):
                 self.assertEqual(rules.settled_by(same, readers), settled)
 
 
-class PointsTests(SimpleTestCase):
-    def test_a_right_answer_earns_in_proportion_to_how_sure_we_are(self):
-        self.assertEqual(points(True, 0.9, 100, K), 90)
-        self.assertEqual(points(True, 0.6, 100, K), 60)
-        self.assertEqual(points(True, 1.0, 100, K), 100)
+class RealStatementTests(SimpleTestCase):
+    """A fact of ours that is not settled: reading pays for the work, whatever the answer, and never costs."""
 
-    def test_a_wrong_answer_costs_only_where_we_are_more_sure_than_not(self):
-        self.assertEqual(points(False, 0.9, 100, K), -186.67)
-        self.assertEqual(points(False, 0.6, 100, K), -46.67)
-        self.assertEqual(points(False, 1.0, 100, K), -233.33)
-        for unsure in (0.5, 0.4, 0.25):
-            self.assertEqual(points(False, unsure, 100, K), 0)
-            self.assertEqual(str(points(False, unsure, 100, K)), "0.0")   # not "-0.0"
-
-    def test_what_is_not_judged_earns_and_costs_nothing(self):
-        self.assertEqual(points(None, None, 100, K), 0)
-
-    def test_guessing_loses_where_we_are_sure_and_is_free_where_we_are_not(self):
-        # one of four choices at random: right one time in four
-        for sure, worth in ((0.9, "loses"), (0.8, "loses"), (0.6, "loses"), (0.5, "wins"), (0.4, "wins")):
-            with self.subTest(sure=sure):
-                average = 0.25 * points(True, sure, 100, K) + 0.75 * points(False, sure, 100, K)
-                self.assertEqual("loses" if average < 0 else "wins", worth)
-
-
-class JudgingTests(SimpleTestCase):
-    """A real question: the pine is what we have for this source; the spruce and the fir were shown beside it."""
-    stated = {PINE: Stated(0.6)}
-
-    def test_the_name_we_have_is_right(self):
-        self.assertEqual(judge("same", PINE, self.stated)[:3], (True, 0.6, ""))
-        self.assertEqual(judge("other", SPRUCE, self.stated)[:3], (False, 0.6, ""))
-        self.assertEqual(judge("absent", "", self.stated)[:3], (False, 0.6, ""))
+    def test_any_answer_earns_the_work_points(self):
+        for stated in (OPEN, HIGH, Stated(0.25)):
+            self.assertEqual(all_three(REAL, stated), [WORK, WORK, WORK])
+        outcome = judge("no", REAL, OPEN)
+        self.assertEqual((outcome.says, outcome.settled, outcome.check, outcome.right, outcome.proof), (True, "", "", None, None))
 
     def test_skipping_and_a_source_that_does_not_open_are_never_judged(self):
         for choice in ("skip", "no_access", ""):
-            with self.subTest(choice=choice):
-                outcome = judge(choice, "", self.stated)
-                self.assertEqual((outcome.right, outcome.confidence, outcome.proof), (None, None, None))
-                self.assertEqual(paid(outcome), 0)
+            for kind, stated in ((REAL, OPEN), (MADE, None), (SETTLED, EDITED)):
+                outcome = judge(choice, kind, stated)
+                self.assertEqual((outcome.right, outcome.proof, rules.points(choice, outcome, True, WORK, BONUS, K)), (None, None, 0))
 
-    def test_on_a_decoy_the_source_does_not_say_any_of_them(self):
-        self.assertEqual(judge("absent", "", {})[:3], (True, 0.9, ""))
-        self.assertEqual(judge("other", SPRUCE, {})[:3], (False, 0.9, ""))
-        self.assertEqual(paid(judge("absent", "", {})), 90)
-        self.assertEqual(paid(judge("other", SPRUCE, {})), -186.67)
-
-    def test_other_readers_who_agree_make_us_surer_and_those_who_say_it_is_not_there_less_sure(self):
-        self.assertAlmostEqual(judge("same", PINE, self.stated, [PINE]).confidence, 2.2 / 3)
-        self.assertAlmostEqual(judge("same", PINE, self.stated, [""]).confidence, 1.2 / 3)
-        self.assertAlmostEqual(judge("same", PINE, self.stated, [PINE, PINE, ""]).confidence, 3.2 / 5)
-        # a reader who picked another name says nothing about the pine
-        self.assertEqual(judge("same", PINE, self.stated, [SPRUCE]).confidence, 0.6)
-
-    def test_votes_on_the_page_count_half(self):
-        self.assertAlmostEqual(judge("same", PINE, {PINE: Stated(0.6, agree=2)}).confidence, 2.2 / 3)
-        self.assertAlmostEqual(judge("same", PINE, {PINE: Stated(0.6, question=2)}).confidence, 1.2 / 3)
-        self.assertAlmostEqual(judge("same", PINE, {PINE: Stated(0.6, agree=1, question=1)}, [PINE]).confidence, 2.7 / 4)
-
-    def test_readers_settle_it_for_what_we_have(self):
-        outcome = judge("same", PINE, self.stated, [PINE, PINE, PINE])
-        self.assertEqual(outcome[:3], (True, 1.0, "readers"))
-        self.assertEqual(paid(outcome), 100)
-        # and whoever said otherwise is charged in full
-        self.assertEqual(paid(judge("absent", "", self.stated, [PINE, PINE, PINE])), -233.33)
-        self.assertEqual(paid(judge("other", FIR, self.stated, [PINE, PINE, PINE])), -233.33)
-
-    def test_readers_settle_it_against_what_we_have(self):
-        readers = ["", "", "", ""]
-        self.assertEqual(judge("absent", "", self.stated, readers)[:3], (True, 1.0, "readers"))
-        self.assertEqual(judge("same", PINE, self.stated, readers)[:3], (False, 1.0, "readers"))
-        self.assertEqual(judge("other", FIR, self.stated, readers)[:3], (False, 1.0, "readers"))
+    def test_settled_later_it_pays_a_bonus_to_those_who_answered_that_way_and_costs_nobody(self):
+        for stated, readers, gone, by in ((EDITED, (), "", "editor"), (OPEN, AGREE, "", "readers")):
+            self.assertEqual(all_three(REAL, stated, readers, gone), [WORK + BONUS, WORK, WORK])
+            self.assertEqual(judge("yes", REAL, stated, readers, gone).settled, by)
+        for stated, readers, gone, by in ((None, (), "editor", "editor"), (OPEN, DENY, "", "readers"), (None, DENY, "dropped", "readers")):
+            self.assertEqual(all_three(REAL, stated, readers, gone), [WORK, WORK + BONUS, WORK + BONUS])
+            self.assertEqual(judge("no", REAL, stated, readers, gone).settled, by)
 
     def test_two_readers_or_readers_who_differ_settle_nothing(self):
-        self.assertEqual(judge("same", PINE, self.stated, [PINE, PINE]).settled, "")
-        self.assertEqual(judge("same", PINE, self.stated, [PINE, PINE, ""]).settled, "")
-        self.assertEqual(judge("same", PINE, self.stated, [PINE, PINE, PINE, SPRUCE]).settled, "")   # 3 of 4
+        for readers in ([True, True], [True, True, False], [True, True, True, False], [False, False]):
+            outcome = judge("yes", REAL, OPEN, readers)
+            self.assertEqual((outcome.settled, outcome.right), ("", None))
+        self.assertEqual(judge("yes", REAL, OPEN, [True] * 4 + [False]).settled, "readers")
 
     def test_an_editor_always_wins_over_readers(self):
-        by_editor = {PINE: Stated(0.4, editor=True)}
-        self.assertEqual(judge("same", PINE, by_editor)[:3], (True, 1.0, "editor"))
-        self.assertEqual(judge("same", PINE, by_editor, ["", "", "", ""])[:3], (True, 1.0, "editor"))
-        self.assertEqual(judge("absent", "", by_editor, ["", "", "", ""])[:3], (False, 1.0, "editor"))
+        self.assertEqual(all_three(REAL, EDITED, DENY), [WORK + BONUS, WORK, WORK])
+        self.assertEqual(judge("yes", REAL, EDITED, DENY).settled, "editor")
+        self.assertEqual(all_three(REAL, None, AGREE, "editor"), [WORK, WORK + BONUS, WORK + BONUS])
 
-    def test_a_fact_an_editor_took_away_is_settled_as_not_there(self):
-        self.assertEqual(judge("absent", "", {}, gone="editor")[:3], (True, 1.0, "editor"))
-        self.assertEqual(judge("same", PINE, {}, gone="editor")[:3], (False, 1.0, "editor"))
-        self.assertEqual(judge("same", PINE, {}, [PINE, PINE, PINE], gone="editor")[:3], (False, 1.0, "editor"))
+    def test_a_fact_that_a_release_left_out_stays_open(self):
+        outcome = judge("yes", REAL, None, gone="dropped")
+        self.assertEqual((outcome.says, outcome.confidence, outcome.settled, outcome.right), (False, 0.5, "", None))
+        self.assertEqual(all_three(REAL, None, gone="dropped"), [WORK, WORK, WORK])
 
-    def test_a_fact_that_a_release_left_out_costs_nobody(self):
-        # nobody decided that the source does not say it: "does not say" is right now, and worth half
-        self.assertEqual(judge("absent", "", {}, gone="dropped")[:3], (True, 0.5, ""))
-        self.assertEqual(paid(judge("absent", "", {}, gone="dropped")), 50)
-        self.assertEqual(paid(judge("same", PINE, {}, gone="dropped")), 0)
-        # readers who found the name in the source make "does not say" worth less; readers who did not can settle it
-        self.assertAlmostEqual(judge("absent", "", {}, [PINE, PINE], gone="dropped").confidence, 0.25)
-        self.assertEqual(judge("same", PINE, {}, ["", "", ""], gone="dropped")[:3], (False, 1.0, "readers"))
-        # and it proves nothing about a reader
-        self.assertIsNone(judge("same", PINE, {}, gone="dropped").proof)
-
-    def test_readers_can_settle_that_a_name_is_not_there_but_never_that_one_is(self):
-        self.assertEqual(judge("absent", "", {}, ["", "", ""])[:3], (True, 1.0, "readers"))
-        # three readers found the spruce in the source: we are much less sure, and only an editor can add the fact
-        outcome = judge("other", SPRUCE, {}, [SPRUCE, SPRUCE, SPRUCE])
-        self.assertEqual((outcome.right, outcome.settled), (False, ""))
-        self.assertAlmostEqual(outcome.confidence, 1.8 / 5)
-        self.assertEqual(paid(outcome), 0)
-
-    def test_a_name_that_was_shown_beside_it_and_is_a_fact_now_is_right_too(self):
-        both = {PINE: Stated(0.6), SPRUCE: Stated(0.4, editor=True)}
-        self.assertEqual(judge("same", PINE, both)[:3], (True, 0.6, ""))
-        self.assertEqual(judge("other", SPRUCE, both)[:3], (True, 1.0, "editor"))
-        # "not any of these" is as wrong as the surest of them is sure
-        self.assertEqual(judge("absent", "", both)[:3], (False, 1.0, "editor"))
-        self.assertEqual(judge("other", FIR, both)[:3], (False, 1.0, "editor"))
+    def test_how_sure_we_are_follows_readers_and_votes(self):
+        self.assertAlmostEqual(judge("yes", REAL, OPEN, [True]).confidence, 2.2 / 3)
+        self.assertAlmostEqual(judge("yes", REAL, OPEN, [True, False]).confidence, 2.2 / 4)
+        self.assertAlmostEqual(judge("yes", REAL, Stated(0.6, False, 1, 0)).confidence, 1.7 / 2.5)   # a vote counts half
+        self.assertAlmostEqual(judge("yes", REAL, Stated(0.6, False, 1, 2)).confidence, 1.7 / 3.5)
+        self.assertEqual(judge("yes", REAL, EDITED, [False]).confidence, 1.0)
+        self.assertAlmostEqual(judge("no", MADE, None, [True]).confidence, 1.8 / 3)                 # who found it speaks against "not there"
 
 
-class ProofTests(SimpleTestCase):
-    """What proves a reader is judged by the release and the editors alone, so it never depends on other readers."""
+class CheckTests(SimpleTestCase):
+    """A check answered right earns the work points. Missed, it costs, but only where we are certain."""
 
-    def test_only_questions_we_are_sure_of_count(self):
-        for stated, gone, sure in (({PINE: Stated(0.8)}, "", True), ({PINE: Stated(0.6)}, "", False), ({}, "", True),
-                                   ({PINE: Stated(0.4, editor=True)}, "", True), ({}, "editor", True), ({}, "dropped", False)):
-            with self.subTest(stated=stated, gone=gone):
-                self.assertEqual(judge("absent", "", stated, gone=gone).sure, sure)
-        self.assertIsNone(judge("same", PINE, {PINE: Stated(0.6)}).proof)
-        self.assertIs(judge("same", PINE, {PINE: Stated(0.8)}).proof, True)
-        self.assertIs(judge("absent", "", {PINE: Stated(0.8)}).proof, False)
-        self.assertIs(judge("absent", "", {}).proof, True)
-        self.assertIsNone(judge("skip", "", {}).proof)
+    def test_a_made_up_statement(self):
+        self.assertEqual(all_three(MADE, None), [COST, WORK, WORK])
+        self.assertEqual([judge(choice, MADE, None).proof for choice in ANSWERS], [False, True, True])
+        self.assertEqual(judge("yes", MADE, None).check, "certain")
 
-    def test_other_readers_do_not_change_it(self):
-        against = judge("absent", "", {PINE: Stated(0.8)}, ["", "", ""])
-        self.assertEqual((against.right, against.settled, against.proof), (True, "readers", False))
-        with_them = judge("same", PINE, {PINE: Stated(0.8)}, ["", "", ""])
-        self.assertEqual((with_them.right, with_them.proof), (False, True))
+    def test_readers_cannot_make_a_made_up_statement_true(self):
+        self.assertEqual(all_three(MADE, None, AGREE), [COST, WORK, WORK])   # only a fact on the pages can
+        self.assertEqual(all_three(MADE, None, DENY), [COST, WORK, WORK])
+        self.assertEqual(judge("no", MADE, None, DENY).settled, "readers")
 
-    def test_a_proven_reader_has_enough_sure_answers_nearly_all_right(self):
-        for sure, right, proven in ((9, 9, False), (10, 9, True), (10, 8, False), (20, 18, True), (20, 17, False), (0, 0, False)):
-            with self.subTest(sure=sure, right=right):
-                self.assertEqual(rules.proven(sure, right, 10, 0.9), proven)
+    def test_a_made_up_statement_that_became_a_fact_is_no_check_any_more(self):
+        self.assertEqual(all_three(MADE, OPEN), [WORK, WORK, WORK])                  # a release has it now: open
+        self.assertEqual(all_three(MADE, EDITED), [WORK + BONUS, WORK, WORK])        # an editor added it: who said yes was right
+        self.assertEqual([judge(choice, MADE, EDITED).proof for choice in ANSWERS], [None, None, None])
+
+    def test_a_settled_fact(self):
+        for stated, readers in ((EDITED, ()), (OPEN, AGREE), (HIGH, AGREE)):
+            self.assertEqual(all_three(SETTLED, stated, readers), [WORK, COST, COST])
+        self.assertEqual([judge(choice, SETTLED, EDITED).proof for choice in ANSWERS], [True, False, False])
+
+    def test_what_readers_settled_is_a_check_but_proves_nobody(self):
+        self.assertEqual([judge(choice, SETTLED, OPEN, AGREE).proof for choice in ANSWERS], [None, None, None])
+        self.assertEqual([judge(choice, SETTLED, HIGH, AGREE).proof for choice in ANSWERS], [True, False, False])   # the release is sure too
+        self.assertEqual([judge(choice, SETTLED, HIGH, DENY).proof for choice in ANSWERS], [True, False, False])    # readers never change it
+
+    def test_a_settled_fact_that_is_removed_pays_the_denial_back(self):
+        self.assertEqual(all_three(SETTLED, None, gone="editor"), [WORK, WORK + BONUS, WORK + BONUS])
+        self.assertEqual(all_three(SETTLED, OPEN, DENY), [WORK, WORK + BONUS, WORK + BONUS])   # readers turned against it
+
+    def test_a_settled_fact_that_is_open_again_costs_nothing(self):
+        self.assertEqual(all_three(SETTLED, OPEN), [WORK, WORK, WORK])
+        self.assertEqual(all_three(SETTLED, OPEN, [True, True]), [WORK, WORK, WORK])
+        self.assertEqual(all_three(SETTLED, HIGH), [WORK, 0, 0])   # still one the release is sure of
+        self.assertEqual(all_three(SETTLED, None, gone="dropped"), [WORK, WORK, WORK])
+
+    def test_a_fact_the_release_is_sure_of_never_costs(self):
+        self.assertEqual(all_three(SURE, HIGH), [WORK, 0, 0])
+        self.assertEqual([judge(choice, SURE, HIGH).proof for choice in ANSWERS], [True, False, False])
+        self.assertEqual(judge("no", SURE, HIGH).check, "fairly")
+        for later, readers in ((EDITED, ()), (HIGH, AGREE)):   # settled since: still no cost, it was not when they answered
+            self.assertEqual(all_three(SURE, later, readers), [WORK, 0, 0])
+
+    def test_a_fact_the_release_is_no_longer_sure_of_is_no_check(self):
+        self.assertEqual(all_three(SURE, OPEN), [WORK, WORK, WORK])
+        self.assertEqual(all_three(SURE, None, gone="editor"), [WORK, WORK + BONUS, WORK + BONUS])
+        self.assertEqual(all_three(SURE, HIGH, DENY), [WORK, WORK + BONUS, WORK + BONUS])
+        self.assertIsNone(judge("no", SURE, OPEN).proof)
 
 
-class WhyTests(SimpleTestCase):
+class ReliableTests(SimpleTestCase):
+    def test_the_first_few_checks_are_a_grace_period(self):
+        for recent, good in (([], True), ([False] * 4, True), ([False] * 5, False), ([True] * 4 + [False], True),
+                             ([True] * 3 + [False] * 2, False), ([True] * 16 + [False] * 4, True), ([True] * 15 + [False] * 5, False)):
+            with self.subTest(recent=recent):
+                self.assertEqual(rules.reliable(recent, 5, 0.8), good)
+
+    def test_an_answer_given_while_the_checks_were_bad_earns_nothing_but_a_missed_check_still_costs(self):
+        self.assertEqual(all_three(REAL, OPEN, reliable=False), [0, 0, 0])
+        self.assertEqual(all_three(REAL, EDITED, reliable=False), [0, 0, 0])   # no bonus either
+        self.assertEqual(all_three(MADE, None, reliable=False), [COST, 0, 0])
+        self.assertEqual(all_three(SETTLED, EDITED, reliable=False), [0, COST, COST])
+        self.assertEqual(str(paid("no", MADE, None, reliable=False)), "0.0")
+
+    def test_a_proven_reader_has_enough_checks_nearly_all_right(self):
+        for checks, right, proven in ((9, 9, False), (10, 10, True), (10, 9, True), (10, 8, False), (20, 18, True), (20, 17, False)):
+            self.assertEqual(rules.proven(checks, right, 10, 0.9), proven)
+
     def test_why_the_points_changed(self):
-        self.assertEqual(rules.why("updated", "", False), "updated")
-        self.assertEqual(rules.why("release", "readers", False), "release")
-        self.assertEqual(rules.why("", "readers", False), "readers")
-        self.assertEqual(rules.why("", "editor", True), "updated")
-        self.assertEqual(rules.why("", "", True), "release")
-        self.assertEqual(rules.why("", "", False), "moved")
+        self.assertEqual(rules.why("updated", "readers"), "updated")
+        self.assertEqual(rules.why("release", ""), "release")
+        self.assertEqual(rules.why("", "readers"), "readers")
+        self.assertEqual(rules.why("", "editor"), "updated")
+        self.assertEqual(rules.why("", ""), "moved")
+
+
+class ClickingThroughTests(SimpleTestCase):
+    """Nobody earns steady points without reading: not by saying yes to everything, and not by saying no."""
+
+    def play(self, answer, known, statements=300):
+        """The points of each answer of somebody who plays this many statements: every tenth is made up, every tenth
+        a fact we know, the others facts of ours that are not settled. ``answer(kind)`` is what they say."""
+        earned, checks = [], []
+        for n in range(statements):
+            kind = MADE if n % 10 == 0 else known if n % 10 == 5 else REAL
+            stated = None if kind == MADE else EDITED if kind == SETTLED else HIGH if kind == SURE else OPEN
+            said = answer(kind)
+            outcome = judge(said, kind, stated)
+            earned.append(rules.points(said, outcome, rules.reliable(checks[-20:], 5, 0.8), WORK, BONUS, K))
+            if outcome.proof is not None:
+                checks.append(outcome.proof)
+        return earned
+
+    def test_yes_to_everything_and_no_to_everything(self):
+        for known in (SETTLED, SURE):   # with settled facts to check against, and at the start, when there are none
+            for always in ("yes", "no", "absent"):
+                with self.subTest(known=known, always=always):
+                    earned = self.play(lambda kind: always, known)
+                    self.assertLessEqual(max(earned[60:]), 0)   # after the grace period no answer earns anything
+                    self.assertLessEqual(sum(earned[60:]), 0)
+
+    def test_reading_pays(self):
+        for known in (SETTLED, SURE):
+            earned = self.play(lambda kind: "no" if kind == MADE else "yes", known)
+            self.assertEqual(sum(earned), 300 * WORK)
+
+    def test_a_careful_reader_who_misses_a_check_now_and_then_keeps_earning(self):
+        seen = iter(range(1000))
+        earned = self.play(lambda kind: "yes" if kind == MADE and next(seen) % 6 == 0 else "no" if kind == MADE else "yes", SETTLED)
+        self.assertEqual(min(one for one in earned if one > 0), WORK)
+        self.assertEqual(sum(1 for one in earned if one == 0), 0)   # one check in twelve missed: never below the mark
 
 
 class NameTests(SimpleTestCase):

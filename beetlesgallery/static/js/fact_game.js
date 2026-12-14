@@ -1,4 +1,4 @@
-// Check the Source, the reading game (templates/beetles/fact_game.html). The server keeps each question; this only
+// Check the Source, the reading game (templates/beetles/fact_game.html). The server keeps each statement; this only
 // asks for the next one, posts the answer, and shows the card that comes back. A card is HTML the server rendered.
 (function () {
     "use strict";
@@ -80,6 +80,10 @@
             if (answer) {
                 answer.disabled = false;
             }
+            var other = target.form.querySelector("[data-fg='else']");   // "it says something else": what, then?
+            if (other) {
+                other.hidden = target.value !== "no";
+            }
         }
         if (target.id === "fg-focus") {
             send(target.form, {}, show);
@@ -115,7 +119,7 @@
         pressed = null;
     });
 
-    // The first question: the one this player was handed before, or a new one
+    // The first statement: the one this player was handed before, or a new one
     var focus = root.querySelector("form[data-fg='focus']");
     if (focus) {
         send(focus, {}, show);

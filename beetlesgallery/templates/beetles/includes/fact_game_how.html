@@ -1,4 +1,5 @@
-{% load fact_game_tags %}{# Check the Source in "How the game works": shown only when the game has questions. #}
+{% load fact_game_tags %}{# Check the Source in "How the game works": shown only when the game has something to read. #}
+{% source_game_numbers as n %}
 <section class="bg-gray-50 border border-gray-200 rounded-2xl scroll-mt-16" id="source" data-testid="how-source">
   <details class="group">
   <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
@@ -6,12 +7,14 @@
     <i class="fi fi-rr-angle-small-down text-xl text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
   </summary>
   <div class="px-5 pb-5">
-  <p class="text-sm text-gray-600">A reading game: <a href="{% url 'fact_game' %}" class="underline">Check the Source</a>. You get one fact about a species and one of its sources. Open the source and pick the name it states, or say that it does not say any of them. Skipping, or a source you can&rsquo;t open, costs nothing.</p>
+  <p class="text-sm text-gray-600">A reading game: <a href="{% url 'fact_game' %}" class="underline">Check the Source</a>. You get one statement about a species, such as a host plant, and one source. Open the source and say what it states: yes, it says this; no, it says something else; or it does not mention this. Skipping, or a source you can&rsquo;t open, costs nothing.</p>
   <ul class="mt-2 text-sm text-gray-600 list-disc pl-5 space-y-1">
-    <li>A right answer earns up to {% source_game_points %} points: all of them when we are certain of the fact, fewer when we are less sure. A wrong answer costs points only where we are fairly sure.</li>
-    <li>Some questions are checks: the source says none of the names.</li>
-    <li>Your answer is judged again when the fact is updated or removed, and when enough proven readers agree. Your points follow.</li>
-    <li>After answering you can flag a fact for the editors.</li>
+    <li>Reading earns {{ n.read }} points, whatever your answer. The points are for the work.</li>
+    <li>A &ldquo;No&rdquo; or &ldquo;It does not mention this&rdquo; about one of our facts goes to the editors with your note, and shows beside the fact on its species page.</li>
+    <li>Some statements are checks, and they look like any other. A few we made wrong on purpose: saying yes to one costs {{ n.cost }} points. Others are settled facts: denying one costs the same.</li>
+    <li>If fewer than {{ n.right }} of your latest {{ n.last }} checks are right, your answers earn nothing and your flags are not sent, until the checks go well again.</li>
+    <li>When a fact you read is settled later, by an editor or by enough proven readers, you get {{ n.bonus }} more if you answered that way. If you did not, you lose nothing.</li>
+    <li>Your points follow the facts: when an editor updates or removes a fact, the answers about it are judged again.</li>
     <li>Source points are counted on their own for now. They are not part of your score yet.</li>
   </ul>
   </div>

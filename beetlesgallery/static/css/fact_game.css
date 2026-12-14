@@ -19,6 +19,10 @@
 .fg-citation { margin: 0.25rem 0 0.5rem; font-size: 0.875rem; line-height: 1.45; color: #374151; overflow-wrap: anywhere; }
 .fg-where { margin: 0 0 0.5rem; font-size: 0.875rem; font-weight: 600; color: #111827; }
 
+.fg-says { margin: 0 0 1rem; padding: 0.75rem; border: 1px solid #d1d5db; border-radius: 0.75rem; font-size: 1.0625rem; line-height: 1.4; color: #111827; overflow-wrap: anywhere; }
+.fg-says .card-label { display: block; margin-bottom: 0.125rem; }
+.fg-legend { margin-bottom: 0.5rem; padding: 0; font-size: 0.875rem; font-weight: 600; color: #374151; }
+.fg-else input { display: block; width: 100%; min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid #d1d5db; border-radius: 0.75rem; font-size: 1rem; color: #111827; }
 .fg-options { display: grid; gap: 0.5rem; margin: 0; padding: 0; border: 0; list-style: none; min-width: 0; }
 .fg-option { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid #d1d5db; border-radius: 0.75rem; color: #111827; cursor: pointer; overflow-wrap: anywhere; }
 .fg-option:hover { background: #f9fafb; }
@@ -37,13 +41,16 @@
 /* The result card */
 .fg-verdict { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0; color: #111827; }
 .fg-verdict > i { flex: none; margin-top: 0.2rem; }
-.fg-right > i { color: #16a34a; }
-.fg-wrong > i { color: #dc2626; }
+.fg-verdict > i { color: #6b7280; }
+.fg-passed > i { color: #16a34a; }
+.fg-failed > i { color: #dc2626; }
 .fg-points { flex: none; margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.fg-sure { margin: 0.25rem 0 0.75rem; font-size: 0.875rem; color: #4b5563; }
+.fg-sure { margin: 0.5rem 0 0; font-size: 0.875rem; color: #4b5563; }
+.fg-done { margin-top: 0.75rem; }
+.fg-reading .fg-note { margin: 0.75rem 0 0; }
 .fg-done .fg-option { justify-content: space-between; cursor: default; }
 .fg-done .fg-option:hover { background: none; }
-.fg-done .fg-have, .fg-done .fg-have:hover { border-color: #6b7280; background: #f9fafb; }
+.fg-done .fg-mine, .fg-done .fg-mine:hover { border-color: #6b7280; background: #f9fafb; }
 .fg-tag { display: inline-block; margin-left: 0.25rem; padding: 0 0.5rem; border-radius: 999px; background: #e5e7eb; font-size: 0.75rem; font-style: normal; line-height: 1.5rem; color: #374151; white-space: nowrap; }
 .fg-count { flex: none; color: #6b7280; font-variant-numeric: tabular-nums; }
 

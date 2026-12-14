@@ -1,8 +1,9 @@
 """
 Check the Source: judging answers against the pages, and judging them again when the facts are updated
-(fact_game_scores.py). Every case in which an answer's points must follow the facts: a removal, its undoing, a
-correction, an added fact or source, a new release, other readers, votes. The rules by themselves are in
-test_fact_game_rules.py, the pages in test_fact_game_pages.py. The release here is made up.
+(fact_game_scores.py). What an answer earns, what a missed check costs, when a denial goes to the editors, and every
+case in which the points must follow the facts: a removal, its undoing, a correction, an added fact or source, a new
+release, other readers. The rules by themselves are in test_fact_game_rules.py, the pages in test_fact_game_pages.py.
+The release here is made up.
 """
 import io
 from unittest import mock
@@ -13,8 +14,10 @@ from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 
-from beetlesgallery.beetles_app import fact_game, fact_game_scores as scores, knowledge_edits as edits, knowledge_people
-from beetlesgallery.beetles_app.models import AreaGrant, FactGameAnswer, FactGameReader, KnowledgeEdit, KnowledgeFact, KnowledgeOpenGroup
+from beetlesgallery.beetles_app import fact_game, fact_game_rules as rules, fact_game_scores as scores, knowledge_edits as edits, knowledge_people
+from beetlesgallery.beetles_app.models import (
+    AreaGrant, FactGameAnswer, FactGameReader, KnowledgeComment, KnowledgeEdit, KnowledgeFact, KnowledgeOpenGroup, KnowledgeVote,
+)
 from beetlesgallery.beetles_app.test_knowledge import KnowledgeCase, evidence, fact, small_release
 from beetlesgallery.beetles_app.testing import make_taxon
 
@@ -94,10 +97,18 @@ def reading_release():
     return tables
 
 
+WORK, BONUS, COST = 50, 25, -116.67   # the defaults: reading, settled your way, a check missed
+
+
 def scored(row):
+    """The points of an answer, as the database has them."""
+    return FactGameAnswer.objects.get(pk=row.pk).points
+
+
+def stands(row):
     """How an answer stands, as the database has it."""
     row = FactGameAnswer.objects.get(pk=row.pk)
-    return row.right, row.confidence, row.points
+    return row.right, row.settled, row.proof, row.points
 
 
 @override_settings(FACTS_IN_BACKGROUND=False)
@@ -117,40 +128,42 @@ class ReadingCase(KnowledgeCase):
         scores._new_release()   # the game has seen this release
         self.made = 0
 
-    # --- questions, as fact_game hands them out, but with the names the test wants ---
+    # --- statements, as fact_game hands them out, but the ones the test wants ---
 
-    def option(self, section, label):
-        found = KnowledgeFact.objects.filter(label=label).values("target", "group").first() or {"target": "", "group": ""}
-        return {"label": label, **found, "text": label}
-
-    def hand(self, player, fact_id="h1", source=WOOD, wrong=(ALBA, FAGUS), decoy=False, subject="species:T-1"):
-        """A question about a fact with one of its sources, beside these wrong names. A decoy has only the wrong ones."""
+    def hand(self, player, fact_id="h1", source=WOOD, kind="real", says=""):
+        """A statement about a fact with one of its sources. ``says``: another name, for a statement made up from it."""
         about = KnowledgeFact.objects.get(pk=fact_id)
-        names = list(wrong) if decoy else [about.label, *wrong]
-        key = fact_game._key("decoy", subject, about.section, source, *sorted(names)) if decoy else fact_game._key(fact_id, source)
+        label = says or about.label
+        found = KnowledgeFact.objects.filter(label=label).values("target", "group").first() or {"target": "", "group": ""}
+        said = {"label": label, **found, "text": label}
         size = about.section == "size"
+        key = fact_game._key(about.subject, about.section, source, about.aspect if size else "",
+                             rules.name_keys(about.section, label, said["target"], said["group"])[0])
         return FactGameAnswer.objects.create(
-            player=player, question=key, fact_id="" if decoy else fact_id, subject=subject, section=about.section, predicate=about.predicate,
-            source_id=source, decoy=decoy,
-            shown={"name": "Testus unus", "options": [self.option(about.section, name) for name in names], "ours": "" if decoy else about.label,
-                   "citation": "Wood (1990)", "where": "p. 12", "link": "https://example.org/wood", "kind": "paper",
-                   "aspect": about.aspect if size else "", "sex": about.sex if size else ""})
+            player=player, question=key, kind=kind, fact_id="" if kind == "made" else fact_id, subject=about.subject, section=about.section,
+            predicate=about.predicate, source_id=source,
+            shown={"name": "Testus unus", "statement": said, "citation": "Wood (1990)", "where": "p. 12", "link": "https://example.org/wood",
+                   "source_kind": "paper", "aspect": about.aspect if size else "", "sex": about.sex if size else ""})
 
-    def say(self, row, what):
-        """Answer with a name that was shown, or "absent", "skip", "no_access"."""
-        labels = [option["label"] for option in row.shown["options"]]
-        return fact_game.answer(row.player, row.pk, str(labels.index(what)) if what in labels else what)[0]
+    def say(self, row, what, text=""):
+        """Answer "yes", "no", "absent", "skip" or "no_access"."""
+        return fact_game.answer(row.player, row.pk, what, text)[0]
 
-    def ask(self, player, what, **which):
-        return self.say(self.hand(player, **which), what)
+    def ask(self, player, what, text="", **which):
+        return self.say(self.hand(player, **which), what, text)
+
+    def check(self, player, right=True):
+        """One more check for this player, passed or missed: a made-up statement nobody else got."""
+        self.made += 1
+        name = "".join(chr(97 + int(digit)) for digit in f"{self.made:04d}")   # a species name has no digits
+        return self.ask(player, "no" if right else "yes", kind="made", says=f"Plantus {name}us L.")
 
     def prove(self, *players):
-        """Make proven readers: enough right answers on questions we are sure of (decoys, here)."""
+        """Make proven readers: enough checks, all right."""
         least, _ = scores.trust()
         for player in players:
             for _ in range(least):
-                self.made += 1
-                self.ask(player, "absent", decoy=True, wrong=[f"Plantus numero{self.made} L.", f"Plantus alter{self.made} L.", f"Plantus tertius{self.made} L."])
+                self.check(player)
             self.assertTrue(FactGameReader.objects.get(pk=player.pk).proven)
 
     # --- what an editor does: saved, and then the game hears of it ---
@@ -171,144 +184,239 @@ class ReadingCase(KnowledgeCase):
     def add(self, label, source="https://doi.org/10.1234/wood", subject="species:T-1"):
         return self.update("add", subject=subject, predicate="has_host", typed={"label": label}, source=source)
 
+    def settle(self, fact_id="h2", source="https://doi.org/10.1234/schedl"):
+        """An editor confirms that this source says the fact."""
+        return self.update("source", fact_id, source=source, where="p. 41")
+
     def totals(self, player):
         reader = FactGameReader.objects.get(pk=player.pk)
-        return reader.judged, reader.right, reader.points
+        return reader.answers, reader.checks, reader.checks_right, reader.points
 
 
 class AnsweringTests(ReadingCase):
-    def test_an_answer_is_judged_and_paid_when_it_is_given(self):
-        same, absent, other = self.ask(self.anna, PINE), self.ask(self.ben, "absent"), self.ask(self.carla, ALBA)
-        self.assertEqual([one.choice for one in (same, absent, other)], ["same", "absent", "other"])
-        self.assertEqual(scored(same), (True, 0.8, 80))        # we are fairly sure of h1: most of the hundred
-        self.assertEqual(scored(absent), (False, 0.8, -140))   # and saying otherwise costs more than agreeing earns
-        self.assertEqual(scored(other), (False, 0.8, -140))
-        self.assertEqual((same.points_first, same.settled, same.sure, same.proof, same.why), (80, "", True, True, ""))
-        self.assertEqual(self.totals(self.anna), (1, 1, 80))
-        self.assertEqual(self.totals(self.ben), (1, 0, -140))
+    def test_reading_a_fact_of_ours_pays_for_the_work_whatever_the_answer(self):
+        rows = [self.ask(player, what, fact_id="h2", source=SCHEDL) for player, what in ((self.anna, "yes"), (self.ben, "no"), (self.carla, "absent"))]
+        for row in rows:
+            self.assertEqual(stands(row), (None, "", None, WORK))
+            self.assertEqual((row.points_first, row.paid, row.why), (WORK, True, ""))
+        self.assertEqual(len({row.question for row in rows}), 1)   # one statement: they read the same
+        self.assertEqual(self.totals(self.anna), (1, 0, 0, WORK))
 
-    def test_a_fact_we_are_less_sure_of_pays_less_and_costs_little(self):
-        self.assertEqual(scored(self.ask(self.anna, SPRUCE, fact_id="h2", source=SCHEDL)), (True, 0.6, 60))
+    def test_a_denial_goes_to_the_editors_as_a_question_on_the_facts_page(self):
+        said_yes = self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
         absent = self.ask(self.ben, "absent", fact_id="h2", source=SCHEDL)
-        self.assertEqual(scored(absent), (False, 0.6, -46.67))
-        self.assertEqual((absent.sure, absent.proof), (False, None))   # and it says nothing about the reader
+        other = self.ask(self.carla, "no", "  Abies alba,\n table 2 ", fact_id="h2", source=SCHEDL)
+        bare = self.ask(self.dana, "no", fact_id="h2", source=SCHEDL)
+        self.assertEqual([row.flag for row in (said_yes, absent, other, bare)], ["", "sent", "sent", "sent"])
+        votes = {vote.user: (vote.fact_id, vote.agrees, vote.reason) for vote in KnowledgeVote.objects.all()}
+        self.assertEqual(votes, {self.ben: ("h2", False, "not_in_source"), self.carla: ("h2", False, "other"),
+                                 self.dana: ("h2", False, "not_in_source")})
+        self.assertEqual([(note.user, note.text) for note in KnowledgeComment.objects.all()], [(self.carla, "The source says: Abies alba, table 2")])
+        self.assertEqual((other.text, absent.text), ("Abies alba, table 2", ""))
 
-    def test_a_decoy_is_right_when_no_name_is_picked(self):
-        right, wrong = (self.ask(player, what, decoy=True, wrong=(ALBA, FAGUS, BETULA)) for player, what in ((self.anna, "absent"), (self.ben, ALBA)))
-        self.assertEqual(scored(right), (True, 0.9, 90))
-        self.assertEqual(scored(wrong), (False, 0.9, -186.67))
-        self.assertEqual((right.question, right.fact_id), (wrong.question, ""))   # one question: the same names
+    def test_a_made_up_statement_is_a_check(self):
+        right, wrong = self.ask(self.anna, "no", kind="made", says=ALBA), self.ask(self.ben, "yes", kind="made", says=ALBA)
+        self.assertEqual(stands(right), (True, "", True, WORK))
+        self.assertEqual(stands(wrong), (False, "", False, COST))
+        self.assertEqual(stands(self.ask(self.carla, "absent", kind="made", says=ALBA)), (True, "", True, WORK))
+        self.assertEqual((right.question, right.fact_id, right.flag), (wrong.question, "", ""))
+        self.assertFalse(KnowledgeVote.objects.exists())   # nothing is written to the facts
+        self.assertEqual(self.totals(self.ben), (1, 1, 0, COST))
+
+    def test_a_settled_fact_is_a_check_and_denying_it_is_no_flag(self):
+        self.settle()
+        yes, no = (self.ask(player, what, fact_id="h2", source=SCHEDL, kind="settled") for player, what in ((self.anna, "yes"), (self.ben, "absent")))
+        self.assertEqual(stands(yes), (True, "editor", True, WORK))
+        self.assertEqual(stands(no), (False, "editor", False, COST))
+        self.assertEqual(no.flag, "")
+        self.assertFalse(KnowledgeVote.objects.exists())   # the reader can still flag it after the result
+
+    def test_a_fact_the_release_is_sure_of_is_a_check_that_costs_nothing(self):
+        yes, no = (self.ask(player, what, kind="sure") for player, what in ((self.anna, "yes"), (self.ben, "no")))
+        self.assertEqual(stands(yes), (True, "", True, WORK))
+        self.assertEqual(stands(no), (False, "", False, 0))
+        self.assertEqual(no.flag, "sent")   # the release can be wrong: it is a question about the fact all the same
+        self.assertEqual(KnowledgeVote.objects.get().fact_id, "h1")
 
     def test_skipping_and_a_source_that_does_not_open_are_free_and_not_judged(self):
-        for what in ("skip", "no_access"):
+        for what, fact_id in (("skip", "h1"), ("no_access", "h2")):
             with self.subTest(what=what):
-                row = self.ask(self.anna, what, fact_id="h1" if what == "skip" else "h2", source=WOOD if what == "skip" else SCHEDL)
-                self.assertEqual((row.choice, row.right, row.confidence, row.points, row.points_first), (what, None, None, 0, None))
+                row = self.ask(self.anna, what, "a note", fact_id=fact_id, source=SCHEDL)
+                self.assertEqual((row.choice, row.right, row.confidence, row.points, row.points_first, row.text, row.flag), (what, None, None, 0, None, "", ""))
         self.assertFalse(FactGameReader.objects.filter(pk=self.anna.pk).exists())   # nothing to count
-        self.ask(self.anna, "absent", decoy=True, wrong=(ALBA, FAGUS, BETULA))
-        self.assertEqual(self.totals(self.anna), (1, 1, 90))   # and they stay out of the accuracy
+        self.check(self.anna)
+        self.assertEqual(self.totals(self.anna), (1, 1, 1, WORK))   # and they are not among the answers
 
     def test_the_first_answer_stands(self):
-        row = self.hand(self.anna)
-        first = self.say(row, PINE)
-        again, new = fact_game.answer(self.anna, row.pk, "absent")
-        self.assertEqual((again.choice, again.points, new), ("same", 80, False))
-        self.assertEqual(scored(first), (True, 0.8, 80))
-        self.assertEqual(self.totals(self.anna), (1, 1, 80))
+        row = self.hand(self.anna, kind="made", says=ALBA)
+        first = self.say(row, "no")
+        again, new = fact_game.answer(self.anna, row.pk, "yes")
+        self.assertEqual((again.choice, again.points, new), ("no", WORK, False))
+        self.assertEqual(scored(first), WORK)
+        self.assertEqual(self.totals(self.anna), (1, 1, 1, WORK))
 
     def test_nobody_answers_for_somebody_else_or_with_nonsense(self):
         row = self.hand(self.anna)
         with self.assertRaises(fact_game.Gone):
-            fact_game.answer(self.ben, row.pk, "0")
-        for pick in ("7", "-1", "same", "", "1.5"):
+            fact_game.answer(self.ben, row.pk, "yes")
+        for pick in ("7", "0", "same", "", "YES"):
             with self.subTest(pick=pick), self.assertRaises(knowledge_people.Refused):
                 fact_game.answer(self.anna, row.pk, pick)
         self.assertEqual(FactGameAnswer.objects.get(pk=row.pk).choice, "")
 
+    def test_a_note_is_kept_short(self):
+        row = self.ask(self.anna, "no", "x" * 1000, fact_id="h2", source=SCHEDL)
+        self.assertEqual(len(row.text), fact_game.LONGEST_NOTE)
 
-class UpdatedFactsTests(ReadingCase):
-    """An editor's accepted update is the last word: the answers follow it, at once and in full."""
+
+class ClickingThroughTests(ReadingCase):
+    """Whoever misses too many checks earns nothing, and their flags stay here, until the checks go well again."""
 
     def setUp(self):
         super().setUp()
-        self.same, self.absent, self.other = self.ask(self.anna, PINE), self.ask(self.ben, "absent"), self.ask(self.carla, ALBA)
+        for right in (True, True, True, False, False):
+            self.check(self.anna, right)
+
+    def test_answers_earn_nothing_and_flags_are_held_while_the_checks_are_bad(self):
+        self.assertEqual(self.totals(self.anna), (5, 5, 3, round(3 * WORK + 2 * COST, 2)))
+        read = self.ask(self.anna, "no", "It says fir", fact_id="h2", source=SCHEDL)
+        self.assertEqual((read.paid, read.points, read.points_first, read.flag, read.text), (False, 0, 0, "held", "It says fir"))
+        self.assertFalse(KnowledgeVote.objects.exists())      # not sent: the denial is kept in the row
+        self.assertFalse(KnowledgeComment.objects.exists())
+        with self.assertRaises(knowledge_people.Refused):     # and no flag by hand from the game either
+            fact_game.flag(self.anna, read.pk, "not_in_source")
+        self.assertEqual(scored(self.check(self.anna)), 0)             # a check passed earns nothing yet
+        self.assertEqual(scored(self.check(self.anna, False)), COST)   # one missed still costs
+
+    def test_an_answer_that_earned_nothing_never_earns_later(self):
+        read = self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
+        self.settle()
+        self.assertEqual(stands(read), (True, "editor", None, 0))   # no bonus either
+        scores.rescore()
+        self.assertEqual(scored(read), 0)
+
+    def test_it_counts_again_once_the_checks_go_well(self):
+        for _ in range(5):   # three of five right: five more right ones make eight of ten
+            self.assertEqual(scored(self.check(self.anna)), 0)
+        read = self.ask(self.anna, "absent", fact_id="h2", source=SCHEDL)
+        self.assertEqual((read.paid, read.points, read.flag), (True, WORK, "sent"))
+        self.assertEqual(scored(self.check(self.anna)), WORK)
+
+    def test_the_first_few_checks_are_a_grace_period(self):
+        for right in (False, False, False, False):
+            self.check(self.ben, right)
+        read = self.ask(self.ben, "no", fact_id="h2", source=SCHEDL)
+        self.assertEqual((read.paid, read.points, read.flag), (True, WORK, "sent"))   # four checks: too few to tell
+
+    @override_settings(GAME_SOURCE_CHECKS_GRACE=3, GAME_SOURCE_CHECKS_RIGHT=0.5, GAME_SOURCE_CHECKS_LAST=4, GAME_POINTS_SOURCE_READ=10,
+                       GAME_POINTS_SOURCE_SETTLED=4)
+    def test_the_numbers_are_settings(self):
+        self.assertTrue(self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL).paid)   # of her last four, two were right
+        self.assertEqual(scored(self.ask(self.ben, "yes", fact_id="h2", source=SCHEDL)), 10)
+        self.assertEqual(scored(self.check(self.ben, False)), -23.33)
+        self.settle()
+        self.assertEqual(self.totals(self.ben), (2, 1, 0, round(14 - 23.33, 2)))
+
+
+class UpdatedFactsTests(ReadingCase):
+    """An editor's accepted update is the last word: the answers follow it at once. It can add points, never take any."""
+
+    def setUp(self):
+        super().setUp()
+        self.yes, self.absent, self.no = self.ask(self.anna, "yes"), self.ask(self.ben, "absent"), self.ask(self.carla, "no")
 
     def points(self):
-        return [scored(row)[2] for row in (self.same, self.absent, self.other)]
+        return [scored(row) for row in (self.yes, self.absent, self.no)]
 
     def test_a_removal_and_its_undoing(self):
+        self.assertEqual(self.points(), [WORK, WORK, WORK])
         removal = self.update("remove", "h1", note="The paper does not say so")
-        self.assertEqual(self.points(), [-233.33, 100, -233.33])   # "does not say" is right now, and settled
-        same = FactGameAnswer.objects.get(pk=self.same.pk)
-        self.assertEqual((same.right, same.confidence, same.settled, same.why, same.points_first), (False, 1.0, "editor", "updated", 80))
-        self.assertEqual(self.totals(self.anna), (1, 0, -233.33))
-        self.assertEqual(self.totals(self.ben), (1, 1, 100))
+        self.assertEqual(self.points(), [WORK, WORK + BONUS, WORK + BONUS])   # those who denied it were right; nobody loses
+        absent = FactGameAnswer.objects.get(pk=self.absent.pk)
+        self.assertEqual((absent.right, absent.confidence, absent.settled, absent.why, absent.points_first), (True, 1.0, "editor", "updated", WORK))
+        self.assertEqual(stands(self.yes), (False, "editor", None, WORK))
+        self.assertEqual(self.totals(self.ben), (1, 0, 0, WORK + BONUS))
         self.undo(removal)
-        self.assertEqual(self.points(), [80, -140, -140])   # as it was
-        self.assertEqual(self.totals(self.anna), (1, 1, 80))
+        self.assertEqual(self.points(), [WORK, WORK, WORK])   # as it was
+        self.assertEqual(self.totals(self.ben), (1, 0, 0, WORK))
         self.accept(removal)
-        self.assertEqual(self.points(), [-233.33, 100, -233.33])
+        self.assertEqual(self.points(), [WORK, WORK + BONUS, WORK + BONUS])
 
-    def test_a_correction_to_a_name_that_was_not_shown(self):
-        self.update("correct", "h1", typed={"label": "Betula pendula"}, note="It says birch")
+    def test_a_correction_to_another_name(self):
+        correction = self.update("correct", "h1", typed={"label": "Betula pendula"}, note="It says birch")
         self.assertEqual(KnowledgeFact.objects.get(pk="h1").label, PINE)   # the release's row is never changed
-        self.assertEqual(self.points(), [-233.33, 100, -233.33])            # nothing that was shown is right any more
-        self.assertEqual(FactGameAnswer.objects.get(pk=self.absent.pk).settled, "editor")
-
-    def test_a_correction_to_a_name_that_was_shown(self):
-        correction = self.update("correct", "h1", typed={"label": "Abies alba"}, note="It says fir")
-        self.assertEqual(self.points(), [-233.33, -233.33, 100])   # the one who picked the fir was right all along
+        self.assertEqual(self.points(), [WORK, WORK + BONUS, WORK + BONUS])   # the source does not say pine, an editor says
         self.undo(correction)
-        self.assertEqual(self.points(), [80, -140, -140])
+        self.assertEqual(self.points(), [WORK, WORK, WORK])
 
     def test_a_correction_that_keeps_the_name_settles_it(self):
         self.update("correct", "h1", typed={"label": PINE, "aspect": "breeding host"}, note="How it uses the tree")
-        self.assertEqual(self.points(), [100, -233.33, -233.33])   # an editor looked at this fact: it is what it is
+        self.assertEqual(self.points(), [WORK + BONUS, WORK, WORK])   # an editor looked at this fact: it is what it is
+        self.assertEqual(stands(self.yes), (True, "editor", None, WORK + BONUS))
 
-    def test_an_added_fact_that_was_shown_as_a_wrong_name(self):
-        added = self.add("Abies alba")
-        self.assertEqual(self.points(), [80, -233.33, 100])   # two names are right now; the new one is an editor's
-        self.assertEqual(FactGameAnswer.objects.get(pk=self.other.pk).why, "updated")
-        self.undo(added)
-        self.assertEqual(self.points(), [80, -140, -140])
-
-    def test_a_fact_added_with_another_source_changes_nothing_for_this_one(self):
-        self.add("Abies alba", source="https://doi.org/10.1234/schedl")
-        self.assertEqual(self.points(), [80, -140, -140])
-
-    def test_another_source_for_a_fact(self):
-        added = self.add("Abies alba", source="https://doi.org/10.1234/schedl")
-        self.update("source", added.fact_id, source="https://doi.org/10.1234/wood")   # and now this source says it too
-        self.assertEqual(self.points(), [80, -233.33, 100])
+    def test_an_editor_who_confirms_the_source_settles_it(self):
+        confirmed = self.settle("h1", "https://doi.org/10.1234/wood")
+        self.assertEqual(self.points(), [WORK + BONUS, WORK, WORK])
+        self.undo(confirmed)
+        self.assertEqual(self.points(), [WORK, WORK, WORK])
 
     def test_another_source_settles_the_fact_for_that_source_only(self):
-        asked = self.ask(self.dana, SPRUCE, fact_id="h2", source=SCHEDL)
-        self.assertEqual(scored(asked), (True, 0.6, 60))
+        asked = self.ask(self.dana, "yes", fact_id="h2", source=SCHEDL)
         self.update("source", "h2", source="https://doi.org/10.1234/wood")   # an editor found it in Wood
-        self.assertEqual(scored(asked), (True, 0.6, 60))                      # which says nothing about Schedl
-        with_wood = self.ask(self.dana, SPRUCE, fact_id="h2", source=WOOD, wrong=(ALBA, BETULA))
-        self.assertEqual(scored(with_wood), (True, 1.0, 100))
+        self.assertEqual(stands(asked), (None, "", None, WORK))               # which says nothing about Schedl
+        self.assertEqual(stands(self.ask(self.ben, "yes", fact_id="h2", source=WOOD)), (True, "editor", None, WORK + BONUS))
 
-    def test_a_decoy_that_became_true(self):
-        right, wrong = (self.ask(player, what, decoy=True, wrong=(ALBA, FAGUS, BETULA)) for player, what in ((self.dana, "absent"), (self.ben, FAGUS)))
-        self.assertEqual([scored(right)[2], scored(wrong)[2]], [90, -186.67])
+    def test_a_made_up_statement_that_an_editor_adds_as_a_fact(self):
+        right, wrong = self.ask(self.dana, "no", kind="made", says=FAGUS), self.ask(self.ben, "yes", kind="made", says=FAGUS)
+        self.assertEqual([scored(right), scored(wrong)], [WORK, COST])
         added = self.add("Fagus sylvatica")
-        self.assertEqual([scored(right)[2], scored(wrong)[2]], [-233.33, 100])
+        self.assertEqual([stands(right), stands(wrong)], [(False, "editor", None, WORK), (True, "editor", None, WORK + BONUS)])
+        self.assertEqual(FactGameAnswer.objects.get(pk=wrong.pk).why, "updated")   # the cost is paid back, and more
+        self.assertEqual(self.totals(self.ben), (2, 0, 0, 2 * WORK + BONUS))   # (his "absent" on h1 is another answer)
         self.undo(added)
-        self.assertEqual([scored(right)[2], scored(wrong)[2]], [90, -186.67])   # a decoy again
+        self.assertEqual([stands(right), stands(wrong)], [(True, "", True, WORK), (False, "", False, COST)])   # a check again
+
+    def test_a_fact_added_with_another_source_changes_nothing_for_this_one(self):
+        wrong = self.ask(self.ben, "yes", kind="made", says=FAGUS)
+        added = self.add("Fagus sylvatica", source="https://doi.org/10.1234/schedl")
+        self.assertEqual(scored(wrong), COST)
+        self.update("source", added.fact_id, source="https://doi.org/10.1234/wood")   # and now this source says it too
+        self.assertEqual(scored(wrong), WORK + BONUS)
+
+    def test_a_settled_fact_that_is_removed_pays_the_denial_back(self):
+        self.settle()
+        yes, no = (self.ask(player, what, fact_id="h2", source=SCHEDL, kind="settled") for player, what in ((self.dana, "yes"), (self.ben, "no")))
+        self.assertEqual([scored(yes), scored(no)], [WORK, COST])
+        self.update("remove", "h2", note="Not there after all")
+        self.assertEqual([stands(yes), stands(no)], [(False, "editor", None, WORK), (True, "editor", None, WORK + BONUS)])
+        no = FactGameAnswer.objects.get(pk=no.pk)
+        self.assertEqual((no.points_first, no.why), (COST, "updated"))
+
+    def test_a_settled_fact_that_is_open_again_costs_nothing(self):
+        confirmed = self.settle()
+        no = self.ask(self.ben, "no", fact_id="h2", source=SCHEDL, kind="settled")
+        self.assertEqual(scored(no), COST)
+        self.undo(confirmed)
+        self.assertEqual(stands(no), (None, "", None, WORK))
+
+    def test_a_fact_that_is_settled_after_it_was_a_check_that_costs_nothing_still_costs_nothing(self):
+        no = self.ask(self.dana, "no", kind="sure")
+        self.assertEqual(scored(no), 0)
+        self.settle("h1", "https://doi.org/10.1234/wood")
+        self.assertEqual(stands(no), (False, "editor", False, 0))   # never a later penalty
 
     def test_other_taxa_and_other_kinds_of_fact_do_not_matter(self):
         self.add("Abies alba", subject="species:T-3")
         self.update("remove", "p1", note="Never there")
-        self.assertEqual(self.points(), [80, -140, -140])
+        self.assertEqual(self.points(), [WORK, WORK, WORK])
 
-    def test_questions_handed_out_before_an_update_are_asked_anew(self):
-        waiting, elsewhere = self.hand(self.dana), self.hand(self.dana, fact_id="s1", subject="species:T-2", wrong=(PINE, BETULA))
+    def test_statements_handed_out_before_an_update_are_handed_out_anew(self):
+        waiting, elsewhere = self.hand(self.dana), self.hand(self.dana, fact_id="s1")
         self.update("remove", "h1", note="x")
-        self.assertFalse(FactGameAnswer.objects.filter(pk=waiting.pk).exists())   # it showed a name that is gone now
+        self.assertFalse(FactGameAnswer.objects.filter(pk=waiting.pk).exists())   # it showed a fact that is gone now
         self.assertTrue(FactGameAnswer.objects.filter(pk=elsewhere.pk).exists())
         with self.assertRaises(fact_game.Gone):
-            self.say(waiting, PINE)
+            self.say(waiting, "yes")
 
 
 class NewReleaseTests(ReadingCase):
@@ -323,152 +431,173 @@ class NewReleaseTests(ReadingCase):
         tables["facts"] = [row for row in tables["facts"] if row["fact_id"] != "h1"]
         tables["evidence"] = [row for row in tables["evidence"] if row["fact_id"] != "h1"]
 
-    def test_a_release_that_drops_the_fact_costs_nobody(self):
-        same, absent, waiting = self.ask(self.anna, PINE), self.ask(self.ben, "absent"), self.hand(self.carla)
+    def test_a_release_that_drops_the_fact_changes_nothing_for_who_read_it(self):
+        yes, absent, waiting = self.ask(self.anna, "yes"), self.ask(self.ben, "absent"), self.hand(self.carla)
         self.reload(self.without_h1)
-        self.assertEqual(scored(same), (False, 0.5, 0))    # nobody decided that the source does not say it
-        self.assertEqual(scored(absent), (True, 0.5, 50))
-        same = FactGameAnswer.objects.get(pk=same.pk)
-        self.assertEqual((same.why, same.points_first, same.sure, same.proof), ("release", 80, False, None))
-        self.assertEqual(self.totals(self.anna), (1, 0, 0))
+        self.assertEqual([stands(yes), stands(absent)], [(None, "", None, WORK), (None, "", None, WORK)])   # nobody decided anything
+        self.assertEqual(FactGameAnswer.objects.get(pk=yes.pk).confidence, 0.5)
         self.assertFalse(FactGameAnswer.objects.filter(pk=waiting.pk).exists())   # handed out before the release
 
-    def test_a_release_that_is_surer_or_less_sure_of_the_fact(self):
-        same, absent = self.ask(self.anna, PINE), self.ask(self.ben, "absent")
+    def test_a_release_that_is_no_longer_sure_of_a_fact_takes_the_check_away(self):
+        yes, no = self.ask(self.anna, "yes", kind="sure"), self.ask(self.ben, "no", kind="sure")
+        self.assertEqual([stands(yes), stands(no)], [(True, "", True, WORK), (False, "", False, 0)])
         self.reload(lambda tables: tables["facts"][0].update(level="low"))
-        self.assertEqual([scored(same), scored(absent)], [(True, 0.4, 40), (False, 0.4, 0)])
+        self.assertEqual([stands(yes), stands(no)], [(None, "", None, WORK), (None, "", None, WORK)])
+        self.assertEqual(FactGameAnswer.objects.get(pk=no.pk).why, "release")
+        self.assertEqual(self.totals(self.ben), (1, 0, 0, WORK))
 
-    def test_a_release_that_no_longer_has_the_source_for_the_fact(self):
-        same = self.ask(self.anna, PINE)
-        self.reload(lambda tables: tables["evidence"].pop(0))   # h1 still has Schedl, but not Wood
-        self.assertEqual(scored(same), (False, 0.5, 0))
+    def test_a_release_that_has_a_made_up_statement_as_a_fact_takes_the_check_away(self):
+        wrong = self.ask(self.anna, "yes", kind="made", says=FAGUS)
+
+        def with_beech(tables):
+            tables["facts"].append(host("h9", "gbif:7"))
+            tables["evidence"].append(evidence("h9", WOOD))
+        self.reload(with_beech)
+        self.assertEqual(stands(wrong), (None, "", None, WORK))   # we were wrong to call it made up
 
     def test_an_editors_removal_stays_the_last_word_when_the_release_follows_it(self):
-        same = self.ask(self.anna, PINE)
+        yes, no = self.ask(self.anna, "yes"), self.ask(self.ben, "no")
         self.update("remove", "h1", note="x")
         self.reload(self.without_h1)
         self.assertEqual(KnowledgeEdit.objects.get().status, "taken")
-        self.assertEqual(scored(same), (False, 1.0, -233.33))
+        self.assertEqual([stands(yes), stands(no)], [(False, "editor", None, WORK), (True, "editor", None, WORK + BONUS)])
 
 
 @override_settings(GAME_TRUST_MIN_JUDGED=2)
 class OtherReadersTests(ReadingCase):
-    """A question about h2, which the release is not sure of (0.6). Proven readers move it, and can settle it."""
+    """A statement about h2, which the release is not sure of (0.6). Proven readers move it, and can settle it."""
 
     def setUp(self):
         super().setUp()
-        self.mine = self.ask(self.anna, SPRUCE, fact_id="h2", source=SCHEDL)
+        self.mine = self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
         self.readers = [get_user_model().objects.create_user(f"reader{n}", password="pw") for n in range(4)]
 
     def read(self, reader, what, **more):
         return self.ask(reader, what, **{"fact_id": "h2", "source": SCHEDL, **more})
 
-    def test_readers_who_are_not_proven_change_nothing(self):
-        self.read(self.ben, SPRUCE)
+    def sure(self, row=None):
+        return FactGameAnswer.objects.get(pk=(row or self.mine).pk).confidence
+
+    def test_the_answers_of_readers_who_are_not_proven_do_not_count(self):
+        self.read(self.ben, "yes")
+        self.assertEqual(self.sure(), 0.6)
         self.read(self.carla, "absent")
-        self.assertEqual(scored(self.mine), (True, 0.6, 60))
+        self.assertEqual(self.sure(), 0.48)   # but the denial is a question on the fact's page, and that counts half: 1.2 / 2.5
 
     def test_proven_readers_move_how_sure_we_are(self):
         self.prove(*self.readers[:2])
-        self.read(self.readers[0], SPRUCE)
-        self.assertEqual(scored(self.mine), (True, 0.7333, 73.33))
-        mine = FactGameAnswer.objects.get(pk=self.mine.pk)
-        self.assertEqual((mine.why, mine.points_first, mine.settled), ("moved", 60, ""))
-        self.read(self.readers[1], "absent")
-        self.assertEqual(scored(self.mine), (True, 0.55, 55))
-        self.assertEqual(self.totals(self.anna), (1, 1, 55))
+        self.read(self.readers[0], "yes")
+        self.assertEqual(self.sure(), 0.7333)
+        self.read(self.readers[1], "no")
+        self.assertEqual(self.sure(), 0.55)        # their answer counts once, not also as a vote
+        self.assertEqual(stands(self.mine), (None, "", None, WORK))
 
     def test_a_reader_never_moves_their_own_answer(self):
         self.prove(self.anna)
-        self.assertEqual(scored(self.mine), (True, 0.6, 60))
+        self.assertEqual(self.sure(), 0.6)
 
     def test_a_reader_who_becomes_proven_counts_from_then_on_for_what_they_answered_before(self):
-        self.read(self.ben, SPRUCE)
-        self.assertEqual(scored(self.mine), (True, 0.6, 60))
+        self.read(self.ben, "yes")
+        self.assertEqual(self.sure(), 0.6)
         self.prove(self.ben)
-        self.assertEqual(scored(self.mine), (True, 0.7333, 73.33))
+        self.assertEqual(self.sure(), 0.7333)
+        for _ in range(2):   # and no longer when they stop being one
+            self.check(self.ben, False)
+        self.assertFalse(FactGameReader.objects.get(pk=self.ben.pk).proven)
+        self.assertEqual(self.sure(), 0.6)
 
-    def test_three_proven_readers_who_agree_settle_it(self):
+    def test_three_proven_readers_who_agree_settle_it_and_a_matching_answer_gets_the_bonus(self):
         self.prove(*self.readers)
-        theirs = [self.read(reader, SPRUCE) for reader in self.readers[:3]]
+        theirs = [self.read(reader, "yes") for reader in self.readers[:3]]
         mine = FactGameAnswer.objects.get(pk=self.mine.pk)
-        self.assertEqual((mine.right, mine.confidence, mine.points, mine.settled, mine.why), (True, 1.0, 100, "readers", "readers"))
-        # each of them has only two others, so far: not settled for them, but surer
-        self.assertEqual(scored(theirs[0]), (True, 0.8, 80))
-        self.read(self.readers[3], SPRUCE)
-        self.assertEqual({scored(one) for one in theirs}, {(True, 1.0, 100)})   # paid in full, whenever they answered
+        self.assertEqual((mine.right, mine.confidence, mine.points, mine.settled, mine.why, mine.points_first), (True, 1.0, WORK + BONUS, "readers", "readers", WORK))
+        # each of them has only two others, so far: not settled for them
+        self.assertEqual(stands(theirs[0]), (None, "", None, WORK))
+        self.read(self.readers[3], "yes")
+        self.assertEqual({stands(one) for one in theirs}, {(True, "readers", None, WORK + BONUS)})   # whenever they answered
+        self.assertEqual(self.totals(self.anna), (1, 0, 0, WORK + BONUS))
 
     def test_proven_readers_can_settle_it_against_what_we_have(self):
         self.prove(*self.readers)
-        for reader in self.readers[:3]:
-            self.read(reader, "absent")
-        mine = FactGameAnswer.objects.get(pk=self.mine.pk)
-        self.assertEqual((mine.right, mine.points, mine.settled), (False, -233.33, "readers"))
+        theirs = [self.read(reader, "absent") for reader in self.readers[:3]]
+        self.assertEqual(stands(self.mine), (False, "readers", None, WORK))   # no bonus, and nothing lost
+        self.assertEqual(scored(self.read(self.dana, "no")), WORK + BONUS)
         self.assertIn(SPRUCE, [one.label for one in edits.facts_of(["species:T-1"])])   # the fact itself is as it was
-        # until an editor decides: their word is the last
-        self.update("source", "h2", source="https://doi.org/10.1234/schedl", where="p. 41")
-        self.assertEqual(scored(self.mine), (True, 1.0, 100))
-        self.assertEqual(FactGameAnswer.objects.get(pk=self.mine.pk).settled, "editor")
+        self.settle()   # until an editor decides: their word is the last
+        self.assertEqual(stands(self.mine), (True, "editor", None, WORK + BONUS))
+        self.assertEqual({scored(one) for one in theirs}, {WORK})
 
     def test_one_reader_in_four_who_differs_keeps_it_open(self):
         self.prove(*self.readers)
-        for reader, what in zip(self.readers, (SPRUCE, SPRUCE, SPRUCE, "absent")):
+        for reader, what in zip(self.readers, ("yes", "yes", "yes", "absent")):
             self.read(reader, what)
         mine = FactGameAnswer.objects.get(pk=self.mine.pk)
-        self.assertEqual((mine.settled, mine.confidence), ("", 0.7))   # (1.2 + 3) / (2 + 3 + 1)
+        self.assertEqual((mine.settled, mine.confidence, mine.points), ("", 0.7, WORK))   # (1.2 + 3) / (2 + 3 + 1)
 
-    def test_readers_who_saw_other_names_beside_it_count_for_the_same_question(self):
-        self.prove(*self.readers[:1])
-        other = self.read(self.readers[0], SPRUCE, wrong=(BETULA, "Ulmus glabra Huds."))
-        self.assertEqual(other.question, self.mine.question)
-        self.assertEqual(scored(self.mine), (True, 0.7333, 73.33))
+    def test_what_readers_settled_is_a_check_for_the_next_reader(self):
+        self.prove(*self.readers)
+        for reader in self.readers[:3]:
+            self.read(reader, "yes")
+        key = self.mine.question
+        self.assertIs(fact_game._readers_settled(key, self.dana), True)
+        self.assertIsNone(fact_game._readers_settled(key, self.readers[0]))   # two others, for one of the three
+        no = self.read(self.dana, "no", kind="settled")
+        self.assertEqual(stands(no), (False, "readers", None, COST))   # it costs, but only an editor's word proves a reader
+        self.assertEqual(self.totals(self.dana), (1, 0, 0, COST))
+        for _ in range(2):   # one of the three is no longer a proven reader: two do not settle it
+            self.check(self.readers[0], False)
+        self.assertEqual(stands(no), (None, "", None, WORK))
+        self.assertEqual(FactGameAnswer.objects.get(pk=no.pk).why, "moved")
 
     def test_votes_on_the_page_count_half(self):
         knowledge_people.vote(KnowledgeFact.objects.get(pk="h2"), self.ben, "agree")
         self.assertEqual(scores.rescore(questions=[self.mine.question]), 1)
-        self.assertEqual(scored(self.mine), (True, 0.68, 68))      # (1.2 + 0.5) / 2.5
+        self.assertEqual(self.sure(), 0.68)      # (1.2 + 0.5) / 2.5
         knowledge_people.vote(KnowledgeFact.objects.get(pk="h2"), self.carla, "question", "doubtful")
         scores.rescore()
-        self.assertEqual(scored(self.mine), (True, 0.5667, 56.67))   # (1.2 + 0.5) / 3
+        self.assertEqual(self.sure(), 0.5667)    # (1.2 + 0.5) / 3
+        self.assertEqual(scored(self.mine), WORK)   # how sure we are never moves the points
 
     def test_nobody_counts_twice_and_never_for_themselves(self):
         self.prove(self.readers[0])
-        self.read(self.readers[0], "absent")
-        for voter in (self.anna, self.readers[0]):   # my own vote, and that of a reader whose answer counts already
-            knowledge_people.vote(KnowledgeFact.objects.get(pk="h2"), voter, "question", "not_in_source")
+        self.read(self.readers[0], "absent")   # an answer that counts, and with it a question on the page
+        knowledge_people.vote(KnowledgeFact.objects.get(pk="h2"), self.anna, "question", "not_in_source")   # my own
         scores.rescore()
-        self.assertEqual(scored(self.mine), (True, 0.4, 40))   # 1.2 / (2 + 1)
+        self.assertEqual(KnowledgeVote.objects.count(), 2)
+        self.assertEqual(self.sure(), 0.4)   # 1.2 / (2 + 1)
 
     @override_settings(GAME_TRUST_MIN_JUDGED=10)
-    def test_a_proven_reader_has_ten_sure_answers_nine_in_ten_right(self):
-        for n in range(9):
-            self.ask(self.ben, "absent", decoy=True, wrong=[f"Plantus numero{n} L.", f"Plantus alter{n} L.", f"Plantus tertius{n} L."])
-        self.read(self.ben, SPRUCE)   # right, but not one we are sure of
-        self.assertEqual((FactGameReader.objects.get(pk=self.ben.pk).sure, FactGameReader.objects.get(pk=self.ben.pk).proven), (9, False))
-        self.ask(self.ben, PINE)      # h1: we are sure of it
+    def test_a_proven_reader_has_ten_checks_nine_in_ten_right(self):
+        for _ in range(9):
+            self.check(self.ben)
+        self.read(self.ben, "yes")   # reading a fact of ours is no check
+        self.assertEqual((self.totals(self.ben)[:3], FactGameReader.objects.get(pk=self.ben.pk).proven), ((10, 9, 9), False))
+        self.ask(self.ben, "yes", kind="sure")   # h1: the release is sure of it
         ben = FactGameReader.objects.get(pk=self.ben.pk)
-        self.assertEqual((ben.judged, ben.sure, ben.sure_right, ben.proven), (11, 10, 10, True))
-        self.assertEqual(scored(self.mine), (True, 0.7333, 73.33))   # and their earlier answer counts now
-        for n in (20, 21):   # two wrong ones: 10 of 12
-            self.ask(self.ben, f"Plantus numero{n} L.", decoy=True, wrong=[f"Plantus numero{n} L.", f"Plantus alter{n} L.", f"Plantus tertius{n} L."])
+        self.assertEqual((ben.answers, ben.checks, ben.checks_right, ben.proven), (11, 10, 10, True))
+        self.assertEqual(self.sure(), 0.7333)   # and their earlier answer counts now
+        for _ in range(2):   # two missed: 10 of 12
+            self.check(self.ben, False)
         self.assertFalse(FactGameReader.objects.get(pk=self.ben.pk).proven)
-        self.assertEqual(scored(self.mine), (True, 0.6, 60))         # no longer
+        self.assertEqual(self.sure(), 0.6)      # no longer
 
 
 @override_settings(GAME_TRUST_MIN_JUDGED=2)
 class AgainAndAgainTests(ReadingCase):
     def everything(self):
-        rows = list(FactGameAnswer.objects.order_by("pk").values_list("pk", "right", "confidence", "settled", "sure", "proof", "points", "points_first", "why"))
-        readers = list(FactGameReader.objects.order_by("pk").values_list("pk", "judged", "right", "sure", "sure_right", "points", "proven"))
+        rows = list(FactGameAnswer.objects.order_by("pk").values_list("pk", "right", "confidence", "settled", "proof", "paid", "flag", "points", "points_first", "why"))
+        readers = list(FactGameReader.objects.order_by("pk").values_list("pk", "answers", "checks", "checks_right", "points", "proven"))
         return rows, readers
 
     def test_judging_again_changes_nothing_however_often_and_in_whatever_order(self):
         self.prove(self.carla, self.dana)
-        asked = [self.ask(self.anna, PINE), self.ask(self.ben, "absent"), self.ask(self.carla, ALBA),
-                 self.ask(self.anna, SPRUCE, fact_id="h2", source=SCHEDL), self.ask(self.carla, SPRUCE, fact_id="h2", source=SCHEDL),
-                 self.ask(self.dana, "absent", fact_id="h2", source=SCHEDL), self.ask(self.ben, "skip", fact_id="p1", wrong=("Germany", "France")),
-                 self.ask(self.dana, "Germany", fact_id="p1", wrong=("Germany", "France"))]
+        asked = [self.ask(self.anna, "yes"), self.ask(self.ben, "absent"), self.ask(self.carla, "no", "something"),
+                 self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL), self.ask(self.carla, "yes", fact_id="h2", source=SCHEDL),
+                 self.ask(self.dana, "absent", fact_id="h2", source=SCHEDL), self.ask(self.ben, "skip", fact_id="p1"),
+                 self.ask(self.dana, "yes", fact_id="p1", kind="made", says="Germany"), self.ask(self.anna, "no", kind="made", says=ALBA),
+                 self.ask(self.ben, "yes", kind="made", says=ALBA)]
         self.add("Abies alba")
+        self.update("remove", "h1", note="x")
         knowledge_people.vote(KnowledgeFact.objects.get(pk="h2"), self.ben, "agree")
         scores.rescore()
         before = self.everything()
@@ -481,20 +610,20 @@ class AgainAndAgainTests(ReadingCase):
             self.assertEqual(self.everything(), before)
 
     def test_totals_are_counted_from_the_answers(self):
-        self.ask(self.anna, PINE)
-        FactGameReader.objects.filter(pk=self.anna.pk).update(points=5000, judged=70, right=70, sure=70, sure_right=70, proven=True)
+        self.check(self.anna)
+        FactGameReader.objects.filter(pk=self.anna.pk).update(points=5000, answers=70, checks=70, checks_right=70, proven=True)
         FactGameAnswer.objects.filter(player=self.anna).update(points=5000)
         scores.rescore(players=[self.anna.pk])
-        self.assertEqual(self.totals(self.anna), (1, 1, 80))
+        self.assertEqual(self.totals(self.anna), (1, 1, 1, WORK))
         self.assertFalse(FactGameReader.objects.get(pk=self.anna.pk).proven)
 
     def test_the_nightly_run_judges_every_answer_again(self):
-        row = self.ask(self.anna, PINE)
+        row = self.check(self.anna)
         FactGameAnswer.objects.filter(pk=row.pk).update(points=1, right=False)
         out = io.StringIO()
         call_command("recompute_game_scores", stdout=out)
         self.assertIn("Check the Source: 1 answer changed.", out.getvalue())
-        self.assertEqual(scored(row), (True, 0.8, 80))
+        self.assertEqual(stands(row), (True, "", True, WORK))
 
 
 class HookTests(ReadingCase):
@@ -518,7 +647,7 @@ class HookTests(ReadingCase):
         self.assertLessEqual(len(queries), 2, [query["sql"][:80] for query in queries])
 
     def test_the_game_can_never_break_an_editors_action(self):
-        self.ask(self.anna, PINE)
+        self.ask(self.anna, "yes")
         with mock.patch.object(scores, "rescore", side_effect=RuntimeError("no")), self.assertLogs(scores.logger, "ERROR"):
             removal = self.update("remove", "h1", note="x")
         self.assertEqual(removal.status, "accepted")
