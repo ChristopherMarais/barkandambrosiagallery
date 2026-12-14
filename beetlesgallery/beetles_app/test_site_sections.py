@@ -64,6 +64,8 @@ class ListTests(SimpleTestCase):
             "/game/leaderboard/": ("game", "play"),
             "/tools/site-notice/": ("account", "site_notice"),
             "/tools/access-requests/": ("account", "access_requests"),
+            "/tools/access/": ("account", "access"),
+            "/tools/access/who-has-what.csv": ("account", "access"),
             "/accounts/signup/": ("account", "account"),
         }
         for path, (section, tab) in cases.items():
@@ -137,7 +139,8 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
         self.assertEqual(keys(section_tabs("/beetles/", su)), ["browse", "annotate", "bulk_validate"])
         self.assertEqual(keys(section_tabs("/taxonomy/", su)), ["information", "edit", "bulk_facts"])
         self.assertEqual(keys(section_tabs("/tools/classify/", su)), ["identify", "predictions"])
-        self.assertEqual(keys(section_tabs("/accounts/me/", su)), ["account", "data", "access_requests", "site_notice"])
+        self.assertEqual(keys(section_tabs("/accounts/me/", su)),
+                         ["account", "data", "access_requests", "access", "site_notice"])
         self.assertEqual(section_tabs("/game/", su), [])
 
     def test_a_tab_shows_exactly_when_its_page_opens(self):
