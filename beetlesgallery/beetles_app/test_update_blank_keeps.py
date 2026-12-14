@@ -5,7 +5,7 @@ NEW rows still treat a blank as "not set".
 from datetime import date
 from decimal import Decimal
 
-from beetlesgallery.beetles_app.models import Beetles, UpdateBatch
+from beetlesgallery.beetles_app.models import Beetles, Synonym, UpdateBatch
 from beetlesgallery.beetles_app.test_pipeline_update import ProcessSingleUpdateTests, download_row, fresh
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image, make_taxon
 
@@ -158,7 +158,8 @@ class ReviewFixesTests(PageBehaviourCase):
         self.assertEqual(fresh(beetle).image_asset.image_date_taken, date(2024, 5, 17))
 
     def test_cells_are_read_as_text(self):
-        make_taxon(valid_species_id="4521")
+        taxon = make_taxon(valid_species_id="4521")
+        Synonym.objects.create(taxon=taxon, name_id="1.05", described_scientific_name="Testus oldname")
         beetle, other = make_beetle(), make_beetle()
 
         batch = self.run_rows(
