@@ -202,3 +202,61 @@ def write_original_and_thumb96(sha256: str, fileobj: BinaryIO) -> dict:
             "image_size": (w, h),
             "thumb_size": thumb.size,  # the real size: the longest side is 96, the shape follows the photo
         }
+
+
+# --- The same result in two steps, for the AI page ---
+
+def prepare_original_and_thumb96(sha256: str, data: bytes) -> dict:
+    """
+    Everything write_original_and_thumb96 would store for these bytes, made in memory and not stored yet. The AI page
+    does this while IBBI-AI is still answering, and stores it (store_prepared) only once it knows the photo is kept.
+    The files and sizes must stay the same as write_original_and_thumb96's (test_classify_save_fast compares them).
+    """
+    orig_ext = _guess_ext_from_path_or_hdr(io.BytesIO(data))
+    orig_rel = Beetles.path_for_original(sha256, orig_ext)
+    files = {orig_rel: data}
+
+    with Image.open(io.BytesIO(data)) as img:
+        try:
+            img = ImageOps.exif_transpose(img)
+        except Exception:
+            pass
+        img = _ensure_rgb(img)
+        w, h = img.size
+
+        # Display JPEG for TIFFs
+        if orig_ext in ("tif", "tiff"):
+            buf_display = io.BytesIO()
+            img.save(buf_display, format="JPEG", quality=85, optimize=True)
+            files[Beetles.path_for_display(sha256)] = buf_display.getvalue()
+
+        img.thumbnail((96, 96), Image.LANCZOS)
+        thumb = img
+
+        # Prefer WEBP; fallback to JPEG if WEBP not available
+        thumb_rel = Beetles.path_for_thumb96(sha256, webp=True)
+        buf = io.BytesIO()
+        try:
+            thumb.save(buf, format="WEBP", quality=80, method=4)
+        except Exception:
+            thumb_rel = Beetles.path_for_thumb96(sha256, webp=False)
+            thumb_rgb = thumb.convert("RGB") if thumb.mode != "RGB" else thumb
+            buf = io.BytesIO()
+            thumb_rgb.save(buf, format="JPEG", quality=85, optimize=True)
+        files[thumb_rel] = buf.getvalue()
+
+    return {
+        "original_path": orig_rel,
+        "thumb_path": thumb_rel,
+        "image_size": (w, h),
+        "thumb_size": thumb.size,
+        "files": files,  # {storage path: bytes}: the original, a TIFF's display JPEG, the thumbnail
+    }
+
+
+def store_prepared(prepared: dict) -> dict:
+    """Store what prepare_original_and_thumb96 made. A file that is already there is kept, as above."""
+    for rel, content in prepared["files"].items():
+        if not default_storage.exists(rel):
+            default_storage.save(rel, ContentFile(content))
+    return {key: prepared[key] for key in ("original_path", "thumb_path", "image_size", "thumb_size")}

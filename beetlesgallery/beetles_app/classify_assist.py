@@ -16,6 +16,7 @@ The AI page uses the same code: a photo kept from it gets its ROIs here, and a p
 from its specimen page) only gets suggestions on its ROIs that have none as good yet (attach_suggestions).
 """
 import re
+import threading
 
 import requests
 from django.conf import settings
@@ -166,8 +167,6 @@ def warm_up(architecture):
     Wake IBBI-AI and load ``architecture`` in the background when the AI page opens, so the visitor's photo usually
     finds it ready. At most once per model every WARM_SECONDS for the whole site. True when one was started.
     """
-    import threading
-
     from django.core.cache import cache
 
     architecture = ibbi_models.resolve(architecture) or ibbi_models.DEFAULT
@@ -216,12 +215,28 @@ def _image_size(asset):
     return width, height
 
 
+def _names_in(result):
+    """Every species name in IBBI-AI's ``result``: each box's own and its runners-up."""
+    names = list(result.get("class_names") or [])
+    for det in result.get("detections") or []:
+        names.append(det.get("species") or det.get("label"))
+        names.extend(c.get("name") for c in det.get("candidates") or [])
+    return names
+
+
 class _Suggestions:
     """Turns the detections of one answer into ModelPrediction rows (the AI's name for a box, as a suggestion)."""
 
     def __init__(self, result, user):
         self.result = result
-        self.names = {_norm(t.scientific_name): t for t in Taxon.objects.exclude(scientific_name__isnull=True)}
+        # IBBI-AI names a handful of species and the species list has thousands. Reading every entry as an object
+        # took longer than everything else here, so only each name's id is read, and the entries IBBI-AI named.
+        # A name that is in the list twice still means its last entry.
+        ids = {_norm(name): pk for pk, name in
+               Taxon.objects.exclude(scientific_name__isnull=True).values_list("pk", "scientific_name")}
+        named = {key: ids[key] for key in map(_norm, _names_in(result)) if key in ids}
+        taxa = Taxon.objects.in_bulk(list(named.values()))
+        self.names = {key: taxa[pk] for key, pk in named.items() if pk in taxa}
         self.ranks = known_rank_names()
         self.class_names = result.get("class_names") or []
         self.model_name = f"{MODEL_PREFIX}{result.get('model_used') or 'classifier'}"[:100]
@@ -374,9 +389,83 @@ ATTACHED, NOTHING_NEW = "attached", "nothing_new"
 MAX_SUBMISSION_PIXELS = 100_000_000
 MAX_SUBMISSION_BYTES = 25 * 1024 * 1024
 SUBMISSIONS_PER_HOUR = 20
+# At most this many photos are made ready ahead of IBBI-AI's answer at one time in one server process (prepare_ahead).
+# A photo over that is made ready after the answer, as every photo was before.
+PREPARED_AHEAD = 4
+_ahead = threading.BoundedSemaphore(PREPARED_AHEAD)
 
 
-def save_classifier_submission(image_bytes, filename, result, user=None):
+def prepare_submission(image_bytes):
+    """
+    The part of keeping a photo that needs neither IBBI-AI's answer nor the database: its hash, the check that it is
+    an image within the limits, the copy without GPS, and the thumbnail. All of it is made in memory and nothing is
+    stored, so the AI page can do it while IBBI-AI is answering (prepare_ahead) and nobody waits for it afterwards.
+
+    Returns {"sha256": the hash, "photo": what image_pipeline.store_prepared stores (None when it is not a usable
+    image), "error": what went wrong making that, if anything}.
+    """
+    import hashlib
+    import io
+
+    from PIL import Image
+
+    from .image_pipeline import prepare_original_and_thumb96
+
+    prepared = {"sha256": hashlib.sha256(image_bytes).hexdigest(), "photo": None, "error": None}
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as probe:
+            if probe.width * probe.height > MAX_SUBMISSION_PIXELS:
+                return prepared
+            probe.verify()
+    except Exception:
+        return prepared
+    try:
+        prepared["photo"] = prepare_original_and_thumb96(prepared["sha256"], without_location(image_bytes))
+    except Exception as exc:
+        prepared["error"] = exc   # save_classifier_submission raises it, after its check for a duplicate
+    return prepared
+
+
+class PreparedAhead:
+    """
+    prepare_submission in a thread, started as soon as a photo that may be kept arrives, so the work overlaps the wait
+    for IBBI-AI instead of adding to it. wait() gives what it made (None if the thread failed: the work is then done
+    again by whoever needs it, who reports what goes wrong). The thread never touches the database or the disk, so
+    a photo that turns out not to be kept leaves nothing behind.
+    """
+
+    def __init__(self, image_bytes, done):
+        self._made = None
+        self._done = done
+        self._thread = threading.Thread(target=self._work, args=(image_bytes,), daemon=True, name="ai-page-photo")
+        self._thread.start()
+
+    def _work(self, image_bytes):
+        try:
+            self._made = prepare_submission(image_bytes)
+        except Exception:
+            pass
+        finally:
+            self._done()
+
+    def wait(self):
+        self._thread.join()
+        return self._made
+
+
+def prepare_ahead(image_bytes):
+    """A PreparedAhead for this photo, or None when PREPARED_AHEAD photos are being made ready already."""
+    slots = _ahead
+    if not slots.acquire(blocking=False):
+        return None
+    try:
+        return PreparedAhead(image_bytes, done=slots.release)
+    except Exception:
+        slots.release()   # the thread did not start
+        raise
+
+
+def save_classifier_submission(image_bytes, filename, result, user=None, prepared=None):
     """
     Keep an image that was sent to the AI page and had at least one beetle found in it, as an unvalidated image with
     the proposed boxes and species (see add_rois); only boxes sure enough to keep count (keepable). Its institution
@@ -384,31 +473,28 @@ def save_classifier_submission(image_bytes, filename, result, user=None):
 
     An image already on the platform (same bytes, by SHA-256, deleted ones included) is never replaced, touched or
     given new ROIs: the platform's copy is kept. Returns SAVED, DUPLICATE or NOT_SAVED (no beetle, or not a usable image).
+
+    ``prepared`` is prepare_submission's work on these bytes when it was done already (the AI page does it while
+    IBBI-AI answers); without it, it is done here.
     """
-    import hashlib
-    import io
-
     from django.db import IntegrityError
-    from PIL import Image
 
-    from .image_pipeline import write_original_and_thumb96
+    from .image_pipeline import store_prepared
     from .models import ImageAsset
 
     result = {**result, "detections": keepable(result)}
     if not result["detections"] or len(image_bytes) > MAX_SUBMISSION_BYTES:
         return NOT_SAVED
-    digest = hashlib.sha256(image_bytes).hexdigest()
+    prepared = prepared or prepare_submission(image_bytes)
+    digest = prepared["sha256"]
     if ImageAsset.objects.filter(image_sha256=digest).exists():
         return DUPLICATE
-    try:
-        with Image.open(io.BytesIO(image_bytes)) as probe:
-            if probe.width * probe.height > MAX_SUBMISSION_PIXELS:
-                return NOT_SAVED
-            probe.verify()
-    except Exception:
+    if prepared["error"] is not None:
+        raise prepared["error"]
+    if prepared["photo"] is None:
         return NOT_SAVED
 
-    saved = write_original_and_thumb96(digest, io.BytesIO(without_location(image_bytes)))
+    saved = store_prepared(prepared["photo"])   # only now is anything written
     safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", filename or "image")[:120]
     submitter = user if getattr(user, "is_authenticated", False) else None
     try:
