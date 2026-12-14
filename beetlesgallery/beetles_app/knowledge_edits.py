@@ -13,10 +13,11 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from .knowledge_glance import LOOKS_ORDER, Glances
+from .knowledge_shared import COLUMNS, KINDS, TRAIT, Shared
 from .knowledge_load import RANKS, SECTIONS
 from .knowledge_models import KnowledgeComment, KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeSource, KnowledgeTaxon, KnowledgeVote
 from .knowledge_people import Refused, is_editor, opened, shown_name
@@ -69,6 +70,25 @@ def put_on(facts, keep_removed=False, **which):
         if keep_removed or not fact.removed:
             out.append(fact)
     return out
+
+
+def questioned(**which):
+    """The facts on the pages that somebody questions, the most questioned first: for editors. One query, each fact with
+    n_question, n_agree, how many give each reason (q_<reason>) and its taxon's name (taxon). As on the pages (put_on and
+    knowledge_people.add_votes), a removed fact is left out and votes from before the last correction do not count.
+    ``which`` picks the facts: subject="species:1733"."""
+    mine = KnowledgeEdit.objects.filter(fact=OuterRef("pk"))
+    since = Q(corrected__isnull=True) | Q(votes__updated_at__gte=F("corrected"))
+    asks = Q(votes__agrees=False) & since
+    some = KnowledgeVote.objects.filter(agrees=False).values("fact")   # start from the few votes, not from every fact
+    return (KnowledgeFact.objects.filter(~Exists(mine.filter(kind=Kind.REMOVE, status=Status.ACCEPTED)), pk__in=some,
+                                         in_release=True, **which)
+            .annotate(corrected=Subquery(mine.filter(kind=Kind.CORRECT, status__in=LIVE).order_by("-decided_at", "-id")
+                                         .values("decided_at")[:1]),
+                      taxon=Subquery(KnowledgeTaxon.objects.filter(pk=OuterRef("subject")).values("name")[:1]))
+            .annotate(n_question=Count("votes", filter=asks), n_agree=Count("votes", filter=Q(votes__agrees=True) & since),
+                      **{f"q_{key}": Count("votes", filter=asks & Q(votes__reason=key)) for key in KnowledgeVote.Reason.values})
+            .filter(n_question__gt=0).order_by("-n_question", "subject", "fact_id"))
 
 
 def facts_of(subjects, **more):
@@ -458,6 +478,8 @@ def refresh(edits):
         _refresh_species(species[start:start + CHUNK], looks, names)
     if names:
         _later(sorted(names), sorted(looks))
+    from .fact_game_scores import facts_changed   # Check the Source judges its answers about these taxa again
+    facts_changed(names)
 
 
 def _later(subjects, looks):
@@ -490,14 +512,43 @@ def refresh_groups(subjects, looks):
     _name_continents(boxes.values())
     glances, taxa = Glances(), KnowledgeTaxon.objects.in_bulk(groups)
     _give_looks(glances, [s for s in groups if s in looks])
+    members = {subject: {s: boxes[s] for s in members[subject] if s in boxes} for subject in groups}
+    # Reading the morphology of every species of a subfamily takes seconds: only where it changed
+    before = {subject: taxa[subject].glance.get("shared") if subject in taxa else None for subject in groups}
+    reread = {subject for subject in groups if before[subject] is None or not members[subject].keys().isdisjoint(looks)}
+    shared = _shared(members, reread)
     for subject in groups:
-        new = glances.group(subject, [boxes[s] for s in members[subject] if s in boxes])
+        new = glances.group(subject, members[subject].values())
+        new["shared"] = shared.lists(members[subject])
+        if traits := shared.traits(members[subject]) if subject in reread else before[subject].get("traits"):
+            new["shared"]["traits"] = traits
         taxon = taxa.setdefault(subject, KnowledgeTaxon(subject=subject, name=subject.partition(":")[2]))
         if subject not in looks and "looks" in taxon.glance:
             new["looks"] = taxon.glance["looks"]
         taxon.glance = new
     KnowledgeTaxon.objects.bulk_create(taxa.values(), batch_size=CHUNK, update_conflicts=True, unique_fields=["subject"],
                                        update_fields=["glance"])
+
+
+def _shared(members, reread):
+    """A Shared with the facts of the species in these groups, and their morphology for the groups in ``reread``."""
+    shared = Shared()
+    for groups, predicates in ((members, list(KINDS)), (reread, [TRAIT])):
+        species = sorted({s for subject in groups for s in members[subject]})
+        for start in range(0, len(species), CHUNK):
+            for fact in _read_now(species[start:start + CHUNK], predicates):
+                shared.add(*fact)
+    return shared
+
+
+def _read_now(subjects, predicates):
+    """Like facts_of, but only the columns Shared needs, and without an object for each of the many facts nobody changed."""
+    edited = set(KnowledgeEdit.objects.filter(status__in=LIVE, subject__in=subjects).values_list("fact", flat=True))
+    found = KnowledgeFact.objects.filter(subject__in=subjects, section__in={SECTIONS[p] for p in predicates},   # it has an index
+                                         predicate__in=predicates, in_release=True)
+    yield from found.exclude(pk__in=edited).values_list(*COLUMNS).iterator()
+    for fact in put_on(found.filter(pk__in=edited), subject__in=subjects):
+        yield tuple(getattr(fact, column) for column in COLUMNS)
 
 
 def _name_continents(boxes):

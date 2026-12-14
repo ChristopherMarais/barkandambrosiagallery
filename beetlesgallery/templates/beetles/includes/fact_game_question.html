@@ -1,0 +1,43 @@
+{% comment %}
+One statement of Check the Source (fact_game.question), or the card that says there is none. It carries the id of the
+player's row and the texts to show, nothing else: not whether it is a fact of ours, a settled one, or one we made up.
+{% endcomment %}
+{% if q %}
+<form class="fg-card" method="post" action="{% url 'fact_game_answer' %}" data-fg="answer" data-testid="fg-question">{% csrf_token %}
+  <input type="hidden" name="id" value="{{ q.id }}">
+  <input type="hidden" name="seconds" value="">
+  {% if note %}<p class="fg-note" role="status">{{ note }}</p>{% endif %}
+  <div class="card-label">{{ q.kind }}</div>
+  <h2 class="fg-ask"><i>{{ q.name }}</i></h2>
+  <div class="fg-source">
+    <div class="card-label">The source</div>
+    <p class="fg-citation">{{ q.citation }}</p>
+    {% if q.where %}<p class="fg-where">Where: {{ q.where }}</p>{% endif %}
+    <a class="btn-secondary fg-tap" href="{{ q.link }}" target="_blank" rel="noopener noreferrer" data-testid="fg-open"><i class="fi fi-rr-arrow-up-right-from-square" aria-hidden="true"></i>Open the source</a>
+  </div>
+  <p class="fg-says" data-testid="fg-says"><span class="card-label">We have</span><strong>{{ q.says.what }} = {% if q.says.italic %}<i>{{ q.says.value }}</i>{% else %}{{ q.says.value }}{% endif %}</strong></p>
+  <fieldset class="fg-options">
+    <legend class="fg-legend">What does the source say?</legend>
+    <label class="fg-option"><input type="radio" name="pick" value="yes"><span>Yes, it says this</span></label>
+    <label class="fg-option"><input type="radio" name="pick" value="no"><span>No, it says something else</span></label>
+    <div class="fg-else" data-fg="else" hidden>
+      <label class="fg-sr" for="fg-text">What does it say instead?</label>
+      <input type="text" id="fg-text" name="text" maxlength="300" autocomplete="off" placeholder="What does it say instead? (optional)">
+    </div>
+    <label class="fg-option"><input type="radio" name="pick" value="absent"><span>It does not mention this</span></label>
+  </fieldset>
+  <p class="fg-hint">If you answer &ldquo;No&rdquo; or &ldquo;It does not mention this&rdquo; about one of our facts, your answer and your note go to the editors and show beside the fact on its species page.</p>
+  <p class="fg-error" role="alert" hidden></p>
+  <div class="fg-actions">
+    <button type="submit" class="btn-main fg-tap" data-testid="fg-answer" disabled>Answer</button>
+    <button type="submit" name="pick" value="skip" class="btn-secondary fg-tap" data-testid="fg-skip">Skip</button>
+    <button type="submit" name="pick" value="no_access" class="btn-secondary fg-tap" data-testid="fg-no-access">I can&rsquo;t open the source</button>
+  </div>
+  <p class="fg-hint">Skipping costs nothing.</p>
+</form>
+{% else %}
+<div class="fg-card" data-testid="fg-nothing-left">
+  {% if note %}<p class="fg-note" role="status">{{ note }}</p>{% endif %}
+  <p>{% if focus %}Nothing more to read about {{ focus|lower }} right now. Pick another kind above.{% else %}You have read everything we have for now. More comes when more groups of beetles are open.{% endif %}</p>
+</div>
+{% endif %}

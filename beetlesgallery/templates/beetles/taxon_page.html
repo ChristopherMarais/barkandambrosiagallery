@@ -37,11 +37,12 @@
 
   <div class="kg">
     {% include "beetles/includes/taxon_glance.html" %}
-    {% if taxon %}{% if images %}<a class="kg-more-images" href="{% url 'beetles_image_browser' %}?{% for key, value in all_images.items %}{% if value %}{{ key }}={{ value|urlencode }}&amp;{% endif %}{% endfor %}">{{ n_images|digit_groups }} image{{ n_images|pluralize }} in the image browser</a>{% else %}<p class="kg-note">No images yet.</p>{% endif %}
-    {% elif images %}<a class="kg-more-images" href="{% url 'beetles_image_browser' %}?{% for key, value in all_images.items %}{{ key }}={{ value|urlencode }}{% endfor %}">All images in the image browser</a>{% endif %}
+    {% if taxon %}{% if images %}<a class="kg-more-images" href="{% url 'beetles_image_browser' %}?{{ all_images }}">{{ n_images|digit_groups }} image{{ n_images|pluralize }} in the image browser</a>{% else %}<p class="kg-note">No images yet.</p>{% endif %}
+    {% elif images %}<a class="kg-more-images" href="{% url 'beetles_image_browser' %}?{{ all_images }}">All images in the image browser</a>{% endif %}
   </div>
 
   {% if children %}{% include "beetles/includes/taxon_cards.html" %}{% endif %}
+  {% include "beetles/includes/taxon_shared.html" %}
   {% if rank and release %}<h2 class="kg-whole">About the {{ rank }} as a whole</h2>{% endif %}
   {% include "beetles/includes/taxon_facts.html" %}
 

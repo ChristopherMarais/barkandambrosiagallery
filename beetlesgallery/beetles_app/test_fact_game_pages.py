@@ -1,0 +1,436 @@
+"""
+Check the Source: which statements are handed out, the page, and what it posts (fact_game.py, fact_game_views.py).
+Signed-in players only; nothing anywhere until a release is loaded and a group is opened; a statement never gives away
+whether it is a fact of ours or a check; one answer per statement; a denial goes to the fact's page, or is kept back.
+Judging is in test_fact_game.py.
+"""
+import re
+from unittest import mock
+
+from django.core.cache import cache
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from beetlesgallery.beetles_app import fact_game
+from beetlesgallery.beetles_app.models import FactGameAnswer, FactGameReader, KnowledgeComment, KnowledgeFact, KnowledgeOpenGroup, KnowledgeVote
+from beetlesgallery.beetles_app.test_fact_game import ALBA, COST, SCHEDL, WOOD, WORK, ReadingCase, scored
+from beetlesgallery.beetles_app.testing import PageBehaviourCase
+
+# The facts a person can be asked to read. Not: h3 a plant the release could not match, h4 "not a host", h5 only in a
+# database, h6 no web address, o1 to o3 a species of a genus that is not open
+ASKABLE = {"h1", "h2", "p1", "z1", "s1", "s2", "s3", "s4", "q1", "q2", "q3", "y1", "y2", "t1", "t2", "t3", "r1", "r2", "x1", "x2"}
+PAGES = ("fact_game", "fact_game_next", "fact_game_answer", "fact_game_flag")
+REAL, MADE, KNOWN = 0.99, 0.0, 0.2   # what random.random() gives, for a new reader: no check; a made-up one; a fact we know
+
+
+def draws(value):
+    """Hand out this kind of statement, and look around long enough to find one (the release here is tiny)."""
+    return mock.patch.multiple(fact_game, TRIES=80, random=mock.Mock(wraps=fact_game.random, random=mock.Mock(return_value=value)))
+
+
+class PickingTests(ReadingCase):
+    def everything(self, player, focus=""):
+        """Ask until nothing is left: every statement this player can get."""
+        rows = []
+        for _ in range(60):
+            row = fact_game.next_question(player, focus)
+            if row is None:
+                break
+            rows.append(fact_game.answer(player, row.pk, "skip")[0])
+        return rows
+
+    def test_every_fact_that_can_be_read_is_handed_out_once_and_no_other(self):
+        with draws(REAL):
+            rows = self.everything(self.anna)
+            self.assertIsNone(fact_game.next_question(self.anna))
+        self.assertEqual(sorted(row.fact_id for row in rows), sorted(ASKABLE))
+        self.assertEqual({row.subject for row in rows}, {"species:T-1", "species:T-2", "species:T-3"})
+        for row in rows:
+            about = KnowledgeFact.objects.get(pk=row.fact_id)
+            self.assertEqual((row.kind, row.shown["statement"]["label"], row.predicate, row.round, row.source_shown),
+                             ("real", about.label, about.predicate, 1, True))
+
+    def test_only_sources_a_person_can_open(self):
+        with draws(REAL):
+            rows = self.everything(self.anna)
+        for row in rows:
+            self.assertIn(row.source_id, (WOOD, SCHEDL))
+            self.assertRegex(row.shown["link"], r"^https://")
+            self.assertTrue(row.shown["citation"])
+        by_fact = {row.fact_id: row for row in rows}
+        self.assertEqual((by_fact["p1"].shown["where"], by_fact["p1"].source_id), ("p. 3", WOOD))
+        # h1 has two sources; the one that says where to look is the one shown
+        self.assertEqual((by_fact["h1"].shown["where"], by_fact["h1"].source_id), ("p. 12", WOOD))
+
+    def test_a_made_up_statement_is_something_no_source_says_about_that_species(self):
+        with draws(MADE):
+            rows = [fact_game.answer(self.anna, fact_game.next_question(self.anna).pk, "skip")[0] for _ in range(12)]
+        for row in rows:
+            said = row.shown["statement"]
+            self.assertEqual((row.kind, row.fact_id), ("made", ""))
+            self.assertFalse(KnowledgeFact.objects.filter(subject=row.subject, label=said["label"]).exists())
+            self.assertIn(row.source_id, (WOOD, SCHEDL))   # a real source of that species' facts of that kind
+            self.assertTrue(KnowledgeFact.objects.filter(subject=row.subject, section=row.section, evidence__source=row.source_id).exists())
+            # and something of the same kind: a country beside countries, a size beside sizes, a species beside species
+            if row.section == "places":
+                self.assertTrue(said["target"].startswith("country:"))
+            elif row.section == "size":
+                self.assertTrue(said["label"].endswith(" mm"))
+            else:
+                self.assertNotEqual(said["label"], "Pinus L.")
+        self.assertEqual(len({row.question for row in rows}), 12)
+
+    def test_a_fact_we_know_is_one_the_release_is_sure_of_while_nothing_is_settled(self):
+        with draws(KNOWN):
+            rows = [fact_game.answer(self.anna, fact_game.next_question(self.anna).pk, "skip")[0] for _ in range(3)]
+        self.assertEqual(sorted((row.kind, row.fact_id) for row in rows[:2]), [("sure", "h1"), ("sure", "z1")])   # the two of level high
+        self.assertEqual(rows[2].kind, "real")   # no more of them: then a fact to read, a check alone is no game
+
+    def test_a_fact_we_know_is_a_settled_one_when_there_is_one(self):
+        self.settle()   # an editor confirms h2 in Schedl
+        with draws(KNOWN):
+            row = fact_game.next_question(self.anna)
+        self.assertEqual((row.kind, row.fact_id, row.source_id), ("settled", "h2", SCHEDL))
+        with draws(REAL):
+            self.assertNotIn("h2", [one.fact_id for one in self.everything(self.ben)])   # never handed out as an open one
+
+    @mock.patch.object(fact_game.scores, "trust", return_value=(2, 0.9))
+    def test_what_proven_readers_agree_on_is_settled_too(self, _):
+        readers = [self.ben, self.carla, self.dana, self.editor]   # for each of them, three others
+        self.prove(*readers)
+        for reader in readers:
+            self.ask(reader, "yes", fact_id="t2", source=SCHEDL)
+        with draws(KNOWN):
+            row = fact_game.next_question(self.anna)
+        self.assertEqual((row.kind, row.fact_id), ("settled", "t2"))
+        for reader in readers:
+            self.ask(reader, "absent", fact_id="t3", source=SCHEDL)
+        with draws(REAL):   # and what they agree is not there is not handed out again
+            self.assertNotIn("t3", [one.fact_id for one in self.everything(self.anna)])
+
+    def test_how_often_a_check_comes(self):
+        def kind_at(draw):
+            FactGameAnswer.objects.filter(player=self.anna, choice="").delete()
+            with draws(draw):
+                return fact_game.next_question(self.anna).kind
+        self.assertEqual([kind_at(draw) for draw in (0.14, 0.16, 0.29, 0.31)], ["made", "sure", "sure", "real"])   # a new reader: 30%
+        for _ in range(10):
+            self.check(self.anna)
+        self.assertEqual([kind_at(draw) for draw in (0.07, 0.08, 0.14, 0.16)], ["made", "sure", "sure", "real"])   # ten checks on: 15%
+        for _ in range(5):
+            self.check(self.anna, False)
+        self.assertEqual([kind_at(draw) for draw in (0.14, 0.16, 0.29, 0.31)], ["made", "sure", "sure", "real"])   # checks going badly: 30%
+
+    def test_what_another_reader_answered_and_is_not_settled_comes_first(self):
+        self.ask(self.ben, "absent", fact_id="t2", source=SCHEDL)
+        with draws(REAL):
+            row = fact_game.next_question(self.anna)
+            self.assertEqual((row.fact_id, row.source_id, row.kind), ("t2", SCHEDL, "real"))   # with more readers it can settle
+            self.assertNotEqual(fact_game.next_question(self.ben).fact_id, "t2")              # never one's own again
+
+    def test_a_reader_can_choose_what_to_read_about(self):
+        with draws(REAL):
+            self.assertEqual({row.section for row in self.everything(self.anna, "size")}, {"size"})
+            self.assertEqual({row.section for row in self.everything(self.ben, "nonsense")}, {"hosts", "places", "size"})
+        self.assertEqual([value for value, _ in fact_game.FOCUS], ["hosts", "places", "fungi", "organisms", "size"])
+
+    def test_the_statement_handed_out_stays_until_it_is_answered(self):
+        with draws(REAL):
+            first = fact_game.next_question(self.anna)
+            again = fact_game.next_question(self.anna)
+            self.assertEqual((again.pk, again.shown), (first.pk, first.shown))
+            other = fact_game.next_question(self.anna, "size" if first.section != "size" else "places")
+            self.assertNotEqual(other.pk, first.pk)
+            self.assertEqual(fact_game.next_question(self.anna).pk, first.pk)    # and it is still waiting
+        self.assertEqual(FactGameAnswer.objects.filter(player=self.anna, choice="").count(), 2)
+
+    def test_a_source_that_did_not_open_is_not_offered_again(self):
+        self.say(self.hand(self.anna, fact_id="p1"), "no_access")
+        with draws(REAL):
+            rows = self.everything(self.anna)
+        self.assertEqual({one.source_id for one in rows}, {SCHEDL})
+        self.assertEqual({one.fact_id for one in rows}, {"h1", "h2", "s3", "t1", "t2", "t3"})   # the facts Schedl has too
+
+    def test_species_of_a_group_that_is_not_open_are_never_asked_about(self):
+        KnowledgeOpenGroup.objects.all().delete()
+        waiting = self.hand(self.anna)
+        self.assertFalse(fact_game.available())
+        self.assertIsNone(fact_game.next_question(self.anna))
+        KnowledgeOpenGroup.objects.create(subject="genus:Otherus")
+        with draws(REAL):
+            rows = self.everything(self.anna)
+        self.assertEqual({row.subject for row in rows}, {"species:O-1"})
+        self.assertFalse(FactGameAnswer.objects.filter(pk=waiting.pk).exists())   # one about a group closed since is dropped
+
+    def test_the_next_statement_takes_a_handful_of_queries(self):
+        self.ask(self.ben, "yes")
+        for draw, most in ((REAL, 12), (MADE, 13), (KNOWN, 13)):
+            with self.subTest(draw=draw), draws(draw), mock.patch.object(fact_game._Index, "somewhere", return_value=("species:T-1", "hosts")):
+                fact_game.next_question(self.carla)   # the list of open species is kept after the first time
+                FactGameAnswer.objects.filter(player__in=[self.carla, self.anna], choice="").delete()
+                with CaptureQueriesContext(connection) as queries:
+                    self.assertIsNotNone(fact_game.next_question(self.anna))
+                self.assertLessEqual(len(queries), most, [query["sql"][:90] for query in queries])
+
+    def test_knowing_that_there_is_nothing_costs_one_query(self):
+        KnowledgeOpenGroup.objects.all().delete()
+        with self.assertNumQueries(1):
+            self.assertFalse(fact_game.available())
+
+    def test_the_list_of_open_species_is_kept_and_follows_the_open_groups(self):
+        self.assertTrue(fact_game.available())
+        with self.assertNumQueries(1):   # only which groups are open
+            self.assertTrue(fact_game.available())
+        KnowledgeOpenGroup.objects.create(subject="genus:Otherus")
+        self.assertIn("species:O-1", fact_game._Index().sections["hosts"])
+        cache.clear()
+        self.assertTrue(fact_game.available())
+
+
+class NothingLoadedTests(PageBehaviourCase):
+    """Production today: no release, no open group. The game is not there, and nothing else changes."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.user)
+
+    def test_the_page_says_so_and_asks_nothing(self):
+        page = self.client.get(reverse("fact_game"))
+        self.assertContains(page, "There is nothing to read yet")
+        self.assertNotContains(page, "fact_game.js")
+        self.assertNotContains(page, "Your reading")
+        answer = self.client.post(reverse("fact_game_next")).json()
+        self.assertIn("fg-nothing-left", answer["card"])
+        self.assertFalse(FactGameAnswer.objects.exists())
+
+    def test_the_game_home_and_how_to_play_do_not_mention_it(self):
+        for name in ("game_home", "game_how"):
+            with self.subTest(page=name):
+                self.assertNotContains(self.client.get(reverse(name)), "Check the Source")
+
+
+class PageTests(ReadingCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.anna)
+
+    def send(self, pick, row=None, **data):
+        row = row or FactGameAnswer.objects.filter(player=self.anna, choice="").latest("pk")
+        return self.client.post(reverse("fact_game_answer"), {"id": row.pk, "pick": pick, **data})
+
+    def card(self, pick, text="", **which):
+        """The result card after this answer to a statement handed out for it."""
+        return self.send(pick, self.hand(self.anna, **which), text=text).json()["card"]
+
+    def test_signed_in_only_and_changes_only_by_post(self):
+        self.client.logout()
+        for name in PAGES:
+            with self.subTest(page=name):
+                for answer in (self.client.get(reverse(name)), self.client.post(reverse(name))):
+                    self.assertRedirects(answer, f"{reverse('login')}?next={reverse(name)}", fetch_redirect_response=False)
+        self.client.force_login(self.anna)
+        for name in PAGES[1:]:
+            self.assertEqual(self.client.get(reverse(name)).status_code, 405)
+        self.assertFalse(FactGameAnswer.objects.exists())
+
+    def test_the_page(self):
+        page = self.client.get(reverse("fact_game"))
+        self.assertContains(page, '<h1 class="page-title">Check the Source</h1>', html=True)
+        for part in ("css/fact_game.css", "js/fact_game.js", 'id="fg-card"', "Read about", "Host plants", "Distribution", "Size"):
+            self.assertContains(page, part)
+        self.assertNotContains(page, "Your reading")        # nothing answered yet
+        self.assertFalse(FactGameAnswer.objects.exists())   # looking at the page hands out nothing
+
+    def test_the_game_home_and_how_to_play_show_it_when_there_is_something_to_read(self):
+        self.assertContains(self.client.get(reverse("game_home")), 'data-testid="source-game-tile"')
+        how = self.client.get(reverse("game_how"))
+        for part in ('id="source"', 'href="#source"', '<option value="source">', "Reading earns 50 points", "costs 117 points",
+                     "80% of your latest 20 checks", "you get 25 more", "not part of your score yet"):
+            self.assertContains(how, part)
+        KnowledgeOpenGroup.objects.all().delete()
+        self.assertNotContains(self.client.get(reverse("game_home")), "source-game-tile")
+        self.assertNotContains(self.client.get(reverse("game_how")), 'id="source"')
+
+    def test_a_statement_does_not_give_itself_away(self):
+        """A fact of ours, one we made up and one we know are the same card but for the words of the statement."""
+        self.settle()
+        shapes, kinds = [], []
+        for draw in (REAL, MADE, KNOWN):
+            FactGameAnswer.objects.all().delete()
+            with draws(draw):
+                answer = self.client.post(reverse("fact_game_next")).json()
+            self.assertEqual(list(answer), ["card"])
+            row = FactGameAnswer.objects.get()
+            card = answer["card"]
+            kinds.append(row.kind)
+            for part in (row.shown["statement"]["text"].split()[0], row.shown["link"], 'target="_blank" rel="noopener noreferrer"',
+                         "Yes, it says this", "No, it says something else", "It does not mention this", "go to the editors"):
+                self.assertIn(part, card)
+            for secret in (row.source_id, row.question, "kind", "check"):
+                self.assertNotIn(secret, card)
+            if row.fact_id:
+                self.assertNotIn(f'"{row.fact_id}"', card)
+            card = re.sub(r'name="csrfmiddlewaretoken" value="[^"]*"', "", card).replace(f'value="{row.pk}"', "")
+            shapes.append(re.findall(r"<(?:input|button|label|form|fieldset|div)\b[^>]*>", card))
+        self.assertEqual(kinds, ["real", "made", "settled"])
+        self.assertEqual(shapes[0], shapes[1])
+        self.assertEqual(shapes[0], shapes[2])
+        self.assertEqual(sum('type="radio"' in tag for tag in shapes[0]), 3)
+
+    def test_an_answer_gets_its_result_once(self):
+        row = self.hand(self.anna, fact_id="h2", source=SCHEDL)
+        first = self.send("yes", row)
+        card = first.json()["card"]
+        for part in ("Thank you. This fact is not settled yet.", "+50 points", "you get 25 more", "Your answer", "Host plant = <i>Picea abies",
+                     "No other reader has answered this one yet.", reverse("species_page", args=["T-1"]) + "#kg-hosts", "Flag this fact"):
+            self.assertIn(part, card)
+        self.assertNotIn("went to the editors", card)
+        self.assertIn("Source points", first.json()["reading"])
+        again = self.send("absent", row).json()   # a second answer changes nothing and shows the first result
+        self.assertIn("Thank you. This fact is not settled yet.", again["card"])
+        self.assertEqual((FactGameAnswer.objects.get().choice, FactGameReader.objects.get().points), ("yes", WORK))
+        self.assertFalse(KnowledgeVote.objects.exists())
+
+    def test_a_denial_of_a_fact_of_ours_says_where_it_went(self):
+        card = self.card("no", "Abies alba", fact_id="h2", source=SCHEDL)
+        for part in ("Thank you. This fact is not settled yet.", "+50 points", "Your answer and your note went to the editors"):
+            self.assertIn(part, card)
+        self.assertNotIn("Flag this fact", card)   # it is flagged
+        self.assertEqual((KnowledgeVote.objects.get().reason, KnowledgeComment.objects.get().text), ("other", "The source says: Abies alba"))
+        self.assertIn("Your answer went to the editors", self.card("absent", fact_id="p1"))
+
+    def test_what_the_result_of_a_check_says(self):
+        self.settle()
+        for pick, which, said in (
+                ("no", {"kind": "made", "says": ALBA}, ("Right. This was a check: we made this statement up.", "+50 points")),
+                ("yes", {"kind": "made", "says": ALBA}, ("This was a check: we made this statement up.", "−117 points", "add the fact on the species page")),
+                ("yes", {"kind": "settled", "fact_id": "h2", "source": SCHEDL}, ("Right. This was a check: this fact is settled.", "+50 points")),
+                ("absent", {"kind": "settled", "fact_id": "h2", "source": SCHEDL},
+                 ("this fact is settled, an editor checked it.", "−117 points", "Still sure? Flag this fact for the editors",
+                  '<details class="fg-flag" open', 'value="not_in_source" checked')),
+                ("yes", {"kind": "sure"}, ("Right. This was a check: we are fairly sure of this fact.", "+50 points")),
+                ("no", {"kind": "sure"}, ("we are fairly sure the source says this", "it costs nothing", "0 points", "Your answer went to the editors"))):
+            with self.subTest(pick=pick, which=which):
+                FactGameAnswer.objects.all().delete()
+                card = self.card(pick, **which)
+                for part in said:
+                    self.assertIn(part, card)
+                if which["kind"] == "made":
+                    self.assertNotIn("Flag this fact", card)   # there is no fact
+                    self.assertNotIn("editors", card)
+        self.assertEqual([vote.fact_id for vote in KnowledgeVote.objects.all()], ["h1"])   # only the last: a settled fact is not flagged by itself
+
+    def test_what_it_says_when_too_many_checks_were_wrong(self):
+        for right in (True, False, False, False, False):
+            self.check(self.anna, right)
+        card = self.card("no", "Abies alba", fact_id="h2", source=SCHEDL)
+        for part in ("0 points", "This answer earns nothing just now", "80%", "Your answer is kept here. It was not sent to the editors"):
+            self.assertIn(part, card)
+        for part in ("went to the editors", "Flag this fact", "you get 25 more"):
+            self.assertNotIn(part, card)
+        self.assertFalse(KnowledgeVote.objects.exists())
+        page = self.client.get(reverse("fact_game")).content.decode()
+        for part in ("1 of your latest 5 checks were right", "your flags are not sent to the editors", "flag not sent", "<dd>1 of 5</dd>"):
+            self.assertIn(part, page)
+
+    def test_what_other_readers_answered_is_shown_as_numbers_only(self):
+        for player, what in ((self.ben, "yes"), (self.carla, "absent"), (self.dana, "yes")):
+            self.ask(player, what, fact_id="h2", source=SCHEDL)
+        card = self.send("no", self.hand(self.anna, fact_id="h2", source=SCHEDL)).json()["card"]
+        self.assertIn("what 3 other readers answered", card)
+        self.assertEqual(re.findall(r'<span class="fg-count">(\d+)</span>', card), ["2", "0", "1"])   # yes, something else, not mentioned
+        for name in ("ben", "carla", "dana"):
+            self.assertNotIn(name, card)
+
+    def test_skipping_and_a_source_that_does_not_open_cost_nothing_and_go_on(self):
+        for pick in ("skip", "no_access"):
+            with self.subTest(pick=pick), draws(REAL):
+                self.client.post(reverse("fact_game_next"))
+                row = FactGameAnswer.objects.filter(player=self.anna, choice="").get()
+                answer = self.send(pick, row).json()
+                self.assertIn('data-testid="fg-question"', answer["card"])   # straight on to another one
+                self.assertNotIn(f'name="id" value="{row.pk}"', answer["card"])
+                row.refresh_from_db()
+                self.assertEqual((row.choice, row.right, row.points), (pick, None, 0))
+                FactGameAnswer.objects.filter(player=self.anna, choice="").delete()
+        self.assertFalse(FactGameReader.objects.exists())
+        self.assertIn("no points", self.client.get(reverse("fact_game")).content.decode())
+
+    def test_what_is_refused(self):
+        row = self.hand(self.anna)
+        for pick in ("", "9", "same", "0"):
+            with self.subTest(pick=pick):
+                self.assertEqual(self.send(pick, row).status_code, 400)
+        theirs = self.hand(self.ben)
+        for sent in ({"id": theirs.pk, "pick": "yes"}, {"id": "nothing", "pick": "yes"}, {"pick": "yes"}, {"id": 10 ** 20, "pick": "yes"}):
+            with self.subTest(sent=sent):   # not hers, or not there: she gets her own statement again, and nothing is answered
+                answer = self.client.post(reverse("fact_game_answer"), sent)
+                self.assertIn("updated in the meantime", answer.json()["card"])
+        self.assertFalse(FactGameAnswer.objects.exclude(choice="").exists())
+
+    def test_the_time_it_took_is_kept_within_reason(self):
+        for sent, kept in (("42", 42), ("999999", 3600), ("-5", None), ("soon", None)):
+            FactGameAnswer.objects.all().delete()
+            self.send("yes", self.hand(self.anna), seconds=sent)
+            self.assertEqual(FactGameAnswer.objects.get().seconds, kept)
+
+    def test_your_reading(self):
+        self.send("no", self.hand(self.anna))
+        self.send("skip", self.hand(self.anna, fact_id="h2", source=SCHEDL))
+        self.send("yes", self.hand(self.anna, kind="made", says=ALBA))
+        self.update("remove", "h1", note="Not in the paper")
+        page = self.client.get(reverse("fact_game")).content.decode()
+        for part in ("Your reading", "<dd>2</dd>", "<dd>0 of 1</dd>", "<dd>−42</dd>", "Not a proven reader yet", "you have 1",
+                     "<strong>+75</strong> settled", "first +50: an editor updated the fact", "<strong>−117</strong> check",
+                     "no points", "Skipped", "Host plant = <i>Pinus radiata"):
+            self.assertIn(part, page)
+        self.assertEqual(scored(FactGameAnswer.objects.get(player=self.anna, kind="made")), COST)
+
+
+class FlagTests(ReadingCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.anna)
+
+    def flag(self, row, **data):
+        return self.client.post(reverse("fact_game_flag"), {"id": row.pk, **data})
+
+    def test_a_flag_is_a_question_this_vote_on_the_facts_page_with_its_reason(self):
+        row = self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
+        answer = self.flag(row, reason="needs_detail", text="Which part of the tree?")
+        self.assertContains(answer, "Your flag shows beside the fact")
+        vote = KnowledgeVote.objects.get()
+        self.assertEqual((vote.fact_id, vote.user, vote.agrees, vote.reason), ("h2", self.anna, False, "needs_detail"))
+        self.assertEqual(KnowledgeComment.objects.get().text, "Which part of the tree?")
+        self.assertEqual(FactGameAnswer.objects.get().flag, "sent")
+        self.assertContains(self.client.get(reverse("fact_card", args=["h2"])), "Which part of the tree?")   # beside the fact
+
+    def test_a_settled_fact_can_still_be_flagged_after_the_result(self):
+        self.settle()
+        row = self.ask(self.anna, "absent", fact_id="h2", source=SCHEDL, kind="settled")
+        self.assertFalse(KnowledgeVote.objects.exists())
+        self.assertEqual(self.flag(row, reason="not_in_source").status_code, 200)
+        self.assertEqual((KnowledgeVote.objects.get().reason, scored(row)), ("not_in_source", COST))   # the flag changes no points
+
+    def test_what_is_refused(self):
+        waiting, made = self.hand(self.anna), self.ask(self.anna, "no", kind="made", says=ALBA)
+        skipped, theirs = self.ask(self.anna, "skip", fact_id="h2", source=SCHEDL), self.ask(self.ben, "yes", fact_id="p1")
+        for row, why in ((waiting, "answer first"),   # it would tell a fact from a made-up statement
+                         (skipped, "answer first"), (theirs, "answer first"), (made, "no fact to flag")):
+            with self.subTest(row=row.pk):
+                self.assertContains(self.flag(row, reason="not_in_source"), why, status_code=400)
+        self.say(waiting, "yes")
+        for data, why in (({}, "say why"), ({"reason": "because"}, "say why"), ({"reason": "other"}, "explain it")):
+            with self.subTest(data=data):
+                self.assertContains(self.flag(waiting, **data), why, status_code=400)
+        self.assertEqual(self.client.post(reverse("fact_game_flag"), {"reason": "doubtful"}).status_code, 400)
+        self.assertFalse(KnowledgeVote.objects.exists())
+
+    def test_a_fact_of_a_group_that_was_closed_since_cannot_be_flagged(self):
+        row = self.ask(self.anna, "yes")
+        KnowledgeOpenGroup.objects.all().delete()
+        self.assertContains(self.flag(row, reason="doubtful"), "not open", status_code=400)
+        waiting = self.hand(self.anna, fact_id="h2", source=SCHEDL)
+        self.assertEqual(self.say(waiting, "absent").flag, "")   # and a denial is saved all the same, only not sent
+        self.assertFalse(KnowledgeVote.objects.exists())

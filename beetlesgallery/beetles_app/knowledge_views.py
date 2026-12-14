@@ -80,11 +80,12 @@ def species_page(request, species_id):
     taxon = get_object_or_404(Taxon, valid_species_id=species_id)
     mode = editing(request)   # worked out here, not read back from the sections: without a release there are none
     context = {"taxon": taxon, "title": taxon.scientific_name, "authority": taxon.scientific_name_authority, "csv_args": species_id,
-               "editing": mode, **knowledge.sections(knowledge.species_subject(species_id), request.user, mode)}
+               "editing": mode, **knowledge.sections(knowledge.species_subject(species_id), request.user, mode, species=taxon)}
     if request.GET.get("panel"):
         return render(request, "beetles/includes/taxon_facts.html", {**context, "panel": True})
     context["images"], context["n_images"] = knowledge.images(species_id)
-    context["all_images"] = {"genus": taxon.genus, "species": taxon.species, "subspecies": taxon.subspecies}
+    names = (("genus", taxon.genus), ("species", taxon.species), ("subspecies", taxon.subspecies))
+    context["all_images"] = urlencode([(rank, name) for rank, name in names if name])
     context["tree"] = urlencode({"species": species_id})
     context["names"] = taxon.synonyms.order_by("year", "described_scientific_name")
     context["above"] = [(rank, getattr(taxon, rank)) for rank in ("subfamily", "tribe", "genus") if getattr(taxon, rank)]
@@ -114,7 +115,7 @@ def group_page(request, rank, name):
                "editing": mode, **knowledge.sections(f"{rank}:{name}", request.user, mode)}
     context["images"] = [card for card in context["children"] if card["thumb"]][:4]   # one of each of four of its taxa
     context["before"], context["after"] = knowledge.beside(rank, name, first)
-    context["all_images"] = {rank: name}
+    context["all_images"] = urlencode({rank: name})
     context["above"] = [(r, getattr(first, r)) for r in ("subfamily", "tribe", "genus")
                         if people.RANKS.index(r) < people.RANKS.index(rank) and getattr(first, r)]
     context["tree"] = urlencode([*context["above"], (rank, name)])
@@ -258,6 +259,20 @@ def _download(subjects, name):
 def species_csv(request, species_id):
     taxon = get_object_or_404(Taxon, valid_species_id=species_id)
     return _download([knowledge.species_subject(species_id)], taxon.scientific_name)
+
+
+@login_required
+@require_GET
+def group_shared(request, rank, name):
+    """Which species are behind one line of "Shared by its species", for the pop-up."""
+    name, asked = _group(rank, name), {one: request.GET.get(one, "") for one in ("kind", "level", "value", "character", "sex")}
+    found = knowledge.sharing(rank, name, **asked)
+    if not found["has"]:
+        raise Http404("Nothing shared")
+    shown = knowledge.SHARING_SHOWN
+    return render(request, "beetles/includes/fact_sharing.html", {
+        "rank": rank, "name": name, "about": found["about"], "value": asked["value"], "italic": asked["level"] in ("genus", "species"), "sex": asked["sex"],
+        "has": found["has"][:shown], "n_has": len(found["has"]), "others": found["others"][:shown], "n_others": len(found["others"])})
 
 
 @login_required

@@ -1,0 +1,27 @@
+{% load fact_game_tags %}
+{% comment %}
+"Your reading" under Check the Source (fact_game.reading): the totals, how the checks went, and the last answers with
+the points they have now. The first points are shown beside them when an update or other readers changed them since.
+{% endcomment %}
+{% if answers %}
+<h2 class="section-heading">Your reading</h2>
+<dl class="fg-totals" data-testid="fg-totals">
+  <div><dt>Read</dt><dd>{{ reader.answers }}</dd></div>
+  <div><dt>Checks right</dt><dd>{{ reader.checks_right }} of {{ reader.checks }}</dd></div>
+  <div><dt>Source points</dt><dd>{{ reader.points|signed_points }}</dd></div>
+</dl>
+{% if not reliable %}<p class="fg-note" data-testid="fg-unreliable">{{ recent_right }} of your latest {{ recent }} checks were right. Until {{ needs }} of them are, your answers earn nothing and your flags are not sent to the editors. Every check you get right brings that closer; take your time with the source.</p>{% endif %}
+<p class="fg-hint" data-testid="fg-proven">{% if reader.proven %}You are a proven reader: your answers count toward settling a fact.{% else %}Not a proven reader yet. That takes {{ least }} checks, nearly all of them right; you have {{ reader.checks }}.{% endif %}</p>
+<ul class="fg-last" data-testid="fg-last">
+  {% for one in last %}
+  <li>
+    <span class="fg-what"><i>{{ one.name }}</i> &middot; {{ one.says.what }} = {% if one.says.italic %}<i>{{ one.says.value }}</i>{% else %}{{ one.says.value }}{% endif %}<br><span class="fg-said">{{ one.said }}{% if one.held %} &middot; flag not sent{% endif %}</span></span>
+    {% if one.judged %}
+    <span class="fg-state"><strong>{{ one.points|signed_points }}</strong> {% if one.state == "check" %}check{% else %}{{ one.state }}{% endif %}{% if one.first is not None %}<br><span class="fg-first">first {{ one.first|signed_points }}: {{ one.why }}</span>{% endif %}</span>
+    {% else %}
+    <span class="fg-state">no points</span>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}

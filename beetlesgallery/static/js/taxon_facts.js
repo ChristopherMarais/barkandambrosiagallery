@@ -219,11 +219,22 @@
     document.addEventListener("click", function (e) { if (!form.contains(e.target)) close(); });
   });
 
+  // A link can open a page at one fact: ...#fact=<its id> (the list of questioned facts does)
+  var asked = /^#fact=(.+)/.exec(location.hash);
+  if (asked) openFact(decodeURIComponent(asked[1]));
+  // On a phone the row of lists on the Updates page scrolls sideways: bring the chosen one into view
+  var chosen = document.querySelector('.kg-lists [aria-selected="true"]');
+  if (chosen) chosen.scrollIntoView({ block: "nearest", inline: "nearest" });
+
   // For the taxonomy browser: put the facts of a species, or the whole panel of a group, into an element.
   window.loadTaxonFacts = function (element, url) {
     element.dataset.kgUrl = url;
     fetch(url + "?panel=1").then(read)
-      .then(function (html) { if (element.isConnected) element.innerHTML = html; })
+      .then(function (html) {
+        if (!element.isConnected) return;
+        element.innerHTML = html;
+        if (window.progressiveImages) window.progressiveImages(element);   // its large photos, sharp
+      })
       .catch(function () {
         if (element.isConnected) element.innerHTML = '<p class="kg-note">The facts could not be loaded.</p>';
       });
