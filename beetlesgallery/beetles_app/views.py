@@ -1557,6 +1557,8 @@ def tool_classify(request):
                 "message": "Processing failed. Please try again later."
             }, status=500)
         data["keep_threshold"] = classify_assist.KEEP_THRESHOLD   # what was kept, whatever the slider says
+        from . import taxon_links
+        taxon_links.add_links(data)   # each name that is in our species list leads to it; never fails the answer
         return JsonResponse(data)
     if request.method == 'POST' and request.POST.get("asset"):
         return JsonResponse({"status": "error", "message": "That photo is not in the gallery."}, status=404)
