@@ -690,7 +690,7 @@
     markShown(node.species_id, null);
     // #618 tax-mobile: on a phone, open the species as its own full-screen page over the tree (CSS:
     // .mobile-species-open), with a back button, instead of a panel below a tall tree you'd have to scroll to see.
-    if (isPhone()) {
+    if (window.matchMedia("(max-width: 899px)").matches) {
       openMobileSpecies(node.species_id);
     }
 
