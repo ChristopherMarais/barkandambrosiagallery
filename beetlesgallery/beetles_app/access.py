@@ -8,8 +8,8 @@ Basic** (areas.py): everything there is to read or download (specimen pages and 
 game (Beetle Detective).
 
 Someone signed in can ask for more with a short note ("What would you like to help with?"). The approvers are told
-straight away and grant what they think right on My Account -> Access Requests, from the editing areas only
-(areas.REQUESTABLE): never the Admin areas, staff or superuser.
+straight away and grant what they think right on My Account -> Access Requests, from the switches that are at "Only
+people I tick" right now and are not site-level tools (areas.requestable()): never the Admin areas, staff or superuser.
 """
 import logging
 from datetime import timedelta
@@ -58,7 +58,8 @@ def area_labels(keys):
 
 def extras(keys):
     """The requested areas a superuser has to decide on: the ones a request can give (old requests may name others)."""
-    return [k for k in keys if k in site_areas.REQUESTABLE]
+    open_now = site_areas.requestable()
+    return [k for k in keys if k in open_now]
 
 
 def grouped(wanted):
@@ -291,8 +292,9 @@ class Decision:
 
 
 def _grant(access_request, areas, decided_by):
-    """Activate the requester's account if needed and grant these areas (adding to what they have, never removing)."""
-    from .models import AreaGrant
+    """Activate the requester's account if needed and give these areas (adding to what they have, never removing).
+    A switch that was taken away from them is given back by this; every change is logged (access_switches.py)."""
+    from . import access_switches
 
     user = access_request.user
     if user is None:
@@ -302,8 +304,7 @@ def _grant(access_request, areas, decided_by):
     if not user.is_active:
         user.is_active = True
         user.save(update_fields=["is_active"])
-    for area in areas:
-        AreaGrant.objects.get_or_create(user=user, area=area, defaults={"granted_by": decided_by})
+    access_switches.set_person(user, {area: access_switches.GIVEN for area in areas}, decided_by, access_switches.REQUEST)
     return user
 
 
@@ -316,13 +317,14 @@ def _discard_unused_account(access_request):
 
 def decide(request_id, choice, decided_by, note, absolute_uri, areas=None):
     """
-    Decide an open request: ``choice`` "grant" gives the account the chosen ``areas`` (any of areas.REQUESTABLE; none means
+    Decide an open request: ``choice`` "grant" gives the account the chosen ``areas`` (any of areas.requestable(); none means
     it stays Basic), "deny" gives nothing more (a working account stays Basic). Then the applicant is emailed.
     ``absolute_uri`` is request.build_absolute_uri. Raises AccessError with a message for the approver.
     """
     if choice not in ("grant", DENY):
         raise AccessError("Choose what to grant, or Deny.")
-    areas = [a for a in (areas or []) if a in site_areas.REQUESTABLE]   # never the Admin areas through a request
+    open_now = site_areas.requestable()
+    areas = [a for a in (areas or []) if a in open_now]   # never the Admin areas through a request
     note = (note or "").strip()[:1000]
 
     with transaction.atomic():

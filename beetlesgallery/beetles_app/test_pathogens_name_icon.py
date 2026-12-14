@@ -36,9 +36,9 @@ class PathogensNameTests(SimpleTestCase):
             self.assertIn('label="Pathogens" %}', read("beetles/" + name), name)
 
     def test_the_access_area_is_named_for_it(self):
-        source = Path(areas.__file__).read_text(encoding="utf-8")
-        self.assertIn('("Pathogens", [', source)
-        self.assertIn('(INTERACTIONS, "Pathogen records",', source)
+        switch = areas.BY_KEY[areas.INTERACTIONS]
+        self.assertEqual(switch.label, "Pathogen records")
+        self.assertEqual(switch.page, "Pathogens: Records")
 
 
 class CrossedOutBeetleIconTests(SimpleTestCase):

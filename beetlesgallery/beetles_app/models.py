@@ -1959,10 +1959,15 @@ class AccessRequest(models.Model):
 
 
 class AreaGrant(models.Model):
-    """An extra area (see areas.py) given to one person on top of their role. Set on the My Account page."""
+    """
+    One access switch (see areas.py) set for one person, whatever the switch's default for the whole site says:
+    given to them (allowed) or taken away from them (not allowed). No row: they have what everyone has. Set in the
+    person's window on the Account page and when an access request is approved (access_switches.py).
+    """
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="area_grants")
     area = models.CharField(max_length=30)
+    allowed = models.BooleanField(default=True, help_text="Yes: given to this person. No: taken away from them.")
     granted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -1971,7 +1976,61 @@ class AreaGrant(models.Model):
         constraints = [models.UniqueConstraint(fields=["user", "area"], name="area_grant_one_per_user_area")]
 
     def __str__(self):
-        return f"{self.user} - {self.area}"
+        return f"{self.user} - {self.area}{'' if self.allowed else ' (taken away)'}"
+
+
+class AccessDefault(models.Model):
+    """
+    The default of one access switch for the whole site, once a superuser changed it on Account -> Access: who has
+    the switch without anybody giving it to them (areas.VISITORS, ACCOUNTS or TICKED). A switch without a row has the
+    default written in areas.py, and so does one whose row holds a level that switch may not take.
+    """
+
+    key = models.CharField(max_length=30, primary_key=True, help_text="The switch (areas.py)")
+    level = models.CharField(max_length=10)
+    changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    changed_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "access_default"
+
+    def __str__(self):
+        return f"{self.key}: {self.level}"
+
+
+@receiver([post_save, post_delete], sender=AccessDefault)
+def _forget_cached_access_defaults(sender, **kwargs):
+    """The defaults are read through the cache (areas.stored_defaults): forget them now, and again once the change
+    is in the database, so a request in between cannot put the old ones back for long."""
+    from .areas import clear_defaults_cache
+    clear_defaults_cache()
+    transaction.on_commit(clear_defaults_cache)
+
+
+class AccessChange(models.Model):
+    """
+    The log of changes to access: a switch given to or taken from one person (before and after are "everyone",
+    "given" or "taken"), or the default of a switch for the whole site (before and after are levels). The names are
+    kept as text too, so a line still reads when an account is gone. Written by access_switches.log only.
+    """
+
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    by_name = models.CharField(max_length=150, blank=True)
+    person = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    person_name = models.CharField(max_length=150, blank=True)
+    whole_site = models.BooleanField(default=False, help_text="A default for everybody, not one person's switch")
+    switch = models.CharField(max_length=30)
+    before = models.CharField(max_length=10)
+    after = models.CharField(max_length=10)
+    via = models.CharField(max_length=10, help_text="Where it was changed: account, request, access or admin")
+
+    class Meta:
+        db_table = "access_change"
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.switch}: {self.before} -> {self.after} ({self.person_name or 'the whole site'})"
 
 
 class SiteNotice(models.Model):

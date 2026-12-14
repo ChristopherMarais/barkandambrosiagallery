@@ -1,105 +1,251 @@
 """
-What each person may use beyond a Basic account, set per person on the My Account page (and when approving an
-access request).
+Who may use what: the access switches (owner, 14 Dec 2026; docs/access.md).
+
+Every page, tab and function that is checked here is a switch (SWITCHES, the one list). A switch has a default for
+the whole site: "Visitors too", "Every account" or "Only people I tick". A superuser can change that default on
+Account -> Access, and can give a switch to one person or take it away from them, whatever the default says, in the
+person's window on the Account page. The code asks one question, has_area(user, key):
+
+1. a superuser has everything, always;
+2. a switch given to the person, or taken away from them, decides;
+3. a switch they were given that includes this one gives it too (INCLUDED: editing names and records includes
+   boxes; bulk validation includes validating one at a time);
+4. otherwise the switch's default: "Visitors too" is yes for everybody, signed in or not; "Every account" is yes for
+   a signed-in, active account; "Only people I tick" is no.
+
+The defaults written here are the rules the site had before there were switches, so nothing changes until a
+superuser changes a setting:
 
 * Basic (every account, approved automatically once the email is confirmed): the image browser with every specimen's
   page, downloads, the taxonomy browser, the interactions page, IBBI-AI and the game (Beetle Detective). Everything
-  there is to read or download (owner, 2026-11-18: signing up should be simple, nobody picks permissions).
-* Each area below (all of them change something) is granted on its own (AreaGrant), to anyone, staff or not, so two curators can have different
-  access. Superusers have everything. "Staff" is only a preset that ticks the usual curator areas (and lets someone
-  into Django's own admin pages).
+  there is to read or download (owner, 2026-11-18: signing up should be simple, nobody picks permissions). Of these,
+  specimen pages ("details") and downloads ("download") are switches already, at "Every account".
+* Everything that changes something is at "Only people I tick" (KEYS), given one by one (AreaGrant), to anyone, staff
+  or not, so two curators can have different access. "Staff" is only a preset that ticks the usual curator areas
+  (and lets someone into Django's own admin pages).
 * Validation is separate from editing: VALIDATE for one record at a time, BULK_VALIDATE for many at once. New
   uploads always arrive unvalidated.
 * So is updating facts: FACTS for one fact at a time, BULK_FACTS for many at once. Neither comes with the other.
 
-Specimen pages ("details") and downloads ("download") used to be granted one by one too; they are now part of every
-account (BASIC_AREAS), so old grants of them change nothing. Someone signed in can ask for more with a short note;
-an approver picks from REQUESTABLE, which never includes the Admin areas.
+Someone signed in can ask for more with a short note; an approver picks from requestable(): the switches that are
+at "Only people I tick" right now and are not site-level tools.
 """
+import logging
+from dataclasses import dataclass
 from functools import wraps
 
 from django.contrib.auth.views import redirect_to_login
+from django.core.cache import cache
 from django.shortcuts import render
+
+logger = logging.getLogger(__name__)
 
 DETAILS, DOWNLOAD = "details", "download"
 BOXES, ANNOTATE, VALIDATE, AI_RECOMMEND = "boxes", "annotate", "validate", "ai_recommend"
 UPLOAD, UPDATE, BULK_VALIDATE, PREDICTIONS, SPECIES = "upload", "update", "bulk_validate", "predictions", "species_tables"
 INTERACTIONS, NOTICE, FACTS, BULK_FACTS = "interactions", "site_notice", "facts", "bulk_facts"
 
-# Part of every account: nothing to grant (has_area is True for any signed-in, active account)
-BASIC_AREAS = [
-    (DETAILS, "Specimen pages", "Open each specimen's page with all its details."),
-    (DOWNLOAD, "Downloads", "Download images and their metadata in batches."),
-]
-BASIC_KEYS = {key for key, _, _ in BASIC_AREAS}
+# The default of a switch for the whole site: who has it without anybody giving it to them
+VISITORS, ACCOUNTS, TICKED = "visitors", "accounts", "ticked"
+LEVEL_LABELS = {VISITORS: "Visitors too", ACCOUNTS: "Every account", TICKED: "Only people I tick"}
+# Which defaults a switch may take, by what it opens. (A page that works without an account may take all three;
+# none of those is a switch yet.)
+READING = (ACCOUNTS, TICKED)    # reading or downloading that needs an account
+EDITING = (TICKED, ACCOUNTS)    # changing curated data: never visitors
+SITE_TOOLS = (TICKED,)          # site-level tools: only people a superuser ticks
 
-# What can be granted, grouped by the page it is used on: (page, [(key, label, description), ...])
-PAGES = [
-    ("Image annotation", [
-        (BOXES, "Edit bounding boxes", "Draw, move and remove boxes (not names or other details)."),
-        (ANNOTATE, "Edit names and records", "Change species names and image and ROI details (includes editing boxes)."),
-        (VALIDATE, "Validate", "Mark images and ROIs as validated, or take that back, one at a time."),
-        (AI_RECOMMEND, "AI recommendations", "Generate AI recommendations: boxes and suggested names."),
-    ]),
-    ("Data management", [
-        (UPLOAD, "Upload new images", "Upload new images with their details (CSV and ZIP). They arrive unvalidated."),
-        (UPDATE, "Update metadata", "Change existing records from a CSV (not their validation)."),
-        (BULK_VALIDATE, "Bulk validate", "Validate many records at once, from an update CSV or the validation list."),
-        (PREDICTIONS, "Model predictions", "Upload AI model predictions for many images."),
-        (BULK_FACTS, "Bulk update facts", "Update many facts on the species pages at once, from a CSV. They are on the pages without another editor's review."),
-        (SPECIES, "Species tables", "Upload and download the accepted species and the synonyms and old names."),
-    ]),
-    ("Pathogens", [
-        (INTERACTIONS, "Pathogen records", "Review proposed records, and upload or update records."),
-    ]),
-    ("Species pages", [
-        (FACTS, "Facts from publications", "Update facts, decide about the updates others suggest, open a genus for votes and comments, and hide comments."),
-    ]),
-    ("Site", [
-        (NOTICE, "Site notice", "Switch the notice at the top of every page on and off."),
-    ]),
-]
-AREAS = [area for _, items in PAGES for area in items]
-KEYS = [key for key, _, _ in AREAS]
-LABELS = {key: label for key, label, _ in AREAS + BASIC_AREAS}
-# The same areas, grouped (acc-groups, #618): what you change (Editing) and site-level configuration (Admin).
-GROUP_ORDER = ["Editing", "Admin"]
-GROUP_OF = {
-    BOXES: "Editing", ANNOTATE: "Editing", VALIDATE: "Editing", AI_RECOMMEND: "Editing",
-    UPLOAD: "Editing", UPDATE: "Editing", BULK_VALIDATE: "Editing", INTERACTIONS: "Editing",
-    FACTS: "Editing", BULK_FACTS: "Editing",
-    PREDICTIONS: "Admin", SPECIES: "Admin", NOTICE: "Admin",
+# Where a switch is listed: its section, then its tab. The keys are the ones of site_sections.py (a test keeps the
+# names the same as its tabs'). The Data tabs are planned; Pathogens is outside the sections, as "Site" would be.
+SECTION_LABELS = {"images": "Images", "taxonomy": "Taxonomy", "ai": "AI", "game": "Game", "account": "Account",
+                  "pathogens": "Pathogens", "site": "Site"}
+TAB_LABELS = {
+    ("images", "browse"): "Browse", ("images", "annotate"): "Annotate", ("images", "bulk_validate"): "Bulk validate",
+    ("images", "data"): "Data", ("taxonomy", "edit"): "Edit", ("taxonomy", "data"): "Data",
+    ("ai", "predictions"): "Predictions", ("account", "site_notice"): "Site notice", ("pathogens", "records"): "Records",
 }
-# What an approver can give through an access request: never the Admin areas (owner, 2026-11-18). A superuser can
-# still give those to someone by hand on the Account page.
-REQUESTABLE = [key for key in KEYS if GROUP_OF[key] != "Admin"]
+
+
+@dataclass(frozen=True)
+class Switch:
+    key: str            # what the code asks for: has_area(user, key), @area_required(key), {{ areas.<key> }}
+    label: str
+    description: str    # what it lets a person do
+    section: str        # where it is listed (SECTION_LABELS)
+    tab: str            # and under which tab of that section (TAB_LABELS)
+    default: str        # the code's default: who has it while no superuser has changed it
+    levels: tuple       # the defaults it may take
+    site_tool: bool = False   # a site-level tool: never given through an access request
+
+    @property
+    def page(self):
+        """The heading it is listed under: "Images: Annotate"."""
+        return f"{SECTION_LABELS[self.section]}: {TAB_LABELS[self.section, self.tab]}"
+
+
+# The one list of switches. To add one for a new page, tab or action: a line here, then check it in the view with
+# @area_required(key) or has_area(user, key). Nothing else (AreaGrant.area is plain text: no migration).
+SWITCHES = (
+    Switch(DETAILS, "Specimen pages", "Open each specimen's page with all its details.",
+           "images", "browse", ACCOUNTS, READING),
+    Switch(DOWNLOAD, "Downloads", "Download images and their metadata in batches.",
+           "images", "browse", ACCOUNTS, READING),
+    Switch(BOXES, "Edit bounding boxes", "Draw, move and remove boxes (not names or other details).",
+           "images", "annotate", TICKED, EDITING),
+    Switch(ANNOTATE, "Edit names and records", "Change species names and image and ROI details (includes editing boxes).",
+           "images", "annotate", TICKED, EDITING),
+    Switch(VALIDATE, "Validate", "Mark images and ROIs as validated, or take that back, one at a time.",
+           "images", "annotate", TICKED, EDITING),
+    Switch(AI_RECOMMEND, "AI recommendations", "Generate AI recommendations: boxes and suggested names.",
+           "images", "annotate", TICKED, EDITING),
+    Switch(BULK_VALIDATE, "Bulk validate", "Validate many records at once, from an update CSV or the validation list.",
+           "images", "bulk_validate", TICKED, EDITING),
+    Switch(UPLOAD, "Upload new images", "Upload new images with their details (CSV and ZIP). They arrive unvalidated.",
+           "images", "data", TICKED, EDITING),
+    Switch(UPDATE, "Update metadata", "Change existing records from a CSV (not their validation).",
+           "images", "data", TICKED, EDITING),
+    Switch(FACTS, "Facts from publications", "Update facts, decide about the updates others suggest, open a genus for votes and comments, and hide comments.",
+           "taxonomy", "edit", TICKED, EDITING),
+    Switch(BULK_FACTS, "Bulk update facts", "Update many facts on the species pages at once, from a CSV. They are on the pages without another editor's review.",
+           "taxonomy", "data", TICKED, EDITING),
+    Switch(SPECIES, "Species tables", "Upload and download the accepted species and the synonyms and old names.",
+           "taxonomy", "data", TICKED, SITE_TOOLS, site_tool=True),
+    Switch(PREDICTIONS, "Model predictions", "Upload AI model predictions for many images.",
+           "ai", "predictions", TICKED, SITE_TOOLS, site_tool=True),
+    Switch(NOTICE, "Site notice", "Switch the notice at the top of every page on and off.",
+           "account", "site_notice", TICKED, SITE_TOOLS, site_tool=True),
+    Switch(INTERACTIONS, "Pathogen records", "Review proposed records, and upload or update records.",
+           "pathogens", "records", TICKED, EDITING),
+)
+BY_KEY = {switch.key: switch for switch in SWITCHES}
+ALL_KEYS = [switch.key for switch in SWITCHES]
+
+# Views of the list, under the names the code has always used: (key, label, description).
+# Part of every account by the code's default (nothing to give while that default stands)
+BASIC_AREAS = [(s.key, s.label, s.description) for s in SWITCHES if s.default == ACCOUNTS]
+BASIC_KEYS = {key for key, _, _ in BASIC_AREAS}
+# Given one by one by the code's default: everything that changes something
+AREAS = [(s.key, s.label, s.description) for s in SWITCHES if s.default == TICKED]
+KEYS = [key for key, _, _ in AREAS]
+LABELS = {s.key: s.label for s in SWITCHES}
+# Every switch, grouped by section and tab: (heading, [(key, label, description), ...])
+PAGES = []
+for _switch in SWITCHES:
+    if not PAGES or PAGES[-1][0] != _switch.page:
+        PAGES.append((_switch.page, []))
+    PAGES[-1][1].append((_switch.key, _switch.label, _switch.description))
+
+
+def group_of(key):
+    """For an access request: reading (Viewing), what you change (Editing) or site-level configuration (Admin)."""
+    switch = BY_KEY[key]
+    return "Admin" if switch.site_tool else "Viewing" if switch.levels == READING else "Editing"
+
+
+# The same areas, grouped (acc-groups, #618): what you change (Editing) and site-level configuration (Admin).
+GROUP_ORDER = ["Viewing", "Editing", "Admin"]
+GROUP_OF = {key: group_of(key) for key in KEYS}
+# What an approver can give through an access request while the code's defaults stand: never the Admin areas (owner,
+# 2026-11-18). A superuser can still give those to someone by hand on the Account page. requestable() is the list
+# right now, which follows the defaults a superuser has changed.
+REQUESTABLE = [s.key for s in SWITCHES if s.default == TICKED and not s.site_tool]
 # Areas that come with another one: editing names and records includes boxes; bulk validation includes validating one at a time
 INCLUDED = {BOXES: {ANNOTATE}, VALIDATE: {BULK_VALIDATE}}
 # The "Staff" preset on the account page (what a curator usually needs); every box can still be changed one by one.
 # Before areas were granted one by one, a curator ("staff") had these.
 CURATOR_AREAS = [BOXES, ANNOTATE, VALIDATE, AI_RECOMMEND, UPLOAD, UPDATE, INTERACTIONS]
 
+# The defaults a superuser changed (models.AccessDefault) are asked for on every request, so they are kept in the
+# cache. The cache is cleared when one changes (models.py); the short life covers a clearing that did not get through.
+DEFAULTS_CACHE_KEY = "access:defaults:v1"
+DEFAULTS_CACHE_SECONDS = 60
+
+
+def stored_defaults():
+    """
+    {switch key: level} for the defaults a superuser changed: from the cache, or from the table when the cache has
+    nothing (or cannot be reached). When the table cannot be read either, {}: the code's defaults, and a line in the log.
+    """
+    try:
+        stored = cache.get(DEFAULTS_CACHE_KEY)
+    except Exception:
+        logger.exception("Could not read the access defaults from the cache")
+        stored = None
+    if stored is None:
+        try:
+            from .models import AccessDefault
+            stored = dict(AccessDefault.objects.values_list("key", "level"))
+        except Exception:
+            logger.exception("Could not read the access defaults from the database: using the code's defaults")
+            return {}
+        try:
+            cache.set(DEFAULTS_CACHE_KEY, stored, DEFAULTS_CACHE_SECONDS)
+        except Exception:
+            logger.exception("Could not keep the access defaults in the cache")
+    return stored
+
+
+def clear_defaults_cache():
+    cache.delete(DEFAULTS_CACHE_KEY)
+
+
+def current_levels(user=None):
+    """
+    {switch key: level} right now: the default a superuser set where the switch may take it, else the code's.
+    Remembered on the user object, so one request asks the cache once however many switches it checks.
+    """
+    levels = getattr(user, "_switch_levels", None) if user is not None else None
+    if levels is None:
+        stored = stored_defaults()
+        levels = {s.key: stored[s.key] if stored.get(s.key) in s.levels else s.default for s in SWITCHES}
+        if user is not None:
+            try:
+                user._switch_levels = levels
+            except AttributeError:
+                pass
+    return levels
+
+
+def _signed_in(user):
+    return bool(getattr(user, "is_authenticated", False) and getattr(user, "is_active", False))
+
+
+def person_switches(user):
+    """(given, taken away): the switches set for this one account, read once per user object."""
+    if not getattr(user, "is_authenticated", False):
+        return set(), set()
+    given, taken = getattr(user, "_granted_areas", None), getattr(user, "_removed_areas", None)
+    if given is None or taken is None:
+        from .models import AreaGrant
+        rows = list(AreaGrant.objects.filter(user=user).values_list("area", "allowed"))
+        given = user._granted_areas = {area for area, allowed in rows if allowed}
+        taken = user._removed_areas = {area for area, allowed in rows if not allowed}
+    return given, taken
+
 
 def granted_areas(user):
-    """The areas explicitly granted to this user (not counting their role)."""
-    if not getattr(user, "is_authenticated", False):
-        return set()
-    cached = getattr(user, "_granted_areas", None)
-    if cached is None:
-        from .models import AreaGrant
-        cached = user._granted_areas = set(AreaGrant.objects.filter(user=user).values_list("area", flat=True))
-    return cached
+    """The areas explicitly given to this user (not counting their role, or what every account has)."""
+    return person_switches(user)[0]
 
 
 def has_area(user, area):
-    """Superusers have every area; every account has the BASIC_AREAS; anyone else (staff included) has the areas granted
-    to them, plus the ones those include (INCLUDED)."""
-    if not (getattr(user, "is_authenticated", False) and user.is_active):
-        return False
-    if user.is_superuser or area in BASIC_KEYS:
-        return True
-    granted = granted_areas(user)
-    return area in granted or bool(INCLUDED.get(area, set()) & granted)
+    """
+    May this person (or visitor) use this switch? The rule at the top of this file: superusers have everything; a
+    switch given to or taken from the person decides; then a given switch that includes it (INCLUDED); then the
+    switch's default for the whole site. An account that is switched off counts as a visitor.
+    """
+    signed_in = _signed_in(user)
+    if signed_in:
+        if user.is_superuser:
+            return True
+        given, taken = person_switches(user)
+        if area in given:
+            return True
+        if area in taken:
+            return False
+        if INCLUDED.get(area, set()) & given:
+            return True
+    level = current_levels(user).get(area, TICKED)   # a key that is not in the list: only people it was given to
+    return level == VISITORS or (level == ACCOUNTS and signed_in)
 
 
 def area_required(area, page="accounts/needs_access.html"):
@@ -123,30 +269,48 @@ def area_required(area, page="accounts/needs_access.html"):
 def areas_for_templates(request):
     """{'areas': {'annotate': bool, ...}} for templates, e.g. {% if areas.annotate %}."""
     user = getattr(request, "user", None)
-    return {"areas": {key: has_area(user, key) for key in [*BASIC_KEYS, *KEYS]}}
+    return {"areas": {key: has_area(user, key) for key in ALL_KEYS}}
+
+
+def requestable(user=None):
+    """What an access request can give right now: the switches at "Only people I tick" that are not site-level tools."""
+    levels = current_levels(user)
+    return [s.key for s in SWITCHES if levels[s.key] == TICKED and not s.site_tool]
 
 
 def page_groups(granted=()):
-    """For forms: [{"page": ..., "areas": [{"key", "label", "description", "checked"}]}] in PAGES order."""
-    granted = set(granted)
-    return [{"page": page, "areas": [{"key": k, "label": label, "description": d, "checked": k in granted}
-                                     for k, label, d in items]} for page, items in PAGES]
+    """
+    For forms and lists: every switch, grouped by section and tab in the list's order.
+    [{"page": "Images: Annotate", "areas": [{"key", "label", "description", "checked", "level", "level_label",
+    "levels", "everyone", "site_tool"}]}]; "everyone" says whether an account has it right now without being given it.
+    """
+    granted, levels = set(granted), current_levels()
+    groups = []
+    for switch in SWITCHES:
+        if not groups or groups[-1]["page"] != switch.page:
+            groups.append({"page": switch.page, "section": switch.section, "tab": switch.tab, "areas": []})
+        level = levels[switch.key]
+        groups[-1]["areas"].append({
+            "key": switch.key, "label": switch.label, "description": switch.description,
+            "checked": switch.key in granted, "level": level, "level_label": LEVEL_LABELS[level],
+            "levels": [(one, LEVEL_LABELS[one]) for one in switch.levels], "everyone": level != TICKED,
+            "site_tool": switch.site_tool,
+        })
+    return groups
 
 
 def grouped_areas(wanted=()):
-    """The REQUESTABLE areas grouped by GROUP_ORDER (so only Editing), each tagged with whether it was asked for.
+    """What a request can give right now (requestable), grouped by GROUP_ORDER, each tagged with whether it was asked for.
 
     Requested areas are listed first within their group (acc-groups, acc-asked, #618), so a reviewer sees what was
     asked for without hunting through every box.
     """
-    wanted = set(wanted)
+    wanted, open_now = set(wanted), set(requestable())
     by_group = {g: [] for g in GROUP_ORDER}
-    for key, label, description in AREAS:
-        if key not in REQUESTABLE:
-            continue
-        by_group[GROUP_OF[key]].append(
-            {"key": key, "label": label, "description": description, "wanted": key in wanted}
-        )
+    for switch in SWITCHES:
+        if switch.key in open_now:
+            by_group[group_of(switch.key)].append({"key": switch.key, "label": switch.label,
+                                                   "description": switch.description, "wanted": switch.key in wanted})
     for areas_in_group in by_group.values():
         areas_in_group.sort(key=lambda a: not a["wanted"])
     return [{"group": g, "areas": by_group[g]} for g in GROUP_ORDER if by_group[g]]

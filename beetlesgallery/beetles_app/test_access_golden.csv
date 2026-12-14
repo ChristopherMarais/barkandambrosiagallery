@@ -1,0 +1,340 @@
+address,method,visitor,basic,boxes,annotate,validate,ai_recommend,upload,update,bulk_validate,predictions,species_tables,interactions,site_notice,facts,bulk_facts,staff,superuser
+^media/(?P<path>.*)$,GET,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+^media/(?P<path>.*)$,POST,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+access_csv,GET,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,page
+access_csv,POST,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,wrong method
+access_requests,GET,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,page
+access_requests,POST,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,to access_requests
+access_switches,GET,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,page
+access_switches,POST,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,to access_switches
+accounts/request-access/sent/,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+accounts/request-access/sent/,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+admin:area grants,GET,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,no access,page
+admin:area grants,POST,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,no access,page
+admin:index,GET,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,page,page
+admin:index,POST,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,page,page
+admin_described_names,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,no access,page
+admin_described_names,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,no access,page
+admin_valid_species,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,no access,page
+admin_valid_species,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,no access,page
+api-root,DELETE,no access,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+api-root,GET,no access,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+api-root,PATCH,no access,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+api-root,POST,no access,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+api-root,PUT,no access,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+beetle_detail,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+beetle_detail,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+beetles-accept-ai-suggestion,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-accept-ai-suggestion,GET,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-accept-ai-suggestion,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-accept-ai-suggestion,POST,no access,no access,no access,bad request,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
+beetles-accept-ai-suggestion,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-bulk-update,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-bulk-update,GET,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-bulk-update,PATCH,no access,no access,bad request,bad request,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
+beetles-bulk-update,POST,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-bulk-update,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-detail,DELETE,no access,no access,no access,status 204,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,status 204
+beetles-detail,GET,no access,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+beetles-detail,PATCH,no access,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+beetles-detail,POST,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-detail,PUT,no access,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+beetles-images-with-annotations,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-images-with-annotations,GET,no access,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+beetles-images-with-annotations,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-images-with-annotations,POST,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-images-with-annotations,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-label-history,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-label-history,GET,no access,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+beetles-label-history,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-label-history,POST,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-label-history,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-label-history-counts,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-label-history-counts,GET,no access,no access,bad request,bad request,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
+beetles-label-history-counts,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-label-history-counts,POST,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-label-history-counts,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-list,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-list,GET,no access,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+beetles-list,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-list,POST,no access,no access,status 201,status 201,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,status 201
+beetles-list,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-unvalidate,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-unvalidate,GET,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-unvalidate,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-unvalidate,POST,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+beetles-unvalidate,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-validate,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-validate,GET,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-validate,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles-validate,POST,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+beetles-validate,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+beetles_image_browser,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+beetles_image_browser,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+bulk_validate,GET,sign in,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,no access,no access,no access,page
+bulk_validate,POST,sign in,no access,no access,no access,no access,no access,no access,no access,to bulk_validate,no access,no access,no access,no access,no access,no access,no access,to bulk_validate
+changes_csv,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,page
+changes_csv,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,wrong method
+comment_hide,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+comment_hide,POST,sign in,page,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
+create_account,GET,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,page
+create_account,POST,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,page
+data_management,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+data_management,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+described_names_for_species,GET,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
+described_names_for_species,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+download_described_names_ref,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found,no access,no access,no access,no access,no access,not found
+download_described_names_ref,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found,no access,no access,no access,no access,no access,not found
+download_taxonomy_archive,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found,no access,no access,no access,no access,no access,not found
+download_taxonomy_archive,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found,no access,no access,no access,no access,no access,not found
+download_taxonomy_ref,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found,no access,no access,no access,no access,no access,not found
+download_taxonomy_ref,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found,no access,no access,no access,no access,no access,not found
+fact_add,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,page
+fact_add,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found,no access,no access,not found
+fact_card,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+fact_card,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+fact_changes,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+fact_changes,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+fact_comment,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+fact_comment,POST,sign in,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
+fact_decide,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+fact_decide,POST,sign in,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,bad request,to fact_changes,to fact_changes,bad request
+fact_edit,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,wrong method
+fact_edit,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request,no access,no access,bad request
+fact_game,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+fact_game,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+fact_game_answer,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+fact_game_answer,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+fact_game_flag,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+fact_game_flag,POST,sign in,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
+fact_game_next,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+fact_game_next,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+fact_vote,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+fact_vote,POST,sign in,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
+facts_bulk,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,page
+facts_bulk,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request,no access,bad request
+facts_sheet,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,page
+facts_sheet,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,wrong method
+facts_upload,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,page
+facts_upload,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to facts_upload,no access,to facts_upload
+game_answer,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+game_answer,POST,sign in,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409
+game_applied_revert,GET,sign in,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+game_applied_revert,POST,sign in,no access,no access,status 409,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,status 409
+game_checked,GET,sign in,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history
+game_checked,POST,sign in,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history,to game_history
+game_crop,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+game_crop,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+game_exit,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+game_exit,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_expertise,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_expertise,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_export,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,page
+game_export,POST,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,page
+game_history,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_history,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_home,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_home,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_how,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_how,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_item,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_item,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+game_leaderboard,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_leaderboard,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_past_review,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+game_past_review,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+game_play,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_play,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_player_expertise,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_player_expertise,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_player_report,GET,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,page,page
+game_player_report,POST,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,page,page
+game_prefs,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+game_prefs,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_prepare,GET,sign in,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
+game_prepare,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+game_profile,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_profile,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_proposal_review,GET,sign in,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+game_proposal_review,POST,sign in,no access,no access,bad request,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
+game_proposals,GET,sign in,no access,no access,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+game_proposals,POST,sign in,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+game_report,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_report,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_report_item,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+game_report_item,POST,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+game_report_roi,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+game_report_roi,POST,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+game_resolve_reports,GET,sign in,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+game_resolve_reports,POST,sign in,no access,no access,bad request,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
+game_review,GET,sign in,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings
+game_review,POST,sign in,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings
+game_round_review,GET,sign in,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play
+game_round_review,POST,sign in,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play
+game_scoring,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,page
+game_scoring,POST,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,to game_scoring
+game_scoring_rescore,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+game_scoring_rescore,POST,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,to game_scoring
+game_settings,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,page
+game_settings,POST,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+game_staff_unlocks,GET,sign in,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings
+game_staff_unlocks,POST,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+game_start,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+game_start,POST,sign in,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
+game_taxa,GET,sign in,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
+game_taxa,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+game_unlocks,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_unlocks,POST,sign in,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks
+game_upcoming,GET,sign in,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
+game_upcoming,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+game_warm,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+game_warm,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+group_csv,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+group_csv,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+group_open,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,wrong method
+group_open,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to group_page,no access,no access,to group_page
+group_page,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+group_page,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+group_shared,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+group_shared,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+image_browser,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+image_browser,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+imageasset-classify,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-classify,GET,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-classify,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-classify,POST,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
+imageasset-classify,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-detail,DELETE,no access,no access,no access,status 204,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,status 204
+imageasset-detail,GET,no access,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+imageasset-detail,PATCH,no access,no access,no access,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+imageasset-detail,POST,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-detail,PUT,no access,no access,bad request,bad request,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
+imageasset-download,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-download,GET,no access,no access,not found,not found,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+imageasset-download,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-download,POST,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-download,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-heartbeat,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-heartbeat,GET,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-heartbeat,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-heartbeat,POST,no access,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+imageasset-heartbeat,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-list,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-list,GET,no access,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+imageasset-list,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-list,POST,no access,no access,bad request,bad request,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
+imageasset-list,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-lock,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-lock,GET,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-lock,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-lock,POST,no access,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+imageasset-lock,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-unlock,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-unlock,GET,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-unlock,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-unlock,POST,no access,no access,not found,not found,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+imageasset-unlock,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-unvalidate,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-unvalidate,GET,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-unvalidate,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-unvalidate,POST,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+imageasset-unvalidate,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-validate,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-validate,GET,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-validate,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+imageasset-validate,POST,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+imageasset-validate,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+interaction_review,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,page
+interaction_review,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to interaction_review,no access,no access,no access,no access,to interaction_review
+interactions_download,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+interactions_download,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+interactions_export,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+interactions_export,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+interactions_hosts,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+interactions_hosts,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+interactions_initial_file,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,page
+interactions_initial_file,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,page
+interactions_preview,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+interactions_preview,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+interactions_records,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+interactions_records,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+interactions_references,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+interactions_references,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+login,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+login,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+logout,GET,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+logout,POST,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser
+my_account,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+my_account,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+password_reset,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+password_reset,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+password_reset_done,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+password_reset_done,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+password_set,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+password_set,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+privacy,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+privacy,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+report_roi,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+report_roi,POST,sign in,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
+request_access,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+request_access,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+request_access_sent,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+request_access_sent,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+signup,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+signup,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+site_notice,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,page
+site_notice,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to site_notice,no access,no access,no access,to site_notice
+species-detail,DELETE,no access,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+species-detail,GET,no access,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+species-detail,PATCH,no access,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+species-detail,POST,no access,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+species-detail,PUT,no access,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+species-list,DELETE,no access,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+species-list,GET,no access,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+species-list,PATCH,no access,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+species-list,POST,no access,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+species-list,PUT,no access,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+species_csv,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+species_csv,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+species_images,GET,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
+species_images,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+species_page,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+species_page,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+start_batch_download,GET,sign in,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser
+start_batch_download,POST,sign in,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser
+stream_updates,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+stream_updates,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+taxon_find,GET,sign in,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser
+taxon_find,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+taxonomy_browser,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+taxonomy_browser,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+taxonomy_search,GET,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
+taxonomy_search,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+team,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+team,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+tool_annotate,GET,sign in,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+tool_annotate,POST,sign in,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+tool_classify,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+tool_classify,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+tool_classify_warm,GET,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+tool_classify_warm,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+update_upload,GET,sign in,no access,no access,no access,no access,no access,no access,to data_management,no access,no access,no access,no access,no access,no access,no access,no access,to data_management
+update_upload,POST,sign in,no access,no access,no access,no access,no access,no access,to data_management,no access,no access,no access,no access,no access,no access,no access,no access,to data_management
+upload,GET,sign in,no access,no access,no access,no access,no access,to data_management,no access,no access,no access,no access,no access,no access,no access,no access,no access,to data_management
+upload,POST,sign in,no access,no access,no access,no access,no access,to data_management,no access,no access,no access,no access,no access,no access,no access,no access,no access,to data_management
+upload_chunk,GET,sign in,no access,no access,no access,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+upload_chunk,POST,sign in,no access,no access,no access,no access,no access,bad request,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
+upload_chunk_status,GET,sign in,no access,no access,no access,no access,no access,bad request,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
+upload_chunk_status,POST,sign in,no access,no access,no access,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+upload_interaction_proposals,GET,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,page
+upload_interaction_proposals,POST,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,page
+upload_interactions,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,page
+upload_interactions,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,page
+upload_predictions,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,no access,no access,page
+upload_predictions,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,no access,no access,page
+upload_predictions_status,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,no access,no access,page
+upload_predictions_status,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,no access,no access,page
+verify_email,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+verify_email,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+votes_csv,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,page
+votes_csv,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,wrong method

@@ -22,6 +22,7 @@ from beetlesgallery.beetles_app import interaction_proposals_views
 from beetlesgallery.beetles_app import interaction_upload_views
 from beetlesgallery.beetles_app import interaction_downloads
 from beetlesgallery.beetles_app import access_views
+from beetlesgallery.beetles_app import access_tab_views
 from beetlesgallery.beetles_app import privacy_views
 from beetlesgallery.beetles_app import knowledge_edit_views, knowledge_sheet_views, knowledge_views
 from beetlesgallery.beetles_app.views import LoginViewWithRedirectMessage, PostOnlyLogoutView
@@ -115,6 +116,8 @@ urlpatterns = [
     path('tools/predictions/<uuid:job_id>/', beetles_views.upload_predictions_status, name='upload_predictions_status'),
     path('tools/bulk-validate/', bulk_validate.bulk_validate, name='bulk_validate'),
     path('tools/access-requests/', access_views.access_requests, name='access_requests'),
+    path('tools/access/', access_tab_views.access_tab, name='access_switches'),
+    path('tools/access/who-has-what.csv', access_tab_views.access_csv, name='access_csv'),
     path('tools/site-notice/', site_notice.edit, name='site_notice'),
 
     # --- Beetle ID game ---

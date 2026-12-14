@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% load beetle_tags %}
+
+{% block title %}Access | Bark & Ambrosia Beetle Gallery{% endblock %}
+
+{% block content %}
+<section class="max-w-5xl" data-testid="access-page">
+  <h1 class="page-title">Access</h1>
+  <p class="text-gray-600 mb-6">
+    Every switch decides who may use one part of the site. Its default says who has it without asking.
+    To give a switch to one person, or take it away, click their name. Superusers always have everything.
+  </p>
+
+  {% if question %}
+  {# Asked before a default changes: what it does, in plain words #}
+  <div class="mb-8 rounded-xl border border-amber-200 bg-amber-50 p-5" role="alert" data-testid="default-question">
+    <h2 class="text-lg font-bold text-gray-900">Change "{{ question.switch.label }}" from "{{ question.from_label }}" to "{{ question.to_label }}"?</h2>
+    <ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-800">
+      {% if question.gain %}<li data-testid="question-gain"><strong>{{ question.gain }} account{{ question.gain|pluralize }}</strong> will get it.</li>{% endif %}
+      {% if question.lose %}<li data-testid="question-lose"><strong>{{ question.lose }} account{{ question.lose|pluralize }}</strong> will lose it.</li>{% endif %}
+      {% if not question.gain and not question.lose %}<li>No account gets or loses it.</li>{% endif %}
+      {% if question.visitors == "gain" %}<li>Visitors without an account will get it too.</li>{% endif %}
+      {% if question.visitors == "lose" %}<li>Visitors without an account will lose it.</li>{% endif %}
+      {% if question.keep %}<li>{{ question.keep }} account{{ question.keep|pluralize }} keep{{ question.keep|pluralize:"s," }} it either way: it was given to them.</li>{% endif %}
+      {% if question.without %}<li>{{ question.without }} account{{ question.without|pluralize }} stay{{ question.without|pluralize:"s," }} without it: it was taken from them.</li>{% endif %}
+      {% for label in question.needs %}<li>This does not open "{{ label }}", which people need as well.</li>{% endfor %}
+    </ul>
+    <form method="post" action="{% url 'access_switches' %}" class="mt-4 flex flex-wrap items-center gap-3">
+      {% csrf_token %}
+      <input type="hidden" name="switch" value="{{ question.switch.key }}">
+      <input type="hidden" name="level" value="{{ question.to }}">
+      <input type="hidden" name="confirmed" value="yes">
+      <button type="submit" class="btn-primary" data-testid="question-yes">Yes, change it</button>
+      <a href="{% url 'access_switches' %}" class="btn-secondary">Cancel</a>
+    </form>
+  </div>
+  {% endif %}
+
+  <h2 class="section-heading">Switches</h2>
+  {% for group in groups %}
+  <div class="mb-6" data-testid="switch-group">
+    <h3 class="card-label mb-2">{{ group.page }}</h3>
+    <div class="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white">
+      {% for area in group.areas %}
+      <div class="p-4 sm:flex sm:gap-4" data-testid="switch-row" data-switch="{{ area.key }}">
+        <div class="min-w-0 flex-1">
+          <p class="font-semibold text-gray-900">{{ area.label }}</p>
+          <p class="text-sm text-gray-500">{{ area.description }}</p>
+          <div class="mt-2 space-y-1 text-sm text-gray-700">
+            {% if area.given %}
+            <details data-testid="switch-given">
+              <summary class="cursor-pointer py-1">Given to {{ area.given|length }}</summary>
+              <p class="pb-1 pl-4 break-all">{% for p in area.given %}<a href="{% url 'my_account' %}?edit={{ p.id }}" class="underline hover:text-black">{{ p.username }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+            </details>
+            {% else %}<p class="py-1 text-gray-500">Given to nobody</p>{% endif %}
+            {% if area.taken %}
+            <details data-testid="switch-taken">
+              <summary class="cursor-pointer py-1">Taken from {{ area.taken|length }}</summary>
+              <p class="pb-1 pl-4 break-all">{% for p in area.taken %}<a href="{% url 'my_account' %}?edit={{ p.id }}" class="underline hover:text-black">{{ p.username }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+            </details>
+            {% endif %}
+          </div>
+        </div>
+        {% if area.levels|length > 1 %}
+        <form method="get" action="{% url 'access_switches' %}" class="mt-3 flex shrink-0 items-center gap-2 self-start">
+          <input type="hidden" name="switch" value="{{ area.key }}">
+          <select name="level" aria-label="Who has {{ area.label }} without asking" data-testid="switch-level"
+                  class="h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800">
+            {% for value, label in area.levels %}<option value="{{ value }}" {% if value == area.level %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          <button type="submit" class="btn-secondary">Change</button>
+        </form>
+        {% else %}
+        <p class="mt-3 shrink-0 text-sm text-gray-700" data-testid="switch-level-fixed">{{ area.level_label }}<span class="block text-xs text-gray-500">Cannot be opened wider</span></p>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+
+  <h2 class="section-heading mt-10" id="who">Who has what</h2>
+  <form method="get" action="{% url 'access_switches' %}#who" class="mb-3 flex flex-wrap items-end gap-3" data-testid="who-filter">
+    <label class="text-sm font-semibold text-gray-700">Person
+      <input type="search" name="person" value="{{ person }}" placeholder="Name or email"
+             class="mt-1 block h-11 w-64 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
+    </label>
+    <label class="text-sm font-semibold text-gray-700">Switch
+      <select name="only" class="mt-1 block h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
+        <option value="">All switches</option>
+        {% for switch in switches %}<option value="{{ switch.key }}" {% if switch.key == only %}selected{% endif %}>{{ switch.label }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="btn-main">Filter</button>
+    <a href="{{ csv_url }}" class="btn-secondary" data-testid="who-csv"><i class="fi fi-rr-download"></i><span>CSV</span></a>
+  </form>
+  <p class="mb-3 text-xs text-gray-500">{% if only_switch %}Who has "{{ only_switch.label }}", and why.{% else %}In bold: given to that person. The rest comes with every account, or with another switch.{% endif %}</p>
+  <div class="rounded-xl border border-gray-200 bg-white">
+    <table class="table-cards w-full text-sm" data-testid="who-table">
+      <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+        <tr><th class="px-4 py-2">Person</th><th class="px-4 py-2">Role</th>{% if only_switch %}<th class="px-4 py-2">{{ only_switch.label }}</th><th class="px-4 py-2">Why</th>{% else %}<th class="px-4 py-2">Has</th><th class="px-4 py-2">Taken away</th>{% endif %}</tr>
+      </thead>
+      <tbody class="divide-y divide-gray-100">
+        {% for row in rows %}
+        <tr data-testid="who-row">
+          <td class="px-4 py-2" data-label="Person"><a href="{% url 'my_account' %}?edit={{ row.user.id }}" class="font-semibold text-gray-900 underline decoration-gray-300 underline-offset-2">{{ row.user.username }}</a></td>
+          <td class="px-4 py-2 text-gray-600" data-label="Role">{{ row.role|capfirst }}{% if not row.user.is_active %} (switched off){% endif %}</td>
+          {% if only_switch %}
+          {% with cell=row.cells.0 %}
+          <td class="px-4 py-2" data-label="{{ only_switch.label }}">{% if cell.has %}<span class="font-semibold text-gray-900">Yes</span>{% else %}<span class="text-gray-500">No</span>{% endif %}</td>
+          <td class="px-4 py-2 text-gray-600" data-label="Why">{{ cell.why|capfirst }}</td>
+          {% endwith %}
+          {% else %}
+          <td class="px-4 py-2 text-gray-700" data-label="Has">{% if row.user.is_superuser and row.user.is_active %}Everything{% else %}{% for cell in row.has %}<span {% if cell.why == "given" %}class="font-semibold text-gray-900"{% endif %}>{{ cell.switch.label }}</span>{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-gray-500">Nothing</span>{% endfor %}{% endif %}</td>
+          <td class="px-4 py-2 text-gray-700" data-label="Taken away">{% for cell in row.taken %}{{ cell.switch.label }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+          {% endif %}
+        </tr>
+        {% empty %}
+        <tr><td colspan="4" class="px-4 py-6 text-center text-gray-500">Nobody matches.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <h2 class="section-heading mt-10">Recent changes</h2>
+  {% if changes %}
+  <div class="rounded-xl border border-gray-200 bg-white">
+    <table class="table-cards w-full text-sm" data-testid="access-log">
+      <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+        <tr><th class="px-4 py-2">When</th><th class="px-4 py-2">By</th><th class="px-4 py-2">For</th><th class="px-4 py-2">Switch</th><th class="px-4 py-2">Change</th><th class="px-4 py-2">Where</th></tr>
+      </thead>
+      <tbody class="divide-y divide-gray-100">
+        {% for change in changes %}
+        <tr data-testid="access-log-row">
+          <td class="px-4 py-2 whitespace-nowrap text-gray-600" data-label="When">{{ change.created_at|date:"j M Y H:i" }}</td>
+          <td class="px-4 py-2 text-gray-600" data-label="By">{{ change.by_name|dash }}</td>
+          <td class="px-4 py-2" data-label="For">{% if change.whole_site %}<span class="font-semibold text-gray-900">The whole site</span>{% else %}{{ change.person_name }}{% endif %}</td>
+          <td class="px-4 py-2" data-label="Switch">{{ change.switch_label }}</td>
+          <td class="px-4 py-2 text-gray-700" data-label="Change">{{ change.before_label }} &rarr; {{ change.after_label }}</td>
+          <td class="px-4 py-2 text-gray-600" data-label="Where">{{ change.via_label }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-time-past" text="No changes yet. Every change to a switch will be listed here." compact=True %}
+  {% endif %}
+</section>
+{% endblock %}

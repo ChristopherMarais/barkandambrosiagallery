@@ -36,12 +36,10 @@ def may_open(user, rule):
     rule = getattr(rule, "access", rule)
     if rule == EVERYONE:
         return True
-    if not (getattr(user, "is_authenticated", False) and getattr(user, "is_active", False)):
-        return False
-    if rule == ACCOUNT:
-        return True
-    if rule == SUPERUSER:
-        return bool(user.is_superuser)
+    if rule in (ACCOUNT, SUPERUSER):
+        signed_in = bool(getattr(user, "is_authenticated", False) and getattr(user, "is_active", False))
+        return signed_in and (rule == ACCOUNT or bool(user.is_superuser))
+    # An access switch: has_area answers for visitors too (a switch can be open to them)
     keys = rule if isinstance(rule, tuple) else (rule,)
     return any(has_area(user, key) for key in keys)
 
@@ -100,6 +98,8 @@ SECTIONS = (
         Tab("account", "Account", "my_account", ("/accounts/",), ACCOUNT),
         Tab("data", "Data management", "data_management", ("/my-uploads/", "/upload/", "/updates/"), ACCOUNT),
         Tab("access_requests", "Access requests", "access_requests", ("/tools/access-requests/",), SUPERUSER),
+        # Who may use what (areas.py). Superusers only, and not a switch: nobody can give themselves more
+        Tab("access", "Access", "access_switches", ("/tools/access/",), SUPERUSER),
         Tab("site_notice", "Site notice", "site_notice", ("/tools/site-notice/",), NOTICE),
     ), in_menu=False, access=ACCOUNT),
 )
