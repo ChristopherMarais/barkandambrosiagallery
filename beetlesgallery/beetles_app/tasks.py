@@ -78,3 +78,10 @@ def refresh_game_ratings_task():
     """The game's ratings table, worked out over all answers and stored (game_scoring.refresh_ratings), off the web path."""
     from beetlesgallery.beetles_app.game_scoring import refresh_ratings
     refresh_ratings()
+
+
+@shared_task(ignore_result=True)
+def refresh_fact_groups_task(subjects, looks):
+    """After facts of a species changed: the boxes on the pages of its genus, tribe and subfamily (knowledge_edits.refresh)."""
+    from beetlesgallery.beetles_app.knowledge_edits import refresh_groups
+    refresh_groups(subjects, looks)

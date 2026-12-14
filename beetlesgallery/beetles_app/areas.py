@@ -46,7 +46,7 @@ PAGES = [
         (INTERACTIONS, "Pathogen records", "Review proposed records, and upload or update records."),
     ]),
     ("Species pages", [
-        (FACTS, "Facts from publications", "Open a genus for votes and comments, hide comments, and download them all."),
+        (FACTS, "Facts from publications", "Update facts, decide about the updates others suggest, open a genus for votes and comments, and hide comments."),
     ]),
     ("Site", [
         (NOTICE, "Site notice", "Switch the notice at the top of every page on and off."),

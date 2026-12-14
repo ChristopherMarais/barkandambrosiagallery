@@ -22,6 +22,9 @@ class GlanceCase(SimpleTestCase):
         self.glances.add((fact_id, subject, "", predicate, target, label, group, region, "", sex, "", "", works))
         return fact_id
 
+    def group(self, *species):
+        return self.glances.group("genus:X", [self.glances.species(one) for one in species])
+
     def place(self, code, works, *, name=None, region="Europe", subject="one", said=()):
         kind = "subdivision" if "-" in code else "country"
         fact_id = self.add("occurs_in", works=works, subject=subject, target=f"{kind}:{code}", group=name or code[:2], region=region)
@@ -70,7 +73,7 @@ class ListTests(GlanceCase):
             for plant in plants:
                 self.add("has_host", plant, subject=subject)
         self.add("has_natural_enemy", "Thanasimus formicarius", group="predatory beetles")
-        group = self.glances.group("genus:X", ["one", "two", "three"])
+        group = self.group("one", "two", "three")
         self.assertEqual(group["species"], 3)
         self.assertEqual(group["hosts"]["top"], [["Pinus", 2], ["Picea", 1]])
         self.assertEqual(group["enemies"]["top"], [["predatory beetles", 1]])
@@ -78,7 +81,7 @@ class ListTests(GlanceCase):
 
 class PlaceTests(GlanceCase):
     def status(self):
-        return {code: status for code, (_, _, status) in self.glances.species("one")["countries"].items()}
+        return {code: one[2] for code, one in self.glances.species("one")["countries"].items()}
 
     def test_a_stray_mention_does_not_put_a_beetle_on_another_continent(self):
         self.place("SE", 100)
@@ -97,7 +100,18 @@ class PlaceTests(GlanceCase):
     def test_a_country_is_known_through_its_states_too(self):
         self.place("US-CA", 8, name="United States")
         whole = self.place("US", 3, name="United States")
-        self.assertEqual(self.glances.species("one")["countries"], {"US": [whole, "United States", ""]})
+        self.assertEqual(self.glances.species("one")["countries"], {"US": [whole, "United States", "", "Europe"]})
+
+    def test_the_fact_of_a_country_does_not_depend_on_the_order(self):
+        """Loading reads the facts as they are in the file, an accepted update as the database gives them."""
+        states = [("f1", 2), ("f2", 5), ("f3", 5)]
+        found = set()
+        for order in (states, states[::-1]):
+            glances = Glances()
+            for fact_id, works in order:
+                glances.add((fact_id, "one", "", "occurs_in", "subdivision:US-CA", "", "United States", "Europe", "", "", "", "", works))
+            found.add(glances.species("one")["countries"]["US"][0])
+        self.assertEqual(found, {"f3"})
 
     def test_introduced_only_when_the_sources_say_so(self):
         self.place("CN", 5, said=["introduced"] + ["recorded"] * 25)             # one stray word
@@ -114,8 +128,8 @@ class PlaceTests(GlanceCase):
         self.place("SE", 100)
         self.place("BR", 1, region="South America")
         self.place("SE", 1, subject="two")
-        group = self.glances.group("genus:X", ["one", "two"])
-        self.assertEqual((group["countries"], group["continents"]), ({"SE": ["", "SE", 2]}, ["Europe"]))
+        group = self.group("one", "two")
+        self.assertEqual((group["countries"], group["continents"]), ({"SE": ["", "SE", 2, "Europe"]}, ["Europe"]))
 
 
 class GlancePageTests(KnowledgeCase):

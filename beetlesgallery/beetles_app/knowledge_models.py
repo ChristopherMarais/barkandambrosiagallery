@@ -3,8 +3,8 @@ What the literature says about each beetle (the knowledge graph), as ordinary ta
 
 A fact is one statement about one species, genus, tribe or subfamily ("Ips typographus has the host plant Picea abies"),
 with the sources that state it. The rows come from a release of the knowledge graph (manage.py load_knowledge). What
-people say about the facts is in the last three tables, which loading a release never touches. docs/knowledge.md says
-how it fits together.
+people say about the facts, and what they change, is in the last tables, which loading a release never touches.
+docs/knowledge.md says how it fits together.
 
 Facts are tied to the species list by ``subject`` ("species:" + valid_species_id, "genus:Ips"), not by a foreign key:
 uploading a new species list must never be able to delete facts.
@@ -52,6 +52,7 @@ class KnowledgeSource(models.Model):
     doi = models.CharField(max_length=255, blank=True)
     url = models.TextField(blank=True)
     kind = models.CharField(max_length=40, blank=True, help_text="paper, abstract, website, dataset, database record...")
+    by_people = models.BooleanField(db_default=False, default=False, help_text="Given on the site (KnowledgeEdit), not by a release")
 
     class Meta:
         db_table = "knowledge_source"
@@ -88,6 +89,7 @@ class KnowledgeFact(models.Model):
     in_release = models.BooleanField(
         default=True, help_text="False when a later release no longer has it. Such a fact is hidden, never deleted."
     )
+    by_people = models.BooleanField(db_default=False, default=False, help_text="Added on the site (KnowledgeEdit), not by a release")
 
     class Meta:
         db_table = "knowledge_fact"
@@ -108,6 +110,8 @@ class KnowledgeEvidence(models.Model):
     relation = models.CharField(max_length=160, blank=True)
     second_hand = models.BooleanField(default=False, help_text="The source repeats an older one")
     by_computer = models.BooleanField(default=False, help_text="A language model read it out of the text")
+    edit = models.ForeignKey("KnowledgeEdit", on_delete=models.CASCADE, null=True, blank=True, related_name="evidence",
+                             help_text="The edit that added this source; empty when the release did")
 
     class Meta:
         db_table = "knowledge_evidence"
@@ -206,3 +210,61 @@ class KnowledgeComment(models.Model):
     class Meta:
         db_table = "knowledge_comment"
         ordering = ["created_at", "id"]
+
+
+class KnowledgeEdit(models.Model):
+    """
+    Somebody changes what the pages say: corrects a fact, adds a source, removes a fact, or adds one. It waits until an
+    editor accepts it. The release's own row is never changed: accepted edits are put on top of it when a page is made
+    (knowledge_edits.put_on), so any of them can be undone. An added fact gets a row of its own (by_people).
+    """
+    class Kind(models.TextChoices):
+        CORRECT = "correct", "Correction"
+        SOURCE = "source", "Another source"
+        REMOVE = "remove", "Removal"
+        ADD = "add", "New fact"
+
+    class Status(models.TextChoices):
+        WAITING = "waiting", "Waiting"
+        ACCEPTED = "accepted", "Accepted"
+        DECLINED = "declined", "Declined"
+        UNDONE = "undone", "Undone"
+        TAKEN = "taken", "In the knowledge graph"   # a later release says the same
+
+    class Again(models.TextChoices):
+        CHANGED = "changed", "The release changed the fact in another way"
+        GONE = "gone", "The release dropped the fact"
+        TWICE = "twice", "The release has the corrected fact of its own too"
+
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.WAITING)
+    fact = models.ForeignKey(KnowledgeFact, on_delete=models.CASCADE, null=True, blank=True, related_name="edits",
+                             help_text="Empty for a new fact until it is accepted")
+    subject = models.CharField(max_length=120)
+    name = models.CharField(max_length=255, help_text="The species or group, as it is called")
+    predicate = models.CharField(max_length=40)
+    before = models.JSONField(default=dict, blank=True, help_text="What the changed parts said")
+    after = models.JSONField(default=dict, blank=True, help_text="What they say now; for a new fact, all of it")
+    source_id = models.CharField(max_length=300, blank=True, help_text="Empty when a source that is listed already says so")
+    doi = models.CharField(max_length=255, blank=True)
+    url = models.TextField(blank=True)
+    citation = models.TextField(blank=True)
+    where = models.CharField(max_length=120, blank=True, help_text="Page or section")
+    adds_source = models.BooleanField(default=False, help_text="Accepted, and the fact did not have this source yet")
+    note = models.TextField(blank=True, max_length=2000)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="fact_edits")
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.CharField(max_length=300, blank=True)
+    check_again = models.CharField(max_length=10, choices=Again.choices, blank=True,
+                                   help_text="Why an editor should look at it again after a later release")
+
+    class Meta:
+        db_table = "knowledge_edit"
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["subject", "status"], name="knowledge_edit_subject"),   # a page's accepted edits
+                   models.Index(fields=["status", "-created_at"], name="knowledge_edit_list")]  # the list of changes
+
+    def __str__(self):
+        return f"{self.get_kind_display()}: {self.name}"

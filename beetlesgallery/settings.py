@@ -243,6 +243,8 @@ GAME_ROUND_SIZE = 10                  # items per round
 GAME_FIRST_ITEMS = 2                  # a batch built while the player waits starts with these, the rest later (0: whole)
 # Re-score other players on the Celery worker when someone finishes playing (on in production)
 GAME_RECOMPUTE_IN_BACKGROUND = os.environ.get("GAME_RECOMPUTE_IN_BACKGROUND", "0" if DEBUG else "1") == "1"
+# Species pages (knowledge_edits.py): after an edit the boxes of the genus, tribe and subfamily are redone on the worker
+FACTS_IN_BACKGROUND = os.environ.get("FACTS_IN_BACKGROUND", "0" if DEBUG else "1") == "1"
 # what the game is called on the site (one place to rename it)
 GAME_DISPLAY_NAME = "Beetle Detective"
 # where players report bugs and suggest ideas for the game

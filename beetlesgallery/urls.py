@@ -22,7 +22,7 @@ from beetlesgallery.beetles_app import interaction_upload_views
 from beetlesgallery.beetles_app import interaction_downloads
 from beetlesgallery.beetles_app import access_views
 from beetlesgallery.beetles_app import privacy_views
-from beetlesgallery.beetles_app import knowledge_views
+from beetlesgallery.beetles_app import knowledge_edit_views, knowledge_views
 from beetlesgallery.beetles_app.views import LoginViewWithRedirectMessage, PostOnlyLogoutView
 
 urlpatterns = [
@@ -63,9 +63,14 @@ urlpatterns = [
     path('taxonomy/species/<str:species_id>/', knowledge_views.species_page, name='species_page'),
     path('taxonomy/species/<str:species_id>/facts.csv', knowledge_views.species_csv, name='species_csv'),
     path('taxonomy/find/', knowledge_views.taxon_find, name='taxon_find'),
+    path('taxonomy/edits/', knowledge_edit_views.changes, name='fact_changes'),
+    path('taxonomy/edits/add/', knowledge_edit_views.fact_add, name='fact_add'),
+    path('taxonomy/edits/decide/', knowledge_edit_views.decide, name='fact_decide'),
+    path('taxonomy/edits/changes.csv', knowledge_edit_views.changes_csv, name='changes_csv'),
     path('taxonomy/facts/votes.csv', knowledge_views.votes_csv, name='votes_csv'),
     path('taxonomy/facts/comments/<int:comment_id>/hide/', knowledge_views.comment_hide, name='comment_hide'),
     path('taxonomy/facts/<path:fact_id>/vote/', knowledge_views.fact_vote, name='fact_vote'),
+    path('taxonomy/facts/<path:fact_id>/edit/', knowledge_edit_views.fact_edit, name='fact_edit'),
     path('taxonomy/facts/<path:fact_id>/comment/', knowledge_views.fact_comment, name='fact_comment'),
     path('taxonomy/facts/<path:fact_id>/', knowledge_views.fact_card, name='fact_card'),   # path: some ids have a slash
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/$', knowledge_views.group_page, name='group_page'),

@@ -2,7 +2,8 @@
 Read a release of the knowledge graph (its data/ folder of .csv.gz tables) into the site's own tables.
 
 Loading is repeatable: facts keep their ids from one release to the next, so a new release updates them in place. A
-fact the new release no longer has is hidden (in_release = False), never deleted. Everything happens in one
+fact the new release no longer has is hidden (in_release = False), never deleted. What people added or changed
+(knowledge_edits.py) stays, and is compared with what the release says now. Everything happens in one
 transaction: until it is done, and if anything fails, the pages keep showing the release that was there.
 """
 import csv
@@ -315,16 +316,17 @@ def keys(folder):
 
 
 def taxa(folder, glances):
-    members = defaultdict(list)   # "genus:Ips" -> its species
+    members = defaultdict(list)   # "genus:Ips" -> the glances of its species
     sizes = {r["valid_species_id"]: r for r in rows(folder, "size_estimates") if r["method"] == "measured"}
     for row in rows(folder, "species"):
         size = sizes.get(row["species_id"].split(":")[1], {})
+        glance = glances.species(row["species_id"])
         for rank in RANKS:
             if row.get(rank):
-                members[f"{rank}:{row[rank]}"].append(row["species_id"])
+                members[f"{rank}:{row[rank]}"].append(glance)
         yield KnowledgeTaxon(subject=row["species_id"], name=row["name"], length_mm=decimal(size.get("est_mm")),
                              length_min=decimal(size.get("lo_mm")), length_max=decimal(size.get("hi_mm")),
-                             glance=glances.species(row["species_id"]))
+                             glance=glance)
     for row in rows(folder, "higher_taxa"):
         yield KnowledgeTaxon(subject=row["node_id"], name=row["name"], length_mm=decimal(row["size_median_mm"]),
                              length_min=decimal(row["size_min_mm"]), length_max=decimal(row["size_max_mm"]),
@@ -344,7 +346,9 @@ def load(folder, version, say=lambda text: None):
                         + ", ".join(f"{t}.csv.gz" for t in missing))
     look = Lookups(folder)
     fact_table, source_table, evidence_table = (m._meta.db_table for m in (KnowledgeFact, KnowledgeSource, KnowledgeEvidence))
+    from . import knowledge_edits   # it uses this module
     with transaction.atomic(), connection.cursor() as cursor:
+        shown = knowledge_edits.shown_before()
         say("Facts...")
         links, glances = [], Glances()
 
@@ -359,7 +363,7 @@ def load(folder, version, say=lambda text: None):
         n_facts = upsert(cursor, fact_table, "fact_id", FACT_COLUMNS, all_facts())
         if not n_facts:
             raise LoadError("The release has no facts; nothing was changed.")
-        cursor.execute(f"UPDATE {fact_table} f SET in_release = FALSE WHERE in_release AND NOT EXISTS "
+        cursor.execute(f"UPDATE {fact_table} f SET in_release = FALSE WHERE in_release AND NOT by_people AND NOT EXISTS "
                        f"(SELECT 1 FROM new_{fact_table} n WHERE n.fact_id = f.fact_id)")
         hidden = cursor.rowcount
         say("The sources behind each fact...")
@@ -387,8 +391,9 @@ def load(folder, version, say=lambda text: None):
         n_sources = upsert(cursor, source_table, "source_id", SOURCE_COLUMNS, (
             (r["source_id"], plain(r["citation"]), number(r["year"]), r["doi"], link(r["url"]), kinds.get(r["source_id"], ""))
             for r in rows(folder, "sources")))
-        # The sources of a hidden fact stay as they were; those of every other fact are the release's
-        cursor.execute(f"DELETE FROM {evidence_table} e USING new_{fact_table} n WHERE e.fact_id = n.fact_id")
+        cursor.execute(f"UPDATE {source_table} s SET by_people = FALSE FROM new_{source_table} n WHERE s.by_people AND s.source_id = n.source_id")
+        # The sources of a hidden fact, and those people added, stay as they were; all others are the release's
+        cursor.execute(f"DELETE FROM {evidence_table} e USING new_{fact_table} n WHERE e.fact_id = n.fact_id AND e.edit_id IS NULL")
         try:
             cursor.execute(f"INSERT INTO {evidence_table} ({names}) SELECT {names} FROM new_{evidence_table}")
             cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")   # otherwise this is only checked after the last step
@@ -399,6 +404,8 @@ def load(folder, version, say=lambda text: None):
         replace(KnowledgeKey, keys(folder))
         replace(KnowledgeDescription, descriptions(folder))
         replace(KnowledgeConflict, conflicts(folder))
+        say("What people changed...")
+        knowledge_edits.after_load(shown)
         release = KnowledgeRelease.objects.create(version=version, facts=n_facts, sources=n_sources)
     with connection.cursor() as cursor:
         cursor.execute(f"ANALYZE {fact_table}, {evidence_table}")
