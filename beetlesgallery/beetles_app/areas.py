@@ -23,7 +23,7 @@ from django.shortcuts import render
 DETAILS, DOWNLOAD = "details", "download"
 BOXES, ANNOTATE, VALIDATE, AI_RECOMMEND = "boxes", "annotate", "validate", "ai_recommend"
 UPLOAD, UPDATE, BULK_VALIDATE, PREDICTIONS, SPECIES = "upload", "update", "bulk_validate", "predictions", "species_tables"
-INTERACTIONS, NOTICE = "interactions", "site_notice"
+INTERACTIONS, NOTICE, FACTS = "interactions", "site_notice", "facts"
 
 # Part of every account: nothing to grant (has_area is True for any signed-in, active account)
 BASIC_AREAS = [
@@ -50,6 +50,9 @@ PAGES = [
     ("Pathogens", [
         (INTERACTIONS, "Pathogen records", "Review proposed records, and upload or update records."),
     ]),
+    ("Species pages", [
+        (FACTS, "Facts from publications", "Open a genus for votes and comments, hide comments, and download them all."),
+    ]),
     ("Site", [
         (NOTICE, "Site notice", "Switch the notice at the top of every page on and off."),
     ]),
@@ -62,6 +65,7 @@ GROUP_ORDER = ["Editing", "Admin"]
 GROUP_OF = {
     BOXES: "Editing", ANNOTATE: "Editing", VALIDATE: "Editing", AI_RECOMMEND: "Editing",
     UPLOAD: "Editing", UPDATE: "Editing", BULK_VALIDATE: "Editing", INTERACTIONS: "Editing",
+    FACTS: "Editing",
     PREDICTIONS: "Admin", SPECIES: "Admin", NOTICE: "Admin",
 }
 # What an approver can give through an access request: never the Admin areas (owner, 2026-11-18). A superuser can

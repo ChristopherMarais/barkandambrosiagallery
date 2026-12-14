@@ -6,30 +6,37 @@ The species and group (genus, tribe, subfamily) pages: images, names and what th
     /taxonomy/facts/<fact id>/          one fact with its sources, for the pop-up
     /taxonomy/species/1733/facts.csv    download (a genus or tribe: with all its species)
 
-They need an account, like the taxonomy browser.
+They need an account, like the taxonomy browser. What people say about the facts (knowledge_people.py):
+
+    POST /taxonomy/facts/<fact id>/vote/ and .../comment/, /taxonomy/facts/comments/<id>/hide/
+    POST /taxonomy/genus/Ips/open/      editors: let people vote and comment, or stop it
+    /taxonomy/facts/votes.csv           editors: every vote and comment
 """
 import csv
 
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, StreamingHttpResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import urlencode
 from django.utils.text import slugify
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_POST
 
-from . import knowledge
-from .knowledge_models import KnowledgeConflict, KnowledgeEvidence, KnowledgeFact, KnowledgeTaxon
+from . import knowledge, knowledge_people as people
+from .areas import FACTS, area_required
+from .knowledge_models import (KnowledgeComment, KnowledgeConflict, KnowledgeEvidence, KnowledgeFact, KnowledgeOpenGroup,
+                               KnowledgeTaxon, KnowledgeVote)
 from .models import Taxon
 
 SOURCES_SHOWN = 10
 CSV_COLUMNS = ["fact_id", "taxon_id", "taxon", "section", "group", "what", "how", "sex", "statement", "support",
-               "independent_works", "records_against", "sources_disagree", "sources", "links", "release"]
+               "independent_works", "records_against", "sources_disagree", "people_agree", "people_question", "sources", "links", "release"]
+VOTES_COLUMNS = ["date", "person", "says", "reason", "comment", "hidden", "fact_id", "taxon_id", "section", "statement"]
 
 
 def _group(rank, name):
     """The name as the species list writes it, or a 404."""
-    taxon = Taxon.objects.filter(**{f"{rank}__iexact": name}).first() if rank in knowledge.RANKS else None
+    taxon = Taxon.objects.filter(**{f"{rank}__iexact": name}).first() if rank in people.RANKS else None
     if taxon is None:
         raise Http404("No such group")
     return getattr(taxon, rank)
@@ -40,7 +47,7 @@ def _group(rank, name):
 def species_page(request, species_id):
     taxon = get_object_or_404(Taxon, valid_species_id=species_id)
     context = {"taxon": taxon, "title": taxon.scientific_name, "authority": taxon.scientific_name_authority,
-               "csv_args": species_id, **knowledge.sections(knowledge.species_subject(species_id))}
+               "csv_args": species_id, **knowledge.sections(knowledge.species_subject(species_id), request.user)}
     if request.GET.get("panel"):
         return render(request, "beetles/includes/taxon_facts.html", {**context, "panel": True})
     context["images"], context["n_images"] = knowledge.images(depicts_valid_name_id=species_id)
@@ -58,11 +65,11 @@ def group_page(request, rank, name):
     first = Taxon.objects.filter(**{rank: name}).first()
     context = {"rank": rank, "title": name, "children": knowledge.children(rank, name), "below": knowledge.BELOW[rank],
                "below_title": {"species": "Species", "genus": "Genera", "tribe": "Tribes"}[knowledge.BELOW[rank]],
-               **knowledge.sections(f"{rank}:{name}")}
+               **knowledge.sections(f"{rank}:{name}", request.user)}
     context["images"], context["n_images"] = knowledge.images(**{f"taxon__{rank}": name})
     context["all_images"] = {rank: name}
     context["above"] = [(r, getattr(first, r)) for r in ("subfamily", "tribe", "genus")
-                        if knowledge.RANKS.index(r) < knowledge.RANKS.index(rank) and getattr(first, r)]
+                        if people.RANKS.index(r) < people.RANKS.index(rank) and getattr(first, r)]
     context["tree"] = urlencode([*context["above"], (rank, name)])
     template = "beetles/includes/taxon_group_panel.html" if request.GET.get("panel") else "beetles/taxon_page.html"
     return render(request, template, {**context, "panel": bool(request.GET.get("panel"))})
@@ -71,29 +78,83 @@ def group_page(request, rank, name):
 @login_required
 @require_GET
 def fact_card(request, fact_id):
-    """One fact: what it says, and every source for and against it."""
-    fact = get_object_or_404(KnowledgeFact, pk=fact_id)
+    """One fact: what it says, every source for and against it, and what people say about it."""
+    return _card(request, get_object_or_404(KnowledgeFact, pk=fact_id))
+
+
+def _card(request, fact, **more):
     evidence = list(KnowledgeEvidence.objects.filter(fact=fact).select_related("source").order_by("second_hand", "-year"))
     # The other side, when sources differ
     other_side = set()
     for c in KnowledgeConflict.objects.filter(subject=fact.subject):
         for here, there in ((c.facts_a, c.facts_b), (c.facts_b, c.facts_a)):
-            if fact_id in here:
+            if fact.pk in here:
                 other_side.update(there)
-    others = KnowledgeFact.objects.filter(in_release=True, pk__in=other_side - {fact_id})
+    others = KnowledgeFact.objects.filter(in_release=True, pk__in=other_side - {fact.pk})
     if fact.predicate in ("has_host", "not_a_host"):
         others = KnowledgeFact.objects.filter(in_release=True, subject=fact.subject, target=fact.target,
-                                              predicate__in=("has_host", "not_a_host")).exclude(pk=fact_id)
+                                              predicate__in=("has_host", "not_a_host")).exclude(pk=fact.pk)
     return render(request, "beetles/includes/fact_card.html", {
         "fact": fact, "others": others, "shown": SOURCES_SHOWN,
         "sources": [e for e in evidence if e.supports], "against": [e for e in evidence if not e.supports],
-        "by_computer": any(e.by_computer for e in evidence),
-    })
+        "by_computer": any(e.by_computer for e in evidence), **people.said(fact, request.user), **more,
+    }, status=400 if more.get("error") else 200)
+
+
+def _changed(request, fact, change):
+    """Try a change and answer with the fact's pop-up as it is now; when refused, with the reason and the typed text."""
+    try:
+        change()
+    except people.Refused as e:
+        return _card(request, fact, error=str(e), draft=request.POST.get("text", ""), draft_reason=request.POST.get("reason", ""))
+    return _card(request, fact)
+
+
+@login_required
+@require_POST
+def fact_vote(request, fact_id):
+    fact, sent = get_object_or_404(KnowledgeFact, pk=fact_id), request.POST
+    return _changed(request, fact, lambda: people.vote(
+        fact, request.user, sent.get("says", "?"), sent.get("reason", ""), sent.get("text", "")))
+
+
+@login_required
+@require_POST
+def fact_comment(request, fact_id):
+    fact = get_object_or_404(KnowledgeFact, pk=fact_id)
+    return _changed(request, fact, lambda: people.comment(fact, request.user, request.POST.get("text", "")))
+
+
+@login_required
+@require_POST
+def comment_hide(request, comment_id):
+    """Hide a comment (the writer, or an editor with a reason), or show it again (an editor)."""
+    comment = get_object_or_404(KnowledgeComment.objects.select_related("fact"), pk=comment_id)
+    if request.POST.get("show"):
+        return _changed(request, comment.fact, lambda: people.show_again(comment, request.user))
+    return _changed(request, comment.fact, lambda: people.hide(comment, request.user, request.POST.get("reason", "")))
+
+
+@area_required(FACTS)
+@require_POST
+def group_open(request, rank, name):
+    """Let people vote and comment on a group's facts and those of everything in it, or stop it. Votes are kept."""
+    name = _group(rank, name)
+    if request.POST.get("open"):
+        KnowledgeOpenGroup.objects.get_or_create(subject=f"{rank}:{name}", defaults={"opened_by": request.user})
+    else:
+        KnowledgeOpenGroup.objects.filter(subject=f"{rank}:{name}").delete()
+    return redirect("group_page", rank, name)
 
 
 class _Echo:
     def write(self, value):
         return value
+
+
+def _cell(text):
+    """Text people typed: a spreadsheet must not run it as a formula."""
+    return f"'{text}" if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
 
 
 def _csv_rows(subjects, version):
@@ -105,6 +166,7 @@ def _csv_rows(subjects, version):
     for start in range(0, len(subjects), 20):
         facts = list(KnowledgeFact.objects.filter(subject__in=subjects[start:start + 20], in_release=True)
                      .order_by("subject", "section", "-works", "label"))
+        people.add_votes(facts, None, subject__in=subjects[start:start + 20])
         sources = {}
         for fact_id, supports, citation, url in (
                 KnowledgeEvidence.objects.filter(fact__in=[f.pk for f in facts], supports=True)
@@ -114,7 +176,7 @@ def _csv_rows(subjects, version):
             said = sources.get(f.pk, [])
             yield writer.writerow([
                 f.pk, f.subject, names.get(f.subject, ""), labels.get(f.section, f.section), f.group, f.label, f.aspect,
-                f.sex, f.statement, f.level, f.works, f.against, "yes" if f.disputed else "",
+                f.sex, f.statement, f.level, f.works, f.against, "yes" if f.disputed else "", f.agree, f.question,
                 " | ".join(c for c, _ in said), " | ".join(u for _, u in said if u), version])
 
 
@@ -144,3 +206,30 @@ def group_csv(request, rank, name):
     name = _group(rank, name)
     species = Taxon.objects.filter(**{rank: name}).order_by("scientific_name").values_list("valid_species_id", flat=True)
     return _download([f"{rank}:{name}"] + [knowledge.species_subject(s) for s in species], name)
+
+
+def _votes_rows():
+    writer = csv.writer(_Echo(), lineterminator="\r\n")
+    yield "\ufeff" + writer.writerow(VOTES_COLUMNS)
+    reasons = dict(KnowledgeVote.Reason.choices)
+    for v in KnowledgeVote.objects.select_related("fact", "user").order_by("updated_at").iterator(chunk_size=500):
+        yield writer.writerow([timezone.localtime(v.updated_at).strftime("%Y-%m-%d %H:%M"), _cell(people.shown_name(v.user.username)),
+                               "agree" if v.agrees else "question", reasons.get(v.reason, ""), "", "", *_fact_cells(v.fact)])
+    comments = KnowledgeComment.objects.exclude(hidden_at__isnull=False, hidden_reason="")   # not those a writer took away
+    for c in comments.select_related("fact", "user").order_by("created_at").iterator(chunk_size=500):
+        yield writer.writerow([timezone.localtime(c.created_at).strftime("%Y-%m-%d %H:%M"),
+                               _cell(people.shown_name(c.user.username)) if c.user else "", "", "", _cell(c.text), _cell(c.hidden_reason),
+                               *_fact_cells(c.fact)])
+
+
+def _fact_cells(fact):
+    return [fact.pk, fact.subject, fact.get_section_display(), fact.statement or fact.label]
+
+
+@area_required(FACTS)
+@require_GET
+def votes_csv(request):
+    """Every vote and comment: what the next release of the knowledge graph can learn from."""
+    response = StreamingHttpResponse(_votes_rows(), content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="votes_and_comments_{timezone.localtime().strftime("%Y%m%d")}.csv"'
+    return response

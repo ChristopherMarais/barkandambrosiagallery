@@ -13,10 +13,10 @@ from django.urls import reverse
 from .knowledge_load import INTERCEPTED, REGULATED
 from .knowledge_models import (KnowledgeConflict, KnowledgeDescription, KnowledgeEvidence, KnowledgeFact, KnowledgeKey,
                                KnowledgeRelease, KnowledgeTaxon)
+from .knowledge_people import add_votes, is_editor, opened
 from .models import Beetles, Taxon
 
 S = KnowledgeFact.Section
-RANKS = ("subfamily", "tribe", "subtribe", "genus")
 BELOW = {"subfamily": "tribe", "tribe": "genus", "subtribe": "genus", "genus": "species"}
 # From head to tail, as a description reads
 BODY = ["body", "head", "antenna", "thorax", "scutellum", "elytra", "abdomen", "legs", "wings", "genitalia", "internal"]
@@ -126,12 +126,14 @@ def images(**filters):
     return shown, total
 
 
-def sections(subject):
-    """Everything the release says about one taxon, ready for includes/taxon_facts.html. {} when nothing is loaded."""
+def sections(subject, user):
+    """Everything the release says about one taxon and what people say about it, ready for includes/taxon_facts.html.
+    {} when nothing is loaded."""
     loaded = release()
     if loaded is None:
         return {}
     facts = list(KnowledgeFact.objects.filter(subject=subject, in_release=True).defer("statement"))
+    n_voted = add_votes(facts, user, subject=subject)
     sorted_in = defaultdict(list)
     for fact in by_support(facts):
         sorted_in[fact.section].append(fact)
@@ -167,6 +169,7 @@ def sections(subject):
         "n_places": len(sorted_in[S.PLACES]), "size": sorted_in[S.SIZE], "traits": traits(sorted_in[S.TRAITS]),
         "n_traits": len(sorted_in[S.TRAITS]), "dna": dna, "keys": keys, "described": described,
         "works": works, "n_works": n_works, "conflicts": differ, "gaps": gaps, "shown": SHOWN,
+        "n_voted": n_voted, "opened": opened(subject), "editor": is_editor(user),
     }
 
 

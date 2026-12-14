@@ -62,9 +62,14 @@ urlpatterns = [
     # Species, genus, tribe and subfamily pages: images, names and what the literature says (knowledge_views.py)
     path('taxonomy/species/<str:species_id>/', knowledge_views.species_page, name='species_page'),
     path('taxonomy/species/<str:species_id>/facts.csv', knowledge_views.species_csv, name='species_csv'),
+    path('taxonomy/facts/votes.csv', knowledge_views.votes_csv, name='votes_csv'),
+    path('taxonomy/facts/comments/<int:comment_id>/hide/', knowledge_views.comment_hide, name='comment_hide'),
+    path('taxonomy/facts/<path:fact_id>/vote/', knowledge_views.fact_vote, name='fact_vote'),
+    path('taxonomy/facts/<path:fact_id>/comment/', knowledge_views.fact_comment, name='fact_comment'),
     path('taxonomy/facts/<path:fact_id>/', knowledge_views.fact_card, name='fact_card'),   # path: some ids have a slash
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/$', knowledge_views.group_page, name='group_page'),
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/facts\.csv$', knowledge_views.group_csv, name='group_csv'),
+    re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/open/$', knowledge_views.group_open, name='group_open'),
 
     # 4. /interactions/ -> Ecological Interactions (Pathogen & Parasite Database Preview)
     path('interactions/', beetles_views.interactions_preview, name='interactions_preview'),

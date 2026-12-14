@@ -13,7 +13,7 @@ opens it with its sources. On the species and group pages, and in the taxonomy b
   {% endif %}
   {% if tiles %}
   <p class="kg-note">
-    {% if rank %}What sources say about the {{ rank }} as a whole; each species has its own page. {% endif %}Collected from publications by computer; not yet checked by people. Open a fact to see its sources.
+    {% if rank %}What sources say about the {{ rank }} as a whole; each species has its own page. {% endif %}Collected from publications by computer; {% if n_voted %}people checked {{ n_voted|digit_groups }} of {{ n_facts|digit_groups }}{% else %}not yet checked by people{% endif %}. Open a fact to see its sources{% if opened %}, and agree or question it{% endif %}.
     {% if taxon %}<a href="{% url 'species_csv' csv_args %}" data-testid="facts-csv">Download (CSV)</a>
     {% elif rank != "subfamily" %}<a href="{% url 'group_csv' rank title %}" data-testid="facts-csv">Download with all its species (CSV)</a>{% endif %}
   </p>
@@ -28,7 +28,7 @@ opens it with its sources. On the species and group pages, and in the taxonomy b
       {% for f in list.facts %}<li{% if forloop.counter > shown %} hidden{% endif %}><button type="button" class="kg-row" data-fact="{{ f.fact_id }}">
         <span class="kg-what">{% if f.name %}<i>{{ f.name }}</i> <small>{{ f.author }}</small>{% else %}{{ f.label }}{% endif %}</span>
         <span class="kg-how">{{ f.aspect }}{% if f.aspect and f.group %} · {% endif %}{{ f.group }}</span>
-        <span class="kg-works">{% if f.disputed %}<em>sources differ</em>{% endif %}{{ f.works|digit_groups }} work{{ f.works|pluralize }}</span>
+        <span class="kg-works">{% if f.agree or f.question %}{% include "beetles/includes/fact_tally.html" %}{% endif %}{% if f.disputed %}<em>sources differ</em>{% endif %}{{ f.works|digit_groups }} work{{ f.works|pluralize }}</span>
       </button></li>{% endfor %}
     </ul>
     {% if list.facts|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ list.facts|length|digit_groups }}</button>{% endif %}
@@ -45,9 +45,9 @@ opens it with its sources. On the species and group pages, and in the taxonomy b
         {% if row.fact %}<button type="button" class="kg-row" data-fact="{{ row.fact.fact_id }}">
           <span class="kg-what">{{ row.country }}</span>
           <span class="kg-how">{{ row.fact.aspect }}</span>
-          <span class="kg-works">{% if row.fact.disputed %}<em>sources differ</em>{% endif %}{{ row.fact.works|digit_groups }} work{{ row.fact.works|pluralize }}</span>
+          <span class="kg-works">{% with f=row.fact %}{% if f.agree or f.question %}{% include "beetles/includes/fact_tally.html" %}{% endif %}{% endwith %}{% if row.fact.disputed %}<em>sources differ</em>{% endif %}{{ row.fact.works|digit_groups }} work{{ row.fact.works|pluralize }}</span>
         </button>{% else %}<span class="kg-row kg-row-plain"><span class="kg-what">{{ row.country }}</span></span>{% endif %}
-        {% if row.parts %}<div class="kg-pills kg-parts">{% for f in row.parts %}<button type="button" class="kg-pill{% if f.disputed %} kg-pill-differ{% endif %}" data-fact="{{ f.fact_id }}">{{ f.label }}{% if f.aspect %} <small>{{ f.aspect }}</small>{% endif %}</button>{% endfor %}</div>{% endif %}
+        {% if row.parts %}<div class="kg-pills kg-parts">{% for f in row.parts %}<button type="button" class="kg-pill{% if f.disputed %} kg-pill-differ{% endif %}" data-fact="{{ f.fact_id }}">{{ f.label }}{% if f.aspect %} <small>{{ f.aspect }}</small>{% endif %}{% if f.agree or f.question %}{% include "beetles/includes/fact_tally.html" %}{% endif %}</button>{% endfor %}</div>{% endif %}
       </li>{% endfor %}
     </ul>
     {% if countries|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ countries|length }}</button>{% endif %}
@@ -62,7 +62,7 @@ opens it with its sources. On the species and group pages, and in the taxonomy b
       {% for f in size %}<li{% if forloop.counter > shown %} hidden{% endif %}><button type="button" class="kg-row" data-fact="{{ f.fact_id }}">
         <span class="kg-what">{% if f.predicate == "has_measurement" %}{{ f.label }}{% else %}{{ f.aspect }} <i>{{ f.label }}</i>{% endif %}</span>
         <span class="kg-how">{% if f.predicate == "has_measurement" %}{{ f.aspect }}{% if f.sex %}, {{ f.sex }}{% endif %}{% endif %}</span>
-        <span class="kg-works">{% if f.disputed %}<em>sources differ</em>{% endif %}{{ f.works|digit_groups }} work{{ f.works|pluralize }}</span>
+        <span class="kg-works">{% if f.agree or f.question %}{% include "beetles/includes/fact_tally.html" %}{% endif %}{% if f.disputed %}<em>sources differ</em>{% endif %}{{ f.works|digit_groups }} work{{ f.works|pluralize }}</span>
       </button></li>{% endfor %}
     </ul>
     {% if size|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ size|length }}</button>{% endif %}
@@ -79,7 +79,7 @@ opens it with its sources. On the species and group pages, and in the taxonomy b
         <ul class="kg-list">
           {% for aspect, facts in characters %}<li class="kg-trait"{% if forloop.counter > 6 %} hidden{% endif %}>
             <span class="kg-how">{{ aspect }}</span>
-            <span class="kg-pills">{% for f in facts %}<button type="button" class="kg-pill{% if f.disputed %} kg-pill-differ{% endif %}" data-fact="{{ f.fact_id }}"{% if f.works > 1 %} title="{{ f.works }} works say so"{% endif %}>{{ f.label }}{% if f.sex %} <small>{{ f.sex }}</small>{% endif %}{% if f.works > 1 %} <b>{{ f.works }}</b>{% endif %}</button>{% endfor %}</span>
+            <span class="kg-pills">{% for f in facts %}<button type="button" class="kg-pill{% if f.disputed %} kg-pill-differ{% endif %}" data-fact="{{ f.fact_id }}"{% if f.works > 1 %} title="{{ f.works }} works say so"{% endif %}>{{ f.label }}{% if f.sex %} <small>{{ f.sex }}</small>{% endif %}{% if f.works > 1 %} <b>{{ f.works }}</b>{% endif %}{% if f.agree or f.question %}{% include "beetles/includes/fact_tally.html" %}{% endif %}</button>{% endfor %}</span>
           </li>{% endfor %}
         </ul>
         {% if characters|length > 6 %}<button type="button" class="kg-all" data-kg-all>Show all {{ characters|length }}</button>{% endif %}
@@ -95,7 +95,7 @@ opens it with its sources. On the species and group pages, and in the taxonomy b
     <ul class="kg-list">
       {% for c in conflicts %}<li class="kg-conflict"{% if forloop.counter > shown %} hidden{% endif %} data-testid="conflict">
         <span class="kg-what">{{ c.topic|capfirst }}</span>
-        <span class="kg-sides">{% for side in c.sides %}{% if not forloop.first %}<span class="kg-or">or</span>{% endif %}<span class="kg-side">{% if side.facts %}{% with f=side.facts.0 %}<button type="button" class="kg-pill kg-pill-differ" data-fact="{{ f.fact_id }}">{{ side.says }}{% if f.sex %} <small>{{ f.sex }}</small>{% endif %}{% if c.kind != "status_native_vs_introduced" %} <b>{{ f.works|digit_groups }}</b>{% endif %}</button>{% endwith %}{% else %}{{ side.says }}{% endif %}</span>{% endfor %}</span>
+        <span class="kg-sides">{% for side in c.sides %}{% if not forloop.first %}<span class="kg-or">or</span>{% endif %}<span class="kg-side">{% if side.facts %}{% with f=side.facts.0 %}<button type="button" class="kg-pill kg-pill-differ" data-fact="{{ f.fact_id }}">{{ side.says }}{% if f.sex %} <small>{{ f.sex }}</small>{% endif %}{% if c.kind != "status_native_vs_introduced" %} <b>{{ f.works|digit_groups }}</b>{% endif %}{% if f.agree or f.question %}{% include "beetles/includes/fact_tally.html" %}{% endif %}</button>{% endwith %}{% else %}{{ side.says }}{% endif %}</span>{% endfor %}</span>
       </li>{% endfor %}
     </ul>
     {% if conflicts|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ conflicts|length }}</button>{% endif %}
@@ -140,7 +140,7 @@ opens it with its sources. On the species and group pages, and in the taxonomy b
   {% if dna %}
   <section class="kg-section" id="kg-dna">
     <h2>DNA records <span>{{ dna|length }}</span></h2>
-    <div class="kg-pills">{% for f in dna %}<button type="button" class="kg-pill"{% if forloop.counter > 16 %} hidden{% endif %} data-fact="{{ f.fact_id }}">{{ f.label }}{% if f.aspect %} <small>{{ f.aspect }}</small>{% endif %}</button>{% endfor %}</div>
+    <div class="kg-pills">{% for f in dna %}<button type="button" class="kg-pill"{% if forloop.counter > 16 %} hidden{% endif %} data-fact="{{ f.fact_id }}">{{ f.label }}{% if f.aspect %} <small>{{ f.aspect }}</small>{% endif %}{% if f.agree or f.question %}{% include "beetles/includes/fact_tally.html" %}{% endif %}</button>{% endfor %}</div>
     {% if dna|length > 16 %}<button type="button" class="kg-all" data-kg-all>Show all {{ dna|length }}</button>{% endif %}
   </section>
   {% endif %}

@@ -1,0 +1,31 @@
+{% comment %}The comments on one fact (knowledge_people.said). Forms are sent by taxon_facts.js.{% endcomment %}
+{% if open or comments %}
+<section class="kg-comments" data-testid="comments">
+  <h3 class="kg-card-heading">Comments{% if n_comments %} <small>{{ n_comments }}</small>{% endif %}</h3>
+  {% for c in comments %}
+  <div class="kg-comment{% if c.hidden_at %} kg-comment-hidden{% endif %}">
+    {% if c.hidden_at %}
+    <p class="kg-note">Comment hidden by {{ c.hider }}: {{ c.hidden_reason }}</p>
+    {% if editor %}<p class="kg-comment-text">{{ c.text|urlizetrunc:60|linebreaksbr }}</p>
+    <form method="post" action="{% url 'comment_hide' c.pk %}" data-kg-form>{% csrf_token %}<button name="show" value="1" class="kg-all">Show again</button></form>{% endif %}
+    {% else %}
+    <p class="kg-comment-by"><b>{{ c.name }}</b>{% if c.vote %} <span class="{% if c.vote.agrees %}kg-agree{% else %}kg-question{% endif %}">{% if c.vote.agrees %}✓ agrees{% else %}? {{ c.vote.get_reason_display|lower }}{% endif %}</span>{% endif %} <time datetime="{{ c.created_at|date:"c" }}">{{ c.created_at|date:"j M Y" }}</time></p>
+    <p class="kg-comment-text">{{ c.text|urlizetrunc:60|linebreaksbr }}</p>
+    {% if c.own %}
+    <form method="post" action="{% url 'comment_hide' c.pk %}" data-kg-form>{% csrf_token %}<button class="kg-all">Remove</button></form>
+    {% elif editor %}
+    <details><summary class="kg-all">Hide</summary>
+      <form method="post" action="{% url 'comment_hide' c.pk %}" class="kg-hide" data-kg-form>{% csrf_token %}<input name="reason" required maxlength="200" aria-label="Why hide it" placeholder="Why? Everyone sees this"> <button class="btn-secondary">Hide</button></form>
+    </details>
+    {% endif %}
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% if open %}
+  <form method="post" action="{% url 'fact_comment' fact.fact_id %}" class="kg-comment-form" data-kg-form>{% csrf_token %}
+    <textarea name="text" rows="2" required maxlength="2000" aria-label="Your comment" placeholder="Add a comment, or a source we should look at">{% if not draft_reason %}{{ draft }}{% endif %}</textarea>
+    <div><button class="btn-primary">Comment</button> <span class="kg-note">Votes and comments show your name, {{ my_name }}.</span></div>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
