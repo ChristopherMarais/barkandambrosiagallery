@@ -124,6 +124,13 @@ button.kg-row:hover { background: #f3f4f6; }
 .kg-pill b { font-size: 0.6875rem; font-weight: 600; color: #4b5563; margin-left: 0.15rem; }
 .kg-pill-differ { background: #fffbeb; border-color: #fcd34d; }
 .kg-pill-differ:hover { background: #fef3c7; }
+/* What the genus shares, not recorded for the species itself */
+.kg-pill-above { background: #fff; border-style: dashed; border-color: #9ca3af; color: #4b5563; }
+.kg-hint { font-size: 0.875rem; color: #374151; padding: 0.4rem 0.5rem; }
+.kg-hint small { color: #6b7280; }
+.kg-hint a { text-decoration: underline; text-underline-offset: 2px; }
+.kg-hint button:hover { text-decoration: underline; text-underline-offset: 2px; }
+.kg-shared-body { margin-top: 0.75rem; }
 .kg-parts { padding: 0 0.5rem 0.5rem; }
 .kg-parts .kg-pill { font-size: 0.75rem; }
 .kg-body { columns: 20rem 2; column-gap: 2rem; }

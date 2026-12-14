@@ -67,7 +67,7 @@ def tabs_of(url, mode):
 def species_page(request, species_id):
     taxon = get_object_or_404(Taxon, valid_species_id=species_id)
     context = {"taxon": taxon, "title": taxon.scientific_name, "authority": taxon.scientific_name_authority, "csv_args": species_id,
-               **knowledge.sections(knowledge.species_subject(species_id), request.user, editing(request))}
+               **knowledge.sections(knowledge.species_subject(species_id), request.user, editing(request), species=taxon)}
     if request.GET.get("panel"):
         return render(request, "beetles/includes/taxon_facts.html", {**context, "panel": True})
     context["images"], context["n_images"] = knowledge.images(species_id)
@@ -244,6 +244,20 @@ def _download(subjects, name):
 def species_csv(request, species_id):
     taxon = get_object_or_404(Taxon, valid_species_id=species_id)
     return _download([knowledge.species_subject(species_id)], taxon.scientific_name)
+
+
+@login_required
+@require_GET
+def group_shared(request, rank, name):
+    """Which species are behind one line of "Shared by its species", for the pop-up."""
+    name, asked = _group(rank, name), {one: request.GET.get(one, "") for one in ("kind", "level", "value", "character", "sex")}
+    found = knowledge.sharing(rank, name, **asked)
+    if not found["has"]:
+        raise Http404("Nothing shared")
+    shown = knowledge.SHARING_SHOWN
+    return render(request, "beetles/includes/fact_sharing.html", {
+        "rank": rank, "name": name, "about": found["about"], "value": asked["value"], "italic": asked["level"] in ("genus", "species"), "sex": asked["sex"],
+        "has": found["has"][:shown], "n_has": len(found["has"]), "others": found["others"][:shown], "n_others": len(found["others"])})
 
 
 @login_required
