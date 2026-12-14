@@ -5,10 +5,12 @@ area) change facts here; everybody with an account can read the list.
     POST /taxonomy/facts/<fact id>/edit/     editors: correct a fact, add a source to it, or remove it (from its pop-up)
     /taxonomy/edits/add/?taxon=species:1733  editors: the form for a new fact, and sending it
     /taxonomy/edits/                         every change: waiting, accepted, declined, undone (?taxon=genus:Ips: that page's)
+    /taxonomy/edits/?status=questioned       editors: the facts people question, the most questioned first
     POST /taxonomy/edits/decide/             editors: accept, decline or undo one or many; writers: take one back
     /taxonomy/edits/changes.csv              editors: all changes, for the next release of the knowledge graph
 """
 import csv
+from urllib.parse import quote
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -23,7 +25,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import knowledge_edits as edits
 from .areas import FACTS, area_required
-from .knowledge_models import KnowledgeEdit
+from .knowledge_models import KnowledgeEdit, KnowledgeVote
 from .knowledge_people import Refused, is_editor, shown_name
 from .knowledge_sheet import cell
 from .knowledge_views import Echo, card, get_fact
@@ -107,6 +109,9 @@ def changes(request):
             ("declined", "Declined", count.get("declined", 0)), ("undone", "Undone", count.get("undone", 0))]
     if n := again.count():
         tabs.insert(1, ("again", "Check again", n))
+    asked = Paginator(edits.questioned(**({"subject": taxon} if taxon else {})), PER_PAGE)
+    if editor and not mine:   # not an update: what people question on the pages, for an editor to look into
+        tabs.append(("questioned", "Questioned", asked.count))
     status = request.GET.get("status", "")
     if status not in [key for key, _, _ in tabs]:
         status = next((key for key, _, n in tabs if n), "waiting")
@@ -116,8 +121,11 @@ def changes(request):
         rows = rows.filter(status__in=["accepted", "taken"] if status == "accepted" else [status])
     rows = rows.select_related("fact", "user", "decided_by").order_by(
         *(["created_at", "id"] if status == "waiting" else ["-decided_at", "-id"]))   # who waits longest comes first
-    page = Paginator(rows, PER_PAGE).get_page(request.GET.get("page"))
-    edits.described(page.object_list, request.user, editor)
+    page = (asked if status == "questioned" else Paginator(rows, PER_PAGE)).get_page(request.GET.get("page"))
+    if status == "questioned":
+        _questioned(page.object_list)
+    else:
+        edits.described(page.object_list, request.user, editor)
     keep = {key: value for key, value in (("taxon", taxon), ("mine", mine)) if value}
     link = page_of(taxon) if taxon_name else ""
     return render(request, "beetles/fact_changes.html", {
@@ -128,6 +136,15 @@ def changes(request):
         "tabs": [(key, label, n, urlencode({**keep, "status": key})) for key, label, n in tabs],
         "base_params": urlencode({**keep, "status": status}), "taxon_name": taxon_name or "",
         "taxon_link": link, "here": request.get_full_path()})
+
+
+def _questioned(facts):
+    """Ready for the list: each fact as the pages word it now, its reasons as [(words, how many)], and the address that
+    opens its taxon's page on the Edit side at this fact (taxon_facts.js reads #fact=)."""
+    for fact in edits.put_on(facts, fact__in=[fact.pk for fact in facts]):
+        fact.says = fact.statement or fact.label
+        fact.reasons = [(words, n) for key, words in KnowledgeVote.Reason.choices if (n := getattr(fact, f"q_{key}"))]
+        fact.link = f"{page_of(fact.subject)}?edit=1#fact={quote(fact.pk, safe='')}"
 
 
 def page_of(subject):
