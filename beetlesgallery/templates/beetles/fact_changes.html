@@ -11,7 +11,7 @@
     {% if taxon_name %}About {{ taxon_name }}. <a href="{% url 'fact_changes' %}">All updates</a>
     {% elif mine %}Yours. <a href="{% url 'fact_changes' %}">All updates</a>
     {% else %}What people updated on the species pages, and why. <a href="{% url 'fact_changes' %}?mine=1">Only mine</a>{% endif %}
-    {% if editor %}<a href="{% url 'facts_bulk' %}{% if taxon_name %}?taxon={{ taxon|urlencode }}{% endif %}">Update many at once</a> <a href="{% url 'changes_csv' %}">Download all (CSV)</a>{% endif %}
+    {% if editor %}<a href="{% url 'changes_csv' %}">Download all (CSV)</a>{% endif %}
   </p>
 
   <div class="mb-4 flex rounded-lg border border-gray-300 overflow-hidden" role="tablist">

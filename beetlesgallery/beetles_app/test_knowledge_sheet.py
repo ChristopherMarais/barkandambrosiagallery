@@ -12,7 +12,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from beetlesgallery.beetles_app import knowledge_sheet as sheet
-from beetlesgallery.beetles_app.models import (KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeTaxon, KnowledgeUpload, Synonym,
+from beetlesgallery.beetles_app.models import (AreaGrant, KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeTaxon, KnowledgeUpload, Synonym,
                                                Taxon)
 from beetlesgallery.beetles_app.test_knowledge import evidence, fact
 from beetlesgallery.beetles_app.test_knowledge_edits import CITATION, NEW, EditCase, wider_release
@@ -21,6 +21,7 @@ from beetlesgallery.beetles_app.test_knowledge_edits import CITATION, NEW, EditC
 class SheetCase(EditCase):
     def setUp(self):
         super().setUp()
+        AreaGrant.objects.create(user=self.editor, area="bulk_facts")
         self.as_editor()
 
     def get_sheet(self, taxon="Testus unus"):
@@ -79,14 +80,42 @@ class DownloadTests(SheetCase):
         Synonym.objects.create(taxon=self.one, name_id="N-9", described_scientific_name="Bostrichus priscus")
         self.assertEqual({row["taxon"] for row in self.get_sheet("Bostrichus priscus")}, {"Testus unus"})
 
-    def test_only_for_editors(self):
+    def test_only_for_people_with_the_permission(self):
+        """Being an editor of facts is not enough."""
         KnowledgeUpload.objects.create(pk=7, filename="x.csv")
+        AreaGrant.objects.filter(area="bulk_facts").delete()
         for url in (reverse("facts_bulk"), reverse("facts_sheet"), reverse("facts_upload", args=[7])):
-            self.client.force_login(self.user)
-            self.assertEqual((self.client.get(url).status_code, self.client.post(url).status_code), (403, 403))
+            for person in (self.user, self.editor):
+                self.client.force_login(person)
+                self.assertEqual((self.client.get(url).status_code, self.client.post(url).status_code), (403, 403))
             self.client.logout()
             self.assertRedirects(self.client.get(url), f"{reverse('login')}?next={url}", fetch_redirect_response=False)
-        self.assertNotContains(self.client.get(reverse("species_page", args=["T-1"]), follow=True), "bulk-link")
+
+
+class WhereTests(SheetCase):
+    def test_the_way_in_is_on_data_management_only(self):
+        link = reverse("facts_bulk")
+        self.assertContains(self.client.get(reverse("data_management")), link)
+        for url in (reverse("species_page", args=["T-1"]), reverse("fact_changes")):
+            self.assertNotContains(self.client.get(url, follow=True), link)
+        AreaGrant.objects.filter(area="bulk_facts").delete()   # still an editor of facts
+        self.assertNotContains(self.client.get(reverse("data_management")), link)
+
+    def test_somebody_who_is_not_an_editor_undoes_the_whole_upload(self):
+        AreaGrant.objects.filter(area="facts").delete()
+        self.upload(self.changed({"f1": {"what": "Picea abies"}}), note="x")
+        page = self.do("apply")
+        self.assertContains(page, "Undo this upload")
+        self.assertNotContains(page, reverse("fact_decide"))
+        self.assertContains(self.do("undo"), "1 update undone.")
+
+    def test_only_they_can_open_the_sheet_from_the_list_of_updates(self):
+        self.upload(self.changed({"f1": {"what": "Picea abies"}}), note="x")
+        self.do("apply")
+        url = reverse("facts_upload", args=[KnowledgeUpload.objects.get().pk])
+        self.assertContains(self.client.get(reverse("fact_changes")), url)
+        AreaGrant.objects.filter(area="bulk_facts").delete()
+        self.assertNotContains(self.client.get(reverse("fact_changes")), url)
 
 
 class UploadTests(SheetCase):

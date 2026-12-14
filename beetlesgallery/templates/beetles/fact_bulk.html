@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% load static beetle_tags %}
-{% block title %}Update many facts | Bark & Ambrosia Beetle Gallery{% endblock %}
+{% block title %}Bulk update facts | Bark & Ambrosia Beetle Gallery{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/taxon_facts.css' %}">{% endblock %}
 
 {% block content %}
 <section class="kg max-w-3xl">
-  {% url 'fact_changes' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Updates" %}
-  <h1 class="page-title">Update many facts at once</h1>
+  {% url 'data_management' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Data management" %}
+  <h1 class="page-title">Bulk update facts</h1>
   <p class="text-gray-600 mb-6">Download a sheet, change it in a spreadsheet, and upload it. You see every update before it is applied, and a whole upload can be undone.</p>
 
   {% if error %}<p class="kg-error" role="alert">{{ error }}</p>{% endif %}
@@ -21,7 +21,7 @@
 
   <h2 class="section-heading">1. Get a sheet</h2>
   <form action="{% url 'facts_sheet' %}" class="kg-get-sheet">
-    <input name="taxon" value="{{ taxon }}" required class="kg-input" aria-label="Species, genus or tribe" placeholder="Species, genus or tribe" autocomplete="off">
+    <input name="taxon" required class="kg-input" aria-label="Species, genus or tribe" placeholder="Species, genus or tribe" autocomplete="off">
     <button class="btn-secondary">Download</button>
     <a href="{% url 'facts_sheet' %}">Empty sheet</a>
   </form>

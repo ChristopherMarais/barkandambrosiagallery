@@ -109,14 +109,16 @@ Editors can download all updates as a CSV from `/taxonomy/edits/`, to bring them
 
 ### Many updates at once
 
-At `/taxonomy/edits/bulk/` editors download the facts of a species, genus or tribe as a CSV, change it in a spreadsheet and
-upload it again. The page explains how to fill it in. An empty cell changes nothing; `CLEAR` empties one.
+On Data management, people with the "Bulk update facts" box on My account (superusers always have it) can update many facts
+at once. It is a permission of its own: being an editor is not enough. They download the facts of a species, genus or tribe
+as a CSV, change it in a spreadsheet and upload it again. The page explains how to fill it in. An empty cell changes nothing;
+`CLEAR` empties one.
 
 1. The whole file is checked. If any row has a problem, nothing is saved, and the page lists the rows and what is wrong.
-2. Otherwise the page shows every update. Nothing is on the species pages yet: the updates are kept as drafts until the
-   editor applies or cancels them. An editor has one draft at a time; a new upload replaces it.
-3. Applying is the same as accepting each update, so each one is in the list of updates and can be undone by itself, and
-   the whole upload can be undone, and applied again.
+2. Otherwise the page shows every update. Nothing is on the species pages yet: the updates are kept as drafts until they
+   are applied or cancelled. A person has one draft at a time; a new upload replaces it.
+3. Applying is the same as accepting each update, so each one is in the list of updates and an editor can undo it by
+   itself. The whole upload can be undone too, and applied again.
 
 The column `check` holds a short code of what the row said when the sheet was made. That is how unchanged rows are skipped,
 and how a row is refused when somebody changed the fact on the site in the meantime. One file can update 5,000 facts; that

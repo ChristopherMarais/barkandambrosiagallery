@@ -1,9 +1,10 @@
 """
-Changing many facts at once with a spreadsheet (knowledge_sheet.py). Only for editors.
+Changing many facts at once with a spreadsheet (knowledge_sheet.py). Part of Data management, with its own permission
+(areas.BULK_FACTS).
 
-    /taxonomy/edits/bulk/                      download a sheet, upload it, and the earlier uploads
-    /taxonomy/edits/bulk/sheet.csv?taxon=Ips   the facts of a species or group, ready to edit; without a taxon only the header
-    /taxonomy/edits/bulk/12/                   what one upload changes: look, then apply or cancel; later, undo it
+    /my-uploads/facts/                      download a sheet, upload it, and the earlier uploads
+    /my-uploads/facts/sheet.csv?taxon=Ips   the facts of a species or group, ready to edit; without a taxon only the header
+    /my-uploads/facts/12/                   what one upload changes: look, then apply or cancel; later, undo it
 """
 import csv
 
@@ -18,9 +19,9 @@ from django.utils.text import slugify
 from django.views.decorators.http import require_GET
 
 from . import knowledge_edits as edits, knowledge_sheet as sheet
-from .areas import FACTS, area_required
+from .areas import BULK_FACTS, area_required
 from .knowledge_models import KnowledgeEdit, KnowledgeUpload
-from .knowledge_people import Refused, shown_name
+from .knowledge_people import Refused, is_editor, shown_name
 from .knowledge_views import Echo
 from .knowledge_words import ADDABLE
 from .models import Taxon
@@ -30,10 +31,9 @@ PER_PAGE = 50
 TYPED = ("note", "source", "citation", "where")
 
 
-@area_required(FACTS)
+@area_required(BULK_FACTS)
 def bulk(request):
-    taxon = request.GET.get("taxon", "").replace("\x00", "")
-    context = {"taxon": edits.taxon_name(taxon) or "", "max_mb": sheet.MAX_BYTES // 1024 // 1024, "max_changes": sheet.MAX_CHANGES,
+    context = {"max_mb": sheet.MAX_BYTES // 1024 // 1024, "max_changes": sheet.MAX_CHANGES,
                "kinds": [one.title for one in ADDABLE], "draft": {}}
     if request.method == "POST":
         context["draft"] = {one: request.POST.get(one, "").replace("\x00", "") for one in TYPED}
@@ -58,7 +58,7 @@ def bulk(request):
                   status=400 if "error" in context or "result" in context else 200)
 
 
-@area_required(FACTS)
+@area_required(BULK_FACTS)
 @require_GET
 def sheet_csv(request):
     """The facts as they read now. A subfamily is nearly the whole release, so only what is below it."""
@@ -89,7 +89,7 @@ def sheet_csv(request):
     return response
 
 
-@area_required(FACTS)
+@area_required(BULK_FACTS)
 def upload_page(request, upload_id):
     upload = get_object_or_404(KnowledgeUpload.objects.select_related("user", "applied_by"), pk=upload_id)
     if request.method == "POST":
@@ -124,7 +124,7 @@ def upload_page(request, upload_id):
     else:
         show = ""
     page = Paginator(rows.select_related("fact", "user", "decided_by").order_by("name", "pk"), PER_PAGE).get_page(request.GET.get("page"))
-    edits.described(page.object_list, request.user, True)
+    edits.described(page.object_list, request.user, is_editor(request.user))   # only editors undo one by itself
     notes = list(upload.edits.order_by("note").values_list("note", flat=True).distinct()[:2])
     return render(request, "beetles/fact_upload.html", {
         "upload": upload, "by": shown_name(upload.user.username) if upload.user else "a former member",
