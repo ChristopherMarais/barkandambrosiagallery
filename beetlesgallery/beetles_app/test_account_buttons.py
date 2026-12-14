@@ -111,7 +111,9 @@ class AccountPageTests(ReadsPages, PageBehaviourCase):
         settings_list = self.one(page.root, data_testid="account-settings")
         review = self.one(settings_list, "a", href=reverse("access_requests"))
         self.assertIn("Access requests", review.words)
-        self.assertEqual(len(page.root.find_all(href=reverse("access_requests"))), 1)
+        # once in the settings list, and once as the Account section's tab (site_sections.py)
+        links = page.root.find_all(href=reverse("access_requests"))
+        self.assertEqual([a for a in links if a.attrs.get("data-testid") != "tab-account-access_requests"], [review])
 
     def test_superusers_find_create_user_beside_the_user_directory(self):
         page = self.page(self.superuser)

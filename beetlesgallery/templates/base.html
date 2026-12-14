@@ -282,59 +282,32 @@
 
             <div class="h-px bg-gray-300 my-1 mx-2"></div>
 
-            <a href="{% url 'beetles_image_browser' %}"
-              class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all whitespace-nowrap {% nav_active '/beetles/' %}">
-              <i class="fi fi-rr-picture text-xl text-gray-700 w-8 text-center"></i>
-              <span class="font-medium text-gray-700 ml-1">Image Browser</span>
-            </a>
-
-            <a href="{% url 'taxonomy_browser' %}"
-              class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all whitespace-nowrap {% nav_active '/taxonomy/' %}">
-              <i class="fi fi-rr-chart-tree text-xl text-gray-700 w-8 text-center"></i>
-              <span class="font-medium text-gray-700 ml-1">Taxonomy Browser</span>
-            </a>
-
-            <a href="{% url 'tool_classify' %}"
-              class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all whitespace-nowrap {% nav_active '/tools/classify/' %}">
-              <i class="fi fi-rr-sparkles text-xl text-gray-700 w-8 text-center"></i>
-              <span class="font-medium text-gray-700 ml-1">AI Identification</span>
-            </a>
-
-            <a href="{% url 'game_home' %}"
-              class="flex items-center w-full min-h-14 rounded-lg pl-5 pr-2 transition-all whitespace-nowrap {% nav_active '/game/' %}">
-              <i class="fi fi-rr-gamepad text-xl text-gray-700 w-8 text-center"></i>
+            {# The sections, from beetles_app/site_sections.py; each section's other pages are tabs at the top of its pages #}
+            {% site_menu as menu_sections %}
+            {% for s in menu_sections %}
+            {% if s.key == "game" %}
+            <a href="{{ s.url }}"
+              class="flex items-center w-full min-h-14 rounded-lg pl-5 pr-2 transition-all whitespace-nowrap {{ s.classes }}">
+              <i class="fi {{ s.icon }} text-xl text-gray-700 w-8 text-center"></i>
               <span class="ml-1 flex-1 min-w-0 leading-tight">
-                <span class="nav-game-name block font-medium text-gray-700">{{ game_name }}</span>
+                <span class="nav-game-name block font-medium text-gray-700">{{ s.label }}</span>
               </span>
             </a>
-
-            {% if areas.annotate %}
-            <a href="{% url 'tool_annotate' %}"
-              class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all whitespace-nowrap {% nav_active '/tools/annotate/' %}">
-              <i class="fi fi-rr-edit text-xl text-gray-700 w-8 text-center"></i>
-              <span class="font-medium text-gray-700 ml-1">Image Annotation</span>
+            {% else %}
+            <a href="{{ s.url }}"
+              class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all whitespace-nowrap {{ s.classes }}">
+              <i class="fi {{ s.icon }} text-xl text-gray-700 w-8 text-center"></i>
+              <span class="font-medium text-gray-700 ml-1">{{ s.label }}</span>
             </a>
             {% endif %}
-
-            <a href="{% url 'data_management' %}"
-              class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all whitespace-nowrap {% nav_active '/my-uploads/' %}">
-              <i class="fi fi-rr-folder text-xl text-gray-700 w-8 text-center"></i>
-              <span class="font-medium text-gray-700 ml-1">Data Management</span>
-            </a>
-
-            <a href="{% url 'interactions_preview' %}"
-              class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all whitespace-nowrap {% nav_active '/interactions/' %}">
-              <i class="fi fi-rr-bug-slash text-xl text-gray-700 w-8 text-center"></i>
-              <span class="font-medium text-gray-700 ml-1">Pathogens</span>
-              <span class="ml-auto inline-flex items-center justify-center leading-none text-center text-[10px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded-sm bg-amber-100 text-amber-800 border border-amber-200">Preview</span>
-            </a>
+            {% endfor %}
 
             {# Signed in, Log out sits in the footer under Account (mobile review round 6); signed out, Login stays here. #}
             {% if not user.is_authenticated %}
             <div class="h-px bg-gray-300 my-1 mx-2"></div>
 
             <a href="{% url 'login' %}"
-              class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all whitespace-nowrap {% nav_active '/accounts/login/' %}">
+              class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all whitespace-nowrap {% nav_active 'account' %}">
               <i class="fi fi-rr-sign-in-alt text-xl text-gray-700 w-8 text-center"></i>
               <span class="font-medium text-gray-700 ml-1">Login</span>
             </a>
@@ -345,7 +318,7 @@
           {% if user.is_authenticated %}
           {# Account pinned to the bottom of the drawer, with the signed-in name (nav-drawer-account, #618) #}
           <a href="{% url 'my_account' %}"
-            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all whitespace-nowrap {% nav_active '/accounts/me/' %}">
+            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all whitespace-nowrap {% nav_active 'account' %}">
             <i class="fi fi-rr-user text-xl text-gray-700 w-8 text-center"></i>
             <span class="ml-1 min-w-0 leading-tight">
               <span class="block font-medium text-gray-700 truncate">{{ user.username }}</span>
@@ -386,72 +359,29 @@
 
           <div class="h-px bg-gray-300 my-2 mx-2"></div>
 
-          <a href="{% url 'beetles_image_browser' %}"
-            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {% nav_active '/beetles/' %}">
-            <i class="fi fi-rr-picture text-xl text-gray-700 w-8 text-center"></i>
-            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300 font-medium text-gray-700">
-              Image Browser
-            </span>
-          </a>
-
-          <a href="{% url 'taxonomy_browser' %}"
-            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {% nav_active '/taxonomy/' %}">
-            <i class="fi fi-rr-chart-tree text-xl text-gray-700 w-8 text-center"></i>
-            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300 font-medium text-gray-700">
-              Taxonomy Browser
-            </span>
-          </a>
-
-          <a href="{% url 'tool_classify' %}"
-            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {% nav_active '/tools/classify/' %}">
-            <i class="fi fi-rr-sparkles text-xl text-gray-700 w-8 text-center"></i>
-            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300 font-medium text-gray-700">
-              AI Identification
-            </span>
-          </a>
-
-          <a href="{% url 'game_home' %}"
-            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {% nav_active '/game/' %}">
-            <i class="fi fi-rr-gamepad text-xl text-gray-700 w-8 text-center"></i>
+          {# The sections, from beetles_app/site_sections.py (as in the drawer above) #}
+          {% for s in menu_sections %}
+          <a href="{{ s.url }}"
+            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {{ s.classes }}">
+            <i class="fi {{ s.icon }} text-xl text-gray-700 w-8 text-center"></i>
+            {% if s.key == "game" %}
             <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300 min-w-0 leading-tight">
-              <span class="nav-game-name block font-medium text-gray-700">{{ game_name }}</span>
+              <span class="nav-game-name block font-medium text-gray-700">{{ s.label }}</span>
             </span>
-          </a>
-
-          {% if areas.annotate %}
-          <a href="{% url 'tool_annotate' %}"
-            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {% nav_active '/tools/annotate/' %}">
-            <i class="fi fi-rr-edit text-xl text-gray-700 w-8 text-center"></i>
+            {% else %}
             <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300 font-medium text-gray-700">
-              Image Annotation
+              {{ s.label }}
             </span>
+            {% endif %}
           </a>
-          {% endif %}
-
-          <a href="{% url 'data_management' %}"
-            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {% nav_active '/my-uploads/' %}">
-            <i class="fi fi-rr-folder text-xl text-gray-700 w-8 text-center"></i>
-            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300 font-medium text-gray-700">
-              Data Management
-            </span>
-          </a>
-
-          <a href="{% url 'interactions_preview' %}"
-            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {% nav_active '/interactions/' %}"
-            title="Pathogens">
-            <i class="fi fi-rr-bug-slash text-xl text-gray-700 w-8 text-center"></i>
-            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300 font-medium text-gray-700 flex items-center gap-2">
-              Pathogens
-              <span class="inline-flex items-center justify-center leading-none text-center text-[9px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded-sm bg-amber-100 text-amber-800 border border-amber-200">Preview</span>
-            </span>
-          </a>
+          {% endfor %}
 
           {# Signed in, Log out sits in the footer under Account, as in the drawer (mobile review round 6) #}
           {% if not user.is_authenticated %}
           <div class="h-px bg-gray-300 my-2 mx-2"></div>
 
           <a href="{% url 'login' %}"
-            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {% nav_active '/accounts/login/' %}">
+            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {% nav_active 'account' %}">
             <i class="fi fi-rr-sign-in-alt text-xl text-gray-700 w-8 text-center"></i>
             <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300 font-medium text-gray-700">
               Sign In
@@ -464,7 +394,7 @@
           {% if user.is_authenticated %}
           {# Account pinned to the rail footer, with the signed-in name (nav-drawer-account, #618) #}
           <a href="{% url 'my_account' %}" title="{{ user.username }}: Account &amp; settings"
-            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {% nav_active '/accounts/me/' %}">
+            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {% nav_active 'account' %}">
             <i class="fi fi-rr-user text-xl text-gray-700 w-8 text-center"></i>
             <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300 min-w-0 leading-tight">
               <span class="block font-medium text-gray-700 truncate">{{ user.username }}</span>
@@ -506,6 +436,8 @@
       <div class="px-6 py-2 bg-gray-800 text-white text-sm text-center" role="status" data-testid="site-notice">{{ site_notice }}</div>
       {% endif %}{% endblock %}
       <main class="max-w-7xl mx-auto px-6 py-8 min-h-[80vh]">
+        {# The section's tab strip (site_sections.py); a page that wants it elsewhere empties this block and includes page_tabs.html itself #}
+        {% block section_tabs %}{% section_tabs as tabs %}{% include "beetles/includes/page_tabs.html" with tabs=tabs classes="mb-4" %}{% endblock %}
         {% if messages %}
         <div class="mb-6 space-y-2">
           {% for message in messages %}

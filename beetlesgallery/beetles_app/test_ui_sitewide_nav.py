@@ -71,13 +71,15 @@ class NavFocusWithinTests(SimpleTestCase):
 
 
 class NavIconMapTests(SimpleTestCase):
-    def test_image_browser_uses_the_picture_icon_not_the_bug(self):
-        self.assertIn("fi-rr-picture", BASE_HTML)
-        # the plain bug is not the Image Browser's; the crossed-out one is the Pathogens page's (fi-rr-bug-slash)
+    """The menus' icons come from the list of sections (site_sections.py)."""
+    def test_images_uses_the_picture_icon_not_the_bug(self):
+        from beetlesgallery.beetles_app.site_sections import BY_KEY
+        self.assertEqual(BY_KEY["images"].icon, "fi-rr-picture")
         self.assertNotRegex(BASE_HTML, r"fi-rr-bug(?!-slash)")
 
     def test_the_game_uses_the_gamepad_not_the_play_icon(self):
-        self.assertIn("fi-rr-gamepad", BASE_HTML)
+        from beetlesgallery.beetles_app.site_sections import BY_KEY
+        self.assertEqual(BY_KEY["game"].icon, "fi-rr-gamepad")
         self.assertNotIn("fi-rr-play", BASE_HTML)
 
 
@@ -85,7 +87,7 @@ class MobileTopBarTests(PageBehaviourCase):
     def test_the_bar_is_56px_and_names_the_section(self):
         page = self.client.get(reverse("beetles_image_browser")).content.decode()
         self.assertIn('data-testid="mobile-nav-title"', page)
-        self.assertIn(">Image Browser<", page)
+        self.assertIn('data-testid="mobile-nav-title">Images<', page)
         self.assertIn("h-14 px-4 border-b", page)
 
     def test_the_home_page_keeps_the_site_name(self):

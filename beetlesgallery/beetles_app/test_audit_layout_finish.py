@@ -187,29 +187,31 @@ def ctx(path, signed_in=True):
 
 
 class NavActiveTagTests(SimpleTestCase):
+    """The menu entry of a section is current on all its pages (site_sections.py, longest prefix wins)."""
     def test_pages_outside_a_section_prefix_mark_their_parent(self):
         cases = {
-            "/tools/predictions/": "/my-uploads/",
-            "/tools/predictions/0b0b0b0b-0000-0000-0000-000000000000/": "/my-uploads/",
-            "/tools/bulk-validate/": "/my-uploads/",
-            "/tools/site-notice/": "/accounts/me/",
-            "/tools/access-requests/": "/accounts/me/",
-            "/accounts/create-account/": "/accounts/me/",
-            "/game/leaderboard/": "/game/",
-            "/game/rounds/0b0b0b0b-0000-0000-0000-000000000000/": "/game/",
-            "/game/scoring/": "/game/",
-            "/interactions/review/": "/interactions/",
-            "/interactions/upload/": "/interactions/",
-            "/taxonomy/search/": "/taxonomy/",
+            "/tools/predictions/": "ai",
+            "/tools/predictions/0b0b0b0b-0000-0000-0000-000000000000/": "ai",
+            "/tools/bulk-validate/": "images",
+            "/tools/annotate/": "images",
+            "/tools/site-notice/": "account",
+            "/tools/access-requests/": "account",
+            "/accounts/create-account/": "account",
+            "/my-uploads/facts/": "taxonomy",
+            "/game/leaderboard/": "game",
+            "/game/rounds/0b0b0b0b-0000-0000-0000-000000000000/": "game",
+            "/game/scoring/": "game",
+            "/taxonomy/search/": "taxonomy",
         }
         for path, parent in cases.items():
             with self.subTest(path=path):
                 self.assertEqual(nav_active(ctx(path), parent), ACTIVE)
 
     def test_other_sections_stay_unmarked(self):
-        self.assertEqual(nav_active(ctx("/tools/predictions/"), "/tools/annotate/"), "hover:bg-gray-200")
-        self.assertEqual(nav_active(ctx("/tools/site-notice/"), "/my-uploads/"), "hover:bg-gray-200")
-        self.assertEqual(nav_active(ctx("/tools/classify/"), "/my-uploads/"), "hover:bg-gray-200")
+        self.assertEqual(nav_active(ctx("/tools/predictions/"), "images"), "hover:bg-gray-200")
+        self.assertEqual(nav_active(ctx("/tools/site-notice/"), "ai"), "hover:bg-gray-200")
+        self.assertEqual(nav_active(ctx("/my-uploads/facts/"), "account"), "hover:bg-gray-200")
+        self.assertEqual(nav_active(ctx("/interactions/review/"), "account"), "hover:bg-gray-200")
 
     def test_home_marks_itself_and_the_team_page(self):
         self.assertEqual(nav_home_active(ctx("/")), ACTIVE)
@@ -217,10 +219,11 @@ class NavActiveTagTests(SimpleTestCase):
         self.assertEqual(nav_home_active(ctx("/beetles/")), "hover:bg-gray-200")
 
     def test_the_mobile_title_follows_the_same_sections(self):
-        self.assertEqual(nav_section_title(ctx("/tools/bulk-validate/")), "Data Management")
+        self.assertEqual(nav_section_title(ctx("/tools/bulk-validate/")), "Images")
         self.assertEqual(nav_section_title(ctx("/tools/access-requests/")), "Account & settings")
         self.assertEqual(nav_section_title(ctx("/accounts/signup/", signed_in=False)), "Login")
         self.assertEqual(nav_section_title(ctx("/accounts/signup/")), "Account & settings")
+        self.assertEqual(nav_section_title(ctx("/interactions/upload/")), "Pathogens")
 
 
 class NavActivePageTests(PageBehaviourCase):
@@ -228,10 +231,10 @@ class NavActivePageTests(PageBehaviourCase):
         start = page.index(f'href="{url}"')
         return page[start:page.index(">", start)]
 
-    def test_model_predictions_marks_data_management(self):
+    def test_model_predictions_marks_ai(self):
         self.client.force_login(self.superuser)
         page = self.client.get(reverse("upload_predictions")).content.decode()
-        self.assertIn(ACTIVE, self.nav_link_classes(page, reverse("data_management")))
+        self.assertIn(ACTIVE, self.nav_link_classes(page, reverse("tool_classify")))
 
     def test_the_site_notice_marks_account(self):
         self.client.force_login(self.superuser)
