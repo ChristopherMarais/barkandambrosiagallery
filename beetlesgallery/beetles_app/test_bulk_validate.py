@@ -39,7 +39,10 @@ class BulkValidateTests(PageBehaviourCase):
         self.assertEqual(self.listed(), {str(self.open_image.pk), str(self.unnamed_image.pk)})
         page = self.client.get(reverse("bulk_validate")).content.decode()
         self.assertIn("Xyleborus affinis", page)
-        self.assertIn(f"?image={self.open_image.pk}", page)
+        self.assertNotIn(f"?image={self.open_image.pk}", page)
+        AreaGrant.objects.create(user=self.checker, area=areas.BOXES)
+        page_with_boxes = self.client.get(reverse("bulk_validate")).content.decode()
+        self.assertIn(f"?image={self.open_image.pk}", page_with_boxes)
 
     def test_filters(self):
         self.assertEqual(self.listed(named="1"), {str(self.open_image.pk)})

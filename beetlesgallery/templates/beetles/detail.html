@@ -217,7 +217,7 @@
             {# Back to the whole photo after zooming with the wheel; shown only while zoomed #}
             <button type="button" id="roi-zoom-reset" class="hidden pv-pill" data-testid="roi-zoom-reset"><i class="fi fi-rr-zoom-out" aria-hidden="true"></i><span>Reset zoom</span></button>
 
-            {% if beetle.bbox_x is not None %}
+            {% if beetle.bbox_x is not None and areas.flag_images %}
               {% comment %} FLAG on the top right corner of this beetle's box (straddling it, kept inside the photo): sends the
                  beetle to the curators, as Report does in the game. Shown on hover and focus, always on touch screens,
                  only with the boxes (see the CSS). {% endcomment %}
@@ -285,7 +285,7 @@
             </div>
           </div>
           {% endif %}
-          {% if beetle.bbox_x is not None %}
+          {% if beetle.bbox_x is not None and areas.flag_images %}
             <p id="report-roi-status" class="mt-2 empty:mt-0 w-full text-right text-sm text-gray-600" role="status"></p>
           {% endif %}
 
@@ -369,7 +369,7 @@
               <button type="button" class="show-all-fields mt-2 text-xs text-gray-500 underline hover:text-gray-700">Show all 11 fields</button>
           </div>
 
-          {% if not beetle.depicts_valid_name_id and beetle.image_asset and beetle.image_asset.image_file %}
+          {% if areas.ai_identify and not beetle.depicts_valid_name_id and beetle.image_asset and beetle.image_asset.image_file %}
           <div class="group-section mt-4">
               <a href="{% url 'tool_classify' %}?asset={{ beetle.image_asset_id }}"
                  class="btn-main w-full px-4 py-3 text-sm"
@@ -578,7 +578,7 @@
     <span id="pv-zoom-level" aria-live="polite">100%</span>
     <button type="button" id="pv-zoom-in" class="pv-btn" aria-label="Zoom in" title="Zoom in (+)"><i class="fi fi-rr-zoom-in" aria-hidden="true"></i></button>
     <button type="button" id="pv-light-btn" class="pv-pill" aria-expanded="false" aria-controls="pv-light-panel" title="Make the photo brighter or sharper"><i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span></button>
-    {% if beetle.bbox_x is not None %}
+    {% if beetle.bbox_x is not None and areas.flag_images %}
     <div id="pv-flag-wrap">
       <button type="button" id="pv-flag-btn" class="pv-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Flag this" title="Flag this" data-testid="photo-viewer-flag"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>
       <div id="pv-flag-menu" class="hidden p-2 bg-white rounded-xl shadow-xl text-sm text-gray-800 whitespace-nowrap" role="menu" aria-label="Flag this">
@@ -590,7 +590,7 @@
     </div>
     {% endif %}
   </div>
-  {% if beetle.bbox_x is not None %}<p id="pv-flag-status" role="status"></p>{% endif %}
+  {% if beetle.bbox_x is not None and areas.flag_images %}<p id="pv-flag-status" role="status"></p>{% endif %}
   <div id="pv-light-panel" class="hidden" role="group" aria-label="Photo brightness and contrast" data-testid="photo-viewer-lighting">
     <label><span>Brightness</span><input type="range" id="pv-brightness" min="50" max="250" step="5" value="100" aria-label="Brightness"></label>
     <label><span>Contrast</span><input type="range" id="pv-contrast" min="50" max="200" step="5" value="100" aria-label="Contrast"></label>

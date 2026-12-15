@@ -348,30 +348,34 @@
       }
   });
 
-  // Client-side search within dropdown
+  // Client-side search within dropdown (debounced for large filter lists)
+  const _filterDropdownTimers = new WeakMap();
   function filterDropdownOptions(input) {
-      const filterText = input.value.toLowerCase();
-      const container = input.closest('.filter-dropdown');
-      const options = container.querySelectorAll('.filter-option');
-      let hasVisible = false;
+      clearTimeout(_filterDropdownTimers.get(input));
+      _filterDropdownTimers.set(input, setTimeout(() => {
+          const filterText = input.value.toLowerCase();
+          const container = input.closest('.filter-dropdown');
+          const options = container.querySelectorAll('.filter-option');
+          let hasVisible = false;
 
-      options.forEach(opt => {
-          const val = opt.getAttribute('data-value').toLowerCase();
-          if (val.includes(filterText)) {
-              opt.classList.remove('hidden');
-              opt.classList.add('flex');
-              hasVisible = true;
-          } else {
-              opt.classList.add('hidden');
-              opt.classList.remove('flex');
+          options.forEach(opt => {
+              const val = opt.getAttribute('data-value').toLowerCase();
+              if (val.includes(filterText)) {
+                  opt.classList.remove('hidden');
+                  opt.classList.add('flex');
+                  hasVisible = true;
+              } else {
+                  opt.classList.add('hidden');
+                  opt.classList.remove('flex');
+              }
+          });
+          
+          const noRes = container.querySelector('.no-results');
+          if (noRes) {
+            if (!hasVisible) noRes.classList.remove('hidden');
+            else noRes.classList.add('hidden');
           }
-      });
-      
-      const noRes = container.querySelector('.no-results');
-      if (noRes) {
-        if (!hasVisible) noRes.classList.remove('hidden');
-        else noRes.classList.add('hidden');
-      }
+      }, 120));
   }
 
   // Toggle selection for a single option
@@ -730,6 +734,7 @@
   // Show loading on pagination and filter links
   document.querySelectorAll('a[href*="beetles"]').forEach(function(link) {
     link.addEventListener('click', function(e) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
       // Only show loading for same-page navigation
       if (link.href.includes('beetles/') && !link.hasAttribute('target')) {
         showLoadingOverlay();

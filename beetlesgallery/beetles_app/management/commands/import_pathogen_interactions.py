@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 from django.core.management.base import BaseCommand
 from django.conf import settings
+from beetlesgallery.beetles_app import interaction_data
 from beetlesgallery.beetles_app.models import PathogenInteraction
 
 
@@ -93,6 +94,7 @@ class Command(BaseCommand):
         PathogenInteraction.objects.bulk_create(to_create, batch_size=500)
         for row, changed in to_update:
             row.save(update_fields=changed + ["updated_at"])
+        interaction_data.clear_cache()
         self.stdout.write(self.style.SUCCESS(
             f"Pathogen interaction records: {len(to_create)} added, {len(to_update)} updated, {unchanged} already there (left as they are)."
         ))

@@ -21,7 +21,7 @@
   {# --- Page Header --- #}
   <h1 class="page-title">My data</h1>
   <p class="text-sm text-gray-600 mt-1 mb-8 max-w-2xl" data-testid="data-actions-intro">
-    To download images, use the <a href="{% url 'beetles_image_browser' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="data-browse-link">Image Browser</a>.{% if areas.upload or areas.update %} <a href="{% url 'images_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="images-data-link">Images &rarr; Data</a>{% endif %}{% if areas.bulk_facts or areas.species_tables or areas.load_data %} &middot; <a href="{% url 'taxonomy_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="taxonomy-data-link">Taxonomy &rarr; Data</a>{% endif %}
+    To download images, use the <a href="{% url 'beetles_image_browser' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="data-browse-link">Image Browser</a>.{% if areas.upload or areas.update %} <a href="{% url 'images_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="images-data-link">Images &rarr; Data</a>{% endif %}{% if areas.bulk_facts or areas.species_tables or areas.load_data %}{% if areas.upload or areas.update %} &middot;{% endif %} <a href="{% url 'taxonomy_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="taxonomy-data-link">Taxonomy &rarr; Data</a>{% endif %}
   </p>
 
   {# --- ACTIVITY LOGS --- #}
@@ -78,7 +78,7 @@
                     Ready
                   </span>
                   {% if job.expires_at %}
-                  <div class="mt-1 text-xs text-gray-500">
+                  <div class="mt-1 text-xs text-gray-500" data-role="download-expires">
                     Expires {{ job.expires_at|date:"M d, H:i" }}
                   </div>
                   {% endif %}
@@ -320,7 +320,7 @@
     <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
       <h3 id="log-modal-title" class="text-lg font-semibold text-gray-800 flex items-center gap-2">
       </h3>
-      <button onclick="closeModal('log-modal')" class="text-gray-500 hover:text-gray-800 transition">
+      <button type="button" onclick="closeModal('log-modal')" aria-label="Close" class="text-gray-500 hover:text-gray-800 transition hit-area">
         <i class="fi fi-rr-cross"></i>
       </button>
     </div>
@@ -475,6 +475,10 @@
       html += `<button onclick="viewLog('${inlineJsArg(fileUrl)}', '${linkText}')" class="ml-2 text-xs ${linkClass} underline hover:no-underline hit-area">${linkText}</button>`;
     } else if (errorMessage) {
       html += `<button onclick="viewText('${inlineJsArg(errorMessage)}', '${linkText}')" class="ml-2 text-xs ${linkClass} underline hover:no-underline hit-area">${linkText}</button>`;
+    }
+    const expiresEl = el.querySelector('[data-role="download-expires"]');
+    if (safeStatus === 'ready' && expiresEl) {
+      html += expiresEl.outerHTML;
     }
     if (el.innerHTML.trim() !== html) el.innerHTML = html;
   }

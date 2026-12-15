@@ -29,7 +29,12 @@ class Command(BaseCommand):
             self._hydrate_taxon_table()
             self._hydrate_synonym_table()
             self._link_beetles_to_taxon()
-            
+
+        from beetlesgallery.beetles_app.context_processors import clear_species_ref_cache
+        from beetlesgallery.beetles_app.views import clear_taxonomy_browser_cache
+        clear_species_ref_cache()
+        clear_taxonomy_browser_cache()
+
         elapsed = time.time() - start_time
         self.stdout.write(self.style.SUCCESS(f"ETL Pipeline completed successfully in {elapsed:.2f} seconds."))
 

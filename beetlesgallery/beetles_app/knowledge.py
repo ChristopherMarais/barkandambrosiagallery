@@ -128,7 +128,9 @@ def works_about(subject):
     found = (KnowledgeEvidence.objects.filter(fact__subject=subject, fact__in_release=True, source__kind__in=("paper", "abstract"))
              .values(citation=F("source__citation"), link=F("source__url"), published=F("source__year"))
              .annotate(facts=Count("fact", distinct=True)).order_by("-facts", "-published", "citation"))
-    return list(found[:WORKS_LISTED]), found.count()
+    results = list(found[:WORKS_LISTED])
+    total = len(results) if len(results) < WORKS_LISTED else found.count()
+    return results, total
 
 
 def _thumb(name):
@@ -250,14 +252,15 @@ def sharing(rank, name, kind, level, value, character="", sex=""):
     return {"has": sorted(((names[s], fact) for s, fact in has.items())), "others": sorted(names[s] for s in others if s not in has), "about": about}
 
 
-def inherited(species, facts):
+def inherited(species, facts, genus_shares=None):
     """Morphology the genus shares, on the characters this species has no record of. Not facts: rows made to look like them
     for traits(), with ``of``: how many species say so, of how many."""
     own = {f.target for f in facts if f.section == S.TRAITS}
     link = reverse("group_shared", args=["genus", species.genus]) if species.genus else ""
+    shares = _genus_shares(species) if genus_shares is None else genus_shares
     return [SimpleNamespace(region=region, group=part, aspect=aspect, sex=sex, label=state, works=0, n=n, of=of,
                             link=f"{link}?{urlencode({'kind': 'traits', 'level': 'state', 'value': state, 'character': target, 'sex': sex})}")
-            for target, sex, region, part, aspect, state, n, of in _genus_shares(species).get("traits", ()) if target not in own]
+            for target, sex, region, part, aspect, state, n, of in shares.get("traits", ()) if target not in own]
 
 
 def _genus_shares(species):
@@ -267,13 +270,13 @@ def _genus_shares(species):
     return (known or {}).get("shared", {})
 
 
-def hints(species, missing):
+def hints(species, missing, genus_shares=None):
     """{section: what the genus says}, for the sections a species has no record in: what its species share, else what sources
     say about the genus as a whole."""
     missing = [section for section in HINTS if section in missing]
     if not missing or not species.genus:
         return {}
-    known = _genus_shares(species)
+    known = _genus_shares(species) if genus_shares is None else genus_shares
     stated = defaultdict(list)
     for fact in named(by_support(facts_of([f"genus:{species.genus}"], predicate__in=[HINTS[section][1] for section in missing]))):
         stated[fact.section].append(fact)
@@ -308,8 +311,9 @@ def sections(subject, user, editing=False, species=None):
     taxon = KnowledgeTaxon.objects.filter(pk=subject).first()
     differ = conflicts(subject, facts, removed)
     works, n_works = works_about(subject)
-    from_group = inherited(species, facts) if species else []
-    of_genus = hints(species, {section for section in HINTS if not sorted_in[section]}) if species else {}
+    genus_shares = _genus_shares(species) if species else {}
+    from_group = inherited(species, facts, genus_shares=genus_shares) if species else []
+    of_genus = hints(species, {section for section in HINTS if not sorted_in[section]}, genus_shares=genus_shares) if species else {}
     dna = sorted(sorted_in[S.DNA], key=lambda f: (["has_sequences", "has_genome_assembly"].index(f.predicate)
                                                   if f.predicate != "has_reads_in" else 2, f.label))
     jump = [

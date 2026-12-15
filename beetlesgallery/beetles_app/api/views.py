@@ -461,7 +461,9 @@ class BeetlesViewSet(viewsets.ModelViewSet):
 
         # 1. Extract IDs and map existing instances from the database
         ids = [item.get('id') for item in data if item.get('id')]
-        instances = Beetles.objects.filter(id__in=ids, is_deleted=False)
+        instances = Beetles.objects.filter(id__in=ids, is_deleted=False).select_related(
+            'image_asset', 'taxon', 'bbox_created_by', 'bbox_validated_by'
+        )
         instance_map = {str(inst.id): inst for inst in instances}
 
         results = []
@@ -535,58 +537,47 @@ class BeetlesViewSet(viewsets.ModelViewSet):
         # Enforce is_deleted=False across the board
         valid_image_ids = beetles_qs.filter(is_deleted=False).values('image_asset_id')
 
-        image_qs = ImageAsset.objects.filter(
-            id__in=valid_image_ids, is_deleted=False
-        ).select_related('active_lock__locked_by').prefetch_related(
-            Prefetch('specimens', queryset=Beetles.objects.filter(is_deleted=False)
-                     .select_related('taxon')
-                     .only('id', 'image_asset_id', 'taxon_id', 'depicts_valid_name_id',
-                           'taxon__scientific_name', 'taxon__valid_species_id'))
-        )
+        base_image_qs = ImageAsset.objects.filter(id__in=valid_image_ids, is_deleted=False)
 
-        unvalidated_rois = Beetles.objects.filter(
-            image_asset_id=OuterRef('pk'),
-            bbox_x__isnull=False,
-            bbox_is_validated=False,
-            is_deleted=False
-        )
-
-        image_qs = image_qs.annotate(
-            roi_count=Count('specimens', filter=Q(specimens__bbox_x__isnull=False, specimens__is_deleted=False), distinct=True),
-            has_unvalidated_boxes=Exists(unvalidated_rois)
-        )
-
-        # Game label proposals waiting for a curator (game_queue): filter to them, or sort them by confidence.
+        # Game label proposals waiting for a curator (game_queue): only build the full database-wide
+        # queue when filtering or sorting by it; otherwise read the cache or scope to the current page.
+        from django.core.cache import cache
         from beetlesgallery.beetles_app import game_queue
         game_filter = request.GET.get('game', '')
-        queue = game_queue.by_image()
+        queue = None
+        if game_filter in ('any', 'expert') or ordering == 'game_confidence':
+            queue = game_queue.by_image()
         if game_filter in ('any', 'expert'):
-            image_qs = image_qs.filter(id__in=game_queue.ranked_ids(queue, expert_only=game_filter == 'expert'))
+            base_image_qs = base_image_qs.filter(id__in=game_queue.ranked_ids(queue, expert_only=game_filter == 'expert'))
         elif game_filter == 'reported':
             # photos people flagged (in the game or on a details page), waiting for a curator (they are out of the game
             # until then). The automatic label check's reports are not theirs: those are "disputed" below.
             from beetlesgallery.beetles_app.game_label_check import LABEL_CHECK_USER
             from beetlesgallery.beetles_app.models import GameReport
-            image_qs = image_qs.filter(id__in=GameReport.objects.filter(status=GameReport.Status.OPEN)
-                                       .exclude(reporter__username=LABEL_CHECK_USER).values('roi__image_asset_id'))
+            base_image_qs = base_image_qs.filter(id__in=GameReport.objects.filter(status=GameReport.Status.OPEN)
+                                                 .exclude(reporter__username=LABEL_CHECK_USER).values('roi__image_asset_id'))
         elif game_filter == 'applied':
             # labels the game wrote into the database (curator-accepted or automatic), to check or revert (#427)
             from beetlesgallery.beetles_app.game_applied import applied_rois
-            image_qs = image_qs.filter(id__in=applied_rois().values('image_asset_id'))
+            base_image_qs = base_image_qs.filter(id__in=applied_rois().values('image_asset_id'))
         elif game_filter == 'disputed':
             # validated labels most reliable players dispute (game_label_check): likely mislabelled
             from beetlesgallery.beetles_app.game_label_check import LABEL_CHECK_USER
             from beetlesgallery.beetles_app.models import GameReport
-            image_qs = image_qs.filter(id__in=GameReport.objects.filter(
+            base_image_qs = base_image_qs.filter(id__in=GameReport.objects.filter(
                 status=GameReport.Status.OPEN, reporter__username=LABEL_CHECK_USER).values('roi__image_asset_id'))
 
-        # PERFORMANCE: Only compute heavy aggregate stats on initial page load (page 1)
+        # PERFORMANCE: Only compute aggregate stats on initial page load (page 1), directly on base_image_qs
+        # (without wrapping the heavy GROUP BY + Exists annotated queryset).
         stats_data = None
         if page_num == 1:
-            img_stats = image_qs.aggregate(
+            has_bbox = Exists(
+                Beetles.objects.filter(image_asset_id=OuterRef('pk'), bbox_x__isnull=False, is_deleted=False)
+            )
+            img_stats = base_image_qs.aggregate(
                 val_count=Count('id', filter=Q(is_validated=True)),
                 unval_count=Count('id', filter=Q(is_validated=False)),
-                no_bbox_count=Count('id', filter=Q(roi_count=0))
+                no_bbox_count=Count('id', filter=~has_bbox)
             )
             roi_stats = beetles_qs.filter(bbox_x__isnull=False, is_deleted=False).aggregate(
                 val_count=Count('id', filter=Q(bbox_is_validated=True)),
@@ -599,6 +590,23 @@ class BeetlesViewSet(viewsets.ModelViewSet):
                 'rois_validated': roi_stats['val_count'] or 0,
                 'rois_unvalidated': roi_stats['unval_count'] or 0
             }
+
+        unvalidated_rois = Beetles.objects.filter(
+            image_asset_id=OuterRef('pk'),
+            bbox_x__isnull=False,
+            bbox_is_validated=False,
+            is_deleted=False
+        )
+
+        image_qs = base_image_qs.select_related('active_lock__locked_by').prefetch_related(
+            Prefetch('specimens', queryset=Beetles.objects.filter(is_deleted=False)
+                     .select_related('taxon')
+                     .only('id', 'image_asset_id', 'taxon_id', 'depicts_valid_name_id',
+                           'taxon__scientific_name', 'taxon__valid_species_id'))
+        ).annotate(
+            roi_count=Count('specimens', filter=Q(specimens__bbox_x__isnull=False, specimens__is_deleted=False), distinct=True),
+            has_unvalidated_boxes=Exists(unvalidated_rois)
+        )
 
         # Only known sorts are accepted (the value used to go straight into order_by). Empty values go last.
         from django.db.models import F
@@ -618,13 +626,25 @@ class BeetlesViewSet(viewsets.ModelViewSet):
             paginator = Paginator(game_queue.RankedFirst(image_qs, game_queue.ranked_ids(queue)), page_size)
         else:
             paginator = Paginator(image_qs, page_size)
+            if stats_data is not None:
+                paginator.count = stats_data['images_validated'] + stats_data['images_unvalidated']
+            else:
+                paginator.count = base_image_qs.count()
         page_obj = paginator.get_page(page_num)
         total_count = paginator.count
+        page_images = list(page_obj.object_list)
 
-        ImageLock.cleanup_expired_locks()
+        # Throttle lock-cleanup DELETE so high-frequency GET requests don't write on every page fetch.
+        if cache.add("image_locks:cleanup_throttle", 1, 60):
+            ImageLock.cleanup_expired_locks()
+
+        if queue is None:
+            queue = cache.get(game_queue.CACHE_KEY)
+        if queue is None:
+            queue = self._page_game_proposals(page_images)
 
         images = []
-        for img in page_obj.object_list:
+        for img in page_images:
             lock_info = None
             if hasattr(img, 'active_lock') and img.active_lock:
                 lock = img.active_lock
@@ -678,6 +698,43 @@ class BeetlesViewSet(viewsets.ModelViewSet):
             'results': images,
             'stats': stats_data  # Will be a dictionary on Page 1, and null on subsequent pages
         })
+
+    @staticmethod
+    def _page_game_proposals(page_images):
+        """Compute game-proposal badges only for the unvalidated ROIs on the current page."""
+        from beetlesgallery.beetles_app import game, game_levels, game_queue
+        from beetlesgallery.beetles_app.models import GameAnswer, LabelReview
+
+        roi_ids = [
+            s.id for img in page_images
+            if not img.is_validated
+            for s in img.specimens.all()
+        ]
+        if not roi_ids:
+            return {}
+        if not GameAnswer.objects.filter(
+            roi_id__in=roi_ids, is_check=False, skipped=False
+        ).exclude(mode__in=["odd", "select"]).exists():
+            return {}
+        entries = game.consensus(roi_ids=roi_ids, voters=game_levels.suggestion_voters())
+        if not entries:
+            return {}
+        reviewed = {}
+        for review in LabelReview.objects.filter(roi_id__in=[e["roi"].id for e in entries]).order_by("-reviewed_at"):
+            reviewed.setdefault(review.roi_id, review)
+        per_image = {}
+        for entry in entries:
+            roi = entry["roi"]
+            if roi.is_deleted or roi.bbox_is_validated:
+                continue
+            review = reviewed.get(roi.id)
+            if review is not None and entry["answers"] <= review.answers:
+                continue
+            conf = game_queue._confidence(entry)
+            image_id = str(roi.image_asset_id)
+            if image_id not in per_image or conf["key"] > per_image[image_id]["key"]:
+                per_image[image_id] = conf
+        return per_image
 
     @action(detail=True, methods=['get'], url_path='label-history')
     def label_history(self, request, pk=None):

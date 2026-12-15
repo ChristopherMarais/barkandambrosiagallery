@@ -8,7 +8,19 @@ on the review page or by CSV upload, and corrections made by CSV update, appear 
 """
 from collections import Counter, defaultdict
 
+from django.core.cache import cache
+
 from .models import PathogenInteraction
+
+CACHE_KEY = "interactions:rows:v1"
+CACHE_TTL = 600
+
+
+def clear_cache():
+    try:
+        cache.delete(CACHE_KEY)
+    except Exception:
+        pass
 
 UNKNOWN_PATHOGEN = "Unknown Pathogen"
 UNKNOWN_CATEGORY = "Unknown"
@@ -31,6 +43,12 @@ def _year(value):
 
 def _rows():
     """Every interaction, published dataset first in its own numbering, then the rest as they were added."""
+    try:
+        cached = cache.get(CACHE_KEY)
+    except Exception:
+        cached = None
+    if cached is not None:
+        return cached
     rows = list(PathogenInteraction.objects.all())
 
     def order(r):
@@ -38,6 +56,10 @@ def _rows():
         return (r.origin != PathogenInteraction.Origin.DATASET, number if number is not None else 10 ** 9, r.created_at, str(r.id))
 
     rows.sort(key=order)
+    try:
+        cache.set(CACHE_KEY, rows, CACHE_TTL)
+    except Exception:
+        pass
     return rows
 
 

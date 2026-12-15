@@ -4,7 +4,7 @@
 {% block title %}Bulk validation | Bark & Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
-<section>
+<section id="bulk">
   <h1 class="page-title">Bulk validation</h1>
   <p class="text-gray-600 mb-6 max-w-3xl">
     Unvalidated images that have boxes. Check the boxes and names, tick the images that are right and validate them
@@ -60,7 +60,7 @@
             <input type="checkbox" name="image" value="{{ image.pk }}" class="bulk-pick h-4 w-4 rounded-sm border-gray-300">
             <span class="truncate">{{ image.image_institution|default:"" }}{% if image.image_institution and image.photographer %} &middot; {% endif %}{{ image.photographer|default:"" }}</span>
           </span>
-          <a href="{% url 'tool_annotate' %}?image={{ image.pk }}" target="_blank" rel="noopener" class="shrink-0 underline hover:text-gray-900 hit-area">Open</a>
+          {% if areas.boxes %}<a href="{% url 'tool_annotate' %}?image={{ image.pk }}" target="_blank" rel="noopener" class="shrink-0 underline hover:text-gray-900 hit-area">Open</a>{% endif %}
         </div>
       </label>
       {% endfor %}

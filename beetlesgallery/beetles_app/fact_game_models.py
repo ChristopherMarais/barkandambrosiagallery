@@ -83,7 +83,10 @@ class FactGameAnswer(models.Model):
         db_table = "fact_game_answer"
         constraints = [models.UniqueConstraint(fields=["player", "question", "round"], name="fact_game_one_answer")]
         indexes = [models.Index(fields=["question"], name="fact_game_question"),
-                   models.Index(fields=["subject"], name="fact_game_subject")]
+                   models.Index(fields=["subject"], name="fact_game_subject"),
+                   models.Index(fields=["player", "answered_at"], name="fact_game_player_ans_idx"),
+                   models.Index(fields=["player", "choice"], name="fact_game_player_choice_idx"),
+                   models.Index(fields=["fact_id"], name="fact_game_fact_id_idx")]
 
     def __str__(self):
         return f"{self.player_id}: {self.subject} {self.section} ({self.choice or 'open'})"

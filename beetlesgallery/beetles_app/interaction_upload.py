@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 
 from django.db import transaction
 
+from . import interaction_data
 from .interaction_names import SpeciesLookup, clean_doi
 from .models import PathogenInteraction
 
@@ -269,6 +270,8 @@ def import_interactions(source, user=None, dry_run=False):
             for name, value in changed.items():
                 setattr(target, name, value)
             target.save(update_fields=list(changed) + ["updated_at"])
+        transaction.on_commit(interaction_data.clear_cache)
+    interaction_data.clear_cache()
     return result
 
 

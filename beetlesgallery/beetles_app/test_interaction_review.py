@@ -152,10 +152,13 @@ class PageTests(ReviewCase):
     def test_an_empty_queue_hides_the_filters_and_explains_itself_with_a_link(self):
         response = self.get()
         self.assertContains(response, "No claims waiting.")
-        self.assertContains(response, reverse("upload_interaction_proposals"))
+        self.assertNotContains(response, reverse("upload_interaction_proposals"))
         self.assertNotContains(response, 'id="f-score"')   # the filter form itself is hidden
         self.assertContains(self.get(status="accepted"), "No accepted claims yet.")
         self.assertContains(self.get(status="rejected"), "No rejected claims yet.")
+        # Users with pathogens_proposals (such as superusers) see the upload proposals action link
+        self.client.force_login(self.superuser)
+        self.assertContains(self.client.get(reverse("interaction_review")), reverse("upload_interaction_proposals"))
 
     def test_filtering_to_nothing_keeps_the_filters_and_says_so_plainly(self):
         self.proposal("Ophiostoma polonicum", doi="10.1/a")

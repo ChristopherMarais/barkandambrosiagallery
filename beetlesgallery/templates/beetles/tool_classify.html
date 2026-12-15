@@ -26,7 +26,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
 </style>
 
 <section class="relative z-0">
-    <div class="pt-8 max-w-4xl mx-auto">
+    <div class="max-w-4xl mx-auto">
         <h1 class="page-title">IBBI-AI</h1>
         <p class="cls-subtitle text-sm font-medium text-gray-500" data-testid="ibbi-subtitle">Intelligent Bark Beetle Identifier</p>
     </div>
@@ -215,7 +215,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
             {# One link for the name the selected box is reported as, when our species list has it (taxon_links.py) #}
             <p id="aboutTaxon" class="hidden mt-3 text-sm" data-testid="about-taxon"></p>
 
-            {% if user.is_authenticated %}
+            {% if areas.flag_images %}
             {# Flag a wrong box or name on a kept photo; posts to report_roi (GameReport) for curators #}
             <div id="aiFlag" class="hidden mt-3" data-testid="ai-flag" data-flag-url="{% url 'report_roi' '00000000-0000-0000-0000-000000000000' %}">
                 <div class="flex flex-wrap items-center gap-3">

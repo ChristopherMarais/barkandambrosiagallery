@@ -614,6 +614,13 @@
     margin-top: calc(var(--spacing) * 8);
     margin-bottom: 0;
   }
+  .space-y-10 > * {
+    --tw-space-y-reverse: off;
+  }
+  .space-y-10 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: calc(var(--spacing) * 10);
+    margin-bottom: 0;
+  }
   .space-y-12 > * {
     --tw-space-y-reverse: off;
   }
@@ -861,9 +868,6 @@
   .max-h-80 {
     max-height: calc(var(--spacing) * 80);
   }
-  .max-h-96 {
-    max-height: calc(var(--spacing) * 96);
-  }
   .max-h-\[60\%\] {
     max-height: 60%;
   }
@@ -884,6 +888,9 @@
   }
   .max-h-\[200px\] {
     max-height: 200px;
+  }
+  .max-h-\[5000px\] {
+    max-height: 5000px;
   }
   .min-h-0 {
     min-height: 0px;
@@ -1263,6 +1270,11 @@
     margin-block-start: calc(calc(var(--spacing) * 8) * var(--tw-space-y-reverse));
     margin-block-end: calc(calc(var(--spacing) * 8) * calc(1 - var(--tw-space-y-reverse)));
   }
+  :where(.space-y-10 > :not(:last-child)) {
+    --tw-space-y-reverse: 0;
+    margin-block-start: calc(calc(var(--spacing) * 10) * var(--tw-space-y-reverse));
+    margin-block-end: calc(calc(var(--spacing) * 10) * calc(1 - var(--tw-space-y-reverse)));
+  }
   :where(.space-y-12 > :not(:last-child)) {
     --tw-space-y-reverse: 0;
     margin-block-start: calc(calc(var(--spacing) * 12) * var(--tw-space-y-reverse));
@@ -1381,6 +1393,9 @@
   .rounded-t-sm {
     border-top-left-radius: var(--radius-sm);
     border-top-right-radius: var(--radius-sm);
+  }
+  .rounded-bl-lg {
+    border-bottom-left-radius: var(--radius-lg);
   }
   .border {
     border-style: var(--tw-border-style);
@@ -1855,9 +1870,6 @@
   }
   .pt-6 {
     padding-top: calc(var(--spacing) * 6);
-  }
-  .pt-8 {
-    padding-top: calc(var(--spacing) * 8);
   }
   .pr-1 {
     padding-right: var(--spacing);
@@ -2829,6 +2841,12 @@
     }
   }
   @media (width >= 48rem) {
+    .md\:right-0 {
+      right: 0px;
+    }
+    .md\:left-auto {
+      left: auto;
+    }
     .md\:block {
       display: block;
     }
@@ -2912,6 +2930,9 @@
     }
     .lg\:col-span-8 {
       grid-column: span 8 / span 8;
+    }
+    .lg\:mb-0 {
+      margin-bottom: 0px;
     }
     .lg\:flex {
       display: flex;
