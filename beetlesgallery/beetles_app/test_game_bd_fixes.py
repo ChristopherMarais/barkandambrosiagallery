@@ -23,14 +23,11 @@ from beetlesgallery.beetles_app import (
     game_rewards,
     game_scoring,
     game_trust,
-    game_views,
 )
 from beetlesgallery.beetles_app.fact_game_models import FactGameAnswer, FactGameReader
 from beetlesgallery.beetles_app.models import (
-    AnswerPoints,
     Beetles,
     GameAnswer,
-    GamePreference,
     GameReport,
     GameRound,
     PlayerScore,
