@@ -68,8 +68,8 @@
     </div>
     {% endif %}
 
-    <div class="overflow-x-auto">
-      <table class="min-w-full text-sm border border-gray-200 rounded-lg overflow-hidden" data-testid="checked-tables">
+    <div class="table-scroll">
+      <table class="table-cards min-w-full text-sm border border-gray-200 rounded-lg overflow-hidden" data-testid="checked-tables">
         <thead class="bg-gray-50 text-left text-xs uppercase text-gray-500">
           <tr>
             <th class="px-3 py-2">Table</th>
@@ -116,8 +116,8 @@
   <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-xs space-y-3" data-testid="load-history">
     <h2 class="text-base font-semibold text-gray-900">Recent loads</h2>
     {% if history %}
-    <div class="overflow-x-auto">
-      <table class="min-w-full text-sm">
+    <div class="table-scroll">
+      <table class="table-cards min-w-full text-sm">
         <thead class="text-left text-xs uppercase text-gray-500 border-b border-gray-200">
           <tr>
             <th class="py-2 pr-3">Release</th>
