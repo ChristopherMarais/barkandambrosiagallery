@@ -206,7 +206,8 @@ class PageTests(PageBehaviourCase):
             self.assertIn(f'data-testid="home-section-{key}"', page)
         pathogens = reverse("interactions_preview")
         self.assertEqual(page.count(f'href="{pathogens}"'), 1)
-        self.assertIn("Pathogens (preview)", page)
+        self.assertIn('data-testid="home-pathogens-link"', page)
+        self.assertIn('data-testid="home-pathogens-preview-banner">Preview</span>', page)
 
     def test_no_menu_links_to_pathogens(self):
         self.client.force_login(self.superuser)
