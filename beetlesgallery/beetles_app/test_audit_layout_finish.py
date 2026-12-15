@@ -95,7 +95,7 @@ class SiteLongTests(SimpleTestCase):
         page = template("beetles/game_how.html")
         self.assertIn('data-testid="quick-start"', page)   # the summary
         self.assertIn('data-testid="how-toc"', page)
-        self.assertIn("sticky top-0", page)
+        self.assertIn("sticky top-14 lg:top-0", page)
         self.assertIn('aria-label="Jump to section" data-jump-to>', page)
         self.assertGreaterEqual(page.count('<details class="group">'), 8)
         for anchor in ("scoring", "known", "unchecked", "rescoring", "mistakes", "not-sure", "levels", "labels",

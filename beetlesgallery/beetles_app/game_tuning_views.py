@@ -1,11 +1,12 @@
 """The Scoring page (superusers): the whole scoring explained with the live numbers, and the settings to tune it."""
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
-from . import game_difficulty, game_scoring, game_tuning
-from .areas import GAME_ADMIN, GAME_PLAY, area_required, has_area
+from . import game_board, game_difficulty, game_scoring, game_tuning
+from .areas import GAME_ADMIN, area_required, has_area
 from .models import GameTuning
 
 
@@ -70,11 +71,13 @@ def scoring(request):
     })
 
 
-@area_required(GAME_PLAY, on_denied="404")
+@login_required
 @require_POST
+@area_required(GAME_ADMIN, on_denied="404")
 def rescore(request):
     """Re-score every answer with the current settings, in the background (the nightly job does the same)."""
     _game_admin(request)
+    game_board.forget_board_cache()
     from .tasks import recompute_all_scores_task
     recompute_all_scores_task.delay()
     messages.success(request, "Re-scoring everyone in the background. Scores update in a few minutes.")

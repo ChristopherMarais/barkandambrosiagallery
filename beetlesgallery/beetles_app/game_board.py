@@ -7,6 +7,7 @@ badges and streaks never reset. Past weeks' winners are kept on players' profile
 The expertise board ranks players inside one part of the tree (a subfamily, tribe or genus) by how well they
 identify what is in it, which is where people specialise and compete.
 """
+import sys
 from datetime import datetime, timedelta
 
 from django.contrib.auth import get_user_model
@@ -32,6 +33,71 @@ ACCURACY_COLUMNS = {"classify": ("id_accuracy", "identification"), "pair": ("sim
                     "odd": ("odd_accuracy", "odd"), "select": ("select_accuracy", "select")}
 # a branch of the tree -> the skill that measures it (see game_trust.BRANCH_OF)
 BRANCH_SKILL = {"subfamily": "tribe", "tribe": "genus", "genus": "species"}
+BOARD_CACHE_VERSION_KEY = "game:board:version:v1"
+
+
+def _board_cache_ttl():
+    """Short Redis TTL for leaderboard queries; off under manage.py test unless overridden in settings."""
+    default = 0 if "test" in sys.argv[1:2] else 60
+    return max(0, int(game.game_setting("GAME_BOARD_CACHE_SECONDS", default)))
+
+
+def _board_cache_version():
+    ver = cache.get(BOARD_CACHE_VERSION_KEY)
+    if ver is None:
+        ver = 1
+        cache.set(BOARD_CACHE_VERSION_KEY, ver, 60 * 60 * 24 * 7)
+    return ver
+
+
+def forget_board_cache():
+    """Invalidate all cached leaderboard views (called after score recomputes / rescores)."""
+    ver = (cache.get(BOARD_CACHE_VERSION_KEY) or 0) + 1
+    cache.set(BOARD_CACHE_VERSION_KEY, ver, 60 * 60 * 24 * 7)
+
+
+def _reading_by_kind_bulk(player_ids, since=None):
+    """Batched accuracy_by_kind for every player on a reading leaderboard page (1 query instead of N)."""
+    from . import fact_game
+    from .fact_game_models import FactGameAnswer
+    from .fact_game_rules import JUDGED
+
+    ids = list(player_ids)
+    if not ids:
+        return {}
+    qs = FactGameAnswer.objects.filter(player_id__in=ids, choice__in=JUDGED)
+    if since is not None:
+        qs = qs.filter(answered_at__gte=since)
+    by_player = {}
+    for r in qs.values("player_id", "section").annotate(
+        sources=Count("id", filter=Q(source_shown=True)),
+        reading_n=Count("id", filter=Q(source_shown=True, proof__isnull=False)),
+        reading_ok=Count("id", filter=Q(source_shown=True, proof=True)),
+        recall_n=Count("id", filter=Q(source_shown=False, right__isnull=False)),
+        recall_ok=Count("id", filter=Q(source_shown=False, right=True)),
+    ):
+        by_player.setdefault(r["player_id"], {})[r["section"]] = r
+    out = {}
+    for pid in ids:
+        rows = by_player.get(pid, {})
+        kinds = []
+        for key, label in fact_game.FOCUS:
+            r = rows.get(key) or {}
+            rn, ro = r.get("reading_n", 0), r.get("reading_ok", 0)
+            mn, mo = r.get("recall_n", 0), r.get("recall_ok", 0)
+            kinds.append({
+                "section": key,
+                "label": label,
+                "sources_checked": r.get("sources", 0),
+                "reading_ok": ro,
+                "reading_n": rn,
+                "reading_accuracy": ro / rn if rn else None,
+                "recall_ok": mo,
+                "recall_n": mn,
+                "recall_accuracy": mo / mn if mn else None,
+            })
+        out[pid] = kinds
+    return out
 
 
 def mode_stats(player_ids=None, since=None):
@@ -136,6 +202,12 @@ def last_week_top(top=3, now=None):
     Last week's top players, placed as weekly_wins places them: [{"position", "player_id", "username", "points"}],
     best first, or [] if nobody scored. Reads that one week only, so it is cheap enough for the game home.
     """
+    ttl = _board_cache_ttl() if now is None else 0
+    cache_key = f"game:board:v{_board_cache_version()}:last_week:{top}" if ttl else None
+    if cache_key:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return [dict(r) for r in cached]
     end = game.week_start(now)
     start = game.week_start(end - timedelta(days=1))
     places = list(
@@ -144,8 +216,11 @@ def last_week_top(top=3, now=None):
         .order_by("-total", "answer__player").values_list("answer__player", "total")[:top]
     )
     names = dict(get_user_model().objects.filter(id__in=[p for p, _ in places]).values_list("id", "username"))
-    return [{"position": i, "player_id": p, "username": names.get(p, ""), "points": round(total)}
+    rows = [{"position": i, "player_id": p, "username": names.get(p, ""), "points": round(total)}
             for i, (p, total) in enumerate(places, start=1)]
+    if cache_key:
+        cache.set(cache_key, rows, ttl)
+    return [dict(r) for r in rows]
 
 
 def reading_board(sort="score", period="week", q="", limit=50):
@@ -156,6 +231,14 @@ def reading_board(sort="score", period="week", q="", limit=50):
     from . import fact_game
     from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
     from .fact_game_rules import JUDGED
+    from .game_scoring import wilson
+
+    ttl = _board_cache_ttl() if not q else 0
+    cache_key = f"game:board:v{_board_cache_version()}:reading:{sort}:{period}:{limit}" if ttl else None
+    if cache_key:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return [dict(r) for r in cached]
 
     since = period_start(period)
     qs = FactGameAnswer.objects.filter(choice__in=JUDGED)
@@ -170,14 +253,17 @@ def reading_board(sort="score", period="week", q="", limit=50):
         pts=Sum("points"),
     ))
     if not agg_rows:
+        if cache_key:
+            cache.set(cache_key, [], ttl)
         return []
     pids = [r["player_id"] for r in agg_rows]
     names = dict(get_user_model().objects.filter(id__in=pids).values_list("id", "username"))
     scores_map = {s.player_id: s for s in PlayerScore.objects.filter(player_id__in=pids)}
-    proven_readers = set(FactGameReader.objects.filter(pk__in=pids, proven=True).values_list("pk", flat=True))
+    readers = list(FactGameReader.objects.filter(pk__in=pids))
+    proven_readers = {r.player_id for r in readers if r.proven}
     fact_ratings = {
-        r.player_id: (r.checks_right / r.checks if r.checks >= 5 else 0.0)
-        for r in FactGameReader.objects.filter(pk__in=pids)
+        r.player_id: (wilson(r.checks_right, r.checks) if r.checks else 0.0)
+        for r in readers
     }
     lit_counts = dict(
         PlayerFactSkill.objects.filter(player_id__in=pids, proven=True)
@@ -228,11 +314,12 @@ def reading_board(sort="score", period="week", q="", limit=50):
     for i, row in enumerate(rows, start=1):
         row["position"] = i
     rows = rows[:limit] if limit else rows
-    users_by_id = {u.id: u for u in get_user_model().objects.filter(id__in=[r["player_id"] for r in rows])}
+    by_kind = _reading_by_kind_bulk([r["player_id"] for r in rows], since=since)
     for row in rows:
-        u = users_by_id.get(row["player_id"])
-        row["by_kind"] = fact_game.accuracy_by_kind(u, since=since) if u else []
-    return rows
+        row["by_kind"] = by_kind.get(row["player_id"], [])
+    if cache_key:
+        cache.set(cache_key, rows, ttl)
+    return [dict(r) for r in rows]
 
 
 def board(sort="score", period="week", q="", limit=50, tab="all"):
@@ -245,13 +332,21 @@ def board(sort="score", period="week", q="", limit=50, tab="all"):
         return reading_board(sort=sort, period=period, q=q, limit=limit)
     from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
     from .fact_game_rules import JUDGED
+    from .game_scoring import wilson
+
+    ttl = _board_cache_ttl() if not q else 0
+    cache_key = f"game:board:v{_board_cache_version()}:{tab}:{sort}:{period}:{limit}" if ttl else None
+    if cache_key:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return [dict(r) for r in cached]
 
     scores = {s.player_id: s for s in PlayerScore.objects.all()}
     names = dict(get_user_model().objects.filter(id__in=scores).values_list("id", "username"))
     experts = set(PlayerSkill.objects.filter(proven=True).values_list("player_id", flat=True))
     readers = {r.player_id: r for r in FactGameReader.objects.all()}
     proven_readers = {pid for pid, r in readers.items() if r.proven}
-    fact_ratings = {pid: (r.checks_right / r.checks if r.checks >= 5 else 0.0) for pid, r in readers.items()}
+    fact_ratings = {pid: (wilson(r.checks_right, r.checks) if r.checks else 0.0) for pid, r in readers.items()}
     lit_counts = dict(
         PlayerFactSkill.objects.filter(proven=True).values("player_id").annotate(n=Count("id")).values_list("player_id", "n")
     )
@@ -332,7 +427,9 @@ def board(sort="score", period="week", q="", limit=50, tab="all"):
     by_rank = rank_accuracy([row["player_id"] for row in rows], since=since)
     for row in rows:
         row["by_rank"] = by_rank.get(row["player_id"], [])
-    return rows
+    if cache_key:
+        cache.set(cache_key, rows, ttl)
+    return [dict(r) for r in rows]
 
 
 def branch_board(rank, value, limit=50):

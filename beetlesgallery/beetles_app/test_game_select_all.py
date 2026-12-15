@@ -132,11 +132,11 @@ class ScoringTests(SelectCase):
         GameAnswer.objects.filter(pk=ans.pk).update(correct_species=True)   # a perfect grid, as the game stores it
         self.assertEqual(game_scoring.ratings()[self.user.id][2], 1)
 
-    def test_skip_earns_a_little_like_odd_one_out(self):
+    def test_skip_costs_nothing_like_odd_one_out(self):
         rnd, item = self.grid()
         self.answer(rnd, item, skipped=True)
         points = AnswerPoints.objects.get(answer__round=rnd)
-        self.assertEqual((points.points, points.basis), (0.25, AnswerPoints.Basis.UNSURE))
+        self.assertEqual((points.points, points.basis), (0.0, AnswerPoints.Basis.UNSURE))
 
 
 class AnswerTests(SelectCase):

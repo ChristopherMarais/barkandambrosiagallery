@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
 
 from django.conf import settings
-from django.db.models import Count, F
+from django.db.models import Count, F, Q
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
@@ -75,14 +75,18 @@ def _source_day_counts(player, since=None, before=None):
     return {r["day"]: r["n"] * SOURCE_BEETLE_WEIGHT for r in rows}
 
 
-def _day_counts(player, since=None, before=None):
+def _image_day_counts(player, since=None, before=None):
     rows = labelled(player)
     if since is not None:
         rows = rows.filter(answered_at__date__gte=since)
     if before is not None:
         rows = rows.filter(answered_at__lt=before)
     rows = rows.annotate(day=TruncDate("answered_at", tzinfo=timezone.get_current_timezone())).values("day").annotate(n=Count("id"))
-    out = {r["day"]: r["n"] for r in rows}
+    return {r["day"]: r["n"] for r in rows}
+
+
+def _day_counts(player, since=None, before=None):
+    out = _image_day_counts(player, since=since, before=before)
     for day, weighted in _source_day_counts(player, since=since, before=before).items():
         out[day] = out.get(day, 0) + weighted
     return out
@@ -145,23 +149,29 @@ def streak_days(days, today=None):
 def progress(player):
     """What the home page and the feed's little chip show."""
     from . import game_levels
-    from .fact_game_models import FactGameAnswer
-    from .fact_game_rules import JUDGED
 
-    total = labelled(player).count()
     today_date = timezone.localdate()
-    image_today = labelled(player, answered_at__date=today_date).count()
-    source_today = FactGameAnswer.objects.filter(
-        player=player, source_shown=True, choice__in=JUDGED, answered_at__date=today_date,
-    ).count()
-    today = image_today + source_today * SOURCE_BEETLE_WEIGHT
-    goal = player_goal(player)
+    image_counts = _image_day_counts(player)
+    source_counts = _source_day_counts(player)
+    total = sum(image_counts.values())
+    counts = dict(image_counts)
+    for day, weighted in source_counts.items():
+        counts[day] = counts.get(day, 0) + weighted
+    today = counts.get(today_date, 0)
+    since_60 = today_date - timedelta(days=60)
+    counts_60 = {day: n for day, n in counts.items() if day >= since_60}
+    goal = goal_history(counts_60, today_date)[today_date]
+    if counts:
+        goals = goal_history(counts, max(counts))
+        achieved_days = {day for day, n in counts.items() if n >= goals.get(day, daily_goal())}
+    else:
+        achieved_days = set()
     level = game_levels.for_player(player)
-    ranks = game_levels.rank_unlock(level["level"], total, bool(level.get("granted")))
+    ranks = game_levels.rank_for(player, info=level, answered=total)
     return {
         "rank": ranks["rank"], "rank_next": ranks["next"],
         "total": total, "today": today, "goal": goal, "goal_met": today >= goal,
-        "streak": streak_days(goal_days(player)),
+        "streak": streak_days(achieved_days, today=today_date),
         "level": level["level"], "level_name": level["name"], "proposals": level["proposals"],
         "perks": sorted(level["perks"]),
         "to_next": level["next"]["points_needed"] if level["next"] else None,
@@ -534,13 +544,13 @@ def badge_cards(player):
 MILESTONES = (10, 25, 50, 100, 250, 500, 1000)
 
 
-def play_events(player, before, badges=True):
+def play_events(player, before, badges=True, now=None):
     """
     What to celebrate after an answer, given ``before`` (the dict progress() returned before it) .
     Returns a list of {"kind", "title", "text"} for the feed to show as a toast. With ``badges``, also one event for
-    each badge that answer earned (new_badges): {"kind": "badge", "title", "text", "icon", "tier", "colour"}.
+    each badge that answer earned (new_badges): {"kind": "badge", "title": "text", "icon", "tier", "colour"}.
     """
-    now = progress(player)
+    now = progress(player) if now is None else now
     events = []
     if now["level"] > before["level"]:
         from .game_levels import GAME_PERK, PERKS, PROPOSALS, level_icon
@@ -629,8 +639,22 @@ def recap(player, since, until=None):
     if until is not None:
         sitting = sitting.filter(answered_at__lt=until)
     done = sitting.filter(skipped=False)
-    scored = sitting.filter(is_check=True, skipped=False, score_hold=False).exclude(mode="pair", pair_answer="unsure")
-    right = scored.exclude(correct_subfamily=False).exclude(correct_tribe=False).exclude(correct_genus=False).exclude(correct_species=False).count()
+    judged_any = (
+        Q(correct_subfamily__isnull=False) | Q(correct_tribe__isnull=False)
+        | Q(correct_genus__isnull=False) | Q(correct_species__isnull=False)
+    )
+    scored = sitting.filter(judged_any, is_check=True, skipped=False, score_hold=False).exclude(mode="pair", pair_answer="unsure")
+    partial_classify = Q(mode="classify") & (
+        (~Q(ref_subfamily="") & Q(subfamily=""))
+        | (~Q(ref_tribe="") & Q(tribe=""))
+        | (~Q(ref_genus="") & Q(genus=""))
+        | (~Q(ref_species="") & (Q(species="") | Q(genus="")))
+    )
+    right = (
+        scored.exclude(correct_subfamily=False).exclude(correct_tribe=False)
+        .exclude(correct_genus=False).exclude(correct_species=False)
+        .exclude(partial_classify).count()
+    )
     # the badges worked out twice, now and before the sitting (inside the loop it was twice per badge: seconds)
     have, had = earned_badges(player), earned_badges(player, before=since)
     new = [

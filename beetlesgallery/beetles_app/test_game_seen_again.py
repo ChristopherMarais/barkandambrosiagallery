@@ -81,7 +81,7 @@ class RuleOfThreeTests(SeenAgainCase):
 
 
 class SeenBeforeTests(SeenAgainCase):
-    def test_full_points_but_not_in_accuracy(self):
+    def test_reduced_points_and_not_in_accuracy(self):
         fresh = self.classify(self.roi(self.t_affinis), AFFINIS)
         roi = self.roi(self.t_affinis)
         self.shown(roi, minutes_ago=300)
@@ -89,7 +89,8 @@ class SeenBeforeTests(SeenAgainCase):
         answer = GameAnswer.objects.filter(roi=roi).latest("answered_at")
         self.assertTrue(answer.seen_before)
         self.assertFalse(answer.is_retry)
-        self.assertEqual(again["points"]["earned"], fresh["points"]["earned"])   # not the retry factor
+        self.assertLess(again["points"]["earned"], fresh["points"]["earned"])   # reduced repeat factor
+        self.assertAlmostEqual(again["points"]["earned"], fresh["points"]["earned"] * 0.5, places=1)
         species = game.player_reliability([self.user.id])[self.user.id]["classify"]["species"]
         self.assertEqual(species["n"], 1)   # only the beetle named unseen
 

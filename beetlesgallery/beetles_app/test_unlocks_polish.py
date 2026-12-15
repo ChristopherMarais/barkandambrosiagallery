@@ -31,8 +31,8 @@ class NextLevelLineTests(GameCase):
         PlayerScore.objects.create(player=self.user, score=0, rating=0.0)
         line = self.line()
         self.assertIn("Next:", line)
-        self.assertIn("pts", line)
-        self.assertIn("% to go", line)
+        self.assertIn("pts to go", line)
+        self.assertNotIn("% to go", line)
 
     def test_it_is_gone_at_the_top_level(self):
         from beetlesgallery.beetles_app import game_levels

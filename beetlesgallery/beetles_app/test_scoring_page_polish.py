@@ -32,6 +32,6 @@ class ScoringPagePolishTests(GameCase):
         start = page.rindex("<div", 0, page.index('data-testid="scoring-toc"'))
         toc = page[start:page.index("</select>")]
         opening_tag = toc[:toc.index(">") + 1]
-        self.assertIn("sticky top-0", opening_tag)
+        self.assertIn("sticky top-14 lg:top-0", opening_tag)
         self.assertIn('aria-label="Jump to section"', toc)
         self.assertIn('<option value="tune">Tune</option>', toc)

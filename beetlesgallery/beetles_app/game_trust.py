@@ -581,9 +581,10 @@ def auto_apply_expert_labels(roi_ids=None):
     reviewed a game label for it before. The beetle stays unvalidated so a curator still confirms it; a
     LabelReview with no reviewer records that it was automatic. Returns the ids of the beetles labelled.
     """
+    from django.contrib.auth import get_user_model
     from django.db import transaction
 
-    from . import game
+    from . import game, game_levels
     from .models import LabelReview
 
     if not game_setting("GAME_AUTO_APPLY_EXPERT_LABELS", True):
@@ -594,21 +595,36 @@ def auto_apply_expert_labels(roi_ids=None):
         reviewed = reviewed.filter(roi_id__in=list(roi_ids))
     reviewed = set(reviewed.values_list("roi_id", flat=True))
     entries = [
-        e for e in game.consensus(roi_ids=roi_ids)
+        e for e in game.consensus(roi_ids=roi_ids, voters=game_levels.suggestion_voters())
         if not (e["roi"].id in reviewed or e["roi"].bbox_is_validated or e["roi"].is_deleted
                 or e["roi"].depicts_valid_name_id or e["trusted_rank"] != "species" or e["taxon"] is None)
     ]
     if not entries:
         return []
     trust = TrustContext({pid for e in entries for pid, _ in e["votes"]})
+    expert_ids_by_roi = {}
+    all_expert_ids = set()
+    for entry in entries:
+        ids = _direct_expert_ids(entry, trust)
+        if len(ids) >= min_experts:
+            expert_ids_by_roi[entry["roi"].id] = ids
+            all_expert_ids |= ids
+    if not expert_ids_by_roi:
+        return []
+    usernames = dict(get_user_model().objects.filter(id__in=all_expert_ids).values_list("id", "username"))
     applied = []
     for entry in entries:
         roi, taxon = entry["roi"], entry["taxon"]
-        if direct_experts(entry, trust) < min_experts:
+        ids = expert_ids_by_roi.get(roi.id)
+        if not ids:
             continue
+        names = ", ".join(sorted(usernames[pid] for pid in ids if pid in usernames))
+        detail = f"Auto-applied: {len(ids)} Naming experts ({names})" if names else f"Auto-applied: {len(ids)} Naming experts"
         with transaction.atomic():
             roi.depicts_valid_name_id = taxon.valid_species_id
-            roi.save(update_fields=["depicts_valid_name_id"])
+            roi.label_source = Beetles.LabelSource.EXPERT
+            roi.label_source_detail = detail[:255]
+            roi.save(update_fields=["depicts_valid_name_id", "label_source", "label_source_detail"])
             LabelReview.objects.create(
                 roi=roi, decision=LabelReview.Decision.ACCEPTED, subfamily=taxon.subfamily or "", tribe=taxon.tribe or "",
                 genus=taxon.genus or "", species=taxon.species or "", taxon=taxon, trusted_rank="species",
@@ -618,16 +634,21 @@ def auto_apply_expert_labels(roi_ids=None):
     return applied
 
 
-def direct_experts(entry, trust):
-    """Players who give the consensus species (and every rank above it) and are directly proven for all of it."""
+def _direct_expert_ids(entry, trust):
+    """Player ids who give the consensus species (and every rank above it) and are directly proven for all of it."""
     winners = {r: (entry["ranks"][r] or {}).get("value", "").lower() for r in RANKS}
-    count = set()
+    matched = set()
     for pid, labels in entry["votes"]:
         labels = complete_labels(labels, trust.index)
         if all((labels.get(r) or "").lower() == winners[r] for r in RANKS) and trust.trusted_through(
                 pid, "species", labels, direct_only=True):
-            count.add(pid)
-    return len(count)
+            matched.add(pid)
+    return matched
+
+
+def direct_experts(entry, trust):
+    """Count of players who give the consensus species (and every rank above it) and are directly proven for all of it."""
+    return len(_direct_expert_ids(entry, trust))
 
 
 # ---------------------------------------------------------------------------

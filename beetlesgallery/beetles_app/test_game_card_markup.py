@@ -19,10 +19,12 @@ class GameCardMarkupTests(GameCase):
         end = page.find('<div class="relative p-3', page.index(marker))   # the next card
         return page[start:end if end != -1 else start + 1500]
 
-    def test_the_card_is_a_div_with_an_empty_stretched_history_link(self):
+    def test_the_card_is_a_div_with_an_empty_stretched_play_or_unlocks_link(self):
         card = self.card("odd")
         self.assertTrue(card.startswith("<div"))
-        self.assertRegex(card, rf'<a href="{re.escape(reverse("game_history"))}\?game=odd" class="absolute inset-0[^"]*"[^>]*></a>')
+        self.assertRegex(card, rf'<a href="{re.escape(reverse("game_play", args=["odd"]))}" class="absolute inset-0[^"]*"[^>]*></a>')
+        locked = self.card("classify")
+        self.assertRegex(locked, rf'<a href="{re.escape(reverse("game_unlocks"))}" class="absolute inset-0[^"]*"[^>]*></a>')
 
     def test_the_play_link_is_not_inside_another_link(self):
         card = self.card("odd")

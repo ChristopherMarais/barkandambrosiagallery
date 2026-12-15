@@ -1041,11 +1041,10 @@ class _Grids:
 
     def __init__(self, game_key, player, avoid=()):
         from .game_grid_ladder import plan
-        from .game_levels import for_player, rank_unlock
+        from .game_levels import for_player, rank_for
 
         info = for_player(player)
-        answered = GameAnswer.objects.filter(player=player, skipped=False).count()
-        deepest = rank_unlock(info["level"], answered, bool(info.get("granted")))["rank"]
+        deepest = rank_for(player, info=info)["rank"]
         self.game, self.level = game_key, info["level"]
         self.plan = plan(player, game_key, deepest, player_focus(player))
         self.wanted = self.plan.get("odds", 1)   # Odd One Out: the odd ones the grid being built hides (build)
@@ -1842,32 +1841,55 @@ def leaderboard(limit=50, sort="labelled", since=None):
 
 def player_reliability(player_ids=None):
     """
-    {player_id: {mode: {rank: {"ok", "n", "accuracy", "weight"}}}} from check answers,
-    plus mode "all" combining every game.
+    {player_id: {mode: {rank: {"ok", "n", "accuracy", "weight"}}}} from first-sight check answers
+    (including beetles validated after the answer, ``validated_later=True``), plus mode "all" combining every game.
 
     ``weight`` is the Laplace-smoothed accuracy (ok + 1) / (n + 2): a player with no
     checks at a rank counts as a coin flip, and the weight moves toward their real
     accuracy as they answer more checks.
     """
-    out = defaultdict(dict)
-    # a Select all grid counts once (game_scoring.ratings); a beetle seen before (#541) shows memory, not skill
-    qs = GameAnswer.objects.filter(is_check=True, is_retry=False, seen_before=False)
+    modes_list = ("classify", "pair", "odd", "select")
+    tallies = defaultdict(lambda: {m: {f"{r}_{k}": 0 for r in RANKS for k in ("ok", "n")} for m in modes_list})
+    # Align with game_scoring.ratings(): first-sight per (player, mode, roi, roi_b) within the recall gap,
+    # including validated_later=True
+    qs = GameAnswer.objects.filter(
+        Q(is_check=True) | Q(validated_later=True),
+        is_retry=False, seen_before=False, skipped=False, score_hold=False,
+    )
     if player_ids is not None:
         qs = qs.filter(player_id__in=list(player_ids))
-    for row in qs.values("player", "mode").annotate(**_rank_counts()):
-        out[row["player"]][row["mode"]] = row
+    gap = timedelta(days=int(game_setting("GAME_EXPERTISE_RECALL_DAYS", 30)))
+    last_seen = {}
+    rows = qs.order_by("answered_at").values_list(
+        "player_id", "mode", "roi_id", "roi_b_id", "answered_at", *[f"correct_{r}" for r in RANKS]
+    )
+    for pid, mode, a, b, at, *oks in rows:
+        if mode not in modes_list:
+            continue
+        bucket = tallies[pid][mode]
+        if all(ok is None for ok in oks):
+            continue
+        key = (pid, mode, a, b)
+        prev = last_seen.get(key)
+        if prev is not None and (at is None or prev is None or (at - prev) < gap):
+            continue
+        last_seen[key] = at
+        for r, ok in zip(RANKS, oks):
+            if ok is not None:
+                bucket[f"{r}_n"] += 1
+                bucket[f"{r}_ok"] += int(ok)
     result = {}
-    for pid, modes in out.items():
+    for pid, modes in tallies.items():
         result[pid] = {}
-        for mode in ("classify", "pair", "odd", "select", "all"):
+        for mode in (*modes_list, "all"):
             result[pid][mode] = {}
             for r in RANKS:
                 if mode == "all":
                     ok = sum(m[f"{r}_ok"] for m in modes.values())
                     n = sum(m[f"{r}_n"] for m in modes.values())
                 else:
-                    ok = modes.get(mode, {}).get(f"{r}_ok", 0)
-                    n = modes.get(mode, {}).get(f"{r}_n", 0)
+                    ok = modes[mode][f"{r}_ok"]
+                    n = modes[mode][f"{r}_n"]
                 result[pid][mode][r] = {
                     "ok": ok, "n": n,
                     "accuracy": ok / n if n else None,
@@ -1940,8 +1962,9 @@ def tap_votes(roi_ids=None, voters=None):
                 rows.append((tiles[i], ans.player_id, labels))
     if not rows:
         return []
-    open_ids = {str(i) for i in Beetles.objects.filter(id__in={r for r, _, _ in rows}, bbox_is_validated=False)
-                .values_list("id", flat=True)}
+    open_ids = {str(i) for i in Beetles.objects.filter(
+        id__in={r for r, _, _ in rows}, bbox_is_validated=False, is_deleted=False,
+    ).values_list("id", flat=True)}
     weight = tap_weight()
     return [(uuid.UUID(r), pid, Vote(labels, weight)) for r, pid, labels in rows if r in open_ids]
 
@@ -2011,7 +2034,9 @@ def consensus(limit=None, roi_ids=None, voters=None):
     from .game_trust import TrustContext
 
     answers = (
-        GameAnswer.objects.filter(is_check=False, skipped=False).exclude(mode__in=["odd", "select"])   # not names
+        GameAnswer.objects.filter(
+            is_check=False, skipped=False, roi__bbox_is_validated=False, roi__is_deleted=False,
+        ).exclude(mode__in=["odd", "select"])   # not names
         .select_related("roi", "roi__taxon", "roi_b__taxon")
         .order_by("roi_id", "answered_at")
     )
@@ -2025,15 +2050,16 @@ def consensus(limit=None, roi_ids=None, voters=None):
     trust = TrustContext(player_ids)
 
     per_roi = {}
+    # Deduplicate votes per (roi_id, player_id) so answering across modes never double-counts in tally or support.
     for ans in answers:
         entry = per_roi.setdefault(ans.roi_id, {
-            "roi": ans.roi, "answers": 0, "players": set(), "votes": [],
+            "roi": ans.roi, "answers": 0, "players": set(), "votes_by_player": {},
         })
         entry["answers"] += 1
         entry["players"].add(ans.player_id)
         labels = implied_labels(ans)
         if labels:
-            entry["votes"].append((ans.player_id, labels))
+            entry["votes_by_player"][ans.player_id] = labels
     # The grid games (Select all taps, the rest of a solved Odd One Out grid): a little lighter than a name
     # (tap_weight), and never enough for an expert's verdict
     taps = tap_votes(roi_ids, voters)
@@ -2043,10 +2069,12 @@ def consensus(limit=None, roi_ids=None, voters=None):
         for roi_id, pid, vote in taps:
             if roi_id not in tapped:
                 continue
-            entry = per_roi.setdefault(roi_id, {"roi": tapped[roi_id], "answers": 0, "players": set(), "votes": []})
+            entry = per_roi.setdefault(roi_id, {"roi": tapped[roi_id], "answers": 0, "players": set(), "votes_by_player": {}})
             entry["answers"] += 1
             entry["players"].add(pid)
-            entry["votes"].append((pid, vote))
+            entry["votes_by_player"].setdefault(pid, vote)
+    for entry in per_roi.values():
+        entry["votes"] = list(entry.pop("votes_by_player").items())
 
     # What players said each beetle is not (game_negatives): evidence against a name, and enough of it rules it out
     from . import game_negatives

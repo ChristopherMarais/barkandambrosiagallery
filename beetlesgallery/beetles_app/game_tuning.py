@@ -57,8 +57,8 @@ GROUPS = [
     ("Skipping and taking part", [
         _t("GAME_POINTS_UNSURE", "Skip in Naming and Similarity (cost)", 0.25,
            "A skip costs this little: less than any wrong answer, so not knowing is always better than guessing.", 0, 5),
-        _t("GAME_POINTS_ODD_SKIP", "Skip in Odd One Out and Find Them All (earns)", 0.25,
-           "In the grid games a skip earns this, to reward knowing when you don't know.", 0, 5),
+        _t("GAME_POINTS_ODD_SKIP", "Skip in Odd One Out and Find Them All", 0.0,
+           "In the grid games a skip earns nothing (0 points), so not knowing costs nothing without rewarding skipping.", 0, 5),
         _t("GAME_POINTS_PARTICIPATION", "Taking part", 0.5,
            "Every real answer earns this on top, so the score grows with play; accuracy still decides most of it.", 0, 5),
     ]),
@@ -140,9 +140,9 @@ GROUPS = [
         _t("GAME_RETRY_MAX", "Tries at one mistake", 3,
            "A mistake stops coming back after this many tries, right or wrong.", 0, 20, 1),
         _t("GAME_EXPERTISE_RECALL_DAYS", "Gap after which a shown beetle counts again (days)", 30,
-           "A beetle whose names a player was shown counts towards their accuracy, expertise and rating again "
+           "A beetle whose names a player was shown counts towards their accuracy, expertise, rating and full points again "
            "once it hasn't been shown to them for this many days: naming it then is recall, not short-term "
-           "memory. Points are the same either way.", 0, 365, 1),
+           "memory. Repeat answers within the gap earn the repeat/retry share of points.", 0, 365, 1),
         _t("GAME_HARD_FROM", "A beetle nobody has validated is hard from", 0.5,
            "Hard when players disagree on its genus this much, or IBBI-AI is this unsure (0 to 1); also when nobody "
            "could take it to species, or nobody has answered it and IBBI-AI has no confident call. Similarity shows "

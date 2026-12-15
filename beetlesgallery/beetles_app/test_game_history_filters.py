@@ -39,13 +39,18 @@ class HistoryFilterCase(GameCase):
 
 
 class HomeLinksTests(HistoryFilterCase):
-    def test_each_game_card_opens_its_history(self):
+    def test_each_game_card_links_to_play_when_unlocked_and_unlocks_when_locked(self):
         page = self.client.get(reverse("game_home")).content.decode()
         for key in game_levels.GAMES:
             with self.subTest(key=key):
-                self.assertIn(f'href="{reverse("game_history")}?game={key}"', page)
-                self.assertIn(f'data-testid="game-card-{key}"', page)
+                marker = f'data-testid="game-card-{key}"'
+                self.assertIn(marker, page)
                 self.assertIn(game_levels.GAME_NAMES[key], page)
+                start = page.rindex("<div", 0, page.index(marker))
+                end = page.find('<div class="relative p-3', page.index(marker))
+                card = page[start:end if end != -1 else start + 1500]
+                expected = reverse("game_play", args=[key]) if key == "pair" else reverse("game_unlocks")
+                self.assertIn(f'href="{expected}"', card)
         # the cards keep the site-wide focus ring (site-focus, #618), not a darker one of their own
         self.assertNotIn("focus-visible:outline-gray-900", page)
 

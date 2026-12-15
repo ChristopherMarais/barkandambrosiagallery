@@ -47,7 +47,7 @@ PERKS = {
         "More photos of each beetle",
         "When the same beetle was photographed more than once, see its other photos too (only photos of that one beetle).",
     ),
-    LIGHT: ("Light", "Make a dark or flat photo brighter or sharper while you look at it."),
+    LIGHT: ("Lighting", "Make a dark or flat photo brighter or sharper while you look at it."),
     PROPOSALS: (
         "Your labels go to curators",
         "You seem to know your bark beetles: your names for beetles nobody has checked yet are now sent to the "
@@ -208,6 +208,7 @@ def for_player(player):
     fact_rating = wilson(reader.checks_right, reader.checks) if reader and reader.checks else 0.0
     level_rating = max(s.rating, fact_rating)
     info = describe(s.score, level_rating)
+    info["image_level"] = level_index(s.score, s.rating) + 1
     granted_perks, kept_perks = _preference_perks(player)
     extra = _granted_from(granted_perks)
     kept = {p for p in kept_perks if p in PERKS}
@@ -256,15 +257,14 @@ def rank_unlock(level, answered, granted_any=False):
     return {"rank": deepest, "next": nxt}
 
 
-def rank_for(player):
+def rank_for(player, info=None, answered=None):
     """rank_unlock() for this player. Uses image-only reliability so Check the Source never unlocks image ranks."""
-    from .game_scoring import score_for
     from .models import GameAnswer
 
-    info = for_player(player)
-    s = score_for(player)
-    image_level = level_index(s.score, s.rating) + 1
-    answered = GameAnswer.objects.filter(player=player, skipped=False).count()
+    info = for_player(player) if info is None else info
+    image_level = info["image_level"]
+    if answered is None:
+        answered = GameAnswer.objects.filter(player=player, skipped=False).count()
     return rank_unlock(image_level, answered, bool(info.get("granted")))
 
 

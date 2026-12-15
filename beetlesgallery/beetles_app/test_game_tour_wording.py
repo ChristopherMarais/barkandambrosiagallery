@@ -13,8 +13,8 @@ class GridTourWordingTests(SimpleTestCase):
     def setUp(self):
         self.html = PAGE.read_text(encoding="utf-8")
 
-    def test_odd_one_out_tour_explains_skip_bonus_and_losing_points(self):
-        self.assertIn("Not sure? Skip for a small bonus. A wrong pick loses points.", self.html)
+    def test_odd_one_out_tour_explains_skip_and_losing_points(self):
+        self.assertIn("Not sure? Skip costs nothing. A wrong pick loses points.", self.html)
         self.assertNotIn("Skip earns a little, a wrong pick costs.", self.html)
 
     def test_find_them_all_tour_and_help_say_wrong_tap_loses_points(self):

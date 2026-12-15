@@ -16,7 +16,6 @@
 
 {% block content %}
 <div id="game-board" class="max-w-4xl mx-auto">
-  {% url 'game_home' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label=game_name %}
   <h1 class="page-title">Leaderboard</h1>
 
   <div class="lb-cols">
@@ -75,7 +74,7 @@
           <span class="text-right shrink-0">
             <span class="block text-sm font-semibold text-gray-900 tabular-nums">{{ row.score|digit_groups }}<span class="text-xs font-normal text-gray-500"> pts</span></span>
             {% if tab == "reading" %}
-            <span class="block text-xs text-gray-500 tabular-nums" title="{{ row.headline_title }}" data-testid="headline-accuracy">{% if row.headline_accuracy is not None %}{% widthratio row.headline_accuracy 1 100 %}%{% else %}<span class="text-gray-500">-</span>{% endif %} <span class="text-gray-500">{{ row.headline_label }}</span></span>
+            <span class="block text-xs text-gray-500 tabular-nums" title="{{ row.headline_title }}" data-testid="headline-accuracy">{% if row.headline_accuracy is not None %}{% widthratio row.headline_accuracy 1 100 %}%{% else %}<span class="text-gray-500">&mdash;</span>{% endif %} <span class="text-gray-500">{{ row.headline_label }}</span></span>
             {% else %}
             <span class="block text-xs text-gray-500 tabular-nums" title="{{ row.headline_title }}" data-testid="headline-accuracy">{% if row.headline_accuracy is not None %}{% widthratio row.headline_accuracy 1 100 %}%{% else %}<span class="text-gray-500">&mdash;</span>{% endif %} <span class="text-gray-500">{{ row.headline_label }}, all ranks</span></span>
             {% endif %}
@@ -85,8 +84,8 @@
         {% if tab == "reading" %}
         <div class="px-3 pb-3 pt-1 border-t border-gray-100 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs" data-testid="reading-row-details">
           <div><span class="block text-gray-500">Sources checked</span><span class="tabular-nums font-medium text-gray-900">{{ row.sources_checked|digit_groups }}</span></div>
-          <div><span class="block text-gray-500">Reading checks</span><span class="tabular-nums">{% if row.check_accuracy is not None %}{% widthratio row.check_accuracy 1 100 %}% ({{ row.checks_right }}/{{ row.checks }}){% else %}-{% endif %}</span></div>
-          <div><span class="block text-gray-500">Memory recall</span><span class="tabular-nums">{% if row.recall_accuracy is not None %}{% widthratio row.recall_accuracy 1 100 %}% ({{ row.recall_right }}/{{ row.recall }}){% else %}-{% endif %}</span></div>
+          <div><span class="block text-gray-500">Reading checks</span><span class="tabular-nums">{% if row.check_accuracy is not None %}{% widthratio row.check_accuracy 1 100 %}% ({{ row.checks_right }}/{{ row.checks }}){% else %}&mdash;{% endif %}</span></div>
+          <div><span class="block text-gray-500">Memory recall</span><span class="tabular-nums">{% if row.recall_accuracy is not None %}{% widthratio row.recall_accuracy 1 100 %}% ({{ row.recall_right }}/{{ row.recall }}){% else %}&mdash;{% endif %}</span></div>
           <div><span class="block text-gray-500">Flags updated</span><span class="tabular-nums">{{ row.flags_updated|digit_groups }}</span></div>
           {% if row.by_kind %}<div class="col-span-2 sm:col-span-4 mt-1">{% include "beetles/includes/fact_kind_accuracy.html" with by_kind=row.by_kind %}</div>{% endif %}
         </div>
@@ -185,7 +184,7 @@
   if (!me || !("IntersectionObserver" in window)) return;
   const row = me.closest("li");
   const pin = document.createElement("div");
-  pin.className = "hidden fixed inset-x-0 bottom-0 z-20 px-4 py-2 bg-gray-900 text-white text-sm flex items-center justify-between shadow-lg";
+  pin.className = "hidden fixed inset-x-0 lg:left-20 bottom-0 z-20 px-4 py-2 bg-gray-900 text-white text-sm flex items-center justify-between shadow-lg";
   pin.innerHTML = '<span>&middot; you</span><span class="tabular-nums"></span>';
   const scoreText = row.querySelector(".text-right.shrink-0");
   if (scoreText) pin.querySelector("span.tabular-nums").textContent = scoreText.textContent.trim();

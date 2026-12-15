@@ -278,25 +278,41 @@ def game_history(request):
                   points=Sum("answers__points__points", filter=scored))
         .filter(labelled__gt=0).order_by("-finished_at")
     )
-    checked = game_checked.items(request.user, limit=500)
-    # points that came later, new since they last looked: a small pop on each, and beetles if they gained (#425)
-    new_gain = sum(c["change"] for c in checked if c["new"] and c["change"] > 0)
-    if tab == "checked" and any(c["new"] for c in checked):   # seen once the Checked later tab is open
-        RetroCredit.objects.filter(player=request.user, seen_at__isnull=True).update(seen_at=timezone.now())
+    if tab == "checked":
+        checked = game_checked.items(request.user, limit=500)
+        # points that came later, new since they last looked: a small pop on each, and beetles if they gained (#425)
+        new_gain = sum(c["change"] for c in checked if c["new"] and c["change"] > 0)
+        new_checked = sum(1 for c in checked if c["new"])
+        checked_total = len(checked)
+        if new_checked:   # seen once the Checked later tab is open
+            RetroCredit.objects.filter(player=request.user, seen_at__isnull=True).update(seen_at=timezone.now())
+        checked_page = Paginator(checked, HISTORY_PER_PAGE).get_page(request.GET.get("page"))
+    else:
+        checked_counts = RetroCredit.objects.filter(
+            player=request.user,
+            answer__roi__isnull=False,
+            answer__roi__bbox_x__isnull=False,
+            answer__roi__bbox_y__isnull=False,
+            answer__roi__bbox_width__gt=0,
+            answer__roi__bbox_height__gt=0,
+        ).aggregate(total=Count("id"), unseen=Count("id", filter=Q(seen_at__isnull=True)))
+        checked_total = checked_counts["total"] or 0
+        new_checked = checked_counts["unseen"] or 0
+        new_gain = 0.0
+        checked_page = Paginator([], HISTORY_PER_PAGE).get_page(1)
     sessions = Paginator(rounds, HISTORY_PER_PAGE).get_page(request.GET.get("page") if tab == "sessions" else 1)
     for r in sessions:   # which games a session was: one by name, or how many game types
         played = [game_levels.GAME_NAMES[g] for g in ("classify", "pair", "odd", "select") if getattr(r, f"n_{g}")]
         r.games_label = game_levels.GAME_NAMES[game_key] if game_key else (
             played[0] if len(played) == 1 else f"{len(played)} game types")
     # each session's rounds in the review's words and colours (game_history_rounds), from the answers it counts
-    page_rounds = [r.id for r in sessions]
+    page_rounds = [r.id for r in sessions] if tab == "sessions" else []
     round_rows = game_history_rounds.rows_by_round(
         GameAnswer.objects.filter(round_id__in=page_rounds).filter(filters.answers_q(game_key, window))
         .select_related("points").order_by("round_id", "index")) if page_rounds else {}
     for r in sessions:
         r.review_rows = round_rows.get(r.id, [])[:game_history_rounds.ROUNDS_SHOWN]
         r.more_rounds = max(0, r.labelled - len(r.review_rows))
-    checked_page = Paginator(checked, HISTORY_PER_PAGE).get_page(request.GET.get("page") if tab == "checked" else 1)
     summary = None
     if game_key or window:   # the filtered beetles and points, and the game's own accuracy and points
         summary = GameAnswer.objects.filter(filters.answers_q(game_key, window, labelled=False), player=request.user,
@@ -308,8 +324,8 @@ def game_history(request):
     heading = " · ".join(x for x in (window["heading"] if window else "",
                                            game_levels.GAME_NAMES.get(game_key, "")) if x)
     return render(request, "beetles/game_history.html", {
-        "tab": tab, "sessions": sessions, "checked": checked_page, "checked_total": len(checked),
-        "new_gain": round(new_gain, 1), "new_checked": sum(1 for c in checked if c["new"]),
+        "tab": tab, "sessions": sessions, "checked": checked_page, "checked_total": checked_total,
+        "new_gain": round(new_gain, 1), "new_checked": new_checked,
         "game_key": game_key, "game_label": game_levels.GAME_NAMES.get(game_key, ""), "window": window,
         "filters": filters.query(game_key, window["key"] if window else ""),
         "game_chips": game_chips, "day_chips": day_chips, "heading": heading, "summary": summary,
@@ -402,9 +418,6 @@ def game_unlocks(request):
             return redirect("game_unlocks")
     return render(request, "beetles/game_unlocks.html", {
         "info": info, "ladder": game_levels.table(), "pref": pref, "error": error,
-        # "Next: <level> - N pts and M% to go" above the ladder (#618 unl-next), reusing the progress
-        # already worked out for the level card so the two numbers never disagree.
-        "next_percent_to_go": round((1 - info["progress"]) * 100) if info.get("next") else None,
         "focus_active": game.player_focus(request.user),
         "focus_ranks": [(r, label, game_levels.FOCUS_PERK[r] in info["perks"]) for r, label in
                         (("subfamily", "Subfamily"), ("tribe", "Tribe"), ("genus", "Genus"))],
@@ -450,7 +463,7 @@ def game_how(request):
         "rank_steps": game_levels.rank_steps(), "ranks_all_level": game_levels.RANKS_ALL_FROM_LEVEL,
         "odd_level": game_levels.game_level("odd"), "identify_level": game_levels.game_level("classify"),
         "select_level": game_levels.game_level("select"),
-        "odd_skip": game.game_setting("GAME_POINTS_ODD_SKIP", 0.25),
+        "odd_skip": game.game_setting("GAME_POINTS_ODD_SKIP", 0.0),
         "difficulty_spread": round(game_scoring.difficulty_spread() * 100),
         "recall_days": _weight_label(game.game_setting("GAME_EXPERTISE_RECALL_DAYS", 30)),
     })
@@ -955,7 +968,7 @@ def _next_batch(rnd):
 LEVEL_SHOWN = "game:level-shown:{}"
 
 
-def _late_level_events(player, before, events, level):
+def _late_level_events(player, before, events, level, now=None):
     """
     A level reached through the work done after a batch (on the worker, between two answers) raises no event on its
     own: play_events compares the moments just before and after one answer. So the feed remembers the last level it
@@ -972,7 +985,7 @@ def _late_level_events(player, before, events, level):
     # what the player had at the level last shown, plus any unlocks granted or kept outside the levels
     extra = set(before["perks"]) - game_levels.unlocked_perks(before["level"] - 1)
     then = dict(before, level=shown, perks=sorted(game_levels.unlocked_perks(shown - 1) | extra))
-    return [e for e in game_rewards.play_events(player, then, badges=False) if e["kind"] in ("level", "proposals")]
+    return [e for e in game_rewards.play_events(player, then, badges=False, now=now) if e["kind"] in ("level", "proposals")]
 
 
 def _timed(view):
@@ -1190,9 +1203,9 @@ def game_upcoming(request, round_id):
     return JsonResponse({"items": items})
 
 
-def _chip(player):
+def _chip(player, state=None):
     """The small counters in the feed's header: today's beetles against the daily goal, and the day streak."""
-    state = game_rewards.progress(player)
+    state = game_rewards.progress(player) if state is None else state
     chip = {k: state[k] for k in ("today", "goal", "goal_met", "streak", "level", "score", "next_at", "level_progress",
                                   "rank", "rank_next")}
     chip["level_icon"] = game_levels.level_icon(state["level"])
@@ -1335,12 +1348,14 @@ def game_answer(request, round_id):
     for r, ok in scores.items():
         setattr(record, f"correct_{r}", ok)
     if not (record.skipped or record.is_retry):
-        # a beetle whose names the player was shown recently (#541, #555): full points, but it doesn't show expertise
-        shown = [b.id for b in (record.roi, record.roi_b) if b is not None]
+        # A beetle whose names the player was shown recently (#541, #555): reduced points and excluded from expertise.
+        # On multi-tile grids, evaluate only target/answered tiles so a distractor seen days ago doesn't void the grid.
         if record.mode == GameRound.Mode.SELECT:
-            shown += [b.id for b in tiles]
+            shown = [tiles[i].id for i, st in enumerate(grid["tiles"]) if st in ("right", "wrong", "missed", "vote")]
         elif record.mode == GameRound.Mode.ODD:   # every odd one and every pick of a grid with several (#540)
-            shown += [*_odd_ones(item), *(tiles[i].id for i in record.picks)]
+            shown = [*_odd_ones(item), *(tiles[i].id for i in record.picks)]
+        else:
+            shown = [b.id for b in (record.roi, record.roi_b) if b is not None]
         record.seen_before = game.seen_recently(request.user, shown)
     game_scoring.note_difficulty(record)   # how hard the beetle is now: its points follow it (#492)
     try:
@@ -1352,13 +1367,14 @@ def game_answer(request, round_id):
 
     game_scoring.score_new_answer(record)
     game_grid_ladder.update(record)   # the grid games grow, or shrink, with each grid answered (#489)
+    after = game_rewards.progress(request.user)
     extra = {
         # what the answer earned next to what is known about the beetle, shown before the next one (#488)
         "review": game_answer_review.review(record, item),
-        "events": game_rewards.play_events(request.user, before),
-        "chip": _chip(request.user),
+        "events": game_rewards.play_events(request.user, before, now=after),
+        "chip": _chip(request.user, state=after),
     }
-    extra["events"] += _late_level_events(request.user, before, extra["events"], extra["chip"]["level"])
+    extra["events"] += _late_level_events(request.user, before, extra["events"], extra["chip"]["level"], now=after)
     if any(e["kind"] == "level" for e in extra["events"]):
         # A new level's unlocks apply at once: the toolbar learns about them, and when the level opens a new game
         # the rest of this batch (picked under the old rules) is set aside for a fresh one.
@@ -1758,7 +1774,7 @@ def _review_context(request):
     if not has_area(request.user, GAME_ADMIN):
         raise Http404("Not found")
     only_trusted = request.GET.get("trusted") == "1"
-    entries = game.consensus()
+    entries = game.consensus(voters=game_levels.suggestion_voters())
     if only_trusted:
         entries = [e for e in entries if e["trusted_rank"]]
 
@@ -1824,7 +1840,7 @@ def _game_export(request, kind):
         for r in game.RANKS:
             header += [f"{r}", f"{r}_support", f"{r}_votes", f"{r}_trusted"]
         writer.writerow(header)
-        for entry in game.consensus():
+        for entry in game.consensus(voters=game_levels.suggestion_voters()):
             roi = entry["roi"]
             row = [roi.id, roi.image_asset_id, roi.depicts_valid_name_id or "", entry["answers"],
                    entry["players"], entry["trusted_rank"],

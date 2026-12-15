@@ -3,7 +3,6 @@
 
 {% block content %}
 <div class="max-w-3xl mx-auto">
-  {% url 'game_home' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label=game_name %}
   <h1 class="page-title">Levels and unlocks</h1>
   <p class="text-gray-500 mb-5">Levels need points and reliability (how often you're correct).</p>
 
@@ -27,8 +26,7 @@
   {% if info.next %}
   <p class="text-sm text-gray-600 mb-2" data-testid="level-next">
     <i class="fi fi-rr-arrow-small-up text-gray-400"></i> Next: <strong class="text-gray-900">{{ info.next.name }}</strong> &mdash;
-    {% if info.next.points_needed %}{{ info.next.points_needed|digit_groups }} pts{% if next_percent_to_go %} and {% endif %}{% endif %}
-    {% if next_percent_to_go %}{{ next_percent_to_go }}% to go{% endif %}
+    {% if info.next.points_needed %}{{ info.next.points_needed|digit_groups }} pts to go{% endif %}{% if info.next.points_needed and info.next.rating_short %} &middot; {% endif %}{% if info.next.rating_short %}{% widthratio info.next.rating_needed 1 100 %}% reliability needed{% endif %}{% if not info.next.points_needed and not info.next.rating_short %}almost there{% endif %}
   </p>
   {% endif %}
   <ol class="border border-gray-200 rounded-2xl divide-y divide-gray-100 mb-5">

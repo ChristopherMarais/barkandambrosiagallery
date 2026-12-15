@@ -220,7 +220,7 @@ class OddOneOutTests(ReviewCase):
         review = self.grid([self.rest[0], self.odd, self.rest[1], self.rest[2]], {"skipped": True})
         self.assertNotIn("grid", review)
         self.assertNotIn("Platypus", str(review))
-        self.assertEqual(review["headline"], "Skipped · +0.3")
+        self.assertEqual(review["headline"], "Skipped · 0")
 
 
 class SelectAllTests(ReviewCase):
