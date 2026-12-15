@@ -75,6 +75,8 @@ beetles_image_browser,GET,page,page,page,page,page,page,page,page,page,page,page
 beetles_image_browser,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 bulk_validate,GET,sign in,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,no access,no access,no access,page
 bulk_validate,POST,sign in,no access,no access,no access,no access,no access,no access,no access,to bulk_validate,no access,no access,no access,no access,no access,no access,no access,to bulk_validate
+bulk_validate_image_detail,GET,sign in,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,no access,no access,no access,page
+bulk_validate_image_detail,POST,sign in,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,wrong method
 changes_csv,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,page
 changes_csv,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,wrong method
 comment_hide,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method

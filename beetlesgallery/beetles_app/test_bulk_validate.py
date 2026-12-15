@@ -1,12 +1,14 @@
-"""Multi-validate: unvalidated images with boxes, lock enforcement, ROI filters, and hard-to-validate filters."""
-from datetime import timedelta
+"""Multi-validate: unvalidated images with boxes, lock enforcement, ROI filters, sorting, overlap, and ROI detail modal."""
+from datetime import date, timedelta
+import uuid
 
 from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
 from django.urls import reverse
 from django.utils import timezone
 
-from beetlesgallery.beetles_app import areas, site_sections
+from beetlesgallery.beetles_app import areas, bulk_validate, site_sections
+from beetlesgallery.beetles_app.classify_assist import AI_PAGE_INSTITUTION
 from beetlesgallery.beetles_app.models import AreaGrant, Beetles, ImageAsset, ImageLock, ModelPrediction
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image, make_taxon
 
@@ -56,44 +58,110 @@ class BulkValidateTests(PageBehaviourCase):
         self.assertIn("<title>Multi-validate | Bark & Ambrosia Beetle Gallery</title>", page)
         self.assertIn('<h1 class="page-title">Multi-validate</h1>', page)
 
-    def test_it_lists_unvalidated_images_with_boxes(self):
+    def test_it_lists_unvalidated_images_with_boxes_and_edit_details_actions(self):
         self.assertEqual(self.listed(), {str(self.open_image.pk), str(self.unnamed_image.pk)})
         page = self.client.get(reverse("bulk_validate")).content.decode()
         self.assertIn("Xyleborus affinis", page)
+        self.assertIn('data-testid="bulk-details-btn"', page)
+        self.assertIn(reverse("bulk_validate_image_detail", args=[self.open_image.pk]), page)
         self.assertNotIn(f"?image={self.open_image.pk}", page)
         AreaGrant.objects.create(user=self.checker, area=areas.BOXES)
         page_with_boxes = self.client.get(reverse("bulk_validate")).content.decode()
-        self.assertIn(f"?image={self.open_image.pk}", page_with_boxes)
-        self.assertIn(">Annotate</a>", page_with_boxes)
-        self.assertNotIn(">Open</a>", page_with_boxes)
+        cards_start = page_with_boxes.index('id="bulk-form"')
+        cards_html = page_with_boxes[cards_start:page_with_boxes.index("</form>", cards_start)]
+        self.assertIn(f"?image={self.open_image.pk}", cards_html)
+        self.assertIn(">Edit</a>", cards_html)
+        self.assertNotIn(">Annotate</a>", cards_html)
+        self.assertNotIn(">Open</a>", cards_html)
 
-    def test_card_shows_top_left_checkbox_and_full_non_duplicated_species(self):
+    def test_card_shows_top_left_checkbox_and_titled_metadata_rows(self):
         long_taxon = make_taxon(
             valid_species_id="9991",
             scientific_name="Cryptocarenus diadematus subspecies longissimus",
         )
-        img = make_image(image_width=1200, image_height=800)
-        roi = make_beetle(image=img, bbox="unvalidated", taxon=long_taxon, depicts_specimen="UF-42")
+        img = make_image(image_width=1200, image_height=800, image_institution="UF", photographer="Dr. Jane")
+        roi = make_beetle(
+            image=img,
+            bbox="unvalidated",
+            taxon=long_taxon,
+            depicts_specimen="UF-42",
+            collection_country="Costa Rica",
+            aspect="dorsal",
+            label_source=Beetles.LabelSource.EXPERT,
+        )
         ModelPrediction.objects.create(roi=roi, valid_species_id="9991", taxon=long_taxon, confidence=0.64, model_name="ibbi")
 
-        page = self.client.get(reverse("bulk_validate"), {"q": "longissimus"}).content.decode()
-        # Checkbox sits in top-left thumbnail badge, ahead of ROI details and summary caption
+        res = self.client.get(reverse("bulk_validate"), {"q": "longissimus"})
+        page = res.content.decode()
+        # Checkbox sits in top-left thumbnail badge, ahead of ROI title and titled metadata dl
         pick_at = page.index('class="bv-pick-badge"')
         rois_at = page.index('data-testid="bulk-rois"')
         caption_at = page.index('data-testid="bulk-caption"')
         self.assertLess(pick_at, rois_at)
         self.assertLess(rois_at, caption_at)
-        # Full species name wraps cleanly (no truncate on ROI name) and is shown once, not duplicated in caption
+        # Full species name wraps cleanly (no truncate) and is shown once, not duplicated
         self.assertIn("bv-species wrap-break-word", page)
         self.assertEqual(page.count("<i>Cryptocarenus diadematus subspecies longissimus</i>"), 1)
+        # Explicitly titled metadata rows (never cryptic "AI 64%" or floating tier pills)
+        self.assertIn("<dt>ROIs</dt>", page)
+        self.assertIn("<dt>AI confidence</dt>", page)
+        self.assertIn("64%", page)
+        self.assertNotIn("AI 64%", page)
+        self.assertIn("<dt>Specimen ID</dt>", page)
         self.assertIn("UF-42", page)
-        self.assertIn("AI 64%", page)
+        self.assertIn("<dt>Institution</dt>", page)
+        self.assertIn("UF", page)
+        self.assertIn("<dt>Photographer</dt>", page)
+        self.assertIn("Dr. Jane", page)
+        self.assertIn("<dt>Country</dt>", page)
+        self.assertIn("Costa Rica", page)
+        self.assertIn("<dt>ID tier</dt>", page)
+        self.assertIn("Expert ID", page)
+
+        card_img = res.context["page"].object_list[0]
+        self.assertEqual(card_img.species_summary, "Cryptocarenus diadematus subspecies longissimus")
+        self.assertEqual(card_img.specimen_summary, "UF-42")
+        self.assertEqual(card_img.country_summary, "Costa Rica")
+        self.assertEqual(card_img.aspect_summary, "dorsal")
+        self.assertEqual(card_img.label_source_summary, "Expert ID")
+        self.assertIsNone(card_img.max_box_overlap_pct)
+        self.assertFalse(card_img.has_heavy_overlap)
+
+    def test_unrecorded_id_tier_sets_not_recorded_on_object(self):
+        res = self.client.get(reverse("bulk_validate"))
+        by_pk = {img.pk: img for img in res.context["page"].object_list}
+        self.assertEqual(by_pk[self.unnamed_image.pk].label_source_summary, "Not recorded")
+        self.assertEqual(by_pk[self.unnamed_image.pk].species_summary, "Unnamed")
 
     def test_filters(self):
         self.assertEqual(self.listed(named="1"), {str(self.open_image.pk)})
         self.assertEqual(self.listed(q="affinis"), {str(self.open_image.pk)})
         Beetles.objects.filter(pk=self.roi.pk).update(label_source="external")   # a source both before and after #464
         self.assertEqual(self.listed(source="external"), {str(self.open_image.pk)})
+
+    def test_drawer_holds_all_filters_without_auto_submit_and_hooks_loading_overlay(self):
+        html = self.client.get(reverse("bulk_validate")).content.decode()
+        self.assertNotIn('data-testid="hard-to-validate"', html)
+        self.assertNotIn("specimen_conflict", html)
+        self.assertNotIn("Conflicting species on same specimen", html)
+        self.assertIn('id="bulk-filters-panel"', html)
+        self.assertNotIn('onchange="this.form.submit()"', html)
+        panel_start = html.index('id="bulk-filters-panel"')
+        panel_end = html.index('</form>', panel_start)
+        panel_html = html[panel_start:panel_end]
+        for expected in (
+            'name="overlapping_rois"',
+            'name="low_ai_confidence"',
+            'name="ai_max_conf"',
+            'name="from_ai"',
+            'name="named"',
+            'name="types"',
+            'name="lock_status"',
+            'name="source"',
+            'name="photographer"',
+        ):
+            self.assertIn(expected, panel_html)
+        self.assertIn("window.showPageLoading", html)
 
     def test_validating_the_ticked_images(self):
         response = self.client.post(reverse("bulk_validate"), {"image": [self.open_image.pk, self.done.pk, self.boxless.pk]})
@@ -209,8 +277,8 @@ class BulkValidateLockTests(PageBehaviourCase):
         self.assertFalse(any("Nothing was selected" in m for m in msgs), msgs)
 
 
-class BulkValidateFacetAndHardToValidateFilterTests(PageBehaviourCase):
-    """ROI-oriented facet filters and the three hard-to-validate filters."""
+class BulkValidateFacetOverlapAISortTests(PageBehaviourCase):
+    """ROI-oriented facet filters, AI-upload filter, fast overlap & low-AI filters, and sorting."""
 
     def setUp(self):
         super().setUp()
@@ -234,10 +302,22 @@ class BulkValidateFacetAndHardToValidateFilterTests(PageBehaviourCase):
             species="cylindrus",
             scientific_name="Platypus cylindrus",
         )
+        self.t_ips = make_taxon(
+            valid_species_id="F-3",
+            subfamily="Scolytinae",
+            tribe="Ipini",
+            genus="Ips",
+            species="typographus",
+            scientific_name="Ips typographus",
+        )
 
     def listed(self, params=None):
         page = self.client.get(reverse("bulk_validate"), params or {})
         return {str(i.pk) for i in page.context["page"].object_list}
+
+    def listed_order(self, params=None):
+        page = self.client.get(reverse("bulk_validate"), params or {})
+        return [str(i.pk) for i in page.context["page"].object_list]
 
     def test_roi_taxonomy_collection_and_image_detail_facets(self):
         img_a = make_image(image_institution="UF Forest Entomology", photographer="Jane Doe")
@@ -282,49 +362,30 @@ class BulkValidateFacetAndHardToValidateFilterTests(PageBehaviourCase):
         self.assertIn("Country: USA", html)
         self.assertIn("Clear all", html)
 
-    def test_specimen_conflict_filter(self):
-        # Conflict across two images (case-insensitive trimmed specimen ID, other image already validated)
-        img_conflict_cross = make_image()
-        make_beetle(image=img_conflict_cross, bbox="unvalidated", taxon=self.t_xyleborus, depicts_specimen="SPEC-101")
-        other_validated = make_image(is_validated=True)
-        make_beetle(image=other_validated, bbox="validated", taxon=self.t_platypus, depicts_specimen=" spec-101 ")
+    def test_specimen_conflict_removed_and_from_ai_filter_works(self):
+        self.assertFalse(hasattr(bulk_validate, "_conflicting_specimen_rois"))
 
-        # Conflict within the same image
-        img_conflict_same = make_image()
-        make_beetle(image=img_conflict_same, bbox="unvalidated", taxon=self.t_xyleborus, depicts_specimen="SPEC-202")
-        make_beetle(image=img_conflict_same, bbox="unvalidated", taxon=self.t_platypus, depicts_specimen="SPEC-202")
+        img_ai_path = make_image(full_path_at_import="classifier/abc123/beetle.jpg", image_institution="UF")
+        make_beetle(image=img_ai_path, bbox="unvalidated", taxon=self.t_xyleborus)
 
-        # Same specimen, same species -> NOT a conflict
-        img_consistent_1 = make_image()
-        make_beetle(image=img_consistent_1, bbox="unvalidated", taxon=self.t_xyleborus, depicts_specimen="SPEC-303")
-        img_consistent_2 = make_image()
-        make_beetle(image=img_consistent_2, bbox="unvalidated", taxon=self.t_xyleborus, depicts_specimen="spec-303")
+        img_ai_inst = make_image(full_path_at_import="imports/legacy.jpg", image_institution=AI_PAGE_INSTITUTION)
+        make_beetle(image=img_ai_inst, bbox="unvalidated", taxon=self.t_platypus)
 
-        # Soft-deleted conflicting ROI -> NOT a conflict
-        img_deleted_other = make_image()
-        make_beetle(image=img_deleted_other, bbox="unvalidated", taxon=self.t_xyleborus, depicts_specimen="SPEC-404")
-        make_beetle(
-            image=make_image(),
-            bbox="unvalidated",
-            taxon=self.t_platypus,
-            depicts_specimen="SPEC-404",
-            is_deleted=True,
-        )
+        img_regular = make_image(full_path_at_import="uploads/regular.jpg", image_institution="UF")
+        make_beetle(image=img_regular, bbox="unvalidated", taxon=self.t_ips)
 
-        # Unnamed ROI on a conflicting specimen -> NOT matched (must have non-empty depicts_valid_name_id)
-        img_unnamed_on_conflict = make_image()
-        make_beetle(image=img_unnamed_on_conflict, bbox="unvalidated", depicts_specimen="SPEC-101")
-
-        # Blank specimen ID -> NOT matched
-        img_blank_spec = make_image()
-        make_beetle(image=img_blank_spec, bbox="unvalidated", taxon=self.t_xyleborus, depicts_specimen="   ")
+        img_misleading = make_image(full_path_at_import="archive/classifier/nope.jpg", image_institution="BYU")
+        make_beetle(image=img_misleading, bbox="unvalidated", taxon=self.t_ips)
 
         self.assertEqual(
-            self.listed({"specimen_conflict": "1"}),
-            {str(img_conflict_cross.pk), str(img_conflict_same.pk)},
+            self.listed({"from_ai": "1"}),
+            {str(img_ai_path.pk), str(img_ai_inst.pk)},
         )
+        res = self.client.get(reverse("bulk_validate"), {"from_ai": "1"})
+        self.assertEqual(res.context["active_filter_count"], 1)
+        self.assertIn("Added via AI identification", res.content.decode())
 
-    def test_overlapping_rois_filter(self):
+    def test_overlapping_rois_filter_and_per_card_overlap_percentage(self):
         # Exact boundary IoU = 0.50: [0.0, 0.3] x [0.0, 0.2] and [0.1, 0.4] x [0.0, 0.2] -> inter=0.04, union=0.08
         img_exact_half = make_image()
         make_beetle(image=img_exact_half, bbox_is_validated=False, bbox_x=0.0, bbox_y=0.0, bbox_width=0.3, bbox_height=0.2)
@@ -366,6 +427,25 @@ class BulkValidateFacetAndHardToValidateFilterTests(PageBehaviourCase):
             self.listed({"overlapping_rois": "1"}),
             {str(img_exact_half.pk), str(img_heavy.pk)},
         )
+
+        # Per-card overlap metadata calculated with 0 extra queries
+        res = self.client.get(reverse("bulk_validate"))
+        by_pk = {img.pk: img for img in res.context["page"].object_list}
+        self.assertEqual(by_pk[img_exact_half.pk].max_box_overlap_pct, 50)
+        self.assertTrue(by_pk[img_exact_half.pk].has_heavy_overlap)
+        self.assertEqual(by_pk[img_heavy.pk].max_box_overlap_pct, 100)
+        self.assertTrue(by_pk[img_heavy.pk].has_heavy_overlap)
+        self.assertEqual(by_pk[img_light.pk].max_box_overlap_pct, 20)
+        self.assertFalse(by_pk[img_light.pk].has_heavy_overlap)
+        self.assertIsNone(by_pk[img_disjoint.pk].max_box_overlap_pct)
+        self.assertIsNone(by_pk[img_single.pk].max_box_overlap_pct)
+        self.assertIsNone(by_pk[img_deleted_overlap.pk].max_box_overlap_pct)
+
+        html = res.content.decode()
+        self.assertIn("<dt>Box overlap</dt>", html)
+        self.assertIn("50% overlap", html)
+        self.assertIn("100% overlap", html)
+        self.assertIn("20% overlap", html)
 
     def test_low_ai_confidence_filter(self):
         # Single boxed ROI with confidence 0.55 (< 0.70) -> matches default, NOT < 0.50
@@ -416,6 +496,255 @@ class BulkValidateFacetAndHardToValidateFilterTests(PageBehaviourCase):
             {str(img_very_low.pk)},
         )
 
-        # Verify card displays Lowest AI 62% for multi-ROI card
+        # Verify card displays explicit "AI confidence" row with lowest percentage across ROIs
         html = self.client.get(reverse("bulk_validate"), {"low_ai_confidence": "1"}).content.decode()
-        self.assertIn("Lowest AI 62%", html)
+        self.assertIn("<dt>AI confidence</dt>", html)
+        self.assertIn("62% (lowest of 2)", html)
+        self.assertNotIn("Lowest AI 62%", html)
+
+    def test_sorting_suite(self):
+        base_time = timezone.now() - timedelta(days=5)
+
+        # img1: oldest, filename c_file.jpg, 3 boxes, Xyleborus ferrugineus, AI best = 0.85 (multi-model 0.30 & 0.85)
+        img1 = make_image(full_path_at_import="uploads/c_file.jpg")
+        ImageAsset.objects.filter(pk=img1.pk).update(created_at=base_time + timedelta(hours=1))
+        r1a = make_beetle(image=img1, bbox="unvalidated", taxon=self.t_xyleborus)
+        make_beetle(image=img1, bbox="unvalidated", taxon=self.t_xyleborus)
+        make_beetle(image=img1, bbox="unvalidated", taxon=self.t_xyleborus)
+        ModelPrediction.objects.create(roi=r1a, valid_species_id="F-1", confidence=0.30, model_name="m1")
+        ModelPrediction.objects.create(roi=r1a, valid_species_id="F-1", confidence=0.85, model_name="m2")
+
+        # img2: middle, filename a_file.jpg, 1 box, Ips typographus, AI = 0.42
+        img2 = make_image(full_path_at_import="uploads/a_file.jpg")
+        ImageAsset.objects.filter(pk=img2.pk).update(created_at=base_time + timedelta(hours=2))
+        r2 = make_beetle(image=img2, bbox="unvalidated", taxon=self.t_ips)
+        ModelPrediction.objects.create(roi=r2, valid_species_id="F-3", confidence=0.42, model_name="m1")
+
+        # img3: newer, filename b_file.jpg, 2 boxes, Platypus cylindrus, NO AI prediction
+        img3 = make_image(full_path_at_import="uploads/b_file.jpg")
+        ImageAsset.objects.filter(pk=img3.pk).update(created_at=base_time + timedelta(hours=3))
+        make_beetle(image=img3, bbox="unvalidated", taxon=self.t_platypus)
+        make_beetle(image=img3, bbox="unvalidated", taxon=self.t_platypus)
+
+        # img4: newest, filename d_file.jpg, 1 box, unnamed, AI = 0.96
+        img4 = make_image(full_path_at_import="uploads/d_file.jpg")
+        ImageAsset.objects.filter(pk=img4.pk).update(created_at=base_time + timedelta(hours=4))
+        r4 = make_beetle(image=img4, bbox="unvalidated", taxon=None)
+        ModelPrediction.objects.create(roi=r4, valid_species_id="F-1", confidence=0.96, model_name="m1")
+
+        p1, p2, p3, p4 = str(img1.pk), str(img2.pk), str(img3.pk), str(img4.pk)
+
+        self.assertEqual(self.listed_order(), [p4, p3, p2, p1])
+        self.assertEqual(self.listed_order({"sort": "newest"}), [p4, p3, p2, p1])
+        self.assertEqual(self.listed_order({"sort": "oldest"}), [p1, p2, p3, p4])
+        # AI confidence: nulls last in both directions; img1 uses best=0.85 (not 0.30)
+        self.assertEqual(self.listed_order({"sort": "ai_conf_asc"}), [p2, p1, p4, p3])
+        self.assertEqual(self.listed_order({"sort": "ai_conf_desc"}), [p4, p1, p2, p3])
+        # Species A-Z / Z-A: unnamed (p4) last in both directions
+        self.assertEqual(self.listed_order({"sort": "species_asc"}), [p2, p3, p1, p4])
+        self.assertEqual(self.listed_order({"sort": "species_desc"}), [p1, p3, p2, p4])
+        # Most ROIs first (3, 2, then 1 newest-first: p4 before p2)
+        self.assertEqual(self.listed_order({"sort": "most_boxes"}), [p1, p3, p4, p2])
+        # File name A-Z
+        self.assertEqual(self.listed_order({"sort": "filename_asc"}), [p2, p3, p1, p4])
+        # Invalid sort param falls back cleanly to newest
+        self.assertEqual(self.listed_order({"sort": "bogus"}), [p4, p3, p2, p1])
+
+
+class BulkValidateImageDetailTests(PageBehaviourCase):
+    """JSON detail endpoint for the inline Multi-validate ROI details popup modal."""
+
+    def setUp(self):
+        super().setUp()
+        self.checker = get_user_model().objects.create_user("detail_checker", password="pw")
+        self.uploader = get_user_model().objects.create_user("ai_uploader", password="pw")
+        AreaGrant.objects.create(user=self.checker, area=areas.BULK_VALIDATE)
+        self.taxon = make_taxon(
+            valid_species_id="D-1",
+            subfamily="Scolytinae",
+            tribe="Xyleborini",
+            genus="Xyleborus",
+            species="affinis",
+            authority="Eichhoff, 1868",
+            scientific_name="Xyleborus affinis",
+        )
+        self.alt_taxon = make_taxon(
+            valid_species_id="D-2",
+            scientific_name="Xyleborus ferrugineus",
+        )
+        self.image = make_image(
+            full_path_at_import="classifier/deadbeef/specimen.jpg",
+            image_institution="UF Forest Entomology",
+            photographer="Dr. Beetle",
+            image_date_taken=date(2025, 4, 12),
+            image_notes="Mounted dorsal view",
+            image_width=1600,
+            image_height=1200,
+            added_by=self.uploader,
+        )
+        self.roi1 = make_beetle(
+            image=self.image,
+            taxon=self.taxon,
+            bbox_x=0.1,
+            bbox_y=0.1,
+            bbox_width=0.4,
+            bbox_height=0.4,
+            bbox_is_validated=False,
+            depicts_specimen="UF-9001",
+            depicts_name_verbatim="Xyleborus affinis Eich.",
+            alias_id="CAT-77",
+            aspect="dorsal",
+            collection_country="USA",
+            collection_stateProvince="Florida",
+            specimen_sex="Female",
+            specimen_type_status="Paratype",
+            specimen_notes="Clean specimen",
+            label_source=Beetles.LabelSource.TAXONOMIST,
+            label_source_detail="Dr. Taxon",
+        )
+        self.roi2 = make_beetle(
+            image=self.image,
+            taxon=None,
+            bbox_x=0.2,
+            bbox_y=0.2,
+            bbox_width=0.4,
+            bbox_height=0.4,
+            bbox_is_validated=False,
+        )
+        # Soft-deleted ROI must never appear in the details payload
+        make_beetle(image=self.image, taxon=self.alt_taxon, bbox="unvalidated", is_deleted=True)
+
+        ModelPrediction.objects.create(
+            roi=self.roi1,
+            valid_species_id="D-2",
+            taxon=self.alt_taxon,
+            confidence=0.41,
+            model_name="ibbi-small",
+            model_version="1.0",
+        )
+        ModelPrediction.objects.create(
+            roi=self.roi1,
+            valid_species_id="D-1",
+            taxon=self.taxon,
+            confidence=0.93,
+            model_name="ibbi-large",
+            model_version="2.0",
+        )
+
+    def test_permissions_and_methods(self):
+        url = reverse("bulk_validate_image_detail", args=[self.image.pk])
+        self.assertRedirectsToLogin(self.client.get(url))
+
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+        self.client.force_login(self.checker)
+        self.assertEqual(self.client.post(url).status_code, 405)
+        self.assertEqual(self.client.get(reverse("bulk_validate_image_detail", args=[uuid.uuid4()])).status_code, 404)
+
+    def test_returns_full_image_and_roi_payload(self):
+        ImageLock.objects.create(image_asset=self.image, locked_by=self.uploader)
+        self.client.force_login(self.checker)
+
+        res = self.client.get(reverse("bulk_validate_image_detail", args=[self.image.pk]))
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+
+        self.assertEqual(data["id"], str(self.image.pk))
+        self.assertEqual(data["image_institution"], "UF Forest Entomology")
+        self.assertEqual(data["photographer"], "Dr. Beetle")
+        self.assertEqual(data["image_date_taken"], "2025-04-12")
+        self.assertEqual(data["image_notes"], "Mounted dorsal view")
+        self.assertEqual(data["full_path_at_import"], "classifier/deadbeef/specimen.jpg")
+        self.assertEqual(data["image_width"], 1600)
+        self.assertEqual(data["image_height"], 1200)
+        self.assertFalse(data["is_validated"])
+        self.assertEqual(data["added_by"], "ai_uploader")
+        self.assertEqual(data["lock_label"], "Open in Annotate (ai_uploader)")
+        self.assertEqual(data["annotate_url"], f"{reverse('tool_annotate')}?image={self.image.pk}")
+        self.assertFalse(data["can_annotate"])
+        self.assertGreater(data["max_box_overlap_pct"], 0)
+
+        self.assertEqual(len(data["rois"]), 2)
+        r1 = data["rois"][0]
+        self.assertEqual(r1["id"], str(self.roi1.pk))
+        self.assertEqual(r1["detail_url"], reverse("beetle_detail", args=[self.roi1.pk]))
+        self.assertEqual(r1["scientific_name"], "Xyleborus affinis")
+        self.assertEqual(r1["subfamily"], "Scolytinae")
+        self.assertEqual(r1["tribe"], "Xyleborini")
+        self.assertEqual(r1["genus"], "Xyleborus")
+        self.assertEqual(r1["species"], "affinis")
+        self.assertEqual(r1["authority"], "Eichhoff, 1868")
+        self.assertEqual(r1["depicts_specimen"], "UF-9001")
+        self.assertEqual(r1["depicts_name_verbatim"], "Xyleborus affinis Eich.")
+        self.assertEqual(r1["alias_id"], "CAT-77")
+        self.assertEqual(r1["aspect"], "dorsal")
+        self.assertEqual(r1["collection_country"], "USA")
+        self.assertEqual(r1["collection_stateProvince"], "Florida")
+        self.assertEqual(r1["specimen_sex"], "Female")
+        self.assertEqual(r1["specimen_type_status"], "Paratype")
+        self.assertEqual(r1["specimen_notes"], "Clean specimen")
+        self.assertEqual(r1["label_source_label"], "Taxonomist ID")
+        self.assertEqual(r1["label_source_detail"], "Dr. Taxon")
+        self.assertEqual(r1["bbox_x"], 0.1)
+        self.assertFalse(r1["bbox_is_validated"])
+
+        # Predictions sorted highest confidence first
+        self.assertEqual(len(r1["ai_predictions"]), 2)
+        self.assertEqual(r1["ai_predictions"][0]["model_name"], "ibbi-large")
+        self.assertEqual(r1["ai_predictions"][0]["species"], "Xyleborus affinis")
+        self.assertEqual(r1["ai_predictions"][0]["confidence_pct"], 93)
+        self.assertEqual(r1["ai_predictions"][1]["model_name"], "ibbi-small")
+        self.assertEqual(r1["ai_predictions"][1]["confidence_pct"], 41)
+
+        r2 = data["rois"][1]
+        self.assertEqual(r2["label_source_label"], "Not recorded")
+        self.assertEqual(r2["ai_predictions"], [])
+
+        # Soft-deleted image returns 404
+        ImageAsset.objects.filter(pk=self.image.pk).update(is_deleted=True)
+        self.assertEqual(self.client.get(reverse("bulk_validate_image_detail", args=[self.image.pk])).status_code, 404)
+
+    def test_card_overlap_and_metadata_use_constant_queries(self):
+        self.client.force_login(self.checker)
+        # Measure query count with 1 image vs 6 images (each with 2 overlapping boxed ROIs + predictions)
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        # Warm caches (site notice / access defaults) before comparing 1 card vs 6 cards
+        self.assertEqual(self.client.get(reverse("bulk_validate")).status_code, 200)
+
+        with CaptureQueriesContext(connection) as q_one:
+            res1 = self.client.get(reverse("bulk_validate"))
+            self.assertEqual(res1.status_code, 200)
+
+        for idx in range(5):
+            extra_img = make_image(image_institution=f"Inst {idx}", photographer=f"Photo {idx}")
+            r_a = make_beetle(image=extra_img, taxon=self.taxon, bbox_x=0.1, bbox_y=0.1, bbox_width=0.4, bbox_height=0.4, bbox_is_validated=False)
+            r_b = make_beetle(image=extra_img, taxon=self.alt_taxon, bbox_x=0.15, bbox_y=0.15, bbox_width=0.4, bbox_height=0.4, bbox_is_validated=False)
+            ModelPrediction.objects.create(roi=r_a, valid_species_id="D-1", confidence=0.80, model_name="m1")
+            ModelPrediction.objects.create(roi=r_b, valid_species_id="D-2", confidence=0.60, model_name="m1")
+
+        with CaptureQueriesContext(connection) as q_six:
+            res6 = self.client.get(reverse("bulk_validate"))
+            self.assertEqual(res6.status_code, 200)
+
+        self.assertEqual(len(q_six), len(q_one))
+
+    def test_select_checkbox_pinned_to_top_left_of_card_thumbnail(self):
+        self.client.force_login(self.checker)
+        html = self.client.get(reverse("bulk_validate")).content.decode()
+        stage_css = html[html.index(".bv-thumb-stage {"):]
+        stage_css = stage_css[:stage_css.index("}")]
+        self.assertIn("position: relative;", stage_css)
+        pick_css = html[html.index(".bv-pick-badge {"):]
+        pick_css = pick_css[:pick_css.index("}")]
+        self.assertIn("position: absolute;", pick_css)
+        self.assertIn("top: 0.5rem;", pick_css)
+        self.assertIn("left: 0.5rem;", pick_css)
+        card_start = html.index('data-testid="bulk-image"')
+        thumb_start = html.index('bv-thumb-stage', card_start)
+        pick_start = html.index('class="bv-pick-badge"', thumb_start)
+        caption_start = html.index('data-testid="bulk-caption"', thumb_start)
+        self.assertLess(thumb_start, pick_start)
+        self.assertLess(pick_start, caption_start)

@@ -161,7 +161,7 @@ class TapTargetTests(SimpleTestCase):
         game_home = template("beetles/game_home.html")
         self.assertIn("hit-area", opening_tag(game_home, ">How it works</a>"))
         self.assertEqual(game_home.count('hover:text-gray-900 hit-area">All</a>'), 2)
-        self.assertIn("hit-area", opening_tag(template("beetles/bulk_validate.html"), ">Annotate</a>"))
+        self.assertIn("hit-area", opening_tag(template("beetles/bulk_validate.html"), ">Edit</a>"))
         data = template("beetles/data_management.html")
         self.assertNotIn('hover:no-underline">', data)   # every Details button, also those the script writes
         self.assertIn("hit-area", template("beetles/includes/short_id.html"))

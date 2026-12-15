@@ -41,7 +41,7 @@ def reference_filter_context(base_search_qs, active_filters):
         elif cfg["type"] == "bool":
             options = ["Yes", "No"]
             has_na = ctx_qs.filter(**{f"{cfg['field']}__isnull": True}).exists()
-        elif cfg["type"] in ("custom_has_rois", "custom_all_rois_val", "custom_has_type_status"):
+        elif cfg["type"] in ("custom_has_rois", "custom_all_rois_val", "custom_has_type_status", "custom_from_ai"):
             options = ["Yes", "No"]
         elif cfg["type"] == "custom_label_source":
             options = ["None"] + [label for _, label in Beetles.LabelSource.choices]
@@ -112,6 +112,8 @@ class FilterDropdownTests(TestCase):
         ("Ips NOT typographus", {}),
         ("country:Brazil", {"type_status": ["None"]}),
         ("genus:Ips", {"usage": ["None", "CC BY"], "state": ["Bahia"]}),
+        ("", {"from_ai": ["Yes"]}),
+        ("", {"from_ai": ["No"]}),
     ]
 
     def test_the_dropdowns_are_the_same_as_before(self):

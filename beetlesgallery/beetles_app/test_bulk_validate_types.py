@@ -40,7 +40,10 @@ class BulkValidateTypeFilterTests(PageBehaviourCase):
     def test_rows_show_type_status_and_photographer(self):
         page = self.client.get(reverse("bulk_validate"), {"types": "1", "photographer": "tom"}).content.decode()
         self.assertIn("Holotype", page)
-        self.assertIn("Museum A &middot; Tom Example", page)
+        self.assertIn("Institution", page)
+        self.assertIn("Museum A", page)
+        self.assertIn("Photographer", page)
+        self.assertIn("Tom Example", page)
         self.assertIn('value="tom"', page)
 
     def test_validating_with_filters_returns_to_them(self):

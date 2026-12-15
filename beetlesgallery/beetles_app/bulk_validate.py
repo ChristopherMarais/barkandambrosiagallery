@@ -11,15 +11,17 @@ from django.contrib import messages
 from django.contrib.postgres.aggregates import ArrayAgg
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Exists, ExpressionWrapper, F, FloatField, OuterRef, Prefetch, Q, Subquery, Value
-from django.db.models.functions import Greatest, Least, Lower, Trim
-from django.shortcuts import redirect, render
+from django.db.models import Count, Exists, F, FloatField, Max, Min, OuterRef, Prefetch, Q, Subquery
+from django.db.models.functions import Lower
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_GET
 
 from . import identification
-from .areas import BULK_VALIDATE, area_required
+from .areas import BOXES, BULK_VALIDATE, area_required, has_area
 from .models import IMAGE_VALIDATED, Beetles, ImageAsset, ImageLock, ModelPrediction, record_roi_history
 
 PER_PAGE = 48
@@ -40,6 +42,19 @@ LOCK_STATUS_CHOICES = (
     ("available", "Available (not locked)"),
     ("locked", "Open in Annotate"),
 )
+
+SORT_CHOICES = (
+    ("newest", "Newest added"),
+    ("oldest", "Oldest added"),
+    ("ai_conf_asc", "AI confidence: lowest first"),
+    ("ai_conf_desc", "AI confidence: highest first"),
+    ("species_asc", "Species A\u2013Z"),
+    ("species_desc", "Species Z\u2013A"),
+    ("most_boxes", "Most ROIs first"),
+    ("filename_asc", "File name A\u2013Z"),
+)
+DEFAULT_SORT = "newest"
+SORT_KEYS = {key for key, _ in SORT_CHOICES}
 
 FACET_FILTERS = (
     {"category": "Taxonomy", "param": "subfamily", "scope": "taxon", "field": "subfamily", "label": "Subfamily"},
@@ -62,6 +77,12 @@ def active_locks_qs(now=None):
     return ImageLock.objects.filter(updated_at__gte=cutoff)
 
 
+def _ai_uploaded_asset_q():
+    """Q matching ImageAsset rows uploaded via the AI Identification page."""
+    from .classify_assist import AI_PAGE_INSTITUTION
+    return Q(full_path_at_import__startswith="classifier/") | Q(image_institution=AI_PAGE_INSTITUTION)
+
+
 def _parse_ai_max_conf(raw):
     if raw in (None, ""):
         return DEFAULT_AI_MAX_CONF
@@ -74,114 +95,115 @@ def _parse_ai_max_conf(raw):
     return DEFAULT_AI_MAX_CONF
 
 
-def _best_ai_confidence_subquery():
-    return (
-        ModelPrediction.objects.filter(roi_id=OuterRef("pk"))
-        .order_by("-confidence")
-        .values("confidence")[:1]
-    )
+def _box_iou(b1, b2):
+    """Intersection-over-Union for two normalized (x, y, width, height) boxes."""
+    x1, y1, w1, h1 = b1
+    x2, y2, w2, h2 = b2
+    if not (w1 and h1 and w2 and h2) or w1 <= 0 or h1 <= 0 or w2 <= 0 or h2 <= 0:
+        return 0.0
+    ix1 = max(x1, x2)
+    iy1 = max(y1, y2)
+    ix2 = min(x1 + w1, x2 + w2)
+    iy2 = min(y1 + h1, y2 + h2)
+    iw = ix2 - ix1
+    ih = iy2 - iy1
+    if iw <= 0.0 or ih <= 0.0:
+        return 0.0
+    inter = iw * ih
+    union = (w1 * h1) + (w2 * h2) - inter
+    if union <= 0.0:
+        return 0.0
+    return inter / union
 
 
-def _conflicting_specimen_rois(rois):
+def _max_pairwise_iou(boxes):
+    """Return the maximum pairwise IoU among [(x, y, w, h), ...], or 0.0 if fewer than two boxes."""
+    n = len(boxes)
+    if n < 2:
+        return 0.0
+    best = 0.0
+    for i in range(n - 1):
+        bi = boxes[i]
+        for j in range(i + 1, n):
+            iou = _box_iou(bi, boxes[j])
+            if iou > best:
+                best = iou
+                if best >= 1.0 - OVERLAP_IOU_EPSILON:
+                    return 1.0
+    return best
+
+
+def _overlapping_image_ids(candidate_images):
     """
-    Active ROIs on the outer ImageAsset with non-empty depicts_specimen and depicts_valid_name_id where another
-    non-deleted ROI anywhere in the database shares the same normalized depicts_specimen (case-insensitive, trimmed)
-    with a different non-empty depicts_valid_name_id.
+    Fast overlap filter: narrow candidate unvalidated images to those with >= 2 positive-area active boxed ROIs,
+    fetch only their 5 bbox coordinates in one lightweight query, and compute pairwise IoU in Python.
     """
-    conflicting_specimens = (
-        Beetles.objects.filter(is_deleted=False)
-        .filter(Q(image_asset__isnull=True) | Q(image_asset__is_deleted=False))
-        .exclude(depicts_specimen__isnull=True)
-        .exclude(depicts_valid_name_id__isnull=True)
-        .annotate(
-            norm_specimen=Lower(Trim("depicts_specimen")),
-            norm_name=Trim("depicts_valid_name_id"),
+    multi_box_ids = list(
+        candidate_images.annotate(
+            _boxed_cnt=Count(
+                "specimens",
+                filter=Q(
+                    specimens__is_deleted=False,
+                    specimens__bbox_x__isnull=False,
+                    specimens__bbox_y__isnull=False,
+                    specimens__bbox_width__gt=0,
+                    specimens__bbox_height__gt=0,
+                ),
+            )
         )
-        .exclude(norm_specimen="")
-        .exclude(norm_name="")
-        .values("norm_specimen")
-        .annotate(distinct_species=Count("norm_name", distinct=True))
-        .filter(distinct_species__gt=1)
-        .values("norm_specimen")
+        .filter(_boxed_cnt__gte=2)
+        .values_list("pk", flat=True)
     )
-    return (
-        rois.filter(image_asset=OuterRef("pk"))
-        .exclude(depicts_specimen__isnull=True)
-        .exclude(depicts_valid_name_id__isnull=True)
-        .annotate(
-            norm_specimen=Lower(Trim("depicts_specimen")),
-            norm_name=Trim("depicts_valid_name_id"),
-        )
-        .exclude(norm_specimen="")
-        .exclude(norm_name="")
-        .filter(norm_specimen__in=conflicting_specimens)
-    )
-
-
-def _overlapping_roi_pairs():
-    """
-    Active boxed ROIs on the outer ImageAsset where another distinct active boxed ROI on the same image
-    (r1.id < r2.id) overlaps heavily with IoU >= OVERLAP_IOU_THRESHOLD (0.50).
-    """
-    boxed_valid = Beetles.objects.filter(
+    if not multi_box_ids:
+        return []
+    rows = Beetles.objects.filter(
+        image_asset_id__in=multi_box_ids,
         is_deleted=False,
         bbox_x__isnull=False,
         bbox_y__isnull=False,
         bbox_width__gt=0,
         bbox_height__gt=0,
-    )
+    ).values_list("image_asset_id", "bbox_x", "bbox_y", "bbox_width", "bbox_height")
+    boxes_by_img = defaultdict(list)
+    for img_id, x, y, w, h in rows.iterator(chunk_size=2000):
+        boxes_by_img[img_id].append((x, y, w, h))
     threshold = OVERLAP_IOU_THRESHOLD - OVERLAP_IOU_EPSILON
-    r2_overlap = (
-        boxed_valid.filter(
-            image_asset_id=OuterRef("image_asset_id"),
-            id__gt=OuterRef("id"),
-        )
-        .annotate(
-            inter_w=Greatest(
-                Value(0.0, output_field=FloatField()),
-                Least(F("bbox_x") + F("bbox_width"), OuterRef("r1_x2"))
-                - Greatest(F("bbox_x"), OuterRef("bbox_x")),
-            ),
-            inter_h=Greatest(
-                Value(0.0, output_field=FloatField()),
-                Least(F("bbox_y") + F("bbox_height"), OuterRef("r1_y2"))
-                - Greatest(F("bbox_y"), OuterRef("bbox_y")),
-            ),
-        )
-        .annotate(
-            inter_area=ExpressionWrapper(F("inter_w") * F("inter_h"), output_field=FloatField()),
-            union_area=ExpressionWrapper(
-                (F("bbox_width") * F("bbox_height"))
-                + OuterRef("r1_area")
-                - (F("inter_w") * F("inter_h")),
-                output_field=FloatField(),
-            ),
-        )
-        .filter(
-            inter_area__gt=0.0,
-            inter_area__gte=ExpressionWrapper(
-                Value(threshold, output_field=FloatField()) * F("union_area"),
-                output_field=FloatField(),
-            ),
-        )
-    )
-    return (
-        boxed_valid.filter(image_asset=OuterRef("pk"))
-        .annotate(
-            r1_x2=ExpressionWrapper(F("bbox_x") + F("bbox_width"), output_field=FloatField()),
-            r1_y2=ExpressionWrapper(F("bbox_y") + F("bbox_height"), output_field=FloatField()),
-            r1_area=ExpressionWrapper(F("bbox_width") * F("bbox_height"), output_field=FloatField()),
-        )
-        .filter(Exists(r2_overlap))
-    )
+    return [img_id for img_id, boxes in boxes_by_img.items() if _max_pairwise_iou(boxes) >= threshold]
 
 
-def _low_ai_confidence_rois(rois, ai_max_conf):
-    """Active boxed ROIs on the outer ImageAsset whose highest-confidence ModelPrediction is below ai_max_conf."""
+def _low_ai_image_ids(candidate_images, ai_max_conf):
+    """
+    Image IDs among candidate_images having at least one active boxed ROI whose highest-confidence
+    ModelPrediction is strictly below ai_max_conf. Runs as a single grouped query without correlated loops.
+    """
+    rows = (
+        ModelPrediction.objects.filter(
+            roi__is_deleted=False,
+            roi__bbox_x__isnull=False,
+            roi__image_asset__in=candidate_images,
+        )
+        .values("roi_id", "roi__image_asset_id")
+        .annotate(best_conf=Max("confidence"))
+        .filter(best_conf__lt=ai_max_conf)
+    )
+    return list({row["roi__image_asset_id"] for row in rows})
+
+
+def _min_roi_best_ai_conf_subquery():
+    """
+    Per-image lowest best-AI-confidence across active boxed ROIs (NULL when no boxed ROI has predictions).
+    Only attached when sorting by AI confidence so default loads stay lightweight.
+    """
     return (
-        rois.filter(image_asset=OuterRef("pk"), bbox_x__isnull=False)
-        .annotate(best_ai_conf=Subquery(_best_ai_confidence_subquery(), output_field=FloatField()))
-        .filter(best_ai_conf__isnull=False, best_ai_conf__lt=ai_max_conf)
+        Beetles.objects.filter(
+            image_asset_id=OuterRef("pk"),
+            is_deleted=False,
+            bbox_x__isnull=False,
+            predictions__isnull=False,
+        )
+        .annotate(_roi_best=Max("predictions__confidence"))
+        .order_by("_roi_best")
+        .values("_roi_best")[:1]
     )
 
 
@@ -194,16 +216,17 @@ def unvalidated_images(
     *,
     filters=None,
     lock_status="",
-    specimen_conflict=False,
+    from_ai=False,
     overlapping_rois=False,
     low_ai_confidence=False,
     ai_max_conf=DEFAULT_AI_MAX_CONF,
+    sort=DEFAULT_SORT,
     now=None,
 ):
     """
-    Unvalidated images that have at least one box (only those can be validated), newest first. Supports backwards-
-    compatible params (``q``, ``source``, ``named_only``, ``types_only``, ``photographer``), ROI-oriented facets,
-    annotation lock status, and the three hard-to-validate filters.
+    Unvalidated images that have at least one box (only those can be validated). Supports backwards-compatible
+    params (``q``, ``source``, ``named_only``, ``types_only``, ``photographer``), ROI-oriented facets,
+    annotation lock status, AI-uploaded filter, overlap & low-AI-confidence review filters, and sorting.
     """
     rois = Beetles.objects.filter(is_deleted=False)
     images = ImageAsset.objects.filter(is_deleted=False, is_validated=False).filter(
@@ -242,6 +265,8 @@ def unvalidated_images(
         images = images.filter(Exists(typed))
     if photographer:
         images = images.filter(photographer__icontains=photographer)
+    if from_ai:
+        images = images.filter(_ai_uploaded_asset_q())
 
     for param, vals in (filters or {}).items():
         cfg = FACET_BY_PARAM.get(param)
@@ -281,13 +306,47 @@ def unvalidated_images(
     elif lock_status == "available":
         images = images.exclude(Exists(active_locks_qs(now).filter(image_asset=OuterRef("pk"))))
 
-    if specimen_conflict:
-        images = images.filter(Exists(_conflicting_specimen_rois(rois)))
     if overlapping_rois:
-        images = images.filter(Exists(_overlapping_roi_pairs()))
+        overlap_ids = _overlapping_image_ids(images)
+        images = images.filter(pk__in=overlap_ids) if overlap_ids else images.none()
     if low_ai_confidence:
-        images = images.filter(Exists(_low_ai_confidence_rois(rois, ai_max_conf)))
+        low_ids = _low_ai_image_ids(images, ai_max_conf)
+        images = images.filter(pk__in=low_ids) if low_ids else images.none()
 
+    sort_key = sort if sort in SORT_KEYS else DEFAULT_SORT
+    if sort_key == "oldest":
+        return images.order_by("created_at", "pk")
+    if sort_key == "ai_conf_asc":
+        return images.annotate(
+            _sort_ai_conf=Subquery(_min_roi_best_ai_conf_subquery(), output_field=FloatField())
+        ).order_by(F("_sort_ai_conf").asc(nulls_last=True), "-created_at", "pk")
+    if sort_key == "ai_conf_desc":
+        return images.annotate(
+            _sort_ai_conf=Subquery(_min_roi_best_ai_conf_subquery(), output_field=FloatField())
+        ).order_by(F("_sort_ai_conf").desc(nulls_last=True), "-created_at", "pk")
+    if sort_key == "species_asc":
+        return images.annotate(
+            _sort_species=Min(
+                "specimens__taxon__scientific_name",
+                filter=Q(specimens__is_deleted=False, specimens__bbox_x__isnull=False),
+            )
+        ).order_by(F("_sort_species").asc(nulls_last=True), "-created_at", "pk")
+    if sort_key == "species_desc":
+        return images.annotate(
+            _sort_species=Min(
+                "specimens__taxon__scientific_name",
+                filter=Q(specimens__is_deleted=False, specimens__bbox_x__isnull=False),
+            )
+        ).order_by(F("_sort_species").desc(nulls_last=True), "-created_at", "pk")
+    if sort_key == "most_boxes":
+        return images.annotate(
+            _sort_box_count=Count(
+                "specimens",
+                filter=Q(specimens__is_deleted=False, specimens__bbox_x__isnull=False),
+            )
+        ).order_by("-_sort_box_count", "-created_at", "pk")
+    if sort_key == "filename_asc":
+        return images.order_by(Lower("full_path_at_import").asc(nulls_last=True), "pk")
     return images.order_by("-created_at", "pk")
 
 
@@ -356,18 +415,55 @@ def _build_filter_groups(active_facets):
     return [(cat, grouped[cat]) for cat in FILTER_CATEGORIES], photographers
 
 
+def _distinct_clean(values):
+    seen = []
+    for raw in values:
+        val = (raw or "").strip()
+        if val and val not in seen:
+            seen.append(val)
+    return seen
+
+
 def annotate_caption(image, ai_max_conf=DEFAULT_AI_MAX_CONF):
     """
-    Set what the card shows (bulk-boxes, #618): the species name when every named box agrees on one, how
-    many boxes there are (validating the image validates each of them), how many (if any) have no name yet,
-    lowest AI prediction confidence (if any), and aspect-ratio framing metadata for accurate box alignment.
-    Needs ``image.active_rois`` (prefetched); an ROI without a box is not counted (it is not validated either).
+    Attach card display metadata from prefetched ``image.active_rois`` (zero extra queries):
+    species summary, box/unnamed counts, per-card pairwise box overlap percentage, lowest AI prediction
+    confidence, structured specimen/country/aspect/type-status/ID-tier summaries, and thumbnail aspect ratio.
     """
     boxes = [roi for roi in image.active_rois if roi.bbox_x is not None]
-    names = {roi.taxon.scientific_name for roi in boxes if roi.taxon_id}
+    taxon_names = sorted({roi.taxon.scientific_name for roi in boxes if roi.taxon_id and roi.taxon.scientific_name})
+    verbatim_names = sorted({
+        (roi.depicts_name_verbatim or "").strip()
+        for roi in boxes
+        if not roi.taxon_id and (roi.depicts_name_verbatim or "").strip()
+    })
+    all_names = taxon_names + [v for v in verbatim_names if v not in taxon_names]
+
     image.box_count = len(boxes)
     image.unnamed_count = sum(1 for roi in boxes if not roi.taxon_id)
-    image.caption_name = next(iter(names)) if len(names) == 1 else None
+    image.caption_name = taxon_names[0] if len(taxon_names) == 1 else None
+    image.species_summary = ", ".join(all_names) if all_names else "Unnamed"
+
+    box_coords = [
+        (roi.bbox_x, roi.bbox_y, roi.bbox_width, roi.bbox_height)
+        for roi in boxes
+        if roi.bbox_y is not None and (roi.bbox_width or 0) > 0 and (roi.bbox_height or 0) > 0
+    ]
+    max_iou = _max_pairwise_iou(box_coords)
+    image.max_box_overlap = max_iou if max_iou > 0.0 else None
+    image.max_box_overlap_pct = round(max_iou * 100) if max_iou > 0.0 else None
+    image.has_heavy_overlap = bool(max_iou >= OVERLAP_IOU_THRESHOLD - OVERLAP_IOU_EPSILON)
+
+    image.specimen_summary = ", ".join(_distinct_clean(roi.depicts_specimen for roi in image.active_rois))
+    image.country_summary = ", ".join(_distinct_clean(roi.collection_country for roi in image.active_rois))
+    image.aspect_summary = ", ".join(_distinct_clean(roi.aspect for roi in image.active_rois))
+    image.type_status_summary = ", ".join(_distinct_clean(roi.specimen_type_status for roi in image.active_rois))
+
+    source_choices = dict(Beetles.LabelSource.choices)
+    present_codes = {roi.label_source for roi in image.active_rois if roi.label_source in source_choices}
+    ordered_tiers = [source_choices[code] for code in Beetles.LabelSource.values if code in present_codes]
+    image.has_label_source = bool(ordered_tiers)
+    image.label_source_summary = ", ".join(ordered_tiers) if ordered_tiers else "Not recorded"
 
     ai_confs = []
     for roi in image.active_rois:
@@ -412,6 +508,118 @@ def _attach_lock_info(images, user, now):
                 image.lock_label = f"Open in Annotate ({locker})"
         else:
             image.lock_label = ""
+
+
+@area_required(BULK_VALIDATE)
+@require_GET
+def bulk_validate_image_detail(request, image_id):
+    """Full image and ROI details JSON for the Multi-validate popup modal."""
+    image = get_object_or_404(
+        ImageAsset.objects.select_related("added_by", "last_updated_by"),
+        pk=image_id,
+        is_deleted=False,
+    )
+    now = timezone.now()
+    _attach_lock_info([image], request.user, now)
+
+    preds_qs = ModelPrediction.objects.select_related("taxon").order_by("-confidence", "-created_at")
+    rois = list(
+        Beetles.objects.filter(image_asset=image, is_deleted=False)
+        .select_related("taxon")
+        .prefetch_related(Prefetch("predictions", queryset=preds_qs, to_attr="sorted_predictions"))
+        .order_by("bbox_y", "bbox_x", "pk")
+    )
+    box_coords = [
+        (roi.bbox_x, roi.bbox_y, roi.bbox_width, roi.bbox_height)
+        for roi in rois
+        if roi.bbox_x is not None and roi.bbox_y is not None and (roi.bbox_width or 0) > 0 and (roi.bbox_height or 0) > 0
+    ]
+    max_iou = _max_pairwise_iou(box_coords)
+    max_box_overlap_pct = round(max_iou * 100) if max_iou > 0.0 else None
+    has_heavy_overlap = bool(max_iou >= OVERLAP_IOU_THRESHOLD - OVERLAP_IOU_EPSILON)
+
+    thumb_url = image.thumb_small.url if image.thumb_small else ""
+    display_url = image.display_url or thumb_url
+    annotate_base = reverse("tool_annotate")
+
+    roi_items = []
+    for roi in rois:
+        taxon = roi.taxon
+        ai_preds = [
+            {
+                "model_name": pred.model_name,
+                "model_version": pred.model_version or "",
+                "species": (
+                    pred.taxon.scientific_name
+                    if pred.taxon and pred.taxon.scientific_name
+                    else pred.valid_species_id
+                ),
+                "valid_species_id": pred.valid_species_id,
+                "confidence": pred.confidence,
+                "confidence_pct": round(pred.confidence * 100),
+            }
+            for pred in roi.sorted_predictions
+        ]
+        roi_items.append({
+            "id": str(roi.pk),
+            "detail_url": reverse("beetle_detail", args=[roi.pk]),
+            "annotate_url": f"{annotate_base}?image={image.pk}&roi={roi.pk}",
+            "scientific_name": (taxon.scientific_name or "") if taxon else "",
+            "valid_species_id": roi.depicts_valid_name_id or (taxon.valid_species_id if taxon else ""),
+            "subfamily": (taxon.subfamily or "") if taxon else "",
+            "tribe": (taxon.tribe or "") if taxon else "",
+            "subtribe": (taxon.subtribe or "") if taxon else "",
+            "genus": (taxon.genus or "") if taxon else "",
+            "species": (taxon.species or "") if taxon else "",
+            "subspecies": (taxon.subspecies or "") if taxon else "",
+            "authority": (taxon.authority or "") if taxon else "",
+            "authority_year": (taxon.authority_year or "") if taxon else "",
+            "original_genus": (taxon.original_genus or "") if taxon else "",
+            "depicts_specimen": roi.depicts_specimen or "",
+            "depicts_name_verbatim": roi.depicts_name_verbatim or "",
+            "alias_id": roi.alias_id or "",
+            "aspect": roi.aspect or "",
+            "collection_country": roi.collection_country or "",
+            "collection_stateProvince": roi.collection_stateProvince or "",
+            "specimen_sex": roi.specimen_sex or "",
+            "specimen_type_status": roi.specimen_type_status or "",
+            "specimen_notes": roi.specimen_notes or "",
+            "label_source": roi.label_source or "",
+            "label_source_label": roi.get_label_source_display() if roi.label_source else "Not recorded",
+            "label_source_detail": roi.label_source_detail or "",
+            "bbox_x": roi.bbox_x,
+            "bbox_y": roi.bbox_y,
+            "bbox_width": roi.bbox_width,
+            "bbox_height": roi.bbox_height,
+            "bbox_is_validated": roi.bbox_is_validated,
+            "ai_predictions": ai_preds,
+        })
+
+    return JsonResponse({
+        "id": str(image.pk),
+        "display_url": display_url,
+        "thumb_url": thumb_url,
+        "image_institution": image.image_institution or "",
+        "photographer": image.photographer or "",
+        "image_email": image.image_email or "",
+        "photo_usage_statement": image.photo_usage_statement or "",
+        "image_date_taken": image.image_date_taken.isoformat() if image.image_date_taken else "",
+        "image_notes": image.image_notes or "",
+        "full_path_at_import": image.full_path_at_import or "",
+        "image_width": image.image_width,
+        "image_height": image.image_height,
+        "resolution_in_ppmm": float(image.resolution_in_ppmm) if image.resolution_in_ppmm is not None else None,
+        "image_has_multiple_individuals": image.image_has_multiple_individuals,
+        "is_validated": image.is_validated,
+        "added_by": image.added_by.username if image.added_by else "",
+        "is_locked": image.is_locked,
+        "lock_label": image.lock_label,
+        "max_box_overlap_pct": max_box_overlap_pct,
+        "has_heavy_overlap": has_heavy_overlap,
+        "can_annotate": has_area(request.user, BOXES),
+        "annotate_url": f"{annotate_base}?image={image.pk}",
+        "rois": roi_items,
+    })
 
 
 @area_required(BULK_VALIDATE)
@@ -481,17 +689,21 @@ def bulk_validate(request):
         source = ""
     named_only = request.GET.get("named") == "1"
     types_only = request.GET.get("types") == "1"
+    from_ai = request.GET.get("from_ai") == "1"
     photographer = (request.GET.get("photographer") or "").strip()[:100]
     lock_status = request.GET.get("lock_status") or ""
     if lock_status not in ("available", "locked"):
         lock_status = ""
 
-    specimen_conflict = request.GET.get("specimen_conflict") == "1"
     overlapping_rois = request.GET.get("overlapping_rois") == "1"
     low_ai_confidence = request.GET.get("low_ai_confidence") == "1"
     ai_max_conf = _parse_ai_max_conf(request.GET.get("ai_max_conf"))
     ai_max_conf_str = f"{ai_max_conf:.2f}"
     ai_max_conf_pct = round(ai_max_conf * 100)
+
+    sort = request.GET.get("sort") or DEFAULT_SORT
+    if sort not in SORT_KEYS:
+        sort = DEFAULT_SORT
 
     active_facets = {}
     for cfg in FACET_FILTERS:
@@ -507,17 +719,18 @@ def bulk_validate(request):
         photographer,
         filters=active_facets,
         lock_status=lock_status,
-        specimen_conflict=specimen_conflict,
+        from_ai=from_ai,
         overlapping_rois=overlapping_rois,
         low_ai_confidence=low_ai_confidence,
         ai_max_conf=ai_max_conf,
+        sort=sort,
         now=now,
     )
     page = Paginator(images, PER_PAGE).get_page(request.GET.get("page"))
     roi_qs = (
         Beetles.objects.filter(is_deleted=False)
         .select_related("taxon")
-        .annotate(best_ai_conf=Subquery(_best_ai_confidence_subquery(), output_field=FloatField()))
+        .annotate(best_ai_conf=Max("predictions__confidence"))
         .order_by("bbox_y", "bbox_x")
     )
     page.object_list = list(page.object_list.prefetch_related(Prefetch("specimens", queryset=roi_qs, to_attr="active_rois")))
@@ -533,6 +746,9 @@ def bulk_validate(request):
         + int(bool(lock_status))
         + int(named_only)
         + int(types_only)
+        + int(from_ai)
+        + int(overlapping_rois)
+        + int(low_ai_confidence)
     )
     active_pills = []
     for param, vals in active_facets.items():
@@ -549,7 +765,7 @@ def bulk_validate(request):
         or lock_status
         or named_only
         or types_only
-        or specimen_conflict
+        or from_ai
         or overlapping_rois
         or low_ai_confidence
     )
@@ -564,18 +780,20 @@ def bulk_validate(request):
         "source_label": source_labels.get(source, ""),
         "named_only": named_only,
         "types_only": types_only,
+        "from_ai": from_ai,
         "photographer": photographer,
         "photographer_options": photographer_options,
         "lock_status": lock_status,
         "lock_status_label": lock_labels.get(lock_status, ""),
         "lock_status_choices": LOCK_STATUS_CHOICES,
-        "specimen_conflict": specimen_conflict,
         "overlapping_rois": overlapping_rois,
         "low_ai_confidence": low_ai_confidence,
         "ai_max_conf": ai_max_conf,
         "ai_max_conf_str": ai_max_conf_str,
         "ai_max_conf_pct": ai_max_conf_pct,
         "ai_conf_choices": ai_conf_choices,
+        "sort": sort,
+        "sort_choices": SORT_CHOICES,
         "filter_groups": filter_groups,
         "active_filter_count": drawer_filter_count,
         "active_pills": active_pills,

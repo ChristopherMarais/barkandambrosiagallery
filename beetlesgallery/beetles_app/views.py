@@ -554,7 +554,7 @@ def _build_gallery_filter_context(base_search_qs, active_filters):
                 val = o.strftime("%Y-%m-%d") if hasattr(o, "strftime") else str(o).strip()
                 if val and val not in options:
                     options.append(val)
-        elif cfg["type"] in ("bool", "custom_has_rois", "custom_all_rois_val", "custom_has_type_status"):
+        elif cfg["type"] in ("bool", "custom_has_rois", "custom_all_rois_val", "custom_has_type_status", "custom_from_ai"):
             options = ["Yes", "No"]
         elif cfg["type"] == "custom_label_source":
             options = ["None"] + [label for _, label in Beetles.LabelSource.choices]
@@ -670,7 +670,7 @@ def gallery(request):
     query_sig_hash = hashlib.md5(query_sig_raw.encode("utf-8")).hexdigest()
 
     if is_default_view:
-        filters_cache_key = "gallery:default_filters:v3"
+        filters_cache_key = "gallery:default_filters:v4"
         filters_cache_ttl = 60 * 30  # 30 minutes for default view
     else:
         filters_cache_key = f"gallery:filters:{query_sig_hash}"
@@ -2023,7 +2023,7 @@ def _build_annotate_filter_context():
                 val = o.strftime("%Y-%m-%d") if hasattr(o, "strftime") else str(o).strip()
                 if val and val not in options:
                     options.append(val)
-        elif cfg["type"] in ("bool", "custom_has_rois", "custom_all_rois_val", "custom_has_type_status"):
+        elif cfg["type"] in ("bool", "custom_has_rois", "custom_all_rois_val", "custom_has_type_status", "custom_from_ai"):
             options = ["Yes", "No"]
         elif cfg["type"] == "custom_label_source":
             options = ["None"] + [label for _, label in Beetles.LabelSource.choices]
@@ -2049,7 +2049,7 @@ def tool_annotate(request):
     """
     from django.core.cache import cache
 
-    filters_cache_key = "annotate:default_filters:v2"
+    filters_cache_key = "annotate:default_filters:v3"
     filter_context = cache.get(filters_cache_key)
     if filter_context is None:
         filter_context = _build_annotate_filter_context()
