@@ -191,13 +191,6 @@ def _subject_groups(subjects):
     return out
 
 
-def lit_weights_for(players, subjects):
-    """{subject: {player_id: 2.0}} for Literature experts among ``players`` in any group covering ``subjects``."""
-    if not players or not subjects:
-        return {}
-    return _lit_weights(players, _subject_groups(subjects))
-
-
 def _lit_weights(players, subject_groups):
     """{subject: {player_id: 2.0}} for players who are Literature experts in any group covering that subject."""
     if not players or not subject_groups:
