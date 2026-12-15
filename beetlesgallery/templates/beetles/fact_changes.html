@@ -14,7 +14,7 @@
     {% else %}What people updated on the species pages, and why. <a href="{% url 'fact_changes' %}?mine=1">Only mine</a>{% endif %}
     {% if editor %}<a href="{% url 'changes_csv' %}">Download all (CSV)</a>{% endif %}
   </p>
-  {% if editor %}<p class="kg-note" data-testid="edit-how">To edit a fact, open its species or group in the <a href="{% url 'taxonomy_browser' %}">browser</a> and choose Edit there. Every update lands in this list.</p>{% endif %}
+  {% if editor %}<p class="kg-note" data-testid="edit-how">To edit facts directly alongside the tree without leaving the page, open the <a href="{% url 'taxonomy_browser' %}">browser</a> and turn on Edit facts (or choose Edit on any taxon). Every update lands in this list.</p>{% endif %}
 
   <div class="kg-lists mb-4 flex rounded-lg border border-gray-300 overflow-hidden" role="tablist">
     {% for key, label, n, query in tabs %}
