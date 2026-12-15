@@ -156,12 +156,12 @@ class AnnotatorBoxTests(GameCase):
         self.draw = self.source[self.source.index("function drawCanvas"):self.source.index("function fitToScreen")]
 
     def test_green_amber_and_the_selected_box_blue(self):
-        self.assertIn("'#10b981'", self.draw)
+        self.assertIn("'#16a34a'", self.draw)
         self.assertIn("'#f59e0b'", self.draw)
         self.assertIn("'#3b82f6'", self.draw)
         key = self.source[self.source.index('data-testid="box-key"'):]
         key = key[:key.index("</span></span>\n")]
-        for colour in ("#10b981", "#f59e0b", "#3b82f6"):
+        for colour in ("#16a34a", "#f59e0b", "#3b82f6"):
             self.assertIn(colour, key)
 
     def test_the_status_pill_text_is_centred(self):

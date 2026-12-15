@@ -545,7 +545,7 @@
           {% if rel.image_asset.thumb_small %}
             <img src="{{ rel.image_asset.thumb_small.url }}" alt="Specimen {{ rel.depicts_specimen }}" {% thumb_size rel.image_asset %} class="w-full h-full object-contain p-1 transition group-hover:scale-105" loading="lazy" decoding="async">
           {% else %}
-            <div class="w-full h-full flex items-center justify-center text-gray-400 bg-black/5">
+            <div class="w-full h-full flex items-center justify-center bg-black/5">
                <i class="fi fi-rr-picture text-sm text-gray-400" aria-hidden="true"></i>
             </div>
           {% endif %}
