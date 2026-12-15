@@ -1,5 +1,6 @@
 """The Scoring page (superusers): the whole scoring explained with the live numbers, and the settings to tune it."""
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
@@ -70,6 +71,7 @@ def scoring(request):
     })
 
 
+@login_required
 @require_POST
 @area_required(GAME_ADMIN, on_denied="404")
 def rescore(request):
