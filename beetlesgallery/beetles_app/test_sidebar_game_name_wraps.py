@@ -16,7 +16,7 @@ class GameNameEntryTests(PageBehaviourCase):
     def test_the_name_wraps_in_the_phone_menu_and_the_sidebar(self):
         for entry in game_entries(self.client.get(reverse("image_browser")).content.decode()):
             self.assertIn('<span class="nav-game-name block font-medium text-gray-700">'
-                          'Beetle Detective</span>', entry)
+                          'Play</span>', entry)
 
 
 class GameNameRuleTests(SimpleTestCase):

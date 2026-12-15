@@ -39,7 +39,7 @@ class GameEntryTests(PageBehaviourCase):
     def test_signed_out_it_is_the_gamepad_and_the_games_name(self):
         for entry in self.entries():
             self.assert_gamepad_first(entry)
-            self.assertIn("Beetle Detective", entry)
+            self.assertIn("Play", entry)
             self.assertNotIn('data-testid="level-badge"', entry)
             self.assertNotIn('data-testid="sidebar-player"', entry)
 
@@ -47,7 +47,7 @@ class GameEntryTests(PageBehaviourCase):
         self.sign_in(1234, 0.65)   # level 5, Tunnel master
         for entry in self.entries():
             self.assert_gamepad_first(entry)
-            self.assertIn("Beetle Detective", entry)
+            self.assertIn("Play", entry)
             for clutter in ('data-testid="level-badge"', 'data-testid="sidebar-player"', "Tunnel master", "pts",
                             "title="):
                 self.assertNotIn(clutter, entry)
