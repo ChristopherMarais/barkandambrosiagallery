@@ -785,7 +785,7 @@
       const node = li.taxNode;
       // On a wide screen the name also shows the group beside the tree. Not on a phone, where the panel covers the
       // tree (the "i" is for that), and not for the clicks this script makes itself to open a branch.
-      if (e.isTrusted && node && hasPanel(node) && !isPhone() && shownTaxon !== node.level + ":" + node.name) {
+      if (node && e.isTrusted && hasPanel(node) && !isPhone() && shownTaxon !== node.level + ":" + node.name) {
         showGroupDetail(node, li);
       }
       return;
