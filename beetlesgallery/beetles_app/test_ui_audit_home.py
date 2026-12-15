@@ -71,27 +71,23 @@ class StatsLinkTests(HomeTestCase):
     def test_images_links_to_the_browser(self):
         page = self.page()
         tag = self.stat_anchor(page, "Images")
-        self.assertIn(reverse("beetles_image_browser"), tag)
+        self.assertIn(f'href="{reverse("beetles_image_browser")}"', tag)
 
-    def test_genera_and_species_link_to_the_browser(self):
+    def test_genera_and_species_link_to_the_taxonomy_browser(self):
         page = self.page()
         for label in ("Genera", "Species"):
             with self.subTest(label=label):
                 tag = self.stat_anchor(page, label)
-                self.assertIn(reverse("beetles_image_browser"), tag)
+                self.assertIn(f'href="{reverse("taxonomy_browser")}"', tag)
 
     def test_type_specimens_links_to_the_has_type_status_filter(self):
         page = self.page()
         tag = self.stat_anchor(page, "Type Specimens")
-        self.assertIn("has_type_status=Yes", tag)
+        self.assertIn(f'href="{reverse("beetles_image_browser")}?has_type_status=Yes"', tag)
 
-    def test_the_stat_links_do_not_require_an_account(self):
-        # taxonomy_browser needs login; the stats must stay reachable from the public home page.
+    def test_home_page_has_its_own_title(self):
         page = self.page()
-        for label in ("Images", "Genera", "Species", "Type Specimens"):
-            with self.subTest(label=label):
-                tag = self.stat_anchor(page, label)
-                self.assertNotIn(reverse("taxonomy_browser"), tag)
+        self.assertIn("<title>Bark & Ambrosia Beetle Gallery</title>", page)
 
 
 class LogoAndLabLinkTests(HomeTestCase):
@@ -175,12 +171,12 @@ class InstitutionsListTests(HomeTestCase):
     def test_a_show_all_button_exists_with_a_live_count(self):
         page = self.team_page()
         self.assertIn('id="institutions-toggle"', page)
-        self.assertIn('id="institutions-count"', page)
+        self.assertIn('<span><span id="institutions-toggle-label">Show all</span> <span id="institutions-count"></span></span>', page)
         self.assertIn("list.children.length", page)
 
 
 class OneScreenHomeTests(HomeTestCase):
-    """home-team: the home page is one screen; a compact "Who built this" line links to Team and partners."""
+    """home-team: the home page is one screen; a compact "Who built this" line links to Our team and partners."""
 
     def test_the_home_page_links_to_the_team_page_instead_of_listing_everyone(self):
         page = self.page()
@@ -188,17 +184,21 @@ class OneScreenHomeTests(HomeTestCase):
         self.assertIn(f'href="{reverse("team")}"', page)
         team = page[page.rindex("<a ", 0, page.index('data-testid="team-button"')):]
         self.assertIn("btn-secondary", team[:team.index(">")])   # a button, not a text link (owner)
+        self.assertIn('data-testid="team-button">Our team and partners ', page)
+        self.assertNotIn('data-testid="team-button">Team and partners', page)
         self.assertNotIn('id="team-section"', page)
         self.assertNotIn('id="institutions-list"', page)
         self.assertNotIn("Christopher Marais", page)
         self.assertNotIn("snap-mandatory", page)
 
-    def test_the_team_page_is_public_and_links_back_home(self):
+    def test_the_team_page_is_public_has_friendly_title_and_no_top_back_link(self):
         response = self.client.get(reverse("team"))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(reverse("team"), "/team/")
         page = response.content.decode()
-        self.assertIn(f'href="{reverse("image_browser")}"', page)
+        self.assertIn("<title>Our team and partners | Bark & Ambrosia Beetle Gallery</title>", page)
+        self.assertIn('<h1 class="page-title">Our team and partners</h1>', page)
+        self.assertNotIn("&larr; Home", page)
         self.assertIn("github.com/ChristopherMarais/barkandambrosiagallery/discussions", page)
 
 
@@ -226,7 +226,7 @@ class HomeCardIconTests(HomeTestCase):
 
 
 class TeamPageLayoutTests(HomeTestCase):
-    """The Team and partners page: people as cards grouped by team, a numbered institutions list, the funders."""
+    """The Our team and partners page: people as cards grouped by team, a numbered institutions list, the funders."""
 
     def test_people_are_cards_with_initials_and_their_role(self):
         page = self.team_page()
@@ -239,8 +239,19 @@ class TeamPageLayoutTests(HomeTestCase):
         page = self.team_page()
         self.assertIn('<ol id="institutions-list" class="list-decimal', page)
 
-    def test_the_funders_are_named_under_their_logos(self):
+    def test_the_funders_are_named_under_their_logos_without_boxes_or_lazy_loading(self):
         page = self.team_page()
-        self.assertIn('id="funders-heading"', page)
-        self.assertIn("National Science Foundation (NSF)", page)
-        self.assertIn("Florida Forest Service", page)
+        start = page.index('id="funders-heading"')
+        funders = page[start:page.index("</section>", start)]
+        self.assertIn("National Science Foundation (NSF)", funders)
+        self.assertIn("Florida Forest Service", funders)
+        self.assertNotIn("border border-gray-200", funders)
+        self.assertNotIn("rounded-2xl", funders)
+        self.assertNotIn('loading="lazy"', funders)
+        self.assertEqual(funders.count("width="), 4)
+        self.assertEqual(funders.count("height="), 4)
+
+    def test_team_container_aligns_with_main_and_footer(self):
+        page = self.team_page()
+        main = page[page.index("<main "):page.index("</main>")]
+        self.assertNotIn("max-w-5xl mx-auto", main)

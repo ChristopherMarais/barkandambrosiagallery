@@ -81,7 +81,7 @@ class TabTitleAndSmartRoutingTests(PageBehaviourCase):
 class BaseTitleAuthCopyAndIconsTests(PageBehaviourCase):
     def test_dynamic_page_titles_render_child_blocks(self):
         team_html = self.client.get(reverse("team")).content.decode()
-        self.assertIn("<title>Team and partners | Bark & Ambrosia Beetle Gallery</title>", team_html)
+        self.assertIn("<title>Our team and partners | Bark & Ambrosia Beetle Gallery</title>", team_html)
 
         privacy_html = self.client.get(reverse("privacy")).content.decode()
         self.assertIn("<title>Privacy notice | Bark & Ambrosia Beetle Gallery</title>", privacy_html)

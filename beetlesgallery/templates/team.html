@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
-{% block title %}Team and partners | Bark & Ambrosia Beetle Gallery{% endblock %}
+{% block title %}Our team and partners | Bark & Ambrosia Beetle Gallery{% endblock %}
 {% block meta_description %}The people, collections and funders behind the Bark and Ambrosia Beetle Gallery.{% endblock %}
 
 {% block content %}
@@ -8,9 +8,8 @@
 The team, the contributing institutions, the funders and the GitHub Discussions link, off the home page so it fits on
 one screen (#618 home-team). Each part is its own section with a heading and one line saying what it is.
 {% endcomment %}
-<div class="max-w-5xl mx-auto">
-  {% url 'image_browser' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Home" %}
-  <h1 class="page-title">Team and partners</h1>
+<div class="w-full">
+  <h1 class="page-title">Our team and partners</h1>
   <p class="page-intro max-w-2xl">The gallery is built by the University of Florida Forest Entomology Lab, with images from museums and collections around the world.</p>
 
   <section id="team-section" class="mt-10" aria-labelledby="team-heading">
@@ -87,28 +86,28 @@ one screen (#618 home-team). Each part is its own section with a heading and one
       <li class="institution-extra hidden">University of Rouen, ECODIV Laboratory</li>
     </ol>
     <button type="button" id="institutions-toggle" aria-expanded="false" aria-controls="institutions-list" class="mt-4 btn-secondary">
-      Show all <span id="institutions-count"></span>
+      <span><span id="institutions-toggle-label">Show all</span> <span id="institutions-count"></span></span>
     </button>
   </section>
 
   <section class="mt-14" aria-labelledby="funders-heading">
     <h2 id="funders-heading" class="text-xl font-bold text-gray-900">Funders</h2>
     <p class="mt-1 text-sm text-gray-600">The work is supported by these agencies.</p>
-    <ul class="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-3 list-none p-0 m-0">
-      <li class="flex flex-col items-center justify-center gap-2 p-4 border border-gray-200 rounded-2xl text-center">
-        <img src="{% static 'img/NSF_4-Color_bitmap_Logo_RGB.png' %}" alt="" class="h-12 w-auto max-w-full object-contain grayscale" loading="lazy" decoding="async">
+    <ul class="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-4 list-none p-0 m-0">
+      <li class="flex flex-col items-center gap-2 p-4 text-center">
+        <img src="{% static 'img/NSF_4-Color_bitmap_Logo_RGB.png' %}" alt="" width="1722" height="1731" class="h-12 w-auto max-w-full object-contain grayscale" decoding="async">
         <span class="text-xs text-gray-600">National Science Foundation (NSF)</span>
       </li>
-      <li class="flex flex-col items-center justify-center gap-2 p-4 border border-gray-200 rounded-2xl text-center">
-        <img src="{% static 'img/PngItem_2222864.png' %}" alt="" class="h-12 w-auto max-w-full object-contain grayscale" loading="lazy" decoding="async">
+      <li class="flex flex-col items-center gap-2 p-4 text-center">
+        <img src="{% static 'img/PngItem_2222864.png' %}" alt="" width="2000" height="2243" class="h-12 w-auto max-w-full object-contain grayscale" decoding="async">
         <span class="text-xs text-gray-600">USDA Animal and Plant Health Inspection Service (APHIS)</span>
       </li>
-      <li class="flex flex-col items-center justify-center gap-2 p-4 border border-gray-200 rounded-2xl text-center">
-        <img src="{% static 'img/forest-service-usda-logos.png' %}" alt="" class="h-12 w-auto max-w-full object-contain grayscale" loading="lazy" decoding="async">
+      <li class="flex flex-col items-center gap-2 p-4 text-center">
+        <img src="{% static 'img/forest-service-usda-logos.png' %}" alt="" width="439" height="220" class="h-12 w-auto max-w-full object-contain grayscale" decoding="async">
         <span class="text-xs text-gray-600">USDA Forest Service</span>
       </li>
-      <li class="flex flex-col items-center justify-center gap-2 p-4 border border-gray-200 rounded-2xl text-center">
-        <img src="{% static 'img/Florida-Forest-Service-Logo-Vector.jpg' %}" alt="" class="h-12 w-auto max-w-full object-contain grayscale" loading="lazy" decoding="async">
+      <li class="flex flex-col items-center gap-2 p-4 text-center">
+        <img src="{% static 'img/Florida-Forest-Service-Logo-Vector.jpg' %}" alt="" width="541" height="568" class="h-12 w-auto max-w-full object-contain grayscale" decoding="async">
         <span class="text-xs text-gray-600">Florida Forest Service</span>
       </li>
     </ul>
@@ -130,15 +129,16 @@ one screen (#618 home-team). Each part is its own section with a heading and one
   (function () {
     var list = document.getElementById('institutions-list');
     var btn = document.getElementById('institutions-toggle');
+    var labelEl = document.getElementById('institutions-toggle-label');
     var countEl = document.getElementById('institutions-count');
-    if (!list || !btn || !countEl) return;
+    if (!list || !btn || !labelEl || !countEl) return;
     countEl.textContent = list.children.length;
 
     btn.addEventListener('click', function () {
       var expanded = btn.getAttribute('aria-expanded') === 'true';
       list.querySelectorAll('.institution-extra').forEach(function (li) { li.classList.toggle('hidden', expanded); });
       btn.setAttribute('aria-expanded', String(!expanded));
-      btn.firstChild.textContent = expanded ? 'Show all ' : 'Show fewer ';
+      labelEl.textContent = expanded ? 'Show all' : 'Show fewer';
       countEl.style.display = expanded ? '' : 'none';
     });
   })();
