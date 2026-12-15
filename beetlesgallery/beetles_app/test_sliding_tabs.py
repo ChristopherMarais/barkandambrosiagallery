@@ -30,20 +30,35 @@ class SlidingTabsAssetsTests(SimpleTestCase):
         input_css = (STATIC / "css" / "input.css").read_text(encoding="utf-8")
         built_css = (STATIC / "css" / "style.css").read_text(encoding="utf-8")
         for marker in (".tab-slider", ".tab-slider.is-animated", "#nav-progress", "#nav-loading-indicator",
-                       ".nav-spinner", ".loading-spinner", ".loading-spinner-sm", ".loading-spinner-md",
+                       ".nav-loading-box", ".nav-loading-text", ".nav-spinner",
+                       ".loading-spinner", ".loading-spinner-xs", ".loading-spinner-sm", ".loading-spinner-md",
                        "prefers-reduced-motion"):
             self.assertIn(marker, input_css)
             self.assertIn(marker, built_css)
+        overlay_rule = input_css[input_css.index("#nav-loading-indicator {"):]
+        overlay_rule = overlay_rule[:overlay_rule.index("}")]
+        self.assertIn("inset: 0;", overlay_rule)
+        self.assertIn("rgba(255, 255, 255, 0.84)", overlay_rule)
 
     def test_page_tabs_script_handles_sliding_resize_bfcache_and_safe_navigation(self):
         js = (STATIC / "js" / "page_tabs.js").read_text(encoding="utf-8")
         for marker in ("tab-slider", "is-animated", "ResizeObserver", "pageshow", "prefers-reduced-motion",
-                       "nav-progress", "nav-loading-indicator", "#sidenav, #mobile-menu", "setTabLoading"):
+                       "nav-progress", "nav-loading-indicator", "#sidenav, #mobile-menu", "setTabLoading",
+                       "FAVICON_FRAME_COUNT", "replaceFaviconHref", "buildFaviconFrames", "warmFaviconFrames",
+                       "window.showPageLoading = showPageLoading", "window.hidePageLoading = hidePageLoading"):
             self.assertIn(marker, js)
         # Zero artificial click delay and no hover prefetch that could trigger side-effecting GET routes
         self.assertNotIn("SLIDE_NAV_DELAY_MS", js)
         self.assertNotIn("pointerenter", js)
         self.assertNotIn('rel = "prefetch"', js)
+
+    def test_page_tabs_does_not_fallback_to_first_segment_when_no_tab_is_active(self):
+        js = (STATIC / "js" / "page_tabs.js").read_text(encoding="utf-8")
+        self.assertNotIn("activeSegment(nav) || segments[0]", js)
+        self.assertIn("let current = activeSegment(nav);", js)
+        self.assertIn("if (!current)", js)
+        self.assertIn("setVisualActive(nav, null);", js)
+        self.assertIn('slider.style.opacity = "0";', js)
 
     def test_mobile_menu_opens_without_artificial_delay_and_supports_escape(self):
         js = (STATIC / "js" / "footer_basehtml.js").read_text(encoding="utf-8")

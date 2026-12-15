@@ -6,28 +6,6 @@
 
 {% block content %}
 <section class="relative z-0">
-  {# Loading Overlay #}
-  <div id="page-loading-overlay" class="fixed inset-0 bg-white/90 z-50 flex items-center justify-center">
-    <div class="flex flex-col items-center gap-4">
-      <div class="loading-spinner"></div>
-      <p class="text-lg font-medium text-gray-700">Loading</p>
-    </div>
-  </div>
-  <script>
-    // On its own, so an error in the page's main script can never leave the overlay up for good.
-    (function () {
-      function hide() {
-        var o = document.getElementById('page-loading-overlay');
-        if (!o) return;
-        o.style.transition = 'opacity 0.3s ease-out';
-        o.style.opacity = '0';
-        setTimeout(function () { o.style.display = 'none'; }, 300);
-      }
-      document.addEventListener('DOMContentLoaded', hide);
-      window.addEventListener('pageshow', function (e) { if (e.persisted) hide(); });
-    })();
-  </script>
-
   <h1 class="page-title">Beetle image browser</h1>
 
   <form method="get" id="main-form" class="w-full max-w-7xl mx-auto mb-8">
@@ -460,7 +438,9 @@
                   select.options[i].selected = false;
               }
           }
-          document.getElementById('main-form').submit();
+          const form = document.getElementById('main-form');
+          if (form.requestSubmit) form.requestSubmit();
+          else form.submit();
       }
   }
 
@@ -688,56 +668,16 @@
     }
   });
 
-  // --- 9. Page Loading Management ---
-
-  function hideLoadingOverlay() {
-    const overlay = document.getElementById('page-loading-overlay');
-    if (overlay) {
-      overlay.style.opacity = '0';
-      overlay.style.transition = 'opacity 0.3s ease-out';
-      setTimeout(function() {
-        overlay.style.display = 'none';
-      }, 300);
-    }
-  }
-
-  function showLoadingOverlay() {
-    const navInd = document.getElementById('nav-loading-indicator');
-    if (navInd) {
-      navInd.classList.remove('is-visible');
-      navInd.hidden = true;
-    }
-    const overlay = document.getElementById('page-loading-overlay');
-    if (overlay) {
-      overlay.style.display = 'flex';
-      overlay.style.opacity = '1';
-    }
-  }
-
-  // Hide loading overlay when page is fully loaded
-  window.addEventListener('load', hideLoadingOverlay);
-
-  // Handle browser back/forward navigation (pageshow event)
-  window.addEventListener('pageshow', function(event) {
-    // If page was loaded from cache (bfcache), hide the overlay immediately
-    if (event.persisted) {
-      hideLoadingOverlay();
-    }
-  });
-
-  // Hide overlay on DOMContentLoaded as backup
-  document.addEventListener('DOMContentLoaded', hideLoadingOverlay);
-
-  // --- 10. Seamless AJAX Page Navigation (YouTube/Instagram style) ---
+  // --- 9. Seamless AJAX Page Navigation (uses shared dimmed-page loading overlay from base.html) ---
   function goToPage(pageNum) {
     if (!pageNum) return;
     const url = new URL(window.location.href);
     url.searchParams.set('page', pageNum);
     const targetUrl = url.toString();
 
+    if (window.showPageLoading) window.showPageLoading(true);
     const container = document.getElementById('gallery-results-container');
     if (container) {
-      container.style.opacity = '0.35';
       container.style.pointerEvents = 'none';
     }
 
@@ -762,6 +702,7 @@
         updateUI();
         const savedView = localStorage.getItem(VIEW_STORAGE_KEY) || 'card';
         setView(savedView);
+        if (window.hidePageLoading) window.hidePageLoading();
 
         // Smooth scroll to the full top of the page
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -779,9 +720,9 @@
   // Handle browser Back / Forward buttons without full reload
   window.addEventListener('popstate', (e) => {
     const targetUrl = (e.state && e.state.url) ? e.state.url : window.location.href;
+    if (window.showPageLoading) window.showPageLoading(true);
     const container = document.getElementById('gallery-results-container');
     if (container) {
-      container.style.opacity = '0.35';
       container.style.pointerEvents = 'none';
     }
     fetch(targetUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
@@ -800,6 +741,7 @@
         updateUI();
         const savedView = localStorage.getItem(VIEW_STORAGE_KEY) || 'card';
         setView(savedView);
+        if (window.hidePageLoading) window.hidePageLoading();
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
         window.location.reload();
@@ -811,31 +753,6 @@
 </script>
 
 <style>
-  /* Loading Spinner Animation */
-  .loading-spinner {
-    width: 50px;
-    height: 50px;
-    border: 4px solid #e5e7eb;
-    border-top: 4px solid #6b7280;
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
-  }
-
-  @keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
-  }
-  /* Reduced motion: still moving, gently, as a slow fade instead of a turn (E13) */
-  @media (prefers-reduced-motion: reduce) {
-    .loading-spinner { animation: spin-calm 2s ease-in-out infinite; }
-  }
-  @keyframes spin-calm { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-
-  /* Ensure loading overlay is above everything */
-  #page-loading-overlay {
-    z-index: 9999;
-  }
-
   /* View Toggle Buttons */
   .view-toggle-btn {
     background-color: white;

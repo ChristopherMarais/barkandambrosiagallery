@@ -246,8 +246,10 @@
 <body class="flex flex-col min-h-screen bg-white text-gray-800">
   <div id="nav-progress" aria-hidden="true"></div>
   <div id="nav-loading-indicator" data-testid="nav-loading-indicator" role="status" aria-live="polite" hidden>
-    <span class="loading-spinner loading-spinner-md nav-spinner" aria-hidden="true"></span>
-    <span>Loading</span>
+    <div class="nav-loading-box">
+      <span class="loading-spinner nav-spinner" aria-hidden="true"></span>
+      <span class="nav-loading-text">Loading</span>
+    </div>
   </div>
 
   <div id="layout-container" class="flex flex-col lg:flex-row h-full min-h-screen w-full">

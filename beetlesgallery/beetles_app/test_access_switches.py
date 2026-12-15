@@ -117,7 +117,7 @@ class ListTests(SwitchCase):
         self.assertEqual(grouped, areas.ALL_KEYS)
         self.assertEqual([key for _, items in areas.PAGES for key, _, _ in items], areas.ALL_KEYS)
         self.assertEqual([group["page"] for group in areas.page_groups()], [page for page, _ in areas.PAGES])
-        self.assertEqual(areas.PAGES[0][0], "Images: Browse")
+        self.assertEqual(areas.PAGES[0][0], "Images: Image browser")
         self.assertEqual(set(areas.LABELS), set(areas.ALL_KEYS))
 
 

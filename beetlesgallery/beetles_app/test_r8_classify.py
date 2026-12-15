@@ -243,8 +243,9 @@ class SpinnersMoveTests(SimpleTestCase):
         game = (TEMPLATES / "beetles" / "game_play.html").read_text(encoding="utf-8")
         self.assertIn("#submit #submit-spin { display: inline-block;", game)
         self.assertIn("#submit #submit-spin { animation: spin-calm", game)
-        browser = (TEMPLATES / "beetles" / "image_browser.html").read_text(encoding="utf-8")
-        self.assertIn(".loading-spinner { animation: spin-calm", browser)
+        css = (CSS / "input.css").read_text(encoding="utf-8")
+        self.assertIn(".loading-spinner, .nav-spinner { animation: spin-calm", css)
+        self.assertIn("spin-calm", (CSS / "style.css").read_text(encoding="utf-8"))
 
     def test_loading_words_use_unified_spinner(self):
         self.assertIn('<span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span>',

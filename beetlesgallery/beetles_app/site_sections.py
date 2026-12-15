@@ -74,24 +74,24 @@ class Section:
 
 SECTIONS = (
     Section("images", "Images", "fi-rr-picture", "Explore the images and specimen data.", (
-        Tab("browse", "Browse", "beetles_image_browser", ("/beetles/",), BROWSE_IMAGES),   # specimen pages too
+        Tab("browse", "Image browser", "beetles_image_browser", ("/beetles/",), BROWSE_IMAGES),   # specimen pages too
         Tab("annotate", "Annotate", "tool_annotate", ("/tools/annotate/",), BOXES),
         Tab("bulk_validate", "Multi-validate", "bulk_validate", ("/tools/bulk-validate/",), BULK_VALIDATE),
-        Tab("data", "Uploads", "images_data", ("/beetles/data/", "/upload/", "/updates/"), (UPLOAD, UPDATE)),
+        Tab("data", "Data", "images_data", ("/beetles/data/", "/upload/", "/updates/"), (UPLOAD, UPDATE)),
     )),
     # In the menu for everyone, as before: signed out, the Taxonomy page asks to sign in
     Section("taxonomy", "Taxonomy", "fi-rr-chart-tree", "Read about every beetle, from subfamily to species.", (
         # The taxonomy browser is where a taxon is read: the tree, and its images and facts beside it. A taxon's own
         # page points this tab at the browser opened at that taxon (knowledge_views.tabs_of).
-        Tab("browse", "Browse", "taxonomy_browser", ("/taxonomy/",), TAXONOMY_BROWSE),
+        Tab("browse", "Taxonomy browser", "taxonomy_browser", ("/taxonomy/",), TAXONOMY_BROWSE),
         # The editors' side: the list of fact updates. Every account may still read that list: only editors have it as a tab.
-        Tab("edit", "Updates", "fact_changes", ("/taxonomy/edits/",), FACTS),
+        Tab("edit", "Edit facts", "fact_changes", ("/taxonomy/edits/",), FACTS),
         Tab("data", "Data", "taxonomy_data", ("/taxonomy/data/", "/my-uploads/facts/", "/taxonomy/load/"),
             (BULK_FACTS, SPECIES, LOAD_DATA)),
     )),
     Section("ai", "AI identification", "fi-rr-sparkles", "Identify a beetle from a photo with IBBI-AI.", (
         Tab("identify", "Identify", "tool_classify", ("/tools/classify/",), AI_IDENTIFY),
-        Tab("predictions", "Predictions", "upload_predictions", ("/tools/predictions/",), PREDICTIONS),
+        Tab("predictions", "Data", "upload_predictions", ("/tools/predictions/",), PREDICTIONS),
     )),
     # Play (Beetle Detective): sidebar says "Play"; tabs at the top switch between Play, Leaderboard, Unlocks,
     # Expertise, History, and (for game admins) Settings.
