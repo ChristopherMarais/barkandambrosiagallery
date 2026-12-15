@@ -246,6 +246,7 @@
   <script src="{% static 'js/drop_zone.js' %}" defer></script>
   <script src="{% static 'js/jump_to.js' %}" defer></script>
   <script src="{% static 'js/tables.js' %}" defer></script>
+  <script src="{% static 'js/page_tabs.js' %}" defer></script>
   {% if ga_measurement_id %}{# Google Analytics: only on the live site (GA_MEASUREMENT_ID); see docs/analytics.md #}
   <script src="{% static 'js/analytics.js' %}" defer data-ga-id="{{ ga_measurement_id }}" data-ga-page="{{ ga_page }}"></script>
   {% endif %}
@@ -435,9 +436,9 @@
       {% block site_notice %}{% if site_notice %}
       <div class="px-6 py-2 bg-gray-800 text-white text-sm text-center" role="status" data-testid="site-notice">{{ site_notice }}</div>
       {% endif %}{% endblock %}
+      {# Consistent section tab strip above main so every page (including wide tools like Annotate) keeps tabs in the exact same spot on desktop and mobile #}
+      {% block section_tabs %}{% section_tabs as tabs %}{% if tabs|length > 1 %}<div class="section-tabs-bar max-w-7xl mx-auto px-6 pt-6 -mb-4" data-testid="section-tabs-bar">{% include "beetles/includes/page_tabs.html" with tabs=tabs %}</div>{% endif %}{% endblock %}
       <main class="max-w-7xl mx-auto px-6 py-8 min-h-[80vh]">
-        {# The section's tab strip (site_sections.py); a page that wants it elsewhere empties this block and includes page_tabs.html itself #}
-        {% block section_tabs %}{% section_tabs as tabs %}{% include "beetles/includes/page_tabs.html" with tabs=tabs classes="mb-4" %}{% endblock %}
         {% if messages %}
         <div class="mb-6 space-y-2">
           {% for message in messages %}

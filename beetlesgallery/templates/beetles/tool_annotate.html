@@ -1,9 +1,6 @@
 {% extends 'base.html' %}
 {% load static ibbi_tags beetle_tags %}
 
-{# The tab strip sits beside the title instead (below), so it takes no height from the canvas #}
-{% block section_tabs %}{% endblock %}
-
 {% block content %}
 <style>
   main {
@@ -143,19 +140,15 @@
 </style>
 
 <div class="h-full flex flex-col">
-  <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-4 shrink-0">
-    <div>
-      <h1 class="page-title" style="margin-bottom: 0.25rem">Image annotation</h1>
-      <p class="text-xs text-gray-500 mt-1 hidden md:block">
-        <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded-sm text-[10px]">W/S or Up/Down</kbd> Prev/Next Image
-        <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded-sm text-[10px] ml-2">D</kbd> Switch tab
-        <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded-sm text-[10px] ml-2">A</kbd> Save target
-        <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded-sm text-[10px] ml-2">F</kbd> Validate ROI
-        <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded-sm text-[10px] ml-2">Space</kbd> Validate all & next
-      </p>
-    </div>
-    {# Beside the title on a wide screen; on a phone on its own line (the 16.5rem above counts it) #}
-    {% section_tabs as tabs %}{% include "beetles/includes/page_tabs.html" with tabs=tabs %}
+  <div class="mb-4 shrink-0">
+    <h1 class="page-title" style="margin-bottom: 0.25rem">Image annotation</h1>
+    <p class="text-xs text-gray-500 mt-1 hidden md:block">
+      <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded-sm text-[10px]">W/S or Up/Down</kbd> Prev/Next Image
+      <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded-sm text-[10px] ml-2">D</kbd> Switch tab
+      <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded-sm text-[10px] ml-2">A</kbd> Save target
+      <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded-sm text-[10px] ml-2">F</kbd> Validate ROI
+      <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded-sm text-[10px] ml-2">Space</kbd> Validate all & next
+    </p>
   </div>
 
   <div id="annot-row" class="flex h-full min-h-0" style="height: calc(100vh - 8rem); min-height: 24rem;">
