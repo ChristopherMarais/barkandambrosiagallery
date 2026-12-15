@@ -4,6 +4,17 @@
   "use strict";
   var latest = 0, at = -1, current = "", outdated = false;
   var pendingConfirm = null;
+  var tabLoadCount = 0;
+
+  function beginTabLoad() {
+    tabLoadCount++;
+    if (tabLoadCount === 1 && window.setTabLoading) window.setTabLoading(true);
+  }
+
+  function endTabLoad() {
+    tabLoadCount = Math.max(0, tabLoadCount - 1);
+    if (tabLoadCount === 0 && window.setTabLoading) window.setTabLoading(false);
+  }
 
   function dialog() {
     var box = document.getElementById("fact-dialog");
@@ -142,6 +153,7 @@
     body.inert = true;   // the fact that is still shown must not take a click meant for the next one
     if (!box.open) { body.innerHTML = '<div class="inline-flex items-center gap-2 py-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>'; box.showModal(); }
     if (id) showPlace(id); else { current = ""; box.querySelector(".kg-nav").hidden = true; }
+    beginTabLoad();
     fetch(inMode(url)).then(read)
       .then(function (html) {
         if (mine !== latest) return;   // another fact was opened meanwhile
@@ -152,7 +164,8 @@
         if (mine !== latest) return;
         body.inert = false;
         body.innerHTML = '<p class="kg-note">This could not be loaded. Please try again.</p>';
-      });
+      })
+      .finally(endTabLoad);
   }
 
   function submitAjaxForm(form, submitter) {
@@ -316,6 +329,7 @@
   // For the taxonomy browser: put the facts of a species, or the whole panel of a group, into an element.
   window.loadTaxonFacts = function (element, url) {
     element.dataset.kgUrl = url;
+    beginTabLoad();
     return fetch(inMode(url + "?panel=1")).then(read)
       .then(function (html) {
         if (!element.isConnected) return;
@@ -324,6 +338,7 @@
       })
       .catch(function () {
         if (element.isConnected) element.innerHTML = '<p class="kg-note">The facts could not be loaded.</p>';
-      });
+      })
+      .finally(endTabLoad);
   };
 })();
