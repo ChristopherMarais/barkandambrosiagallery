@@ -12,6 +12,7 @@ EXPECTED = [
     reverse("taxonomy_browser"),
     reverse("tool_classify"),
     reverse("game_home"),
+    reverse("interactions_preview"),
 ]
 
 

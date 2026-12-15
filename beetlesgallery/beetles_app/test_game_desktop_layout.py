@@ -101,23 +101,22 @@ class PhoneLayoutUntouchedTests(SimpleTestCase):
 
 
 class GameHomeTests(SimpleTestCase):
-    """The game home on a computer: a play-first dashboard on one grid (more in test_game_home_dashboard); one
-    column below lg, in the same order as before."""
+    """The game home uses a compact Play-first hero above a clean tabbed workspace (Games, My stats, Community)."""
 
     HOME = (Path(__file__).resolve().parent.parent / "templates" / "beetles" / "game_home.html").read_text(encoding="utf-8")
 
     def test_one_grid_from_lg_only(self):
         style = self.HOME[self.HOME.index("<style>"):self.HOME.index("</style>")]
         lg = block(style, LG)
-        self.assertIn("#game-home { max-width: 80rem; }", lg)
-        self.assertIn("#game-home .gh-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));", lg)
-        self.assertNotIn("gh-grid", style.replace(lg, ""))
-        self.assertNotIn("gh-cols", self.HOME)   # the two columns of #649 are gone
-        self.assertIn('<div id="game-home" class="max-w-xl mx-auto{% if not last_session %} gh-no-recap{% endif %}">', self.HOME)
+        self.assertIn("#game-home { max-width: 72rem; }", lg)
+        self.assertIn("#game-home .gh-hero { display: grid;", lg)
+        self.assertNotIn("gh-hero", style.replace(lg, ""))
+        self.assertIn('data-testid="game-home-tabs"', self.HOME)
 
     def test_the_phone_s_order_is_kept(self):
         home = self.HOME
-        order = ['data-testid="last-session"', 'data-testid="play"', 'data-testid="daily-goal"', "game_split.html", "game_accuracy_ranks.html",
-                 'data-testid="checked-recap"', 'aria-label="More"', 'data-testid="home-board"', 'data-testid="share-qr"', "game_discussions.html"]
+        order = ['data-testid="last-session"', 'data-testid="play"', 'data-testid="daily-goal"',
+                 'data-testid="game-home-tabs"', "game_split.html", 'data-testid="checked-recap"',
+                 "game_accuracy_ranks.html", 'data-testid="home-board"', 'data-testid="share-qr"', "game_discussions.html"]
         at = [home.index(marker) for marker in order]
         self.assertEqual(at, sorted(at))

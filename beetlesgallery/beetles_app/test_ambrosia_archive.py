@@ -30,6 +30,6 @@ class AmbrosiaArchiveTests(GameCase):
         self.client.force_login(self.user)
         page = self.client.get("/").content.decode()
         self.assertNotIn('data-testid="sidebar-player"', page)
-        name = '<span class="nav-game-name block font-medium text-gray-700">Beetle Detective</span>'
+        name = '<span class="nav-game-name block font-medium text-gray-700">Play</span>'
         self.assertEqual(page.count(name),
                          2)   # phone menu and desktop sidebar

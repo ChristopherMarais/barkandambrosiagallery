@@ -105,12 +105,12 @@ class OneLinkTests(GameCase):
     def test_the_game_home_has_one_settings_link_for_superusers(self):
         self.client.force_login(self.superuser)
         page = self.client.get(reverse("game_home")).content.decode()
-        self.assertEqual(page.count('data-testid="game-settings-link"'), 1)
+        self.assertEqual(page.count('data-testid="tab-game-settings"'), 1)
         self.assertIn(f'href="{reverse("game_settings")}"', page)
         self.assertNotIn(f'href="{reverse("game_review")}"', page)
         self.assertNotIn(f'href="{reverse("game_staff_unlocks")}"', page)
         self.client.force_login(self.user)
-        self.assertNotIn('data-testid="game-settings-link"', self.client.get(reverse("game_home")).content.decode())
+        self.assertNotIn('data-testid="tab-game-settings"', self.client.get(reverse("game_home")).content.decode())
 
     def test_no_template_links_to_the_old_pages(self):
         root = settings.BASE_DIR / "beetlesgallery" / "templates"

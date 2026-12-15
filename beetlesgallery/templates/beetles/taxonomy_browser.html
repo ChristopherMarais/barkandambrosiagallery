@@ -360,8 +360,8 @@
   </div>
   {% if areas.facts %}
   <p id="taxonomy-edit-banner" data-testid="taxonomy-edit-banner" class="text-xs text-gray-600 mb-3{% if not request.GET.edit %} hidden{% endif %}">
-    Edit mode is on: select any species or group in the tree to add, correct, or remove facts right here without leaving the page.
-    <a href="{% url 'fact_changes' %}" class="underline hover:text-gray-900 ml-1">See all updates</a>
+    Edit mode: select any taxon to edit facts here.
+    <a href="{% url 'fact_changes' %}" class="underline hover:text-gray-900 ml-1">Updates</a>
   </p>
   {% endif %}
 
