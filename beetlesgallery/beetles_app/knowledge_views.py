@@ -18,7 +18,7 @@ What people say about the facts (knowledge_people.py):
 import csv
 
 from django.db.models import Count, F
-from django.http import Http404, StreamingHttpResponse
+from django.http import Http404, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -211,6 +211,8 @@ def group_open(request, rank, name):
         KnowledgeOpenGroup.objects.get_or_create(subject=f"{rank}:{name}", defaults={"opened_by": request.user})
     else:
         KnowledgeOpenGroup.objects.filter(subject=f"{rank}:{name}").delete()
+    if request.POST.get("panel") == "1":
+        return JsonResponse({"ok": True})
     return redirect(reverse("group_page", args=[rank, name]) + "?edit=1")   # the box is on the Edit side
 
 

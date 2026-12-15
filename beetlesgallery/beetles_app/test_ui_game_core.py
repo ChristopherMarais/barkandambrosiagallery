@@ -60,9 +60,9 @@ class HomeWordingTests(GameCase):
         self.assertNotIn("Level 2:", page)
 
     def test_the_more_nav_is_a_two_row_grid_on_a_phone(self):
-        # five icons across broke "Leaderboard" mid-word (#gh-icons-row)
+        # game sub-pages moved to the shared top section tab strip (never breaking "Leaderboard" mid-word)
         page = self.home()
-        self.assertIn("grid grid-cols-3 sm:grid-cols-5", page)
+        self.assertIn('data-testid="page-tabs"', page)
         self.assertIn(">Leaderboard</a>", page)
         self.assertNotIn("Leader&shy;board", page)
 

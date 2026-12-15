@@ -8,8 +8,8 @@ from django.urls import resolve, reverse
 
 from beetlesgallery.beetles_app import site_sections
 from beetlesgallery.beetles_app.areas import (
-    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, FACTS, GAME_PLAY, LOAD_DATA, NOTICE,
-    PREDICTIONS, SPECIES, TAXONOMY_BROWSE, UPDATE, UPLOAD,
+    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, FACTS, GAME_ADMIN, GAME_PLAY,
+    LOAD_DATA, NOTICE, PREDICTIONS, SPECIES, TAXONOMY_BROWSE, UPDATE, UPLOAD,
 )
 from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.site_sections import (
@@ -41,12 +41,12 @@ class ListTests(SimpleTestCase):
 
     def test_menu_order_and_labels(self):
         self.assertEqual([s.key for s in SECTIONS if s.in_menu], ["images", "taxonomy", "ai", "game"])
-        self.assertEqual([s.label for s in SECTIONS if s.in_menu][:3], ["Images", "Taxonomy", "AI"])
+        self.assertEqual([s.label for s in SECTIONS if s.in_menu][:3], ["Images", "Taxonomy", "AI identification"])
 
     def test_every_access_rule_is_data(self):
         known = {site_sections.EVERYONE, site_sections.ACCOUNT, site_sections.SUPERUSER,
-                 BROWSE_IMAGES, BOXES, BULK_VALIDATE, TAXONOMY_BROWSE, FACTS, AI_IDENTIFY, PREDICTIONS, GAME_PLAY,
-                 ACCESS_REQUESTS, NOTICE, (UPLOAD, UPDATE), (BULK_FACTS, SPECIES, LOAD_DATA)}
+                 BROWSE_IMAGES, BOXES, BULK_VALIDATE, TAXONOMY_BROWSE, FACTS, AI_IDENTIFY, PREDICTIONS, GAME_ADMIN,
+                 GAME_PLAY, ACCESS_REQUESTS, NOTICE, (UPLOAD, UPDATE), (BULK_FACTS, SPECIES, LOAD_DATA)}
         for section in SECTIONS:
             self.assertIn(section.access, known)
             for tab in section.tabs:
@@ -68,7 +68,11 @@ class ListTests(SimpleTestCase):
             "/taxonomy/species/X/": ("taxonomy", "browse"),
             "/taxonomy/edits/": ("taxonomy", "edit"),
             "/tools/predictions/0b0b0b0b-0000-0000-0000-000000000000/": ("ai", "predictions"),
-            "/game/leaderboard/": ("game", "play"),
+            "/game/leaderboard/": ("game", "leaderboard"),
+            "/game/unlocks/": ("game", "unlocks"),
+            "/game/expertise/": ("game", "expertise"),
+            "/game/history/": ("game", "history"),
+            "/game/settings/": ("game", "settings"),
             "/tools/site-notice/": ("account", "site_notice"),
             "/tools/access-requests/": ("account", "access_requests"),
             "/tools/access/": ("account", "access"),
@@ -96,8 +100,8 @@ class ListTests(SimpleTestCase):
     def test_phone_title(self):
         self.assertEqual(nav_section_title(ctx("/tools/annotate/")), "Images")
         self.assertEqual(nav_section_title(ctx("/my-uploads/facts/")), "Taxonomy")
-        self.assertEqual(nav_section_title(ctx("/tools/predictions/")), "AI")
-        self.assertEqual(nav_section_title(ctx("/game/")), "Beetle Detective")
+        self.assertEqual(nav_section_title(ctx("/tools/predictions/")), "AI identification")
+        self.assertEqual(nav_section_title(ctx("/game/")), "Play")
         self.assertEqual(nav_section_title(ctx("/my-uploads/")), "Account & settings")
         self.assertEqual(nav_section_title(ctx("/accounts/login/", signed_in=False)), "Login")
         self.assertEqual(nav_section_title(ctx("/interactions/")), "Pathogens")
@@ -111,9 +115,9 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
             del self.user._granted_areas
 
     def test_signed_out_and_basic_see_no_strip(self):
-        """Outside Account, where every account has Account and Data management (it left the menu for a tab)."""
+        """Outside Account and Play (where every signed-in player has section tabs), signed-out and basic accounts see no strip."""
         for user in (AnonymousUser(), self.user):
-            for section in [s for s in SECTIONS if s.key != "account"]:
+            for section in [s for s in SECTIONS if s.key not in ("account", "game") or not user.is_authenticated]:
                 for tab in section.tabs:
                     with self.subTest(user=str(user), tab=tab.key):
                         self.assertEqual(section_tabs(reverse(tab.url_name), user), [])
@@ -153,7 +157,10 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
         self.assertEqual(keys(section_tabs("/tools/classify/", su)), ["identify", "predictions"])
         self.assertEqual(keys(section_tabs("/accounts/me/", su)),
                          ["account", "data", "access_requests", "access", "site_notice"])
-        self.assertEqual(section_tabs("/game/", su), [])
+        self.assertEqual(keys(section_tabs("/game/", self.user)),
+                         ["play", "leaderboard", "unlocks", "expertise", "history"])
+        self.assertEqual(keys(section_tabs("/game/", su)),
+                         ["play", "leaderboard", "unlocks", "expertise", "history", "settings"])
 
     def test_a_tab_shows_exactly_when_its_page_opens(self):
         """may_open agrees with each view: a hidden tab's page refuses, a shown tab's page answers. One exception:
@@ -199,7 +206,8 @@ class PageTests(PageBehaviourCase):
             self.assertIn(f'data-testid="home-section-{key}"', page)
         pathogens = reverse("interactions_preview")
         self.assertEqual(page.count(f'href="{pathogens}"'), 1)
-        self.assertIn("Pathogens (preview)", page)
+        self.assertIn('data-testid="home-pathogens-link"', page)
+        self.assertIn('data-testid="home-pathogens-preview-banner">Preview</span>', page)
 
     def test_no_menu_links_to_pathogens(self):
         self.client.force_login(self.superuser)

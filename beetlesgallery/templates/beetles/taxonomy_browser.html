@@ -344,8 +344,26 @@
 {% endblock %}
 
 {% block content %}
-<section class="relative z-0">
-  <h1 class="page-title">Taxonomy browser</h1>
+<section id="taxonomy-browser-root" class="relative z-0"{% if areas.facts and request.GET.edit %} data-kg-edit{% endif %}>
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+    <h1 class="page-title" style="margin-bottom: 0;">Taxonomy browser</h1>
+    {% if areas.facts %}
+    <div class="flex items-center gap-2">
+      <button type="button" id="taxonomy-edit-toggle" data-testid="taxonomy-edit-toggle"
+        aria-pressed="{% if request.GET.edit %}true{% else %}false{% endif %}"
+        class="{% if request.GET.edit %}btn-primary{% else %}btn-secondary{% endif %} text-sm">
+        <i class="fi fi-rr-edit" aria-hidden="true"></i>
+        <span data-edit-label>{% if request.GET.edit %}Editing facts{% else %}Edit facts{% endif %}</span>
+      </button>
+    </div>
+    {% endif %}
+  </div>
+  {% if areas.facts %}
+  <p id="taxonomy-edit-banner" data-testid="taxonomy-edit-banner" class="text-xs text-gray-600 mb-3{% if not request.GET.edit %} hidden{% endif %}">
+    Edit mode: select any taxon to edit facts here.
+    <a href="{% url 'fact_changes' %}" class="underline hover:text-gray-900 ml-1">Updates</a>
+  </p>
+  {% endif %}
 
   {% if not taxonomy_tree_json or taxonomy_tree_json == "[]" %}
     <div class="rounded-lg border border-gray-200 bg-gray-50 p-6 text-gray-600">
@@ -483,10 +501,69 @@
   buildAutocompleteData();
 
   // ---------- DOM refs ----------
+  const browserSection = document.getElementById("taxonomy-browser-root");
+  const editToggleBtn = document.getElementById("taxonomy-edit-toggle");
+  const editBanner = document.getElementById("taxonomy-edit-banner");
   const rootEl      = document.getElementById("taxonomy-tree-root");
   const detailPanel = document.getElementById("species-detail-panel");
   const detailPlaceholder = document.getElementById("species-detail-placeholder");
   const detailSection = document.getElementById("taxonomy-detail-section");
+
+  function isEditing() {
+    return Boolean(CAN_EDIT && browserSection && browserSection.hasAttribute("data-kg-edit"));
+  }
+
+  function refreshOpenPanel() {
+    var container = detailPanel.querySelector("[data-kg-url]");
+    if (container && window.loadTaxonFacts) {
+      window.loadTaxonFacts(container, container.dataset.kgUrl);
+    }
+    var editLink = detailPanel.querySelector('[data-testid="edit-taxon"]');
+    if (editLink && editLink.closest("#species-detail-panel") && !editLink.closest("[data-kg-url]")) {
+      editLink.textContent = isEditing() ? "Open full edit page" : "Edit";
+    }
+  }
+
+  function setEditing(on) {
+    if (!CAN_EDIT || !browserSection) return;
+    if (on) {
+      browserSection.setAttribute("data-kg-edit", "");
+    } else {
+      browserSection.removeAttribute("data-kg-edit");
+    }
+    if (editToggleBtn) {
+      editToggleBtn.setAttribute("aria-pressed", on ? "true" : "false");
+      editToggleBtn.classList.toggle("btn-primary", on);
+      editToggleBtn.classList.toggle("btn-secondary", !on);
+      var lbl = editToggleBtn.querySelector("[data-edit-label]");
+      if (lbl) lbl.textContent = on ? "Editing facts" : "Edit facts";
+    }
+    if (editBanner) {
+      editBanner.classList.toggle("hidden", !on);
+    }
+    try {
+      var url = new URL(window.location.href);
+      if (on) url.searchParams.set("edit", "1"); else url.searchParams.delete("edit");
+      history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+    } catch (_) {}
+    refreshOpenPanel();
+  }
+
+  if (editToggleBtn) {
+    editToggleBtn.addEventListener("click", function () {
+      setEditing(!isEditing());
+    });
+  }
+
+  // Clicking "Edit" inside the browser's detail panel turns on in-place Edit mode instead of leaving the tree
+  detailPanel.addEventListener("click", function (e) {
+    var editLink = e.target.closest('[data-testid="edit-taxon"]');
+    if (!editLink || !CAN_EDIT || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    if (!isEditing()) {
+      e.preventDefault();
+      setEditing(true);
+    }
+  });
 
   // ---------- phone: the species page over the tree (#618 tax-mobile, tax-mobile-back) ----------
   // Opening it adds a history entry, so the phone's Back button returns to the tree rather than leaving the page.
@@ -725,7 +802,7 @@
           '<svg class="copy-accepted-check" width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="display:none; color:#16a34a;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>' +
         '</button>' +
         '<a href="' + speciesPageUrl(node.species_id) + '" data-testid="open-species-page" style="margin-left:auto; color:#374151; text-decoration:underline;">Open as a page</a>' +
-        (CAN_EDIT ? '<a href="' + speciesPageUrl(node.species_id) + '?edit=1" data-testid="edit-taxon" style="margin-left:8px; color:#374151; text-decoration:underline;">Edit</a>' : '') +
+        (CAN_EDIT ? '<a href="' + speciesPageUrl(node.species_id) + '?edit=1" data-testid="edit-taxon" style="margin-left:8px; color:#374151; text-decoration:underline;">' + (isEditing() ? 'Open full edit page' : 'Edit') + '</a>' : '') +
       '</p>' +
       '<div id="images-section">' +
         '<h3 style="font-size:0.85rem; font-weight:600; color:#4b5563; margin:0 0 8px 0;">Images</h3>' +

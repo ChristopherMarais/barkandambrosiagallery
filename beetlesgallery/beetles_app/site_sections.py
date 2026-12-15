@@ -16,8 +16,8 @@ from dataclasses import dataclass
 from django.urls import reverse
 
 from .areas import (
-    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, FACTS, GAME_PLAY, LOAD_DATA, NOTICE,
-    PREDICTIONS, SPECIES, TAXONOMY_BROWSE, UPDATE, UPLOAD, has_area,
+    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, FACTS, GAME_ADMIN, GAME_PLAY,
+    LOAD_DATA, NOTICE, PREDICTIONS, SPECIES, TAXONOMY_BROWSE, UPDATE, UPLOAD, has_area,
 )
 
 # A page's context may hold these two keys: {tab key: address} to point a tab somewhere else on this page (e.g. the
@@ -90,13 +90,19 @@ SECTIONS = (
         Tab("data", "Data", "taxonomy_data", ("/taxonomy/data/", "/my-uploads/facts/", "/taxonomy/load/"),
             (BULK_FACTS, SPECIES, LOAD_DATA)),
     )),
-    Section("ai", "AI", "fi-rr-sparkles", "Identify a beetle from a photo with IBBI-AI.", (
+    Section("ai", "AI identification", "fi-rr-sparkles", "Identify a beetle from a photo with IBBI-AI.", (
         Tab("identify", "Identify", "tool_classify", ("/tools/classify/",), AI_IDENTIFY),
         Tab("predictions", "Predictions", "upload_predictions", ("/tools/predictions/",), PREDICTIONS),
     )),
-    # The game has its own way around its pages: one tab, so never a strip
-    Section("game", "", "fi-rr-gamepad", "Test your eye and help label beetle images.", (
+    # Play (Beetle Detective): sidebar says "Play"; tabs at the top switch between Play, Leaderboard, Unlocks,
+    # Expertise, History, and (for game admins) Settings.
+    Section("game", "Play", "fi-rr-gamepad", "Test your eye and help label beetle images.", (
         Tab("play", "Play", "game_home", ("/game/",), GAME_PLAY),
+        Tab("leaderboard", "Leaderboard", "game_leaderboard", ("/game/leaderboard/",), GAME_PLAY),
+        Tab("unlocks", "Unlocks", "game_unlocks", ("/game/unlocks/",), GAME_PLAY),
+        Tab("expertise", "Expertise", "game_expertise", ("/game/expertise/",), GAME_PLAY),
+        Tab("history", "History", "game_history", ("/game/history/", "/game/round/"), GAME_PLAY),
+        Tab("settings", "Settings", "game_settings", ("/game/settings/", "/game/scoring/"), GAME_ADMIN),
     )),
     # Signed out, the menus show Login here instead (the login and sign-up pages live under /accounts/ too)
     Section("account", "Account & settings", "fi-rr-user", "", (
@@ -133,9 +139,7 @@ def is_home(path):
 
 
 def label(section, game_name=None):
-    """A section's name: the game's is whatever the game is called."""
-    if section.key == "game":
-        return game_name or "Beetle Detective"
+    """A section's name for the sidebar, mobile top bar, and home buttons."""
     return section.label
 
 

@@ -13,12 +13,7 @@
 
 {% block content %}
 <section class="max-w-4xl space-y-10" data-testid="taxonomy-data-page">
-  <div>
-    <h1 class="page-title">Taxonomy data</h1>
-    <p class="text-sm text-gray-600 mt-1 max-w-2xl">
-      Manage species reference tables, bulk fact updates, and knowledge-graph releases.
-    </p>
-  </div>
+  <h1 class="page-title">Taxonomy data</h1>
 
   {% if areas.bulk_facts or areas.load_data %}
   <section class="space-y-3" aria-labelledby="taxonomy-tools-heading">
@@ -30,7 +25,7 @@
         <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-document"></i></span>
         <span class="flex-1 min-w-0">
           <span class="block text-sm font-semibold text-gray-900">Bulk update facts</span>
-          <span class="block text-xs text-gray-500">Update many facts on the species pages at once, with a spreadsheet.</span>
+          <span class="block text-xs text-gray-500">Update facts from a spreadsheet.</span>
         </span>
         <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0"></i>
       </a>
@@ -43,8 +38,8 @@
         <span class="flex-1 min-w-0">
           <span class="block text-sm font-semibold text-gray-900">Load data</span>
           <span class="block text-xs text-gray-500">
-            Check and load a knowledge-graph release ZIP.
-            {% if latest_release %}Currently loaded: <strong>{{ latest_release.version }}</strong> ({{ latest_release.facts|digit_groups }} facts).{% endif %}
+            Check and load a release ZIP.
+            {% if latest_release %}Loaded: <strong>{{ latest_release.version }}</strong> ({{ latest_release.facts|digit_groups }} facts).{% endif %}
           </span>
         </span>
         <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0"></i>
@@ -57,9 +52,7 @@
   {% if areas.species_tables %}
   <section class="space-y-4" aria-labelledby="species-tables-heading" data-testid="species-tables-section">
     <h2 id="species-tables-heading" class="section-heading">Species tables</h2>
-    <p class="text-sm text-gray-600 max-w-3xl">
-      The two tables every name on the site comes from: labels, the game's name lists, uploads and the AI's answers.
-    </p>
+    <p class="text-sm text-gray-600 max-w-3xl">Reference tables used across the site.</p>
 
     <div class="max-w-xs">
       <label for="taxonomy-selector" class="block text-sm font-semibold text-gray-700 mb-2">Table</label>

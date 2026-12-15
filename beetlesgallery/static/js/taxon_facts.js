@@ -137,6 +137,19 @@
     }
   });
 
+  // Open/close votes & comments inside the taxonomy browser's group panel without leaving the page
+  document.addEventListener("submit", function (e) {
+    var groupForm = e.target.closest("form[data-kg-group-open]");
+    if (!groupForm) return;
+    e.preventDefault();
+    var data = new FormData(groupForm);
+    if (e.submitter && e.submitter.name) data.append(e.submitter.name, e.submitter.value);
+    groupForm.inert = true;
+    fetch(groupForm.action, { method: "POST", body: data, credentials: "same-origin" })
+      .then(function (res) { if (!res.ok) throw new Error(res.status); showAgain(); })
+      .catch(function () { groupForm.inert = false; });
+  });
+
   // Votes and comments: send the form, then show the fact as it is now
   document.addEventListener("submit", function (e) {
     var form = e.target.closest("[data-kg-form]");
@@ -229,7 +242,7 @@
   // For the taxonomy browser: put the facts of a species, or the whole panel of a group, into an element.
   window.loadTaxonFacts = function (element, url) {
     element.dataset.kgUrl = url;
-    fetch(url + "?panel=1").then(read)
+    fetch(inMode(url + "?panel=1")).then(read)
       .then(function (html) {
         if (!element.isConnected) return;
         element.innerHTML = html;
