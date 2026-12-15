@@ -27,7 +27,7 @@
 {% block content %}
 <div id="review" class="max-w-2xl mx-auto" data-report-url="{% url 'game_report_roi' %}" data-round="{{ round.id }}">
 
-  {% url 'game_home' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label=game_name %}
+  {% url 'game_history' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="History" %}
   <div class="rv-cols">
   <div class="rv-side">
   <div class="mb-4">
@@ -63,7 +63,7 @@
   fully correct ones fold into one list below them, and a contents bar stays at the top once there are more than a
   few: numbered chips on a wider screen, a "Jump to" select on a phone (static/js/jump_to.js opens the fold).
   {% endcomment %}
-  <div id="review-nav" class="hidden sticky top-0 z-10 bg-white/95 backdrop-blur py-2 mb-4 -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-gray-100" data-testid="review-toc">
+  <div id="review-nav" class="hidden sticky top-14 lg:top-0 z-10 bg-white/95 backdrop-blur py-2 mb-4 -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-gray-100" data-testid="review-toc">
     <nav id="review-chips" class="hidden sm:flex flex-wrap gap-1.5 text-xs" aria-label="Answers"></nav>
     <select id="review-jump" class="select-chevron sm:hidden w-full h-10 px-3 border border-gray-300 rounded-lg bg-white" aria-label="Jump to answer" data-jump-to>
       <option value="">Jump to&hellip;</option>
@@ -135,6 +135,7 @@
   const csrf = document.querySelector('meta[name="csrf-token"]').content;
   const RANKS = ["subfamily", "tribe", "genus", "species"];
   const IS_SELF = {{ is_self|yesno:"true,false" }};
+  const CAN_FLAG = {% if areas.game_flag %}true{% else %}false{% endif %};
   const CAN_REVOKE = {{ can_revoke|yesno:"true,false" }};   // curators who may validate (#380)
   const ANNOTATE_URL = "{% url 'tool_annotate' %}";
   const $ = (id) => document.getElementById(id);
@@ -243,6 +244,7 @@
       const label = side.report.status === "open" ? "Reported · being checked" : side.report.status === "corrected" ? "Reported · corrected, thanks!" : "Reported · name confirmed";
       return `<span class="text-xs text-gray-500"><i class="fi fi-rr-flag"></i> ${label}</span>`;
     }
+    if (!CAN_FLAG) return "";
     const safeIndex = esc(item.index);
     const safeRoiId = esc(side.roi_id);
     return `<button type="button" class="btn-secondary h-8 px-2.5 gap-1.5 text-xs"

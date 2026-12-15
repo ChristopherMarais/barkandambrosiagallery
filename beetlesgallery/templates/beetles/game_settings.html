@@ -3,11 +3,10 @@
 
 {% block content %}
 <div class="max-w-6xl mx-auto">
-  {% url 'game_home' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label=game_name %}
   <h1 class="page-title">Game settings</h1>
   <nav class="flex flex-wrap gap-x-5 gap-y-1 mb-8 text-sm border-b border-gray-200" aria-label="Sections" data-testid="settings-nav">
-    <a href="#review" class="px-1 py-2 text-gray-700 border-b-2 border-gray-700 font-medium hover:text-gray-900">Review game labels</a>
-    <a href="#unlocks" class="px-1 py-2 text-gray-700 border-b-2 border-gray-700 font-medium hover:text-gray-900">Unlocks</a>
+    <a href="#review" data-settings-tab="review" class="px-1 py-2 text-gray-700 border-b-2 border-gray-700 font-medium hover:text-gray-900">Review game labels</a>
+    <a href="#unlocks" data-settings-tab="unlocks" class="px-1 py-2 text-gray-500 border-b-2 border-transparent hover:text-gray-900 hover:border-gray-300">Unlocks</a>
     <a href="{% url 'game_scoring' %}" class="px-1 py-2 text-gray-500 border-b-2 border-transparent hover:text-gray-900 hover:border-gray-300" data-testid="to-scoring"><i class="fi fi-rr-calculator"></i> Scoring</a>
   </nav>
 
@@ -21,7 +20,7 @@
       </p>
     </div>
     <div class="text-sm">
-      <a href="{% url 'tool_annotate' %}" class="btn-primary px-3" data-testid="to-annotation"><i class="fi fi-rr-edit"></i> Review labels in Image Annotation</a>
+      {% if areas.boxes %}<a href="{% url 'tool_annotate' %}" class="btn-primary px-3" data-testid="to-annotation"><i class="fi fi-rr-edit"></i> Review labels in Image Annotation</a>{% endif %}
       <div class="mt-2 text-gray-600">
         <span class="card-label">Downloads</span>
         <ul class="mt-1 space-y-0.5">
@@ -41,7 +40,7 @@
       with validated images (its species, genera or tribes; all images of one with fewer; at least 10 answers in total) and got at least 90% correct. Larger taxa need more answers.
       A proposal is expert-backed at a rank when an expert for that exact branch agrees and no expert disagrees, and every rank above it is
       expert-backed too. Branches with too few validated ROIs to ever test instead accept players proven in two or more related branches
-      (e.g. other genera of the same tribe). Accept or reject proposals on the <a class="underline" href="{% url 'tool_annotate' %}">annotation page</a>.
+      (e.g. other genera of the same tribe).{% if areas.boxes %} Accept or reject proposals on the <a class="underline" href="{% url 'tool_annotate' %}">annotation page</a>.{% endif %}
     </p>
   </details>
 
@@ -65,14 +64,14 @@
     {% for r in open_reports %}
     <div class="p-3 border border-gray-200 rounded-lg">
       <div class="flex items-baseline gap-2">
-        <a class="font-mono text-xs text-gray-900 underline hover:text-gray-600" href="{% url 'tool_annotate' %}?image={{ r.roi.image_asset_id }}&roi={{ r.roi.id }}">{{ r.roi.id|stringformat:"s"|slice:":8" }}</a>
+        {% if areas.boxes %}<a class="font-mono text-xs text-gray-900 underline hover:text-gray-600" href="{% url 'tool_annotate' %}?image={{ r.roi.image_asset_id }}&roi={{ r.roi.id }}">{{ r.roi.id|stringformat:"s"|slice:":8" }}</a>{% else %}<span class="font-mono text-xs text-gray-700">{{ r.roi.id|stringformat:"s"|slice:":8" }}</span>{% endif %}
         <span class="text-sm text-gray-700">{{ r.roi.taxon.scientific_name|default:"—" }}</span>
       </div>
       {% if r.was_validated %}<div class="text-[10px] text-green-700">was validated</div>{% endif %}
       <p class="mt-1.5 text-sm text-gray-800">{{ r.get_reason_display }}{% if r.note %}<span class="block mt-0.5 text-xs text-gray-500">&ldquo;{{ r.note }}&rdquo;</span>{% endif %}</p>
       <div class="mt-2 pt-2 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
         <span>{{ r.reporter.username }} &middot; {{ r.created_at|date:"M j" }}</span>
-        <a class="text-gray-900 underline hover:text-gray-600" href="{% url 'tool_annotate' %}?image={{ r.roi.image_asset_id }}&roi={{ r.roi.id }}">Open in annotator</a>
+        {% if areas.boxes %}<a class="text-gray-900 underline hover:text-gray-600" href="{% url 'tool_annotate' %}?image={{ r.roi.image_asset_id }}&roi={{ r.roi.id }}">Open in annotator</a>{% endif %}
       </div>
     </div>
     {% empty %}
@@ -156,7 +155,7 @@
       <tbody>
         {% for entry in consensus %}
         <tr class="border-t border-gray-100">
-          <td class="px-3 py-2"><a class="text-gray-900 underline hover:text-gray-600 font-mono text-xs" href="{% url 'tool_annotate' %}?image={{ entry.roi.image_asset_id }}&roi={{ entry.roi.id }}">{{ entry.roi.id|stringformat:"s"|slice:":8" }}</a></td>
+          <td class="px-3 py-2">{% if areas.boxes %}<a class="text-gray-900 underline hover:text-gray-600 font-mono text-xs" href="{% url 'tool_annotate' %}?image={{ entry.roi.image_asset_id }}&roi={{ entry.roi.id }}">{{ entry.roi.id|stringformat:"s"|slice:":8" }}</a>{% else %}<span class="text-gray-700 font-mono text-xs">{{ entry.roi.id|stringformat:"s"|slice:":8" }}</span>{% endif %}</td>
           <td class="px-3 py-2 text-gray-500">{{ entry.roi.taxon.scientific_name|default:"—" }}</td>
           <td class="px-3 py-2 text-right tabular-nums">{{ entry.answers|digit_groups }} <span class="text-gray-500 text-xs">({{ entry.players|digit_groups }} player{{ entry.players|pluralize }})</span></td>
           {% for r, vote in entry.rank_list %}
@@ -216,4 +215,26 @@
   {% include "beetles/includes/pager.html" with page=unlocks param="unlocks_page" anchor="unlocks" %}
   </section>
 </div>
+<script>
+(function () {
+  const links = Array.from(document.querySelectorAll("[data-settings-tab]"));
+  if (!links.length) return;
+  const activeCls = ["text-gray-700", "border-gray-700", "font-medium"];
+  const inactiveCls = ["text-gray-500", "border-transparent", "hover:border-gray-300"];
+  function setActive(name) {
+    links.forEach((a) => {
+      const on = a.dataset.settingsTab === name;
+      activeCls.forEach((c) => a.classList.toggle(c, on));
+      inactiveCls.forEach((c) => a.classList.toggle(c, !on));
+    });
+  }
+  function sync() {
+    const h = (location.hash || "").replace(/^#/, "");
+    setActive(h === "unlocks" || /^p\d+$/.test(h) ? "unlocks" : "review");
+  }
+  links.forEach((a) => a.addEventListener("click", () => setActive(a.dataset.settingsTab)));
+  window.addEventListener("hashchange", sync);
+  sync();
+})();
+</script>
 {% endblock %}

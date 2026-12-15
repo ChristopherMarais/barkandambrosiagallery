@@ -42,11 +42,13 @@ class RecallTests(SeenAgainCase):
     def test_the_last_time_it_was_shown_is_what_counts(self):
         self.assertTrue(self.answer_after(60, 5).seen_before)
 
-    def test_same_points_either_way(self):
+    def test_recent_repeat_earns_reduced_points_while_recall_after_gap_earns_full(self):
         self.answer_after(10)
         recent = self.earned()
         self.answer_after(31)
-        self.assertEqual(self.earned(), recent)
+        after_gap = self.earned()
+        self.assertLess(recent, after_gap)
+        self.assertAlmostEqual(recent, after_gap * 0.5, places=1)
 
     @override_settings(GAME_EXPERTISE_RECALL_DAYS=5)
     def test_the_gap_is_a_setting(self):

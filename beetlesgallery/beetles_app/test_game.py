@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from beetlesgallery.beetles_app import game
-from beetlesgallery.beetles_app.models import GameAnswer, GameRound, Taxon
+from beetlesgallery.beetles_app.models import GameAnswer, GamePreference, GameRound, Taxon
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image, make_taxon
 
 
@@ -306,10 +306,10 @@ class ConsensusTests(GameCase):
 
     def test_reliable_player_outweighs_unreliable(self):
         target = self.roi(validated=False)
-        check = self.roi(self.t_affinis)
         good = GameRound.objects.create(player=self.user, mode="classify", items=[])
         bad = GameRound.objects.create(player=self.staff, mode="classify", items=[])
         for i in range(5):
+            check = self.roi(self.t_affinis)
             GameAnswer.objects.create(round=good, player=self.user, mode="classify", index=i, roi=check,
                                       is_check=True, genus="Xyleborus", correct_genus=True)
             GameAnswer.objects.create(round=bad, player=self.staff, mode="classify", index=i, roi=check,
@@ -321,6 +321,7 @@ class ConsensusTests(GameCase):
         self.assertEqual(entry["ranks"]["genus"]["value"], "Xyleborus")
         self.assertGreater(entry["ranks"]["genus"]["support"], 0.8)
 
+        GamePreference.objects.update_or_create(player=self.user, defaults={"granted_perks": ["proposals"]})
         self.client.force_login(self.superuser)
         csv_text = self.client.get(reverse("game_export", args=["labels"])).content.decode()
         self.assertIn(str(target.id), csv_text)

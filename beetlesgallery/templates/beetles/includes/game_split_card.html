@@ -1,19 +1,16 @@
 {% load beetle_tags %}
-{% comment %}
-One game in game_split.html. Needs ``key``, ``icon`` and ``s`` (its mode_stats, plus ``locked``
-and ``unlock_level`` the view adds so a locked game never looks the same as one just not played yet, #gh-locked);
-with ``link`` the whole card opens History for that game (#574). The card is a div with the History link stretched
-over it, not an <a>, because the "Play" link inside it can't be nested in another link (browsers split the card).
-{% endcomment %}
+{# One game in game_split.html: unlocked cards launch Play for that mode; locked cards open Unlocks. #}
 <div class="relative p-3 bg-gray-50 border border-gray-100 rounded-2xl{% if link %} hover:border-gray-300 hover:bg-gray-100{% endif %}"{% if link %} data-testid="game-card-{{ key }}"{% endif %}>
-    {% if link %}<a href="{% url 'game_history' %}?game={{ key }}" class="absolute inset-0 rounded-2xl" aria-label="{{ key|game_label }}: history"></a>{% endif %}
+    {% if link %}
+    {% if s.locked %}<a href="{% url 'game_unlocks' %}" class="absolute inset-0 rounded-2xl" aria-label="{{ key|game_label }}: unlocks at level {{ s.unlock_level }}"></a>{% else %}<a href="{% url 'game_play' key %}" class="absolute inset-0 rounded-2xl" aria-label="Play {{ key|game_label }}"></a>{% endif %}
+    {% endif %}
     <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi {{ icon }} flex"></i>{{ key|game_label }}</div>
     {% if s.locked %}
     <div class="mt-1 flex items-center gap-1 text-sm font-semibold text-gray-500" data-testid="game-card-locked"><i class="fi fi-rr-lock flex"></i>Locked</div>
     <div class="text-xs text-gray-500">Unlocks at level {{ s.unlock_level }}</div>
     {% elif not s.judged %}
     <div class="mt-1 text-sm font-semibold text-gray-500" data-testid="game-card-unplayed">Not played yet</div>
-    <a href="{% url 'game_play' key %}" class="relative z-10 inline-block text-xs text-gray-700 underline hover:text-gray-900">Play</a>
+    {% if link %}<span class="inline-block text-xs text-gray-700 underline">Play</span>{% else %}<a href="{% url 'game_play' key %}" class="relative z-10 inline-block text-xs text-gray-700 underline hover:text-gray-900">Play</a>{% endif %}
     {% else %}
     <div class="mt-1 text-lg font-bold text-gray-900 tabular-nums"{% if title %} title="{{ title }}"{% endif %}>{% if s.accuracy is not None %}{% widthratio s.accuracy 1 100 %}%{% else %}&mdash;{% endif %}</div>
     <div class="text-xs text-gray-500 tabular-nums">{{ s.points|digit_groups }} pts</div>

@@ -116,7 +116,7 @@ class GameHomeTests(SimpleTestCase):
     def test_the_phone_s_order_is_kept(self):
         home = self.HOME
         order = ['data-testid="last-session"', 'data-testid="play"', 'data-testid="daily-goal"',
-                 'data-testid="game-home-tabs"', "game_split.html", 'data-testid="checked-recap"',
+                 'data-testid="checked-recap"', 'data-testid="game-home-tabs"', "game_split.html",
                  "game_accuracy_ranks.html", 'data-testid="home-board"', 'data-testid="share-qr"', "game_discussions.html"]
         at = [home.index(marker) for marker in order]
         self.assertEqual(at, sorted(at))

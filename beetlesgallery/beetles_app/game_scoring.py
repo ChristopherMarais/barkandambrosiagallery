@@ -754,21 +754,22 @@ def _score(answer, votes_for, judges, model_refs):
     if answer.score_hold:
         return 0.0, AnswerPoints.Basis.NONE, {"held": True}
     if answer.skipped and answer.mode in ("odd", "select"):
-        # the grid games reward saying you're not sure over guessing (#369, #370)
-        return setting("GAME_POINTS_ODD_SKIP", 0.25), AnswerPoints.Basis.UNSURE, {}
+        # Grid skips score 0 by default so Backspace mashing cannot farm points
+        return setting("GAME_POINTS_ODD_SKIP", 0.0), AnswerPoints.Basis.UNSURE, {}
     if answer.skipped or (answer.mode == "pair" and answer.pair_answer == "unsure"):
         return -setting("GAME_POINTS_UNSURE", 0.25), AnswerPoints.Basis.UNSURE, {}
-    retry = setting("GAME_POINTS_RETRY_FACTOR", 0.5) if answer.is_retry else 1.0
+    repeat = bool(answer.is_retry or answer.seen_before)
+    retry = setting("GAME_POINTS_RETRY_FACTOR", 0.5) if repeat else 1.0
     if answer.mode == "select":
         points, basis, detail = select_grid(answer, votes_for, judges, model_refs)
         if basis == AnswerPoints.Basis.TRUTH:
             return points * retry, basis, _retried(detail, answer, retry)
-        return points, basis, detail
+        return points * retry, basis, _retried(detail, answer, retry) if repeat else detail
     if answer.mode == "odd" and answer.picks:   # picks: every answer since grids hid several odd ones (#540)
         points, basis, detail = odd_grid(answer, votes_for, judges, model_refs)
         if basis == AnswerPoints.Basis.TRUTH:
             return points * retry, basis, _retried(detail, answer, retry)
-        return points, basis, detail
+        return points * retry, basis, _retried(detail, answer, retry) if repeat else detail
     if answer.mode == "odd":
         if is_truth(answer.roi):
             scored = odd_truth(answer)
@@ -776,35 +777,35 @@ def _score(answer, votes_for, judges, model_refs):
                 return scored[0] * retry, AnswerPoints.Basis.TRUTH, _retried(scored[1], answer, retry)
             return 0.0, AnswerPoints.Basis.NONE, {}
         points, detail = odd_consensus(answer, votes_for(answer.roi_id), judges, model_refs)
-        return points, AnswerPoints.Basis.CONSENSUS, detail
+        return points * retry, AnswerPoints.Basis.CONSENSUS, detail
     if answer.mode == "classify":
         weight = classify_weight()
         if is_truth(answer.roi):
             points, detail = classify_truth(answer, answer.roi.taxon)
             for rank in detail["ranks"].values():
                 rank["points"] = round(rank["points"] * weight, 2)
-            return points * weight * retry, AnswerPoints.Basis.TRUTH, dict(detail, retry=answer.is_retry, weight=weight)
+            return points * weight * retry, AnswerPoints.Basis.TRUTH, dict(detail, retry=repeat, weight=weight)
         votes = votes_for(answer.roi_id)
         points, detail = consensus_points(answer, votes, judges)
         reference = game_reference.reference_for(answer, votes, judges, model_refs)
         if reference:
             points, detail = _with_reference(answer, reference, detail)
-        return points * weight, AnswerPoints.Basis.CONSENSUS, dict(detail, weight=weight)
+        return points * weight * retry, AnswerPoints.Basis.CONSENSUS, dict(detail, weight=weight)
     a, b = answer.roi, answer.roi_b
     if b is not None and is_truth(a) and is_truth(b):
         scored = pair_truth(answer, a, b)
         if scored:
-            return scored[0] * retry, AnswerPoints.Basis.TRUTH, dict(scored[1], retry=answer.is_retry)
+            return scored[0] * retry, AnswerPoints.Basis.TRUTH, dict(scored[1], retry=repeat)
         return 0.0, AnswerPoints.Basis.NONE, {}
     if b is not None and is_truth(b):
         points, detail = consensus_points(answer, votes_for(answer.roi_id), judges)
-        return points, AnswerPoints.Basis.CONSENSUS, detail
+        return points * retry, AnswerPoints.Basis.CONSENSUS, detail
     return 0.0, AnswerPoints.Basis.NONE, {}
 
 
 def _retried(detail, answer, factor):
-    """A grid answer's detail on a retry (#490): marked, with what it was worth scaled like its points."""
-    if not answer.is_retry:
+    """A grid answer's detail on a retry or recent repeat (#490): marked, with what it was worth scaled like its points."""
+    if not (answer.is_retry or answer.seen_before):
         return detail
     scaled = dict(detail, retry=True, worth=round(float(detail.get("worth", 0.0)) * factor, 2))
     if "share" in detail:
@@ -1088,6 +1089,8 @@ def recompute(player_ids=None):
                 score=total, rating=round(rating, 4), accuracy=accuracy, judged=judged,
                 viewed=len(entries), labelled=sum(1 for a, _ in entries if not a.skipped),
             ))
+    from . import game_board
+    game_board.forget_board_cache()
     return len(players)
 
 

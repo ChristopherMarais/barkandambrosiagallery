@@ -183,7 +183,7 @@ class AnswerTests(OddCase):
         self.assertEqual(data["review"]["grid"]["rank"], "species")
         self.assertGreater(ans.points.points, 0)
 
-    def test_a_wrong_pick_costs_more_than_a_correct_one_earns_and_skip_earns_a_little(self):
+    def test_a_wrong_pick_costs_more_than_a_correct_one_earns_and_skip_costs_nothing(self):
         rnd, item = self.odd_round("species")
         self.answer(rnd, item, pick=self.pick(rnd, item, odd=False))
         wrong = GameAnswer.objects.get()
@@ -193,7 +193,7 @@ class AnswerTests(OddCase):
         rnd2, item2 = self.odd_round("species")   # the same feed, carrying on
         self.answer(rnd2, item2, skipped=True)
         skipped = GameAnswer.objects.get(round=rnd2, index=item2["index"])
-        self.assertEqual((skipped.points.points, skipped.points.basis), (0.25, AnswerPoints.Basis.UNSURE))
+        self.assertEqual((skipped.points.points, skipped.points.basis), (0.0, AnswerPoints.Basis.UNSURE))
 
     def test_a_pick_must_be_one_of_the_beetles_shown(self):
         rnd, item = self.odd_round()

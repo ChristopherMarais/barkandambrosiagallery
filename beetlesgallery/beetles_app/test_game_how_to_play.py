@@ -29,7 +29,7 @@ class GuidanceTests(ScoringCase):
     def test_what_skipping_costs_follows_the_game_on_screen(self):
         page = self.page("game_play", "mixed")
         self.assertIn('data-help-mode="classify pair">costs very little<', page)
-        self.assertIn('data-help-mode="odd select">earns a little<', page)
+        self.assertIn('data-help-mode="odd select">costs nothing<', page)
 
     def test_the_report_menu_says_what_each_reason_means(self):
         page = self.page("game_play", "mixed")

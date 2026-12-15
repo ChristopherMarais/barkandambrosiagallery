@@ -32,7 +32,7 @@
   contents bar stays at the top: chips on a wider screen, a "Jump to" select on a phone (static/js/jump_to.js opens
   the part it jumps to).
   {% endcomment %}
-  <div class="sticky top-0 z-10 bg-white/95 backdrop-blur py-2 mb-6 -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-gray-100" data-testid="how-toc">
+  <div class="sticky top-14 lg:top-0 z-10 bg-white/95 backdrop-blur py-2 mb-6 -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-gray-100" data-testid="how-toc">
     <nav class="hidden sm:flex flex-wrap gap-2 text-sm" aria-label="On this page">
       <a href="#scoring" class="px-3 py-1.5 rounded-full border border-gray-300 hover:bg-gray-50">Scoring</a>
       <a href="#known" class="px-3 py-1.5 rounded-full border border-gray-300 hover:bg-gray-50">Known beetles</a>
@@ -67,7 +67,7 @@
   #618 how-dup: players get the short version here, a few plain lines per game. The point tables, formulas and
   balance checks live only on the Scoring page (game_scoring.html), which superusers reach by the link below.
   {% endcomment %}
-  {% if request.user.is_superuser %}
+  {% if areas.game_admin %}
   <p class="text-sm text-gray-500 mb-3"><a href="{% url 'game_scoring' %}" class="underline hover:text-gray-900" data-testid="how-scoring-link">See the full numbers, balance checks and settings</a></p>
   {% endif %}
   <div class="space-y-3">
@@ -82,8 +82,8 @@
       <ul class="text-sm text-gray-600 list-disc pl-5 space-y-2">
         <li><strong class="text-gray-900">Naming</strong>: each rank you get correct earns points, and Naming pays the most. A wrong rank costs more than a correct one earns, so name a rank only when you&rsquo;re at least {{ confidence }}% sure.</li>
         <li><strong class="text-gray-900">Similarity</strong>: the finer the difference you spot, the more you earn. A cautious answer that is true still earns something; calling two beetles closer relatives than they are costs points.</li>
-        <li><strong class="text-gray-900" data-testid="how-odd">Odd One Out</strong>: all but one beetle share a name; bigger grids hide one to four odd ones, a different number each time, and you pick that many. A wrong pick costs points, so when you&rsquo;re unsure, <strong>Skip</strong>: it earns {{ odd_skip }}.</li>
-        <li><strong class="text-gray-900" data-testid="how-select">Find Them All</strong>: tap every beetle of the group named under the photos. A wrong tap costs points; leaving one out costs nothing.</li>
+        <li><strong class="text-gray-900" data-testid="how-odd">Odd One Out</strong>: all but one beetle share a name; bigger grids hide one to four odd ones, a different number each time, and you pick that many. A wrong pick costs points, so when you&rsquo;re unsure, <strong>Skip</strong>: {% if odd_skip %}it earns {{ odd_skip }}{% else %}it costs nothing (0 points){% endif %}.</li>
+        <li><strong class="text-gray-900" data-testid="how-select">Find Them All</strong>: tap every beetle of the group shown in the prompt. A wrong tap costs points; leaving one out costs nothing.</li>
         <li data-testid="how-grids">Both grids grow as you get better: from 4 to 25 beetles (in Odd One Out, then with two, three and four odd ones). Bigger grids are worth more. A bad photo in a grid? Open it with its corner button and flag it.</li>
         {% if difficulty_spread %}<li data-testid="how-difficulty">In Naming and Similarity, harder beetles are worth more: up to {{ difficulty_spread }}% more on the hardest.</li>{% endif %}
       </ul>
@@ -116,7 +116,7 @@
         <i class="fi fi-rr-angle-small-down text-xl text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
       </summary>
       <div class="px-5 pb-5">
-      <p class="text-sm text-gray-600">When a curator later checks a beetle you answered, your answer is scored again against the real name, up or down, and it counts towards your accuracy and expertise. You'll see it on the game home under <strong>Reviewed by curators</strong>, with the photo and the real name. Points from agreement move as more people answer, whenever anyone finishes playing and every night.</p>
+      <p class="text-sm text-gray-600">When a curator later checks a beetle you answered, your answer is scored again against the real name, up or down, and it counts towards your accuracy and expertise. You'll see it at the top of the game home under <strong>Reviewed by curators</strong> (and any time in <a href="{% url 'game_history' %}?tab=checked" class="underline">History</a>), with the photo and the real name. Points from agreement move as more people answer, whenever anyone finishes playing and every night.</p>
       </div>
       </details>
     </section>
@@ -129,7 +129,7 @@
       </summary>
       <div class="px-5 pb-5">
       <p class="text-sm text-gray-600">A known beetle you got wrong comes back, first in an easier game, marked &ldquo;Seen before&rdquo;. Getting it correct then earns half points. Second tries help your score but not your accuracy, which only counts the first time you see a beetle.</p>
-      <p class="mt-2 text-sm text-gray-600" data-testid="how-seen-again">After each answer you see every beetle&rsquo;s names. Those beetles come back too, usually in another game, so you learn them by playing. The rule of 3: a beetle comes back 3 minutes after you first see it, then 3 hours, 3 days, 3 weeks and 3 months after each time you see it. They earn full points but don&rsquo;t count towards your accuracy or expertise: those only count beetles you name unseen. Once you haven&rsquo;t seen a beetle for {{ recall_days }} day{{ recall_days|pluralize }}, naming it counts again.</p>
+      <p class="mt-2 text-sm text-gray-600" data-testid="how-seen-again">After each answer you see every beetle&rsquo;s names. Those beetles come back too, usually in another game, so you learn them by playing. The rule of 3: a beetle comes back 3 minutes after you first see it, then 3 hours, 3 days, 3 weeks and 3 months after each time you see it. Repeat answers earn half points and don&rsquo;t count towards your accuracy or expertise: those only count beetles you name unseen. Once you haven&rsquo;t seen a beetle for {{ recall_days }} day{{ recall_days|pluralize }}, naming it counts again.</p>
       </div>
       </details>
     </section>
@@ -205,7 +205,7 @@
       <div><dt class="font-semibold text-gray-900">Do I lose points if I flag a photo?</dt>
         <dd>No. It goes to the curators and you get the next beetle.</dd></div>
       <div><dt class="font-semibold text-gray-900">What does skipping cost?</dt>
-        <dd>A tiny {{ unsure }} points in Similarity and Naming, much less than a wrong guess. In Odd One Out and Find Them All, skipping earns {{ odd_skip }}.</dd></div>
+        <dd>A tiny {{ unsure }} points in Similarity and Naming, much less than a wrong guess. In Odd One Out and Find Them All, {% if odd_skip %}skipping earns {{ odd_skip }}{% else %}skipping costs nothing (0 points){% endif %}.</dd></div>
       <div><dt class="font-semibold text-gray-900">Is there a time limit?</dt>
         <dd>No. Take your time, use keys, papers or a reference collection, and stop whenever you like.</dd></div>
       <div><dt class="font-semibold text-gray-900">When should I flag a photo?</dt>
@@ -213,7 +213,7 @@
       <div><dt class="font-semibold text-gray-900">Do other players affect my score?</dt>
         <dd>Only on beetles nobody has checked yet: there you earn points when strong players agree with you, and you never lose any (<a href="#unchecked" class="underline">more</a>). On checked beetles only the real name counts.</dd></div>
       <div><dt class="font-semibold text-gray-900">What is an expert?</dt>
-        <dd>There are two kinds, each for one taxon. A <strong>Naming expert</strong> names its beetles reliably, proven on checked beetles across most of its members: their names for unchecked beetles there can go into the database without review (<a href="#labels" class="underline">more</a>). A <strong>Distinction expert</strong> tells its beetles apart just as reliably but may not know their names; it doesn&rsquo;t unlock anything.</dd></div>
+        <dd>Expertise is earned one taxon at a time. A <strong>Naming expert</strong> names its beetles reliably, proven on checked beetles across most of its members: their names for unchecked beetles there can go into the database without review (<a href="#labels" class="underline">more</a>). A <strong>Distinction expert</strong> tells its beetles apart just as reliably but may not know their names; it doesn&rsquo;t unlock anything.{% if source_on %} A <strong>Literature expert</strong> checks sources reliably in Check the Source, and a <strong>Complete expert</strong> holds all three in the same beetle group.{% endif %}</dd></div>
     </dl>
   </section>
 

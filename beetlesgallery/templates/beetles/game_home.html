@@ -99,14 +99,26 @@
   </p>
   {% endif %}
 
+  {% if checked %}
+  {# Unseen curator reviews promoted above the tabs so pop_unseen() never hides them in an inactive tab #}
+  <div class="gh-checked mb-6" data-testid="checked-recap">
+    <div class="flex items-baseline justify-between mb-2">
+      <h2 class="text-lg font-semibold text-gray-900">Reviewed by curators{% if checked_new > checked|length %} <span class="text-sm font-normal text-gray-500">({{ checked_new }})</span>{% endif %}</h2>
+      <a href="{% url 'game_history' %}?tab=checked" class="text-sm underline text-gray-600 hover:text-gray-900 hit-area">All</a>
+    </div>
+    <p class="mb-2 text-sm text-gray-600" data-testid="checked-since">Since your last visit: {{ checked_new|digit_groups }} answer{{ checked_new|pluralize }} checked, {% if checked_change > 0 %}+{% endif %}{{ checked_change|floatformat:"-1" }} point{{ checked_change|pluralize }}.</p>
+    {% include "beetles/includes/game_checked_list.html" %}
+  </div>
+  {% endif %}
+
   {# Simple in-page tabs so the homescreen stays calm and focused: Games | Stats | Community #}
   <div class="page-tabs-scroll max-w-full overflow-x-auto py-1 mb-4">
     <div class="tab-segmented-group min-w-full sm:min-w-0" role="tablist" aria-label="Game home sections" data-testid="game-home-tabs">
-      <button type="button" role="tab" aria-selected="true" aria-controls="gh-panel-games" data-gh-tab="games" data-testid="gh-tab-games"
+      <button type="button" role="tab" aria-selected="true" tabindex="0" aria-controls="gh-panel-games" data-gh-tab="games" data-testid="gh-tab-games"
         class="tab-segment hit-area whitespace-nowrap tab-segment-active">Games</button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="gh-panel-stats" data-gh-tab="stats" data-testid="gh-tab-stats"
-        class="tab-segment hit-area whitespace-nowrap tab-segment-inactive">My stats{% if checked_new %} ({{ checked_new }}){% endif %}</button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="gh-panel-community" data-gh-tab="community" data-testid="gh-tab-community"
+      <button type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="gh-panel-stats" data-gh-tab="stats" data-testid="gh-tab-stats"
+        class="tab-segment hit-area whitespace-nowrap tab-segment-inactive">Stats</button>
+      <button type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="gh-panel-community" data-gh-tab="community" data-testid="gh-tab-community"
         class="tab-segment hit-area whitespace-nowrap tab-segment-inactive">Community</button>
     </div>
   </div>
@@ -117,19 +129,8 @@
     {% load fact_game_tags %}{% source_game_tile %}
   </section>
 
-  {# Tab 2: My stats #}
+  {# Tab 2: Stats #}
   <section id="gh-panel-stats" role="tabpanel" data-gh-panel="stats" class="mb-6" hidden>
-    {% if checked %}
-    <div class="gh-checked mb-6" data-testid="checked-recap">
-      <div class="flex items-baseline justify-between mb-2">
-        <h2 class="text-lg font-semibold text-gray-900">Reviewed by curators{% if checked_new > checked|length %} <span class="text-sm font-normal text-gray-500">({{ checked_new }})</span>{% endif %}</h2>
-        <a href="{% url 'game_history' %}?tab=checked" class="text-sm underline text-gray-600 hover:text-gray-900 hit-area">All</a>
-      </div>
-      <p class="mb-2 text-sm text-gray-600" data-testid="checked-since">Since your last visit: {{ checked_new|digit_groups }} answer{{ checked_new|pluralize }} checked, {% if checked_change > 0 %}+{% endif %}{{ checked_change|floatformat:"-1" }} point{{ checked_change|pluralize }}.</p>
-      {% include "beetles/includes/game_checked_list.html" %}
-    </div>
-    {% endif %}
-
     <div class="gh-ranks mb-5">
       {% include "beetles/includes/game_accuracy_ranks.html" %}
       {% if fact_summary.sources_checked %}
@@ -196,18 +197,43 @@
     const tabs = Array.from(document.querySelectorAll("[data-gh-tab]"));
     const panels = Array.from(document.querySelectorAll("[data-gh-panel]"));
     if (!tabs.length) return;
-    function show(name) {
+    const valid = new Set(tabs.map((btn) => btn.dataset.ghTab));
+    function show(name, opts) {
+      if (!valid.has(name)) return;
       tabs.forEach((btn) => {
         const on = btn.dataset.ghTab === name;
         btn.setAttribute("aria-selected", on ? "true" : "false");
+        btn.setAttribute("tabindex", on ? "0" : "-1");
         btn.classList.toggle("tab-segment-active", on);
         btn.classList.toggle("tab-segment-inactive", !on);
+        if (on && opts && opts.focus) btn.focus();
       });
       panels.forEach((panel) => {
         panel.hidden = panel.dataset.ghPanel !== name;
       });
+      if (!opts || opts.hash !== false) {
+        try { history.replaceState(null, "", "#" + name); } catch (_) {}
+      }
     }
-    tabs.forEach((btn) => btn.addEventListener("click", () => show(btn.dataset.ghTab)));
+    tabs.forEach((btn, i) => {
+      btn.addEventListener("click", () => show(btn.dataset.ghTab));
+      btn.addEventListener("keydown", (e) => {
+        let next = null;
+        if (e.key === "ArrowRight") next = (i + 1) % tabs.length;
+        else if (e.key === "ArrowLeft") next = (i - 1 + tabs.length) % tabs.length;
+        else if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = tabs.length - 1;
+        if (next === null) return;
+        e.preventDefault();
+        show(tabs[next].dataset.ghTab, { focus: true });
+      });
+    });
+    const fromHash = () => {
+      const h = (location.hash || "").replace(/^#/, "");
+      if (valid.has(h)) show(h, { hash: false });
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
   })();
   </script>
 

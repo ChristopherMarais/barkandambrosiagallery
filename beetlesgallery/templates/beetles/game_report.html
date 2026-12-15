@@ -156,11 +156,11 @@
       </div>
       <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
         <div class="card-label">Reading checks</div>
-        <div class="mt-1 text-xl font-semibold text-gray-900 tabular-nums">{% if fact_summary.check_accuracy is not None %}{% widthratio fact_summary.check_accuracy 1 100 %}%{% else %}-{% endif %}</div>
+        <div class="mt-1 text-xl font-semibold text-gray-900 tabular-nums">{% if fact_summary.check_accuracy is not None %}{% widthratio fact_summary.check_accuracy 1 100 %}%{% else %}&mdash;{% endif %}</div>
       </div>
       <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
         <div class="card-label">Memory recall</div>
-        <div class="mt-1 text-xl font-semibold text-gray-900 tabular-nums">{% if fact_summary.recall_accuracy is not None %}{% widthratio fact_summary.recall_accuracy 1 100 %}%{% else %}-{% endif %}</div>
+        <div class="mt-1 text-xl font-semibold text-gray-900 tabular-nums">{% if fact_summary.recall_accuracy is not None %}{% widthratio fact_summary.recall_accuracy 1 100 %}%{% else %}&mdash;{% endif %}</div>
       </div>
       <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
         <div class="card-label">Flags updated</div>

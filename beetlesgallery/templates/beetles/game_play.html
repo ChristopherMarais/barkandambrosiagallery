@@ -210,7 +210,8 @@
   #game:is([data-mode="odd"], [data-mode="select"]) #photos .zoom-chip { opacity: 0.5; transition: opacity .2s; }
   @media (hover: hover) { #game:is([data-mode="odd"], [data-mode="select"]) #photos .cell:hover .zoom-chip { opacity: 1; } }
   #game #photos .cell:is(.chips-on, .key-cursor) .zoom-chip, #game #photos .zoom-chip:focus-visible { opacity: 1; }
-  #photos:is([data-size="16"], [data-size="25"]) .zoom-chip { width: 1.5rem; height: 1.5rem; top: 0.25rem; right: 0.25rem; }
+  #photos[data-size="16"] .zoom-chip { width: 1.75rem; height: 1.75rem; top: 0.25rem; right: 0.25rem; }
+  #photos[data-size="25"] .zoom-chip { width: 1.625rem; height: 1.625rem; top: 0.1875rem; right: 0.1875rem; }
   /* Grid tiles (r7): the Flag (bottom left) and the beetle's other photos (bottom right, "+2") show while the pointer
      is on the tile, as in the photo games; on a touch screen on the tile last tapped. Hidden, they take no taps. */
   #game:is([data-mode="odd"], [data-mode="select"]) #photos .cell > :is(.report-chip, .more-chip) { opacity: 0; pointer-events: none; transition: opacity .15s; }
@@ -222,7 +223,8 @@
   #game:is([data-mode="odd"], [data-mode="select"]) #photos .more-chip { top: auto; right: 0.375rem; bottom: 0.375rem; }
   #game:is([data-mode="odd"], [data-mode="select"]) #photos .more-chip .more-word { display: none; }
   #game:is([data-mode="odd"], [data-mode="select"]) #photos .report-chip { width: 2rem; height: 2rem; font-size: 0.875rem; }
-  #game #photos:is([data-size="16"], [data-size="25"]) .report-chip { width: 1.5rem; height: 1.5rem; left: 0.25rem; bottom: 0.25rem; font-size: 0.6875rem; }
+  #game #photos[data-size="16"] .report-chip { width: 1.75rem; height: 1.75rem; left: 0.25rem; bottom: 0.25rem; font-size: 0.75rem; }
+  #game #photos[data-size="25"] .report-chip { width: 1.625rem; height: 1.625rem; left: 0.1875rem; bottom: 0.1875rem; font-size: 0.6875rem; }
   #game #photos:is([data-size="16"], [data-size="25"]) .more-chip { right: 0.25rem; bottom: 0.25rem; padding: 0.125rem 0.375rem; font-size: 0.625rem; }
   #photos.revealing .more-chip, #photos .cell.flagged .more-chip { visibility: hidden; }
   #photos[data-size="16"] .tap-mark { width: 1.25rem; height: 1.25rem; }
@@ -671,12 +673,12 @@
   <div id="toolbar" class="hidden items-center gap-2 px-2 py-1.5 border-b border-gray-200 bg-white">
     {# A 14px segmented control that scrolls sideways if it must, not ~11px text squeezed to fit (#play-modes) #}
     <div class="flex flex-1 min-w-0 items-center gap-1.5 overflow-x-auto text-sm font-semibold" role="radiogroup" aria-label="Which game">
-      <button type="button" role="radio" data-play="both" data-short="All" data-long="All modes" class="play-opt play-all shrink-0 h-8 px-2.5 rounded-lg border border-dashed border-gray-400 whitespace-nowrap">All modes</button>
+      <button type="button" role="radio" data-play="both" data-short="All" data-long="All modes" class="play-opt play-all shrink-0 h-10 px-2.5 rounded-lg border border-dashed border-gray-400 whitespace-nowrap">All modes</button>
       <div class="flex shrink-0 gap-1 p-0.5 bg-gray-100 rounded-lg">
-        <button type="button" role="radio" data-play="pair" data-short="Similar" data-long="Similarity" class="play-opt shrink-0 h-8 px-3 rounded-md whitespace-nowrap">Similarity</button>
-        <button type="button" role="radio" data-play="odd" data-short="Odd one" data-long="Odd One Out" class="play-opt shrink-0 h-8 px-3 rounded-md whitespace-nowrap">Odd One Out</button>
-        <button type="button" role="radio" data-play="select" data-short="Find all" data-long="Find Them All" class="play-opt shrink-0 h-8 px-3 rounded-md whitespace-nowrap">Find Them All</button>
-        <button type="button" role="radio" data-play="classify" data-short="Name" data-long="Naming" class="play-opt shrink-0 h-8 px-3 rounded-md whitespace-nowrap">Naming</button>
+        <button type="button" role="radio" data-play="pair" data-short="Similar" data-long="Similarity" class="play-opt shrink-0 h-10 px-3 rounded-md whitespace-nowrap">Similarity</button>
+        <button type="button" role="radio" data-play="odd" data-short="Odd one" data-long="Odd One Out" class="play-opt shrink-0 h-10 px-3 rounded-md whitespace-nowrap">Odd One Out</button>
+        <button type="button" role="radio" data-play="select" data-short="Find all" data-long="Find Them All" class="play-opt shrink-0 h-10 px-3 rounded-md whitespace-nowrap">Find Them All</button>
+        <button type="button" role="radio" data-play="classify" data-short="Name" data-long="Naming" class="play-opt shrink-0 h-10 px-3 rounded-md whitespace-nowrap">Naming</button>
       </div>
     </div>
     {# Focus at the mode tabs' 14px, with a 44px touch target (#play-modes) #}
@@ -779,10 +781,10 @@
       <p class="hidden" data-help-mode="classify">Name it as far as you're sure: subfamily, tribe, genus, species.</p>
       <p class="hidden" data-help-mode="pair">How related are <strong>A</strong> and <strong>B</strong>? Pick the lowest line you're sure of.</p>
       <p class="hidden" data-help-mode="odd">All but one share a name (bigger grids hide up to four). Select the ones that don't, at least as many as the question says, then <strong>Submit</strong>. The grid grows as you get better. A photo's corner button shows it whole, with its Flag.</p>
-      <p class="hidden" data-help-mode="select">Select every beetle of the group named below the photos, then <strong>Submit</strong>. A wrong tap loses points, a missed one doesn't. The grid grows as you get better. A photo's corner button shows it whole, with its Flag.</p>
+      <p class="hidden" data-help-mode="select">Select every beetle of the group shown in the prompt, then <strong>Submit</strong>. A wrong tap loses points, a missed one doesn't. The grid grows as you get better. A photo's corner button (or press-and-hold on touch) shows it whole, with its Flag.</p>
       <ul class="list-disc pl-5 space-y-2 text-sm" data-testid="help-rules">
         <li>Answer only as far as you're sure: a wrong guess costs more than stopping early.</li>
-        <li>Unsure? <strong>Skip</strong> <span data-help-mode="classify pair">costs very little</span><span class="hidden" data-help-mode="odd select">earns a little</span>. Flagging a bad photo costs nothing.</li>
+        <li>Unsure? <strong>Skip</strong> <span data-help-mode="classify pair">costs very little</span><span class="hidden" data-help-mode="odd select">costs nothing</span>. Flagging a bad photo costs nothing.</li>
         <li>A photo must show a good part of the beetle.</li>
         <li>No timer: keys and references are welcome.</li>
         <li>On beetles nobody has checked yet, you earn points when strong players agree with you. Once a curator checks one, it is scored again.</li>
@@ -917,8 +919,8 @@
   let item = null;
   // After Submit the answer is locked in until the next beetle shows: "send" (on its way), "review" (the card is up,
   // the main button says Next), "next" (the next photos are loading). "answer": open for answering.
-  let phase = "answer";
-  let busy = false;              // phase !== "answer": the beetle on screen can't be changed or answered again
+  let phase = "next";
+  let busy = true;               // phase !== "answer": the beetle on screen can't be changed or answered again
   let upcoming = null;           // what comes after the review: the next beetle, or the end of the feed
   let shownAt = 0;
   let readyAt = 0;               // performance.now() before which answers are ignored (button mashing)
@@ -1705,7 +1707,7 @@
       const tips = [];
       if (!prefs.light && p.light) tips.push({ key: "light", el: "light-btn", text: "New: Lighting. Make a dark or flat photo brighter or sharper. Key: E (or L)." });
       if (!opened(prefs, "odd") && opened(p, "odd")) tips.push({ key: "game-odd", el: "toolbar", text: "New game: Odd One Out. All but one beetle share a name; select the one that doesn't." });
-      if (!opened(prefs, "select") && opened(p, "select")) tips.push({ key: "game-select", el: "toolbar", text: "New game: Find Them All. Select every beetle of the group named below the photos." });
+      if (!opened(prefs, "select") && opened(p, "select")) tips.push({ key: "game-select", el: "toolbar", text: "New game: Find Them All. Select every beetle of the group shown in the prompt." });
       if (!opened(prefs, "classify") && opened(p, "classify")) tips.push({ key: "game-classify", el: "toolbar", text: "New game: Naming. Name the beetle, rank by rank, as far as you're sure." });
       if (!prefs.choose_game && p.choose_game) tips.push({ key: "choose-game", el: "toolbar", text: "New: pick one game here, or All modes to mix them." });
       if (!anyFocus(prefs) && anyFocus(p)) tips.push({ key: "focus", el: "focus-btn", text: "New: Focus. Play only beetles from one group you want to learn." });
@@ -1721,8 +1723,8 @@
       const all = b.dataset.play === "both";   // All modes: its own pill, dashed until chosen
       // Full words always, at a readable size, in a row that scrolls sideways if it must (#play-modes)
       b.className = all
-        ? "play-opt play-all shrink-0 whitespace-nowrap inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border " + (on ? "border-gray-600 bg-white text-gray-900 shadow-xs" : why ? "border-dashed border-gray-300 text-gray-400" : "border-dashed border-gray-400 text-gray-600")
-        : "play-opt shrink-0 whitespace-nowrap h-8 px-3 rounded-md " + (on ? "bg-white text-gray-900 shadow-xs" : why ? "text-gray-400" : "text-gray-600");
+        ? "play-opt play-all shrink-0 whitespace-nowrap inline-flex items-center gap-1 h-10 px-2.5 rounded-lg border " + (on ? "border-gray-600 bg-white text-gray-900 shadow-xs" : why ? "border-dashed border-gray-300 text-gray-400" : "border-dashed border-gray-400 text-gray-600")
+        : "play-opt shrink-0 whitespace-nowrap h-10 px-3 rounded-md " + (on ? "bg-white text-gray-900 shadow-xs" : why ? "text-gray-400" : "text-gray-600");
       b.replaceChildren();
       if (why) { const lock = document.createElement("i"); lock.className = "fi fi-rr-lock text-[10px] mr-0.5"; b.append(lock); }
       else if (all) { const mixIcon = document.createElement("i"); mixIcon.className = "fi fi-rr-shuffle text-[11px]"; mixIcon.setAttribute("aria-hidden", "true"); b.append(mixIcon); }
@@ -1905,9 +1907,10 @@
     // Switching game or focus: the beetle on screen stays, locked, with the slim bar, until the new one is in (#542)
     const keep = !!fresh && !$("stage").classList.contains("hidden");
     const before = phase;
-    if (keep) switching(true);   // the old game fades at once (round 5)
     if (keep) setPhase("next");
+    if (keep) switching(true);   // the old game fades at once (round 5)
     else {
+      setPhase("next");   // keep Skip/Submit guarded until initial images finish loading and shownAt/readyAt are set
       show("loading");
       loadingLines();
     }
@@ -2109,6 +2112,7 @@
     resetAnswer();
     resetLight();
     toggleLight(false);
+    if (!busy) setPhase("next");
     show("stage");
     switching(false);
     measureSince("game:next", "game:tiles");   // the tiles are down (the photos may still be on their way)
@@ -2122,11 +2126,11 @@
       // the first time: how to play it (once on this device)
       setTimeout(() => window.gameTour.unlocked([{ key: "odd-intro", el: "photos", text:
         "Odd One Out: all but " + (oddWant > 1 ? oddWant : "one") + " of these share a " + item.rank + ". Select "
-        + "at least " + (oddWant > 1 ? oddWant + " that don't" : "one that doesn't") + ", then Submit. Not sure? Skip for a small bonus. A wrong pick loses points." }]), 400);
+        + "at least " + (oddWant > 1 ? oddWant + " that don't" : "one that doesn't") + ", then Submit. Not sure? Skip costs nothing. A wrong pick loses points." }]), 400);
     }
     if (MODE === "select" && window.gameTour && window.gameTour.unlocked) {
       setTimeout(() => window.gameTour.unlocked([{ key: "select-intro", el: "photos", text:
-        "Find Them All: select every beetle of the group named below, then Submit. Leave out any you're unsure of: a wrong tap loses points, a missed one doesn't." }]), 400);
+        "Find Them All: select every beetle of the group shown in the prompt, then Submit. Leave out any you're unsure of: a wrong tap loses points, a missed one doesn't." }]), 400);
     }
     shownAt = Date.now();
     readyAt = performance.now() + MASH_GUARD_MS;
@@ -2267,7 +2271,9 @@
     // a new step, they are not): the crops the next beetle shows, small ones first (#494)
     const loadNext = (it) => {
       if (!it) return;
-      prefetch(it.images.map((im) => im.small || im.url).concat(it.images.map((im) => im.large).filter(Boolean)));
+      const urls = it.images.map((im) => im.small || im.url);
+      if (!it.sharp_on_zoom && !lean()) urls.push(...it.images.map((im) => im.large).filter(Boolean));
+      prefetch(urls);
     };
     if (upcoming && upcoming.item) loadNext(upcoming.item);
     else if (upcoming && upcoming.itemLoad) upcoming.itemLoad.then(loadNext);
@@ -2632,6 +2638,12 @@
   }
   reviewPhotos($("photos"));
   reviewPhotos($("previous-photos"));
+  // Press-and-hold a grid tile while answering to inspect it whole (and flag it) without accidentally selecting it on touch
+  window.onLongPress($("photos"), ".cell:not(.has-names):not(.flagged)", (c) => {
+    if (busy || (MODE !== "odd" && MODE !== "select")) return;
+    const i = [...$("photos").querySelectorAll(".cell")].indexOf(c);
+    if (i >= 0 && item && item.images[i]) openTile(i);
+  });
   // Swipe on the review card (#603): left for the next beetle, as Next; on your last beetle's card (Back), left
   // returns to the current one. Never while answering: no swipe picks or submits an answer. Not on a zoomed photo.
   const unzoomed = (e) => !(e.target.closest && e.target.closest(".frame.zoomed"));

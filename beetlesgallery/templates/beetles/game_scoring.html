@@ -21,7 +21,7 @@
   <!-- Sticky on desktop so the contents stay reachable on a long page; a "Jump to" select pinned at the top on a
        phone instead, where the chips would just scroll away with the rest of the page (#618 sco-toc). Both open the
        folded section they lead to (static/js/jump_to.js, site-long). -->
-  <div class="sticky top-0 z-10 bg-white/95 backdrop-blur py-2 mb-6 -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-gray-100" data-testid="scoring-toc">
+  <div class="sticky top-14 lg:top-0 z-10 bg-white/95 backdrop-blur py-2 mb-6 -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-gray-100" data-testid="scoring-toc">
     <nav class="hidden sm:flex flex-wrap gap-2 text-sm" aria-label="On this page">
       <a href="#principles" class="px-3 py-1.5 rounded-full border border-gray-300 hover:bg-gray-50">Principles</a>
       <a href="#balance" class="px-3 py-1.5 rounded-full border border-gray-300 hover:bg-gray-50">Balance</a>
@@ -64,7 +64,7 @@
       <li><strong>Claim only what you are sure of.</strong> Every claim (a rank named, a Similarity rung, an Odd One Out pick, a Find Them All tap) earns its points when correct and costs <b>k = {{ wrong_cost|floatformat:2 }}</b> times them when wrong. So a claim pays on average only when the player is at least <b>{% widthratio v.GAME_POINTS_CONFIDENCE 1 100 %}%</b> sure of it; below that, stopping a rank earlier, a more cautious rung or leaving a beetle untapped earns more.</li>
       <li><strong>Wrong is wrong.</strong> Anything claimed that isn't true is a mistake, however much else was right: "same genus" for beetles of two subfamilies is wrong, not partly correct. "Partly correct" is kept for answers that are true as far as they go and stop short.</li>
       <li><strong>Precise beats vague,</strong> when correct: species is worth the most, then genus, tribe, subfamily, and each step deeper is worth more than the one before.</li>
-      <li><strong>Not knowing is cheap.</strong> A skip costs less than the smallest mistake (and earns a little in the grid games), so guessing never pays.</li>
+      <li><strong>Not knowing is cheap.</strong> A skip costs less than the smallest mistake (and costs nothing in the grid games), so guessing never pays.</li>
       <li><strong>The truth decides where we have it.</strong> On validated beetles answers are scored against the real name. Players are never told which beetles those are, so they have to try their best on every one.</li>
       <li><strong>Elsewhere, agreement with strong players.</strong> On unvalidated beetles an answer earns points only when players with a better record (or Naming experts, or a model proven in that group) agree. A rank they dispute takes points back from the rest of the answer, which never goes below zero there, and it earns less than on validated beetles.</li>
       <li><strong>Scores follow the truth over time.</strong> When a beetle is validated or its name corrected, every answer on it is re-scored, up or down: when the player leaves the game, every night, or with "Re-score everyone" below.</li>
@@ -172,8 +172,8 @@ members left out cost nothing; taps on unvalidated beetles are recorded, not sco
       <h3 class="font-semibold text-gray-900 mb-1">In every game</h3>
       <ul class="list-disc pl-5 space-y-1">
         <li><b>Taking part:</b> every real answer earns +{{ v.GAME_POINTS_PARTICIPATION|floatformat:"-2" }} on top, so the score grows with play.</li>
-        <li><b>Skip</b> in Naming and Similarity costs {{ v.GAME_POINTS_UNSURE|floatformat:"-2" }}; in Odd One Out and Find Them All it earns {{ v.GAME_POINTS_ODD_SKIP|floatformat:"-2" }}.</li>
-        <li><b>Seen again:</b> a beetle the player got wrong comes back to be learned and earns ×{{ v.GAME_POINTS_RETRY_FACTOR|floatformat:"-2" }}. Only the first time counts towards accuracy.</li>
+        <li><b>Skip</b> in Naming and Similarity costs {{ v.GAME_POINTS_UNSURE|floatformat:"-2" }}; in Odd One Out and Find Them All it scores {{ v.GAME_POINTS_ODD_SKIP|floatformat:"-2" }}.</li>
+        <li><b>Seen again:</b> a beetle the player got wrong, or saw recently within {{ v.GAME_EXPERTISE_RECALL_DAYS }} days, earns ×{{ v.GAME_POINTS_RETRY_FACTOR|floatformat:"-2" }}. Only the first time counts towards accuracy.</li>
         <li><b>Reported:</b> while a player's report on a beetle is open, their answers on it are held (no points either way).</li>
         <li><b>Score</b> is the running total, never below zero.</li>
       </ul>
