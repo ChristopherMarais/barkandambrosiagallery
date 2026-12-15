@@ -131,9 +131,10 @@ def from_pipeline(raw):
             }
         depth = int(rec.get("depth") or 0)
         # the probability behind what is reported: the deepest rank it is sure of (the species when it is unsure)
-        sure = LEVELS[depth - 1] if depth else "species"
+        sure = LEVELS[depth - 1] if 1 <= depth <= len(LEVELS) else "species"
+        label = "unrecognised" if depth <= 0 else clean(rec.get("reported"))
         out.append({
-            "box": [float(v) for v in box], "score": _prob(score), "label": clean(rec.get("reported")),
+            "box": [float(v) for v in box], "score": _prob(score), "label": label,
             "species": levels["species"]["taxon"], "confidence": levels[sure]["prob"], "depth": depth,
             "levels": levels, "candidates": levels["species"]["top3"],
         })

@@ -1,26 +1,34 @@
 {% extends "base.html" %}
 {% load beetle_tags static %}
 
-{% block title %}Model predictions | Bark & Ambrosia Beetle Gallery{% endblock %}
+{% block title %}Model predictions | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block extra_css %}
+<style>
+  .upload-working { animation: upload-working 1.2s ease-in-out infinite; }
+  @keyframes upload-working { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+  .wide-table { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
+  .wide-table.wide-table-both { overflow-y: auto; }
+</style>
+{% endblock %}
 
 {% block content %}
-<section class="max-w-3xl">
-  <h1 class="page-title">Model predictions</h1>
-  <p class="text-gray-600 mb-2">
-    Upload an AI model's species guesses for ROIs. They appear as an unverified suggestion on ROIs that
-    have no species label yet, and they set how hard the game treats each image.
-    A prediction never changes an ROI's label.
-  </p>
-  <p class="text-sm text-gray-500 mb-8">
-    Start from the <a href="{% static 'downloads/predictions_upload_template.csv' %}" class="underline hover:text-gray-800">CSV template</a>.
-  </p>
+<section class="max-w-4xl space-y-6" data-testid="upload-predictions-page">
+  <div>
+    <h1 class="page-title">Upload predictions</h1>
+    <p class="text-sm text-gray-600 mt-1 max-w-2xl" data-testid="predictions-intro">
+      Upload an AI model's species guesses for ROIs. They appear as an unverified suggestion on ROIs that
+      have no species label yet, and they set how hard the game treats each image.
+      A prediction never changes an ROI's label.
+    </p>
+  </div>
 
   {% if error %}
-  <div class="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">{{ error }}</div>
+  <div class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">{{ error }}</div>
   {% endif %}
 
   {% if result %}
-  <div class="mb-8 rounded-xl border p-5 {% if result.ok %}border-green-200 bg-green-50{% else %}border-red-200 bg-red-50{% endif %}" role="status">
+  <div class="rounded-xl border p-5 {% if result.ok %}border-green-200 bg-green-50{% else %}border-red-200 bg-red-50{% endif %}" role="status">
     {% if result.ok %}
       <h2 class="text-lg font-semibold text-green-900 mb-1">
         {% if result.dry_run %}{{ filename }} is valid{% else %}Saved {{ filename }}{% endif %}
@@ -48,53 +56,327 @@
   </div>
   {% endif %}
 
-  <form method="post" enctype="multipart/form-data" class="mb-10 bg-gray-50 rounded-xl p-6 border border-gray-200 shadow-xs space-y-5">
-    {% csrf_token %}
-    {% include "beetles/includes/drop_zone.html" with input_id="csv_file" label="Predictions file" type_label=".csv" max_mb=max_mb accept=".csv,text/csv" required=True small=True %}
-    <div class="grid gap-4 sm:grid-cols-2">
-      <div>
-        <label for="model_name" class="block text-sm font-semibold text-gray-700 mb-2">Model name <span class="font-normal text-gray-500">(if the file has no model_name column)</span></label>
-        <input id="model_name" name="model_name" type="text" maxlength="100" placeholder="ibbi-rtdetr"
-          class="w-full px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700">
+  <div id="predictions-ajax-result" class="hidden rounded-xl border p-5" role="status" aria-live="polite" data-testid="predictions-ajax-result"></div>
+
+  <div class="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden">
+    <button type="button" onclick="openModal('modal-upload-predictions')" data-testid="open-upload-predictions"
+      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-upload"></i></span>
+      <span class="flex-1 min-w-0">
+        <span class="block text-sm font-semibold text-gray-900">Upload model predictions</span>
+        <span class="block text-xs text-gray-500">CSV of species predictions and optional bounding boxes.</span>
+      </span>
+      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0"></i>
+    </button>
+
+    <button type="button" onclick="openModal('modal-prediction-columns')" data-testid="open-prediction-columns"
+      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-book-alt"></i></span>
+      <span class="flex-1 min-w-0">
+        <span class="block text-sm font-semibold text-gray-900">What the columns mean</span>
+        <span class="block text-xs text-gray-500">Column guide for model prediction CSVs.</span>
+      </span>
+      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0"></i>
+    </button>
+  </div>
+</section>
+
+{# --- MODAL 1: UPLOAD MODEL PREDICTIONS --- #}
+<div id="modal-upload-predictions" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-predictions" role="dialog" aria-modal="true">
+  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-upload-predictions')"></div>
+  <div class="flex min-h-screen items-center justify-center p-4 text-center">
+    <div class="relative w-full max-w-lg transform overflow-hidden rounded-lg bg-white text-left shadow-xl transition-all">
+      <form method="post" id="form-upload-predictions" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+          <div class="block">
+            <div class="mx-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gray-600 mb-4">
+              <i class="fi fi-rr-upload text-white text-lg"></i>
+            </div>
+            <div class="mt-3 text-center w-full">
+              <h3 class="text-lg font-medium leading-6 text-gray-900" id="modal-title-predictions">Upload model predictions</h3>
+              <div class="mt-4 text-sm text-gray-500">
+                <p class="mb-4">The whole file is checked before anything is saved. If any row is wrong, nothing is saved and every problem is listed with its row number.</p>
+
+                <div class="flex gap-3 mb-6">
+                  <a href="{% static 'downloads/predictions_upload_template.csv' %}"
+                    class="flex-1 flex items-center justify-center gap-2 rounded-lg border border-dashed border-gray-300 bg-gray-50 px-3 py-3 text-sm font-bold text-gray-600 hover:bg-gray-100 hover:border-gray-400 hover:text-gray-800 transition text-center">
+                    <i class="fi fi-rr-download"></i>
+                    <span>Download CSV template</span>
+                  </a>
+                  <button type="button" onclick="openModal('modal-prediction-columns')"
+                    class="flex-1 flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-3 text-sm font-bold text-gray-600 hover:bg-gray-50 hover:text-gray-600 transition shadow-xs">
+                    <i class="fi fi-rr-book-alt"></i>
+                    <span>What the columns mean</span>
+                  </button>
+                </div>
+
+                <div class="mb-4 text-left">
+                  {% include "beetles/includes/drop_zone.html" with input_id="csv_file" label="Predictions file" type_label=".csv" max_mb=max_mb accept=".csv,text/csv" required=True small=True %}
+                </div>
+
+                <div class="grid gap-4 sm:grid-cols-2 text-left mb-4">
+                  <div>
+                    <label for="model_name" class="block text-sm font-semibold text-gray-700 mb-1">Model name <span class="font-normal text-gray-500 text-xs">(default)</span></label>
+                    <input id="model_name" name="model_name" type="text" maxlength="100" placeholder="ibbi-rtdetr"
+                      class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-700">
+                  </div>
+                  <div>
+                    <label for="model_version" class="block text-sm font-semibold text-gray-700 mb-1">Model version <span class="font-normal text-gray-500 text-xs">(optional)</span></label>
+                    <input id="model_version" name="model_version" type="text" maxlength="50" placeholder="2026-09"
+                      class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-700">
+                  </div>
+                </div>
+
+                <label class="flex items-center gap-2 text-sm text-gray-700 text-left cursor-pointer">
+                  <input type="checkbox" name="dry_run" class="h-4 w-4 rounded-sm border-gray-300 accent-gray-600"> Check the file only, don't save anything
+                </label>
+
+                <div id="progress-container-predictions" class="hidden mt-4">
+                  <div class="progress-bar h-1.5">
+                    <div id="progress-bar-predictions" class="progress-bar-fill transition-all duration-300" style="width: 0%"></div>
+                  </div>
+                  <p id="progress-text-predictions" class="text-sm text-gray-500 mt-2 text-center">Starting upload...</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="bg-gray-50 px-4 py-3 flex w-full justify-between items-center sm:px-6">
+          <button type="button" onclick="closeModal('modal-upload-predictions')" class="btn-secondary">Cancel</button>
+          <button type="submit" id="submit-predictions" disabled class="btn-primary">
+            <i class="fi fi-rr-upload"></i><span>Upload predictions</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+{# --- MODAL 2: WHAT THE COLUMNS MEAN --- #}
+<div id="modal-prediction-columns" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="columns" role="dialog" aria-modal="true">
+  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-prediction-columns')"></div>
+  <div class="flex min-h-screen items-center justify-center p-4">
+    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90vh]">
+      <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+        <h3 class="text-xl font-bold text-gray-800 flex items-center gap-2" id="columns">
+          <i class="fi fi-rr-book-alt text-gray-500"></i>
+          What the columns mean
+        </h3>
+        <button type="button" onclick="closeModal('modal-prediction-columns')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
+          <i class="fi fi-rr-cross text-lg"></i>
+        </button>
       </div>
-      <div>
-        <label for="model_version" class="block text-sm font-semibold text-gray-700 mb-2">Model version <span class="font-normal text-gray-500">(optional)</span></label>
-        <input id="model_version" name="model_version" type="text" maxlength="50" placeholder="2026-09"
-          class="w-full px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700">
+      {# Below sm the column name and its description stack instead of running off-screen in a wide row #}
+      <div class="wide-table wide-table-both p-0">
+        <table class="table-cards w-full text-sm text-left border-collapse block sm:table">
+          <tbody class="divide-y divide-gray-100 text-gray-700 block sm:table-row-group">
+            <tr class="block sm:table-row py-2 sm:py-0 hover:bg-gray-50"><td class="block sm:table-cell px-6 pt-3 sm:py-2 font-mono text-xs font-semibold text-gray-900 sm:whitespace-nowrap">record_id</td><td class="block sm:table-cell px-6 pb-3 sm:py-2 text-gray-600">The ROI's id (the record_id column of a gallery download). Leave it empty for a box the model found.</td></tr>
+            <tr class="block sm:table-row py-2 sm:py-0 hover:bg-gray-50"><td class="block sm:table-cell px-6 pt-3 sm:py-2 font-mono text-xs font-semibold text-gray-900 sm:whitespace-nowrap">image_id, bbox_x, bbox_y, bbox_width, bbox_height</td><td class="block sm:table-cell px-6 pb-3 sm:py-2 text-gray-600">Only when record_id is empty: the image and the box (fractions of the image, top-left corner). The same box already on the image is used; otherwise the box is added, with no species label.</td></tr>
+            <tr class="block sm:table-row py-2 sm:py-0 hover:bg-gray-50"><td class="block sm:table-cell px-6 pt-3 sm:py-2 font-mono text-xs font-semibold text-gray-900 sm:whitespace-nowrap">valid_species_id</td><td class="block sm:table-cell px-6 pb-3 sm:py-2 text-gray-600">The predicted species, as in the species list. Required.</td></tr>
+            <tr class="block sm:table-row py-2 sm:py-0 hover:bg-gray-50"><td class="block sm:table-cell px-6 pt-3 sm:py-2 font-mono text-xs font-semibold text-gray-900 sm:whitespace-nowrap">confidence</td><td class="block sm:table-cell px-6 pb-3 sm:py-2 text-gray-600">0 to 1 (0.87, not 87). Required.</td></tr>
+            <tr class="block sm:table-row py-2 sm:py-0 hover:bg-gray-50"><td class="block sm:table-cell px-6 pt-3 sm:py-2 font-mono text-xs font-semibold text-gray-900 sm:whitespace-nowrap">model_name</td><td class="block sm:table-cell px-6 pb-3 sm:py-2 text-gray-600">Or give one name for the whole file above.</td></tr>
+            <tr class="block sm:table-row py-2 sm:py-0 hover:bg-gray-50"><td class="block sm:table-cell px-6 pt-3 sm:py-2 font-mono text-xs font-semibold text-gray-900 sm:whitespace-nowrap">model_version</td><td class="block sm:table-cell px-6 pb-3 sm:py-2 text-gray-600">Optional. Uploading the same model and version again replaces its predictions.</td></tr>
+            <tr class="block sm:table-row py-2 sm:py-0 hover:bg-gray-50"><td class="block sm:table-cell px-6 pt-3 sm:py-2 font-mono text-xs font-semibold text-gray-900 sm:whitespace-nowrap">top_k</td><td class="block sm:table-cell px-6 pb-3 sm:py-2 text-gray-600">Optional further candidates, best first: <span class="font-mono">1733:0.08;2210:0.03</span></td></tr>
+            <tr class="block sm:table-row py-2 sm:py-0 hover:bg-gray-50"><td class="block sm:table-cell px-6 pt-3 sm:py-2 font-mono text-xs font-semibold text-gray-900 sm:whitespace-nowrap">subfamily, tribe, genus</td><td class="block sm:table-cell px-6 pb-3 sm:py-2 text-gray-600">Optional: what the model said at that rank, each with a <span class="font-mono">&lt;rank&gt;_confidence</span> column (0 to 1), e.g. <span class="font-mono">genus=Xyleborus, genus_confidence=0.92</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap justify-between items-center gap-3 shrink-0">
+        <p class="text-xs text-gray-500">
+          For a large file, use <span class="font-mono">manage.py import_model_predictions</span> on the server.
+        </p>
+        <button type="button" onclick="closeModal('modal-prediction-columns')" class="btn-secondary">Close</button>
       </div>
     </div>
-    <label class="flex items-center gap-2 text-sm text-gray-700">
-      <input type="checkbox" name="dry_run" class="rounded-sm border-gray-300"> Check the file only, don't save anything
-    </label>
-    <button type="submit" id="submit-predictions" disabled class="btn-primary">
-      <i class="fi fi-rr-upload"></i><span>Upload predictions</span>
-    </button>
-  </form>
-  <script>
-    document.getElementById("csv_file").addEventListener("change", function () {
-      document.getElementById("submit-predictions").disabled = !this.files.length;
-    });
-  </script>
-
-  <h2 id="columns" class="text-xl font-semibold text-gray-900 mb-3">Columns</h2>
-  {# Below sm the field name and its description stack instead of running off-screen in a wide, mostly-empty row #}
-  <div class="rounded-xl border border-gray-200 bg-white overflow-hidden">
-    <table class="w-full text-sm block sm:table">
-      <tbody class="divide-y divide-gray-100 block sm:table-row-group">
-        <tr class="block sm:table-row py-2 sm:py-0"><td class="block sm:table-cell px-4 pt-3 sm:py-2 font-mono text-gray-900 sm:whitespace-nowrap">record_id</td><td class="block sm:table-cell px-4 pb-3 sm:py-2 text-gray-600">The ROI's id (the record_id column of a gallery download). Leave it empty for a box the model found.</td></tr>
-        <tr class="block sm:table-row py-2 sm:py-0"><td class="block sm:table-cell px-4 pt-3 sm:py-2 font-mono text-gray-900 sm:whitespace-nowrap">image_id, bbox_x, bbox_y, bbox_width, bbox_height</td><td class="block sm:table-cell px-4 pb-3 sm:py-2 text-gray-600">Only when record_id is empty: the image and the box (fractions of the image, top-left corner). The same box already on the image is used; otherwise the box is added, with no species label.</td></tr>
-        <tr class="block sm:table-row py-2 sm:py-0"><td class="block sm:table-cell px-4 pt-3 sm:py-2 font-mono text-gray-900 sm:whitespace-nowrap">valid_species_id</td><td class="block sm:table-cell px-4 pb-3 sm:py-2 text-gray-600">The predicted species, as in the species list. Required.</td></tr>
-        <tr class="block sm:table-row py-2 sm:py-0"><td class="block sm:table-cell px-4 pt-3 sm:py-2 font-mono text-gray-900 sm:whitespace-nowrap">confidence</td><td class="block sm:table-cell px-4 pb-3 sm:py-2 text-gray-600">0 to 1 (0.87, not 87). Required.</td></tr>
-        <tr class="block sm:table-row py-2 sm:py-0"><td class="block sm:table-cell px-4 pt-3 sm:py-2 font-mono text-gray-900 sm:whitespace-nowrap">model_name</td><td class="block sm:table-cell px-4 pb-3 sm:py-2 text-gray-600">Or give one name for the whole file above.</td></tr>
-        <tr class="block sm:table-row py-2 sm:py-0"><td class="block sm:table-cell px-4 pt-3 sm:py-2 font-mono text-gray-900 sm:whitespace-nowrap">model_version</td><td class="block sm:table-cell px-4 pb-3 sm:py-2 text-gray-600">Optional. Uploading the same model and version again replaces its predictions.</td></tr>
-        <tr class="block sm:table-row py-2 sm:py-0"><td class="block sm:table-cell px-4 pt-3 sm:py-2 font-mono text-gray-900 sm:whitespace-nowrap">top_k</td><td class="block sm:table-cell px-4 pb-3 sm:py-2 text-gray-600">Optional further candidates, best first: <span class="font-mono">1733:0.08;2210:0.03</span></td></tr>
-        <tr class="block sm:table-row py-2 sm:py-0"><td class="block sm:table-cell px-4 pt-3 sm:py-2 font-mono text-gray-900 sm:whitespace-nowrap">subfamily, tribe, genus</td><td class="block sm:table-cell px-4 pb-3 sm:py-2 text-gray-600">Optional: what the model said at that rank, each with a <span class="font-mono">&lt;rank&gt;_confidence</span> column (0 to 1), e.g. <span class="font-mono">genus=Xyleborus, genus_confidence=0.92</span></td></tr>
-      </tbody>
-    </table>
   </div>
-  <p class="text-sm text-gray-500 mt-3">
-    The whole file is checked before anything is saved. If any row is wrong, nothing is saved and every problem is listed with its row number.
-    For a large file, use <span class="font-mono">manage.py import_model_predictions</span> on the server.
-  </p>
-</section>
+</div>
+
+<script>
+  function openModal(modalId) {
+    const el = document.getElementById(modalId);
+    if (el) el.classList.remove('hidden');
+  }
+  function closeModal(modalId) {
+    const el = document.getElementById(modalId);
+    if (el) el.classList.add('hidden');
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    for (const id of ['modal-prediction-columns', 'modal-upload-predictions']) {
+      const el = document.getElementById(id);
+      if (el && !el.classList.contains('hidden')) {
+        closeModal(id);
+        break;
+      }
+    }
+  });
+
+  document.addEventListener('DOMContentLoaded', function () {
+    const csvInput = document.getElementById("csv_file");
+    const submitBtn = document.getElementById("submit-predictions");
+    const form = document.getElementById("form-upload-predictions");
+    const progressContainer = document.getElementById("progress-container-predictions");
+    const progressBar = document.getElementById("progress-bar-predictions");
+    const progressText = document.getElementById("progress-text-predictions");
+    const resultCard = document.getElementById("predictions-ajax-result");
+    let pollTimer = null;
+
+    if (csvInput && submitBtn) {
+      csvInput.addEventListener("change", function () {
+        submitBtn.disabled = !this.files.length;
+      });
+    }
+
+    function groupNum(n) {
+      return String(n ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    }
+
+    function setTabBusy(busy) {
+      if (typeof window.setTabLoading === 'function') window.setTabLoading(busy);
+    }
+
+    function showProgressError(msg) {
+      setTabBusy(false);
+      progressContainer.classList.remove('hidden');
+      progressBar.classList.remove('upload-working');
+      progressBar.classList.add('bg-red-600');
+      progressBar.style.width = '100%';
+      progressText.textContent = msg;
+      progressText.classList.remove('text-gray-500');
+      progressText.classList.add('text-red-600');
+      submitBtn.disabled = !csvInput.files.length;
+    }
+
+    function renderAjaxResult(filename, dryRun, res) {
+      resultCard.replaceChildren();
+      const ok = !!(res && res.ok);
+      resultCard.className = 'rounded-xl border p-5 ' + (ok ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50');
+      const heading = document.createElement('h2');
+      heading.className = 'text-lg font-semibold mb-1 ' + (ok ? 'text-green-900' : 'text-red-900');
+      if (ok) {
+        heading.textContent = dryRun ? `${filename} is valid` : `Saved ${filename}`;
+        const p = document.createElement('p');
+        p.className = 'text-sm text-green-900';
+        const rows = res.rows || 0;
+        const parts = [`${groupNum(rows)} row${rows === 1 ? '' : 's'}: ${groupNum(res.created)} new, ${groupNum(res.updated)} replacing an earlier upload.`];
+        if (res.boxes_created || res.boxes_matched) {
+          parts.push(`Boxes: ${groupNum(res.boxes_created)} new, ${groupNum(res.boxes_matched)} already on the site.`);
+        }
+        if (res.skipped) {
+          parts.push(`${groupNum(res.skipped)} left out: a better model already named those beetles.`);
+        }
+        if (dryRun) {
+          parts.push('This was a check only, so nothing was saved.');
+        }
+        p.textContent = parts.join(' ');
+        resultCard.append(heading, p);
+      } else {
+        heading.textContent = `${filename} was not saved`;
+        const errCount = (res && res.error_count) || ((res && res.errors) ? res.errors.length : 1);
+        const p = document.createElement('p');
+        p.className = 'text-sm text-red-900 mb-3';
+        p.textContent = `${groupNum(errCount)} problem${errCount === 1 ? '' : 's'} found, so nothing was saved. Fix them and upload the file again.`;
+        resultCard.append(heading, p);
+        const list = (res && res.errors) || [];
+        if (list.length) {
+          const ul = document.createElement('ul');
+          ul.className = 'text-sm text-red-900 list-disc pl-5 space-y-1';
+          list.forEach(function (msg) {
+            const li = document.createElement('li');
+            li.textContent = msg;
+            ul.appendChild(li);
+          });
+          resultCard.appendChild(ul);
+        }
+        if (res && res.hidden_errors) {
+          const more = document.createElement('p');
+          more.className = 'text-sm text-red-900 mt-2';
+          more.textContent = `\u2026and ${res.hidden_errors} more.`;
+          resultCard.appendChild(more);
+        }
+      }
+      resultCard.classList.remove('hidden');
+      resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function pollStatus(statusUrl, fallbackName) {
+      let failures = 0;
+      async function tick() {
+        try {
+          const res = await fetch(statusUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          failures = 0;
+          const pct = Math.max(5, Math.min(100, Number(data.percent) || 0));
+          progressBar.style.width = pct + '%';
+          progressText.textContent = (data.phase || 'Processing...') + (pct > 0 && pct < 100 ? ` (${pct}%)` : '');
+          if (data.done) {
+            setTabBusy(false);
+            progressBar.classList.remove('upload-working');
+            progressContainer.classList.add('hidden');
+            submitBtn.disabled = !csvInput.files.length;
+            closeModal('modal-upload-predictions');
+            renderAjaxResult(data.filename || fallbackName, !!data.dry_run, data.result);
+            return;
+          }
+          pollTimer = setTimeout(tick, 1000);
+        } catch (err) {
+          if (++failures >= 5) {
+            showProgressError('Lost connection while checking upload status. Please reload and try again.');
+            return;
+          }
+          pollTimer = setTimeout(tick, 1500);
+        }
+      }
+      pollTimer = setTimeout(tick, 1000);
+    }
+
+    if (form) {
+      form.addEventListener('submit', async function (e) {
+        if (!window.fetch || !window.FormData) return;
+        e.preventDefault();
+        if (!csvInput.files.length) return;
+        if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+
+        const fileName = csvInput.files[0].name || 'predictions.csv';
+        submitBtn.disabled = true;
+        progressText.classList.remove('text-red-600');
+        progressText.classList.add('text-gray-500');
+        progressBar.classList.remove('bg-red-600');
+        progressBar.classList.add('upload-working');
+        progressBar.style.width = '10%';
+        progressText.textContent = 'Uploading...';
+        progressContainer.classList.remove('hidden');
+        setTabBusy(true);
+
+        try {
+          const res = await fetch(form.action || window.location.href, {
+            method: 'POST',
+            body: new FormData(form),
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+          });
+          let data = null;
+          if ((res.headers.get('content-type') || '').includes('application/json')) {
+            try { data = await res.json(); } catch (err) { data = null; }
+          }
+          if (res.ok && data && data.success && data.status_url) {
+            progressBar.style.width = '20%';
+            progressText.textContent = 'Queued for checking...';
+            pollStatus(data.status_url, fileName);
+          } else if (res.status === 413) {
+            showProgressError('The file is too large for the server.');
+          } else if (res.status === 403) {
+            showProgressError('This page has expired. Please reload and try again.');
+          } else {
+            showProgressError((data && data.error) || 'Could not start the upload. Please try again.');
+          }
+        } catch (err) {
+          showProgressError('Could not reach the server. Check your connection and try again.');
+        }
+      });
+    }
+  });
+</script>
 {% endblock %}

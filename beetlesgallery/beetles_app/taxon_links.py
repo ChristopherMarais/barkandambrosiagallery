@@ -67,11 +67,36 @@ def _reported(det, levels):
     return (rank, levels[rank].get("taxon")) if rank in levels else (None, None)
 
 
+def _is_unrecognised(det):
+    """True when the model could not place the box at any rank or labelled it unrecognised."""
+    depth = det.get("depth")
+    if isinstance(depth, (int, float)) and not isinstance(depth, bool) and depth == 0:
+        return True
+    label = det.get("label")
+    if isinstance(label, str):
+        norm = _key(label)
+        if norm in ("unrecognised", "unrecognized") or "not a known" in norm:
+            return True
+    return False
+
+
+def _species_name(det, levels):
+    """The species name for a box, from its levels or top-level species/label."""
+    if "species" in levels and isinstance(levels["species"].get("taxon"), str):
+        return levels["species"]["taxon"]
+    for field in ("species", "label"):
+        value = det.get(field)
+        if isinstance(value, str) and value.strip():
+            return value
+    return ""
+
+
 def _ours(boxes):
     """
-    {rank: {name key: (the name as we spell it, what taxon_url needs for it)}} for the names in ``boxes`` that are
-    in our species list. One read of that list, however many names and boxes there are: a subfamily alone matches
-    most of it, so asking the database for the matching rows only would save nothing.
+    {rank: {name key: (the name as we spell it, what taxon_url needs for it, ...)}} for the names in ``boxes`` that
+    are in our species list. Species entries include a third element with non-empty taxonomy ranks from Taxon.
+    One read of that list, however many names and boxes there are: a subfamily alone matches most of it, so asking
+    the database for the matching rows only would save nothing.
     """
     wanted = {rank: set() for rank in LEVELS}
     for det, levels in boxes:
@@ -80,6 +105,9 @@ def _ours(boxes):
         rank, name = _reported(det, levels)
         if rank:
             wanted[rank].add(_key(name))
+        species_name = _species_name(det, levels)
+        if species_name:
+            wanted["species"].add(_key(species_name))
     for names in wanted.values():
         names.discard("")
     ours = {rank: {} for rank in LEVELS}
@@ -94,15 +122,19 @@ def _ours(boxes):
                 ours[rank].setdefault(key, (above[depth - 1], dict(zip(RANKS[:depth], above))))
         key = _key(name)
         if key in wanted["species"]:
-            ours["species"].setdefault(key, (name.strip(), {"species_id": species_id}))
+            clean_name = name.strip()
+            taxonomy = {k: v for k, v in (*zip(RANKS, above), ("species", clean_name)) if v}
+            ours["species"].setdefault(key, (clean_name, {"species_id": species_id}, taxonomy))
     return ours
 
 
 def add_links(answer):
     """
     Add our links to IBBI-AI's answer, in place: "link" on each rank of each box (its "levels") whose name is in our
-    species list, and "best_taxon" ({"rank", "name", "link"}) on each box whose reported name is. Names are matched
-    whatever their case, and the link uses our spelling. A name we do not have gets nothing.
+    species list, "best_taxon" ({"rank", "name", "link"}) on each box whose reported name is, and "taxonomy" (non-empty
+    subfamily/tribe/genus/species from Taxon) when the box's species is in our species list. Also normalises
+    unrecognised boxes to the short lowercase label "unrecognised". Names are matched whatever their case, and the link
+    uses our spelling. A name we do not have gets nothing.
 
     One query for the whole answer, however many boxes it has. The classification matters more than its links: any
     problem here is logged and the answer goes out without them.
@@ -112,8 +144,11 @@ def add_links(answer):
         # The page links only where we say so: nothing of the kind passes from the service.
         for det, levels in boxes:
             det.pop("best_taxon", None)
+            det.pop("taxonomy", None)
             for level in levels.values():
                 level.pop("link", None)
+            if _is_unrecognised(det):
+                det["label"] = "unrecognised"
         ours = _ours(boxes)
         for det, levels in boxes:
             for rank, level in levels.items():
@@ -124,5 +159,8 @@ def add_links(answer):
             found = ours[rank].get(_key(name)) if rank else None
             if found:
                 det["best_taxon"] = {"rank": rank, "name": found[0], "link": taxon_url(rank, **found[1])}
+            sp_found = ours["species"].get(_key(_species_name(det, levels)))
+            if sp_found and sp_found[2]:
+                det["taxonomy"] = dict(sp_found[2])
     except Exception:
         logger.exception("Could not add taxon links to IBBI-AI's answer")

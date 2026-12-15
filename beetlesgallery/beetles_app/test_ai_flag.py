@@ -121,7 +121,7 @@ class AiPageFlagBackendTests(PageBehaviourCase):
 class AiPageTemplateA3Tests(SimpleTestCase):
     def test_detection_tag_writes_label_as_text_not_inner_html(self):
         self.assertNotIn("<span>${det.label}</span>", TEMPLATE)
-        self.assertIn("labelSpan.textContent = det.label;", TEMPLATE)
+        self.assertIn("labelSpan.textContent = displayLabel(det);", TEMPLATE)
 
     def test_flag_controls_are_guarded_by_authentication_and_offer_both_reasons(self):
         self.assertIn('data-testid="ai-flag"', TEMPLATE)
