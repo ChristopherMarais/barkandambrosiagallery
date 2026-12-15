@@ -69,7 +69,7 @@ SITE_TOOLS = (TICKED,)                  # site-level tools: only people a superu
 SECTION_LABELS = {"images": "Images", "taxonomy": "Taxonomy", "ai": "AI", "game": "Game", "account": "Account",
                   "pathogens": "Pathogens", "site": "Site"}
 TAB_LABELS = {
-    ("images", "browse"): "Browse", ("images", "annotate"): "Annotate", ("images", "bulk_validate"): "Validate",
+    ("images", "browse"): "Browse", ("images", "annotate"): "Annotate", ("images", "bulk_validate"): "Multi-validate",
     ("images", "data"): "Uploads", ("taxonomy", "browse"): "Browse", ("taxonomy", "edit"): "Updates",
     ("taxonomy", "data"): "Data", ("ai", "identify"): "Identify", ("ai", "predictions"): "Predictions",
     ("game", "play"): "Play", ("game", "settings"): "Settings",

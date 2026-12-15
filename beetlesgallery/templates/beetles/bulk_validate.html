@@ -1,29 +1,363 @@
 {% extends "base.html" %}
 {% load beetle_tags %}
 
-{% block title %}Bulk validation | Bark & Ambrosia Beetle Gallery{% endblock %}
+{% block title %}Multi-validate | Bark & Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
+<style>
+  .bv-thumb-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .bv-img-frame {
+    position: relative;
+    display: inline-block;
+    width: 100%;
+    max-width: 100%;
+    max-height: 100%;
+  }
+  .bv-img-frame.bv-img-portrait {
+    width: auto;
+    height: 100%;
+  }
+  .bv-img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+  }
+  .bv-img-frame.bv-img-portrait .bv-img {
+    width: auto;
+    height: 100%;
+  }
+  .bv-img-frame[data-has-aspect="1"] .bv-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .bv-pick-badge {
+    position: absolute;
+    top: 0.5rem;
+    left: 0.5rem;
+    z-index: 10;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.25rem;
+    border-radius: 0.375rem;
+    background: rgba(255, 255, 255, 0.95);
+    border: 1px solid var(--color-gray-300);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+  .bv-pick-badge input[type="checkbox"] {
+    accent-color: var(--color-gray-600);
+    cursor: pointer;
+  }
+  .bv-card-locked {
+    opacity: 0.78;
+    cursor: default;
+  }
+  .bv-card-locked .bv-pick-badge {
+    background: rgba(243, 244, 246, 0.92);
+    border-color: var(--color-gray-200);
+  }
+  .bv-card-locked .bv-pick-badge input[type="checkbox"] {
+    cursor: not-allowed;
+  }
+  .bv-lock-badge {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    z-index: 10;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    max-width: calc(100% - 3rem);
+    padding: 0.1875rem 0.5rem;
+    border-radius: 9999px;
+    background: rgba(255, 251, 235, 0.96);
+    border: 1px solid var(--color-amber-300);
+    color: var(--color-amber-800);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.25;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  }
+  .bv-lock-badge span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bv-species {
+    overflow-wrap: anywhere;
+  }
+  .bv-meta-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.0625rem 0.375rem;
+    border-radius: 0.25rem;
+    background: var(--color-gray-100);
+    color: var(--color-gray-700);
+    font-size: 0.6875rem;
+    line-height: 1.25;
+  }
+  .bv-meta-pill-strong {
+    background: var(--color-gray-200);
+    color: var(--color-gray-900);
+    font-weight: 600;
+  }
+  .bv-meta-pill-warn {
+    background: var(--color-amber-50);
+    border: 1px solid var(--color-amber-200);
+    color: var(--color-amber-800);
+    font-weight: 600;
+  }
+  .bv-htv-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.75rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--color-gray-300);
+    background: var(--color-background);
+    font-size: 0.8125rem;
+    color: var(--color-gray-700);
+    cursor: pointer;
+    transition: border-color 150ms ease, background-color 150ms ease;
+  }
+  .bv-htv-chip:hover {
+    border-color: var(--color-gray-400);
+    background: var(--color-gray-50);
+  }
+  .bv-htv-chip.is-active {
+    border-color: var(--color-gray-600);
+    background: var(--color-gray-100);
+    color: var(--color-gray-900);
+    font-weight: 500;
+  }
+</style>
+
 <section id="bulk">
-  <h1 class="page-title">Bulk validation</h1>
+  <h1 class="page-title">Multi-validate</h1>
   <p class="text-gray-600 mb-6 max-w-3xl">
-    Unvalidated images that have boxes. Check the boxes and names, tick the images that are right and validate them
-    together. Validating an image validates every boxed ROI on it. Open an image to fix it first.
+    Unvalidated images with bounding boxes. Inspect the ROIs and species names, select the images that are right, and
+    validate them together. Images currently open in Annotate cannot be bulk-validated until closed.
   </p>
 
-  {# Filters apply themselves on change (bulk-filter, #618): no separate Filter button to press. #}
-  <form method="get" class="flex flex-wrap items-end gap-3 mb-6" data-testid="bulk-filters">
-    <label class="block"><span class="block text-xs font-semibold text-gray-600 mb-1">Search</span>
-      <input type="search" name="q" value="{{ q }}" placeholder="Species, institution or file" class="w-64 max-w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" onchange="this.form.submit()"></label>
-    <label class="block"><span class="block text-xs font-semibold text-gray-600 mb-1">Name source</span>
-      <select name="source" class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" onchange="this.form.submit()">
-        <option value="">Any</option>
-        {% for key, label in sources %}<option value="{{ key }}" {% if key == source %}selected{% endif %}>{{ label }}</option>{% endfor %}
-      </select></label>
-    <label class="block"><span class="block text-xs font-semibold text-gray-600 mb-1">Photographer</span>
-      <input type="search" name="photographer" value="{{ photographer }}" placeholder="Name" class="w-64 max-w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" onchange="this.form.submit()"></label>
-    <label class="flex items-center gap-2 py-2 text-sm text-gray-700"><input type="checkbox" name="types" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if types_only %}checked{% endif %} onchange="this.form.submit()"> Type specimens only</label>
-    <label class="flex items-center gap-2 py-2 text-sm text-gray-700"><input type="checkbox" name="named" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if named_only %}checked{% endif %} onchange="this.form.submit()"> Every ROI has a name</label>
+  {# Minimalist search, hard-to-validate quick toggles, active filter pills, and collapsible ROI filter drawer. #}
+  <form method="get" id="bulk-filter-form" class="w-full max-w-7xl mx-auto mb-6" data-testid="bulk-filters">
+    <div class="flex flex-col gap-3">
+      {# 1. Search bar #}
+      <div class="relative w-full">
+        <input type="search" name="q" value="{{ q }}" placeholder="Search species, specimen ID, institution, photographer, or file"
+               class="w-full rounded-lg border border-text/10 bg-background px-4 py-3 text-sm text-text shadow-xs transition">
+      </div>
+
+      {# 2. Controls row #}
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <button type="submit" class="btn-primary px-6">Search</button>
+
+        <button type="button" id="toggle-filters-btn" class="btn-secondary" aria-expanded="false">
+          <span>Filters{% if active_filter_count %} &middot; {{ active_filter_count }}{% endif %}</span>
+          <svg id="chevron-icon" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+        </button>
+      </div>
+
+      {# 3. Hard-to-validate quick toggles #}
+      <div class="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3" data-testid="hard-to-validate">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="card-label pr-2">Hard to validate</span>
+          <label class="bv-htv-chip{% if specimen_conflict %} is-active{% endif %}">
+            <input type="checkbox" name="specimen_conflict" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if specimen_conflict %}checked{% endif %} onchange="this.form.submit()">
+            <span>Conflicting species on same specimen</span>
+          </label>
+          <label class="bv-htv-chip{% if overlapping_rois %} is-active{% endif %}">
+            <input type="checkbox" name="overlapping_rois" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if overlapping_rois %}checked{% endif %} onchange="this.form.submit()">
+            <span>Heavily overlapping ROIs</span>
+          </label>
+          <div class="inline-flex flex-wrap items-center gap-1.5">
+            <label class="bv-htv-chip{% if low_ai_confidence %} is-active{% endif %}">
+              <input type="checkbox" name="low_ai_confidence" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if low_ai_confidence %}checked{% endif %} onchange="this.form.submit()">
+              <span>Low AI confidence</span>
+            </label>
+            {% if low_ai_confidence %}
+            <select name="ai_max_conf" aria-label="Max AI confidence threshold" class="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-xs text-gray-700" onchange="this.form.submit()">
+              {% for val, label in ai_conf_choices %}
+                <option value="{{ val }}" {% if val == ai_max_conf_str %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      {# 4. Active filter pills #}
+      {% if has_active_filters %}
+      <div class="flex flex-wrap items-center gap-2 px-1" data-testid="bulk-active-filters">
+        {% if q %}
+          <a href="?{% remove_filter 'q' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+            Text: {{ q }}<span class="ml-1 text-gray-600">&times;</span>
+          </a>
+        {% endif %}
+
+        {% for pill in active_pills %}
+          <a href="?{% remove_filter pill.param pill.value %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+            {{ pill.label }}<span class="ml-1 text-gray-600">&times;</span>
+          </a>
+        {% endfor %}
+
+        {% if photographer %}
+          <a href="?{% remove_filter 'photographer' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+            Photographer: {{ photographer }}<span class="ml-1 text-gray-600">&times;</span>
+          </a>
+        {% endif %}
+
+        {% if source %}
+          <a href="?{% remove_filter 'source' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+            Name source: {{ source_label }}<span class="ml-1 text-gray-600">&times;</span>
+          </a>
+        {% endif %}
+
+        {% if lock_status %}
+          <a href="?{% remove_filter 'lock_status' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+            Lock: {{ lock_status_label }}<span class="ml-1 text-gray-600">&times;</span>
+          </a>
+        {% endif %}
+
+        {% if types_only %}
+          <a href="?{% remove_filter 'types' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+            Type specimens only<span class="ml-1 text-gray-600">&times;</span>
+          </a>
+        {% endif %}
+
+        {% if named_only %}
+          <a href="?{% remove_filter 'named' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+            Every ROI has a name<span class="ml-1 text-gray-600">&times;</span>
+          </a>
+        {% endif %}
+
+        {% if specimen_conflict %}
+          <a href="?{% remove_filter 'specimen_conflict' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+            Conflicting species on same specimen<span class="ml-1 text-gray-600">&times;</span>
+          </a>
+        {% endif %}
+
+        {% if overlapping_rois %}
+          <a href="?{% remove_filter 'overlapping_rois' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+            Heavily overlapping ROIs<span class="ml-1 text-gray-600">&times;</span>
+          </a>
+        {% endif %}
+
+        {% if low_ai_confidence %}
+          <a href="?{% remove_filter 'low_ai_confidence' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+            Low AI confidence (&lt; {{ ai_max_conf_pct }}%)<span class="ml-1 text-gray-600">&times;</span>
+          </a>
+        {% endif %}
+
+        <a href="{% url 'bulk_validate' %}" class="text-xs text-gray-500 hover:underline hover:text-text flex items-center self-center ml-2 font-medium">&times; Clear all</a>
+      </div>
+      {% endif %}
+    </div>
+
+    {# 5. Collapsible ROI Filter Drawer (matches Image Browser) #}
+    <div id="advanced-filters" class="hidden mt-4 rounded-xl border border-text/10 bg-primary2 p-6 shadow-inner relative z-10">
+      <div class="w-full mb-6">
+        <button type="submit" class="btn-primary w-full py-3 text-sm">Apply filters</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-8">
+        {% for category_name, filters_list in filter_groups %}
+        <div class="contents">
+          <div class="col-span-full border-b border-text/10 pb-1 mb-2 {% if not forloop.first %}mt-4{% endif %}">
+            <h3 class="card-label">{{ category_name }}</h3>
+          </div>
+
+          {% for f in filters_list %}
+          <div class="space-y-1 group-filter relative self-start" data-param="{{ f.param }}">
+            <label class="block text-xs font-semibold text-text/70 mb-1 ml-1">{{ f.label }}</label>
+
+            <select name="{{ f.param }}" multiple class="hidden">
+              {% for opt in f.options %}
+                <option value="{{ opt }}" {% if opt in f.selected %}selected{% endif %}>{{ opt }}</option>
+              {% endfor %}
+            </select>
+
+            <button type="button"
+                    class="filter-toggle-btn w-full text-left rounded-lg border bg-background px-3 py-2.5 text-sm flex items-center justify-between transition shadow-xs {% if f.selected %}border-gray-400 ring-1 ring-gray-200 text-gray-900 font-medium{% else %}border-text/20 text-text hover:border-text/30{% endif %}"
+                    onclick="bvToggleFilterDropdown(this)">
+              <span class="truncate pr-2">{% if f.selected %}{{ f.selected|length }} Selected{% else %}All{% endif %}</span>
+              <svg class="w-4 h-4 opacity-50 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+            </button>
+
+            <div class="filter-dropdown hidden absolute top-full left-0 z-50 w-full min-w-[280px] mt-1 rounded-xl border border-text/10 bg-white shadow-2xl p-3 flex flex-col gap-2 isolate">
+              <div class="relative">
+                <input type="text" placeholder="Search..." class="w-full rounded-md border border-text/10 bg-secondary/10 px-3 py-1.5 text-sm focus:border-gray-400 text-text" onkeyup="bvFilterDropdownOptions(this)">
+              </div>
+              <div class="flex items-center justify-between px-1 border-b border-text/5 pb-2">
+                <button type="button" class="text-xs font-bold text-gray-500 hover:underline tracking-wide" onclick="bvSelectVisibleOptions(this)">Select All</button>
+                <button type="button" class="text-xs font-bold text-gray-500 hover:underline tracking-wide" onclick="bvClearFilterSelection(this)">Clear all</button>
+              </div>
+              <div class="dropdown-options-list max-h-60 overflow-y-auto scrollbar-thin flex flex-col gap-0.5">
+                <div class="no-results hidden px-2 py-4 text-center text-xs text-gray-600 italic">No matches found.</div>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+
+          {% if category_name == "Collection" %}
+          <div class="space-y-1 self-start">
+            <span class="block text-xs font-semibold text-text/70 mb-1 ml-1">Type specimens</span>
+            <label class="flex items-center gap-2 rounded-lg border border-text/20 bg-background px-3 py-2.5 text-sm text-gray-700 cursor-pointer">
+              <input type="checkbox" name="types" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if types_only %}checked{% endif %} onchange="this.form.submit()">
+              <span>Type specimens only</span>
+            </label>
+          </div>
+          {% endif %}
+
+          {% if category_name == "Image & ROI Details" %}
+          <div class="space-y-1 self-start">
+            <label for="bv-photographer" class="block text-xs font-semibold text-text/70 mb-1 ml-1">Photographer</label>
+            <input id="bv-photographer" type="search" name="photographer" value="{{ photographer }}" list="bv-photographer-list" placeholder="Contains name"
+                   class="w-full rounded-lg border border-text/20 bg-background px-3 py-2 text-sm text-text" onchange="this.form.submit()">
+            <datalist id="bv-photographer-list">
+              {% for name in photographer_options %}<option value="{{ name }}"></option>{% endfor %}
+            </datalist>
+          </div>
+
+          <div class="space-y-1 self-start">
+            <label for="bv-source" class="block text-xs font-semibold text-text/70 mb-1 ml-1">Name source</label>
+            <select id="bv-source" name="source" class="w-full rounded-lg border border-text/20 bg-background px-3 py-2 text-sm text-text" onchange="this.form.submit()">
+              <option value="">Any</option>
+              {% for key, label in sources %}<option value="{{ key }}" {% if key == source %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+
+          <div class="space-y-1 self-start">
+            <label for="bv-lock-status" class="block text-xs font-semibold text-text/70 mb-1 ml-1">Annotation lock</label>
+            <select id="bv-lock-status" name="lock_status" class="w-full rounded-lg border border-text/20 bg-background px-3 py-2 text-sm text-text" onchange="this.form.submit()">
+              <option value="">Any</option>
+              {% for key, label in lock_status_choices %}<option value="{{ key }}" {% if key == lock_status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+
+          <div class="space-y-1 self-start">
+            <span class="block text-xs font-semibold text-text/70 mb-1 ml-1">ROI naming</span>
+            <label class="flex items-center gap-2 rounded-lg border border-text/20 bg-background px-3 py-2 text-sm text-gray-700 cursor-pointer">
+              <input type="checkbox" name="named" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if named_only %}checked{% endif %} onchange="this.form.submit()">
+              <span>Every ROI has a name</span>
+            </label>
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+
+        <div class="col-span-full mt-2">
+          <button type="submit" class="btn-primary w-full py-3 text-sm">Apply filters</button>
+        </div>
+      </div>
+    </div>
   </form>
 
   <form method="post" id="bulk-form" data-testid="bulk-form" class="pb-4">
@@ -31,38 +365,85 @@
     <input type="hidden" name="next" value="{{ request.get_full_path }}">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <span class="text-sm text-gray-600"><span data-testid="bulk-total">{{ total|digit_groups }}</span> unvalidated image{{ total|pluralize }} with boxes</span>
-      <label class="flex items-center gap-2 whitespace-nowrap text-sm text-gray-700"><input type="checkbox" id="select-page" class="h-4 w-4 rounded-sm border-gray-300"> Select this page</label>
+      <label class="flex items-center gap-2 whitespace-nowrap text-sm text-gray-700 cursor-pointer">
+        <input type="checkbox" id="select-page" class="h-4 w-4 rounded-sm border-gray-300"> Select this page
+      </label>
     </div>
 
     {% if page.object_list %}
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {% for image in page.object_list %}
-      {# Whole card is the toggle (bulk-checkbox, #618): selected = dark border, tick sits in the caption row, not over the specimen. #}
-      <label class="block cursor-pointer rounded-xl border-2 border-gray-200 bg-white p-2 shadow-xs has-checked:border-gray-700" data-testid="bulk-image">
-        <div class="relative overflow-hidden rounded-lg bg-gray-100">
-          {% if image.thumb_small %}<img src="{{ image.thumb_small.url }}" alt="" {% thumb_size image %} class="block w-full h-auto" loading="lazy" decoding="async">{% else %}<div class="aspect-4/3"></div>{% endif %}
-          {% for roi in image.active_rois %}{% if roi.bbox_x is not None %}
-          <span class="absolute border-2 border-white outline-solid outline-1 outline-gray-900" title="{{ roi.taxon.scientific_name|default:'No name' }}"
-            style="left: {{ roi.bbox_x|percent }}%; top: {{ roi.bbox_y|percent }}%; width: {{ roi.bbox_width|percent }}%; height: {{ roi.bbox_height|percent }}%;"></span>
-          {% endif %}{% endfor %}
+      {# Selectable cards use label for whole-card toggle with top-left checkbox; locked cards are disabled divs. #}
+      {% if image.is_locked %}
+      <div class="bv-card-locked flex flex-col rounded-xl border-2 border-gray-200 bg-gray-50 p-2 shadow-xs" data-testid="bulk-image" data-locked="true">
+      {% else %}
+      <label class="flex flex-col cursor-pointer rounded-xl border-2 border-gray-200 bg-white p-2 shadow-xs transition has-checked:border-gray-700" data-testid="bulk-image">
+      {% endif %}
+
+        {# Uniform 4:3 thumbnail stage with top-left selection checkbox and accurately aligned bbox overlays. #}
+        <div class="bv-thumb-stage relative aspect-4/3 overflow-hidden rounded-lg bg-gray-50 border border-gray-100">
+          <div class="bv-pick-badge">
+            <input type="checkbox" name="image" value="{{ image.pk }}" class="bulk-pick h-4 w-4 rounded-sm border-gray-300" {% if image.is_locked %}disabled aria-label="Locked in Annotate"{% else %}aria-label="Select image for validation"{% endif %}>
+          </div>
+
+          {% if image.is_locked %}
+          <span class="bv-lock-badge" data-testid="bulk-lock-badge" title="{{ image.lock_label }}">
+            <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+            <span>{{ image.lock_label }}</span>
+          </span>
+          {% endif %}
+
+          {% if image.thumb_small %}
+          <div class="bv-img-frame{% if image.is_portrait %} bv-img-portrait{% endif %}"{% if image.thumb_aspect %} data-has-aspect="1" style="aspect-ratio: {{ image.thumb_aspect }};"{% endif %}>
+            <img src="{{ image.thumb_small.url }}" alt="" {% thumb_size image %} class="bv-img" loading="lazy" decoding="async">
+            {% for roi in image.active_rois %}{% if roi.bbox_x is not None %}
+            <span class="absolute border-2 border-white outline-solid outline-1 outline-gray-900" title="{{ roi.taxon.scientific_name|default:'No name' }}"
+              style="left: {{ roi.bbox_x|percent }}%; top: {{ roi.bbox_y|percent }}%; width: {{ roi.bbox_width|percent }}%; height: {{ roi.bbox_height|percent }}%;"></span>
+            {% endif %}{% endfor %}
+          </div>
+          {% else %}
+          <div class="flex items-center justify-center w-full h-full text-xs text-gray-500">No preview</div>
+          {% endif %}
         </div>
-        <ul class="mt-2 space-y-0.5 text-xs text-gray-700">
+
+        {# ROI list: full wrapped species names (no truncation, no duplicate species caption line). #}
+        <ul class="mt-2 space-y-1.5 text-xs text-gray-800" data-testid="bulk-rois">
           {% for roi in image.active_rois %}
-          <li class="truncate">{% if roi.taxon %}<i>{{ roi.taxon.scientific_name }}</i>{% else %}<span class="text-gray-500">No name</span>{% endif %}{% if roi.bbox_x is None %} <span class="text-gray-500">(no box)</span>{% endif %}{% if roi.specimen_type_status %} <span class="font-semibold">· {{ roi.specimen_type_status }}</span>{% endif %}{% if roi.label_source %} <span class="text-gray-500">· {{ roi.get_label_source_display }}</span>{% endif %}</li>
+          <li class="space-y-0.5">
+            <div class="bv-species wrap-break-word font-medium leading-snug">
+              {% if roi.taxon %}<i>{{ roi.taxon.scientific_name }}</i>{% elif roi.depicts_name_verbatim %}<i>{{ roi.depicts_name_verbatim }}</i> <span class="font-normal text-gray-500">(verbatim)</span>{% else %}<span class="font-normal text-gray-500">No name</span>{% endif %}{% if roi.bbox_x is None %} <span class="font-normal text-gray-500">(no box)</span>{% endif %}
+            </div>
+            {% if roi.specimen_type_status or roi.label_source or roi.depicts_specimen or image.ai_pred_count > 1 and roi.best_ai_conf_pct is not None %}
+            <div class="flex flex-wrap items-center gap-1">
+              {% if roi.specimen_type_status %}<span class="bv-meta-pill bv-meta-pill-strong">{{ roi.specimen_type_status }}</span>{% endif %}
+              {% if roi.label_source %}<span class="bv-meta-pill">{{ roi.get_label_source_display }}</span>{% endif %}
+              {% if roi.depicts_specimen %}<span class="bv-meta-pill" title="Specimen ID">{{ roi.depicts_specimen }}</span>{% endif %}
+              {% if image.ai_pred_count > 1 and roi.best_ai_conf_pct is not None %}<span class="bv-meta-pill{% if roi.is_low_ai_conf %} bv-meta-pill-warn{% endif %}">AI {{ roi.best_ai_conf_pct }}%</span>{% endif %}
+            </div>
+            {% endif %}
+          </li>
           {% endfor %}
         </ul>
-        {# Caption: what is being validated (bulk-boxes, #618): the shared name (if any), box count and naming status. #}
-        <p class="mt-1 truncate text-xs text-gray-600" data-testid="bulk-caption">
-          {% if image.caption_name %}<i>{{ image.caption_name }}</i> &middot; {% endif %}{{ image.box_count }} box{{ image.box_count|pluralize:"es" }}{% if image.unnamed_count %}, {{ image.unnamed_count }} unnamed{% else %}, all named{% endif %}
+
+        {# Concise tile summary: box count, naming status, and lowest AI confidence (species not duplicated). #}
+        <p class="mt-2 text-xs text-gray-600 flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="bulk-caption">
+          <span>{{ image.box_count }} box{{ image.box_count|pluralize:"es" }}{% if image.unnamed_count %}, {{ image.unnamed_count }} unnamed{% else %}, all named{% endif %}</span>
+          {% if image.min_ai_conf_pct is not None %}
+          <span class="{% if image.is_low_ai_conf %}text-amber-700 font-medium{% else %}text-gray-600{% endif %}" data-testid="bulk-ai-conf">{% if image.ai_pred_count > 1 %}Lowest AI{% else %}AI{% endif %} {{ image.min_ai_conf_pct }}%</span>
+          {% endif %}
         </p>
-        <div class="mt-1 flex items-center justify-between gap-2 text-xs text-gray-500">
-          <span class="flex items-center gap-1.5">
-            <input type="checkbox" name="image" value="{{ image.pk }}" class="bulk-pick h-4 w-4 rounded-sm border-gray-300">
-            <span class="truncate">{{ image.image_institution|default:"" }}{% if image.image_institution and image.photographer %} &middot; {% endif %}{{ image.photographer|default:"" }}</span>
-          </span>
-          {% if areas.boxes %}<a href="{% url 'tool_annotate' %}?image={{ image.pk }}" target="_blank" rel="noopener" class="shrink-0 underline hover:text-gray-900 hit-area">Open</a>{% endif %}
+
+        {# Card footer: institution / photographer and Annotate link. #}
+        <div class="mt-auto pt-2 border-t border-gray-100 flex items-center justify-between gap-2 text-xs text-gray-500">
+          <span class="min-w-0 truncate" title="{{ image.image_institution|default:'' }}{% if image.image_institution and image.photographer %} · {% endif %}{{ image.photographer|default:'' }}">{{ image.image_institution|default:"" }}{% if image.image_institution and image.photographer %} &middot; {% endif %}{{ image.photographer|default:"" }}</span>
+          {% if areas.boxes %}<a href="{% url 'tool_annotate' %}?image={{ image.pk }}" target="_blank" rel="noopener" class="shrink-0 font-medium text-gray-700 underline hover:text-gray-900 hit-area" onclick="event.stopPropagation();">Annotate</a>{% endif %}
         </div>
+
+      {% if image.is_locked %}
+      </div>
+      {% else %}
       </label>
+      {% endif %}
       {% endfor %}
     </div>
     {% else %}
@@ -82,15 +463,207 @@
 
 <script>
   (function () {
+    // --- 1. Multi-select filter drawer (matches Image Browser with dark-grey ticks) ---
+    function ensureDropdownOptionsRendered(container) {
+      const list = container.querySelector('.dropdown-options-list');
+      if (!list || list.dataset.rendered === 'true') return;
+      list.dataset.rendered = 'true';
+
+      const select = container.querySelector('select');
+      if (!select) return;
+
+      const fragment = document.createDocumentFragment();
+      for (let i = 0; i < select.options.length; i++) {
+        const opt = select.options[i];
+        const val = opt.value;
+        const isSelected = opt.selected;
+
+        const item = document.createElement('div');
+        item.className = 'filter-option cursor-pointer select-none rounded-sm px-2 py-2 text-sm flex items-center justify-between transition-colors ' +
+          (isSelected ? 'bg-gray-100 text-gray-900 font-semibold' : 'text-text/80 hover:bg-secondary/20');
+        item.setAttribute('data-value', val);
+        item.onclick = function () { toggleDropdownOption(this); };
+
+        const span = document.createElement('span');
+        span.className = 'truncate select-text';
+        span.textContent = val;
+        item.appendChild(span);
+
+        const checkContainer = document.createElement('div');
+        checkContainer.className = 'w-4 h-4 rounded-sm border flex items-center justify-center ml-2 shrink-0 transition-colors ' +
+          (isSelected ? 'bg-gray-600 border-gray-600 text-white' : 'border-text/30 bg-white');
+
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('class', 'w-3 h-3 check-icon ' + (isSelected ? '' : 'hidden'));
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('stroke-linejoin', 'round');
+        path.setAttribute('stroke-width', '3');
+        path.setAttribute('d', 'M5 13l4 4L19 7');
+        svg.appendChild(path);
+        checkContainer.appendChild(svg);
+
+        item.appendChild(checkContainer);
+        fragment.appendChild(item);
+      }
+      const noResults = list.querySelector('.no-results');
+      if (noResults) list.insertBefore(fragment, noResults);
+      else list.appendChild(fragment);
+    }
+
+    function updateButtonLabel(container) {
+      const hiddenSelect = container.querySelector('select');
+      const btn = container.querySelector('.filter-toggle-btn');
+      const span = btn.querySelector('span');
+      let count = 0;
+      for (let i = 0; i < hiddenSelect.options.length; i++) {
+        if (hiddenSelect.options[i].selected) count++;
+      }
+      if (count > 0) {
+        span.textContent = count + ' Selected';
+        btn.classList.add('border-gray-400', 'ring-1', 'ring-gray-200', 'text-gray-900', 'font-medium');
+        btn.classList.remove('border-text/20', 'text-text', 'hover:border-text/30');
+      } else {
+        span.textContent = 'All';
+        btn.classList.remove('border-gray-400', 'ring-1', 'ring-gray-200', 'text-gray-900', 'font-medium');
+        btn.classList.add('border-text/20', 'text-text', 'hover:border-text/30');
+      }
+    }
+
+    function toggleDropdownOption(div) {
+      const value = div.getAttribute('data-value');
+      const container = div.closest('.group-filter');
+      const hiddenSelect = container.querySelector('select');
+      const icon = div.querySelector('.check-icon');
+      const checkContainer = icon.parentElement;
+      const isSelected = div.classList.contains('bg-gray-100');
+
+      if (isSelected) {
+        div.classList.remove('bg-gray-100', 'text-gray-900', 'font-semibold');
+        div.classList.add('text-text/80', 'hover:bg-secondary/20');
+        icon.classList.add('hidden');
+        checkContainer.classList.remove('bg-gray-600', 'border-gray-600', 'text-white');
+        checkContainer.classList.add('border-text/30', 'bg-white');
+      } else {
+        div.classList.add('bg-gray-100', 'text-gray-900', 'font-semibold');
+        div.classList.remove('text-text/80', 'hover:bg-secondary/20');
+        icon.classList.remove('hidden');
+        checkContainer.classList.add('bg-gray-600', 'border-gray-600', 'text-white');
+        checkContainer.classList.remove('border-text/30', 'bg-white');
+      }
+
+      for (let i = 0; i < hiddenSelect.options.length; i++) {
+        if (hiddenSelect.options[i].value === value) {
+          hiddenSelect.options[i].selected = !isSelected;
+          break;
+        }
+      }
+      updateButtonLabel(container);
+    }
+
+    window.bvToggleFilterDropdown = function (btn) {
+      const container = btn.closest('.group-filter');
+      ensureDropdownOptionsRendered(container);
+      const dropdown = container.querySelector('.filter-dropdown');
+      document.querySelectorAll('.group-filter').forEach((group) => {
+        const d = group.querySelector('.filter-dropdown');
+        if (d && d !== dropdown) {
+          d.classList.add('hidden');
+          group.classList.remove('z-50');
+        }
+      });
+      dropdown.classList.toggle('hidden');
+      if (!dropdown.classList.contains('hidden')) {
+        container.classList.add('z-50');
+        const searchInput = dropdown.querySelector('input[type="text"]');
+        if (searchInput) setTimeout(() => searchInput.focus(), 50);
+      } else {
+        container.classList.remove('z-50');
+      }
+    };
+
+    const filterTimers = new WeakMap();
+    window.bvFilterDropdownOptions = function (input) {
+      clearTimeout(filterTimers.get(input));
+      filterTimers.set(input, setTimeout(() => {
+        const filterText = input.value.toLowerCase();
+        const container = input.closest('.filter-dropdown');
+        const options = container.querySelectorAll('.filter-option');
+        let hasVisible = false;
+        options.forEach((opt) => {
+          const val = opt.getAttribute('data-value').toLowerCase();
+          if (val.includes(filterText)) {
+            opt.classList.remove('hidden');
+            opt.classList.add('flex');
+            hasVisible = true;
+          } else {
+            opt.classList.add('hidden');
+            opt.classList.remove('flex');
+          }
+        });
+        const noRes = container.querySelector('.no-results');
+        if (noRes) noRes.classList.toggle('hidden', hasVisible);
+      }, 120));
+    };
+
+    window.bvSelectVisibleOptions = function (btn) {
+      const dropdown = btn.closest('.filter-dropdown');
+      dropdown.querySelectorAll('.filter-option:not(.hidden):not(.bg-gray-100)').forEach((opt) => toggleDropdownOption(opt));
+    };
+
+    window.bvClearFilterSelection = function (btn) {
+      const dropdown = btn.closest('.filter-dropdown');
+      dropdown.querySelectorAll('.filter-option.bg-gray-100').forEach((opt) => toggleDropdownOption(opt));
+    };
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.group-filter')) {
+        document.querySelectorAll('.filter-dropdown').forEach((d) => d.classList.add('hidden'));
+        document.querySelectorAll('.group-filter').forEach((g) => g.classList.remove('z-50'));
+      }
+    });
+
+    const toggleBtn = document.getElementById('toggle-filters-btn');
+    const filtersDiv = document.getElementById('advanced-filters');
+    const chevron = document.getElementById('chevron-icon');
+    if (toggleBtn && filtersDiv) {
+      toggleBtn.addEventListener('click', () => {
+        const isHidden = filtersDiv.classList.contains('hidden');
+        filtersDiv.classList.toggle('hidden', !isHidden);
+        toggleBtn.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+        if (chevron) chevron.style.transform = isHidden ? 'rotate(180deg)' : '';
+      });
+    }
+
+    // --- 2. Fallback aspect-ratio fit for images lacking stored dimensions ---
+    document.querySelectorAll('.bv-img-frame:not([data-has-aspect="1"]) .bv-img').forEach((img) => {
+      function fit() {
+        if (!img.naturalWidth || !img.naturalHeight) return;
+        const frame = img.closest('.bv-img-frame');
+        if (!frame) return;
+        frame.style.aspectRatio = img.naturalWidth + ' / ' + img.naturalHeight;
+        frame.dataset.hasAspect = '1';
+        frame.classList.toggle('bv-img-portrait', img.naturalWidth * 3 < img.naturalHeight * 4);
+      }
+      if (img.complete) fit();
+      else img.addEventListener('load', fit, { once: true });
+    });
+
+    // --- 3. Selection tracking (excludes locked / disabled cards) ---
     const form = document.getElementById('bulk-form');
-    const picks = () => Array.from(form.querySelectorAll('.bulk-pick'));
+    const picks = () => Array.from(form.querySelectorAll('.bulk-pick:not(:disabled)'));
     const button = document.getElementById('validate-selected');
     const all = document.getElementById('select-page');
     function update() {
-      const n = picks().filter((p) => p.checked).length;
+      const enabled = picks();
+      const n = enabled.filter((p) => p.checked).length;
       document.getElementById('selected-count').textContent = n;
       button.disabled = n === 0;
-      all.checked = n > 0 && n === picks().length;
+      all.disabled = enabled.length === 0;
+      all.checked = enabled.length > 0 && n === enabled.length;
     }
     form.addEventListener('change', (e) => { if (e.target !== all) update(); });
     all.addEventListener('change', () => { picks().forEach((p) => { p.checked = all.checked; }); update(); });
