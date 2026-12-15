@@ -104,10 +104,8 @@
           class="w-full max-w-xs px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-800">
       </div>
       <div>
-        <label for="id_zip_file" class="block text-sm font-semibold text-gray-700 mb-1">Release ZIP</label>
-        <input id="id_zip_file" name="zip_file" type="file" accept=".zip,application/zip" required
-          class="block w-full text-sm text-gray-700">
-        <p class="text-xs text-gray-500 mt-1">Flat ZIP containing the release's <code>.csv.gz</code> tables (no nested folders). Stored privately outside media and deleted automatically after loading.</p>
+        {% include "beetles/includes/drop_zone.html" with input_id="id_zip_file" name="zip_file" label="Release ZIP" hint="Flat .zip containing the release's .csv.gz tables (no nested folders)" accept=".zip,application/zip" required=True small=True %}
+        <p class="text-xs text-gray-500 mt-1">Stored privately outside media and deleted automatically after loading.</p>
       </div>
       <button type="submit" class="btn-main text-sm" data-testid="check-release-btn">Check release</button>
     </form>
