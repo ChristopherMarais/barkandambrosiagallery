@@ -38,8 +38,36 @@ LOCK_TTL = 3600
 CHUNK_SIZE = 64 * 1024
 
 
+PUBLIC_ERROR_MESSAGES = {
+    "incomplete_upload": "The release ZIP did not arrive completely. Please upload it again.",
+    "missing_version": "Enter a release name (for example v2.29).",
+    "invalid_version": "Release name may contain only letters, digits, dots, underscores and hyphens (up to 40 characters).",
+    "missing_file": "Choose a release ZIP file to check.",
+    "zip_too_large": "The uploaded ZIP exceeds the maximum allowed size.",
+    "invalid_zip": "This file is not a valid ZIP archive.",
+    "empty_zip": "The ZIP archive is empty.",
+    "has_folders": "ZIP must contain flat .csv.gz files with no folders.",
+    "invalid_filename": "Invalid filename inside the ZIP archive.",
+    "symlink": "Links are not allowed in the ZIP archive.",
+    "encrypted": "Encrypted files are not allowed in the ZIP archive.",
+    "unexpected_file": "Unexpected file in ZIP. Only the release's .csv.gz tables are allowed.",
+    "duplicate_file": "Duplicate file found inside the ZIP archive.",
+    "unpacked_too_large": "Unpacked data exceeds the size limit.",
+    "unreadable_table": "A .csv.gz table inside the ZIP could not be read. Please verify the file and try again.",
+    "not_waiting": "This check is no longer waiting to be loaded.",
+    "missing_tables": "This release is missing required tables or facts and cannot be loaded.",
+    "staged_missing": "The staged ZIP file is no longer available. Please upload and check it again.",
+    "busy": "Another release load is already running. Wait for it to finish first.",
+}
+DEFAULT_CHECK_ERROR = "Unable to process the release ZIP. Please verify the file and try again."
+
+
 class CheckError(Exception):
     """The uploaded ZIP or request cannot be loaded; nothing was changed."""
+
+    def __init__(self, message, code="generic"):
+        super().__init__(message)
+        self.code = code
 
 
 def private_upload_dir():
@@ -60,9 +88,9 @@ def _limits():
 def clean_version(raw):
     version = (raw or "").strip()
     if not version:
-        raise CheckError("Enter a release name (for example v2.29).")
+        raise CheckError(PUBLIC_ERROR_MESSAGES["missing_version"], code="missing_version")
     if not VERSION_RE.match(version):
-        raise CheckError("Release name may contain only letters, digits, dots, underscores and hyphens (up to 40 characters).")
+        raise CheckError(PUBLIC_ERROR_MESSAGES["invalid_version"], code="invalid_version")
     return version
 
 
@@ -81,16 +109,16 @@ def _validate_member(info):
     """Refuse folders, symlinks, encrypted files, path tricks, and unexpected filenames."""
     name = info.filename
     if info.is_dir() or name.endswith("/") or name.endswith("\\"):
-        raise CheckError(f"ZIP must contain flat .csv.gz files with no folders (found '{name}').")
+        raise CheckError(f"ZIP must contain flat .csv.gz files with no folders (found '{name}').", code="has_folders")
     if "/" in name or "\\" in name or ".." in name or ":" in name or "\x00" in name:
-        raise CheckError(f"Invalid filename in ZIP: '{name}'.")
+        raise CheckError(f"Invalid filename in ZIP: '{name}'.", code="invalid_filename")
     mode = (info.external_attr >> 16) & 0o170000
     if mode == stat.S_IFLNK:
-        raise CheckError(f"Links are not allowed in the ZIP ('{name}').")
+        raise CheckError(f"Links are not allowed in the ZIP ('{name}').", code="symlink")
     if info.flag_bits & 0x1:
-        raise CheckError(f"Encrypted files are not allowed in the ZIP ('{name}').")
+        raise CheckError(f"Encrypted files are not allowed in the ZIP ('{name}').", code="encrypted")
     if name not in EXPECTED_FILES:
-        raise CheckError(f"Unexpected file in ZIP: '{name}'. Only the release's .csv.gz tables are allowed.")
+        raise CheckError(f"Unexpected file in ZIP: '{name}'. Only the release's .csv.gz tables are allowed.", code="unexpected_file")
     return EXPECTED_FILES[name]
 
 
@@ -109,7 +137,7 @@ class _ByteBudgetStream(io.RawIOBase):
         data = self._wrapped.read(size)
         self._counter[0] += len(data)
         if self._counter[0] > self._limit:
-            raise CheckError("Unpacked data exceeds the size limit.")
+            raise CheckError(PUBLIC_ERROR_MESSAGES["unpacked_too_large"], code="unpacked_too_large")
         return data
 
     def readinto(self, b):
@@ -117,7 +145,7 @@ class _ByteBudgetStream(io.RawIOBase):
         if n:
             self._counter[0] += n
             if self._counter[0] > self._limit:
-                raise CheckError("Unpacked data exceeds the size limit.")
+                raise CheckError(PUBLIC_ERROR_MESSAGES["unpacked_too_large"], code="unpacked_too_large")
         return n
 
 
@@ -130,12 +158,12 @@ def inspect_zip(zip_path, version):
     max_zip, max_unpacked = _limits()
     zip_path = Path(zip_path)
     if not zip_path.is_file() or zip_path.stat().st_size > max_zip:
-        raise CheckError("The uploaded ZIP exceeds the maximum allowed size.")
+        raise CheckError(PUBLIC_ERROR_MESSAGES["zip_too_large"], code="zip_too_large")
 
     try:
         zf = zipfile.ZipFile(zip_path, "r")
     except zipfile.BadZipFile:
-        raise CheckError("This file is not a valid ZIP archive.")
+        raise CheckError(PUBLIC_ERROR_MESSAGES["invalid_zip"], code="invalid_zip")
 
     seen = {}
     csv.field_size_limit(2 ** 27)
@@ -143,15 +171,15 @@ def inspect_zip(zip_path, version):
     with zf:
         infos = zf.infolist()
         if not infos:
-            raise CheckError("The ZIP archive is empty.")
+            raise CheckError(PUBLIC_ERROR_MESSAGES["empty_zip"], code="empty_zip")
         total_gz_size = 0
         for info in infos:
             table = _validate_member(info)
             if table in seen:
-                raise CheckError(f"Duplicate file in ZIP: '{info.filename}'.")
+                raise CheckError(f"Duplicate file in ZIP: '{info.filename}'.", code="duplicate_file")
             total_gz_size += info.file_size
             if total_gz_size > max_unpacked:
-                raise CheckError("Unpacked data exceeds the size limit.")
+                raise CheckError(PUBLIC_ERROR_MESSAGES["unpacked_too_large"], code="unpacked_too_large")
             try:
                 with zf.open(info, "r") as member_raw:
                     with gzip.GzipFile(fileobj=member_raw, mode="rb") as gz:
@@ -163,7 +191,7 @@ def inspect_zip(zip_path, version):
             except CheckError:
                 raise
             except (OSError, EOFError, UnicodeDecodeError, csv.Error) as exc:
-                raise CheckError(f"Could not read '{info.filename}': {exc}")
+                raise CheckError(f"Could not read '{info.filename}': {exc}", code="unreadable_table")
             seen[table] = row_count
 
     tables = [{"table": t, "present": t in seen, "rows": seen.get(t, 0)} for t in knowledge_load.TABLES]
@@ -187,10 +215,10 @@ def stage_upload(uploaded_file, version, user):
     """Save an uploaded ZIP to the private folder, check it, and create a CHECKED job."""
     version = clean_version(version)
     if uploaded_file is None:
-        raise CheckError("Choose a release ZIP file to check.")
+        raise CheckError(PUBLIC_ERROR_MESSAGES["missing_file"], code="missing_file")
     max_zip, _ = _limits()
     if getattr(uploaded_file, "size", 0) > max_zip:
-        raise CheckError("The uploaded ZIP exceeds the maximum allowed size.")
+        raise CheckError(PUBLIC_ERROR_MESSAGES["zip_too_large"], code="zip_too_large")
 
     job_id = uuid.uuid4()
     dest = private_upload_dir() / f"release-{job_id}.zip"
@@ -200,7 +228,7 @@ def stage_upload(uploaded_file, version, user):
             for chunk in uploaded_file.chunks():
                 written += len(chunk)
                 if written > max_zip:
-                    raise CheckError("The uploaded ZIP exceeds the maximum allowed size.")
+                    raise CheckError(PUBLIC_ERROR_MESSAGES["zip_too_large"], code="zip_too_large")
                 out.write(chunk)
         summary = inspect_zip(dest, version)
     except Exception:
@@ -243,13 +271,13 @@ def start_load_job(job_id):
     with transaction.atomic():
         job = KnowledgeLoadJob.objects.select_for_update().get(pk=job_id)
         if job.status != KnowledgeLoadJob.Status.CHECKED:
-            raise CheckError("This check is no longer waiting to be loaded.")
+            raise CheckError(PUBLIC_ERROR_MESSAGES["not_waiting"], code="not_waiting")
         if not (job.summary or {}).get("ok"):
-            raise CheckError("This release is missing required tables or facts and cannot be loaded.")
+            raise CheckError(PUBLIC_ERROR_MESSAGES["missing_tables"], code="missing_tables")
         if not job.zip_path or not Path(job.zip_path).is_file():
-            raise CheckError("The staged ZIP file is no longer available. Please upload and check it again.")
+            raise CheckError(PUBLIC_ERROR_MESSAGES["staged_missing"], code="staged_missing")
         if is_busy():
-            raise CheckError("Another release load is already running. Wait for it to finish first.")
+            raise CheckError(PUBLIC_ERROR_MESSAGES["busy"], code="busy")
         job.status = KnowledgeLoadJob.Status.QUEUED
         job.stage = "Queued for background load..."
         job.save(update_fields=["status", "stage"])
