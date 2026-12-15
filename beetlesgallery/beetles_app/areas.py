@@ -69,11 +69,11 @@ SITE_TOOLS = (TICKED,)                  # site-level tools: only people a superu
 SECTION_LABELS = {"images": "Images", "taxonomy": "Taxonomy", "ai": "AI", "game": "Game", "account": "Account",
                   "pathogens": "Pathogens", "site": "Site"}
 TAB_LABELS = {
-    ("images", "browse"): "Browse", ("images", "annotate"): "Annotate", ("images", "bulk_validate"): "Bulk validate",
-    ("images", "data"): "Data", ("taxonomy", "browse"): "Browse", ("taxonomy", "edit"): "Edit",
+    ("images", "browse"): "Browse", ("images", "annotate"): "Annotate", ("images", "bulk_validate"): "Validate",
+    ("images", "data"): "Uploads", ("taxonomy", "browse"): "Browse", ("taxonomy", "edit"): "Updates",
     ("taxonomy", "data"): "Data", ("ai", "identify"): "Identify", ("ai", "predictions"): "Predictions",
     ("game", "play"): "Play", ("game", "settings"): "Settings",
-    ("account", "access_requests"): "Access requests", ("account", "site_notice"): "Site notice",
+    ("account", "access_requests"): "Requests", ("account", "site_notice"): "Notice",
     ("pathogens", "records"): "Records",
 }
 
@@ -318,7 +318,8 @@ def area_required(area, page="accounts/needs_access.html", on_denied="page"):
             if on_denied == "json":
                 return JsonResponse({"error": "You do not have access to this action."}, status=403)
             label = " or ".join(LABELS.get(key, key) for key in keys)
-            return render(request, page, {"area": label}, status=403)
+            can_request = any(key in BY_KEY and not BY_KEY[key].site_tool for key in keys)
+            return render(request, page, {"area": label, "can_request": can_request}, status=403)
         wrapped._access_switch = keys
         return wrapped
     return decorator

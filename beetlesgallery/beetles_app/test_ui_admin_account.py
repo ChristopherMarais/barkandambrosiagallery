@@ -64,7 +64,7 @@ class SiteNoticePreviewTests(PageBehaviourCase):
 
     def test_the_way_back_to_the_account_is_its_tab(self):
         page = self.client.get(reverse("site_notice"))
-        self.assertContains(page, 'data-testid="tab-account-account">Account</a>')
+        self.assertContains(page, 'data-testid="tab-account-account">Profile</a>')
         self.assertNotContains(page, "My account")
         self.assertNotContains(page, "Account Management")
 

@@ -132,8 +132,10 @@ def access_requests(request):
         AccessRequest.objects.exclude(status=AccessRequest.Status.PENDING)
         .select_related("decided_by", "user").order_by("-decided_at")[:RECENT_DECISIONS]
     )
+    for r in decided:
+        r.granted_area_labels = access.area_labels(r.granted_areas)
     return render(request, "beetles/access_requests.html", {
         "pending": _with_context(pending),
         "decided": decided,
-        "areas": access.AREAS,
+        "area_list": access.AREAS,
     })

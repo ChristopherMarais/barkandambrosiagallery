@@ -5,6 +5,7 @@
 
 {% block content %}
 <section class="kg max-w-3xl">
+  {% url 'taxonomy_data' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Taxonomy data" %}
   <h1 class="page-title">Bulk update facts</h1>
   <p class="text-gray-600 mb-6">Download a sheet, change it in a spreadsheet, and upload it. You see every update before it is applied, and a whole upload can be undone.</p>
 

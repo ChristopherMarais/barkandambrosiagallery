@@ -5,7 +5,7 @@ from django.urls import path, re_path, include
 from django.conf import settings
 from django.conf.urls.static import static
 from django.http import Http404
-from django.views.generic import TemplateView
+from django.views.generic import RedirectView, TemplateView
 from django.views.static import serve
 
 from beetlesgallery.cache_policy import media_cache_control
@@ -33,6 +33,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     
     # --- Auth ---
+    path("accounts/", RedirectView.as_view(pattern_name="my_account", permanent=False), name="accounts_root"),
     path("accounts/login/", LoginViewWithRedirectMessage.as_view(template_name="accounts/signin.html"), name="login"),
     path("accounts/logout/", PostOnlyLogoutView.as_view(), name="logout"),
     # Sign up (#535). Signed in, the same page asks for more access; the old request-access links still work.

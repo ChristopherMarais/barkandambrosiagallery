@@ -1,20 +1,19 @@
 /* Snappy site-wide navigation & sliding tab selection:
    1. Sliding white pill indicator for every .tab-segmented-group (responsive across desktop/mobile + bfcache).
-   2. Smart same-origin GET link prefetch on pointerenter/pointerdown/focusin for nav rails, tabs, and home cards.
-   3. Instant visual active feedback on click + subtle top progress hairline for slower page transitions. */
+   2. Zero-delay navigation on tab click, storing the previous pill bounds in sessionStorage so the incoming page
+      animates smoothly on arrival without adding click latency or double-click races.
+   3. Instant visual active feedback on click (including #sidenav-footer) + subtle top progress hairline for slower
+      page transitions. No hover document prefetching, so dynamic authenticated routes are never triggered early. */
 (function () {
   "use strict";
 
   const STORAGE_KEY = "bag:tab-slide";
-  const SLIDE_NAV_DELAY_MS = 135;
   const FRESH_MS = 3000;
   const PROGRESS_GRACE_MS = 120;
   const SPINNER_GRACE_MS = 240;
   const LOADING_SAFETY_MS = 15000;
-  const MAX_PREFETCH = 24;
-  const SKIP_PREFETCH = /(\.csv|\.zip|\/download|\/logout|\/delete|\/decide|\/open\/|\?edit=)/i;
+  const SKIP_NAV = /(\.csv|\.zip|\/download|\/logout|\/delete|\/decide|\/open\/|\?edit=)/i;
 
-  const prefetched = new Set();
   let progressTimer = null;
   let spinnerTimer = null;
   let safetyTimer = null;
@@ -22,31 +21,17 @@
   const reducedMotion = () =>
     window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  function canPrefetchUrl(href) {
+  function isNavigableUrl(href) {
     if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) return null;
-    if (navigator.connection && navigator.connection.saveData) return null;
     try {
       const url = new URL(href, window.location.href);
       if (url.origin !== window.location.origin) return null;
       if (url.href === window.location.href) return null;
-      if (SKIP_PREFETCH.test(url.pathname + url.search)) return null;
+      if (SKIP_NAV.test(url.pathname + url.search)) return null;
       return url.href;
     } catch (_) {
       return null;
     }
-  }
-
-  function prefetchLink(anchor) {
-    if (!anchor || anchor.tagName !== "A" || anchor.target === "_blank" || anchor.hasAttribute("download")) return;
-    if (prefetched.size >= MAX_PREFETCH) return;
-    const url = canPrefetchUrl(anchor.getAttribute("href"));
-    if (!url || prefetched.has(url)) return;
-    prefetched.add(url);
-    const link = document.createElement("link");
-    link.rel = "prefetch";
-    link.as = "document";
-    link.href = url;
-    document.head.appendChild(link);
   }
 
   function startNavProgress() {
@@ -173,7 +158,6 @@
     nav.classList.add("has-slider");
 
     let current = activeSegment(nav) || segments[0];
-    let pendingTimer = null;
 
     const syncNow = () => {
       const cur = activeSegment(nav) || current;
@@ -229,18 +213,10 @@
         if (isLink) {
           const href = seg.getAttribute("href");
           if (!href || href.startsWith("#")) return;
-          prefetchLink(seg);
-          startNavProgress();
-          if (reducedMotion()) {
-            return;
+          if (!reducedMotion()) {
+            writeSaved({ group: key, fromLeft, fromWidth, done: false, ts: Date.now() });
           }
-          event.preventDefault();
-          if (pendingTimer) clearTimeout(pendingTimer);
-          writeSaved({ group: key, fromLeft, fromWidth, done: true, ts: Date.now() });
-          pendingTimer = setTimeout(() => {
-            pendingTimer = null;
-            window.location.assign(href);
-          }, SLIDE_NAV_DELAY_MS);
+          startNavProgress();
         }
       });
     });
@@ -253,47 +229,24 @@
       document.fonts.ready.then(() => place(slider, current, false));
     }
     window.addEventListener("pageshow", () => {
-      if (pendingTimer) {
-        clearTimeout(pendingTimer);
-        pendingTimer = null;
-      }
       resetNavProgress();
       syncNow();
       requestAnimationFrame(() => slider.classList.add("is-animated"));
     });
   }
 
-  function initPrefetchAndFeedback() {
-    const NAV_SELECTOR = [
-      "#sidenav a[href]",
-      "#mobile-menu a[href]",
-      ".tab-segment[href]",
-      '[data-testid^="home-section-"]',
-      '[data-testid="lb-tabs"] a[href]',
-      '[data-testid="periods"] a[href]',
-      ".kg-lists a[href]",
-    ].join(", ");
-
-    const warm = (event) => {
-      const a = event.target && event.target.closest ? event.target.closest(NAV_SELECTOR) : null;
-      if (a) prefetchLink(a);
-    };
-
-    document.addEventListener("pointerenter", warm, true);
-    document.addEventListener("pointerdown", warm, { capture: true, passive: true });
-    document.addEventListener("focusin", warm, true);
-
+  function initNavigationFeedback() {
     document.addEventListener("click", (event) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
         return;
       }
       const a = event.target && event.target.closest ? event.target.closest("a[href]") : null;
       if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
-      const url = canPrefetchUrl(a.getAttribute("href"));
+      const url = isNavigableUrl(a.getAttribute("href"));
       if (!url) return;
 
-      // Instant active highlight for desktop rail and mobile menu links
-      const navContainer = a.closest("#sideItems, #mobile-menu");
+      // Instant active highlight for desktop rail (including #sidenav-footer) and mobile menu links
+      const navContainer = a.closest("#sidenav, #mobile-menu");
       if (navContainer && a.id !== "sidenav-logo") {
         navContainer.querySelectorAll("a[href]").forEach((el) => {
           el.classList.remove("bg-gray-200", "font-semibold");
@@ -324,10 +277,10 @@
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
       initAll();
-      initPrefetchAndFeedback();
+      initNavigationFeedback();
     });
   } else {
     initAll();
-    initPrefetchAndFeedback();
+    initNavigationFeedback();
   }
 })();

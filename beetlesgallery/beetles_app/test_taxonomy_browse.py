@@ -39,7 +39,7 @@ class EditSideWithoutFactsTests(BrowseCase):
         self.client.force_login(self.editor)
         for url in (self.species, self.genus):
             html = self.html(url, edit=1)
-            self.assertEqual(self.current(html), ["edit"], url)
+            self.assertEqual(self.current(html), ["browse"], url)
             for mark in ("data-kg-edit", 'data-testid="edit-side"', NO_FACTS, f'href="{self.updates}"'):
                 self.assertIn(mark, html, url)
             reading = self.html(url)

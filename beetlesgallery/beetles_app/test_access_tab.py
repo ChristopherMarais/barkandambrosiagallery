@@ -72,12 +72,11 @@ class WhoMayTests(AccessTabCase):
         self.assertFalse(AccessDefault.objects.exists())
 
     def test_the_tab_and_the_account_page_link_to_it_for_superusers_only(self):
-        self.assertContains(self.client.get(reverse("my_account")), 'data-testid="tab-account-access"')
-        self.assertContains(self.client.get(reverse("my_account")), 'data-testid="access-link"')
+        page = self.client.get(reverse("my_account"))
+        self.assertContains(page, 'data-testid="tab-account-access">Permissions</a>')
         self.client.force_login(self.staff)
         page = self.client.get(reverse("my_account"))
         self.assertNotContains(page, 'data-testid="tab-account-access"')
-        self.assertNotContains(page, 'data-testid="access-link"')
 
 
 class ListTests(AccessTabCase):

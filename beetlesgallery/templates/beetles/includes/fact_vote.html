@@ -1,6 +1,6 @@
 {% comment %}Agree with one fact or question it, and who said what (knowledge_people.said). Sent by taxon_facts.js.{% endcomment %}
 {% if error %}<p class="kg-error" role="alert">{{ error }}</p>{% endif %}
-{% if open %}
+{% if open and areas.facts_vote %}
 <div class="kg-vote" data-testid="vote">
   <div class="kg-vote-row">
     <form method="post" action="{% url 'fact_vote' fact.fact_id %}" data-kg-form>{% csrf_token %}

@@ -68,9 +68,9 @@ def tree_at(subject):
 
 def tabs_of(url, mode, tree):
     """For the Taxonomy section's tab strip (site_sections.py) on a taxon's own page: Browse is the taxonomy browser opened
-    at this taxon (``tree``: its query there), Edit is this page ready for editing."""
-    return {TAB_URLS_KEY: {"browse": f"{reverse('taxonomy_browser')}?{tree}", "edit": f"{url}?edit=1"},
-            TAB_CURRENT_KEY: "edit" if mode else "browse"}
+    at this taxon (``tree``: its query there), and Updates always opens /taxonomy/edits/."""
+    return {TAB_URLS_KEY: {"browse": f"{reverse('taxonomy_browser')}?{tree}"},
+            TAB_CURRENT_KEY: "browse"}
 
 
 @area_required(TAXONOMY_BROWSE)
@@ -191,7 +191,7 @@ def fact_comment(request, fact_id):
     return _changed(request, fact, lambda: people.comment(fact, request.user, request.POST.get("text", "")))
 
 
-@area_required(FACTS_COMMENT)
+@area_required((FACTS_COMMENT, FACTS))
 @require_POST
 def comment_hide(request, comment_id):
     """Hide a comment (the writer, or an editor with a reason), or show it again (an editor)."""

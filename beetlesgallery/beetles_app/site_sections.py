@@ -76,17 +76,16 @@ SECTIONS = (
     Section("images", "Images", "fi-rr-picture", "Explore the images and specimen data.", (
         Tab("browse", "Browse", "beetles_image_browser", ("/beetles/",), BROWSE_IMAGES),   # specimen pages too
         Tab("annotate", "Annotate", "tool_annotate", ("/tools/annotate/",), BOXES),
-        Tab("bulk_validate", "Bulk validate", "bulk_validate", ("/tools/bulk-validate/",), BULK_VALIDATE),
-        Tab("data", "Data", "images_data", ("/beetles/data/", "/upload/", "/updates/"), (UPLOAD, UPDATE)),
+        Tab("bulk_validate", "Validate", "bulk_validate", ("/tools/bulk-validate/",), BULK_VALIDATE),
+        Tab("data", "Uploads", "images_data", ("/beetles/data/", "/upload/", "/updates/"), (UPLOAD, UPDATE)),
     )),
     # In the menu for everyone, as before: signed out, the Taxonomy page asks to sign in
     Section("taxonomy", "Taxonomy", "fi-rr-chart-tree", "Read about every beetle, from subfamily to species.", (
         # The taxonomy browser is where a taxon is read: the tree, and its images and facts beside it. A taxon's own
         # page points this tab at the browser opened at that taxon (knowledge_views.tabs_of).
         Tab("browse", "Browse", "taxonomy_browser", ("/taxonomy/",), TAXONOMY_BROWSE),
-        # The editors' side. On a taxon's page it is that page ready for editing (knowledge_views.tabs_of); from the
-        # browser it is the list of updates. Every account may still read that list: only editors have it as a tab.
-        Tab("edit", "Edit", "fact_changes", ("/taxonomy/edits/",), FACTS),
+        # The editors' side: the list of fact updates. Every account may still read that list: only editors have it as a tab.
+        Tab("edit", "Updates", "fact_changes", ("/taxonomy/edits/",), FACTS),
         Tab("data", "Data", "taxonomy_data", ("/taxonomy/data/", "/my-uploads/facts/", "/taxonomy/load/"),
             (BULK_FACTS, SPECIES, LOAD_DATA)),
     )),
@@ -101,17 +100,17 @@ SECTIONS = (
         Tab("leaderboard", "Leaderboard", "game_leaderboard", ("/game/leaderboard/",), GAME_PLAY),
         Tab("unlocks", "Unlocks", "game_unlocks", ("/game/unlocks/",), GAME_PLAY),
         Tab("expertise", "Expertise", "game_expertise", ("/game/expertise/",), GAME_PLAY),
-        Tab("history", "History", "game_history", ("/game/history/", "/game/round/"), GAME_PLAY),
+        Tab("history", "History", "game_history", ("/game/history/", "/game/rounds/"), GAME_PLAY),
         Tab("settings", "Settings", "game_settings", ("/game/settings/", "/game/scoring/"), GAME_ADMIN),
     )),
-    # Signed out, the menus show Login here instead (the login and sign-up pages live under /accounts/ too)
+    # Signed out, the menus show Sign in here instead (the login and sign-up pages live under /accounts/ too)
     Section("account", "Account & settings", "fi-rr-user", "", (
-        Tab("account", "Account", "my_account", ("/accounts/",), ACCOUNT),
+        Tab("account", "Profile", "my_account", ("/accounts/",), ACCOUNT),
         Tab("data", "My data", "data_management", ("/my-uploads/",), ACCOUNT),
-        Tab("access_requests", "Access requests", "access_requests", ("/tools/access-requests/",), ACCESS_REQUESTS),
+        Tab("access_requests", "Requests", "access_requests", ("/tools/access-requests/",), ACCESS_REQUESTS),
         # Who may use what (areas.py). Superusers only, and not a switch: nobody can give themselves more
-        Tab("access", "Access", "access_switches", ("/tools/access/",), SUPERUSER),
-        Tab("site_notice", "Site notice", "site_notice", ("/tools/site-notice/",), NOTICE),
+        Tab("access", "Permissions", "access_switches", ("/tools/access/",), SUPERUSER),
+        Tab("site_notice", "Notice", "site_notice", ("/tools/site-notice/",), NOTICE),
     ), in_menu=False, access=ACCOUNT),
 )
 
@@ -143,20 +142,39 @@ def label(section, game_name=None):
     return section.label
 
 
-def menu_sections(user):
-    """The sections for the side menus and the home buttons, in order, that this person may see."""
-    return [section for section in SECTIONS if section.in_menu and may_open(user, section)]
-
-
 def visible_tabs(section, user):
     """The tabs of a section this person may open, in the list's order."""
     return [tab for tab in section.tabs if may_open(user, tab)]
 
 
+def section_tab(section, user):
+    """The landing tab for a section: this person's first permitted tab, falling back to the section's first tab."""
+    tabs = visible_tabs(section, user)
+    return tabs[0] if tabs else section.tabs[0]
+
+
+def section_url(section, user):
+    """The address for a section link: routes to this person's first permitted tab when tabs[0] is restricted."""
+    return reverse(section_tab(section, user).url_name)
+
+
+def menu_sections(user):
+    """
+    The sections for the side menus and the home buttons, in order, that this person may see.
+    Signed-in people with 0 permitted tabs in a section do not see that section; signed-out visitors still see
+    EVERYONE sections so clicking one prompts sign-in.
+    """
+    signed_in = bool(getattr(user, "is_authenticated", False))
+    return [
+        section for section in SECTIONS
+        if section.in_menu and may_open(user, section) and (not signed_in or visible_tabs(section, user))
+    ]
+
+
 def section_tabs(path, user, context=None):
     """
-    The tab strip for the page at `path`: a list of {"key", "label", "url", "current", "testid"} for the tabs this
-    person may use, or [] when the page is in no section or only one tab is left (no strip then). `context` (a
+    The tab strip for the page at `path`: a list of {"key", "label", "url", "current", "testid", "badge"} for the tabs
+    this person may use, or [] when the page is in no section or only one tab is left (no strip then). `context` (a
     page's template context) may point a tab elsewhere (TAB_URLS_KEY) and pick the current tab (TAB_CURRENT_KEY).
     """
     section, here = find(path)
@@ -168,10 +186,12 @@ def section_tabs(path, user, context=None):
     context = context or {}
     urls = context.get(TAB_URLS_KEY) or {}
     current = context.get(TAB_CURRENT_KEY) or (here.key if here else None)
+    pending_requests = context.get("pending_access_requests") if section.key == "account" else None
     return [{
         "key": tab.key,
         "label": tab.label,
         "url": urls.get(tab.key) or reverse(tab.url_name),
         "current": tab.key == current,
         "testid": f"tab-{section.key}-{tab.key}",
+        "badge": pending_requests if tab.key == "access_requests" and pending_requests else None,
     } for tab in tabs]

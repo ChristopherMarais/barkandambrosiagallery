@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block title %}Account | Bark & Ambrosia Beetle Gallery{% endblock %}
 {% block content %}
 
 {# --- Page Header --- #}
@@ -32,27 +33,10 @@
       <i class="fi fi-rr-angle-right text-gray-400"></i>
     </button>
 
-    {% if request.user.is_superuser %}
-    <a href="{% url 'access_requests' %}" class="flex w-full items-center gap-3 px-4 py-3.5 hover:bg-gray-50 transition" data-testid="access-requests">
-      <i class="fi fi-rr-list-check text-lg text-gray-500 w-6 text-center"></i>
-      <span class="flex-1 text-sm font-medium text-gray-800">Access requests</span>
-      {% if pending_access_requests %}<span class="inline-flex items-center justify-center rounded-full bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-800 whitespace-nowrap" data-testid="pending-access-count">{{ pending_access_requests }}</span>{% endif %}
-      <i class="fi fi-rr-angle-right text-gray-400"></i>
-    </a>
-    {% endif %}
-
-    {% if request.user.is_superuser %}
-    <a href="{% url 'access_switches' %}" class="flex w-full items-center gap-3 px-4 py-3.5 hover:bg-gray-50 transition" data-testid="access-link">
+    {% if not request.user.is_superuser %}
+    <a href="{% url 'request_access' %}" class="flex w-full items-center gap-3 px-4 py-3.5 hover:bg-gray-50 transition" data-testid="ask-more-access">
       <i class="fi fi-rr-key text-lg text-gray-500 w-6 text-center"></i>
-      <span class="flex-1 text-sm font-medium text-gray-800">Access</span>
-      <i class="fi fi-rr-angle-right text-gray-400"></i>
-    </a>
-    {% endif %}
-
-    {% if areas.site_notice %}
-    <a href="{% url 'site_notice' %}" data-testid="site-notice-link" class="flex w-full items-center gap-3 px-4 py-3.5 hover:bg-gray-50 transition">
-      <i class="fi fi-rr-megaphone text-lg text-gray-500 w-6 text-center"></i>
-      <span class="flex-1 text-sm font-medium text-gray-800">Site notice</span>
+      <span class="flex-1 text-sm font-medium text-gray-800">Ask for more access</span>
       <i class="fi fi-rr-angle-right text-gray-400"></i>
     </a>
     {% endif %}
@@ -299,7 +283,8 @@
 </div>
 {% endif %}
 
-{# --- MODAL 3: EDIT USER --- #}
+{# --- MODAL 3: EDIT USER (Superusers Only) --- #}
+{% if request.user.is_superuser %}
 <div id="modal-edit-user" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-edit" role="dialog" aria-modal="true">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-edit-user')"></div>
   <div class="flex min-h-screen items-center justify-center p-4 text-center">
@@ -318,7 +303,7 @@
                 {# 1. Status Toggle #}
                 <div class="flex items-center justify-between border rounded-md p-3 bg-gray-50">
                     <div class="flex flex-col">
-                        <span class="text-sm font-medium text-gray-900">Active account</span>
+                        <label for="edit-is-active" class="text-sm font-medium text-gray-900">Active account</label>
                         <span class="text-xs text-gray-500">Uncheck to disable login (Deactivate).</span>
                     </div>
                     <div class="flex items-center">
@@ -328,14 +313,14 @@
 
                 {# 2. Username #}
                 <div>
-                    <label class="block text-sm font-medium text-gray-700">Username</label>
+                    <label for="edit-username" class="block text-sm font-medium text-gray-700">Username</label>
                     <input type="text" name="username" id="edit-username" required
                            class="mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-gray-500 sm:text-sm border p-2">
                 </div>
 
                 {# 3. Role Dropdown #}
                 <div>
-                    <label class="block text-sm font-medium text-gray-700">Role</label>
+                    <label for="edit-role" class="block text-sm font-medium text-gray-700">Role</label>
                     <select name="role" id="edit-role" class="mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-gray-500 sm:text-sm border p-2 bg-white">
                         <option value="standard">Standard</option>
                         <option value="staff">Staff</option>
@@ -350,7 +335,6 @@
                   by default is a tick box: ticked is given. A switch every account has is a choice of three: as
                   everyone, give, take away. views._switches_sent reads both.
                 {% endcomment %}
-                {% if request.user.is_superuser %}
                 <div class="border rounded-md p-3 bg-gray-50" data-testid="edit-switches">
                     <span class="text-sm font-medium text-gray-900">Permissions</span>
                     <p class="text-xs text-gray-500 mb-2">By section and tab. Tick a box to give it. Where every account has something, choose to leave it, give it or take it away.</p>
@@ -380,12 +364,11 @@
                     </fieldset>
                     {% endfor %}
                 </div>
-                {% endif %}
 
                 {# 4. Password Reset (Optional) #}
                 <div class="border-t border-gray-200 pt-4 mt-2">
-                    <label class="block text-sm font-medium text-gray-700">Set new password (optional)</label>
-                    <input type="text" name="new_password" placeholder="Leave blank to keep current password"
+                    <label for="edit-new-password" class="block text-sm font-medium text-gray-700">Set new password (optional)</label>
+                    <input type="text" name="new_password" id="edit-new-password" placeholder="Leave blank to keep current password"
                            class="mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-gray-500 sm:text-sm border p-2">
                     <p class="text-xs text-gray-500 mt-1">Existing passwords cannot be viewed, only overwritten.</p>
                 </div>
@@ -406,6 +389,7 @@
     </div>
   </div>
 </div>
+{% endif %}
 
 <script>
   // --- 1. Global Functions ---
@@ -420,6 +404,7 @@
       if(el) el.classList.add('hidden');
   }
 
+  {% if request.user.is_superuser %}
   // --- Edit User Modal Logic ---
   // A superuser has everything: say so, and switch the choices off (the server changes none of them for one)
   function showSuperuser(on) {
@@ -465,6 +450,7 @@
       document.querySelectorAll('input[name=areas]').forEach(box => { if (CURATOR_AREAS.includes(box.value)) box.checked = true; });
       document.querySelectorAll('select[data-switch]').forEach(choice => { if (CURATOR_AREAS.includes(choice.dataset.switch)) choice.value = 'given'; });
   });
+  {% endif %}
 
   // --- 2. DOM Ready Logic ---
   document.addEventListener('DOMContentLoaded', function() {

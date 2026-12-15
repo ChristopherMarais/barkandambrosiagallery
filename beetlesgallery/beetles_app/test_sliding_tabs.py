@@ -33,10 +33,15 @@ class SlidingTabsAssetsTests(SimpleTestCase):
             self.assertIn(marker, input_css)
             self.assertIn(marker, built_css)
 
-    def test_page_tabs_script_handles_sliding_prefetch_resize_and_bfcache(self):
+    def test_page_tabs_script_handles_sliding_resize_bfcache_and_safe_navigation(self):
         js = (STATIC / "js" / "page_tabs.js").read_text(encoding="utf-8")
-        for marker in ("tab-slider", "is-animated", "ResizeObserver", "pageshow", "prefers-reduced-motion", "prefetch", "nav-progress", "nav-loading-indicator"):
+        for marker in ("tab-slider", "is-animated", "ResizeObserver", "pageshow", "prefers-reduced-motion",
+                       "nav-progress", "nav-loading-indicator", "#sidenav, #mobile-menu"):
             self.assertIn(marker, js)
+        # Zero artificial click delay and no hover prefetch that could trigger side-effecting GET routes
+        self.assertNotIn("SLIDE_NAV_DELAY_MS", js)
+        self.assertNotIn("pointerenter", js)
+        self.assertNotIn('rel = "prefetch"', js)
 
     def test_mobile_menu_opens_without_artificial_delay_and_supports_escape(self):
         js = (STATIC / "js" / "footer_basehtml.js").read_text(encoding="utf-8")

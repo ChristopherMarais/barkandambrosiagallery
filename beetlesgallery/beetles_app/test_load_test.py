@@ -85,7 +85,7 @@ class SiteNoticeTests(PageTestCase):
 
     def test_my_account_links_to_it_for_superusers(self):
         self.client.force_login(self.superuser)
-        self.assertContains(self.client.get(reverse("my_account")), 'data-testid="site-notice-link"')
+        self.assertContains(self.client.get(reverse("my_account")), 'data-testid="tab-account-site_notice"')
 
 
 class LoadTestPlayerTests(PageTestCase):

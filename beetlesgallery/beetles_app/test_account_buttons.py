@@ -106,14 +106,17 @@ class AccountPageTests(ReadsPages, PageBehaviourCase):
         self.client.force_login(user)
         return self.main("my_account")
 
-    def test_superusers_find_access_requests_and_users_in_the_settings_list(self):
-        page = self.page(self.superuser)
+    def test_superusers_find_requests_tab_and_users_in_the_settings_list(self):
+        self.client.force_login(self.superuser)
+        html = self.client.get(reverse("my_account")).content.decode()
+        self.assertIn('data-testid="tab-account-access_requests"', html)
+        page = MainContent(html)
         settings_list = self.one(page.root, data_testid="account-settings")
-        review = self.one(settings_list, "a", href=reverse("access_requests"))
-        self.assertIn("Access requests", review.words)
-        # once in the settings list, and once as the Account section's tab (site_sections.py)
-        links = page.root.find_all(href=reverse("access_requests"))
-        self.assertEqual([a for a in links if a.attrs.get("data-testid") != "tab-account-access_requests"], [review])
+        # Duplicate links (Access requests, Access, Site notice) live in the Account tab strip above, not repeated here
+        self.assertEqual(settings_list.find_all("a", href=reverse("access_requests")), [])
+        self.assertEqual(settings_list.find_all("a", href=reverse("access_switches")), [])
+        self.assertEqual(settings_list.find_all("a", href=reverse("site_notice")), [])
+        self.one(settings_list, "a", href="#user-directory")
 
     def test_superusers_find_create_user_beside_the_user_directory(self):
         page = self.page(self.superuser)
@@ -125,14 +128,15 @@ class AccountPageTests(ReadsPages, PageBehaviourCase):
 
     def test_the_waiting_count_pill_shows_just_the_number_and_never_wraps(self):
         AccessRequest.objects.create(name="Ada", email="ada@example.org", email_verified_at=timezone.now())
-        page = self.page(self.superuser)
-        pill = self.one(page.root, data_testid="pending-access-count")
-        self.assertEqual(pill.words, "1")
-        self.assertIn("whitespace-nowrap", pill.classes)
+        self.client.force_login(self.superuser)
+        html = self.client.get(reverse("my_account")).content.decode()
+        self.assertIn('data-testid="pending-access-count">1</span>', html)
+        self.assertIn('whitespace-nowrap" data-testid="pending-access-count"', html)
 
     def test_the_pill_is_absent_when_nothing_is_waiting(self):
-        page = self.page(self.superuser)
-        self.assertEqual(page.root.find_all(data_testid="pending-access-count"), [])
+        self.client.force_login(self.superuser)
+        html = self.client.get(reverse("my_account")).content.decode()
+        self.assertNotIn('data-testid="pending-access-count"', html)
 
     def test_nobody_else_sees_access_requests_or_create_user_whatever_they_were_granted(self):
         for area in KEYS:
@@ -145,8 +149,10 @@ class AccountPageTests(ReadsPages, PageBehaviourCase):
                 self.assertEqual(page.root.find_all(onclick=OPENS_CREATE_USER), [])
                 self.assertEqual(page.root.find_all(href=reverse("access_requests")), [])
                 self.assertEqual(page.root.find_all(id="user-directory"), [])
+                self.assertEqual(page.root.find_all(id="modal-edit-user"), [])
                 self.assertIn("Change password", page.root.words)
                 self.assertEqual(len(page.root.find_all(onclick=OPENS_PASSWORD)), 1)
+                self.one(page.root, "a", href=reverse("request_access"), data_testid="ask-more-access")
 
     def test_the_account_header_shows_who_you_are(self):
         header = self.one(self.page(self.staff).root, data_testid="account-header")

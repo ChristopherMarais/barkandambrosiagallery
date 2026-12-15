@@ -72,6 +72,7 @@ class ListTests(SimpleTestCase):
             "/game/unlocks/": ("game", "unlocks"),
             "/game/expertise/": ("game", "expertise"),
             "/game/history/": ("game", "history"),
+            "/game/rounds/0b0b0b0b-0000-0000-0000-000000000000/": ("game", "history"),
             "/game/settings/": ("game", "settings"),
             "/tools/site-notice/": ("account", "site_notice"),
             "/tools/access-requests/": ("account", "access_requests"),
@@ -103,7 +104,7 @@ class ListTests(SimpleTestCase):
         self.assertEqual(nav_section_title(ctx("/tools/predictions/")), "AI identification")
         self.assertEqual(nav_section_title(ctx("/game/")), "Play")
         self.assertEqual(nav_section_title(ctx("/my-uploads/")), "Account & settings")
-        self.assertEqual(nav_section_title(ctx("/accounts/login/", signed_in=False)), "Login")
+        self.assertEqual(nav_section_title(ctx("/accounts/login/", signed_in=False)), "Sign in")
         self.assertEqual(nav_section_title(ctx("/interactions/")), "Pathogens")
 
 
