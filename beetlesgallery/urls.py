@@ -23,6 +23,7 @@ from beetlesgallery.beetles_app import interaction_upload_views
 from beetlesgallery.beetles_app import interaction_downloads
 from beetlesgallery.beetles_app import access_views
 from beetlesgallery.beetles_app import access_tab_views
+from beetlesgallery.beetles_app import auth_sessions
 from beetlesgallery.beetles_app import privacy_views
 from beetlesgallery.beetles_app import knowledge_edit_views, knowledge_load_views, knowledge_sheet_views, knowledge_views
 from beetlesgallery.beetles_app.views import LoginViewWithRedirectMessage, PostOnlyLogoutView
@@ -47,6 +48,7 @@ urlpatterns = [
     path("accounts/password-reset/", access_views.ResetRequestView.as_view(), name="password_reset"),
     path("accounts/password-reset/sent/", access_views.password_reset_done, name="password_reset_done"),
     path("accounts/me/", beetles_views.my_account, name="my_account"),
+    path("accounts/sign-out-devices/", auth_sessions.sign_out_other_devices, name="sign_out_devices"),
 
     # --- Pages ---
     # 1. Root URL -> Landing View (Sidebar "image_browser" links here)

@@ -21,7 +21,7 @@
   {# --- Page Header --- #}
   <h1 class="page-title">My data</h1>
   <p class="text-sm text-gray-600 mt-1 mb-8 max-w-2xl" data-testid="data-actions-intro">
-    To download images, use the <a href="{% url 'beetles_image_browser' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="data-browse-link">Image Browser</a>.{% if areas.upload or areas.update %} <a href="{% url 'images_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="images-data-link">Images &rarr; Data</a>{% endif %}{% if areas.bulk_facts or areas.species_tables or areas.load_data %}{% if areas.upload or areas.update %} &middot;{% endif %} <a href="{% url 'taxonomy_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="taxonomy-data-link">Taxonomy &rarr; Data</a>{% endif %}
+    To download images, use the <a href="{% url 'beetles_image_browser' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="data-browse-link">Image Browser</a>.{% if areas.upload or areas.update %} <a href="{% url 'images_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="images-data-link">Images &rarr; Uploads</a>{% endif %}{% if areas.bulk_facts or areas.species_tables or areas.load_data %}{% if areas.upload or areas.update %} &middot;{% endif %} <a href="{% url 'taxonomy_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="taxonomy-data-link">Taxonomy &rarr; Data</a>{% endif %}
   </p>
 
   {# --- ACTIVITY LOGS --- #}
@@ -154,6 +154,7 @@
           </table>
         </div>
 
+        {% if download_jobs %}
         <div class="mt-2 flex justify-center">
           <button id="btn-downloads" onclick="toggleTable('table-downloads', 'btn-downloads')"
             class="text-xs font-bold text-gray-500 hover:text-gray-800 flex items-center gap-1 transition">
@@ -161,6 +162,7 @@
             <i class="fi fi-rr-angle-small-down"></i>
           </button>
         </div>
+        {% endif %}
       </div>
 
       {# --- STAFF TABLES (Uploads & Updates) --- #}
@@ -225,6 +227,7 @@
           </table>
         </div>
 
+        {% if batches %}
         <div class="mt-2 flex justify-center">
           <button id="btn-uploads" onclick="toggleTable('table-uploads', 'btn-uploads')"
             class="text-xs font-bold text-gray-500 hover:text-gray-800 flex items-center gap-1 transition">
@@ -232,6 +235,7 @@
             <i class="fi fi-rr-angle-small-down"></i>
           </button>
         </div>
+        {% endif %}
       </div>
 
       {# TABLE 3: MY UPDATES #}
@@ -296,6 +300,7 @@
           </table>
         </div>
 
+        {% if update_batches %}
         <div class="mt-2 flex justify-center">
           <button id="btn-updates" onclick="toggleTable('table-updates', 'btn-updates')"
             class="text-xs font-bold text-gray-500 hover:text-gray-800 flex items-center gap-1 transition">
@@ -303,6 +308,7 @@
             <i class="fi fi-rr-angle-small-down"></i>
           </button>
         </div>
+        {% endif %}
       </div>
       {% endif %}
 
@@ -329,7 +335,7 @@
       <pre id="log-modal-text"
         class="whitespace-pre-wrap wrap-break-word text-xs text-gray-700 font-mono bg-white p-4 rounded-sm border border-gray-200 shadow-inner"
         style="white-space: pre-wrap;">
-        <span class="animate-pulse">Loading...</span>
+        <span class="inline-flex items-center gap-2 text-gray-600 font-sans"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></span>
       </pre>
     </div>
 
@@ -368,7 +374,7 @@
     }
 
     modal.classList.remove('hidden');
-    contentArea.innerHTML = '<span class="animate-pulse">Loading file...</span>';
+    contentArea.innerHTML = '<span class="inline-flex items-center gap-2 text-gray-600 font-sans"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></span>';
     contentArea.classList.remove('text-red-600');
 
     fetch(fileUrl)

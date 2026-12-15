@@ -170,10 +170,10 @@ class WheelZoomTests(SimpleTestCase):
 
 
 class CentredPageTests(SimpleTestCase):
-    def test_title_tool_and_about_share_one_centred_column(self):
-        self.assertIn('<div class="max-w-4xl mx-auto">', TEMPLATE)
-        self.assertIn('<div class="max-w-4xl mx-auto flex flex-col gap-6">', TEMPLATE)
-        self.assertIn('<section class="max-w-3xl mx-auto mt-12 text-center', TEMPLATE)
+    def test_title_tool_and_about_share_one_aligned_column(self):
+        self.assertIn('<div class="max-w-4xl">', TEMPLATE)
+        self.assertIn('<div class="max-w-4xl flex flex-col gap-6">', TEMPLATE)
+        self.assertIn('<section class="max-w-3xl mt-12', TEMPLATE)
 
 
 class OnlyTheSliderBetweenPhotoAndPlotTests(PageCase):
@@ -246,12 +246,12 @@ class SpinnersMoveTests(SimpleTestCase):
         browser = (TEMPLATES / "beetles" / "image_browser.html").read_text(encoding="utf-8")
         self.assertIn(".loading-spinner { animation: spin-calm", browser)
 
-    def test_loading_words_pulse(self):
-        self.assertIn('class="animate-pulse" style="font-size:0.85rem; color:#6b7280; font-style:italic;">Loading…',
+    def test_loading_words_use_unified_spinner(self):
+        self.assertIn('<span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span>',
                       (TEMPLATES / "beetles" / "taxonomy_browser.html").read_text(encoding="utf-8"))
         self.assertIn('<li class="text-gray-500 animate-pulse">Loading…</li>',
                       (TEMPLATES / "beetles" / "tool_annotate.html").read_text(encoding="utf-8"))
-        self.assertIn('<span class="animate-pulse">Loading file...</span>',
+        self.assertIn('<span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span>',
                       (TEMPLATES / "beetles" / "data_management.html").read_text(encoding="utf-8"))
 
 

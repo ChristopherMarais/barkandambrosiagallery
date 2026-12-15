@@ -125,9 +125,14 @@ class CreateUserNamingTests(PageBehaviourCase):
         self.assertLess(intro, form)     # the explanation comes before the form, not after the button
         self.assertLess(form, submit)
 
-    def test_the_page_has_a_back_link_to_account(self):
+    def test_the_page_uses_section_tabs_instead_of_a_redundant_back_link(self):
         self.client.force_login(self.superuser)
-        self.assertContains(self.client.get(reverse("create_account")), '&larr; Account</a>')
+        page = self.client.get(reverse("create_account"))
+        self.assertNotContains(page, '&larr; Account</a>')
+        self.assertContains(page, 'data-testid="tab-account-account"')
+        self.assertContains(page, "fi-rr-eye")
+        self.assertNotContains(page, "shadow-default")
+        self.assertNotContains(page, "rounded-xs")
 
     def test_the_focus_ring_is_grey_everywhere_the_shared_input_is_used(self):
         classes = TAILWIND_INPUT.split()

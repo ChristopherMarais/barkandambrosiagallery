@@ -99,7 +99,7 @@
   function load(url, id, stay) {
     var box = dialog(), body = box.querySelector(".kg-dialog-body"), mine = ++latest;
     body.inert = true;   // the fact that is still shown must not take a vote meant for the next one
-    if (!box.open) { body.innerHTML = '<p class="kg-note animate-pulse">Loading…</p>'; box.showModal(); }
+    if (!box.open) { body.innerHTML = '<div class="inline-flex items-center gap-2 py-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>'; box.showModal(); }
     if (id) showPlace(id); else { current = ""; box.querySelector(".kg-nav").hidden = true; }
     fetch(inMode(url)).then(read)
       .then(function (html) {

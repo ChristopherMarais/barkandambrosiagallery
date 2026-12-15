@@ -46,13 +46,8 @@
     --color-primary2: #f9fafb;
     --color-secondary: #f3f4f6;
     --color-contrast: #111827;
-    --color-accent: #2563eb;
     --color-text: #111827;
     --color-name: #111827;
-    --color-spacepurple1: #6b7280;
-    --color-spacepurple2: #4b5563;
-    --color-spacegreen: #6b7280;
-    --color-spaceblue: #6b7280;
 
     /* Tailwind 3's line heights as lengths: Tailwind 4 gives ratios, which smaller text inside then scales down. */
     --text-xs--line-height: 1rem;
@@ -73,68 +68,7 @@
     --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, "Noto Sans", sans-serif,
         "Apple Color Emoji", "Segoe UI Emoji";
 
-    /* Added to Tailwind's own animations (animate-spin for the loading spinners, animate-pulse, -ping, -bounce) */
-    --animate-blob: blob 8s ease-in-out infinite;
-    --animate-tilt: tilt 5s ease-in-out infinite;
-    --animate-linspin: linspin 1568.2353ms linear infinite;
-    --animate-easespin: easespin 5332ms cubic-bezier(0.4, 0, 0.2, 1) infinite both;
-    --animate-left-spin: left-spin 1333ms cubic-bezier(0.4, 0, 0.2, 1) infinite both;
-    --animate-right-spin: right-spin 1333ms cubic-bezier(0.4, 0, 0.2, 1) infinite both;
-    --animate-ping-once: ping 5s cubic-bezier(0, 0, 0.2, 1);
-    --animate-rotating: rotating 30s linear infinite;
-    --animate-topbottom: topbottom 60s infinite alternate linear;
-    --animate-bottomtop: bottomtop 60s infinite alternate linear;
-    --animate-spin-1\.5: spin 1.5s linear infinite;
-    --animate-spin-2: spin 2s linear infinite;
-    --animate-spin-3: spin 3s linear infinite;
-
-    @keyframes blob {
-        0% { transform: translate(0px, 0px) scale(1); }
-        25% { transform: translate(-40px, -10px) scale(1.1); }
-        50% { transform: translate(50px, -40px) scale(1.1); }
-        75% { transform: translate(-20px, 10px) scale(0.9); }
-        100% { transform: translate(0px, 0px) scale(1); }
-    }
-    @keyframes tilt {
-        0%, 50%, 100% { transform: rotate(0deg); }
-        25% { transform: rotate(0.8deg); }
-        75% { transform: rotate(-0.8deg); }
-    }
-    @keyframes linspin {
-        100% { transform: rotate(360deg); }
-    }
-    @keyframes easespin {
-        12.5% { transform: rotate(135deg); }
-        25% { transform: rotate(270deg); }
-        37.5% { transform: rotate(405deg); }
-        50% { transform: rotate(540deg); }
-        62.5% { transform: rotate(675deg); }
-        75% { transform: rotate(810deg); }
-        87.5% { transform: rotate(945deg); }
-        100% { transform: rotate(1080deg); }
-    }
-    @keyframes left-spin {
-        0% { transform: rotate(130deg); }
-        50% { transform: rotate(-5deg); }
-        100% { transform: rotate(130deg); }
-    }
-    @keyframes right-spin {
-        0% { transform: rotate(-130deg); }
-        50% { transform: rotate(5deg); }
-        100% { transform: rotate(-130deg); }
-    }
-    @keyframes rotating {
-        0%, 100% { transform: rotate(360deg); }
-        50% { transform: rotate(0deg); }
-    }
-    @keyframes topbottom {
-        0%, 100% { transform: translate3d(0, -100%, 0); }
-        50% { transform: translate3d(0, 0, 0); }
-    }
-    @keyframes bottomtop {
-        0%, 100% { transform: translate3d(0, 0, 0); }
-        50% { transform: translate3d(0, -100%, 0); }
-    }
+    /* Tailwind's own animations (animate-spin, animate-pulse, animate-ping, animate-bounce) stay intact. */
 }
 
 /* Tailwind 3's base styles where Tailwind 4 changed them, so the pages look as they did. */
@@ -195,37 +129,6 @@
         align-items: center;
         justify-content: center;
         line-height: 1;
-    }
-}
-
-@layer base {
-
-    [data-theme="light"] {
-        --background: 238, 242, 248;
-        --primary: 255, 255, 255;
-        --primary-2: 255, 255, 255;
-        --secondary: 159, 145, 204;
-        --contrast: 0, 0, 0;
-        --accent: 16, 244, 35;
-        --text: 0, 0, 0;
-        --purple1: 99, 97, 217;
-        --purple2: 138, 5, 255;
-        --green: 11, 239, 30;
-        --blue: 30, 0, 255;
-    }
-
-    [data-theme="dark"] {
-        --background: 8, 8, 10;
-        --primary: 26, 26, 30;
-        --primary-2: 0, 0, 0;
-        --secondary: 41, 41, 46;
-        --contrast: 255, 255, 255;
-        --accent: 16, 244, 35;
-        --text: 160, 160, 160;
-        --purple1: 99, 97, 217;
-        --purple2: 138, 5, 255;
-        --green: 11, 239, 30;
-        --blue: 30, 0, 255;
     }
 }
 
@@ -323,6 +226,18 @@
     .tab-slider.is-animated {
         transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1);
     }
+    /* Compact inline section tabs inside the 56px mobile header bar */
+    #mobileMenuWrap .tab-segmented-group {
+        padding: 0.1875rem;
+    }
+    #mobileMenuWrap .tab-segment {
+        padding: 0.3125rem 0.625rem;
+        font-size: 0.8125rem;
+    }
+    #mobileMenuWrap .tab-slider {
+        top: 0.1875rem;
+        bottom: 0.1875rem;
+    }
     /* Subtle top progress hairline shown only when page navigation takes longer than 120ms */
     #nav-progress {
         position: fixed;
@@ -370,27 +285,45 @@
     #nav-loading-indicator.is-visible {
         opacity: 1;
     }
-    .nav-spinner {
-        width: 1.5rem;
-        height: 1.5rem;
-        border: 3px solid var(--color-gray-200);
-        border-top-color: var(--color-gray-600);
+    /* Unified site-wide loading spinner (original Image Browser border-ring style) */
+    .loading-spinner {
+        display: inline-block;
+        width: 50px;
+        height: 50px;
+        border: 4px solid #e5e7eb;
+        border-top-color: #6b7280;
         border-radius: 9999px;
-        animation: nav-spin 0.85s linear infinite;
+        animation: spin 1s linear infinite;
         flex-shrink: 0;
     }
-    @keyframes nav-spin {
-        to { transform: rotate(360deg); }
+    .loading-spinner-md {
+        width: 28px;
+        height: 28px;
+        border-width: 3px;
     }
-    @keyframes nav-spin-calm {
-        0%, 100% { opacity: 1; }
-        50% { opacity: 0.35; }
+    .loading-spinner-sm {
+        width: 18px;
+        height: 18px;
+        border-width: 2px;
+    }
+    .loading-spinner-current {
+        border-color: color-mix(in srgb, currentColor 25%, transparent);
+        border-top-color: currentColor;
+    }
+    .nav-spinner {
+        display: inline-block;
+        width: 28px;
+        height: 28px;
+        border: 3px solid #e5e7eb;
+        border-top-color: #6b7280;
+        border-radius: 9999px;
+        animation: spin 1s linear infinite;
+        flex-shrink: 0;
     }
     @media (prefers-reduced-motion: reduce) {
         .tab-slider.is-animated,
         #nav-progress,
         #nav-loading-indicator { transition: none; }
-        .nav-spinner { animation: nav-spin-calm 2s ease-in-out infinite; }
     }
 
     /* A progress bar that is not itself a rating (site-progress, #618): gray-700 on gray-200, the neutral default
@@ -502,14 +435,6 @@
     }
 }
 
-@utility animation-delay-2000 {
-    animation-delay: 2s;
-}
-
-@utility animation-delay-4000 {
-    animation-delay: 4s;
-}
-
 @utility h-40 {
     height: 2rem;
 }
@@ -618,7 +543,9 @@
 
 /* Reduced motion (E13): the loading spinners keep moving, gently, as a slow fade instead of a turn, so they still
    read as working. Outside the layers, so it wins over Tailwind's animate-spin and animate-pulse is left alone. */
+@keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
     .animate-spin { animation: spin-calm 2s ease-in-out infinite; }
+    .loading-spinner, .nav-spinner { animation: spin-calm 2s ease-in-out infinite; }
 }
 @keyframes spin-calm { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load beetle_tags %}
 {% block title %}Account | Bark & Ambrosia Beetle Gallery{% endblock %}
 {% block content %}
 
@@ -49,6 +50,28 @@
     </a>
     {% endif %}
   </div>
+
+  {# --- Active device / single-device session management --- #}
+  {% active_session_info as active_session %}
+  <section class="mb-10 rounded-xl border border-gray-200 bg-white p-4 shadow-xs" data-testid="active-session-card">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="min-w-0">
+        <p class="card-label mb-1">Active device</p>
+        <p class="text-sm font-medium text-gray-900" data-testid="active-session-device">
+          {{ active_session.device_label|default:"Current browser" }}
+        </p>
+        <p class="text-xs text-gray-500 mt-0.5">
+          {% if active_session and active_session.updated_at %}Signed in {{ active_session.updated_at|date:"M j, Y, H:i" }}{% else %}One active device at a time.{% endif %}
+        </p>
+      </div>
+      <form action="{% url 'sign_out_devices' %}" method="post" data-testid="sign-out-devices-form">
+        {% csrf_token %}
+        <button type="submit" class="btn-secondary text-xs" data-testid="sign-out-devices-btn">
+          Sign out other devices
+        </button>
+      </form>
+    </div>
+  </section>
 
   {# --- SECTION: USER LIST (Superusers Only) --- #}
   {% if request.user.is_superuser %}

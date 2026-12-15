@@ -1,7 +1,7 @@
 /* Check the Source, the reading game (templates/beetles/fact_game.html and its includes).
    Plain CSS on the site's greys, phone first. Buttons and headings are the site's own (.btn-main, .btn-primary,
    .btn-secondary, .page-title, .section-heading, .card-label); everything a finger taps is at least 44px high. */
-.fg-page { max-width: 42rem; margin: 0 auto; }
+.fg-page { max-width: 42rem; }
 .fg-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .fg-tap { min-height: 2.75rem; }
 

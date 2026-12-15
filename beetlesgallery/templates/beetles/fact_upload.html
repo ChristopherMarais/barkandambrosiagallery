@@ -27,12 +27,14 @@
     {% endif %}
   </form>
 
-  <div class="mb-4 flex rounded-lg border border-gray-300 overflow-x-auto" role="tablist">
-    {% for label, n, on, link in tabs %}
-    <a href="{{ link }}" role="tab" aria-selected="{% if on %}true{% else %}false{% endif %}"
-      class="flex-1 whitespace-nowrap text-center px-2 sm:px-4 py-2 text-xs sm:text-sm font-semibold {% if not forloop.first %}border-l border-gray-300{% endif %} {% if on %}bg-gray-600 text-white{% else %}bg-white text-gray-700 hover:bg-gray-100{% endif %}">
-      {{ label }} <span class="{% if on %}text-gray-300{% else %}text-gray-500{% endif %}">{{ n|digit_groups }}</span></a>
-    {% endfor %}
+  <div class="page-tabs-scroll max-w-full overflow-x-auto py-1 mb-4" style="scrollbar-width: none">
+    <div class="tab-segmented-group min-w-full sm:min-w-0" role="tablist">
+      {% for label, n, on, link in tabs %}
+      <a href="{{ link }}" role="tab" aria-selected="{% if on %}true{% else %}false{% endif %}"{% if on %} aria-current="page"{% endif %}
+        class="tab-segment hit-area whitespace-nowrap {% if on %}tab-segment-active{% else %}tab-segment-inactive{% endif %}">
+        {{ label }} <span class="text-gray-500 font-normal">{{ n|digit_groups }}</span></a>
+      {% endfor %}
+    </div>
   </div>
 
   <ul id="changes" class="kg-change-list">

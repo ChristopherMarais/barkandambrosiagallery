@@ -75,7 +75,7 @@ class NextTests(SimpleTestCase):
         self.assertIn('setOff($("submit"), waitingNext);', PAGE)
         self.assertIn('$("submit").classList.toggle("next-busy", waitingNext);', PAGE)
         self.assertIn('$("submit").setAttribute("aria-busy", waitingNext ? "true" : "false");', PAGE)
-        self.assertIn('id="submit-spin" class="fi fi-rr-spinner hidden"', PAGE)
+        self.assertIn('id="submit-spin" class="loading-spinner loading-spinner-sm loading-spinner-current hidden"', PAGE)
         self.assertIn("#submit.next-busy {", PAGE)
 
     def test_the_busy_next_still_responds_to_taps_and_keys(self):   # the guard inside send() and next()

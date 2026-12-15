@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% load beetle_tags %}
 {% load static %}
+{% block title %}{{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block extra_css %}
 <style>
   /* Desktop (lg, 64rem and up): compact Play-first hero above a clean tabbed workspace (Games, Stats, Community).
      Below lg the wrappers are plain blocks in one column. */
   @media (min-width: 64rem) {
-    #game-home { max-width: 72rem; }
+    #game-home { max-width: 100%; }
     #game-home .gh-hero { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1.5rem; align-items: stretch; }
     #game-home .gh-play-col { grid-column: span 7; display: flex; flex-direction: column; justify-content: center; }
     #game-home .gh-stats-col { grid-column: span 5; display: flex; flex-direction: column; gap: 0.75rem; justify-content: center; }
@@ -22,7 +23,7 @@
 {% endblock %}
 
 {% block content %}
-<div id="game-home" class="max-w-xl mx-auto">
+<div id="game-home" class="max-w-xl">
 
   <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
     <h1 class="page-title" style="margin-bottom: 0;"><span class="inline-flex items-center gap-2">{{ game_name }}</span></h1>

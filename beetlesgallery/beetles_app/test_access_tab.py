@@ -62,9 +62,19 @@ class WhoMayTests(AccessTabCase):
     def test_a_change_needs_the_sites_own_form(self):
         strict = Client(enforce_csrf_checks=True)
         strict.force_login(self.superuser)
-        self.assertEqual(strict.post(URL, {"switch": "boxes", "level": ACCOUNTS, "confirmed": "yes"}).status_code, 403)
+        # Browser HTML POST without CSRF token redirects cleanly via friendly CSRF handler without applying the change
+        res = strict.post(URL, {"switch": "boxes", "level": ACCOUNTS, "confirmed": "yes"})
+        self.assertEqual(res.status_code, 302)
         self.assertFalse(AccessDefault.objects.exists())
-        self.assertContains(self.client.get(URL, {"switch": "boxes", "level": ACCOUNTS}), "csrfmiddlewaretoken")
+        # AJAX POST without CSRF token returns 403 JSON
+        ajax_res = strict.post(
+            URL,
+            {"switch": "boxes", "level": ACCOUNTS, "confirmed": "yes"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(ajax_res.status_code, 403)
+        self.assertFalse(AccessDefault.objects.exists())
+        self.assertContains(strict.get(URL, {"switch": "boxes", "level": ACCOUNTS}), "csrfmiddlewaretoken")
 
     def test_asking_changes_nothing(self):
         self.assertEqual(self.client.get(URL, {"switch": "boxes", "level": ACCOUNTS, "confirmed": "yes"}).status_code, 200)

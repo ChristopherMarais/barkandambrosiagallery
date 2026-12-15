@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% load static ibbi_tags %}
+{% block title %}IBBI-AI | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
@@ -26,7 +27,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
 </style>
 
 <section class="relative z-0">
-    <div class="max-w-4xl mx-auto">
+    <div class="max-w-4xl">
         <h1 class="page-title">IBBI-AI</h1>
         <p class="cls-subtitle text-sm font-medium text-gray-500" data-testid="ibbi-subtitle">Intelligent Bark Beetle Identifier</p>
     </div>
@@ -34,17 +35,14 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
 
 <div class="pt-6 pb-8" data-testid="ai-page">
 
-    <div class="max-w-4xl mx-auto flex flex-col gap-6">
+    <div class="max-w-4xl flex flex-col gap-6">
 
         <div class="flex items-start justify-between gap-4">
             <p class="page-intro">Upload a photo and IBBI-AI finds and names the bark or ambrosia beetles in it.</p>
 
-            <div id="globalStatus" class="hidden flex items-center gap-2 text-sm font-medium text-gray-800 bg-gray-300 px-3 py-1 rounded-full whitespace-nowrap self-start">
-                <span class="relative flex h-2 w-2">
-                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white"></span>
-                <span class="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
-                </span>
-                Processing...
+            <div id="globalStatus" class="hidden flex items-center gap-2 text-sm font-medium text-gray-700 bg-gray-100 border border-gray-200 px-3 py-1 rounded-full whitespace-nowrap self-start" role="status" aria-live="polite">
+                <span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>
+                <span>Loading</span>
             </div>
         </div>
 
@@ -245,7 +243,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
     </div>
 
     {# About IBBI-AI, under the tool #}
-    <section class="max-w-3xl mx-auto mt-12 text-center text-md text-gray-600 space-y-2" data-testid="ibbi-about">
+    <section class="max-w-3xl mt-12 text-md text-gray-600 space-y-2" data-testid="ibbi-about">
         <h2 class="section-heading">About IBBI-AI</h2>
         <p>
             IBBI-AI is our Intelligent Bark Beetle Identifier. Its models come from <a href="{{ ibbi_docs_url }}" target="_blank" rel="noopener" class="text-gray-600 hover:text-gray-800 underline">IBBI</a>, our open-source package for detecting and identifying bark and ambrosia beetles
@@ -413,8 +411,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 datasets: [{
                     label: 'Confidence',
                     data: [],
-                    backgroundColor: 'rgba(99, 102, 241, 0.6)',
-                    borderColor: 'rgba(79, 70, 229, 1)',
+                    backgroundColor: 'rgba(55, 65, 81, 0.75)',
+                    borderColor: '#374151',
                     borderWidth: 1,
                     borderRadius: 4,
                     barPercentage: 0.7
@@ -1269,6 +1267,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function setLoading(isLoading, statusText="") {
+        if (window.setTabLoading) window.setTabLoading(isLoading);
         if (isLoading) {
             ui.loadingContainer.classList.remove('hidden');
             ui.loadingStatus.innerText = statusText;

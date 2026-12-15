@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block title %}Taxonomy browser | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 {% block meta_description %}Explore the bark and ambrosia beetle taxonomy, from subfamily down to species, with example specimen images.{% endblock %}
 {% load static %}
 
@@ -11,8 +12,8 @@
   .taxonomy-browser-container {
     display: flex;
     gap: 1.5rem;
-    height: calc(100vh - 180px); /* Adjust based on header/padding */
-    min-height: 600px;
+    height: calc(100vh - 15.5rem); /* Fits inside viewport below tabs + header without outer scrollbar */
+    min-height: 420px;
   }
 
   .taxonomy-tree-section {
@@ -857,7 +858,7 @@
       '</p>' +
       '<div id="images-section">' +
         '<h3 style="font-size:0.85rem; font-weight:600; color:#4b5563; margin:0 0 8px 0;">Images</h3>' +
-        '<p class="animate-pulse" style="font-size:0.85rem; color:#6b7280; font-style:italic;">Loading…</p>' +
+        '<div class="inline-flex items-center gap-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>' +
       '</div>' +
       '<div id="facts-section"></div>' +
       '<div style="margin:20px 0 16px;">' +
@@ -872,7 +873,7 @@
       '</div>' +
       '<div id="synonyms-section">' +
         '<h3 style="font-size:0.85rem; font-weight:600; color:#4b5563; margin:0 0 8px 0;">Described names / synonyms</h3>' +
-        '<p class="animate-pulse" style="font-size:0.85rem; color:#6b7280; font-style:italic;">Loading…</p>' +
+        '<div class="inline-flex items-center gap-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>' +
       '</div>';
 
     // What the literature says, with its sources (knowledge_views.species_page)
@@ -976,7 +977,7 @@
     detailPlaceholder.classList.add("hidden");
     detailPanel.classList.remove("hidden");
     // a new element each time: an answer that comes late, after something else was opened, is then not shown
-    detailPanel.innerHTML = '<div><p class="kg-note animate-pulse">Loading…</p></div>';
+    detailPanel.innerHTML = '<div><div class="inline-flex items-center gap-2 py-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div></div>';
     detailPanel.scrollTop = 0;
     if (isPhone()) openMobileSpecies(node.level + ":" + node.name);
     loadTaxonFacts(detailPanel.firstElementChild, "/taxonomy/" + node.level + "/" + encodeURIComponent(node.name) + "/");

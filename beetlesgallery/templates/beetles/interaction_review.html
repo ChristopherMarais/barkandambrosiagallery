@@ -14,13 +14,15 @@
     Rejected claims are kept so they are not proposed again.
   </p>
 
-  <!-- A segmented control, not pills: three parts that always share one line, however narrow the screen. -->
-  <div class="mb-4 flex rounded-lg border border-gray-300 overflow-hidden" role="tablist">
-    {% for value, label, count in tabs %}
-    <a href="?status={{ value }}" role="tab" aria-selected="{% if filters.status == value %}true{% else %}false{% endif %}"
-      class="flex-1 min-w-0 whitespace-nowrap overflow-hidden text-center px-2 sm:px-4 py-2 text-xs sm:text-sm font-semibold {% if not forloop.first %}border-l border-gray-300{% endif %} {% if filters.status == value %}bg-gray-600 text-white{% else %}bg-white text-gray-700 hover:bg-gray-100{% endif %}">
-      {{ label }} <span class="{% if filters.status == value %}text-gray-300{% else %}text-gray-500{% endif %}">({{ count|digit_groups }})</span></a>
-    {% endfor %}
+  {# Unified segmented control for review status queues #}
+  <div class="page-tabs-scroll max-w-full overflow-x-auto py-1 mb-4" style="scrollbar-width: none">
+    <div class="tab-segmented-group min-w-full sm:min-w-0" role="tablist">
+      {% for value, label, count in tabs %}
+      <a href="?status={{ value }}" role="tab" aria-selected="{% if filters.status == value %}true{% else %}false{% endif %}"{% if filters.status == value %} aria-current="page"{% endif %}
+        class="tab-segment hit-area whitespace-nowrap {% if filters.status == value %}tab-segment-active{% else %}tab-segment-inactive{% endif %}">
+        {{ label }} <span class="text-gray-500 font-normal">({{ count|digit_groups }})</span></a>
+      {% endfor %}
+    </div>
   </div>
 
   {% if queue_total %}

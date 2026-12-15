@@ -28,10 +28,13 @@
   {% if active_job %}
   <div id="activeLoadCard" class="rounded-xl border border-gray-300 bg-gray-50 p-5 space-y-3" data-testid="active-load" data-status-url="{% url 'knowledge_load_status' active_job.id %}">
     <div class="flex items-center justify-between gap-3">
-      <h2 class="text-sm font-semibold text-gray-900">Loading {{ active_job.version }}</h2>
+      <div class="flex items-center gap-2.5">
+        <span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>
+        <h2 class="text-sm font-semibold text-gray-900">Loading {{ active_job.version }}</h2>
+      </div>
       <span id="activeLoadStatus" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-gray-200 text-gray-800">{{ active_job.get_status_display }}</span>
     </div>
-    <p id="activeLoadStage" class="text-sm text-gray-700" role="status" aria-live="polite">{{ active_job.stage|default:"Working..." }}</p>
+    <p id="activeLoadStage" class="text-sm text-gray-700" role="status" aria-live="polite">{{ active_job.stage|default:"Loading" }}</p>
     <p class="text-xs text-gray-500">Previous release stays live until loading finishes.</p>
   </div>
   {% endif %}

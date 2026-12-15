@@ -232,8 +232,10 @@ class NavActiveTagTests(SimpleTestCase):
 
 class NavActivePageTests(PageBehaviourCase):
     def nav_link_classes(self, page, url):
-        start = page.index(f'href="{url}"')
-        return page[start:page.index(">", start)]
+        # Search inside the drawer/rail nav menus (the mobile top bar now renders inline section tabs above them)
+        nav = page[page.index('id="mobile-menu"'):page.index("</aside>")]
+        start = nav.index(f'href="{url}"')
+        return nav[start:nav.index(">", start)]
 
     def test_model_predictions_marks_ai(self):
         self.client.force_login(self.superuser)

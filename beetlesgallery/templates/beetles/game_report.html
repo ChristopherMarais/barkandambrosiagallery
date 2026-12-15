@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% load beetle_tags %}
+{% block title %}{% if is_self %}My performance{% else %}{{ player.username }} performance{% endif %} | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
-<div class="max-w-3xl mx-auto">
+<div class="max-w-3xl">
 
-  {% if is_self %}{% url 'game_home' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label=game_name %}{% else %}{% url 'game_settings' as settings_url %}{% with back_url=settings_url|add:"#review" %}{% include "beetles/includes/back_link.html" with url=back_url label="Game settings" %}{% endwith %}{% endif %}
+  {% if not is_self %}{% url 'game_settings' as settings_url %}{% with back_url=settings_url|add:"#review" %}{% include "beetles/includes/back_link.html" with url=back_url label="Game settings" %}{% endwith %}{% endif %}
   <div class="mb-6">
     <div>
       <h1 class="page-title">
