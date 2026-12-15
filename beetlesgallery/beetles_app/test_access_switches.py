@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from beetlesgallery.beetles_app import access, access_switches, areas, site_sections
 from beetlesgallery.beetles_app.access_switches import EVERYONE, GIVEN, TAKEN
-from beetlesgallery.beetles_app.areas import ACCOUNTS, TICKED, VISITORS
+from beetlesgallery.beetles_app.areas import ACCOUNTS, PUBLIC, READING, TICKED, VISITORS
 from beetlesgallery.beetles_app.models import AccessChange, AccessDefault, AccessRequest, AreaGrant
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image
 
@@ -27,11 +27,15 @@ MIGRATION = "0065_access_switches"   # renumber here too when it moves behind an
 
 # What the site did before there were switches, written out: the code's defaults must stay this.
 TICKED_TODAY = ["boxes", "annotate", "validate", "ai_recommend", "upload", "update", "bulk_validate", "predictions",
-                "species_tables", "interactions", "site_notice", "facts", "bulk_facts", "load_data"]
-EVERY_ACCOUNT_TODAY = ["details", "download"]
+                "species_tables", "interactions", "site_notice", "facts", "bulk_facts", "load_data",
+                "game_admin", "access_requests", "pathogens_proposals"]
+EVERY_ACCOUNT_TODAY = ["details", "download", "flag_images", "taxonomy_browse", "taxonomy_download",
+                       "facts_vote", "facts_comment", "game_play", "game_flag", "pathogens_download"]
+VISITORS_TODAY = ["browse_images", "ai_identify", "ai_keep_photo", "pathogens_view"]
 REQUESTABLE_TODAY = ["boxes", "annotate", "validate", "ai_recommend", "upload", "update", "bulk_validate", "bulk_facts",
                      "interactions", "facts"]
-SITE_TOOLS = ["site_notice", "species_tables", "predictions", "load_data"]
+SITE_TOOLS = ["site_notice", "species_tables", "predictions", "load_data",
+              "game_admin", "access_requests", "pathogens_proposals"]
 
 
 def fresh(user):
@@ -68,22 +72,30 @@ class SwitchCase(PageBehaviourCase):
 class ListTests(SwitchCase):
     def test_the_codes_defaults_are_what_the_site_did_before(self):
         self.assertEqual(sorted(areas.KEYS), sorted(TICKED_TODAY))
-        self.assertEqual(sorted(areas.BASIC_KEYS), sorted(EVERY_ACCOUNT_TODAY))
-        self.assertEqual(sorted(areas.ALL_KEYS), sorted(TICKED_TODAY + EVERY_ACCOUNT_TODAY))
+        self.assertEqual(sorted(areas.BASIC_KEYS), sorted(EVERY_ACCOUNT_TODAY + VISITORS_TODAY))
+        self.assertEqual(sorted(areas.ALL_KEYS), sorted(TICKED_TODAY + EVERY_ACCOUNT_TODAY + VISITORS_TODAY))
         self.assertEqual({s.key: s.default for s in areas.SWITCHES},
-                         {**{key: TICKED for key in TICKED_TODAY}, **{key: ACCOUNTS for key in EVERY_ACCOUNT_TODAY}})
+                         {**{key: TICKED for key in TICKED_TODAY},
+                          **{key: ACCOUNTS for key in EVERY_ACCOUNT_TODAY},
+                          **{key: VISITORS for key in VISITORS_TODAY}})
         self.assertEqual(areas.current_levels(), {s.key: s.default for s in areas.SWITCHES})   # nothing is stored
 
     def test_which_defaults_a_switch_may_take(self):
         for switch in areas.SWITCHES:
             with self.subTest(switch=switch.key):
                 self.assertIn(switch.default, switch.levels)
-                self.assertNotIn(VISITORS, switch.levels)   # none of these works without an account
-                if switch.key in SITE_TOOLS:
+                if switch.key in VISITORS_TODAY:
+                    self.assertFalse(switch.site_tool)
+                    self.assertEqual(switch.levels, PUBLIC)
+                elif switch.key in SITE_TOOLS:
                     self.assertTrue(switch.site_tool)
                     self.assertEqual(switch.levels, (TICKED,))
+                elif switch.key in EVERY_ACCOUNT_TODAY:
+                    self.assertFalse(switch.site_tool)
+                    self.assertEqual(switch.levels, READING)
                 else:
                     self.assertFalse(switch.site_tool)
+                    self.assertNotIn(VISITORS, switch.levels)
                     self.assertEqual(set(switch.levels), {TICKED, ACCOUNTS})
 
     def test_every_switch_has_a_place_that_the_sections_know(self):
@@ -204,7 +216,7 @@ class RuleTests(SwitchCase):
         self.client.force_login(self.basic)
         shown = self.client.get(reverse("my_account")).context["areas"]
         self.assertEqual(set(shown), set(areas.ALL_KEYS))
-        self.assertEqual({key for key, on in shown.items() if on}, set(EVERY_ACCOUNT_TODAY))
+        self.assertEqual({key for key, on in shown.items() if on}, set(EVERY_ACCOUNT_TODAY + VISITORS_TODAY))
 
 
 class DefaultsCacheTests(SwitchCase):
@@ -305,7 +317,7 @@ class PersonWindowTests(SwitchCase):
 
     def test_a_switch_every_account_has_is_a_choice_of_three_and_the_others_are_ticks(self):
         page = self.page()
-        for key in EVERY_ACCOUNT_TODAY:
+        for key in EVERY_ACCOUNT_TODAY + VISITORS_TODAY:
             self.assertIn(f'name="switch_{key}"', page)
             self.assertNotIn(f'name="areas" value="{key}"', page)
         for key in TICKED_TODAY:

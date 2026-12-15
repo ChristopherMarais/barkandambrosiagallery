@@ -28,8 +28,9 @@ from django.core.files.storage import default_storage
 from django.core.management import CommandError, call_command
 
 from . import chunked_upload, knowledge
-from .areas import (CURATOR_AREAS, page_groups, AI_RECOMMEND, ANNOTATE, BOXES, BULK_FACTS, LOAD_DATA, PREDICTIONS,
-                    UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
+from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_RECOMMEND, ANNOTATE, BOXES,
+                    BROWSE_IMAGES, BULK_FACTS, LOAD_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE, UPDATE,
+                    VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
 from .csv_columns import modern_columns
 from .models import Beetles, UploadBatch, DownloadJob, UpdateBatch, ImageAsset, KnowledgeRelease
 from .schema import REQUIRED_COLS, MAX_ROWS
@@ -572,6 +573,7 @@ GALLERY_SORTS = {
 }
 
 
+@area_required(BROWSE_IMAGES)
 def gallery(request):
     from .utils import build_query_q, filter_beetles_queryset, FILTERS_CONFIG
     try:
@@ -1458,6 +1460,8 @@ def _prepare_to_keep(request, image_bytes):
     from . import classify_assist
 
     try:
+        if not has_area(request.user, AI_KEEP_PHOTO):
+            return None
         if request.POST.get("keep_image") == "0" or len(image_bytes) > classify_assist.MAX_SUBMISSION_BYTES:
             return None
         if _hourly_saves(request)[1] >= classify_assist.SUBMISSIONS_PER_HOUR:
@@ -1478,6 +1482,8 @@ def _keep_classifier_image(request, image_bytes, filename, data, ahead=None):
     from . import classify_assist
 
     try:
+        if not has_area(request.user, AI_KEEP_PHOTO):
+            return classify_assist.NOT_SAVED
         if request.POST.get("keep_image") == "0":
             return classify_assist.OPTED_OUT   # the person asked us not to keep it (or it is a built-in example)
         if data.get("status") != "success" or not classify_assist.keepable(data):
@@ -1562,7 +1568,8 @@ def _classifier_examples():
     return examples
 
 
-# Open to everyone on purpose (no sign-in); a signed-in visitor is recorded with what the page keeps.
+# Open to everyone by default (switch ai_identify); a signed-in visitor is recorded with what the page keeps.
+@area_required(AI_IDENTIFY)
 def tool_classify(request):
     """
     The AI page (IBBI-AI). GET shows it, with a gallery photo ready when ?asset=<image id> names one (the specimen
@@ -1641,6 +1648,7 @@ def tool_classify(request):
     })
 
 
+@area_required(AI_IDENTIFY, on_denied="json")
 def tool_classify_warm(request):
     """The AI page asks for this as it opens: IBBI-AI starts waking up before the visitor's photo is sent."""
     from . import classify_assist
@@ -1712,7 +1720,7 @@ def stream_updates(request):
 
     return JsonResponse(data)
 
-@login_required
+@area_required(TAXONOMY_BROWSE)
 def taxonomy_browser(request):
     """
     Display the taxonomy browser page dynamically grouped from flat Postgres records.
@@ -2042,6 +2050,7 @@ def tool_annotate(request):
     })
 
 
+@area_required(PATHOGENS_VIEW)
 def interactions_preview(request):
     """
     Serves the Bark and Ambrosia Beetle Pathogen Dataset page. The published v1.0 dataset

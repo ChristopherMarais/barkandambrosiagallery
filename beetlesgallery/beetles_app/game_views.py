@@ -32,7 +32,7 @@ from . import game, game_board, game_checked, game_discoveries, game_feedback, g
 from . import game_answer_review, game_applied, game_crops, game_history_rounds
 from . import game_grid_ladder, game_grow, game_warm
 from . import game_taxa as taxa_tree
-from .areas import ANNOTATE, BOXES, VALIDATE, area_required, has_area
+from .areas import ANNOTATE, BOXES, GAME_ADMIN, GAME_FLAG, GAME_PLAY, VALIDATE, area_required, has_area
 from .models import Beetles, GameAnswer, GameReport, GameRound, ImageLock, LabelReview, PlayerScore, RetroCredit, Taxon
 from .predictions import suggestions_for
 
@@ -82,7 +82,7 @@ def discussions_url():
 # ---------------------------------------------------------------------------
 # Pages
 # ---------------------------------------------------------------------------
-@login_required
+@area_required(GAME_PLAY)
 def game_home(request):
     game_warm.warm_later(request.user, game_warm.MIXED)   # signed in: the first batches are built while they look around
     left_at = game.close_idle_rounds(request.user)   # anything they left open counts now
@@ -177,7 +177,7 @@ def _first_sight_of_proposals(player):
     return True
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_staff_unlocks(request):
     """Old address of the unlocks: they now live on the Game settings page. Saves still work here (old open tabs)."""
     if request.method == "POST":
@@ -198,7 +198,7 @@ def _save_unlocks(request):
     """
     from .models import GamePreference
 
-    if not request.user.is_superuser:
+    if not has_area(request.user, GAME_ADMIN):
         raise Http404("Not found")
     player = get_object_or_404(get_user_model().objects.all(), id=request.POST.get("player"))
     perks = ["all"] if request.POST.get("all") else [p for p in request.POST.getlist("perks") if p in game_levels.PERKS]
@@ -217,7 +217,7 @@ def _unlocks_context(request):
     """The Unlocks section of the Game settings page: the players found (a page at a time) and what each has been given."""
     from .models import GamePreference
 
-    if not request.user.is_superuser:
+    if not has_area(request.user, GAME_ADMIN):
         raise Http404("Not found")
     users = get_user_model().objects.all()
     q = (request.GET.get("q") or "").strip()[:50]
@@ -242,7 +242,7 @@ def _unlocks_context(request):
     return {"rows": rows, "q": q, "unlocks": page}
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_checked_page(request):
     """Old address of the checked beetles: they now live on the History page."""
     return redirect(reverse("game_history") + "?tab=checked")
@@ -252,7 +252,7 @@ HISTORY_PER_PAGE = 20
 UNLOCKS_PER_PAGE = 25
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_history(request):
     """
     A player's history: every session (batch) they played, newest first, with what it earned and a link to its
@@ -317,7 +317,7 @@ def game_history(request):
     })
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_leaderboard(request):
     """The full leaderboard: by score, accuracy or beetles seen, this week (default), this month or all time,
     searchable, and per branch."""
@@ -350,7 +350,7 @@ def game_leaderboard(request):
     })
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_profile(request, user_id):
     """A player's public game profile."""
     player = get_object_or_404(get_user_model(), id=user_id)
@@ -359,7 +359,7 @@ def game_profile(request, user_id):
     })
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_unlocks(request):
     """The level ladder, what each level unlocks, and the focus a player can choose with what they have unlocked."""
     from .models import GamePreference
@@ -404,7 +404,7 @@ def game_unlocks(request):
     })
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_expertise(request, user_id=None):
     """The taxonomy tree coloured by how well the player identifies each branch."""
     player = request.user if user_id is None else get_object_or_404(get_user_model(), id=user_id)
@@ -418,7 +418,7 @@ def _weight_label(weight):
     return int(weight) if float(weight).is_integer() else weight
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_how(request):
     """How the game works and how it is scored, in plain words."""
     return render(request, "beetles/game_how.html", {
@@ -440,7 +440,7 @@ def game_how(request):
     })
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_play(request, mode):
     if mode not in MODES:
         raise Http404("Unknown game mode")
@@ -494,7 +494,7 @@ def _render_report(request, player):
     })
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_report(request):
     return _render_report(request, request.user)
 
@@ -504,7 +504,7 @@ def game_player_report(request, user_id):
     return _render_report(request, get_object_or_404(get_user_model(), id=user_id))
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_round_review(request, round_id):
     """Feedback on a finished round: each answer next to what the database says."""
     rnd = get_object_or_404(GameRound, id=round_id)
@@ -526,7 +526,7 @@ def game_round_review(request, round_id):
     })
 
 
-@login_required
+@area_required(GAME_FLAG, on_denied="json")
 @require_POST
 def game_report_roi(request):
     """A player reports an ROI from one of their finished rounds as looking wrong."""
@@ -549,7 +549,7 @@ def game_report_roi(request):
     return JsonResponse({"status": report.status, "reason": report.get_reason_display()})
 
 
-@login_required
+@area_required(GAME_FLAG, on_denied="json")
 @require_POST
 def game_report_item(request):
     """
@@ -977,7 +977,7 @@ def _timed(view):
     return timed
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_GET
 def game_crop(request, round_id, index, image, size):
     """
@@ -1008,7 +1008,7 @@ def _finish(rnd):
             "caught_up": game.nothing_to_play(rnd.player, rnd.mode)}   # why, and whether clearing the focus gives more
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_POST
 @_timed
 def game_start(request):
@@ -1071,7 +1071,7 @@ def _prefs(player):
     }
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_POST
 @_timed
 def game_prefs(request):
@@ -1115,7 +1115,7 @@ def game_prefs(request):
     return JsonResponse({"prefs": _prefs(request.user)})
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_POST
 def game_warm_others(request):
     """
@@ -1129,7 +1129,7 @@ def game_warm_others(request):
 UPCOMING = 3   # beetles the feed loads ahead of the one on screen
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_GET
 @_timed
 def game_upcoming(request, round_id):
@@ -1207,7 +1207,7 @@ def _response_ms(body):
     return value if 0 <= value <= MAX_RESPONSE_MS else None
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_POST
 @_timed
 def game_answer(request, round_id):
@@ -1387,7 +1387,7 @@ def _carry_on(rnd, start):
     return _finish(rnd)
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_GET
 @_timed
 def game_item(request, round_id, index):
@@ -1408,7 +1408,7 @@ def game_item(request, round_id, index):
     return JsonResponse({"error": "Out of step with the round; please reload."}, status=409)
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_GET
 def game_prepare(request, round_id):
     """
@@ -1427,7 +1427,7 @@ def game_prepare(request, round_id):
     return JsonResponse({})
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_GET
 def game_past_review(request, round_id, index):
     """
@@ -1442,7 +1442,7 @@ def game_past_review(request, round_id, index):
     return JsonResponse({"review": card})
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_POST
 def game_exit(request):
     """
@@ -1481,7 +1481,7 @@ def game_exit(request):
 # ---------------------------------------------------------------------------
 # Taxonomy pickers
 # ---------------------------------------------------------------------------
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_GET
 def game_taxa(request):
     """
@@ -1717,28 +1717,28 @@ def _cell_accuracy(cell):
     return cell["accuracy"] if cell.get("n") else None
 
 
-@login_required
+@area_required(GAME_ADMIN, on_denied="404")
 def game_settings(request):
     """
-    Superusers only: the game's settings page, in two sections. "Review game labels" (open reports, players, label
+    Game admin switch: the game's settings page, in two sections. "Review game labels" (open reports, players, label
     proposals) and "Unlocks" (grant players unlocks). Each section checks its own permission.
     """
-    if not request.user.is_superuser:
+    if not has_area(request.user, GAME_ADMIN):
         raise Http404("Not found")
     if request.method == "POST":   # the only form that posts here: one player's unlocks
         return _save_unlocks(request)
     return render(request, "beetles/game_settings.html", {**_review_context(request), **_unlocks_context(request)})
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_review(request):
     """Old address of the label review: it is now a section of the Game settings page (paging and sorting kept)."""
     return redirect(_settings_url(request.GET, "review"))
 
 
 def _review_context(request):
-    """Superusers only: open reports, every player's reliability and the label proposals, each paged and sortable."""
-    if not request.user.is_superuser:
+    """Game admin switch: open reports, every player's reliability and the label proposals, each paged and sortable."""
+    if not has_area(request.user, GAME_ADMIN):
         raise Http404("Not found")
     only_trusted = request.GET.get("trusted") == "1"
     entries = game.consensus()
@@ -1790,9 +1790,9 @@ def _pct(value):
     return "" if value is None else f"{value:.3f}"
 
 
-@login_required
+@area_required(GAME_ADMIN, on_denied="404")
 def game_export(request, kind):
-    if not request.user.is_superuser:
+    if not has_area(request.user, GAME_ADMIN):
         raise Http404("Not found")
     return _game_export(request, kind)
 

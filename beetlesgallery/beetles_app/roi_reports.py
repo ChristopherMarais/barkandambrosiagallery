@@ -4,11 +4,11 @@ Image Annotation page (game_feedback.create_report) and the beetle stays out of 
 """
 import json
 
-from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_POST
 
+from .areas import FLAG_IMAGES, area_required
 from .models import Beetles, GameReport
 
 # One line each, as in the game's report menu. The name is shown on the details page, so "Wrong name" is offered here.
@@ -16,7 +16,7 @@ REASONS = [("wrong_label", "Wrong name"), ("bad_box", "Box doesn't fit"), ("bad_
            ("other", "Something else")]
 
 
-@login_required
+@area_required(FLAG_IMAGES, on_denied="json")
 @require_POST
 def report_roi(request, beetle_id):
     from . import game_feedback

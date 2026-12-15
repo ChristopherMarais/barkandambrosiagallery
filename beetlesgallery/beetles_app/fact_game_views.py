@@ -13,6 +13,7 @@ from django.template.loader import render_to_string
 from django.views.decorators.http import require_POST
 
 from . import fact_game
+from .areas import GAME_FLAG, GAME_PLAY, area_required
 from .fact_game_rules import JUDGED, SECTIONS
 from .knowledge_people import Refused
 
@@ -44,20 +45,20 @@ def _result(request, row):
     return render_to_string("beetles/includes/fact_game_result.html", fact_game.look(row), request)
 
 
-@login_required
+@area_required(GAME_PLAY)
 def page(request):
     context = {"available": fact_game.available(), "focus": request.session.get(FOCUS, ""), "kinds": fact_game.FOCUS,
                **fact_game.reading(request.user)}
     return render(request, "beetles/fact_game.html", context)
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_POST
 def next_question(request):
     return JsonResponse({"card": _question(request)})
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_POST
 def answer(request):
     """One answer to one statement. Sent a second time, it gives the first result again and scores nothing."""
@@ -76,7 +77,7 @@ def answer(request):
     return JsonResponse({"card": card, "reading": _reading(request)})
 
 
-@login_required
+@area_required(GAME_FLAG, on_denied="json")
 @require_POST
 def flag(request):
     """"Flag this fact" on a result card: a "Question this" vote on the fact's page, with why."""

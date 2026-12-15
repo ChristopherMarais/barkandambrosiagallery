@@ -9,7 +9,7 @@ from django.views.decorators.http import require_GET
 
 from . import interaction_data as data
 from . import interaction_review as review
-from .areas import INTERACTIONS, area_required
+from .areas import INTERACTIONS, PATHOGENS_VIEW, area_required
 from .models import InteractionProposal
 
 PAGE_SIZE = 20
@@ -74,18 +74,21 @@ def interaction_review(request):
     })
 
 
+@area_required(PATHOGENS_VIEW, on_denied="json")
 @require_GET
 def interactions_records(request):
     """Every interaction in the database, for the interactions page's table."""
     return JsonResponse(data.master_records(), safe=False)
 
 
+@area_required(PATHOGENS_VIEW, on_denied="json")
 @require_GET
 def interactions_hosts(request):
     """One line per beetle, for the page's Beetle Hosts tab."""
     return JsonResponse(data.hosts_summary(), safe=False)
 
 
+@area_required(PATHOGENS_VIEW, on_denied="json")
 @require_GET
 def interactions_references(request):
     """The publications cited, for the page's References tab."""

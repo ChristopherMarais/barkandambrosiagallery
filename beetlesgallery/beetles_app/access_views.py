@@ -10,7 +10,7 @@ from django.views.decorators.cache import never_cache
 from . import access
 from .forms import AccessRequestForm
 from .models import AccessRequest
-from .views import superuser_required
+from .areas import ACCESS_REQUESTS, area_required
 
 RECENT_DECISIONS = 25
 
@@ -103,7 +103,7 @@ def _with_context(requests):
     return requests
 
 
-@superuser_required
+@area_required(ACCESS_REQUESTS, on_denied="login")
 def access_requests(request):
     if request.method == "POST":
         try:

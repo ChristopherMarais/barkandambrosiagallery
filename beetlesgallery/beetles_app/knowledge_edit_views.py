@@ -24,7 +24,7 @@ from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_GET, require_POST
 
 from . import knowledge_edits as edits
-from .areas import FACTS, area_required
+from .areas import FACTS, TAXONOMY_BROWSE, area_required
 from .knowledge_models import KnowledgeEdit, KnowledgeVote
 from .knowledge_people import Refused, is_editor, shown_name
 from .knowledge_sheet import cell
@@ -91,7 +91,7 @@ def fact_add(request):
     return render(request, "beetles/includes/fact_add.html", context, status=400 if context.get("error") else 200)
 
 
-@login_required
+@area_required(TAXONOMY_BROWSE)
 @require_GET
 def changes(request):
     """Like the recent changes of Wikipedia: everyone can see who changed what, and why."""
@@ -153,7 +153,7 @@ def page_of(subject):
     return reverse("species_page", args=[name]) if kind == "species" else reverse("group_page", args=[kind, name])
 
 
-@login_required
+@area_required(TAXONOMY_BROWSE)
 @require_POST
 def decide(request):
     """One or many edits: accept, decline (with a reason), undo, keep (after a new release), or take back one's own.

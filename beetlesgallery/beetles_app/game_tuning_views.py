@@ -6,17 +6,18 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from . import game_difficulty, game_scoring, game_tuning
+from .areas import GAME_ADMIN, GAME_PLAY, area_required, has_area
 from .models import GameTuning
 
 
-def _superuser(request):
-    if not request.user.is_superuser:
+def _game_admin(request):
+    if not has_area(request.user, GAME_ADMIN):
         raise Http404("Not found")
 
 
-@login_required
+@area_required(GAME_ADMIN, on_denied="404")
 def scoring(request):
-    _superuser(request)
+    _game_admin(request)
     if request.method == "POST":
         changes, errors = {}, []
         for key, t in game_tuning.TUNABLES.items():
@@ -70,11 +71,11 @@ def scoring(request):
     })
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="404")
 @require_POST
 def rescore(request):
     """Re-score every answer with the current settings, in the background (the nightly job does the same)."""
-    _superuser(request)
+    _game_admin(request)
     from .tasks import recompute_all_scores_task
     recompute_all_scores_task.delay()
     messages.success(request, "Re-scoring everyone in the background. Scores update in a few minutes.")

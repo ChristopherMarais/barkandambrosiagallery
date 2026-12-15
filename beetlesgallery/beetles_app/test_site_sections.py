@@ -8,7 +8,8 @@ from django.urls import resolve, reverse
 
 from beetlesgallery.beetles_app import site_sections
 from beetlesgallery.beetles_app.areas import (
-    BOXES, BULK_FACTS, BULK_VALIDATE, FACTS, LOAD_DATA, NOTICE, PREDICTIONS, SPECIES, UPDATE, UPLOAD,
+    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, FACTS, GAME_PLAY, LOAD_DATA, NOTICE,
+    PREDICTIONS, SPECIES, TAXONOMY_BROWSE, UPDATE, UPLOAD,
 )
 from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.site_sections import (
@@ -44,8 +45,8 @@ class ListTests(SimpleTestCase):
 
     def test_every_access_rule_is_data(self):
         known = {site_sections.EVERYONE, site_sections.ACCOUNT, site_sections.SUPERUSER,
-                 BOXES, BULK_VALIDATE, FACTS, PREDICTIONS, NOTICE,
-                 (UPLOAD, UPDATE), (BULK_FACTS, SPECIES, LOAD_DATA)}
+                 BROWSE_IMAGES, BOXES, BULK_VALIDATE, TAXONOMY_BROWSE, FACTS, AI_IDENTIFY, PREDICTIONS, GAME_PLAY,
+                 ACCESS_REQUESTS, NOTICE, (UPLOAD, UPDATE), (BULK_FACTS, SPECIES, LOAD_DATA)}
         for section in SECTIONS:
             self.assertIn(section.access, known)
             for tab in section.tabs:
@@ -128,6 +129,7 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
             SPECIES: ("/taxonomy/", ["browse", "data"]),
             LOAD_DATA: ("/taxonomy/", ["browse", "data"]),
             PREDICTIONS: ("/tools/classify/", ["identify", "predictions"]),
+            ACCESS_REQUESTS: ("/accounts/me/", ["account", "data", "access_requests"]),
             NOTICE: ("/accounts/me/", ["account", "data", "site_notice"]),
         }
         for key, (path, expected) in cases.items():
