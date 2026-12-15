@@ -4,6 +4,7 @@ Views for loading a knowledge-graph release ZIP from the website (S5).
 Guarded by the ``load_data`` Admin area (never requestable; granted only by a superuser).
 """
 import os
+import logging
 
 from django.contrib import messages
 from django.http import JsonResponse
@@ -15,6 +16,8 @@ from . import chunked_upload, knowledge_load_web as loader
 from .areas import LOAD_DATA, area_required
 from .knowledge_models import KnowledgeLoadJob, KnowledgeRelease
 
+
+logger = logging.getLogger(__name__)
 
 @area_required(LOAD_DATA)
 def load_page(request):
@@ -37,7 +40,8 @@ def load_page(request):
                 uploaded = taken
             job = loader.stage_upload(uploaded, request.POST.get("version", ""), request.user)
         except loader.CheckError as exc:
-            error = str(exc)
+            logger.warning("Knowledge release upload/check failed: %s", exc)
+            error = "Unable to process the release ZIP. Please verify the file and try again."
             if is_ajax:
                 return JsonResponse({"success": False, "error": error}, status=400)
         else:
