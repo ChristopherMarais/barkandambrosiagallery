@@ -6,6 +6,7 @@
 {% block content %}
 <style>
   .bv-thumb-stage {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1016,6 +1017,7 @@
     function closeModal() {
       if (!modal || modal.classList.contains('hidden')) return;
       fetchToken++;
+      if (window.setTabLoading) window.setTabLoading(false);
       modal.classList.add('hidden');
       document.body.style.overflow = '';
       if (lastTriggerBtn && typeof lastTriggerBtn.focus === 'function') {
@@ -1239,6 +1241,7 @@
       modal.classList.remove('hidden');
       document.body.style.overflow = 'hidden';
       if (modalClose) modalClose.focus();
+      if (window.setTabLoading) window.setTabLoading(true);
 
       fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
         .then((res) => {
@@ -1247,10 +1250,12 @@
         })
         .then((data) => {
           if (token !== fetchToken) return;
+          if (window.setTabLoading) window.setTabLoading(false);
           renderModalData(data);
         })
         .catch(() => {
           if (token !== fetchToken) return;
+          if (window.setTabLoading) window.setTabLoading(false);
           modalBody.textContent = '';
           modalBody.appendChild(el('p', { className: 'rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700' },
             'Could not load image details. Please try again.'));

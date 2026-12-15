@@ -730,3 +730,21 @@ class BulkValidateImageDetailTests(PageBehaviourCase):
             self.assertEqual(res6.status_code, 200)
 
         self.assertEqual(len(q_six), len(q_one))
+
+    def test_select_checkbox_pinned_to_top_left_of_card_thumbnail(self):
+        self.client.force_login(self.checker)
+        html = self.client.get(reverse("bulk_validate")).content.decode()
+        stage_css = html[html.index(".bv-thumb-stage {"):]
+        stage_css = stage_css[:stage_css.index("}")]
+        self.assertIn("position: relative;", stage_css)
+        pick_css = html[html.index(".bv-pick-badge {"):]
+        pick_css = pick_css[:pick_css.index("}")]
+        self.assertIn("position: absolute;", pick_css)
+        self.assertIn("top: 0.5rem;", pick_css)
+        self.assertIn("left: 0.5rem;", pick_css)
+        card_start = html.index('data-testid="bulk-image"')
+        thumb_start = html.index('bv-thumb-stage', card_start)
+        pick_start = html.index('class="bv-pick-badge"', thumb_start)
+        caption_start = html.index('data-testid="bulk-caption"', thumb_start)
+        self.assertLess(thumb_start, pick_start)
+        self.assertLess(pick_start, caption_start)
