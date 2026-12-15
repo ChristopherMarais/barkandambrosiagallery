@@ -6,6 +6,7 @@ from .models import (
     PlayerSkill, SpeciesDiscovery, RetroCredit, AnswerPoints, NegativeLabel, PlayerScore, GamePreference, LabelReview, RoiDifficulty, GameReport, ModelPrediction, PathogenInteraction, AccessRequest, InteractionProposal, AreaGrant, AccessChange, AccessDefault, SiteNotice, GameTuning, PredictionUpload, RoiName,
     KnowledgeRelease, KnowledgeTaxon, KnowledgeSource, KnowledgeFact, KnowledgeEvidence, KnowledgeKey,
     KnowledgeDescription, KnowledgeConflict, KnowledgeOpenGroup, KnowledgeVote, KnowledgeComment, KnowledgeEdit, KnowledgeUpload, KnowledgeLoadJob,
+    UserActiveSession,
 )
 from simple_history.admin import SimpleHistoryAdmin
 
@@ -1176,3 +1177,18 @@ class FactGameReaderAdmin(KnowledgeAdmin):
     list_display = ("player", "answers", "checks", "checks_right", "points", "proven")
     list_filter = ("proven",)
     search_fields = ("=player__username",)
+
+
+@admin.register(UserActiveSession)
+class UserActiveSessionAdmin(admin.ModelAdmin):
+    list_display = ("user", "device_label", "ip_address", "updated_at")
+    search_fields = ("=user__username", "user__email", "device_label", "ip_address")
+    readonly_fields = ("user", "device_label", "ip_address", "updated_at")
+    exclude = ("session_key",)
+    ordering = ("-updated_at",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
