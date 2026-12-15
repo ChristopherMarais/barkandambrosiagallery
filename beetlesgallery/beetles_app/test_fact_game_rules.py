@@ -8,7 +8,7 @@ from beetlesgallery.beetles_app import fact_game_rules as rules
 from beetlesgallery.beetles_app.fact_game_rules import MADE, REAL, SETTLED, SURE, Stated, grain, judge, mm, name_keys, scientific
 
 K = 0.7 / 0.3   # what a wrong claim costs for each point it earns when right (game_scoring.wrong_cost)
-WORK, BONUS, COST = 50, 25, -116.67
+WORK, BONUS, COST = 15, 5, -35.0
 ANSWERS = ("yes", "no", "absent")
 OPEN, HIGH, EDITED = Stated(0.6), Stated(0.8), Stated(0.6, editor=True)
 AGREE, DENY = [True] * 3, [False] * 3   # three proven readers
@@ -42,6 +42,25 @@ class ConfidenceTests(SimpleTestCase):
                                        (7, 10, False)):
             with self.subTest(same=same, readers=readers):
                 self.assertEqual(rules.settled_by(same, readers), settled)
+
+    def test_weighted_experts_still_require_three_distinct_proven_readers(self):
+        # 1 Literature expert (2.0) + 1 proven reader (1.0) = weight 3.0, only 2 people -> must NOT settle
+        self.assertFalse(rules.settled_by(3.0, 3.0, distinct=2))
+        self.assertEqual(judge("yes", REAL, OPEN, [(True, 2.0), (True, 1.0)]).settled, "")
+        self.assertEqual(judge("yes", REAL, OPEN, [(True, 2.0), (True, 2.0)]).settled, "")
+        # 3 distinct readers: 1 expert + 1 reader agree vs 1 disagrees = 3/4 (75% < 80%) -> still open
+        self.assertEqual(judge("yes", REAL, OPEN, [(True, 2.0), (True, 1.0), (False, 1.0)]).settled, "")
+        # 3 distinct readers: 2 experts agree vs 1 reader disagrees = 4/5 (80%) -> settles
+        outcome = judge("yes", REAL, OPEN, [(True, 2.0), (True, 2.0), (False, 1.0)])
+        self.assertEqual((outcome.settled, outcome.says), ("readers", True))
+
+    def test_recall_points_require_paid_reliable_reader(self):
+        right = rules.judge_recall("yes", SETTLED, EDITED)
+        wrong = rules.judge_recall("no", SETTLED, EDITED)
+        self.assertEqual(rules.recall_points("yes", right, 10, K, paid=True), 10.0)
+        self.assertEqual(rules.recall_points("yes", right, 10, K, paid=False), 0.0)
+        self.assertEqual(rules.recall_points("no", wrong, 10, K, paid=True), 0.0)
+        self.assertEqual(rules.recall_points("no", wrong, 10, K, paid=False), 0.0)
 
 
 class RealStatementTests(SimpleTestCase):

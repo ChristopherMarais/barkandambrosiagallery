@@ -77,13 +77,14 @@ class RecallTests(ReadingCase):
             r = self.client.post(reverse("fact_game_answer"), {"id": rec.pk, "pick": bad})
             self.assertEqual(r.status_code, 400)
 
-        # Correct recall earns recall_points_worth (+30) and never sets proof or creates a flag
+        # Correct recall earns recall_points_worth (+10) and never sets proof or creates a flag
         ans = self.client.post(reverse("fact_game_answer"), {"id": rec.pk, "pick": "yes"}).json()
         rec.refresh_from_db()
         self.assertTrue(rec.right)
         self.assertIsNone(rec.proof)
         self.assertEqual(rec.flag, "")
         self.assertEqual(rec.points, fact_game_scores.recall_points_worth())
+        self.assertEqual(rec.points, 10.0)
         self.assertIn("Memory check", ans["card"])
         self.assertIn("You remembered this fact", ans["card"])
         self.assertFalse(KnowledgeVote.objects.exists())
@@ -91,17 +92,63 @@ class RecallTests(ReadingCase):
         # Never offered a second recall for the same question
         self.assertIsNone(fact_game.next_question(self.anna, mode="recall"))
 
-    def test_wrong_recall_costs_nothing_and_does_not_flag(self):
+    def test_wrong_recall_shows_accurate_truth_for_both_true_and_false_facts(self):
+        # Case 1: true settled fact, player answers "no" -> must say "The source states this fact."
+        self.settle()
+        orig_true = self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
+        FactGameAnswer.objects.filter(pk=orig_true.pk).update(answered_at=timezone.now() - timedelta(days=5))
+        rec_true = fact_game.next_question(self.anna, mode="recall")
+        resp_true = self.client.post(reverse("fact_game_answer"), {"id": rec_true.pk, "pick": "no"}).json()
+        rec_true.refresh_from_db()
+        self.assertFalse(rec_true.right)
+        self.assertEqual(rec_true.points, 0.0)
+        self.assertIsNone(rec_true.proof)
+        self.assertFalse(KnowledgeVote.objects.exists())
+        self.assertIn("The source states this fact.", resp_true["card"])
+        self.assertNotIn("The source does not state this fact.", resp_true["card"])
+
+        # Case 2: made-up (false) statement, player answers "yes" -> must say "The source does not state this fact."
+        orig_false = self.ask(self.anna, "no", kind="made", says=ALBA)
+        FactGameAnswer.objects.filter(pk=orig_false.pk).update(answered_at=timezone.now() - timedelta(days=5))
+        rec_false = fact_game.next_question(self.anna, mode="recall")
+        resp_false = self.client.post(reverse("fact_game_answer"), {"id": rec_false.pk, "pick": "yes"}).json()
+        rec_false.refresh_from_db()
+        self.assertFalse(rec_false.right)
+        self.assertEqual(rec_false.points, 0.0)
+        self.assertIn("The source does not state this fact.", resp_false["card"])
+        self.assertNotIn("The source states this fact.", resp_false["card"])
+
+    def test_unreliable_reader_earns_zero_for_right_recall(self):
         self.settle()
         orig = self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
         FactGameAnswer.objects.filter(pk=orig.pk).update(answered_at=timezone.now() - timedelta(days=5))
+        # Fail 5 checks so Anna becomes unreliable (paid=False)
+        for _ in range(5):
+            self.check(self.anna, False)
         rec = fact_game.next_question(self.anna, mode="recall")
-        self.say(rec, "no")
+        resp = self.client.post(reverse("fact_game_answer"), {"id": rec.pk, "pick": "yes"}).json()
         rec.refresh_from_db()
-        self.assertFalse(rec.right)
+        self.assertTrue(rec.right)
+        self.assertFalse(rec.paid)
         self.assertEqual(rec.points, 0.0)
-        self.assertIsNone(rec.proof)
-        self.assertFalse(KnowledgeVote.objects.exists())
+        self.assertIn("0 points", resp["card"])
+        self.assertIn('data-testid="fg-unpaid"', resp["card"])
+
+    def test_direct_post_mode_recall_is_blocked_and_follows_server_cadence(self):
+        self.settle()
+        orig = self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
+        FactGameAnswer.objects.filter(pk=orig.pk).update(answered_at=timezone.now() - timedelta(days=5))
+        # Posting mode=recall when random >= RECALL_SHARE must NOT force a recall card
+        with mock.patch.object(fact_game.random, "random", return_value=0.99):
+            resp = self.client.post(reverse("fact_game_next"), {"mode": "recall"}).json()
+        self.assertIn('data-testid="fg-question"', resp["card"])
+        self.assertNotIn('data-testid="fg-recall"', resp["card"])
+
+        # Clear pending reading card; when server cadence draws < RECALL_SHARE, recall IS served naturally
+        FactGameAnswer.objects.filter(player=self.anna, choice="").delete()
+        with mock.patch.object(fact_game.random, "random", return_value=0.0):
+            resp2 = self.client.post(reverse("fact_game_next")).json()
+        self.assertIn('data-testid="fg-recall"', resp2["card"])
 
 
 class UnifiedScoringAndBoardTests(ReadingCase):
@@ -115,7 +162,7 @@ class UnifiedScoringAndBoardTests(ReadingCase):
         self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
         self.ask(self.anna, "no", kind="made", says=ALBA)
         score_before = PlayerScore.objects.get(player=self.anna)
-        self.assertEqual(score_before.score, 100.0)
+        self.assertEqual(score_before.score, 30.0)
         self.assertEqual(score_before.rating, 0.0)
         self.assertEqual(score_before.viewed, 0)
         self.assertEqual(score_before.judged, 0)
@@ -273,9 +320,12 @@ class ProgressionRewardsAndExpertiseTests(ReadingCase):
         self.assertFalse(PlayerSkill.objects.filter(player=self.anna).exists())
         self.assertIn("fact_lit_expert", game_rewards.earned_badges(self.anna))
 
-        # Literature expert gets 2x weight in rules.judge (2.0 + 1.0 reaches the 3-reader settling bar)
+        # 1 Literature expert (2.0) + 1 proven reader (1.0) is only 2 distinct people -> must NOT settle
         stated = fact_game_rules.Stated(0.6, False, 0, 0)
-        outcome = fact_game_rules.judge("yes", "real", stated, [(True, 2.0), (True, 1.0)], "")
+        two_people = fact_game_rules.judge("yes", "real", stated, [(True, 2.0), (True, 1.0)], "")
+        self.assertEqual(two_people.settled, "")
+        # 2 Literature experts (2.0 each) + 1 dissenting proven reader (1.0) = 3 distinct people, 4/5 = 80% -> settles
+        outcome = fact_game_rules.judge("yes", "real", stated, [(True, 2.0), (True, 2.0), (False, 1.0)], "")
         self.assertEqual(outcome.settled, "readers")
         self.assertTrue(outcome.says)
 
@@ -297,3 +347,97 @@ class ProgressionRewardsAndExpertiseTests(ReadingCase):
                 self.assertContains(resp, "Literature expert in")
                 self.assertContains(resp, "Complete expert in")
                 self.assertContains(resp, "Testus")
+
+    def test_recall_answers_are_excluded_from_literature_expert_trust(self):
+        # Anna is a proven reader via made-up checks on another genus/species or globally,
+        # has reading sources checked in genus Testus (0 reading checks in Testus), plus right recall answers in Testus.
+        with (
+            mock.patch.object(fact_game_scores, "trust", return_value=(1, 0.8)),
+            mock.patch.object(fact_game_scores, "lit_expert_thresholds", return_value=(1, 1, 0.8)),
+        ):
+            self.settle()
+            orig = self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
+            # Prove Anna globally on a different genus (Otherus) so Testus has 0 reading checks
+            self.ask(self.anna, "no", fact_id="o1", source=WOOD, kind="made", says=ALBA)
+            FactGameAnswer.objects.filter(pk=orig.pk).update(answered_at=timezone.now() - timedelta(days=5))
+            rec = fact_game.next_question(self.anna, mode="recall")
+            self.say(rec, "yes")
+            fact_game_scores.count_again({self.anna.pk})
+
+        skill = PlayerFactSkill.objects.get(player=self.anna, rank="genus", branch="Testus")
+        self.assertEqual(skill.checks, 0)
+        self.assertEqual(skill.recall, 1)
+        self.assertEqual(skill.recall_right, 1)
+        # Memory recall guesses MUST NOT grant Literature-expert proven status
+        self.assertFalse(skill.proven)
+
+    def test_lit_weights_are_synced_across_scoring_look_settling_and_recall(self):
+        # Set up 2 Literature experts (ben, carla -> Yes, weight 2.0 each) + 1 proven reader (dana -> No, weight 1.0)
+        # Total weight = 5.0, yes weight = 4.0 (80%), distinct = 3 -> settled!
+        with (
+            mock.patch.object(fact_game_scores, "trust", return_value=(1, 0.8)),
+            mock.patch.object(fact_game_scores, "lit_expert_thresholds", return_value=(1, 1, 0.8)),
+        ):
+            self.prove(self.ben, self.carla, self.dana)
+            # Only ben and carla become Literature experts in Testus; force dana not to be one
+            PlayerFactSkill.objects.filter(player=self.dana).update(proven=False)
+            self.assertTrue(PlayerFactSkill.objects.filter(player=self.ben, rank="genus", branch="Testus", proven=True).exists())
+            self.assertTrue(PlayerFactSkill.objects.filter(player=self.carla, rank="genus", branch="Testus", proven=True).exists())
+
+            anna_row = self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
+            self.ask(self.ben, "yes", fact_id="h2", source=SCHEDL)
+            self.ask(self.carla, "yes", fact_id="h2", source=SCHEDL)
+            # Keep dana non-expert while she answers h2
+            with mock.patch.object(fact_game_scores, "refresh_fact_skills"):
+                self.ask(self.dana, "no", fact_id="h2", source=SCHEDL)
+
+        anna_row.refresh_from_db()
+        # 1. Scoring settled anna_row via weighted readers
+        self.assertEqual(anna_row.settled, "readers")
+        self.assertTrue(anna_row.right)
+        # 2. _readers_settled agrees
+        self.assertIs(fact_game._readers_settled(anna_row.question, self.anna), True)
+        # 3. look() result card agrees
+        looked = fact_game.look(anna_row)
+        self.assertEqual(looked["settled"], "readers")
+        self.assertEqual(looked["verdict"], "matched")
+        # 4. _next_recall() agrees it is settled and eligible for recall once aged
+        FactGameAnswer.objects.filter(pk=anna_row.pk).update(answered_at=timezone.now() - timedelta(days=5))
+        rec = fact_game._next_recall(self.anna)
+        self.assertIsNotNone(rec)
+        self.assertEqual(rec.question, anna_row.question)
+
+    def test_flags_that_led_to_update_requires_edit_after_flag_timestamp(self):
+        # An edit accepted BEFORE Anna flagged h2 must NOT count
+        edit_before = self.update("source", "h2", source="https://doi.org/10.1234/schedl", where="p. 41")
+        row = self.ask(self.anna, "no", fact_id="h2", source=SCHEDL)
+        FactGameAnswer.objects.filter(pk=row.pk).update(
+            flag="sent", answered_at=edit_before.decided_at + timedelta(minutes=5),
+        )
+        self.assertEqual(fact_game.flags_that_led_to_update([self.anna.pk]), {})
+
+        # A later edit accepted AFTER Anna flagged h1 MUST count
+        row2 = self.ask(self.anna, "no", fact_id="h1", source=WOOD)
+        FactGameAnswer.objects.filter(pk=row2.pk).update(answered_at=timezone.now() - timedelta(minutes=5))
+        self.update("remove", "h1", note="Removed after flag")
+        self.assertEqual(fact_game.flags_that_led_to_update([self.anna.pk]), {self.anna.pk: 1})
+
+    def test_answer_endpoint_returns_live_reward_events(self):
+        # First judged source awards the "First source" badge live
+        r1 = self.hand(self.anna, fact_id="h1", source=WOOD)
+        resp1 = self.client.post(reverse("fact_game_answer"), {"id": r1.pk, "pick": "yes"}).json()
+        self.assertIn("events", resp1)
+        badge_titles = [e["title"] for e in resp1["events"] if e["kind"] == "badge"]
+        self.assertIn("First source", badge_titles)
+
+        # Reaching daily goal (4 sources = 20 beetles) emits "goal" event live
+        for fid, src in (("h2", SCHEDL), ("p1", WOOD)):
+            self.ask(self.anna, "yes", fact_id=fid, source=src)
+        r4 = self.hand(self.anna, fact_id="z1", source=WOOD)
+        resp4 = self.client.post(reverse("fact_game_answer"), {"id": r4.pk, "pick": "yes"}).json()
+        kinds4 = [e["kind"] for e in resp4["events"]]
+        self.assertIn("goal", kinds4)
+
+        # Duplicate POST returns empty events
+        dup = self.client.post(reverse("fact_game_answer"), {"id": r4.pk, "pick": "yes"}).json()
+        self.assertEqual(dup["events"], [])

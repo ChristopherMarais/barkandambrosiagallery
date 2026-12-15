@@ -5,23 +5,27 @@
 
 {% block content %}
 <div class="fg-page" id="fact-game" data-next="{% url 'fact_game_next' %}">
-  {% url 'game_home' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label=game_name %}
   <h1 class="page-title">Check the Source</h1>
   <p class="page-intro">One statement, one source. Open the source and say whether it states that.</p>
+  <div id="fg-toasts" class="fg-toasts" aria-live="polite" aria-atomic="false"></div>
 
   {% if available %}
   <form class="fg-focus" method="post" action="{% url 'fact_game_next' %}" data-fg="focus">{% csrf_token %}
-    <label for="fg-focus">Read about</label>
-    <select id="fg-focus" name="focus" class="select-chevron">
-      <option value="">Everything unlocked</option>
-      {% for item in unlocks.kinds %}<option value="{{ item.key }}"{% if item.key == focus %} selected{% endif %}{% if not item.unlocked %} disabled{% endif %}>{{ item.label }}{% if not item.unlocked %} (Level {{ item.level }}){% endif %}</option>{% endfor %}
-    </select>
+    <span class="fg-filter">
+      <label for="fg-focus">Read about</label>
+      <select id="fg-focus" name="focus" class="select-chevron">
+        <option value="">Everything unlocked</option>
+        {% for item in unlocks.kinds %}<option value="{{ item.key }}"{% if item.key == focus %} selected{% endif %}{% if not item.unlocked %} disabled{% endif %}>{{ item.label }}{% if not item.unlocked %} (Level {{ item.level }}){% endif %}</option>{% endfor %}
+      </select>
+    </span>
     {% if unlocks.can_pick_group and groups %}
-    <label for="fg-group">Group</label>
-    <select id="fg-group" name="group" class="select-chevron" data-testid="fg-group">
-      <option value="">All open groups</option>
-      {% for subject, label in groups %}<option value="{{ subject }}"{% if subject == group %} selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select>
+    <span class="fg-filter">
+      <label for="fg-group">Group</label>
+      <select id="fg-group" name="group" class="select-chevron" data-testid="fg-group">
+        <option value="">All open groups</option>
+        {% for subject, label in groups %}<option value="{{ subject }}"{% if subject == group %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </span>
     {% endif %}
   </form>
   <div id="fg-card" aria-live="polite"><p class="fg-wait">Finding something to read&hellip;</p></div>

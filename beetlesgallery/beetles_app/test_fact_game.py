@@ -97,7 +97,7 @@ def reading_release():
     return tables
 
 
-WORK, BONUS, COST = 50, 25, -116.67   # the defaults: reading, settled your way, a check missed
+WORK, BONUS, COST = 15, 5, -35.0   # the defaults: reading, settled your way, a check missed
 
 
 def scored(row):
@@ -624,6 +624,14 @@ class AgainAndAgainTests(ReadingCase):
         call_command("recompute_game_scores", stdout=out)
         self.assertIn("Check the Source: 1 answer changed.", out.getvalue())
         self.assertEqual(stands(row), (True, "", True, WORK))
+
+    def test_count_again_updates_player_score_without_global_advisory_lock(self):
+        from beetlesgallery.beetles_app import game_scoring
+        from beetlesgallery.beetles_app.models import PlayerScore
+
+        with mock.patch.object(game_scoring, "sync_player_scores", side_effect=AssertionError("should not grab global lock")):
+            self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
+        self.assertEqual(PlayerScore.objects.get(player=self.anna).score, WORK)
 
 
 class HookTests(ReadingCase):

@@ -41,20 +41,21 @@ fact was removed) is judged like a real statement.
 
 | | Setting | Default |
 |---|---|---|
-| Reading and answering, whatever the answer | `GAME_POINTS_SOURCE_READ` | 50 |
-| A check missed where we are certain (made up, or settled) | work points × `game_scoring.wrong_cost()` | −117 |
-| Bonus when a statement is settled the way the reader answered | `GAME_POINTS_SOURCE_SETTLED` | 25 |
+| Reading and answering, whatever the answer | `GAME_POINTS_SOURCE_READ` | 15 |
+| A check missed where we are certain (made up, or settled) | work points × `game_scoring.wrong_cost()` | −35 |
+| Bonus when a statement is settled the way the reader answered | `GAME_POINTS_SOURCE_SETTLED` | 5 |
+| Memory recall check answered right without the source | `GAME_POINTS_SOURCE_RECALL` | 10 |
+| Days before a settled reading can return as a memory recall check | `GAME_SOURCE_RECALL_DAYS` | 3 |
 | Checks looked at for the check rate | `GAME_SOURCE_CHECKS_LAST` | 20 |
 | Share of them that must be right | `GAME_SOURCE_CHECKS_RIGHT` | 0.8 |
 | Checks a new reader answers before that is asked | `GAME_SOURCE_CHECKS_GRACE` | 5 |
 | Checks that make a proven reader, and the share right | `GAME_TRUST_MIN_JUDGED`, `GAME_TRUST_MIN_ACCURACY` | 10, 0.9 |
 
 - Reading costs nothing. Points are taken only for a check missed where we are certain.
-- When a statement is settled later, those who answered that way get the bonus. Nobody loses points then.
-- While fewer than 80% of a reader's latest 20 checks are right, their answers earn nothing and their flags are kept in
-  the answer row (`flag = held`), not sent. A missed check still costs. Whether an answer earns is decided when it is
-  given and never changes.
-- Source points are a total of their own. They are not part of the game's score, level, leaderboards or badges yet.
+- When a statement is settled later, those who answered that way get the bonus (+5, for +20 total). Nobody loses points then.
+- Memory recall checks earn +10 when right and 0 when wrong, and are served automatically by the server's spaced-repetition cadence after `GAME_SOURCE_RECALL_DAYS` days (never on demand).
+- While fewer than 80% of a reader's latest 20 checks are right, their answers (both reading and memory recall) earn nothing and their flags are kept in the answer row (`flag = held`), not sent. A missed reading check still costs. Whether an answer earns is decided when it is given and never changes.
+- Source points join the unified `PlayerScore` (overall score, level, leaderboards, badges, daily goal, and streak), while image accuracy, rating, and naming permissions stay strictly separate.
 
 ## Flags
 
@@ -66,11 +67,14 @@ result offers the flag. A made-up statement writes nothing to the facts.
 ## Settling, and proven readers
 
 A statement is settled when an editor's accepted update made the fact what it is (a correction, a new fact, another
-source for this very source, a removal), or when at least 3 other proven readers answered and at least 80% of them the
-same way. Readers can settle against the release; an editor's decision always wins; settling never changes the fact.
+source for this very source, a removal), or when at least 3 distinct other proven readers answered and at least 80% of
+their weighted answers agree. Literature experts in the beetle's group carry 2× weight toward the 80% agreement share,
+while the minimum of 3 distinct proven readers always applies. Readers can settle against the release; an editor's
+decision always wins; settling never changes the fact.
 
-A proven reader has answered at least 10 checks, at least 90% of them right. Only checks that the release and the
-editors decide count for that, never what other readers settled, so re-scoring cannot go in a circle.
+A proven reader has answered at least 10 reading checks, at least 90% of them right. Only checks that the release and
+the editors decide count for that, never what other readers settled and never binary memory recall checks, so
+re-scoring cannot go in a circle and Literature expertise stays strictly source-verified.
 
 ## Re-scoring
 
@@ -87,11 +91,14 @@ Facts, sources and taxa are named by their ids as text, so a new release or spec
 `round` and `source_shown` are there for a later step that asks the same fact again from memory: `round` 2 and up,
 without the source, as its own row. `fact_game_reader`: a player's totals, always counted again from their rows.
 
-## Planned, not built here
+## Unified progression and expertise
 
-Reading points join the one score and level. Who is trusted for image labels stays decided by image answers, who is
-trusted for facts by reading answers. Accuracy by kind of fact, steps that open kinds of facts, badges, and a
-"Literature expert" mark per group.
+Reading and recall points count towards `PlayerScore`, level progression, leaderboards (All / Reading tabs), badges,
+daily goal, and streak. Who is trusted for image labels stays decided strictly by image answers (`PlayerSkill`), and
+who is trusted for facts by source-verified reading answers (`FactGameReader` and `PlayerFactSkill`). Progressive level
+unlocks open fact kinds (`Size` at Level 2, `Fungi`, `Enemies and other organisms`, and group focus at Level 3, harder
+disputed facts at Level 4). Holding Naming, Distinction, and Literature expertise in the same group earns Complete
+expert status.
 
 Code: `fact_game_rules.py` (the rules, no database), `fact_game_scores.py` (judging again), `fact_game.py` (which
 statements), `fact_game_views.py`, `fact_game_models.py`.

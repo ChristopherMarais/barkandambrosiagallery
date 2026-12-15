@@ -5,11 +5,13 @@
 .fg-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .fg-tap { min-height: 2.75rem; }
 
-.fg-focus { display: flex; align-items: center; gap: 0.5rem; margin: 1rem 0; font-size: 0.875rem; color: #4b5563; }
+.fg-focus { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 1rem 0; font-size: 0.875rem; color: #4b5563; }
+.fg-filter { display: flex; align-items: center; gap: 0.5rem; flex: 1 1 12rem; min-width: 0; }
+.fg-filter label { flex: none; white-space: nowrap; }
 .fg-focus select { flex: 1 1 auto; min-width: 0; max-width: 20rem; min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid #d1d5db; border-radius: 0.5rem; background-color: #fff; color: #111827; }
 
 .fg-card { padding: 1rem; border: 1px solid #e5e7eb; border-radius: 1rem; background: #fff; }
-.fg-card[aria-busy="true"] { opacity: 0.6; }
+#fg-card[aria-busy="true"], .fg-card[aria-busy="true"] { opacity: 0.6; pointer-events: none; transition: opacity 0.15s ease; }
 .fg-wait, .fg-none { padding: 1rem; border: 1px solid #e5e7eb; border-radius: 1rem; color: #4b5563; }
 .fg-none { margin-top: 1rem; }
 .fg-note { margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: #f3f4f6; font-size: 0.875rem; color: #374151; }
@@ -35,6 +37,7 @@
 .fg-actions .btn-secondary, .fg-actions .btn-primary { flex: 1 1 auto; }
 .fg-hint { margin: 0.5rem 0 0; font-size: 0.875rem; color: #6b7280; }
 .fg-error { margin: 0.75rem 0 0; font-size: 0.875rem; font-weight: 600; color: #b91c1c; }
+.fg-retry-wrap { margin-top: 0.5rem; }
 .fg-link { display: inline-flex; align-items: center; color: #374151; text-decoration: underline; }
 .fg-link:hover { color: #111827; }
 
@@ -59,9 +62,21 @@
 .fg-flag > summary::-webkit-details-marker { display: none; }
 .fg-flag textarea { display: block; width: 100%; margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: 1px solid #d1d5db; border-radius: 0.5rem; font-size: 0.875rem; color: #111827; }
 
+/* Live reward toasts */
+.fg-toasts { position: fixed; top: 4.25rem; left: 50%; transform: translateX(-50%); z-index: 90; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; width: min(26rem, calc(100vw - 2rem)); pointer-events: none; }
+.fg-toast { display: flex; align-items: flex-start; gap: 0.625rem; width: 100%; padding: 0.75rem 0.875rem; border: 1px solid #e5e7eb; border-left: 4px solid #16a34a; border-radius: 0.75rem; background: #111827; color: #f9fafb; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18); pointer-events: auto; opacity: 0; transform: translateY(-6px); transition: opacity 0.22s ease, transform 0.22s ease; }
+.fg-toast-in { opacity: 1; transform: translateY(0); }
+.fg-toast-icon { flex: none; margin-top: 0.125rem; font-size: 1rem; color: #4ade80; }
+.fg-toast-body { flex: 1 1 auto; min-width: 0; }
+.fg-toast-title { font-size: 0.875rem; font-weight: 600; line-height: 1.3; }
+.fg-toast-text { margin-top: 0.125rem; font-size: 0.8125rem; line-height: 1.35; color: #d1d5db; }
+.fg-toast-close { flex: none; margin: -0.25rem -0.25rem 0 0; padding: 0.25rem 0.45rem; border: 0; background: transparent; color: #9ca3af; font-size: 1.125rem; line-height: 1; cursor: pointer; }
+.fg-toast-close:hover { color: #fff; }
+
 /* Your reading */
 .fg-reading { margin-top: 2rem; }
 .fg-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin: 0; }
+.fg-totals-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .fg-totals > div { padding: 0.75rem; border: 1px solid #f3f4f6; border-radius: 1rem; background: #f9fafb; }
 .fg-totals dt { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: #6b7280; }
 .fg-totals dd { margin: 0.25rem 0 0; font-size: 1.125rem; font-weight: 700; color: #111827; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -75,8 +90,17 @@
 .fg-more { margin-top: 1.5rem; font-size: 0.875rem; }
 .fg-more a { color: #4b5563; text-decoration: underline; }
 
+@media (hover: none), (pointer: coarse) {
+    .fg-kbd-hint { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fg-toast, #fg-card[aria-busy="true"], .fg-card[aria-busy="true"] { transition: none; }
+}
+
 @media (min-width: 40rem) {
     .fg-card { padding: 1.5rem; }
     .fg-actions .btn-main { flex: 0 1 auto; }
     .fg-actions .btn-secondary, .fg-actions .btn-primary { flex: 0 1 auto; }
+    .fg-totals-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
