@@ -85,3 +85,10 @@ def refresh_fact_groups_task(subjects, looks):
     """After facts of a species changed: the boxes on the pages of its genus, tribe and subfamily (knowledge_edits.refresh)."""
     from beetlesgallery.beetles_app.knowledge_edits import refresh_groups
     refresh_groups(subjects, looks)
+
+
+@shared_task(ignore_result=True)
+def load_knowledge_release_task(job_id):
+    """Unpack and load a checked knowledge-graph release ZIP in the background (knowledge_load_web.run_load_job)."""
+    from beetlesgallery.beetles_app.knowledge_load_web import run_load_job
+    run_load_job(job_id)

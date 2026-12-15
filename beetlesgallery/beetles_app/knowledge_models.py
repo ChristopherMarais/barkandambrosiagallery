@@ -9,6 +9,8 @@ docs/knowledge.md says how it fits together.
 Facts are tied to the species list by ``subject`` ("species:" + valid_species_id, "genus:Ips"), not by a foreign key:
 uploading a new species list must never be able to delete facts.
 """
+import uuid
+
 from django.conf import settings
 from django.db import models
 
@@ -290,3 +292,39 @@ class KnowledgeUpload(models.Model):
 
     def __str__(self):
         return self.filename
+
+
+class KnowledgeLoadJob(models.Model):
+    """One web upload of a knowledge-graph release ZIP (check first, then load in the background)."""
+
+    class Status(models.TextChoices):
+        CHECKED = "checked", "Checked"
+        QUEUED = "queued", "Queued"
+        LOADING = "loading", "Loading"
+        DONE = "done", "Done"
+        FAILED = "failed", "Failed"
+        DISCARDED = "discarded", "Discarded"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    version = models.CharField(max_length=40)
+    original_filename = models.CharField(max_length=255, blank=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.CHECKED)
+    stage = models.CharField(max_length=120, blank=True)
+    summary = models.JSONField(default=dict, blank=True)
+    facts_loaded = models.PositiveIntegerField(default=0)
+    sources_loaded = models.PositiveIntegerField(default=0)
+    facts_hidden = models.PositiveIntegerField(default=0)
+    error = models.TextField(blank=True)
+    zip_path = models.CharField(max_length=500, blank=True)
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name="knowledge_load_jobs")
+    created_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "knowledge_load_job"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.version} ({self.get_status_display()})"

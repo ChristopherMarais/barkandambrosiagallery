@@ -91,8 +91,9 @@ class ListTests(AccessTabCase):
         for heading, _ in areas.PAGES:
             self.assertIn(heading, page)
         # a site-level tool has one default and no select; the others offer what they may take, never visitors
-        self.assertEqual(page.count('data-testid="switch-level-fixed"'), 3)
-        self.assertEqual(page.count('data-testid="switch-level"'), len(areas.SWITCHES) - 3)
+        site_tools = sum(1 for s in areas.SWITCHES if s.site_tool)
+        self.assertEqual(page.count('data-testid="switch-level-fixed"'), site_tools)
+        self.assertEqual(page.count('data-testid="switch-level"'), len(areas.SWITCHES) - site_tools)
         self.assertNotIn("Visitors too", page)
 
     def test_the_people_a_switch_was_given_to_and_taken_from_link_to_their_window(self):

@@ -29,7 +29,7 @@ from django.test import Client, override_settings
 from django.urls import NoReverseMatch, Resolver404, URLResolver, get_resolver, resolve, reverse
 
 from beetlesgallery.beetles_app.models import (AreaGrant, GameRound, KnowledgeComment, KnowledgeFact,
-                                               KnowledgeUpload, PredictionUpload)
+                                               KnowledgeLoadJob, KnowledgeUpload, PredictionUpload)
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image, make_taxon
 
 TABLE = Path(__file__).with_name("test_access_golden.csv")
@@ -70,6 +70,9 @@ PARAMS = {
     "beetle_detail": lambda f, who: {"beetle_id": f["beetle"]},
     "report_roi": lambda f, who: {"beetle_id": f["beetle"]},
     "facts_upload": lambda f, who: {"upload_id": f["facts_upload"]},
+    "knowledge_load_start": lambda f, who: {"job_id": f["knowledge_load_job"]},
+    "knowledge_load_discard": lambda f, who: {"job_id": f["knowledge_load_job"]},
+    "knowledge_load_status": lambda f, who: {"job_id": f["knowledge_load_job"]},
     "download_taxonomy_archive": lambda f, who: {"ref_type": "valid_species", "filename": "none.csv"},
     "upload_predictions_status": lambda f, who: {"job_id": f["predictions_job"]},
     "game_play": lambda f, who: {"mode": "classify"},
@@ -181,6 +184,9 @@ class GoldenTableTests(PageBehaviourCase):
             "beetle": beetle.id, "fact": fact.fact_id, "comment": comment.id, "player": cls.people["basic"].id,
             "rounds": rounds,
             "facts_upload": KnowledgeUpload.objects.create(user=cls.people["bulk_facts"], filename="made-up.csv").id,
+            "knowledge_load_job": KnowledgeLoadJob.objects.create(
+                version="v0.0-golden", original_filename="made-up.zip", uploaded_by=cls.people["superuser"]
+            ).id,
             "predictions_job": PredictionUpload.objects.create(uploaded_by=cls.people["predictions"],
                                                                original_filename="made-up.csv").id,
         }
