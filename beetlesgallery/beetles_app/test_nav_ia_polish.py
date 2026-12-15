@@ -88,7 +88,7 @@ class BaseTitleAuthCopyAndIconsTests(PageBehaviourCase):
 
         signin_html = self.client.get(reverse("login")).content.decode()
         self.assertIn("<title>Sign in | Bark & Ambrosia Beetle Gallery</title>", signin_html)
-        self.assertIn('<h1 class="page-title mb-6">Sign in</h1>', signin_html)
+        self.assertIn('<h1 class="page-title">Sign in</h1>', signin_html)
         for stale in ("text-title-md2", "border-stroke", "shadow-default", "dark:bg-boxdark"):
             self.assertNotIn(stale, signin_html)
 
