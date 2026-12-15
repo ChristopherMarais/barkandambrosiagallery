@@ -194,7 +194,7 @@ class FiltersConfigTests(TestCase):
     KNOWN_TYPES = {
         "db", "bool", "ref",
         "custom_has_rois", "custom_all_rois_val", "custom_has_type_status",
-        "custom_label_source", "custom_game_filter",
+        "custom_label_source", "custom_game_filter", "custom_from_ai",
     }
 
     def test_each_entry_has_the_keys_the_views_read(self):

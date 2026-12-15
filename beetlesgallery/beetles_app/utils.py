@@ -381,12 +381,22 @@ FILTERS_CONFIG = [
     # Any non-blank type status at all (the landing page's "Type Specimens" count links here, #618).
     {"category": "Collection", "param": "has_type_status", "type": "custom_has_type_status", "field": "", "label": "Type Specimen"},
     {"category": "Image Details", "param": "institution", "type": "db", "field": "image_asset__image_institution", "label": "Institution"},
+    {"category": "Image Details", "param": "from_ai", "type": "custom_from_ai", "field": "", "label": "Added via AI identification"},
     {"category": "Image Details", "param": "photographer", "type": "db", "field": "image_asset__photographer", "label": "Photographer"},
     {"category": "Image Details", "param": "usage", "type": "db", "field": "image_asset__photo_usage_statement", "label": "Photo Usage"},
     {"category": "Image Details", "param": "aspect", "type": "db", "field": "aspect", "label": "Aspect"},
     {"category": "Image Details", "param": "date_taken", "type": "db", "field": "image_asset__image_date_taken", "label": "Image Date"},
     {"category": "Image Details", "param": "multiple", "type": "bool", "field": "image_asset__image_has_multiple_individuals", "label": "Multiple Individuals"},
 ]
+
+def ai_uploaded_image_q():
+    """Q matching specimens whose image was uploaded via the AI Identification page."""
+    from .classify_assist import AI_PAGE_INSTITUTION
+    return (
+        Q(image_asset__full_path_at_import__startswith="classifier/")
+        | Q(image_asset__image_institution=AI_PAGE_INSTITUTION)
+    )
+
 
 def filter_beetles_queryset(qs, filters_dict, size_min=None, size_max=None, res_min=None, res_max=None, exclude_param=None):
     NA = "None"
@@ -443,6 +453,13 @@ def filter_beetles_queryset(qs, filters_dict, size_min=None, size_max=None, res_
                 qs = qs.exclude(specimen_type_status__isnull=True).exclude(specimen_type_status="")
             elif "No" in vals and "Yes" not in vals:
                 qs = qs.filter(Q(specimen_type_status__isnull=True) | Q(specimen_type_status=""))
+
+        elif cfg["type"] == "custom_from_ai":
+            ai_q = ai_uploaded_image_q()
+            if "Yes" in vals and "No" not in vals:
+                qs = qs.filter(ai_q)
+            elif "No" in vals and "Yes" not in vals:
+                qs = qs.exclude(ai_q)
 
         elif cfg["type"] == "custom_label_source":
             from .models import Beetles
