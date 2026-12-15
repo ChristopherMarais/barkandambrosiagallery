@@ -93,49 +93,248 @@
   .bv-species {
     overflow-wrap: anywhere;
   }
-  .bv-meta-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.0625rem 0.375rem;
-    border-radius: 0.25rem;
-    background: var(--color-gray-100);
-    color: var(--color-gray-700);
-    font-size: 0.6875rem;
-    line-height: 1.25;
+  .bv-dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.25rem 0.75rem;
+    font-size: 0.75rem;
+    line-height: 1.35;
+    align-items: baseline;
   }
-  .bv-meta-pill-strong {
-    background: var(--color-gray-200);
-    color: var(--color-gray-900);
-    font-weight: 600;
+  .bv-dl dt {
+    color: var(--color-gray-600);
+    white-space: nowrap;
   }
-  .bv-meta-pill-warn {
-    background: var(--color-amber-50);
-    border: 1px solid var(--color-amber-200);
-    color: var(--color-amber-800);
-    font-weight: 600;
+  .bv-dl dd {
+    color: var(--color-gray-800);
+    min-width: 0;
   }
-  .bv-htv-chip {
-    display: inline-flex;
+  .bv-check-row {
+    display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.375rem 0.75rem;
     border-radius: 0.5rem;
     border: 1px solid var(--color-gray-300);
-    background: var(--color-background);
-    font-size: 0.8125rem;
+    background: #ffffff;
+    padding: 0.55rem 0.75rem;
+    font-size: 0.875rem;
     color: var(--color-gray-700);
     cursor: pointer;
     transition: border-color 150ms ease, background-color 150ms ease;
   }
-  .bv-htv-chip:hover {
+  .bv-check-row:hover {
     border-color: var(--color-gray-400);
     background: var(--color-gray-50);
   }
-  .bv-htv-chip.is-active {
-    border-color: var(--color-gray-600);
+  .bv-low-ai-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--color-gray-300);
+    background: #ffffff;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.875rem;
+    color: var(--color-gray-700);
+  }
+  .bv-low-ai-row select:disabled {
+    opacity: 0.55;
     background: var(--color-gray-100);
+  }
+  /* Full ROI details popup modal */
+  .bv-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(17, 24, 39, 0.62);
+    backdrop-filter: blur(2px);
+  }
+  .bv-modal-backdrop.hidden {
+    display: none;
+  }
+  .bv-modal-dialog {
+    width: 100%;
+    max-width: 68rem;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    border-radius: 1rem;
+    border: 1px solid var(--color-gray-200);
+    background: #ffffff;
+    box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.25);
+    overflow: hidden;
+  }
+  .bv-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--color-gray-200);
+    background: var(--color-gray-50);
+    flex-shrink: 0;
+  }
+  .bv-modal-body {
+    overflow-y: auto;
+    padding: 1.25rem;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .bv-modal-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+    align-items: start;
+  }
+  @media (min-width: 960px) {
+    .bv-modal-grid {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    }
+  }
+  .bv-modal-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.75rem;
+    border: 1px solid var(--color-gray-200);
+    background: var(--color-gray-50);
+    padding: 0.75rem;
+    min-height: 16rem;
+  }
+  .bv-modal-img-frame {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+    line-height: 0;
+  }
+  .bv-modal-img-frame img {
+    display: block;
+    max-width: 100%;
+    max-height: 60vh;
+    width: auto;
+    height: auto;
+    border-radius: 0.5rem;
+    object-fit: contain;
+  }
+  .bv-modal-roi-box {
+    position: absolute;
+    border: 2px solid #ffffff;
+    outline: 1px solid var(--color-gray-900);
+    background: rgba(255, 255, 255, 0.06);
+    cursor: pointer;
+    padding: 0;
+    transition: background-color 120ms ease, box-shadow 120ms ease;
+  }
+  .bv-modal-roi-box:hover {
+    background: rgba(255, 255, 255, 0.18);
+  }
+  .bv-modal-roi-box.is-active {
+    border: 2px solid var(--color-gray-900);
+    outline: 2px solid #ffffff;
+    box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.35);
+    z-index: 4;
+  }
+  .bv-modal-roi-tag {
+    position: absolute;
+    top: -1px;
+    left: -1px;
+    padding: 0.0625rem 0.35rem;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1.25;
+    background: rgba(17, 24, 39, 0.85);
+    color: #ffffff;
+    border-bottom-right-radius: 0.25rem;
+    pointer-events: none;
+  }
+  .bv-modal-roi-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+  .bv-modal-roi-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--color-gray-300);
+    background: #ffffff;
+    color: var(--color-gray-700);
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    max-width: 100%;
+  }
+  .bv-modal-roi-tab:hover {
+    background: var(--color-gray-50);
     color: var(--color-gray-900);
-    font-weight: 500;
+  }
+  .bv-modal-roi-tab.is-active {
+    border-color: var(--color-gray-700);
+    background: var(--color-gray-200);
+    color: var(--color-gray-900);
+  }
+  .bv-modal-card {
+    border-radius: 0.75rem;
+    border: 1px solid var(--color-gray-200);
+    background: var(--color-gray-50);
+    padding: 1rem;
+  }
+  .bv-modal-section + .bv-modal-section {
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--color-gray-200);
+  }
+  .bv-modal-dl {
+    display: grid;
+    grid-template-columns: minmax(6.75rem, 8.25rem) minmax(0, 1fr);
+    gap: 0.35rem 0.75rem;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    align-items: baseline;
+  }
+  .bv-modal-dl dt {
+    color: var(--color-gray-600);
+  }
+  .bv-modal-dl dd {
+    color: var(--color-gray-900);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .bv-pred-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    margin-top: 0.5rem;
+  }
+  .bv-pred-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--color-gray-200);
+    background: #ffffff;
+    padding: 0.45rem 0.65rem;
+    font-size: 0.8125rem;
+  }
+  .bv-pred-row.is-low {
+    border-color: var(--color-amber-200);
+    background: var(--color-amber-50);
+  }
+  .bv-modal-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
   }
 </style>
 
@@ -146,54 +345,38 @@
     validate them together. Images currently open in Annotate cannot be bulk-validated until closed.
   </p>
 
-  {# Minimalist search, hard-to-validate quick toggles, active filter pills, and collapsible ROI filter drawer. #}
+  {# Search bar, inline Sort dropdown, active filter pills, and unified collapsible Filters drawer. #}
   <form method="get" id="bulk-filter-form" class="w-full max-w-7xl mx-auto mb-6" data-testid="bulk-filters">
     <div class="flex flex-col gap-3">
       {# 1. Search bar #}
       <div class="relative w-full">
         <input type="search" name="q" value="{{ q }}" placeholder="Search species, specimen ID, institution, photographer, or file"
-               class="w-full rounded-lg border border-text/10 bg-background px-4 py-3 text-sm text-text shadow-xs transition">
+               class="w-full rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 shadow-xs transition">
       </div>
 
-      {# 2. Controls row #}
+      {# 2. Controls row: Search, Sort by, and Filters toggle #}
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <button type="submit" class="btn-primary px-6">Search</button>
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="submit" class="btn-primary px-6">Search</button>
 
-        <button type="button" id="toggle-filters-btn" class="btn-secondary" aria-expanded="false">
+          <div class="flex items-center gap-2">
+            <label for="bv-sort" class="text-xs font-semibold text-gray-600 whitespace-nowrap">Sort by</label>
+            <select id="bv-sort" name="sort" data-testid="bulk-sort"
+                    class="select-chevron rounded-lg border border-gray-300 bg-white pl-3 pr-8 py-2 text-sm text-gray-800 shadow-xs">
+              {% for key, label in sort_choices %}
+                <option value="{{ key }}" {% if key == sort %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <button type="button" id="toggle-filters-btn" class="btn-secondary" aria-expanded="false" aria-controls="bulk-filters-panel">
           <span>Filters{% if active_filter_count %} &middot; {{ active_filter_count }}{% endif %}</span>
-          <svg id="chevron-icon" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+          <i id="chevron-icon" class="fi fi-rr-angle-small-down text-sm transition-transform duration-200" aria-hidden="true"></i>
         </button>
       </div>
 
-      {# 3. Hard-to-validate quick toggles #}
-      <div class="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3" data-testid="hard-to-validate">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="card-label pr-2">Hard to validate</span>
-          <label class="bv-htv-chip{% if specimen_conflict %} is-active{% endif %}">
-            <input type="checkbox" name="specimen_conflict" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if specimen_conflict %}checked{% endif %} onchange="this.form.submit()">
-            <span>Conflicting species on same specimen</span>
-          </label>
-          <label class="bv-htv-chip{% if overlapping_rois %} is-active{% endif %}">
-            <input type="checkbox" name="overlapping_rois" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if overlapping_rois %}checked{% endif %} onchange="this.form.submit()">
-            <span>Heavily overlapping ROIs</span>
-          </label>
-          <div class="inline-flex flex-wrap items-center gap-1.5">
-            <label class="bv-htv-chip{% if low_ai_confidence %} is-active{% endif %}">
-              <input type="checkbox" name="low_ai_confidence" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if low_ai_confidence %}checked{% endif %} onchange="this.form.submit()">
-              <span>Low AI confidence</span>
-            </label>
-            {% if low_ai_confidence %}
-            <select name="ai_max_conf" aria-label="Max AI confidence threshold" class="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-xs text-gray-700" onchange="this.form.submit()">
-              {% for val, label in ai_conf_choices %}
-                <option value="{{ val }}" {% if val == ai_max_conf_str %}selected{% endif %}>{{ label }}</option>
-              {% endfor %}
-            </select>
-            {% endif %}
-          </div>
-        </div>
-      </div>
-
-      {# 4. Active filter pills #}
+      {# 3. Active filter pills #}
       {% if has_active_filters %}
       <div class="flex flex-wrap items-center gap-2 px-1" data-testid="bulk-active-filters">
         {% if q %}
@@ -216,13 +399,13 @@
 
         {% if source %}
           <a href="?{% remove_filter 'source' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-            Name source: {{ source_label }}<span class="ml-1 text-gray-600">&times;</span>
+            ID tier: {{ source_label }}<span class="ml-1 text-gray-600">&times;</span>
           </a>
         {% endif %}
 
         {% if lock_status %}
           <a href="?{% remove_filter 'lock_status' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-            Lock: {{ lock_status_label }}<span class="ml-1 text-gray-600">&times;</span>
+            Open in Annotate: {{ lock_status_label }}<span class="ml-1 text-gray-600">&times;</span>
           </a>
         {% endif %}
 
@@ -234,13 +417,13 @@
 
         {% if named_only %}
           <a href="?{% remove_filter 'named' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-            Every ROI has a name<span class="ml-1 text-gray-600">&times;</span>
+            Has species name<span class="ml-1 text-gray-600">&times;</span>
           </a>
         {% endif %}
 
-        {% if specimen_conflict %}
-          <a href="?{% remove_filter 'specimen_conflict' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-            Conflicting species on same specimen<span class="ml-1 text-gray-600">&times;</span>
+        {% if from_ai %}
+          <a href="?{% remove_filter 'from_ai' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+            Added via AI identification<span class="ml-1 text-gray-600">&times;</span>
           </a>
         {% endif %}
 
@@ -256,27 +439,97 @@
           </a>
         {% endif %}
 
-        <a href="{% url 'bulk_validate' %}" class="text-xs text-gray-500 hover:underline hover:text-text flex items-center self-center ml-2 font-medium">&times; Clear all</a>
+        <a href="{% url 'bulk_validate' %}{% if sort != 'newest' %}?sort={{ sort }}{% endif %}" class="text-xs text-gray-500 hover:underline hover:text-gray-900 flex items-center self-center ml-2 font-medium">&times; Clear all</a>
       </div>
       {% endif %}
     </div>
 
-    {# 5. Collapsible ROI Filter Drawer (matches Image Browser) #}
-    <div id="advanced-filters" class="hidden mt-4 rounded-xl border border-text/10 bg-primary2 p-6 shadow-inner relative z-10">
+    {# 4. Collapsible Filters Drawer: tick any combination and click Apply filters once #}
+    <div id="bulk-filters-panel" class="hidden mt-4 rounded-xl border border-gray-200 bg-gray-50 p-6 shadow-inner relative z-10">
       <div class="w-full mb-6">
         <button type="submit" class="btn-primary w-full py-3 text-sm">Apply filters</button>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-8">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-6">
+        {# Review & quality filters (all inside the drawer, submitted only via Apply filters) #}
+        <div class="col-span-full border-b border-gray-200 pb-1">
+          <h3 class="card-label">Review &amp; quality</h3>
+        </div>
+
+        <div class="space-y-1 self-start">
+          <span class="block text-xs font-semibold text-gray-600 mb-1 ml-1">Box overlap</span>
+          <label class="bv-check-row">
+            <input type="checkbox" name="overlapping_rois" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if overlapping_rois %}checked{% endif %}>
+            <span>Heavily overlapping ROIs</span>
+          </label>
+        </div>
+
+        <div class="space-y-1 self-start sm:col-span-2 lg:col-span-2">
+          <span class="block text-xs font-semibold text-gray-600 mb-1 ml-1">AI confidence</span>
+          <div class="bv-low-ai-row">
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" id="bv-low-ai-cb" name="low_ai_confidence" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if low_ai_confidence %}checked{% endif %}>
+              <span>Low AI confidence</span>
+            </label>
+            <select id="bv-ai-max-conf" name="ai_max_conf" aria-label="Max AI confidence threshold"
+                    class="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700"
+                    {% if not low_ai_confidence %}disabled{% endif %}>
+              {% for val, label in ai_conf_choices %}
+                <option value="{{ val }}" {% if val == ai_max_conf_str %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="space-y-1 self-start">
+          <span class="block text-xs font-semibold text-gray-600 mb-1 ml-1">Upload source</span>
+          <label class="bv-check-row">
+            <input type="checkbox" name="from_ai" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if from_ai %}checked{% endif %}>
+            <span>Added via AI identification</span>
+          </label>
+        </div>
+
+        <div class="space-y-1 self-start">
+          <span class="block text-xs font-semibold text-gray-600 mb-1 ml-1">Species naming</span>
+          <label class="bv-check-row">
+            <input type="checkbox" name="named" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if named_only %}checked{% endif %}>
+            <span>Has species name</span>
+          </label>
+        </div>
+
+        <div class="space-y-1 self-start">
+          <span class="block text-xs font-semibold text-gray-600 mb-1 ml-1">Type specimens</span>
+          <label class="bv-check-row">
+            <input type="checkbox" name="types" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if types_only %}checked{% endif %}>
+            <span>Type specimens only</span>
+          </label>
+        </div>
+
+        <div class="space-y-1 self-start">
+          <label for="bv-lock-status" class="block text-xs font-semibold text-gray-600 mb-1 ml-1">Open in Annotate</label>
+          <select id="bv-lock-status" name="lock_status" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
+            <option value="">Any</option>
+            {% for key, label in lock_status_choices %}<option value="{{ key }}" {% if key == lock_status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+
+        <div class="space-y-1 self-start">
+          <label for="bv-source" class="block text-xs font-semibold text-gray-600 mb-1 ml-1">ID tier</label>
+          <select id="bv-source" name="source" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
+            <option value="">Any</option>
+            {% for key, label in sources %}<option value="{{ key }}" {% if key == source %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+
         {% for category_name, filters_list in filter_groups %}
         <div class="contents">
-          <div class="col-span-full border-b border-text/10 pb-1 mb-2 {% if not forloop.first %}mt-4{% endif %}">
+          <div class="col-span-full border-b border-gray-200 pb-1 mt-2">
             <h3 class="card-label">{{ category_name }}</h3>
           </div>
 
           {% for f in filters_list %}
           <div class="space-y-1 group-filter relative self-start" data-param="{{ f.param }}">
-            <label class="block text-xs font-semibold text-text/70 mb-1 ml-1">{{ f.label }}</label>
+            <label class="block text-xs font-semibold text-gray-600 mb-1 ml-1">{{ f.label }}</label>
 
             <select name="{{ f.param }}" multiple class="hidden">
               {% for opt in f.options %}
@@ -285,69 +538,35 @@
             </select>
 
             <button type="button"
-                    class="filter-toggle-btn w-full text-left rounded-lg border bg-background px-3 py-2.5 text-sm flex items-center justify-between transition shadow-xs {% if f.selected %}border-gray-400 ring-1 ring-gray-200 text-gray-900 font-medium{% else %}border-text/20 text-text hover:border-text/30{% endif %}"
+                    class="filter-toggle-btn w-full text-left rounded-lg border bg-white px-3 py-2.5 text-sm flex items-center justify-between transition shadow-xs {% if f.selected %}border-gray-400 ring-1 ring-gray-200 text-gray-900 font-medium{% else %}border-gray-300 text-gray-900 hover:border-gray-400{% endif %}"
                     onclick="bvToggleFilterDropdown(this)">
               <span class="truncate pr-2">{% if f.selected %}{{ f.selected|length }} Selected{% else %}All{% endif %}</span>
-              <svg class="w-4 h-4 opacity-50 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+              <i class="fi fi-rr-angle-small-down text-sm text-gray-500 shrink-0" aria-hidden="true"></i>
             </button>
 
-            <div class="filter-dropdown hidden absolute top-full left-0 z-50 w-full min-w-[280px] mt-1 rounded-xl border border-text/10 bg-white shadow-2xl p-3 flex flex-col gap-2 isolate">
+            <div class="filter-dropdown hidden absolute top-full left-0 z-50 w-full min-w-[280px] mt-1 rounded-xl border border-gray-200 bg-white shadow-2xl p-3 flex flex-col gap-2 isolate">
               <div class="relative">
-                <input type="text" placeholder="Search..." class="w-full rounded-md border border-text/10 bg-secondary/10 px-3 py-1.5 text-sm focus:border-gray-400 text-text" onkeyup="bvFilterDropdownOptions(this)">
+                <input type="text" placeholder="Search..." class="w-full rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5 text-sm focus:border-gray-400 text-gray-900" onkeyup="bvFilterDropdownOptions(this)">
               </div>
-              <div class="flex items-center justify-between px-1 border-b border-text/5 pb-2">
+              <div class="flex items-center justify-between px-1 border-b border-gray-100 pb-2">
                 <button type="button" class="text-xs font-bold text-gray-500 hover:underline tracking-wide" onclick="bvSelectVisibleOptions(this)">Select All</button>
                 <button type="button" class="text-xs font-bold text-gray-500 hover:underline tracking-wide" onclick="bvClearFilterSelection(this)">Clear all</button>
               </div>
-              <div class="dropdown-options-list max-h-60 overflow-y-auto scrollbar-thin flex flex-col gap-0.5">
+              <div class="dropdown-options-list max-h-60 overflow-y-auto flex flex-col gap-0.5">
                 <div class="no-results hidden px-2 py-4 text-center text-xs text-gray-600 italic">No matches found.</div>
               </div>
             </div>
           </div>
           {% endfor %}
 
-          {% if category_name == "Collection" %}
-          <div class="space-y-1 self-start">
-            <span class="block text-xs font-semibold text-text/70 mb-1 ml-1">Type specimens</span>
-            <label class="flex items-center gap-2 rounded-lg border border-text/20 bg-background px-3 py-2.5 text-sm text-gray-700 cursor-pointer">
-              <input type="checkbox" name="types" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if types_only %}checked{% endif %} onchange="this.form.submit()">
-              <span>Type specimens only</span>
-            </label>
-          </div>
-          {% endif %}
-
           {% if category_name == "Image & ROI Details" %}
           <div class="space-y-1 self-start">
-            <label for="bv-photographer" class="block text-xs font-semibold text-text/70 mb-1 ml-1">Photographer</label>
+            <label for="bv-photographer" class="block text-xs font-semibold text-gray-600 mb-1 ml-1">Photographer</label>
             <input id="bv-photographer" type="search" name="photographer" value="{{ photographer }}" list="bv-photographer-list" placeholder="Contains name"
-                   class="w-full rounded-lg border border-text/20 bg-background px-3 py-2 text-sm text-text" onchange="this.form.submit()">
+                   class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
             <datalist id="bv-photographer-list">
               {% for name in photographer_options %}<option value="{{ name }}"></option>{% endfor %}
             </datalist>
-          </div>
-
-          <div class="space-y-1 self-start">
-            <label for="bv-source" class="block text-xs font-semibold text-text/70 mb-1 ml-1">Name source</label>
-            <select id="bv-source" name="source" class="w-full rounded-lg border border-text/20 bg-background px-3 py-2 text-sm text-text" onchange="this.form.submit()">
-              <option value="">Any</option>
-              {% for key, label in sources %}<option value="{{ key }}" {% if key == source %}selected{% endif %}>{{ label }}</option>{% endfor %}
-            </select>
-          </div>
-
-          <div class="space-y-1 self-start">
-            <label for="bv-lock-status" class="block text-xs font-semibold text-text/70 mb-1 ml-1">Annotation lock</label>
-            <select id="bv-lock-status" name="lock_status" class="w-full rounded-lg border border-text/20 bg-background px-3 py-2 text-sm text-text" onchange="this.form.submit()">
-              <option value="">Any</option>
-              {% for key, label in lock_status_choices %}<option value="{{ key }}" {% if key == lock_status %}selected{% endif %}>{{ label }}</option>{% endfor %}
-            </select>
-          </div>
-
-          <div class="space-y-1 self-start">
-            <span class="block text-xs font-semibold text-text/70 mb-1 ml-1">ROI naming</span>
-            <label class="flex items-center gap-2 rounded-lg border border-text/20 bg-background px-3 py-2 text-sm text-gray-700 cursor-pointer">
-              <input type="checkbox" name="named" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if named_only %}checked{% endif %} onchange="this.form.submit()">
-              <span>Every ROI has a name</span>
-            </label>
           </div>
           {% endif %}
         </div>
@@ -371,17 +590,17 @@
     </div>
 
     {% if page.object_list %}
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {% for image in page.object_list %}
       {# Selectable cards use label for whole-card toggle with top-left checkbox; locked cards are disabled divs. #}
       {% if image.is_locked %}
-      <div class="bv-card-locked flex flex-col rounded-xl border-2 border-gray-200 bg-gray-50 p-2 shadow-xs" data-testid="bulk-image" data-locked="true">
+      <div class="bv-card-locked flex flex-col rounded-xl border-2 border-gray-200 bg-gray-50 overflow-hidden shadow-xs" data-testid="bulk-image" data-locked="true">
       {% else %}
-      <label class="flex flex-col cursor-pointer rounded-xl border-2 border-gray-200 bg-white p-2 shadow-xs transition has-checked:border-gray-700" data-testid="bulk-image">
+      <label class="flex flex-col cursor-pointer rounded-xl border-2 border-gray-200 bg-white overflow-hidden shadow-xs transition has-checked:border-gray-700" data-testid="bulk-image">
       {% endif %}
 
-        {# Uniform 4:3 thumbnail stage with top-left selection checkbox and accurately aligned bbox overlays. #}
-        <div class="bv-thumb-stage relative aspect-4/3 overflow-hidden rounded-lg bg-gray-50 border border-gray-100">
+        {# Large 4:3 thumbnail stage on top with top-left selection checkbox, lock badge, and bbox overlays. #}
+        <div class="bv-thumb-stage relative aspect-4/3 overflow-hidden bg-gray-50 border-b border-gray-100">
           <div class="bv-pick-badge">
             <input type="checkbox" name="image" value="{{ image.pk }}" class="bulk-pick h-4 w-4 rounded-sm border-gray-300" {% if image.is_locked %}disabled aria-label="Locked in Annotate"{% else %}aria-label="Select image for validation"{% endif %}>
           </div>
@@ -406,37 +625,63 @@
           {% endif %}
         </div>
 
-        {# ROI list: full wrapped species names (no truncation, no duplicate species caption line). #}
-        <ul class="mt-2 space-y-1.5 text-xs text-gray-800" data-testid="bulk-rois">
-          {% for roi in image.active_rois %}
-          <li class="space-y-0.5">
-            <div class="bv-species wrap-break-word font-medium leading-snug">
-              {% if roi.taxon %}<i>{{ roi.taxon.scientific_name }}</i>{% elif roi.depicts_name_verbatim %}<i>{{ roi.depicts_name_verbatim }}</i> <span class="font-normal text-gray-500">(verbatim)</span>{% else %}<span class="font-normal text-gray-500">No name</span>{% endif %}{% if roi.bbox_x is None %} <span class="font-normal text-gray-500">(no box)</span>{% endif %}
-            </div>
-            {% if roi.specimen_type_status or roi.label_source or roi.depicts_specimen or image.ai_pred_count > 1 and roi.best_ai_conf_pct is not None %}
-            <div class="flex flex-wrap items-center gap-1">
-              {% if roi.specimen_type_status %}<span class="bv-meta-pill bv-meta-pill-strong">{{ roi.specimen_type_status }}</span>{% endif %}
-              {% if roi.label_source %}<span class="bv-meta-pill">{{ roi.get_label_source_display }}</span>{% endif %}
-              {% if roi.depicts_specimen %}<span class="bv-meta-pill" title="Specimen ID">{{ roi.depicts_specimen }}</span>{% endif %}
-              {% if image.ai_pred_count > 1 and roi.best_ai_conf_pct is not None %}<span class="bv-meta-pill{% if roi.is_low_ai_conf %} bv-meta-pill-warn{% endif %}">AI {{ roi.best_ai_conf_pct }}%</span>{% endif %}
-            </div>
+        {# Image Browser-style titled metadata rows below the large photo. #}
+        <div class="p-3 flex flex-col flex-1 min-w-0">
+          <h3 class="bv-species wrap-break-word font-bold text-sm text-gray-900 leading-snug mb-2" data-testid="bulk-rois">
+            {% if image.species_summary != "Unnamed" %}<i>{{ image.species_summary }}</i>{% else %}<span class="font-medium text-gray-600">Unnamed</span>{% endif %}
+          </h3>
+
+          <dl class="bv-dl" data-testid="bulk-caption">
+            <dt>ROIs</dt>
+            <dd>{{ image.box_count }} box{{ image.box_count|pluralize:"es" }}{% if image.unnamed_count %} ({{ image.unnamed_count }} unnamed){% else %}, all named{% endif %}</dd>
+
+            {% if image.min_ai_conf_pct is not None %}
+            <dt>AI confidence</dt>
+            <dd data-testid="bulk-ai-conf" class="{% if image.is_low_ai_conf %}font-semibold text-amber-700{% endif %}">{{ image.min_ai_conf_pct }}%{% if image.ai_pred_count > 1 %} (lowest of {{ image.ai_pred_count }}){% endif %}</dd>
             {% endif %}
-          </li>
-          {% endfor %}
-        </ul>
 
-        {# Concise tile summary: box count, naming status, and lowest AI confidence (species not duplicated). #}
-        <p class="mt-2 text-xs text-gray-600 flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="bulk-caption">
-          <span>{{ image.box_count }} box{{ image.box_count|pluralize:"es" }}{% if image.unnamed_count %}, {{ image.unnamed_count }} unnamed{% else %}, all named{% endif %}</span>
-          {% if image.min_ai_conf_pct is not None %}
-          <span class="{% if image.is_low_ai_conf %}text-amber-700 font-medium{% else %}text-gray-600{% endif %}" data-testid="bulk-ai-conf">{% if image.ai_pred_count > 1 %}Lowest AI{% else %}AI{% endif %} {{ image.min_ai_conf_pct }}%</span>
-          {% endif %}
-        </p>
+            {% if image.max_box_overlap_pct is not None %}
+            <dt>Box overlap</dt>
+            <dd data-testid="bulk-box-overlap" class="{% if image.has_heavy_overlap %}font-semibold text-amber-700{% endif %}">{{ image.max_box_overlap_pct }}% overlap</dd>
+            {% endif %}
 
-        {# Card footer: institution / photographer and Annotate link. #}
-        <div class="mt-auto pt-2 border-t border-gray-100 flex items-center justify-between gap-2 text-xs text-gray-500">
-          <span class="min-w-0 truncate" title="{{ image.image_institution|default:'' }}{% if image.image_institution and image.photographer %} · {% endif %}{{ image.photographer|default:'' }}">{{ image.image_institution|default:"" }}{% if image.image_institution and image.photographer %} &middot; {% endif %}{{ image.photographer|default:"" }}</span>
-          {% if areas.boxes %}<a href="{% url 'tool_annotate' %}?image={{ image.pk }}" target="_blank" rel="noopener" class="shrink-0 font-medium text-gray-700 underline hover:text-gray-900 hit-area" onclick="event.stopPropagation();">Annotate</a>{% endif %}
+            {% if image.specimen_summary %}
+            <dt>Specimen ID</dt>
+            <dd class="wrap-break-word">{{ image.specimen_summary }}</dd>
+            {% endif %}
+
+            {% if image.type_status_summary %}
+            <dt>Type status</dt>
+            <dd class="font-medium">{{ image.type_status_summary }}</dd>
+            {% endif %}
+
+            {% if image.image_institution %}
+            <dt>Institution</dt>
+            <dd class="truncate" title="{{ image.image_institution }}">{{ image.image_institution }}</dd>
+            {% endif %}
+
+            {% if image.photographer %}
+            <dt>Photographer</dt>
+            <dd class="truncate" title="{{ image.photographer }}">{{ image.photographer }}</dd>
+            {% endif %}
+
+            {% if image.country_summary %}
+            <dt>Country</dt>
+            <dd class="truncate" title="{{ image.country_summary }}">{{ image.country_summary }}</dd>
+            {% endif %}
+
+            {% if image.has_label_source %}
+            <dt>ID tier</dt>
+            <dd>{{ image.label_source_summary }}</dd>
+            {% endif %}
+          </dl>
+
+          {# Card action footer: inline Details popup and Edit link to Annotate. #}
+          <div class="mt-auto pt-2 border-t border-gray-100 flex items-center justify-between gap-2 text-xs" style="margin-top: 0.75rem;">
+            <button type="button" class="bv-details-btn font-medium text-gray-700 underline hover:text-gray-900 hit-area"
+                    data-testid="bulk-details-btn" data-detail-url="{% url 'bulk_validate_image_detail' image.pk %}">Details</button>
+            {% if areas.boxes %}<a href="{% url 'tool_annotate' %}?image={{ image.pk }}" target="_blank" rel="noopener" class="shrink-0 font-medium text-gray-700 underline hover:text-gray-900 hit-area" onclick="event.stopPropagation();">Edit</a>{% endif %}
+          </div>
         </div>
 
       {% if image.is_locked %}
@@ -458,12 +703,63 @@
     </div>
   </form>
 
-  {% include "beetles/includes/pager.html" with page=page param="page" anchor="bulk" %}
+  <div id="bulk-pager-wrap">
+    {% include "beetles/includes/pager.html" with page=page param="page" anchor="bulk" %}
+  </div>
+
+  {# Full ROI details popup modal (keeps page scroll and checkbox selections intact). #}
+  <div id="bulk-roi-detail-modal" class="bv-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bv-modal-title" data-testid="bulk-roi-detail-modal">
+    <div class="bv-modal-dialog" role="document">
+      <div class="bv-modal-header">
+        <div class="min-w-0">
+          <h2 id="bv-modal-title" class="text-lg font-bold text-gray-900 truncate">Image details</h2>
+          <p id="bv-modal-subtitle" class="text-xs text-gray-600 mt-0.5"></p>
+        </div>
+        <button type="button" id="bv-modal-close" class="btn-secondary px-3 py-1.5 text-xs shrink-0" aria-label="Close details">Close</button>
+      </div>
+      <div id="bv-modal-body" class="bv-modal-body"></div>
+    </div>
+  </div>
 </section>
 
 <script>
   (function () {
-    // --- 1. Multi-select filter drawer (matches Image Browser with dark-grey ticks) ---
+    const AI_THRESHOLD = {{ ai_max_conf|stringformat:"f" }};
+
+    function showLoadingOverlay() {
+      if (window.showPageLoading) window.showPageLoading(true);
+    }
+
+    // --- 1. Unified Filters drawer, Sort bar, and loading feedback ---
+    const filterForm = document.getElementById('bulk-filter-form');
+    const sortSelect = document.getElementById('bv-sort');
+    const lowAiCb = document.getElementById('bv-low-ai-cb');
+    const aiMaxConfSel = document.getElementById('bv-ai-max-conf');
+
+    if (lowAiCb && aiMaxConfSel) {
+      lowAiCb.addEventListener('change', () => {
+        aiMaxConfSel.disabled = !lowAiCb.checked;
+      });
+    }
+    if (filterForm) {
+      filterForm.addEventListener('submit', () => {
+        showLoadingOverlay();
+      });
+    }
+    if (sortSelect && filterForm) {
+      sortSelect.addEventListener('change', () => {
+        showLoadingOverlay();
+        filterForm.submit();
+      });
+    }
+    document.querySelectorAll('#bulk-pager-wrap a[href], [data-testid="bulk-active-filters"] a[href]').forEach((link) => {
+      link.addEventListener('click', (e) => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        showLoadingOverlay();
+      });
+    });
+
+    // --- 2. Multi-select filter dropdowns (matching Image Browser with dark-grey ticks) ---
     function ensureDropdownOptionsRendered(container) {
       const list = container.querySelector('.dropdown-options-list');
       if (!list || list.dataset.rendered === 'true') return;
@@ -480,7 +776,7 @@
 
         const item = document.createElement('div');
         item.className = 'filter-option cursor-pointer select-none rounded-sm px-2 py-2 text-sm flex items-center justify-between transition-colors ' +
-          (isSelected ? 'bg-gray-100 text-gray-900 font-semibold' : 'text-text/80 hover:bg-secondary/20');
+          (isSelected ? 'bg-gray-100 text-gray-900 font-semibold' : 'text-gray-700 hover:bg-gray-100');
         item.setAttribute('data-value', val);
         item.onclick = function () { toggleDropdownOption(this); };
 
@@ -491,7 +787,7 @@
 
         const checkContainer = document.createElement('div');
         checkContainer.className = 'w-4 h-4 rounded-sm border flex items-center justify-center ml-2 shrink-0 transition-colors ' +
-          (isSelected ? 'bg-gray-600 border-gray-600 text-white' : 'border-text/30 bg-white');
+          (isSelected ? 'bg-gray-600 border-gray-600 text-white' : 'border-gray-300 bg-white');
 
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('class', 'w-3 h-3 check-icon ' + (isSelected ? '' : 'hidden'));
@@ -525,11 +821,11 @@
       if (count > 0) {
         span.textContent = count + ' Selected';
         btn.classList.add('border-gray-400', 'ring-1', 'ring-gray-200', 'text-gray-900', 'font-medium');
-        btn.classList.remove('border-text/20', 'text-text', 'hover:border-text/30');
+        btn.classList.remove('border-gray-300', 'hover:border-gray-400');
       } else {
         span.textContent = 'All';
         btn.classList.remove('border-gray-400', 'ring-1', 'ring-gray-200', 'text-gray-900', 'font-medium');
-        btn.classList.add('border-text/20', 'text-text', 'hover:border-text/30');
+        btn.classList.add('border-gray-300', 'text-gray-900', 'hover:border-gray-400');
       }
     }
 
@@ -543,16 +839,16 @@
 
       if (isSelected) {
         div.classList.remove('bg-gray-100', 'text-gray-900', 'font-semibold');
-        div.classList.add('text-text/80', 'hover:bg-secondary/20');
+        div.classList.add('text-gray-700', 'hover:bg-gray-100');
         icon.classList.add('hidden');
         checkContainer.classList.remove('bg-gray-600', 'border-gray-600', 'text-white');
-        checkContainer.classList.add('border-text/30', 'bg-white');
+        checkContainer.classList.add('border-gray-300', 'bg-white');
       } else {
         div.classList.add('bg-gray-100', 'text-gray-900', 'font-semibold');
-        div.classList.remove('text-text/80', 'hover:bg-secondary/20');
+        div.classList.remove('text-gray-700', 'hover:bg-gray-100');
         icon.classList.remove('hidden');
         checkContainer.classList.add('bg-gray-600', 'border-gray-600', 'text-white');
-        checkContainer.classList.remove('border-text/30', 'bg-white');
+        checkContainer.classList.remove('border-gray-300', 'bg-white');
       }
 
       for (let i = 0; i < hiddenSelect.options.length; i++) {
@@ -627,7 +923,7 @@
     });
 
     const toggleBtn = document.getElementById('toggle-filters-btn');
-    const filtersDiv = document.getElementById('advanced-filters');
+    const filtersDiv = document.getElementById('bulk-filters-panel');
     const chevron = document.getElementById('chevron-icon');
     if (toggleBtn && filtersDiv) {
       toggleBtn.addEventListener('click', () => {
@@ -638,7 +934,7 @@
       });
     }
 
-    // --- 2. Fallback aspect-ratio fit for images lacking stored dimensions ---
+    // --- 3. Fallback aspect-ratio fit for images lacking stored dimensions ---
     document.querySelectorAll('.bv-img-frame:not([data-has-aspect="1"]) .bv-img').forEach((img) => {
       function fit() {
         if (!img.naturalWidth || !img.naturalHeight) return;
@@ -652,7 +948,7 @@
       else img.addEventListener('load', fit, { once: true });
     });
 
-    // --- 3. Selection tracking (excludes locked / disabled cards) ---
+    // --- 4. Selection tracking (excludes locked / disabled cards) ---
     const form = document.getElementById('bulk-form');
     const picks = () => Array.from(form.querySelectorAll('.bulk-pick:not(:disabled)'));
     const button = document.getElementById('validate-selected');
@@ -669,9 +965,317 @@
     all.addEventListener('change', () => { picks().forEach((p) => { p.checked = all.checked; }); update(); });
     form.addEventListener('submit', (e) => {
       const n = picks().filter((p) => p.checked).length;
-      if (!confirm('Validate ' + n + ' image' + (n === 1 ? '' : 's') + ' and every boxed ROI on them?')) e.preventDefault();
+      if (!confirm('Validate ' + n + ' image' + (n === 1 ? '' : 's') + ' and every boxed ROI on them?')) {
+        e.preventDefault();
+      } else {
+        showLoadingOverlay();
+      }
     });
     update();
+
+    // --- 5. Full ROI details popup modal ---
+    const modal = document.getElementById('bulk-roi-detail-modal');
+    const modalTitle = document.getElementById('bv-modal-title');
+    const modalSubtitle = document.getElementById('bv-modal-subtitle');
+    const modalBody = document.getElementById('bv-modal-body');
+    const modalClose = document.getElementById('bv-modal-close');
+    let lastTriggerBtn = null;
+    let fetchToken = 0;
+
+    function el(tag, attrs, text) {
+      const node = document.createElement(tag);
+      if (attrs) {
+        Object.keys(attrs).forEach((k) => {
+          if (k === 'className') node.className = attrs[k];
+          else if (attrs[k] !== null && attrs[k] !== undefined) node.setAttribute(k, attrs[k]);
+        });
+      }
+      if (text !== undefined && text !== null) node.textContent = String(text);
+      return node;
+    }
+
+    function addRow(dl, label, value, opts) {
+      if (value === null || value === undefined || value === '') return false;
+      dl.appendChild(el('dt', null, label));
+      const dd = el('dd', opts && opts.className ? { className: opts.className } : null);
+      if (opts && opts.italic) {
+        dd.appendChild(el('i', null, value));
+      } else {
+        dd.textContent = String(value);
+      }
+      dl.appendChild(dd);
+      return true;
+    }
+
+    function makeSection(heading) {
+      const wrap = el('div', { className: 'bv-modal-section' });
+      wrap.appendChild(el('h3', { className: 'section-heading' }, heading));
+      return wrap;
+    }
+
+    function closeModal() {
+      if (!modal || modal.classList.contains('hidden')) return;
+      fetchToken++;
+      modal.classList.add('hidden');
+      document.body.style.overflow = '';
+      if (lastTriggerBtn && typeof lastTriggerBtn.focus === 'function') {
+        lastTriggerBtn.focus();
+      }
+    }
+
+    function renderModalData(data) {
+      const rois = Array.isArray(data.rois) ? data.rois : [];
+      let selectedIdx = 0;
+
+      const distinctNames = [];
+      rois.forEach((r) => {
+        const name = r.scientific_name || r.depicts_name_verbatim;
+        if (name && distinctNames.indexOf(name) === -1) distinctNames.push(name);
+      });
+      modalTitle.textContent = distinctNames.length ? distinctNames.join(', ') : 'Unnamed image';
+      const subParts = [rois.length + ' ROI' + (rois.length === 1 ? '' : 's')];
+      if (data.image_institution) subParts.push(data.image_institution);
+      if (data.lock_label) subParts.push(data.lock_label);
+      modalSubtitle.textContent = subParts.join(' \u00b7 ');
+
+      modalBody.textContent = '';
+      const grid = el('div', { className: 'bv-modal-grid' });
+      const leftCol = el('div', { className: 'min-w-0' });
+      const rightCol = el('div', { className: 'bv-modal-card min-w-0' });
+
+      // Left column: interactive image stage with clickable ROI boxes
+      const stage = el('div', { className: 'bv-modal-stage' });
+      const boxNodes = [];
+      if (data.display_url) {
+        const frame = el('div', { className: 'bv-modal-img-frame' });
+        const img = el('img', { src: data.display_url, alt: modalTitle.textContent });
+        frame.appendChild(img);
+        rois.forEach((roi, idx) => {
+          if (roi.bbox_x === null || roi.bbox_x === undefined) return;
+          const boxBtn = el('button', {
+            type: 'button',
+            className: 'bv-modal-roi-box' + (idx === 0 ? ' is-active' : ''),
+            'aria-label': 'Inspect ROI ' + (idx + 1) + ': ' + (roi.scientific_name || 'Unnamed'),
+            title: 'ROI ' + (idx + 1) + ': ' + (roi.scientific_name || 'Unnamed'),
+          });
+          boxBtn.style.left = (roi.bbox_x * 100) + '%';
+          boxBtn.style.top = (roi.bbox_y * 100) + '%';
+          boxBtn.style.width = (roi.bbox_width * 100) + '%';
+          boxBtn.style.height = (roi.bbox_height * 100) + '%';
+          boxBtn.appendChild(el('span', { className: 'bv-modal-roi-tag' }, String(idx + 1)));
+          boxBtn.addEventListener('click', () => selectRoi(idx));
+          frame.appendChild(boxBtn);
+          boxNodes.push({ idx: idx, node: boxBtn });
+        });
+        stage.appendChild(frame);
+      } else {
+        stage.appendChild(el('div', { className: 'text-sm text-gray-500' }, 'No preview available.'));
+      }
+      leftCol.appendChild(stage);
+
+      // ROI selector tabs (clickable to switch active ROI)
+      const tabNodes = [];
+      if (rois.length > 1) {
+        const tabs = el('div', { className: 'bv-modal-roi-tabs', role: 'tablist', 'aria-label': 'ROIs on this image' });
+        rois.forEach((roi, idx) => {
+          const tab = el('button', {
+            type: 'button',
+            role: 'tab',
+            'aria-selected': idx === 0 ? 'true' : 'false',
+            className: 'bv-modal-roi-tab' + (idx === 0 ? ' is-active' : ''),
+          }, 'ROI ' + (idx + 1) + ': ' + (roi.scientific_name || roi.depicts_name_verbatim || 'Unnamed'));
+          tab.addEventListener('click', () => selectRoi(idx));
+          tabs.appendChild(tab);
+          tabNodes.push({ idx: idx, node: tab });
+        });
+        leftCol.appendChild(tabs);
+      }
+
+      // Action links below image (updated for selected ROI)
+      const actions = el('div', { className: 'bv-modal-actions' });
+      leftCol.appendChild(actions);
+
+      function renderRightColumn(roi, idx) {
+        rightCol.textContent = '';
+        actions.textContent = '';
+
+        if (data.can_annotate && data.annotate_url) {
+          actions.appendChild(el('a', {
+            href: (roi && roi.annotate_url) ? roi.annotate_url : data.annotate_url,
+            target: '_blank',
+            rel: 'noopener',
+            className: 'btn-secondary text-xs',
+          }, 'Edit'));
+        }
+        if (roi && roi.detail_url) {
+          actions.appendChild(el('a', {
+            href: roi.detail_url,
+            target: '_blank',
+            rel: 'noopener',
+            className: 'btn-secondary text-xs',
+          }, 'Open specimen page'));
+        }
+
+        if (roi) {
+          // 1. Taxonomy
+          const taxSec = makeSection(rois.length > 1 ? 'Taxonomy (ROI ' + (idx + 1) + ')' : 'Taxonomy');
+          const taxDl = el('dl', { className: 'bv-modal-dl' });
+          let taxCount = 0;
+          if (addRow(taxDl, 'Scientific name', roi.scientific_name || '\u2014', { italic: Boolean(roi.scientific_name) })) taxCount++;
+          if (addRow(taxDl, 'Authority', roi.authority)) taxCount++;
+          if (addRow(taxDl, 'Subfamily', roi.subfamily)) taxCount++;
+          if (addRow(taxDl, 'Tribe', roi.tribe)) taxCount++;
+          if (addRow(taxDl, 'Subtribe', roi.subtribe)) taxCount++;
+          if (addRow(taxDl, 'Genus', roi.genus, { italic: true })) taxCount++;
+          if (addRow(taxDl, 'Species', roi.species, { italic: true })) taxCount++;
+          if (addRow(taxDl, 'Subspecies', roi.subspecies, { italic: true })) taxCount++;
+          if (addRow(taxDl, 'As written on label', roi.depicts_name_verbatim)) taxCount++;
+          if (addRow(taxDl, 'Valid species ID', roi.valid_species_id)) taxCount++;
+          if (taxCount) taxSec.appendChild(taxDl);
+          rightCol.appendChild(taxSec);
+
+          // 2. Identification & AI predictions
+          const idSec = makeSection('Identification & AI predictions');
+          const idDl = el('dl', { className: 'bv-modal-dl' });
+          addRow(idDl, 'ID tier', roi.label_source_label || 'Not recorded');
+          addRow(idDl, 'ID detail', roi.label_source_detail);
+          addRow(idDl, 'Bounding box', roi.bbox_x === null || roi.bbox_x === undefined ? 'No bounding box' : (roi.bbox_is_validated ? 'Validated' : 'Not validated'));
+          idSec.appendChild(idDl);
+
+          const preds = Array.isArray(roi.ai_predictions) ? roi.ai_predictions : [];
+          if (preds.length) {
+            const predList = el('div', { className: 'bv-pred-list' });
+            preds.forEach((p) => {
+              const isLow = typeof p.confidence === 'number' && p.confidence < AI_THRESHOLD;
+              const row = el('div', { className: 'bv-pred-row' + (isLow ? ' is-low' : '') });
+              const left = el('div', { className: 'min-w-0' });
+              const sp = el('div', { className: 'font-medium text-gray-900 wrap-break-word' });
+              sp.appendChild(el('i', null, p.species || p.valid_species_id || '\u2014'));
+              left.appendChild(sp);
+              const modelLabel = p.model_name + (p.model_version ? ' (' + p.model_version + ')' : '');
+              left.appendChild(el('div', { className: 'text-xs text-gray-600' }, modelLabel));
+              const score = el('span', {
+                className: 'shrink-0 font-semibold tabular-nums ' + (isLow ? 'text-amber-700' : 'text-gray-800'),
+              }, p.confidence_pct + '%');
+              row.appendChild(left);
+              row.appendChild(score);
+              predList.appendChild(row);
+            });
+            idSec.appendChild(predList);
+          } else {
+            idSec.appendChild(el('p', { className: 'mt-2 text-xs text-gray-600' }, 'No AI predictions recorded for this ROI.'));
+          }
+          rightCol.appendChild(idSec);
+
+          // 3. Specimen & collection
+          const specSec = makeSection('Specimen & collection');
+          const specDl = el('dl', { className: 'bv-modal-dl' });
+          let specCount = 0;
+          if (addRow(specDl, 'Specimen ID', roi.depicts_specimen)) specCount++;
+          if (addRow(specDl, 'Alias ID', roi.alias_id)) specCount++;
+          if (addRow(specDl, 'Country', roi.collection_country)) specCount++;
+          if (addRow(specDl, 'State/province', roi.collection_stateProvince)) specCount++;
+          if (addRow(specDl, 'Sex', roi.specimen_sex)) specCount++;
+          if (addRow(specDl, 'Type status', roi.specimen_type_status)) specCount++;
+          if (addRow(specDl, 'Aspect', roi.aspect)) specCount++;
+          if (addRow(specDl, 'Specimen notes', roi.specimen_notes)) specCount++;
+          if (specCount) specSec.appendChild(specDl);
+          else specSec.appendChild(el('p', { className: 'text-xs text-gray-600' }, 'No specimen details recorded.'));
+          rightCol.appendChild(specSec);
+        }
+
+        // 4. Image provenance
+        const provSec = makeSection('Image provenance');
+        const provDl = el('dl', { className: 'bv-modal-dl' });
+        addRow(provDl, 'Institution', data.image_institution);
+        addRow(provDl, 'Photographer', data.photographer);
+        addRow(provDl, 'Image date', data.image_date_taken);
+        if (data.image_width && data.image_height) {
+          addRow(provDl, 'Dimensions', data.image_width + ' \u00d7 ' + data.image_height + ' px');
+        }
+        if (data.max_box_overlap_pct !== null && data.max_box_overlap_pct !== undefined) {
+          addRow(provDl, 'Box overlap', data.max_box_overlap_pct + '% overlap', {
+            className: data.has_heavy_overlap ? 'font-semibold text-amber-700' : '',
+          });
+        }
+        addRow(provDl, 'Added by', data.added_by);
+        addRow(provDl, 'Status', data.is_validated ? 'Validated' : 'Not validated');
+        if (data.lock_label) addRow(provDl, 'Lock', data.lock_label, { className: 'font-semibold text-amber-700' });
+        addRow(provDl, 'Image notes', data.image_notes);
+        addRow(provDl, 'Import path', data.full_path_at_import, { className: 'font-mono text-xs text-gray-700' });
+        addRow(provDl, 'Image ID', data.id, { className: 'font-mono text-xs text-gray-700' });
+        if (roi) addRow(provDl, 'ROI ID', roi.id, { className: 'font-mono text-xs text-gray-700' });
+        provSec.appendChild(provDl);
+        rightCol.appendChild(provSec);
+      }
+
+      function selectRoi(idx) {
+        selectedIdx = idx;
+        boxNodes.forEach((b) => b.node.classList.toggle('is-active', b.idx === idx));
+        tabNodes.forEach((t) => {
+          t.node.classList.toggle('is-active', t.idx === idx);
+          t.node.setAttribute('aria-selected', t.idx === idx ? 'true' : 'false');
+        });
+        renderRightColumn(rois[idx] || null, idx);
+      }
+
+      grid.appendChild(leftCol);
+      grid.appendChild(rightCol);
+      modalBody.appendChild(grid);
+      selectRoi(selectedIdx);
+    }
+
+    function openDetailModal(url, triggerBtn) {
+      if (!modal || !url) return;
+      lastTriggerBtn = triggerBtn;
+      const token = ++fetchToken;
+      modalTitle.textContent = 'Image details';
+      modalSubtitle.textContent = '';
+      modalBody.textContent = '';
+      const loadWrap = el('div', { className: 'flex flex-col items-center justify-center gap-3 py-12' });
+      loadWrap.appendChild(el('span', { className: 'loading-spinner loading-spinner-md', 'aria-hidden': 'true' }));
+      loadWrap.appendChild(el('span', { className: 'text-sm font-medium text-gray-700' }, 'Loading'));
+      modalBody.appendChild(loadWrap);
+      modal.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+      if (modalClose) modalClose.focus();
+
+      fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+        .then((res) => {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        })
+        .then((data) => {
+          if (token !== fetchToken) return;
+          renderModalData(data);
+        })
+        .catch(() => {
+          if (token !== fetchToken) return;
+          modalBody.textContent = '';
+          modalBody.appendChild(el('p', { className: 'rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700' },
+            'Could not load image details. Please try again.'));
+        });
+    }
+
+    document.querySelectorAll('.bv-details-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openDetailModal(btn.getAttribute('data-detail-url'), btn);
+      });
+    });
+
+    if (modalClose) modalClose.addEventListener('click', closeModal);
+    if (modal) {
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+      });
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modal && !modal.classList.contains('hidden')) {
+        closeModal();
+      }
+    });
   })();
 </script>
 {% endblock %}

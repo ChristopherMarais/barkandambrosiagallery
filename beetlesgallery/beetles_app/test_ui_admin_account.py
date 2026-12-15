@@ -165,7 +165,7 @@ class BulkValidateCardTests(PageBehaviourCase):
     def test_an_unnamed_box_is_called_out(self):
         make_beetle(image=make_image(), bbox="unvalidated")   # no taxon
         page = self.page()
-        self.assertIn("1 box, 1 unnamed", page)
+        self.assertIn("1 box (1 unnamed)", page)
 
     def test_the_checkbox_is_in_the_top_left_of_the_thumbnail(self):
         page = self.page()
@@ -186,9 +186,11 @@ class BulkValidateCardTests(PageBehaviourCase):
         self.assertIn("selected</span>", page)
         self.assertIn(">Validate<", page)
 
-    def test_filters_apply_on_change_with_no_filter_button(self):
+    def test_filters_wait_for_apply_filters_inside_drawer_with_inline_sort(self):
         page = self.page()
-        self.assertIn("onchange=\"this.form.submit()\"", page)
+        self.assertIn('id="bulk-filters-panel"', page)
+        self.assertIn('data-testid="bulk-sort"', page)
+        self.assertNotIn("onchange=\"this.form.submit()\"", page)
         self.assertNotIn(">Filter<", page)
 
 
