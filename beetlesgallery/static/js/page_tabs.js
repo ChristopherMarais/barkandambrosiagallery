@@ -12,8 +12,9 @@
   const PROGRESS_GRACE_MS = 120;
   const SPINNER_GRACE_MS = 240;
   const LOADING_SAFETY_MS = 15000;
-  const FAVICON_SIZE = 32;
-  const FAVICON_FPS_MS = 100;
+  const FAVICON_SIZE = 64;
+  const FAVICON_FRAME_COUNT = 12;
+  const FAVICON_FPS_MS = 160;
   const SKIP_NAV = /(\.csv|\.zip|\/download|\/logout|\/delete|\/decide|\/open\/|\?edit=)/i;
 
   let progressTimer = null;
@@ -21,12 +22,14 @@
   let safetyTimer = null;
   let isLoading = false;
 
-  // Spinning beetle browser-tab favicon (progressive enhancement; respects prefers-reduced-motion)
+  // Spinning beetle browser-tab favicon (progressive enhancement; respects prefers-reduced-motion).
+  // Pre-bakes 12 crisp 64x64 rotated PNG frames once and replaces <link rel="icon"> in <head> each tick
+  // so Microsoft Edge, Chrome, and Firefox all repaint the tab icon reliably during AJAX/in-page loading.
   let faviconOriginalHref = null;
   let faviconImage = null;
-  let faviconCanvas = null;
+  let faviconFrames = [];
   let faviconTimer = null;
-  let faviconAngle = 0;
+  let faviconFrameIdx = 0;
   let faviconActive = false;
 
   const reducedMotion = () =>
@@ -36,67 +39,133 @@
     return document.getElementById("site-favicon") || document.querySelector('link[rel~="icon"]');
   }
 
-  function drawFaviconFrame() {
+  function captureOriginalFavicon() {
+    if (faviconOriginalHref !== null) return faviconOriginalHref;
     const link = getFaviconLink();
-    if (!link || !faviconImage || !faviconImage.complete || !faviconImage.naturalWidth) return;
+    faviconOriginalHref = (link && (link.getAttribute("href") || link.href)) || "/static/img/IMG_5557.PNG";
+    return faviconOriginalHref;
+  }
+
+  function replaceFaviconHref(href) {
+    if (!href || !document.head) return;
+    document.head.querySelectorAll('link[rel~="icon"]').forEach((node) => {
+      if (node.parentNode) node.parentNode.removeChild(node);
+    });
+    const fresh = document.createElement("link");
+    fresh.id = "site-favicon";
+    fresh.rel = "icon";
+    fresh.type = "image/png";
+    fresh.href = href;
+    document.head.appendChild(fresh);
+  }
+
+  function buildFaviconFrames(img) {
+    if (!img || !img.complete || !img.naturalWidth || !img.naturalHeight) return false;
     try {
-      if (!faviconCanvas) {
-        faviconCanvas = document.createElement("canvas");
-        faviconCanvas.width = FAVICON_SIZE;
-        faviconCanvas.height = FAVICON_SIZE;
-      }
-      const ctx = faviconCanvas.getContext("2d");
-      if (!ctx) return;
-      ctx.clearRect(0, 0, FAVICON_SIZE, FAVICON_SIZE);
-      ctx.save();
-      ctx.translate(FAVICON_SIZE / 2, FAVICON_SIZE / 2);
-      ctx.rotate(faviconAngle);
-      const iw = faviconImage.naturalWidth;
-      const ih = faviconImage.naturalHeight;
-      const scale = Math.min((FAVICON_SIZE - 4) / iw, (FAVICON_SIZE - 4) / ih);
+      const sprite = document.createElement("canvas");
+      sprite.width = FAVICON_SIZE;
+      sprite.height = FAVICON_SIZE;
+      const sctx = sprite.getContext("2d");
+      if (!sctx) return false;
+      const iw = img.naturalWidth;
+      const ih = img.naturalHeight;
+      const scale = Math.min((FAVICON_SIZE - 6) / iw, (FAVICON_SIZE - 6) / ih);
       const dw = iw * scale;
       const dh = ih * scale;
-      ctx.drawImage(faviconImage, -dw / 2, -dh / 2, dw, dh);
-      ctx.restore();
-      link.href = faviconCanvas.toDataURL("image/png");
-      faviconAngle = (faviconAngle + Math.PI / 5) % (Math.PI * 2);
+      sctx.drawImage(img, (FAVICON_SIZE - dw) / 2, (FAVICON_SIZE - dh) / 2, dw, dh);
+
+      const frameCanvas = document.createElement("canvas");
+      frameCanvas.width = FAVICON_SIZE;
+      frameCanvas.height = FAVICON_SIZE;
+      const fctx = frameCanvas.getContext("2d");
+      if (!fctx) return false;
+
+      const frames = [];
+      for (let i = 0; i < FAVICON_FRAME_COUNT; i++) {
+        fctx.clearRect(0, 0, FAVICON_SIZE, FAVICON_SIZE);
+        fctx.save();
+        fctx.translate(FAVICON_SIZE / 2, FAVICON_SIZE / 2);
+        fctx.rotate((i * Math.PI * 2) / FAVICON_FRAME_COUNT);
+        fctx.drawImage(sprite, -FAVICON_SIZE / 2, -FAVICON_SIZE / 2);
+        fctx.restore();
+        frames.push(frameCanvas.toDataURL("image/png"));
+      }
+      faviconFrames = frames;
+      return true;
     } catch (_) {
-      setTabLoading(false);
+      faviconFrames = [];
+      return false;
     }
   }
 
-  function setTabLoading(on) {
-    const link = getFaviconLink();
-    if (!link) return;
-    if (faviconOriginalHref === null) {
-      faviconOriginalHref = link.getAttribute("href") || link.href || "/static/img/IMG_5557.PNG";
+  function stepFaviconFrame() {
+    if (!faviconActive || !faviconFrames.length) return;
+    replaceFaviconHref(faviconFrames[faviconFrameIdx]);
+    faviconFrameIdx = (faviconFrameIdx + 1) % faviconFrames.length;
+  }
+
+  function startFaviconLoop() {
+    if (!faviconActive || !faviconFrames.length || faviconTimer) return;
+    stepFaviconFrame();
+    faviconTimer = setInterval(stepFaviconFrame, FAVICON_FPS_MS);
+  }
+
+  function ensureFaviconFrames(onReady) {
+    if (faviconFrames.length) {
+      if (onReady) onReady();
+      return;
     }
+    const src = captureOriginalFavicon();
+    const existing = document.getElementById("image_browser-icon");
+    if (existing && existing.complete && existing.naturalWidth && buildFaviconFrames(existing)) {
+      if (onReady) onReady();
+      return;
+    }
+    if (faviconImage) {
+      if (faviconImage.complete && faviconImage.naturalWidth && buildFaviconFrames(faviconImage)) {
+        if (onReady) onReady();
+      }
+      return;
+    }
+    let retriedWithoutCors = false;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      if (buildFaviconFrames(img)) {
+        if (onReady) onReady();
+        if (faviconActive) startFaviconLoop();
+      }
+    };
+    img.onerror = () => {
+      if (!retriedWithoutCors) {
+        retriedWithoutCors = true;
+        img.removeAttribute("crossorigin");
+        img.crossOrigin = null;
+        img.src = src;
+      }
+    };
+    img.src = src;
+    faviconImage = img;
+  }
+
+  function setTabLoading(on) {
+    if (!getFaviconLink() && !faviconOriginalHref) return;
+    captureOriginalFavicon();
     if (!on) {
       faviconActive = false;
       if (faviconTimer) {
         clearInterval(faviconTimer);
         faviconTimer = null;
       }
-      faviconAngle = 0;
+      faviconFrameIdx = 0;
       if (faviconOriginalHref) {
-        link.href = faviconOriginalHref;
+        replaceFaviconHref(faviconOriginalHref);
       }
       return;
     }
     if (reducedMotion() || faviconActive) return;
     faviconActive = true;
-    if (!faviconImage) {
-      const img = new Image();
-      img.onload = () => {
-        if (faviconActive) drawFaviconFrame();
-      };
-      img.src = faviconOriginalHref;
-      faviconImage = img;
-    }
-    if (faviconImage.complete && faviconImage.naturalWidth) {
-      drawFaviconFrame();
-    }
-    faviconTimer = setInterval(drawFaviconFrame, FAVICON_FPS_MS);
+    ensureFaviconFrames(startFaviconLoop);
   }
 
   window.setTabLoading = setTabLoading;
@@ -419,6 +488,12 @@
     document.querySelectorAll(".tab-segmented-group").forEach(initNav);
   }
 
+  function warmFaviconFrames() {
+    if (!reducedMotion()) {
+      ensureFaviconFrames();
+    }
+  }
+
   window.initSlidingTabs = initAll;
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
@@ -428,5 +503,10 @@
   } else {
     initAll();
     initNavigationFeedback();
+  }
+  if (document.readyState === "complete") {
+    warmFaviconFrames();
+  } else {
+    window.addEventListener("load", warmFaviconFrames, { once: true });
   }
 })();

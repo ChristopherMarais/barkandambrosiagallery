@@ -230,7 +230,8 @@ class TeamPageLayoutTests(HomeTestCase):
 
     def test_people_are_cards_with_initials_and_their_role(self):
         page = self.team_page()
-        self.assertEqual(page.count('data-testid="team-person"'), 8)
+        self.assertEqual(page.count('data-testid="team-person"'), 7)
+        self.assertNotIn("Cleydson Silva", page)
         self.assertIn(">CM</span>", page)
         for group in ("Taxonomy", "Development", "Support"):
             self.assertIn(f'<h3 class="text-sm font-semibold text-gray-700">{group}</h3>', page)
@@ -248,6 +249,7 @@ class TeamPageLayoutTests(HomeTestCase):
         self.assertNotIn("border border-gray-200", funders)
         self.assertNotIn("rounded-2xl", funders)
         self.assertNotIn('loading="lazy"', funders)
+        self.assertIn("h-20 sm:h-24 lg:h-28", funders)
         self.assertEqual(funders.count("width="), 4)
         self.assertEqual(funders.count("height="), 4)
 

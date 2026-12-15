@@ -247,8 +247,8 @@ class ThemeSpinnerMobileTabsAndPolishTests(PageBehaviourCase):
         self.assertIn('<span class="loading-spinner" aria-hidden="true"></span>', interactions)
 
         data_mgmt = (TEMPLATES / "beetles" / "data_management.html").read_text(encoding="utf-8")
-        self.assertIn("Images &rarr; Uploads", data_mgmt)
-        self.assertNotIn("Images &rarr; Data", data_mgmt)
+        self.assertIn("Images &rarr; Data", data_mgmt)
+        self.assertNotIn("Images &rarr; Uploads", data_mgmt)
         self.assertIn("{% if download_jobs %}", data_mgmt)
 
         tax = (TEMPLATES / "beetles" / "taxonomy_browser.html").read_text(encoding="utf-8")

@@ -39,7 +39,9 @@ one screen (#618 home-team). Each part is its own section with a heading and one
         <h3 class="text-sm font-semibold text-gray-700">Support</h3>
         <ul class="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 list-none p-0 m-0">
           {% include "beetles/includes/_team_person.html" with name="Raquel Dias" initials="RD" role="Technical Director" github_url="https://github.com/Dias-Lab" lab_url="https://microcell.ufl.edu/people/raquel-dias/" lab_label="Dias Lab" lab_icon="fi-rr-brain-circuit" %}
+          {% comment %} Hidden per site owner request; restore if needed.
           {% include "beetles/includes/_team_person.html" with name="Cleydson Silva" initials="CS" role="Technical Consultant" github_url="https://github.com/jcleydsonsilva" linkedin_url="https://www.linkedin.com/in/jose-cleydson-ferreira-silva-a790b617b/" %}
+          {% endcomment %}
         </ul>
       </div>
     </div>
@@ -93,22 +95,30 @@ one screen (#618 home-team). Each part is its own section with a heading and one
   <section class="mt-14" aria-labelledby="funders-heading">
     <h2 id="funders-heading" class="text-xl font-bold text-gray-900">Funders</h2>
     <p class="mt-1 text-sm text-gray-600">The work is supported by these agencies.</p>
-    <ul class="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-4 list-none p-0 m-0">
-      <li class="flex flex-col items-center gap-2 p-4 text-center">
-        <img src="{% static 'img/NSF_4-Color_bitmap_Logo_RGB.png' %}" alt="" width="1722" height="1731" class="h-12 w-auto max-w-full object-contain grayscale" decoding="async">
-        <span class="text-xs text-gray-600">National Science Foundation (NSF)</span>
+    <ul class="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-6 list-none p-0 m-0">
+      <li class="flex flex-col items-center gap-3 p-4 text-center">
+        <div class="h-20 sm:h-24 lg:h-28 w-full flex items-center justify-center">
+          <img src="{% static 'img/NSF_4-Color_bitmap_Logo_RGB.png' %}" alt="" width="1722" height="1731" class="max-h-full w-auto max-w-full object-contain grayscale" decoding="async">
+        </div>
+        <span class="text-xs sm:text-sm text-gray-600">National Science Foundation (NSF)</span>
       </li>
-      <li class="flex flex-col items-center gap-2 p-4 text-center">
-        <img src="{% static 'img/PngItem_2222864.png' %}" alt="" width="2000" height="2243" class="h-12 w-auto max-w-full object-contain grayscale" decoding="async">
-        <span class="text-xs text-gray-600">USDA Animal and Plant Health Inspection Service (APHIS)</span>
+      <li class="flex flex-col items-center gap-3 p-4 text-center">
+        <div class="h-20 sm:h-24 lg:h-28 w-full flex items-center justify-center">
+          <img src="{% static 'img/PngItem_2222864.png' %}" alt="" width="2000" height="2243" class="max-h-full w-auto max-w-full object-contain grayscale" decoding="async">
+        </div>
+        <span class="text-xs sm:text-sm text-gray-600">USDA Animal and Plant Health Inspection Service (APHIS)</span>
       </li>
-      <li class="flex flex-col items-center gap-2 p-4 text-center">
-        <img src="{% static 'img/forest-service-usda-logos.png' %}" alt="" width="439" height="220" class="h-12 w-auto max-w-full object-contain grayscale" decoding="async">
-        <span class="text-xs text-gray-600">USDA Forest Service</span>
+      <li class="flex flex-col items-center gap-3 p-4 text-center">
+        <div class="h-20 sm:h-24 lg:h-28 w-full flex items-center justify-center">
+          <img src="{% static 'img/forest-service-usda-logos.png' %}" alt="" width="439" height="220" class="max-h-full w-auto max-w-full object-contain grayscale" decoding="async">
+        </div>
+        <span class="text-xs sm:text-sm text-gray-600">USDA Forest Service</span>
       </li>
-      <li class="flex flex-col items-center gap-2 p-4 text-center">
-        <img src="{% static 'img/Florida-Forest-Service-Logo-Vector.jpg' %}" alt="" width="541" height="568" class="h-12 w-auto max-w-full object-contain grayscale" decoding="async">
-        <span class="text-xs text-gray-600">Florida Forest Service</span>
+      <li class="flex flex-col items-center gap-3 p-4 text-center">
+        <div class="h-20 sm:h-24 lg:h-28 w-full flex items-center justify-center">
+          <img src="{% static 'img/Florida-Forest-Service-Logo-Vector.jpg' %}" alt="" width="541" height="568" class="max-h-full w-auto max-w-full object-contain grayscale" decoding="async">
+        </div>
+        <span class="text-xs sm:text-sm text-gray-600">Florida Forest Service</span>
       </li>
     </ul>
   </section>

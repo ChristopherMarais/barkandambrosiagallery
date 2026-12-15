@@ -21,7 +21,7 @@
   {# --- Page Header --- #}
   <h1 class="page-title">My data</h1>
   <p class="text-sm text-gray-600 mt-1 mb-8 max-w-2xl" data-testid="data-actions-intro">
-    To download images, use the <a href="{% url 'beetles_image_browser' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="data-browse-link">Image Browser</a>.{% if areas.upload or areas.update %} <a href="{% url 'images_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="images-data-link">Images &rarr; Uploads</a>{% endif %}{% if areas.bulk_facts or areas.species_tables or areas.load_data %}{% if areas.upload or areas.update %} &middot;{% endif %} <a href="{% url 'taxonomy_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="taxonomy-data-link">Taxonomy &rarr; Data</a>{% endif %}
+    To download images, use the <a href="{% url 'beetles_image_browser' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="data-browse-link">Image Browser</a>.{% if areas.upload or areas.update %} <a href="{% url 'images_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="images-data-link">Images &rarr; Data</a>{% endif %}{% if areas.bulk_facts or areas.species_tables or areas.load_data %}{% if areas.upload or areas.update %} &middot;{% endif %} <a href="{% url 'taxonomy_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="taxonomy-data-link">Taxonomy &rarr; Data</a>{% endif %}
   </p>
 
   {# --- ACTIVITY LOGS --- #}

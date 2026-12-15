@@ -44,6 +44,7 @@ class SlidingTabsAssetsTests(SimpleTestCase):
         js = (STATIC / "js" / "page_tabs.js").read_text(encoding="utf-8")
         for marker in ("tab-slider", "is-animated", "ResizeObserver", "pageshow", "prefers-reduced-motion",
                        "nav-progress", "nav-loading-indicator", "#sidenav, #mobile-menu", "setTabLoading",
+                       "FAVICON_FRAME_COUNT", "replaceFaviconHref", "buildFaviconFrames", "warmFaviconFrames",
                        "window.showPageLoading = showPageLoading", "window.hidePageLoading = hidePageLoading"):
             self.assertIn(marker, js)
         # Zero artificial click delay and no hover prefetch that could trigger side-effecting GET routes
