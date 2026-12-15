@@ -85,7 +85,7 @@
         {% for r in decided %}
         <tr>
           <td class="px-4 py-2"><span class="font-semibold text-gray-900">{{ r.name }}</span><br><span class="text-xs text-gray-500">{{ r.email }}</span></td>
-          <td class="px-4 py-2">{% if r.status == "approved" %}{% if r.granted_role == "basic" %}Basic{% if not r.decided_by %} (automatic){% endif %}{% elif r.granted_role == "areas" %}Granted {{ r.granted_areas|join:", " }}{% else %}Approved as {{ r.granted_role|title }}{% endif %}{% if r.user %} ({{ r.user.username }}){% endif %}{% else %}Denied{% endif %}</td>
+          <td class="px-4 py-2">{% if r.status == "approved" %}{% if r.granted_role == "basic" %}Basic{% if not r.decided_by %} (automatic){% endif %}{% elif r.granted_role == "areas" %}Granted {{ r.granted_area_labels|join:", " }}{% else %}Approved as {{ r.granted_role|title }}{% endif %}{% if r.user %} ({{ r.user.username }}){% endif %}{% else %}Denied{% endif %}</td>
           <td class="px-4 py-2 text-gray-600">{{ r.decided_by.username|default:"—" }}</td>
           <td class="px-4 py-2 text-gray-600 whitespace-nowrap">{{ r.decided_at|date:"j M Y H:i" }}</td>
         </tr>

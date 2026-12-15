@@ -45,11 +45,20 @@ class BackLinkTests(PageBehaviourCase):
         self.user.is_superuser = True
         self.user.save()
         self.client.force_login(self.user)
-        for name in ("bulk_validate", "facts_bulk", "upload_predictions", "access_requests", "site_notice", "fact_changes"):
+        for name in ("bulk_validate", "taxonomy_data", "upload_predictions", "access_requests", "site_notice", "fact_changes"):
             with self.subTest(name):
                 page = self.client.get(reverse(name))
                 self.assertContains(page, 'data-testid="page-tabs"')
                 self.assertNotContains(page, "&larr;")
+
+    def test_taxonomy_data_subpages_link_back_to_taxonomy_data(self):
+        self.user.is_superuser = True
+        self.user.save()
+        self.client.force_login(self.user)
+        for name in ("facts_bulk", "knowledge_load"):
+            with self.subTest(name):
+                page = self.client.get(reverse(name))
+                self.assertContains(page, "&larr; Taxonomy data")
 
     def test_the_list_of_updates_keeps_its_way_back_for_those_without_tabs(self):
         self.client.force_login(self.user)

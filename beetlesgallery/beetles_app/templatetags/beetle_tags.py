@@ -263,18 +263,17 @@ def nav_home_active(context):
 @register.simple_tag(takes_context=True)
 def site_menu(context):
     """The sections in the side menus and on the home page, in order: {"key", "label", "icon", "url", "classes", "blurb"}."""
-    from django.urls import reverse
-
-    from ..site_sections import find, label, menu_sections
+    from ..site_sections import find, label, menu_sections, section_url
     current, _ = find(_path(context))
+    user = _user(context)
     return [{
         "key": section.key,
         "label": label(section, context.get("game_name")),
         "icon": section.icon,
-        "url": reverse(section.url_name),
+        "url": section_url(section, user),
         "blurb": section.blurb,
         "classes": ACTIVE if current is section else INACTIVE,
-    } for section in menu_sections(_user(context))]
+    } for section in menu_sections(user)]
 
 
 @register.simple_tag(takes_context=True)
@@ -296,7 +295,7 @@ def nav_section_title(context):
     if section is None:
         return next((title for prefix, title in UNLISTED_TITLES if path.startswith(prefix)), site)
     if section.key == "account" and not getattr(_user(context), "is_authenticated", False):
-        return "Login"   # the menu's entry for this section when signed out
+        return "Sign in"   # the menu's entry for this section when signed out
     return label(section, context.get("game_name"))
 
 

@@ -8,7 +8,7 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   {% if staging %}<meta name="robots" content="noindex, nofollow">{% endif %}
   <meta name="description" content="{% block meta_description %}Bark and Ambrosia Beetle Gallery: images, specimen records, taxonomy and beetle-pathogen interaction data for bark and ambrosia beetles.{% endblock %}">
-  <title>Bark and Ambrosia Gallery</title>
+  <title>{% block title %}Bark and Ambrosia Gallery{% endblock %}</title>
 
   <link rel="icon" type="image/png" href="{% static 'img/IMG_5557.PNG' %}" />
 
@@ -17,20 +17,15 @@
   <script src="{% static 'js/timezone_cookie.js' %}" defer></script>
 
   <script>
-    // The icon stylesheets do not hold up the page: they load as print styles and switch to screen when they arrive
-    // (onload below). The icons show once both icon fonts are in; a 2.5 s fallback means they never stay hidden.
+    // The icon stylesheet does not hold up the page: it loads as print styles and switches to screen when it arrives
+    // (onload below). The icons show once the icon font is in; a 2.5 s fallback means they never stay hidden.
     (function () {
       var root = document.documentElement;
       var shown = false;
-      var loaded = 0;
       function show() { if (!shown) { shown = true; root.classList.add("icons-ready"); } }
       window.uiconsCssLoaded = function () {
-        if (++loaded < 2) return;
         try {
-          Promise.all([
-            document.fonts.load('1em "uicons-regular-rounded"'),
-            document.fonts.load('1em "uicons-brands"')
-          ]).then(show, show);
+          document.fonts.load('1em "uicons-regular-rounded"').then(show, show);
         } catch (e) { show(); }
       };
       setTimeout(show, 2500);  // never leave the icons hidden if the CDN is slow or blocked
@@ -38,17 +33,12 @@
   </script>
   <link rel="stylesheet" media="print" onload="this.media='all'; window.uiconsCssLoaded()"
     href="https://cdn-uicons.flaticon.com/2.2.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
-  <link rel="stylesheet" media="print" onload="this.media='all'; window.uiconsCssLoaded()"
-    href="https://cdn-uicons.flaticon.com/2.1.0/uicons-brands/css/uicons-brands.css" />
   <noscript>
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.2.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
-    <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.1.0/uicons-brands/css/uicons-brands.css" />
   </noscript>
   <link rel="preconnect" href="https://cdn-uicons.flaticon.com" crossorigin>
   <link rel="preload" as="font" type="font/woff2" crossorigin
     href="https://cdn-uicons.flaticon.com/2.2.0/uicons-regular-rounded/webfonts/uicons-regular-rounded.woff2">
-  <link rel="preload" as="font" type="font/woff2" crossorigin
-    href="https://cdn-uicons.flaticon.com/2.1.0/uicons-brands/webfonts/uicons-brands.woff2">
   <style>
     /* The icon fonts load from a CDN. Until they are in, the icons would show as empty boxes and then swap in,
        so keep them invisible (they keep their space) and show them all at once. */
@@ -308,14 +298,14 @@
             {% endif %}
             {% endfor %}
 
-            {# Signed in, Log out sits in the footer under Account (mobile review round 6); signed out, Login stays here. #}
+            {# Signed in, Sign out sits in the footer under Account (mobile review round 6); signed out, Sign in stays here. #}
             {% if not user.is_authenticated %}
             <div class="h-px bg-gray-300 my-1 mx-2"></div>
 
             <a href="{% url 'login' %}"
               class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all whitespace-nowrap {% nav_active 'account' %}">
               <i class="fi fi-rr-sign-in-alt text-xl text-gray-700 w-8 text-center"></i>
-              <span class="font-medium text-gray-700 ml-1">Login</span>
+              <span class="font-medium text-gray-700 ml-1">Sign in</span>
             </a>
             {% endif %}
 
@@ -331,14 +321,14 @@
               <span class="block text-xs text-gray-500">Account &amp; settings</span>
             </span>
           </a>
-          {# Log out under Account, never above it (mobile review round 6) #}
+          {# Sign out under Account, never above it (mobile review round 6) #}
           <form action="{% url 'logout' %}" method="post" class="w-full" data-testid="drawer-logout"
-            onsubmit="return confirm('Are you sure you want to log out?');">
+            onsubmit="return confirm('Are you sure you want to sign out?');">
             {% csrf_token %}
             <button type="submit"
               class="flex items-center w-full min-h-14 rounded-lg hover:bg-gray-200 px-5 transition-all whitespace-nowrap group">
               <i class="fi fi-rr-sign-out-alt text-xl text-gray-400 w-8 text-center"></i>
-              <span class="font-medium text-gray-600 ml-1">Logout</span>
+              <span class="font-medium text-gray-600 ml-1">Sign out</span>
             </button>
           </form>
           <div class="h-px bg-gray-300 my-1 mx-2"></div>
@@ -382,7 +372,7 @@
           </a>
           {% endfor %}
 
-          {# Signed in, Log out sits in the footer under Account, as in the drawer (mobile review round 6) #}
+          {# Signed in, Sign out sits in the footer under Account, as in the drawer (mobile review round 6) #}
           {% if not user.is_authenticated %}
           <div class="h-px bg-gray-300 my-2 mx-2"></div>
 
@@ -390,7 +380,7 @@
             class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {% nav_active 'account' %}">
             <i class="fi fi-rr-sign-in-alt text-xl text-gray-700 w-8 text-center"></i>
             <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 font-medium text-gray-700">
-              Sign In
+              Sign in
             </span>
           </a>
           {% endif %}
@@ -408,13 +398,13 @@
             </span>
           </a>
           <form action="{% url 'logout' %}" method="post" class="w-full" data-testid="rail-logout"
-            onsubmit="return confirm('Are you sure you want to log out?');">
+            onsubmit="return confirm('Are you sure you want to sign out?');">
             {% csrf_token %}
             <button type="submit"
               class="flex items-center w-full min-h-14 rounded-lg hover:bg-gray-200 group overflow-hidden whitespace-nowrap px-5 transition-all">
               <i class="fi fi-rr-sign-out-alt text-xl text-gray-400 w-8 text-center"></i>
               <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 font-medium text-gray-600">
-                Logout
+                Sign out
               </span>
             </button>
           </form>

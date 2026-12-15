@@ -9,7 +9,7 @@ inside the scrolling box). classes: spacing for where it sits.
 {% endcomment %}{% if tabs|length > 1 %}<div style="scrollbar-width: none" class="page-tabs-scroll max-w-full overflow-x-auto py-1{% if classes %} {{ classes }}{% endif %}">
   <nav class="tab-segmented-group min-w-full sm:min-w-0" aria-label="{{ label|default:'Pages in this section' }}" data-testid="page-tabs">
     {% for tab in tabs %}
-    <a href="{{ tab.url }}" class="tab-segment hit-area whitespace-nowrap {% if tab.current %}tab-segment-active{% else %}tab-segment-inactive{% endif %}"{% if tab.current %} aria-current="page"{% endif %} data-testid="{{ tab.testid }}">{{ tab.label }}</a>
+    <a href="{{ tab.url }}" class="tab-segment hit-area whitespace-nowrap {% if tab.current %}tab-segment-active{% else %}tab-segment-inactive{% endif %}"{% if tab.current %} aria-current="page"{% endif %} data-testid="{{ tab.testid }}">{{ tab.label }}{% if tab.badge %}<span class="ml-1.5 inline-flex items-center justify-center rounded-full bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-800 whitespace-nowrap" data-testid="pending-access-count">{{ tab.badge }}</span>{% endif %}</a>
     {% endfor %}
   </nav>
 </div>{% endif %}

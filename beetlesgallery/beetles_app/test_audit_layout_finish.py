@@ -225,7 +225,7 @@ class NavActiveTagTests(SimpleTestCase):
     def test_the_mobile_title_follows_the_same_sections(self):
         self.assertEqual(nav_section_title(ctx("/tools/bulk-validate/")), "Images")
         self.assertEqual(nav_section_title(ctx("/tools/access-requests/")), "Account & settings")
-        self.assertEqual(nav_section_title(ctx("/accounts/signup/", signed_in=False)), "Login")
+        self.assertEqual(nav_section_title(ctx("/accounts/signup/", signed_in=False)), "Sign in")
         self.assertEqual(nav_section_title(ctx("/accounts/signup/")), "Account & settings")
         self.assertEqual(nav_section_title(ctx("/interactions/upload/")), "Pathogens")
 

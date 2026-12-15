@@ -53,12 +53,12 @@ class WhoSeesTheTabsTests(TabsCase):
             links, current = self.tabs(url, edit=1)
             self.assertEqual((sorted(links), current), (["browse", "data"], ["browse"]), url)
 
-    def test_an_editor_has_both_and_they_lead_to_the_same_taxon(self):
+    def test_an_editor_has_both_and_updates_always_opens_the_updates_list(self):
         self.as_editor()
         for url in (self.species, self.genus):
-            there = {"browse": self.at[url], "edit": url + "?edit=1"}   # reading is in the browser, at this taxon
+            there = {"browse": self.at[url], "edit": self.updates}   # Browse opens at this taxon; Updates opens /taxonomy/edits/
             self.assertEqual(self.tabs(url), (there, ["browse"]))
-            self.assertEqual(self.tabs(url, edit=1), (there, ["edit"]))
+            self.assertEqual(self.tabs(url, edit=1), (there, ["browse"]))
 
     def test_for_the_browser_the_edit_side_is_the_list_of_updates(self):
         self.as_editor()

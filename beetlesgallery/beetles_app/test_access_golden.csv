@@ -9,6 +9,8 @@ access_switches,GET,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign
 access_switches,POST,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,to access_switches
 accounts/request-access/sent/,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 accounts/request-access/sent/,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+accounts_root,GET,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account
+accounts_root,POST,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account
 admin:area grants,GET,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,no access,page
 admin:area grants,POST,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,no access,page
 admin:index,GET,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,page,page

@@ -166,8 +166,8 @@ class AccountPageTests(PageBehaviourCase):
 
     def test_the_site_notice_has_its_own_permission(self):
         self.client.force_login(self.staff)
-        self.assertNotIn('data-testid="site-notice-link"', self.client.get(reverse("my_account")).content.decode())
+        self.assertNotIn('data-testid="tab-account-site_notice"', self.client.get(reverse("my_account")).content.decode())
         self.assertEqual(self.client.get(reverse("site_notice")).status_code, 403)
         self.client.force_login(person("announcer", areas.NOTICE))
-        self.assertIn('data-testid="site-notice-link"', self.client.get(reverse("my_account")).content.decode())
+        self.assertIn('data-testid="tab-account-site_notice"', self.client.get(reverse("my_account")).content.decode())
         self.assertEqual(self.client.get(reverse("site_notice")).status_code, 200)

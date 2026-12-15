@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% block title %}Site notice | Bark & Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
 <div class="max-w-2xl">
   <h1 class="page-title">Site notice</h1>
-  <p class="text-gray-500 mb-5">One line at the top of every page while it is on. Players see it within a minute.</p>
+  <p class="text-gray-500 mb-5">One line at the top of every page while it is on. Visitors see it within a minute.</p>
   <form method="post" class="space-y-4 p-5 bg-gray-50 border border-gray-200 rounded-2xl">
     {% csrf_token %}
     <label class="block text-sm font-semibold text-gray-800" for="notice-text">Message</label>

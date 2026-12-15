@@ -35,7 +35,7 @@
     {% endfor %}
   </div>
 
-  <ul class="kg-change-list">
+  <ul id="changes" class="kg-change-list">
     {% for edit in edits %}<li><div>{% ifchanged edit.name %}<h2 class="kg-change-taxon">{{ edit.name }}</h2>{% endifchanged %}
       {% include "beetles/includes/fact_edit.html" with next=here in_upload=True %}</div></li>{% endfor %}
   </ul>

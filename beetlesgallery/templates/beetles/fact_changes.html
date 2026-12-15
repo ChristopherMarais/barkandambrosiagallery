@@ -25,7 +25,7 @@
   </div>
 
   {% if status == "questioned" and edits %}
-  <ul class="kg-change-list" data-testid="questioned">
+  <ul id="changes" class="kg-change-list" data-testid="questioned">
     {% for fact in page_obj %}<li><div class="kg-change">
       <p class="kg-comment-by">{% if not taxon %}<b>{{ fact.taxon|default:fact.subject }}</b> {% endif %}Questioned by {{ fact.n_question|digit_groups }}{% if fact.reasons %}: {% for words, n in fact.reasons %}{{ words }} {{ n|digit_groups }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}. Agreed by {{ fact.n_agree|digit_groups }}.</p>
       <p class="kg-change-says"><button type="button" data-fact="{{ fact.fact_id }}">{{ fact.says }}</button></p>
@@ -43,7 +43,7 @@
     <details class="kg-reason"><summary class="btn-secondary">Decline ticked</summary><span><input name="why" maxlength="300" aria-label="Why decline them" placeholder="Why? The writers see this"> <button name="do" value="decline" class="btn-secondary">Decline</button></span></details>
   </form>
   {% endif %}
-  <ul class="kg-change-list">
+  <ul id="changes" class="kg-change-list">
     {% for edit in edits %}<li>
       {% if editor and status == "waiting" %}<input type="checkbox" name="edit" value="{{ edit.pk }}" form="many" aria-label="Tick this update">{% endif %}
       <div>{% if not taxon %}<a class="kg-change-taxon" href="{% url 'fact_changes' %}?taxon={{ edit.subject|urlencode }}">{{ edit.name }}</a>{% endif %}

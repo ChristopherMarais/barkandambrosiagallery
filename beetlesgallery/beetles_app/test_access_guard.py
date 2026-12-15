@@ -25,6 +25,7 @@ ALWAYS_OPEN = {
     "image_browser",
     "team",
     "privacy",
+    "accounts_root",
     "login",
     "logout",
     "signup",
