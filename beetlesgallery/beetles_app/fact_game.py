@@ -94,9 +94,18 @@ def _open_species(groups):
     return [f"species:{one}" for one in Taxon.objects.filter(which).values_list("valid_species_id", flat=True) if one]
 
 
+_READABLE_URL_Q = (
+    Q(url__startswith="https://")
+    | Q(url__startswith="http://")
+    | Q(source__url__startswith="https://")
+    | Q(source__url__startswith="http://")
+    | ~Q(source__doi="")
+)
+
+
 class _Index:
-    """{section: the open species that have facts of that section}, kept in the cache for a few minutes: a question
-    starts from one of these at random, so no question ever looks through all the facts."""
+    """{section: the open species that have readable-source facts of that section}, kept in the cache for a few minutes:
+    a question starts from one of these at random, so no question ever looks through all the facts."""
 
     def __init__(self):
         groups = sorted(KnowledgeOpenGroup.objects.values_list("pk", flat=True))
@@ -104,12 +113,19 @@ class _Index:
         if not groups:
             return   # nothing is open: nothing is asked, and nothing was looked up
         stamp = "|".join([str(cache.get(scores.RELEASE_SEEN)), *groups])
-        key = "fact_game:index:" + hashlib.sha1(stamp.encode()).hexdigest()[:20]
+        key = "fact_game:index:v2:" + hashlib.sha1(stamp.encode()).hexdigest()[:20]
         found = cache.get(key)
         if found is None:
             found = defaultdict(list)
-            pairs = KnowledgeFact.objects.filter(in_release=True, predicate__in=rules.PREDICATES, subject__in=_open_species(groups))
-            for subject, section in pairs.values_list("subject", "section").distinct():
+            pairs = KnowledgeEvidence.objects.filter(
+                _READABLE_URL_Q,
+                supports=True,
+                source__kind__in=rules.READABLE,
+                fact__in_release=True,
+                fact__predicate__in=rules.PREDICATES,
+                fact__subject__in=_open_species(groups),
+            ).values_list("fact__subject", "fact__section").distinct()
+            for subject, section in pairs:
                 found[section].append(subject)
             found = {section: tuple(sorted(subjects)) for section, subjects in found.items() if section in rules.SECTIONS}
             cache.set(key, found, INDEX_SECONDS)
@@ -346,25 +362,41 @@ def _key(subject, section, source_id, aspect, name):
     return hashlib.sha1("\x1f".join((subject, section, source_id, aspect, name)).encode()).hexdigest()
 
 
-def _readers_settled(key, player):
-    """True when enough proven readers agree that the source says this statement, False that it does not, None while
-    they have not settled it. The player's own answer never counts."""
+def _readers_settled(key, player, subject=None):
+    """True when enough distinct proven readers agree that the source says this statement, False that it does not,
+    None while they have not settled it. The player's own answer never counts. Uses Literature-expert weights."""
     others = list(FactGameAnswer.objects.filter(question=key, choice__in=JUDGED, source_shown=True).exclude(player=player)
-                  .values_list("player_id", "choice"))
+                  .values_list("player_id", "choice", "subject"))
     if len(others) < rules.SETTLE_READERS:
         return None
-    proven = set(FactGameReader.objects.filter(proven=True, player__in={one for one, _ in others}).values_list("player_id", flat=True))
-    said = [choice == YES for one, choice in others if one in proven]
-    for says in (True, False):
-        if rules.settled_by(said.count(says), len(said)):
-            return says
+    proven = set(FactGameReader.objects.filter(proven=True, player__in={one for one, _, _ in others}).values_list("player_id", flat=True))
+    if len(proven) < rules.SETTLE_READERS:
+        return None
+    subj = subject or others[0][2]
+    weights = scores.lit_weights_for(proven, [subj]).get(subj, {})
+    yes = total = 0.0
+    distinct = 0
+    seen = set()
+    for pid, choice, _ in others:
+        if pid in proven and pid not in seen:
+            seen.add(pid)
+            w = weights.get(pid, 1.0)
+            total += w
+            distinct += 1
+            if choice == YES:
+                yes += w
+    no = total - yes
+    if rules.settled_by(yes, total, distinct):
+        return True
+    if rules.settled_by(no, total, distinct):
+        return False
     return None
 
 
 def _kind(page, fact, evidence, key, player, want):
     """What a fact is with this source, for somebody who wants a REAL statement or a KNOWN one; None when it is
     neither. A settled fact is never handed out as an open one: its answer is known."""
-    readers = None if page.by_editor(fact, evidence) else _readers_settled(key, player)
+    readers = None if page.by_editor(fact, evidence) else _readers_settled(key, player, subject=page.subject)
     if readers is False:
         return None   # readers agree that it is not there: nobody needs to read that again
     if readers is None and not page.by_editor(fact, evidence):
@@ -518,17 +550,25 @@ def _next_recall(player, focus="", allowed_sections=None, group_subjects=None):
         return None
     pages = scores.Pages(candidates)
     pages.load_votes(candidates)
-    proven = set(FactGameReader.objects.filter(proven=True).values_list("player_id", flat=True))
     others_by_q = defaultdict(list)
+    other_players = set()
     for other in FactGameAnswer.objects.filter(
         question__in={c.question for c in candidates}, choice__in=JUDGED, source_shown=True,
     ).only("question", "player", "choice", "source_shown"):
         others_by_q[other.question].append(other)
+        if other.player_id != player.pk:
+            other_players.add(other.player_id)
+    proven = (
+        set(FactGameReader.objects.filter(proven=True, player__in=other_players).values_list("player_id", flat=True))
+        if other_players else set()
+    )
+    lit_w = scores.lit_weights_for(proven, {c.subject for c in candidates})
 
     random.shuffle(candidates)
     for orig in candidates:
         stated, readers, gone = pages.case(
             orig, [o for o in others_by_q[orig.question] if o.player_id != player.pk], proven,
+            weights=lit_w.get(orig.subject),
         )
         outcome = rules.judge(orig.choice, orig.kind, stated, readers, gone)
         # Recall only asks statements whose truth we know (settled, made-up still absent, or firm release fact)
@@ -559,17 +599,46 @@ def _next_recall(player, focus="", allowed_sections=None, group_subjects=None):
     return None
 
 
+def _fallback_where(asked, index, sections_pool, group_subjects=None):
+    """When random draws miss (a group or section is nearly exhausted), find remaining (subject, section) pairs in one
+    query so players are not shown a false empty queue."""
+    eligible_subjects = set()
+    for sec in sections_pool:
+        for subj in index.sections.get(sec, ()):
+            if group_subjects is None or subj in group_subjects:
+                eligible_subjects.add(subj)
+    if not eligible_subjects:
+        return []
+    qs = KnowledgeEvidence.objects.filter(
+        _READABLE_URL_Q,
+        supports=True,
+        source__kind__in=rules.READABLE,
+        fact__in_release=True,
+        fact__predicate__in=rules.PREDICATES,
+        fact__section__in=sections_pool,
+        fact__subject__in=list(eligible_subjects),
+    ).exclude(fact_id__in=asked.facts)
+    if asked.closed:
+        qs = qs.exclude(source_id__in=asked.closed)
+    pairs = list(qs.values_list("fact__subject", "fact__section").distinct()[:24])
+    random.shuffle(pairs)
+    return pairs
+
+
 def next_question(player, focus="", group="", mode="", enforce_unlocks=False):
     """
     The statement this player answers next: the one they were handed and have not answered, a due memory recall
     check (G2), or a new reading statement. None when there is nothing to ask.
 
     When ``enforce_unlocks`` is True (web play), sections follow the player's progressive level unlocks (G5),
-    focus group requires Level 3+, and Level 4+ prioritizes harder disputed/low-confidence facts.
+    focus group requires Level 3+, Level 4+ prioritizes harder disputed/low-confidence facts, and client-supplied
+    ``mode`` overrides (e.g. direct ``mode=recall`` farming) are ignored.
     """
     index = _Index()
     if not index:
         return None
+    if enforce_unlocks:
+        mode = ""
     unlocks = unlocks_for(player) if enforce_unlocks else None
     allowed = unlocks["unlocked_sections"] if unlocks else set(rules.SECTIONS)
     harder = unlocks["harder"] if unlocks else False
@@ -606,21 +675,41 @@ def next_question(player, focus="", group="", mode="", enforce_unlocks=False):
     sections_pool = [focus] if focus else [s for s in index.sections if s in allowed and index.sections.get(s)]
     if not sections_pool:
         return None
+    group_pairs = None
+    if group_subjects is not None:
+        group_pairs = [(s, sec) for sec in sections_pool for s in index.sections.get(sec, ()) if s in group_subjects]
+        if not group_pairs:
+            return None
+    fallback = None
     for want in dict.fromkeys((want, REAL)):   # checks alone are no game: without a fact to read there is nothing
-        for _ in range(TRIES):
-            if group_subjects is not None:
-                sec = random.choice(sections_pool)
-                eligible = [s for s in index.sections.get(sec, ()) if s in group_subjects]
-                if not eligible:
+        tried = set()
+        if group_pairs is not None:
+            pool = list(group_pairs)
+            random.shuffle(pool)
+            for where in pool[:TRIES]:
+                tried.add(where)
+                if row := _make(player, asked, index, *where, want, harder=harder):
+                    return row
+        else:
+            for _ in range(TRIES):
+                if not enforce_unlocks:
+                    where = index.somewhere(focus)
+                    if where is None:
+                        return None
+                else:
+                    sec = random.choices(sections_pool, weights=[len(index.sections[s]) for s in sections_pool])[0]
+                    where = (random.choice(index.sections[sec]), sec)
+                if where in tried:
                     continue
-                where = (random.choice(eligible), sec)
-            elif not enforce_unlocks:
-                where = index.somewhere(focus)
-                if where is None:
-                    return None
-            else:
-                sec = random.choices(sections_pool, weights=[len(index.sections[s]) for s in sections_pool])[0]
-                where = (random.choice(index.sections[sec]), sec)
+                tried.add(where)
+                if row := _make(player, asked, index, *where, want, harder=harder):
+                    return row
+        if fallback is None:
+            fallback = _fallback_where(asked, index, sections_pool, group_subjects=group_subjects)
+        for where in fallback:
+            if where in tried:
+                continue
+            tried.add(where)
             if row := _make(player, asked, index, *where, want, harder=harder):
                 return row
     return None
@@ -739,7 +828,8 @@ def look(row):
     others = list(FactGameAnswer.objects.filter(question=row.question, choice__in=JUDGED, source_shown=True)
                   .exclude(player=row.player_id).only("player", "choice"))
     proven = set(FactGameReader.objects.filter(proven=True, player__in={other.player_id for other in others}).values_list("player_id", flat=True))
-    outcome = pages.judge(row, others, proven)
+    weights = scores.lit_weights_for(proven, [row.subject]).get(row.subject)
+    outcome = pages.judge(row, others, proven, weights=weights)
     said = Counter(other.choice for other in others)
     denied = row.choice in (NO, ABSENT)
     has_fact = bool(row.fact_id) and row.kind != MADE and row.fact_id in pages.by_id
@@ -813,7 +903,7 @@ def accuracy_by_kind(player, since=None):
 
 def flags_that_led_to_update(player_ids=None, since=None):
     """{player_id: count} of flagged facts (flag=SENT) whose fact later received a live editor update."""
-    qs = FactGameAnswer.objects.filter(flag=Flag.SENT, source_shown=True).exclude(fact_id="")
+    qs = FactGameAnswer.objects.filter(flag=Flag.SENT, source_shown=True, answered_at__isnull=False).exclude(fact_id="")
     if player_ids is not None:
         qs = qs.filter(player_id__in=list(player_ids))
     if since is not None:
@@ -822,15 +912,19 @@ def flags_that_led_to_update(player_ids=None, since=None):
     if not flagged:
         return {}
     fact_ids = {fid for _, fid, _ in flagged}
-    edited_facts = set(
+    latest_edit = {}
+    for fid, decided_at, created_at in (
         KnowledgeEdit.objects.filter(fact_id__in=fact_ids, status__in=LIVE)
-        .values_list("fact_id", flat=True)
-        .distinct()
-    )
+        .values_list("fact_id", "decided_at", "created_at")
+    ):
+        when = decided_at or created_at
+        if when is not None and (fid not in latest_edit or when > latest_edit[fid]):
+            latest_edit[fid] = when
     counts = Counter()
     seen = set()
-    for pid, fid, _ in flagged:
-        if fid in edited_facts and (pid, fid) not in seen:
+    for pid, fid, answered_at in flagged:
+        when = latest_edit.get(fid)
+        if when is not None and answered_at is not None and when > answered_at and (pid, fid) not in seen:
             seen.add((pid, fid))
             counts[pid] += 1
     return dict(counts)

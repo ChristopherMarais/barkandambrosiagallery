@@ -70,9 +70,10 @@ def moved(base, agree, against):
     return (RELEASE_COUNTS_AS * base + agree) / (RELEASE_COUNTS_AS + agree + against)
 
 
-def settled_by(same, readers):
-    """Enough proven readers answered, and nearly all of them the same."""
-    return readers >= SETTLE_READERS and same + 1e-9 >= SETTLE_SHARE * readers
+def settled_by(same, total, distinct=None):
+    """Enough distinct proven readers answered, and nearly all of their weighted answers agree."""
+    count = total if distinct is None else distinct
+    return count >= SETTLE_READERS and total > 0 and same + 1e-9 >= SETTLE_SHARE * total
 
 
 def not_there(gone=""):
@@ -101,11 +102,13 @@ def judge(choice, kind, stated, readers=(), gone=""):
     """
     yes = 0.0
     total = 0.0
+    distinct = 0
     for one in readers:
         if isinstance(one, tuple):
             agrees, weight = one
         else:
             agrees, weight = one, 1.0
+        distinct += 1
         total += weight
         if agrees:
             yes += weight
@@ -113,15 +116,15 @@ def judge(choice, kind, stated, readers=(), gone=""):
     if stated is not None:
         if stated.editor:
             says, confidence, settled = True, 1.0, EDITOR
-        elif settled_by(yes, total):
+        elif settled_by(yes, total, distinct):
             says, confidence, settled = True, 1.0, READERS
-        elif settled_by(no, total):
+        elif settled_by(no, total, distinct):
             says, confidence, settled = False, 1.0, READERS   # against what we have
         else:
             says, confidence, settled = True, moved(stated.base, yes + VOTE * stated.agree, no + VOTE * stated.question), ""
     elif gone == EDITOR:
         says, confidence, settled = False, 1.0, EDITOR
-    elif settled_by(no, total):
+    elif settled_by(no, total, distinct):
         says, confidence, settled = False, 1.0, READERS
     else:   # every reader who found it speaks against "not there"
         says, confidence, settled = False, moved(not_there(gone), no, yes), ""
@@ -181,9 +184,9 @@ def judge_recall(choice, kind, stated, readers=(), gone=""):
     return Outcome(base.says, base.confidence, base.settled, "recall", (choice == YES) == base.says, None)
 
 
-def recall_points(choice, outcome, recall_worth, wrong_cost=0.0):
-    """Points for a memory recall answer: +recall_worth when right, 0 when wrong (costs nothing)."""
-    if choice not in (YES, NO) or outcome.right is None:
+def recall_points(choice, outcome, recall_worth, wrong_cost=0.0, paid=True):
+    """Points for a memory recall answer: +recall_worth when right and reliable (paid), 0 otherwise (costs nothing)."""
+    if not paid or choice not in (YES, NO) or outcome.right is None:
         return 0.0
     return round(recall_worth, 2) if outcome.right else 0.0
 

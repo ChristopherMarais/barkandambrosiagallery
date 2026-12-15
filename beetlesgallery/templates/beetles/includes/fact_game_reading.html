@@ -5,7 +5,7 @@ the points they have now. The first points are shown beside them when an update 
 {% endcomment %}
 {% if answers %}
 <h2 class="section-heading">Your reading</h2>
-<dl class="fg-totals" data-testid="fg-totals">
+<dl class="fg-totals{% if recall_total %} fg-totals-4{% endif %}" data-testid="fg-totals">
   <div><dt>Read</dt><dd>{{ reader.answers }}</dd></div>
   <div><dt>Checks right</dt><dd>{{ reader.checks_right }} of {{ reader.checks }}</dd></div>
   {% if recall_total %}<div><dt>Memory right</dt><dd>{{ recall_right }} of {{ recall_total }}</dd></div>{% endif %}

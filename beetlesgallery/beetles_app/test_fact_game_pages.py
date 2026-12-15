@@ -237,16 +237,17 @@ class PageTests(ReadingCase):
     def test_the_page(self):
         page = self.client.get(reverse("fact_game"))
         self.assertContains(page, '<h1 class="page-title">Check the Source</h1>', html=True)
-        for part in ("css/fact_game.css", "js/fact_game.js", 'id="fg-card"', "Read about", "Host plants", "Distribution", "Size"):
+        for part in ("css/fact_game.css", "js/fact_game.js", 'id="fg-card"', 'id="fg-toasts"', "Read about", "Host plants", "Distribution", "Size"):
             self.assertContains(page, part)
+        self.assertNotContains(page, "&larr;")              # Play section tabs sit above: no redundant back link
         self.assertNotContains(page, "Your reading")        # nothing answered yet
         self.assertFalse(FactGameAnswer.objects.exists())   # looking at the page hands out nothing
 
     def test_the_game_home_and_how_to_play_show_it_when_there_is_something_to_read(self):
         self.assertContains(self.client.get(reverse("game_home")), 'data-testid="source-game-tile"')
         how = self.client.get(reverse("game_how"))
-        for part in ('id="source"', 'href="#source"', '<option value="source">', "Reading earns 50 points", "costs 117 points",
-                     "80% of your latest 20 checks", "you get 25 more", "Source points count towards your overall score"):
+        for part in ('id="source"', 'href="#source"', '<option value="source">', "Reading earns 15 points", "costs 35 points",
+                     "80% of your latest 20 checks", "you get 5 more", "earns 10 points", "Source points count towards your overall score"):
             self.assertContains(how, part)
         KnowledgeOpenGroup.objects.all().delete()
         self.assertNotContains(self.client.get(reverse("game_home")), "source-game-tile")
@@ -282,19 +283,20 @@ class PageTests(ReadingCase):
         row = self.hand(self.anna, fact_id="h2", source=SCHEDL)
         first = self.send("yes", row)
         card = first.json()["card"]
-        for part in ("Thank you. This fact is not settled yet.", "+50 points", "you get 25 more", "Your answer", "Host plant = <i>Picea abies",
+        for part in ("Thank you. This fact is not settled yet.", "+15 points", "you get 5 more", "Your answer", "Host plant = <i>Picea abies",
                      "No other reader has answered this one yet.", reverse("species_page", args=["T-1"]) + "#kg-hosts", "Flag this fact"):
             self.assertIn(part, card)
         self.assertNotIn("went to the editors", card)
         self.assertIn("Source points", first.json()["reading"])
         again = self.send("absent", row).json()   # a second answer changes nothing and shows the first result
         self.assertIn("Thank you. This fact is not settled yet.", again["card"])
+        self.assertEqual(again["events"], [])
         self.assertEqual((FactGameAnswer.objects.get().choice, FactGameReader.objects.get().points), ("yes", WORK))
         self.assertFalse(KnowledgeVote.objects.exists())
 
     def test_a_denial_of_a_fact_of_ours_says_where_it_went(self):
         card = self.card("no", "Abies alba", fact_id="h2", source=SCHEDL)
-        for part in ("Thank you. This fact is not settled yet.", "+50 points", "Your answer and your note went to the editors"):
+        for part in ("Thank you. This fact is not settled yet.", "+15 points", "Your answer and your note went to the editors"):
             self.assertIn(part, card)
         self.assertNotIn("Flag this fact", card)   # it is flagged
         self.assertEqual((KnowledgeVote.objects.get().reason, KnowledgeComment.objects.get().text), ("other", "The source says: Abies alba"))
@@ -303,13 +305,13 @@ class PageTests(ReadingCase):
     def test_what_the_result_of_a_check_says(self):
         self.settle()
         for pick, which, said in (
-                ("no", {"kind": "made", "says": ALBA}, ("Right. This was a check: we made this statement up.", "+50 points")),
-                ("yes", {"kind": "made", "says": ALBA}, ("This was a check: we made this statement up.", "−117 points", "add the fact on the species page")),
-                ("yes", {"kind": "settled", "fact_id": "h2", "source": SCHEDL}, ("Right. This was a check: this fact is settled.", "+50 points")),
+                ("no", {"kind": "made", "says": ALBA}, ("Right. This was a check: we made this statement up.", "+15 points")),
+                ("yes", {"kind": "made", "says": ALBA}, ("This was a check: we made this statement up.", "−35 points", "add the fact on the species page")),
+                ("yes", {"kind": "settled", "fact_id": "h2", "source": SCHEDL}, ("Right. This was a check: this fact is settled.", "+15 points")),
                 ("absent", {"kind": "settled", "fact_id": "h2", "source": SCHEDL},
-                 ("this fact is settled, an editor checked it.", "−117 points", "Still sure? Flag this fact for the editors",
+                 ("this fact is settled, an editor checked it.", "−35 points", "Still sure? Flag this fact for the editors",
                   '<details class="fg-flag" open', 'value="not_in_source" checked')),
-                ("yes", {"kind": "sure"}, ("Right. This was a check: we are fairly sure of this fact.", "+50 points")),
+                ("yes", {"kind": "sure"}, ("Right. This was a check: we are fairly sure of this fact.", "+15 points")),
                 ("no", {"kind": "sure"}, ("we are fairly sure the source says this", "it costs nothing", "0 points", "Your answer went to the editors"))):
             with self.subTest(pick=pick, which=which):
                 FactGameAnswer.objects.all().delete()
@@ -327,7 +329,7 @@ class PageTests(ReadingCase):
         card = self.card("no", "Abies alba", fact_id="h2", source=SCHEDL)
         for part in ("0 points", "This answer earns nothing just now", "80%", "Your answer is kept here. It was not sent to the editors"):
             self.assertIn(part, card)
-        for part in ("went to the editors", "Flag this fact", "you get 25 more"):
+        for part in ("went to the editors", "Flag this fact", "you get 5 more"):
             self.assertNotIn(part, card)
         self.assertFalse(KnowledgeVote.objects.exists())
         page = self.client.get(reverse("fact_game")).content.decode()
@@ -381,11 +383,71 @@ class PageTests(ReadingCase):
         self.send("yes", self.hand(self.anna, kind="made", says=ALBA))
         self.update("remove", "h1", note="Not in the paper")
         page = self.client.get(reverse("fact_game")).content.decode()
-        for part in ("Your reading", "<dd>2</dd>", "<dd>0 of 1</dd>", "<dd>−42</dd>", "Not a proven reader yet", "you have 1",
-                     "<strong>+75</strong> settled", "first +50: an editor updated the fact", "<strong>−117</strong> check",
+        for part in ("Your reading", "<dd>2</dd>", "<dd>0 of 1</dd>", "<dd>−15</dd>", "Not a proven reader yet", "you have 1",
+                     "<strong>+20</strong> settled", "first +15: an editor updated the fact", "<strong>−35</strong> check",
                      "no points", "Skipped", "Host plant = <i>Pinus radiata"):
             self.assertIn(part, page)
-        self.assertEqual(scored(FactGameAnswer.objects.get(player=self.anna, kind="made")), COST)
+        self.assertEqual(scored(FactGameAnswer.objects.get(player=self.anna, kind="made", choice="yes")), COST)
+
+    def test_flag_control_is_gated_on_game_flag_area(self):
+        from beetlesgallery.beetles_app.models import AreaGrant
+
+        AreaGrant.objects.create(user=self.anna, area="game_flag", allowed=False)
+        card = self.card("yes", fact_id="h2", source=SCHEDL)
+        self.assertNotIn('data-testid="fg-flag"', card)
+
+    def test_index_excludes_species_without_readable_http_sources(self):
+        from beetlesgallery.beetles_app.models import KnowledgeEvidence, KnowledgeSource
+
+        KnowledgeOpenGroup.objects.all().delete()
+        cache.clear()
+        # Create a species whose only fact has a database-record source and an unsafe JS URL (no DOI)
+        from beetlesgallery.beetles_app.testing import make_taxon
+        make_taxon("U-1", scientific_name="Unreadus solus", genus="Unreadus", species="solus", tribe="Testini", subfamily="Scolytinae")
+        KnowledgeOpenGroup.objects.create(subject="genus:Unreadus")
+        src_db = KnowledgeSource.objects.create(source_id="db:only", kind="database record", url="https://example.org/db")
+        src_bad = KnowledgeSource.objects.create(source_id="web:bad", kind="website", url="javascript:alert(1)", doi="")
+        f1 = KnowledgeFact.objects.create(fact_id="u1", subject="species:U-1", section="hosts", predicate="has_host",
+                                          target="gbif:1", label="Pinus radiata D.Don", in_release=True)
+        KnowledgeEvidence.objects.create(fact=f1, source=src_db, supports=True)
+        KnowledgeEvidence.objects.create(fact=f1, source=src_bad, supports=True, url="javascript:alert(1)")
+        cache.clear()
+        self.assertFalse(fact_game.available())
+
+    def test_group_exhaustion_finds_last_fact_and_prompts_group_change_when_empty(self):
+        from beetlesgallery.beetles_app.models import GamePreference
+
+        # Grant full unlocks so group filter and all sections stay active across answers
+        GamePreference.objects.update_or_create(player=self.anna, defaults={"granted_perks": ["all"]})
+        KnowledgeOpenGroup.objects.create(subject="genus:Otherus")
+        cache.clear()
+        # Otherus has 3 facts (o1, o2, o3). Answer o1 and o2 so only o3 remains, then ensure next_question finds o3
+        self.ask(self.anna, "yes", fact_id="o1", source=WOOD)
+        self.ask(self.anna, "yes", fact_id="o2", source=WOOD)
+        with mock.patch.object(fact_game, "TRIES", 1), mock.patch.object(fact_game.random, "random", return_value=REAL):
+            last = fact_game.next_question(self.anna, group="genus:Otherus", enforce_unlocks=True)
+        self.assertIsNotNone(last)
+        self.assertEqual(last.fact_id, "o3")
+        self.say(last, "yes")
+        # Now Otherus is genuinely exhausted: card prompts picking another group
+        resp = self.client.post(reverse("fact_game_next"), {"group": "genus:Otherus"}).json()
+        self.assertIn('data-testid="fg-nothing-left"', resp["card"])
+        self.assertIn("Otherus (genus)", resp["card"])
+        self.assertIn("Pick another group above", resp["card"])
+
+    def test_frontend_assets_include_busy_retry_shortcuts_and_mobile_layout(self):
+        from pathlib import Path
+        from django.conf import settings
+
+        js = (Path(settings.BASE_DIR) / "beetlesgallery/static/js/fact_game.js").read_text(encoding="utf-8")
+        css = (Path(settings.BASE_DIR) / "beetlesgallery/static/css/fact_game.css").read_text(encoding="utf-8")
+        self.assertIn('card.setAttribute("aria-busy", "true")', js)
+        self.assertIn('data-testid", "fg-retry"', js)
+        self.assertIn("showEvents(body.events)", js)
+        self.assertIn('event.key === "Enter" || event.key === " "', js)
+        self.assertIn("flex-wrap: wrap", css)
+        self.assertIn("#fg-card[aria-busy=\"true\"]", css)
+        self.assertIn(".fg-totals-4", css)
 
 
 class FlagTests(ReadingCase):

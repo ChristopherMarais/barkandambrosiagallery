@@ -11,7 +11,7 @@ from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.views.decorators.http import require_POST
 
-from . import fact_game
+from . import fact_game, game_rewards
 from .areas import GAME_FLAG, GAME_PLAY, area_required
 from .fact_game_rules import JUDGED, SECTIONS
 from .knowledge_people import Refused
@@ -37,10 +37,12 @@ def _reading(request):
 def _question(request, note=""):
     """The card with the statement this player answers next, or the one that says there is none."""
     focus, group = _focus(request)
-    mode = request.POST.get("mode", "")
-    row = fact_game.next_question(request.user, focus, group=group, mode=mode, enforce_unlocks=True)
+    row = fact_game.next_question(request.user, focus, group=group, enforce_unlocks=True)
+    group_label = ""
+    if row is None and group and fact_game.unlocks_for(request.user)["can_pick_group"]:
+        group_label = dict(fact_game.open_groups_for_picker()).get(group, "")
     context = {"q": fact_game.question(row) if row is not None else None, "note": note,
-               "focus": dict(fact_game.FOCUS).get(focus, "")}
+               "focus": dict(fact_game.FOCUS).get(focus, ""), "group": group_label}
     return render_to_string("beetles/includes/fact_game_question.html", context, request)
 
 
@@ -74,18 +76,37 @@ def next_question(request):
 def answer(request):
     """One answer to one statement. Sent a second time, it gives the first result again and scores nothing."""
     sent = request.POST.get("id", "")
+    pick = request.POST.get("pick", "")
+    before = game_rewards.progress(request.user) if pick in JUDGED else None
+    had_badges = game_rewards.earned_badges(request.user) if pick in JUDGED else None
     try:
         if not sent.isdigit() or len(sent) > 15:
             raise fact_game.Gone()
-        row, _ = fact_game.answer(request.user, int(sent), request.POST.get("pick", ""), request.POST.get("text", ""),
-                                  request.POST.get("seconds"))
+        row, fresh = fact_game.answer(request.user, int(sent), pick, request.POST.get("text", ""),
+                                      request.POST.get("seconds"))
     except fact_game.Gone:
         return JsonResponse({"card": _question(request, GONE)})
     except Refused as e:
         return JsonResponse({"error": str(e)}, status=400)
     # A skipped statement shows nothing about itself: straight on to the next one
     card = _result(request, row) if row.choice in JUDGED else _question(request)
-    return JsonResponse({"card": card, "reading": _reading(request)})
+    events = []
+    if fresh and row.choice in JUDGED and before is not None:
+        events = game_rewards.play_events(request.user, before)
+        seen_badges = {e.get("title") for e in events if e.get("kind") == "badge"}
+        now_badges = game_rewards.earned_badges(request.user)
+        for key, (name, how, icon, _) in game_rewards.BADGES.items():
+            if key in now_badges and key not in had_badges and name not in seen_badges:
+                tier = game_rewards.badge_tier(key)
+                events.append({
+                    "kind": "badge",
+                    "title": name,
+                    "text": how,
+                    "icon": icon,
+                    "tier": tier,
+                    "colour": game_rewards.BADGE_HEX[tier],
+                })
+    return JsonResponse({"card": card, "reading": _reading(request), "events": events})
 
 
 @area_required(GAME_FLAG, on_denied="json")

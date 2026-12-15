@@ -15,6 +15,7 @@ import logging
 from collections import defaultdict
 from datetime import timedelta
 
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, Q, Sum
@@ -39,17 +40,17 @@ COUNTED = ["answers", "checks", "checks_right", "points", "proven"]
 
 def work_points():
     """What reading a source and answering earns, whatever the answer."""
-    return float(game_setting("GAME_POINTS_SOURCE_READ", 50))
+    return float(game_setting("GAME_POINTS_SOURCE_READ", 15))
 
 
 def settled_bonus():
     """What is added when a statement is settled the way the reader answered."""
-    return float(game_setting("GAME_POINTS_SOURCE_SETTLED", 25))
+    return float(game_setting("GAME_POINTS_SOURCE_SETTLED", 5))
 
 
 def recall_points_worth():
     """What answering a recall check correctly without the source earns."""
-    return float(game_setting("GAME_POINTS_SOURCE_RECALL", 30))
+    return float(game_setting("GAME_POINTS_SOURCE_RECALL", 10))
 
 
 def lit_expert_thresholds():
@@ -157,7 +158,7 @@ class Pages:
         giving Literature experts in the taxon's group extra weight."""
         readers, counted = [], {row.player_id}   # nobody counts twice: not with an answer and a vote, and never for themselves
         for other in others:
-            if other.player_id in proven:
+            if other.player_id in proven and other.player_id not in counted:
                 counted.add(other.player_id)
                 w = (weights or {}).get(other.player_id, 1.0)
                 readers.append((other.choice == rules.YES, w))
@@ -214,6 +215,13 @@ def _lit_weights(players, subject_groups):
     return out
 
 
+def lit_weights_for(players, subjects):
+    """{subject: {player_id: 2.0}} for Literature experts among ``players`` in any group covering ``subjects``."""
+    if not players or not subjects:
+        return {}
+    return _lit_weights(players, _subject_groups(subjects))
+
+
 def score(rows, cause="", others=None):
     """Judge these answers again and save what changed. The caller holds their rows (select_for_update), so two runs at
     once cannot write over each other. ``others``: every answer to their statements, when the caller has them at hand.
@@ -246,7 +254,7 @@ def score(rows, cause="", others=None):
         pts = (
             rules.points(row.choice, outcome, row.paid, work, bonus, cost)
             if row.source_shown
-            else rules.recall_points(row.choice, outcome, recall_worth, cost)
+            else rules.recall_points(row.choice, outcome, recall_worth, cost, paid=row.paid)
         )
         new = {"right": outcome.right, "confidence": round(outcome.confidence, 4), "settled": outcome.settled,
                "proof": outcome.proof, "points": pts}
@@ -297,9 +305,9 @@ def refresh_fact_skills(players, proven_readers=None):
     seen_keys = set()
     for (pid, rank, branch), (checked, checks, checks_right, recall, recall_right) in tallies.items():
         seen_keys.add((pid, rank, branch))
-        judged = checks + recall
-        right = checks_right + recall_right
-        is_expert = rules.lit_expert(pid in proven_readers, checked, judged, right, min_checked, min_judged, min_acc)
+        # Literature-expert trust uses source-verified reading checks only (never binary memory recall guesses);
+        # recall and recall_right remain stored for stats/display.
+        is_expert = rules.lit_expert(pid in proven_readers, checked, checks, checks_right, min_checked, min_judged, min_acc)
         prev = existing.get((pid, rank, branch))
         if prev is None:
             to_create.append(PlayerFactSkill(
@@ -328,6 +336,48 @@ def refresh_fact_skills(players, proven_readers=None):
             to_update, ["checked", "checks", "checks_right", "recall", "recall_right", "proven", "proven_at"],
             batch_size=500,
         )
+
+
+def _sync_player_scores(players):
+    """
+    Refresh PlayerScore.score for these players using per-player row locks instead of game_scoring's global
+    advisory lock, leaving image-only rating/accuracy/judged/viewed/labelled untouched.
+    """
+    from .game_scoring import _chronological_score
+    from .models import AnswerPoints, PlayerScore
+
+    pids = sorted(set(players))
+    if not pids:
+        return
+    existing = sorted(get_user_model().objects.filter(id__in=pids).values_list("id", flat=True))
+    if not existing:
+        return
+
+    img_by_player = defaultdict(list)
+    for pid, when, idx, pts in (
+        AnswerPoints.objects.filter(answer__player_id__in=existing)
+        .order_by("answer__player_id", "answer__answered_at", "answer__index")
+        .values_list("answer__player_id", "answer__answered_at", "answer__index", "points")
+    ):
+        img_by_player[pid].append((when, idx, pts))
+
+    fact_by_player = defaultdict(list)
+    for pid, when, created, pk, pts in (
+        FactGameAnswer.objects.filter(player_id__in=existing, choice__in=JUDGED)
+        .order_by("player_id", "answered_at", "pk")
+        .values_list("player_id", "answered_at", "created_at", "pk", "points")
+    ):
+        fact_by_player[pid].append((when or created, pk, pts))
+
+    score_rows = list(PlayerScore.objects.select_for_update().filter(player_id__in=existing).order_by("player_id"))
+    if len(score_rows) < len(existing):
+        PlayerScore.objects.bulk_create([PlayerScore(player_id=pid) for pid in existing], ignore_conflicts=True)
+        score_rows = list(PlayerScore.objects.select_for_update().filter(player_id__in=existing).order_by("player_id"))
+    now = timezone.now()
+    for row in score_rows:
+        row.score = _chronological_score(img_by_player.get(row.player_id, ()), fact_by_player.get(row.player_id, ()))
+        row.updated_at = now
+    PlayerScore.objects.bulk_update(score_rows, ["score", "updated_at"], batch_size=500)
 
 
 def count_again(players):
@@ -362,8 +412,7 @@ def count_again(players):
                 flipped.add(reader.pk)
         FactGameReader.objects.bulk_update(readers, COUNTED, batch_size=500)
         refresh_fact_skills(players, proven_now)
-    from .game_scoring import sync_player_scores
-    sync_player_scores(players)
+        _sync_player_scores(players)
     return flipped
 
 

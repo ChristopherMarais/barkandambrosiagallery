@@ -22,6 +22,7 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
     <button type="submit" name="pick" value="skip" class="btn-secondary fg-tap" data-testid="fg-skip">Skip</button>
   </div>
   <p class="fg-hint">Memory checks earn bonus points when right and cost nothing if missed.</p>
+  <p class="fg-hint fg-kbd-hint">Keys: 1&ndash;2 or Y/N to pick, Enter to submit, S to skip.</p>
 </form>
 {% else %}
 <form class="fg-card" method="post" action="{% url 'fact_game_answer' %}" data-fg="answer" data-testid="fg-question">{% csrf_token %}
@@ -55,11 +56,12 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
     <button type="submit" name="pick" value="no_access" class="btn-secondary fg-tap" data-testid="fg-no-access">I can&rsquo;t open the source</button>
   </div>
   <p class="fg-hint">Skipping costs nothing.</p>
+  <p class="fg-hint fg-kbd-hint">Keys: 1&ndash;3 or Y/N/M to pick, Enter to submit, S to skip.</p>
 </form>
 {% endif %}
 {% else %}
 <div class="fg-card" data-testid="fg-nothing-left">
   {% if note %}<p class="fg-note" role="status">{{ note }}</p>{% endif %}
-  <p>{% if focus %}Nothing more to read about {{ focus|lower }} right now. Pick another kind above.{% else %}You have read everything we have for now. More comes when more groups of beetles are open.{% endif %}</p>
+  <p>{% if focus and group %}Nothing more to read about {{ focus|lower }} in {{ group }} right now. Pick another kind or group above.{% elif focus %}Nothing more to read about {{ focus|lower }} right now. Pick another kind above.{% elif group %}Nothing more to read in {{ group }} right now. Pick another group above.{% else %}You have read everything we have for now. More comes when more groups of beetles are open.{% endif %}</p>
 </div>
 {% endif %}
