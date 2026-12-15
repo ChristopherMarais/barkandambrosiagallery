@@ -54,7 +54,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
         <details id="optionsPanel" class="group rounded-lg border border-gray-200 bg-white shadow-xs" data-testid="classify-options">
             <summary class="flex items-center justify-between gap-3 cursor-pointer list-none px-4 py-3">
                 <span class="flex items-center gap-2 text-sm font-semibold text-gray-700">
-                    <i class="fi fi-rr-settings-sliders cls-icon text-gray-500"></i> Options
+                    <i class="fi fi-rr-settings-sliders cls-icon text-gray-500"></i> Model options
                 </span>
                 <span class="flex items-center gap-2 min-w-0">
                     <span id="optionsSummary" class="truncate text-xs text-gray-500" data-testid="options-summary"></span>
@@ -212,9 +212,6 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
 
             <div id="ranksPanel" class="hidden mt-4 divide-y divide-gray-100 text-sm" data-testid="ranks-panel"></div>
 
-            {# One link for the name the selected box is reported as, when our species list has it (taxon_links.py) #}
-            <p id="aboutTaxon" class="hidden mt-3 text-sm" data-testid="about-taxon"></p>
-
             {% if areas.flag_images %}
             {# Flag a wrong box or name on a kept photo; posts to report_roi (GameReport) for curators #}
             <div id="aiFlag" class="hidden mt-3" data-testid="ai-flag" data-flag-url="{% url 'report_roi' '00000000-0000-0000-0000-000000000000' %}">
@@ -265,7 +262,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
     <div class="space-y-3 text-sm text-gray-700">
       <p>IBBI-AI is a screening tool and its answers can be wrong.</p>
       <p><strong>What we keep.</strong> If IBBI-AI finds a bark or ambrosia beetle in an image you submit, we add that image to the Bark &amp; Ambrosia Beetle Gallery as an <em>unvalidated</em> image, with the proposed labels, so experts can check it. We remove GPS location data from the copy we keep. We do not keep images where no beetle is found, and we do not keep an image we already have.</p>
-      <p><strong>Your choice.</strong> Tick &ldquo;Don't keep my image&rdquo; under Options at any time and we will not keep what you submit. You can change your mind for each image. Only submit images you have the right to share, and no images of people.</p>
+      <p><strong>Your choice.</strong> Tick &ldquo;Don't keep my image&rdquo; under Model options at any time and we will not keep what you submit. You can change your mind for each image. Only submit images you have the right to share, and no images of people.</p>
       <p class="text-xs text-gray-500">Kept images may be shown in the gallery and used for research on bark and ambrosia beetles. To have one removed, contact the gallery team.</p>
     </div>
     <label class="mt-4 flex items-center gap-2 text-sm text-gray-800">
@@ -353,7 +350,6 @@ document.addEventListener('DOMContentLoaded', () => {
         confCount: document.getElementById('confCount'),
         keepHint: document.getElementById('keepHint'),
         ranksPanel: document.getElementById('ranksPanel'),
-        aboutTaxon: document.getElementById('aboutTaxon'),
         aiFlag: document.getElementById('aiFlag'),
         aiFlagBtn: document.getElementById('aiFlagBtn'),
         aiFlagPanel: document.getElementById('aiFlagPanel'),
@@ -457,13 +453,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const det = state.detections[index];
         renderRanks(det);
-        renderAbout(det);
         renderFlag(det);
 
         // Update Chart Label
-        ui.chartLabel.innerText = `${det.label} (${Math.round(confidenceOf(det) * 100)}%)`;
+        ui.chartLabel.innerText = `${displayLabel(det)} (${Math.round(confidenceOf(det) * 100)}%)`;
         ui.chartLabel.className = "text-xs font-bold text-white px-2 py-1 rounded-sm shadow-xs transition-colors";
-        ui.chartLabel.style.backgroundColor = getBoxColor(index);
+        ui.chartLabel.style.backgroundColor = getDetectionColor(det);
 
         // The most likely species, best first (the newer service sends them as candidates)
         const candidates = det.candidates
@@ -476,8 +471,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         state.chart.data.labels = sorted.map(i => i.name);
         state.chart.data.datasets[0].data = sorted.map(i => i.p * 100);
-        state.chart.data.datasets[0].backgroundColor = getBoxColor(index, 0.6);
-        state.chart.data.datasets[0].borderColor = getBoxColor(index, 1);
+        state.chart.data.datasets[0].backgroundColor = getDetectionColor(det, 0.6);
+        state.chart.data.datasets[0].borderColor = getDetectionColor(det, 1);
 
         // Adjust chart height dynamically (approx 30px per bar)
         const newHeight = Math.max(300, sorted.length * 35);
@@ -521,7 +516,6 @@ document.addEventListener('DOMContentLoaded', () => {
         ui.chartWrapper.classList.toggle('hidden', index === -1);
         if (index !== -1) { updateChartData(index); return; }
         ui.ranksPanel.classList.add('hidden');
-        ui.aboutTaxon.classList.add('hidden');
         renderFlag(null);
         ui.chartLabel.textContent = state.detections.length ? 'Move the slider left to see boxes' : 'No beetles found';
         ui.chartLabel.className = 'text-xs font-medium text-gray-500 bg-gray-100 px-2 py-1 rounded-sm';
@@ -544,23 +538,6 @@ document.addEventListener('DOMContentLoaded', () => {
         return a;
     }
     const inItalics = rank => rank === 'genus' || rank === 'species';
-
-    // One plain link for the name the selected box is reported as
-    function renderAbout(det) {
-        const best = det.best_taxon || {};
-        const name = document.createElement('span');
-        name.className = inItalics(best.rank) ? 'italic' : '';
-        name.textContent = best.name;
-        const text = document.createElement('span');
-        text.className = 'underline';
-        text.append('About ', name);
-        const icon = document.createElement('i');
-        icon.className = 'fi fi-rr-arrow-up-right-from-square ml-2 text-xs align-middle';
-        icon.setAttribute('aria-hidden', 'true');
-        const link = taxonLink(best.link, 'text-gray-600 hover:text-gray-800', text, icon);
-        ui.aboutTaxon.replaceChildren(...(link ? [link] : []));
-        ui.aboutTaxon.classList.toggle('hidden', !link);
-    }
 
     // Flag a kept box (signed-in users only): posts to report_roi (GameReport) for curators
     function renderFlag(det) {
@@ -617,38 +594,247 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Subfamily to species: what the model says at each rank, greyed where it is not sure
+    // Subfamily to species: what the model says at each rank, greyed where it is not sure.
+    // For one-step detectors without per-rank levels, show a single clean species row when linked.
     function renderRanks(det) {
-        const panel = document.getElementById('ranksPanel');
-        if (!det.levels) { panel.classList.add('hidden'); panel.innerHTML = ''; return; }
-        panel.innerHTML = '';
+        const panel = ui.ranksPanel;
+        panel.replaceChildren();
+        if (!det.levels) {
+            const best = det.best_taxon;
+            if (!best || !best.link) { panel.classList.add('hidden'); return; }
+            const rank = best.rank || 'species';
+            const link = taxonLink(best.link, 'underline hover:text-black', best.name);
+            if (!link) { panel.classList.add('hidden'); return; }
+            const row = document.createElement('div');
+            row.className = 'flex items-baseline justify-between gap-3 py-1.5';
+            const name = document.createElement('span');
+            const badge = document.createElement('span');
+            badge.className = 'text-[10px] uppercase tracking-wide text-gray-500 mr-2';
+            badge.textContent = rank;
+            const taxon = document.createElement('span');
+            taxon.className = inItalics(rank) ? 'italic' : '';
+            taxon.append(link);
+            name.append(badge, taxon);
+            const pct = document.createElement('span');
+            pct.className = 'tabular-nums text-xs';
+            pct.textContent = `${Math.round(confidenceOf(det) * 100)}%`;
+            row.append(name, pct);
+            panel.appendChild(row);
+            panel.classList.remove('hidden');
+            return;
+        }
         ['subfamily', 'tribe', 'genus', 'species'].forEach(rank => {
             const level = det.levels[rank];
             if (!level) return;
             const row = document.createElement('div');
             row.className = 'flex items-baseline justify-between gap-3 py-1.5' + (level.known ? '' : ' text-gray-500');
             const name = document.createElement('span');
-            name.innerHTML = `<span class="text-[10px] uppercase tracking-wide text-gray-500 mr-2">${rank}</span>`;
+            const badge = document.createElement('span');
+            badge.className = 'text-[10px] uppercase tracking-wide text-gray-500 mr-2';
+            badge.textContent = rank;
             const taxon = document.createElement('span');
             taxon.className = inItalics(rank) ? 'italic' : '';
             // a name of ours is a link; the "?" of a rank the model is not sure of stays outside it
             const link = taxonLink(level.link, 'underline hover:text-black', level.taxon);
             taxon.append(link || level.taxon, level.known ? '' : ' ?');
-            name.appendChild(taxon);
+            name.append(badge, taxon);
             const pct = document.createElement('span');
             pct.className = 'tabular-nums text-xs';
             pct.textContent = `${Math.round(level.prob * 100)}%`;
             row.append(name, pct);
             panel.appendChild(row);
         });
-        panel.classList.remove('hidden');
+        panel.classList.toggle('hidden', !panel.childElementCount);
     }
 
     // --- Canvas & Interaction Logic ---
 
-    function getBoxColor(index, alpha=1) {
-        const hue = (index * 137.508) % 360;
-        return `hsla(${hue}, 70%, 50%, ${alpha})`;
+    function normTaxon(name) {
+        return String(name || '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+    }
+
+    function isUnrecognised(det) {
+        if (!det) return false;
+        if (det.depth === 0) return true;
+        const label = String(det.label || '').trim();
+        return /^(unrecogni[sz]ed|unknown\b.*not a known|.*not a known bark)/i.test(label);
+    }
+
+    function displayLabel(det) {
+        return isUnrecognised(det) ? 'unrecognised' : String((det && det.label) || '');
+    }
+
+    function hashUnit(str) {
+        let h = 2166136261;
+        for (let i = 0; i < str.length; i++) {
+            h ^= str.charCodeAt(i);
+            h = Math.imul(h, 16777619);
+        }
+        return (h >>> 0) / 4294967296;
+    }
+
+    // Taxonomic hue tree: subfamilies occupy separated sectors of the 360-deg wheel; tribes subdivide their subfamily,
+    // genera subdivide their tribe, and species subdivide their genus. Built once from #model-taxa.
+    const taxonColors = (function buildTaxonHueTree() {
+        const intervals = new Map();
+        const speciesPaths = new Map();
+        const genusPaths = new Map();
+        const tribePaths = new Map();
+        const root = new Map();
+
+        function ensureChild(map, rawName) {
+            const k = normTaxon(rawName);
+            if (!k) return null;
+            if (!map.has(k)) map.set(k, { key: k, children: new Map() });
+            return map.get(k);
+        }
+
+        function mergeNodes(nodes, targetMap, ancestors) {
+            (nodes || []).forEach(node => {
+                if (!node || !node.name) return;
+                const entry = ensureChild(targetMap, node.name);
+                if (!entry) return;
+                const path = [...ancestors, entry.key];
+                if (node.children && node.children.length) {
+                    if (path.length === 2 && !tribePaths.has(entry.key)) tribePaths.set(entry.key, path);
+                    if (path.length === 3 && !genusPaths.has(entry.key)) genusPaths.set(entry.key, path);
+                    mergeNodes(node.children, entry.children, path);
+                } else if (path.length === 4 && !speciesPaths.has(entry.key)) {
+                    speciesPaths.set(entry.key, path);
+                }
+            });
+        }
+
+        try {
+            const el = document.getElementById('model-taxa');
+            const parsed = el ? JSON.parse(el.textContent) : null;
+            if (parsed && parsed.lists) {
+                Object.values(parsed.lists).forEach(list => mergeNodes(list.tree, root, []));
+            }
+        } catch (e) { /* falls back to deterministic hierarchical hashing */ }
+
+        function leafCount(node) {
+            if (!node.children.size) return 1;
+            let total = 0;
+            node.children.forEach(ch => { total += leafCount(ch); });
+            return total;
+        }
+
+        const GAPS = [12, 4, 1.5, 0];
+
+        function allocate(map, lo, hi, depthIdx, prefix) {
+            const entries = [...map.values()].sort((a, b) => a.key.localeCompare(b.key));
+            if (!entries.length) return;
+            const span = Math.max(0, hi - lo);
+            const rawGap = GAPS[depthIdx] || 0;
+            const gapCount = depthIdx === 0 ? entries.length : Math.max(0, entries.length - 1);
+            const gap = gapCount > 0 ? Math.min(rawGap, (span * 0.35) / gapCount) : 0;
+            const usable = Math.max(0, span - gap * gapCount);
+            const weights = entries.map(e => Math.pow(leafCount(e), depthIdx === 0 ? 0.72 : 0.8));
+            const totalWeight = weights.reduce((s, w) => s + w, 0) || 1;
+
+            let cursor = lo + (depthIdx === 0 ? gap * 0.5 : 0);
+            entries.forEach((entry, idx) => {
+                const width = usable * (weights[idx] / totalWeight);
+                const start = cursor;
+                const end = cursor + width;
+                const pathKey = prefix ? `${prefix}|${entry.key}` : entry.key;
+                intervals.set(`${depthIdx + 1}:${pathKey}`, [start, end]);
+                if (entry.children.size) allocate(entry.children, start, end, depthIdx + 1, pathKey);
+                cursor = end + gap;
+            });
+        }
+
+        allocate(root, 12, 372, 0, '');
+        return { intervals, speciesPaths, genusPaths, tribePaths };
+    })();
+
+    function resolveDetectionHue(det) {
+        const tax = det.taxonomy || {};
+        const levels = det.levels;
+        let depth = 4;
+        let sf, tr, gn, sp;
+        if (levels) {
+            const raw = Number(det.depth);
+            depth = (Number.isFinite(raw) && raw >= 1) ? Math.min(4, Math.round(raw)) : 4;
+            sf = normTaxon((levels.subfamily && levels.subfamily.taxon) || tax.subfamily);
+            tr = normTaxon((levels.tribe && levels.tribe.taxon) || tax.tribe);
+            gn = normTaxon((levels.genus && levels.genus.taxon) || tax.genus);
+            sp = normTaxon((levels.species && levels.species.taxon) || tax.species || det.species);
+        } else {
+            sp = normTaxon(tax.species || det.species || det.label);
+            sf = normTaxon(tax.subfamily);
+            tr = normTaxon(tax.tribe);
+            gn = normTaxon(tax.genus);
+        }
+        // Fill missing upper ranks from the prebuilt tree when possible (e.g. one-step detector)
+        const knownPath = (sp && taxonColors.speciesPaths.get(sp))
+            || (gn && taxonColors.genusPaths.get(gn))
+            || (tr && taxonColors.tribePaths.get(tr));
+        if (knownPath) {
+            if (!sf) sf = knownPath[0] || '';
+            if (!tr) tr = knownPath[1] || '';
+            if (!gn) gn = knownPath[2] || '';
+        }
+
+        const active = [sf, tr, gn, sp].slice(0, depth);
+        let hue = null;
+        if (active.every(Boolean)) {
+            const exact = taxonColors.intervals.get(`${depth}:${active.join('|')}`);
+            if (exact) hue = (exact[0] + exact[1]) * 0.5;
+        }
+        if (hue === null) {
+            for (let k = Math.min(depth, active.length) - 1; k >= 1; k--) {
+                const ancestor = active.slice(0, k);
+                if (!ancestor.every(Boolean)) continue;
+                const arc = taxonColors.intervals.get(`${k}:${ancestor.join('|')}`);
+                if (arc) {
+                    const seed = active.filter(Boolean).join('|');
+                    hue = arc[0] + (arc[1] - arc[0]) * (0.1 + 0.8 * hashUnit(seed));
+                    break;
+                }
+            }
+        }
+        if (hue === null) {
+            // Deterministic hierarchical string-hash fallback when taxon is outside #model-taxa
+            if (sf) {
+                hue = hashUnit('sf:' + sf) * 360;
+                if (depth >= 2 && tr) hue += (hashUnit('tr:' + sf + '|' + tr) - 0.5) * 44;
+                if (depth >= 3 && gn) hue += (hashUnit('gn:' + sf + '|' + tr + '|' + gn) - 0.5) * 16;
+                if (depth >= 4 && sp) hue += (hashUnit('sp:' + sf + '|' + tr + '|' + gn + '|' + sp) - 0.5) * 6;
+            } else {
+                hue = hashUnit('fb:' + (sp || normTaxon(det.label))) * 360;
+            }
+        }
+        return { hue: ((hue % 360) + 360) % 360, depth, speciesKey: sp || normTaxon(det.label) };
+    }
+
+    function getDetectionColor(det, alpha = 1) {
+        if (!det || isUnrecognised(det)) {
+            return `rgba(17, 24, 39, ${alpha})`;
+        }
+        const { hue, depth, speciesKey } = resolveDetectionHue(det);
+        const conf = Math.max(0, Math.min(1, Number(confidenceOf(det)) || 0));
+        let sat, light;
+        if (depth >= 4) {
+            sat = 58 + conf * 30;
+            const offset = (hashUnit('sp-l:' + speciesKey) - 0.5) * 6;
+            light = Math.max(39, Math.min(51, (48 - conf * 6) + offset));
+        } else if (depth === 3) {
+            sat = 38 + conf * 26;
+            light = 50 - conf * 5;
+        } else if (depth === 2) {
+            sat = 24 + conf * 20;
+            light = 52 - conf * 5;
+        } else {
+            sat = 15 + conf * 13;
+            light = 54 - conf * 5;
+        }
+        return `hsla(${hue.toFixed(1)}, ${sat.toFixed(1)}%, ${light.toFixed(1)}%, ${alpha})`;
+    }
+
+    function getBoxColor(index, alpha = 1) {
+        return getDetectionColor(state.detections[index], alpha);
     }
 
     function getNaturalCoords(clientX, clientY) {
@@ -719,23 +905,44 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const isHovered = (i === state.hoveredIndex);
             const isSelected = (i === state.selectedIndex);
-            const color = getBoxColor(i);
+            const active = isHovered || isSelected;
+            const unrecognised = isUnrecognised(det);
+            const color = getDetectionColor(det);
+            const coreWidth = active ? activeLineWidth : baseLineWidth;
 
-            // Draw Box
-            ctx.beginPath();
-            ctx.lineWidth = (isHovered || isSelected) ? activeLineWidth : baseLineWidth;
-            ctx.strokeStyle = color;
-            ctx.rect(x1, y1, w, h);
-            ctx.stroke();
+            // Draw Box: unrecognised beetles use a black-and-white double outline (matching roi_box_css.html)
+            if (unrecognised) {
+                const halo = Math.max(1.5 * scale, 1.5);
+                ctx.save();
+                ctx.lineWidth = coreWidth + halo * 2;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+                ctx.strokeRect(x1, y1, w, h);
+                ctx.lineWidth = coreWidth;
+                ctx.strokeStyle = 'rgba(17, 24, 39, 0.92)';
+                ctx.strokeRect(x1, y1, w, h);
+                const inset = (coreWidth + halo) * 0.5;
+                if (w > inset * 2 + 2 && h > inset * 2 + 2) {
+                    ctx.lineWidth = Math.max(1 * scale, 1);
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+                    ctx.strokeRect(x1 + inset, y1 + inset, w - inset * 2, h - inset * 2);
+                }
+                ctx.restore();
+            } else {
+                ctx.beginPath();
+                ctx.lineWidth = coreWidth;
+                ctx.strokeStyle = color;
+                ctx.rect(x1, y1, w, h);
+                ctx.stroke();
+            }
 
             // Highlight & Label Logic
-            if (isHovered || isSelected) {
-                ctx.fillStyle = getBoxColor(i, 0.15);
-                ctx.fill();
+            if (active) {
+                ctx.fillStyle = getDetectionColor(det, 0.15);
+                ctx.fillRect(x1, y1, w, h);
 
                 // Text Setup
                 ctx.font = `bold ${fontSize}px sans-serif`;
-                const label = `${det.label} ${Math.round(confidenceOf(det) * 100)}%`;
+                const label = `${displayLabel(det)} ${Math.round(confidenceOf(det) * 100)}%`;
                 const textMetrics = ctx.measureText(label);
 
                 // Background Dimensions
@@ -757,6 +964,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Draw Label Background
                 ctx.fillStyle = color;
                 ctx.fillRect(lx, ly, bgW, bgH);
+                if (unrecognised) {
+                    ctx.save();
+                    ctx.lineWidth = Math.max(1 * scale, 1);
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+                    ctx.strokeRect(lx, ly, bgW, bgH);
+                    ctx.restore();
+                }
 
                 // Draw Text
                 ctx.fillStyle = "#ffffff";
@@ -1365,9 +1579,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     btn.className = "cls-pill h-8 px-3 gap-2 bg-gray-100 hover:bg-gray-200 text-xs font-medium transition-colors border border-transparent focus:border-gray-500";
                     const dot = document.createElement('span');
                     dot.className = 'w-2.5 h-2.5 rounded-full shrink-0';
-                    dot.style.backgroundColor = getBoxColor(i);
+                    dot.style.backgroundColor = getDetectionColor(det);
+                    if (isUnrecognised(det)) {
+                        dot.style.boxShadow = '0 0 0 1px #ffffff, 0 0 0 2px #111827';
+                    }
                     const labelSpan = document.createElement('span');
-                    labelSpan.textContent = det.label;
+                    labelSpan.textContent = displayLabel(det);
                     const pctSpan = document.createElement('span');
                     pctSpan.className = 'text-gray-500';
                     pctSpan.textContent = `${Math.round(confidenceOf(det) * 100)}%`;

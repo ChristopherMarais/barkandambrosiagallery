@@ -59,7 +59,7 @@ class OptionsTests(PageCase):
         tool = between(page, '<h1 class="page-title">IBBI-AI</h1>', 'id="canvasContainer"')
         self.assertEqual(tool.count("<details"), 1)   # one disclosure, not one per setting
         options = self.options(page)
-        self.assertRegex(options, r"</i>\s*Options\s*</span>")
+        self.assertRegex(options, r"</i>\s*Model options\s*</span>")
         for marker in ('id="modelSelect"', 'data-testid="ibbi-link"', 'data-testid="model-help"', 'id="dontKeep"'):
             self.assertIn(marker, options, marker)
         self.assertNotRegex(opening_tag(page, 'id="optionsPanel"'), r"\sopen[\s>=]")   # folded away until wanted

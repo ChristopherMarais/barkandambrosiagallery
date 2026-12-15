@@ -15,6 +15,7 @@ for a box the model labelled differently or not at all.
 The AI page uses the same code: a photo kept from it gets its ROIs here, and a photo already in the gallery (opened
 from its specimen page) only gets suggestions on its ROIs that have none as good yet (attach_suggestions).
 """
+import datetime
 import re
 import threading
 
@@ -25,7 +26,7 @@ from django.utils import timezone
 
 from . import roi_defaults
 from .bbox_rules import TOLERANCE
-from .models import Beetles, ModelPrediction, Taxon
+from .models import Beetles, ModelPrediction, RoiDifficulty, Taxon
 
 from beetlesgallery.tools import ibbi_models  # the models on offer (one list for the service and the site)
 
@@ -273,15 +274,25 @@ class _Suggestions:
         )[:5]
         species_level = (det.get("levels") or {}).get("species") or {}
         confidence = species_level.get("prob", det.get("confidence", det.get("score")))
+        conf = min(1.0, max(0.0, float(confidence or 0)))
         _, created = ModelPrediction.objects.get_or_create(
             roi=roi, model_name=self.model_name, model_version="",
             defaults=dict(
                 valid_species_id=best.valid_species_id, taxon=best,
-                confidence=min(1.0, max(0.0, float(confidence or 0))),
+                confidence=conf,
                 top_k=[{"valid_species_id": t.valid_species_id, "confidence": round(float(p), 4)} for t, p in runners],
                 rank_confidence=rank_confidence(det.get("levels"), self.ranks), uploaded_by=self.user,
             ),
         )
+        if created:
+            RoiDifficulty.objects.update_or_create(
+                roi=roi,
+                defaults=dict(
+                    model_difficulty=round(1 - conf, 4),
+                    model_name=self.model_name,
+                    model_updated_at=timezone.now(),
+                ),
+            )
         return created
 
 
@@ -293,6 +304,20 @@ def _overlapping(box, boxed):
 
 def _boxed(rois):
     return [((r.bbox_x, r.bbox_y, r.bbox_width, r.bbox_height), r) for r in rois if r.bbox_x is not None]
+
+
+def _verbatim_label(det, depth):
+    """Clean reported label for partial-depth identifications (1 <= depth < 4), or None."""
+    if not (1 <= depth < len(ibbi_models.LEVELS)):
+        return None
+    label = ibbi_models.clean(det.get("label"))
+    if not label:
+        rank = ibbi_models.LEVELS[depth - 1]
+        label = ibbi_models.clean(((det.get("levels") or {}).get(rank) or {}).get("taxon"))
+    norm = label.lower()
+    if not norm or norm in ("unrecognised", "unrecognized") or "not a known" in norm:
+        return None
+    return label[:255]
 
 
 def add_rois(asset, result, user):
@@ -327,25 +352,35 @@ def add_rois(asset, result, user):
                     counts["already_boxed"] += 1
                 continue
             # The species the model names: a pipeline only labels the box when it is sure down to the species
-            # (depth 4); its best species still becomes the prediction, with the ranks above it.
+            # (depth 4); when sure up to genus/tribe/subfamily (1..3), record the clean reported name as verbatim.
             best = suggestions.best(det)
-            sure = det.get("depth", 4) >= 4
+            raw_depth = det.get("depth", 4)
+            try:
+                depth = 4 if isinstance(raw_depth, bool) or raw_depth is None else int(raw_depth)
+            except (TypeError, ValueError):
+                depth = 4
+            sure = depth >= 4
             taxon = best if sure else None
+            verbatim = _verbatim_label(det, depth)
             audit = dict(
                 bbox_x=box[0], bbox_y=box[1], bbox_width=box[2], bbox_height=box[3],
                 bbox_is_validated=False, bbox_created_by=user, bbox_created_at=now, last_updated_by=user,
             )
             if template is not None:
-                # The image's own metadata stays; the model's species only fills a blank one.
+                # The image's own metadata stays; the model's species/verbatim only fills a blank one.
                 roi, template = template, None
                 for name, value in audit.items():
                     setattr(roi, name, value)
                 if taxon and not roi.depicts_valid_name_id:
                     roi.depicts_valid_name_id = taxon.valid_species_id
+                if verbatim and not roi.depicts_valid_name_id and not roi.depicts_name_verbatim:
+                    roi.depicts_name_verbatim = verbatim
                 roi.save()
             else:
                 roi = Beetles.objects.create(
-                    image_asset=asset, depicts_valid_name_id=taxon.valid_species_id if taxon else None,
+                    image_asset=asset,
+                    depicts_valid_name_id=taxon.valid_species_id if taxon else None,
+                    depicts_name_verbatim=verbatim,
                     **inherited, **audit,
                 )
             det["roi_id"] = str(roi.id)
@@ -401,14 +436,78 @@ PREPARED_AHEAD_PIXELS = 16_000_000
 _ahead = threading.BoundedSemaphore(PREPARED_AHEAD)
 
 
+def _clean_exif_text(value, max_len=None):
+    if not isinstance(value, str):
+        return None
+    cleaned = " ".join(value.replace("\x00", "").split())
+    if not cleaned:
+        return None
+    return cleaned[:max_len] if max_len is not None else cleaned
+
+
+def _parse_exif_date(value):
+    text = _clean_exif_text(value)
+    if not text:
+        return None
+    match = re.match(r"^(\d{4})[:-](\d{2})[:-](\d{2})", text)
+    if not match:
+        return None
+    try:
+        taken = datetime.date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+    except ValueError:
+        return None
+    if not (1970 <= taken.year <= timezone.localdate().year):
+        return None
+    return taken
+
+
+def _extract_safe_exif(img):
+    """
+    Extract non-location EXIF metadata from an open PIL Image: image_date_taken, photographer,
+    photo_usage_statement, and camera. GPS (0x8825) is never read or stored.
+    """
+    meta = {}
+    try:
+        exif = img.getexif()
+        if not exif:
+            return meta
+        try:
+            sub = exif.get_ifd(0x8769) or {}
+        except Exception:
+            sub = {}
+        for raw_date in (sub.get(0x9003), sub.get(0x9004), exif.get(0x0132)):
+            taken = _parse_exif_date(raw_date)
+            if taken is not None:
+                meta["image_date_taken"] = taken
+                break
+        photographer = _clean_exif_text(exif.get(0x013B), max_len=255)
+        if photographer:
+            meta["photographer"] = photographer
+        copyright_text = _clean_exif_text(exif.get(0x8298))
+        if copyright_text:
+            meta["photo_usage_statement"] = copyright_text
+        make = _clean_exif_text(exif.get(0x010F), max_len=120)
+        model = _clean_exif_text(exif.get(0x0110), max_len=120)
+        if make and model:
+            camera = model if model.lower().startswith(make.lower()) else f"{make} {model}"[:120]
+        else:
+            camera = make or model
+        if camera:
+            meta["camera"] = camera[:120]
+    except Exception:
+        pass
+    return meta
+
+
 def prepare_submission(image_bytes):
     """
     The part of keeping a photo that needs neither IBBI-AI's answer nor the database: its hash, the check that it is
-    an image within the limits, the copy without GPS, and the thumbnail. All of it is made in memory and nothing is
-    stored, so the AI page can do it while IBBI-AI is answering (prepare_ahead) and nobody waits for it afterwards.
+    an image within the limits, safe non-location EXIF metadata, the copy without GPS, and the thumbnail. All of it is
+    made in memory and nothing is stored, so the AI page can do it while IBBI-AI is answering (prepare_ahead) and
+    nobody waits for it afterwards.
 
     Returns {"sha256": the hash, "photo": what image_pipeline.store_prepared stores (None when it is not a usable
-    image), "error": what went wrong making that, if anything}.
+    image), "error": what went wrong making that, if anything, "exif": safe EXIF fields}.
     """
     import hashlib
     import io
@@ -417,7 +516,7 @@ def prepare_submission(image_bytes):
 
     from .image_pipeline import prepare_original_and_thumb96
 
-    prepared = {"sha256": hashlib.sha256(image_bytes).hexdigest(), "photo": None, "error": None}
+    prepared = {"sha256": hashlib.sha256(image_bytes).hexdigest(), "photo": None, "error": None, "exif": {}}
     try:
         with Image.open(io.BytesIO(image_bytes)) as probe:
             if probe.width * probe.height > MAX_SUBMISSION_PIXELS:
@@ -425,6 +524,11 @@ def prepare_submission(image_bytes):
             probe.verify()
     except Exception:
         return prepared
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as meta_img:
+            prepared["exif"] = _extract_safe_exif(meta_img)
+    except Exception:
+        prepared["exif"] = {}
     try:
         prepared["photo"] = prepare_original_and_thumb96(prepared["sha256"], without_location(image_bytes))
     except Exception as exc:
@@ -523,6 +627,15 @@ def save_classifier_submission(image_bytes, filename, result, user=None, prepare
     saved = store_prepared(prepared["photo"])   # only now is anything written
     safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", filename or "image")[:120]
     submitter = user if getattr(user, "is_authenticated", False) else None
+    exif = prepared.get("exif") or {}
+    model_used = result.get("model_used")
+    if model_used:
+        model_label = readable_model_name(f"{MODEL_PREFIX}{model_used}")
+        notes = f"Submitted to IBBI-AI on the AI page ({model_label}); boxes and species are proposals to be checked."
+    else:
+        notes = "Submitted to IBBI-AI on the AI page; boxes and species are proposals to be checked."
+    if exif.get("camera"):
+        notes = f"{notes} Camera: {exif['camera']}."
     try:
         with transaction.atomic():
             asset = ImageAsset.objects.create(
@@ -532,7 +645,11 @@ def save_classifier_submission(image_bytes, filename, result, user=None, prepare
                 image_width=saved["image_size"][0], image_height=saved["image_size"][1],
                 thumb_width=saved["thumb_size"][0], thumb_height=saved["thumb_size"][1],
                 image_institution=AI_PAGE_INSTITUTION,
-                image_notes="Submitted to IBBI-AI on the AI page; boxes and species are proposals to be checked.",
+                image_has_multiple_individuals=len(result["detections"]) > 1,
+                image_date_taken=exif.get("image_date_taken"),
+                photographer=exif.get("photographer") or None,
+                photo_usage_statement=exif.get("photo_usage_statement") or None,
+                image_notes=notes,
                 added_by=submitter, last_updated_by=submitter,
             )
             add_rois(asset, result, submitter)

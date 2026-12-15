@@ -373,7 +373,6 @@ class PageTests(SimpleTestCase):
 
     def setUp(self):
         self.link = self.part("function taxonLink(", "const inItalics")
-        self.about = self.part("function renderAbout(", "function renderRanks(")
         self.ranks = self.part("function renderRanks(", "// --- Canvas & Interaction Logic ---")
 
     def test_links_open_in_a_new_tab(self):
@@ -383,9 +382,8 @@ class PageTests(SimpleTestCase):
 
     def test_names_go_into_the_page_as_text(self):
         self.assertIn("a.append(...content);", self.link)
-        self.assertIn("name.textContent = best.name;", self.about)
         self.assertIn("taxon.append(link || level.taxon, level.known ? '' : ' ?');", self.ranks)
-        for script in (self.link, self.about):
+        for script in (self.link, self.ranks):
             self.assertNotIn("innerHTML", script)
         self.assertNotIn("level.taxon}", self.ranks)   # never written into a string of HTML
         self.assertNotIn("level.link}", self.ranks)
@@ -397,27 +395,22 @@ class PageTests(SimpleTestCase):
     def test_each_rank_links_when_the_answer_says_so_and_stays_text_otherwise(self):
         self.assertIn("taxonLink(level.link, 'underline hover:text-black', level.taxon)", self.ranks)
 
-    def test_one_about_link_for_the_selected_box(self):
-        self.assertIn("const best = det.best_taxon || {};", self.about)
-        self.assertIn("text.append('About ', name);", self.about)
-        self.assertIn("taxonLink(best.link, 'text-gray-600 hover:text-gray-800', text, icon)", self.about)
-        self.assertIn("ui.aboutTaxon.classList.toggle('hidden', !link);", self.about)
-        self.assertIn("renderRanks(det);\n        renderAbout(det);", TEMPLATE)   # drawn with the ranks, for the same box
-        self.assertIn("ui.aboutTaxon.classList.add('hidden');", TEMPLATE)   # no box selected: no link
-
-    def test_the_about_link_sits_under_the_ranks_and_starts_hidden(self):
-        order = [TEMPLATE.index(marker) for marker in ('id="probsChart"', 'id="ranksPanel"', 'id="aboutTaxon"', 'id="tagsContainer"')]
+    def test_redundant_about_link_is_removed_and_one_step_detectors_link_inside_ranks_panel(self):
+        self.assertNotIn("aboutTaxon", TEMPLATE)
+        self.assertNotIn("renderAbout", TEMPLATE)
+        self.assertNotIn("data-testid=\"about-taxon\"", TEMPLATE)
+        self.assertNotIn("About ', name", TEMPLATE)
+        self.assertIn("const best = det.best_taxon;", self.ranks)
+        self.assertIn("taxonLink(best.link, 'underline hover:text-black', best.name)", self.ranks)
+        order = [TEMPLATE.index(marker) for marker in ('id="probsChart"', 'id="ranksPanel"', 'id="tagsContainer"')]
         self.assertEqual(order, sorted(order))
-        self.assertIn('<p id="aboutTaxon" class="hidden mt-3 text-sm" data-testid="about-taxon"></p>', TEMPLATE)
 
     def test_the_links_are_grey_and_underlined_with_a_finger_sized_target(self):
-        looks = self.link + self.about + self.ranks
+        looks = self.link + self.ranks
         self.assertIn("a.className = look + ' hit-area';", self.link)   # 44px on a touch screen (input.css)
-        self.assertIn("text.className = 'underline';", self.about)
         for colour in ("blue", "indigo", "purple", "violet"):   # blue is IBBI-AI's and purple the players'
             self.assertNotIn(colour, looks)
 
     def test_a_genus_or_species_is_in_italics(self):
         self.assertIn("const inItalics = rank => rank === 'genus' || rank === 'species';", TEMPLATE)
-        self.assertIn("name.className = inItalics(best.rank) ? 'italic' : '';", self.about)
         self.assertIn("taxon.className = inItalics(rank) ? 'italic' : '';", self.ranks)
