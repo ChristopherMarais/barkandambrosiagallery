@@ -33,7 +33,7 @@ class GroupsTests(PageBehaviourCase):
         self.assertEqual(len(keys), len(set(keys)))
         # by section and tab (access switches, 14 Dec 2026). Specimen pages and downloads are in every account by
         # default, and listed too: each can be taken away from one person
-        self.assertEqual([g["page"] for g in areas.page_groups()][:2], ["Images: Browse", "Images: Annotate"])
+        self.assertEqual([g["page"] for g in areas.page_groups()][:2], ["Images: Image browser", "Images: Annotate"])
         self.assertEqual({areas.BROWSE_IMAGES, areas.DETAILS, areas.DOWNLOAD, areas.FLAG_IMAGES},
                          {a["key"] for a in areas.page_groups()[0]["areas"]})
         self.assertFalse(areas.BASIC_KEYS & set(areas.KEYS))

@@ -80,87 +80,87 @@
                </div>
              </div>
 
-             {# --- All fields (browser-density skipped, #618); same label/value style as browser-pairs (kept). --- #}
-             <dl class="grid grid-cols-3 gap-x-3 gap-y-1.5 text-sm items-baseline mt-3">
+             {# --- All fields (browser-density skipped, #618); stack cleanly on mobile and use 3-column label/value grid from sm upward. --- #}
+             <dl class="grid grid-cols-1 sm:grid-cols-3 gap-x-3 gap-y-1 sm:gap-y-1.5 text-sm items-baseline mt-3">
                 {% if b.depicts_specimen %}
-                  <dt class="col-span-1 text-gray-600">Specimen ID</dt>
-                  <dd class="col-span-2 text-gray-800 truncate">{{ b.depicts_specimen }}</dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Specimen ID</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0">{{ b.depicts_specimen }}</dd>
                 {% endif %}
 
                 {% if b.has_multiple_aspect %}
-                  <dt class="col-span-1 text-gray-600">Aspect</dt>
-                  <dd class="col-span-2 text-gray-800 italic">Multiple</dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Aspect</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0 italic">Multiple</dd>
                 {% elif b.aspect %}
-                  <dt class="col-span-1 text-gray-600">Aspect</dt>
-                  <dd class="col-span-2 text-gray-800">{{ b.aspect }}</dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Aspect</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0">{{ b.aspect }}</dd>
                 {% endif %}
 
                 {% if b.image_asset.image_has_multiple_individuals is not None %}
-                  <dt class="col-span-1 text-gray-600">Multiple individuals</dt>
-                  <dd class="col-span-2 text-gray-800">{% if b.image_asset.image_has_multiple_individuals %}Yes{% else %}No{% endif %}</dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Multiple individuals</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0">{% if b.image_asset.image_has_multiple_individuals %}Yes{% else %}No{% endif %}</dd>
                 {% endif %}
 
                 {% if b.has_multiple_country %}
-                  <dt class="col-span-1 text-gray-600">Country</dt>
-                  <dd class="col-span-2 text-gray-800 italic">Multiple</dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Country</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0 italic">Multiple</dd>
                 {% elif b.collection_country %}
-                  <dt class="col-span-1 text-gray-600">Country</dt>
-                  <dd class="col-span-2 text-gray-800">{{ b.collection_country }}</dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Country</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0">{{ b.collection_country }}</dd>
                 {% endif %}
 
                 {% if b.has_multiple_sex %}
-                  <dt class="col-span-1 text-gray-600">Sex</dt>
-                  <dd class="col-span-2 text-gray-800 italic">Multiple</dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Sex</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0 italic">Multiple</dd>
                 {% elif b.specimen_sex %}
-                  <dt class="col-span-1 text-gray-600">Sex</dt>
-                  <dd class="col-span-2 text-gray-800">{{ b.specimen_sex|lower }}</dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Sex</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0">{{ b.specimen_sex|lower }}</dd>
                 {% endif %}
 
                 {% if b.image_asset.image_institution %}
-                  <dt class="col-span-1 text-gray-600">Institution</dt>
-                  <dd class="col-span-2 text-gray-800 truncate">{{ b.image_asset.image_institution }}</dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Institution</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0">{{ b.image_asset.image_institution }}</dd>
                 {% endif %}
 
                 {% if b.image_asset.photographer %}
-                  <dt class="col-span-1 text-gray-600">Photographer</dt>
-                  <dd class="col-span-2 text-gray-800 truncate">{{ b.image_asset.photographer }}</dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Photographer</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0">{{ b.image_asset.photographer }}</dd>
                 {% endif %}
 
                 {% if b.has_multiple_subfamily %}
-                  <dt class="col-span-1 text-gray-600">Subfamily</dt>
-                  <dd class="col-span-2 text-gray-800 italic">Multiple</dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Subfamily</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0 italic">Multiple</dd>
                 {% elif b.ref_subfamily %}
-                  <dt class="col-span-1 text-gray-600">Subfamily</dt>
-                  <dd class="col-span-2 text-gray-800"><a href="{% taxon_url b.ref_subfamily %}" class="hover:underline hover:text-gray-600" title="View this taxon in the Taxonomy Browser">{{ b.ref_subfamily }}</a></dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Subfamily</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0"><a href="{% taxon_url b.ref_subfamily %}" class="hover:underline hover:text-gray-600" title="View this taxon in the Taxonomy Browser">{{ b.ref_subfamily }}</a></dd>
                 {% endif %}
 
                 {% if b.has_multiple_tribe %}
-                  <dt class="col-span-1 text-gray-600">Tribe</dt>
-                  <dd class="col-span-2 text-gray-800 italic">Multiple</dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Tribe</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0 italic">Multiple</dd>
                 {% elif b.ref_tribe %}
-                  <dt class="col-span-1 text-gray-600">Tribe</dt>
-                  <dd class="col-span-2 text-gray-800"><a href="{% taxon_url b.ref_subfamily b.ref_tribe %}" class="hover:underline hover:text-gray-600" title="View this taxon in the Taxonomy Browser">{{ b.ref_tribe }}</a></dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Tribe</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0"><a href="{% taxon_url b.ref_subfamily b.ref_tribe %}" class="hover:underline hover:text-gray-600" title="View this taxon in the Taxonomy Browser">{{ b.ref_tribe }}</a></dd>
                 {% endif %}
 
                 {% if b.has_multiple_genus %}
-                  <dt class="col-span-1 text-gray-600">Genus</dt>
-                  <dd class="col-span-2 text-gray-800 italic">Multiple</dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Genus</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0 italic">Multiple</dd>
                 {% elif b.ref_genus %}
-                  <dt class="col-span-1 text-gray-600">Genus</dt>
-                  <dd class="col-span-2 text-gray-800 italic"><a href="{% taxon_url b.ref_subfamily b.ref_tribe b.ref_genus %}" class="hover:underline hover:text-gray-600" title="View this taxon in the Taxonomy Browser">{{ b.ref_genus }}</a></dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Genus</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0 italic"><a href="{% taxon_url b.ref_subfamily b.ref_tribe b.ref_genus %}" class="hover:underline hover:text-gray-600" title="View this taxon in the Taxonomy Browser">{{ b.ref_genus }}</a></dd>
                 {% endif %}
 
                 {% if b.has_multiple_species %}
-                  <dt class="col-span-1 text-gray-600">Species</dt>
-                  <dd class="col-span-2 text-gray-800 italic">Multiple</dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Species</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0 italic">Multiple</dd>
                 {% elif b.ref_species %}
-                  <dt class="col-span-1 text-gray-600">Species</dt>
-                  <dd class="col-span-2 text-gray-800 italic"><a href="{% url 'taxonomy_browser' %}?species={{ b.depicts_valid_name_id|urlencode }}" class="hover:underline hover:text-gray-600" title="View this taxon in the Taxonomy Browser">{{ b.ref_species }}</a></dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Species</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0 italic"><a href="{% url 'taxonomy_browser' %}?species={{ b.depicts_valid_name_id|urlencode }}" class="hover:underline hover:text-gray-600" title="View this taxon in the Taxonomy Browser">{{ b.ref_species }}</a></dd>
                 {% endif %}
 
                 {% if b.specimen_type_status %}
-                  <dt class="col-span-1 text-gray-600">Type status</dt>
-                  <dd class="col-span-2 text-gray-800">{{ b.specimen_type_status }}</dd>
+                  <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Type status</dt>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0">{{ b.specimen_type_status }}</dd>
                 {% endif %}
              </dl>
 

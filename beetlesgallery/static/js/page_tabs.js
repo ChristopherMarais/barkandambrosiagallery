@@ -19,6 +19,7 @@
   let progressTimer = null;
   let spinnerTimer = null;
   let safetyTimer = null;
+  let isLoading = false;
 
   // Spinning beetle browser-tab favicon (progressive enhancement; respects prefers-reduced-motion)
   let faviconOriginalHref = null;
@@ -113,30 +114,50 @@
     }
   }
 
-  function startNavProgress() {
-    const bar = document.getElementById("nav-progress");
-    const pill = document.getElementById("nav-loading-indicator");
-    if (progressTimer) clearTimeout(progressTimer);
-    if (spinnerTimer) clearTimeout(spinnerTimer);
-    if (safetyTimer) clearTimeout(safetyTimer);
-    if (bar) {
-      progressTimer = setTimeout(() => {
-        progressTimer = null;
-        bar.classList.add("is-loading");
-      }, PROGRESS_GRACE_MS);
-    }
-    if (pill) {
-      spinnerTimer = setTimeout(() => {
-        spinnerTimer = null;
-        pill.hidden = false;
-        setTabLoading(true);
-        requestAnimationFrame(() => pill.classList.add("is-visible"));
-      }, SPINNER_GRACE_MS);
-    }
-    safetyTimer = setTimeout(resetNavProgress, LOADING_SAFETY_MS);
+  function revealLoadingOverlay() {
+    const overlay = document.getElementById("nav-loading-indicator");
+    setTabLoading(true);
+    if (!overlay) return;
+    overlay.hidden = false;
+    void overlay.offsetWidth;
+    if (isLoading) overlay.classList.add("is-visible");
   }
 
-  function resetNavProgress() {
+  function showPageLoading(immediate) {
+    isLoading = true;
+    const bar = document.getElementById("nav-progress");
+    if (progressTimer) {
+      clearTimeout(progressTimer);
+      progressTimer = null;
+    }
+    if (spinnerTimer) {
+      clearTimeout(spinnerTimer);
+      spinnerTimer = null;
+    }
+    if (safetyTimer) {
+      clearTimeout(safetyTimer);
+      safetyTimer = null;
+    }
+    if (immediate) {
+      if (bar) bar.classList.add("is-loading");
+      revealLoadingOverlay();
+    } else {
+      if (bar) {
+        progressTimer = setTimeout(() => {
+          progressTimer = null;
+          if (isLoading) bar.classList.add("is-loading");
+        }, PROGRESS_GRACE_MS);
+      }
+      spinnerTimer = setTimeout(() => {
+        spinnerTimer = null;
+        if (isLoading) revealLoadingOverlay();
+      }, SPINNER_GRACE_MS);
+    }
+    safetyTimer = setTimeout(hidePageLoading, LOADING_SAFETY_MS);
+  }
+
+  function hidePageLoading() {
+    isLoading = false;
     if (progressTimer) {
       clearTimeout(progressTimer);
       progressTimer = null;
@@ -152,12 +173,23 @@
     setTabLoading(false);
     const bar = document.getElementById("nav-progress");
     if (bar) bar.classList.remove("is-loading");
-    const pill = document.getElementById("nav-loading-indicator");
-    if (pill) {
-      pill.classList.remove("is-visible");
-      pill.hidden = true;
+    const overlay = document.getElementById("nav-loading-indicator");
+    if (overlay) {
+      overlay.classList.remove("is-visible");
+      overlay.hidden = true;
     }
   }
+
+  function startNavProgress() {
+    showPageLoading(false);
+  }
+
+  function resetNavProgress() {
+    hidePageLoading();
+  }
+
+  window.showPageLoading = showPageLoading;
+  window.hidePageLoading = hidePageLoading;
 
   function isVisible(el) {
     return !!(el && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0));
@@ -252,32 +284,49 @@
     nav.insertBefore(slider, nav.firstChild);
     nav.classList.add("has-slider");
 
-    let current = activeSegment(nav) || segments[0];
+    const hasLinks = segments.some((el) => el.tagName === "A" && el.hasAttribute("href"));
+    let current = activeSegment(nav);
+
+    const placeCurrent = (animate) => {
+      if (current) {
+        place(slider, current, animate);
+      } else {
+        slider.style.opacity = "0";
+      }
+    };
 
     const syncNow = () => {
-      const cur = activeSegment(nav) || current;
+      const cur = hasLinks ? nav.querySelector('.tab-segment[aria-current="page"]') : activeSegment(nav);
+      current = cur;
+      setVisualActive(nav, cur);
       if (cur) {
-        current = cur;
-        setVisualActive(nav, cur);
         place(slider, cur, false);
         scrollActiveIntoView(nav, cur);
+      } else {
+        slider.style.opacity = "0";
       }
     };
 
     const visible = isVisible(nav);
     const saved = visible ? readSaved(key) : null;
-    if (saved && !saved.done && !reducedMotion() && typeof saved.fromLeft === "number") {
+    if (!current) {
+      setVisualActive(nav, null);
+      slider.style.opacity = "0";
+      requestAnimationFrame(() => slider.classList.add("is-animated"));
+    } else if (saved && !saved.done && !reducedMotion() && typeof saved.fromLeft === "number") {
       slider.classList.remove("is-animated");
       slider.style.width = `${saved.fromWidth}px`;
       slider.style.transform = `translate3d(${saved.fromLeft}px, 0, 0)`;
       slider.style.opacity = "1";
       void slider.offsetWidth;
-      requestAnimationFrame(() => place(slider, current, true));
+      requestAnimationFrame(() => placeCurrent(true));
     } else if (visible) {
-      place(slider, current, false);
+      placeCurrent(false);
       requestAnimationFrame(() => slider.classList.add("is-animated"));
     }
-    scrollActiveIntoView(nav, current);
+    if (current) {
+      scrollActiveIntoView(nav, current);
+    }
 
     segments.forEach((seg) => {
       seg.addEventListener("click", (event) => {
@@ -299,11 +348,12 @@
           return;
         }
 
+        const hadCurrent = !!current;
         const fromLeft = current ? current.offsetLeft : seg.offsetLeft;
         const fromWidth = current ? current.offsetWidth : seg.offsetWidth;
         current = seg;
         setVisualActive(nav, seg);
-        place(slider, seg, true);
+        place(slider, seg, hadCurrent);
         scrollActiveIntoView(nav, seg);
 
         if (isLink) {
@@ -318,11 +368,11 @@
     });
 
     if ("ResizeObserver" in window) {
-      new ResizeObserver(() => place(slider, current, false)).observe(nav);
+      new ResizeObserver(() => placeCurrent(false)).observe(nav);
     }
-    window.addEventListener("resize", () => place(slider, current, false));
+    window.addEventListener("resize", () => placeCurrent(false));
     if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(() => place(slider, current, false));
+      document.fonts.ready.then(() => placeCurrent(false));
     }
     window.addEventListener("pageshow", () => {
       resetNavProgress();

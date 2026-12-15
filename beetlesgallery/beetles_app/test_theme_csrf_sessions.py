@@ -207,8 +207,9 @@ class ThemeSpinnerMobileTabsAndPolishTests(PageBehaviourCase):
     def test_unified_spinner_and_favicon_in_base_and_assets(self):
         base = (TEMPLATES / "base.html").read_text(encoding="utf-8")
         self.assertIn('id="site-favicon"', base)
-        self.assertIn("loading-spinner loading-spinner-md nav-spinner", base)
-        self.assertIn("<span>Loading</span>", base)
+        self.assertIn('class="nav-loading-box"', base)
+        self.assertIn("loading-spinner nav-spinner", base)
+        self.assertIn('<span class="nav-loading-text">Loading</span>', base)
         self.assertNotIn("Loading&hellip;", base)
         self.assertIn("overflow-x-clip", base)
         self.assertNotIn("overflow-x-hidden", base)

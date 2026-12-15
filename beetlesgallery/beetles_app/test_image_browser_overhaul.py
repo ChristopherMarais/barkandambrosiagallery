@@ -262,16 +262,21 @@ class ImageBrowserToolbarAndThemeTests(PageBehaviourCase):
         html = self.client.get("/beetles/").content.decode()
         self.assertIn("<title>Beetle image browser | Bark & Ambrosia Beetle Gallery</title>", html)
 
-        # Single unified spinner with just "Loading"
-        self.assertIn('class="loading-spinner"', html)
-        self.assertIn(">Loading</p>", html)
+        # Single unified dimmed-page overlay from base.html (no duplicate #page-loading-overlay)
+        self.assertNotIn('id="page-loading-overlay"', html)
+        self.assertIn('id="nav-loading-indicator"', html)
+        self.assertIn('class="nav-loading-box"', html)
+        self.assertIn('class="loading-spinner nav-spinner"', html)
+        self.assertIn('<span class="nav-loading-text">Loading</span>', html)
         self.assertNotIn("Loading image browser...", html)
         self.assertNotIn("Please wait while we fetch the data", html)
         # Ordinary link clicks should not trigger duplicate #page-loading-overlay
         self.assertNotIn('a[href*="beetles"]', html)
 
-        # Dark grey dropdown ticks matching Bulk Validate
+        # Dark grey dropdown ticks matching Bulk Validate & shared AJAX loading helpers
         tpl = (TEMPLATES / "image_browser.html").read_text(encoding="utf-8")
+        self.assertIn("window.showPageLoading", tpl)
+        self.assertIn("window.hidePageLoading", tpl)
         self.assertIn("bg-gray-600 border-gray-600 text-white", tpl)
         self.assertIn("'bg-gray-600', 'border-gray-600', 'text-white'", tpl)
         self.assertNotIn("bg-gray-800", tpl)
@@ -282,6 +287,17 @@ class ImageBrowserToolbarAndThemeTests(PageBehaviourCase):
         authed = self.client.get("/beetles/").content.decode()
         self.assertIn("fi-rr-download", authed)
         self.assertIn("fi-rr-angle-small-down", authed)
+
+    def test_mobile_card_field_grid_stacks_without_label_overlap(self):
+        image = make_image(image_institution="University of Florida", photographer="Dr. Jane Entomologist")
+        make_beetle(image=image, bbox="validated")
+        html = self.client.get("/beetles/").content.decode()
+        self.assertIn('<dl class="grid grid-cols-1 sm:grid-cols-3 gap-x-3 gap-y-1 sm:gap-y-1.5 text-sm items-baseline mt-3">', html)
+        dt_cls = "text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words"
+        dd_cls = "sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0"
+        self.assertIn(f'<dt class="{dt_cls}">Institution</dt>', html)
+        self.assertIn(f'<dt class="{dt_cls}">Photographer</dt>', html)
+        self.assertIn(f'<dd class="{dd_cls}">Dr. Jane Entomologist</dd>', html)
 
 
 class SpecimenDetailTabDeselectionAndTitleTests(PageBehaviourCase):

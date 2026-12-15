@@ -57,21 +57,23 @@ class TruncateAndDensityTests(BrowserTestCase):
 
     def test_all_fields_still_show_on_the_card(self):
         # browser-density (cut the card down to name/institution/two facts) was skipped by the owner (#618):
-        # the fuller field set stays, just in the browser-pairs label/value table style.
+        # the fuller field set stays, stacked cleanly on mobile and as a 3-column label/value grid from sm upward.
         html = self.get().content.decode()
-        self.assertIn('<dt class="col-span-1 text-gray-600">Institution</dt>', html)
+        dt_cls = "text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words"
+        self.assertIn('<dl class="grid grid-cols-1 sm:grid-cols-3 gap-x-3 gap-y-1 sm:gap-y-1.5 text-sm items-baseline mt-3">', html)
+        self.assertIn(f'<dt class="{dt_cls}">Institution</dt>', html)
         self.assertIn("University of Florida Forest Entomology Lab", html)
-        self.assertIn('<dt class="col-span-1 text-gray-600">Aspect</dt>', html)
-        self.assertIn('<dt class="col-span-1 text-gray-600">Type status</dt>', html)
+        self.assertIn(f'<dt class="{dt_cls}">Aspect</dt>', html)
+        self.assertIn(f'<dt class="{dt_cls}">Type status</dt>', html)
         self.assertIn("Holotype", html)
-        self.assertIn('<dt class="col-span-1 text-gray-600">Specimen ID</dt>', html)
-        self.assertIn('<dt class="col-span-1 text-gray-600">Sex</dt>', html)
-        self.assertIn('<dt class="col-span-1 text-gray-600">Country</dt>', html)
-        self.assertIn('<dt class="col-span-1 text-gray-600">Subfamily</dt>', html)
+        self.assertIn(f'<dt class="{dt_cls}">Specimen ID</dt>', html)
+        self.assertIn(f'<dt class="{dt_cls}">Sex</dt>', html)
+        self.assertIn(f'<dt class="{dt_cls}">Country</dt>', html)
+        self.assertIn(f'<dt class="{dt_cls}">Subfamily</dt>', html)
 
     def test_the_label_value_table_matches_the_detail_page_style(self):
         html = self.get().content.decode()
-        self.assertIn('<dd class="col-span-2 text-gray-800 truncate">University', html)
+        self.assertIn('<dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0">University', html)
 
 
 class ThumbnailTests(BrowserTestCase):

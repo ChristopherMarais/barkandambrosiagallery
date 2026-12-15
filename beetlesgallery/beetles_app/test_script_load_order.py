@@ -17,10 +17,10 @@ class ScriptLoadOrderTests(SimpleTestCase):
         self.assertNotIn("defer", tag)
         self.assertNotIn("async", tag)
 
-    def test_the_image_browser_overlay_hides_independently_of_the_main_script(self):
+    def test_the_image_browser_uses_the_shared_hidden_loading_overlay(self):
+        base = (TEMPLATES / "base.html").read_text(encoding="utf-8")
+        self.assertIn('id="nav-loading-indicator" data-testid="nav-loading-indicator" role="status" aria-live="polite" hidden', base)
         html = (TEMPLATES / "beetles" / "image_browser.html").read_text(encoding="utf-8")
-        overlay = html.index('id="page-loading-overlay"')
-        guard = html.index("can never leave the overlay up")
-        main = html.index("function hideLoadingOverlay")
-        self.assertLess(overlay, guard)
-        self.assertLess(guard, main)
+        self.assertNotIn('id="page-loading-overlay"', html)
+        self.assertIn("window.showPageLoading", html)
+        self.assertIn("window.hidePageLoading", html)
