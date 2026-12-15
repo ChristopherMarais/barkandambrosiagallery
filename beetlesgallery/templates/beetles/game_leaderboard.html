@@ -1,12 +1,13 @@
 {% extends "base.html" %}
 {% load beetle_tags %}
+{% block title %}Leaderboard | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block extra_css %}
 <style>
   /* A computer (lg, 64rem and up): the board on the left and the Specialists beside it, not under a long list.
      Below lg the wrappers are plain blocks and the page is the phone's, one column in the same order. */
   @media (min-width: 64rem) {
-    #game-board { max-width: 72rem; }
+    #game-board { max-width: 100%; }
     #game-board .lb-cols { display: grid; grid-template-columns: minmax(0, 1fr) 24rem; column-gap: 2.5rem; align-items: start; }
     #game-board .lb-side { position: sticky; top: 1rem; }
     #game-board .lb-side > h2:first-child { margin-top: 0; }
@@ -15,17 +16,17 @@
 {% endblock %}
 
 {% block content %}
-<div id="game-board" class="max-w-4xl mx-auto">
+<div id="game-board" class="max-w-4xl">
   <h1 class="page-title">Leaderboard</h1>
 
   <div class="lb-cols">
   <div class="lb-main">
 
   {# G3: All, Images, and Reading tabs in one segmented strip #}
-  <div class="grid grid-cols-3 gap-1 p-1 mb-3 bg-gray-100 rounded-lg text-xs sm:text-sm" role="tablist" aria-label="Game scope" data-testid="lb-tabs">
+  <div class="tab-segmented-group grid grid-cols-3 w-full mb-3 text-xs sm:text-sm" role="tablist" aria-label="Game scope" data-testid="lb-tabs">
     {% for key, label in tabs.items %}
     <a href="?tab={{ key }}&period={{ period }}{% if q %}&q={{ q|urlencode }}{% endif %}"
-       class="text-center px-2 py-1.5 rounded-md font-medium truncate {% if tab == key %}bg-white shadow-xs text-gray-900{% else %}text-gray-500 hover:text-gray-800{% endif %}"
+       class="tab-segment truncate {% if tab == key %}tab-segment-active{% else %}tab-segment-inactive{% endif %}"
        {% if tab == key %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </div>
@@ -40,10 +41,10 @@
     <input type="hidden" name="period" value="{{ period }}">
   </form>
   <!-- One segmented control, not pills that wrap to a second line (#618 lb-periods) -->
-  <div class="grid grid-cols-4 gap-1 p-1 mb-2 bg-gray-100 rounded-lg text-xs sm:text-sm" role="tablist" aria-label="Period" data-testid="periods">
+  <div class="tab-segmented-group grid grid-cols-4 w-full mb-2 text-xs sm:text-sm" role="tablist" aria-label="Period" data-testid="periods">
     {% for key, label in periods.items %}
     <a href="?tab={{ tab }}&period={{ key }}&sort={{ sort }}{% if q %}&q={{ q|urlencode }}{% endif %}"
-       class="text-center px-1 py-1.5 rounded-md font-medium truncate {% if period == key %}bg-white shadow-xs text-gray-900{% else %}text-gray-500 hover:text-gray-800{% endif %}"
+       class="tab-segment truncate {% if period == key %}tab-segment-active{% else %}tab-segment-inactive{% endif %}"
        {% if period == key %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </div>

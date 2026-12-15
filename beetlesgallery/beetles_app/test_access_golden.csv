@@ -292,6 +292,8 @@ request_access,GET,page,page,page,page,page,page,page,page,page,page,page,page,p
 request_access,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 request_access_sent,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 request_access_sent,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+sign_out_devices,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+sign_out_devices,POST,sign in,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account
 signup,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 signup,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 site_notice,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,page

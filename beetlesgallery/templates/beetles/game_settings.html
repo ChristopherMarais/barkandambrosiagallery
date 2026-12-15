@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% load beetle_tags %}
+{% block title %}Game settings | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
-<div class="max-w-6xl mx-auto">
+<div class="max-w-6xl">
   <h1 class="page-title">Game settings</h1>
   <nav class="flex flex-wrap gap-x-5 gap-y-1 mb-8 text-sm border-b border-gray-200" aria-label="Sections" data-testid="settings-nav">
     <a href="#review" data-settings-tab="review" class="px-1 py-2 text-gray-700 border-b-2 border-gray-700 font-medium hover:text-gray-900">Review game labels</a>
@@ -131,9 +132,9 @@
   <summary class="cursor-pointer list-none flex items-center gap-2 mb-2"><i class="fi fi-rr-angle-small-right group-open:rotate-90 transition-transform text-gray-400"></i><h3 class="inline text-lg font-semibold text-gray-900">Label proposals for unvalidated ROIs <span class="text-sm font-normal text-gray-500">({{ consensus_total|digit_groups }})</span></h3></summary>
   <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 mb-2">
     <span></span>
-    <div class="flex text-sm bg-gray-100 rounded-lg p-1 self-start">
-      <a href="?#labels" class="px-3 py-1.5 rounded-md {% if not only_trusted %}bg-white shadow-xs font-semibold text-gray-900{% else %}text-gray-500{% endif %}">All</a>
-      <a href="?trusted=1#labels" class="px-3 py-1.5 rounded-md {% if only_trusted %}bg-white shadow-xs font-semibold text-gray-900{% else %}text-gray-500{% endif %}">Expert-backed</a>
+    <div class="tab-segmented-group self-start">
+      <a href="?#labels" class="tab-segment whitespace-nowrap {% if not only_trusted %}tab-segment-active{% else %}tab-segment-inactive{% endif %}"{% if not only_trusted %} aria-current="page"{% endif %}>All</a>
+      <a href="?trusted=1#labels" class="tab-segment whitespace-nowrap {% if only_trusted %}tab-segment-active{% else %}tab-segment-inactive{% endif %}"{% if only_trusted %} aria-current="page"{% endif %}>Expert-backed</a>
     </div>
   </div>
   <p class="text-xs text-gray-500 mb-3">

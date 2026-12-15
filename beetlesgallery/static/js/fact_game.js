@@ -165,6 +165,9 @@
             return;
         }
         busy = true;
+        if (window.setTabLoading) {
+            window.setTabLoading(true);
+        }
         card.setAttribute("aria-busy", "true");
         if (form && form.setAttribute) {
             form.setAttribute("aria-busy", "true");
@@ -182,6 +185,9 @@
             fail(form, "", retry);
         }).then(function () {
             busy = false;
+            if (window.setTabLoading) {
+                window.setTabLoading(false);
+            }
             card.removeAttribute("aria-busy");
             if (form && form.removeAttribute) {
                 form.removeAttribute("aria-busy");

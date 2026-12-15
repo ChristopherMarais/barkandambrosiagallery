@@ -3,6 +3,7 @@
 
 {# The game is one fixed screen: the site notice and section tabs show on the game home instead #}
 {% block site_notice %}{% endblock %}
+{% block mobile_header_tabs %}{% endblock %}
 {% block section_tabs %}{% endblock %}
 
 {% block extra_css %}
@@ -692,7 +693,7 @@
 
   <!-- Loading: one rotating message under the spinner, not two fighting for attention (#play-loading-double) -->
   <div id="loading" class="flex-1 flex flex-col items-center justify-center text-gray-500">
-    <i class="fi fi-rr-spinner animate-spin inline-block text-3xl"></i>
+    <span class="loading-spinner" aria-hidden="true"></span>
     <p id="loading-line" class="mt-2" data-testid="loading-line" aria-live="off">Finding beetles&hellip;</p>
     <div id="loading-bar" class="hidden" aria-hidden="true" data-testid="loading-bar"><span></span></div>
   </div>
@@ -747,7 +748,7 @@
       <div id="actions">
         <button type="button" id="skip"><span id="skip-text">Skip</span><kbd class="kbd" title="Backspace">&#9003;</kbd></button>
         <button type="button" id="back" aria-disabled="true" title="Your last beetle">Back<kbd class="kbd">Ctrl</kbd></button>
-        <button type="button" id="submit" disabled><span id="submit-text">Submit</span><i id="submit-spin" class="fi fi-rr-spinner hidden" aria-hidden="true"></i><kbd class="kbd">Enter</kbd></button>
+        <button type="button" id="submit" disabled><span id="submit-text">Submit</span><span id="submit-spin" class="loading-spinner loading-spinner-sm loading-spinner-current hidden" aria-hidden="true"></span><kbd class="kbd">Enter</kbd></button>
       </div>
     </div>
   </div>
@@ -833,12 +834,10 @@
 {# Fits a small phone and scrolls when it can't (many new badges); its own scroll never moves the page under it #}
 <div id="recap" class="hidden fixed inset-0 z-97 bg-white overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-labelledby="recap-title">
   <div class="max-w-md mx-auto px-4 sm:px-6 pt-6 sm:pt-10 text-center" style="padding-bottom: max(1.5rem, env(safe-area-inset-bottom))">
-    {# The site's back link, to the game's home (owner): also a way out at the top, not only the button at the bottom #}
-    <div class="text-left -mt-2 mb-2" data-testid="recap-back">{% url 'game_home' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label=game_name %}</div>
     <div class="inline-flex p-3 sm:p-4 bg-gray-100 rounded-full mb-3 sm:mb-4"><i class="fi fi-rr-trophy text-3xl text-gray-700"></i></div>
     <h2 class="text-2xl font-bold text-gray-900" id="recap-title">Nice session!</h2>
     <p class="mt-1 text-gray-500" id="recap-line" aria-live="polite"></p>
-    <p id="recap-saving" class="hidden mt-4 text-center text-gray-500" role="status" data-testid="recap-saving"><i class="fi fi-rr-spinner animate-spin text-2xl" aria-hidden="true"></i><span class="sr-only">Saving</span></p>
+    <p id="recap-saving" class="hidden mt-4 text-center text-gray-500" role="status" data-testid="recap-saving"><span class="loading-spinner loading-spinner-md" aria-hidden="true"></span><span class="sr-only">Saving</span></p>
     <div class="grid grid-cols-2 gap-2 my-5 sm:my-6" id="recap-stats">
       <div class="p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900" id="recap-points">0</div><div class="text-xs text-gray-500">points &middot; <a href="{% url 'game_how' %}#scoring" class="underline hover:text-gray-800" data-testid="recap-why">why?</a></div></div>
       <div class="p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900" id="recap-right">&mdash;</div><div class="text-xs text-gray-500">known beetles correct</div></div>

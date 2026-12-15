@@ -29,14 +29,16 @@ class SlidingTabsAssetsTests(SimpleTestCase):
     def test_slider_styles_are_in_input_and_built_stylesheet(self):
         input_css = (STATIC / "css" / "input.css").read_text(encoding="utf-8")
         built_css = (STATIC / "css" / "style.css").read_text(encoding="utf-8")
-        for marker in (".tab-slider", ".tab-slider.is-animated", "#nav-progress", "#nav-loading-indicator", ".nav-spinner", "prefers-reduced-motion"):
+        for marker in (".tab-slider", ".tab-slider.is-animated", "#nav-progress", "#nav-loading-indicator",
+                       ".nav-spinner", ".loading-spinner", ".loading-spinner-sm", ".loading-spinner-md",
+                       "prefers-reduced-motion"):
             self.assertIn(marker, input_css)
             self.assertIn(marker, built_css)
 
     def test_page_tabs_script_handles_sliding_resize_bfcache_and_safe_navigation(self):
         js = (STATIC / "js" / "page_tabs.js").read_text(encoding="utf-8")
         for marker in ("tab-slider", "is-animated", "ResizeObserver", "pageshow", "prefers-reduced-motion",
-                       "nav-progress", "nav-loading-indicator", "#sidenav, #mobile-menu"):
+                       "nav-progress", "nav-loading-indicator", "#sidenav, #mobile-menu", "setTabLoading"):
             self.assertIn(marker, js)
         # Zero artificial click delay and no hover prefetch that could trigger side-effecting GET routes
         self.assertNotIn("SLIDE_NAV_DELAY_MS", js)
@@ -58,6 +60,9 @@ class SlidingTabsPlacementTests(PageBehaviourCase):
                 html = self.client.get(reverse(url_name)).content.decode()
                 self.assertEqual(html.count('data-testid="section-tabs-bar"'), 1)
                 self.assertEqual(html.count('data-testid="page-tabs"'), 1)
+                self.assertEqual(html.count('data-testid="mobile-section-tabs"'), 1)
+                self.assertEqual(html.count('data-testid="mobile-page-tabs"'), 1)
+                self.assertNotIn('data-testid="mobile-nav-title"', html)
                 self.assertLess(html.index('data-testid="section-tabs-bar"'), html.index("<main "))
                 self.assertIn("min-w-full sm:min-w-0", html)
 
@@ -66,4 +71,6 @@ class SlidingTabsPlacementTests(PageBehaviourCase):
         html = self.client.get(reverse("beetles_image_browser")).content.decode()
         self.assertNotIn('data-testid="section-tabs-bar"', html)
         self.assertNotIn('data-testid="page-tabs"', html)
+        self.assertNotIn('data-testid="mobile-section-tabs"', html)
+        self.assertIn('data-testid="mobile-nav-title"', html)
 

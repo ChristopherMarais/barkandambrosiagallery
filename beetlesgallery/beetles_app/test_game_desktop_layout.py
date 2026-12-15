@@ -108,7 +108,7 @@ class GameHomeTests(SimpleTestCase):
     def test_one_grid_from_lg_only(self):
         style = self.HOME[self.HOME.index("<style>"):self.HOME.index("</style>")]
         lg = block(style, LG)
-        self.assertIn("#game-home { max-width: 72rem; }", lg)
+        self.assertIn("#game-home { max-width: 100%; }", lg)
         self.assertIn("#game-home .gh-hero { display: grid;", lg)
         self.assertNotIn("gh-hero", style.replace(lg, ""))
         self.assertIn('data-testid="game-home-tabs"', self.HOME)

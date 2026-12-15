@@ -74,6 +74,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'simple_history.middleware.HistoryRequestMiddleware',  # Added for simple_history
     'django.contrib.messages.middleware.MessageMiddleware',
+    'beetlesgallery.beetles_app.auth_sessions.SingleDeviceSessionMiddleware',  # One active browser session per account
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'beetlesgallery.beetles_app.middleware.UserTimezoneMiddleware',  # Show times in the viewer's timezone
     'beetlesgallery.beetles_app.staging.StagingGateMiddleware',  # Staging only: sign in as the shared account
@@ -380,6 +381,9 @@ CSRF_TRUSTED_ORIGINS = [origin for origin in CSRF_TRUSTED_ORIGINS if origin]
 # Trust the headers set by Cloudflare so Django knows the request is HTTPS
 # This is critical to prevent "CSRF Verification Failed" errors.
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# Friendly CSRF failure redirect / JSON handler (replaces raw 403 error page)
+CSRF_FAILURE_VIEW = "beetlesgallery.beetles_app.auth_sessions.csrf_failure"
 
 # --- Session & Cookie Sharing ---
 # Allow cookies to work across subdomains (e.g., .barkandambrosiagallery.org)

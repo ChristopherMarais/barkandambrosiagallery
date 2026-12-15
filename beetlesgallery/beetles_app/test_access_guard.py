@@ -38,6 +38,7 @@ ALWAYS_OPEN = {
     "password_reset",
     "password_reset_done",
     "my_account",
+    "sign_out_devices",
     "data_management",
     "stream_updates",
     "described_names_for_species",

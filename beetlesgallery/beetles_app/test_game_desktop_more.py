@@ -77,7 +77,7 @@ class TwoColumnPageTests(SimpleTestCase):
 
     def test_history(self):
         page, lg = self.check("game_history.html", "#game-history", "his-cols", "his-side", "his-main")
-        self.assertIn('<div id="game-history" class="max-w-xl mx-auto">', page)
+        self.assertIn('<div id="game-history" class="max-w-xl">', page)
         # the filters and the summary on the left, the sessions on the right
         side, main = page.index('<div class="his-side">'), page.index('<div class="his-main">')
         for left in ('data-testid="game-filter-select"', 'data-testid="game-filter"', 'data-testid="day-filter"', 'data-testid="history-summary"'):

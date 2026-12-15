@@ -92,8 +92,9 @@ class ThemeButtonTests(SimpleTestCase):
         css = (ROOT / "beetlesgallery" / "static" / "css" / "input.css").read_text(encoding="utf-8")
         theme = re.search(r"@theme\s*\{(.*?)\n\}", css, re.S).group(1)
         self.assertNotIn("--animate-*: initial", theme)   # would drop animate-spin, animate-pulse ...
-        for name in ("blob", "tilt", "linspin", "easespin", "left-spin", "right-spin", "ping-once", "rotating",
-                     "topbottom", "bottomtop", r"spin-1\.5", "spin-2", "spin-3"):
-            self.assertIn(f"--animate-{name}:", theme)
+        # Dead legacy neon/unused animations and theme blocks stay removed
+        for gone in ("--animate-blob:", "--animate-tilt:", "--color-spacepurple1:", '[data-theme="dark"]'):
+            self.assertNotIn(gone, css)
         built = (ROOT / "beetlesgallery" / "static" / "css" / "style.css").read_text(encoding="utf-8")
         self.assertIn(".animate-spin {", built)   # the loading spinners
+        self.assertIn(".loading-spinner {", built)   # unified original border-ring spinner

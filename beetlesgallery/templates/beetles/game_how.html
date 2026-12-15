@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% load beetle_tags %}
+{% block title %}How the game works | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
 {% load fact_game_tags %}{% source_game_available as source_on %}
-<div class="max-w-3xl mx-auto">
-  {% url 'game_home' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label=game_name %}
+<div class="max-w-3xl">
   <h1 class="page-title">How the game works</h1>
   <a href="{% url 'game_play' 'mixed' %}?tour=1" class="inline-flex items-center gap-2 mt-1 px-4 py-2 text-sm font-semibold text-gray-800 border border-gray-300 rounded-xl hover:bg-gray-50" data-testid="tour-link">
     <i class="fi fi-rr-route"></i> Show me around the game

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
+{% block title %}Check the Source | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/fact_game.css' %}">{% endblock %}
 
@@ -28,7 +29,7 @@
     </span>
     {% endif %}
   </form>
-  <div id="fg-card" aria-live="polite"><p class="fg-wait">Finding something to read&hellip;</p></div>
+  <div id="fg-card" aria-live="polite"><div class="fg-wait flex items-center gap-3"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Finding something to read&hellip;</span></div></div>
   <noscript><p class="fg-none">This game needs JavaScript.</p></noscript>
   {% else %}
   <p class="fg-none" data-testid="fg-nothing">There is nothing to read yet. Statements appear here once the facts of a group of beetles are open.</p>

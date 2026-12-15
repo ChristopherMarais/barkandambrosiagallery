@@ -10,7 +10,7 @@ PAGE = (Path(__file__).resolve().parent.parent / "templates" / "beetles" / "game
 class ExitSavingTests(SimpleTestCase):
     def test_the_recap_has_a_spinner_that_shows_while_saving(self):
         self.assertIn('<p id="recap-saving" class="hidden', PAGE)
-        self.assertIn('<i class="fi fi-rr-spinner animate-spin text-2xl"', PAGE)
+        self.assertIn('<span class="loading-spinner loading-spinner-md"', PAGE)
         handler = PAGE[PAGE.index('$("exit").addEventListener("click"'):]
         handler = handler[:handler.index("});")]
         self.assertLess(handler.index('$("recap-saving").classList.remove("hidden")'), handler.index("await leaving"))
@@ -23,8 +23,8 @@ class ExitSavingTests(SimpleTestCase):
 
 
 class RecapBackLinkTests(SimpleTestCase):
-    def test_the_finishing_screen_has_the_sites_back_link_to_the_game_home(self):
+    def test_the_finishing_screen_drops_the_redundant_top_back_link_and_keeps_exit(self):
         recap = PAGE[PAGE.index('<div id="recap"'):PAGE.index('id="recap-title"')]
-        self.assertIn('data-testid="recap-back"', recap)
-        self.assertIn("{% url 'game_home' as back_url %}", recap)
-        self.assertIn('{% include "beetles/includes/back_link.html" with url=back_url label=game_name %}', recap)
+        self.assertNotIn('data-testid="recap-back"', recap)
+        self.assertNotIn('beetles/includes/back_link.html', recap)
+        self.assertIn('data-testid="recap-home">Exit</a>', PAGE)

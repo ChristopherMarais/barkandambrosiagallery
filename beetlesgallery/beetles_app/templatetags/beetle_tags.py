@@ -304,3 +304,10 @@ def player_name(username):
     """A username as other players see it: an email address is cut after the "@" (player_names.shown_name)."""
     from ..player_names import shown_name
     return shown_name(username)
+
+
+@register.simple_tag(takes_context=True)
+def active_session_info(context):
+    """Return the signed-in user's UserActiveSession row for the Profile active-device card."""
+    from ..auth_sessions import get_user_active_session
+    return get_user_active_session(_user(context))

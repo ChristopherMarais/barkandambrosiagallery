@@ -2180,6 +2180,26 @@ models.signals.post_save.connect(_forget_tuning, sender=GameTuning, dispatch_uid
 models.signals.post_delete.connect(_forget_tuning, sender=GameTuning, dispatch_uid="game_tuning_deleted")
 
 
+class UserActiveSession(models.Model):
+    """Tracks the single active web session per user so a new sign-in signs out any previous device."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="active_session",
+    )
+    session_key = models.CharField(max_length=64, db_index=True)
+    device_label = models.CharField(max_length=120, blank=True, default="")
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "user_active_session"
+
+    def __str__(self):
+        return f"{self.user} ({self.device_label or 'session'})"
+
+
 # What the literature says about each beetle (its own file; imported here so Django finds the tables)
 from .knowledge_models import *   # noqa: E402,F401,F403
 # The reading game on those facts, Check the Source (its own file too)
