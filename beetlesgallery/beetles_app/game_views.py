@@ -27,7 +27,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from . import game, game_board, game_checked, game_discoveries, game_feedback, game_queue, game_levels, game_rewards, game_scoring, game_tips, game_trust
+from . import fact_game, game, game_board, game_checked, game_discoveries, game_feedback, game_queue, game_levels, game_rewards, game_scoring, game_tips, game_trust
 from . import game_answer_review, game_applied, game_crops, game_history_rounds
 from . import game_grid_ladder, game_grow, game_warm
 from . import game_taxa as taxa_tree
@@ -108,6 +108,7 @@ def game_home(request):
         "board": board,
         # one accuracy plot per rank (subfamily, tribe, genus, species), not one for everything together
         "rank_standing": game_board.rank_standing(request.user),
+        "fact_summary": fact_game.reading_summary(request.user),
         "goal_floor": game_rewards.daily_goal(),
         "games": games_stats,
         # the public address in production (SITE_URL), this server's own when developing
@@ -318,31 +319,45 @@ def game_history(request):
 
 @area_required(GAME_PLAY)
 def game_leaderboard(request):
-    """The full leaderboard: by score, accuracy or beetles seen, this week (default), this month or all time,
-    searchable, and per branch."""
-    sort = {"accuracy": "identification"}.get(request.GET.get("sort"), request.GET.get("sort"))   # old links
-    sort = sort if sort in game_board.SORTS else "score"
+    """The full leaderboard: All, Images, or Reading tabs; by score, accuracy or volume; this week (default),
+    this month, this year or all time; searchable, and per branch."""
+    tab = request.GET.get("tab") if request.GET.get("tab") in game_board.TABS else "all"
+    sorts = game_board.READING_SORTS if tab == "reading" else game_board.SORTS
+    raw_sort = request.GET.get("sort")
+    if tab != "reading":
+        raw_sort = {"accuracy": "identification"}.get(raw_sort, raw_sort)   # old links
+    sort = raw_sort if raw_sort in sorts else "score"
     period = request.GET.get("period") if request.GET.get("period") in game_board.PERIODS else "week"
     q = (request.GET.get("q") or "").strip()[:50]
     branch_rank = request.GET.get("rank") if request.GET.get("rank") in game_board.BRANCH_SKILL else ""
     branch_value = (request.GET.get("branch") or "").strip()[:100]
-    rows = game_board.board(sort=sort, period=period, q=q, limit=100)
-    # One "headline" accuracy per row for the compact phone layout (#618 lb-table): whichever game the board is
-    # currently sorted by, or Naming by default, so the number shown always matches what ordered the list.
-    headline_key = {"identification": "id_accuracy", "similarity": "sim_accuracy",
-                    "odd": "odd_accuracy", "select": "select_accuracy"}.get(sort, "id_accuracy")
-    headline_label = {"id_accuracy": "Naming", "sim_accuracy": "Similarity",
-                       "odd_accuracy": "Odd One Out", "select_accuracy": "Find Them All"}[headline_key]
-    # The headline averages every rank of that one game; the row opens on the numbers rank by rank.
-    headline_title = f"{headline_label} accuracy: subfamily, tribe, genus and species together"
-    for row in rows:
-        row["headline_accuracy"] = row.get(headline_key)
-        row["headline_label"] = headline_label
-        row["headline_title"] = headline_title
+    rows = game_board.board(sort=sort, period=period, q=q, limit=100, tab=tab)
+    if tab == "reading":
+        headline_key = "recall_accuracy" if sort == "recall_accuracy" else "check_accuracy"
+        headline_label = "Recall" if sort == "recall_accuracy" else "Checks"
+        headline_title = "Memory check accuracy" if sort == "recall_accuracy" else "Reading check accuracy"
+        for row in rows:
+            row["headline_accuracy"] = row.get(headline_key)
+            row["headline_label"] = headline_label
+            row["headline_title"] = headline_title
+    else:
+        # One "headline" accuracy per row for the compact phone layout (#618 lb-table): whichever game the board is
+        # currently sorted by, or Naming by default, so the number shown always matches what ordered the list.
+        headline_key = {"identification": "id_accuracy", "similarity": "sim_accuracy",
+                        "odd": "odd_accuracy", "select": "select_accuracy"}.get(sort, "id_accuracy")
+        headline_label = {"id_accuracy": "Naming", "sim_accuracy": "Similarity",
+                           "odd_accuracy": "Odd One Out", "select_accuracy": "Find Them All"}[headline_key]
+        # The headline averages every rank of that one game; the row opens on the numbers rank by rank.
+        headline_title = f"{headline_label} accuracy: subfamily, tribe, genus and species together"
+        for row in rows:
+            row["headline_accuracy"] = row.get(headline_key)
+            row["headline_label"] = headline_label
+            row["headline_title"] = headline_title
     return render(request, "beetles/game_leaderboard.html", {
         "rows": rows,
         "branch_rows": game_board.branch_board(branch_rank, branch_value) if branch_rank and branch_value else None,
-        "sort": sort, "period": period, "q": q, "sorts": game_board.SORTS, "periods": game_board.PERIODS,
+        "tab": tab, "tabs": game_board.TABS,
+        "sort": sort, "period": period, "q": q, "sorts": sorts, "periods": game_board.PERIODS,
         "resets_at": game_board.period_end(period),
         "last_week": game_board.last_week_top(),
         "branch_rank": branch_rank, "branch_value": branch_value,
@@ -410,6 +425,8 @@ def game_expertise(request, user_id=None):
     return render(request, "beetles/game_expertise.html", {
         "player": player, "is_self": player == request.user, "tree": game_trust.expertise_tree(player),
         "info": game_levels.for_player(player),
+        "literature_in": fact_game.literature_experts(player),
+        "complete_in": fact_game.complete_experts(player),
     })
 
 
@@ -490,6 +507,7 @@ def _render_report(request, player):
         "is_self": player == request.user,
         "report": game_trust.player_report(player),
         "losses": game_feedback.loss_summary(recent),
+        "fact_summary": fact_game.reading_summary(player),
     })
 
 

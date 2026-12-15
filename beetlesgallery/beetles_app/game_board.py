@@ -22,6 +22,9 @@ from .player_names import shown_name
 
 SORTS = {"score": "Score", "identification": "Naming accuracy", "similarity": "Similarity accuracy",
          "odd": "Odd One Out accuracy", "select": "Find Them All accuracy", "viewed": "Beetles seen"}
+READING_SORTS = {"score": "Reading score", "sources": "Sources checked", "check_accuracy": "Check accuracy",
+                 "recall_accuracy": "Recall accuracy", "flags": "Flags leading to updates"}
+TABS = {"all": "All", "images": "Images", "reading": "Reading"}
 PERIODS = {"week": "This week", "month": "This month", "year": "This year", "all": "All time"}
 GAMES = ("classify", "pair", "odd", "select")   # Identification, Similarity, Odd One Out, Select all
 # each game's accuracy column on the board, and the sort that ranks by it (#543)
@@ -145,18 +148,127 @@ def last_week_top(top=3, now=None):
             for i, (p, total) in enumerate(places, start=1)]
 
 
-def board(sort="score", period="week", q="", limit=50):
+def reading_board(sort="score", period="week", q="", limit=50):
+    """
+    G3/G4/G6: Leaderboard Reading tab: sources checked, reading check accuracy, recall accuracy, accuracy by kind
+    of fact, flags that led to an editor update, and Literature expert / proven reader marks.
+    """
+    from . import fact_game
+    from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
+    from .fact_game_rules import JUDGED
+
+    since = period_start(period)
+    qs = FactGameAnswer.objects.filter(choice__in=JUDGED)
+    if since is not None:
+        qs = qs.filter(answered_at__gte=since)
+    agg_rows = list(qs.values("player_id").annotate(
+        sources=Count("id", filter=Q(source_shown=True)),
+        checks=Count("id", filter=Q(source_shown=True, proof__isnull=False)),
+        checks_right=Count("id", filter=Q(source_shown=True, proof=True)),
+        recall=Count("id", filter=Q(source_shown=False, right__isnull=False)),
+        recall_right=Count("id", filter=Q(source_shown=False, right=True)),
+        pts=Sum("points"),
+    ))
+    if not agg_rows:
+        return []
+    pids = [r["player_id"] for r in agg_rows]
+    names = dict(get_user_model().objects.filter(id__in=pids).values_list("id", "username"))
+    scores_map = {s.player_id: s for s in PlayerScore.objects.filter(player_id__in=pids)}
+    proven_readers = set(FactGameReader.objects.filter(pk__in=pids, proven=True).values_list("pk", flat=True))
+    fact_ratings = {
+        r.player_id: (r.checks_right / r.checks if r.checks >= 5 else 0.0)
+        for r in FactGameReader.objects.filter(pk__in=pids)
+    }
+    lit_counts = dict(
+        PlayerFactSkill.objects.filter(player_id__in=pids, proven=True)
+        .values("player_id").annotate(n=Count("id")).values_list("player_id", "n")
+    )
+    flag_counts = fact_game.flags_that_led_to_update(pids, since=since)
+
+    rows = []
+    for r in agg_rows:
+        pid = r["player_id"]
+        if pid not in names:
+            continue
+        if q and q.lower() not in str(shown_name(names[pid])).lower():
+            continue
+        s = scores_map.get(pid)
+        level = game_levels.describe(s.score if s else 0.0, max(s.rating if s else 0.0, fact_ratings.get(pid, 0.0)))
+        checks, checks_right = r["checks"] or 0, r["checks_right"] or 0
+        recall, recall_right = r["recall"] or 0, r["recall_right"] or 0
+        rows.append({
+            "player_id": pid,
+            "username": names[pid],
+            "level": level["level"],
+            "level_name": level["name"],
+            "score": round(max(0.0, r["pts"] or 0.0)),
+            "sources_checked": r["sources"] or 0,
+            "checks": checks,
+            "checks_right": checks_right,
+            "check_accuracy": checks_right / checks if checks else None,
+            "recall": recall,
+            "recall_right": recall_right,
+            "recall_accuracy": recall_right / recall if recall else None,
+            "flags_updated": flag_counts.get(pid, 0),
+            "is_proven_reader": pid in proven_readers,
+            "lit_experts": lit_counts.get(pid, 0),
+        })
+
+    if sort == "sources":
+        rows.sort(key=lambda r: (-r["sources_checked"], -r["score"], r["username"]))
+    elif sort == "check_accuracy":
+        rows.sort(key=lambda r: (r["check_accuracy"] is None, -(r["check_accuracy"] or 0), -r["score"]))
+    elif sort == "recall_accuracy":
+        rows.sort(key=lambda r: (r["recall_accuracy"] is None, -(r["recall_accuracy"] or 0), -r["score"]))
+    elif sort == "flags":
+        rows.sort(key=lambda r: (-r["flags_updated"], -r["score"], r["username"]))
+    else:
+        rows.sort(key=lambda r: (-r["score"], -r["sources_checked"], r["username"]))
+
+    for i, row in enumerate(rows, start=1):
+        row["position"] = i
+    rows = rows[:limit] if limit else rows
+    users_by_id = {u.id: u for u in get_user_model().objects.filter(id__in=[r["player_id"] for r in rows])}
+    for row in rows:
+        u = users_by_id.get(row["player_id"])
+        row["by_kind"] = fact_game.accuracy_by_kind(u, since=since) if u else []
+    return rows
+
+
+def board(sort="score", period="week", q="", limit=50, tab="all"):
     """
     Rows: position, player_id, username, level, level_name, score, accuracy, id_accuracy, sim_accuracy, odd_accuracy,
-    select_accuracy, viewed, is_expert, discoveries. Sort by score, one game's accuracy, or beetles seen.
-    Everything but the level and the expert mark follows the period: points, beetles seen, accuracy and finds.
+    select_accuracy, viewed, is_expert, discoveries, sources_checked, is_proven_reader, lit_experts.
+    ``tab``: "all" (unified score, default), "images" (image games only), or "reading" (Check the Source).
     """
+    if tab == "reading":
+        return reading_board(sort=sort, period=period, q=q, limit=limit)
+    from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
+    from .fact_game_rules import JUDGED
+
     scores = {s.player_id: s for s in PlayerScore.objects.all()}
     names = dict(get_user_model().objects.filter(id__in=scores).values_list("id", "username"))
     experts = set(PlayerSkill.objects.filter(proven=True).values_list("player_id", flat=True))
+    readers = {r.player_id: r for r in FactGameReader.objects.all()}
+    proven_readers = {pid for pid, r in readers.items() if r.proven}
+    fact_ratings = {pid: (r.checks_right / r.checks if r.checks >= 5 else 0.0) for pid, r in readers.items()}
+    lit_counts = dict(
+        PlayerFactSkill.objects.filter(proven=True).values("player_id").annotate(n=Count("id")).values_list("player_id", "n")
+    )
     since = period_start(period)
     found = SpeciesDiscovery.objects.all() if since is None else SpeciesDiscovery.objects.filter(created_at__gte=since)
     finds = dict(found.values("player").annotate(n=Count("id")).values_list("player", "n"))
+
+    fact_qs = FactGameAnswer.objects.filter(choice__in=JUDGED)
+    if since is not None:
+        fact_qs = fact_qs.filter(answered_at__gte=since)
+    fact_agg = {
+        r["player_id"]: (r["pts"] or 0.0, r["sources"] or 0)
+        for r in fact_qs.values("player_id").annotate(
+            pts=Sum("points"), sources=Count("id", filter=Q(source_shown=True))
+        )
+    }
+
     if since is not None:
         week_points = dict(
             AnswerPoints.objects.filter(answer__answered_at__gte=since).values("answer__player")
@@ -165,23 +277,44 @@ def board(sort="score", period="week", q="", limit=50):
         week_viewed = dict(
             GameAnswer.objects.filter(answered_at__gte=since).values("player").annotate(n=Count("id")).values_list("player", "n")
         )
+    elif tab == "images":
+        all_image_points = dict(
+            AnswerPoints.objects.values("answer__player").annotate(s=Sum("points")).values_list("answer__player", "s")
+        )
     by_game = mode_stats(since=since)
     min_judged = game.game_setting("GAME_MIN_JUDGED_FOR_ACCURACY", 10)
     rows = []
     for pid, s in scores.items():
-        if pid not in names or (s.viewed == 0):
+        if pid not in names:
+            continue
+        f_pts, f_sources = fact_agg.get(pid, (0.0, 0))
+        if tab == "images" and s.viewed == 0:
+            continue
+        if tab == "all" and s.viewed == 0 and f_sources == 0 and f_pts == 0:
             continue
         # what other players see: a guessed email address finds nobody (player_names)
         if q and q.lower() not in str(shown_name(names[pid])).lower():
             continue
-        level = game_levels.describe(s.score, s.rating)
-        score, viewed = (max(0.0, week_points.get(pid, 0.0)), week_viewed.get(pid, 0)) if since else (s.score, s.viewed)
-        if since and not viewed:
-            continue
+        level = game_levels.describe(s.score, max(s.rating, fact_ratings.get(pid, 0.0)))
+        if since:
+            img_pts, viewed = max(0.0, week_points.get(pid, 0.0)), week_viewed.get(pid, 0)
+            if tab == "images":
+                if not viewed:
+                    continue
+                score = img_pts
+            else:
+                if not viewed and not f_sources and f_pts == 0:
+                    continue
+                score = max(0.0, img_pts + f_pts)
+        else:
+            viewed = s.viewed
+            score = max(0.0, all_image_points.get(pid, 0.0)) if tab == "images" else s.score
         rows.append({
             "player_id": pid, "username": names[pid], "level": level["level"], "level_name": level["name"],
             "score": round(score), "accuracy": _accuracy(s, by_game[pid], since, min_judged),
-            "viewed": viewed, "is_expert": pid in experts, "discoveries": finds.get(pid, 0),
+            "viewed": viewed, "sources_checked": f_sources,
+            "is_expert": pid in experts, "is_proven_reader": pid in proven_readers,
+            "lit_experts": lit_counts.get(pid, 0), "discoveries": finds.get(pid, 0),
             **{column: by_game[pid].get(mode, {}).get("accuracy") for mode, (column, _) in ACCURACY_COLUMNS.items()},
         })
     by_sort = {sort_key: column for column, sort_key in ACCURACY_COLUMNS.values()}
@@ -224,18 +357,23 @@ def branch_board(rank, value, limit=50):
 
 def profile(player):
     """What anyone signed in can see about a player."""
+    from . import fact_game
     from .game_scoring import score_for
 
     s = score_for(player)
     proven = list(PlayerSkill.objects.filter(player=player, proven=True).order_by("rank", "branch"))
     what = {"tribe": "tribes of", "genus": "genera of", "species": "species of", "subfamily": "subfamilies"}
+    fact_summary = fact_game.reading_summary(player)
     return {
-        "score": s, "level": game_levels.describe(s.score, s.rating), "badges": game_rewards.badge_cards(player),
+        "score": s, "level": game_levels.for_player(player), "badges": game_rewards.badge_cards(player),
         "streak": game_rewards.streak_days(game_rewards.goal_days(player)),
         "accuracy": s.accuracy if s.judged >= game.game_setting("GAME_MIN_JUDGED_FOR_ACCURACY", 10) else None,
         "expert_in": [{"what": what[k.rank], "branch": k.branch} for k in proven],   # Naming experts
         "distinction_in": [{"what": what[rank], "branch": branch}
                            for rank, branch in game_trust.distinction_experts(player)],   # #498
+        "literature_in": fact_summary["lit_experts"],
+        "complete_in": fact_summary["complete_experts"],
+        "fact_summary": fact_summary,
         "discoveries": list(player.species_discoveries.order_by("genus", "species")),
         "modes": dict(GameAnswer.objects.filter(player=player, skipped=False).values_list("mode").annotate(n=Count("id"))),
         "games": mode_stats([player.id])[player.id],

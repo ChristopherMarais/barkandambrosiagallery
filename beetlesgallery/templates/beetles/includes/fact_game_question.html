@@ -3,6 +3,27 @@ One statement of Check the Source (fact_game.question), or the card that says th
 player's row and the texts to show, nothing else: not whether it is a fact of ours, a settled one, or one we made up.
 {% endcomment %}
 {% if q %}
+{% if q.is_recall %}
+<form class="fg-card" method="post" action="{% url 'fact_game_answer' %}" data-fg="answer" data-testid="fg-recall">{% csrf_token %}
+  <input type="hidden" name="id" value="{{ q.id }}">
+  <input type="hidden" name="seconds" value="">
+  {% if note %}<p class="fg-note" role="status">{{ note }}</p>{% endif %}
+  <div class="card-label">Memory check &middot; {{ q.kind }}</div>
+  <h2 class="fg-ask"><i>{{ q.name }}</i></h2>
+  <p class="fg-says" data-testid="fg-says"><span class="card-label">From your earlier reading</span><strong>{{ q.says.what }} = {% if q.says.italic %}<i>{{ q.says.value }}</i>{% else %}{{ q.says.value }}{% endif %}</strong></p>
+  <fieldset class="fg-options">
+    <legend class="fg-legend">Does the source state this? Answer from memory.</legend>
+    <label class="fg-option"><input type="radio" name="pick" value="yes"><span>Yes, this holds</span></label>
+    <label class="fg-option"><input type="radio" name="pick" value="no"><span>No, that is not right</span></label>
+  </fieldset>
+  <p class="fg-error" role="alert" hidden></p>
+  <div class="fg-actions">
+    <button type="submit" class="btn-main fg-tap" data-testid="fg-answer" disabled>Answer</button>
+    <button type="submit" name="pick" value="skip" class="btn-secondary fg-tap" data-testid="fg-skip">Skip</button>
+  </div>
+  <p class="fg-hint">Memory checks earn bonus points when right and cost nothing if missed.</p>
+</form>
+{% else %}
 <form class="fg-card" method="post" action="{% url 'fact_game_answer' %}" data-fg="answer" data-testid="fg-question">{% csrf_token %}
   <input type="hidden" name="id" value="{{ q.id }}">
   <input type="hidden" name="seconds" value="">
@@ -35,6 +56,7 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
   </div>
   <p class="fg-hint">Skipping costs nothing.</p>
 </form>
+{% endif %}
 {% else %}
 <div class="fg-card" data-testid="fg-nothing-left">
   {% if note %}<p class="fg-note" role="status">{{ note }}</p>{% endif %}

@@ -1,0 +1,30 @@
+{% load beetle_tags %}{# G4: accuracy by kind of fact (reading checks and memory recall) for report, profile, home and Reading leaderboard. #}
+<div class="table-scroll border border-gray-200 rounded-lg" data-testid="fact-kind-accuracy">
+  <table class="w-full text-xs sm:text-sm">
+    <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider">
+      <tr>
+        <th class="py-2 pl-3 pr-2 text-left">Kind</th>
+        <th class="py-2 px-2 text-right">Read</th>
+        <th class="py-2 px-2 text-right">Checks</th>
+        <th class="py-2 pl-2 pr-3 text-right">Recall</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in by_kind %}
+      {% if row.sources_checked or row.reading_n or row.recall_n %}
+      <tr class="border-t border-gray-100">
+        <td class="py-2 pl-3 pr-2 text-gray-900">{{ row.label }}</td>
+        <td class="py-2 px-2 text-right tabular-nums text-gray-700">{{ row.sources_checked|digit_groups }}</td>
+        <td class="py-2 px-2 text-right tabular-nums">
+          {% if row.reading_n %}{% widthratio row.reading_accuracy 1 100 %}% <span class="text-xs text-gray-500">of {{ row.reading_n|digit_groups }}</span>{% else %}<span class="text-gray-500">-</span>{% endif %}
+        </td>
+        <td class="py-2 pl-2 pr-3 text-right tabular-nums">
+          {% if row.recall_n %}{% widthratio row.recall_accuracy 1 100 %}% <span class="text-xs text-gray-500">of {{ row.recall_n|digit_groups }}</span>{% else %}<span class="text-gray-500">-</span>{% endif %}
+        </td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
