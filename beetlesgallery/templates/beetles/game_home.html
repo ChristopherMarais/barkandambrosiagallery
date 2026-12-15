@@ -143,10 +143,10 @@
       {% endif %}
     </div>
 
-    <div class="flex flex-wrap gap-3 text-sm">
-      <a href="{% url 'game_report' %}" class="btn-secondary">Full performance report</a>
-      <a href="{% url 'game_profile' user.id %}" class="btn-secondary">My badges &amp; profile</a>
-      <a href="{% url 'game_history' %}" class="btn-secondary" data-testid="history-link">Session history</a>
+    <div class="flex flex-wrap items-center gap-4 text-sm text-gray-600">
+      <a href="{% url 'game_report' %}" class="underline hover:text-gray-900 hit-area">Full report</a>
+      <a href="{% url 'game_profile' user.id %}" class="underline hover:text-gray-900 hit-area">Badges</a>
+      <a href="{% url 'game_history' %}" class="underline hover:text-gray-900 hit-area" data-testid="history-link">History</a>
     </div>
   </section>
 

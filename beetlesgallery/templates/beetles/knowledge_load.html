@@ -7,7 +7,7 @@
 <section class="max-w-4xl space-y-6" data-testid="knowledge-load-page">
   <div>
     <h1 class="page-title">Load data</h1>
-    <p class="page-intro">Upload a knowledge-graph release ZIP (flat <code>.csv.gz</code> tables) to check it first, then load it into the species pages in one transaction.</p>
+    <p class="page-intro">Check a release ZIP, then load it into the species pages.</p>
   </div>
 
   <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-xs" data-testid="current-release">
@@ -31,7 +31,7 @@
       <span id="activeLoadStatus" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-gray-200 text-gray-800">{{ active_job.get_status_display }}</span>
     </div>
     <p id="activeLoadStage" class="text-sm text-gray-700" role="status" aria-live="polite">{{ active_job.stage|default:"Working..." }}</p>
-    <p class="text-xs text-gray-500">The pages keep showing the previous release until every table succeeds. This page refreshes automatically when finished.</p>
+    <p class="text-xs text-gray-500">Previous release stays live until loading finishes.</p>
   </div>
   {% endif %}
 
@@ -105,7 +105,7 @@
       </div>
       <div>
         {% include "beetles/includes/drop_zone.html" with input_id="id_zip_file" name="zip_file" label="Release ZIP" hint="Flat .zip containing the release's .csv.gz tables (no nested folders)" accept=".zip,application/zip" required=True small=True %}
-        <p class="text-xs text-gray-500 mt-1">Stored privately outside media and deleted automatically after loading.</p>
+        <p class="text-xs text-gray-500 mt-1">Deleted automatically after loading.</p>
       </div>
       <button type="submit" class="btn-main text-sm" data-testid="check-release-btn">Check release</button>
     </form>
