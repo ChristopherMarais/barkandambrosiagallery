@@ -20,6 +20,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 
 from . import identification
 from .areas import BULK_VALIDATE, area_required
+from .classify_assist import AI_PAGE_INSTITUTION
 from .models import IMAGE_VALIDATED, Beetles, ImageAsset, ImageLock, ModelPrediction, record_roi_history
 
 PER_PAGE = 48
@@ -198,12 +199,13 @@ def unvalidated_images(
     overlapping_rois=False,
     low_ai_confidence=False,
     ai_max_conf=DEFAULT_AI_MAX_CONF,
+    from_ai=False,
     now=None,
 ):
     """
     Unvalidated images that have at least one box (only those can be validated), newest first. Supports backwards-
     compatible params (``q``, ``source``, ``named_only``, ``types_only``, ``photographer``), ROI-oriented facets,
-    annotation lock status, and the three hard-to-validate filters.
+    annotation lock status, hard-to-validate filters, and filtering to images added via AI identification.
     """
     rois = Beetles.objects.filter(is_deleted=False)
     images = ImageAsset.objects.filter(is_deleted=False, is_validated=False).filter(
@@ -287,6 +289,11 @@ def unvalidated_images(
         images = images.filter(Exists(_overlapping_roi_pairs()))
     if low_ai_confidence:
         images = images.filter(Exists(_low_ai_confidence_rois(rois, ai_max_conf)))
+    if from_ai:
+        images = images.filter(
+            Q(full_path_at_import__startswith="classifier/")
+            | Q(image_institution=AI_PAGE_INSTITUTION)
+        )
 
     return images.order_by("-created_at", "pk")
 
@@ -489,6 +496,7 @@ def bulk_validate(request):
     specimen_conflict = request.GET.get("specimen_conflict") == "1"
     overlapping_rois = request.GET.get("overlapping_rois") == "1"
     low_ai_confidence = request.GET.get("low_ai_confidence") == "1"
+    from_ai = (request.GET.get("from_ai") or "").strip().lower() in ("1", "yes", "true")
     ai_max_conf = _parse_ai_max_conf(request.GET.get("ai_max_conf"))
     ai_max_conf_str = f"{ai_max_conf:.2f}"
     ai_max_conf_pct = round(ai_max_conf * 100)
@@ -511,6 +519,7 @@ def bulk_validate(request):
         overlapping_rois=overlapping_rois,
         low_ai_confidence=low_ai_confidence,
         ai_max_conf=ai_max_conf,
+        from_ai=from_ai,
         now=now,
     )
     page = Paginator(images, PER_PAGE).get_page(request.GET.get("page"))
@@ -533,6 +542,7 @@ def bulk_validate(request):
         + int(bool(lock_status))
         + int(named_only)
         + int(types_only)
+        + int(from_ai)
     )
     active_pills = []
     for param, vals in active_facets.items():
@@ -552,6 +562,7 @@ def bulk_validate(request):
         or specimen_conflict
         or overlapping_rois
         or low_ai_confidence
+        or from_ai
     )
     ai_conf_choices = list(AI_CONF_CHOICES)
     if all(choice_val != ai_max_conf_str for choice_val, _ in ai_conf_choices):
@@ -572,6 +583,7 @@ def bulk_validate(request):
         "specimen_conflict": specimen_conflict,
         "overlapping_rois": overlapping_rois,
         "low_ai_confidence": low_ai_confidence,
+        "from_ai": from_ai,
         "ai_max_conf": ai_max_conf,
         "ai_max_conf_str": ai_max_conf_str,
         "ai_max_conf_pct": ai_max_conf_pct,

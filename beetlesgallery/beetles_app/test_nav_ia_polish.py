@@ -29,9 +29,14 @@ class TabTitleAndSmartRoutingTests(PageBehaviourCase):
         }
         self.assertEqual(labels["images"], ["Browse", "Annotate", "Multi-validate", "Uploads"])
         self.assertEqual(labels["taxonomy"], ["Browse", "Updates", "Data"])
-        self.assertEqual(labels["ai"], ["Identify", "Predictions"])
+        self.assertEqual(labels["ai"], ["Identify", "Upload"])
+        self.assertEqual(areas.TAB_LABELS[("ai", "predictions")], "Upload")
         self.assertEqual(labels["game"], ["Play", "Leaderboard", "Unlocks", "Expertise", "History", "Settings"])
         self.assertEqual(labels["account"], ["Profile", "My data", "Requests", "Permissions", "Notice"])
+
+        self.client.force_login(self.superuser)
+        ai_html = self.client.get(reverse("tool_classify")).content.decode()
+        self.assertIn('data-testid="tab-ai-predictions">Upload</a>', ai_html)
 
         section, tab = site_sections.find("/game/rounds/00000000-0000-0000-0000-000000000001/")
         self.assertEqual((section.key, tab.key), ("game", "history"))

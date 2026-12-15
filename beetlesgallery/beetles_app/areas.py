@@ -71,7 +71,7 @@ SECTION_LABELS = {"images": "Images", "taxonomy": "Taxonomy", "ai": "AI", "game"
 TAB_LABELS = {
     ("images", "browse"): "Browse", ("images", "annotate"): "Annotate", ("images", "bulk_validate"): "Multi-validate",
     ("images", "data"): "Uploads", ("taxonomy", "browse"): "Browse", ("taxonomy", "edit"): "Updates",
-    ("taxonomy", "data"): "Data", ("ai", "identify"): "Identify", ("ai", "predictions"): "Predictions",
+    ("taxonomy", "data"): "Data", ("ai", "identify"): "Identify", ("ai", "predictions"): "Upload",
     ("game", "play"): "Play", ("game", "settings"): "Settings",
     ("account", "access_requests"): "Requests", ("account", "site_notice"): "Notice",
     ("pathogens", "records"): "Records",

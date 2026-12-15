@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from beetlesgallery.beetles_app import areas, site_sections
+from beetlesgallery.beetles_app.classify_assist import AI_PAGE_INSTITUTION
 from beetlesgallery.beetles_app.models import AreaGrant, Beetles, ImageAsset, ImageLock, ModelPrediction
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image, make_taxon
 
@@ -419,3 +420,92 @@ class BulkValidateFacetAndHardToValidateFilterTests(PageBehaviourCase):
         # Verify card displays Lowest AI 62% for multi-ROI card
         html = self.client.get(reverse("bulk_validate"), {"low_ai_confidence": "1"}).content.decode()
         self.assertIn("Lowest AI 62%", html)
+
+    def test_from_ai_filter_matches_ai_institution_and_classifier_path(self):
+        # 1. Standard AI page upload (both classifier/ path and AI page institution)
+        img_ai_both = make_image(
+            full_path_at_import="classifier/0123456789abcdef/beetle1.jpg",
+            image_institution=AI_PAGE_INSTITUTION,
+        )
+        make_beetle(image=img_ai_both, bbox="unvalidated", taxon=self.t_xyleborus)
+
+        # 2. AI page upload whose institution was later edited by a curator (still has classifier/ path)
+        img_ai_edited_inst = make_image(
+            full_path_at_import="classifier/fedcba9876543210/beetle2.jpg",
+            image_institution="UF Forest Entomology",
+        )
+        make_beetle(image=img_ai_edited_inst, bbox="unvalidated", taxon=self.t_xyleborus)
+
+        # 3. AI page institution without classifier/ path
+        img_ai_inst_only = make_image(
+            full_path_at_import="uploads/manual.jpg",
+            image_institution=AI_PAGE_INSTITUTION,
+        )
+        make_beetle(image=img_ai_inst_only, bbox="unvalidated", taxon=self.t_platypus)
+
+        # 4. Regular non-AI unvalidated image -> excluded when from_ai is active
+        img_regular = make_image(
+            full_path_at_import="uploads/regular.jpg",
+            image_institution="Natural History Museum",
+        )
+        make_beetle(image=img_regular, bbox="unvalidated", taxon=self.t_platypus)
+
+        # 5. Validated AI image & boxless AI image -> never listed in Multi-validate
+        img_ai_validated = make_image(
+            full_path_at_import="classifier/aaaaaaaaaaaaaaaa/done.jpg",
+            image_institution=AI_PAGE_INSTITUTION,
+            is_validated=True,
+        )
+        make_beetle(image=img_ai_validated, bbox="validated", taxon=self.t_xyleborus)
+        img_ai_boxless = make_image(
+            full_path_at_import="classifier/bbbbbbbbbbbbbbbb/nobox.jpg",
+            image_institution=AI_PAGE_INSTITUTION,
+        )
+        make_beetle(image=img_ai_boxless, bbox=None, taxon=self.t_xyleborus)
+
+        all_expected = {str(img_ai_both.pk), str(img_ai_edited_inst.pk), str(img_ai_inst_only.pk), str(img_regular.pk)}
+        ai_expected = {str(img_ai_both.pk), str(img_ai_edited_inst.pk), str(img_ai_inst_only.pk)}
+
+        # Default (unfiltered) view shows control and all 4 unvalidated boxed images
+        default_res = self.client.get(reverse("bulk_validate"))
+        default_html = default_res.content.decode()
+        self.assertEqual({str(i.pk) for i in default_res.context["page"].object_list}, all_expected)
+        self.assertFalse(default_res.context["from_ai"])
+        self.assertEqual(default_res.context["active_filter_count"], 0)
+        self.assertFalse(default_res.context["has_active_filters"])
+        self.assertIn('data-testid="filter-from-ai"', default_html)
+        self.assertIn('name="from_ai"', default_html)
+        self.assertIn("Added via AI identification", default_html)
+        self.assertNotIn('data-testid="bulk-active-filters"', default_html)
+
+        # Filtered with from_ai=1 (as well as Yes / true) returns only AI identification images
+        for truthy in ("1", "Yes", "true"):
+            with self.subTest(from_ai=truthy):
+                self.assertEqual(self.listed({"from_ai": truthy}), ai_expected)
+
+        # Active filter pill, filter count, and checked/active state reflect from_ai=1
+        filtered_res = self.client.get(reverse("bulk_validate"), {"from_ai": "1"})
+        filtered_html = filtered_res.content.decode()
+        self.assertTrue(filtered_res.context["from_ai"])
+        self.assertEqual(filtered_res.context["active_filter_count"], 1)
+        self.assertTrue(filtered_res.context["has_active_filters"])
+        self.assertIn('class="bv-htv-chip is-active" data-testid="filter-from-ai"', filtered_html)
+        self.assertIn('data-testid="bulk-active-filters"', filtered_html)
+        active_pills_section = filtered_html[
+            filtered_html.index('data-testid="bulk-active-filters"'):
+            filtered_html.index("Clear all", filtered_html.index('data-testid="bulk-active-filters"'))
+        ]
+        self.assertIn("Added via AI identification", active_pills_section)
+        self.assertIn('href="?"', active_pills_section)
+        self.assertIn(f'name="next" value="{reverse("bulk_validate")}?from_ai=1"', filtered_html)
+
+        # Clearing the filter (omitting from_ai or setting from_ai=0) restores normal results
+        self.assertEqual(self.listed({"from_ai": "0"}), all_expected)
+        self.assertEqual(self.listed(), all_expected)
+
+        # POST validation preserves from_ai=1 in the redirect URL
+        next_url = f"{reverse('bulk_validate')}?from_ai=1"
+        post_res = self.client.post(reverse("bulk_validate"), {"image": [str(img_ai_both.pk)], "next": next_url})
+        self.assertRedirects(post_res, next_url, fetch_redirect_response=False)
+        self.assertTrue(ImageAsset.objects.get(pk=img_ai_both.pk).is_validated)
+        self.assertEqual(self.listed({"from_ai": "1"}), {str(img_ai_edited_inst.pk), str(img_ai_inst_only.pk)})
