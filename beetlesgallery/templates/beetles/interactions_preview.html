@@ -270,14 +270,14 @@
         {% if waiting_interaction_proposals %}<span class="rounded-full bg-gray-200 border border-gray-300 px-2 py-0.5 text-xs text-gray-800" data-testid="waiting-interaction-count">{{ waiting_interaction_proposals }} waiting</span>{% endif %}
         <svg class="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
       </summary>
-      <div class="absolute right-0 z-20 mt-2 w-72 rounded-xl border border-gray-200 bg-white p-2 shadow-lg">
+      <div class="absolute left-0 md:left-auto md:right-0 z-20 mt-2 w-72 rounded-xl border border-gray-200 bg-white p-2 shadow-lg">
         <a href="{% url 'interaction_review' %}" class="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 hover:text-black">
           <span class="inline-flex items-center gap-2"><i class="fi fi-rr-microscope"></i>Review proposed interactions</span>
         </a>
         <a href="{% url 'upload_interactions' %}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 hover:text-black">
           <i class="fi fi-rr-upload"></i>Upload or update interactions
         </a>
-        {% if user.is_superuser %}
+        {% if areas.pathogens_proposals %}
         <a href="{% url 'upload_interaction_proposals' %}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 hover:text-black">
           <i class="fi fi-rr-upload"></i>Submit proposed interactions
         </a>
@@ -1198,14 +1198,14 @@ Dong Y. 2026. A global dataset of reported pathogens and parasites associated wi
           <!-- Divider -->
           <div class="h-5 w-px bg-gray-200 hidden sm:block mx-0.5"></div>
 
-          {% if user.is_authenticated %}
+          {% if areas.pathogens_download %}
           <button id="download-active-csv-btn" type="button"
             class="btn-download"
             title="Download the records currently shown as CSV">
             <i class="fi fi-rr-download text-gray-500"></i>
             <span>Download CSV</span>
           </button>
-          {% else %}
+          {% elif not user.is_authenticated %}
           <a href="{% url 'login' %}?next={{ request.path|urlencode }}" class="btn-download" title="Sign in to download">
             <i class="fi fi-rr-lock text-gray-500"></i><span>Download CSV (sign in)</span>
           </a>
@@ -1587,10 +1587,10 @@ Dong Y. 2026. A global dataset of reported pathogens and parasites associated wi
 
 {% block extra_js %}
 <!-- Load Tabulator JS Locally from Static Files -->
-<script src="{% static 'js/tabulator.min.js' %}"></script>
+<script src="{% static 'js/tabulator.min.js' %}" defer></script>
 
 <script>
-(function() {
+document.addEventListener("DOMContentLoaded", function() {
   "use strict";
 
   // Data URLs
@@ -2121,6 +2121,6 @@ Dong Y. 2026. A global dataset of reported pathogens and parasites associated wi
       });
   }
 
-})();
+});
 </script>
 {% endblock %}

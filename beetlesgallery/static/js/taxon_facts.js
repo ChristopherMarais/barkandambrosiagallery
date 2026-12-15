@@ -146,8 +146,15 @@
     if (e.submitter && e.submitter.name) data.append(e.submitter.name, e.submitter.value);
     groupForm.inert = true;
     fetch(groupForm.action, { method: "POST", body: data, credentials: "same-origin" })
-      .then(function (res) { if (!res.ok) throw new Error(res.status); showAgain(); })
-      .catch(function () { groupForm.inert = false; });
+      .then(function (res) { if (res.redirected || !res.ok) throw new Error(res.status); showAgain(); })
+      .catch(function () {
+        groupForm.inert = false;
+        var note = groupForm.querySelector(".kg-error") || document.createElement("p");
+        note.className = "kg-error";
+        note.setAttribute("role", "alert");
+        note.textContent = "That was not saved. Please try again, or sign in again.";
+        groupForm.append(note);
+      });
   });
 
   // Votes and comments: send the form, then show the fact as it is now

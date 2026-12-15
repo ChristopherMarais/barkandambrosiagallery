@@ -29,8 +29,8 @@ from django.core.management import CommandError, call_command
 
 from . import chunked_upload, knowledge
 from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_RECOMMEND, ANNOTATE, BOXES,
-                    BROWSE_IMAGES, BULK_FACTS, LOAD_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE, UPDATE,
-                    VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
+                    BROWSE_IMAGES, BULK_FACTS, FLAG_IMAGES, LOAD_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE,
+                    UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
 from .csv_columns import modern_columns
 from .models import Beetles, UploadBatch, DownloadJob, UpdateBatch, ImageAsset, KnowledgeRelease
 from .schema import REQUIRED_COLS, MAX_ROWS
@@ -156,6 +156,19 @@ def my_account(request):
             u.granted_areas = ",".join(sorted(given.get(u.id, [])))
             u.removed_areas = ",".join(sorted(taken.get(u.id, [])))
 
+    # Game level badge shown on My account only (moved out of site-wide context processor)
+    game_player_info = None
+    try:
+        from .game_levels import describe
+        from .models import PlayerScore
+
+        row = PlayerScore.objects.filter(player=user).values_list("score", "rating").first()
+        score, rating = row if row else (0.0, 0.0)
+        level = describe(score, rating)
+        game_player_info = {"level": level["level"], "name": level["name"], "score": round(score)}
+    except Exception:
+        pass
+
     return render(
         request,
         "accounts/my_account.html",
@@ -168,6 +181,7 @@ def my_account(request):
             "active_modal": active_modal,
             "users_list": users_list,
             "pending_access_requests": _pending_access_requests(user),
+            "game_player": game_player_info,
         },
     )
 
@@ -798,8 +812,11 @@ def gallery(request):
 @area_required(DETAILS)
 def beetle_detail(request, beetle_id):
 
-    # Fetch main object, aggressively joining the taxon relationship to prevent N+1 queries
-    beetle = get_object_or_404(Beetles.objects.filter(is_deleted=False).select_related("taxon"), pk=beetle_id)
+    # Fetch main object, aggressively joining taxon and image_asset to prevent extra queries
+    beetle = get_object_or_404(
+        Beetles.objects.filter(is_deleted=False).select_related("taxon", "image_asset"),
+        pk=beetle_id,
+    )
 
     # 1. Siblings (Same Image, different specimen records) - For Pagination inside the card
     siblings = []
@@ -838,13 +855,18 @@ def beetle_detail(request, beetle_id):
     # 2. Related Specimens (Same Specimen ID, different Images) - For "More images" section
     related_specimens = []
     if beetle.depicts_specimen and beetle.depicts_specimen.strip():
-        related_specimens = (
+        related_qs = (
             Beetles.objects
-            .filter(depicts_specimen=beetle.depicts_specimen)
+            .filter(depicts_specimen=beetle.depicts_specimen, is_deleted=False)
             .exclude(pk=beetle.id)  # Exclude current record
+        )
+        if beetle.image_asset_id:
+            related_qs = related_qs.exclude(image_asset_id=beetle.image_asset_id)
+        related_specimens = list(
+            related_qs
             .order_by("image_asset", "id")
-            .distinct("image_asset") # One card per image
-            .select_related("image_asset")
+            .distinct("image_asset")  # One card per image
+            .select_related("image_asset")[:24]
         )
 
     # Database-based enrichment (Replaces CSV-based species_ref)
@@ -863,9 +885,9 @@ def beetle_detail(request, beetle_id):
             "authorityYear": beetle.taxon.authority_year,
             "originalGenus": beetle.taxon.original_genus,
         }
-    # Restore Data Provenance: Extract the latest modification timestamp from the Taxon table
-    from beetlesgallery.beetles_app.models import Taxon
-    latest_taxon_update = Taxon.objects.order_by("-updated_at").values_list("updated_at", flat=True).first()
+    # Reuse cached Taxon latest update timestamp (avoids an extra unindexed query on every detail view)
+    from .context_processors import get_latest_taxon_updated_at
+    latest_taxon_update = get_latest_taxon_updated_at()
     if latest_taxon_update:
         ref_version = f"Database Managed (Last CSV Sync: {timezone.localtime(latest_taxon_update).strftime('%Y-%m-%d %H:%M %Z')})"
     else:
@@ -1070,11 +1092,11 @@ def _species_tables_context(user):
         }
 
     try:
-        from beetlesgallery.beetles_app.models import Taxon
-        latest_taxon = Taxon.objects.order_by("-updated_at").first()
-        if latest_taxon and latest_taxon.updated_at:
-            t_label = f"Database Managed (Last Sync: {timezone.localtime(latest_taxon.updated_at).strftime('%Y-%m-%d %H:%M %Z')})"
-            t_timestamp = latest_taxon.updated_at.isoformat()
+        from .context_processors import get_latest_taxon_updated_at
+        latest_updated_at = get_latest_taxon_updated_at()
+        if latest_updated_at:
+            t_label = f"Database Managed (Last Sync: {timezone.localtime(latest_updated_at).strftime('%Y-%m-%d %H:%M %Z')})"
+            t_timestamp = latest_updated_at.isoformat()
         else:
             t_label = "Database Managed (v2.0)"
             t_timestamp = timezone.now().isoformat()
@@ -1621,8 +1643,8 @@ def tool_classify(request):
                 "message": "Processing failed. Please try again later."
             }, status=500)
         data["keep_threshold"] = classify_assist.KEEP_THRESHOLD   # what was kept, whatever the slider says
-        # Only signed-in users can flag a kept box on the AI page (report_roi requires login)
-        if not request.user.is_authenticated:
+        # Only users allowed to flag images get roi_id for kept boxes on the AI page
+        if not has_area(request.user, FLAG_IMAGES):
             for det in data.get("detections") or []:
                 det.pop("roi_id", None)
         from . import taxon_links
@@ -1704,7 +1726,7 @@ def stream_updates(request):
         }
 
     # --- C. UPDATE BATCHES ---
-    if has_area(request.user, UPLOAD):
+    if has_area(request.user, UPDATE):
         updates = UpdateBatch.objects.filter(uploaded_by=request.user).filter(
             ~Q(status__in=FINAL_STATES) | 
             Q(updated_at__gte=recent_cutoff)
@@ -1720,19 +1742,36 @@ def stream_updates(request):
 
     return JsonResponse(data)
 
-@area_required(TAXONOMY_BROWSE)
-def taxonomy_browser(request):
-    """
-    Display the taxonomy browser page dynamically grouped from flat Postgres records.
-    """
+TAXONOMY_BROWSER_CACHE_KEY = "taxonomy:browser_payload:v1"
+TAXONOMY_BROWSER_CACHE_TTL = 600
+
+
+def clear_taxonomy_browser_cache():
+    from django.core.cache import cache
+    try:
+        cache.delete(TAXONOMY_BROWSER_CACHE_KEY)
+    except Exception:
+        pass
+
+
+def _build_taxonomy_browser_payload():
+    """Serialize the nested taxonomy tree and species map JSON strings for taxonomy_browser."""
     from beetlesgallery.beetles_app.models import Beetles, Taxon
     from django.core.serializers.json import DjangoJSONEncoder
     from django.db.models import Count
-    import json
     from collections import defaultdict
 
-    # 1. Fetch all flat taxa from DB
-    taxa = Taxon.objects.all()
+    # 1. Fetch only the columns needed for the tree and detail panel (avoids 7,800+ full model allocations)
+    taxa_rows = Taxon.objects.values_list(
+        "valid_species_id",
+        "scientific_name",
+        "scientific_name_authority",
+        "subfamily",
+        "tribe",
+        "genus",
+        "species",
+        "subspecies",
+    )
 
     # How many images depict each species (#618 tax-counts: species counts already showed on every node; this adds
     # image counts alongside them, summed up the tree the same way). One image can hold several specimens of the
@@ -1751,61 +1790,58 @@ def taxonomy_browser(request):
     tree_dict = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
     species_map = {}
 
-    for t in taxa:
-        subf = t.subfamily.strip() if t.subfamily else "Unknown Subfamily"
-        tribe = t.tribe.strip() if t.tribe else "Unknown Tribe"
-        genus = t.genus.strip() if t.genus else "Unknown Genus"
+    for valid_species_id, scientific_name, scientific_name_authority, subfamily, tribe, genus, species, subspecies in taxa_rows:
+        subf = subfamily.strip() if subfamily else "Unknown Subfamily"
+        tribe_clean = tribe.strip() if tribe else "Unknown Tribe"
+        genus_clean = genus.strip() if genus else "Unknown Genus"
 
         # Build display name with subspecies if available
-        species_name = t.species.strip() if t.species else "sp."
-        display_name = species_name
-        if t.subspecies and t.subspecies.strip():
-            display_name = f"{species_name} {t.subspecies.strip()}"
+        species_name = species.strip() if species else "sp."
+        subspecies_clean = subspecies.strip() if subspecies else None
+        display_name = f"{species_name} {subspecies_clean}" if subspecies_clean else species_name
 
         # Add to tree
-        tree_dict[subf][tribe][genus].append({
+        tree_dict[subf][tribe_clean][genus_clean].append({
             "name": display_name,
             "level": "species",
-            "species_id": t.valid_species_id,
-            "scientific_name": t.scientific_name,
-            "subspecies": t.subspecies.strip() if t.subspecies else None,
-            "imageCount": image_counts.get(t.valid_species_id, 0),
+            "species_id": valid_species_id,
+            "scientific_name": scientific_name,
+            "subspecies": subspecies_clean,
+            "imageCount": image_counts.get(valid_species_id, 0),
         })
 
         # Pre-fetch for the UI detail pane
-        species_map[t.valid_species_id] = {
-            "scientificName": t.scientific_name,
-            "scientificNameAuthority": t.scientific_name_authority,
-            "subfamily": t.subfamily,
-            "tribe": t.tribe,
-            "genus": t.genus,
-            "species": t.species,
-            "subspecies": t.subspecies,
+        species_map[valid_species_id] = {
+            "scientificName": scientific_name,
+            "scientificNameAuthority": scientific_name_authority,
+            "subfamily": subfamily,
+            "tribe": tribe,
+            "genus": genus,
+            "species": species,
+            "subspecies": subspecies,
         }
 
     # 3. Recursively convert nested dicts to arrays with speciesCount and imageCount
-    def dict_to_tree(d, current_level):
-        next_level_map = {
-            "subfamily": "tribe",
-            "tribe": "genus",
-            "genus": "species"
-        }
-        next_level = next_level_map.get(current_level)
+    next_level_map = {
+        "subfamily": "tribe",
+        "tribe": "genus",
+        "genus": "species",
+    }
 
+    def dict_to_tree(d, current_level):
+        next_level = next_level_map.get(current_level)
         result = []
         for key, value in sorted(d.items()):
             if current_level == "genus":
-                # Value is a list of species
                 sorted_species = sorted(value, key=lambda x: x["name"])
                 result.append({
                     "name": key,
                     "level": "genus",
                     "speciesCount": len(sorted_species),
                     "imageCount": sum(s.get("imageCount", 0) for s in sorted_species),
-                    "children": sorted_species
+                    "children": sorted_species,
                 })
             else:
-                # Value is a dictionary of the next level
                 children = dict_to_tree(value, next_level)
                 total_count = sum(c.get("speciesCount", 1) for c in children)
                 total_images = sum(c.get("imageCount", 0) for c in children)
@@ -1814,16 +1850,33 @@ def taxonomy_browser(request):
                     "level": current_level,
                     "speciesCount": total_count,
                     "imageCount": total_images,
-                    "children": children
+                    "children": children,
                 })
         return result
 
-    # Transform the defaultdict into the final nested array expected by JavaScript
     tree_data = dict_to_tree(tree_dict, "subfamily")
+    return (
+        json.dumps(tree_data, cls=DjangoJSONEncoder, ensure_ascii=False),
+        json.dumps(species_map, cls=DjangoJSONEncoder, ensure_ascii=False),
+    )
+
+
+@area_required(TAXONOMY_BROWSE)
+def taxonomy_browser(request):
+    """
+    Display the taxonomy browser page dynamically grouped from flat Postgres records (cached in Redis).
+    """
+    from django.core.cache import cache
+
+    payload = cache.get(TAXONOMY_BROWSER_CACHE_KEY)
+    if payload is None:
+        payload = _build_taxonomy_browser_payload()
+        cache.set(TAXONOMY_BROWSER_CACHE_KEY, payload, TAXONOMY_BROWSER_CACHE_TTL)
+    tree_json, species_map_json = payload
 
     return render(request, 'beetles/taxonomy_browser.html', {
-        'taxonomy_tree_json': json.dumps(tree_data, cls=DjangoJSONEncoder, ensure_ascii=False),
-        'species_map_json': json.dumps(species_map, cls=DjangoJSONEncoder, ensure_ascii=False),
+        'taxonomy_tree_json': tree_json,
+        'species_map_json': species_map_json,
         'facts_loaded': knowledge.release() is not None,   # the empty panel says what will appear in it
     })
 
@@ -1942,75 +1995,30 @@ def taxonomy_search(request):
 def _build_annotate_filter_context():
     from .utils import FILTERS_CONFIG
     from collections import defaultdict
-    from django.db.models import Q
     from .models import Beetles
-    
-    # Query the base records to discover available filter options
-    base_qs = Beetles.objects.all()
-    grouped_filters = defaultdict(list)
-    
-    categories = []
-    seen_cats = set()
-    for cfg in FILTERS_CONFIG:
-        if cfg["category"] not in seen_cats:
-            categories.append(cfg["category"])
-            seen_cats.add(cfg["category"])
 
+    # Single-query aggregation over active records (matching _build_gallery_filter_context)
+    base_qs = Beetles.objects.filter(is_deleted=False)
+    categories = list(dict.fromkeys(cfg["category"] for cfg in FILTERS_CONFIG))
+
+    aggregates = {}
+    for cfg in FILTERS_CONFIG:
+        aggregates.update(_filter_options_aggregates(cfg))
+    results = base_qs.order_by().aggregate(**aggregates) if aggregates else {}
+
+    grouped_filters = defaultdict(list)
     for cfg in FILTERS_CONFIG:
         param = cfg["param"]
         options = []
-        has_na = False
-
-        if cfg["type"] == "db":
-            field = cfg['field']
-            is_strict_type = field in ["image_asset__image_date_taken", "image_asset__resolution_in_ppmm"]
-            
-            if is_strict_type:
-                raw_options = base_qs.exclude(**{f"{field}__isnull": True}) \
-                                     .values_list(field, flat=True) \
-                                     .distinct().order_by(field)
-                has_na = base_qs.filter(**{f"{field}__isnull": True}).exists()
-            else:
-                raw_options = base_qs.exclude(**{f"{field}__isnull": True}) \
-                                     .exclude(**{f"{field}": ""}) \
-                                     .values_list(field, flat=True) \
-                                     .distinct().order_by(field)
-                has_na = base_qs.filter(
-                    Q(**{f"{field}__isnull": True}) | 
-                    Q(**{f"{field}": ""})
-                ).exists()
-            
-            for o in raw_options:
+        if cfg["type"] in ("db", "ref"):
+            for o in results.get(f"o_{param}") or []:
                 val = o.strftime("%Y-%m-%d") if hasattr(o, "strftime") else str(o).strip()
                 if val and val not in options:
                     options.append(val)
-
-        elif cfg["type"] in ["bool", "custom_has_rois", "custom_all_rois_val"]:
+        elif cfg["type"] in ("bool", "custom_has_rois", "custom_all_rois_val", "custom_has_type_status"):
             options = ["Yes", "No"]
-            if cfg["type"] == "bool":
-                has_na = base_qs.filter(**{f"{cfg['field']}__isnull": True}).exists()
-            else:
-                has_na = False
-            
-        elif cfg["type"] == "ref":
-            field_name = f"taxon__{cfg['field']}"
-            raw_options = base_qs.exclude(taxon__isnull=True) \
-                                 .exclude(**{f"{field_name}__isnull": True}) \
-                                 .exclude(**{f"{field_name}": ""}) \
-                                 .values_list(field_name, flat=True) \
-                                 .distinct().order_by(field_name)
-            for o in raw_options:
-                val = str(o).strip()
-                if val and val not in options:
-                    options.append(val)
 
-            has_na = base_qs.filter(
-                Q(taxon__isnull=True) | 
-                Q(**{f"{field_name}__isnull": True}) | 
-                Q(**{f"{field_name}": ""})
-            ).exists()
-
-        if has_na:
+        if results.get(f"n_{param}"):
             options.insert(0, "None")
 
         if options:
@@ -2018,14 +2026,10 @@ def _build_annotate_filter_context():
                 "param": param,
                 "label": cfg["label"],
                 "options": options,
-                "selected": [], # Default to no filters selected initially
+                "selected": [],  # Default to no filters selected initially
             })
 
-    filter_context = []
-    for cat in categories:
-        if grouped_filters[cat]:
-            filter_context.append((cat, grouped_filters[cat]))
-    return filter_context
+    return [(cat, grouped_filters[cat]) for cat in categories if grouped_filters[cat]]
 
 
 @area_required(BOXES)

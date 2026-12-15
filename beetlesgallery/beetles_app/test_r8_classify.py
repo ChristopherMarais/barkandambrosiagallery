@@ -171,7 +171,7 @@ class WheelZoomTests(SimpleTestCase):
 
 class CentredPageTests(SimpleTestCase):
     def test_title_tool_and_about_share_one_centred_column(self):
-        self.assertIn('<div class="pt-8 max-w-4xl mx-auto">', TEMPLATE)
+        self.assertIn('<div class="max-w-4xl mx-auto">', TEMPLATE)
         self.assertIn('<div class="max-w-4xl mx-auto flex flex-col gap-6">', TEMPLATE)
         self.assertIn('<section class="max-w-3xl mx-auto mt-12 text-center', TEMPLATE)
 

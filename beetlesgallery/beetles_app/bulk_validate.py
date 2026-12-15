@@ -5,13 +5,16 @@ Bulk validation (Data Management): a list of unvalidated images with their boxes
 """
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Count, Exists, OuterRef, Prefetch, Q
+from django.db import transaction
+from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 
+from . import identification
 from .areas import BULK_VALIDATE, area_required
-from .models import Beetles, ImageAsset
+from .models import IMAGE_VALIDATED, Beetles, ImageAsset, record_roi_history
 
 PER_PAGE = 48
 MAX_AT_ONCE = 500
@@ -61,8 +64,34 @@ def bulk_validate(request):
     if request.method == "POST":
         ids = request.POST.getlist("image")[:MAX_AT_ONCE]
         done = 0
-        for image in unvalidated_images().filter(pk__in=ids):
-            done += bool(image.validate(user=request.user))
+        if ids:
+            with transaction.atomic():
+                image_ids = list(unvalidated_images().filter(pk__in=ids).values_list("pk", flat=True))
+                if image_ids:
+                    now = timezone.now()
+                    boxed_rois = Beetles.objects.filter(
+                        image_asset_id__in=image_ids,
+                        is_deleted=False,
+                        bbox_x__isnull=False,
+                    )
+                    roi_updates = dict(bbox_is_validated=True, bbox_validated_at=now)
+                    img_updates = dict(is_validated=True, updated_at=now)
+                    if request.user:
+                        roi_updates["bbox_validated_by"] = request.user
+                        roi_updates["last_updated_by"] = request.user
+                        img_updates["last_updated_by"] = request.user
+                    changed_roi_ids = list(boxed_rois.filter(bbox_is_validated=False).values_list("id", flat=True))
+                    boxed_rois.filter(bbox_is_validated=False).update(**roi_updates)
+                    identification.vouch(list(boxed_rois), request.user)
+                    record_roi_history(changed_roi_ids, request.user, IMAGE_VALIDATED)
+                    ImageAsset.objects.filter(pk__in=image_ids).update(**img_updates)
+                    updated_images = list(ImageAsset.objects.filter(pk__in=image_ids))
+                    ImageAsset.history.bulk_history_create(
+                        updated_images,
+                        update=True,
+                        default_user=request.user,
+                    )
+                    done = len(updated_images)
         if done:
             messages.success(request, f"Validated {done} image{'s' if done != 1 else ''} and their boxed ROIs.")
         else:
@@ -83,8 +112,7 @@ def bulk_validate(request):
     named_only = request.GET.get("named") == "1"
     types_only = request.GET.get("types") == "1"
     photographer = (request.GET.get("photographer") or "").strip()[:100]
-    images = unvalidated_images(q, source, named_only, types_only, photographer).annotate(
-        roi_count=Count("specimens", filter=Q(specimens__is_deleted=False)))
+    images = unvalidated_images(q, source, named_only, types_only, photographer)
     page = Paginator(images, PER_PAGE).get_page(request.GET.get("page"))
     page.object_list = list(page.object_list.prefetch_related(Prefetch(
         "specimens", queryset=Beetles.objects.filter(is_deleted=False).select_related("taxon").order_by("bbox_y", "bbox_x"),

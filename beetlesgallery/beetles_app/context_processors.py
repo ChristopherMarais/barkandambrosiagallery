@@ -1,10 +1,39 @@
 from django.conf import settings
+from django.core.cache import cache
 from django.utils import timezone
 from beetlesgallery.beetles_app.models import Taxon
 
+SPECIES_REF_LATEST_CACHE_KEY = "species_ref:latest_updated_at:v1"
+SPECIES_REF_CACHE_TTL = 600
+_NO_TAXON = "__none__"
+
+
+def get_latest_taxon_updated_at():
+    """Return the latest Taxon.updated_at timestamp, cached in Redis to avoid a DB query on every HTML request."""
+    try:
+        cached = cache.get(SPECIES_REF_LATEST_CACHE_KEY)
+    except Exception:
+        cached = None
+    if cached is not None:
+        return None if cached == _NO_TAXON else cached
+    latest = Taxon.objects.order_by("-updated_at").values_list("updated_at", flat=True).first()
+    try:
+        cache.set(SPECIES_REF_LATEST_CACHE_KEY, latest if latest is not None else _NO_TAXON, SPECIES_REF_CACHE_TTL)
+    except Exception:
+        pass
+    return latest
+
+
+def clear_species_ref_cache():
+    try:
+        cache.delete(SPECIES_REF_LATEST_CACHE_KEY)
+    except Exception:
+        pass
+
+
 def species_ref_status(request):
     """
-    Expose the taxonomy reference status dict site-wide natively from Postgres:
+    Expose the taxonomy reference status dict site-wide natively from Postgres (cached in Redis):
     {
       "version": "<version string>",
       "label": "<label with last sync in the viewer's timezone>",
@@ -12,9 +41,9 @@ def species_ref_status(request):
     }
     """
     try:
-        latest_taxon = Taxon.objects.order_by("-updated_at").first()
-        if latest_taxon:
-            t_label = f"Database Managed (Last Sync: {timezone.localtime(latest_taxon.updated_at).strftime('%Y-%m-%d %H:%M %Z')})"
+        latest_updated_at = get_latest_taxon_updated_at()
+        if latest_updated_at:
+            t_label = f"Database Managed (Last Sync: {timezone.localtime(latest_updated_at).strftime('%Y-%m-%d %H:%M %Z')})"
         else:
             t_label = "Database Managed (v2.0)"
     except Exception:
@@ -30,22 +59,10 @@ def species_ref_status(request):
         "debug": settings.DEBUG,
     }
 
+
 def game_player(request):
     """
-    The game's name for every page, and the signed-in user's game level and score (shown on My account; the sidebar
-    shows only the game's name). Read from the stored totals only (no recomputing): one small query per page.
+    The game's name for every page. The signed-in user's game level and score are shown only on My account,
+    so views.my_account loads PlayerScore instead of querying it on every authenticated page load.
     """
-    name = {"game_name": getattr(settings, "GAME_DISPLAY_NAME", "Beetle Detective")}
-    user = getattr(request, "user", None)
-    if user is None or not user.is_authenticated:
-        return name
-    try:
-        from beetlesgallery.beetles_app.game_levels import describe
-        from beetlesgallery.beetles_app.models import PlayerScore
-
-        row = PlayerScore.objects.filter(player=user).values_list("score", "rating").first()
-        score, rating = row if row else (0.0, 0.0)
-        level = describe(score, rating)
-    except Exception:
-        return name
-    return dict(name, game_player={"level": level["level"], "name": level["name"], "score": round(score)})
+    return {"game_name": getattr(settings, "GAME_DISPLAY_NAME", "Beetle Detective")}

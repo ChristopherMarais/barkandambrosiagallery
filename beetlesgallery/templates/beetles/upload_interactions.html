@@ -51,6 +51,7 @@
   <div class="mb-6 rounded-xl border border-gray-200 bg-white overflow-hidden">
     <h2 class="card-label px-4 pt-3 pb-1">Downloads</h2>
     <div class="divide-y divide-gray-100">
+      {% if areas.pathogens_download %}
       <a href="{% url 'interactions_export' %}" class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition">
         <i class="fi fi-rr-download text-lg text-gray-400 shrink-0"></i>
         <div>
@@ -58,6 +59,7 @@
           <div class="text-xs text-gray-500">Everything now in the database, ready to edit and upload again.</div>
         </div>
       </a>
+      {% endif %}
       <a href="{% static 'downloads/interactions_upload_template.csv' %}" download class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition">
         <i class="fi fi-rr-document text-lg text-gray-400 shrink-0"></i>
         <div>
@@ -103,7 +105,7 @@
   <ul class="text-sm text-gray-500 mt-3 list-disc pl-5 space-y-1">
     <li>On an update, only the columns in your file change, and a blank cell empties an optional field.</li>
     <li>The whole file is checked first. If any row is wrong nothing is saved and every problem is listed with its row number.</li>
-    <li>Interactions from the <strong>published v1.0 dataset</strong> cannot be changed here (the interactions page shows that dataset from fixed, versioned files). Ones you add, and ones accepted from proposals, can.</li>
+    <li>Interactions from the <strong>published v1.0 dataset</strong> can also be corrected here, and deploy reloads never overwrite your changes.</li>
     <li>Adding the same beetle, organism and source twice is refused.</li>
   </ul>
 </section>

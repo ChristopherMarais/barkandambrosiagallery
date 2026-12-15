@@ -268,15 +268,7 @@
                                   <button type="button" class="text-[10px] font-bold text-gray-600 hover:underline" onclick="selectVisibleOptions(this)">Select All</button>
                                   <button type="button" class="text-[10px] font-bold text-gray-500 hover:underline" onclick="clearFilterSelection(this)">Clear all</button>
                               </div>
-                              <div class="max-h-40 overflow-y-auto flex flex-col gap-0.5">
-                                  {% for opt in f.options %}
-                                      <div class="filter-option cursor-pointer select-none rounded-sm px-2 py-1.5 text-xs flex items-center justify-between hover:bg-gray-100 {% if opt in f.selected %}bg-gray-100 font-semibold text-gray-900{% else %}text-gray-700{% endif %}" data-value="{{ opt }}" onclick="toggleDropdownOption(this)">
-                                          <span class="truncate">{{ opt }}</span>
-                                          <div class="w-4 h-4 rounded-sm border flex items-center justify-center shrink-0 transition-colors {% if opt in f.selected %}bg-gray-500 border-gray-500 text-white{% else %}border-gray-300 bg-white{% endif %}">
-                                              <svg class="w-3 h-3 {% if opt not in f.selected %}hidden{% endif %} check-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
-                                          </div>
-                                      </div>
-                                  {% endfor %}
+                              <div class="dropdown-options-list max-h-40 overflow-y-auto flex flex-col gap-0.5">
                                   <div class="no-results hidden px-2 py-2 text-center text-xs text-gray-500 italic">No matches</div>
                               </div>
                           </div>
@@ -545,7 +537,9 @@ const state = {
   isLockedByOther: false,
   
   taxonomyList: [],
-  taxonomyTree: null
+  taxonomyById: new Map(),
+  taxonomyTree: null,
+  selectRequestId: 0
 };
 
 let canvas, ctx, wrapper;
@@ -688,10 +682,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   ctx = canvas.getContext('2d');
   wrapper = document.getElementById('canvas-wrapper');
 
-  await loadAnnotatedImages();
   setupCanvasEvents();
-  loadTaxonomyList();
   initResizers(); // Initialize the drag-to-resize feature
+  // Fetch initial image list and taxonomy catalogue in parallel
+  loadTaxonomyList();
+  await loadAnnotatedImages();
 
   // Deep link from another page (the specimen detail page's pencil icon, or
   // "Open in annotator" on the game review page): open straight to that image.
@@ -745,7 +740,10 @@ async function loadTaxonomyList() {
 
 function buildTaxonomyDataTree() {
     state.taxonomyTree = {};
+    state.taxonomyById = new Map();
     state.taxonomyList.forEach(t => {
+        state.taxonomyById.set(String(t.valid_species_id), t);
+        t._searchText = `${t.subfamily || ''} ${t.tribe || ''} ${t.genus || ''} ${t.species || ''} ${t.valid_species_id || ''}`.toLowerCase();
         const sub = t.subfamily || 'Unknown Subfamily';
         const tribe = t.tribe || 'Unknown Tribe';
         const genus = t.genus || 'Unknown Genus';
@@ -799,8 +797,59 @@ function createLazyTreeNode(label, levelClass, forceExpand, onExpand) {
 // ---------------------------------------------------------
 // ADVANCED FILTER DROPDOWN LOGIC
 // ---------------------------------------------------------
+function ensureDropdownOptionsRendered(container) {
+    const list = container.querySelector('.dropdown-options-list');
+    if (!list || list.dataset.rendered === 'true') return;
+    list.dataset.rendered = 'true';
+
+    const select = container.querySelector('select');
+    if (!select) return;
+
+    const fragment = document.createDocumentFragment();
+    for (let i = 0; i < select.options.length; i++) {
+        const opt = select.options[i];
+        const val = opt.value;
+        const isSelected = opt.selected;
+
+        const item = document.createElement('div');
+        item.className = 'filter-option cursor-pointer select-none rounded-sm px-2 py-1.5 text-xs flex items-center justify-between hover:bg-gray-100 ' +
+            (isSelected ? 'bg-gray-100 font-semibold text-gray-900' : 'text-gray-700');
+        item.setAttribute('data-value', val);
+        item.onclick = function() { toggleDropdownOption(this); };
+
+        const span = document.createElement('span');
+        span.className = 'truncate';
+        span.textContent = val;
+        item.appendChild(span);
+
+        const checkContainer = document.createElement('div');
+        checkContainer.className = 'w-4 h-4 rounded-sm border flex items-center justify-center shrink-0 transition-colors ' +
+            (isSelected ? 'bg-gray-500 border-gray-500 text-white' : 'border-gray-300 bg-white');
+
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('class', 'w-3 h-3 check-icon ' + (isSelected ? '' : 'hidden'));
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('stroke-linejoin', 'round');
+        path.setAttribute('stroke-width', '3');
+        path.setAttribute('d', 'M5 13l4 4L19 7');
+        svg.appendChild(path);
+        checkContainer.appendChild(svg);
+
+        item.appendChild(checkContainer);
+        fragment.appendChild(item);
+    }
+    const noResults = list.querySelector('.no-results');
+    if (noResults) list.insertBefore(fragment, noResults);
+    else list.appendChild(fragment);
+}
+
 function toggleFilterDropdown(btn) {
     const container = btn.closest('.group-filter');
+    ensureDropdownOptionsRendered(container);
     const dropdown = container.querySelector('.filter-dropdown');
     
     document.querySelectorAll('.group-filter').forEach(group => {
@@ -828,29 +877,33 @@ document.addEventListener('click', (e) => {
     }
 });
 
+let _dropdownFilterTimer = null;
 function filterDropdownOptions(input) {
-    const filterText = input.value.toLowerCase();
-    const container = input.closest('.filter-dropdown');
-    const options = container.querySelectorAll('.filter-option');
-    let hasVisible = false;
+    clearTimeout(_dropdownFilterTimer);
+    _dropdownFilterTimer = setTimeout(() => {
+        const filterText = input.value.toLowerCase();
+        const container = input.closest('.filter-dropdown');
+        const options = container.querySelectorAll('.filter-option');
+        let hasVisible = false;
 
-    options.forEach(opt => {
-        const val = opt.getAttribute('data-value').toLowerCase();
-        if (val.includes(filterText)) {
-            opt.classList.remove('hidden');
-            opt.classList.add('flex');
-            hasVisible = true;
-        } else {
-            opt.classList.add('hidden');
-            opt.classList.remove('flex');
+        options.forEach(opt => {
+            const val = opt.getAttribute('data-value').toLowerCase();
+            if (val.includes(filterText)) {
+                opt.classList.remove('hidden');
+                opt.classList.add('flex');
+                hasVisible = true;
+            } else {
+                opt.classList.add('hidden');
+                opt.classList.remove('flex');
+            }
+        });
+        
+        const noRes = container.querySelector('.no-results');
+        if (noRes) {
+          if (!hasVisible) noRes.classList.remove('hidden');
+          else noRes.classList.add('hidden');
         }
-    });
-    
-    const noRes = container.querySelector('.no-results');
-    if (noRes) {
-      if (!hasVisible) noRes.classList.remove('hidden');
-      else noRes.classList.add('hidden');
-    }
+    }, 120);
 }
 
 function toggleDropdownOption(div) {
@@ -1069,32 +1122,64 @@ function gameBadgeHtml(g) {
       : (g.rank ? Math.round(g.support * 100) + '% · ' + g.rank : g.players + (g.players === 1 ? ' vote' : ' votes'))}</span>`;
 }
 
+const IMAGE_ROW_ACTIVE_CLASSES = ['bg-gray-200', 'border-gray-300', 'shadow-inner', 'ring-1', 'ring-gray-300'];
+
+function updateImageListSelection(prevId, nextId) {
+  const listEl = document.getElementById('image-list');
+  if (!listEl) return;
+  if (prevId && prevId !== nextId) {
+    const prevBtn = listEl.querySelector(`button[data-image-id="${CSS.escape(prevId)}"]`);
+    if (prevBtn) prevBtn.classList.remove(...IMAGE_ROW_ACTIVE_CLASSES);
+  }
+  if (nextId) {
+    const nextBtn = listEl.querySelector(`button[data-image-id="${CSS.escape(nextId)}"]`);
+    if (nextBtn) nextBtn.classList.add(...IMAGE_ROW_ACTIVE_CLASSES);
+  }
+}
+
+function patchImageListRow(img) {
+  if (!img) return;
+  const listEl = document.getElementById('image-list');
+  if (!listEl) return;
+  const btn = listEl.querySelector(`button[data-image-id="${CSS.escape(img.image_asset_id)}"]`);
+  if (!btn) return;
+  const statusEl = btn.querySelector('[data-role="row-status"]');
+  if (statusEl) statusEl.innerHTML = `${img.is_validated ? 'Validated' : 'Not validated'} ${gameBadgeHtml(img.game)}`;
+  const countEl = btn.querySelector('[data-role="row-count"]');
+  if (countEl) {
+    countEl.className = `inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${img.annotation_count === 0 ? 'bg-gray-100 text-gray-600 border border-gray-200' : (img.has_unvalidated_boxes ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-green-100 text-green-800 border border-green-200')} shadow-xs`;
+    countEl.textContent = digitGroupsText(img.annotation_count);
+  }
+}
+
 function renderImageList(imagesToRender, append = false) {
   const listEl = document.getElementById('image-list');
   if (!append) listEl.innerHTML = '';
 
+  const frag = document.createDocumentFragment();
   imagesToRender.forEach(img => {
     const btn = document.createElement('button');
     btn.type = 'button';
+    btn.dataset.imageId = img.image_asset_id;
     btn.className = `w-full px-3 py-2 flex items-center gap-3 hover:bg-gray-100 transition-colors border-b border-gray-100 last:border-0 ${state.selectedImageId === img.image_asset_id ? 'bg-gray-200 border-gray-300 shadow-inner ring-1 ring-gray-300' : ''}`;
     btn.onclick = () => selectImage(img);
-
     btn.innerHTML = `
       <div class="w-10 h-10 shrink-0 rounded-sm bg-gray-200 flex items-center justify-center overflow-hidden border border-gray-300">
         ${img.thumbnail_url ? `<img src="${img.thumbnail_url}" class="w-full h-full object-cover" loading="lazy" decoding="async">` : `<i class="fi fi-rr-picture text-gray-400"></i>`}
       </div>
       <div class="flex-1 min-w-0 text-left">
         <p class="text-sm font-medium text-gray-900 truncate" title="${img.image_asset_id}">${img.image_asset_id}</p>
-        <p class="text-xs text-gray-500 mt-0.5 truncate flex items-center gap-1.5">${img.is_validated ? 'Validated' : 'Not validated'} ${gameBadgeHtml(img.game)}</p>
+        <p class="text-xs text-gray-500 mt-0.5 truncate flex items-center gap-1.5" data-role="row-status">${img.is_validated ? 'Validated' : 'Not validated'} ${gameBadgeHtml(img.game)}</p>
       </div>
       <div class="shrink-0">
-        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${img.annotation_count === 0 ? 'bg-gray-100 text-gray-600 border border-gray-200' : (img.has_unvalidated_boxes ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-green-100 text-green-800 border border-green-200')} shadow-xs" title="ROIs">
+        <span data-role="row-count" class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${img.annotation_count === 0 ? 'bg-gray-100 text-gray-600 border border-gray-200' : (img.has_unvalidated_boxes ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-green-100 text-green-800 border border-green-200')} shadow-xs" title="ROIs">
           ${digitGroupsText(img.annotation_count)}
         </span>
       </div>
     `;
-    listEl.appendChild(btn);
+    frag.appendChild(btn);
   });
+  listEl.appendChild(frag);
 }
 
 // ---------------------------------------------------------
@@ -1161,6 +1246,8 @@ function updateMainStatusIndicator() {
 // IMAGE SELECTION, LOCKING & RIGHT PANEL TABS
 // ---------------------------------------------------------
 async function selectImage(img) {
+  const prevId = state.selectedImageId;
+  const reqId = ++state.selectRequestId;
   if (!img) {
     document.getElementById('canvas-empty').classList.remove('hidden');
     document.getElementById('canvas-wrapper').classList.add('hidden');
@@ -1169,12 +1256,13 @@ async function selectImage(img) {
     document.getElementById('canvas-subtitle').textContent = 'Select an image to begin';
     document.getElementById('canvas-meta').classList.add('hidden');
     state.selectedImageId = null;
+    updateImageListSelection(prevId, null);
     updateMainStatusIndicator();
     return;
   }
 
   state.selectedImageId = img.image_asset_id;
-  renderImageList(state.images, false);
+  updateImageListSelection(prevId, img.image_asset_id);
   if (phoneLayout.matches) mobileTab('center');   // on a phone, choosing an image opens it
 
   document.getElementById('canvas-title').textContent = img.image_asset_id;
@@ -1189,23 +1277,56 @@ async function selectImage(img) {
   switchRightTab(state.activeTab);
 
   if (state.heartbeatInterval) clearInterval(state.heartbeatInterval);
-  const locked = await acquireLock(img.image_asset_id);
-  if (locked) {
-      state.heartbeatInterval = setInterval(() => acquireLock(img.image_asset_id), 60000);
+
+  // Start fetching the full image and thumbnail immediately in parallel with the API calls.
+  const wanted = img.image_asset_id;
+  let fitted = false, full = false;
+  const reveal = (source, w, h) => {
+    if (state.selectedImageId !== wanted) return;   // another image was chosen meanwhile
+    const resized = canvas.width !== w || canvas.height !== h;
+    state.currentImageObj = source;
+    if (resized) { canvas.width = w; canvas.height = h; }
+    document.getElementById('canvas-loading').classList.add('hidden');
+    document.getElementById('canvas-wrapper').classList.remove('hidden');
+    document.getElementById('normal-mode-actions').classList.remove('hidden');
+    if (resized || !fitted) fitToScreen();
+    fitted = true;
+    drawCanvas();
+  };
+  const imageObj = new Image();
+  imageObj.crossOrigin = 'anonymous';
+  imageObj.onload = () => { full = true; reveal(imageObj, imageObj.width, imageObj.height); };
+  if (img.full_image_url) {
+    imageObj.src = img.full_image_url;
+  }
+  const preloadedThumb = img.thumbnail_url ? new Image() : null;
+  if (preloadedThumb) {
+    preloadedThumb.crossOrigin = 'anonymous';
+    preloadedThumb.src = img.thumbnail_url;
   }
 
   try {
-    const assetRes = await fetch(`/api/v1/image-assets/${img.image_asset_id}/`, { headers: { 'X-CSRFToken': csrftoken } });
-    state.currentImageDetails = await assetRes.json();
+    const [lockResult, assetData, beetlesData, proposalsData] = await Promise.all([
+      acquireLock(wanted, false),
+      fetch(`/api/v1/image-assets/${wanted}/`, { headers: { 'X-CSRFToken': csrftoken } }).then(r => r.json()),
+      fetch(`/api/v1/beetles/?image_asset=${wanted}&has_bbox=true`, { headers: { 'X-CSRFToken': csrftoken } }).then(r => r.json()),
+      fetchGameProposalsData(wanted),
+    ]);
+    if (reqId !== state.selectRequestId || state.selectedImageId !== wanted) return;
+
+    setLockState(lockResult.lockedByOther, lockResult.error, false);
+    if (lockResult.acquired) {
+      state.heartbeatInterval = setInterval(() => acquireLock(wanted), 60000);
+    }
+
+    state.currentImageDetails = assetData;
     populateImageForm();
 
-    const res = await fetch(`/api/v1/beetles/?image_asset=${img.image_asset_id}&has_bbox=true`, { headers: { 'X-CSRFToken': csrftoken } });
-    const data = await res.json();
-    state.bboxes = data.results || data;
-    await loadGameProposals(img.image_asset_id);
-    
+    state.bboxes = beetlesData.results || beetlesData;
+    applyGameProposalsData(proposalsData);
+
     document.getElementById('tab-bbox-count').textContent = digitGroupsText(state.bboxes.length);
-    
+
     // Completely re-render the ROI Accordion list for the new image
     renderRoiAccordions();
     // Auto-select first ROI if any annotations exist, otherwise deselect
@@ -1218,35 +1339,24 @@ async function selectImage(img) {
     // The small thumbnail first, stretched to the photo's full size, then the full photo drawn over it when it has
     // loaded (#607): with a slow connection the photo sharpens instead of staying blank. The canvas keeps the photo's
     // size throughout (boxes are fractions of it), so nothing moves when the full one arrives.
-    const wanted = img.image_asset_id;
-    let fitted = false, full = false;
-    const reveal = (source, w, h) => {
-      if (state.selectedImageId !== wanted) return;   // another image was chosen meanwhile
-      const resized = canvas.width !== w || canvas.height !== h;
-      state.currentImageObj = source;
-      if (resized) { canvas.width = w; canvas.height = h; }
-      document.getElementById('canvas-loading').classList.add('hidden');
-      document.getElementById('canvas-wrapper').classList.remove('hidden');
-      document.getElementById('normal-mode-actions').classList.remove('hidden');
-      if (resized || !fitted) fitToScreen();
-      fitted = true;
-      drawCanvas();
-    };
-    const imageObj = new Image();
-    imageObj.crossOrigin = 'anonymous';
-    imageObj.onload = () => { full = true; reveal(imageObj, imageObj.width, imageObj.height); };
     const thumbUrl = img.thumbnail_url || state.currentImageDetails.thumb_small;
     const fullW = state.currentImageDetails.image_width, fullH = state.currentImageDetails.image_height;
-    if (thumbUrl && fullW && fullH) {
-      const thumb = new Image();
+    if (!full && thumbUrl && fullW && fullH) {
+      const thumb = preloadedThumb || new Image();
       thumb.crossOrigin = 'anonymous';
       thumb.onload = () => { if (!full) reveal(thumb, fullW, fullH); };
-      thumb.src = thumbUrl;
+      if (!preloadedThumb) thumb.src = thumbUrl;
+      else if (thumb.complete && thumb.naturalWidth > 0 && !full) reveal(thumb, fullW, fullH);
     }
     // full_image_url comes from the normal image list; when deep-linked straight to an
     // image_asset_id (see the ?image= handling below) we only have that id, so fall back
     // to the file URL the asset endpoint just gave us.
-    imageObj.src = img.full_image_url || state.currentImageDetails.image_file;
+    if (!imageObj.src) {
+      imageObj.src = img.full_image_url || state.currentImageDetails.image_file;
+    } else if (full) {
+      // Full image already arrived before the API calls finished: redraw now that bboxes are loaded
+      drawCanvas();
+    }
   } catch(e) { console.error('Image load error', e); }
 }
 
@@ -1287,23 +1397,24 @@ async function classifyCurrentImage() {
   }
 }
 
-async function acquireLock(imageId) {
+async function acquireLock(imageId, applyUi = true) {
     try {
         const res = await fetch(`/api/v1/image-assets/${imageId}/heartbeat/`, {
             method: 'POST', headers: { 'X-CSRFToken': csrftoken }
         });
         if (res.status === 409) {
             const data = await res.json();
-            setLockState(true, data.error);
-            return false;
+            if (applyUi) setLockState(true, data.error);
+            return { acquired: false, lockedByOther: true, error: data.error };
         } else if (res.ok) {
-            setLockState(false);
-            return true;
+            if (applyUi) setLockState(false);
+            return { acquired: true, lockedByOther: false, error: '' };
         }
-    } catch (e) { return false; }
+    } catch (e) { /* network error */ }
+    return { acquired: false, lockedByOther: false, error: '' };
 }
 
-function setLockState(isLockedByOther, msg = '') {
+function setLockState(isLockedByOther, msg = '', shouldRenderAccordions = true) {
     state.isLockedByOther = isLockedByOther;
     const warningEl = document.getElementById('lock-warning');
     const warningText = document.getElementById('lock-warning-text');
@@ -1322,7 +1433,7 @@ function setLockState(isLockedByOther, msg = '') {
         globalValidateBtn.disabled = false;
         document.getElementById('image-form-actions').classList.remove('hidden');
     }
-    if (state.bboxes.length > 0) renderRoiAccordions();
+    if (shouldRenderAccordions && state.bboxes.length > 0) renderRoiAccordions();
 }
 
 function switchRightTab(tab) {
@@ -1465,23 +1576,24 @@ function escHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 }
 
-async function loadGameProposals(imageId) {
-  state.gameProposals = {};
-  state.gameReports = {};
-  state.gameTips = {};
-  state.aiSuggestions = {};
-  state.gameApplied = {};
+async function fetchGameProposalsData(imageId) {
   try {
     const res = await fetch(`/game/api/proposals/?image_asset=${imageId}`, { headers: { 'X-CSRFToken': csrftoken } });
-    if (res.ok) {
-      const data = await res.json();
-      state.gameProposals = data.proposals || {};
-      state.gameReports = data.reports || {};
-      state.gameTips = data.tips || {};
-      state.aiSuggestions = data.ai || {};
-      state.gameApplied = data.applied || {};
-    }
+    if (res.ok) return await res.json();
   } catch (e) { /* proposals are optional */ }
+  return null;
+}
+
+function applyGameProposalsData(data) {
+  state.gameProposals = (data && data.proposals) || {};
+  state.gameReports = (data && data.reports) || {};
+  state.gameTips = (data && data.tips) || {};
+  state.aiSuggestions = (data && data.ai) || {};
+  state.gameApplied = (data && data.applied) || {};
+}
+
+async function loadGameProposals(imageId) {
+  applyGameProposalsData(await fetchGameProposalsData(imageId));
 }
 
 // Open player reports on this ROI. While open, the ROI isn't used to score players.
@@ -1766,8 +1878,8 @@ function renderRoiAccordions() {
     const validId = b.depicts_valid_name_id || (typeof b.taxon === 'object' ? b.taxon?.valid_species_id : b.taxon);
     
     let currentTaxon = null;
-    if (validId && state.taxonomyList.length > 0) {
-        currentTaxon = state.taxonomyList.find(t => String(t.valid_species_id) === String(validId));
+    if (validId && state.taxonomyById.size > 0) {
+        currentTaxon = state.taxonomyById.get(String(validId)) || null;
     }
     
     // Only use the fallback if it is an actual dictionary/object, NOT an integer ID!
@@ -1788,7 +1900,7 @@ function renderRoiAccordions() {
         <button type="button" onclick="selectBox(${i})" class="accordion-header w-full flex items-center justify-between p-3 text-left transition-colors hover:bg-gray-50">
           <div class="flex items-center gap-2">
             <span class="bg-gray-500 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shadow-xs">${i + 1}</span>
-            ${badgeHtml}
+            <span id="roi-badge-slot-${i}">${badgeHtml}</span>
           </div>
           <i class="fi fi-rr-angle-small-down text-gray-400 accordion-icon transition-transform"></i>
         </button>
@@ -1807,7 +1919,7 @@ function renderRoiAccordions() {
                 
                 <input type="text" id="search-tax-${i}" placeholder="Search taxonomy..." value="${taxDisplay}" data-current-display="${taxDisplay}"
                        class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm bg-white"
-                       onfocus="openTaxonomyDropdown(${i})" oninput="filterTaxonomyDropdown(${i}, this.value)" autocomplete="off" ${disabledAttr}>
+                       onfocus="openTaxonomyDropdown(${i})" oninput="debouncedFilterTaxonomy(${i}, this.value)" autocomplete="off" ${disabledAttr}>
                 
                 <div id="tax-preview-${i}" class="text-[10px] text-gray-500 mt-1.5 min-h-4 leading-tight">
                   ${currentTaxon ? `<span class="font-semibold text-gray-700">${currentTaxon.subfamily || 'Unknown'} > ${currentTaxon.tribe || 'Unknown'} > ${currentTaxon.genus || ''} ${currentTaxon.species || ''}</span>` : 'No taxonomy ID linked.'}
@@ -2105,6 +2217,46 @@ function getRoiPayloadFromForm(idx) {
     };
 }
 
+function updateRoiAccordionInPlace(idx) {
+    const b = state.bboxes[idx];
+    if (!b) return;
+    const badgeSlot = document.getElementById(`roi-badge-slot-${idx}`);
+    if (badgeSlot) {
+        badgeSlot.innerHTML = b.bbox_is_validated
+            ? `<span class="inline-flex items-center justify-center gap-1 text-center leading-none bg-green-100 text-green-800 border border-green-200 px-2 py-1 rounded-sm text-[10px] font-bold tracking-wide uppercase ml-2">Validated</span>`
+            : `<span class="inline-flex items-center justify-center gap-1 text-center leading-none bg-amber-100 text-amber-800 border border-amber-200 px-2 py-1 rounded-sm text-[10px] font-bold tracking-wide uppercase ml-2">Unvalidated</span>`;
+    }
+    const form = document.getElementById(`form-roi-${idx}`);
+    if (form) {
+        if (form.elements['label_source']) form.elements['label_source'].value = b.label_source || '';
+        if (form.elements['label_source_detail']) form.elements['label_source_detail'].value = b.label_source_detail || '';
+    }
+    const valBtn = document.getElementById(`btn-val-roi-${idx}`);
+    if (valBtn) {
+        const disabled = state.isLockedByOther || b.is_syncing === true || !CAN_EDIT_RECORDS;
+        valBtn.disabled = disabled;
+        if (b.bbox_is_validated) {
+            valBtn.setAttribute('onclick', `unvalidateRoi(${idx})`);
+            valBtn.setAttribute('title', 'Mark this ROI as unvalidated (the image becomes unvalidated too)');
+            valBtn.className = 'w-full bg-white hover:bg-gray-100 border border-gray-300 text-gray-700 font-medium py-2 rounded-lg transition-colors text-sm flex items-center justify-center gap-2 mt-1';
+            valBtn.innerHTML = '<i class="fi fi-rr-cross-circle"></i> Unvalidate';
+        } else {
+            valBtn.setAttribute('onclick', `validateRoi(${idx})`);
+            valBtn.removeAttribute('title');
+            valBtn.className = 'w-full bg-white hover:bg-green-50 border border-green-200 text-green-700 font-medium py-2 rounded-lg transition-colors text-sm flex items-center justify-center gap-2 mt-1';
+            valBtn.innerHTML = '<i class="fi fi-rr-check-circle"></i> Validate';
+        }
+    }
+    const currentIndex = state.images.findIndex(i => i.image_asset_id === state.selectedImageId);
+    if (currentIndex > -1) {
+        const remainingUnval = state.bboxes.filter(box => !box.bbox_is_validated).length;
+        state.images[currentIndex].has_unvalidated_boxes = (remainingUnval > 0);
+        state.images[currentIndex].is_validated = (state.bboxes.length > 0 && remainingUnval === 0);
+        patchImageListRow(state.images[currentIndex]);
+    }
+    loadLabelHistoryCounts();
+}
+
 async function saveRoiMetadata(idx, isValidating = false, isGlobalSave = false) {
     if (state.isLockedByOther) return;
     
@@ -2128,11 +2280,13 @@ async function saveRoiMetadata(idx, isValidating = false, isGlobalSave = false) 
             state.bboxes[idx] = await res.json();
             
             if (!isGlobalSave) {
-                btn.innerHTML = '<i class="fi fi-rr-check"></i>';
-                drawCanvas(); 
-                setTimeout(() => { btn.innerHTML = '<i class="fi fi-rr-disk"></i> Save'; btn.disabled = false; }, 1500);
-                setTimeout(() => renderRoiAccordions(), 1600);
+                drawCanvas();
+                updateRoiAccordionInPlace(idx);
                 updateMainStatusIndicator();
+                if (!isValidating) {
+                    btn.innerHTML = '<i class="fi fi-rr-check"></i>';
+                    setTimeout(() => { btn.innerHTML = '<i class="fi fi-rr-disk"></i> Save'; btn.disabled = false; }, 1500);
+                }
             }
         } else {
             throw new Error('API rejection');
@@ -2174,7 +2328,8 @@ async function deleteBoxUi(idx) {
       state.images[currentIndex].annotation_count--;
       const remainingUnval = state.bboxes.filter(box => !box.bbox_is_validated).length;
       state.images[currentIndex].has_unvalidated_boxes = (remainingUnval > 0);
-      renderImageList(state.images, false);
+      state.images[currentIndex].is_validated = (state.bboxes.length > 0 && remainingUnval === 0);
+      patchImageListRow(state.images[currentIndex]);
     }
 
     // Auto-untick checkbox if we now have 1 or 0
@@ -2207,6 +2362,12 @@ function openTaxonomyDropdown(idx) {
     input.value = ''; // Clear input so user sees the full tree
     
     filterTaxonomyDropdown(idx, '');
+}
+
+let _taxSearchTimer = null;
+function debouncedFilterTaxonomy(idx, query) {
+    clearTimeout(_taxSearchTimer);
+    _taxSearchTimer = setTimeout(() => filterTaxonomyDropdown(idx, query), 150);
 }
 
 function filterTaxonomyDropdown(idx, query) {
@@ -2265,11 +2426,8 @@ function filterTaxonomyDropdown(idx, query) {
         return; 
     }
 
-    // SCENARIO 2: Active Search (Synchronous rendering of filtered subset)
-    let matches = state.taxonomyList.filter(t => {
-        const fullString = `${t.subfamily} ${t.tribe} ${t.genus} ${t.species} ${t.valid_species_id}`.toLowerCase();
-        return fullString.includes(q);
-    });
+    // SCENARIO 2: Active Search (Synchronous rendering of filtered subset using precomputed search text)
+    let matches = state.taxonomyList.filter(t => (t._searchText || '').includes(q));
     
     if (matches.length === 0) {
         dropdown.innerHTML = `<div class="px-3 py-2 text-xs text-gray-500 italic">No matches found.</div>`;
@@ -2578,7 +2736,8 @@ async function onMouseUp(e) {
         if (currentIndex > -1) {
             state.images[currentIndex].annotation_count++;
             state.images[currentIndex].has_unvalidated_boxes = true;
-            renderImageList(state.images, false);
+            state.images[currentIndex].is_validated = false;
+            patchImageListRow(state.images[currentIndex]);
         }
 
         // Render the DOM FIRST to populate inputs with server metadata
@@ -2635,7 +2794,16 @@ async function saveBoxGeometryAPI(idx) {
   } catch(e) { console.error('Error saving resize/move', e); }
 }
 
+let _drawCanvasRaf = null;
 function drawCanvas() {
+  if (_drawCanvasRaf) return;
+  _drawCanvasRaf = requestAnimationFrame(() => {
+    _drawCanvasRaf = null;
+    _renderCanvas();
+  });
+}
+
+function _renderCanvas() {
   if (!state.currentImageObj || !ctx) return;
   // The box colours as before the #618 audit (r7 E3): validated green, not yet amber, the selected box blue.
   const BOX_VALIDATED = '#10b981', BOX_UNVALIDATED = '#f59e0b', BOX_SELECTED = '#3b82f6';
@@ -2821,7 +2989,7 @@ async function validateAllBoundingBoxes() {
         if(currentIndex > -1) {
             state.images[currentIndex].is_validated = true;
             state.images[currentIndex].has_unvalidated_boxes = false;
-            renderImageList(state.images, false); 
+            patchImageListRow(state.images[currentIndex]); 
             
             // Auto-advance to next image if possible
             if (currentIndex + 1 < state.images.length) {
@@ -2872,7 +3040,7 @@ async function unvalidateWholeImage() {
         if (currentIndex > -1) {
             state.images[currentIndex].is_validated = false;
             state.images[currentIndex].has_unvalidated_boxes = (state.bboxes.length > 0);
-            renderImageList(state.images, false);
+            patchImageListRow(state.images[currentIndex]);
         }
         updateMainStatusIndicator();
         
@@ -2909,7 +3077,7 @@ async function unvalidateRoi(idx) {
         if (currentIndex > -1) {
             state.images[currentIndex].is_validated = false;
             state.images[currentIndex].has_unvalidated_boxes = true;
-            renderImageList(state.images, false);
+            patchImageListRow(state.images[currentIndex]);
         }
 
         drawCanvas();

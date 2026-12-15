@@ -140,13 +140,23 @@
   <div class="mb-6">{% include "beetles/includes/empty_state.html" with icon="fi-rr-filter" text="No claims match these filters. Change or clear a filter and matching claims will appear here." compact=True %}</div>
   {% else %}
   <div class="mb-6">
-    {% url 'upload_interaction_proposals' as proposals_url %}
-    {% if filters.status == "proposed" %}
-    {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="No claims waiting. Proposals appear here after a proposals file is loaded." action_url=proposals_url action_label="Load a proposals file" %}
-    {% elif filters.status == "accepted" %}
-    {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="No accepted claims yet. Proposals appear here after a proposals file is loaded." action_url=proposals_url action_label="Load a proposals file" %}
+    {% if areas.pathogens_proposals %}
+      {% url 'upload_interaction_proposals' as proposals_url %}
+      {% if filters.status == "proposed" %}
+      {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="No claims waiting. Proposals appear here after a proposals file is loaded." action_url=proposals_url action_label="Load a proposals file" %}
+      {% elif filters.status == "accepted" %}
+      {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="No accepted claims yet. Proposals appear here after a proposals file is loaded." action_url=proposals_url action_label="Load a proposals file" %}
+      {% else %}
+      {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="No rejected claims yet. Proposals appear here after a proposals file is loaded." action_url=proposals_url action_label="Load a proposals file" %}
+      {% endif %}
     {% else %}
-    {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="No rejected claims yet. Proposals appear here after a proposals file is loaded." action_url=proposals_url action_label="Load a proposals file" %}
+      {% if filters.status == "proposed" %}
+      {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="No claims waiting. Proposals appear here after a proposals file is loaded." %}
+      {% elif filters.status == "accepted" %}
+      {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="No accepted claims yet. Proposals appear here after a proposals file is loaded." %}
+      {% else %}
+      {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="No rejected claims yet. Proposals appear here after a proposals file is loaded." %}
+      {% endif %}
     {% endif %}
   </div>
   {% endif %}

@@ -102,8 +102,11 @@ class ImageAsset(models.Model):
     class Meta:
         # The search bar's free text (utils.FREE_TEXT_IMAGE_FIELDS): "contains" in any letter case, so
         # trigram indexes on UPPER(field), the form Django's icontains asks in (migration 0058)
-        indexes = [search_index("image_asset", f) for f in (
-            "image_institution", "photographer", "image_email", "photo_usage_statement", "image_notes")]
+        indexes = [
+            models.Index(fields=["is_deleted", "is_validated"], name="img_deleted_validated_idx"),
+            *[search_index("image_asset", f) for f in (
+                "image_institution", "photographer", "image_email", "photo_usage_statement", "image_notes")],
+        ]
 
     def delete(self, using=None, keep_parents=False, deleted_by=None):
         """Soft delete the image and cascade soft-delete to all its ROIs."""
@@ -384,6 +387,7 @@ class Beetles(models.Model):
             models.Index(Upper("specimen_sex"), name="beetles_u_sex_idx"),
             models.Index(Upper("specimen_type_status"), name="beetles_u_type_status_idx"),
             models.Index(fields=["image_asset", "id"], name="beetles_asset_id_idx"),
+            models.Index(fields=["image_asset", "is_deleted", "bbox_is_validated"], name="beetles_asset_del_val_idx"),
             # same_specimen (game, #386) looks photos up by Lower(Trim(depicts_specimen)) on every batch and review
             models.Index(Lower(Trim("depicts_specimen")), name="beetles_lower_specimen_idx"),
             # the search bar's free text (utils.FREE_TEXT_BEETLE_FIELDS): see search_index()
@@ -990,6 +994,7 @@ class ImageLock(models.Model):
         verbose_name_plural = "Image Locks"
         indexes = [
             models.Index(fields=["locked_by", "updated_at"]),
+            models.Index(fields=["updated_at"], name="image_lock_updated_at_idx"),
         ]
 
     def __str__(self):
@@ -1058,11 +1063,14 @@ class Taxon(MP_Node):
         indexes = [
             models.Index(fields=["scientific_name"]),
             models.Index(fields=["genus", "species"]),
+            models.Index(fields=["updated_at"], name="taxon_updated_at_idx"),
             GinIndex(
                 name='taxon_orig_genus_gin', 
                 fields=['original_genus'], 
                 opclasses=['gin_trgm_ops']
             ),
+            search_index("taxon", "original_genus"),
+            search_index("taxon", "scientific_name"),
         ]
 
     def __str__(self):
@@ -1109,6 +1117,7 @@ class Synonym(models.Model):
                 fields=['described_scientific_name'], 
                 opclasses=['gin_trgm_ops']
             ),
+            search_index("synonym", "described_scientific_name"),
         ]
 
     def __str__(self):
@@ -1354,6 +1363,9 @@ class GameRound(models.Model):
     class Meta:
         db_table = "game_round"
         ordering = ["-started_at"]
+        indexes = [
+            models.Index(fields=["player", "mode", "finished_at"], name="game_round_pl_mode_fin_idx"),
+        ]
 
     def __str__(self):
         return f"{self.get_mode_display()} round by {self.player} ({self.started_at:%Y-%m-%d})"
@@ -1843,6 +1855,10 @@ class GameReport(models.Model):
                 fields=["roi", "reporter"], condition=models.Q(status="open"), name="game_report_one_open_per_player"
             ),
         ]
+        indexes = [
+            models.Index(fields=["roi", "status"], name="game_report_roi_status_idx"),
+            models.Index(fields=["reporter", "status"], name="game_report_rep_status_idx"),
+        ]
 
 
 # -----------------------------
@@ -2005,6 +2021,31 @@ def _forget_cached_access_defaults(sender, **kwargs):
     from .areas import clear_defaults_cache
     clear_defaults_cache()
     transaction.on_commit(clear_defaults_cache)
+
+
+@receiver([post_save, post_delete], sender=Taxon)
+def _forget_cached_taxonomy(sender, **kwargs):
+    from .context_processors import clear_species_ref_cache
+    from .views import clear_taxonomy_browser_cache
+    clear_species_ref_cache()
+    clear_taxonomy_browser_cache()
+    transaction.on_commit(clear_species_ref_cache)
+    transaction.on_commit(clear_taxonomy_browser_cache)
+
+
+@receiver([post_save, post_delete], sender=Beetles)
+@receiver([post_save, post_delete], sender=ImageAsset)
+def _forget_cached_taxonomy_counts(sender, **kwargs):
+    from .views import clear_taxonomy_browser_cache
+    clear_taxonomy_browser_cache()
+    transaction.on_commit(clear_taxonomy_browser_cache)
+
+
+@receiver([post_save, post_delete], sender=PathogenInteraction)
+def _forget_cached_interactions(sender, **kwargs):
+    from . import interaction_data
+    interaction_data.clear_cache()
+    transaction.on_commit(interaction_data.clear_cache)
 
 
 class AccessChange(models.Model):

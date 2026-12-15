@@ -40,13 +40,14 @@
       position: fixed; inset: 0; z-index: 60; height: 100vh; height: 100dvh; width: 100%;
     }
     .taxonomy-detail-section.mobile-species-open > div { border-radius: 0; border: 0; }
-    #mobile-species-back { min-height: 44px; padding-top: calc(0.625rem + env(safe-area-inset-top, 0px)); }
+    #mobile-species-bar { min-height: 44px; padding-top: calc(0.625rem + env(safe-area-inset-top, 0px)); }
+    #mobile-species-back { min-height: 44px; }
 
     /* #618 tax-expand: Expand All opens 7800+ species at once on a phone -- too much to open in one tap. */
     #expand-all-btn { display: none; }
   }
-  #mobile-species-back { display: none; }
-  .mobile-species-open #mobile-species-back { display: flex; }
+  #mobile-species-bar { display: none; }
+  .mobile-species-open #mobile-species-bar { display: flex; }
 
   /* --------------------------------------------------------
      Taxonomy tree styles
@@ -368,7 +369,7 @@
   {% if not taxonomy_tree_json or taxonomy_tree_json == "[]" %}
     <div class="rounded-lg border border-gray-200 bg-gray-50 p-6 text-gray-600">
       The taxonomy has not been loaded yet. A superuser can upload the species list on the
-      Data management page, or run
+      Taxonomy &rarr; Data page, or run
       <code class="bg-gray-200 px-1.5 py-0.5 rounded-sm text-sm">python manage.py migrate_taxonomy_to_db</code>
       inside the container.
     </div>
@@ -428,11 +429,21 @@
 
         {% comment %} #618 tax-mobile: on a phone this bar only shows once a species is open (see the CSS), to go back to the tree.
            It sits above the scrolling panel, so it stays at the top however far down the details you read. {% endcomment %}
-        <button type="button" id="mobile-species-back" aria-label="Back to the taxonomy tree"
-          class="items-center gap-1.5 border-b border-gray-200 bg-gray-50 px-4 py-2.5 text-sm font-semibold text-gray-700 shrink-0">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
-          Taxonomy
-        </button>
+        <div id="mobile-species-bar" class="items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 px-4 py-1.5 shrink-0">
+          <button type="button" id="mobile-species-back" aria-label="Back to the taxonomy tree"
+            class="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-700">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+            Taxonomy
+          </button>
+          {% if areas.facts %}
+          <button type="button" id="mobile-taxonomy-edit-toggle" data-testid="mobile-taxonomy-edit-toggle"
+            aria-pressed="{% if request.GET.edit %}true{% else %}false{% endif %}"
+            class="{% if request.GET.edit %}btn-primary{% else %}btn-secondary{% endif %} text-xs px-2.5 py-1.5">
+            <i class="fi fi-rr-edit" aria-hidden="true"></i>
+            <span data-edit-label>{% if request.GET.edit %}Editing facts{% else %}Edit facts{% endif %}</span>
+          </button>
+          {% endif %}
+        </div>
 
         {# shown until a species or a group is chosen in the tree #}
         <div id="species-detail-placeholder" class="flex flex-col items-center justify-center text-gray-500 p-12 flex-1">
@@ -502,7 +513,10 @@
 
   // ---------- DOM refs ----------
   const browserSection = document.getElementById("taxonomy-browser-root");
-  const editToggleBtn = document.getElementById("taxonomy-edit-toggle");
+  const editToggleBtns = [
+    document.getElementById("taxonomy-edit-toggle"),
+    document.getElementById("mobile-taxonomy-edit-toggle")
+  ].filter(Boolean);
   const editBanner = document.getElementById("taxonomy-edit-banner");
   const rootEl      = document.getElementById("taxonomy-tree-root");
   const detailPanel = document.getElementById("species-detail-panel");
@@ -531,13 +545,13 @@
     } else {
       browserSection.removeAttribute("data-kg-edit");
     }
-    if (editToggleBtn) {
-      editToggleBtn.setAttribute("aria-pressed", on ? "true" : "false");
-      editToggleBtn.classList.toggle("btn-primary", on);
-      editToggleBtn.classList.toggle("btn-secondary", !on);
-      var lbl = editToggleBtn.querySelector("[data-edit-label]");
+    editToggleBtns.forEach(function (btn) {
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      btn.classList.toggle("btn-primary", on);
+      btn.classList.toggle("btn-secondary", !on);
+      var lbl = btn.querySelector("[data-edit-label]");
       if (lbl) lbl.textContent = on ? "Editing facts" : "Edit facts";
-    }
+    });
     if (editBanner) {
       editBanner.classList.toggle("hidden", !on);
     }
@@ -549,11 +563,11 @@
     refreshOpenPanel();
   }
 
-  if (editToggleBtn) {
-    editToggleBtn.addEventListener("click", function () {
+  editToggleBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
       setEditing(!isEditing());
     });
-  }
+  });
 
   // Clicking "Edit" inside the browser's detail panel turns on in-place Edit mode instead of leaving the tree
   detailPanel.addEventListener("click", function (e) {
@@ -649,6 +663,34 @@
   }
 
   /**
+   * Lazily populate a branch's child <ul> the first time it is expanded (avoids 50k+ eager DOM nodes on load).
+   */
+  function ensureBranchRendered(li) {
+    const ul = li.querySelector(":scope > .tree-children");
+    if (!ul || ul.dataset.rendered === "true") return ul;
+    ul.dataset.rendered = "true";
+    const node = li.taxNode;
+    if (node && node.children && node.children.length) {
+      const frag = document.createDocumentFragment();
+      node.children.forEach(function (child) {
+        frag.appendChild(child.level === "species" ? buildLeafNode(child) : buildBranchNode(child));
+      });
+      ul.appendChild(frag);
+    }
+    return ul;
+  }
+
+  function setBranchOpen(li, open) {
+    const btn = li.querySelector(":scope > .tree-node-container > .tree-toggle");
+    const ul = open ? ensureBranchRendered(li) : li.querySelector(":scope > .tree-children");
+    if (!btn || !ul) return;
+    btn.setAttribute("aria-expanded", String(open));
+    btn.querySelector(".tree-toggle-icon").textContent = open ? "−" : "+";
+    ul.setAttribute("aria-hidden", String(!open));
+    ul.classList.toggle("tree-children--open", open);
+  }
+
+  /**
    * Build a single collapsible <li> for a non-leaf node (subfamily / tribe / genus).
    */
   function buildBranchNode(node) {
@@ -656,6 +698,8 @@
     li.className = "tree-branch";
     li.dataset.level = node.level;   // for links that open the tree at this taxon (?subfamily=&tribe=&genus=)
     li.dataset.name = node.name;
+    li.dataset.branch = "true";
+    li.taxNode = node;
 
     // Container div for toggle button and browse link
     const container = document.createElement("div");
@@ -675,41 +719,18 @@
       '</span>';
 
     const browseLink = browseImagesLink(node, node.name);
-    browseLink.addEventListener("click", function(e) {
-      e.stopPropagation(); // Prevent triggering the toggle
-    });
 
     container.appendChild(btn);
-    if (hasPanel(node)) container.appendChild(groupInfoButton(node, li));
+    if (hasPanel(node)) container.appendChild(groupInfoButton(node));
     container.appendChild(browseLink);
     li.appendChild(container);
 
-    // children <ul> – starts hidden
+    // children <ul> – starts empty and hidden; populated lazily when expanded
     const ul = document.createElement("ul");
     ul.className = "tree-children";
     ul.setAttribute("aria-hidden", "true");
-
-    node.children.forEach(function (child) {
-      ul.appendChild(child.level === "species" ? buildLeafNode(child) : buildBranchNode(child));
-    });
-
+    ul.dataset.rendered = "false";
     li.appendChild(ul);
-
-    // toggle open/close
-    btn.addEventListener("click", function (e) {
-      const open = btn.getAttribute("aria-expanded") === "true";
-      btn.setAttribute("aria-expanded", String(!open));
-      btn.querySelector(".tree-toggle-icon").textContent = open ? "+" : "−";
-      ul.setAttribute("aria-hidden", String(open));
-      ul.classList.toggle("tree-children--open", !open);
-      // On a wide screen the name also shows the group beside the tree. Not on a phone, where the panel covers the
-      // tree (the "i" is for that), and not for the clicks this script makes itself to open a branch.
-      if (e.isTrusted && hasPanel(node) && !isPhone() && shownTaxon !== node.level + ":" + node.name) showGroupDetail(node, li);
-    });
-    li.taxNode = node;   // for an address that opens the tree here (focusBranchFromUrl)
-
-    // store refs for expand/collapse all
-    li.dataset.branch = "true";
 
     return li;
   }
@@ -720,6 +741,7 @@
   function buildLeafNode(node) {
     const li = document.createElement("li");
     li.className = "tree-leaf";
+    li.taxNode = node;
 
     // Container div for species button and browse link
     const container = document.createElement("div");
@@ -733,20 +755,7 @@
     btn.textContent = node.name;
     btn.setAttribute("aria-label", "View details for " + node.scientific_name);
 
-    btn.addEventListener("click", function () {
-      // highlight
-      document.querySelectorAll(".tree-species-btn--active").forEach(function (el) {
-        el.classList.remove("tree-species-btn--active");
-      });
-      btn.classList.add("tree-species-btn--active");
-
-      showSpeciesDetail(node);
-    });
-
     const browseLink = browseImagesLink(node, node.scientific_name || node.name);
-    browseLink.addEventListener("click", function(e) {
-      e.stopPropagation();
-    });
 
     container.appendChild(btn);
     container.appendChild(browseLink);
@@ -754,10 +763,52 @@
     return li;
   }
 
+  // Single delegated click listener for the entire taxonomy tree (replaces 18,000+ per-node listeners)
+  rootEl.addEventListener("click", function (e) {
+    const infoBtn = e.target.closest(".tree-group-info");
+    if (infoBtn && rootEl.contains(infoBtn)) {
+      const li = infoBtn.closest("li.tree-branch");
+      if (li && li.taxNode) showGroupDetail(li.taxNode, li);
+      return;
+    }
+    const browseLink = e.target.closest("a.tree-browse-link");
+    if (browseLink && rootEl.contains(browseLink)) {
+      e.stopPropagation();
+      return;
+    }
+    const toggleBtn = e.target.closest(".tree-toggle");
+    if (toggleBtn && rootEl.contains(toggleBtn)) {
+      const li = toggleBtn.closest("li.tree-branch");
+      if (!li) return;
+      const open = toggleBtn.getAttribute("aria-expanded") === "true";
+      setBranchOpen(li, !open);
+      const node = li.taxNode;
+      // On a wide screen the name also shows the group beside the tree. Not on a phone, where the panel covers the
+      // tree (the "i" is for that), and not for the clicks this script makes itself to open a branch.
+      if (e.isTrusted && node && hasPanel(node) && !isPhone() && shownTaxon !== node.level + ":" + node.name) {
+        showGroupDetail(node, li);
+      }
+      return;
+    }
+    const speciesBtn = e.target.closest(".tree-species-btn");
+    if (speciesBtn && rootEl.contains(speciesBtn)) {
+      const li = speciesBtn.closest("li.tree-leaf");
+      if (!li || !li.taxNode) return;
+      rootEl.querySelectorAll(".tree-species-btn--active").forEach(function (el) {
+        el.classList.remove("tree-species-btn--active");
+      });
+      speciesBtn.classList.add("tree-species-btn--active");
+      showSpeciesDetail(li.taxNode);
+    }
+  });
+
+  var speciesDetailSeq = 0;
+
   /**
    * Populate the right-hand detail panel for the clicked species.
    */
   function showSpeciesDetail(node) {
+    var seq = ++speciesDetailSeq;
     const ref = SPECIES_MAP[node.species_id] || {};
 
     const scientificName = ref.scientificName || node.scientific_name || "—";
@@ -776,7 +827,7 @@
       if (!value) return "";
       return '<div style="display:flex; padding:5px 0; border-bottom:1px solid #f3f4f6;">' +
         '<span style="width:140px; min-width:140px; font-size:0.85rem; font-weight:500; color:#6b7280;">' + label + '</span>' +
-        '<span style="font-size:0.85rem; color:#1f2937;">' + escapeHtml(value) + '</span>' +
+        '<span style="font-size:0.85rem; color:#1f2937; min-width:0; overflow-wrap:anywhere;">' + escapeHtml(value) + '</span>' +
         '</div>';
     }
 
@@ -794,9 +845,9 @@
 
     detailPanel.innerHTML =
       '<h2 style="font-size:1.25rem; font-weight:600; color:#1f2937; margin:0 0 4px 0; font-style:italic;">' + escapeHtml(scientificName) + '</h2>' +
-      '<p style="font-size:0.8rem; color:#6b7280; margin:0 0 16px 0; display:flex; align-items:center; gap:6px;">' +
+      '<p style="font-size:0.8rem; color:#6b7280; margin:0 0 16px 0; display:flex; flex-wrap:wrap; align-items:center; gap:6px;">' +
         'Accepted name ID <code id="accepted-id-value" style="background:#f3f4f6; padding:2px 6px; border-radius:4px;">' + escapeHtml(node.species_id) + '</code>' +
-        '<button type="button" class="copy-accepted-id" data-value="' + escapeHtml(node.species_id) + '" title="Copy accepted name ID" aria-label="Copy accepted name ID" ' +
+        '<button type="button" class="copy-accepted-id hit-area" data-value="' + escapeHtml(node.species_id) + '" title="Copy accepted name ID" aria-label="Copy accepted name ID" ' +
           'style="border:0; background:none; cursor:pointer; color:#6b7280; display:inline-flex; align-items:center;">' +
           '<svg class="copy-accepted-icon" width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>' +
           '<svg class="copy-accepted-check" width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="display:none; color:#16a34a;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>' +
@@ -831,6 +882,7 @@
     fetch("/taxonomy/described-names/?species_id=" + encodeURIComponent(node.species_id))
       .then(function (res) { return res.json(); })
       .then(function (data) {
+        if (seq !== speciesDetailSeq) return;
         var container = document.getElementById("synonyms-section");
         if (!container) return; // panel was replaced before response arrived
 
@@ -849,10 +901,11 @@
         container.innerHTML =
           '<h3 style="font-size:0.85rem; font-weight:600; color:#4b5563; margin:0 0 8px 0;">Described names / synonyms <span style="font-weight:400; color:#6b7280;">(' + names.length + ')</span></h3>' +
           '<ul style="list-style:none; margin:0; padding:0;">' + shown + rest + '</ul>' +
-          (rest ? '<button type="button" class="show-all-synonyms" style="margin-top:8px; border:0; background:none; padding:0; ' +
+          (rest ? '<button type="button" class="show-all-synonyms hit-area" style="margin-top:8px; border:0; background:none; padding:0; ' +
             'font-size:0.8rem; color:#6b7280; text-decoration:underline; cursor:pointer;">Show all ' + names.length + '</button>' : '');
       })
       .catch(function () {
+        if (seq !== speciesDetailSeq) return;
         var container = document.getElementById("synonyms-section");
         if (container) {
           container.innerHTML =
@@ -865,6 +918,7 @@
     fetch("/taxonomy/species-images/?species_id=" + encodeURIComponent(node.species_id))
       .then(function (res) { return res.json(); })
       .then(function (data) {
+        if (seq !== speciesDetailSeq) return;
         var container = document.getElementById("images-section");
         if (!container) return;
 
@@ -891,6 +945,7 @@
           (images.length > 12 ? '<button type="button" class="kg-all show-all-images">Show all ' + groupDigits(images.length) + '</button>' : '');
       })
       .catch(function () {
+        if (seq !== speciesDetailSeq) return;
         var container = document.getElementById("images-section");
         if (container) {
           container.innerHTML =
@@ -913,6 +968,7 @@
 
   /** A subfamily, tribe or genus in the panel: its images and facts, like a species'. */
   function showGroupDetail(node, li) {
+    speciesDetailSeq++;
     document.querySelectorAll(".tree-species-btn--active").forEach(function (el) {
       el.classList.remove("tree-species-btn--active");
     });
@@ -927,31 +983,33 @@
   }
 
   /** The "i" beside a subfamily, tribe or genus, for phones: there a tap on the name only opens the branch. */
-  function groupInfoButton(node, li) {
+  function groupInfoButton(node) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "tree-browse-link tree-group-info";
     btn.title = "About " + node.name;
     btn.setAttribute("aria-label", "About " + node.name);
     btn.innerHTML = '<i class="fi fi-rr-info tree-browse-icon" aria-hidden="true"></i>';
-    btn.addEventListener("click", function () { showGroupDetail(node, li); });
     return btn;
   }
 
   /**
-   * Expand or collapse every branch in the tree.
+   * Expand or collapse every branch in the tree (lazily rendering children when expanding).
    */
   function setAllBranches(open) {
-    rootEl.querySelectorAll(".tree-branch").forEach(function (li) {
-      const btn = li.querySelector(":scope > .tree-node-container > .tree-toggle");
-      const ul  = li.querySelector(":scope > .tree-children");
-      if (!btn || !ul) return;
-
-      btn.setAttribute("aria-expanded", String(open));
-      btn.querySelector(".tree-toggle-icon").textContent = open ? "−" : "+";
-      ul.setAttribute("aria-hidden", String(!open));
-      ul.classList.toggle("tree-children--open", open);
-    });
+    if (open) {
+      function expandSubtree(container) {
+        container.querySelectorAll(":scope > ul > li.tree-branch").forEach(function (li) {
+          setBranchOpen(li, true);
+          expandSubtree(li);
+        });
+      }
+      expandSubtree(rootEl);
+    } else {
+      rootEl.querySelectorAll(".tree-branch").forEach(function (li) {
+        setBranchOpen(li, false);
+      });
+    }
   }
 
   // ---------- search / filter ----------
@@ -1067,24 +1125,41 @@
   // ---------- deep link: open a specific species from ?species=<valid_species_id> ----------
   // Other pages (image browser, specimen detail) link here with this param so a
   // taxonomy term click lands the user straight on that species instead of an
-  // empty tree.
+  // empty tree. Because branches render lazily, walk the ancestor path top-down.
   (function focusSpeciesFromUrl() {
     var focusId = new URLSearchParams(window.location.search).get("species");
     if (!focusId) return;
 
-    var btn = rootEl.querySelector('.tree-species-btn[data-species-id="' + CSS.escape(focusId) + '"]');
-    if (!btn) return; // unknown id, or filtered out of the initial (unfiltered) tree — nothing to focus
-
-    // Expand every ancestor branch so the leaf is visible, then reveal it.
-    var branchLi = btn.closest("li.tree-leaf").parentElement.closest("li.tree-branch");
-    while (branchLi) {
-      var toggleBtn = branchLi.querySelector(":scope > .tree-node-container > .tree-toggle");
-      if (toggleBtn && toggleBtn.getAttribute("aria-expanded") !== "true") {
-        toggleBtn.click();
+    function findPath(nodes, path) {
+      for (var i = 0; i < nodes.length; i++) {
+        var node = nodes[i];
+        if (node.level === "species") {
+          if (node.species_id === focusId) return path;
+        } else if (node.children) {
+          var found = findPath(node.children, path.concat([node]));
+          if (found) return found;
+        }
       }
-      branchLi = branchLi.parentElement.closest("li.tree-branch");
+      return null;
     }
 
+    var ancestors = findPath(TREE, []);
+    if (!ancestors) return;
+
+    var scope = rootEl;
+    for (var i = 0; i < ancestors.length; i++) {
+      var anc = ancestors[i];
+      var branch = Array.prototype.find.call(
+        scope.querySelectorAll('li.tree-branch[data-level="' + anc.level + '"]'),
+        function (li) { return li.dataset.name === anc.name; }
+      );
+      if (!branch) return;
+      setBranchOpen(branch, true);
+      scope = branch;
+    }
+
+    var btn = scope.querySelector('.tree-species-btn[data-species-id="' + CSS.escape(focusId) + '"]');
+    if (!btn) return;
     btn.click(); // same as a user click: highlights it and shows the detail panel
     btn.scrollIntoView({ block: "center" });
   })();
@@ -1122,7 +1197,21 @@
   var selectedSuggestionIndex = -1;
   var ajaxAbortController = null;
 
-  function applyFilter() {
+  function renderSuggestions(matches) {
+    if (!matches || matches.length === 0) {
+      suggestionsEl.innerHTML = "";
+      suggestionsEl.style.display = "none";
+      return;
+    }
+    selectedSuggestionIndex = -1;
+    suggestionsEl.innerHTML = matches.slice(0, 10).map(function (name, i) {
+      return '<div class="taxonomy-suggestion-item" data-index="' + i + '">' + escapeHtml(name) + '</div>';
+    }).join("");
+    suggestionsEl.style.display = "block";
+    wireUpSuggestionHandlers();
+  }
+
+  function applyFilter(updateSuggestions) {
     var field = filterFieldEl.value;
     var query = filterInputEl.value.trim();
 
@@ -1132,20 +1221,25 @@
       ajaxAbortController = null;
     }
 
-    // AJAX-based search for original_genus and described_name
+    // Shared, debounced, abortable AJAX search for original_genus and described_name
     if (field === "original_genus" || field === "described_name") {
       if (!query) {
+        renderSuggestions([]);
         renderTree(TREE, false);
         return;
       }
 
-      ajaxAbortController = new AbortController();
+      var controller = new AbortController();
+      ajaxAbortController = controller;
       fetch("/taxonomy/search/?field=" + encodeURIComponent(field) + "&query=" + encodeURIComponent(query), {
-        signal: ajaxAbortController.signal
+        signal: controller.signal
       })
         .then(function (res) { return res.json(); })
         .then(function (data) {
-          ajaxAbortController = null;
+          if (ajaxAbortController === controller) ajaxAbortController = null;
+          if (updateSuggestions) {
+            renderSuggestions(data.matches || []);
+          }
           var speciesIds = data.species_ids || [];
           var filtered = filterTreeByIds(TREE, speciesIds);
           renderTree(filtered, true);
@@ -1167,34 +1261,12 @@
     var query = filterInputEl.value.trim();
 
     if (!query) {
-      suggestionsEl.innerHTML = "";
-      suggestionsEl.style.display = "none";
+      renderSuggestions([]);
       return;
     }
 
-    // AJAX autocomplete for original_genus and described_name
+    // AJAX fields share the single debounced request in applyFilter(true)
     if (field === "original_genus" || field === "described_name") {
-      fetch("/taxonomy/search/?field=" + encodeURIComponent(field) + "&query=" + encodeURIComponent(query))
-        .then(function (res) { return res.json(); })
-        .then(function (data) {
-          var matches = data.matches || [];
-          if (matches.length === 0) {
-            suggestionsEl.innerHTML = "";
-            suggestionsEl.style.display = "none";
-            return;
-          }
-
-          selectedSuggestionIndex = -1;
-          suggestionsEl.innerHTML = matches.slice(0, 10).map(function (name, i) {
-            return '<div class="taxonomy-suggestion-item" data-index="' + i + '">' + escapeHtml(name) + '</div>';
-          }).join("");
-          suggestionsEl.style.display = "block";
-
-          wireUpSuggestionHandlers();
-        })
-        .catch(function (err) {
-          console.error("Autocomplete failed:", err);
-        });
       return;
     }
 
@@ -1205,28 +1277,15 @@
       return name.toLowerCase().indexOf(q_lower) !== -1;
     }).slice(0, 10);
 
-    if (matches.length === 0) {
-      suggestionsEl.innerHTML = "";
-      suggestionsEl.style.display = "none";
-      return;
-    }
-
-    selectedSuggestionIndex = -1;
-    suggestionsEl.innerHTML = matches.map(function (name, i) {
-      return '<div class="taxonomy-suggestion-item" data-index="' + i + '">' + escapeHtml(name) + '</div>';
-    }).join("");
-    suggestionsEl.style.display = "block";
-
-    wireUpSuggestionHandlers();
+    renderSuggestions(matches);
   }
 
   function wireUpSuggestionHandlers() {
     suggestionsEl.querySelectorAll(".taxonomy-suggestion-item").forEach(function (el) {
       el.addEventListener("click", function () {
         filterInputEl.value = el.textContent;
-        suggestionsEl.innerHTML = "";
-        suggestionsEl.style.display = "none";
-        applyFilter();
+        renderSuggestions([]);
+        applyFilter(false);
       });
     });
   }
@@ -1243,7 +1302,7 @@
   filterInputEl.addEventListener("input", function () {
     clearTimeout(filterTimer);
     showSuggestions();
-    filterTimer = setTimeout(applyFilter, 250);
+    filterTimer = setTimeout(function () { applyFilter(true); }, 250);
   });
 
   filterInputEl.addEventListener("keydown", function (e) {
@@ -1263,13 +1322,11 @@
       if (selectedSuggestionIndex >= 0 && items.length > 0) {
         e.preventDefault();
         filterInputEl.value = items[selectedSuggestionIndex].textContent;
-        suggestionsEl.innerHTML = "";
-        suggestionsEl.style.display = "none";
-        applyFilter();
+        renderSuggestions([]);
+        applyFilter(false);
       }
     } else if (e.key === "Escape") {
-      suggestionsEl.innerHTML = "";
-      suggestionsEl.style.display = "none";
+      renderSuggestions([]);
       selectedSuggestionIndex = -1;
     }
   });
@@ -1277,15 +1334,13 @@
   filterInputEl.addEventListener("blur", function () {
     // delay to allow click on suggestion to register
     setTimeout(function () {
-      suggestionsEl.innerHTML = "";
-      suggestionsEl.style.display = "none";
+      renderSuggestions([]);
     }, 200);
   });
 
   filterFieldEl.addEventListener("change", function () {
-    suggestionsEl.innerHTML = "";
-    suggestionsEl.style.display = "none";
-    applyFilter();
+    renderSuggestions([]);
+    applyFilter(false);
   });
 
   // ---------- expand / collapse all ----------
@@ -1354,10 +1409,9 @@
   updateSearchPlaceholder();
 
   // ---------- tiny helper ----------
+  var ESC_HTML = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   function escapeHtml(s) {
-    var d = document.createElement("div");
-    d.textContent = s;
-    return d.innerHTML;
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return ESC_HTML[c]; });
   }
 })();
 </script>
