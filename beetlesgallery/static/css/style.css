@@ -3331,9 +3331,61 @@
     opacity: 1;
     transform: scaleX(0.72);
   }
+  #nav-loading-indicator {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 94;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1.25rem;
+    border-radius: 1rem;
+    border: 1px solid var(--color-gray-200);
+    background-color: rgba(255, 255, 255, 0.96);
+    color: var(--color-gray-700);
+    font-size: 0.875rem;
+    font-weight: 500;
+    box-shadow: 0 10px 25px -5px rgb(0 0 0 / 0.1), 0 4px 10px -4px rgb(0 0 0 / 0.06);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms ease-out;
+  }
+  #nav-loading-indicator[hidden] {
+    display: none;
+  }
+  #nav-loading-indicator.is-visible {
+    opacity: 1;
+  }
+  .nav-spinner {
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 3px solid var(--color-gray-200);
+    border-top-color: var(--color-gray-600);
+    border-radius: 9999px;
+    animation: nav-spin 0.85s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes nav-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes nav-spin-calm {
+    0%, 100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.35;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
-    .tab-slider.is-animated, #nav-progress {
+    .tab-slider.is-animated, #nav-progress, #nav-loading-indicator {
       transition: none;
+    }
+    .nav-spinner {
+      animation: nav-spin-calm 2s ease-in-out infinite;
     }
   }
   .progress-bar {

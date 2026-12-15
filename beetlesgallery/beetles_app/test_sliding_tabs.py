@@ -29,13 +29,13 @@ class SlidingTabsAssetsTests(SimpleTestCase):
     def test_slider_styles_are_in_input_and_built_stylesheet(self):
         input_css = (STATIC / "css" / "input.css").read_text(encoding="utf-8")
         built_css = (STATIC / "css" / "style.css").read_text(encoding="utf-8")
-        for marker in (".tab-slider", ".tab-slider.is-animated", "#nav-progress", "prefers-reduced-motion"):
+        for marker in (".tab-slider", ".tab-slider.is-animated", "#nav-progress", "#nav-loading-indicator", ".nav-spinner", "prefers-reduced-motion"):
             self.assertIn(marker, input_css)
             self.assertIn(marker, built_css)
 
     def test_page_tabs_script_handles_sliding_prefetch_resize_and_bfcache(self):
         js = (STATIC / "js" / "page_tabs.js").read_text(encoding="utf-8")
-        for marker in ("tab-slider", "is-animated", "ResizeObserver", "pageshow", "prefers-reduced-motion", "prefetch", "nav-progress"):
+        for marker in ("tab-slider", "is-animated", "ResizeObserver", "pageshow", "prefers-reduced-motion", "prefetch", "nav-progress", "nav-loading-indicator"):
             self.assertIn(marker, js)
 
     def test_mobile_menu_opens_without_artificial_delay_and_supports_escape(self):

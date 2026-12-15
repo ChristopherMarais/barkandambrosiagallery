@@ -9,11 +9,15 @@
   const SLIDE_NAV_DELAY_MS = 135;
   const FRESH_MS = 3000;
   const PROGRESS_GRACE_MS = 120;
+  const SPINNER_GRACE_MS = 240;
+  const LOADING_SAFETY_MS = 15000;
   const MAX_PREFETCH = 24;
   const SKIP_PREFETCH = /(\.csv|\.zip|\/download|\/logout|\/delete|\/decide|\/open\/|\?edit=)/i;
 
   const prefetched = new Set();
   let progressTimer = null;
+  let spinnerTimer = null;
+  let safetyTimer = null;
 
   const reducedMotion = () =>
     window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -47,12 +51,24 @@
 
   function startNavProgress() {
     const bar = document.getElementById("nav-progress");
-    if (!bar) return;
+    const pill = document.getElementById("nav-loading-indicator");
     if (progressTimer) clearTimeout(progressTimer);
-    progressTimer = setTimeout(() => {
-      progressTimer = null;
-      bar.classList.add("is-loading");
-    }, PROGRESS_GRACE_MS);
+    if (spinnerTimer) clearTimeout(spinnerTimer);
+    if (safetyTimer) clearTimeout(safetyTimer);
+    if (bar) {
+      progressTimer = setTimeout(() => {
+        progressTimer = null;
+        bar.classList.add("is-loading");
+      }, PROGRESS_GRACE_MS);
+    }
+    if (pill) {
+      spinnerTimer = setTimeout(() => {
+        spinnerTimer = null;
+        pill.hidden = false;
+        requestAnimationFrame(() => pill.classList.add("is-visible"));
+      }, SPINNER_GRACE_MS);
+    }
+    safetyTimer = setTimeout(resetNavProgress, LOADING_SAFETY_MS);
   }
 
   function resetNavProgress() {
@@ -60,8 +76,21 @@
       clearTimeout(progressTimer);
       progressTimer = null;
     }
+    if (spinnerTimer) {
+      clearTimeout(spinnerTimer);
+      spinnerTimer = null;
+    }
+    if (safetyTimer) {
+      clearTimeout(safetyTimer);
+      safetyTimer = null;
+    }
     const bar = document.getElementById("nav-progress");
     if (bar) bar.classList.remove("is-loading");
+    const pill = document.getElementById("nav-loading-indicator");
+    if (pill) {
+      pill.classList.remove("is-visible");
+      pill.hidden = true;
+    }
   }
 
   function groupKey(nav) {
@@ -271,6 +300,16 @@
         });
         a.classList.add("bg-gray-200", "font-semibold");
       }
+      startNavProgress();
+    });
+
+    // Show loading feedback on standard GET filter/search forms (skip AJAX forms and downloads)
+    document.addEventListener("submit", (event) => {
+      const form = event.target;
+      if (!form || event.defaultPrevented) return;
+      if (form.hasAttribute("data-kg-form") || form.hasAttribute("data-kg-group-open") || form.hasAttribute("data-fg")) return;
+      if ((form.method || "get").toLowerCase() !== "get") return;
+      if (form.target === "_blank") return;
       startNavProgress();
     });
 
