@@ -90,7 +90,7 @@ SECTIONS = (
         Tab("data", "Data", "taxonomy_data", ("/taxonomy/data/", "/my-uploads/facts/", "/taxonomy/load/"),
             (BULK_FACTS, SPECIES, LOAD_DATA)),
     )),
-    Section("ai", "AI", "fi-rr-sparkles", "Identify a beetle from a photo with IBBI-AI.", (
+    Section("ai", "AI identification", "fi-rr-sparkles", "Identify a beetle from a photo with IBBI-AI.", (
         Tab("identify", "Identify", "tool_classify", ("/tools/classify/",), AI_IDENTIFY),
         Tab("predictions", "Predictions", "upload_predictions", ("/tools/predictions/",), PREDICTIONS),
     )),

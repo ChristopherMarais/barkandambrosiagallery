@@ -41,7 +41,7 @@ class ListTests(SimpleTestCase):
 
     def test_menu_order_and_labels(self):
         self.assertEqual([s.key for s in SECTIONS if s.in_menu], ["images", "taxonomy", "ai", "game"])
-        self.assertEqual([s.label for s in SECTIONS if s.in_menu][:3], ["Images", "Taxonomy", "AI"])
+        self.assertEqual([s.label for s in SECTIONS if s.in_menu][:3], ["Images", "Taxonomy", "AI identification"])
 
     def test_every_access_rule_is_data(self):
         known = {site_sections.EVERYONE, site_sections.ACCOUNT, site_sections.SUPERUSER,
@@ -100,7 +100,7 @@ class ListTests(SimpleTestCase):
     def test_phone_title(self):
         self.assertEqual(nav_section_title(ctx("/tools/annotate/")), "Images")
         self.assertEqual(nav_section_title(ctx("/my-uploads/facts/")), "Taxonomy")
-        self.assertEqual(nav_section_title(ctx("/tools/predictions/")), "AI")
+        self.assertEqual(nav_section_title(ctx("/tools/predictions/")), "AI identification")
         self.assertEqual(nav_section_title(ctx("/game/")), "Play")
         self.assertEqual(nav_section_title(ctx("/my-uploads/")), "Account & settings")
         self.assertEqual(nav_section_title(ctx("/accounts/login/", signed_in=False)), "Login")
