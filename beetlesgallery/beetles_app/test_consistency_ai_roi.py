@@ -329,7 +329,7 @@ class DetailAndGalleryItalicAndSexTests(PageBehaviourCase):
     def test_detail_italicizes_identified_scientific_name_and_leaves_unidentified_plain(self):
         self.client.force_login(self.user)
         named_html = self.client.get(reverse("beetle_detail", args=[self.named.id])).content.decode()
-        self.assertIn('<h1 class="page-title"><i>Ips typographus</i></h1>', named_html)
+        self.assertIn('<h1 class="page-title italic">Ips typographus</h1>', named_html)
         self.assertIn("><i>Ips typographus</i></a>", named_html)
 
         unnamed_html = self.client.get(reverse("beetle_detail", args=[self.unnamed.id])).content.decode()
