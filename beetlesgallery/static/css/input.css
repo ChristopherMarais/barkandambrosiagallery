@@ -321,10 +321,30 @@
         will-change: transform, width;
     }
     .tab-slider.is-animated {
-        transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+        transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    /* Subtle top progress hairline shown only when page navigation takes longer than 120ms */
+    #nav-progress {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 2px;
+        z-index: 95;
+        background-color: var(--color-gray-700);
+        transform: scaleX(0);
+        transform-origin: left center;
+        opacity: 0;
+        pointer-events: none;
+        transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease-out;
+    }
+    #nav-progress.is-loading {
+        opacity: 1;
+        transform: scaleX(0.72);
     }
     @media (prefers-reduced-motion: reduce) {
-        .tab-slider.is-animated { transition: none; }
+        .tab-slider.is-animated,
+        #nav-progress { transition: none; }
     }
 
     /* A progress bar that is not itself a rating (site-progress, #618): gray-700 on gray-200, the neutral default

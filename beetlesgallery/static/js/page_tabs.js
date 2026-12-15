@@ -1,14 +1,68 @@
-/* Sliding selection indicator for .tab-segmented-group (page_tabs.html and any segmented tab bar).
-   Keeps the active pill responsive on click, resizes cleanly across desktop/mobile viewports, and
-   handles browser back/forward (bfcache) without stale selection state. */
+/* Snappy site-wide navigation & sliding tab selection:
+   1. Sliding white pill indicator for every .tab-segmented-group (responsive across desktop/mobile + bfcache).
+   2. Smart same-origin GET link prefetch on pointerenter/pointerdown/focusin for nav rails, tabs, and home cards.
+   3. Instant visual active feedback on click + subtle top progress hairline for slower page transitions. */
 (function () {
   "use strict";
 
   const STORAGE_KEY = "bag:tab-slide";
-  const SLIDE_NAV_DELAY_MS = 185;
+  const SLIDE_NAV_DELAY_MS = 135;
   const FRESH_MS = 3000;
+  const PROGRESS_GRACE_MS = 120;
+  const MAX_PREFETCH = 24;
+  const SKIP_PREFETCH = /(\.csv|\.zip|\/download|\/logout|\/delete|\/decide|\/open\/|\?edit=)/i;
+
+  const prefetched = new Set();
+  let progressTimer = null;
+
   const reducedMotion = () =>
     window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function canPrefetchUrl(href) {
+    if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) return null;
+    if (navigator.connection && navigator.connection.saveData) return null;
+    try {
+      const url = new URL(href, window.location.href);
+      if (url.origin !== window.location.origin) return null;
+      if (url.href === window.location.href) return null;
+      if (SKIP_PREFETCH.test(url.pathname + url.search)) return null;
+      return url.href;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function prefetchLink(anchor) {
+    if (!anchor || anchor.tagName !== "A" || anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+    if (prefetched.size >= MAX_PREFETCH) return;
+    const url = canPrefetchUrl(anchor.getAttribute("href"));
+    if (!url || prefetched.has(url)) return;
+    prefetched.add(url);
+    const link = document.createElement("link");
+    link.rel = "prefetch";
+    link.as = "document";
+    link.href = url;
+    document.head.appendChild(link);
+  }
+
+  function startNavProgress() {
+    const bar = document.getElementById("nav-progress");
+    if (!bar) return;
+    if (progressTimer) clearTimeout(progressTimer);
+    progressTimer = setTimeout(() => {
+      progressTimer = null;
+      bar.classList.add("is-loading");
+    }, PROGRESS_GRACE_MS);
+  }
+
+  function resetNavProgress() {
+    if (progressTimer) {
+      clearTimeout(progressTimer);
+      progressTimer = null;
+    }
+    const bar = document.getElementById("nav-progress");
+    if (bar) bar.classList.remove("is-loading");
+  }
 
   function groupKey(nav) {
     const ids = Array.from(nav.querySelectorAll(".tab-segment")).map(
@@ -146,6 +200,8 @@
         if (isLink) {
           const href = seg.getAttribute("href");
           if (!href || href.startsWith("#")) return;
+          prefetchLink(seg);
+          startNavProgress();
           if (reducedMotion()) {
             return;
           }
@@ -172,9 +228,53 @@
         clearTimeout(pendingTimer);
         pendingTimer = null;
       }
+      resetNavProgress();
       syncNow();
       requestAnimationFrame(() => slider.classList.add("is-animated"));
     });
+  }
+
+  function initPrefetchAndFeedback() {
+    const NAV_SELECTOR = [
+      "#sidenav a[href]",
+      "#mobile-menu a[href]",
+      ".tab-segment[href]",
+      '[data-testid^="home-section-"]',
+      '[data-testid="lb-tabs"] a[href]',
+      '[data-testid="periods"] a[href]',
+      ".kg-lists a[href]",
+    ].join(", ");
+
+    const warm = (event) => {
+      const a = event.target && event.target.closest ? event.target.closest(NAV_SELECTOR) : null;
+      if (a) prefetchLink(a);
+    };
+
+    document.addEventListener("pointerenter", warm, true);
+    document.addEventListener("pointerdown", warm, { capture: true, passive: true });
+    document.addEventListener("focusin", warm, true);
+
+    document.addEventListener("click", (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+      const a = event.target && event.target.closest ? event.target.closest("a[href]") : null;
+      if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
+      const url = canPrefetchUrl(a.getAttribute("href"));
+      if (!url) return;
+
+      // Instant active highlight for desktop rail and mobile menu links
+      const navContainer = a.closest("#sideItems, #mobile-menu");
+      if (navContainer && a.id !== "sidenav-logo") {
+        navContainer.querySelectorAll("a[href]").forEach((el) => {
+          el.classList.remove("bg-gray-200", "font-semibold");
+        });
+        a.classList.add("bg-gray-200", "font-semibold");
+      }
+      startNavProgress();
+    });
+
+    window.addEventListener("pageshow", resetNavProgress);
   }
 
   function initAll() {
@@ -183,9 +283,12 @@
 
   window.initSlidingTabs = initAll;
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initAll);
+    document.addEventListener("DOMContentLoaded", () => {
+      initAll();
+      initPrefetchAndFeedback();
+    });
   } else {
     initAll();
+    initPrefetchAndFeedback();
   }
 })();
-

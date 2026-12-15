@@ -84,7 +84,7 @@
   <style>
     /* Sidebar Defaults */
     #sidenav {
-      transition: width 0.3s ease-in-out;
+      transition: width 180ms cubic-bezier(0.22, 1, 0.36, 1);
       overflow: hidden;
     }
 
@@ -133,7 +133,7 @@
       object-fit: contain;
       pointer-events: none;
       transform: translate(-50%, -50%) rotate(0deg) scale(1);
-      transition: transform 0.3s ease-in-out;
+      transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     /* The collapsed sidebar has room for the icons only, so their hidden labels would squeeze them and they
@@ -206,7 +206,7 @@
         opacity: 1;
         width: auto;
         margin-left: 0.75rem;
-        transition-delay: 75ms;
+        transition-delay: 25ms;
       }
 
       /* Closed, a row is the rail (5rem) less its 1px border and the list's 0.5rem padding a side. This padding leaves
@@ -254,6 +254,7 @@
 </head>
 
 <body class="flex flex-col min-h-screen bg-white text-gray-800">
+  <div id="nav-progress" aria-hidden="true"></div>
 
   <div id="layout-container" class="flex flex-col lg:flex-row h-full min-h-screen w-full">
 
@@ -262,15 +263,15 @@
 
       <div id="mobileMenuWrap">
         <div class="lg:hidden flex items-center gap-3 h-14 px-4 border-b">
-          <button onclick="menuToggle()" class="flex items-center justify-center h-11 w-11 -ml-2 rounded-sm focus:bg-gray-200"
-            aria-label="Open menu">
+          <button id="mobile-menu-toggle" type="button" onclick="menuToggle()" class="flex items-center justify-center h-11 w-11 -ml-2 rounded-sm focus:bg-gray-200"
+            aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
             <i class="fi fi-rr-menu-burger text-xl"></i>
           </button>
           <span class="font-medium text-gray-700 text-sm truncate" data-testid="mobile-nav-title">{% nav_section_title %}</span>
         </div>
 
         <div id="mobile-menu"
-          class="hidden absolute top-14 left-0 w-64 bg-gray-50 border-r border-b border-gray-200 shadow-xl z-50 transition-all duration-300 transform opacity-0 translate-y-10"
+          class="hidden absolute top-14 left-0 w-64 bg-gray-50 border-r border-b border-gray-200 shadow-xl z-50 transition-all duration-150 ease-out transform opacity-0 translate-y-2"
           data-open="false">
 
           <div class="flex flex-col gap-2 w-full p-2 mt-2">
@@ -366,11 +367,11 @@
             class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {{ s.classes }}">
             <i class="fi {{ s.icon }} text-xl text-gray-700 w-8 text-center"></i>
             {% if s.key == "game" %}
-            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300 min-w-0 leading-tight">
+            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 min-w-0 leading-tight">
               <span class="nav-game-name block font-medium text-gray-700">{{ s.label }}</span>
             </span>
             {% else %}
-            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300 font-medium text-gray-700">
+            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 font-medium text-gray-700">
               {{ s.label }}
             </span>
             {% endif %}
@@ -384,7 +385,7 @@
           <a href="{% url 'login' %}"
             class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {% nav_active 'account' %}">
             <i class="fi fi-rr-sign-in-alt text-xl text-gray-700 w-8 text-center"></i>
-            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300 font-medium text-gray-700">
+            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 font-medium text-gray-700">
               Sign In
             </span>
           </a>
@@ -397,7 +398,7 @@
           <a href="{% url 'my_account' %}" title="{{ user.username }}: Account &amp; settings"
             class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {% nav_active 'account' %}">
             <i class="fi fi-rr-user text-xl text-gray-700 w-8 text-center"></i>
-            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300 min-w-0 leading-tight">
+            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 min-w-0 leading-tight">
               <span class="block font-medium text-gray-700 truncate">{{ user.username }}</span>
               <span class="block text-xs text-gray-500">Account &amp; settings</span>
             </span>
@@ -408,7 +409,7 @@
             <button type="submit"
               class="flex items-center w-full min-h-14 rounded-lg hover:bg-gray-200 group overflow-hidden whitespace-nowrap px-5 transition-all">
               <i class="fi fi-rr-sign-out-alt text-xl text-gray-400 w-8 text-center"></i>
-              <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300 font-medium text-gray-600">
+              <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 font-medium text-gray-600">
                 Logout
               </span>
             </button>
@@ -421,7 +422,7 @@
               class="relative w-8 shrink-0 flex justify-center before:absolute before:-inset-3.5 before:content-['']" title="View source on GitHub" aria-label="View source on GitHub">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
             </a>
-            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300 text-[10px] font-mono text-gray-600">
+            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 text-[10px] font-mono text-gray-600">
               {% if debug %}<strong class="font-normal text-yellow-600/70">DEV:</strong> {% endif %}{{ app_version }}
             </span>
           </div>
