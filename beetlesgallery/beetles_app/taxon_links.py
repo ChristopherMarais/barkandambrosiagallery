@@ -128,13 +128,38 @@ def _ours(boxes):
     return ours
 
 
+def _reconcile_detection(det, levels):
+    """Defensively reconcile hierarchical levels/depth/label/confidence in place (covers older Modal deploys too)."""
+    if not isinstance(det.get("levels"), dict) or not levels:
+        return
+    raw_depth = det.get("depth")
+    if isinstance(raw_depth, bool) or not isinstance(raw_depth, int) or not (0 <= raw_depth <= len(LEVELS)):
+        return
+    if not any("known" in level for level in levels.values()):
+        return
+    reported = det.get("label") if isinstance(det.get("label"), str) else ""
+    reconciled, eff_depth, label, conf = ibbi_models.reconcile_hierarchy(levels, raw_depth, reported=reported)
+    changed = eff_depth != raw_depth
+    for rank, rec_level in reconciled.items():
+        if rank in levels and isinstance(rec_level, dict) and levels[rank].get("known") != rec_level.get("known"):
+            levels[rank]["known"] = rec_level["known"]
+            changed = True
+    if changed:
+        det["depth"] = eff_depth
+        det["label"] = label
+        if eff_depth >= 1 and conf is not None:
+            det["confidence"] = conf
+    elif 1 <= eff_depth < len(LEVELS) and isinstance(det.get("label"), str) and label:
+        det["label"] = label
+
+
 def add_links(answer):
     """
     Add our links to IBBI-AI's answer, in place: "link" on each rank of each box (its "levels") whose name is in our
     species list, "best_taxon" ({"rank", "name", "link"}) on each box whose reported name is, and "taxonomy" (non-empty
-    subfamily/tribe/genus/species from Taxon) when the box's species is in our species list. Also normalises
-    unrecognised boxes to the short lowercase label "unrecognised". Names are matched whatever their case, and the link
-    uses our spelling. A name we do not have gets nothing.
+    subfamily/tribe/genus/species from Taxon) when the box's species is in our species list. Also reconciles monotonic
+    taxonomic hierarchy flags and normalises unrecognised boxes to the short lowercase label "unrecognised". Names are
+    matched whatever their case, and the link uses our spelling. A name we do not have gets nothing.
 
     One query for the whole answer, however many boxes it has. The classification matters more than its links: any
     problem here is logged and the answer goes out without them.
@@ -147,6 +172,7 @@ def add_links(answer):
             det.pop("taxonomy", None)
             for level in levels.values():
                 level.pop("link", None)
+            _reconcile_detection(det, levels)
             if _is_unrecognised(det):
                 det["label"] = "unrecognised"
         ours = _ours(boxes)
