@@ -3,12 +3,15 @@ Views for loading a knowledge-graph release ZIP from the website (S5).
 
 Guarded by the ``load_data`` Admin area (never requestable; granted only by a superuser).
 """
+import os
+
 from django.contrib import messages
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
 
-from . import knowledge_load_web as loader
+from . import chunked_upload, knowledge_load_web as loader
 from .areas import LOAD_DATA, area_required
 from .knowledge_models import KnowledgeLoadJob, KnowledgeRelease
 
@@ -18,13 +21,38 @@ def load_page(request):
     """Upload a release ZIP to check it, view the checked summary, or watch an active load."""
     error = ""
     if request.method == "POST":
+        is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
+        uploaded = request.FILES.get("zip_file")
+        chunked_id = request.POST.get("zip_file_upload_id") or request.POST.get("chunked_upload_id")
+        chunked_total = request.POST.get("zip_file_total") or request.POST.get("chunked_upload_total")
+        chunked_name = os.path.basename(
+            request.POST.get("zip_file_name") or request.POST.get("chunked_upload_name") or "release.zip"
+        )
+        taken = None
         try:
-            job = loader.stage_upload(request.FILES.get("zip_file"), request.POST.get("version", ""), request.user)
+            if not uploaded and chunked_id:
+                taken = chunked_upload.take(request.user, chunked_id, chunked_total, name=chunked_name)
+                if taken is None:
+                    raise loader.CheckError("The release ZIP did not arrive completely. Please upload it again.")
+                uploaded = taken
+            job = loader.stage_upload(uploaded, request.POST.get("version", ""), request.user)
         except loader.CheckError as exc:
             error = str(exc)
+            if is_ajax:
+                return JsonResponse({"success": False, "error": error}, status=400)
         else:
             messages.success(request, f"Checked release {job.version}. Review the tables below before loading.")
+            if is_ajax:
+                return JsonResponse({"success": True, "redirect": reverse("knowledge_load")})
             return redirect("knowledge_load")
+        finally:
+            if taken is not None:
+                try:
+                    taken.close()
+                except Exception:
+                    pass
+            if chunked_id:
+                chunked_upload.discard(request.user, chunked_id)
 
     latest_release = KnowledgeRelease.objects.first()
     active_job = KnowledgeLoadJob.objects.filter(
@@ -39,6 +67,7 @@ def load_page(request):
         "history": history,
         "error": error,
         "busy": active_job is not None,
+        "chunk_bytes": chunked_upload.CHUNK_BYTES,
     })
 
 

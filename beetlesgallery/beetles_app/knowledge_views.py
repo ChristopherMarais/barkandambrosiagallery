@@ -29,7 +29,7 @@ from django.views.decorators.http import require_GET, require_POST
 from . import knowledge, knowledge_edits as edits, knowledge_people as people
 from .areas import FACTS, FACTS_COMMENT, FACTS_VOTE, TAXONOMY_BROWSE, TAXONOMY_DOWNLOAD, area_required
 from .knowledge_models import (KnowledgeComment, KnowledgeConflict, KnowledgeEvidence, KnowledgeFact, KnowledgeOpenGroup,
-                               KnowledgeTaxon, KnowledgeVote)
+                               KnowledgeTaxon, KnowledgeVote, TaxonEditLock)
 from .knowledge_sheet import cell
 from .knowledge_words import SENTENCES, boxes
 from .models import Taxon
@@ -104,13 +104,31 @@ def taxon_find(request):
 
 @area_required(TAXONOMY_BROWSE)
 @require_GET
+def taxonomy_search_all(request):
+    """Unified full-text search across taxa, synonyms, and loaded knowledge-graph facts/descriptions."""
+    results = knowledge.search_all(request.GET.get("q", ""))
+    return JsonResponse({"results": results})
+
+
+@area_required(TAXONOMY_BROWSE)
+@require_GET
 def group_page(request, rank, name):
     name = _group(rank, name)
-    first = Taxon.objects.filter(**{rank: name}).first()
+    qs = Taxon.objects.filter(**{rank: name})
+    first = qs.first()
     mode = editing(request)
-    context = {"rank": rank, "title": name, "children": knowledge.children(rank, name), "below": knowledge.BELOW[rank],
+    children = knowledge.children(rank, name)
+    glance_species = qs.count()
+    if rank == "subfamily":
+        genera_count = qs.filter(genus__gt="").values("genus").distinct().count()
+        glance_counts = [("Tribes", len(children)), ("Genera", genera_count), ("Species", glance_species)]
+    elif rank in ("tribe", "subtribe"):
+        glance_counts = [("Genera", len(children)), ("Species", glance_species)]
+    else:
+        glance_counts = [("Species", len(children))]
+    context = {"rank": rank, "title": name, "children": children, "below": knowledge.BELOW[rank],
                "below_title": {"species": "Species", "genus": "Genera", "tribe": "Tribes"}[knowledge.BELOW[rank]],
-               "glance_species": Taxon.objects.filter(**{rank: name}).count(),
+               "glance_species": glance_species, "glance_counts": glance_counts,
                "editing": mode, **knowledge.sections(f"{rank}:{name}", request.user, mode)}
     context["images"] = [card for card in context["children"] if card["thumb"]][:4]   # one of each of four of its taxa
     context["before"], context["after"] = knowledge.beside(rank, name, first)
@@ -154,17 +172,24 @@ def card(request, fact, **more):
     if fact.predicate in ("has_host", "not_a_host"):
         others = KnowledgeFact.objects.filter(in_release=True, subject=fact.subject, target=fact.target,
                                               predicate__in=("has_host", "not_a_host")).exclude(pk=fact.pk)
+    status_code = more.pop("status_code", None)
     said, mode = people.said(fact, request.user), editing(request)
     draft = more.get("edit_draft") or {}
-    can_edit = mode and fact.in_release and not fact.removed
+    locked_by = ""
+    if mode:
+        holder = TaxonEditLock.active_holder(fact.subject)
+        if holder and holder.locked_by_id != request.user.pk:
+            locked_by = people.shown_name(holder.locked_by.username)
+    can_edit = mode and fact.in_release and not fact.removed and not locked_by
     return render(request, "beetles/includes/fact_card.html", {
         "fact": fact, "others": edits.put_on(others, subject=fact.subject),
         "shown": SOURCES_SHOWN if every and not request.GET.get("all") else max(n.values(), default=0), "every": every,
         "sources": listed[True], "n_sources": n.get(True, 0), "against": listed[False], "n_against": n.get(False, 0),
         "by_computer": evidence.filter(by_computer=True).exists(), **said, "editing": mode, "edits": edits.about(fact, request.user, mode),
-        "can_edit": can_edit, "code": edits.code_of(fact), "boxes": boxes(fact.predicate, fact.section, {**edits.parts_of(fact), **draft})
+        "locked_by": locked_by, "can_edit": can_edit, "code": edits.code_of(fact),
+        "boxes": boxes(fact.predicate, fact.section, {**edits.parts_of(fact), **draft})
         if can_edit and fact.predicate in SENTENCES else [], **more,
-    }, status=400 if more.get("error") else 200)
+    }, status=status_code if status_code is not None else (400 if more.get("error") else 200))
 
 
 def _changed(request, fact, change):

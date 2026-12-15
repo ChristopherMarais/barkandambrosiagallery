@@ -728,7 +728,7 @@ def _tell_editors(row, player):
     ways = [(Reason.OTHER, f"The source says: {row.text}")] if row.choice == NO and row.text else []
     for reason, text in (*ways, (Reason.NOT_IN_SOURCE, "")):   # without the note when the page will not take another comment
         try:
-            knowledge_people.vote(fact, player, "question", reason, text)
+            knowledge_people.vote(fact, player, "question", reason, text, require_open=True)
             return Flag.SENT
         except Refused:
             continue
@@ -787,7 +787,7 @@ def flag(player, row_id, reason, text=""):
     if not row.paid:
         raise Refused("Your flags are not sent just now. You can still question the fact on its species page.")
     fact = put_on([fact], keep_removed=True, fact=fact.pk)[0]
-    knowledge_people.vote(fact, player, "question", reason, text)
+    knowledge_people.vote(fact, player, "question", reason, text, require_open=True)
     FactGameAnswer.objects.filter(pk=row.pk).update(flag=Flag.SENT)
     scores.rescore(questions=[row.question])   # the vote moves how sure we are, for the other readers
     return row

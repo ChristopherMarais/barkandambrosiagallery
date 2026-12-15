@@ -263,7 +263,7 @@
           const percent = Math.round((offset / file.size) * 100);
           progressBar.classList.remove('upload-working');
           progressBar.style.width = percent + '%';
-          progressText.innerText = 'Uploading images: ' + percent + '% (' + formatBytes(offset) + ' of ' +
+          progressText.innerText = (chunkName === 'zip' ? 'Uploading images: ' : 'Uploading release: ') + percent + '% (' + formatBytes(offset) + ' of ' +
             formatBytes(file.size) + '). Keep this page open.';
         }
         return uploadId;
@@ -304,9 +304,26 @@
           res = await fetch(form.action, { method: 'POST', body: formData, redirect: 'manual',
             headers: { 'X-Requested-With': 'XMLHttpRequest' } });
         } catch (err) { /* reported below */ }
-        if (res && (res.type === 'opaqueredirect' || res.ok)) return;
+        if (res && (res.type === 'opaqueredirect' || res.ok)) {
+          if (res.ok) {
+            try {
+              const payload = await res.json();
+              if (payload && payload.success === false) {
+                throw new Error(payload.error || 'The server refused the upload.');
+              }
+            } catch (err) {
+              if (err && err.name !== 'SyntaxError') throw err;
+            }
+          }
+          return;
+        }
         if (res && res.status >= 400 && res.status < 500) {
-          throw new Error('The server refused the upload (error ' + res.status + ').');
+          let errMsg = 'The server refused the upload (error ' + res.status + ').';
+          try {
+            const payload = await res.json();
+            if (payload && payload.error) errMsg = payload.error;
+          } catch (err) { /* not JSON */ }
+          throw new Error(errMsg);
         }
         throw new Error('The server did not confirm the upload. Reload the page: if it is not in My data, ' +
           'upload the same ZIP again within a day and it continues where it stopped.');

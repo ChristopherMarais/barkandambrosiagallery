@@ -1,20 +1,30 @@
 {% extends "base.html" %}
 {% load static beetle_tags %}
-{% block title %}Updates | Bark & Ambrosia Beetle Gallery{% endblock %}
+{% block title %}Edit facts | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/taxon_facts.css' %}">{% endblock %}
 
 {% block content %}
-<section class="kg-page kg max-w-4xl"{% if editor %} data-kg-edit{% endif %}>
+<section class="kg-page kg max-w-4xl"{% if editor %} data-kg-edit{% endif %} data-testid="edit-facts-page">
   {% if taxon_link %}{% include "beetles/includes/back_link.html" with url=taxon_link label=taxon_name %}{% elif not editor %}{# editors have the section's tabs #}{% url 'taxonomy_browser' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Taxonomy browser" %}{% endif %}
-  <h1 class="page-title">Updates</h1>
+  <h1 class="page-title">Edit facts</h1>
   <p class="kg-note">
-    {% if status == "questioned" %}Facts that people question, the most questioned first.{% if taxon_name %} About {{ taxon_name }}. <a href="{% url 'fact_changes' %}?status=questioned">All of them</a>{% endif %}
-    {% elif taxon_name %}About {{ taxon_name }}. <a href="{% url 'fact_changes' %}">All updates</a>
-    {% elif mine %}Yours. <a href="{% url 'fact_changes' %}">All updates</a>
-    {% else %}What people updated on the species pages, and why. <a href="{% url 'fact_changes' %}?mine=1">Only mine</a>{% endif %}
-    {% if editor %}<a href="{% url 'changes_csv' %}">Download all (CSV)</a>{% endif %}
+    {% if status == "questioned" %}Facts flagged for editor review, most flagged first.{% if taxon_name %} About {{ taxon_name }}. <a href="{% url 'fact_changes' %}?status=questioned">All of them</a>{% endif %}
+    {% elif taxon_name %}About {{ taxon_name }}. <a href="{% url 'fact_changes' %}">All items</a>
+    {% elif mine %}Yours. <a href="{% url 'fact_changes' %}">All items</a>
+    {% else %}Review flagged facts and pending updates. <a href="{% url 'fact_changes' %}?mine=1">Only mine</a>{% endif %}
+    {% if editor %}{% if areas.bulk_facts or areas.species_tables or areas.load_data %}<a href="{% url 'taxonomy_data' %}#update-history" data-testid="view-update-history">Update history</a>{% else %}<a href="{% url 'fact_changes' %}?status=accepted" data-testid="view-update-history">Update history</a>{% endif %}<a href="{% url 'changes_csv' %}">Download all (CSV)</a>{% endif %}
   </p>
-  {% if editor %}<p class="kg-note" data-testid="edit-how">Open the <a href="{% url 'taxonomy_browser' %}">browser</a> and choose Edit facts to update facts inline. All updates appear here.</p>{% endif %}
+  {% if editor %}
+  <p class="kg-note" data-testid="edit-how">Open the <a href="{% url 'taxonomy_browser' %}">browser</a> and choose Edit facts to update facts inline, or jump straight to a taxon below.</p>
+  <div class="mt-4 mb-4 max-w-md relative" data-testid="edit-taxon-search">
+    <label for="edit-jump-input" class="block text-xs font-semibold text-gray-700 mb-1">Jump to a taxon in edit mode</label>
+    <input type="search" id="edit-jump-input" class="kg-input" autocomplete="off"
+      placeholder="Search any species, genus, tribe, or subfamily…"
+      data-search-url="{% url 'taxonomy_search_all' %}"
+      data-browser-url="{% url 'taxonomy_browser' %}">
+    <ul id="edit-jump-results" class="kg-found" hidden></ul>
+  </div>
+  {% endif %}
 
   <div class="page-tabs-scroll max-w-full overflow-x-auto py-1 mb-4" style="scrollbar-width: none">
     <div class="kg-lists tab-segmented-group min-w-full sm:min-w-0" role="tablist">
@@ -26,20 +36,39 @@
     </div>
   </div>
 
+  {% if is_history_view %}
+  <div class="flex flex-wrap items-center gap-2 mb-4 text-xs text-gray-600" data-testid="history-subnav">
+    <span>History view:</span>
+    {% for hkey, hlabel, hn, hquery in history_tabs %}
+    <a href="?{{ hquery }}" class="px-2.5 py-1 rounded-full border {% if status == hkey %}border-gray-400 bg-gray-100 font-semibold text-gray-900{% else %}border-gray-200 bg-white text-gray-600 hover:bg-gray-50{% endif %}">
+      {{ hlabel }} ({{ hn|digit_groups }})
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+
   {% if status == "questioned" and edits %}
   <ul id="changes" class="kg-change-list" data-testid="questioned">
     {% for fact in page_obj %}<li><div class="kg-change">
-      <p class="kg-comment-by">{% if not taxon %}<b>{{ fact.taxon|default:fact.subject }}</b> {% endif %}Questioned by {{ fact.n_question|digit_groups }}{% if fact.reasons %}: {% for words, n in fact.reasons %}{{ words }} {{ n|digit_groups }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}. Agreed by {{ fact.n_agree|digit_groups }}.</p>
+      <p class="kg-comment-by">{% if not taxon %}<b>{{ fact.taxon|default:fact.subject }}</b> {% endif %}Flagged by {{ fact.n_question|digit_groups }}{% if fact.reasons %}: {% for words, n in fact.reasons %}{{ words }} {{ n|digit_groups }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}.</p>
       <p class="kg-change-says"><button type="button" data-fact="{{ fact.fact_id }}">{{ fact.says }}</button></p>
-      <p class="kg-note"><a href="{{ fact.link }}" data-testid="questioned-link">Open on its page</a></p>
+      {% if fact.notes %}
+      <ul class="kg-flag-notes">
+        {% for author, text in fact.notes|slice:":3" %}<li><b>{{ author }}:</b> {{ text|truncatechars:200 }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+      <p class="kg-note">
+        <a href="{{ fact.browser_link }}" data-testid="questioned-browser-link">Edit in Taxonomy browser</a>
+        <a href="{{ fact.link }}" data-testid="questioned-link">Open on its page</a>
+      </p>
     </div></li>{% endfor %}
   </ul>
   {% include "beetles/includes/pager.html" with page=page_obj param="page" anchor="changes" %}
   {% elif status == "questioned" %}
-  {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="Nobody questions a fact right now." compact=True %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="No facts are flagged for review right now." compact=True %}
   {% elif edits %}
   {% if editor and status == "waiting" %}
-  <form id="many" method="post" action="{% url 'fact_decide' %}" class="kg-many" data-testid="many">{% csrf_token %}<button disabled hidden></button><input type="hidden" name="next" value="{{ here }}">
+  <form id="many" method="post" action="{% url 'fact_decide' %}" class="kg-many" data-testid="many" data-kg-confirm="Are you sure you want to apply this decision to the selected updates?">{% csrf_token %}<button disabled hidden></button><input type="hidden" name="next" value="{{ here }}">
     <label><input type="checkbox" data-kg-tick-all> All on this page</label>
     <button name="do" value="accept" class="btn-primary">Accept ticked</button>
     <details class="kg-reason"><summary class="btn-secondary">Decline ticked</summary><span><input name="why" maxlength="300" aria-label="Why decline them" placeholder="Why? The writers see this"> <button name="do" value="decline" class="btn-secondary">Decline</button></span></details>
@@ -54,8 +83,92 @@
   </ul>
   {% include "beetles/includes/pager.html" with page=page_obj param="page" anchor="changes" %}
   {% else %}
-  {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="Nothing here yet. Updates to the species pages will appear here." compact=True %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="Nothing here yet. Fact updates will appear here." compact=True %}
   {% endif %}
 </section>
 {% endblock %}
-{% block extra_js %}<script src="{% static 'js/taxon_facts.js' %}" defer></script>{% endblock %}
+{% block extra_js %}
+<script src="{% static 'js/taxon_facts.js' %}" defer></script>
+{% if editor %}
+<script>
+(function () {
+  var input = document.getElementById("edit-jump-input");
+  var list = document.getElementById("edit-jump-results");
+  if (!input || !list) return;
+  var searchUrl = input.dataset.searchUrl;
+  var browserUrl = input.dataset.browserUrl;
+  var timer = null;
+  var reqSeq = 0;
+
+  function taxonEditHref(item) {
+    var params = new URLSearchParams();
+    if (item.rank === "species" && item.species_id) {
+      params.set("species", item.species_id);
+    } else {
+      if (item.subfamily) params.set("subfamily", item.subfamily);
+      if (item.tribe && item.rank !== "subfamily") params.set("tribe", item.tribe);
+      if (item.genus && item.rank === "genus") params.set("genus", item.genus);
+      if (!params.toString() && item.rank && item.name) params.set(item.rank, item.name);
+    }
+    params.set("edit", "1");
+    return browserUrl + "?" + params.toString();
+  }
+
+  function closeList() {
+    list.hidden = true;
+    list.innerHTML = "";
+  }
+
+  input.addEventListener("input", function () {
+    clearTimeout(timer);
+    var q = input.value.trim();
+    if (q.length < 2) { closeList(); return; }
+    var seq = ++reqSeq;
+    timer = setTimeout(function () {
+      fetch(searchUrl + "?q=" + encodeURIComponent(q))
+        .then(function (r) { return r.ok ? r.json() : { results: [] }; })
+        .then(function (data) {
+          if (seq !== reqSeq) return;
+          var results = (data && data.results) || [];
+          list.replaceChildren();
+          if (!results.length) {
+            var emptyLi = document.createElement("li");
+            emptyLi.className = "kg-note";
+            emptyLi.textContent = "No matching taxa found.";
+            list.appendChild(emptyLi);
+            list.hidden = false;
+            return;
+          }
+          results.slice(0, 12).forEach(function (item) {
+            var li = document.createElement("li");
+            var a = document.createElement("a");
+            a.href = taxonEditHref(item);
+            if (item.rank === "species" || item.rank === "genus") {
+              var iEl = document.createElement("i");
+              iEl.textContent = item.name;
+              a.appendChild(iEl);
+            } else {
+              a.appendChild(document.createTextNode(item.name));
+            }
+            if (item.match_reason) {
+              a.appendChild(document.createTextNode(" "));
+              var sm = document.createElement("small");
+              sm.textContent = "(" + item.match_reason + (item.snippet ? " · " + item.snippet : "") + ")";
+              a.appendChild(sm);
+            }
+            li.appendChild(a);
+            list.appendChild(li);
+          });
+          list.hidden = false;
+        })
+        .catch(function () {});
+    }, 180);
+  });
+
+  document.addEventListener("click", function (e) {
+    if (!input.contains(e.target) && !list.contains(e.target)) closeList();
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

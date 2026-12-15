@@ -1,9 +1,9 @@
 // The facts on the species and group pages and in the taxonomy browser (includes/taxon_facts.html): opening one with its
-// sources, votes and comments, and going to the next. One listener on the document, so it also works for facts that are
-// loaded later.
+// sources, flag-for-review controls, and editor tools (with confirmation modal before saving any fact update).
 (function () {
   "use strict";
   var latest = 0, at = -1, current = "", outdated = false;
+  var pendingConfirm = null;
 
   function dialog() {
     var box = document.getElementById("fact-dialog");
@@ -20,6 +20,47 @@
     box.addEventListener("close", function () { if (outdated) showAgain(); });
     box.addEventListener("click", function (e) { if (e.target === box) box.close(); });   // outside the box
     return box;
+  }
+
+  function confirmDialog() {
+    var box = document.getElementById("kg-confirm-dialog");
+    if (box) return box;
+    box = document.createElement("dialog");
+    box.id = "kg-confirm-dialog";
+    box.setAttribute("data-testid", "kg-confirm-dialog");
+    box.setAttribute("aria-labelledby", "kg-confirm-title");
+    box.innerHTML = '<div class="kg-confirm-inner">' +
+      '<h3 id="kg-confirm-title" class="kg-confirm-title">Confirm fact update</h3>' +
+      '<p id="kg-confirm-body" class="kg-confirm-body">Are you sure you want to save this change?</p>' +
+      '</div>' +
+      '<div class="kg-confirm-actions">' +
+      '<button type="button" class="btn-secondary" data-kg-confirm-cancel data-testid="kg-confirm-cancel">Cancel</button>' +
+      '<button type="button" class="btn-primary" data-kg-confirm-ok data-testid="kg-confirm-ok">Confirm update</button>' +
+      '</div>';
+    document.body.appendChild(box);
+    box.querySelector("[data-kg-confirm-cancel]").addEventListener("click", function () {
+      pendingConfirm = null;
+      box.close();
+    });
+    box.querySelector("[data-kg-confirm-ok]").addEventListener("click", function () {
+      var cb = pendingConfirm;
+      pendingConfirm = null;
+      box.close();
+      if (cb) cb();
+    });
+    box.addEventListener("cancel", function () { pendingConfirm = null; });
+    box.addEventListener("click", function (e) {
+      if (e.target === box) { pendingConfirm = null; box.close(); }
+    });
+    return box;
+  }
+
+  function askConfirm(message, onConfirm) {
+    var box = confirmDialog();
+    box.querySelector("#kg-confirm-body").textContent = message || "Are you sure you want to save this change?";
+    pendingConfirm = onConfirm;
+    if (!box.open) box.showModal();
+    box.querySelector("[data-kg-confirm-ok]").focus();
   }
 
   // The facts of the page in the order they are listed, each once
@@ -50,7 +91,7 @@
 
   function read(res) {
     // A page asking to sign in again would otherwise be shown inside the box
-    if (res.redirected || !(res.ok || res.status === 400 || res.status === 403)) throw new Error(res.status);
+    if (res.redirected || !(res.ok || res.status === 400 || res.status === 403 || res.status === 409)) throw new Error(res.status);
     return res.text().then(function (html) {
       // 403: only the short answer made for the box (includes/fact_needs_access.html), never a whole page
       if (res.status === 403 && html.indexOf("data-kg-refused") === -1) throw new Error(403);
@@ -78,7 +119,7 @@
     body.querySelectorAll(".kg-comment-text a").forEach(function (a) { a.target = "_blank"; a.rel = "noopener nofollow"; });
   }
 
-  // Put the votes beside the fact wherever the page lists it
+  // Update the editor-only Flagged badge beside the fact wherever the page lists it
   function showVotes(id, tally) {
     document.querySelectorAll("[data-fact]").forEach(function (el) {
       if (el.dataset.fact !== id || el.closest("#fact-dialog, .kg-glance")) return;
@@ -98,7 +139,7 @@
   // Anything the box can show: a fact (id), or the form for a new one (no id, so no previous and next)
   function load(url, id, stay) {
     var box = dialog(), body = box.querySelector(".kg-dialog-body"), mine = ++latest;
-    body.inert = true;   // the fact that is still shown must not take a vote meant for the next one
+    body.inert = true;   // the fact that is still shown must not take a click meant for the next one
     if (!box.open) { body.innerHTML = '<div class="inline-flex items-center gap-2 py-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>'; box.showModal(); }
     if (id) showPlace(id); else { current = ""; box.querySelector(".kg-nav").hidden = true; }
     fetch(inMode(url)).then(read)
@@ -114,71 +155,19 @@
       });
   }
 
-  document.addEventListener("click", function (e) {
-    var fact = e.target.closest("[data-fact]");
-    if (fact) { openFact(fact.dataset.fact); return; }
-    var step = e.target.closest("[data-kg-step]");
-    if (step) { openFact(factsOnPage()[at + Number(step.dataset.kgStep)]); return; }
-    var question = e.target.closest("[data-kg-question]");
-    if (question) {
-      var why = document.getElementById("kg-why");
-      why.hidden = !why.hidden;
-      question.setAttribute("aria-expanded", String(!why.hidden));
-      return;
-    }
-    var form = e.target.closest("[data-kg-load]");
-    if (form) { load(form.dataset.kgLoad, ""); return; }
-    var every = e.target.closest("[data-kg-every]");
-    if (every) { openFact(every.dataset.kgEvery, true); return; }
-    var all = e.target.closest("[data-kg-all]");
-    if (all) {
-      all.previousElementSibling.querySelectorAll(":scope > [hidden]").forEach(function (one) { one.hidden = false; });
-      all.remove();
-    }
-  });
-
-  // Open/close votes & comments inside the taxonomy browser's group panel without leaving the page
-  document.addEventListener("submit", function (e) {
-    var groupForm = e.target.closest("form[data-kg-group-open]");
-    if (!groupForm) return;
-    e.preventDefault();
-    var data = new FormData(groupForm);
-    if (e.submitter && e.submitter.name) data.append(e.submitter.name, e.submitter.value);
-    groupForm.inert = true;
-    fetch(groupForm.action, { method: "POST", body: data, credentials: "same-origin" })
-      .then(function (res) { if (res.redirected || !res.ok) throw new Error(res.status); showAgain(); })
-      .catch(function () {
-        groupForm.inert = false;
-        var note = groupForm.querySelector(".kg-error") || document.createElement("p");
-        note.className = "kg-error";
-        note.setAttribute("role", "alert");
-        note.textContent = "That was not saved. Please try again, or sign in again.";
-        groupForm.append(note);
-      });
-  });
-
-  // Votes and comments: send the form, then show the fact as it is now
-  document.addEventListener("submit", function (e) {
-    var form = e.target.closest("[data-kg-form]");
-    if (!form) return;
-    e.preventDefault();
+  function submitAjaxForm(form, submitter) {
     var body = form.closest(".kg-dialog-body"), mine = ++latest, data = new FormData(form), id = current;
-    if (e.submitter && e.submitter.name) data.append(e.submitter.name, e.submitter.value);
+    if (submitter && submitter.name) data.append(submitter.name, submitter.value);
     // Until the answer is there: no second click, and no going on to the next fact
     body.inert = true;
     dialog().querySelectorAll("[data-kg-step]").forEach(function (one) { one.disabled = true; });
-    // Text typed in the other box (a comment, while voting) is kept
-    var drafts = Array.from(body.querySelectorAll(".kg-why textarea, .kg-comment-form textarea")).filter(function (one) { return one.form !== form && one.value; });
     fetch(inMode(form.action), { method: "POST", body: data }).then(read)
       .then(function (html) {
         var content = parse(html);   // the page's own tally is brought up to date in any case
         if (mine !== latest) return;
         fill(body, content);
         if (id) showPlace(id);
-        drafts.forEach(function (one) {
-          body.querySelectorAll("textarea").forEach(function (now) { if (now.form.action === one.form.action) now.value = one.value; });
-        });
-        var error = body.querySelector(".kg-error, .kg-done");
+        var error = body.querySelector(".kg-error, .kg-done, .kg-lock-warning");
         if (error) error.scrollIntoView({ block: "center" });
       })
       .catch(function () {
@@ -191,6 +180,84 @@
         note.textContent = "That was not saved. Please try again, or sign in again.";
         form.append(note);
       });
+  }
+
+  document.addEventListener("click", function (e) {
+    // Open collapsible section when a jump link targets #kg-...
+    var jumpLink = e.target.closest('a[href^="#kg-"]');
+    if (jumpLink) {
+      var target = document.getElementById(jumpLink.getAttribute("href").slice(1));
+      if (target && target.tagName === "DETAILS") {
+        target.open = true;
+      }
+      return;
+    }
+    var fact = e.target.closest("[data-fact]");
+    if (fact) { openFact(fact.dataset.fact); return; }
+    var step = e.target.closest("[data-kg-step]");
+    if (step) { openFact(factsOnPage()[at + Number(step.dataset.kgStep)]); return; }
+    var question = e.target.closest("[data-kg-question]");
+    if (question) {
+      var why = document.getElementById("kg-why");
+      why.hidden = !why.hidden;
+      question.setAttribute("aria-expanded", String(!why.hidden));
+      return;
+    }
+    var form = e.target.closest("[data-kg-load]");
+    if (form) {
+      e.preventDefault();
+      e.stopPropagation();   // do not toggle an enclosing <details> summary when clicking "+ Add"
+      load(form.dataset.kgLoad, "");
+      return;
+    }
+    var every = e.target.closest("[data-kg-every]");
+    if (every) { openFact(every.dataset.kgEvery, true); return; }
+    var all = e.target.closest("[data-kg-all]");
+    if (all) {
+      all.previousElementSibling.querySelectorAll(":scope > [hidden]").forEach(function (one) { one.hidden = false; });
+      all.remove();
+    }
+  });
+
+  // Intercept AJAX forms inside #fact-dialog AND full-page fact-update forms with confirmation modal
+  document.addEventListener("submit", function (e) {
+    var ajaxForm = e.target.closest("[data-kg-form]");
+    if (ajaxForm) {
+      e.preventDefault();
+      var submitter = e.submitter;
+      var confirmMsg = ajaxForm.getAttribute("data-kg-confirm");
+      if (confirmMsg) {
+        askConfirm(confirmMsg, function () { submitAjaxForm(ajaxForm, submitter); });
+      } else {
+        submitAjaxForm(ajaxForm, submitter);
+      }
+      return;
+    }
+
+    var pageForm = e.target.closest("form[data-kg-confirm]");
+    if (!pageForm) return;
+    if (pageForm.dataset.kgConfirmed === "1") {
+      delete pageForm.dataset.kgConfirmed;
+      return;
+    }
+    e.preventDefault();
+    var btn = e.submitter;
+    var msg = pageForm.getAttribute("data-kg-confirm") || "Are you sure you want to save this change?";
+    askConfirm(msg, function () {
+      if (btn && btn.name) {
+        var hidden = pageForm.querySelector("input[data-kg-submitter]");
+        if (!hidden) {
+          hidden = document.createElement("input");
+          hidden.type = "hidden";
+          hidden.setAttribute("data-kg-submitter", "1");
+          pageForm.appendChild(hidden);
+        }
+        hidden.name = btn.name;
+        hidden.value = btn.value;
+      }
+      pageForm.dataset.kgConfirmed = "1";
+      HTMLFormElement.prototype.submit.call(pageForm);
+    });
   });
 
   // The list of changes: tick them all
@@ -239,17 +306,17 @@
     document.addEventListener("click", function (e) { if (!form.contains(e.target)) close(); });
   });
 
-  // A link can open a page at one fact: ...#fact=<its id> (the list of questioned facts does)
+  // A link can open a page at one fact: ...#fact=<its id> (the Flagged for review queue does)
   var asked = /^#fact=(.+)/.exec(location.hash);
   if (asked) openFact(decodeURIComponent(asked[1]));
-  // On a phone the row of lists on the Updates page scrolls sideways: bring the chosen one into view
+  // On a phone the row of lists on the Edit facts page scrolls sideways: bring the chosen one into view
   var chosen = document.querySelector('.kg-lists [aria-selected="true"]');
   if (chosen) chosen.scrollIntoView({ block: "nearest", inline: "nearest" });
 
   // For the taxonomy browser: put the facts of a species, or the whole panel of a group, into an element.
   window.loadTaxonFacts = function (element, url) {
     element.dataset.kgUrl = url;
-    fetch(inMode(url + "?panel=1")).then(read)
+    return fetch(inMode(url + "?panel=1")).then(read)
       .then(function (html) {
         if (!element.isConnected) return;
         element.innerHTML = html;

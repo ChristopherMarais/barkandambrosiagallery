@@ -318,6 +318,10 @@ start_batch_download,GET,sign in,to beetles_image_browser,to beetles_image_brows
 start_batch_download,POST,sign in,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser
 stream_updates,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 stream_updates,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+taxon_edit_lock,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,wrong method
+taxon_edit_lock,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request,no access,no access,bad request
+taxon_edit_unlock,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,wrong method
+taxon_edit_unlock,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,page
 taxon_find,GET,sign in,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser,to taxonomy_browser
 taxon_find,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 taxonomy_browser,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
@@ -326,6 +330,8 @@ taxonomy_data,GET,sign in,no access,no access,no access,no access,no access,no a
 taxonomy_data,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,page,no access,page
 taxonomy_search,GET,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
 taxonomy_search,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+taxonomy_search_all,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+taxonomy_search_all,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 team,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 team,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 tool_annotate,GET,sign in,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page

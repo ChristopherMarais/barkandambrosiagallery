@@ -59,27 +59,43 @@ def opened(subject):
 # --- voting and commenting -------------------------------------------------------------------------------------------
 
 @transaction.atomic
-def vote(fact, user, says, reason="", text=""):
-    """Save "agree" or "question" (with why), or take the vote back with "". Text sent with a vote becomes a comment."""
-    _check_open(fact)
-    if says not in ("agree", "question", ""):
-        raise Refused("Please pick Agree or Question this.")
-    if says == "question":
-        if reason not in KnowledgeVote.Reason.values:
-            raise Refused("Please say why you question it.")
-        if reason == KnowledgeVote.Reason.OTHER and not text.strip():
-            raise Refused("Please explain it in a comment.")
-    if says and text.strip():
-        comment(fact, user, text)
-    if says:
-        KnowledgeVote.objects.update_or_create(
-            fact=fact, user=user, defaults={"agrees": says == "agree", "reason": reason if says == "question" else ""})
-    else:
+def flag_fact(fact, user, reason="", text=""):
+    """Flag any active fact for editor review (no open-group prerequisite). Optional text is stored as a flag note."""
+    _check_active(fact)
+    if reason not in KnowledgeVote.Reason.values:
+        raise Refused("Please say why you are flagging this fact.")
+    if reason == KnowledgeVote.Reason.OTHER and not text.strip():
+        raise Refused("Please explain it in a note.")
+    if text.strip():
+        _save_comment(fact, user, text)
+    KnowledgeVote.objects.update_or_create(
+        fact=fact, user=user, defaults={"agrees": False, "reason": reason}
+    )
+
+
+@transaction.atomic
+def vote(fact, user, says, reason="", text="", *, require_open=False):
+    """Save a flag for review ("question"/"flag"), legacy "agree", or withdraw with ""."""
+    if says in ("question", "flag"):
+        if require_open:
+            _check_open(fact)
+        flag_fact(fact, user, reason=reason, text=text)
+        return
+    if says == "":
+        _check_active(fact)
         KnowledgeVote.objects.filter(fact=fact, user=user).delete()
-
-
-def comment(fact, user, text):
+        return
     _check_open(fact)
+    if says != "agree":
+        raise Refused("Please pick a reason to flag this fact.")
+    if text.strip():
+        _save_comment(fact, user, text)
+    KnowledgeVote.objects.update_or_create(
+        fact=fact, user=user, defaults={"agrees": True, "reason": ""}
+    )
+
+
+def _save_comment(fact, user, text):
     text = text.replace("\x00", "").replace("\r\n", "\n").strip()   # browsers send a line break as two characters
     if not text:
         raise Refused("The comment is empty.")
@@ -89,6 +105,16 @@ def comment(fact, user, text):
     if lately >= COMMENTS_PER_HOUR:
         raise Refused("That is a lot of comments in one hour. Please try again later.")
     return KnowledgeComment.objects.create(fact=fact, user=user, text=text)
+
+
+def comment(fact, user, text):
+    _check_open(fact)
+    return _save_comment(fact, user, text)
+
+
+def _check_active(fact):
+    if not fact.in_release or getattr(fact, "removed", None):
+        raise Refused("This fact is no longer shown.")
 
 
 def _check_open(fact):
@@ -169,10 +195,14 @@ def said(fact, user):
     mine = by_user.get(user.pk)
     fact.agree, fact.question = sum(v.agrees for v in votes), sum(not v.agrees for v in votes)
     fact.mine = mine.agrees if mine else None
-    return {"open": fact.in_release and not getattr(fact, "removed", None) and opened(fact.subject) is not None, "mine": mine,
+    active = bool(fact.in_release and not getattr(fact, "removed", None))
+    return {"open": active and opened(fact.subject) is not None, "can_flag": active, "mine": mine,
+            "flagged_by_me": bool(mine and not mine.agrees),
             "agreeing": [v for v in votes if v.agrees], "questioning": [v for v in votes if not v.agrees],
             "n_before": len(every) - len(votes),
             "comments": comments, "n_comments": sum(not c.hidden_at for c in comments),
+            "flag_notes": [c for c in comments if not c.hidden_at],
+            "my_flag_notes": [c for c in comments if not c.hidden_at and c.own],
             "reasons": [(r.value, r.label, HINTS[r]) for r in KnowledgeVote.Reason], "my_name": _name(user)}
 
 

@@ -358,7 +358,9 @@ class DecideTests(EditCase):
             rows = [f for part in self.page().context["lists"] for f in part["facts"] if f.pk == "f1"]
             return rows[0].agree, rows[0].mine
         self.assertEqual(counted(), (0, None))
-        self.assertContains(self.client.get(reverse("fact_card", args=["f1"])), "1 vote from before the correction is not counted")
+        self.as_editor()
+        self.assertContains(self.client.get(reverse("fact_card", args=["f1"])), "1 flag from before the correction is not counted")
+        self.client.force_login(self.user)
         self.client.post(url, {"says": "agree"})   # voting again is about what it says now
         self.assertEqual(counted(), (1, True))
         KnowledgeVote.objects.update(updated_at=edit.created_at)

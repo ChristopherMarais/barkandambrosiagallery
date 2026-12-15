@@ -1,10 +1,11 @@
-{% load beetle_tags %}{% comment %}One fact with its sources, votes and comments: the pop-up taxon_facts.js opens (knowledge_views.fact_card).{% endcomment %}
+{% load beetle_tags %}{% comment %}One fact with its sources, flag-for-review control, and editor tools: the pop-up taxon_facts.js opens (knowledge_views.fact_card).{% endcomment %}
 <div data-testid="fact-card">
   <p class="card-label">{{ fact.get_section_display }}</p>
   <h2 class="kg-card-title">{{ fact.statement|default:fact.label }}</h2>
   {% if done %}<p class="kg-done" role="status"{% if changed %} data-kg-changed{% endif %}>{{ done }}</p>{% endif %}
   {% if fact.removed %}<p class="kg-note">This fact was removed from the page.</p>
   {% elif not fact.in_release %}<p class="kg-note">This fact is no longer {% if fact.by_people %}on the page{% else %}in the knowledge graph{% endif %}.</p>{% endif %}
+  {% if locked_by %}<p class="kg-lock-warning" role="alert" data-testid="fact-locked-banner">Locked for editing by <strong>{{ locked_by }}</strong>. Editing is disabled until they finish.</p>{% endif %}
 
   {% include "beetles/includes/fact_vote.html" %}
   {% if can_edit %}{% include "beetles/includes/fact_change_form.html" %}{% endif %}

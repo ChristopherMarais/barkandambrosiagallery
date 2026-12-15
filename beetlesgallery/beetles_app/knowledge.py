@@ -5,17 +5,18 @@ The tables are described in knowledge_models.py. Without a loaded release everyt
 the names and the images only.
 """
 import math
-from collections import Counter, defaultdict
+from collections import defaultdict
 from types import SimpleNamespace
 
-from django.db.models import Count, F, Window
+from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Q, Subquery, Value, When
+from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils.http import urlencode
 
 from .knowledge_edits import facts_of, put_on, waiting
 from .knowledge_glance import split_name
 from .knowledge_load import INTERCEPTED, RANKS, REGULATED
-from .knowledge_models import (KnowledgeConflict, KnowledgeDescription, KnowledgeEvidence, KnowledgeFact, KnowledgeKey,
+from .knowledge_models import (KnowledgeConflict, KnowledgeDescription, KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeKey,
                                KnowledgeRelease, KnowledgeTaxon)
 from .knowledge_people import add_votes, opened
 from .knowledge_shared import KINDS, TRAIT, place_steps, steps
@@ -142,32 +143,142 @@ def _full(file, sha256):
     return ImageAsset(image_file=file, image_sha256=sha256).display_url if file else ""
 
 
+PHOTO_PRIORITY_ORDER = ("pref_validated", "pref_not_single", "pref_is_label", "pref_not_dorsal", "beetles", "id")
+
+
+def photo_priority_qs(qs):
+    """
+    Annotate a Beetles queryset with representative example-image priority fields (0 N+1 queries):
+      1. Validated (image_asset__is_validated=True)
+      2. Single beetle (beetles == 1 AND image_asset__image_has_multiple_individuals != True)
+      3. Not a label (aspect does not contain "label", case-insensitive)
+      4. Dorsal / top-down view (aspect contains "dorsal", case-insensitive)
+    """
+    beetle_count = Coalesce(
+        Subquery(
+            Beetles.objects.filter(image_asset_id=OuterRef("image_asset_id"), is_deleted=False)
+            .values("image_asset_id")
+            .annotate(c=Count("id"))
+            .values("c")[:1],
+            output_field=IntegerField(),
+        ),
+        Value(1),
+    )
+    return qs.annotate(
+        beetles=beetle_count,
+        pref_validated=Case(
+            When(image_asset__is_validated=True, then=Value(0)),
+            default=Value(1),
+            output_field=IntegerField(),
+        ),
+        pref_not_single=Case(
+            When(image_asset__image_has_multiple_individuals=True, then=Value(1)),
+            When(beetles__gt=1, then=Value(1)),
+            default=Value(0),
+            output_field=IntegerField(),
+        ),
+        pref_is_label=Case(
+            When(aspect__icontains="label", then=Value(1)),
+            default=Value(0),
+            output_field=IntegerField(),
+        ),
+        pref_not_dorsal=Case(
+            When(aspect__icontains="dorsal", then=Value(0)),
+            default=Value(1),
+            output_field=IntegerField(),
+        ),
+    )
+
+
 def images(species_id):
-    """(the first photos of a species, how many there are). Checked photos first, then those with the fewest beetles in
-    them: one beetle says more about what it is than a tray of forty."""
-    rows = list(Beetles.objects.filter(is_deleted=False, image_asset__isnull=False, depicts_valid_name_id=species_id)
-                .order_by("id").values_list("image_asset_id", "id", "image_asset__thumb_small", "image_asset__is_validated",
-                             "image_asset__image_file", "image_asset__image_sha256"))
-    beetles = Counter(asset for asset, *_ in rows)
-    photos = sorted({row[0]: row for row in reversed(rows)}.values(), key=lambda r: (not r[2], not r[3], beetles[r[0]], str(r[0])))
+    """(the first photos of a species, how many there are), ordered by representative-photo priority."""
+    qs = photo_priority_qs(
+        Beetles.objects.filter(is_deleted=False, image_asset__isnull=False, depicts_valid_name_id=species_id)
+    ).annotate(
+        pref_no_thumb=Case(
+            When(image_asset__thumb_small__gt="", then=Value(0)),
+            default=Value(1),
+            output_field=IntegerField(),
+        )
+    )
+    rows = qs.order_by("pref_no_thumb", *PHOTO_PRIORITY_ORDER).values_list(
+        "image_asset_id", "id", "image_asset__thumb_small", "image_asset__image_file", "image_asset__image_sha256"
+    )
+    seen = set()
+    photos = []
+    for asset_id, beetle_id, thumb, file, sha256 in rows:
+        if asset_id in seen:
+            continue
+        seen.add(asset_id)
+        photos.append((asset_id, beetle_id, thumb, file, sha256))
     return [{"thumb": _thumb(thumb), "full": "" if i else _full(file, sha256), "name": "",   # only the first one is shown large
              "link": reverse("beetle_detail", kwargs={"beetle_id": beetle})}
-            for i, (_, beetle, thumb, _, file, sha256) in enumerate(photos[:IMAGES_SHOWN])], len(photos)
+            for i, (_, beetle, thumb, file, sha256) in enumerate(photos[:IMAGES_SHOWN])], len(photos)
 
 
 def _thumbs(rank, name):
     """{species id, genus or tribe: (its best photo small, and whole)} for everything one step below a group."""
     below = BELOW[rank]
-    found = Beetles.objects.filter(is_deleted=False, image_asset__thumb_small__gt="", **{f"taxon__{rank}": name})
+    found = photo_priority_qs(
+        Beetles.objects.filter(is_deleted=False, image_asset__thumb_small__gt="", **{f"taxon__{rank}": name})
+    )
     if below == "species":
         key, first = "taxon__valid_species_id", "taxon_id"
-        found = found.annotate(beetles=Window(Count("id"), partition_by="image_asset_id"))
-        order = (first, "-image_asset__is_validated", "beetles", "id")
     else:
         key = first = f"taxon__{below}"
-        order = (first, "-image_asset__is_validated", "id")
+    order = (first, *PHOTO_PRIORITY_ORDER)
     return {one: (_thumb(thumb), _full(file, sha256)) for one, thumb, file, sha256 in found.order_by(*order).distinct(first)
             .values_list(key, "image_asset__thumb_small", "image_asset__image_file", "image_asset__image_sha256")}
+
+
+def subfamily_thumbs():
+    """{subfamily: (its best photo small, and whole)} using the representative-photo priority."""
+    found = photo_priority_qs(
+        Beetles.objects.filter(
+            is_deleted=False,
+            image_asset__thumb_small__gt="",
+            taxon__subfamily__gt="",
+        )
+    )
+    order = ("taxon__subfamily", *PHOTO_PRIORITY_ORDER)
+    return {
+        sf: (_thumb(thumb), _full(file, sha256))
+        for sf, thumb, file, sha256 in found.order_by(*order).distinct("taxon__subfamily").values_list(
+            "taxon__subfamily", "image_asset__thumb_small", "image_asset__image_file", "image_asset__image_sha256"
+        )
+    }
+
+
+def subfamilies_overview():
+    """Overview cards for every subfamily when no taxon is selected yet in the Taxonomy Browser."""
+    rows = (
+        Taxon.objects.filter(subfamily__gt="")
+        .values("subfamily")
+        .annotate(
+            tribes_count=Count("tribe", filter=Q(tribe__gt=""), distinct=True),
+            genera_count=Count("genus", filter=Q(genus__gt=""), distinct=True),
+            species_count=Count("id"),
+        )
+        .order_by("subfamily")
+    )
+    thumbs = subfamily_thumbs()
+    cards = []
+    for row in rows:
+        raw_name = row["subfamily"]
+        name = raw_name.strip()
+        if not name:
+            continue
+        thumb, full = thumbs.get(raw_name) or thumbs.get(name) or ("", "")
+        cards.append({
+            "name": name,
+            "thumb": thumb,
+            "full": full,
+            "tribes_count": row["tribes_count"],
+            "genera_count": row["genera_count"],
+            "species_count": row["species_count"],
+            "has_photo": bool(thumb),
+        })
+    return sorted(cards, key=lambda c: (not c["has_photo"], c["name"]))
 
 
 def glance(taxon, rank=None):
@@ -362,7 +473,8 @@ def children(rank, name):
         about = taxon.glance if taxon else {}
         hosts = about.get("hosts") or about.get("collected") or {}
         cards.append({
-            "name": title, "link": link, "thumb": thumbs.get(key, ("", ""))[0], "full": thumbs.get(key, ("", ""))[1],
+            "name": title, "raw_name": key, "rank": below, "species_id": key if below == "species" else "",
+            "link": link, "thumb": thumbs.get(key, ("", ""))[0], "full": thumbs.get(key, ("", ""))[1],
             "has_photo": key in thumbs, "species": about.get("species", 0),
             "length": _length(taxon, None if below == "species" else below) if taxon else "",
             "hosts": [one for one, _ in hosts.get("top", [])[:2 if below == "species" else 3]],
@@ -423,3 +535,211 @@ def find(query):
     out += [{"name": new, "link": reverse("species_page", args=[species_id]), "note": f"described as {name}", "italic": True}
             for name, species_id, new in old]
     return out[:FOUND]
+
+
+_FACT_REASON = {
+    S.HOSTS: "Host",
+    S.FUNGI: "Fungus",
+    S.ORGANISMS: "Associate",
+    S.PLACES: "Distribution",
+    S.SIZE: "Size",
+    S.TRAITS: "Morphology",
+    S.DNA: "DNA",
+}
+
+
+def _fact_snippet(section, label, group, aspect, region, statement):
+    prefix = _FACT_REASON.get(section, "Fact")
+    if section == S.TRAITS:
+        detail = " ".join(part for part in (group, aspect) if part)
+        text = f"{detail}: {label}" if detail else label
+    elif section == S.PLACES and group and group.lower() != (label or "").lower():
+        text = f"{label}, {group}"
+    elif label:
+        text = label
+    else:
+        text = statement or ""
+    text = text.strip()
+    if len(text) > 96:
+        text = text[:93].rstrip() + "…"
+    return f"{prefix}: {text}" if text else prefix
+
+
+def search_all(query, limit=30):
+    """
+    Unified full-text search across Taxon ranks/names, Synonyms, and loaded KnowledgeFact / KnowledgeDescription rows.
+    Returns up to ``limit`` ranked dicts:
+      {"rank", "name", "species_id", "subfamily", "tribe", "genus", "match_reason", "snippet"}.
+    """
+    query = " ".join((query or "").split())
+    if len(query) < 2:
+        return []
+    q_low = query.lower()
+    results = []
+    seen = set()
+
+    def add_item(rank, name, species_id, subfamily, tribe, genus, match_reason, snippet):
+        if not name:
+            return
+        key = (rank, species_id if rank == "species" else name)
+        if key in seen:
+            return
+        seen.add(key)
+        results.append({
+            "rank": rank,
+            "name": name,
+            "species_id": species_id or "",
+            "subfamily": subfamily or "",
+            "tribe": tribe or "",
+            "genus": genus or "",
+            "match_reason": match_reason,
+            "snippet": snippet,
+        })
+
+    # 1. Higher taxa (subfamily, tribe, genus)
+    higher_rows = list(
+        Taxon.objects.filter(
+            Q(subfamily__icontains=query) | Q(tribe__icontains=query) | Q(genus__icontains=query)
+        ).values_list("subfamily", "tribe", "genus").distinct()[:300]
+    )
+    higher_candidates = {}
+    rank_order = {"subfamily": 0, "tribe": 1, "genus": 2}
+    for sf, tr, gn in higher_rows:
+        if sf and q_low in sf.lower():
+            higher_candidates.setdefault(("subfamily", sf), (sf, "", ""))
+        if tr and q_low in tr.lower():
+            higher_candidates.setdefault(("tribe", tr), (sf or "", tr, ""))
+        if gn and q_low in gn.lower():
+            higher_candidates.setdefault(("genus", gn), (sf or "", tr or "", gn))
+    for (rank, name), (sf, tr, gn) in sorted(
+        higher_candidates.items(),
+        key=lambda kv: (kv[0][1].lower() != q_low, not kv[0][1].lower().startswith(q_low), rank_order[kv[0][0]], kv[0][1]),
+    ):
+        crumbs = " › ".join(p for p in (sf, tr) if p and p != name)
+        add_item(rank, name, "", sf, tr, gn, rank.capitalize(), crumbs or rank.capitalize())
+        if len(results) >= limit:
+            return results[:limit]
+
+    # 2. Species (scientific_name, species epithet, original_genus)
+    sp_rows = list(
+        Taxon.objects.filter(
+            Q(scientific_name__icontains=query) | Q(species__icontains=query) | Q(original_genus__icontains=query)
+        ).values_list("valid_species_id", "scientific_name", "subfamily", "tribe", "genus", "original_genus")[:80]
+    )
+
+    def sp_sort(row):
+        sci = (row[1] or "").lower()
+        name_hit = q_low in sci
+        return (not name_hit, not sci.startswith(q_low), f" {q_low}" not in sci, sci)
+
+    for sid, sci, sf, tr, gn, orig in sorted(sp_rows, key=sp_sort):
+        if not sci:
+            continue
+        if q_low in sci.lower():
+            reason = "Species"
+            snippet = " › ".join(p for p in (sf, tr, gn) if p)
+        else:
+            reason = "Original genus"
+            snippet = f"Original genus: {orig}"
+        add_item("species", sci, sid, sf, tr, gn, reason, snippet)
+        if len(results) >= limit:
+            return results[:limit]
+
+    # 3. Synonyms
+    syn_rows = (
+        Synonym.objects.filter(described_scientific_name__icontains=query, taxon__isnull=False)
+        .select_related("taxon")
+        .order_by("described_scientific_name")
+        .values_list(
+            "described_scientific_name", "taxon__valid_species_id", "taxon__scientific_name",
+            "taxon__subfamily", "taxon__tribe", "taxon__genus",
+        )[:40]
+    )
+    for syn_name, sid, sci, sf, tr, gn in syn_rows:
+        add_item("species", sci, sid, sf, tr, gn, "Synonym", f"Described as {syn_name}")
+        if len(results) >= limit:
+            return results[:limit]
+
+    # 4. Knowledge graph facts and descriptions (when a release is loaded)
+    if release() is not None and len(results) < limit:
+        removed_subq = KnowledgeEdit.objects.filter(
+            fact=OuterRef("pk"), kind=KnowledgeEdit.Kind.REMOVE, status=KnowledgeEdit.Status.ACCEPTED
+        )
+        fact_rows = list(
+            KnowledgeFact.objects.filter(~Exists(removed_subq), in_release=True)
+            .filter(
+                Q(label__icontains=query)
+                | Q(group__icontains=query)
+                | Q(aspect__icontains=query)
+                | Q(region__icontains=query)
+                | Q(statement__icontains=query)
+            )
+            .order_by("-works", "label")
+            .values_list("subject", "section", "label", "group", "aspect", "region", "statement")[:80]
+        )
+        desc_rows = list(
+            KnowledgeDescription.objects.filter(citation__icontains=query)
+            .order_by("-original", "-year")
+            .values_list("subject", "citation")[:30]
+        )
+
+        # Resolve all matched subjects to Taxon hierarchy in bulk (0 N+1 queries)
+        sp_ids = set()
+        group_names = defaultdict(set)
+        for subject in [r[0] for r in fact_rows] + [r[0] for r in desc_rows]:
+            r_kind, _, r_val = subject.partition(":")
+            if r_kind == "species" and r_val:
+                sp_ids.add(r_val)
+            elif r_kind in RANKS and r_val:
+                group_names[r_kind].add(r_val)
+
+        sp_lookup = {}
+        if sp_ids:
+            for sid, sci, sf, tr, gn in Taxon.objects.filter(valid_species_id__in=sp_ids).values_list(
+                "valid_species_id", "scientific_name", "subfamily", "tribe", "genus"
+            ):
+                sp_lookup[sid] = (sci, sf or "", tr or "", gn or "")
+
+        group_lookup = {}
+        for g_rank, names_set in group_names.items():
+            for sf, tr, gn in (
+                Taxon.objects.filter(**{f"{g_rank}__in": names_set})
+                .values_list("subfamily", "tribe", "genus")
+                .distinct()
+            ):
+                val = {"subfamily": sf, "tribe": tr, "genus": gn}[g_rank]
+                if val:
+                    group_lookup.setdefault(
+                        (g_rank, val),
+                        (sf or "", tr or "" if g_rank != "subfamily" else "", gn or "" if g_rank == "genus" else ""),
+                    )
+
+        def add_subject_match(subject, reason, snippet):
+            r_kind, _, r_val = subject.partition(":")
+            if r_kind == "species":
+                info = sp_lookup.get(r_val)
+                if info:
+                    sci, sf, tr, gn = info
+                    add_item("species", sci, r_val, sf, tr, gn, reason, snippet)
+            elif r_kind in RANKS:
+                info = group_lookup.get((r_kind, r_val))
+                if info:
+                    sf, tr, gn = info
+                    add_item(r_kind, r_val, "", sf, tr, gn, reason, snippet)
+
+        for subject, section, label, group, aspect, region, statement in fact_rows:
+            reason = _FACT_REASON.get(section, "Fact")
+            snippet = _fact_snippet(section, label, group, aspect, region, statement)
+            add_subject_match(subject, reason, snippet)
+            if len(results) >= limit:
+                return results[:limit]
+
+        for subject, citation in desc_rows:
+            snip = citation.strip()
+            if len(snip) > 96:
+                snip = snip[:93].rstrip() + "…"
+            add_subject_match(subject, "Description", f"Described in: {snip}")
+            if len(results) >= limit:
+                return results[:limit]
+
+    return results[:limit]

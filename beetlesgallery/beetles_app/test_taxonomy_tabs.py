@@ -82,24 +82,27 @@ class ReadingTests(TabsCase):
 
     def test_it_keeps_what_everyone_reads_and_says(self):
         html = self.client.get(self.species).content.decode()
-        for kept in ('data-testid="facts-csv"', 'data-testid="changes-link"', "agree or question it, or comment"):
+        for kept in ('data-testid="facts-csv"', 'data-testid="changes-link"', "flag it for review"):
             self.assertIn(kept, html)
-        self.assertEqual(self.has(self.popup, 'data-testid="vote"', 'data-testid="comments"', "Pinus radiata"),
-                         ['data-testid="vote"', 'data-testid="comments"', "Pinus radiata"])
+        self.assertEqual(self.has(self.popup, 'data-testid="flag-review"', 'data-testid="flag-fact-btn"', "Pinus radiata"),
+                         ['data-testid="flag-review"', 'data-testid="flag-fact-btn"', "Pinus radiata"])
+        self.assertEqual(self.has(self.popup, 'data-testid="comments"', "✓ Agree"), [])
 
     def test_an_editors_buttons_on_comments_are_on_the_edit_side(self):
         KnowledgeComment.objects.create(fact_id="f1", user=self.user, text="Seen on pine")
+        self.assertNotContains(self.client.get(self.popup), 'data-testid="flag-notes"')
         self.as_editor()
-        self.assertNotContains(self.client.get(self.popup), 'class="kg-hide"')
-        self.assertContains(self.client.get(self.popup, {"edit": 1}), 'class="kg-hide"')
+        self.assertContains(self.client.get(self.popup, {"edit": 1}), 'data-testid="flag-notes"')
+        self.assertContains(self.client.get(self.popup, {"edit": 1}), "Seen on pine")
 
 
 class EditTests(TabsCase):
     def test_an_editor_gets_everything_that_updates_a_fact(self):
         self.as_editor()
         self.assertEqual(self.has(self.species, *ON_PAGE, edit=1), list(ON_PAGE))
-        self.assertEqual(self.has(self.genus, 'data-kg-edit', 'data-testid="open-group"', edit=1),
-                         ['data-kg-edit', 'data-testid="open-group"'])
+        self.assertEqual(self.has(self.genus, 'data-kg-edit', 'data-testid="add-fact"', edit=1),
+                         ['data-kg-edit', 'data-testid="add-fact"'])
+        self.assertNotIn('data-testid="open-group"', self.client.get(self.genus, {"edit": 1}).content.decode())
         self.assertEqual(self.has(self.popup, *IN_POPUP, edit=1), list(IN_POPUP))
         self.assertContains(self.client.get(self.updates), "data-kg-edit")
 

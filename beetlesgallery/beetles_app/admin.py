@@ -5,7 +5,7 @@ from .models import (
     Taxon, Synonym, CategoryMapping, GameRound, GameAnswer, GridStep,
     PlayerSkill, SpeciesDiscovery, RetroCredit, AnswerPoints, NegativeLabel, PlayerScore, GamePreference, LabelReview, RoiDifficulty, GameReport, ModelPrediction, PathogenInteraction, AccessRequest, InteractionProposal, AreaGrant, AccessChange, AccessDefault, SiteNotice, GameTuning, PredictionUpload, RoiName,
     KnowledgeRelease, KnowledgeTaxon, KnowledgeSource, KnowledgeFact, KnowledgeEvidence, KnowledgeKey,
-    KnowledgeDescription, KnowledgeConflict, KnowledgeOpenGroup, KnowledgeVote, KnowledgeComment, KnowledgeEdit, KnowledgeUpload, KnowledgeLoadJob,
+    KnowledgeDescription, KnowledgeConflict, KnowledgeOpenGroup, KnowledgeVote, KnowledgeComment, KnowledgeEdit, KnowledgeUpload, KnowledgeLoadJob, TaxonEditLock,
     UserActiveSession,
 )
 from simple_history.admin import SimpleHistoryAdmin
@@ -1151,6 +1151,35 @@ class KnowledgeLoadJobAdmin(KnowledgeAdmin):
     list_filter = ("status",)
     search_fields = ("version", "original_filename", "=uploaded_by__username")
     exclude = ("zip_path",)
+
+
+@admin.register(TaxonEditLock)
+class TaxonEditLockAdmin(admin.ModelAdmin):
+    """Active editing locks held by fact editors on taxa."""
+    list_display = ("subject", "locked_by", "locked_at", "updated_at", "is_expired_status")
+    list_filter = ("locked_by", "locked_at", "updated_at")
+    search_fields = ("=subject", "locked_by__username", "locked_by__email")
+    readonly_fields = ("subject", "locked_by", "locked_at", "updated_at", "is_expired_status")
+    ordering = ("-updated_at",)
+    actions = ["delete_selected", "cleanup_expired"]
+
+    @admin.display(description="Expired?", boolean=True, ordering="updated_at")
+    def is_expired_status(self, obj):
+        return obj.is_expired()
+
+    @admin.action(description="Clean up expired locks")
+    def cleanup_expired(self, request, queryset):
+        count = TaxonEditLock.cleanup_expired_locks()
+        self.message_user(request, f"Cleaned up {count} expired taxon lock(s).")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_staff
 
 
 # --- Check the Source, the reading game (fact_game_models.py): to look up; the game itself judges the answers ---------------

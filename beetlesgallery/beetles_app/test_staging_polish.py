@@ -26,15 +26,19 @@ class TaxonPhotoTests(PageBehaviourCase):
         self.assertEqual(photos[1]["full"], "")
         self.assertContains(self.client.get(reverse("species_page", args=["T-1"])), "data-full-src=", count=1)
 
-    def test_the_photos_of_a_group_are_sharpened_on_its_page_and_in_the_browser(self):
+    def test_the_photos_of_a_group_are_shown_as_daughter_taxa_cards(self):
         for query in ({}, {"panel": 1}):
-            self.assertContains(self.client.get(reverse("group_page", args=["genus", "Testus"]), query), "data-full-src=")
+            resp = self.client.get(reverse("group_page", args=["genus", "Testus"]), query)
+            self.assertContains(resp, 'data-taxon-rank="species"')
+            self.assertNotContains(resp, "kg-photos-group")
         self.assertIn("progressiveImages(element)", (STATIC / "js" / "taxon_facts.js").read_text(encoding="utf-8"))
 
-    def test_the_number_of_species_leads_somewhere_from_the_browser_too(self):
+    def test_the_number_of_species_is_clean_without_children_link(self):
         page = reverse("group_page", args=["genus", "Testus"])
-        self.assertContains(self.client.get(page, {"panel": 1}), f'href="{page}#kg-children"')
-        self.assertContains(self.client.get(page), 'href="#kg-children"')
+        for query in ({}, {"panel": 1}):
+            resp = self.client.get(page, query)
+            self.assertContains(resp, "<dt>Species</dt>")
+            self.assertNotContains(resp, "#kg-children")
 
     def test_the_link_to_the_images_has_no_loose_ends(self):
         self.assertContains(self.client.get(reverse("species_page", args=["T-1"])), '?genus=Testus&amp;species=unus"')
@@ -51,14 +55,12 @@ class BackLinkTests(PageBehaviourCase):
                 self.assertContains(page, 'data-testid="page-tabs"')
                 self.assertNotContains(page, "&larr;")
 
-    def test_taxonomy_data_subpages_link_back_to_taxonomy_data(self):
+    def test_taxonomy_data_subpages_back_link_policy(self):
         self.user.is_superuser = True
         self.user.save()
         self.client.force_login(self.user)
-        for name in ("facts_bulk", "knowledge_load"):
-            with self.subTest(name):
-                page = self.client.get(reverse(name))
-                self.assertContains(page, "&larr; Taxonomy data")
+        self.assertContains(self.client.get(reverse("facts_bulk")), "&larr; Taxonomy data")
+        self.assertNotContains(self.client.get(reverse("knowledge_load")), "&larr; Taxonomy data")
 
     def test_the_list_of_updates_keeps_its_way_back_for_those_without_tabs(self):
         self.client.force_login(self.user)

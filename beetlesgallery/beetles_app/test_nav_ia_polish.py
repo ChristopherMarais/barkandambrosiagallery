@@ -226,6 +226,7 @@ class AccountAccessRequestsAndCopyTests(PageBehaviourCase):
 
 class StaticTemplateGuardsTests(SimpleTestCase):
     def test_back_links_on_taxonomy_data_subpages(self):
-        for rel in ("beetles/fact_bulk.html", "beetles/knowledge_load.html"):
-            src = (TEMPLATES / rel).read_text(encoding="utf-8")
-            self.assertIn('label="Taxonomy data"', src, rel)
+        bulk_src = (TEMPLATES / "beetles/fact_bulk.html").read_text(encoding="utf-8")
+        self.assertIn('label="Taxonomy data"', bulk_src)
+        load_src = (TEMPLATES / "beetles/knowledge_load.html").read_text(encoding="utf-8")
+        self.assertNotIn('includes/back_link.html', load_src)

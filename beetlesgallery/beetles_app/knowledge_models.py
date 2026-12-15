@@ -328,3 +328,51 @@ class KnowledgeLoadJob(models.Model):
 
     def __str__(self):
         return f"{self.version} ({self.get_status_display()})"
+
+
+class TaxonEditLock(models.Model):
+    """Tracks which editor currently holds the editing lock for a taxon's facts."""
+
+    LOCK_TIMEOUT_MINUTES = 30
+
+    subject = models.CharField(max_length=120, unique=True)
+    locked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="taxon_edit_locks",
+    )
+    locked_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "taxon_edit_lock"
+        indexes = [models.Index(fields=["updated_at"], name="taxon_edit_lock_updated_idx")]
+
+    def __str__(self):
+        return f"{self.subject} ({self.locked_by})"
+
+    def is_expired(self) -> bool:
+        from datetime import timedelta
+        from django.utils import timezone
+        return timezone.now() - self.updated_at > timedelta(minutes=self.LOCK_TIMEOUT_MINUTES)
+
+    @classmethod
+    def cleanup_expired_locks(cls):
+        from datetime import timedelta
+        from django.utils import timezone
+        cutoff = timezone.now() - timedelta(minutes=cls.LOCK_TIMEOUT_MINUTES)
+        expired = cls.objects.filter(updated_at__lt=cutoff)
+        count = expired.count()
+        expired.delete()
+        return count
+
+    @classmethod
+    def active_holder(cls, subject):
+        """Return the active non-expired lock for ``subject``, or None (cleaning up if expired)."""
+        lock = cls.objects.select_related("locked_by").filter(subject=subject).first()
+        if lock is None:
+            return None
+        if lock.is_expired():
+            lock.delete()
+            return None
+        return lock
