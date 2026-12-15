@@ -16,7 +16,7 @@ from beetlesgallery.beetles_app.areas import ANNOTATE, BOXES, DETAILS
 from beetlesgallery.beetles_app.models import AreaGrant, Beetles, GameReport, UpdateBatch
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image
 
-PEN = "M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
+PEN = 'class="fi fi-rr-edit text-sm"'
 CORNERS = "M4 8V6a2 2 0 012-2h2M4 16v2a2 2 0 002 2h2m8-16h2a2 2 0 012 2v2m-4 12h2a2 2 0 002-2v-2"   # the old link's icon
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 

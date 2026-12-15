@@ -350,11 +350,21 @@ def build_query_q(user_qs: str):
         q &= extra
     return q, ignored
 
+GAME_FILTER_CHOICES = (
+    ("any", "Proposals waiting"),
+    ("expert", "Expert-backed proposals"),
+    ("reported", "Reported by players"),
+    ("disputed", "Disputed validated labels"),
+    ("applied", "Applied from the game"),
+)
+
 # --- Configuration for Faceted Search ---
 FILTERS_CONFIG = [
     {"category": "Annotation Status", "param": "has_rois", "type": "custom_has_rois", "field": "", "label": "Has Bounding Boxes"},
     {"category": "Annotation Status", "param": "image_validated", "type": "bool", "field": "image_asset__is_validated", "label": "Image Validated"},
     {"category": "Annotation Status", "param": "all_rois_val", "type": "custom_all_rois_val", "field": "", "label": "Has all ROIs validated"},
+    {"category": "Annotation Status", "param": "label_source", "type": "custom_label_source", "field": "label_source", "label": "Name Source"},
+    {"category": "Annotation Status", "param": "game_filter", "type": "custom_game_filter", "field": "", "label": "Game Label Proposals"},
     {"category": "Taxonomy", "param": "subfamily", "type": "ref", "field": "subfamily", "label": "Subfamily"}, # <-- ADDED
     {"category": "Taxonomy", "param": "tribe", "type": "ref", "field": "tribe", "label": "Tribe"},
     {"category": "Taxonomy", "param": "subtribe", "type": "ref", "field": "subtribe", "label": "Subtribe"},
@@ -433,6 +443,65 @@ def filter_beetles_queryset(qs, filters_dict, size_min=None, size_max=None, res_
                 qs = qs.exclude(specimen_type_status__isnull=True).exclude(specimen_type_status="")
             elif "No" in vals and "Yes" not in vals:
                 qs = qs.filter(Q(specimen_type_status__isnull=True) | Q(specimen_type_status=""))
+
+        elif cfg["type"] == "custom_label_source":
+            from .models import Beetles
+
+            label_map = {}
+            for code, display in Beetles.LabelSource.choices:
+                label_map[code.lower()] = code
+                label_map[display.lower()] = code
+
+            matched_codes = [label_map[v.lower()] for v in real_vals if v.lower() in label_map]
+            q_ls = Q()
+            if matched_codes:
+                q_ls |= Q(label_source__in=matched_codes)
+            if has_na:
+                q_ls |= Q(label_source__isnull=True) | Q(label_source="")
+            if q_ls:
+                qs = qs.filter(q_ls)
+            elif vals:
+                qs = qs.none()
+
+        elif cfg["type"] == "custom_game_filter":
+            from . import game_queue
+            from .game_applied import applied_rois
+            from .game_label_check import LABEL_CHECK_USER
+            from .models import GameReport
+
+            game_map = {}
+            for code, display in GAME_FILTER_CHOICES:
+                game_map[code.lower()] = code
+                game_map[display.lower()] = code
+
+            matched_modes = {game_map[v.lower()] for v in real_vals if v.lower() in game_map}
+            if not matched_modes:
+                if vals:
+                    qs = qs.none()
+                continue
+
+            queue = game_queue.by_image() if (matched_modes & {"any", "expert"}) else None
+            q_game = Q()
+            if "any" in matched_modes:
+                q_game |= Q(image_asset_id__in=game_queue.ranked_ids(queue, expert_only=False))
+            if "expert" in matched_modes:
+                q_game |= Q(image_asset_id__in=game_queue.ranked_ids(queue, expert_only=True))
+            if "reported" in matched_modes:
+                q_game |= Q(
+                    image_asset_id__in=GameReport.objects.filter(status=GameReport.Status.OPEN)
+                    .exclude(reporter__username=LABEL_CHECK_USER)
+                    .values("roi__image_asset_id")
+                )
+            if "disputed" in matched_modes:
+                q_game |= Q(
+                    image_asset_id__in=GameReport.objects.filter(
+                        status=GameReport.Status.OPEN,
+                        reporter__username=LABEL_CHECK_USER,
+                    ).values("roi__image_asset_id")
+                )
+            if "applied" in matched_modes:
+                q_game |= Q(image_asset_id__in=applied_rois().values("image_asset_id"))
+            qs = qs.filter(q_game)
 
         elif cfg["type"] == "db":
             q_part = Q()

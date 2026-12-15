@@ -59,19 +59,19 @@ class TruncateAndDensityTests(BrowserTestCase):
         # browser-density (cut the card down to name/institution/two facts) was skipped by the owner (#618):
         # the fuller field set stays, just in the browser-pairs label/value table style.
         html = self.get().content.decode()
-        self.assertIn('<dt class="col-span-1 text-text/60">Institution</dt>', html)
+        self.assertIn('<dt class="col-span-1 text-gray-600">Institution</dt>', html)
         self.assertIn("University of Florida Forest Entomology Lab", html)
-        self.assertIn('<dt class="col-span-1 text-text/60">Aspect</dt>', html)
-        self.assertIn('<dt class="col-span-1 text-text/60">Type status</dt>', html)
+        self.assertIn('<dt class="col-span-1 text-gray-600">Aspect</dt>', html)
+        self.assertIn('<dt class="col-span-1 text-gray-600">Type status</dt>', html)
         self.assertIn("Holotype", html)
-        self.assertIn('<dt class="col-span-1 text-text/60">Specimen ID</dt>', html)
-        self.assertIn('<dt class="col-span-1 text-text/60">Sex</dt>', html)
-        self.assertIn('<dt class="col-span-1 text-text/60">Country</dt>', html)
-        self.assertIn('<dt class="col-span-1 text-text/60">Subfamily</dt>', html)
+        self.assertIn('<dt class="col-span-1 text-gray-600">Specimen ID</dt>', html)
+        self.assertIn('<dt class="col-span-1 text-gray-600">Sex</dt>', html)
+        self.assertIn('<dt class="col-span-1 text-gray-600">Country</dt>', html)
+        self.assertIn('<dt class="col-span-1 text-gray-600">Subfamily</dt>', html)
 
     def test_the_label_value_table_matches_the_detail_page_style(self):
         html = self.get().content.decode()
-        self.assertIn('<dd class="col-span-2 text-text/80 truncate">University', html)
+        self.assertIn('<dd class="col-span-2 text-gray-800 truncate">University', html)
 
 
 class ThumbnailTests(BrowserTestCase):

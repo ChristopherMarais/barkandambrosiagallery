@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block title %}Beetle image browser | Bark & Ambrosia Beetle Gallery{% endblock %}
 {% block meta_description %}Browse and filter photographs of bark and ambrosia beetle specimens by taxonomy, country, sex and more.{% endblock %}
 {% load humanize %}
 {% load beetle_tags %}
@@ -9,8 +10,7 @@
   <div id="page-loading-overlay" class="fixed inset-0 bg-white/90 z-50 flex items-center justify-center">
     <div class="flex flex-col items-center gap-4">
       <div class="loading-spinner"></div>
-      <p class="text-lg font-medium text-gray-700">Loading image browser...</p>
-      <p class="text-sm text-gray-500">Please wait while we fetch the data</p>
+      <p class="text-lg font-medium text-gray-700">Loading</p>
     </div>
   </div>
   <script>
@@ -35,7 +35,7 @@
       
       {# 1. Search Bar #}
       <div class="relative w-full">
-        <input type="text" name="q" value="{{ q|default:'' }}" placeholder="Search names or IDs" class="w-full rounded-lg border border-text/10 bg-background px-6 py-4 text-md text-text shadow-md transition" />
+        <input type="text" name="q" value="{{ q|default:'' }}" placeholder="Search names or IDs" class="w-full rounded-lg border border-gray-200 bg-white px-6 py-4 text-base text-gray-900 shadow-md transition" />
         <p class="mt-2 px-2 text-xs text-gray-600">
           Searches scientific name, genus, species, Record ID, Image ID (UUID), specimen ID, institution, photographer, country and type status.
         </p>
@@ -47,7 +47,7 @@
 
           <button type="button" id="toggle-filters-btn" class="btn-secondary" aria-expanded="false">
             <span>Filters{% if active_filter_count %} &middot; {{ active_filter_count }}{% endif %}</span>
-            <svg id="chevron-icon" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+            <i id="chevron-icon" class="fi fi-rr-angle-small-down text-sm transition-transform duration-200" aria-hidden="true"></i>
           </button>
       </div>
 
@@ -81,14 +81,14 @@
                 </span>
             {% endif %}
             
-            <a href="{% url 'beetles_image_browser' %}?per_page={{ per_page }}{% if sort %}&sort={{ sort }}{% endif %}" class="text-xs text-gray-500 hover:underline hover:text-text flex items-center self-center ml-2 font-medium">× Clear all</a>
+            <a href="{% url 'beetles_image_browser' %}?per_page={{ per_page }}{% if sort %}&sort={{ sort }}{% endif %}" class="text-xs text-gray-500 hover:underline hover:text-gray-900 flex items-center self-center ml-2 font-medium">× Clear all</a>
         </div>
       {% endif %}
 
     </div> 
 
     {# 4. Collapsible Advanced Filters Panel #}
-    <div id="advanced-filters" class="hidden mt-6 rounded-xl border border-text/10 bg-primary2 p-6 shadow-inner relative z-10">
+    <div id="advanced-filters" class="hidden mt-6 rounded-xl border border-gray-200 bg-gray-50 p-6 shadow-inner relative z-10">
         
         {# Top Apply Button (Full Width) #}
         <div class="w-full mb-8 pb-6">
@@ -102,14 +102,14 @@
             {# Loop through categories #}
             {% for category_name, filters_list in filter_groups %}
             <div class="contents mb-8">
-                <div class="col-span-full border-b border-text/10 pb-1 mb-2 {% if not forloop.first %}mt-8{% endif %}">
+                <div class="col-span-full border-b border-gray-200 pb-1 mb-2 {% if not forloop.first %}mt-8{% endif %}">
                     <h3 class="card-label">{{ category_name }}</h3>
                 </div>
 
                 {% for f in filters_list %}
                 {# Wrapper div with relative positioning for dropdown; self-start keeps it from stretching to the row height so the dropdown opens right under the button #}
                 <div class="space-y-1 group-filter relative self-start" data-param="{{ f.param }}">
-                    <label class="block text-xs font-semibold text-text/70 mb-1 ml-1">{{ f.label }}</label>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1 ml-1">{{ f.label }}</label>
                     
                     {# Hidden Select for form submission #}
                     <select name="{{ f.param }}" multiple class="hidden">
@@ -120,8 +120,8 @@
 
                     {# DROPDOWN TOGGLE BUTTON #}
                     <button type="button" 
-                            class="filter-toggle-btn w-full text-left rounded-lg border bg-background px-3 py-2.5 text-sm flex items-center justify-between transition shadow-xs
-                                   {% if f.selected %}border-gray-400 ring-1 ring-gray-200 text-gray-900 font-medium{% else %}border-text/20 text-text hover:border-text/30{% endif %}"
+                            class="filter-toggle-btn w-full text-left rounded-lg border bg-white px-3 py-2.5 text-sm flex items-center justify-between transition shadow-xs
+                                   {% if f.selected %}border-gray-400 ring-1 ring-gray-200 text-gray-900 font-medium{% else %}border-gray-300 text-gray-900 hover:border-gray-400{% endif %}"
                             onclick="toggleFilterDropdown(this)">
                         <span class="truncate pr-2">
                             {% if f.selected %}
@@ -130,31 +130,31 @@
                                 All
                             {% endif %}
                         </span>
-                        <svg class="w-4 h-4 opacity-50 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                        <i class="fi fi-rr-angle-small-down text-sm text-gray-500 shrink-0" aria-hidden="true"></i>
                     </button>
 
                     {# DROPDOWN MENU (Absolute, solid background, high z-index) #}
-                    <div class="filter-dropdown hidden absolute top-full left-0 z-50 w-full min-w-[280px] mt-1 rounded-xl border border-text/10 bg-white shadow-2xl p-3 flex flex-col gap-2 isolate">
+                    <div class="filter-dropdown hidden absolute top-full left-0 z-50 w-full min-w-[280px] mt-1 rounded-xl border border-gray-200 bg-white shadow-2xl p-3 flex flex-col gap-2 isolate">
                         
                         {# Search Input #}
                         <div class="relative">
                             <input type="text" placeholder="Search..." 
-                                   class="w-full rounded-md border border-text/10 bg-secondary/10 px-3 py-1.5 text-sm focus:border-gray-400 text-text"
+                                   class="w-full rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5 text-sm focus:border-gray-400 text-gray-900"
                                    onkeyup="filterDropdownOptions(this)">
                         </div>
 
                         {# Batch Actions #}
-                        <div class="flex items-center justify-between px-1 border-b border-text/5 pb-2">
-                             <button type="button" class="text-xs font-bold text-gray-500 hover:text-gray-500 hover:underline tracking-wide" onclick="selectVisibleOptions(this)">
+                        <div class="flex items-center justify-between px-1 border-b border-gray-100 pb-2">
+                             <button type="button" class="text-xs font-bold text-gray-500 hover:text-gray-700 hover:underline tracking-wide" onclick="selectVisibleOptions(this)">
                                 Select All
                              </button>
-                             <button type="button" class="text-xs font-bold text-gray-500 hover:text-gray-500 hover:underline tracking-wide" onclick="clearFilterSelection(this)">
+                             <button type="button" class="text-xs font-bold text-gray-500 hover:text-gray-700 hover:underline tracking-wide" onclick="clearFilterSelection(this)">
                                 Clear all
                              </button>
                         </div>
 
                         {# Scrollable Options (populated on-demand when dropdown is opened to keep HTML under 500KB) #}
-                        <div class="dropdown-options-list max-h-60 overflow-y-auto scrollbar-thin flex flex-col gap-0.5">
+                        <div class="dropdown-options-list max-h-60 overflow-y-auto flex flex-col gap-0.5">
                             <div class="no-results hidden px-2 py-4 text-center text-xs text-gray-600 italic">No matches found.</div>
                         </div>
                     </div>
@@ -165,19 +165,19 @@
                 {% if category_name == "Image Details" %}
                     <div class="col-span-1 sm:col-span-2 space-y-4">
                         <div class="space-y-1">
-                            <label class="text-xs font-semibold text-text/70">Image size (MB)</label>
+                            <label class="text-xs font-semibold text-gray-600">Image size (MB)</label>
                             <div class="flex items-center gap-2">
-                                <input type="number" step="0.1" name="size_min" value="{{ size_min }}" placeholder="Min" class="w-full rounded-lg border border-text/20 bg-background text-sm p-2" onchange="this.form.submit()">
+                                <input type="number" step="0.1" name="size_min" value="{{ size_min }}" placeholder="Min" class="w-full rounded-lg border border-gray-300 bg-white text-sm p-2" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
                                 <span class="text-gray-600">-</span>
-                                <input type="number" step="0.1" name="size_max" value="{{ size_max }}" placeholder="Max" class="w-full rounded-lg border border-text/20 bg-background text-sm p-2" onchange="this.form.submit()">
+                                <input type="number" step="0.1" name="size_max" value="{{ size_max }}" placeholder="Max" class="w-full rounded-lg border border-gray-300 bg-white text-sm p-2" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
                             </div>
                         </div>
                         <div class="space-y-1">
-                            <label class="text-xs font-semibold text-text/70">Resolution (px/mm)</label>
+                            <label class="text-xs font-semibold text-gray-600">Resolution (px/mm)</label>
                             <div class="flex items-center gap-2">
-                                <input type="number" step="0.1" name="res_min" value="{{ res_min }}" placeholder="Min" class="w-full rounded-lg border border-text/20 bg-background text-sm p-2" onchange="this.form.submit()">
+                                <input type="number" step="0.1" name="res_min" value="{{ res_min }}" placeholder="Min" class="w-full rounded-lg border border-gray-300 bg-white text-sm p-2" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
                                 <span class="text-gray-600">-</span>
-                                <input type="number" step="0.1" name="res_max" value="{{ res_max }}" placeholder="Max" class="w-full rounded-lg border border-text/20 bg-background text-sm p-2" onchange="this.form.submit()">
+                                <input type="number" step="0.1" name="res_max" value="{{ res_max }}" placeholder="Max" class="w-full rounded-lg border border-gray-300 bg-white text-sm p-2" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
                             </div>
                         </div>
                     </div>
@@ -187,12 +187,12 @@
 
             {# Display Settings #}
             <div class="contents">
-                 <div class="col-span-full border-t border-text/10 pt-4 mt-4">
+                 <div class="col-span-full border-t border-gray-200 pt-4 mt-4">
                     <h3 class="card-label mb-2">Display</h3>
                 </div>
                 <div class="col-span-1 space-y-1">
-                      <label class="text-xs font-semibold text-text/70">Items per page</label>
-                      <select name="per_page" onchange="this.form.submit()" class="w-full rounded-lg border border-text/20 bg-background text-sm p-2">
+                      <label class="text-xs font-semibold text-gray-600">Items per page</label>
+                      <select name="per_page" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()" class="w-full rounded-lg border border-gray-300 bg-white text-sm p-2">
                           <option value="10" {% if per_page == 10 %}selected{% endif %}>10</option>
                           <option value="25" {% if per_page == 25 %}selected{% endif %}>25</option>
                           <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option>
@@ -201,8 +201,8 @@
                 </div>
                 
                 <div class="col-span-1 space-y-1">
-                      <label class="text-xs font-semibold text-text/70">Sort by</label>
-                      <select name="sort" onchange="this.form.submit()" class="w-full rounded-lg border border-text/20 bg-background text-sm p-2">
+                      <label class="text-xs font-semibold text-gray-600">Sort by</label>
+                      <select name="sort" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()" class="w-full rounded-lg border border-gray-300 bg-white text-sm p-2">
                           <option value="">Default</option>
                           {% for key, label in sort_options %}<option value="{{ key }}" {% if sort == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
                       </select>
@@ -272,7 +272,7 @@
 
           const item = document.createElement('div');
           item.className = 'filter-option cursor-pointer select-none rounded-sm px-2 py-2 text-sm flex items-center justify-between transition-colors ' +
-              (isSelected ? 'bg-gray-100 text-gray-900 font-semibold' : 'text-text/80 hover:bg-secondary/20');
+              (isSelected ? 'bg-gray-100 text-gray-900 font-semibold' : 'text-gray-700 hover:bg-gray-100');
           item.setAttribute('data-value', val);
           item.onclick = function() { toggleDropdownOption(this); };
 
@@ -283,7 +283,7 @@
 
           const checkContainer = document.createElement('div');
           checkContainer.className = 'w-4 h-4 rounded-sm border flex items-center justify-center ml-2 shrink-0 transition-colors ' +
-              (isSelected ? 'bg-gray-800 border-gray-800 text-white' : 'border-text/30 bg-white');
+              (isSelected ? 'bg-gray-600 border-gray-600 text-white' : 'border-gray-300 bg-white');
           
           const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
           svg.setAttribute('class', 'w-3 h-3 check-icon ' + (isSelected ? '' : 'hidden'));
@@ -390,17 +390,17 @@
       if (isSelected) {
           // Deselect
           div.classList.remove('bg-gray-100', 'text-gray-900', 'font-semibold');
-          div.classList.add('text-text/80', 'hover:bg-secondary/20');
+          div.classList.add('text-gray-700', 'hover:bg-gray-100');
           icon.classList.add('hidden');
-          checkContainer.classList.remove('bg-gray-800', 'border-gray-800', 'text-white');
-          checkContainer.classList.add('border-text/30', 'bg-white');
+          checkContainer.classList.remove('bg-gray-600', 'border-gray-600', 'text-white');
+          checkContainer.classList.add('border-gray-300', 'bg-white');
       } else {
           // Select
           div.classList.add('bg-gray-100', 'text-gray-900', 'font-semibold');
-          div.classList.remove('text-text/80', 'hover:bg-secondary/20');
+          div.classList.remove('text-gray-700', 'hover:bg-gray-100');
           icon.classList.remove('hidden');
-          checkContainer.classList.add('bg-gray-800', 'border-gray-800', 'text-white');
-          checkContainer.classList.remove('border-text/30', 'bg-white');
+          checkContainer.classList.add('bg-gray-600', 'border-gray-600', 'text-white');
+          checkContainer.classList.remove('border-gray-300', 'bg-white');
       }
 
       // Sync with hidden select
@@ -443,11 +443,11 @@
       if (count > 0) {
           span.textContent = `${digitGroupsText(count)} Selected`;
           btn.classList.add('border-gray-400', 'ring-1', 'ring-gray-200', 'text-gray-900', 'font-medium');
-          btn.classList.remove('border-text/20', 'text-text', 'hover:border-text/30');
+          btn.classList.remove('border-gray-300', 'hover:border-gray-400');
       } else {
           span.textContent = 'All';
-          btn.classList.remove('border-gray-400', 'ring-1', 'ring-gray-200', 'text-gray-900', 'font-medium');
-          btn.classList.add('border-text/20', 'text-text', 'hover:border-text/30');
+          btn.classList.remove('border-gray-400', 'ring-1', 'ring-gray-200', 'font-medium');
+          btn.classList.add('border-gray-300', 'text-gray-900', 'hover:border-gray-400');
       }
   }
 
@@ -516,11 +516,10 @@
       btn.disabled = count === 0;
     });
 
-    const clearBtn = document.getElementById('clear-selection-btn');
-    if (clearBtn) {
+    document.querySelectorAll('.clear-selection-btn, #clear-selection-btn').forEach(clearBtn => {
       if (count > 0) clearBtn.classList.remove('hidden');
       else clearBtn.classList.add('hidden');
-    }
+    });
   }
 
   // Delegated event listener for row selection checkboxes (works across AJAX pagination)
@@ -533,9 +532,9 @@
     }
   });
 
-  // Delegated click listener for deselect all button
+  // Delegated click listener for deselect all button (top and bottom toolbars)
   document.addEventListener('click', (e) => {
-    if (e.target.closest('#clear-selection-btn')) {
+    if (e.target.closest('.clear-selection-btn, #clear-selection-btn')) {
       e.preventDefault();
       selectedIds.clear();
       saveSelection();
@@ -682,7 +681,8 @@
         const form = document.getElementById('main-form');
         if (form) {
           e.preventDefault(); // Prevent default Enter behavior
-          form.submit();
+          if (form.requestSubmit) form.requestSubmit();
+          else form.submit();
         }
       }
     }
@@ -702,6 +702,11 @@
   }
 
   function showLoadingOverlay() {
+    const navInd = document.getElementById('nav-loading-indicator');
+    if (navInd) {
+      navInd.classList.remove('is-visible');
+      navInd.hidden = true;
+    }
     const overlay = document.getElementById('page-loading-overlay');
     if (overlay) {
       overlay.style.display = 'flex';
@@ -722,25 +727,6 @@
 
   // Hide overlay on DOMContentLoaded as backup
   document.addEventListener('DOMContentLoaded', hideLoadingOverlay);
-
-  // Show loading overlay when navigating (form submit or link click)
-  const mainForm = document.getElementById('main-form');
-  if (mainForm) {
-    mainForm.addEventListener('submit', function() {
-      showLoadingOverlay();
-    });
-  }
-
-  // Show loading on pagination and filter links
-  document.querySelectorAll('a[href*="beetles"]').forEach(function(link) {
-    link.addEventListener('click', function(e) {
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-      // Only show loading for same-page navigation
-      if (link.href.includes('beetles/') && !link.hasAttribute('target')) {
-        showLoadingOverlay();
-      }
-    });
-  });
 
   // --- 10. Seamless AJAX Page Navigation (YouTube/Instagram style) ---
   function goToPage(pageNum) {

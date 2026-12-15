@@ -14,7 +14,10 @@ class GenerateProcessingTests(SimpleTestCase):
 
     def test_the_button_shows_processing_and_comes_back(self):
         fn = PAGE[PAGE.index("async function classifyCurrentImage()"):PAGE.index("async function acquireLock")]
-        self.assertIn("btn.innerHTML = '<i class=\"fi fi-rr-spinner animate-spin\"></i><span>Processing…</span>';", fn)
+        self.assertIn(
+            "btn.innerHTML = '<span class=\"loading-spinner loading-spinner-xs loading-spinner-light\" aria-hidden=\"true\"></span><span>Processing…</span>';",
+            fn,
+        )
         self.assertLess(fn.index("pill.classList.remove('hidden')"), fn.index("await fetch"))
         finally_block = fn[fn.index("} finally {"):]
         for back in ("btn.innerHTML = idle;", "pill.classList.add('hidden');", "btn.disabled = false;"):

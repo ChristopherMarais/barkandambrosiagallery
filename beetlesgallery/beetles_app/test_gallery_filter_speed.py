@@ -11,7 +11,7 @@ from django.test import TestCase
 
 from beetlesgallery.beetles_app.models import Beetles
 from beetlesgallery.beetles_app.testing import make_beetle, make_image, make_taxon
-from beetlesgallery.beetles_app.utils import FILTERS_CONFIG, build_query_q, filter_beetles_queryset
+from beetlesgallery.beetles_app.utils import FILTERS_CONFIG, GAME_FILTER_CHOICES, build_query_q, filter_beetles_queryset
 from beetlesgallery.beetles_app.views import _build_gallery_filter_context
 
 
@@ -41,8 +41,12 @@ def reference_filter_context(base_search_qs, active_filters):
         elif cfg["type"] == "bool":
             options = ["Yes", "No"]
             has_na = ctx_qs.filter(**{f"{cfg['field']}__isnull": True}).exists()
-        elif cfg["type"] == "custom_has_type_status":
+        elif cfg["type"] in ("custom_has_rois", "custom_all_rois_val", "custom_has_type_status"):
             options = ["Yes", "No"]
+        elif cfg["type"] == "custom_label_source":
+            options = ["None"] + [label for _, label in Beetles.LabelSource.choices]
+        elif cfg["type"] == "custom_game_filter":
+            options = [label for _, label in GAME_FILTER_CHOICES]
         elif cfg["type"] == "ref":
             field_name = f"taxon__{cfg['field']}"
             raw = ctx_qs.exclude(taxon__isnull=True).exclude(**{f"{field_name}__isnull": True}) \
