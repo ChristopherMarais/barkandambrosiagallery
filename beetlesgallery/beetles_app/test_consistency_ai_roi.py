@@ -14,6 +14,7 @@ import json
 import re
 import shutil
 import subprocess
+from html.parser import HTMLParser
 from pathlib import Path
 
 from django.conf import settings
@@ -459,9 +460,34 @@ class ClassifyRanksAndModalsTests(SimpleTestCase):
         node = shutil.which("node")
         if not node:
             return
+
+        class _InlineScriptExtractor(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.in_script = False
+                self.chunks = []
+                self.scripts = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag.lower() == "script" and not dict(attrs).get("src"):
+                    self.in_script = True
+                    self.chunks = []
+
+            def handle_endtag(self, tag):
+                if tag.lower() == "script" and self.in_script:
+                    self.scripts.append("".join(self.chunks))
+                    self.in_script = False
+                    self.chunks = []
+
+            def handle_data(self, data):
+                if self.in_script:
+                    self.chunks.append(data)
+
         for name in ("bulk_validate.html", "tool_classify.html"):
             src = (TEMPLATES / name).read_text(encoding="utf-8")
-            scripts = re.findall(r"<script>(.*?)</script>", src, re.S)
+            parser = _InlineScriptExtractor()
+            parser.feed(src)
+            scripts = [s for s in parser.scripts if s.strip()]
             self.assertTrue(scripts, name)
             for idx, js in enumerate(scripts):
                 # Substitute simple Django template expressions with safe JS literals for syntax validation
