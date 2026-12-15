@@ -5,6 +5,7 @@
 
 {% block content %}
 <style>
+{% include "beetles/includes/roi_box_css.html" %}
   .bv-thumb-stage {
     position: relative;
     display: flex;
@@ -153,8 +154,8 @@
     align-items: center;
     justify-content: center;
     padding: 1rem;
-    background: rgba(17, 24, 39, 0.62);
-    backdrop-filter: blur(2px);
+    background: rgba(17, 24, 39, 0.5);
+    backdrop-filter: blur(4px);
   }
   .bv-modal-backdrop.hidden {
     display: none;
@@ -165,7 +166,7 @@
     max-height: 90vh;
     display: flex;
     flex-direction: column;
-    border-radius: 1rem;
+    border-radius: 0.75rem;
     border: 1px solid var(--color-gray-200);
     background: #ffffff;
     box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.25);
@@ -224,21 +225,16 @@
     object-fit: contain;
   }
   .bv-modal-roi-box {
-    position: absolute;
-    border: 2px solid #ffffff;
-    outline: 1px solid var(--color-gray-900);
     background: rgba(255, 255, 255, 0.06);
     cursor: pointer;
     padding: 0;
-    transition: background-color 120ms ease, box-shadow 120ms ease;
+    transition: background-color 120ms ease;
   }
   .bv-modal-roi-box:hover {
     background: rgba(255, 255, 255, 0.18);
   }
-  .bv-modal-roi-box.is-active {
-    border: 2px solid var(--color-gray-900);
-    outline: 2px solid #ffffff;
-    box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.35);
+  .bv-modal-roi-box.roi-box-current {
+    cursor: pointer;
     z-index: 4;
   }
   .bv-modal-roi-tag {
@@ -309,27 +305,6 @@
     color: var(--color-gray-900);
     min-width: 0;
     overflow-wrap: anywhere;
-  }
-  .bv-pred-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-    margin-top: 0.5rem;
-  }
-  .bv-pred-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    border-radius: 0.5rem;
-    border: 1px solid var(--color-gray-200);
-    background: #ffffff;
-    padding: 0.45rem 0.65rem;
-    font-size: 0.8125rem;
-  }
-  .bv-pred-row.is-low {
-    border-color: var(--color-amber-200);
-    background: var(--color-amber-50);
   }
   .bv-modal-actions {
     display: flex;
@@ -473,7 +448,7 @@
               <span>Low AI confidence</span>
             </label>
             <select id="bv-ai-max-conf" name="ai_max_conf" aria-label="Max AI confidence threshold"
-                    class="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700"
+                    class="select-chevron rounded-md border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700"
                     {% if not low_ai_confidence %}disabled{% endif %}>
               {% for val, label in ai_conf_choices %}
                 <option value="{{ val }}" {% if val == ai_max_conf_str %}selected{% endif %}>{{ label }}</option>
@@ -508,7 +483,7 @@
 
         <div class="space-y-1 self-start">
           <label for="bv-lock-status" class="block text-xs font-semibold text-gray-600 mb-1 ml-1">Open in Annotate</label>
-          <select id="bv-lock-status" name="lock_status" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
+          <select id="bv-lock-status" name="lock_status" class="select-chevron w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
             <option value="">Any</option>
             {% for key, label in lock_status_choices %}<option value="{{ key }}" {% if key == lock_status %}selected{% endif %}>{{ label }}</option>{% endfor %}
           </select>
@@ -516,7 +491,7 @@
 
         <div class="space-y-1 self-start">
           <label for="bv-source" class="block text-xs font-semibold text-gray-600 mb-1 ml-1">ID tier</label>
-          <select id="bv-source" name="source" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
+          <select id="bv-source" name="source" class="select-chevron w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
             <option value="">Any</option>
             {% for key, label in sources %}<option value="{{ key }}" {% if key == source %}selected{% endif %}>{{ label }}</option>{% endfor %}
           </select>
@@ -541,7 +516,7 @@
             <button type="button"
                     class="filter-toggle-btn w-full text-left rounded-lg border bg-white px-3 py-2.5 text-sm flex items-center justify-between transition shadow-xs {% if f.selected %}border-gray-400 ring-1 ring-gray-200 text-gray-900 font-medium{% else %}border-gray-300 text-gray-900 hover:border-gray-400{% endif %}"
                     onclick="bvToggleFilterDropdown(this)">
-              <span class="truncate pr-2">{% if f.selected %}{{ f.selected|length }} Selected{% else %}All{% endif %}</span>
+              <span class="truncate pr-2">{% if f.selected %}{{ f.selected|length|digit_groups_text }} Selected{% else %}All{% endif %}</span>
               <i class="fi fi-rr-angle-small-down text-sm text-gray-500 shrink-0" aria-hidden="true"></i>
             </button>
 
@@ -617,7 +592,7 @@
           <div class="bv-img-frame{% if image.is_portrait %} bv-img-portrait{% endif %}"{% if image.thumb_aspect %} data-has-aspect="1" style="aspect-ratio: {{ image.thumb_aspect }};"{% endif %}>
             <img src="{{ image.thumb_small.url }}" alt="" {% thumb_size image %} class="bv-img" loading="lazy" decoding="async">
             {% for roi in image.active_rois %}{% if roi.bbox_x is not None %}
-            <span class="absolute border-2 border-white outline-solid outline-1 outline-gray-900" title="{{ roi.taxon.scientific_name|default:'No name' }}"
+            <span class="roi-box" title="{{ roi.taxon.scientific_name|default:'No name' }}"
               style="left: {{ roi.bbox_x|percent }}%; top: {{ roi.bbox_y|percent }}%; width: {{ roi.bbox_width|percent }}%; height: {{ roi.bbox_height|percent }}%;"></span>
             {% endif %}{% endfor %}
           </div>
@@ -693,7 +668,9 @@
       {% endfor %}
     </div>
     {% else %}
-    <p class="rounded-xl border border-gray-200 bg-gray-50 p-6 text-gray-600" data-testid="bulk-empty">Nothing to validate here.</p>
+    <div class="rounded-xl border border-gray-200 bg-gray-50 p-4" data-testid="bulk-empty">
+      {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="Nothing to validate here." compact=True %}
+    </div>
     {% endif %}
 
     {# Sticky bottom bar (bulk-sticky, #618): stays in view while scrolling, instead of a top bar that scrolls away. #}
@@ -716,7 +693,9 @@
           <h2 id="bv-modal-title" class="text-lg font-bold text-gray-900 truncate">Image details</h2>
           <p id="bv-modal-subtitle" class="text-xs text-gray-600 mt-0.5"></p>
         </div>
-        <button type="button" id="bv-modal-close" class="btn-secondary px-3 py-1.5 text-xs shrink-0" aria-label="Close details">Close</button>
+        <button type="button" id="bv-modal-close" class="close-modal-btn shrink-0 text-gray-500 hover:text-gray-800 transition hit-area" aria-label="Close">
+          <i class="fi fi-rr-cross text-lg" aria-hidden="true"></i>
+        </button>
       </div>
       <div id="bv-modal-body" class="bv-modal-body"></div>
     </div>
@@ -725,7 +704,9 @@
 
 <script>
   (function () {
-    const AI_THRESHOLD = {{ ai_max_conf|stringformat:"f" }};
+    function fmtCount(n) {
+      return window.digitGroupsText ? window.digitGroupsText(n) : String(n);
+    }
 
     function showLoadingOverlay() {
       if (window.showPageLoading) window.showPageLoading(true);
@@ -820,7 +801,7 @@
         if (hiddenSelect.options[i].selected) count++;
       }
       if (count > 0) {
-        span.textContent = count + ' Selected';
+        span.textContent = fmtCount(count) + ' Selected';
         btn.classList.add('border-gray-400', 'ring-1', 'ring-gray-200', 'text-gray-900', 'font-medium');
         btn.classList.remove('border-gray-300', 'hover:border-gray-400');
       } else {
@@ -995,17 +976,160 @@
       return node;
     }
 
+    function isSafeSiteUrl(href) {
+      return typeof href === 'string' && /^\/(?!\/)/.test(href);
+    }
+
     function addRow(dl, label, value, opts) {
       if (value === null || value === undefined || value === '') return false;
       dl.appendChild(el('dt', null, label));
       const dd = el('dd', opts && opts.className ? { className: opts.className } : null);
-      if (opts && opts.italic) {
+      const hasLink = opts && isSafeSiteUrl(opts.href);
+      if (hasLink) {
+        const a = el('a', {
+          href: opts.href,
+          target: '_blank',
+          rel: 'noopener',
+          className: 'hover:underline hover:text-black',
+          title: opts.linkTitle || 'View this taxon in the Taxonomy Browser',
+        });
+        if (opts && opts.italic) a.appendChild(el('i', null, value));
+        else a.textContent = String(value);
+        dd.appendChild(a);
+      } else if (opts && opts.italic) {
         dd.appendChild(el('i', null, value));
       } else {
         dd.textContent = String(value);
       }
       dl.appendChild(dd);
       return true;
+    }
+
+    function addStatusRow(dl, label, dotClass, text) {
+      dl.appendChild(el('dt', null, label));
+      const dd = el('dd');
+      const wrap = el('span', { className: 'inline-flex items-center gap-2 text-gray-800' });
+      wrap.appendChild(el('span', { className: 'w-2 h-2 rounded-full shrink-0 ' + dotClass, 'aria-hidden': 'true' }));
+      wrap.appendChild(document.createTextNode(text));
+      dd.appendChild(wrap);
+      dl.appendChild(dd);
+    }
+
+    function addCopyIdRow(dl, label, value) {
+      if (!value) return false;
+      dl.appendChild(el('dt', null, label));
+      const dd = el('dd');
+      const wrap = el('span', { className: 'inline-flex items-center gap-1 font-mono text-xs text-gray-700 break-all' });
+      wrap.appendChild(el('span', null, String(value)));
+      const btn = el('button', {
+        type: 'button',
+        className: 'copy-id shrink-0 text-gray-400 hover:text-gray-800 transition p-1.5 -m-1.5 hit-area',
+        'data-copy-id': String(value),
+        title: 'Copy full ID',
+        'aria-label': 'Copy full ID',
+      });
+      btn.appendChild(el('i', { className: 'fi fi-rr-copy', 'data-copy-id-icon': '', 'aria-hidden': 'true' }));
+      wrap.appendChild(btn);
+      dd.appendChild(wrap);
+      dl.appendChild(dd);
+      return true;
+    }
+
+    function buildAiSuggestionCard(suggestions) {
+      if (!Array.isArray(suggestions) || !suggestions.length) return null;
+      const pct = (c) => Math.round((Number(c) || 0) * 100) + '%';
+      const card = el('div', {
+        className: 'rounded-lg border border-gray-200 bg-white p-3',
+        'data-testid': 'ai-suggestion',
+      });
+      const header = el('div', {
+        className: 'text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-2',
+      });
+      header.appendChild(el('i', { className: 'fi fi-rr-microchip-ai', 'aria-hidden': 'true' }));
+      header.appendChild(document.createTextNode(' AI suggestion'));
+      card.appendChild(header);
+
+      suggestions.forEach((s, sIdx) => {
+        if (sIdx > 0) {
+          card.appendChild(el('hr', { className: 'my-2 border-gray-200' }));
+        }
+        const table = el('table', { className: 'w-full text-xs' });
+        const tbody = el('tbody');
+        (Array.isArray(s.levels) ? s.levels : []).forEach((l) => {
+          const tr = el('tr', { 'data-rank': l.rank || '' });
+          const tdRank = el('td', { className: 'py-0.5 pr-2 text-gray-500 capitalize' }, l.rank || '');
+          tdRank.style.width = '4.75rem';
+          const isItal = l.rank === 'genus' || l.rank === 'species';
+          const tdVal = el('td', {
+            className: 'py-0.5 pr-2 text-gray-900' + (isItal ? ' italic' : ''),
+          }, l.value || '');
+          const tdBar = el('td', {
+            className: 'py-0.5',
+            title: l.source === 'species'
+              ? 'Added up from the species candidates (a lower bound)'
+              : "The model's confidence",
+          });
+          tdBar.style.width = '7rem';
+          const barRow = el('div');
+          barRow.style.display = 'flex';
+          barRow.style.alignItems = 'center';
+          barRow.style.gap = '0.4rem';
+          const track = el('div');
+          track.style.flex = '1';
+          track.style.height = '5px';
+          track.style.borderRadius = '9999px';
+          track.style.background = '#e5e7eb';
+          const fill = el('div');
+          fill.style.height = '5px';
+          fill.style.borderRadius = '9999px';
+          fill.style.background = '#4b5563';
+          fill.style.width = pct(l.confidence);
+          track.appendChild(fill);
+          const pctSpan = el('span', {
+            className: 'text-[10px] tabular-nums text-gray-600',
+          }, pct(l.confidence));
+          pctSpan.style.width = '2.25rem';
+          pctSpan.style.textAlign = 'right';
+          barRow.appendChild(track);
+          barRow.appendChild(pctSpan);
+          tdBar.appendChild(barRow);
+
+          const tdAgree = el('td', { className: 'py-0.5 pl-1 text-xs' });
+          tdAgree.style.width = '1rem';
+          if (l.agrees === true) {
+            const mark = el('span', { title: 'Matches the current label' }, '\u2713');
+            mark.style.color = '#16a34a';
+            tdAgree.appendChild(mark);
+          } else if (l.agrees === false) {
+            const mark = el('span', { title: 'Differs from the current label' }, '\u2260');
+            mark.style.color = '#b45309';
+            tdAgree.appendChild(mark);
+          }
+
+          tr.appendChild(tdRank);
+          tr.appendChild(tdVal);
+          tr.appendChild(tdBar);
+          tr.appendChild(tdAgree);
+          tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        card.appendChild(table);
+
+        if (Array.isArray(s.runners_up) && s.runners_up.length) {
+          const runners = el('div', { className: 'text-[10px] text-gray-500 mt-1' });
+          runners.appendChild(document.createTextNode('Also possible: '));
+          s.runners_up.forEach((r, rIdx) => {
+            if (rIdx > 0) runners.appendChild(document.createTextNode(', '));
+            runners.appendChild(el('i', null, r.value || ''));
+            runners.appendChild(document.createTextNode(' ' + pct(r.confidence)));
+          });
+          card.appendChild(runners);
+        }
+
+        const footerText = (s.model_name || '') + (s.model_version ? ' \u00b7 ' + s.model_version : '');
+        card.appendChild(el('div', { className: 'text-[10px] text-gray-500 mt-1 break-all' }, footerText));
+      });
+      return card;
     }
 
     function makeSection(heading) {
@@ -1034,7 +1158,12 @@
         const name = r.scientific_name || r.depicts_name_verbatim;
         if (name && distinctNames.indexOf(name) === -1) distinctNames.push(name);
       });
-      modalTitle.textContent = distinctNames.length ? distinctNames.join(', ') : 'Unnamed image';
+      modalTitle.textContent = '';
+      if (distinctNames.length) {
+        modalTitle.appendChild(el('i', null, distinctNames.join(', ')));
+      } else {
+        modalTitle.textContent = 'Unnamed image';
+      }
       const subParts = [rois.length + ' ROI' + (rois.length === 1 ? '' : 's')];
       if (data.image_institution) subParts.push(data.image_institution);
       if (data.lock_label) subParts.push(data.lock_label);
@@ -1056,7 +1185,7 @@
           if (roi.bbox_x === null || roi.bbox_x === undefined) return;
           const boxBtn = el('button', {
             type: 'button',
-            className: 'bv-modal-roi-box' + (idx === 0 ? ' is-active' : ''),
+            className: 'roi-box bv-modal-roi-box' + (idx === 0 ? ' roi-box-current is-active' : ''),
             'aria-label': 'Inspect ROI ' + (idx + 1) + ': ' + (roi.scientific_name || 'Unnamed'),
             title: 'ROI ' + (idx + 1) + ': ' + (roi.scientific_name || 'Unnamed'),
           });
@@ -1120,54 +1249,48 @@
 
         if (roi) {
           // 1. Taxonomy
+          const urls = roi.taxonomy_urls || {};
           const taxSec = makeSection(rois.length > 1 ? 'Taxonomy (ROI ' + (idx + 1) + ')' : 'Taxonomy');
           const taxDl = el('dl', { className: 'bv-modal-dl' });
           let taxCount = 0;
-          if (addRow(taxDl, 'Scientific name', roi.scientific_name || '\u2014', { italic: Boolean(roi.scientific_name) })) taxCount++;
+          if (addRow(taxDl, 'Scientific name', roi.scientific_name || '\u2014', {
+            italic: Boolean(roi.scientific_name),
+            href: urls.scientific_name,
+          })) taxCount++;
           if (addRow(taxDl, 'Authority', roi.authority)) taxCount++;
-          if (addRow(taxDl, 'Subfamily', roi.subfamily)) taxCount++;
-          if (addRow(taxDl, 'Tribe', roi.tribe)) taxCount++;
+          if (addRow(taxDl, 'Subfamily', roi.subfamily, { href: urls.subfamily })) taxCount++;
+          if (addRow(taxDl, 'Tribe', roi.tribe, { href: urls.tribe })) taxCount++;
           if (addRow(taxDl, 'Subtribe', roi.subtribe)) taxCount++;
-          if (addRow(taxDl, 'Genus', roi.genus, { italic: true })) taxCount++;
-          if (addRow(taxDl, 'Species', roi.species, { italic: true })) taxCount++;
-          if (addRow(taxDl, 'Subspecies', roi.subspecies, { italic: true })) taxCount++;
+          if (addRow(taxDl, 'Genus', roi.genus, { italic: true, href: urls.genus })) taxCount++;
+          if (addRow(taxDl, 'Species', roi.species, { italic: true, href: urls.species })) taxCount++;
+          if (addRow(taxDl, 'Subspecies', roi.subspecies, { italic: true, href: urls.subspecies })) taxCount++;
           if (addRow(taxDl, 'As written on label', roi.depicts_name_verbatim)) taxCount++;
           if (addRow(taxDl, 'Valid species ID', roi.valid_species_id)) taxCount++;
           if (taxCount) taxSec.appendChild(taxDl);
           rightCol.appendChild(taxSec);
 
-          // 2. Identification & AI predictions
-          const idSec = makeSection('Identification & AI predictions');
+          // 2. Identification
+          const idSec = makeSection('Identification');
           const idDl = el('dl', { className: 'bv-modal-dl' });
           addRow(idDl, 'ID tier', roi.label_source_label || 'Not recorded');
           addRow(idDl, 'ID detail', roi.label_source_detail);
-          addRow(idDl, 'Bounding box', roi.bbox_x === null || roi.bbox_x === undefined ? 'No bounding box' : (roi.bbox_is_validated ? 'Validated' : 'Not validated'));
-          idSec.appendChild(idDl);
-
-          const preds = Array.isArray(roi.ai_predictions) ? roi.ai_predictions : [];
-          if (preds.length) {
-            const predList = el('div', { className: 'bv-pred-list' });
-            preds.forEach((p) => {
-              const isLow = typeof p.confidence === 'number' && p.confidence < AI_THRESHOLD;
-              const row = el('div', { className: 'bv-pred-row' + (isLow ? ' is-low' : '') });
-              const left = el('div', { className: 'min-w-0' });
-              const sp = el('div', { className: 'font-medium text-gray-900 wrap-break-word' });
-              sp.appendChild(el('i', null, p.species || p.valid_species_id || '\u2014'));
-              left.appendChild(sp);
-              const modelLabel = p.model_name + (p.model_version ? ' (' + p.model_version + ')' : '');
-              left.appendChild(el('div', { className: 'text-xs text-gray-600' }, modelLabel));
-              const score = el('span', {
-                className: 'shrink-0 font-semibold tabular-nums ' + (isLow ? 'text-amber-700' : 'text-gray-800'),
-              }, p.confidence_pct + '%');
-              row.appendChild(left);
-              row.appendChild(score);
-              predList.appendChild(row);
-            });
-            idSec.appendChild(predList);
+          if (roi.bbox_x === null || roi.bbox_x === undefined) {
+            addStatusRow(idDl, 'Bounding box', 'bg-gray-300', 'No bounding box');
+          } else if (roi.bbox_is_validated) {
+            addStatusRow(idDl, 'Bounding box', 'bg-green-500', 'Validated');
           } else {
-            idSec.appendChild(el('p', { className: 'mt-2 text-xs text-gray-600' }, 'No AI predictions recorded for this ROI.'));
+            addStatusRow(idDl, 'Bounding box', 'bg-amber-500', 'Not validated');
           }
+          idSec.appendChild(idDl);
           rightCol.appendChild(idSec);
+
+          // 2b. AI suggestion card (same canonical card as Annotate & Specimen detail)
+          const aiCard = buildAiSuggestionCard(roi.ai_suggestions);
+          if (aiCard) {
+            const aiSec = el('div', { className: 'bv-modal-section' });
+            aiSec.appendChild(aiCard);
+            rightCol.appendChild(aiSec);
+          }
 
           // 3. Specimen & collection
           const specSec = makeSection('Specimen & collection');
@@ -1193,7 +1316,7 @@
         addRow(provDl, 'Photographer', data.photographer);
         addRow(provDl, 'Image date', data.image_date_taken);
         if (data.image_width && data.image_height) {
-          addRow(provDl, 'Dimensions', data.image_width + ' \u00d7 ' + data.image_height + ' px');
+          addRow(provDl, 'Dimensions', fmtCount(data.image_width) + ' \u00d7 ' + fmtCount(data.image_height) + ' px');
         }
         if (data.max_box_overlap_pct !== null && data.max_box_overlap_pct !== undefined) {
           addRow(provDl, 'Box overlap', data.max_box_overlap_pct + '% overlap', {
@@ -1201,19 +1324,28 @@
           });
         }
         addRow(provDl, 'Added by', data.added_by);
-        addRow(provDl, 'Status', data.is_validated ? 'Validated' : 'Not validated');
+        addStatusRow(
+          provDl,
+          'Status',
+          data.is_validated ? 'bg-green-500' : 'bg-amber-500',
+          data.is_validated ? 'Validated' : 'Not validated'
+        );
         if (data.lock_label) addRow(provDl, 'Lock', data.lock_label, { className: 'font-semibold text-amber-700' });
         addRow(provDl, 'Image notes', data.image_notes);
         addRow(provDl, 'Import path', data.full_path_at_import, { className: 'font-mono text-xs text-gray-700' });
-        addRow(provDl, 'Image ID', data.id, { className: 'font-mono text-xs text-gray-700' });
-        if (roi) addRow(provDl, 'ROI ID', roi.id, { className: 'font-mono text-xs text-gray-700' });
+        addCopyIdRow(provDl, 'Image ID', data.id);
+        if (roi) addCopyIdRow(provDl, 'ROI ID', roi.id);
         provSec.appendChild(provDl);
         rightCol.appendChild(provSec);
       }
 
       function selectRoi(idx) {
         selectedIdx = idx;
-        boxNodes.forEach((b) => b.node.classList.toggle('is-active', b.idx === idx));
+        boxNodes.forEach((b) => {
+          const active = b.idx === idx;
+          b.node.classList.toggle('roi-box-current', active);
+          b.node.classList.toggle('is-active', active);
+        });
         tabNodes.forEach((t) => {
           t.node.classList.toggle('is-active', t.idx === idx);
           t.node.setAttribute('aria-selected', t.idx === idx ? 'true' : 'false');
