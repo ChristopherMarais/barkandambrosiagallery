@@ -162,12 +162,12 @@ class BulkValidateCardTests(PageBehaviourCase):
         page = self.page()
         self.assertIn("1 box, 1 unnamed", page)
 
-    def test_the_checkbox_is_in_the_caption_row_not_drawn_over_the_photo(self):
+    def test_the_checkbox_is_in_the_top_left_of_the_thumbnail(self):
         page = self.page()
         caption_at = page.index('data-testid="bulk-caption"')
         checkbox_at = page.index('class="bulk-pick')
-        self.assertGreater(checkbox_at, caption_at)   # the checkbox comes after the caption, not over the image
-        self.assertNotIn('class="bulk-pick absolute', page)   # no longer pinned over the specimen
+        self.assertLess(checkbox_at, caption_at)   # the checkbox sits in the top-left thumbnail badge before the caption
+        self.assertIn('class="bv-pick-badge"', page)
 
     def test_the_card_itself_is_the_toggle_with_a_dark_border_when_selected(self):
         page = self.page()

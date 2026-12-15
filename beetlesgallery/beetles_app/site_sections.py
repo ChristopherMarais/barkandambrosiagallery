@@ -76,7 +76,7 @@ SECTIONS = (
     Section("images", "Images", "fi-rr-picture", "Explore the images and specimen data.", (
         Tab("browse", "Browse", "beetles_image_browser", ("/beetles/",), BROWSE_IMAGES),   # specimen pages too
         Tab("annotate", "Annotate", "tool_annotate", ("/tools/annotate/",), BOXES),
-        Tab("bulk_validate", "Validate", "bulk_validate", ("/tools/bulk-validate/",), BULK_VALIDATE),
+        Tab("bulk_validate", "Multi-validate", "bulk_validate", ("/tools/bulk-validate/",), BULK_VALIDATE),
         Tab("data", "Uploads", "images_data", ("/beetles/data/", "/upload/", "/updates/"), (UPLOAD, UPDATE)),
     )),
     # In the menu for everyone, as before: signed out, the Taxonomy page asks to sign in
