@@ -2,12 +2,15 @@
 <div data-testid="fact-add">
   <p class="card-label">New fact</p>
   <h2 class="kg-card-title">{{ name }}{% if kind %}: {{ kind.title|lower }}{% endif %}</h2>
+  {% if locked_by %}<p class="kg-lock-warning" role="alert" data-testid="fact-locked-banner">Locked for editing by <strong>{{ locked_by }}</strong>. Adding facts is disabled until they finish.</p>{% endif %}
   {% if error %}<p class="kg-error" role="alert">{{ error }}</p>{% endif %}
-  {% if not kind %}
-  <p class="kg-note">What do you want to add? It needs a source. Put what you saw yourself in a comment.</p>
+  {% if locked_by %}
+  <p class="kg-note">Try again once the editing lock is released.</p>
+  {% elif not kind %}
+  <p class="kg-note">Choose the type of fact to add. A published source is required.</p>
   <div class="kg-choices">{% for one in kinds %}<button type="button" class="btn-secondary" data-kg-load="{% url 'fact_add' %}?taxon={{ subject|urlencode }}&amp;predicate={{ one.predicate }}">{{ one.title }}</button>{% endfor %}</div>
   {% else %}
-  <form method="post" action="{% url 'fact_add' %}" class="kg-form" data-kg-form>{% csrf_token %}
+  <form method="post" action="{% url 'fact_add' %}" class="kg-form" data-kg-form data-kg-confirm="Are you sure you want to add this fact?">{% csrf_token %}
     <input type="hidden" name="taxon" value="{{ subject }}"><input type="hidden" name="predicate" value="{{ kind.predicate }}">
     {% include "beetles/includes/fact_boxes.html" with note_title="Note" %}
     <p class="kg-note">The citation is only needed when the source is not in our list yet. Your name is shown beside the fact.</p>

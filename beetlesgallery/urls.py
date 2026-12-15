@@ -65,6 +65,9 @@ urlpatterns = [
     path('taxonomy/described-names/', beetles_views.described_names_for_species, name='described_names_for_species'),
     path('taxonomy/species-images/', beetles_views.species_images, name='species_images'),
     path('taxonomy/search/', beetles_views.taxonomy_search, name='taxonomy_search'),
+    path('taxonomy/search-all/', knowledge_views.taxonomy_search_all, name='taxonomy_search_all'),
+    path('taxonomy/lock/', knowledge_edit_views.taxon_edit_lock, name='taxon_edit_lock'),
+    path('taxonomy/unlock/', knowledge_edit_views.taxon_edit_unlock, name='taxon_edit_unlock'),
     # Species, genus, tribe and subfamily pages: images, names and what the literature says (knowledge_views.py)
     path('taxonomy/species/<str:species_id>/', knowledge_views.species_page, name='species_page'),
     path('taxonomy/species/<str:species_id>/facts.csv', knowledge_views.species_csv, name='species_csv'),

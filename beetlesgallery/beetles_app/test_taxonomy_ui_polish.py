@@ -74,10 +74,9 @@ class TaxonomyUiPolishTests(PageBehaviourCase):
 
     def test_the_search_placeholder_follows_the_selected_rank(self):
         page = self.page()
-        self.assertIn("Search genera…", page)
-        self.assertIn("Search tribes…", page)
-        self.assertIn("Search species…", page)
-        self.assertIn("updateSearchPlaceholder", page)
+        self.assertIn('placeholder="Search taxa, synonyms, hosts, countries, traits…"', page)
+        self.assertNotIn('id="taxonomy-filter-field"', page)
+        self.assertIn(reverse("taxonomy_search_all"), page)
 
     # --- tax-raw-id ----------------------------------------------------------------------------------------------
 

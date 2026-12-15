@@ -1,33 +1,22 @@
-{% comment %}The comments on one fact (knowledge_people.said). Forms are sent by taxon_facts.js.{% endcomment %}
-{% if open and areas.facts_comment or comments %}
-<section class="kg-comments" data-testid="comments">
-  <h3 class="kg-card-heading">Comments{% if n_comments %} <small>{{ n_comments }}</small>{% endif %}</h3>
-  {% for c in comments %}
-  <div class="kg-comment{% if c.hidden_at %} kg-comment-hidden{% endif %}">
-    {% if c.hidden_at %}
-    <p class="kg-note">Comment hidden by {{ c.hider }}: {{ c.hidden_reason }}</p>
-    {% if editing %}<p class="kg-comment-text">{{ c.text|urlizetrunc:60|linebreaksbr }}</p>
-    <form method="post" action="{% url 'comment_hide' c.pk %}" data-kg-form>{% csrf_token %}<button name="show" value="1" class="kg-all">Show again</button></form>{% endif %}
-    {% else %}
-    <p class="kg-comment-by"><b>{{ c.name }}</b>{% if c.vote %} <span class="{% if c.vote.agrees %}kg-agree{% else %}kg-question{% endif %}">{% if c.vote.agrees %}✓ agrees{% else %}? {{ c.vote.get_reason_display|lower }}{% endif %}</span>{% endif %} <time datetime="{{ c.created_at|date:"c" }}">{{ c.created_at|date:"j M Y" }}</time></p>
+{# Flag notes: editors see all notes; a regular user sees only their own submitted flag note. Public comment threads and forms are removed. #}
+{% if areas.facts and flag_notes %}
+<section class="kg-comments" data-testid="flag-notes">
+  <h3 class="kg-card-heading">Flag notes <small>{{ flag_notes|length }}</small></h3>
+  {% for c in flag_notes %}
+  <div class="kg-comment">
+    <p class="kg-comment-by"><b>{{ c.name }}</b>{% if c.vote and not c.vote.agrees %} <span class="kg-question">{{ c.vote.get_reason_display|lower }}</span>{% endif %} <time datetime="{{ c.created_at|date:"c" }}">{{ c.created_at|date:"j M Y" }}</time></p>
     <p class="kg-comment-text">{{ c.text|urlizetrunc:60|linebreaksbr }}</p>
-    {% if c.own %}
-    {% if areas.facts_comment or areas.facts %}
-    <form method="post" action="{% url 'comment_hide' c.pk %}" data-kg-form>{% csrf_token %}<button class="kg-all">Remove</button></form>
-    {% endif %}
-    {% elif editing %}
-    <details><summary class="kg-all">Hide</summary>
-      <form method="post" action="{% url 'comment_hide' c.pk %}" class="kg-hide" data-kg-form>{% csrf_token %}<input name="reason" required maxlength="200" aria-label="Why hide it" placeholder="Why? Everyone sees this"> <button class="btn-secondary">Hide</button></form>
-    </details>
-    {% endif %}
-    {% endif %}
   </div>
   {% endfor %}
-  {% if open and areas.facts_comment %}
-  <form method="post" action="{% url 'fact_comment' fact.fact_id %}" class="kg-comment-form" data-kg-form>{% csrf_token %}
-    <textarea name="text" rows="2" required maxlength="2000" aria-label="Your comment" placeholder="Add a comment, or a source we should look at">{% if not draft_reason %}{{ draft }}{% endif %}</textarea>
-    <div><button class="btn-primary">Comment</button> <span class="kg-note">Votes and comments show your name, {{ my_name }}.</span></div>
-  </form>
-  {% endif %}
+</section>
+{% elif my_flag_notes %}
+<section class="kg-comments" data-testid="my-flag-notes">
+  <h3 class="kg-card-heading">Your flag note</h3>
+  {% for c in my_flag_notes %}
+  <div class="kg-comment">
+    <p class="kg-comment-by"><b>{{ c.name }}</b>{% if c.vote and not c.vote.agrees %} <span class="kg-question">{{ c.vote.get_reason_display|lower }}</span>{% endif %} <time datetime="{{ c.created_at|date:"c" }}">{{ c.created_at|date:"j M Y" }}</time></p>
+    <p class="kg-comment-text">{{ c.text|urlizetrunc:60|linebreaksbr }}</p>
+  </div>
+  {% endfor %}
 </section>
 {% endif %}

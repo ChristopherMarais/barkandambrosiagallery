@@ -50,11 +50,12 @@ class QuestionedTests(QuestionedCase):
         self.assertEqual((first.pk, first.taxon, first.n_question, first.n_agree), ("s2", "Testus duo", 3, 1))
         self.assertEqual(first.reasons, [("Not in the source", 1), ("Doubtful", 2)])
         self.assertEqual((second.pk, second.taxon, second.n_question, second.n_agree), ("f1", "Testus unus", 1, 2))
-        self.assertIn("Testus duo Questioned by 3: Not in the source 1, Doubtful 2. Agreed by 1.", self.text())
-        self.assertIn("Questioned 2", self.text())   # the tab counts the facts
+        self.assertIn("Testus duo Flagged by 3: Not in the source 1, Doubtful 2.", self.text())
+        self.assertIn("Flagged for review 2", self.text())   # the tab counts the facts
         self.assertContains(page, 'data-fact="s2"')   # opens its pop-up, with the forms: this is the Edit side
         self.assertContains(page, "Picea abies (L.) H.Karst.")
         self.assertContains(page, f'href="{reverse("species_page", args=["T-2"])}?edit=1#fact=s2"')
+        self.assertContains(page, 'data-testid="questioned-browser-link"')
 
     def test_only_editors_have_it(self):
         self.say("f1", "doubtful")
@@ -73,7 +74,7 @@ class QuestionedTests(QuestionedCase):
         self.assertEqual(self.ids(), ["f1"])
         self.send(kind="remove", note="Not in the paper")
         self.assertEqual(self.ids(), [])
-        self.assertContains(self.listed(), "Nobody questions a fact right now.")
+        self.assertContains(self.listed(), "No facts are flagged for review right now.")
         self.decide("undo", knowledge_edit_views.KnowledgeEdit.objects.get())
         self.assertEqual(self.ids(), ["f1"])
 
@@ -93,7 +94,7 @@ class QuestionedTests(QuestionedCase):
         self.say("s2", "doubtful", "doubtful")
         self.assertEqual(self.ids(), ["s2", "f1"])
         self.assertEqual(self.ids(taxon="species:T-1"), ["f1"])
-        self.assertIn("Questioned 1", self.text(taxon="species:T-1"))
+        self.assertIn("Flagged for review 1", self.text(taxon="species:T-1"))
 
     def test_it_is_paged_like_the_other_lists(self):
         for fact_id in ("f1", "s2", "f4"):

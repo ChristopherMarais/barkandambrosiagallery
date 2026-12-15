@@ -10,12 +10,15 @@ area) change facts here; everybody with an account can read the list.
     /taxonomy/edits/changes.csv              editors: all changes, for the next release of the knowledge graph
 """
 import csv
+import json
+from collections import defaultdict
 from urllib.parse import quote
 
 from django.contrib import messages
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count
-from django.http import Http404, HttpResponseBadRequest, StreamingHttpResponse
+from django.http import Http404, HttpResponseBadRequest, JsonResponse, StreamingHttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -24,7 +27,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import knowledge_edits as edits
 from .areas import FACTS, TAXONOMY_BROWSE, area_required
-from .knowledge_models import KnowledgeEdit, KnowledgeVote
+from .knowledge_models import KnowledgeComment, KnowledgeEdit, KnowledgeVote, TaxonEditLock
 from .knowledge_people import Refused, is_editor, shown_name
 from .knowledge_sheet import cell
 from .knowledge_views import Echo, card, get_fact, tree_at
@@ -50,11 +53,81 @@ def _typed(request):
     return {one: request.POST[one] for one in WRITTEN if one in request.POST}
 
 
+def _lock_payload(request):
+    """Read subject (and optional flags) from form POST or JSON body."""
+    if request.POST:
+        return {k: v.replace("\x00", "").strip() for k, v in request.POST.items()}
+    if request.body:
+        try:
+            data = json.loads(request.body.decode("utf-8"))
+            if isinstance(data, dict):
+                return {str(k): str(v or "").replace("\x00", "").strip() for k, v in data.items()}
+        except (ValueError, UnicodeDecodeError):
+            pass
+    return {}
+
+
+@area_required(FACTS, on_denied="json")
+@require_POST
+def taxon_edit_lock(request):
+    """Acquire or refresh an editing lock for a taxon subject, or return 409 if another editor holds it."""
+    payload = _lock_payload(request)
+    subject = payload.get("subject", "")
+    if not subject or edits.taxon_name(subject) is None:
+        return JsonResponse({"ok": False, "error": "Invalid taxon."}, status=400)
+    with transaction.atomic():
+        TaxonEditLock.cleanup_expired_locks()
+        lock = (
+            TaxonEditLock.objects.select_for_update()
+            .select_related("locked_by")
+            .filter(subject=subject)
+            .first()
+        )
+        if lock is None:
+            TaxonEditLock.objects.create(subject=subject, locked_by=request.user)
+            return JsonResponse({"ok": True, "subject": subject, "locked_by": shown_name(request.user.username), "own": True})
+        if lock.is_expired():
+            lock.locked_by = request.user
+            lock.locked_at = timezone.now()
+            lock.save(update_fields=["locked_by", "locked_at", "updated_at"])
+            return JsonResponse({"ok": True, "subject": subject, "locked_by": shown_name(request.user.username), "own": True})
+        if lock.locked_by_id == request.user.pk:
+            lock.save(update_fields=["updated_at"])
+            return JsonResponse({"ok": True, "subject": subject, "locked_by": shown_name(request.user.username), "own": True})
+        holder = shown_name(lock.locked_by.username)
+        return JsonResponse(
+            {"ok": False, "subject": subject, "locked_by": holder, "error": f"Locked for editing by {holder}."},
+            status=409,
+        )
+
+
+@area_required(FACTS, on_denied="json")
+@require_POST
+def taxon_edit_unlock(request):
+    """Release the current user's editing lock for a taxon subject (or all their locks)."""
+    payload = _lock_payload(request)
+    subject = payload.get("subject", "")
+    if subject:
+        TaxonEditLock.objects.filter(subject=subject, locked_by=request.user).delete()
+    elif payload.get("all") == "1":
+        TaxonEditLock.objects.filter(locked_by=request.user).delete()
+    return JsonResponse({"ok": True})
+
+
 @area_required(FACTS, IN_POPUP)
 @require_POST
 def fact_edit(request, fact_id):
     """An editor corrects a fact, adds a source to it or removes it. It is on the page at once."""
     fact, kind = get_fact(fact_id), request.POST.get("kind", "")
+    holder = TaxonEditLock.active_holder(fact.subject)
+    if holder and holder.locked_by_id != request.user.pk:
+        who = shown_name(holder.locked_by.username)
+        return card(
+            request, fact,
+            error=f"This taxon is currently locked for editing by {who}.",
+            edit_draft=request.POST.dict(),
+            status_code=409,
+        )
     said = {one: request.POST.get(one, "") for one in TYPED}
     if kind == KnowledgeEdit.Kind.REMOVE:
         said = {"note": said["note"]}   # the boxes for a source are not shown then
@@ -76,8 +149,15 @@ def fact_add(request):
     if name is None:
         raise Http404("No such species or group")
     kind = ADD.get(sent.get("predicate", ""))
-    context = {"subject": subject, "name": name, "kind": kind, "kinds": ADDABLE}
+    holder = TaxonEditLock.active_holder(subject)
+    locked_by = shown_name(holder.locked_by.username) if (holder and holder.locked_by_id != request.user.pk) else ""
+    context = {"subject": subject, "name": name, "kind": kind, "kinds": ADDABLE, "locked_by": locked_by}
     if request.method == "POST":
+        if locked_by:
+            context.update(error=f"This taxon is currently locked for editing by {locked_by}.", draft=sent)
+            if kind:
+                context["boxes"] = boxes(kind.predicate, kind.section, context.get("draft"))
+            return render(request, "beetles/includes/fact_add.html", context, status=409)
         try:
             edit = edits.suggest(request.user, KnowledgeEdit.Kind.ADD, subject=subject, predicate=sent.get("predicate", ""),
                                  typed=_typed(request), **{one: sent.get(one, "") for one in TYPED})
@@ -93,7 +173,7 @@ def fact_add(request):
 @area_required(TAXONOMY_BROWSE)
 @require_GET
 def changes(request):
-    """Like the recent changes of Wikipedia: everyone can see who changed what, and why."""
+    """Edit facts workspace: Flagged for review + Waiting queues (historical logs live on Data, still addressable via ?status=)."""
     sent = _plain(request.GET)
     editor, taxon, mine = is_editor(request.user), sent.get("taxon", ""), sent.get("mine", "")
     taxon_name = edits.taxon_name(taxon) if taxon else ""
@@ -104,19 +184,46 @@ def changes(request):
         rows = rows.filter(user=request.user)
     count = dict(rows.order_by().values_list("status").annotate(n=Count("pk")))
     again = rows.exclude(check_again="")
-    tabs = [("waiting", "Waiting", count.get("waiting", 0)), ("accepted", "Accepted", count.get("accepted", 0) + count.get("taken", 0)),
-            ("declined", "Declined", count.get("declined", 0)), ("undone", "Undone", count.get("undone", 0))]
-    if n := again.count():
-        tabs.insert(1, ("again", "Check again", n))
+    again_count = again.count()
+    accepted_count = count.get("accepted", 0) + count.get("taken", 0)
     asked = Paginator(edits.questioned(**({"subject": taxon} if taxon else {})), PER_PAGE)
-    if editor and not mine:   # not an update: what people question on the pages, for an editor to look into
-        tabs.append(("questioned", "Questioned", asked.count))
+
+    if editor and not mine:
+        tabs = [("questioned", "Flagged for review", asked.count), ("waiting", "Waiting", count.get("waiting", 0))]
+        if again_count:
+            tabs.append(("again", "Check again", again_count))
+        valid_statuses = {key for key, _, _ in tabs} | {"accepted", "declined", "undone"}
+    else:
+        tabs = [
+            ("waiting", "Waiting", count.get("waiting", 0)),
+            ("accepted", "Accepted", accepted_count),
+            ("declined", "Declined", count.get("declined", 0)),
+            ("undone", "Undone", count.get("undone", 0)),
+        ]
+        if again_count:
+            tabs.insert(1, ("again", "Check again", again_count))
+        valid_statuses = {key for key, _, _ in tabs}
+
     status = request.GET.get("status", "")
-    if status not in [key for key, _, _ in tabs]:
-        status = next((key for key, _, n in tabs if n), "waiting")
+    if status not in valid_statuses:
+        if editor and not mine:
+            if asked.count:
+                status = "questioned"
+            elif count.get("waiting", 0):
+                status = "waiting"
+            elif again_count:
+                status = "again"
+            elif accepted_count:
+                status = "accepted"
+            else:
+                status = "questioned"
+        else:
+            status = next((key for key, _, n in tabs if n), "waiting")
+
+    is_history_view = editor and not mine and status in ("accepted", "declined", "undone")
     if status == "again":
         rows = again
-    else:
+    elif status != "questioned":
         rows = rows.filter(status__in=["accepted", "taken"] if status == "accepted" else [status])
     rows = rows.select_related("fact", "user", "decided_by").order_by(
         *(["created_at", "id"] if status == "waiting" else ["-decided_at", "-id"]))   # who waits longest comes first
@@ -127,6 +234,11 @@ def changes(request):
         edits.described(page.object_list, request.user, editor)
     keep = {key: value for key, value in (("taxon", taxon), ("mine", mine)) if value}
     link = page_of(taxon) if taxon_name else ""
+    history_tabs = [
+        ("accepted", "Accepted", accepted_count, urlencode({**keep, "status": "accepted"})),
+        ("declined", "Declined", count.get("declined", 0), urlencode({**keep, "status": "declined"})),
+        ("undone", "Undone", count.get("undone", 0), urlencode({**keep, "status": "undone"})),
+    ]
     return render(request, "beetles/fact_changes.html", {
         # The section's tabs (site_sections.py): Browse leads to the browser at the taxon these updates are about. Edit
         # is the editors' tab; for everybody else this list is something to read, so Browse stays the current one.
@@ -134,17 +246,30 @@ def changes(request):
         TAB_CURRENT_KEY: "edit" if editor else "browse",
         "page_obj": page, "edits": page.object_list, "editor": editor, "status": status, "taxon": taxon, "mine": mine,
         "tabs": [(key, label, n, urlencode({**keep, "status": key})) for key, label, n in tabs],
+        "history_tabs": history_tabs, "is_history_view": is_history_view,
         "base_params": urlencode({**keep, "status": status}), "taxon_name": taxon_name or "",
         "taxon_link": link, "here": request.get_full_path()})
 
 
 def _questioned(facts):
-    """Ready for the list: each fact as the pages word it now, its reasons as [(words, how many)], and the address that
-    opens its taxon's page on the Edit side at this fact (taxon_facts.js reads #fact=)."""
-    for fact in edits.put_on(facts, fact__in=[fact.pk for fact in facts]):
+    """Ready for the Flagged for review queue: each fact as the pages word it now, its reasons, notes, and edit links."""
+    facts = list(facts)
+    if not facts:
+        return
+    fact_ids = [fact.pk for fact in facts]
+    notes_by_fact = defaultdict(list)
+    for c in (
+        KnowledgeComment.objects.filter(fact_id__in=fact_ids, hidden_at__isnull=True)
+        .select_related("user")
+        .order_by("-created_at")
+    ):
+        notes_by_fact[c.fact_id].append((shown_name(c.user.username) if c.user else "a former member", c.text))
+    for fact in edits.put_on(facts, fact__in=fact_ids):
         fact.says = fact.statement or fact.label
         fact.reasons = [(words, n) for key, words in KnowledgeVote.Reason.choices if (n := getattr(fact, f"q_{key}"))]
+        fact.notes = notes_by_fact.get(fact.pk, [])
         fact.link = f"{page_of(fact.subject)}?edit=1#fact={quote(fact.pk, safe='')}"
+        fact.browser_link = f"{reverse('taxonomy_browser')}?{tree_at(fact.subject)}&edit=1"
 
 
 def page_of(subject):

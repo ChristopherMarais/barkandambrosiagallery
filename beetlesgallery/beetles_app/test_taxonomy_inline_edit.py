@@ -53,8 +53,7 @@ class TaxonomyInlineEditTests(KnowledgeCase):
         self.assertIn('class="kg-add"', sp_html)
 
         gp_html = self.client.get(self.genus, {"panel": "1", "edit": "1"}).content.decode()
-        self.assertIn('data-testid="open-group"', gp_html)
-        self.assertIn("data-kg-group-open", gp_html)
+        self.assertNotIn('data-testid="open-group"', gp_html)
         self.assertIn('data-testid="add-fact"', gp_html)
 
     def test_group_open_supports_inline_panel_post_without_redirect(self):
@@ -74,5 +73,5 @@ class TaxonomyInlineEditTests(KnowledgeCase):
     def test_taxon_facts_script_passes_edit_mode_for_panels_and_handles_group_open(self):
         js = (STATIC / "js" / "taxon_facts.js").read_text(encoding="utf-8")
         self.assertIn('fetch(inMode(url + "?panel=1"))', js)
-        self.assertIn("form[data-kg-group-open]", js)
+        self.assertIn("kg-confirm-dialog", js)
 

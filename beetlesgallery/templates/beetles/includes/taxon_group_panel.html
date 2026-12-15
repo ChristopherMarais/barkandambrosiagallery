@@ -1,13 +1,16 @@
-{% comment %}A genus, tribe or subfamily in the taxonomy browser's panel.{% endcomment %}
-<h2 class="kg-panel-title">{% if rank == "genus" %}<i>{{ title }}</i>{% else %}{{ title }}{% endif %} <span class="kg-authority">{{ rank }}</span></h2>
-<p class="kg-note"><a href="{% url 'group_page' rank title %}">Open as a page, with all its {{ below_title|lower }}</a>{% if areas.facts %} <a href="{% url 'group_page' rank title %}?edit=1" data-testid="edit-taxon">{% if editing %}Open full edit page{% else %}Edit{% endif %}</a>{% endif %}</p>
-{% if rank and editing %}
-<form class="kg-editor" method="post" action="{% url 'group_open' rank title %}" data-testid="open-group" data-kg-group-open>{% csrf_token %}
-  <input type="hidden" name="panel" value="1">
-  {% if not opened %}<span>Votes and comments: closed.</span> <button name="open" value="1" class="btn-secondary">Open for all of {{ title }}</button>
-  {% elif opened.subject == subject %}<span>Votes and comments: open.</span> <button name="open" value="" class="btn-secondary">Close</button>
-  {% else %}<span>Votes and comments: open for all of {{ opened.name }}.</span>{% endif %}
-  <span class="kg-editor-links"><a href="{% url 'votes_csv' %}">All votes and comments (CSV)</a></span>
-</form>
+{% load beetle_tags %}{% comment %}A genus, tribe or subfamily in the taxonomy browser's panel.{% endcomment %}
+<div class="kg-panel-head" data-subject="{{ rank }}:{{ title }}">
+  <h2 class="kg-panel-title">{% if rank == "genus" %}<i>{{ title }}</i>{% else %}{{ title }}{% endif %} <span class="kg-authority">{{ rank }}</span></h2>
+  {% if areas.facts and not editing %}<a href="{% url 'group_page' rank title %}?edit=1" data-testid="edit-taxon" class="kg-inline-edit-link">Edit facts</a>{% endif %}
+</div>
+{% if children %}<div class="kg">{% include "beetles/includes/taxon_cards.html" %}</div>{% endif %}
+{% if release %}
+  {% include "beetles/includes/taxon_facts.html" %}
+{% else %}
+  <div class="kg">
+    <details class="kg-collapsible" open data-testid="glance-collapsible">
+      <summary><span class="kg-collapsible-title">At a glance</span><svg class="kg-collapsible-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></summary>
+      <div class="kg-collapsible-body">{% include "beetles/includes/taxon_glance.html" %}</div>
+    </details>
+  </div>
 {% endif %}
-{% if release %}{% include "beetles/includes/taxon_facts.html" %}{% else %}<div class="kg">{% include "beetles/includes/taxon_glance.html" %}</div>{% endif %}

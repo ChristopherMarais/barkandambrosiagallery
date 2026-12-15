@@ -24,7 +24,7 @@ from django.http import JsonResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
-from .areas import UPLOAD, area_required
+from .areas import LOAD_DATA, UPLOAD, area_required
 
 CHUNK_BYTES = int(getattr(settings, "UPLOAD_CHUNK_BYTES", 50 * 1024 * 1024))   # well under Cloudflare's 100 MB per request
 NAME = re.compile(r"^[0-9a-f-]{36}$")
@@ -58,7 +58,7 @@ def _received(path):
         return 0
 
 
-@area_required(UPLOAD)
+@area_required((UPLOAD, LOAD_DATA))
 @require_POST
 def upload_chunk(request):
     """One piece of a file: upload_id, offset (bytes), total (bytes) and the piece itself as "chunk"."""
@@ -87,7 +87,7 @@ def upload_chunk(request):
     return JsonResponse({"received": offset + piece.size, "complete": offset + piece.size == total})
 
 
-@area_required(UPLOAD)
+@area_required((UPLOAD, LOAD_DATA))
 @require_GET
 @never_cache
 def upload_chunk_status(request):

@@ -50,8 +50,12 @@ class VotingTests(VoteCase):
         self.assertContains(refused, "Please explain it", status_code=400)
         self.assertFalse(KnowledgeVote.objects.exists())
         card = self.vote(says="question", reason="other", text="It is another species.")
-        self.assertContains(card, "It is another species.")
+        self.assertEqual(card.status_code, 200)
         self.assertEqual(KnowledgeComment.objects.get().user, self.user)
+        self.assertEqual(KnowledgeComment.objects.get().text, "It is another species.")
+        # Flag notes are shown to editors reviewing the fact (not as a public comment thread)
+        self.client.force_login(self.editor)
+        self.assertContains(self.client.get(reverse("fact_card", args=["f1"])), "It is another species.")
 
     def test_anything_else_is_not_a_vote(self):
         self.assertEqual(self.vote(says="maybe").status_code, 400)
@@ -63,13 +67,18 @@ class VotingTests(VoteCase):
         before = KnowledgeFact.objects.values().get(pk="f1")
         KnowledgeVote.objects.create(fact_id="f1", user=self.other, agrees=False, reason="doubtful")
         card = self.vote(says="agree")
-        self.assertContains(card, '<b class="kg-question">Doubtful</b> other@…')
         self.assertNotContains(card, "other@example.org")
         self.assertContains(card, 'data-kg-tally="f1"')
         page = self.page()
         fact = next(f for one in page.context["lists"] for f in one["facts"] if f.pk == "f1")
         self.assertEqual((fact.agree, fact.question, fact.mine), (1, 1, True))
-        self.assertContains(page, "people checked")
+        # Public vote tallies are hidden from regular users; editors see the subtle Flagged badge and who flagged it
+        self.assertNotContains(page, "kg-flagged-badge")
+        self.client.force_login(self.editor)
+        editor_card = self.client.get(reverse("fact_card", args=["f1"]))
+        self.assertContains(editor_card, '<b class="kg-question">Doubtful</b> other@…')
+        self.assertNotContains(editor_card, "other@example.org")
+        self.assertContains(self.page(), "kg-flagged-badge")
         self.assertEqual((page.context["n_voted"], page.context["n_facts"]), (1, 10))
         self.assertEqual(KnowledgeFact.objects.values().get(pk="f1"), before)
 
@@ -94,11 +103,14 @@ class OpenGroupTests(VoteCase):
     def test_closed_groups_take_no_votes_or_comments(self):
         self.vote(says="agree")
         self.open.delete()
+        # Legacy agree/comment still require an open group, while Flag for review works immediately on any active fact
         self.assertEqual(self.vote("f2", says="agree").status_code, 400)
         self.assertEqual(self.comment("Hello").status_code, 400)
-        card = self.client.get(reverse("fact_card", args=["f1"]))
-        self.assertNotContains(card, 'data-testid="vote"')
-        self.assertContains(card, 'data-testid="said"')   # what was said stays
+        self.assertEqual(self.vote("f2", says="question", reason="doubtful").status_code, 200)
+        card = self.client.get(reverse("fact_card", args=["f2"]))
+        self.assertContains(card, 'data-testid="flag-fact-btn"')
+        self.client.force_login(self.editor)
+        self.assertContains(self.client.get(reverse("fact_card", args=["f2"])), 'data-testid="said"')
 
     def test_opening_a_group_opens_everything_in_it(self):
         for subject, opened in (("species:T-1", True), ("genus:Testus", True), ("tribe:Testini", False), ("genus:Nope", False)):
@@ -114,7 +126,7 @@ class OpenGroupTests(VoteCase):
         self.assertNotContains(self.client.get(reverse("group_page", args=["genus", "Testus"])), 'data-testid="open-group"')
         self.client.force_login(self.editor)
         self.assertNotContains(self.client.get(reverse("group_page", args=["genus", "Testus"])), 'data-testid="open-group"')
-        self.assertContains(self.client.get(reverse("group_page", args=["genus", "Testus"]), {"edit": 1}), 'data-testid="open-group"')
+        self.assertNotContains(self.client.get(reverse("group_page", args=["genus", "Testus"]), {"edit": 1}), 'data-testid="open-group"')
         self.client.post(url, {"open": ""})
         self.assertFalse(KnowledgeOpenGroup.objects.exists())
         self.client.post(url, {"open": "1"})
@@ -123,13 +135,16 @@ class OpenGroupTests(VoteCase):
 
 class CommentTests(VoteCase):
     def test_comments_are_text_with_links(self):
-        card = self.comment("See https://example.org/a <script>alert(1)</script>")
+        res = self.comment("See https://example.org/a <script>alert(1)</script>")
+        self.assertEqual(res.status_code, 200)
+        self.client.force_login(self.editor)
+        card = self.client.get(reverse("fact_card", args=["f1"]))
         self.assertContains(card, 'href="https://example.org/a"')
         self.assertNotContains(card, "<script>alert")
 
     def test_empty_long_and_too_many_comments_are_refused_and_the_text_is_kept(self):
         self.assertEqual(self.comment("  ").status_code, 400)
-        self.assertContains(self.comment("x" * 2001), "x" * 2001, status_code=400)
+        self.assertContains(self.comment("x" * 2001), "2000 characters", status_code=400)
         KnowledgeComment.objects.bulk_create(
             KnowledgeComment(fact_id="f1", user=self.user, text="again") for _ in range(people.COMMENTS_PER_HOUR))
         self.assertContains(self.comment("One more"), "a lot of comments", status_code=400)
@@ -155,21 +170,19 @@ class CommentTests(VoteCase):
         self.client.force_login(self.editor)
         self.assertContains(self.hide(theirs), "Please say why", status_code=400)
         self.hide(theirs, reason="An advert")
+        theirs.refresh_from_db()
+        self.assertIsNotNone(theirs.hidden_at)
+        self.assertEqual(theirs.hidden_reason, "An advert")
+        self.assertNotContains(self.client.get(reverse("fact_card", args=["f1"])), "Buy my beetles")
         self.client.force_login(self.user)
-        card = self.client.get(reverse("fact_card", args=["f1"]))
-        self.assertContains(card, "Comment hidden by editor: An advert")
-        self.assertNotContains(card, "Buy my beetles")
         self.assertEqual(self.hide(theirs, show="1").status_code, 400)
         self.client.force_login(self.editor)
         self.assertContains(self.hide(theirs, show="1"), "Buy my beetles")
-        self.hide(theirs, reason="An advert")
-        self.client.force_login(self.user)
-        self.editor.delete()
-        self.assertContains(self.client.get(reverse("fact_card", args=["f1"])), "Comment hidden by a former member")
 
     def test_a_comment_outlives_the_account(self):
         KnowledgeComment.objects.create(fact_id="f1", user=self.other, text="Still here")
         self.other.delete()
+        self.client.force_login(self.editor)
         self.assertContains(self.client.get(reverse("fact_card", args=["f1"])), "a former member")
 
 

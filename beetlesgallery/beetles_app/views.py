@@ -27,12 +27,12 @@ from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.core.files.storage import default_storage
 from django.core.management import CommandError, call_command
 
-from . import chunked_upload, knowledge
+from . import chunked_upload, knowledge, knowledge_edits
 from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_RECOMMEND, ANNOTATE, BOXES,
-                    BROWSE_IMAGES, BULK_FACTS, FLAG_IMAGES, LOAD_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE,
+                    BROWSE_IMAGES, BULK_FACTS, FACTS, FLAG_IMAGES, LOAD_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE,
                     UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
 from .csv_columns import modern_columns
-from .models import Beetles, UploadBatch, DownloadJob, UpdateBatch, ImageAsset, KnowledgeRelease
+from .models import Beetles, UploadBatch, DownloadJob, UpdateBatch, ImageAsset, KnowledgeEdit, KnowledgeRelease
 from .schema import REQUIRED_COLS, MAX_ROWS
 from .forms import TailwindUserCreationForm, PasswordChangeFormStyled, ValidSpeciesUploadForm, DescribedNamesUploadForm
 from .predictions import import_predictions, suggestions_for
@@ -1159,12 +1159,41 @@ def images_data(request):
 
 @area_required((BULK_FACTS, SPECIES, LOAD_DATA))
 def taxonomy_data(request):
-    """Taxonomy -> Data: bulk update facts, species tables, and load knowledge-graph releases."""
+    """Taxonomy -> Data: bulk update facts, species tables, KG release loading, and update history."""
+    from django.db.models import Count
+
     latest_release = KnowledgeRelease.objects.first() if has_area(request.user, LOAD_DATA) else None
+    history_statuses = (
+        KnowledgeEdit.Status.ACCEPTED,
+        KnowledgeEdit.Status.TAKEN,
+        KnowledgeEdit.Status.DECLINED,
+        KnowledgeEdit.Status.UNDONE,
+    )
+    counts = dict(
+        KnowledgeEdit.objects.filter(status__in=history_statuses)
+        .values_list("status")
+        .annotate(n=Count("pk"))
+    )
+    history_counts = {
+        "accepted": counts.get(KnowledgeEdit.Status.ACCEPTED, 0) + counts.get(KnowledgeEdit.Status.TAKEN, 0),
+        "declined": counts.get(KnowledgeEdit.Status.DECLINED, 0),
+        "undone": counts.get(KnowledgeEdit.Status.UNDONE, 0),
+    }
+    history_counts["all"] = sum(history_counts.values())
+    history_edits = list(
+        KnowledgeEdit.objects.filter(status__in=history_statuses)
+        .select_related("fact", "user", "decided_by")
+        .order_by("-decided_at", "-id")[:50]
+    )
+    is_facts_editor = has_area(request.user, FACTS)
+    knowledge_edits.described(history_edits, request.user, is_facts_editor)
     return render(request, "beetles/taxonomy_data.html", {
         **_species_tables_context(request.user),
         "latest_release": latest_release,
         "chunk_bytes": chunked_upload.CHUNK_BYTES,
+        "history_edits": history_edits,
+        "history_counts": history_counts,
+        "is_facts_editor": is_facts_editor,
     })
 
 
@@ -1881,9 +1910,13 @@ def taxonomy_browser(request):
         cache.set(TAXONOMY_BROWSER_CACHE_KEY, payload, TAXONOMY_BROWSER_CACHE_TTL)
     tree_json, species_map_json = payload
 
+    subfamilies = knowledge.subfamilies_overview()
+
     return render(request, 'beetles/taxonomy_browser.html', {
         'taxonomy_tree_json': tree_json,
         'species_map_json': species_map_json,
+        'subfamilies': subfamilies,
+        'subfamilies_json': json.dumps(subfamilies, ensure_ascii=False),
         'facts_loaded': knowledge.release() is not None,   # the empty panel says what will appear in it
     })
 
@@ -1934,20 +1967,31 @@ def species_images(request):
     if not species_id:
         return JsonResponse({"error": "species_id is required"}, status=400)
 
-    # Same dedup pattern as the gallery: one row per unique ImageAsset
+    # Ordered by representative-image priority (validated -> single beetle -> not label -> dorsal), deduped per ImageAsset
+    from django.db.models import Case, IntegerField, Value, When
+
     beetles = (
-        Beetles.objects
-        .filter(depicts_valid_name_id=species_id, is_deleted=False)
+        knowledge.photo_priority_qs(
+            Beetles.objects.filter(depicts_valid_name_id=species_id, is_deleted=False, image_asset__isnull=False)
+        )
+        .annotate(
+            pref_no_thumb=Case(
+                When(image_asset__thumb_small__gt="", then=Value(0)),
+                default=Value(1),
+                output_field=IntegerField(),
+            )
+        )
         .select_related("image_asset")
-        .order_by("image_asset", "id")
-        .distinct("image_asset")
+        .order_by("pref_no_thumb", *knowledge.PHOTO_PRIORITY_ORDER)
     )
 
+    seen_assets = set()
     images = []
     for b in beetles:
         asset = b.image_asset
-        if not asset:
+        if not asset or asset.pk in seen_assets:
             continue
+        seen_assets.add(asset.pk)
         thumb_url = asset.thumb_small.url if asset.thumb_small else None
         images.append({
             "beetle_id": str(b.id),
