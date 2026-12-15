@@ -112,6 +112,8 @@ class StagingIsKeptApartTests(SimpleTestCase):
         mentions = [ln for ln in compose.splitlines() if "/opt/barkandambrosia_data/media" in ln]
         self.assertEqual(len(mentions), 1)
         self.assertIn("lowerdir=/opt/barkandambrosia_data/media,upperdir=/opt/barkandambrosia_staging/", mentions[0])
+        # Running staging containers must use baked image code, never bind-mount .:/app (which races with git reset).
+        self.assertFalse(any(".:/app" in ln for ln in self.commands("docker-compose.staging.yml")))
 
     def test_the_scripts_only_touch_the_staging_containers(self):
         for script in ("scripts/staging_deploy.sh", "scripts/staging_refresh.sh"):
