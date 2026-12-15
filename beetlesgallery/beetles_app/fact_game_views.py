@@ -6,7 +6,6 @@ The server builds and remembers each statement (a FactGameAnswer row). Its card 
 texts to show, nothing else: not the fact, and not whether it is a fact of ours, a settled one or one we made up.
 Everything that changes something is a POST from a signed-in player.
 """
-from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.template.loader import render_to_string

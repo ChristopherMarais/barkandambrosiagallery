@@ -15,7 +15,7 @@ from django.urls import URLResolver, get_resolver, reverse
 from beetlesgallery.beetles_app import access_switches, areas
 from beetlesgallery.beetles_app.access_switches import GIVEN, TAKEN
 from beetlesgallery.beetles_app.areas import ACCOUNTS, TICKED
-from beetlesgallery.beetles_app.models import AccessDefault, AreaGrant, KnowledgeFact, KnowledgeOpenGroup
+from beetlesgallery.beetles_app.models import AccessDefault, KnowledgeFact, KnowledgeOpenGroup
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image, make_taxon
 
 User = get_user_model()

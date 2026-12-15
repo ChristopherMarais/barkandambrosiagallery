@@ -17,7 +17,6 @@ What people say about the facts (knowledge_people.py):
 """
 import csv
 
-from django.contrib.auth.decorators import login_required
 from django.db.models import Count, F
 from django.http import Http404, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
