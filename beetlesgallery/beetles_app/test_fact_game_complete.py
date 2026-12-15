@@ -250,8 +250,9 @@ class ProgressionRewardsAndExpertiseTests(ReadingCase):
         }
         badge_keys = set(game_rewards.BADGES.keys())
         self.assertTrue(new_keys.issubset(badge_keys))
+        all_tiered = {k for keys in game_rewards.BADGE_TIERS.values() for k in keys}
         for k in new_keys:
-            self.assertIn(k, game_rewards.BADGE_TIERS)
+            self.assertIn(k, all_tiered)
 
         # First checked source earns source1
         self.ask(self.anna, "yes", fact_id="h1", source=WOOD)
