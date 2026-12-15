@@ -434,12 +434,9 @@
 
   document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
-      for (const id of ['modal-password', 'modal-create-user', 'modal-edit-user']) {
-          const el = document.getElementById(id);
-          if (el && !el.classList.contains('hidden')) {
-              closeModal(id);
-              break;
-          }
+      const openDialog = document.querySelector('[role="dialog"]:not(.hidden)');
+      if (openDialog && openDialog.id) {
+          closeModal(openDialog.id);
       }
   });
 

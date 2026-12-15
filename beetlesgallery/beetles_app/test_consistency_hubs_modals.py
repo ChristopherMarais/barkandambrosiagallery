@@ -226,7 +226,7 @@ class AccountAndPermissionsConsistencyTests(PageBehaviourCase):
             self.assertIn("hit-area", chunk, modal_id)
 
         self.assertIn("e.key !== 'Escape'", html)
-        self.assertIn("'modal-password', 'modal-create-user', 'modal-edit-user'", html)
+        self.assertIn('[role="dialog"]:not(.hidden)', html)
         self.assertIn('id="edit-role" class="select-chevron', html)
         self.assertIn('class="select-chevron mt-1 block w-full h-11', html)
 
