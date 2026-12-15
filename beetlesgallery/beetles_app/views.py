@@ -37,6 +37,7 @@ from .schema import REQUIRED_COLS, MAX_ROWS
 from .forms import TailwindUserCreationForm, PasswordChangeFormStyled, ValidSpeciesUploadForm, DescribedNamesUploadForm
 from .predictions import import_predictions, suggestions_for
 from .roi_reports import REASONS as REPORT_REASONS
+from .site_sections import TAB_CURRENT_KEY
 from .tasks import process_upload_task, process_update_task, build_downloads_task
 
 import pandas as pd
@@ -526,7 +527,7 @@ def _build_gallery_filter_context(base_search_qs, active_filters):
     This used to be two queries per dropdown (~44), each repeating the whole search, so a search took ~30 s.
     """
     from collections import defaultdict
-    from .utils import filter_beetles_queryset, FILTERS_CONFIG
+    from .utils import filter_beetles_queryset, FILTERS_CONFIG, GAME_FILTER_CHOICES
 
     categories = list(dict.fromkeys(cfg["category"] for cfg in FILTERS_CONFIG))
 
@@ -553,8 +554,12 @@ def _build_gallery_filter_context(base_search_qs, active_filters):
                 val = o.strftime("%Y-%m-%d") if hasattr(o, "strftime") else str(o).strip()
                 if val and val not in options:
                     options.append(val)
-        elif cfg["type"] in ("bool", "custom_has_type_status"):
+        elif cfg["type"] in ("bool", "custom_has_rois", "custom_all_rois_val", "custom_has_type_status"):
             options = ["Yes", "No"]
+        elif cfg["type"] == "custom_label_source":
+            options = ["None"] + [label for _, label in Beetles.LabelSource.choices]
+        elif cfg["type"] == "custom_game_filter":
+            options = [label for _, label in GAME_FILTER_CHOICES]
         has_na = bool(results.get(f"n_{param}"))
 
         if has_na:
@@ -665,7 +670,7 @@ def gallery(request):
     query_sig_hash = hashlib.md5(query_sig_raw.encode("utf-8")).hexdigest()
 
     if is_default_view:
-        filters_cache_key = "gallery:default_filters:v2"
+        filters_cache_key = "gallery:default_filters:v3"
         filters_cache_ttl = 60 * 30  # 30 minutes for default view
     else:
         filters_cache_key = f"gallery:filters:{query_sig_hash}"
@@ -913,6 +918,8 @@ def beetle_detail(request, beetle_id):
             "ai_suggestions": suggestions_for([beetle]).get(beetle.id, []),
             # Edit opens the annotation page: shown only to those who may open it (tool_annotate's own check)
             "can_annotate": has_area(request.user, BOXES),
+            # Deselect Browse in the Images tab strip so clicking Browse clearly returns to the Image Browser
+            TAB_CURRENT_KEY: "__none__",
         },
     )
 
@@ -1995,19 +2002,20 @@ def taxonomy_search(request):
 def _build_annotate_filter_context():
     from .utils import FILTERS_CONFIG
     from collections import defaultdict
-    from .models import Beetles
 
     # Single-query aggregation over active records (matching _build_gallery_filter_context)
     base_qs = Beetles.objects.filter(is_deleted=False)
-    categories = list(dict.fromkeys(cfg["category"] for cfg in FILTERS_CONFIG))
+    # tool_annotate.html has its own dedicated #game-filter dropdown above filter_groups
+    annotate_cfgs = [cfg for cfg in FILTERS_CONFIG if cfg["type"] != "custom_game_filter"]
+    categories = list(dict.fromkeys(cfg["category"] for cfg in annotate_cfgs))
 
     aggregates = {}
-    for cfg in FILTERS_CONFIG:
+    for cfg in annotate_cfgs:
         aggregates.update(_filter_options_aggregates(cfg))
     results = base_qs.order_by().aggregate(**aggregates) if aggregates else {}
 
     grouped_filters = defaultdict(list)
-    for cfg in FILTERS_CONFIG:
+    for cfg in annotate_cfgs:
         param = cfg["param"]
         options = []
         if cfg["type"] in ("db", "ref"):
@@ -2017,6 +2025,8 @@ def _build_annotate_filter_context():
                     options.append(val)
         elif cfg["type"] in ("bool", "custom_has_rois", "custom_all_rois_val", "custom_has_type_status"):
             options = ["Yes", "No"]
+        elif cfg["type"] == "custom_label_source":
+            options = ["None"] + [label for _, label in Beetles.LabelSource.choices]
 
         if results.get(f"n_{param}"):
             options.insert(0, "None")
@@ -2039,7 +2049,7 @@ def tool_annotate(request):
     """
     from django.core.cache import cache
 
-    filters_cache_key = "annotate:default_filters:v1"
+    filters_cache_key = "annotate:default_filters:v2"
     filter_context = cache.get(filters_cache_key)
     if filter_context is None:
         filter_context = _build_annotate_filter_context()

@@ -107,7 +107,7 @@ class AnnotationBoxColourTests(PageBehaviourCase):
         # ann-blue was undone by the owner (r7 E3): the colours from before the audit are back
         source = (TEMPLATES / "beetles" / "tool_annotate.html").read_text(encoding="utf-8")
         fn = source[source.index("function drawCanvas"):source.index("function fitToScreen")]
-        self.assertIn("const BOX_VALIDATED = '#10b981', BOX_UNVALIDATED = '#f59e0b', BOX_SELECTED = '#3b82f6';", fn)
+        self.assertIn("const BOX_VALIDATED = '#16a34a', BOX_UNVALIDATED = '#f59e0b', BOX_SELECTED = '#3b82f6';", fn)
         self.assertIn("const boxColor = isSel ? BOX_SELECTED : (validated ? BOX_VALIDATED : BOX_UNVALIDATED);", fn)
         self.assertNotIn("BOX_INK", fn)
         key = source[source.index('data-testid="box-key"'):]
