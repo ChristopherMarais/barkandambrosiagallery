@@ -179,24 +179,26 @@ class UploadAccessTests(PageBehaviourCase):
         self.assertEqual(list(response.context["batches"]), [mine])
 
 class UploadModalTests(PageBehaviourCase):
-    """The upload dialog on My Uploads tells people the size limit up front."""
+    """The upload forms on Images -> Data and Taxonomy -> Data tell people the size limit up front."""
 
     def modal(self):
         self.client.force_login(self.staff)
-        return self.client.get(reverse("data_management")).content.decode()
+        return self.client.get(reverse("images_data")).content.decode()
 
     def test_dialog_states_the_two_gigabyte_limit(self):
         self.assertIn("must be less than 2 GB", self.modal())
 
     def test_dialog_lets_the_browser_check_the_size_before_uploading(self):
         self.assertIn('id="form-upload-new" data-max-bytes="2147483648"', self.modal())
+
     def test_update_and_reference_dialogs_state_and_enforce_their_limits(self):
         self.client.force_login(self.superuser)
-        page = self.client.get(reverse("data_management")).content.decode()
-        self.assertIn('id="form-update-existing" data-max-bytes="10485760"', page)
-        self.assertIn('id="form-upload-taxonomy" data-max-bytes="104857600"', page)
-        self.assertIn("the CSV must be less than 10 MB", page)
-        self.assertIn("the CSV must be less than 100 MB", page)
+        images_page = self.client.get(reverse("images_data")).content.decode()
+        taxonomy_page = self.client.get(reverse("taxonomy_data")).content.decode()
+        self.assertIn('id="form-update-existing" data-max-bytes="10485760"', images_page)
+        self.assertIn("the CSV must be less than 10 MB", images_page)
+        self.assertIn('id="form-upload-taxonomy" data-max-bytes="104857600"', taxonomy_page)
+        self.assertIn("the CSV must be less than 100 MB", taxonomy_page)
 
 
 class ReferenceCsvLimitTests(PageBehaviourCase):
