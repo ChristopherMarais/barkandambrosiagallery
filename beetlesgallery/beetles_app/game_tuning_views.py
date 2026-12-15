@@ -70,8 +70,8 @@ def scoring(request):
     })
 
 
-@area_required(GAME_ADMIN, on_denied="404")
 @require_POST
+@area_required(GAME_ADMIN, on_denied="404")
 def rescore(request):
     """Re-score every answer with the current settings, in the background (the nightly job does the same)."""
     _game_admin(request)

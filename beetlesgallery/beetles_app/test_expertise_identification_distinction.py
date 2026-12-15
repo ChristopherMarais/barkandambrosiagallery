@@ -239,7 +239,7 @@ class WordingTests(ExpertCase):
 
     def test_how_it_works_defines_both_kinds(self):
         faq = text_of(self.page("game_how").split('id="faq"')[1])
-        self.assertIn("What is an expert? There are two kinds, each for one taxon. A Naming expert names "
+        self.assertIn("What is an expert? Expertise is earned one taxon at a time. A Naming expert names "
                       "its beetles reliably, proven on checked beetles across most of its members", faq)
         self.assertIn("A Distinction expert tells its beetles apart just as reliably but may not know their names; "
                       "it doesn’t unlock anything.", faq)
