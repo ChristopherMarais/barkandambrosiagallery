@@ -41,7 +41,7 @@ class AboveTheFoldTests(HomeTestCase):
         header_end = page.index("</header>")
         # The cards carry the sidebar's labels, so look for the hero's own copy (the first one after the header).
         browse_at = page.index(">Images</h2>", header_end)
-        ai_at = page.index(">AI</h2>", header_end)
+        ai_at = page.index(">AI identification</h2>", header_end)
         self.assertLess(header_end, browse_at)
         self.assertLess(browse_at, ai_at)
         # Nothing else (no attribution block, no team section) sits between the header and the first card.
@@ -55,7 +55,7 @@ class NoDuplicateButtonsTests(HomeTestCase):
         page = self.page()
         hero = page[page.index("<header"):page.index("border-t border-b border-gray-100")]
         self.assertEqual(hero.count(">Images</h2>"), 1)
-        self.assertEqual(hero.count(">AI</h2>"), 1)
+        self.assertEqual(hero.count(">AI identification</h2>"), 1)
 
 
 class StatsLinkTests(HomeTestCase):
@@ -214,14 +214,14 @@ class HomeCardIconTests(HomeTestCase):
         for icon in ("fi-rr-picture", "fi-rr-sparkles", "fi-rr-gamepad"):
             with self.subTest(icon=icon):
                 self.assertIn(icon, hero)
-        self.assertNotIn("fi-rr-bug", hero)
+        self.assertNotIn("fi-rr-bug ", hero)
         self.assertNotIn("fi-rr-play", hero)
 
     def test_the_cards_use_the_sidebar_names(self):
         hero = self.hero()
         self.assertIn(">Images</h2>", hero)
         self.assertIn(">Taxonomy</h2>", hero)
-        self.assertIn(">AI</h2>", hero)
+        self.assertIn(">AI identification</h2>", hero)
         self.assertNotIn("Browse Images", hero)
 
 

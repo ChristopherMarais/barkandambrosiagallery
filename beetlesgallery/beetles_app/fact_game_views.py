@@ -6,17 +6,18 @@ The server builds and remembers each statement (a FactGameAnswer row). Its card 
 texts to show, nothing else: not the fact, and not whether it is a fact of ours, a settled one or one we made up.
 Everything that changes something is a POST from a signed-in player.
 """
-from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.views.decorators.http import require_POST
 
 from . import fact_game
+from .areas import GAME_FLAG, GAME_PLAY, area_required
 from .fact_game_rules import JUDGED, SECTIONS
 from .knowledge_people import Refused
 
 FOCUS = "fact_game_focus"   # in the session: the kind of fact this player wants to read about, "" for any
+GROUP = "fact_game_group"   # in the session (Level 3+): beetle group to focus on, "" for any
 GONE = "That one was updated in the meantime. Here is another."
 
 
@@ -24,7 +25,9 @@ def _focus(request):
     """The kind of fact to ask about. A page that sends one sets it."""
     if "focus" in request.POST:
         request.session[FOCUS] = request.POST["focus"] if request.POST["focus"] in SECTIONS else ""
-    return request.session.get(FOCUS, "")
+    if "group" in request.POST:
+        request.session[GROUP] = request.POST["group"].strip()[:120]
+    return request.session.get(FOCUS, ""), request.session.get(GROUP, "")
 
 
 def _reading(request):
@@ -33,8 +36,9 @@ def _reading(request):
 
 def _question(request, note=""):
     """The card with the statement this player answers next, or the one that says there is none."""
-    focus = _focus(request)
-    row = fact_game.next_question(request.user, focus)
+    focus, group = _focus(request)
+    mode = request.POST.get("mode", "")
+    row = fact_game.next_question(request.user, focus, group=group, mode=mode, enforce_unlocks=True)
     context = {"q": fact_game.question(row) if row is not None else None, "note": note,
                "focus": dict(fact_game.FOCUS).get(focus, "")}
     return render_to_string("beetles/includes/fact_game_question.html", context, request)
@@ -44,20 +48,28 @@ def _result(request, row):
     return render_to_string("beetles/includes/fact_game_result.html", fact_game.look(row), request)
 
 
-@login_required
+@area_required(GAME_PLAY)
 def page(request):
-    context = {"available": fact_game.available(), "focus": request.session.get(FOCUS, ""), "kinds": fact_game.FOCUS,
-               **fact_game.reading(request.user)}
+    unlocks = fact_game.unlocks_for(request.user)
+    context = {
+        "available": fact_game.available(),
+        "focus": request.session.get(FOCUS, ""),
+        "group": request.session.get(GROUP, ""),
+        "kinds": fact_game.FOCUS,
+        "unlocks": unlocks,
+        "groups": fact_game.open_groups_for_picker() if unlocks["can_pick_group"] else [],
+        **fact_game.reading(request.user),
+    }
     return render(request, "beetles/fact_game.html", context)
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_POST
 def next_question(request):
     return JsonResponse({"card": _question(request)})
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_POST
 def answer(request):
     """One answer to one statement. Sent a second time, it gives the first result again and scores nothing."""
@@ -76,7 +88,7 @@ def answer(request):
     return JsonResponse({"card": card, "reading": _reading(request)})
 
 
-@login_required
+@area_required(GAME_FLAG, on_denied="json")
 @require_POST
 def flag(request):
     """"Flag this fact" on a result card: a "Question this" vote on the fact's page, with why."""

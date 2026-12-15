@@ -16,7 +16,7 @@ from beetlesgallery.beetles_app.models import UploadBatch
 from beetlesgallery.beetles_app.test_page_uploads import GOOD_CSV, make_zip
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
-PAGE = settings.BASE_DIR / "beetlesgallery" / "templates" / "beetles" / "data_management.html"
+PAGE = settings.BASE_DIR / "beetlesgallery" / "templates" / "beetles" / "includes" / "upload_handler_js.html"
 
 
 class UploadStatusTests(PageBehaviourCase):
@@ -112,7 +112,7 @@ class ResumeInThePageTests(PageBehaviourCase):
 
     def test_the_page_asks_the_server_where_to_carry_on(self):
         self.client.force_login(self.staff)
-        rendered = self.client.get(reverse("data_management"))
+        rendered = self.client.get(reverse("images_data"))
         self.assertContains(rendered, f'const CHUNK_STATUS_URL = "{reverse("upload_chunk_status")}";')
         for code in ("let uploadId = rememberedUploadId(file);", "offset = answer.data.received;",
                      "'Resuming: '", "answer.status === 409", "const CHUNK_ATTEMPTS = 5;", "forgetUploadId(file);"):
@@ -142,6 +142,7 @@ class ResumeInThePageTests(PageBehaviourCase):
         self.assertIn("redirect: 'manual'", self.script)
 
     def test_only_the_new_data_form_sends_in_pieces(self):
-        forms = dict(re.findall(r'<form id="([\w-]+)"([^>]*)>', self.page))
+        html = (settings.BASE_DIR / "beetlesgallery" / "templates" / "beetles" / "images_data.html").read_text(encoding="utf-8")
+        forms = dict(re.findall(r'<form id="([\w-]+)"([^>]*)>', html))
         self.assertIn('data-chunk-input="zip"', forms["form-upload-new"])
         self.assertNotIn("data-chunk-input", forms["form-update-existing"])   # its CSV goes up as before

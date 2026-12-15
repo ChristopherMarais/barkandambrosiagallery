@@ -16,7 +16,6 @@ from functools import wraps
 from django.conf import settings
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth import get_user_model
-from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
@@ -28,11 +27,11 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from . import game, game_board, game_checked, game_discoveries, game_feedback, game_queue, game_levels, game_rewards, game_scoring, game_tips, game_trust
+from . import fact_game, game, game_board, game_checked, game_discoveries, game_feedback, game_queue, game_levels, game_rewards, game_scoring, game_tips, game_trust
 from . import game_answer_review, game_applied, game_crops, game_history_rounds
 from . import game_grid_ladder, game_grow, game_warm
 from . import game_taxa as taxa_tree
-from .areas import ANNOTATE, BOXES, VALIDATE, area_required, has_area
+from .areas import ANNOTATE, BOXES, GAME_ADMIN, GAME_FLAG, GAME_PLAY, VALIDATE, area_required, has_area
 from .models import Beetles, GameAnswer, GameReport, GameRound, ImageLock, LabelReview, PlayerScore, RetroCredit, Taxon
 from .predictions import suggestions_for
 
@@ -82,7 +81,7 @@ def discussions_url():
 # ---------------------------------------------------------------------------
 # Pages
 # ---------------------------------------------------------------------------
-@login_required
+@area_required(GAME_PLAY)
 def game_home(request):
     game_warm.warm_later(request.user, game_warm.MIXED)   # signed in: the first batches are built while they look around
     left_at = game.close_idle_rounds(request.user)   # anything they left open counts now
@@ -109,6 +108,7 @@ def game_home(request):
         "board": board,
         # one accuracy plot per rank (subfamily, tribe, genus, species), not one for everything together
         "rank_standing": game_board.rank_standing(request.user),
+        "fact_summary": fact_game.reading_summary(request.user),
         "goal_floor": game_rewards.daily_goal(),
         "games": games_stats,
         # the public address in production (SITE_URL), this server's own when developing
@@ -177,7 +177,7 @@ def _first_sight_of_proposals(player):
     return True
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_staff_unlocks(request):
     """Old address of the unlocks: they now live on the Game settings page. Saves still work here (old open tabs)."""
     if request.method == "POST":
@@ -198,7 +198,7 @@ def _save_unlocks(request):
     """
     from .models import GamePreference
 
-    if not request.user.is_superuser:
+    if not has_area(request.user, GAME_ADMIN):
         raise Http404("Not found")
     player = get_object_or_404(get_user_model().objects.all(), id=request.POST.get("player"))
     perks = ["all"] if request.POST.get("all") else [p for p in request.POST.getlist("perks") if p in game_levels.PERKS]
@@ -217,7 +217,7 @@ def _unlocks_context(request):
     """The Unlocks section of the Game settings page: the players found (a page at a time) and what each has been given."""
     from .models import GamePreference
 
-    if not request.user.is_superuser:
+    if not has_area(request.user, GAME_ADMIN):
         raise Http404("Not found")
     users = get_user_model().objects.all()
     q = (request.GET.get("q") or "").strip()[:50]
@@ -242,7 +242,7 @@ def _unlocks_context(request):
     return {"rows": rows, "q": q, "unlocks": page}
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_checked_page(request):
     """Old address of the checked beetles: they now live on the History page."""
     return redirect(reverse("game_history") + "?tab=checked")
@@ -252,7 +252,7 @@ HISTORY_PER_PAGE = 20
 UNLOCKS_PER_PAGE = 25
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_history(request):
     """
     A player's history: every session (batch) they played, newest first, with what it earned and a link to its
@@ -317,40 +317,54 @@ def game_history(request):
     })
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_leaderboard(request):
-    """The full leaderboard: by score, accuracy or beetles seen, this week (default), this month or all time,
-    searchable, and per branch."""
-    sort = {"accuracy": "identification"}.get(request.GET.get("sort"), request.GET.get("sort"))   # old links
-    sort = sort if sort in game_board.SORTS else "score"
+    """The full leaderboard: All, Images, or Reading tabs; by score, accuracy or volume; this week (default),
+    this month, this year or all time; searchable, and per branch."""
+    tab = request.GET.get("tab") if request.GET.get("tab") in game_board.TABS else "all"
+    sorts = game_board.READING_SORTS if tab == "reading" else game_board.SORTS
+    raw_sort = request.GET.get("sort")
+    if tab != "reading":
+        raw_sort = {"accuracy": "identification"}.get(raw_sort, raw_sort)   # old links
+    sort = raw_sort if raw_sort in sorts else "score"
     period = request.GET.get("period") if request.GET.get("period") in game_board.PERIODS else "week"
     q = (request.GET.get("q") or "").strip()[:50]
     branch_rank = request.GET.get("rank") if request.GET.get("rank") in game_board.BRANCH_SKILL else ""
     branch_value = (request.GET.get("branch") or "").strip()[:100]
-    rows = game_board.board(sort=sort, period=period, q=q, limit=100)
-    # One "headline" accuracy per row for the compact phone layout (#618 lb-table): whichever game the board is
-    # currently sorted by, or Naming by default, so the number shown always matches what ordered the list.
-    headline_key = {"identification": "id_accuracy", "similarity": "sim_accuracy",
-                    "odd": "odd_accuracy", "select": "select_accuracy"}.get(sort, "id_accuracy")
-    headline_label = {"id_accuracy": "Naming", "sim_accuracy": "Similarity",
-                       "odd_accuracy": "Odd One Out", "select_accuracy": "Find Them All"}[headline_key]
-    # The headline averages every rank of that one game; the row opens on the numbers rank by rank.
-    headline_title = f"{headline_label} accuracy: subfamily, tribe, genus and species together"
-    for row in rows:
-        row["headline_accuracy"] = row.get(headline_key)
-        row["headline_label"] = headline_label
-        row["headline_title"] = headline_title
+    rows = game_board.board(sort=sort, period=period, q=q, limit=100, tab=tab)
+    if tab == "reading":
+        headline_key = "recall_accuracy" if sort == "recall_accuracy" else "check_accuracy"
+        headline_label = "Recall" if sort == "recall_accuracy" else "Checks"
+        headline_title = "Memory check accuracy" if sort == "recall_accuracy" else "Reading check accuracy"
+        for row in rows:
+            row["headline_accuracy"] = row.get(headline_key)
+            row["headline_label"] = headline_label
+            row["headline_title"] = headline_title
+    else:
+        # One "headline" accuracy per row for the compact phone layout (#618 lb-table): whichever game the board is
+        # currently sorted by, or Naming by default, so the number shown always matches what ordered the list.
+        headline_key = {"identification": "id_accuracy", "similarity": "sim_accuracy",
+                        "odd": "odd_accuracy", "select": "select_accuracy"}.get(sort, "id_accuracy")
+        headline_label = {"id_accuracy": "Naming", "sim_accuracy": "Similarity",
+                           "odd_accuracy": "Odd One Out", "select_accuracy": "Find Them All"}[headline_key]
+        # The headline averages every rank of that one game; the row opens on the numbers rank by rank.
+        headline_title = f"{headline_label} accuracy: subfamily, tribe, genus and species together"
+        for row in rows:
+            row["headline_accuracy"] = row.get(headline_key)
+            row["headline_label"] = headline_label
+            row["headline_title"] = headline_title
     return render(request, "beetles/game_leaderboard.html", {
         "rows": rows,
         "branch_rows": game_board.branch_board(branch_rank, branch_value) if branch_rank and branch_value else None,
-        "sort": sort, "period": period, "q": q, "sorts": game_board.SORTS, "periods": game_board.PERIODS,
+        "tab": tab, "tabs": game_board.TABS,
+        "sort": sort, "period": period, "q": q, "sorts": sorts, "periods": game_board.PERIODS,
         "resets_at": game_board.period_end(period),
         "last_week": game_board.last_week_top(),
         "branch_rank": branch_rank, "branch_value": branch_value,
     })
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_profile(request, user_id):
     """A player's public game profile."""
     player = get_object_or_404(get_user_model(), id=user_id)
@@ -359,7 +373,7 @@ def game_profile(request, user_id):
     })
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_unlocks(request):
     """The level ladder, what each level unlocks, and the focus a player can choose with what they have unlocked."""
     from .models import GamePreference
@@ -404,13 +418,15 @@ def game_unlocks(request):
     })
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_expertise(request, user_id=None):
     """The taxonomy tree coloured by how well the player identifies each branch."""
     player = request.user if user_id is None else get_object_or_404(get_user_model(), id=user_id)
     return render(request, "beetles/game_expertise.html", {
         "player": player, "is_self": player == request.user, "tree": game_trust.expertise_tree(player),
         "info": game_levels.for_player(player),
+        "literature_in": fact_game.literature_experts(player),
+        "complete_in": fact_game.complete_experts(player),
     })
 
 
@@ -418,7 +434,7 @@ def _weight_label(weight):
     return int(weight) if float(weight).is_integer() else weight
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_how(request):
     """How the game works and how it is scored, in plain words."""
     return render(request, "beetles/game_how.html", {
@@ -440,7 +456,7 @@ def game_how(request):
     })
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_play(request, mode):
     if mode not in MODES:
         raise Http404("Unknown game mode")
@@ -491,10 +507,11 @@ def _render_report(request, player):
         "is_self": player == request.user,
         "report": game_trust.player_report(player),
         "losses": game_feedback.loss_summary(recent),
+        "fact_summary": fact_game.reading_summary(player),
     })
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_report(request):
     return _render_report(request, request.user)
 
@@ -504,7 +521,7 @@ def game_player_report(request, user_id):
     return _render_report(request, get_object_or_404(get_user_model(), id=user_id))
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_round_review(request, round_id):
     """Feedback on a finished round: each answer next to what the database says."""
     rnd = get_object_or_404(GameRound, id=round_id)
@@ -526,7 +543,7 @@ def game_round_review(request, round_id):
     })
 
 
-@login_required
+@area_required(GAME_FLAG, on_denied="json")
 @require_POST
 def game_report_roi(request):
     """A player reports an ROI from one of their finished rounds as looking wrong."""
@@ -549,7 +566,7 @@ def game_report_roi(request):
     return JsonResponse({"status": report.status, "reason": report.get_reason_display()})
 
 
-@login_required
+@area_required(GAME_FLAG, on_denied="json")
 @require_POST
 def game_report_item(request):
     """
@@ -977,7 +994,7 @@ def _timed(view):
     return timed
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_GET
 def game_crop(request, round_id, index, image, size):
     """
@@ -1008,7 +1025,7 @@ def _finish(rnd):
             "caught_up": game.nothing_to_play(rnd.player, rnd.mode)}   # why, and whether clearing the focus gives more
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_POST
 @_timed
 def game_start(request):
@@ -1071,7 +1088,7 @@ def _prefs(player):
     }
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_POST
 @_timed
 def game_prefs(request):
@@ -1115,7 +1132,7 @@ def game_prefs(request):
     return JsonResponse({"prefs": _prefs(request.user)})
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_POST
 def game_warm_others(request):
     """
@@ -1129,7 +1146,7 @@ def game_warm_others(request):
 UPCOMING = 3   # beetles the feed loads ahead of the one on screen
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_GET
 @_timed
 def game_upcoming(request, round_id):
@@ -1207,7 +1224,7 @@ def _response_ms(body):
     return value if 0 <= value <= MAX_RESPONSE_MS else None
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_POST
 @_timed
 def game_answer(request, round_id):
@@ -1387,7 +1404,7 @@ def _carry_on(rnd, start):
     return _finish(rnd)
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_GET
 @_timed
 def game_item(request, round_id, index):
@@ -1408,7 +1425,7 @@ def game_item(request, round_id, index):
     return JsonResponse({"error": "Out of step with the round; please reload."}, status=409)
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_GET
 def game_prepare(request, round_id):
     """
@@ -1427,7 +1444,7 @@ def game_prepare(request, round_id):
     return JsonResponse({})
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_GET
 def game_past_review(request, round_id, index):
     """
@@ -1442,7 +1459,7 @@ def game_past_review(request, round_id, index):
     return JsonResponse({"review": card})
 
 
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_POST
 def game_exit(request):
     """
@@ -1481,7 +1498,7 @@ def game_exit(request):
 # ---------------------------------------------------------------------------
 # Taxonomy pickers
 # ---------------------------------------------------------------------------
-@login_required
+@area_required(GAME_PLAY, on_denied="json")
 @require_GET
 def game_taxa(request):
     """
@@ -1717,28 +1734,28 @@ def _cell_accuracy(cell):
     return cell["accuracy"] if cell.get("n") else None
 
 
-@login_required
+@area_required(GAME_ADMIN, on_denied="404")
 def game_settings(request):
     """
-    Superusers only: the game's settings page, in two sections. "Review game labels" (open reports, players, label
+    Game admin switch: the game's settings page, in two sections. "Review game labels" (open reports, players, label
     proposals) and "Unlocks" (grant players unlocks). Each section checks its own permission.
     """
-    if not request.user.is_superuser:
+    if not has_area(request.user, GAME_ADMIN):
         raise Http404("Not found")
     if request.method == "POST":   # the only form that posts here: one player's unlocks
         return _save_unlocks(request)
     return render(request, "beetles/game_settings.html", {**_review_context(request), **_unlocks_context(request)})
 
 
-@login_required
+@area_required(GAME_PLAY)
 def game_review(request):
     """Old address of the label review: it is now a section of the Game settings page (paging and sorting kept)."""
     return redirect(_settings_url(request.GET, "review"))
 
 
 def _review_context(request):
-    """Superusers only: open reports, every player's reliability and the label proposals, each paged and sortable."""
-    if not request.user.is_superuser:
+    """Game admin switch: open reports, every player's reliability and the label proposals, each paged and sortable."""
+    if not has_area(request.user, GAME_ADMIN):
         raise Http404("Not found")
     only_trusted = request.GET.get("trusted") == "1"
     entries = game.consensus()
@@ -1790,9 +1807,9 @@ def _pct(value):
     return "" if value is None else f"{value:.3f}"
 
 
-@login_required
+@area_required(GAME_ADMIN, on_denied="404")
 def game_export(request, kind):
-    if not request.user.is_superuser:
+    if not has_area(request.user, GAME_ADMIN):
         raise Http404("Not found")
     return _game_export(request, kind)
 

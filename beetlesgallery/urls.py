@@ -55,6 +55,7 @@ urlpatterns = [
     
     # 2. /beetles/ -> Gallery View (Sidebar "Beetles" links here)
     path('beetles/', beetles_views.gallery, name='beetles_image_browser'),
+    path('beetles/data/', beetles_views.images_data, name='images_data'),
 
     # 3. /taxonomy/ -> Taxonomy Browser (Sidebar "Taxonomy Browser" links here)
     path('taxonomy/', beetles_views.taxonomy_browser, name='taxonomy_browser'),
@@ -69,6 +70,7 @@ urlpatterns = [
     path('taxonomy/edits/add/', knowledge_edit_views.fact_add, name='fact_add'),
     path('taxonomy/edits/decide/', knowledge_edit_views.decide, name='fact_decide'),
     path('taxonomy/edits/changes.csv', knowledge_edit_views.changes_csv, name='changes_csv'),
+    path('taxonomy/data/', beetles_views.taxonomy_data, name='taxonomy_data'),
     path('taxonomy/load/', knowledge_load_views.load_page, name='knowledge_load'),
     path('taxonomy/load/<uuid:job_id>/start/', knowledge_load_views.load_start, name='knowledge_load_start'),
     path('taxonomy/load/<uuid:job_id>/discard/', knowledge_load_views.load_discard, name='knowledge_load_discard'),

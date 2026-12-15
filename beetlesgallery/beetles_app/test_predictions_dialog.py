@@ -28,13 +28,12 @@ class PredictionsDialogTests(PredictionCase):
         return response, delay
 
     def test_the_button_and_dialog_sit_with_the_other_data_actions(self):
-        page = self.client.get(reverse("data_management")).content.decode()
-        self.assertIn("openModal('modal-predictions')", page)
-        self.assertIn('id="form-predictions"', page)
-        self.assertIn("predictions_upload_template.csv", page)
-        self.assertNotIn("<h2 class=\"text-2xl font-bold mb-2 text-gray-800\">Model Predictions</h2>", page)
+        page = self.client.get(reverse("tool_classify")).content.decode()
+        self.assertIn('data-testid="tab-ai-predictions"', page)
+        pred_page = self.client.get(reverse("upload_predictions")).content.decode()
+        self.assertIn("predictions_upload_template.csv", pred_page)
         self.client.force_login(self.staff)   # curators don't have this permission unless granted
-        self.assertNotIn("openModal('modal-predictions')", self.client.get(reverse("data_management")).content.decode())
+        self.assertNotIn('data-testid="tab-ai-predictions"', self.client.get(reverse("tool_classify")).content.decode())
 
     def test_uploading_starts_a_background_job_and_the_status_follows_it(self):
         response, delay = self.send(csv_text(f"{self.roi.id},1733,0.9,,,"), model_name="ibbi", model_version="v1")

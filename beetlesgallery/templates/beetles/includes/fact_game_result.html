@@ -4,12 +4,14 @@ The result card of Check the Source (fact_game.look): what the statement was (a 
 what other readers answered (numbers only), and where the answer went. Only ever shown after the answer.
 {% endcomment %}
 <div class="fg-card" data-testid="fg-result">
-  <div class="card-label">{{ question.kind }}</div>
+  <div class="card-label">{% if is_recall %}Memory check &middot; {% endif %}{{ question.kind }}</div>
   <h2 class="fg-ask"><i>{{ question.name }}</i></h2>
   <p class="fg-says"><strong>{{ question.says.what }} = {% if question.says.italic %}<i>{{ question.says.value }}</i>{% else %}{{ question.says.value }}{% endif %}</strong></p>
   <p class="fg-verdict fg-{{ verdict }}" data-testid="fg-verdict">
-    <i class="fi {% if verdict == "failed" or verdict == "missed" %}fi-rr-cross-small{% else %}fi-rr-check{% endif %}" aria-hidden="true"></i>
-    <span>{% if verdict == "passed" %}Right. This was a check: {% if made %}we made this statement up.{% elif settled %}this fact is settled.{% else %}we are fairly sure of this fact.{% endif %}
+    <i class="fi {% if verdict == "failed" or verdict == "missed" or verdict == "recall_wrong" %}fi-rr-cross-small{% else %}fi-rr-check{% endif %}" aria-hidden="true"></i>
+    <span>{% if verdict == "recall_right" %}Right. You remembered this fact from your earlier reading.
+      {% elif verdict == "recall_wrong" %}Not quite. {% if truth_says == "yes" %}The source states this fact.{% else %}The source does not state this fact.{% endif %} Missing a memory check costs nothing.
+      {% elif verdict == "passed" %}Right. This was a check: {% if made %}we made this statement up.{% elif settled %}this fact is settled.{% else %}we are fairly sure of this fact.{% endif %}
       {% elif verdict == "failed" %}This was a check: {% if made %}we made this statement up. We have no record that this source says it.{% elif settled == "editor" %}this fact is settled, an editor checked it.{% else %}this fact is settled, readers agree on it.{% endif %}
       {% elif verdict == "missed" %}This was a check: we are fairly sure the source says this. The release can be wrong, so it costs nothing.
       {% elif verdict == "matched" %}Thank you. It is settled the way you answered{% if settled == "editor" %}: an editor decided it{% else %}: readers agree{% endif %}.
@@ -17,6 +19,7 @@ what other readers answered (numbers only), and where the answer went. Only ever
       {% else %}Thank you. This fact is not settled yet.{% endif %}</span>
     <strong class="fg-points" data-testid="fg-points">{{ row.points|signed_points }} points</strong>
   </p>
+  {% if not is_recall %}
   {% if not row.paid and verdict != "failed" %}<p class="fg-sure" data-testid="fg-unpaid">This answer earns nothing just now: too many of your latest checks were wrong. Once {{ needs }} of them are right again, your answers earn points as before.</p>
   {% elif verdict == "open" %}<p class="fg-sure">The points are for the reading. If it is settled the way you answered, you get {{ bonus }} more.</p>{% endif %}
   {% if sent %}<p class="fg-sure" data-testid="fg-sent">Your answer{% if row.text %} and your note{% endif %} went to the editors, and show beside the fact on its species page.</p>
@@ -28,6 +31,7 @@ what other readers answered (numbers only), and where the answer went. Only ever
     {% endfor %}
   </ul>
   <p class="fg-hint">{% if readers %}The numbers: what {{ readers }} other reader{{ readers|pluralize }} answered.{% else %}No other reader has answered this one yet.{% endif %}</p>
+  {% endif %}
   <p><a href="{{ species }}" target="_blank" rel="noopener" class="fg-link fg-tap" data-testid="fg-species">See the facts on the species page</a></p>
   {% if can_flag %}
   <details class="fg-flag"{% if denied %} open{% endif %} data-testid="fg-flag">

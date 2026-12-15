@@ -17,6 +17,8 @@ from django.utils import timezone
 from .game_scale import HEX, level_classes, level_hex, level_step, value_step
 from .models import GameAnswer
 
+SOURCE_BEETLE_WEIGHT = 5   # G5: 1 checked source in Check the Source counts as 5 beetles toward daily goal & streak
+
 def daily_goal():
     """The lowest a daily goal can be (GAME_DAILY_GOAL, 20): every new player starts there."""
     return getattr(settings, "GAME_DAILY_GOAL", 20)
@@ -59,6 +61,20 @@ def goal_history(counts, until):
     return goals
 
 
+def _source_day_counts(player, since=None, before=None):
+    """{day: 5 * sources_checked} for judged Check the Source reading answers (source_shown=True)."""
+    from .fact_game_models import FactGameAnswer
+    from .fact_game_rules import JUDGED
+
+    rows = FactGameAnswer.objects.filter(player=player, source_shown=True, choice__in=JUDGED, answered_at__isnull=False)
+    if since is not None:
+        rows = rows.filter(answered_at__date__gte=since)
+    if before is not None:
+        rows = rows.filter(answered_at__lt=before)
+    rows = rows.annotate(day=TruncDate("answered_at", tzinfo=timezone.get_current_timezone())).values("day").annotate(n=Count("id"))
+    return {r["day"]: r["n"] * SOURCE_BEETLE_WEIGHT for r in rows}
+
+
 def _day_counts(player, since=None, before=None):
     rows = labelled(player)
     if since is not None:
@@ -66,7 +82,10 @@ def _day_counts(player, since=None, before=None):
     if before is not None:
         rows = rows.filter(answered_at__lt=before)
     rows = rows.annotate(day=TruncDate("answered_at", tzinfo=timezone.get_current_timezone())).values("day").annotate(n=Count("id"))
-    return {r["day"]: r["n"] for r in rows}
+    out = {r["day"]: r["n"] for r in rows}
+    for day, weighted in _source_day_counts(player, since=since, before=before).items():
+        out[day] = out.get(day, 0) + weighted
+    return out
 
 
 def player_goal(player, day=None):
@@ -84,12 +103,20 @@ def labelled(player, **filters):
 
 def active_days(player):
     """The set of calendar days (server time) on which the player answered something."""
-    days = (
+    from .fact_game_models import FactGameAnswer
+    from .fact_game_rules import JUDGED
+
+    days = set(
         GameAnswer.objects.filter(player=player, skipped=False)
         .annotate(day=TruncDate("answered_at", tzinfo=timezone.get_current_timezone()))
         .values_list("day", flat=True).distinct()
     )
-    return set(days)
+    source_days = (
+        FactGameAnswer.objects.filter(player=player, source_shown=True, choice__in=JUDGED, answered_at__isnull=False)
+        .annotate(day=TruncDate("answered_at", tzinfo=timezone.get_current_timezone()))
+        .values_list("day", flat=True).distinct()
+    )
+    return days | set(source_days)
 
 
 def goal_days(player):
@@ -118,8 +145,16 @@ def streak_days(days, today=None):
 def progress(player):
     """What the home page and the feed's little chip show."""
     from . import game_levels
+    from .fact_game_models import FactGameAnswer
+    from .fact_game_rules import JUDGED
+
     total = labelled(player).count()
-    today = labelled(player, answered_at__date=timezone.localdate()).count()
+    today_date = timezone.localdate()
+    image_today = labelled(player, answered_at__date=today_date).count()
+    source_today = FactGameAnswer.objects.filter(
+        player=player, source_shown=True, choice__in=JUDGED, answered_at__date=today_date,
+    ).count()
+    today = image_today + source_today * SOURCE_BEETLE_WEIGHT
     goal = player_goal(player)
     level = game_levels.for_player(player)
     ranks = game_levels.rank_unlock(level["level"], total, bool(level.get("granted")))
@@ -188,6 +223,22 @@ BADGES = OrderedDict([
     ("weekend", ("Weekend naturalist", "Reach the daily goal on a Saturday and the Sunday after", "fi-rr-calendar-day", True)),
     ("leap", ("Leap beetle", "Play on 29 February", "fi-rr-frog", True)),
     ("fullmoon", ("Full moon", "Play on a night of the full moon", "fi-rr-moon-stars", True)),
+    # Check the Source & Literature expertise (G5/G6)
+    ("source1", ("First source", "Check your first source in Check the Source", "fi-rr-book-alt", True)),
+    ("source10", ("Fact checker", "Check 10 sources in Check the Source", "fi-rr-book-open-cover", True)),
+    ("source50", ("Library regular", "Check 50 sources in Check the Source", "fi-rr-bookmark", True)),
+    ("source250", ("Archivist", "Check 250 sources in Check the Source", "fi-rr-diploma", True)),
+    ("source_proven", ("Proven reader", "Become a proven reader in Check the Source", "fi-rr-badge-check", False)),
+    ("source_flag1", ("Sharp reader", "Flag a fact that leads to an editor update", "fi-rr-flag", False)),
+    ("source_flag10", ("Editor's ally", "10 flagged facts that led to editor updates", "fi-rr-megaphone", False)),
+    ("recall1", ("Good memory", "Get your first memory recall check right without the source", "fi-rr-bulb", False)),
+    ("recall25", ("Walking catalogue", "Get 25 memory recall checks right without the source", "fi-rr-lightbulb-on", False)),
+    ("recall_streak10", ("Photographic", "Get 10 memory recall checks right in a row", "fi-rr-star", False)),
+    ("fact_all_kinds", ("Well-read", "Check sources across all 5 kinds of facts", "fi-rr-layers", True)),
+    ("fact_hosts25", ("Botanist", "Check 25 host plant sources", "fi-rr-leaf", True)),
+    ("fact_places25", ("Cartographer", "Check 25 geographic distribution sources", "fi-rr-map-marker", True)),
+    ("fact_lit_expert", ("Literature expert", "Become a Literature expert in a beetle group", "fi-rr-graduation-cap", False)),
+    ("complete_expert", ("Complete expert", "Hold Naming, Distinction, and Literature expertise in the same beetle group", "fi-rr-crown", False)),
 ])
 
 
@@ -200,9 +251,9 @@ def earned_badges(player, before=None):
     total = done.count()
     per_day = done.annotate(day=TruncDate("answered_at", tzinfo=timezone.get_current_timezone())).values("day").annotate(n=Count("id"))
     # each day is judged against that day's own goal (it adapts, see goal_history)
-    counts = {row["day"]: row["n"] for row in per_day}
+    counts = _day_counts(player, before=before)
     goals = goal_history(counts, max(counts)) if counts else {}
-    per_day = [dict(row, goal=goals.get(row["day"], daily_goal())) for row in per_day]
+    per_day = [{"day": day, "n": n, "goal": goals.get(day, daily_goal())} for day, n in counts.items()]
     goal_days = any(row["n"] >= row["goal"] for row in per_day)
     # the longest run of days with the goal reached, up to the cut-off (only goal days make a streak, #423)
     best = _best_streak({row["day"] for row in per_day if row["n"] >= row["goal"]})
@@ -226,6 +277,7 @@ def earned_badges(player, before=None):
         have.add("species100")
     have |= _harder_badges(player, answers, done, total, best, per_day)
     have |= _calendar_badges(done, per_day)
+    have |= _fact_badges(player, before=before)
     if before is None:
         from .game_levels import for_player
         from .game_trust import distinction_experts, skills_for
@@ -379,6 +431,59 @@ def _calendar_badges(done, per_day):
     return have
 
 
+def _fact_badges(player, before=None):
+    """Check the Source, recall, Literature expert, and Complete expert badges (G5/G6)."""
+    from . import fact_game
+    from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
+    from .fact_game_rules import JUDGED, SECTIONS
+
+    qs = FactGameAnswer.objects.filter(player=player, choice__in=JUDGED)
+    if before is not None:
+        qs = qs.filter(answered_at__lt=before)
+    if not qs.exists():
+        return set()
+    have = set()
+    reading_qs = qs.filter(source_shown=True)
+    sources = reading_qs.count()
+    for key, needed in (("source1", 1), ("source10", 10), ("source50", 50), ("source250", 250)):
+        if sources >= needed:
+            have.add(key)
+    sections_done = set(reading_qs.values_list("section", flat=True).distinct())
+    if set(SECTIONS).issubset(sections_done):
+        have.add("fact_all_kinds")
+    if reading_qs.filter(section="hosts").count() >= 25:
+        have.add("fact_hosts25")
+    if reading_qs.filter(section="places").count() >= 25:
+        have.add("fact_places25")
+
+    recall_rows = list(qs.filter(source_shown=False, right__isnull=False).order_by("answered_at", "pk").values_list("right", flat=True))
+    recall_ok = sum(1 for ok in recall_rows if ok)
+    if recall_ok >= 1:
+        have.add("recall1")
+    if recall_ok >= 25:
+        have.add("recall25")
+    run = best_run = 0
+    for ok in recall_rows:
+        run = run + 1 if ok else 0
+        best_run = max(best_run, run)
+    if best_run >= 10:
+        have.add("recall_streak10")
+
+    if before is None:
+        if FactGameReader.objects.filter(pk=player.pk, proven=True).exists():
+            have.add("source_proven")
+        flags = fact_game.flags_that_led_to_update([player.pk]).get(player.pk, 0)
+        if flags >= 1:
+            have.add("source_flag1")
+        if flags >= 10:
+            have.add("source_flag10")
+        if PlayerFactSkill.objects.filter(player=player, proven=True).exists():
+            have.add("fact_lit_expert")
+        if fact_game.complete_experts(player):
+            have.add("complete_expert")
+    return have
+
+
 def _best_streak(days):
     best = run = 0
     previous = None
@@ -394,12 +499,14 @@ def _best_streak(days):
 # Badges are the one exception to "blue is IBBI-AI, purple the players" (#608): the hardest are blue, and the strange
 # or secret ones purple. Royalty stays with the top level's colour.
 BADGE_TIERS = {
-    "fair": ("first", "ten", "goal", "both", "streak3"),
-    "decent": ("hundred", "streak7", "species1", "comeback"),
-    "good": ("thousand", "streak30", "goal7", "species25", "fivehundred", "genera10", "similar50", "weekend"),
+    "fair": ("first", "ten", "goal", "both", "streak3", "source1", "recall1"),
+    "decent": ("hundred", "streak7", "species1", "comeback", "source10", "source_flag1"),
+    "good": ("thousand", "streak30", "goal7", "species25", "fivehundred", "genera10", "similar50", "weekend",
+             "source50", "fact_all_kinds", "fact_hosts25", "fact_places25", "recall25"),
     "great": ("expert", "species100", "platypod", "ahead", "curator", "marathon", "streak100", "discovery3",
-              "genera50", "fullhouse", "imposters", "splitter", "fungus"),
-    "excellent": ("king",),
+              "genera50", "fullhouse", "imposters", "splitter", "fungus",
+              "source250", "source_proven", "source_flag10", "recall_streak10", "fact_lit_expert"),
+    "excellent": ("king", "complete_expert"),
     "blue": ("flawless", "expert5", "tenthousand", "streak365", "discovery", "lumpsplit", "machine"),
     "purple": ("nightowl", "earlybird", "twins", "lonewolf", "leap", "fullmoon"),
 }

@@ -36,32 +36,45 @@ from functools import wraps
 
 from django.contrib.auth.views import redirect_to_login
 from django.core.cache import cache
+from django.http import Http404, JsonResponse
 from django.shortcuts import render
 
 logger = logging.getLogger(__name__)
 
-DETAILS, DOWNLOAD = "details", "download"
+BROWSE_IMAGES, DETAILS, DOWNLOAD, FLAG_IMAGES = "browse_images", "details", "download", "flag_images"
 BOXES, ANNOTATE, VALIDATE, AI_RECOMMEND = "boxes", "annotate", "validate", "ai_recommend"
 UPLOAD, UPDATE, BULK_VALIDATE, PREDICTIONS, SPECIES = "upload", "update", "bulk_validate", "predictions", "species_tables"
+TAXONOMY_BROWSE, TAXONOMY_DOWNLOAD, FACTS_VOTE, FACTS_COMMENT = (
+    "taxonomy_browse", "taxonomy_download", "facts_vote", "facts_comment",
+)
+AI_IDENTIFY, AI_KEEP_PHOTO = "ai_identify", "ai_keep_photo"
+GAME_PLAY, GAME_FLAG, GAME_ADMIN = "game_play", "game_flag", "game_admin"
+ACCESS_REQUESTS = "access_requests"
+PATHOGENS_VIEW, PATHOGENS_DOWNLOAD, PATHOGENS_PROPOSALS = (
+    "pathogens_view", "pathogens_download", "pathogens_proposals",
+)
 INTERACTIONS, NOTICE, FACTS, BULK_FACTS, LOAD_DATA = "interactions", "site_notice", "facts", "bulk_facts", "load_data"
 
 # The default of a switch for the whole site: who has it without anybody giving it to them
 VISITORS, ACCOUNTS, TICKED = "visitors", "accounts", "ticked"
 LEVEL_LABELS = {VISITORS: "Visitors too", ACCOUNTS: "Every account", TICKED: "Only people I tick"}
-# Which defaults a switch may take, by what it opens. (A page that works without an account may take all three;
-# none of those is a switch yet.)
-READING = (ACCOUNTS, TICKED)    # reading or downloading that needs an account
-EDITING = (TICKED, ACCOUNTS)    # changing curated data: never visitors
-SITE_TOOLS = (TICKED,)          # site-level tools: only people a superuser ticks
+# Which defaults a switch may take, by what it opens.
+PUBLIC = (VISITORS, ACCOUNTS, TICKED)   # pages that work without an account
+READING = (ACCOUNTS, TICKED)            # reading or downloading that needs an account
+EDITING = (TICKED, ACCOUNTS)            # changing curated data: never visitors
+SITE_TOOLS = (TICKED,)                  # site-level tools: only people a superuser ticks
 
 # Where a switch is listed: its section, then its tab. The keys are the ones of site_sections.py (a test keeps the
-# names the same as its tabs'). The Data tabs are planned; Pathogens is outside the sections, as "Site" would be.
+# names the same as its tabs'). Pathogens is outside the sections, as "Site" would be.
 SECTION_LABELS = {"images": "Images", "taxonomy": "Taxonomy", "ai": "AI", "game": "Game", "account": "Account",
                   "pathogens": "Pathogens", "site": "Site"}
 TAB_LABELS = {
     ("images", "browse"): "Browse", ("images", "annotate"): "Annotate", ("images", "bulk_validate"): "Bulk validate",
-    ("images", "data"): "Data", ("taxonomy", "edit"): "Edit", ("taxonomy", "data"): "Data",
-    ("ai", "predictions"): "Predictions", ("account", "site_notice"): "Site notice", ("pathogens", "records"): "Records",
+    ("images", "data"): "Data", ("taxonomy", "browse"): "Browse", ("taxonomy", "edit"): "Edit",
+    ("taxonomy", "data"): "Data", ("ai", "identify"): "Identify", ("ai", "predictions"): "Predictions",
+    ("game", "play"): "Play", ("game", "settings"): "Settings",
+    ("account", "access_requests"): "Access requests", ("account", "site_notice"): "Site notice",
+    ("pathogens", "records"): "Records",
 }
 
 
@@ -85,9 +98,13 @@ class Switch:
 # The one list of switches. To add one for a new page, tab or action: a line here, then check it in the view with
 # @area_required(key) or has_area(user, key). Nothing else (AreaGrant.area is plain text: no migration).
 SWITCHES = (
+    Switch(BROWSE_IMAGES, "Browse images", "Explore the image gallery and filter specimen photos.",
+           "images", "browse", VISITORS, PUBLIC),
     Switch(DETAILS, "Specimen pages", "Open each specimen's page with all its details.",
            "images", "browse", ACCOUNTS, READING),
     Switch(DOWNLOAD, "Downloads", "Download images and their metadata in batches.",
+           "images", "browse", ACCOUNTS, READING),
+    Switch(FLAG_IMAGES, "Flag a wrong label or box", "Flag a wrong box or species name on specimen pages and AI results.",
            "images", "browse", ACCOUNTS, READING),
     Switch(BOXES, "Edit bounding boxes", "Draw, move and remove boxes (not names or other details).",
            "images", "annotate", TICKED, EDITING),
@@ -103,6 +120,14 @@ SWITCHES = (
            "images", "data", TICKED, EDITING),
     Switch(UPDATE, "Update metadata", "Change existing records from a CSV (not their validation).",
            "images", "data", TICKED, EDITING),
+    Switch(TAXONOMY_BROWSE, "Taxonomy browser and taxon pages", "Browse the taxonomy tree and open species and group pages.",
+           "taxonomy", "browse", ACCOUNTS, READING),
+    Switch(TAXONOMY_DOWNLOAD, "Download taxon facts", "Download CSV files of facts for species and groups.",
+           "taxonomy", "browse", ACCOUNTS, READING),
+    Switch(FACTS_VOTE, "Vote on facts", "Agree with or question facts on open taxon groups.",
+           "taxonomy", "browse", ACCOUNTS, READING),
+    Switch(FACTS_COMMENT, "Comment on facts", "Add comments on facts in open taxon groups.",
+           "taxonomy", "browse", ACCOUNTS, READING),
     Switch(FACTS, "Facts from publications", "Update facts, decide about the updates others suggest, open a genus for votes and comments, and hide comments.",
            "taxonomy", "edit", TICKED, EDITING),
     Switch(BULK_FACTS, "Bulk update facts", "Update many facts on the species pages at once, from a CSV. They are on the pages without another editor's review.",
@@ -111,19 +136,37 @@ SWITCHES = (
            "taxonomy", "data", TICKED, SITE_TOOLS, site_tool=True),
     Switch(LOAD_DATA, "Load data", "Upload and load a release of facts from publications (ZIP of .csv.gz tables).",
            "taxonomy", "data", TICKED, SITE_TOOLS, site_tool=True),
+    Switch(AI_IDENTIFY, "Identify with IBBI-AI", "Upload or choose a photo to identify beetles with IBBI-AI.",
+           "ai", "identify", VISITORS, PUBLIC),
+    Switch(AI_KEEP_PHOTO, "Keep uploaded AI photos", "Save submitted AI photos (unvalidated) when the person allows it.",
+           "ai", "identify", VISITORS, PUBLIC),
     Switch(PREDICTIONS, "Model predictions", "Upload AI model predictions for many images.",
            "ai", "predictions", TICKED, SITE_TOOLS, site_tool=True),
+    Switch(GAME_PLAY, "Play the game", "Play Beetle Detective and Check the Source, view reports and leaderboards.",
+           "game", "play", ACCOUNTS, READING),
+    Switch(GAME_FLAG, "Flag a game item", "Flag a beetle photo, box, or fact while playing.",
+           "game", "play", ACCOUNTS, READING),
+    Switch(GAME_ADMIN, "Game settings and scoring", "Manage game settings, scoring, staff unlocks, and exports.",
+           "game", "settings", TICKED, SITE_TOOLS, site_tool=True),
+    Switch(ACCESS_REQUESTS, "Approve access requests", "Review and approve or deny account and access requests.",
+           "account", "access_requests", TICKED, SITE_TOOLS, site_tool=True),
     Switch(NOTICE, "Site notice", "Switch the notice at the top of every page on and off.",
            "account", "site_notice", TICKED, SITE_TOOLS, site_tool=True),
+    Switch(PATHOGENS_VIEW, "View Pathogens page", "Open the ecological interactions preview page and read its tables.",
+           "pathogens", "records", VISITORS, PUBLIC),
+    Switch(PATHOGENS_DOWNLOAD, "Download pathogen records", "Download CSV and Excel exports of pathogen interactions.",
+           "pathogens", "records", ACCOUNTS, READING),
     Switch(INTERACTIONS, "Pathogen records", "Review proposed records, and upload or update records.",
            "pathogens", "records", TICKED, EDITING),
+    Switch(PATHOGENS_PROPOSALS, "Upload pathogen proposals", "Upload proposed pathogen interaction CSVs for review.",
+           "pathogens", "records", TICKED, SITE_TOOLS, site_tool=True),
 )
 BY_KEY = {switch.key: switch for switch in SWITCHES}
 ALL_KEYS = [switch.key for switch in SWITCHES]
 
 # Views of the list, under the names the code has always used: (key, label, description).
 # Part of every account by the code's default (nothing to give while that default stands)
-BASIC_AREAS = [(s.key, s.label, s.description) for s in SWITCHES if s.default == ACCOUNTS]
+BASIC_AREAS = [(s.key, s.label, s.description) for s in SWITCHES if s.default in (VISITORS, ACCOUNTS)]
 BASIC_KEYS = {key for key, _, _ in BASIC_AREAS}
 # Given one by one by the code's default: everything that changes something
 AREAS = [(s.key, s.label, s.description) for s in SWITCHES if s.default == TICKED]
@@ -140,7 +183,7 @@ for _switch in SWITCHES:
 def group_of(key):
     """For an access request: reading (Viewing), what you change (Editing) or site-level configuration (Admin)."""
     switch = BY_KEY[key]
-    return "Admin" if switch.site_tool else "Viewing" if switch.levels == READING else "Editing"
+    return "Admin" if switch.site_tool else "Viewing" if switch.levels in (READING, PUBLIC) else "Editing"
 
 
 # The same areas, grouped (acc-groups, #618): what you change (Editing) and site-level configuration (Admin).
@@ -250,21 +293,44 @@ def has_area(user, area):
     return level == VISITORS or (level == ACCOUNTS and signed_in)
 
 
-def area_required(area, page="accounts/needs_access.html"):
+def area_required(area, page="accounts/needs_access.html", on_denied="page"):
     """
-    For a page that needs one area: people not signed in go to the login page; signed-in people without the area
-    get a short page saying what it needs and where to ask for it (403). ``page``: another template that says so,
-    for a view whose answer is shown inside a page.
+    For a page or endpoint that needs an area (or any one of a tuple of areas): people not signed in go to the login
+    page; signed-in people without the area get:
+      - on_denied="page"  (default): a short 403 page saying what it needs and where to ask for it
+      - on_denied="json": a 403 JSON response (for AJAX/API endpoints)
+      - on_denied="login": redirect to the login page (legacy superuser-only pages)
+      - on_denied="404": Http404 (hidden game admin pages)
     """
+    keys = area if isinstance(area, (tuple, list)) else (area,)
+
     def decorator(view):
         @wraps(view)
         def wrapped(request, *args, **kwargs):
-            if has_area(request.user, area):
+            if any(has_area(request.user, key) for key in keys):
                 return view(request, *args, **kwargs)
             if not getattr(request.user, "is_authenticated", False):
                 return redirect_to_login(request.get_full_path(), "login")
-            return render(request, page, {"area": LABELS.get(area, area)}, status=403)
+            if on_denied == "login":
+                return redirect_to_login(request.get_full_path(), "login")
+            if on_denied == "404":
+                raise Http404("Not found")
+            if on_denied == "json":
+                return JsonResponse({"error": "You do not have access to this action."}, status=403)
+            label = " or ".join(LABELS.get(key, key) for key in keys)
+            return render(request, page, {"area": label}, status=403)
+        wrapped._access_switch = keys
         return wrapped
+    return decorator
+
+
+def area_switch(area):
+    """Mark a view that enforces its switch(es) inside its own body (for the URL guard test)."""
+    keys = area if isinstance(area, (tuple, list)) else (area,)
+
+    def decorator(view):
+        view._access_switch = keys
+        return view
     return decorator
 
 

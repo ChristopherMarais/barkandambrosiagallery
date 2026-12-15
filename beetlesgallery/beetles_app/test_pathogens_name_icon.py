@@ -25,7 +25,10 @@ class PathogensNameTests(SimpleTestCase):
         # Pathogens left the menus (owner, 14 Dec 2026): its only link is on the home page
         base = read("base.html")
         self.assertNotIn("Pathogens", base)
-        self.assertIn(">Pathogens (preview)</a>", read("landing.html"))
+        landing = read("landing.html")
+        self.assertIn('data-testid="home-pathogens-link"', landing)
+        self.assertIn('data-testid="home-pathogens-preview-banner">Preview</span>', landing)
+        self.assertIn(">Pathogens</h2>", landing)
         self.assertNotIn("Ecological Interactions", base)
         self.assertNotIn(">Interactions<", base)
 

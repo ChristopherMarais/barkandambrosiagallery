@@ -76,13 +76,12 @@ class EnforcementTests(AreaCase):
 
     def test_sidebar_and_data_management_show_only_what_is_allowed(self):
         self.client.force_login(self.user)
-        page = self.client.get(reverse("data_management")).content.decode()
         self.assertNotIn('data-testid="tab-images-annotate"', self.client.get(reverse("beetles_image_browser")).content.decode())
-        self.assertNotIn("openModal('modal-upload-new')", page)
+        self.assertEqual(self.client.get(reverse("images_data")).status_code, 403)
         self.assertNotIn("Review proposed interactions", self.client.get(reverse("interactions_preview")).content.decode())
         self.grant(self.user, "annotate", "interactions", "upload")
         self.client.force_login(self.user)
-        page = self.client.get(reverse("data_management")).content.decode()
+        page = self.client.get(reverse("images_data")).content.decode()
         self.assertIn('data-testid="tab-images-annotate"', self.client.get(reverse("beetles_image_browser")).content.decode())
         self.assertIn("openModal('modal-upload-new')", page)
         self.assertIn("Review proposed interactions", self.client.get(reverse("interactions_preview")).content.decode())

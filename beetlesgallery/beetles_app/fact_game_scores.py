@@ -21,11 +21,12 @@ from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
 from . import fact_game_rules as rules
-from .fact_game_models import FactGameAnswer, FactGameReader
+from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
 from .game import game_setting
 from .game_scoring import wrong_cost
 from .knowledge_edits import LIVE, put_on
 from .knowledge_models import KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeRelease, KnowledgeVote
+from .models import Taxon
 
 logger = logging.getLogger(__name__)
 JUDGED = rules.JUDGED
@@ -44,6 +45,20 @@ def work_points():
 def settled_bonus():
     """What is added when a statement is settled the way the reader answered."""
     return float(game_setting("GAME_POINTS_SOURCE_SETTLED", 25))
+
+
+def recall_points_worth():
+    """What answering a recall check correctly without the source earns."""
+    return float(game_setting("GAME_POINTS_SOURCE_RECALL", 30))
+
+
+def lit_expert_thresholds():
+    """(min_checked_in_group, min_judged_in_group, min_accuracy) for Literature expertise per group."""
+    return (
+        int(game_setting("GAME_LIT_EXPERT_MIN_CHECKED", 20)),
+        int(game_setting("GAME_LIT_EXPERT_MIN_JUDGED", 10)),
+        float(game_setting("GAME_TRUST_MIN_ACCURACY", 0.9)),
+    )
 
 
 def trust():
@@ -135,15 +150,17 @@ class Pages:
             for fact_id, user_id, agrees in KnowledgeVote.objects.filter(fact__in=facts).values_list("fact_id", "user_id", "agrees"):
                 self.votes[fact_id].append((user_id, agrees))
 
-    def case(self, row, others, proven):
+    def case(self, row, others, proven, weights=None):
         """What an answer to this row's statement is judged by now, for fact_game_rules.judge: (how the pages state it,
         what the other proven readers answered, why it is not stated). ``others``: the other players' answers to the
-        same statement; ``proven``: the players among them whose answers count."""
+        same statement; ``proven``: the players among them whose answers count; ``weights``: optional {player_id: weight}
+        giving Literature experts in the taxon's group extra weight."""
         readers, counted = [], {row.player_id}   # nobody counts twice: not with an answer and a vote, and never for themselves
         for other in others:
             if other.player_id in proven:
                 counted.add(other.player_id)
-                readers.append(other.choice == rules.YES)
+                w = (weights or {}).get(other.player_id, 1.0)
+                readers.append((other.choice == rules.YES, w))
         facts = self.states(row)
         if not facts:
             return None, readers, self.gone(row) if row.fact_id else ""
@@ -152,9 +169,49 @@ class Pages:
         base = max(rules.release_confidence(fact.level, fact.disputed, fact.against) for fact in facts)
         return rules.Stated(base, editor, sum(votes), len(votes) - sum(votes)), readers, ""
 
-    def judge(self, row, others, proven):
-        """How this answer stands now."""
-        return rules.judge(row.choice, row.kind, *self.case(row, others, proven))
+    def judge(self, row, others, proven, weights=None):
+        """How this answer stands now (reading with source or recall without source)."""
+        stated, readers, gone = self.case(row, others, proven, weights=weights)
+        if not row.source_shown:
+            return rules.judge_recall(row.choice, row.kind, stated, readers, gone)
+        return rules.judge(row.choice, row.kind, stated, readers, gone)
+
+
+def _subject_groups(subjects):
+    """{subject: [(rank, branch), ...]} for species subjects."""
+    species_ids = [s.partition(":")[2] for s in subjects if s.startswith("species:")]
+    if not species_ids:
+        return {}
+    taxa = Taxon.objects.filter(valid_species_id__in=species_ids).values("valid_species_id", "subfamily", "tribe", "genus")
+    out = {}
+    for t in taxa:
+        groups = [(rank, t[rank]) for rank in ("subfamily", "tribe", "genus") if t.get(rank)]
+        out[f"species:{t['valid_species_id']}"] = groups
+    return out
+
+
+def _lit_weights(players, subject_groups):
+    """{subject: {player_id: 2.0}} for players who are Literature experts in any group covering that subject."""
+    if not players or not subject_groups:
+        return {}
+    branches = {branch for groups in subject_groups.values() for _, branch in groups}
+    if not branches:
+        return {}
+    experts = set(
+        PlayerFactSkill.objects.filter(player_id__in=players, proven=True, branch__in=branches)
+        .values_list("player_id", "rank", "branch")
+    )
+    if not experts:
+        return {}
+    by_group = defaultdict(set)
+    for pid, rank, branch in experts:
+        by_group[(rank, branch)].add(pid)
+    out = defaultdict(dict)
+    for subject, groups in subject_groups.items():
+        for group in groups:
+            for pid in by_group.get(group, ()):
+                out[subject][pid] = 2.0
+    return out
 
 
 def score(rows, cause="", others=None):
@@ -176,11 +233,23 @@ def score(rows, cause="", others=None):
     others = answers
     players = {other.player_id for each in others.values() for other in each}
     proven = set(FactGameReader.objects.filter(proven=True, player__in=players).values_list("player_id", flat=True))
-    work, bonus, cost, changed = work_points(), settled_bonus(), wrong_cost(), []
+    sub_groups = _subject_groups({row.subject for row in rows})
+    lit_w = _lit_weights(proven, sub_groups)
+    work, bonus, recall_worth, cost, changed = work_points(), settled_bonus(), recall_points_worth(), wrong_cost(), []
     for row in rows:
-        outcome = pages.judge(row, [other for other in others[row.question] if other.player_id != row.player_id], proven)
-        new = {"right": outcome.right, "confidence": round(outcome.confidence, 4), "settled": outcome.settled, "proof": outcome.proof,
-               "points": rules.points(row.choice, outcome, row.paid, work, bonus, cost)}
+        outcome = pages.judge(
+            row,
+            [other for other in others[row.question] if other.player_id != row.player_id],
+            proven,
+            weights=lit_w.get(row.subject),
+        )
+        pts = (
+            rules.points(row.choice, outcome, row.paid, work, bonus, cost)
+            if row.source_shown
+            else rules.recall_points(row.choice, outcome, recall_worth, cost)
+        )
+        new = {"right": outcome.right, "confidence": round(outcome.confidence, 4), "settled": outcome.settled,
+               "proof": outcome.proof, "points": pts}
         if row.points_first is None:
             new["points_first"] = new["points"]
         elif new["points"] != row.points:
@@ -193,20 +262,92 @@ def score(rows, cause="", others=None):
     return {row.player_id for row in changed}
 
 
+def refresh_fact_skills(players, proven_readers=None):
+    """Recompute PlayerFactSkill (Literature expertise per group) strictly from Check the Source answers."""
+    players = sorted(set(players))
+    if not players:
+        return
+    if proven_readers is None:
+        proven_readers = set(FactGameReader.objects.filter(pk__in=players, proven=True).values_list("pk", flat=True))
+    min_checked, min_judged, min_acc = lit_expert_thresholds()
+    rows = list(
+        FactGameAnswer.objects.filter(player_id__in=players, choice__in=JUDGED)
+        .values("player_id", "subject", "source_shown", "proof", "right")
+    )
+    sub_groups = _subject_groups({r["subject"] for r in rows})
+    tallies = defaultdict(lambda: [0, 0, 0, 0, 0])  # checked, checks, checks_right, recall, recall_right
+    for r in rows:
+        for rank, branch in sub_groups.get(r["subject"], ()):
+            slot = tallies[(r["player_id"], rank, branch)]
+            if r["source_shown"]:
+                slot[0] += 1
+                if r["proof"] is not None:
+                    slot[1] += 1
+                    slot[2] += int(bool(r["proof"]))
+            elif r["right"] is not None:
+                slot[3] += 1
+                slot[4] += int(bool(r["right"]))
+
+    existing = {
+        (s.player_id, s.rank, s.branch): s
+        for s in PlayerFactSkill.objects.filter(player_id__in=players)
+    }
+    now = timezone.now()
+    to_create, to_update = [], []
+    seen_keys = set()
+    for (pid, rank, branch), (checked, checks, checks_right, recall, recall_right) in tallies.items():
+        seen_keys.add((pid, rank, branch))
+        judged = checks + recall
+        right = checks_right + recall_right
+        is_expert = rules.lit_expert(pid in proven_readers, checked, judged, right, min_checked, min_judged, min_acc)
+        prev = existing.get((pid, rank, branch))
+        if prev is None:
+            to_create.append(PlayerFactSkill(
+                player_id=pid, rank=rank, branch=branch,
+                checked=checked, checks=checks, checks_right=checks_right,
+                recall=recall, recall_right=recall_right,
+                proven=is_expert, proven_at=now if is_expert else None,
+            ))
+        else:
+            was = prev.proven
+            prev.checked, prev.checks, prev.checks_right = checked, checks, checks_right
+            prev.recall, prev.recall_right = recall, recall_right
+            prev.proven = is_expert
+            if is_expert and not was:
+                prev.proven_at = now
+            elif not is_expert:
+                prev.proven_at = None
+            to_update.append(prev)
+    stale_ids = [s.pk for key, s in existing.items() if key not in seen_keys]
+    if stale_ids:
+        PlayerFactSkill.objects.filter(pk__in=stale_ids).delete()
+    if to_create:
+        PlayerFactSkill.objects.bulk_create(to_create, ignore_conflicts=True)
+    if to_update:
+        PlayerFactSkill.objects.bulk_update(
+            to_update, ["checked", "checks", "checks_right", "recall", "recall_right", "proven", "proven_at"],
+            batch_size=500,
+        )
+
+
 def count_again(players):
-    """Count these players' totals again from their answers. Returns those who became proven readers, or no longer are."""
+    """Count these players' totals again from their answers, update Literature skills and unified PlayerScore.
+    Returns those who became proven readers, or no longer are."""
     players = sorted(set(players))
     if not players:
         return set()
     least, accuracy = trust()
     flipped = set()
+    proven_now = set()
     with transaction.atomic():   # rows of answers are always locked before these, never after
         readers = list(FactGameReader.objects.select_for_update().filter(pk__in=players).order_by("pk"))
         if len(readers) < len(players):
             FactGameReader.objects.bulk_create([FactGameReader(player_id=pk) for pk in players], ignore_conflicts=True)
             readers = list(FactGameReader.objects.select_for_update().filter(pk__in=players).order_by("pk"))
         sums = {one["player"]: one for one in FactGameAnswer.objects.filter(player__in=players, choice__in=JUDGED).values("player").annotate(
-            n_answers=Count("id"), n_checks=Count("id", filter=Q(proof__isnull=False)), n_checks_right=Count("id", filter=Q(proof=True)),
+            n_answers=Count("id", filter=Q(source_shown=True)),
+            n_checks=Count("id", filter=Q(source_shown=True, proof__isnull=False)),
+            n_checks_right=Count("id", filter=Q(source_shown=True, proof=True)),
             total=Sum("points"))}
         for reader in readers:
             found = sums.get(reader.pk, {})
@@ -215,9 +356,14 @@ def count_again(players):
                 setattr(reader, name, found.get(f"n_{name}") or 0)
             reader.points = round(found.get("total") or 0.0, 2)
             reader.proven = rules.proven(reader.checks, reader.checks_right, least, accuracy)
+            if reader.proven:
+                proven_now.add(reader.pk)
             if reader.proven != was:
                 flipped.add(reader.pk)
         FactGameReader.objects.bulk_update(readers, COUNTED, batch_size=500)
+        refresh_fact_skills(players, proven_now)
+    from .game_scoring import sync_player_scores
+    sync_player_scores(players)
     return flipped
 
 

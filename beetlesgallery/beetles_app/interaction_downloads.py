@@ -11,12 +11,12 @@ Downloads of the interactions, built from the database. Viewing the page is free
 import csv
 import io
 
-from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
 from . import interaction_data as data
+from .areas import PATHOGENS_DOWNLOAD, area_required
 
 RECORD_COLUMNS = [
     "Records ID", "Beetle Host", "Beetle Host IDs", "categories", "pathogens", "country or region", "ecological relationship",
@@ -73,7 +73,7 @@ def _workbook(all_tables):
     return buffer.getvalue()
 
 
-@login_required
+@area_required(PATHOGENS_DOWNLOAD)
 @require_GET
 def interactions_download(request, name, ext):
     all_tables = tables()

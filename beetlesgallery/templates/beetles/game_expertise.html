@@ -45,6 +45,8 @@
     <ul class="space-y-1 mb-1.5">
       <li class="flex items-center gap-2"><span class="tree-dot mark-expert" aria-hidden="true"></span><span><strong>Naming expert</strong>: names a taxon&rsquo;s beetles in Naming and Find Them All.</span></li>
       <li class="flex items-center gap-2"><span class="tree-tri mark-expert" aria-hidden="true"></span><span><strong>Distinction expert</strong>: tells them apart in Similarity and Odd One Out.</span></li>
+      <li class="flex items-center gap-2"><i class="fi fi-rr-book-alt text-green-700" aria-hidden="true"></i><span><strong>Literature expert</strong>: checks sources reliably in Check the Source.</span></li>
+      <li class="flex items-center gap-2"><i class="fi fi-rr-crown text-gray-900" aria-hidden="true"></i><span><strong>Complete expert</strong>: Naming, Distinction and Literature expert in one group.</span></li>
     </ul>
     <p>Either one, in a taxon: at least {% widthratio tree.min_accuracy 1 100 %}% correct over {{ tree.min_judged|digit_groups }} or more checked answers, covering {% widthratio tree.children_share 1 100 %}% of its members (a tribe&rsquo;s genera, a genus&rsquo;s species) with at least {{ tree.per_species|digit_groups }} answers each.</p>
   </section>
@@ -62,6 +64,23 @@
       <span class="flex items-center gap-1" data-testid="legend-expert"><span class="tree-dot mark-expert"></span><span class="tree-tri mark-expert"></span>Expert</span>
     </div>
   </div>
+
+  {% if literature_in or complete_in %}
+  <section class="mb-6 p-3 border border-gray-200 rounded-xl text-sm" data-testid="expertise-literature">
+    {% if complete_in %}
+    <h2 class="font-semibold text-gray-900 mb-1.5">Complete expert in</h2>
+    <ul class="flex flex-wrap gap-2 mb-3" data-testid="expertise-complete">
+      {% for e in complete_in %}<li class="px-3 py-1 rounded-full bg-gray-900 text-white text-xs"><i class="fi fi-rr-crown"></i> {{ e.rank }} <span class="{% if e.rank == 'genus' %}italic{% endif %}">{{ e.branch }}</span></li>{% endfor %}
+    </ul>
+    {% endif %}
+    {% if literature_in %}
+    <h2 class="font-semibold text-gray-900 mb-1.5">Literature expert in</h2>
+    <ul class="flex flex-wrap gap-2">
+      {% for e in literature_in %}<li class="px-3 py-1 rounded-full border border-green-200 bg-green-50 text-green-800 text-xs"><i class="fi fi-rr-book-alt"></i> {{ e.rank }} <span class="{% if e.rank == 'genus' %}italic{% endif %}">{{ e.branch }}</span> ({{ e.checked|digit_groups }} sources)</li>{% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  {% endif %}
 
   <div class="flex flex-wrap items-center gap-2 p-3 mb-3 bg-gray-50 border border-gray-200 rounded-xl">
     {% include "beetles/includes/expertise_marks.html" with n=tree.root %}<span class="tree-name {% if tree.root.status == 'expert' %}font-bold {% endif %}text-gray-900">Subfamilies</span>

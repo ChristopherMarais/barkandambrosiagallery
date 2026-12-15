@@ -3,7 +3,7 @@ only when the game has questions (fact_game.available), so nothing changes there
 opened."""
 from django import template
 
-from beetlesgallery.beetles_app import fact_game, fact_game_scores
+from beetlesgallery.beetles_app import fact_game, fact_game_scores, game_rewards
 from beetlesgallery.beetles_app.game_scoring import wrong_cost
 from beetlesgallery.beetles_app.fact_game_models import FactGameReader
 
@@ -28,8 +28,16 @@ def source_game_tile(context):
 def source_game_numbers():
     """{% source_game_numbers as n %}: the points and limits of the game, as the settings have them now."""
     work, (last, share, _) = fact_game_scores.work_points(), fact_game_scores.guard()
-    return {"read": round(work), "cost": round(work * wrong_cost()), "bonus": round(fact_game_scores.settled_bonus()),
-            "last": last, "right": f"{share:.0%}"}
+    return {
+        "read": round(work),
+        "cost": round(work * wrong_cost()),
+        "bonus": round(fact_game_scores.settled_bonus()),
+        "recall": round(fact_game_scores.recall_points_worth()),
+        "recall_days": fact_game.recall_delay_days(),
+        "beetles_per_source": game_rewards.SOURCE_BEETLE_WEIGHT,
+        "last": last,
+        "right": f"{share:.0%}",
+    }
 
 
 @register.filter

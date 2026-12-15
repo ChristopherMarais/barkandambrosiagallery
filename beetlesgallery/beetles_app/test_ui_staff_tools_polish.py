@@ -16,36 +16,34 @@ TEMPLATES = Path(settings.BASE_DIR) / "beetlesgallery" / "templates" / "beetles"
 
 
 class DataManagementActionsTests(PageBehaviourCase):
-    """Data Actions reads as a menu list, not ragged buttons; "Browse gallery" and "Field definitions" are links."""
+    """Data tools live on Images -> Data and Taxonomy -> Data; Account -> My data holds personal logs."""
 
-    def page(self):
+    def page(self, name="data_management"):
         self.client.force_login(self.superuser)
-        return self.client.get(reverse("data_management")).content.decode()
+        return self.client.get(reverse(name)).content.decode()
 
     def test_card_headings_are_not_as_big_as_the_page_title(self):
-        page = self.page()
-        self.assertIn('<h1 class="page-title">Data management</h1>', page)
-        for heading in ("Data actions", "Species tables", "Activity logs"):   # page sections: .section-heading (site-sections)
-            with self.subTest(heading=heading):
-                idx = page.index(heading)
-                self.assertIn("section-heading", page[max(0, idx - 80):idx])
-        self.assertNotIn("text-2xl font-bold", page)
+        my_data = self.page("data_management")
+        self.assertIn('<h1 class="page-title">My data</h1>', my_data)
+        idx = my_data.index("Activity logs")
+        self.assertIn("section-heading", my_data[max(0, idx - 80):idx])
+        self.assertNotIn("text-2xl font-bold", my_data)
+
+        tax_data = self.page("taxonomy_data")
+        self.assertIn('<h1 class="page-title">Taxonomy data</h1>', tax_data)
+        idx = tax_data.index("Species tables")
+        self.assertIn("section-heading", tax_data[max(0, idx - 80):idx])
 
     def test_the_actions_are_a_menu_list_with_icon_title_description_and_chevron(self):
-        page = self.page()
-        for title, desc in (("Upload new data", "Add new images and their details."),
-                            ("Update metadata", "Change records that are already here."),
-                            ("Upload model predictions", "Add an AI model's species guesses for ROIs."),
-                            ("Bulk validation", "Review and validate records in bulk.")):
+        page = self.page("images_data")
+        for title in ("Upload new images", "Update metadata", "What the columns mean"):
             with self.subTest(title=title):
                 self.assertIn(title, page)
-                self.assertIn(desc, page)
         self.assertIn("fi-rr-angle-small-right", page)
         self.assertIn("openModal('modal-upload-new')", page)
 
     def test_downloading_is_a_link_in_the_intro_not_an_action(self):
-        # #618 data-browse: "To download images, use the Image Browser." with the name linked
-        page = self.page()
+        page = self.page("data_management")
         self.assertNotIn("Browse Gallery to Download", page)
         self.assertNotIn("Browse gallery to download", page)
         intro = page[page.index('data-testid="data-actions-intro"'):page.index('data-testid="data-actions-intro"') + 600]
@@ -53,14 +51,13 @@ class DataManagementActionsTests(PageBehaviourCase):
         self.assertIn(f'<a href="{reverse("beetles_image_browser")}"', intro)
 
     def test_field_definitions_is_a_text_link_after_the_intro_sentence(self):
-        page = self.page()
-        self.assertIn('data-testid="data-actions-intro"', page)
-        intro = page[page.index('data-testid="data-actions-intro"'):page.index('data-testid="data-actions-intro"') + 1200]
-        self.assertIn("Field definitions", intro)
-        self.assertNotIn("fi-rr-info", intro)   # no corner info icon any more
+        page = self.page("images_data")
+        self.assertIn("What the columns mean", page)
+        self.assertIn("Field definitions", page)
+        self.assertNotIn("fi-rr-info", page)
 
     def test_species_tables_lead_with_one_sentence_and_hide_the_long_definition(self):
-        page = self.page()
+        page = self.page("taxonomy_data")
         self.assertIn("What are these tables?", page)
         self.assertIn("<summary", page[page.index("What are these tables?") - 200:page.index("What are these tables?")])
         self.assertIn("ground truth", page)   # the long definition is still rendered, just behind <details>

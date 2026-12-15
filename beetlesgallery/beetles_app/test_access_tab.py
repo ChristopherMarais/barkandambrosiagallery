@@ -90,11 +90,12 @@ class ListTests(AccessTabCase):
             self.assertIn(switch.label, page)
         for heading, _ in areas.PAGES:
             self.assertIn(heading, page)
-        # a site-level tool has one default and no select; the others offer what they may take, never visitors
+        # a site-level tool has one default and no select; public switches offer Visitors too, others never do
         site_tools = sum(1 for s in areas.SWITCHES if s.site_tool)
+        public_switches = sum(1 for s in areas.SWITCHES if areas.VISITORS in s.levels)
         self.assertEqual(page.count('data-testid="switch-level-fixed"'), site_tools)
         self.assertEqual(page.count('data-testid="switch-level"'), len(areas.SWITCHES) - site_tools)
-        self.assertNotIn("Visitors too", page)
+        self.assertEqual(page.count(">Visitors too</option>"), public_switches)
 
     def test_the_people_a_switch_was_given_to_and_taken_from_link_to_their_window(self):
         AreaGrant.objects.create(user=self.basic, area="bulk_validate")
@@ -206,7 +207,9 @@ class WhoHasWhatTests(AccessTabCase):
         self.assertEqual(basic["upload"], (False, "not given"))
         self.assertTrue(all(cell == (True, "superuser") for cell in self.cells("super").values()))
         User.objects.filter(pk=self.basic.pk).update(is_active=False)
-        self.assertTrue(all(cell == (False, "account switched off") for cell in self.cells("basic").values()))
+        levels = areas.current_levels()
+        self.assertTrue(all(cell == (levels[key] == areas.VISITORS, "account switched off")
+                            for key, cell in self.cells("basic").items()))
 
     def test_it_says_what_has_area_says(self):
         for row in access_switches.who_has_what():

@@ -53,14 +53,15 @@ class UploadComponentTests(SimpleTestCase):
                 self.assertIn('type_label=".csv" max_mb=max_mb', source)
 
     def test_the_data_management_dialogs_use_the_drop_zone_and_keep_their_field_names(self):
-        source = template("beetles/data_management.html")
-        self.assertEqual(source.count('{% include "beetles/includes/drop_zone.html"'), 5)
-        self.assertIn('input_id="new-csv-file" name="csv_file"', source)
-        self.assertIn('input_id="new-zip-file" name="zip"', source)   # the chunked upload finds it by name
-        self.assertIn('data-chunk-input="zip"', source)
-        self.assertIn('input_id="update-csv-file" name="csv_file"', source)
-        self.assertIn('input_id="predictions-file" name="csv_file"', source)
-        self.assertIn('input_id="taxonomy-csv-file" name="csv_file"', source)
+        images_data = template("beetles/images_data.html")
+        taxonomy_data = template("beetles/taxonomy_data.html")
+        self.assertEqual(images_data.count('{% include "beetles/includes/drop_zone.html"'), 3)
+        self.assertIn('input_id="new-csv-file" name="csv_file"', images_data)
+        self.assertIn('input_id="new-zip-file" name="zip"', images_data)   # the chunked upload finds it by name
+        self.assertIn('data-chunk-input="zip"', images_data)
+        self.assertIn('input_id="update-csv-file" name="csv_file"', images_data)
+        self.assertEqual(taxonomy_data.count('{% include "beetles/includes/drop_zone.html"'), 1)
+        self.assertIn('input_id="taxonomy-csv-file" name="csv_file"', taxonomy_data)
 
     def test_the_zone_carries_the_input_and_shows_type_and_limit(self):
         html = render("beetles/includes/drop_zone.html", {
@@ -85,11 +86,11 @@ class ButtonRoleTests(SimpleTestCase):
     """site-buttons: btn-main once per page, btn-primary to commit a form, btn-secondary for the rest."""
 
     def test_the_data_management_dialogs_commit_with_btn_primary(self):
-        source = template("beetles/data_management.html")
-        for button_id in ("btn-submit-new", "btn-submit-update", "btn-submit-predictions", "btn-submit-taxonomy"):
+        combined = template("beetles/images_data.html") + template("beetles/taxonomy_data.html")
+        for button_id in ("btn-submit-new", "btn-submit-update", "btn-submit-taxonomy"):
             with self.subTest(button=button_id):
-                self.assertIn('class="btn-primary"', opening_tag(source, f'id="{button_id}"'))
-        self.assertNotIn("border-red-300 bg-red-50 px-4 py-2", source)   # Cancel is not a danger
+                self.assertIn('class="btn-primary"', opening_tag(combined, f'id="{button_id}"'))
+        self.assertNotIn("border-red-300 bg-red-50 px-4 py-2", combined)   # Cancel is not a danger
 
     def test_the_image_browser_has_one_main_button_search(self):
         source = template("beetles/image_browser.html")

@@ -2,13 +2,12 @@
 import os
 
 from django.conf import settings
-from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, StreamingHttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
 from . import interaction_upload as upload
-from .areas import INTERACTIONS, area_required
+from .areas import INTERACTIONS, PATHOGENS_DOWNLOAD, area_required
 from .models import PathogenInteraction
 from .views import _format_size
 
@@ -18,7 +17,7 @@ class _Echo:
         return value
 
 
-@login_required
+@area_required(PATHOGENS_DOWNLOAD)
 def interactions_export(request):
     """The interactions in the database as a CSV, with record_id, ready to edit and upload again."""
     import csv

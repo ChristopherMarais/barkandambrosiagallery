@@ -70,7 +70,16 @@
           </div>
         </a>
         {% endfor %}
-        <a href="{% url 'interactions_preview' %}" class="self-center text-sm text-gray-500 underline hover:text-gray-800 py-3 -my-3" data-testid="home-pathogens-link">Pathogens (preview)</a>
+        <a href="{% url 'interactions_preview' %}" class="group relative flex items-center gap-4 p-5 bg-white border border-gray-200 rounded-2xl hover:border-gray-300 hover:bg-gray-50 transition-colors overflow-hidden" data-testid="home-pathogens-link">
+          <span class="absolute top-0 right-0 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-gray-100 text-gray-600 border-b border-l border-gray-200 rounded-bl-lg" data-testid="home-pathogens-preview-banner">Preview</span>
+          <div class="flex items-center justify-center w-12 h-12 shrink-0 bg-gray-100 text-gray-700 rounded-xl">
+            <i class="fi fi-rr-bug-slash flex text-xl"></i>
+          </div>
+          <div>
+            <h2 class="font-bold text-gray-900 text-lg">Pathogens</h2>
+            <p class="text-sm text-gray-500">Explore beetle-pathogen interaction records.</p>
+          </div>
+        </a>
       </div>
     </div>
   </div>

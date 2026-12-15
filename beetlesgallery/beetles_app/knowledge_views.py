@@ -17,9 +17,8 @@ What people say about the facts (knowledge_people.py):
 """
 import csv
 
-from django.contrib.auth.decorators import login_required
 from django.db.models import Count, F
-from django.http import Http404, StreamingHttpResponse
+from django.http import Http404, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -28,7 +27,7 @@ from django.utils.text import slugify
 from django.views.decorators.http import require_GET, require_POST
 
 from . import knowledge, knowledge_edits as edits, knowledge_people as people
-from .areas import FACTS, area_required
+from .areas import FACTS, FACTS_COMMENT, FACTS_VOTE, TAXONOMY_BROWSE, TAXONOMY_DOWNLOAD, area_required
 from .knowledge_models import (KnowledgeComment, KnowledgeConflict, KnowledgeEvidence, KnowledgeFact, KnowledgeOpenGroup,
                                KnowledgeTaxon, KnowledgeVote)
 from .knowledge_sheet import cell
@@ -74,7 +73,7 @@ def tabs_of(url, mode, tree):
             TAB_CURRENT_KEY: "edit" if mode else "browse"}
 
 
-@login_required
+@area_required(TAXONOMY_BROWSE)
 @require_GET
 def species_page(request, species_id):
     taxon = get_object_or_404(Taxon, valid_species_id=species_id)
@@ -93,7 +92,7 @@ def species_page(request, species_id):
     return render(request, "beetles/taxon_page.html", {**context, **tabs_of(reverse("species_page", args=[species_id]), mode, context["tree"])})
 
 
-@login_required
+@area_required(TAXONOMY_BROWSE)
 @require_GET
 def taxon_find(request):
     """The search box on the pages. ?list=1: the suggestions; otherwise straight to the best one."""
@@ -103,7 +102,7 @@ def taxon_find(request):
     return redirect(found[0]["link"] if found else "taxonomy_browser")
 
 
-@login_required
+@area_required(TAXONOMY_BROWSE)
 @require_GET
 def group_page(request, rank, name):
     name = _group(rank, name)
@@ -124,7 +123,7 @@ def group_page(request, rank, name):
                                       **tabs_of(reverse("group_page", args=[rank, name]), mode, context["tree"])})
 
 
-@login_required
+@area_required(TAXONOMY_BROWSE)
 @require_GET
 def fact_card(request, fact_id):
     """One fact: what it says, every source for and against it, and what people say about it."""
@@ -177,7 +176,7 @@ def _changed(request, fact, change):
     return card(request, fact)
 
 
-@login_required
+@area_required(FACTS_VOTE)
 @require_POST
 def fact_vote(request, fact_id):
     fact, sent = get_fact(fact_id), request.POST
@@ -185,14 +184,14 @@ def fact_vote(request, fact_id):
         fact, request.user, sent.get("says", "?"), sent.get("reason", ""), sent.get("text", "")))
 
 
-@login_required
+@area_required(FACTS_COMMENT)
 @require_POST
 def fact_comment(request, fact_id):
     fact = get_fact(fact_id)
     return _changed(request, fact, lambda: people.comment(fact, request.user, request.POST.get("text", "")))
 
 
-@login_required
+@area_required(FACTS_COMMENT)
 @require_POST
 def comment_hide(request, comment_id):
     """Hide a comment (the writer, or an editor with a reason), or show it again (an editor)."""
@@ -212,6 +211,8 @@ def group_open(request, rank, name):
         KnowledgeOpenGroup.objects.get_or_create(subject=f"{rank}:{name}", defaults={"opened_by": request.user})
     else:
         KnowledgeOpenGroup.objects.filter(subject=f"{rank}:{name}").delete()
+    if request.POST.get("panel") == "1":
+        return JsonResponse({"ok": True})
     return redirect(reverse("group_page", args=[rank, name]) + "?edit=1")   # the box is on the Edit side
 
 
@@ -254,14 +255,14 @@ def _download(subjects, name):
     return response
 
 
-@login_required
+@area_required(TAXONOMY_DOWNLOAD)
 @require_GET
 def species_csv(request, species_id):
     taxon = get_object_or_404(Taxon, valid_species_id=species_id)
     return _download([knowledge.species_subject(species_id)], taxon.scientific_name)
 
 
-@login_required
+@area_required(TAXONOMY_BROWSE)
 @require_GET
 def group_shared(request, rank, name):
     """Which species are behind one line of "Shared by its species", for the pop-up."""
@@ -275,7 +276,7 @@ def group_shared(request, rank, name):
         "has": found["has"][:shown], "n_has": len(found["has"]), "others": found["others"][:shown], "n_others": len(found["others"])})
 
 
-@login_required
+@area_required(TAXONOMY_DOWNLOAD)
 @require_GET
 def group_csv(request, rank, name):
     """The group and every species in it. Not for a subfamily: that is nearly the whole release."""

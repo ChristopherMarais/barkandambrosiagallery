@@ -197,13 +197,24 @@ def for_player(player):
     """
     describe() for this player, plus any unlocks a superuser granted them, and any they kept from before the levels
     changed (those count as unlocks, but unlike a grant they don't open every rank).
+    Fact-game reading reliability can help raise a player's level, while image-label proposals stay gated by
+    image-only rating (PlayerScore.rating) or an explicit grant.
     """
-    from .game_scoring import score_for
+    from .fact_game_models import FactGameReader
+    from .game_scoring import score_for, wilson
+
     s = score_for(player)
-    info = describe(s.score, s.rating)
+    reader = FactGameReader.objects.filter(pk=player.pk).first()
+    fact_rating = wilson(reader.checks_right, reader.checks) if reader and reader.checks else 0.0
+    level_rating = max(s.rating, fact_rating)
+    info = describe(s.score, level_rating)
     granted_perks, kept_perks = _preference_perks(player)
     extra = _granted_from(granted_perks)
     kept = {p for p in kept_perks if p in PERKS}
+    # Image label proposals always require image-only rating (unless explicitly granted/kept)
+    if PROPOSALS in info["perks"] and s.rating < LEVELS[proposal_level() - 1][1] and PROPOSALS not in (extra | kept):
+        info["perks"] = info["perks"] - {PROPOSALS}
+        info["proposals"] = False
     if extra or kept:
         info["perks"] = info["perks"] | extra | kept
         info["proposals"] = PROPOSALS in info["perks"]
@@ -246,12 +257,15 @@ def rank_unlock(level, answered, granted_any=False):
 
 
 def rank_for(player):
-    """rank_unlock() for this player."""
+    """rank_unlock() for this player. Uses image-only reliability so Check the Source never unlocks image ranks."""
+    from .game_scoring import score_for
     from .models import GameAnswer
 
     info = for_player(player)
+    s = score_for(player)
+    image_level = level_index(s.score, s.rating) + 1
     answered = GameAnswer.objects.filter(player=player, skipped=False).count()
-    return rank_unlock(info["level"], answered, bool(info.get("granted")))
+    return rank_unlock(image_level, answered, bool(info.get("granted")))
 
 
 def table():

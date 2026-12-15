@@ -150,8 +150,7 @@ class UploadTests(ClassifyCase):
         self.assertEqual(ModelPrediction.objects.filter(roi=roi).count(), 2)
 
     def test_the_upload_pages_say_how_many_were_left_out(self):
-        for page in ("upload_predictions.html", "data_management.html"):
-            self.assertIn("left out: a better model already named those beetles.", (TEMPLATES / page).read_text(encoding="utf-8"))
+        self.assertIn("left out: a better model already named those beetles.", (TEMPLATES / "upload_predictions.html").read_text(encoding="utf-8"))
 
 
 class PageTextTests(ClassifyCase):

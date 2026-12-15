@@ -1154,7 +1154,14 @@ class KnowledgeLoadJobAdmin(KnowledgeAdmin):
 
 # --- Check the Source, the reading game (fact_game_models.py): to look up; the game itself judges the answers ---------------
 
-from .fact_game_models import FactGameAnswer, FactGameReader   # noqa: E402
+from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill   # noqa: E402
+
+
+@admin.register(PlayerFactSkill)
+class PlayerFactSkillAdmin(KnowledgeAdmin):
+    list_display = ("player", "rank", "branch", "checked", "checks_right", "checks", "recall_right", "recall", "proven")
+    list_filter = ("rank", "proven")
+    search_fields = ("=player__username", "branch")
 
 
 @admin.register(FactGameAnswer)

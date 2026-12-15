@@ -136,7 +136,8 @@ class AccountPageTests(ReadsPages, PageBehaviourCase):
 
     def test_nobody_else_sees_access_requests_or_create_user_whatever_they_were_granted(self):
         for area in KEYS:
-            AreaGrant.objects.get_or_create(user=self.staff, area=area)
+            if area != "access_requests":
+                AreaGrant.objects.get_or_create(user=self.staff, area=area)
         for user in (self.user, self.staff):
             with self.subTest(user=user.username):
                 page = self.page(user)

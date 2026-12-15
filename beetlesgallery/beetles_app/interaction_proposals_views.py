@@ -4,11 +4,12 @@ import os
 from django.conf import settings
 from django.shortcuts import render
 
+from .areas import PATHOGENS_PROPOSALS, area_required
 from .interaction_proposals import import_proposals
-from .views import _format_size, superuser_required
+from .views import _format_size
 
 
-@superuser_required
+@area_required(PATHOGENS_PROPOSALS, on_denied="login")
 def upload_interaction_proposals(request):
     """Everything is checked first; if any row is wrong nothing is saved and each problem is listed."""
     limit = getattr(settings, "MAX_UPLOAD_SIZE_INTERACTIONS", 20 * 1024 * 1024)

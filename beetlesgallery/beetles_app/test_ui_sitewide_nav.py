@@ -173,7 +173,9 @@ class PageTitleCasingTests(SimpleTestCase):
             # my_account.html and tool_classify.html later got their own restructure (acct-who/cre-title and
             # cls-title, #618) that replaced the casing-only fix here with a shorter title; still sentence case.
             "accounts/my_account.html": "Account",
-            "beetles/data_management.html": "Data management",
+            "beetles/data_management.html": "My data",
+            "beetles/images_data.html": "Image data",
+            "beetles/taxonomy_data.html": "Taxonomy data",
             "beetles/image_browser.html": "Beetle image browser",
             "beetles/taxonomy_browser.html": "Taxonomy browser",
             "beetles/tool_annotate.html": "Image annotation",

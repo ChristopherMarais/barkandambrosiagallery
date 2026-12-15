@@ -4,12 +4,13 @@ import uuid
 import json
 import math
 import logging
+from urllib.parse import urlsplit
 from beetlesgallery.tools import ibbi_models
 from datetime import date, timedelta
 
 from django.db.models import Q, F
 from django.utils import timezone
-from django.utils.http import urlencode
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.db import transaction
@@ -27,10 +28,11 @@ from django.core.files.storage import default_storage
 from django.core.management import CommandError, call_command
 
 from . import chunked_upload, knowledge
-from .areas import (CURATOR_AREAS, page_groups, AI_RECOMMEND, ANNOTATE, BOXES, PREDICTIONS, UPDATE, VALIDATE, DETAILS,
-                    DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
+from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_RECOMMEND, ANNOTATE, BOXES,
+                    BROWSE_IMAGES, BULK_FACTS, LOAD_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE, UPDATE,
+                    VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
 from .csv_columns import modern_columns
-from .models import Beetles, UploadBatch, DownloadJob, UpdateBatch, ImageAsset
+from .models import Beetles, UploadBatch, DownloadJob, UpdateBatch, ImageAsset, KnowledgeRelease
 from .schema import REQUIRED_COLS, MAX_ROWS
 from .forms import TailwindUserCreationForm, PasswordChangeFormStyled, ValidSpeciesUploadForm, DescribedNamesUploadForm
 from .predictions import import_predictions, suggestions_for
@@ -332,10 +334,21 @@ def _format_size(num_bytes):
     return f"{max(1, round(num_bytes / 1024))} KB"
 
 
+def _upload_return_target(request):
+    """Go back to Images -> Data when the form was sent from there; otherwise My data (Account)."""
+    images_data_path = reverse("images_data")
+    for candidate in (request.POST.get("next"), request.META.get("HTTP_REFERER")):
+        if candidate and url_has_allowed_host_and_scheme(candidate, allowed_hosts={request.get_host()}):
+            if urlsplit(candidate).path == images_data_path:
+                return "images_data"
+    return "data_management"
+
+
 @area_required(UPLOAD)
 def upload_file(request):
+    back = _upload_return_target(request)
     if request.method != "POST":
-        return redirect("data_management")
+        return redirect(back)
 
     logger.debug("upload_file: POST keys %s, FILES keys %s", list(request.POST.keys()), list(request.FILES.keys()))
 
@@ -349,13 +362,13 @@ def upload_file(request):
                                    name=os.path.basename(request.POST.get("zip_name") or "images.zip"))
         if zipf is None:
             messages.error(request, "The images ZIP did not arrive completely. Please upload it again.")
-            return redirect("data_management")
+            return redirect(back)
 
     logger.debug("upload_file: csv_file=%s zip=%s", csv_file, zipf)
 
     if not csv_file or not zipf:
         messages.error(request, "Please attach both a .csv metadata file and a .zip of images.")
-        return redirect("data_management")
+        return redirect(back)
 
     # --- allowlist + size guard ---
     ext_x = os.path.splitext(csv_file.name)[1].lower()
@@ -363,10 +376,10 @@ def upload_file(request):
 
     if ext_x != ".csv":
         messages.error(request, "The metadata file must be a .csv.")
-        return redirect("data_management")
+        return redirect(back)
     if ext_z != ".zip":
         messages.error(request, "The images archive must be a .zip.")
-        return redirect("data_management")
+        return redirect(back)
 
     CSV_MAX = getattr(settings, "MAX_UPLOAD_SIZE_CSV", 10 * 1024 * 1024)        # 10 MB
     ZIP_MAX  = getattr(settings, "MAX_UPLOAD_SIZE_ZIP",  2 * 1024 * 1024 * 1024)  # 2 GB
@@ -374,25 +387,25 @@ def upload_file(request):
 
     if csv_file.size and csv_file.size > CSV_MAX:
         messages.error(request, f"Metadata .csv is too large ({_format_size(csv_file.size)}); the limit is {_format_size(CSV_MAX)}.")
-        return redirect("data_management")
+        return redirect(back)
 
     if zipf.size and zipf.size > ZIP_MAX:
         messages.error(request, f"Images .zip is too large ({_format_size(zipf.size)}). {UPLOAD_LIMIT_ADVICE.format(limit=_format_size(TOTAL_MAX))}")
-        return redirect("data_management")
+        return redirect(back)
 
     if (csv_file.size or 0) + (zipf.size or 0) > TOTAL_MAX:
         messages.error(request, f"The upload is too large ({_format_size((csv_file.size or 0) + (zipf.size or 0))} in total). {UPLOAD_LIMIT_ADVICE.format(limit=_format_size(TOTAL_MAX))}")
-        return redirect("data_management")
+        return redirect(back)
     # --- Quick check that ZIP is valid and contains at least one entry ---
     try:
         with zipfile.ZipFile(zipf) as z:
             names = z.namelist()
             if not names:
                 messages.error(request, "The images ZIP is empty.")
-                return redirect("data_management")
+                return redirect(back)
     except zipfile.BadZipFile:
         messages.error(request, "The images ZIP is corrupt or not a valid ZIP.")
-        return redirect("data_management")
+        return redirect(back)
 
     # Reset pointer
     try:
@@ -426,7 +439,7 @@ def upload_file(request):
     if pd is None:
         logger.warning("upload_file: pandas is missing; batch %s saved without checks or processing", batch.id)
         messages.warning(request, "Uploaded. Note: server missing pandas; skipping quick XLSX checks.")
-        return redirect("data_management")
+        return redirect(back)
 
     errors = []
     try:
@@ -435,7 +448,7 @@ def upload_file(request):
     except Exception as e:
         batch.mark_rejected_and_move(f"Cannot open CSV: {e}")
         messages.error(request, "Upload rejected: cannot open CSV.")
-        return redirect("data_management")
+        return redirect(back)
 
     # Required headers
     missing = REQUIRED_COLS - set(df.columns)
@@ -452,7 +465,7 @@ def upload_file(request):
         reason = "; ".join(map(str, errors))[:2000]
         batch.mark_rejected_and_move(reason)
         messages.error(request, "Upload rejected: " + reason)
-        return redirect("data_management")
+        return redirect(back)
 
     # Pass preflight; full validator will hash images, check 1:1 mapping, etc.
     # Kick off background processing for this batch (validate + import)
@@ -460,8 +473,8 @@ def upload_file(request):
     logger.info("Queued process_single_upload for batch %s", batch.id)
 
     messages.success(request, "Files received. You can close this page: the server checks and imports them. "
-                              "Track the upload status below in the Activity Logs.")
-    return redirect("data_management")
+                              "Track the upload status in Account -> My data.")
+    return redirect(back)
 
 
 def _filter_options_aggregates(cfg):
@@ -560,6 +573,7 @@ GALLERY_SORTS = {
 }
 
 
+@area_required(BROWSE_IMAGES)
 def gallery(request):
     from .utils import build_query_q, filter_beetles_queryset, FILTERS_CONFIG
     try:
@@ -1041,86 +1055,100 @@ def start_batch_download(request):
     return redirect("data_management")
     
 
+def _species_tables_context(user):
+    """Version info and archive lists for the Species tables tool (Taxonomy -> Data)."""
+    if not has_area(user, SPECIES):
+        return {
+            "valid_species_archives": "[]",
+            "described_names_archives": "[]",
+            "current_valid_species": "null",
+            "current_described_names": "null",
+            "species_ref_status": {},
+            "described_names_ref_status": {},
+            "initial_archives": [],
+            "initial_current": None,
+        }
+
+    try:
+        from beetlesgallery.beetles_app.models import Taxon
+        latest_taxon = Taxon.objects.order_by("-updated_at").first()
+        if latest_taxon and latest_taxon.updated_at:
+            t_label = f"Database Managed (Last Sync: {timezone.localtime(latest_taxon.updated_at).strftime('%Y-%m-%d %H:%M %Z')})"
+            t_timestamp = latest_taxon.updated_at.isoformat()
+        else:
+            t_label = "Database Managed (v2.0)"
+            t_timestamp = timezone.now().isoformat()
+    except Exception:
+        logger.warning("Could not read the taxonomy's last update for the data page", exc_info=True)
+        t_label = "Database Managed (v2.0)"
+        t_timestamp = timezone.now().isoformat()
+
+    species_ref_status = {"label": t_label, "version": "v2.0"}
+    described_names_ref_status = {"label": t_label, "version": "v2.0"}
+    current_file_obj = {"timestamp": t_timestamp, "filename": "Active_Database_Export.csv"}
+
+    def fetch_archives(ref_type):
+        archive_dir = f"reference/archive/{ref_type}"
+        archives = []
+        try:
+            if default_storage.exists(archive_dir):
+                _, files = default_storage.listdir(archive_dir)
+                for f in files:
+                    if f.endswith(".csv"):
+                        try:
+                            mtime = default_storage.get_modified_time(f"{archive_dir}/{f}")
+                            ts = mtime.isoformat()
+                        except Exception:
+                            ts = timezone.now().isoformat()
+                        archives.append({"filename": f, "timestamp": ts})
+                archives.sort(key=lambda x: x["filename"], reverse=True)
+        except Exception:
+            logger.warning("Could not list the %s archives", ref_type, exc_info=True)
+        return archives
+
+    vs_archives = fetch_archives("valid_species")
+    dn_archives = fetch_archives("described_names")
+    return {
+        "valid_species_archives": json.dumps(vs_archives),
+        "described_names_archives": json.dumps(dn_archives),
+        "current_valid_species": json.dumps(current_file_obj),
+        "current_described_names": json.dumps(current_file_obj),
+        "species_ref_status": species_ref_status,
+        "described_names_ref_status": described_names_ref_status,
+        "initial_archives": vs_archives,
+        "initial_current": current_file_obj,
+    }
+
+
+@area_required((UPLOAD, UPDATE))
+def images_data(request):
+    """Images -> Data: upload new images (ZIP + CSV), update metadata (CSV), and field definitions."""
+    return render(request, "beetles/images_data.html", {
+        "chunk_bytes": chunked_upload.CHUNK_BYTES,
+    })
+
+
+@area_required((BULK_FACTS, SPECIES, LOAD_DATA))
+def taxonomy_data(request):
+    """Taxonomy -> Data: bulk update facts, species tables, and load knowledge-graph releases."""
+    latest_release = KnowledgeRelease.objects.first() if has_area(request.user, LOAD_DATA) else None
+    return render(request, "beetles/taxonomy_data.html", {
+        **_species_tables_context(request.user),
+        "latest_release": latest_release,
+        "chunk_bytes": chunked_upload.CHUNK_BYTES,
+    })
+
+
 @login_required
 def data_management(request):
+    """Account -> My data: personal activity logs (downloads, image uploads, metadata updates)."""
     batches = UploadBatch.objects.filter(uploaded_by=request.user).order_by("-created_at")
     download_jobs = DownloadJob.objects.filter(requested_by=request.user).order_by("-created_at")
 
-    if has_area(request.user, UPLOAD):
+    if has_area(request.user, UPLOAD) or has_area(request.user, UPDATE):
         update_batches = UpdateBatch.objects.filter(uploaded_by=request.user).order_by("-created_at")
     else:
         update_batches = []
-
-    if request.user.is_superuser:
-        import json
-        from django.utils import timezone
-        from django.core.files.storage import default_storage
-        
-        # Broad try/except to completely prevent 500 errors on dashboard load
-        try:
-            from beetlesgallery.beetles_app.models import Taxon
-            latest_taxon = Taxon.objects.order_by("-updated_at").first()
-            if latest_taxon and latest_taxon.updated_at: 
-                t_label = f"Database Managed (Last Sync: {timezone.localtime(latest_taxon.updated_at).strftime('%Y-%m-%d %H:%M %Z')})"
-                t_timestamp = latest_taxon.updated_at.isoformat()
-            else:
-                t_label = "Database Managed (v2.0)"
-                t_timestamp = timezone.now().isoformat()
-        except Exception:
-            logger.warning("Could not read the taxonomy's last update for the data page", exc_info=True)
-            t_label = "Database Managed (v2.0)"
-            t_timestamp = timezone.now().isoformat()
-
-        species_ref_status = {'label': t_label, 'version': 'v2.0'}
-        described_names_ref_status = {'label': t_label, 'version': 'v2.0'}
-
-        current_file_obj = {
-            "timestamp": t_timestamp,
-            "filename": "Active_Database_Export.csv"
-        }
-        
-        # JSON strings exclusively for the Javascript frontend
-        current_valid_species_json = json.dumps(current_file_obj)
-        current_described_names_json = json.dumps(current_file_obj)
-
-        def fetch_archives(ref_type):
-            archive_dir = f"reference/archive/{ref_type}"
-            archives = []
-            try:
-                if default_storage.exists(archive_dir):
-                    _, files = default_storage.listdir(archive_dir)
-                    for f in files:
-                        if f.endswith('.csv'):
-                            try:
-                                mtime = default_storage.get_modified_time(f"{archive_dir}/{f}")
-                                ts = mtime.isoformat()
-                            except Exception:
-                                ts = timezone.now().isoformat()
-                            archives.append({"filename": f, "timestamp": ts})
-                    archives.sort(key=lambda x: x["filename"], reverse=True)
-            except Exception:
-                logger.warning("Could not list the %s archives", ref_type, exc_info=True)
-            return archives
-
-        vs_archives = fetch_archives("valid_species")
-        dn_archives = fetch_archives("described_names")
-
-        # JSON strings exclusively for Javascript frontend
-        valid_species_archives_json = json.dumps(vs_archives)
-        described_names_archives_json = json.dumps(dn_archives)
-        
-        # NATIVE PYTHON OBJECTS for the Django Template Server-Side Rendering
-        initial_archives = vs_archives
-        initial_current = current_file_obj
-    else:
-        valid_species_archives_json = "[]"
-        described_names_archives_json = "[]"
-        current_valid_species_json = "null"
-        current_described_names_json = "null"
-        species_ref_status = {}
-        described_names_ref_status = {}
-        initial_archives = []
-        initial_current = None
 
     return render(
         request,
@@ -1129,17 +1157,6 @@ def data_management(request):
             "batches": batches,
             "download_jobs": download_jobs,
             "update_batches": update_batches,
-            "valid_species_archives": valid_species_archives_json,
-            "described_names_archives": described_names_archives_json,
-            "current_valid_species": current_valid_species_json,
-            "current_described_names": current_described_names_json,
-            "species_ref_status": species_ref_status,
-            "described_names_ref_status": described_names_ref_status,
-            "initial_archives": initial_archives,
-            "initial_current": initial_current,
-            "chunk_bytes": chunked_upload.CHUNK_BYTES,
-            "predictions_max_bytes": getattr(settings, "MAX_UPLOAD_SIZE_PREDICTIONS", 50 * 1024 * 1024),
-            "predictions_max_mb": getattr(settings, "MAX_UPLOAD_SIZE_PREDICTIONS", 50 * 1024 * 1024) // (1024 * 1024),
         }
     )
 
@@ -1333,23 +1350,24 @@ def update_upload(request):
       - pandas can open CSV
     Creates an UpdateBatch in 'staging'. Full validation/diff/apply comes next steps.
     """
+    back = _upload_return_target(request)
     if request.method != "POST":
-        return redirect("data_management")
+        return redirect(back)
 
     csv_file = request.FILES.get("csv_file") or request.FILES.get("csv")
     if not csv_file:
         messages.error(request, "Please attach a .csv file.")
-        return redirect("data_management")
+        return redirect(back)
 
     ext = os.path.splitext(csv_file.name)[1].lower()
     if ext != ".csv":
         messages.error(request, "The update file must be a .csv.")
-        return redirect("data_management")
+        return redirect(back)
 
     CSV_MAX = getattr(settings, "MAX_UPLOAD_SIZE_CSV", 10 * 1024 * 1024)  # 10 MB default
     if csv_file.size and csv_file.size > CSV_MAX:
         messages.error(request, f"Update .csv is too large ({_format_size(csv_file.size)}); the limit is {_format_size(CSV_MAX)}.")
-        return redirect("data_management")
+        return redirect(back)
 
     # Create the UpdateBatch row so we have an ID + on-disk path
     batch = UpdateBatch.objects.create(
@@ -1369,7 +1387,7 @@ def update_upload(request):
     # Quick preflight with pandas (header checks only)
     if pd is None:
         messages.warning(request, "File received. Note: server missing pandas; skipping quick checks.")
-        return redirect("data_management")
+        return redirect(back)
 
     errors = []
     try:
@@ -1379,7 +1397,7 @@ def update_upload(request):
     except Exception as e:
         batch.mark_rejected_and_move(f"Cannot open CSV: {e}")
         messages.error(request, "Update rejected: cannot open CSV.")
-        return redirect("data_management")
+        return redirect(back)
 
     # Header contract: exact match = required set + optional 'update_notes'; no extras, no missing.
     cols = set(df.columns)
@@ -1412,7 +1430,7 @@ def update_upload(request):
         reason = "; ".join(map(str, errors))[:2000]
         batch.mark_rejected_and_move(reason)
         messages.error(request, "Update rejected: " + reason)
-        return redirect("data_management")
+        return redirect(back)
 
     # -- Starting background validate+apply for this update batch --
     process_update_task.delay(batch.id)
@@ -1420,10 +1438,9 @@ def update_upload(request):
     messages.success(
         request,
             "Update file received. Full validation will run in the background; "
-            "track the status below in the Activity Logs."
+            "track the status in Account -> My data."
     )
-    # Send them where they can see the batch status
-    return redirect("data_management")
+    return redirect(back)
 
 
 def _hourly_saves(request):
@@ -1443,6 +1460,8 @@ def _prepare_to_keep(request, image_bytes):
     from . import classify_assist
 
     try:
+        if not has_area(request.user, AI_KEEP_PHOTO):
+            return None
         if request.POST.get("keep_image") == "0" or len(image_bytes) > classify_assist.MAX_SUBMISSION_BYTES:
             return None
         if _hourly_saves(request)[1] >= classify_assist.SUBMISSIONS_PER_HOUR:
@@ -1463,6 +1482,8 @@ def _keep_classifier_image(request, image_bytes, filename, data, ahead=None):
     from . import classify_assist
 
     try:
+        if not has_area(request.user, AI_KEEP_PHOTO):
+            return classify_assist.NOT_SAVED
         if request.POST.get("keep_image") == "0":
             return classify_assist.OPTED_OUT   # the person asked us not to keep it (or it is a built-in example)
         if data.get("status") != "success" or not classify_assist.keepable(data):
@@ -1547,7 +1568,8 @@ def _classifier_examples():
     return examples
 
 
-# Open to everyone on purpose (no sign-in); a signed-in visitor is recorded with what the page keeps.
+# Open to everyone by default (switch ai_identify); a signed-in visitor is recorded with what the page keeps.
+@area_required(AI_IDENTIFY)
 def tool_classify(request):
     """
     The AI page (IBBI-AI). GET shows it, with a gallery photo ready when ?asset=<image id> names one (the specimen
@@ -1626,6 +1648,7 @@ def tool_classify(request):
     })
 
 
+@area_required(AI_IDENTIFY, on_denied="json")
 def tool_classify_warm(request):
     """The AI page asks for this as it opens: IBBI-AI starts waking up before the visitor's photo is sent."""
     from . import classify_assist
@@ -1697,7 +1720,7 @@ def stream_updates(request):
 
     return JsonResponse(data)
 
-@login_required
+@area_required(TAXONOMY_BROWSE)
 def taxonomy_browser(request):
     """
     Display the taxonomy browser page dynamically grouped from flat Postgres records.
@@ -2027,6 +2050,7 @@ def tool_annotate(request):
     })
 
 
+@area_required(PATHOGENS_VIEW)
 def interactions_preview(request):
     """
     Serves the Bark and Ambrosia Beetle Pathogen Dataset page. The published v1.0 dataset

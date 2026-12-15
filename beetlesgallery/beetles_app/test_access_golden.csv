@@ -244,6 +244,8 @@ imageasset-validate,GET,no access,no access,wrong method,wrong method,no access,
 imageasset-validate,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
 imageasset-validate,POST,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
 imageasset-validate,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+images_data,GET,sign in,no access,no access,no access,no access,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,page
+images_data,POST,sign in,no access,no access,no access,no access,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,page
 interaction_review,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,page
 interaction_review,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to interaction_review,no access,no access,no access,no access,to interaction_review
 interactions_download,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
@@ -316,6 +318,8 @@ taxon_find,GET,sign in,to taxonomy_browser,to taxonomy_browser,to taxonomy_brows
 taxon_find,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 taxonomy_browser,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 taxonomy_browser,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+taxonomy_data,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,page,no access,page
+taxonomy_data,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,page,no access,page
 taxonomy_search,GET,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
 taxonomy_search,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 team,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load beetle_tags %}
+{% load beetle_tags static %}
 
 {% block title %}Model predictions | Bark & Ambrosia Beetle Gallery{% endblock %}
 
@@ -12,8 +12,7 @@
     A prediction never changes an ROI's label.
   </p>
   <p class="text-sm text-gray-500 mb-8">
-    For a large file, <a href="{% url 'data_management' %}" class="underline hover:text-gray-800">Data management</a>
-    has the same upload and shows its progress as it saves.
+    Start from the <a href="{% static 'downloads/predictions_upload_template.csv' %}" class="underline hover:text-gray-800">CSV template</a>.
   </p>
 
   {% if error %}
@@ -95,7 +94,7 @@
   </div>
   <p class="text-sm text-gray-500 mt-3">
     The whole file is checked before anything is saved. If any row is wrong, nothing is saved and every problem is listed with its row number.
-    For very large files, use <span class="font-mono">manage.py import_model_predictions</span> on the server.
+    For a large file, use <span class="font-mono">manage.py import_model_predictions</span> on the server.
   </p>
 </section>
 {% endblock %}

@@ -31,9 +31,9 @@ class BulkValidateTests(PageBehaviourCase):
     def test_only_people_with_the_permission_get_in(self):
         self.client.force_login(self.staff)   # the curator preset does not include bulk validation
         self.assertEqual(self.client.get(reverse("bulk_validate")).status_code, 403)
-        self.assertNotIn('data-testid="open-bulk-validate"', self.client.get(reverse("data_management")).content.decode())
+        self.assertNotIn('data-testid="tab-images-bulk_validate"', self.client.get(reverse("beetles_image_browser")).content.decode())
         self.client.force_login(self.checker)
-        self.assertIn('data-testid="open-bulk-validate"', self.client.get(reverse("data_management")).content.decode())
+        self.assertIn('data-testid="tab-images-bulk_validate"', self.client.get(reverse("beetles_image_browser")).content.decode())
 
     def test_it_lists_unvalidated_images_with_boxes(self):
         self.assertEqual(self.listed(), {str(self.open_image.pk), str(self.unnamed_image.pk)})
