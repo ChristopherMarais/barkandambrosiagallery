@@ -55,6 +55,108 @@ class CatalogueTests(ClassifyCase):
         self.assertEqual((unsure["label"], unsure["confidence"]), ("Xyleborus sp. (species undetermined)", 0.93))
         self.assertFalse(unsure["levels"]["species"]["known"])
 
+    def test_reconcile_hierarchy_propagates_ancestors_when_deeper_rank_is_known(self):
+        raw_levels = {
+            "subfamily": {"taxon": "Scolytinae", "prob": 0.996, "known": False, "top3": []},
+            "tribe": {"taxon": "Ipini", "prob": 0.999, "known": True, "top3": []},
+            "genus": {"taxon": "Ips", "prob": 0.45, "known": False, "top3": []},
+            "species": {"taxon": "Ips typographus", "prob": 0.25, "known": False, "top3": []},
+        }
+        reconciled, depth, label, conf = ibbi_models.reconcile_hierarchy(raw_levels, 0, reported="(not a known bark or ambrosia beetle)")
+        # Pure helper: input dict is never mutated
+        self.assertFalse(raw_levels["subfamily"]["known"])
+        self.assertTrue(reconciled["subfamily"]["known"])
+        self.assertTrue(reconciled["tribe"]["known"])
+        self.assertFalse(reconciled["genus"]["known"])
+        self.assertEqual((depth, label, conf), (2, "Ipini (genus undetermined)", 0.999))
+
+        # Deeper genus known with subfamily=False promotes both subfamily and tribe -> depth=3
+        genus_known = {
+            "subfamily": level("Scolytinae", 0.995, known=False),
+            "tribe": level("Ipini", 0.91, known=False),
+            "genus": level("Ips", 0.94, known=True),
+            "species": level("Ips_typographus", 0.42, known=False),
+            "depth": 0,
+            "reported": "(not a known bark or ambrosia beetle)",
+        }
+        [det] = ibbi_models.from_pipeline(pipeline_output(genus_known))
+        self.assertEqual((det["depth"], det["label"], det["confidence"]), (3, "Ips sp. (species undetermined)", 0.94))
+        self.assertTrue(det["levels"]["subfamily"]["known"])
+        self.assertTrue(det["levels"]["tribe"]["known"])
+        self.assertTrue(det["levels"]["genus"]["known"])
+        self.assertFalse(det["levels"]["species"]["known"])
+
+        # Middle gap (tribe=False while species=True) promotes tribe -> depth=4
+        middle_gap = {
+            "subfamily": level("Scolytinae", 0.999, known=True),
+            "tribe": level("Ipini", 0.85, known=False),
+            "genus": level("Ips", 0.93, known=True),
+            "species": level("Ips_typographus", 0.88, known=True),
+            "depth": 1,
+            "reported": "Scolytinae",
+        }
+        [det_sp] = ibbi_models.from_pipeline(pipeline_output(middle_gap))
+        self.assertEqual((det_sp["depth"], det_sp["label"], det_sp["confidence"]), (4, "Ips typographus", 0.88))
+        self.assertTrue(det_sp["levels"]["tribe"]["known"])
+
+    def test_reconcile_hierarchy_high_confidence_tribe_promotion_and_ood_rejection(self):
+        # High confidence at BOTH subfamily (>= 0.98) and tribe (>= 0.95) promotes depth=0 to depth=2
+        both_high = {
+            "subfamily": level("Scolytinae", 0.996, known=False),
+            "tribe": level("Ipini", 0.96, known=False),
+            "genus": level("Ips", 0.40, known=False),
+            "species": level("Ips_typographus", 0.22, known=False),
+            "depth": 0,
+            "reported": "(not a known bark or ambrosia beetle)",
+        }
+        [det] = ibbi_models.from_pipeline(pipeline_output(both_high))
+        self.assertEqual((det["depth"], det["label"], det["confidence"]), (2, "Ipini (genus undetermined)", 0.96))
+        self.assertTrue(det["levels"]["subfamily"]["known"])
+        self.assertTrue(det["levels"]["tribe"]["known"])
+
+        # depth=1 with tribe >= 0.95 promotes tribe -> depth=2
+        sf_only_high_tribe = {
+            "subfamily": level("Scolytinae", 0.999, known=True),
+            "tribe": level("Xyleborini", 0.95, known=False),
+            "genus": level("Xyleborus", 0.38, known=False),
+            "species": level("Xyleborus_affinis", 0.20, known=False),
+            "depth": 1,
+            "reported": "Scolytinae",
+        }
+        [det_t] = ibbi_models.from_pipeline(pipeline_output(sf_only_high_tribe))
+        self.assertEqual((det_t["depth"], det_t["label"], det_t["confidence"]), (2, "Xyleborini (genus undetermined)", 0.95))
+        self.assertTrue(det_t["levels"]["tribe"]["known"])
+
+        # depth=1 with low tribe prob stays depth=1 with clean subfamily label
+        sf_only_low_tribe = {
+            "subfamily": level("Scolytinae", 0.992, known=True),
+            "tribe": level("Xyleborini", 0.62, known=False),
+            "genus": level("Xyleborus", 0.30, known=False),
+            "species": level("Xyleborus_affinis", 0.15, known=False),
+            "depth": 1,
+            "reported": "Scolytinae",
+        }
+        [det_sf] = ibbi_models.from_pipeline(pipeline_output(sf_only_low_tribe))
+        self.assertEqual((det_sf["depth"], det_sf["label"], det_sf["confidence"]), (1, "Scolytinae (tribe undetermined)", 0.992))
+        self.assertFalse(det_sf["levels"]["tribe"]["known"])
+
+        # Non-beetle / OOD (binary subfamily high, tribe low, all known=False) stays unrecognised
+        ood = {
+            "subfamily": level("Scolytinae", 0.996, known=False),
+            "tribe": level("Ipini", 0.35, known=False),
+            "genus": level("Ips", 0.15, known=False),
+            "species": level("Ips_typographus", 0.10, known=False),
+            "depth": 0,
+            "reported": "(not a known bark or ambrosia beetle)",
+        }
+        [det_ood] = ibbi_models.from_pipeline(pipeline_output(ood))
+        self.assertEqual((det_ood["depth"], det_ood["label"], det_ood["confidence"]), (0, "unrecognised", 0.10))
+        self.assertFalse(det_ood["levels"]["subfamily"]["known"])
+        self.assertFalse(det_ood["levels"]["tribe"]["known"])
+
+        # Non-dict levels (one-step detector) are returned untouched
+        self.assertEqual(ibbi_models.reconcile_hierarchy(None, 4, "Ips_typographus"), (None, 4, "Ips typographus", None))
+
     def test_a_species_detector_answer_and_the_fields_older_pages_read(self):
         answer = ibbi_models.response("rtdetrx", ibbi_models.from_detector(
             {"boxes": [[1, 2, 3, 4]], "scores": [0.77], "labels": ["Ips_typographus"], "class_ids": [3]}))

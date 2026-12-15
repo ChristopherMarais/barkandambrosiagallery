@@ -28,6 +28,10 @@ and per detection:
 
 IBBI_VERSION = "0.4.0"
 LEVELS = ("subfamily", "tribe", "genus", "species")
+# High-confidence thresholds for reconciling ibbi's binary subfamily head when it rejects a genuine beetle:
+# 2-class subfamily softmax alone can hit >= 0.98 on non-beetles, so depth=0 promotion requires >= 0.95 on one of 26 tribes too.
+HIGH_SUBFAMILY_PROB = 0.98
+HIGH_TRIBE_PROB = 0.95
 
 # key -> what the site shows and which ibbi models it runs. Order = the order of the options; the first is the default.
 # Every model finds and names the beetles, so the site shows just the model's name (the default one marked
@@ -118,24 +122,133 @@ def from_detector(raw):
     return out
 
 
+def _valid_rank(level):
+    """True when a rank dict carries a non-empty string taxon name."""
+    return isinstance(level, dict) and isinstance(level.get("taxon"), str) and bool(clean(level["taxon"]))
+
+
+def _format_level_label(levels, depth, reported=""):
+    """Clean hierarchical label for a detection at ``depth`` (0..4)."""
+    if depth <= 0:
+        return "unrecognised"
+    if 1 <= depth <= len(LEVELS):
+        rank = LEVELS[depth - 1]
+        level = levels.get(rank) if isinstance(levels, dict) else None
+        taxon = clean(level.get("taxon")) if _valid_rank(level) else ""
+        if taxon:
+            if depth == 4:
+                return taxon
+            if depth == 3:
+                return f"{taxon} sp. (species undetermined)"
+            if depth == 2:
+                return f"{taxon} (genus undetermined)"
+            if depth == 1:
+                return f"{taxon} (tribe undetermined)"
+    return clean(reported) or "unrecognised"
+
+
+def reconcile_hierarchy(levels, depth, reported=""):
+    """
+    Reconcile a hierarchical classifier's per-rank ``known`` flags, ``depth``, reported label, and confidence.
+
+    Pure helper: returns ``(reconciled_levels, effective_depth, label, confidence)`` without mutating ``levels``.
+    In ibbi's HierarchicalClassifier, the 2-class subfamily head can reject a genuine beetle even when a deeper rank
+    (tribe/genus/species) is known, forcing ``depth = 0`` ("unrecognised"). This helper enforces monotonic ancestry
+    (any known child implies every ancestor above it is known), promotes high-confidence tribe identifications
+    (subfamily >= 0.98 & tribe >= 0.95 at depth 0, or tribe >= 0.95 at depth 1), and formats a clean hierarchical label.
+    Non-dict ``levels`` (one-step detectors) and non-integer/out-of-range depths are left untouched.
+    """
+    if not isinstance(levels, dict):
+        return levels, depth, clean(reported), None
+
+    reconciled = {k: (dict(v) if isinstance(v, dict) else v) for k, v in levels.items()}
+
+    if isinstance(depth, bool) or not isinstance(depth, int) or not (0 <= depth <= len(LEVELS)):
+        return reconciled, depth, clean(reported), None
+
+    has_known_flags = any(
+        isinstance(reconciled.get(lvl), dict) and "known" in reconciled[lvl]
+        for lvl in LEVELS
+    )
+    if not has_known_flags:
+        return reconciled, depth, clean(reported), None
+
+    # Step 1: Monotonic hierarchy — if any deeper rank is known, every ancestor rank above it must also be known.
+    deepest_known = max(
+        (i for i, lvl in enumerate(LEVELS) if isinstance(reconciled.get(lvl), dict) and bool(reconciled[lvl].get("known"))),
+        default=-1,
+    )
+    has_inversion = deepest_known >= 1 and any(
+        isinstance(reconciled.get(LEVELS[j]), dict) and not bool(reconciled[LEVELS[j]].get("known"))
+        for j in range(deepest_known)
+    )
+    if has_inversion:
+        for j in range(deepest_known):
+            if isinstance(reconciled.get(LEVELS[j]), dict):
+                reconciled[LEVELS[j]]["known"] = True
+
+    # Step 2: Walk top-down while known is True to recompute effective depth when hierarchy was inverted/inconsistent.
+    walk_depth = 0
+    for lvl in LEVELS:
+        entry = reconciled.get(lvl)
+        if isinstance(entry, dict) and bool(entry.get("known")):
+            walk_depth += 1
+        else:
+            break
+
+    if has_inversion or (depth == 0 and 0 < walk_depth < len(LEVELS)):
+        effective_depth = walk_depth
+    else:
+        effective_depth = depth
+
+    # High-confidence tribe promotion (a 26-class tribe >= 0.95 alongside subfamily >= 0.98 is a real beetle).
+    sf = reconciled.get("subfamily")
+    tr = reconciled.get("tribe")
+    sf_prob = _prob(sf.get("prob")) if isinstance(sf, dict) else 0.0
+    tr_prob = _prob(tr.get("prob")) if isinstance(tr, dict) else 0.0
+    if effective_depth == 0 and _valid_rank(sf) and _valid_rank(tr) and sf_prob >= HIGH_SUBFAMILY_PROB and tr_prob >= HIGH_TRIBE_PROB:
+        sf["known"] = True
+        tr["known"] = True
+        effective_depth = 2
+    elif effective_depth == 1 and _valid_rank(tr) and tr_prob >= HIGH_TRIBE_PROB:
+        if isinstance(sf, dict):
+            sf["known"] = True
+        tr["known"] = True
+        effective_depth = 2
+
+    # Step 3: Clean hierarchical reported label.
+    label = _format_level_label(reconciled, effective_depth, reported=reported)
+
+    # Step 4: Probability behind what is reported (deepest known rank, or species prob when depth == 0).
+    if 1 <= effective_depth <= len(LEVELS):
+        sure = LEVELS[effective_depth - 1]
+        confidence = _prob(reconciled[sure].get("prob")) if isinstance(reconciled.get(sure), dict) else None
+    else:
+        sp = reconciled.get("species")
+        confidence = _prob(sp.get("prob")) if isinstance(sp, dict) and "prob" in sp else None
+
+    return reconciled, effective_depth, label, confidence
+
+
 def from_pipeline(raw):
     """The identification pipeline's predict() result ({"boxes", "det_scores", "classifications"}) as detections."""
     out = []
     for box, score, rec in zip(raw.get("boxes") or [], raw.get("det_scores") or [], raw.get("classifications") or []):
-        levels = {}
+        raw_levels = {}
         for level in LEVELS:
             r = rec.get(level) or {}
-            levels[level] = {
+            raw_levels[level] = {
                 "taxon": clean(r.get("taxon")), "prob": _prob(r.get("prob")), "known": bool(r.get("known")),
                 "top3": [{"name": clean(n), "prob": _prob(p)} for n, p in (r.get("top3") or [])],
             }
-        depth = int(rec.get("depth") or 0)
-        # the probability behind what is reported: the deepest rank it is sure of (the species when it is unsure)
-        sure = LEVELS[depth - 1] if 1 <= depth <= len(LEVELS) else "species"
-        label = "unrecognised" if depth <= 0 else clean(rec.get("reported"))
+        raw_depth = max(0, min(len(LEVELS), int(rec.get("depth") or 0)))
+        levels, depth, label, confidence = reconcile_hierarchy(raw_levels, raw_depth, reported=rec.get("reported") or "")
+        if confidence is None:
+            sure = LEVELS[depth - 1] if 1 <= depth <= len(LEVELS) else "species"
+            confidence = levels[sure]["prob"]
         out.append({
             "box": [float(v) for v in box], "score": _prob(score), "label": label,
-            "species": levels["species"]["taxon"], "confidence": levels[sure]["prob"], "depth": depth,
+            "species": levels["species"]["taxon"], "confidence": confidence, "depth": depth,
             "levels": levels, "candidates": levels["species"]["top3"],
         })
     return out

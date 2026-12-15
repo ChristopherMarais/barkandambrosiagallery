@@ -11,6 +11,9 @@ Covers:
 """
 import datetime
 import io
+import json
+import shutil
+import subprocess
 from pathlib import Path
 
 from django.conf import settings
@@ -69,9 +72,146 @@ class ModelOptionsAndLinksTemplateTests(SimpleTestCase):
         self.assertNotIn("137.508", CLASSIFY_TEMPLATE)
         self.assertIn("rgba(255, 255, 255, 0.92)", CLASSIFY_TEMPLATE)
         self.assertIn("rgba(17, 24, 39, 0.92)", CLASSIFY_TEMPLATE)
-        self.assertIn("${displayLabel(det)} (${Math.round(confidenceOf(det) * 100)}%)", CLASSIFY_TEMPLATE)
-        self.assertIn("${displayLabel(det)} ${Math.round(confidenceOf(det) * 100)}%", CLASSIFY_TEMPLATE)
+        self.assertIn("function formatPct(p)", CLASSIFY_TEMPLATE)
+        self.assertIn("val >= 0.995 && val < 0.9999", CLASSIFY_TEMPLATE)
+        self.assertIn("${displayLabel(det)} (${formatPct(confidenceOf(det))})", CLASSIFY_TEMPLATE)
+        self.assertIn("${displayLabel(det)} ${formatPct(confidenceOf(det))}", CLASSIFY_TEMPLATE)
         self.assertIn("labelSpan.textContent = displayLabel(det);", CLASSIFY_TEMPLATE)
+
+    def test_exaggerated_vibrancy_tiers_and_smooth_progress_present(self):
+        # Exaggerated saturation drop across species -> genus -> tribe -> subfamily
+        for snippet in (
+            "sat = 72 + conf * 23;",
+            "sat = 24 + conf * 14;",
+            "sat = 12 + conf * 8;",
+            "sat = 6 + conf * 6;",
+            "function progressForElapsed(elapsedSeconds)",
+            "Math.min(98, 98 * (1 - Math.exp(-t / 18)))",
+            "function progressStageForElapsed(elapsedSeconds)",
+            "Uploading image...",
+            "Detecting beetles...",
+            "Classifying species...",
+            "Still working — analyzing detections...",
+            "@keyframes cls-bar-shimmer",
+            "#progressBar.cls-bar-active",
+            "prefers-reduced-motion: reduce",
+            "progress.setOverride('IBBI-AI is waking up...')",
+        ):
+            self.assertIn(snippet, CLASSIFY_TEMPLATE, snippet)
+        self.assertNotIn("if (w < 90)", CLASSIFY_TEMPLATE)
+
+    def test_js_vibrancy_tiers_format_pct_and_progress_curve_in_node(self):
+        node = shutil.which("node")
+        if not node:
+            return
+        # Extract pure helper blocks so they execute cleanly in Node without a browser DOM
+        helpers_head = CLASSIFY_TEMPLATE[
+            CLASSIFY_TEMPLATE.index("function confidenceOf(det)"):CLASSIFY_TEMPLATE.index("// --- The confidence slider:")
+        ]
+        color_body = CLASSIFY_TEMPLATE[
+            CLASSIFY_TEMPLATE.index("function normTaxon(name)"):CLASSIFY_TEMPLATE.index("function getNaturalCoords(")
+        ]
+        progress_body = CLASSIFY_TEMPLATE[
+            CLASSIFY_TEMPLATE.index("const PROGRESS_STAGES = ["):CLASSIFY_TEMPLATE.index("function animateProgress()")
+        ]
+        probe = r"""
+        const document = { getElementById: () => ({ textContent: JSON.stringify({
+            lists: {
+                demo: {
+                    tree: [{
+                        name: 'Scolytinae',
+                        children: [{
+                            name: 'Ipini',
+                            children: [{ name: 'Ips', children: [{ name: 'Ips typographus' }, { name: 'Ips sexdentatus' }] }]
+                        }]
+                    }]
+                }
+            }
+        }) }) };
+        const state = { detections: [] };
+        """ + helpers_head + "\n" + color_body + "\n" + progress_body + r"""
+        function parseHsl(str) {
+            const m = /^hsla\(([0-9.]+), ([0-9.]+)%, ([0-9.]+)%, ([0-9.]+)\)$/.exec(str);
+            if (!m) throw new Error('Expected hsla, got: ' + str);
+            return { h: +m[1], s: +m[2], l: +m[3], a: +m[4] };
+        }
+        const mk = (depth, conf) => ({
+            depth, confidence: conf, score: 0.9, label: depth === 0 ? 'unrecognised' : 'Ips typographus',
+            species: 'Ips typographus',
+            levels: {
+                subfamily: { taxon: 'Scolytinae', prob: conf, known: depth >= 1 },
+                tribe: { taxon: 'Ipini', prob: conf, known: depth >= 2 },
+                genus: { taxon: 'Ips', prob: conf, known: depth >= 3 },
+                species: { taxon: 'Ips typographus', prob: conf, known: depth >= 4 },
+            }
+        });
+        const out = {
+            d4_low: parseHsl(getDetectionColor(mk(4, 0.0))),
+            d4_high: parseHsl(getDetectionColor(mk(4, 1.0))),
+            d3_low: parseHsl(getDetectionColor(mk(3, 0.0))),
+            d3_high: parseHsl(getDetectionColor(mk(3, 1.0))),
+            d2_low: parseHsl(getDetectionColor(mk(2, 0.0))),
+            d2_high: parseHsl(getDetectionColor(mk(2, 1.0))),
+            d1_low: parseHsl(getDetectionColor(mk(1, 0.0))),
+            d1_high: parseHsl(getDetectionColor(mk(1, 1.0))),
+            d0: getDetectionColor(mk(0, 0.5)),
+            pct: {
+                p994: formatPct(0.994),
+                p995: formatPct(0.995),
+                p996: formatPct(0.996),
+                p9998: formatPct(0.9998),
+                p9999: formatPct(0.9999),
+                p100: formatPct(1.0),
+            },
+            prog: [0, 3, 10, 20, 30, 45, 60, 80, 150].map(t => ({
+                t, pct: progressForElapsed(t), stage: progressStageForElapsed(t)
+            })),
+        };
+        process.stdout.write(JSON.stringify(out));
+        """
+        res = subprocess.run([node, "-e", probe], check=True, capture_output=True, text=True)
+        data = json.loads(res.stdout)
+        # Depth 4 (Species): S in 72..95, L in 40..46
+        self.assertGreaterEqual(data["d4_low"]["s"], 72.0)
+        self.assertLessEqual(data["d4_high"]["s"], 95.0)
+        self.assertGreaterEqual(data["d4_high"]["l"], 40.0)
+        self.assertLessEqual(data["d4_low"]["l"], 46.0)
+        # Depth 3 (Genus): S in 24..38, L in 48..53
+        self.assertAlmostEqual(data["d3_low"]["s"], 24.0)
+        self.assertAlmostEqual(data["d3_high"]["s"], 38.0)
+        self.assertAlmostEqual(data["d3_high"]["l"], 48.0)
+        self.assertAlmostEqual(data["d3_low"]["l"], 53.0)
+        # Depth 2 (Tribe): S in 12..20, L in 50..55
+        self.assertAlmostEqual(data["d2_low"]["s"], 12.0)
+        self.assertAlmostEqual(data["d2_high"]["s"], 20.0)
+        self.assertAlmostEqual(data["d2_high"]["l"], 50.0)
+        self.assertAlmostEqual(data["d2_low"]["l"], 55.0)
+        # Depth 1 (Subfamily): S in 6..12, L in 52..56 (never 0% neutral grey)
+        self.assertAlmostEqual(data["d1_low"]["s"], 6.0)
+        self.assertAlmostEqual(data["d1_high"]["s"], 12.0)
+        self.assertAlmostEqual(data["d1_high"]["l"], 52.0)
+        self.assertAlmostEqual(data["d1_low"]["l"], 56.0)
+        # Dramatic non-overlapping drop between species and genus
+        self.assertGreater(data["d4_low"]["s"] - data["d3_high"]["s"], 30.0)
+        # Unrecognised stays crisp dark neutral
+        self.assertEqual(data["d0"], "rgba(17, 24, 39, 1)")
+        # formatPct never prints misleading 100% for 0.995..0.9998
+        self.assertEqual(data["pct"], {
+            "p994": "99%", "p995": ">99%", "p996": ">99%", "p9998": ">99%", "p9999": "100%", "p100": "100%"
+        })
+        # Smooth monotonic progress curve that moves past 90% and caps at 98%
+        pcts = [row["pct"] for row in data["prog"]]
+        self.assertEqual(pcts, sorted(pcts))
+        self.assertTrue(all(b > a for a, b in zip(pcts, pcts[1:])))
+        by_t = {row["t"]: row for row in data["prog"]}
+        self.assertAlmostEqual(by_t[10]["pct"], 41.8, delta=0.5)
+        self.assertAlmostEqual(by_t[45]["pct"], 90.0, delta=0.5)
+        self.assertGreater(by_t[60]["pct"], 93.0)
+        self.assertLessEqual(by_t[150]["pct"], 98.0)
+        self.assertEqual(by_t[0]["stage"], "Uploading image...")
+        self.assertEqual(by_t[3]["stage"], "Detecting beetles...")
+        self.assertEqual(by_t[10]["stage"], "Classifying species...")
+        self.assertEqual(by_t[30]["stage"], "Still working — analyzing detections...")
 
 
 class UnrecognisedAndTaxonomyBackendTests(LinkCase):
@@ -79,15 +219,19 @@ class UnrecognisedAndTaxonomyBackendTests(LinkCase):
         raw = {
             "boxes": [[10, 10, 100, 100]],
             "det_scores": [0.85],
-            "classifications": [{**IPS, "depth": 0, "reported": "(not a known bark or ambrosia beetle)"}],
+            "classifications": [{
+                **record("Scolytinae", "Ipini", "Ips", "Ips_typographus", depth=0),
+                "reported": "(not a known bark or ambrosia beetle)",
+            }],
         }
         [det] = ibbi_models.from_pipeline(raw)
         self.assertEqual(det["label"], "unrecognised")
         self.assertEqual(det["depth"], 0)
 
     def test_add_links_normalises_unrecognised_labels_and_keeps_one_query(self):
+        unrec_levels = record("Scolytinae", "Ipini", "Ips", "Ips_typographus", depth=0)
         cases = [
-            {"box": [1, 2, 3, 4], "score": 0.8, "label": "Unknown (not a known bark or ambrosia beetle)", "depth": 0, "levels": IPS},
+            {"box": [1, 2, 3, 4], "score": 0.8, "label": "Unknown (not a known bark or ambrosia beetle)", "depth": 0, "levels": unrec_levels},
             {"box": [1, 2, 3, 4], "score": 0.8, "label": "Unrecognised", "levels": None},
             {"box": [1, 2, 3, 4], "score": 0.8, "label": "UNRECOGNIZED", "levels": None},
             {"box": [1, 2, 3, 4], "score": 0.8, "label": "Not a known beetle", "levels": None},

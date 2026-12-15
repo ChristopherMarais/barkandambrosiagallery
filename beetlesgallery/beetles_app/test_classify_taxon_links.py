@@ -132,9 +132,74 @@ class AnswerLinkTests(LinkCase):
         self.assertEqual(det["levels"]["species"]["link"], f"{BROWSER}?species=2037")   # its guess can be looked up too
 
     def test_a_box_it_is_sure_of_nothing_about_has_no_best_name(self):
-        det = self.classify(pipeline_answer({**IPS, "depth": 0, "reported": "unrecognised"}))["detections"][0]
+        unsure_all = record("Scolytinae", "Ipini", "Ips", "Ips_typographus", depth=0)
+        det = self.classify(pipeline_answer(unsure_all))["detections"][0]
         self.assertNotIn("best_taxon", det)
         self.assertEqual(links(det), IPS_LINKS)
+
+    def test_add_links_reconciles_inverted_hierarchy_from_older_service_in_one_query(self):
+        # Simulates an older Modal deployment where binary subfamily rejected a genuine beetle (known=False, depth=0)
+        # even though tribe was known=True: taxon_links must promote subfamily, depth, label, confidence, and best_taxon.
+        broken = {
+            "status": "success",
+            "model_used": "ibbi_dinov3_400",
+            "class_names": ["Ips typographus"],
+            "detections": [{
+                "box": [10, 10, 120, 120],
+                "score": 0.92,
+                "confidence": 0.25,
+                "depth": 0,
+                "label": "(not a known bark or ambrosia beetle)",
+                "species": "Ips typographus",
+                "levels": {
+                    "subfamily": {"taxon": "Scolytinae", "prob": 0.996, "known": False, "top3": [{"name": "Scolytinae", "prob": 0.996}]},
+                    "tribe": {"taxon": "Ipini", "prob": 0.999, "known": True, "top3": [{"name": "Ipini", "prob": 0.999}]},
+                    "genus": {"taxon": "Ips", "prob": 0.42, "known": False, "top3": [{"name": "Ips", "prob": 0.42}]},
+                    "species": {"taxon": "Ips typographus", "prob": 0.25, "known": False, "top3": [{"name": "Ips typographus", "prob": 0.25}]},
+                },
+                "candidates": [{"name": "Ips typographus", "prob": 0.25}],
+            }],
+        }
+        with self.assertNumQueries(1):
+            taxon_links.add_links(broken)
+        det = broken["detections"][0]
+        self.assertEqual(det["depth"], 2)
+        self.assertEqual(det["label"], "Ipini (genus undetermined)")
+        self.assertEqual(det["confidence"], 0.999)
+        self.assertTrue(det["levels"]["subfamily"]["known"])
+        self.assertTrue(det["levels"]["tribe"]["known"])
+        self.assertFalse(det["levels"]["genus"]["known"])
+        self.assertEqual(det["best_taxon"], {"rank": "tribe", "name": "Ipini", "link": IPS_LINKS["tribe"]})
+
+    def test_add_links_keeps_ambiguous_non_beetle_unrecognised(self):
+        non_beetle = {
+            "status": "success",
+            "model_used": "ibbi_dinov3_400",
+            "class_names": ["Ips typographus"],
+            "detections": [{
+                "box": [10, 10, 120, 120],
+                "score": 0.65,
+                "confidence": 0.12,
+                "depth": 0,
+                "label": "(not a known bark or ambrosia beetle)",
+                "species": "Ips typographus",
+                "levels": {
+                    "subfamily": {"taxon": "Scolytinae", "prob": 0.996, "known": False, "top3": [{"name": "Scolytinae", "prob": 0.996}]},
+                    "tribe": {"taxon": "Ipini", "prob": 0.35, "known": False, "top3": [{"name": "Ipini", "prob": 0.35}]},
+                    "genus": {"taxon": "Ips", "prob": 0.18, "known": False, "top3": [{"name": "Ips", "prob": 0.18}]},
+                    "species": {"taxon": "Ips typographus", "prob": 0.12, "known": False, "top3": [{"name": "Ips typographus", "prob": 0.12}]},
+                },
+                "candidates": [{"name": "Ips typographus", "prob": 0.12}],
+            }],
+        }
+        with self.assertNumQueries(1):
+            taxon_links.add_links(non_beetle)
+        det = non_beetle["detections"][0]
+        self.assertEqual(det["depth"], 0)
+        self.assertEqual(det["label"], "unrecognised")
+        self.assertNotIn("best_taxon", det)
+        self.assertFalse(det["levels"]["subfamily"]["known"])
+        self.assertFalse(det["levels"]["tribe"]["known"])
 
     def test_names_we_do_not_have_get_no_link(self):
         unknown = record("Scolytinae", "Nonexistini", "Madeupus", ODD)

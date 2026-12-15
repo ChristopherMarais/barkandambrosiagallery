@@ -24,6 +24,31 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
   #imageWrapper.zoomed #detectionCanvas { cursor: grab; }
   #imageWrapper.panning #detectionCanvas { cursor: grabbing; }
   #optionsPanel > summary::-webkit-details-marker { display: none; }
+  /* Subtle continuous sheen on #progressBar while classifying so long waits always show motion */
+  @keyframes cls-bar-shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+  @keyframes cls-bar-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.65; }
+  }
+  #progressBar.cls-bar-active {
+    background-image: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0) 0%,
+      rgba(255, 255, 255, 0.28) 50%,
+      rgba(255, 255, 255, 0) 100%
+    );
+    background-size: 200% 100%;
+    animation: cls-bar-shimmer 2.2s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #progressBar.cls-bar-active {
+      background-image: none;
+      animation: cls-bar-pulse 2.4s ease-in-out infinite;
+    }
+  }
 </style>
 
 <section class="relative z-0">
@@ -454,7 +479,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderFlag(det);
 
         // Update Chart Label
-        ui.chartLabel.innerText = `${displayLabel(det)} (${Math.round(confidenceOf(det) * 100)}%)`;
+        ui.chartLabel.innerText = `${displayLabel(det)} (${formatPct(confidenceOf(det))})`;
         ui.chartLabel.className = "text-xs font-bold text-white px-2 py-1 rounded-sm shadow-xs transition-colors";
         ui.chartLabel.style.backgroundColor = getDetectionColor(det);
 
@@ -481,6 +506,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function confidenceOf(det) {
         return det.confidence ?? det.score;
+    }
+
+    function formatPct(p) {
+        const val = Math.max(0, Math.min(1, Number(p) || 0));
+        if (val >= 0.995 && val < 0.9999) return '>99%';
+        return `${Math.round(val * 100)}%`;
     }
 
     // --- The confidence slider: filters the boxes, the list and the chart in the browser, never asks IBBI-AI again ---
@@ -615,7 +646,7 @@ document.addEventListener('DOMContentLoaded', () => {
             name.append(badge, taxon);
             const pct = document.createElement('span');
             pct.className = 'tabular-nums text-xs';
-            pct.textContent = `${Math.round(confidenceOf(det) * 100)}%`;
+            pct.textContent = formatPct(confidenceOf(det));
             row.append(name, pct);
             panel.appendChild(row);
             panel.classList.remove('hidden');
@@ -638,7 +669,7 @@ document.addEventListener('DOMContentLoaded', () => {
             name.append(badge, taxon);
             const pct = document.createElement('span');
             pct.className = 'tabular-nums text-xs';
-            pct.textContent = `${Math.round(level.prob * 100)}%`;
+            pct.textContent = formatPct(level.prob);
             row.append(name, pct);
             panel.appendChild(row);
         });
@@ -815,18 +846,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const conf = Math.max(0, Math.min(1, Number(confidenceOf(det)) || 0));
         let sat, light;
         if (depth >= 4) {
-            sat = 58 + conf * 30;
-            const offset = (hashUnit('sp-l:' + speciesKey) - 0.5) * 6;
-            light = Math.max(39, Math.min(51, (48 - conf * 6) + offset));
+            sat = 72 + conf * 23;
+            const offset = (hashUnit('sp-l:' + speciesKey) - 0.5) * 4;
+            light = Math.max(40, Math.min(46, (45 - conf * 4) + offset));
         } else if (depth === 3) {
-            sat = 38 + conf * 26;
-            light = 50 - conf * 5;
+            sat = 24 + conf * 14;
+            light = 53 - conf * 5;
         } else if (depth === 2) {
-            sat = 24 + conf * 20;
-            light = 52 - conf * 5;
+            sat = 12 + conf * 8;
+            light = 55 - conf * 5;
         } else {
-            sat = 15 + conf * 13;
-            light = 54 - conf * 5;
+            sat = 6 + conf * 6;
+            light = 56 - conf * 4;
         }
         return `hsla(${hue.toFixed(1)}, ${sat.toFixed(1)}%, ${light.toFixed(1)}%, ${alpha})`;
     }
@@ -940,7 +971,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // Text Setup
                 ctx.font = `bold ${fontSize}px sans-serif`;
-                const label = `${displayLabel(det)} ${Math.round(confidenceOf(det) * 100)}%`;
+                const label = `${displayLabel(det)} ${formatPct(confidenceOf(det))}`;
                 const textMetrics = ctx.measureText(label);
 
                 // Background Dimensions
@@ -1491,6 +1522,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ui.cropBtn.disabled = true;
         } else {
             ui.loadingContainer.classList.add('hidden');
+            ui.progressBar.classList.remove('cls-bar-active');
             ui.globalStatus.classList.add('hidden');
             ui.submitBtn.disabled = !state.currentFile;
             ui.submitBtn.classList.remove('opacity-75', 'cursor-wait');
@@ -1499,16 +1531,58 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    const PROGRESS_STAGES = [
+        [0, 'Uploading image...'],
+        [3, 'Detecting beetles...'],
+        [10, 'Classifying species...'],
+        [25, 'Still working — analyzing detections...']
+    ];
+
+    function progressForElapsed(elapsedSeconds) {
+        const t = Math.max(0, Number(elapsedSeconds) || 0);
+        return Math.min(98, 98 * (1 - Math.exp(-t / 18)));
+    }
+
+    function progressStageForElapsed(elapsedSeconds) {
+        const t = Math.max(0, Number(elapsedSeconds) || 0);
+        let stage = PROGRESS_STAGES[0][1];
+        for (const [minSec, label] of PROGRESS_STAGES) {
+            if (t >= minSec) stage = label;
+        }
+        return stage;
+    }
+
     function animateProgress() {
-        let w = 0;
-        const intv = setInterval(() => {
-            if (w < 90) {
-                w += Math.random() * 5;
-                ui.progressBar.style.width = `${Math.min(w, 90)}%`;
-                ui.loadingPercent.innerText = `${Math.round(Math.min(w, 90))}%`;
+        const startedAt = Date.now();
+        let statusOverride = '';
+        ui.progressBar.style.width = '0%';
+        ui.loadingPercent.innerText = '0%';
+        ui.progressBar.classList.add('cls-bar-active');
+        const tick = () => {
+            const elapsed = (Date.now() - startedAt) / 1000;
+            const pct = progressForElapsed(elapsed);
+            ui.progressBar.style.width = `${pct.toFixed(2)}%`;
+            ui.loadingPercent.innerText = `${Math.round(pct)}%`;
+            if (!statusOverride) {
+                ui.loadingStatus.innerText = progressStageForElapsed(elapsed);
             }
-        }, 300);
-        return intv;
+        };
+        tick();
+        const intv = setInterval(tick, 250);
+        return {
+            setOverride(text) {
+                statusOverride = text || '';
+                if (statusOverride) ui.loadingStatus.innerText = statusOverride;
+            },
+            stop(complete = false) {
+                clearInterval(intv);
+                ui.progressBar.classList.remove('cls-bar-active');
+                if (complete) {
+                    ui.progressBar.style.width = '100%';
+                    ui.loadingPercent.innerText = '100%';
+                }
+            }
+        };
     }
 
     ui.form.addEventListener('submit', async (e) => {
@@ -1535,8 +1609,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         clearMessage();
         setServerNote('');
-        setLoading(true, "Processing image...");
-        const pIntv = animateProgress();
+        setLoading(true, progressStageForElapsed(0));
+        const progress = animateProgress();
 
         try {
             // While IBBI-AI wakes up the site answers "waking" (well before Cloudflare's limit): ask again by itself
@@ -1544,16 +1618,14 @@ document.addEventListener('DOMContentLoaded', () => {
             for (let attempt = 1; ; attempt++) {
                 outcome = await post(formData);
                 if (!outcome.waking || attempt >= WAKE_TRIES) break;
-                ui.loadingStatus.innerText = 'IBBI-AI is waking up...';
+                progress.setOverride('IBBI-AI is waking up...');
                 setServerNote(MESSAGES.waking);
                 showMessage(MESSAGES.waking, 'wait');
                 await new Promise(resolve => setTimeout(resolve, 3000));
             }
             const data = outcome.data;
 
-            clearInterval(pIntv);
-            ui.progressBar.style.width = '100%';
-            ui.loadingPercent.innerText = '100%';
+            progress.stop(true);
 
             if (data) {
                 clearMessage();
@@ -1586,7 +1658,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     labelSpan.textContent = displayLabel(det);
                     const pctSpan = document.createElement('span');
                     pctSpan.className = 'text-gray-500';
-                    pctSpan.textContent = `${Math.round(confidenceOf(det) * 100)}%`;
+                    pctSpan.textContent = formatPct(confidenceOf(det));
                     btn.append(dot, labelSpan, pctSpan);
                     btn.onclick = () => {
                         select(i);
@@ -1610,7 +1682,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (err) {
             // Only a bug in this page lands here; the details go to the console
             console.error('Classifying failed:', err);
-            clearInterval(pIntv);
+            progress.stop(false);
             setLoading(false);
             showMessage(MESSAGES.failed);
         }
