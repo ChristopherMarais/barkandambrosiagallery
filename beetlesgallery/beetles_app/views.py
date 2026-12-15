@@ -584,8 +584,8 @@ def _build_gallery_filter_context(base_search_qs, active_filters):
 GALLERY_SORTS = {
     "newest": ("Newest added", (F("image_asset__created_at").desc(nulls_last=True),)),
     "oldest": ("Oldest added", (F("image_asset__created_at").asc(nulls_last=True),)),
-    "species": ("Species A to Z", (F("taxon__scientific_name").asc(nulls_last=True),)),
-    "species_desc": ("Species Z to A", (F("taxon__scientific_name").desc(nulls_last=True),)),
+    "species": ("Species A\u2013Z", (F("taxon__scientific_name").asc(nulls_last=True),)),
+    "species_desc": ("Species Z\u2013A", (F("taxon__scientific_name").desc(nulls_last=True),)),
     "date_taken": ("Date taken (newest)", (F("image_asset__image_date_taken").desc(nulls_last=True),)),
     "resolution": ("Largest image", (F("image_asset__image_width").desc(nulls_last=True),)),
     "file_size": ("Largest file", (F("image_asset__image_size_bytes").desc(nulls_last=True),)),
@@ -651,6 +651,29 @@ def gallery(request):
         active_filter_count += 1
     if res_min or res_max:
         active_filter_count += 1
+
+    # Human-readable active filter pills (matching Multi-validate: exact label + original value casing).
+    filter_labels = {cfg["param"]: cfg["label"] for cfg in FILTERS_CONFIG}
+    active_filter_pills = [
+        {
+            "param": param,
+            "value": val,
+            "field_label": filter_labels.get(param, param),
+            "label": f"{filter_labels.get(param, param)}: {val}",
+        }
+        for param, vals in active_filters.items()
+        for val in vals
+    ]
+
+    def _query_without(*params):
+        q_copy = request.GET.copy()
+        for p in params:
+            q_copy.pop(p, None)
+        q_copy.pop("page", None)
+        return q_copy.urlencode()
+
+    clear_size_query = _query_without("size_min", "size_max") if (size_min or size_max) else ""
+    clear_res_query = _query_without("res_min", "res_max") if (res_min or res_max) else ""
 
     def apply_filters(qs, filters_dict, exclude_param=None):
         return filter_beetles_queryset(qs, filters_dict, size_min, size_max, res_min, res_max, exclude_param)
@@ -798,6 +821,9 @@ def gallery(request):
         "warn_size_bytes": WARN_IMAGE_SIZE_BYTES,
         "filter_groups": filter_context,
         "selected_filters": active_filters,
+        "active_filter_pills": active_filter_pills,
+        "clear_size_query": clear_size_query,
+        "clear_res_query": clear_res_query,
         "active_filter_count": active_filter_count,
         "per_page": page_size,
         "sort": sort,

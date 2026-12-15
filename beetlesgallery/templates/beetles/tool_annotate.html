@@ -16,26 +16,9 @@
     padding-right: 1rem !important;
   }
 
-  /* Unified circular loading ring (matching Image Browser) */
-  .loading-spinner {
-    display: inline-block;
-    width: 40px;
-    height: 40px;
-    border: 4px solid #e5e7eb;
-    border-top-color: #6b7280;
-    border-radius: 50%;
-    animation: annot-spin 1s linear infinite;
-    flex-shrink: 0;
-  }
-  .loading-spinner-md { width: 28px; height: 28px; border-width: 3px; }
-  .loading-spinner-sm { width: 20px; height: 20px; border-width: 2.5px; }
-  .loading-spinner-xs { width: 14px; height: 14px; border-width: 2px; }
+  /* Site-wide .loading-spinner { ... } sizing, color, and reduced-motion rules are inherited from style.css;
+     keep only the light-on-dark variant used inside dark action buttons. */
   .loading-spinner-light { border-color: rgba(255, 255, 255, 0.35); border-top-color: #ffffff; }
-  @keyframes annot-spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) {
-    .loading-spinner { animation: annot-spin-calm 2s ease-in-out infinite; }
-  }
-  @keyframes annot-spin-calm { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
   
   .tab-active {
     border-bottom: 2px solid #6b7280;
@@ -250,18 +233,21 @@
           
           <details id="advanced-filters-details" class="mt-4 group border border-gray-200 rounded-lg relative">
             <summary class="cursor-pointer px-3 py-2 bg-gray-50 text-xs font-semibold text-gray-700 hover:bg-gray-100 flex items-center justify-between">
-              <span>Advanced filters</span>
+              <span class="flex items-center gap-1.5">
+                <span>Advanced filters</span>
+                <span id="annotate-filter-count" class="hidden inline-flex items-center rounded-full bg-gray-200 px-2 py-0.5 text-[10px] font-bold text-gray-800"></span>
+              </span>
               <i class="fi fi-rr-angle-small-down group-open:rotate-180 transition-transform"></i>
             </summary>
             <div class="p-3 space-y-4 border-t border-gray-200" style="overflow: visible;">
               <div class="space-y-1">
                 <label for="image-sort" class="block text-xs font-bold text-gray-500 uppercase">Sort by</label>
-                <select id="image-sort" class="w-full rounded-sm border border-gray-300 bg-white px-2 py-1.5 text-xs">
+                <select id="image-sort" class="select-chevron w-full rounded-sm border border-gray-300 bg-white px-2 py-1.5 text-xs">
                   <option value="newest">Newest added</option>
                   <option value="oldest">Oldest added</option>
                   <option value="unvalidated_first">Not validated first</option>
                   <option value="date_taken">Date taken (newest)</option>
-                  <option value="name">File name A to Z</option>
+                  <option value="name">File name A–Z</option>
                   <option value="resolution">Largest image</option>
                   <option value="largest">Largest file</option>
                   <option value="game_confidence">Game proposals: most confident first</option>
@@ -269,7 +255,7 @@
               </div>
               <div class="space-y-1">
                 <label for="game-filter" class="block text-xs font-bold text-gray-500 uppercase">Game label proposals</label>
-                <select id="game-filter" class="w-full rounded-sm border border-gray-300 bg-white px-2 py-1.5 text-xs">
+                <select id="game-filter" class="select-chevron w-full rounded-sm border border-gray-300 bg-white px-2 py-1.5 text-xs">
                   <option value="">All images</option>
                   <option value="any">Proposals waiting</option>
                   <option value="expert">Expert-backed proposals</option>
@@ -281,7 +267,7 @@
               </div>
               {% if filter_groups %}
                 <button type="button" onclick="closeAndApplyFilters()" class="btn-primary flex w-full mb-2">
-                  <i class="text-xs"></i> Apply filters
+                  Apply filters
                 </button>
                 {% for category_name, filters_list in filter_groups %}
                   <div class="space-y-2">
@@ -294,7 +280,7 @@
                                   <option value="{{ opt }}" {% if opt in f.selected %}selected{% endif %}>{{ opt }}</option>
                               {% endfor %}
                           </select>
-                          <button type="button" class="filter-toggle-btn w-full text-left rounded-sm border border-gray-300 bg-white px-2 py-1.5 text-xs flex items-center justify-between hover:border-gray-400 transition" onclick="toggleFilterDropdown(this)">
+                          <button type="button" class="filter-toggle-btn w-full text-left rounded-sm border bg-white px-2 py-1.5 text-xs flex items-center justify-between transition {% if f.selected %}border-gray-400 ring-1 ring-gray-200 text-gray-900 font-medium{% else %}border-gray-300 text-gray-900 hover:border-gray-400{% endif %}" onclick="toggleFilterDropdown(this)">
                               <span class="truncate pr-2">{% if f.selected %}{{ f.selected|length }} Selected{% else %}All{% endif %}</span>
                               <i class="fi fi-rr-angle-small-down text-gray-400"></i>
                           </button>
@@ -302,7 +288,7 @@
                           <div class="filter-dropdown hidden relative w-full mt-1 rounded-sm shadow-lg border border-gray-200 bg-white p-2 flex flex-col gap-2">
                               <input type="text" placeholder="Search..." class="w-full rounded-sm border border-gray-300 px-2 py-1 text-xs" onkeyup="filterDropdownOptions(this)">
                               <div class="flex justify-between border-b border-gray-100 pb-1">
-                                  <button type="button" class="text-[10px] font-bold text-gray-600 hover:underline" onclick="selectVisibleOptions(this)">Select All</button>
+                                  <button type="button" class="text-[10px] font-bold text-gray-600 hover:underline" onclick="selectVisibleOptions(this)">Select visible</button>
                                   <button type="button" class="text-[10px] font-bold text-gray-500 hover:underline" onclick="clearFilterSelection(this)">Clear all</button>
                               </div>
                               <div class="dropdown-options-list max-h-40 overflow-y-auto flex flex-col gap-0.5">
@@ -314,13 +300,20 @@
                   </div>
                 {% endfor %}
                 <button type="button" onclick="closeAndApplyFilters()" class="btn-primary flex w-full mt-4">
-                  <i class="text-xs"></i> Apply filters
+                  Apply filters
                 </button>
               {% else %}
                 <div class="text-xs text-gray-500 italic">Filters unavailable.</div>
               {% endif %}
             </div>
           </details>
+
+          <div id="annotate-active-filters-bar" class="hidden mt-2 flex items-center justify-between text-xs text-gray-600 px-1">
+            <span id="annotate-active-filters-label" class="font-medium text-gray-700"></span>
+            <button type="button" id="btn-clear-annotate-filters" onclick="clearAllAnnotateFilters()" class="text-xs font-medium text-gray-500 hover:text-gray-900 hover:underline">
+              &times; Clear filters
+            </button>
+          </div>
 
           <div class="relative mt-3">
             <input type="text" id="image-search" placeholder="Search metadata..." oninput="filterImagesLocal(this.value)" class="w-full px-3 py-2 pl-9 border border-gray-300 rounded-lg text-sm">
@@ -468,7 +461,7 @@
             <label class="block text-xs font-semibold text-gray-700 mb-2 uppercase">Technical</label>
             <div class="space-y-3">
               <div class="flex items-center gap-2 mt-2">
-                <input type="checkbox" id="image_has_multiple_individuals" name="image_has_multiple_individuals" class="rounded-sm text-gray-500 accent-gray-500 w-4 h-4 cursor-pointer border-gray-300">
+                <input type="checkbox" id="image_has_multiple_individuals" name="image_has_multiple_individuals" class="rounded-sm text-gray-600 accent-gray-600 w-4 h-4 cursor-pointer border-gray-300">
                 <label for="image_has_multiple_individuals" class="text-xs text-gray-700 font-medium cursor-pointer">Image has multiple individuals</label>
               </div>
               <div>
@@ -506,7 +499,7 @@
               <button type="button" id="validate-all-btn" onclick="validateAllBoundingBoxes()" class="flex-1 bg-white hover:bg-green-50 border border-green-200 text-green-700 font-medium py-2 rounded-lg transition-colors text-sm flex items-center justify-center gap-1.5" title="Validate all ROIs and this image">
                 <i class="fi fi-rr-check-circle"></i> Validate All
               </button>
-              <button type="button" id="unvalidate-image-btn" onclick="unvalidateWholeImage()" class="flex-1 bg-white hover:bg-gray-100 border border-gray-300 text-gray-700 font-medium py-2 rounded-lg transition-colors text-sm flex items-center justify-center gap-1.5" title="Flag whole image as unvalidated (unvalidates all ROIs)">
+              <button type="button" id="unvalidate-image-btn" onclick="unvalidateWholeImage()" class="btn-secondary flex-1 gap-1.5" title="Flag whole image as unvalidated (unvalidates all ROIs)">
                 <i class="fi fi-rr-cross-circle"></i> Unvalidate
               </button>
             </div>
@@ -721,6 +714,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   setupCanvasEvents();
   initResizers(); // Initialize the drag-to-resize feature
+  updateActiveFilterSummary();
   // Fetch initial image list and taxonomy catalogue in parallel
   loadTaxonomyList();
   await loadAnnotatedImages();
@@ -997,11 +991,71 @@ function updateButtonLabel(container) {
     }
     if (count > 0) {
         span.textContent = `${digitGroupsText(count)} Selected`;
-        btn.classList.add('border-gray-400', 'text-gray-900', 'font-medium', 'bg-gray-100');
+        btn.classList.add('border-gray-400', 'ring-1', 'ring-gray-200', 'text-gray-900', 'font-medium');
+        btn.classList.remove('border-gray-300', 'hover:border-gray-400');
     } else {
         span.textContent = 'All';
-        btn.classList.remove('border-gray-400', 'text-gray-900', 'font-medium', 'bg-gray-100');
+        btn.classList.remove('border-gray-400', 'ring-1', 'ring-gray-200', 'font-medium');
+        btn.classList.add('border-gray-300', 'text-gray-900', 'hover:border-gray-400');
     }
+    updateActiveFilterSummary();
+}
+
+function updateActiveFilterSummary() {
+    let count = 0;
+    const gameFilter = document.getElementById('game-filter');
+    if (gameFilter && gameFilter.value) count++;
+    document.querySelectorAll('select.advanced-filter').forEach(sel => {
+        count += sel.selectedOptions.length;
+    });
+    const badge = document.getElementById('annotate-filter-count');
+    if (badge) {
+        if (count > 0) {
+            badge.textContent = digitGroupsText(count);
+            badge.classList.remove('hidden');
+        } else {
+            badge.textContent = '';
+            badge.classList.add('hidden');
+        }
+    }
+    const bar = document.getElementById('annotate-active-filters-bar');
+    const label = document.getElementById('annotate-active-filters-label');
+    if (bar && label) {
+        if (count > 0) {
+            label.textContent = `${digitGroupsText(count)} active ${count === 1 ? 'filter' : 'filters'}`;
+            bar.classList.remove('hidden');
+        } else {
+            label.textContent = '';
+            bar.classList.add('hidden');
+        }
+    }
+}
+
+function clearAllAnnotateFilters() {
+    const gameFilter = document.getElementById('game-filter');
+    if (gameFilter) gameFilter.value = '';
+    document.querySelectorAll('.group-filter').forEach(container => {
+        const sel = container.querySelector('select.advanced-filter');
+        if (sel) {
+            Array.from(sel.options).forEach(opt => { opt.selected = false; });
+        }
+        container.querySelectorAll('.filter-option.bg-gray-100').forEach(div => {
+            div.classList.remove('bg-gray-100', 'text-gray-900', 'font-semibold');
+            div.classList.add('text-gray-700');
+            const icon = div.querySelector('.check-icon');
+            if (icon) {
+                icon.classList.add('hidden');
+                const box = icon.parentElement;
+                if (box) {
+                    box.classList.remove('bg-gray-600', 'border-gray-600', 'text-white');
+                    box.classList.add('border-gray-300', 'bg-white');
+                }
+            }
+        });
+        updateButtonLabel(container);
+    });
+    updateActiveFilterSummary();
+    closeAndApplyFilters();
 }
 
 // Each count in the stats panel is a filter button (#618 ann-stats): set the one matching advanced filter to this
@@ -1072,6 +1126,7 @@ function closeAndApplyFilters() {
     if (details) details.removeAttribute('open');
     document.querySelectorAll('.filter-dropdown').forEach(d => d.classList.add('hidden'));
     document.querySelectorAll('.group-filter').forEach(g => g.classList.remove('z-50'));
+    updateActiveFilterSummary();
     resetAndLoadImages();
 }
 
@@ -1144,7 +1199,10 @@ function loadNextPage() {
 // Sorting and the game-proposal filter apply straight away.
 ['image-sort', 'game-filter'].forEach(id => {
   const el = document.getElementById(id);
-  if (el) el.addEventListener('change', () => resetAndLoadImages());
+  if (el) el.addEventListener('change', () => {
+    updateActiveFilterSummary();
+    resetAndLoadImages();
+  });
 });
 
 // The game proposal on an image, as a small badge: green when proven experts back it, grey otherwise.
@@ -1509,9 +1567,9 @@ function populateImageForm() {
     f.elements['image_notes'].value = state.currentImageDetails.image_notes || '';
     
     // Populate Read-Only Labels
-    document.getElementById('lbl-img-w').textContent = state.currentImageDetails.image_width || '—';
-    document.getElementById('lbl-img-h').textContent = state.currentImageDetails.image_height || '—';
-    document.getElementById('lbl-img-size').textContent = state.currentImageDetails.image_size_bytes || '—';
+    document.getElementById('lbl-img-w').textContent = state.currentImageDetails.image_width ? digitGroupsText(state.currentImageDetails.image_width) : '—';
+    document.getElementById('lbl-img-h').textContent = state.currentImageDetails.image_height ? digitGroupsText(state.currentImageDetails.image_height) : '—';
+    document.getElementById('lbl-img-size').textContent = state.currentImageDetails.image_size_bytes ? digitGroupsText(state.currentImageDetails.image_size_bytes) : '—';
     document.getElementById('lbl-img-sha').textContent = state.currentImageDetails.image_sha256 || '—';
     document.getElementById('lbl-img-path').textContent = state.currentImageDetails.full_path_at_import || '—';
 }
@@ -1781,7 +1839,7 @@ function gameAppliedHtml(b, i) {
   const locked = state.isLockedByOther ? 'disabled' : '';
   const action = a.current
     ? `<button type="button" onclick="revertGameLabel(${i})" ${locked} data-testid="revert-game-label"
-         class="mt-2 px-3 py-1.5 text-xs text-gray-700 border border-gray-300 rounded-sm bg-white hover:bg-gray-100 disabled:opacity-50">
+         class="btn-secondary mt-2 px-3 py-1.5 text-xs">
          <i class="fi fi-rr-undo"></i> Revert to the earlier label</button>`
     : `<div class="text-[10px] text-gray-500 mt-1">The label has been changed since.</div>`;
   return `
@@ -1904,11 +1962,11 @@ function renderRoiAccordions() {
 
     let badgeHtml = '';
     if (isSyncing) {
-        badgeHtml = `<span class="inline-flex items-center justify-center gap-1 text-center leading-none bg-gray-100 text-gray-500 border border-gray-200 px-2 py-1 rounded-sm text-[10px] font-bold tracking-wide uppercase ml-2"><span class="loading-spinner loading-spinner-xs" aria-hidden="true"></span> Saving</span>`;
+        badgeHtml = `<span class="inline-flex items-center justify-center gap-1 text-center leading-none bg-gray-100 text-gray-500 border border-gray-200 px-2 py-1 rounded-sm text-[10px] font-bold tracking-wide ml-2"><span class="loading-spinner loading-spinner-xs" aria-hidden="true"></span> Saving</span>`;
     } else {
         badgeHtml = b.bbox_is_validated 
-            ? `<span class="inline-flex items-center justify-center gap-1 text-center leading-none bg-green-100 text-green-800 border border-green-200 px-2 py-1 rounded-sm text-[10px] font-bold tracking-wide uppercase ml-2">Validated</span>`
-            : `<span class="inline-flex items-center justify-center gap-1 text-center leading-none bg-amber-100 text-amber-800 border border-amber-200 px-2 py-1 rounded-sm text-[10px] font-bold tracking-wide uppercase ml-2">Unvalidated</span>`;
+            ? `<span class="inline-flex items-center justify-center gap-1 text-center leading-none bg-green-100 text-green-800 border border-green-200 px-2 py-1 rounded-sm text-[10px] font-bold tracking-wide ml-2">Validated</span>`
+            : `<span class="inline-flex items-center justify-center gap-1 text-center leading-none bg-amber-100 text-amber-800 border border-amber-200 px-2 py-1 rounded-sm text-[10px] font-bold tracking-wide ml-2">Not validated</span>`;
     }
 
     // 1. Determine the correct ID safely
@@ -1959,7 +2017,7 @@ function renderRoiAccordions() {
                        onfocus="openTaxonomyDropdown(${i})" oninput="debouncedFilterTaxonomy(${i}, this.value)" autocomplete="off" ${disabledAttr}>
                 
                 <div id="tax-preview-${i}" class="text-[10px] text-gray-500 mt-1.5 min-h-4 leading-tight">
-                  ${currentTaxon ? `<span class="font-semibold text-gray-700">${currentTaxon.subfamily || 'Unknown'} > ${currentTaxon.tribe || 'Unknown'} > ${currentTaxon.genus || ''} ${currentTaxon.species || ''}</span>` : 'No taxonomy ID linked.'}
+                  ${currentTaxon ? `<span class="font-semibold text-gray-700">${escHtml(currentTaxon.subfamily || 'Unknown')} &gt; ${escHtml(currentTaxon.tribe || 'Unknown')} &gt; <span class="italic">${escHtml(currentTaxon.genus || '')} ${escHtml(currentTaxon.species || '')}</span></span>` : 'No taxonomy ID linked.'}
                 </div>
 
                 <div id="dropdown-tax-${i}" class="hidden absolute top-full left-0 z-50 w-full mt-1 bg-white border border-gray-200 rounded-sm shadow-lg max-h-64 overflow-y-auto">
@@ -2070,7 +2128,7 @@ function renderRoiAccordions() {
                 </button>
               </div>
               ${b.bbox_is_validated ? `
-                <button type="button" id="btn-val-roi-${i}" onclick="unvalidateRoi(${i})" class="w-full bg-white hover:bg-gray-100 border border-gray-300 text-gray-700 font-medium py-2 rounded-lg transition-colors text-sm flex items-center justify-center gap-2 mt-1" ${disabledAttr} title="Mark this ROI as unvalidated (the image becomes unvalidated too)">
+                <button type="button" id="btn-val-roi-${i}" onclick="unvalidateRoi(${i})" class="btn-secondary w-full mt-1" ${disabledAttr} title="Mark this ROI as unvalidated (the image becomes unvalidated too)">
                   <i class="fi fi-rr-cross-circle"></i> Unvalidate
                 </button>
               ` : `
@@ -2149,7 +2207,7 @@ async function toggleLabelHistory(el) {
   if (!el.open) { state.labelHistoryOpen.delete(roiId); return; }
   state.labelHistoryOpen.add(roiId);
   const list = el.querySelector('[data-role="list"]');
-  list.innerHTML = '<li class="text-gray-500 animate-pulse">Loading…</li>';
+  list.innerHTML = '<li class="inline-flex items-center gap-1.5 text-gray-500"><span class="loading-spinner loading-spinner-xs" aria-hidden="true"></span> Loading</li>';
   try {
     const res = await fetch(`/api/v1/beetles/${encodeURIComponent(roiId)}/label-history/`, { headers: { 'X-CSRFToken': csrftoken } });
     if (!res.ok) throw new Error();
@@ -2260,8 +2318,8 @@ function updateRoiAccordionInPlace(idx) {
     const badgeSlot = document.getElementById(`roi-badge-slot-${idx}`);
     if (badgeSlot) {
         badgeSlot.innerHTML = b.bbox_is_validated
-            ? `<span class="inline-flex items-center justify-center gap-1 text-center leading-none bg-green-100 text-green-800 border border-green-200 px-2 py-1 rounded-sm text-[10px] font-bold tracking-wide uppercase ml-2">Validated</span>`
-            : `<span class="inline-flex items-center justify-center gap-1 text-center leading-none bg-amber-100 text-amber-800 border border-amber-200 px-2 py-1 rounded-sm text-[10px] font-bold tracking-wide uppercase ml-2">Unvalidated</span>`;
+            ? `<span class="inline-flex items-center justify-center gap-1 text-center leading-none bg-green-100 text-green-800 border border-green-200 px-2 py-1 rounded-sm text-[10px] font-bold tracking-wide ml-2">Validated</span>`
+            : `<span class="inline-flex items-center justify-center gap-1 text-center leading-none bg-amber-100 text-amber-800 border border-amber-200 px-2 py-1 rounded-sm text-[10px] font-bold tracking-wide ml-2">Not validated</span>`;
     }
     const form = document.getElementById(`form-roi-${idx}`);
     if (form) {
@@ -2275,7 +2333,7 @@ function updateRoiAccordionInPlace(idx) {
         if (b.bbox_is_validated) {
             valBtn.setAttribute('onclick', `unvalidateRoi(${idx})`);
             valBtn.setAttribute('title', 'Mark this ROI as unvalidated (the image becomes unvalidated too)');
-            valBtn.className = 'w-full bg-white hover:bg-gray-100 border border-gray-300 text-gray-700 font-medium py-2 rounded-lg transition-colors text-sm flex items-center justify-center gap-2 mt-1';
+            valBtn.className = 'btn-secondary w-full mt-1';
             valBtn.innerHTML = '<i class="fi fi-rr-cross-circle"></i> Unvalidate';
         } else {
             valBtn.setAttribute('onclick', `validateRoi(${idx})`);
@@ -2533,7 +2591,16 @@ function selectTaxonomy(idx, id, displayStr) {
         // Built as text so taxon names can never be read as HTML.
         const span = document.createElement('span');
         span.className = 'font-bold text-gray-800';
-        span.textContent = lineageOnly;
+        const parts = lineageOnly.split(' > ');
+        if (parts.length >= 3) {
+            span.appendChild(document.createTextNode(`${parts.slice(0, 2).join(' > ')} > `));
+            const sp = document.createElement('span');
+            sp.className = 'italic';
+            sp.textContent = parts.slice(2).join(' > ');
+            span.appendChild(sp);
+        } else {
+            span.textContent = lineageOnly;
+        }
         preview.replaceChildren(span);
     }
 }
