@@ -16,11 +16,10 @@ if ! grep -q '^MODAL_API_URL=.*ibbi-api-staging' .env.staging; then
 fi
 
 echo "APP_VERSION=staging-$(git rev-parse --short HEAD)" > .env.version
+# Dockerfile bakes the checked-in Tailwind CSS and runs collectstatic into the image, so running containers never
+# depend on a live host bind-mount of the git checkout.
 $STAGING build web worker
 $STAGING up -d --wait db redis
-$STAGING run --rm --no-deps -T web pixi run install-js
-$STAGING run --rm --no-deps -T web pixi run build-css
-$STAGING run --rm --no-deps -T web pixi run collectstatic --no-input
 $STAGING run --rm --no-deps -T web pixi run migrate
 $STAGING run --rm --no-deps -T web pixi run import-interactions
 $STAGING run --rm --no-deps -T web pixi run python manage.py staging_prepare

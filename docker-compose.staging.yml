@@ -11,9 +11,9 @@ services:
     restart: always
     ports:
       - "8080:8000"
+    # Run the code and staticfiles baked into the built image (never bind-mount .:/app, or `git reset` mid-deploy
+    # mutates Python files underneath live Gunicorn/Celery workers and raises transient ImportErrors).
     volumes:
-      - .:/app
-      - /app/.pixi
       - media:/app/media
     env_file:
       - .env.staging
@@ -44,9 +44,9 @@ services:
     restart: always
     # Both queues, one job at a time, at low CPU priority, so staging never slows the live site down
     command: nice -n 15 pixi run celery -A beetlesgallery worker -l info --concurrency=1 -Q celery,heavy -n staging@%h
+    # Run the code and staticfiles baked into the built image (never bind-mount .:/app, or `git reset` mid-deploy
+    # mutates Python files underneath live Gunicorn/Celery workers and raises transient ImportErrors).
     volumes:
-      - .:/app
-      - /app/.pixi
       - media:/app/media
     env_file:
       - .env.staging
