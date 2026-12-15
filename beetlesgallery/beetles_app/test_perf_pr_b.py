@@ -23,7 +23,6 @@ from beetlesgallery.beetles_app.context_processors import (
 from beetlesgallery.beetles_app.models import (
     AreaGrant,
     Beetles,
-    ImageAsset,
     ImageLock,
     PathogenInteraction,
     PlayerScore,

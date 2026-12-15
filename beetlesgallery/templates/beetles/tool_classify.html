@@ -398,23 +398,9 @@ document.addEventListener('DOMContentLoaded', () => {
         crop: null,        // that part, in the shown photo's pixels: {x, y, w, h}
         showingCrop: false, // the preview (and the last answer) is the cropped part
         assetId: null, // A gallery photo: the server classifies its own copy (no upload)
-        previewObjectUrl: null,
         flagged: new Map(), // roi_id -> status text after flagging a kept box
         cameraStreamObj: null
     };
-
-    function revokePreviewUrl() {
-        if (state.previewObjectUrl) {
-            URL.revokeObjectURL(state.previewObjectUrl);
-            state.previewObjectUrl = null;
-        }
-    }
-
-    function setPreviewFromFile(file) {
-        revokePreviewUrl();
-        state.previewObjectUrl = URL.createObjectURL(file);
-        ui.previewImage.src = state.previewObjectUrl;
-    }
 
     // --- Chart.js Config (Horizontal) ---
     function initChart() {
@@ -893,7 +879,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function showPhoto(file) {
         resetZoom();   // a new photo (or the crop of one) starts whole
-        setPreviewFromFile(file);
+        ui.previewImage.src = await readAsUrl(file);
         try { await ui.previewImage.decode(); } catch (e) { /* onerror says so */ }
     }
 
@@ -1069,6 +1055,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function readAsUrl(file) {
+        return new Promise(resolve => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => resolve('');
+            reader.readAsDataURL(file);
+        });
+    }
+
     async function handleFile(original, options) {
         clearMessage();
         // A gallery photo is classified from the server's copy, so its preview stays as it is. Any other photo is
@@ -1083,16 +1078,14 @@ document.addEventListener('DOMContentLoaded', () => {
         state.assetId = (options && options.asset) || null;
 
         ui.previewImage.onerror = () => {
-            revokePreviewUrl();
             state.currentFile = null;
-            state.assetId = null;
             ui.imageWrapper.classList.add('hidden');
             ui.placeholder.classList.remove('hidden');
             ui.submitBtn.disabled = true;
             updateCropUi();
             showMessage(MESSAGES.unreadable);
         };
-        setPreviewFromFile(file);
+        ui.previewImage.src = await readAsUrl(file);
         if (ui.previewImage.dataset.thumb) {   // the thumbnail shown while it loaded: once the photo is in, it sizes itself
             delete ui.previewImage.dataset.thumb;
             ui.previewImage.addEventListener('load', () => { ui.previewImage.style.aspectRatio = ui.previewImage.style.width = ''; }, { once: true });
@@ -1126,52 +1119,28 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!el) return;
         const photo = JSON.parse(el.textContent);
 
-        revokePreviewUrl();
-        state.currentFile = null;
-        state.fullFile = null;
-        state.cropMode = false;
-        state.crop = null;
-        state.showingCrop = false;
-        state.isExample = false;
-        state.assetId = photo.id;
-        clearMessage();
-        clearResults();
-
-        const img = ui.previewImage;
-        img.onerror = () => {
-            if (state.assetId !== photo.id) return;
-            state.assetId = null;
-            ui.imageWrapper.classList.add('hidden');
-            ui.placeholder.classList.remove('hidden');
-            ui.submitBtn.disabled = true;
-            updateCropUi();
-            showMessage(MESSAGES.unreadable);
-        };
-
-        // The small thumbnail first, at the photo's size, while the full photo loads (#607)
+        // The small thumbnail first, at the photo's size, while the full photo loads (#607); handleFile swaps it out
         if (photo.thumb && photo.width && photo.height) {
+            const img = ui.previewImage;
             img.style.aspectRatio = photo.width + ' / ' + photo.height;
             img.style.width = 'min(' + photo.width + 'px, calc(75vh * ' + photo.width + ' / ' + photo.height + '))';
             img.dataset.thumb = '1';
             img.src = photo.thumb;
-            const full = new Image();
-            full.onload = () => {
-                if (state.assetId !== photo.id) return;
-                delete img.dataset.thumb;
-                img.src = photo.url;
-                img.style.aspectRatio = img.style.width = '';
-            };
-            full.onerror = () => console.error('Could not preload full image for classification:', photo.url);
-            full.src = photo.url;
-        } else {
-            img.src = photo.url;
+            ui.placeholder.classList.add('hidden');
+            ui.imageWrapper.classList.remove('hidden');
+            img.classList.remove('opacity-0');
         }
 
-        ui.placeholder.classList.add('hidden');
-        ui.imageWrapper.classList.remove('hidden');
-        img.classList.remove('opacity-0');
-        updateCropUi();
-        ui.submitBtn.disabled = false;
+        fetch(photo.url)
+            .then(res => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return res.blob();
+            })
+            .then(blob => {
+                const filename = photo.url.split('/').pop().split('?')[0] || 'specimen.jpg';
+                handleFile(new File([blob], filename, { type: blob.type || 'image/jpeg' }), { asset: photo.id });
+            })
+            .catch(err => console.error('Could not preload image for classification:', err));
     })();
 
     // --- Examples and the "keep my image" choice ---
@@ -1264,7 +1233,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     ui.clearBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        revokePreviewUrl();
         state.currentFile = null;
         state.fullFile = null;
         state.cropMode = false;
@@ -1311,7 +1279,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             ui.loadingContainer.classList.add('hidden');
             ui.globalStatus.classList.add('hidden');
-            ui.submitBtn.disabled = !state.currentFile && !state.assetId;
+            ui.submitBtn.disabled = !state.currentFile;
             ui.submitBtn.classList.remove('opacity-75', 'cursor-wait');
             ui.cropBtn.disabled = false;
             setServerNote('');   // back to the resting note once loading (or waking) is over
@@ -1333,7 +1301,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ui.form.addEventListener('submit', async (e) => {
         e.preventDefault();
 
-        if (!state.currentFile && !state.assetId) return;
+        if (!state.currentFile) return;
         // A crop drawn: send that part in place of the photo. Crop mode without one: the whole photo.
         if (state.cropMode) {
             await applyCrop();
