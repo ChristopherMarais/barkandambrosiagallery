@@ -252,18 +252,21 @@ def has_area(user, area):
 
 def area_required(area, page="accounts/needs_access.html"):
     """
-    For a page that needs one area: people not signed in go to the login page; signed-in people without the area
-    get a short page saying what it needs and where to ask for it (403). ``page``: another template that says so,
-    for a view whose answer is shown inside a page.
+    For a page that needs an area (or any one of a tuple of areas): people not signed in go to the login page;
+    signed-in people without the area get a short page saying what it needs and where to ask for it (403).
+    ``page``: another template that says so, for a view whose answer is shown inside a page.
     """
+    keys = area if isinstance(area, (tuple, list)) else (area,)
+
     def decorator(view):
         @wraps(view)
         def wrapped(request, *args, **kwargs):
-            if has_area(request.user, area):
+            if any(has_area(request.user, key) for key in keys):
                 return view(request, *args, **kwargs)
             if not getattr(request.user, "is_authenticated", False):
                 return redirect_to_login(request.get_full_path(), "login")
-            return render(request, page, {"area": LABELS.get(area, area)}, status=403)
+            label = " or ".join(LABELS.get(key, key) for key in keys)
+            return render(request, page, {"area": label}, status=403)
         return wrapped
     return decorator
 

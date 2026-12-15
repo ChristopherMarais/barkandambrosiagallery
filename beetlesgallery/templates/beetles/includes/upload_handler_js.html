@@ -1,0 +1,316 @@
+<style>
+  /* The upload bar's own pulse: quicker and deeper than Tailwind's animate-pulse. */
+  .upload-working { animation: upload-working 1.2s ease-in-out infinite; }
+  @keyframes upload-working { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+</style>
+
+<script>
+  // --- UPLOAD PROGRESS HANDLERS ---
+  function openModal(modalId) {
+    document.getElementById(modalId).classList.remove('hidden');
+  }
+  function closeModal(modalId) {
+    document.getElementById(modalId).classList.add('hidden');
+  }
+
+  function formatBytes(bytes) {
+    if (bytes >= 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+  }
+
+  // Big files are sent in pieces (beetles_app/chunked_upload.py)
+  const CHUNK_URL = "{% url 'upload_chunk' %}";
+  const CHUNK_STATUS_URL = "{% url 'upload_chunk_status' %}";
+  const CHUNK_BYTES = {{ chunk_bytes }};
+  const CHUNK_ATTEMPTS = 5;   // tries per request, waiting 3, 6, 12 and then 24 seconds in between
+  function newUploadId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    const h = Array.from(b, function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  }
+
+  // This browser remembers the upload id of a file that has not finished (by its name, size and date), so sending
+  // the same file again carries on where the server's copy ends. Without storage every upload starts from the top.
+  const UPLOAD_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  function resumeKey(file) {
+    return 'chunked-upload:' + file.name + ':' + file.size + ':' + file.lastModified;
+  }
+  function rememberedUploadId(file) {
+    let uploadId = null;
+    try { uploadId = localStorage.getItem(resumeKey(file)); } catch (err) { /* storage is off */ }
+    return uploadId && UPLOAD_ID_PATTERN.test(uploadId) ? uploadId : null;
+  }
+  function rememberUploadId(file, uploadId) {
+    try { localStorage.setItem(resumeKey(file), uploadId); } catch (err) { /* storage is off or full */ }
+  }
+  function forgetUploadId(file) {
+    try { localStorage.removeItem(resumeKey(file)); } catch (err) { /* storage is off */ }
+  }
+
+  // Leaving the page stops an upload that is still being sent, so until the server has it the browser asks first
+  function warnBeforeLeaving(e) {
+    e.preventDefault();
+    e.returnValue = true;   // older browsers ask only when this is set
+  }
+
+  function attachUploadHandler(formId, progressContainerId, progressBarId, progressTextId, submitBtnId) {
+    const form = document.getElementById(formId);
+    if (!form) return;
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+
+      const formData = new FormData(form);
+      const fileInputs = Array.from(form.querySelectorAll('input[type="file"]'));
+
+      if (fileInputs.length === 0 || fileInputs.some(input => input.files.length === 0)) {
+        alert("Please select a file first.");
+        return;
+      }
+
+      const progressContainer = document.getElementById(progressContainerId);
+      const progressBar = document.getElementById(progressBarId);
+      const progressText = document.getElementById(progressTextId);
+      const submitBtn = document.getElementById(submitBtnId);
+      const idleLabel = submitBtn.dataset.idleLabel || submitBtn.innerText;
+      submitBtn.dataset.idleLabel = idleLabel;
+
+      let dotsTimer = null;
+      function stopDots() {
+        if (dotsTimer) { clearInterval(dotsTimer); dotsTimer = null; }
+      }
+      function startDots(label) {
+        stopDots();
+        let n = 0;
+        submitBtn.innerText = label + '.';
+        dotsTimer = setInterval(function () {
+          n = (n + 1) % 3;
+          submitBtn.innerText = label + '.'.repeat(n + 1);
+        }, 500);
+      }
+      function showError(message, retryLabel) {
+        stopDots();
+        progressContainer.classList.remove('hidden');
+        progressText.innerText = message;
+        progressText.classList.remove('text-gray-500');
+        progressText.classList.add('text-red-600');
+        progressBar.classList.remove('upload-working');
+        progressBar.classList.add('bg-red-600');
+        progressBar.style.width = '100%';
+        submitBtn.disabled = false;
+        submitBtn.innerText = retryLabel || 'Retry';
+      }
+
+      progressText.classList.remove('text-red-600');
+      progressText.classList.add('text-gray-500');
+      progressBar.classList.remove('bg-red-600', 'upload-working');
+      progressBar.style.width = '0%';
+
+      const totalBytes = fileInputs.reduce(
+        (sum, input) => sum + Array.from(input.files).reduce((s, f) => s + f.size, 0), 0);
+      const maxBytes = parseInt(form.dataset.maxBytes || '0', 10);
+      if (maxBytes && totalBytes > maxBytes) {
+        showError(
+          'These files total ' + formatBytes(totalBytes) + ', which is over the ' +
+          formatBytes(maxBytes) + ' limit. Split the upload into smaller batches and try again.',
+          idleLabel);
+        return;
+      }
+
+      progressContainer.classList.remove('hidden');
+      progressBar.classList.add('upload-working');
+      progressBar.style.width = '8%';
+      progressText.innerText = 'Starting upload of ' + formatBytes(totalBytes) + '...';
+      submitBtn.disabled = true;
+      startDots('Uploading');
+
+      function sendForm() {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', form.action, true);
+        xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+
+        xhr.upload.onprogress = function (e) {
+          if (!e.lengthComputable) return;
+          const percent = Math.round((e.loaded / e.total) * 100);
+          progressBar.style.width = percent + '%';
+
+          if (e.loaded < e.total) {
+            progressBar.classList.remove('upload-working');
+            progressText.innerText =
+              'Uploading: ' + percent + '% (' + formatBytes(e.loaded) + ' of ' + formatBytes(e.total) + ')';
+          } else {
+            progressBar.classList.add('upload-working');
+            progressText.innerText = 'Upload complete. Processing on the server, this can take a few minutes...';
+            startDots('Processing');
+          }
+        };
+
+        xhr.onload = function () {
+          if (xhr.status === 413) {
+            showError('The server rejected the upload because it is too large.' + (maxBytes ? ' Uploads here must be under ' + formatBytes(maxBytes) + '.' : ''));
+            return;
+          }
+          if (xhr.status === 200) {
+            try {
+              const response = JSON.parse(xhr.responseText);
+              if (response.success || response.reload) {
+                window.location.reload();
+              } else {
+                showError('Error: ' + (response.error || 'Unknown error'));
+              }
+            } catch (err) {
+              window.location.reload();
+            }
+          } else {
+            let errorMsg = 'Server Error: ' + xhr.status;
+            try {
+              const response = JSON.parse(xhr.responseText);
+              if (response.error) errorMsg = response.error;
+            } catch (err) { /* not JSON */ }
+            showError(errorMsg);
+          }
+        };
+
+        xhr.onerror = function () {
+          showError('Network error. The upload did not finish.' + (maxBytes ? ' If the file is large, check it is under ' + formatBytes(maxBytes) + '.' : ''));
+        };
+        xhr.ontimeout = function () {
+          showError('The upload timed out. Please try again.');
+        };
+        xhr.onabort = function () {
+          showError('The upload was cancelled.');
+        };
+
+        xhr.send(formData);
+      }
+
+      const chunkName = form.dataset.chunkInput;
+      const chunkInput = chunkName ? form.querySelector('input[name="' + chunkName + '"]') : null;
+      if (chunkInput && chunkInput.files.length) {
+        sendChunked(chunkInput.files[0]);
+      } else {
+        sendForm();
+      }
+
+      async function sendChunked(file) {
+        window.addEventListener('beforeunload', warnBeforeLeaving);
+        try {
+          const uploadId = await sendInPieces(file);
+          formData.delete(chunkName);
+          formData.append(chunkName + '_upload_id', uploadId);
+          formData.append(chunkName + '_total', file.size);
+          formData.append(chunkName + '_name', file.name);
+          await sendNamingForm();
+          forgetUploadId(file);
+          window.removeEventListener('beforeunload', warnBeforeLeaving);
+          window.location.reload();
+        } catch (err) {
+          window.removeEventListener('beforeunload', warnBeforeLeaving);
+          showError((err && err.message) || 'The upload did not finish. Please try again.', idleLabel);
+        }
+      }
+
+      async function sendInPieces(file) {
+        const csrf = form.querySelector('input[name="csrfmiddlewaretoken"]').value;
+        const headers = { 'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest' };
+        function stopped(offset) {
+          return new Error((offset > 0
+            ? 'The upload stopped at ' + formatBytes(offset) + ' of ' + formatBytes(file.size) + '.'
+            : 'Could not reach the server.') +
+            ' Press ' + idleLabel + ' again with the same ZIP within a day to continue where it stopped.');
+        }
+
+        let uploadId = rememberedUploadId(file);
+        let offset = 0;
+        if (uploadId) {
+          const answer = await askServer(CHUNK_STATUS_URL + '?upload_id=' + encodeURIComponent(uploadId),
+            { headers: headers, cache: 'no-store' });
+          if (!answer) throw stopped(0);
+          offset = answer.data.received;
+        }
+        if (!uploadId || !Number.isInteger(offset) || offset < 0 || offset > file.size) {
+          uploadId = newUploadId();
+          offset = 0;
+          rememberUploadId(file, uploadId);
+        }
+        if (offset > 0) {
+          progressBar.classList.remove('upload-working');
+          progressBar.style.width = Math.round((offset / file.size) * 100) + '%';
+          progressText.innerText =
+            'Resuming: ' + formatBytes(offset) + ' of ' + formatBytes(file.size) + ' already uploaded.';
+        }
+
+        let rewinds = 0;
+        while (offset < file.size) {
+          const end = Math.min(file.size, offset + CHUNK_BYTES);
+          const body = new FormData();
+          body.append('upload_id', uploadId);
+          body.append('offset', offset);
+          body.append('total', file.size);
+          body.append('chunk', file.slice(offset, end), 'chunk');
+          const answer = await askServer(CHUNK_URL, { method: 'POST', body: body, headers: headers });
+          if (!answer) throw stopped(offset);
+          if (answer.status === 409) {
+            const have = answer.data.received;
+            if (++rewinds > 3 || !Number.isInteger(have) || have < 0 || have >= offset) throw stopped(offset);
+            offset = have;
+            continue;
+          }
+          offset = end;
+          const percent = Math.round((offset / file.size) * 100);
+          progressBar.classList.remove('upload-working');
+          progressBar.style.width = percent + '%';
+          progressText.innerText = 'Uploading images: ' + percent + '% (' + formatBytes(offset) + ' of ' +
+            formatBytes(file.size) + '). Keep this page open.';
+        }
+        return uploadId;
+      }
+
+      async function askServer(url, options) {
+        for (let attempt = 1; attempt <= CHUNK_ATTEMPTS; attempt++) {
+          if (attempt > 1) {
+            const seconds = 3 * 2 ** (attempt - 2);
+            progressText.innerText = 'Connection hiccup, trying again in ' + seconds + ' s...';
+            await new Promise(function (resolve) { setTimeout(resolve, seconds * 1000); });
+          }
+          let res = null;
+          let data = null;
+          try {
+            res = await fetch(url, options);
+            data = await res.json();
+          } catch (err) { /* retried */ }
+          if (res && res.redirected) {
+            throw new Error('You are signed out. Sign in again, then upload the same ZIP: ' +
+              'it continues where it stopped.');
+          }
+          if (res && data && (res.ok || res.status === 409)) return { status: res.status, data: data };
+          if (res && res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+            throw new Error((data && data.error) || ('The server refused the upload (error ' + res.status + ').'));
+          }
+        }
+        return null;
+      }
+
+      async function sendNamingForm() {
+        progressBar.classList.add('upload-working');
+        progressBar.style.width = '100%';
+        progressText.innerText = 'Upload complete. Saving it on the server...';
+        startDots('Processing');
+        let res = null;
+        try {
+          res = await fetch(form.action, { method: 'POST', body: formData, redirect: 'manual',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        } catch (err) { /* reported below */ }
+        if (res && (res.type === 'opaqueredirect' || res.ok)) return;
+        if (res && res.status >= 400 && res.status < 500) {
+          throw new Error('The server refused the upload (error ' + res.status + ').');
+        }
+        throw new Error('The server did not confirm the upload. Reload the page: if it is not in My data, ' +
+          'upload the same ZIP again within a day and it continues where it stopped.');
+      }
+    });
+  }
+</script>

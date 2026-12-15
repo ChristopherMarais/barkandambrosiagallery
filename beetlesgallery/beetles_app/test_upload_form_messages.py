@@ -15,7 +15,7 @@ from beetlesgallery.beetles_app.models import UpdateBatch
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 from beetlesgallery.beetles_app.views import UPDATE_REQUIRED_COLS
 
-PAGE = settings.BASE_DIR / "beetlesgallery" / "templates" / "beetles" / "data_management.html"
+PAGE = settings.BASE_DIR / "beetlesgallery" / "templates" / "beetles" / "includes" / "upload_handler_js.html"
 # Sent the way the uploads page sends it: an XMLHttpRequest, which follows any redirect it gets
 BACKGROUND = {"follow": True, "HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
 

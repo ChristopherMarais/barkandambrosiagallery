@@ -57,12 +57,16 @@ class SiteTablesTests(SimpleTestCase):
         self.assertEqual(offenders, [])
 
     def test_the_data_management_tables_turn_into_cards(self):
-        page = template("beetles/data_management.html")
-        # history, downloads, uploads, updates and the field definitions (the column guide)
-        self.assertEqual(page.count('<table class="table-cards'), 5)
-        self.assertIn("@media (min-width: 640px) { .wide-table > table { min-width: 36rem; } }", page)
+        my_data = template("beetles/data_management.html")
+        images_data = template("beetles/images_data.html")
+        taxonomy_data = template("beetles/taxonomy_data.html")
+        # downloads, uploads, updates on My data; field definitions on Image data; version history on Taxonomy data
+        self.assertEqual(my_data.count('<table class="table-cards'), 3)
+        self.assertEqual(images_data.count('<table class="table-cards'), 1)
+        self.assertEqual(taxonomy_data.count('<table class="table-cards'), 1)
+        self.assertIn("@media (min-width: 640px) { .wide-table > table { min-width: 36rem; } }", my_data)
         # rows added by the script get their column names too
-        self.assertIn("window.labelTableCards(tbody.closest('table'))", page)
+        self.assertIn("window.labelTableCards(tbody.closest('table'))", taxonomy_data)
 
     def test_the_scoring_tables_turn_into_cards(self):
         page = template("beetles/game_scoring.html")
@@ -146,7 +150,7 @@ class SiteProgressTests(SimpleTestCase):
         self.assertNotIn("#16a34a", rule)
 
     def test_the_shared_progress_bar_classes_are_used(self):
-        for name in ("beetles/data_management.html", "beetles/game_home.html", "beetles/game_unlocks.html",
+        for name in ("beetles/images_data.html", "beetles/taxonomy_data.html", "beetles/game_home.html", "beetles/game_unlocks.html",
                      "beetles/tool_classify.html", "beetles/game_report.html"):
             with self.subTest(template=name):
                 page = template(name)

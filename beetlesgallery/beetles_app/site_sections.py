@@ -15,7 +15,9 @@ from dataclasses import dataclass
 
 from django.urls import reverse
 
-from .areas import BOXES, BULK_FACTS, BULK_VALIDATE, FACTS, LOAD_DATA, NOTICE, PREDICTIONS, has_area
+from .areas import (
+    BOXES, BULK_FACTS, BULK_VALIDATE, FACTS, LOAD_DATA, NOTICE, PREDICTIONS, SPECIES, UPDATE, UPLOAD, has_area,
+)
 
 # A page's context may hold these two keys: {tab key: address} to point a tab somewhere else on this page (e.g. the
 # same taxon with ?edit=1), and the key of the tab to mark current (instead of the one the address picks).
@@ -74,6 +76,7 @@ SECTIONS = (
         Tab("browse", "Browse", "beetles_image_browser", ("/beetles/",)),   # specimen pages too
         Tab("annotate", "Annotate", "tool_annotate", ("/tools/annotate/",), BOXES),
         Tab("bulk_validate", "Bulk validate", "bulk_validate", ("/tools/bulk-validate/",), BULK_VALIDATE),
+        Tab("data", "Data", "images_data", ("/beetles/data/", "/upload/", "/updates/"), (UPLOAD, UPDATE)),
     )),
     # In the menu for everyone, as before: signed out, the Taxonomy page asks to sign in
     Section("taxonomy", "Taxonomy", "fi-rr-chart-tree", "Read about every beetle, from subfamily to species.", (
@@ -83,8 +86,8 @@ SECTIONS = (
         # The editors' side. On a taxon's page it is that page ready for editing (knowledge_views.tabs_of); from the
         # browser it is the list of updates. Every account may still read that list: only editors have it as a tab.
         Tab("edit", "Edit", "fact_changes", ("/taxonomy/edits/",), FACTS),
-        Tab("bulk_facts", "Bulk update facts", "facts_bulk", ("/my-uploads/facts/",), BULK_FACTS),
-        Tab("load_data", "Load data", "knowledge_load", ("/taxonomy/load/",), LOAD_DATA),
+        Tab("data", "Data", "taxonomy_data", ("/taxonomy/data/", "/my-uploads/facts/", "/taxonomy/load/"),
+            (BULK_FACTS, SPECIES, LOAD_DATA)),
     )),
     Section("ai", "AI", "fi-rr-sparkles", "Identify a beetle from a photo with IBBI-AI.", (
         Tab("identify", "Identify", "tool_classify", ("/tools/classify/",)),
@@ -97,7 +100,7 @@ SECTIONS = (
     # Signed out, the menus show Login here instead (the login and sign-up pages live under /accounts/ too)
     Section("account", "Account & settings", "fi-rr-user", "", (
         Tab("account", "Account", "my_account", ("/accounts/",), ACCOUNT),
-        Tab("data", "Data management", "data_management", ("/my-uploads/", "/upload/", "/updates/"), ACCOUNT),
+        Tab("data", "My data", "data_management", ("/my-uploads/",), ACCOUNT),
         Tab("access_requests", "Access requests", "access_requests", ("/tools/access-requests/",), SUPERUSER),
         # Who may use what (areas.py). Superusers only, and not a switch: nobody can give themselves more
         Tab("access", "Access", "access_switches", ("/tools/access/",), SUPERUSER),

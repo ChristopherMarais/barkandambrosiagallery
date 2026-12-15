@@ -90,7 +90,7 @@ class ChunkedUploadTests(PageBehaviourCase):
 
 class NoDirectHostTests(PageBehaviourCase):
     def test_nobody_is_sent_to_the_direct_address_and_the_form_sends_its_zip_in_pieces(self):
-        page = (TEMPLATES / "beetles" / "data_management.html").read_text()
+        page = (TEMPLATES / "beetles" / "images_data.html").read_text()
         self.assertNotIn("DIRECT_HOST", page)
         self.assertIn('data-chunk-input="zip"', page)
         base = (TEMPLATES / "base.html").read_text()
@@ -98,4 +98,4 @@ class NoDirectHostTests(PageBehaviourCase):
         self.assertIn('window.location.hostname === "direct.barkandambrosiagallery.org"', base)
         self.assertNotIn("allowedPaths", base)
         self.client.force_login(self.staff)
-        self.assertContains(self.client.get(reverse("data_management")), f"const CHUNK_BYTES = {chunked_upload.CHUNK_BYTES};")
+        self.assertContains(self.client.get(reverse("images_data")), f"const CHUNK_BYTES = {chunked_upload.CHUNK_BYTES};")

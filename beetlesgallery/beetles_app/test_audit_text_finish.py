@@ -60,9 +60,9 @@ class CasingTests(SimpleTestCase):
     CHANGED = {
         "accounts/my_account.html": [("User Directory", "User directory"), ("Change Password", "Change password"),
                                      ("Save Changes", "Save changes"), ("Edit User Details", "Edit user details")],
-        "beetles/data_management.html": [("Data Actions", "Data actions"), ("Version History", "Version history"),
-                                         ("Upload New Dataset", "Upload new dataset"), ("Activity Logs", "Activity logs"),
-                                         ("Field Definitions", "Field definitions"), ("Show All", "Show all")],
+        "beetles/data_management.html": [("Activity Logs", "Activity logs"), ("Show All", "Show all")],
+        "beetles/images_data.html": [("Upload New Dataset", "Upload new dataset"), ("Field Definitions", "Field definitions")],
+        "beetles/taxonomy_data.html": [("Version History", "Version history"), ("Show All", "Show all")],
         "beetles/interactions_preview.html": [("Unique Taxa", "unique taxa"), ("Record Details", "Record details"),
                                               ("Copy Citation", "Copy citation"), ("Browse Dataset", "Browse dataset")],
         "beetles/tool_annotate.html": [("Advanced Filters", "Advanced filters"), ("Bounding Box", "Bounding box"),
@@ -93,10 +93,8 @@ class SectionTests(SimpleTestCase):
         self.assertNotIn("tracking-wide text-text/70 uppercase", page)
 
     def test_data_management_sections_use_section_heading(self):
-        page = read("beetles/data_management.html")
-        for heading in ("Data actions", "Species tables", "Activity logs"):
-            with self.subTest(heading=heading):
-                self.assertRegex(page, rf'class="section-heading">{heading}</h2>')
+        self.assertRegex(read("beetles/data_management.html"), r'class="section-heading">Activity logs</h2>')
+        self.assertRegex(read("beetles/taxonomy_data.html"), r'class="section-heading">Species tables</h2>')
 
     def test_small_labels_inside_a_card_are_card_labels(self):
         self.assertIn('<span class="card-label">Downloads</span>', read("beetles/game_settings.html"))
@@ -154,9 +152,9 @@ class FieldNameTests(SimpleTestCase):
 
 class CardTests(SimpleTestCase):
     def test_data_management_sections_are_not_framed_cards(self):
-        page = read("beetles/data_management.html")
-        self.assertNotIn("bg-gray-50 rounded-xl p-6 border border-gray-200 shadow-xs", page)
-        self.assertIn("divide-y divide-gray-200 rounded-lg border", page)   # the action rows: a list you act on
+        for name in ("beetles/data_management.html", "beetles/images_data.html", "beetles/taxonomy_data.html"):
+            self.assertNotIn("bg-gray-50 rounded-xl p-6 border border-gray-200 shadow-xs", read(name))
+        self.assertIn("divide-y divide-gray-200 rounded-lg border", read("beetles/images_data.html"))   # the action rows: a list you act on
 
     def test_the_user_directory_is_a_section(self):
         page = read("accounts/my_account.html")

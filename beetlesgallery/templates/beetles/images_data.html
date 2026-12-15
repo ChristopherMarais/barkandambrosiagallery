@@ -1,0 +1,369 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Image data | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block extra_css %}
+<style>
+  .wide-table { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
+  .wide-table.wide-table-both { overflow-y: auto; }
+  @media (min-width: 640px) { .wide-table > table { min-width: 36rem; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="max-w-4xl space-y-6" data-testid="images-data-page">
+  <div>
+    <h1 class="page-title">Image data</h1>
+    <p class="text-sm text-gray-600 mt-1 max-w-2xl" data-testid="images-data-intro">
+      Upload new specimen images or update metadata for records already in the gallery.
+      Track progress and logs under <a href="{% url 'data_management' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="my-data-link">Account &rarr; My data</a>.
+    </p>
+  </div>
+
+  <div class="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden">
+    {% if areas.upload %}
+    <button type="button" onclick="openModal('modal-upload-new')" data-testid="open-upload-new"
+      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-upload"></i></span>
+      <span class="flex-1 min-w-0">
+        <span class="block text-sm font-semibold text-gray-900">Upload new images</span>
+        <span class="block text-xs text-gray-500">Add new images and their details with a metadata CSV and images ZIP.</span>
+      </span>
+      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0"></i>
+    </button>
+    {% endif %}
+
+    {% if areas.update %}
+    <button type="button" onclick="openModal('modal-update-existing')" data-testid="open-update-existing"
+      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-refresh"></i></span>
+      <span class="flex-1 min-w-0">
+        <span class="block text-sm font-semibold text-gray-900">Update metadata</span>
+        <span class="block text-xs text-gray-500">Change existing records from a CSV downloaded from the gallery.</span>
+      </span>
+      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0"></i>
+    </button>
+    {% endif %}
+
+    <button type="button" onclick="openModal('modal-field-definitions')" data-testid="open-field-definitions"
+      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-book-alt"></i></span>
+      <span class="flex-1 min-w-0">
+        <span class="block text-sm font-semibold text-gray-900">What the columns mean</span>
+        <span class="block text-xs text-gray-500">Field definitions for upload, update and download spreadsheets.</span>
+      </span>
+      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0"></i>
+    </button>
+  </div>
+</section>
+
+{# --- MODAL 1: UPLOAD NEW IMAGES --- #}
+{% if areas.upload %}
+<div id="modal-upload-new" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-upload-new')"></div>
+  <div class="flex min-h-screen items-center justify-center p-4 text-center">
+    <div class="relative w-full max-w-md transform overflow-hidden rounded-lg bg-white text-left shadow-xl transition-all">
+      <form id="form-upload-new" data-max-bytes="2147483648" data-chunk-input="zip" action="{% url 'upload' %}" method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% url 'images_data' %}">
+        <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+          <div class="block">
+            <div class="mx-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gray-600 mb-4">
+              <i class="fi fi-rr-upload text-white text-lg"></i>
+            </div>
+            <div class="mt-3 text-center w-full">
+              <h3 class="text-lg font-medium leading-6 text-gray-900" id="modal-title">Upload new dataset</h3>
+              <div class="mt-4 text-sm text-gray-500">
+                <p class="mb-3">A CSV with one row per beetle, and a ZIP with the images. Each row's <code>full_path_at_import</code> is the image's path inside the ZIP; an image with several beetles has one row each. Start from the template, and see Field definitions for what each column means.</p>
+                <p class="mb-3 rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800"><strong>Size limit:</strong> the CSV and ZIP together must be less than 2 GB. Larger datasets need to be split into several uploads.</p>
+
+                <div class="flex gap-3 mb-6">
+                  <a href="{% static 'downloads/beetles_upload_template.csv' %}"
+                    class="flex-1 flex items-center justify-center gap-2 rounded-lg border border-dashed border-gray-300 bg-gray-50 px-3 py-3 text-sm font-bold text-gray-600 hover:bg-gray-100 hover:border-gray-400 hover:text-gray-800 transition text-center">
+                    <i class="fi fi-rr-download"></i>
+                    <span>Download CSV template</span>
+                  </a>
+                  <button type="button" onclick="openModal('modal-field-definitions')"
+                    class="flex-1 flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-3 text-sm font-bold text-gray-600 hover:bg-gray-50 hover:text-gray-600 transition shadow-xs">
+                    <i class="fi fi-rr-book-alt"></i>
+                    <span>Field definitions</span>
+                  </button>
+                </div>
+
+                <div class="mb-4 text-left">
+                  {% include "beetles/includes/drop_zone.html" with input_id="new-csv-file" name="csv_file" label="Metadata" hint=".csv; with the ZIP, under 2 GB" accept=".csv" required=True small=True %}
+                </div>
+                <div class="mb-2 text-left">
+                  {% include "beetles/includes/drop_zone.html" with input_id="new-zip-file" name="zip" label="Images" hint=".zip; with the CSV, under 2 GB" accept=".zip" required=True small=True %}
+                </div>
+
+                <div id="progress-container-new" class="hidden mt-4">
+                  <div class="progress-bar h-1.5">
+                    <div id="progress-bar-new" class="progress-bar-fill transition-all duration-300" style="width: 0%"></div>
+                  </div>
+                  <p id="progress-text-new" class="text-sm text-gray-500 mt-2 text-center">Starting upload...</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="bg-gray-50 px-4 py-3 flex w-full justify-between items-center sm:px-6">
+          <button type="button" onclick="closeModal('modal-upload-new')" class="btn-secondary">Cancel</button>
+          <button type="submit" id="btn-submit-new" class="btn-primary">Submit upload</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{# --- MODAL 2: UPDATE METADATA --- #}
+{% if areas.update %}
+<div id="modal-update-existing" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-update" role="dialog" aria-modal="true">
+  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-update-existing')"></div>
+  <div class="flex min-h-screen items-center justify-center p-4 text-center">
+    <div class="relative w-full max-w-md transform overflow-hidden rounded-lg bg-white text-left shadow-xl transition-all">
+      <form id="form-update-existing" data-max-bytes="10485760" action="{% url 'update_upload' %}" method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% url 'images_data' %}">
+        <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+          <div class="block">
+            <div class="mx-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gray-600 mb-4">
+              <i class="fi fi-rr-refresh text-white text-lg"></i>
+            </div>
+            <div class="mt-3 text-center w-full">
+              <h3 class="text-lg font-medium leading-6 text-gray-900" id="modal-title-update">Update metadata</h3>
+              <div class="mt-4 text-sm text-gray-500">
+                <p class="mb-3">Changes records that are already here, found by their <code>record_id</code>. <strong>Start from a download</strong> of the records (it has every column filled in). <span data-testid="blank-or-clear">Edit only what should change. A blank cell leaves the field as it is; write <code>CLEAR</code> to empty it.</span></p>
+                <p class="mb-3">To add a box, fill the four <code>bbox_</code> columns on the record's row. To add another beetle to an image, add a row with <code>record_id</code> = <code>NEW</code> and the <code>image_id</code>.</p>
+                <p class="mb-3 rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800"><strong>Size limit:</strong> the CSV must be less than 10 MB.</p>
+
+                <div class="flex gap-3 mb-6">
+                  <a href="{% static 'downloads/beetles_update_template.csv' %}"
+                    class="flex-1 flex items-center justify-center gap-2 rounded-lg border border-dashed border-gray-300 bg-gray-50 px-3 py-3 text-sm font-bold text-gray-600 hover:bg-gray-100 hover:border-gray-400 hover:text-gray-800 transition text-center">
+                    <i class="fi fi-rr-download"></i>
+                    <span>Download CSV template</span>
+                  </a>
+                  <button type="button" onclick="openModal('modal-field-definitions')"
+                    class="flex-1 flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-3 text-sm font-bold text-gray-600 hover:bg-gray-50 hover:text-gray-600 transition shadow-xs">
+                    <i class="fi fi-rr-book-alt"></i>
+                    <span>Field definitions</span>
+                  </button>
+                </div>
+
+                <div class="mb-4 text-left">
+                  {% include "beetles/includes/drop_zone.html" with input_id="update-csv-file" name="csv_file" label="Update file" type_label=".csv" max_mb=10 accept=".csv" required=True small=True %}
+                </div>
+
+                <div id="progress-container-update" class="hidden mt-4">
+                  <div class="progress-bar h-1.5">
+                    <div id="progress-bar-update" class="progress-bar-fill transition-all duration-300" style="width: 0%"></div>
+                  </div>
+                  <p id="progress-text-update" class="text-sm text-gray-500 mt-2 text-center">Starting update...</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="bg-gray-50 px-4 py-3 flex w-full justify-between items-center sm:px-6">
+          <button type="button" onclick="closeModal('modal-update-existing')" class="btn-secondary">Cancel</button>
+          <button type="submit" id="btn-submit-update" class="btn-primary">Submit update</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{# --- MODAL 3: FIELD DEFINITIONS --- #}
+<div id="modal-field-definitions" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-fields" role="dialog" aria-modal="true">
+  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-field-definitions')"></div>
+  <div class="flex min-h-screen items-center justify-center p-4">
+    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90vh]">
+      <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+        <h3 class="text-xl font-bold text-gray-800 flex items-center gap-2" id="modal-title-fields">
+          <i class="fi fi-rr-book-alt text-gray-500"></i>
+          Data dictionary / field definitions
+        </h3>
+        <button type="button" onclick="closeModal('modal-field-definitions')" class="text-gray-400 hover:text-gray-600 transition">
+          <i class="fi fi-rr-cross text-lg"></i>
+        </button>
+      </div>
+      <p class="px-6 py-3 text-sm text-gray-600 border-b border-gray-200 shrink-0" data-testid="definitions-blank-or-clear"><strong>Updates:</strong> edit only what should change. A blank cell leaves the field as it is; write <code>CLEAR</code> to empty it.</p>
+      <div class="wide-table wide-table-both p-0">
+        <table class="table-cards w-full text-sm text-left border-collapse">
+          <thead class="bg-gray-100 text-xs uppercase text-gray-500 font-bold sticky top-0 shadow-xs z-10">
+            <tr>
+              <th class="px-6 py-3 border-b border-gray-200 w-1/4" data-label="">Field ID</th>
+              <th class="px-6 py-3 border-b border-gray-200" data-label="">Description</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100 text-gray-700">
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">full_path_at_import</td>
+              <td class="px-6 py-3"><strong>New uploads only.</strong> The image's path inside the ZIP (e.g. <code>folder_1/image_001.jpg</code>). Required. Rows with the same path are beetles on the same image.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">record_id</td>
+              <td class="px-6 py-3"><strong>Updates only.</strong> The record (one beetle on one image) to change, from a download. <code>NEW</code> adds a beetle to the image given in <code>image_id</code>.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">image_id</td>
+              <td class="px-6 py-3"><strong>Updates only.</strong> The image a <code>NEW</code> row belongs to (from a download). Ignored on other rows.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">alias_id</td>
+              <td class="px-6 py-3"><strong>Your own ID</strong> for this record: a catalogue number, accession number or file name from your own database or files. Optional, and you never need to make one up. We keep it exactly as given and include it in every download, so you can always link our records back to yours (and update them by it). Files that still call this column <code>alternative_id</code> are accepted.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">original_filename</td>
+              <td class="px-6 py-3" data-testid="original-filename-help"><strong>Downloads only.</strong> The image's file name when it was first uploaded, for finding it in your own files. Ignored in updates.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">image_institution</td>
+              <td class="px-6 py-3">The institution to credit the photograph. This may not be the same as the institution which holds the specimen, or denote full usage rights.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">photographer</td>
+              <td class="px-6 py-3">The person to credit for taking the photograph for the image.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">image_email</td>
+              <td class="px-6 py-3">An email contact for enquiries about the image.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">photo_usage_statement</td>
+              <td class="px-6 py-3">A statement relating to usage of the photograph, with terms of usage (e.g., specific terms or Creative Commons such as CC BY 4.0).</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">aspect</td>
+              <td class="px-6 py-3">The view depicted (e.g., dorsal, lateral, ventral, anterior, posterior) or specific parts (e.g., antennae, genitalia, labels).</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">resolution_in_ppmm</td>
+              <td class="px-6 py-3">The number of pixels per linear millimeter in the best focused area of the image (not the same as optical resolution).</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">image_notes</td>
+              <td class="px-6 py-3">Additional notes regarding the image.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">image_date_taken</td>
+              <td class="px-6 py-3">Date when the image was taken (YYYY-MM-DD). Time is not stored.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">image_has_multiple_individuals</td>
+              <td class="px-6 py-3">Whether multiple individuals are present. Accepted values: 0/1, True/False, or Yes/No.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">depicts_specimen</td>
+              <td class="px-6 py-3">The specimen or biological sample identifier depicted. Only one value should be listed here (even if a sample ID refers to multiple specimens).</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">depicts_valid_name_id</td>
+              <td class="px-6 py-3">The species depicted, as its ID in the <strong>Accepted species</strong> table (<code>valid_species_id</code>). Leave blank if not identified.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">depicts_described_name_id</td>
+              <td class="px-6 py-3">The name as written on the specimen or in the source, as its ID in the <strong>Synonyms and old names</strong> table. Mostly for type specimens and old labels.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">depicts_name_verbatim</td>
+              <td class="px-6 py-3">A verbatim text name. Allows for original descriptions, unknown names, or ambiguous names.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">taxonomy_scientific_name</td>
+              <td class="px-6 py-3">Read-only reference field showing the scientific name from the taxonomy database (for verification only).</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">taxonomy_subfamily</td>
+              <td class="px-6 py-3">Read-only reference field showing the subfamily from the taxonomy database (for verification only).</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">taxonomy_tribe</td>
+              <td class="px-6 py-3">Read-only reference field showing the tribe from the taxonomy database (for verification only).</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">taxonomy_genus</td>
+              <td class="px-6 py-3">Read-only reference field showing the genus from the taxonomy database (for verification only).</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">taxonomy_species</td>
+              <td class="px-6 py-3">Read-only reference field showing the species from the taxonomy database (for verification only).</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">bbox_x</td>
+              <td class="px-6 py-3">Bounding box X coordinate: the left edge as a fraction of the image width (0-1, <strong>not pixels</strong>). A box needs all four of <code>bbox_x</code>, <code>bbox_y</code>, <code>bbox_width</code> and <code>bbox_height</code> and must fit inside the image; leave all four blank for no box. On an update, <code>CLEAR</code> in all four removes a box.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">bbox_y</td>
+              <td class="px-6 py-3">Bounding box Y coordinate: the top edge as a fraction of the image height (0-1).</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">bbox_width</td>
+              <td class="px-6 py-3">Bounding box width as a fraction of the image width (above 0, up to 1).</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">bbox_height</td>
+              <td class="px-6 py-3">Bounding box height as a fraction of the image height (above 0, up to 1).</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">bbox_is_validated</td>
+              <td class="px-6 py-3">Whether the bounding box coordinates have been manually validated (needs a box). Accepted values: 0/1, True/False, or Yes/No. Leave blank to keep the current value.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">collection_country</td>
+              <td class="px-6 py-3">The country of collection (DWC:country).</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">collection_stateProvince</td>
+              <td class="px-6 py-3">The state or province of collection (DWC:stateProvince).</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">specimen_sex</td>
+              <td class="px-6 py-3">Strictly restricted to: Male, Female, M, or F. For mixed groups, please use specimen_notes.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">specimen_type_status</td>
+              <td class="px-6 py-3">Type status (e.g., Holotype). Include the status, full scientific name, and authority.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">specimen_notes</td>
+              <td class="px-6 py-3">Additional notes regarding the specimen.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">is_validated</td>
+              <td class="px-6 py-3">Whether an expert has checked the whole image and all its beetles. Accepted values: 0/1, True/False, or Yes/No.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">label_source</td>
+              <td class="px-6 py-3" data-testid="label-source-help"><strong>Updates only, optional.</strong> How reliable the name is (its identification tier): <code>taxonomist</code> (Taxonomist ID: a taxonomist examined it, or the vial or specimen label says so), <code>expert</code> (Expert ID), <code>community</code> (Community ID), <code>external</code> (External ID), or <code>CLEAR</code> for No ID. The older names <code>vial_label</code> and <code>game_consensus</code> still work.</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">label_source_detail</td>
+              <td class="px-6 py-3"><strong>Updates only, optional.</strong> Who identified it, or which database or website (a name or a link).</td>
+            </tr>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-3 font-mono text-xs font-semibold text-gray-700">update_notes</td>
+              <td class="px-6 py-3"><strong>Updates only, optional.</strong> A note on why the record changed, kept in its history.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
+        <button type="button" onclick="closeModal('modal-field-definitions')" class="btn-secondary">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% include "beetles/includes/upload_handler_js.html" %}
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    attachUploadHandler('form-upload-new', 'progress-container-new', 'progress-bar-new', 'progress-text-new', 'btn-submit-new');
+    attachUploadHandler('form-update-existing', 'progress-container-update', 'progress-bar-update', 'progress-text-update', 'btn-submit-update');
+  });
+</script>
+{% endblock %}
+

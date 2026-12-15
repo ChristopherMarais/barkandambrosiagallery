@@ -67,6 +67,6 @@ class DownloadColumnTests(PageBehaviourCase):
 
     def test_field_definitions_explain_the_column(self):
         self.client.force_login(self.staff)
-        page = self.client.get(reverse("data_management")).content.decode()
+        page = self.client.get(reverse("images_data")).content.decode()
         self.assertIn('data-testid="original-filename-help"', page)
         self.assertIn("Ignored in updates", page)

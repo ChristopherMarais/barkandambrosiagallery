@@ -79,20 +79,21 @@ class AnnotationPageTests(PageBehaviourCase):
 
 
 class DataManagementTests(PageBehaviourCase):
-    def page(self, user):
+    def page(self, user, name="images_data"):
         self.client.force_login(user)
-        return self.client.get(reverse("data_management")).content.decode()
+        return self.client.get(reverse(name)).content.decode()
 
     def test_each_button_follows_its_own_permission(self):
         uploader = person("uploader", areas.UPLOAD)
         page = self.page(uploader)
         self.assertIn("openModal('modal-upload-new')", page)
         self.assertNotIn("openModal('modal-update-existing')", page)
-        self.assertNotIn(reverse("upload_predictions"), page)
-        page = self.page(person("updater", areas.UPDATE, areas.PREDICTIONS))
+        self.assertNotIn('data-testid="tab-ai-predictions"', self.page(uploader, "tool_classify"))
+        updater = person("updater", areas.UPDATE, areas.PREDICTIONS)
+        page = self.page(updater)
         self.assertNotIn("openModal('modal-upload-new')", page)
         self.assertIn("openModal('modal-update-existing')", page)
-        self.assertIn(reverse("upload_predictions"), page)
+        self.assertIn('data-testid="tab-ai-predictions"', self.page(updater, "tool_classify"))
 
     def test_the_handlers_check_the_same_permissions(self):
         self.client.force_login(person("uploader", areas.UPLOAD))

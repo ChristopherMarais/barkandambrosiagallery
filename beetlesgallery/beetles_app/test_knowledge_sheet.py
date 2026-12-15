@@ -95,13 +95,13 @@ class DownloadTests(SheetCase):
 class WhereTests(SheetCase):
     def test_the_way_in_is_data_management_and_the_taxonomy_tab(self):
         link = reverse("facts_bulk")
-        self.assertContains(self.client.get(reverse("data_management")), link)
-        tab = f'href="{link}" class="tab-segment'   # the Taxonomy section's tab (site_sections.py), nothing else
+        self.assertContains(self.client.get(reverse("taxonomy_data")), link)
+        tab = f'href="{reverse("taxonomy_data")}" class="tab-segment'
         for url in (reverse("species_page", args=["T-1"]), reverse("fact_changes")):
             page = self.client.get(url, follow=True).content.decode()
-            self.assertEqual(page.count(link), page.count(tab), url)
+            self.assertIn(tab, page, url)
         AreaGrant.objects.filter(area="bulk_facts").delete()   # still an editor of facts
-        self.assertNotContains(self.client.get(reverse("data_management")), link)
+        self.assertEqual(self.client.get(reverse("taxonomy_data")).status_code, 403)
 
     def test_somebody_who_is_not_an_editor_undoes_the_whole_upload(self):
         AreaGrant.objects.filter(area="facts").delete()

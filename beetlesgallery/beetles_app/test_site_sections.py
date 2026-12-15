@@ -7,7 +7,9 @@ from django.test import SimpleTestCase
 from django.urls import resolve, reverse
 
 from beetlesgallery.beetles_app import site_sections
-from beetlesgallery.beetles_app.areas import BOXES, BULK_FACTS, BULK_VALIDATE, FACTS, LOAD_DATA, NOTICE, PREDICTIONS
+from beetlesgallery.beetles_app.areas import (
+    BOXES, BULK_FACTS, BULK_VALIDATE, FACTS, LOAD_DATA, NOTICE, PREDICTIONS, SPECIES, UPDATE, UPLOAD,
+)
 from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.site_sections import (
     SECTIONS, TAB_CURRENT_KEY, TAB_URLS_KEY, find, may_open, section_tabs,
@@ -42,7 +44,8 @@ class ListTests(SimpleTestCase):
 
     def test_every_access_rule_is_data(self):
         known = {site_sections.EVERYONE, site_sections.ACCOUNT, site_sections.SUPERUSER,
-                 BOXES, BULK_VALIDATE, FACTS, BULK_FACTS, LOAD_DATA, PREDICTIONS, NOTICE}
+                 BOXES, BULK_VALIDATE, FACTS, PREDICTIONS, NOTICE,
+                 (UPLOAD, UPDATE), (BULK_FACTS, SPECIES, LOAD_DATA)}
         for section in SECTIONS:
             self.assertIn(section.access, known)
             for tab in section.tabs:
@@ -50,17 +53,19 @@ class ListTests(SimpleTestCase):
 
     def test_the_longest_prefix_wins(self):
         cases = {
-            "/my-uploads/facts/": ("taxonomy", "bulk_facts"),
-            "/my-uploads/facts/12/": ("taxonomy", "bulk_facts"),
+            "/my-uploads/facts/": ("taxonomy", "data"),
+            "/my-uploads/facts/12/": ("taxonomy", "data"),
+            "/taxonomy/data/": ("taxonomy", "data"),
+            "/taxonomy/load/": ("taxonomy", "data"),
             "/my-uploads/": ("account", "data"),
-            "/upload/": ("account", "data"),
-            "/updates/": ("account", "data"),
+            "/beetles/data/": ("images", "data"),
+            "/upload/": ("images", "data"),
+            "/updates/": ("images", "data"),
             "/beetles/0b0b0b0b-0000-0000-0000-000000000000/": ("images", "browse"),
             "/tools/annotate/": ("images", "annotate"),
             "/tools/bulk-validate/": ("images", "bulk_validate"),
             "/taxonomy/species/X/": ("taxonomy", "browse"),
             "/taxonomy/edits/": ("taxonomy", "edit"),
-            "/taxonomy/load/": ("taxonomy", "load_data"),
             "/tools/predictions/0b0b0b0b-0000-0000-0000-000000000000/": ("ai", "predictions"),
             "/game/leaderboard/": ("game", "play"),
             "/tools/site-notice/": ("account", "site_notice"),
@@ -116,9 +121,12 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
         cases = {
             BOXES: ("/beetles/", ["browse", "annotate"]),
             BULK_VALIDATE: ("/beetles/", ["browse", "bulk_validate"]),
+            UPLOAD: ("/beetles/", ["browse", "data"]),
+            UPDATE: ("/beetles/", ["browse", "data"]),
             FACTS: ("/taxonomy/", ["browse", "edit"]),
-            BULK_FACTS: ("/taxonomy/", ["browse", "bulk_facts"]),
-            LOAD_DATA: ("/taxonomy/", ["browse", "load_data"]),
+            BULK_FACTS: ("/taxonomy/", ["browse", "data"]),
+            SPECIES: ("/taxonomy/", ["browse", "data"]),
+            LOAD_DATA: ("/taxonomy/", ["browse", "data"]),
             PREDICTIONS: ("/tools/classify/", ["identify", "predictions"]),
             NOTICE: ("/accounts/me/", ["account", "data", "site_notice"]),
         }
@@ -138,8 +146,8 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
 
     def test_superuser_sees_everything(self):
         su = self.superuser
-        self.assertEqual(keys(section_tabs("/beetles/", su)), ["browse", "annotate", "bulk_validate"])
-        self.assertEqual(keys(section_tabs("/taxonomy/", su)), ["browse", "edit", "bulk_facts", "load_data"])
+        self.assertEqual(keys(section_tabs("/beetles/", su)), ["browse", "annotate", "bulk_validate", "data"])
+        self.assertEqual(keys(section_tabs("/taxonomy/", su)), ["browse", "edit", "data"])
         self.assertEqual(keys(section_tabs("/tools/classify/", su)), ["identify", "predictions"])
         self.assertEqual(keys(section_tabs("/accounts/me/", su)),
                          ["account", "data", "access_requests", "access", "site_notice"])
@@ -162,10 +170,10 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
         tabs = section_tabs("/beetles/0b0b0b0b-0000-0000-0000-000000000000/", su)
         self.assertEqual([t["key"] for t in tabs if t["current"]], ["browse"])
         tabs = section_tabs("/taxonomy/species/X/", su, {TAB_URLS_KEY: {"browse": "?edit=1"},
-                                                         TAB_CURRENT_KEY: "bulk_facts"})
+                                                         TAB_CURRENT_KEY: "data"})
         self.assertEqual(tabs[0]["url"], "?edit=1")
-        self.assertEqual([t["key"] for t in tabs if t["current"]], ["bulk_facts"])
-        self.assertEqual(next(t for t in tabs if t["key"] == "bulk_facts")["url"], reverse("facts_bulk"))
+        self.assertEqual([t["key"] for t in tabs if t["current"]], ["data"])
+        self.assertEqual(next(t for t in tabs if t["key"] == "data")["url"], reverse("taxonomy_data"))
 
 
 class PageTests(PageBehaviourCase):
