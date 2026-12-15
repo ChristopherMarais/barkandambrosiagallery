@@ -51,7 +51,7 @@ class WhoSeesTheTabsTests(TabsCase):
         AreaGrant.objects.create(user=self.user, area="bulk_facts")
         for url in (self.browser, self.species, self.updates):
             links, current = self.tabs(url, edit=1)
-            self.assertEqual((sorted(links), current), (["browse", "bulk_facts"], ["browse"]), url)
+            self.assertEqual((sorted(links), current), (["browse", "data"], ["browse"]), url)
 
     def test_an_editor_has_both_and_they_lead_to_the_same_taxon(self):
         self.as_editor()

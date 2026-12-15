@@ -223,6 +223,7 @@ class OneQueryTests(LinkCase):
             taxon_links.add_links(detector_answer(""))
 
     def test_the_page_asks_the_database_no_more_for_many_boxes_than_for_one(self):
+        self.classify(self.many(1))   # warm per-process caches before comparing 1 vs 40 boxes
         counts = []
         for boxes in (1, 40):
             with CaptureQueriesContext(connection) as queries:
