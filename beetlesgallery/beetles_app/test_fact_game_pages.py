@@ -387,7 +387,7 @@ class PageTests(ReadingCase):
                      "<strong>+20</strong> settled", "first +15: an editor updated the fact", "<strong>−35</strong> check",
                      "no points", "Skipped", "Host plant = <i>Pinus radiata"):
             self.assertIn(part, page)
-        self.assertEqual(scored(FactGameAnswer.objects.get(player=self.anna, kind="made")), COST)
+        self.assertEqual(scored(FactGameAnswer.objects.get(player=self.anna, kind="made", choice="yes")), COST)
 
     def test_flag_control_is_gated_on_game_flag_area(self):
         from beetlesgallery.beetles_app.models import AreaGrant
