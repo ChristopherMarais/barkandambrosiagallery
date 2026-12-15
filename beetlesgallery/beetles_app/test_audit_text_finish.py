@@ -94,7 +94,7 @@ class SectionTests(SimpleTestCase):
 
     def test_data_management_sections_use_section_heading(self):
         self.assertRegex(read("beetles/data_management.html"), r'class="section-heading">Activity logs</h2>')
-        self.assertRegex(read("beetles/taxonomy_data.html"), r'class="section-heading">Species tables</h2>')
+        self.assertRegex(read("beetles/taxonomy_data.html"), r'id="species-tables-heading" class="text-lg font-bold text-gray-900">Species tables</h2>')
 
     def test_small_labels_inside_a_card_are_card_labels(self):
         self.assertIn('<span class="card-label">Downloads</span>', read("beetles/game_settings.html"))

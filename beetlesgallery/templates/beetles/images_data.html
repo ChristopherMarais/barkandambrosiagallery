@@ -15,7 +15,7 @@
 <section class="max-w-4xl space-y-6" data-testid="images-data-page">
   <div>
     <h1 class="page-title">Image data</h1>
-    <p class="text-sm text-gray-600 mt-1 max-w-2xl" data-testid="images-data-intro">
+    <p class="page-intro max-w-2xl" data-testid="images-data-intro">
       Upload images or update metadata. Logs are in <a href="{% url 'data_management' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="my-data-link">Account &rarr; My data</a>.
     </p>
   </div>
@@ -62,7 +62,8 @@
 <div id="modal-upload-new" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-upload-new')"></div>
   <div class="flex min-h-screen items-center justify-center p-4 text-center">
-    <div class="relative w-full max-w-md transform overflow-hidden rounded-lg bg-white text-left shadow-xl transition-all">
+    <div class="relative w-full max-w-md transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all">
+      <button type="button" onclick="closeModal('modal-upload-new')" aria-label="Close" class="absolute top-4 right-4 z-10 text-gray-400 hover:text-gray-600 transition hit-area"><i class="fi fi-rr-cross text-lg"></i></button>
       <form id="form-upload-new" data-max-bytes="2147483648" data-chunk-input="zip" action="{% url 'upload' %}" method="post" enctype="multipart/form-data">
         {% csrf_token %}
         <input type="hidden" name="next" value="{% url 'images_data' %}">
@@ -79,12 +80,12 @@
 
                 <div class="flex gap-3 mb-6">
                   <a href="{% static 'downloads/beetles_upload_template.csv' %}"
-                    class="flex-1 flex items-center justify-center gap-2 rounded-lg border border-dashed border-gray-300 bg-gray-50 px-3 py-3 text-sm font-bold text-gray-600 hover:bg-gray-100 hover:border-gray-400 hover:text-gray-800 transition text-center">
+                    class="btn-secondary flex-1 py-2.5 text-center">
                     <i class="fi fi-rr-download"></i>
                     <span>Download CSV template</span>
                   </a>
                   <button type="button" onclick="openModal('modal-field-definitions')"
-                    class="flex-1 flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-3 text-sm font-bold text-gray-600 hover:bg-gray-50 hover:text-gray-600 transition shadow-xs">
+                    class="btn-secondary flex-1 py-2.5">
                     <i class="fi fi-rr-book-alt"></i>
                     <span>Field definitions</span>
                   </button>
@@ -122,7 +123,8 @@
 <div id="modal-update-existing" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-update" role="dialog" aria-modal="true">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-update-existing')"></div>
   <div class="flex min-h-screen items-center justify-center p-4 text-center">
-    <div class="relative w-full max-w-md transform overflow-hidden rounded-lg bg-white text-left shadow-xl transition-all">
+    <div class="relative w-full max-w-md transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all">
+      <button type="button" onclick="closeModal('modal-update-existing')" aria-label="Close" class="absolute top-4 right-4 z-10 text-gray-400 hover:text-gray-600 transition hit-area"><i class="fi fi-rr-cross text-lg"></i></button>
       <form id="form-update-existing" data-max-bytes="10485760" action="{% url 'update_upload' %}" method="post" enctype="multipart/form-data">
         {% csrf_token %}
         <input type="hidden" name="next" value="{% url 'images_data' %}">
@@ -140,12 +142,12 @@
 
                 <div class="flex gap-3 mb-6">
                   <a href="{% static 'downloads/beetles_update_template.csv' %}"
-                    class="flex-1 flex items-center justify-center gap-2 rounded-lg border border-dashed border-gray-300 bg-gray-50 px-3 py-3 text-sm font-bold text-gray-600 hover:bg-gray-100 hover:border-gray-400 hover:text-gray-800 transition text-center">
+                    class="btn-secondary flex-1 py-2.5 text-center">
                     <i class="fi fi-rr-download"></i>
                     <span>Download CSV template</span>
                   </a>
                   <button type="button" onclick="openModal('modal-field-definitions')"
-                    class="flex-1 flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-3 text-sm font-bold text-gray-600 hover:bg-gray-50 hover:text-gray-600 transition shadow-xs">
+                    class="btn-secondary flex-1 py-2.5">
                     <i class="fi fi-rr-book-alt"></i>
                     <span>Field definitions</span>
                   </button>
@@ -359,6 +361,17 @@
 
 {% include "beetles/includes/upload_handler_js.html" %}
 <script>
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    for (const id of ['modal-field-definitions', 'modal-upload-new', 'modal-update-existing']) {
+      const el = document.getElementById(id);
+      if (el && !el.classList.contains('hidden')) {
+        closeModal(id);
+        break;
+      }
+    }
+  });
+
   document.addEventListener('DOMContentLoaded', function () {
     attachUploadHandler('form-upload-new', 'progress-container-new', 'progress-bar-new', 'progress-text-new', 'btn-submit-new');
     attachUploadHandler('form-update-existing', 'progress-container-update', 'progress-bar-update', 'progress-text-update', 'btn-submit-update');

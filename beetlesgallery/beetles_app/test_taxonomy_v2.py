@@ -111,7 +111,7 @@ class ChunkedKnowledgeLoadTests(PageBehaviourCase):
         self.assertFalse(part.exists())
         self.assertFalse(KnowledgeLoadJob.objects.exists())
 
-    def test_load_page_wires_chunked_handler_and_has_no_redundant_back_link(self):
+    def test_load_page_wires_chunked_handler_and_links_back_to_taxonomy_data(self):
         self.client.force_login(self.loader)
         res = self.client.get(reverse("knowledge_load"))
         self.assertEqual(res.status_code, 200)
@@ -120,7 +120,7 @@ class ChunkedKnowledgeLoadTests(PageBehaviourCase):
         self.assertIn('data-max-bytes="2147483648"', html)
         self.assertIn(f"const CHUNK_BYTES = {chunked_upload.CHUNK_BYTES};", html)
         self.assertIn('attachUploadHandler("check-release-form"', html)
-        self.assertNotIn("&larr; Taxonomy data", html)
+        self.assertIn("&larr; Taxonomy data", html)
 
 
 class RepresentativeImagePriorityTests(PageBehaviourCase):

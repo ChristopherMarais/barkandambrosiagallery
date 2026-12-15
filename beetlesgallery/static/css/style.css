@@ -144,9 +144,6 @@
     --default-transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
     --default-font-family: var(--font-sans);
     --default-mono-font-family: var(--font-mono);
-    --color-background: #ffffff;
-    --color-primary2: #f9fafb;
-    --color-secondary: #f3f4f6;
     --color-text: #111827;
   }
 }
@@ -603,13 +600,6 @@
   }
   .space-y-8 > :not([hidden]) ~ :not([hidden]) {
     margin-top: calc(var(--spacing) * 8);
-    margin-bottom: 0;
-  }
-  .space-y-10 > * {
-    --tw-space-y-reverse: off;
-  }
-  .space-y-10 > :not([hidden]) ~ :not([hidden]) {
-    margin-top: calc(var(--spacing) * 10);
     margin-bottom: 0;
   }
   .space-y-12 > * {
@@ -1264,11 +1254,6 @@
     margin-block-start: calc(calc(var(--spacing) * 8) * var(--tw-space-y-reverse));
     margin-block-end: calc(calc(var(--spacing) * 8) * calc(1 - var(--tw-space-y-reverse)));
   }
-  :where(.space-y-10 > :not(:last-child)) {
-    --tw-space-y-reverse: 0;
-    margin-block-start: calc(calc(var(--spacing) * 10) * var(--tw-space-y-reverse));
-    margin-block-end: calc(calc(var(--spacing) * 10) * calc(1 - var(--tw-space-y-reverse)));
-  }
   :where(.space-y-12 > :not(:last-child)) {
     --tw-space-y-reverse: 0;
     margin-block-start: calc(calc(var(--spacing) * 12) * var(--tw-space-y-reverse));
@@ -1306,6 +1291,9 @@
   }
   .gap-y-3\.5 {
     row-gap: calc(var(--spacing) * 3.5);
+  }
+  .gap-y-6 {
+    row-gap: calc(var(--spacing) * 6);
   }
   .gap-y-8 {
     row-gap: calc(var(--spacing) * 8);
@@ -1496,30 +1484,6 @@
   .border-sky-200 {
     border-color: var(--color-sky-200);
   }
-  .border-text\/5 {
-    border-color: color-mix(in srgb, #111827 5%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      border-color: color-mix(in oklab, var(--color-text) 5%, transparent);
-    }
-  }
-  .border-text\/10 {
-    border-color: color-mix(in srgb, #111827 10%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      border-color: color-mix(in oklab, var(--color-text) 10%, transparent);
-    }
-  }
-  .border-text\/20 {
-    border-color: color-mix(in srgb, #111827 20%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      border-color: color-mix(in oklab, var(--color-text) 20%, transparent);
-    }
-  }
-  .border-text\/30 {
-    border-color: color-mix(in srgb, #111827 30%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      border-color: color-mix(in oklab, var(--color-text) 30%, transparent);
-    }
-  }
   .border-transparent {
     border-color: transparent;
   }
@@ -1541,9 +1505,6 @@
   .bg-amber-500 {
     background-color: var(--color-amber-500);
   }
-  .bg-background {
-    background-color: var(--color-background);
-  }
   .bg-black {
     background-color: var(--color-black);
   }
@@ -1557,12 +1518,6 @@
     background-color: color-mix(in srgb, #000 40%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-black) 40%, transparent);
-    }
-  }
-  .bg-black\/50 {
-    background-color: color-mix(in srgb, #000 50%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-black) 50%, transparent);
     }
   }
   .bg-black\/90 {
@@ -1603,12 +1558,6 @@
   }
   .bg-gray-500 {
     background-color: var(--color-gray-500);
-  }
-  .bg-gray-500\/75 {
-    background-color: color-mix(in srgb, #6b7280 75%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-gray-500) 75%, transparent);
-    }
   }
   .bg-gray-600 {
     background-color: var(--color-gray-600);
@@ -1667,9 +1616,6 @@
   .bg-green-700 {
     background-color: var(--color-green-700);
   }
-  .bg-primary2 {
-    background-color: var(--color-primary2);
-  }
   .bg-red-50 {
     background-color: var(--color-red-50);
   }
@@ -1687,12 +1633,6 @@
   }
   .bg-red-700 {
     background-color: var(--color-red-700);
-  }
-  .bg-secondary\/10 {
-    background-color: color-mix(in srgb, #f3f4f6 10%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-secondary) 10%, transparent);
-    }
   }
   .bg-sky-50 {
     background-color: var(--color-sky-50);
@@ -1831,6 +1771,9 @@
   }
   .py-10 {
     padding-block: calc(var(--spacing) * 10);
+  }
+  .py-12 {
+    padding-block: calc(var(--spacing) * 12);
   }
   .pt-0\.5 {
     padding-top: calc(var(--spacing) * 0.5);
@@ -2142,9 +2085,6 @@
   .text-sky-700 {
     color: var(--color-sky-700);
   }
-  .text-text {
-    color: var(--color-text);
-  }
   .text-text\/50 {
     color: color-mix(in srgb, #111827 50%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
@@ -2155,12 +2095,6 @@
     color: color-mix(in srgb, #111827 60%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       color: color-mix(in oklab, var(--color-text) 60%, transparent);
-    }
-  }
-  .text-text\/70 {
-    color: color-mix(in srgb, #111827 70%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      color: color-mix(in oklab, var(--color-text) 70%, transparent);
     }
   }
   .text-text\/80 {
@@ -2338,6 +2272,10 @@
     -webkit-backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,);
     backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,);
   }
+  .backdrop-filter {
+    -webkit-backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,);
+    backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,);
+  }
   .transition {
     transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to, opacity, box-shadow, transform, translate, scale, rotate, filter, -webkit-backdrop-filter, backdrop-filter, display, content-visibility, overlay, pointer-events;
     transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
@@ -2484,12 +2422,6 @@
   .hover\:border-gray-500:hover {
     border-color: var(--color-gray-500);
   }
-  .hover\:border-text\/30:hover {
-    border-color: color-mix(in srgb, #111827 30%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      border-color: color-mix(in oklab, var(--color-text) 30%, transparent);
-    }
-  }
   .hover\:bg-black\/5:hover {
     background-color: color-mix(in srgb, #000 5%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
@@ -2517,12 +2449,6 @@
   .hover\:bg-red-50:hover {
     background-color: var(--color-red-50);
   }
-  .hover\:bg-secondary\/20:hover {
-    background-color: color-mix(in srgb, #f3f4f6 20%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-secondary) 20%, transparent);
-    }
-  }
   .hover\:text-black:hover {
     color: var(--color-black);
   }
@@ -2540,9 +2466,6 @@
   }
   .hover\:text-red-600:hover {
     color: var(--color-red-600);
-  }
-  .hover\:text-text:hover {
-    color: var(--color-text);
   }
   .hover\:no-underline:hover {
     text-decoration-line: none;
@@ -2860,6 +2783,9 @@
     .lg\:left-20 {
       left: calc(var(--spacing) * 20);
     }
+    .lg\:col-span-2 {
+      grid-column: span 2 / span 2;
+    }
     .lg\:col-span-4 {
       grid-column: span 4 / span 4;
     }
@@ -2940,9 +2866,6 @@
     }
   }
   @media (width >= 80rem) {
-    .xl\:grid-cols-4 {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
     .xl\:grid-cols-6 {
       grid-template-columns: repeat(6, minmax(0, 1fr));
     }

@@ -257,7 +257,7 @@
         </span>
       </div>
       <p class="text-sm text-gray-600 max-w-4xl leading-relaxed">
-        A literature-derived resource compiling reported pathogens and parasites associated with bark and ambrosia beetles (Scolytinae). Version 1.0 contains 1,015 records extracted from 281 primary publications published between 1914 and 2026, representing 108 beetle species in 28 genera and 274 unique candidate pathogen or parasite taxa.
+        A literature-derived resource compiling reported pathogens and parasites associated with bark and ambrosia beetles (Scolytinae). Version 1.0 contains 1 015 records extracted from 281 primary publications published between 1914 and 2026, representing 108 beetle species in 28 genera and 274 unique candidate pathogen or parasite taxa.
       </p>
     </div>
 
@@ -1477,12 +1477,12 @@ Dong Y. 2026. A global dataset of reported pathogens and parasites associated wi
 <div id="detail-modal" class="fixed inset-0 z-50 overflow-y-auto hidden" aria-labelledby="modal-title" role="dialog" aria-modal="true">
   <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:p-0">
     <!-- Backdrop -->
-    <div id="detail-modal-backdrop" class="fixed inset-0 bg-gray-500/75 transition-opacity"></div>
+    <div id="detail-modal-backdrop" class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity"></div>
 
     <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
 
     <!-- Modal Card -->
-    <div class="inline-block align-middle bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:max-w-2xl sm:w-full border border-gray-200 z-10">
+    <div class="inline-block align-middle bg-white rounded-xl text-left overflow-hidden shadow-xl transform transition-all sm:max-w-2xl sm:w-full border border-gray-200 z-10">
       
       <!-- Modal Header -->
       <div class="bg-gray-50 px-6 py-4 border-b border-gray-200 flex items-center justify-between">
@@ -1490,10 +1490,8 @@ Dong Y. 2026. A global dataset of reported pathogens and parasites associated wi
           <h3 class="text-base font-semibold text-gray-900" id="modal-title">Record details</h3>
           <span id="modal-record-id" class="font-mono text-xs text-gray-500 bg-gray-200 px-1.5 py-0.5 rounded-sm">ID #—</span>
         </div>
-        <button id="close-modal-btn" type="button" class="text-gray-400 hover:text-gray-600">
-          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-          </svg>
+        <button id="close-modal-btn" type="button" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
+          <i class="fi fi-rr-cross text-lg"></i>
         </button>
       </div>
 
@@ -1573,8 +1571,7 @@ Dong Y. 2026. A global dataset of reported pathogens and parasites associated wi
 
       <!-- Modal Footer -->
       <div class="bg-gray-50 px-6 py-3 border-t border-gray-200 flex justify-end">
-        <button id="close-modal-bottom-btn" type="button"
-          class="px-4 py-1.5 text-xs font-medium rounded-md border border-gray-300 bg-white hover:bg-gray-100 text-gray-700 transition">
+        <button id="close-modal-bottom-btn" type="button" class="btn-secondary">
           Close
         </button>
       </div>
@@ -1740,6 +1737,9 @@ document.addEventListener("DOMContentLoaded", function() {
   if (closeModalBtn) closeModalBtn.addEventListener("click", closeModal);
   if (closeModalBottomBtn) closeModalBottomBtn.addEventListener("click", closeModal);
   if (modalBackdrop) modalBackdrop.addEventListener("click", closeModal);
+  document.addEventListener("keydown", function(e) {
+    if (e.key === "Escape" && modal && !modal.classList.contains("hidden")) closeModal();
+  });
 
   // Initialize Master Table
   function initMasterTable(data) {

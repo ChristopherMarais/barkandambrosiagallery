@@ -6,6 +6,7 @@
 {% block content %}
 <section class="max-w-4xl space-y-6" data-testid="knowledge-load-page">
   <div>
+    {% url 'taxonomy_data' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Taxonomy data" %}
     <h1 class="page-title">Load data</h1>
     <p class="page-intro">Check a release ZIP, then load it into the species pages.</p>
   </div>
@@ -151,7 +152,7 @@
       </table>
     </div>
     {% else %}
-    <p class="text-sm text-gray-500">No web loads recorded yet.</p>
+    {% include "beetles/includes/empty_state.html" with icon="fi-rr-database" text="No web loads recorded yet." compact=True %}
     {% endif %}
   </div>
 </section>

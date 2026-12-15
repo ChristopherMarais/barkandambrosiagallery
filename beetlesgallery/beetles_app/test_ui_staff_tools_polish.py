@@ -32,7 +32,7 @@ class DataManagementActionsTests(PageBehaviourCase):
         tax_data = self.page("taxonomy_data")
         self.assertIn('<h1 class="page-title">Taxonomy data</h1>', tax_data)
         idx = tax_data.index("Species tables")
-        self.assertIn("section-heading", tax_data[max(0, idx - 80):idx])
+        self.assertIn("text-lg font-bold text-gray-900", tax_data[max(0, idx - 80):idx])
 
     def test_the_actions_are_a_menu_list_with_icon_title_description_and_chevron(self):
         page = self.page("images_data")
