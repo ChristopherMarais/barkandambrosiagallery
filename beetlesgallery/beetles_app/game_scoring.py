@@ -954,12 +954,76 @@ def _write_lock():
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(%s)", [LOCK_KEY])
 
+def _chronological_score(image_events, fact_events):
+    """
+    Combine image answer points and Check the Source (reading + recall) points in chronological order,
+    never letting the running total drop below zero. Used by both recompute() and sync_player_scores()
+    so step-by-step scoring and full recompute always produce identical totals.
+    """
+    if not fact_events:
+        total = 0.0
+        for _, _, p in image_events:
+            total = max(0.0, total + p)
+        return round(total, 2)
+    events = [
+        *((ts, 0, order, p) for ts, order, p in image_events),
+        *((ts, 1, order, p) for ts, order, p in fact_events),
+    ]
+    events.sort(key=lambda e: (e[0] or timezone.make_aware(timezone.datetime(1970, 1, 1)), e[1], e[2]))
+    total = 0.0
+    for _, _, _, p in events:
+        total = max(0.0, total + p)
+    return round(total, 2)
+
+
+def sync_player_scores(player_ids):
+    """
+    Refresh PlayerScore.score for these players from their current AnswerPoints + judged FactGameAnswer rows,
+    leaving image-only rating/accuracy/judged/viewed/labelled untouched.
+    """
+    from .fact_game_models import FactGameAnswer
+    from .fact_game_rules import JUDGED
+
+    pids = sorted(set(player_ids))
+    if not pids:
+        return
+    existing = set(get_user_model().objects.filter(id__in=pids).values_list("id", flat=True))
+    pids = [pid for pid in pids if pid in existing]
+    if not pids:
+        return
+
+    img_by_player = defaultdict(list)
+    for pid, when, idx, pts in (
+        AnswerPoints.objects.filter(answer__player_id__in=pids)
+        .order_by("answer__player_id", "answer__answered_at", "answer__index")
+        .values_list("answer__player_id", "answer__answered_at", "answer__index", "points")
+    ):
+        img_by_player[pid].append((when, idx, pts))
+
+    fact_by_player = defaultdict(list)
+    for pid, when, created, pk, pts in (
+        FactGameAnswer.objects.filter(player_id__in=pids, choice__in=JUDGED)
+        .order_by("player_id", "answered_at", "pk")
+        .values_list("player_id", "answered_at", "created_at", "pk", "points")
+    ):
+        fact_by_player[pid].append((when or created, pk, pts))
+
+    with transaction.atomic():
+        _write_lock()
+        for pid in pids:
+            total = _chronological_score(img_by_player.get(pid, ()), fact_by_player.get(pid, ()))
+            PlayerScore.objects.update_or_create(player_id=pid, defaults={"score": total})
+
+
 def recompute(player_ids=None):
     """
     Re-score every answer of these players (everyone when None) and refresh their totals. Safe to run any time;
     this is how validations, label corrections and other players' later answers reach a score.
     Returns the number of players updated.
     """
+    from .fact_game_models import FactGameAnswer
+    from .fact_game_rules import JUDGED
+
     sync_late_truth(player_ids)
     table = ratings()
     store_ratings(table)
@@ -999,7 +1063,14 @@ def recompute(player_ids=None):
                     validated_name=species_name(ans.roi.taxon), validated_at=ans.roi.bbox_validated_at,
                 ))
 
-    players = list(by_player) if player_ids is None else list(player_ids)
+    fact_qs = FactGameAnswer.objects.filter(choice__in=JUDGED).order_by("player_id", "answered_at", "pk")
+    if player_ids is not None:
+        fact_qs = fact_qs.filter(player_id__in=list(player_ids))
+    fact_by_player = defaultdict(list)
+    for pid, when, created, pk, pts in fact_qs.values_list("player_id", "answered_at", "created_at", "pk", "points"):
+        fact_by_player[pid].append((when or created, pk, pts))
+
+    players = sorted(set(by_player) | set(fact_by_player)) if player_ids is None else list(player_ids)
     existing = set(get_user_model().objects.filter(id__in=players).values_list("id", flat=True))
     with transaction.atomic():
         _write_lock()
@@ -1007,15 +1078,14 @@ def recompute(player_ids=None):
         AnswerPoints.objects.bulk_create(rows, batch_size=1000)
         RetroCredit.objects.bulk_create(credits, ignore_conflicts=True)
         for pid in players:
-            total = 0.0
-            for _, p in by_player.get(pid, []):
-                total = max(0.0, total + p)  # a bad start never leaves anyone in debt
-            rating, accuracy, judged = table.get(pid, (0.0, None, 0))
-            entries = by_player.get(pid, [])
             if pid not in existing:
                 continue
+            entries = by_player.get(pid, [])
+            img_events = [(a.answered_at, a.index, p) for a, p in entries]
+            total = _chronological_score(img_events, fact_by_player.get(pid, ()))
+            rating, accuracy, judged = table.get(pid, (0.0, None, 0))
             PlayerScore.objects.update_or_create(player_id=pid, defaults=dict(
-                score=round(total, 2), rating=round(rating, 4), accuracy=accuracy, judged=judged,
+                score=total, rating=round(rating, 4), accuracy=accuracy, judged=judged,
                 viewed=len(entries), labelled=sum(1 for a, _ in entries if not a.skipped),
             ))
     return len(players)
@@ -1064,8 +1134,14 @@ class _NoJudges:
 
 def score_for(player):
     """The player's PlayerScore, created (and computed) the first time it is asked for."""
+    from .fact_game_models import FactGameAnswer
+    from .fact_game_rules import JUDGED
+
     found = PlayerScore.objects.filter(player=player).first()
-    if found is None and GameAnswer.objects.filter(player=player).exists():
+    if found is None and (
+        GameAnswer.objects.filter(player=player).exists()
+        or FactGameAnswer.objects.filter(player=player, choice__in=JUDGED).exists()
+    ):
         recompute([player.id])
         found = PlayerScore.objects.filter(player=player).first()
     return found or PlayerScore(player=player)

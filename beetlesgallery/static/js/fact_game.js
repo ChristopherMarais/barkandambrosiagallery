@@ -85,7 +85,7 @@
                 other.hidden = target.value !== "no";
             }
         }
-        if (target.id === "fg-focus") {
+        if (target.id === "fg-focus" || target.id === "fg-group") {
             send(target.form, {}, show);
         }
     });

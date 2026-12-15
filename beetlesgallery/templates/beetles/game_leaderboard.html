@@ -22,7 +22,17 @@
   <div class="lb-cols">
   <div class="lb-main">
 
+  {# G3: All, Images, and Reading tabs in one segmented strip #}
+  <div class="grid grid-cols-3 gap-1 p-1 mb-3 bg-gray-100 rounded-lg text-xs sm:text-sm" role="tablist" aria-label="Game scope" data-testid="lb-tabs">
+    {% for key, label in tabs.items %}
+    <a href="?tab={{ key }}&period={{ period }}{% if q %}&q={{ q|urlencode }}{% endif %}"
+       class="text-center px-2 py-1.5 rounded-md font-medium truncate {% if tab == key %}bg-white shadow-xs text-gray-900{% else %}text-gray-500 hover:text-gray-800{% endif %}"
+       {% if tab == key %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </div>
+
   <form method="get" class="flex flex-wrap items-center gap-2 mb-4" role="search">
+    <input type="hidden" name="tab" value="{{ tab }}">
     <input type="search" name="q" value="{{ q }}" placeholder="Search players&hellip;" aria-label="Search players"
       class="h-10 px-3 flex-1 min-w-40 border border-gray-300 rounded-lg">
     <select name="sort" class="select-chevron h-10 px-3 border border-gray-300 rounded-lg bg-white" aria-label="Sort by" onchange="this.form.submit()">
@@ -33,7 +43,7 @@
   <!-- One segmented control, not pills that wrap to a second line (#618 lb-periods) -->
   <div class="grid grid-cols-4 gap-1 p-1 mb-2 bg-gray-100 rounded-lg text-xs sm:text-sm" role="tablist" aria-label="Period" data-testid="periods">
     {% for key, label in periods.items %}
-    <a href="?period={{ key }}&sort={{ sort }}{% if q %}&q={{ q|urlencode }}{% endif %}"
+    <a href="?tab={{ tab }}&period={{ key }}&sort={{ sort }}{% if q %}&q={{ q|urlencode }}{% endif %}"
        class="text-center px-1 py-1.5 rounded-md font-medium truncate {% if period == key %}bg-white shadow-xs text-gray-900{% else %}text-gray-500 hover:text-gray-800{% endif %}"
        {% if period == key %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
@@ -54,6 +64,7 @@
               <a href="{% url 'game_profile' row.player_id %}" class="font-medium text-gray-900 underline decoration-gray-300 hover:decoration-gray-900">{{ row.username|player_name }}</a>
               {% if row.player_id == user.id %}<span class="text-xs text-gray-500" data-testid="board-row-me">&middot; you</span>{% endif %}
               {% if row.is_expert %}<i class="fi fi-rr-shield-check text-green-600 text-sm" title="Naming expert in a taxon"></i>{% endif %}
+              {% if row.lit_experts %}<i class="fi fi-rr-book-alt text-green-700 text-sm" title="Literature expert in {{ row.lit_experts }} group{{ row.lit_experts|pluralize }}"></i>{% elif row.is_proven_reader %}<i class="fi fi-rr-book-alt text-gray-500 text-sm" title="Proven reader"></i>{% endif %}
               {% if row.discoveries %}<i class="fi fi-rr-sparkles text-amber-600 text-sm" title="New species finder: {{ row.discoveries }}" data-testid="finder-badge"></i>{% endif %}
             </span>
             <span class="flex items-center gap-1 mt-0.5">
@@ -63,20 +74,34 @@
           </span>
           <span class="text-right shrink-0">
             <span class="block text-sm font-semibold text-gray-900 tabular-nums">{{ row.score|digit_groups }}<span class="text-xs font-normal text-gray-500"> pts</span></span>
+            {% if tab == "reading" %}
+            <span class="block text-xs text-gray-500 tabular-nums" title="{{ row.headline_title }}" data-testid="headline-accuracy">{% if row.headline_accuracy is not None %}{% widthratio row.headline_accuracy 1 100 %}%{% else %}<span class="text-gray-500">-</span>{% endif %} <span class="text-gray-500">{{ row.headline_label }}</span></span>
+            {% else %}
             <span class="block text-xs text-gray-500 tabular-nums" title="{{ row.headline_title }}" data-testid="headline-accuracy">{% if row.headline_accuracy is not None %}{% widthratio row.headline_accuracy 1 100 %}%{% else %}<span class="text-gray-500">&mdash;</span>{% endif %} <span class="text-gray-500">{{ row.headline_label }}, all ranks</span></span>
+            {% endif %}
           </span>
           <i class="fi fi-rr-angle-small-down text-gray-400 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true"></i>
         </summary>
+        {% if tab == "reading" %}
+        <div class="px-3 pb-3 pt-1 border-t border-gray-100 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs" data-testid="reading-row-details">
+          <div><span class="block text-gray-500">Sources checked</span><span class="tabular-nums font-medium text-gray-900">{{ row.sources_checked|digit_groups }}</span></div>
+          <div><span class="block text-gray-500">Reading checks</span><span class="tabular-nums">{% if row.check_accuracy is not None %}{% widthratio row.check_accuracy 1 100 %}% ({{ row.checks_right }}/{{ row.checks }}){% else %}-{% endif %}</span></div>
+          <div><span class="block text-gray-500">Memory recall</span><span class="tabular-nums">{% if row.recall_accuracy is not None %}{% widthratio row.recall_accuracy 1 100 %}% ({{ row.recall_right }}/{{ row.recall }}){% else %}-{% endif %}</span></div>
+          <div><span class="block text-gray-500">Flags updated</span><span class="tabular-nums">{{ row.flags_updated|digit_groups }}</span></div>
+          {% if row.by_kind %}<div class="col-span-2 sm:col-span-4 mt-1">{% include "beetles/includes/fact_kind_accuracy.html" with by_kind=row.by_kind %}</div>{% endif %}
+        </div>
+        {% else %}
         <div class="px-3 pb-3 pt-1 border-t border-gray-100 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
           <div class="col-span-2 sm:col-span-4 font-medium text-gray-700">Each game, all ranks together</div>
           <div><span class="block text-gray-500">Name</span><span class="tabular-nums" data-testid="id-accuracy">{% if row.id_accuracy is not None %}{% widthratio row.id_accuracy 1 100 %}%{% else %}<span class="text-gray-500">&mdash;</span>{% endif %}</span></div>
           <div><span class="block text-gray-500">Sim.</span><span class="tabular-nums" data-testid="sim-accuracy">{% if row.sim_accuracy is not None %}{% widthratio row.sim_accuracy 1 100 %}%{% else %}<span class="text-gray-500">&mdash;</span>{% endif %}</span></div>
           <div><span class="block text-gray-500">Odd</span><span class="tabular-nums" data-testid="odd-accuracy">{% if row.odd_accuracy is not None %}{% widthratio row.odd_accuracy 1 100 %}%{% else %}<span class="text-gray-500">&mdash;</span>{% endif %}</span></div>
           <div><span class="block text-gray-500">Find</span><span class="tabular-nums" data-testid="select-accuracy">{% if row.select_accuracy is not None %}{% widthratio row.select_accuracy 1 100 %}%{% else %}<span class="text-gray-500">&mdash;</span>{% endif %}</span></div>
-          <div class="col-span-2 sm:col-span-4 text-gray-500">Beetles seen: <span class="tabular-nums text-gray-700">{{ row.viewed|digit_groups }}</span></div>
+          <div class="col-span-2 sm:col-span-4 text-gray-500">Beetles seen: <span class="tabular-nums text-gray-700">{{ row.viewed|digit_groups }}</span>{% if row.sources_checked %} &middot; Sources checked: <span class="tabular-nums text-gray-700">{{ row.sources_checked|digit_groups }}</span>{% endif %}</div>
           {# The numbers above average every rank; rank by rank they differ, and naming differs from telling apart. #}
           {% if row.by_rank %}<div class="col-span-2 sm:col-span-4 mt-1">{% include "beetles/includes/game_rank_accuracy.html" with by_rank=row.by_rank %}</div>{% endif %}
         </div>
+        {% endif %}
       </details>
     </li>
     {% empty %}

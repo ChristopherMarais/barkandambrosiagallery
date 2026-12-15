@@ -29,6 +29,7 @@
     {% if p.modes.pair %}<span class="px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-full">{{ p.modes.pair|digit_groups }} compared for similarity</span>{% endif %}
     {% if p.modes.odd %}<span class="px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-full">{{ p.modes.odd|digit_groups }} odd ones spotted</span>{% endif %}
     {% if p.modes.select %}<span class="px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-full">{{ p.modes.select|digit_groups }} grids</span>{% endif %}
+    {% if p.fact_summary.sources_checked %}<span class="px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-full">{{ p.fact_summary.sources_checked|digit_groups }} sources checked</span>{% endif %}
   </div>
   <div class="mb-6">{% include "beetles/includes/game_split.html" with games=p.games %}</div>
 
@@ -48,7 +49,26 @@
   {% else %}
   {% include "beetles/includes/empty_state.html" with icon="fi-rr-shield-check" text="Not a distinction expert in any group yet. Groups appear here once enough Similarity answers in them are right." compact=True %}
   {% endif %}
-  <a href="{% url 'game_player_expertise' player.id %}" class="inline-block mb-8 text-sm underline text-gray-600 hover:text-gray-900">See the whole expertise tree</a>
+  {% if p.literature_in %}
+  <h2 class="text-lg font-semibold text-gray-900 mt-4 mb-2">Literature expert in</h2>
+  <ul class="mb-2 flex flex-wrap gap-2" data-testid="literature-expert-in">
+    {% for e in p.literature_in %}<li class="px-3 py-1 rounded-full border border-green-200 bg-green-50 text-sm text-green-800"><i class="fi fi-rr-book-alt"></i> {{ e.rank }} <span class="{% if e.rank == 'genus' %}italic{% endif %}">{{ e.branch }}</span></li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if p.complete_in %}
+  <h2 class="text-lg font-semibold text-gray-900 mt-4 mb-2">Complete expert in</h2>
+  <ul class="mb-2 flex flex-wrap gap-2" data-testid="complete-expert-in">
+    {% for e in p.complete_in %}<li class="px-3 py-1 rounded-full border border-gray-900 bg-gray-900 text-sm text-white"><i class="fi fi-rr-crown"></i> {{ e.rank }} <span class="{% if e.rank == 'genus' %}italic{% endif %}">{{ e.branch }}</span></li>{% endfor %}
+  </ul>
+  {% endif %}
+  <a href="{% url 'game_player_expertise' player.id %}" class="inline-block mb-6 text-sm underline text-gray-600 hover:text-gray-900">See the whole expertise tree</a>
+
+  {% if p.fact_summary.sources_checked or p.fact_summary.recall %}
+  <div class="mb-8" data-testid="profile-fact-kinds">
+    <h2 class="text-lg font-semibold text-gray-900 mb-2">Check the Source</h2>
+    {% include "beetles/includes/fact_kind_accuracy.html" with by_kind=p.fact_summary.by_kind %}
+  </div>
+  {% endif %}
 
   {% if p.weekly.podiums %}
   <h2 class="text-lg font-semibold text-gray-900 mb-2">Weekly leaderboard</h2>

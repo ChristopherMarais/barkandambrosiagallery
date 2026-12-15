@@ -145,6 +145,38 @@
     </div>
   </div>
 
+  {% if fact_summary.sources_checked or fact_summary.recall %}
+  {# G4 and G6: Check the Source accuracy by kind of fact and Literature / Complete expertise #}
+  <div class="mb-8" data-testid="report-fact-game">
+    <h2 class="text-lg font-semibold text-gray-900 mb-3">Check the Source</h2>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+      <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+        <div class="card-label">Sources checked</div>
+        <div class="mt-1 text-xl font-semibold text-gray-900 tabular-nums">{{ fact_summary.sources_checked|digit_groups }}</div>
+      </div>
+      <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+        <div class="card-label">Reading checks</div>
+        <div class="mt-1 text-xl font-semibold text-gray-900 tabular-nums">{% if fact_summary.check_accuracy is not None %}{% widthratio fact_summary.check_accuracy 1 100 %}%{% else %}-{% endif %}</div>
+      </div>
+      <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+        <div class="card-label">Memory recall</div>
+        <div class="mt-1 text-xl font-semibold text-gray-900 tabular-nums">{% if fact_summary.recall_accuracy is not None %}{% widthratio fact_summary.recall_accuracy 1 100 %}%{% else %}-{% endif %}</div>
+      </div>
+      <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+        <div class="card-label">Flags updated</div>
+        <div class="mt-1 text-xl font-semibold text-gray-900 tabular-nums">{{ fact_summary.flags_updated|digit_groups }}</div>
+      </div>
+    </div>
+    {% if fact_summary.lit_experts %}
+    <p class="text-xs text-gray-600 mb-2">Literature expert in: {% for e in fact_summary.lit_experts %}<strong class="{% if e.rank == 'genus' %}italic{% endif %}">{{ e.branch }}</strong> ({{ e.rank }}){% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+    {% endif %}
+    {% if fact_summary.complete_experts %}
+    <p class="text-xs text-gray-600 mb-3">Complete expert in: {% for e in fact_summary.complete_experts %}<strong class="{% if e.rank == 'genus' %}italic{% endif %}">{{ e.branch }}</strong> ({{ e.rank }}){% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+    {% endif %}
+    {% include "beetles/includes/fact_kind_accuracy.html" with by_kind=fact_summary.by_kind %}
+  </div>
+  {% endif %}
+
   <!-- Trend --><!-- a one-row "trend" isn't one, so this waits for a second month of data (#618 rep-months) -->
   {% if report.monthly|length > 1 %}
   <div class="mb-8">

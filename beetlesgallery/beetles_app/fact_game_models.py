@@ -103,3 +103,34 @@ class FactGameReader(models.Model):
 
     def __str__(self):
         return f"{self.player_id}: {self.points:g} points"
+
+
+class PlayerFactSkill(models.Model):
+    """
+    A player's Literature expertise in one beetle group (subfamily, tribe, or genus), computed strictly from
+    Check the Source reading and recall answers (never stored in PlayerSkill so image-label trust stays image-only).
+    """
+    class Rank(models.TextChoices):
+        SUBFAMILY = "subfamily", "Subfamily"
+        TRIBE = "tribe", "Tribe"
+        GENUS = "genus", "Genus"
+
+    player = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="fact_skills")
+    rank = models.CharField(max_length=12, choices=Rank.choices)
+    branch = models.CharField(max_length=100)
+    checked = models.PositiveIntegerField(default=0, help_text="Sources checked in this group.")
+    checks = models.PositiveIntegerField(default=0, help_text="Reading checks answered in this group.")
+    checks_right = models.PositiveIntegerField(default=0)
+    recall = models.PositiveIntegerField(default=0, help_text="Memory recall checks answered in this group.")
+    recall_right = models.PositiveIntegerField(default=0)
+    proven = models.BooleanField(default=False, help_text="Literature expert in this beetle group.")
+    proven_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "fact_game_player_skill"
+        constraints = [models.UniqueConstraint(fields=["player", "rank", "branch"], name="fact_game_skill_uniq")]
+        indexes = [models.Index(fields=["rank", "branch", "proven"], name="fact_game_skill_branch")]
+
+    def __str__(self):
+        return f"{self.player_id}: {self.rank} {self.branch} ({'expert' if self.proven else 'learning'})"

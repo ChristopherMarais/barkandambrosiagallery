@@ -246,7 +246,7 @@ class PageTests(ReadingCase):
         self.assertContains(self.client.get(reverse("game_home")), 'data-testid="source-game-tile"')
         how = self.client.get(reverse("game_how"))
         for part in ('id="source"', 'href="#source"', '<option value="source">', "Reading earns 50 points", "costs 117 points",
-                     "80% of your latest 20 checks", "you get 25 more", "not part of your score yet"):
+                     "80% of your latest 20 checks", "you get 25 more", "Source points count towards your overall score"):
             self.assertContains(how, part)
         KnowledgeOpenGroup.objects.all().delete()
         self.assertNotContains(self.client.get(reverse("game_home")), "source-game-tile")

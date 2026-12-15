@@ -39,6 +39,7 @@ SURE_FROM = 0.8          # from here the release is sure enough of a fact for it
 RELEASE_COUNTS_AS = 2    # answers
 VOTE = 0.5               # an Agree or Question this on the fact's page, beside a reader's answer
 SETTLE_READERS, SETTLE_SHARE = 3, 0.8
+RECALL_DELAY_DAYS = 3
 EDITOR, READERS = "editor", "readers"   # who settled a statement
 DROPPED = "dropped"
 CERTAIN, FAIRLY = "certain", "fairly"   # a check that costs points when it is missed, and one that does not
@@ -98,20 +99,29 @@ def judge(choice, kind, stated, readers=(), gone=""):
     An editor's decision always wins over readers. Readers can settle a fact of ours either way, and that a statement
     we do not have is not in the source; they cannot settle that it is, there is no fact to settle.
     """
-    yes = sum(1 for one in readers if one)
-    no = len(readers) - yes
+    yes = 0.0
+    total = 0.0
+    for one in readers:
+        if isinstance(one, tuple):
+            agrees, weight = one
+        else:
+            agrees, weight = one, 1.0
+        total += weight
+        if agrees:
+            yes += weight
+    no = total - yes
     if stated is not None:
         if stated.editor:
             says, confidence, settled = True, 1.0, EDITOR
-        elif settled_by(yes, len(readers)):
+        elif settled_by(yes, total):
             says, confidence, settled = True, 1.0, READERS
-        elif settled_by(no, len(readers)):
+        elif settled_by(no, total):
             says, confidence, settled = False, 1.0, READERS   # against what we have
         else:
             says, confidence, settled = True, moved(stated.base, yes + VOTE * stated.agree, no + VOTE * stated.question), ""
     elif gone == EDITOR:
         says, confidence, settled = False, 1.0, EDITOR
-    elif settled_by(no, len(readers)):
+    elif settled_by(no, total):
         says, confidence, settled = False, 1.0, READERS
     else:   # every reader who found it speaks against "not there"
         says, confidence, settled = False, moved(not_there(gone), no, yes), ""
@@ -157,6 +167,35 @@ def points(choice, outcome, paid, work, bonus, wrong_cost):
     if not paid:
         return 0.0
     return round(work + (bonus if outcome.settled and outcome.right and not outcome.check else 0.0), 2)
+
+
+def judge_recall(choice, kind, stated, readers=(), gone=""):
+    """
+    Judge a memory recall answer (round >= 2, source_shown=False).
+    Uses the same truth determination as judge(), never sets proof (so check-rate / proven-reader status
+    stays strictly on reading checks with the source), and scores yes/no against what holds.
+    """
+    base = judge(YES if choice == YES else NO if choice == NO else "", kind, stated, readers, gone)
+    if choice not in (YES, NO):
+        return Outcome(base.says, base.confidence, base.settled, "", None, None)
+    return Outcome(base.says, base.confidence, base.settled, "recall", (choice == YES) == base.says, None)
+
+
+def recall_points(choice, outcome, recall_worth, wrong_cost=0.0):
+    """Points for a memory recall answer: +recall_worth when right, 0 when wrong (costs nothing)."""
+    if choice not in (YES, NO) or outcome.right is None:
+        return 0.0
+    return round(recall_worth, 2) if outcome.right else 0.0
+
+
+def lit_expert(is_proven_reader, checked, judged, right, min_checked, min_judged, accuracy):
+    """Whether a player earns the Literature expert mark in one beetle group."""
+    return (
+        bool(is_proven_reader)
+        and checked >= min_checked
+        and judged >= min_judged
+        and right + 1e-9 >= accuracy * judged
+    )
 
 
 def why(cause, settled):

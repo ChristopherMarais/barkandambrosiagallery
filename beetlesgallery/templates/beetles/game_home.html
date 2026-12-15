@@ -117,7 +117,18 @@
   </div>
 
   <div class="gh-modes mb-3">{% include "beetles/includes/game_split.html" with link=True %}{% load fact_game_tags %}{% source_game_tile %}</div>
-  <div class="gh-ranks mb-5">{% include "beetles/includes/game_accuracy_ranks.html" %}</div>
+  <div class="gh-ranks mb-5">
+    {% include "beetles/includes/game_accuracy_ranks.html" %}
+    {% if fact_summary.sources_checked %}
+    <div class="mt-4" data-testid="home-fact-kinds">
+      <div class="flex items-baseline justify-between mb-1.5">
+        <h2 class="text-sm font-semibold text-gray-900">Check the Source accuracy</h2>
+        <a href="{% url 'game_report' %}" class="text-xs underline text-gray-600 hover:text-gray-900">Full report</a>
+      </div>
+      {% include "beetles/includes/fact_kind_accuracy.html" with by_kind=fact_summary.by_kind %}
+    </div>
+    {% endif %}
+  </div>
 
   {% if checked %}
   <!-- Beetles checked by a curator since last time: what you said, what it is -->
