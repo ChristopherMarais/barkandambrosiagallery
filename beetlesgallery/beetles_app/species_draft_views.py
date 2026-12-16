@@ -51,7 +51,7 @@ def _error_response(exc: draft.DraftError) -> JsonResponse:
         return JsonResponse(
             {
                 "ok": False,
-                "error": str(exc),
+                "error": "Draft is locked by another user.",
                 "locked_by": exc.locked_by,
                 "changes_count": exc.changes_count,
                 "is_expired": exc.is_expired,
@@ -59,8 +59,8 @@ def _error_response(exc: draft.DraftError) -> JsonResponse:
             status=409,
         )
     if isinstance(exc, draft.DraftNotFoundError):
-        return JsonResponse({"ok": False, "error": str(exc)}, status=404)
-    return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+        return JsonResponse({"ok": False, "error": "Draft not found."}, status=404)
+    return JsonResponse({"ok": False, "error": "Invalid draft request."}, status=400)
 
 
 @area_required((TAXONOMY_BROWSE, SPECIES), on_denied="json")
