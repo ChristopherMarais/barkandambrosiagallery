@@ -163,7 +163,7 @@
         <figure class="roi-figure rounded-xl bg-gray-50 p-3 ring-1 ring-gray-200 flex flex-col items-center">
 
           {# THE PHOTO, as wide as the image itself so the boxes, the flag and the lens line up with it. Not clipped (the frame inside is), so the flag's menu can reach past the photo. #}
-          <div id="roi-photo" class="relative max-w-full min-w-0" data-zoom-src="{{ beetle.display_url }}"{% if photo_boxes %} data-box="shown"{% endif %}>
+          <div id="roi-photo" class="relative max-w-full min-w-0" data-zoom-src="{{ photo_url|default:beetle.display_url }}"{% if photo_boxes %} data-box="shown"{% endif %}>
             {# IMAGE WRAPPER (Hooks absolute positioning to the actual image bounds). A click outside every box hides the boxes, the next one shows them again. #}
             <div id="roi-frame" class="relative block max-h-[70vh] max-w-full overflow-hidden rounded-lg{% if photo_boxes %} cursor-pointer{% endif %}">
               {# THE ZOOM LAYER: the photo and its boxes, scaled together by the wheel (photo_viewer.js) #}
@@ -173,7 +173,7 @@
               {# The thumbnail first, at the photo's own size, then the full photo once it has loaded (#607, progressive_image.js) #}
               <img
                 src="{{ asset.thumb_small.url }}"
-                data-full-src="{{ beetle.display_url }}" data-thumb
+                data-full-src="{{ photo_url|default:beetle.display_url }}" data-thumb
                 alt="Specimen image"
                 style="aspect-ratio: {{ asset.image_width }} / {{ asset.image_height }}; width: min({{ asset.image_width }}px, calc(70vh * {{ asset.image_width }} / {{ asset.image_height }}));"
                 class="block max-h-[70vh] max-w-full h-auto rounded-lg object-contain"
@@ -182,7 +182,7 @@
               />
               {% else %}
               <img
-                src="{{ beetle.display_url }}"
+                src="{{ photo_url|default:beetle.display_url }}"
                 alt="Specimen image"
                 {% if asset.image_width %}
                   style="aspect-ratio: {{ asset.image_width }}/{{ asset.image_height }};"
@@ -283,7 +283,7 @@
               {% endif %}
               {% if beetle.image_asset %}
                 {# FULL SIZE: opens the whole photo over this page (photo_viewer.js); the link itself is the fallback without scripts. #}
-                <a href="{{ beetle.display_url }}" id="roi-fullsize" class="flex h-11 w-11 items-center justify-center rounded-lg text-gray-600 hover:bg-black/5 hover:text-black transition" title="View full size" aria-label="View full size" aria-haspopup="dialog" aria-controls="photo-viewer" data-testid="roi-fullsize">
+                <a href="{{ photo_url|default:beetle.display_url }}" id="roi-fullsize" class="flex h-11 w-11 items-center justify-center rounded-lg text-gray-600 hover:bg-black/5 hover:text-black transition" title="View full size" aria-label="View full size" aria-haspopup="dialog" aria-controls="photo-viewer" data-testid="roi-fullsize">
                   <i class="fi fi-rr-expand leading-none" aria-hidden="true"></i>
                 </a>
               {% endif %}
@@ -301,21 +301,23 @@
 
       {# #618 detail-actions: Download and Edit, shown whenever there's an image record to act on, even one whose file didn't display above (can_annotate, the annotation page's own check, and image_file independently gate each button). #}
       {% if beetle.image_asset %}
+        {% if can_annotate or beetle.image_asset.image_file and can_download_original %}
       <div class="w-full grid grid-cols-2 gap-2" data-testid="detail-actions">
         {% if can_annotate %}
           <a href="{% url 'tool_annotate' %}?image={{ beetle.image_asset.id }}&roi={{ beetle.id }}"
-             class="btn-secondary h-12 justify-center {% if not beetle.image_asset.image_file %}col-span-2{% endif %}" data-testid="open-annotation"
+             class="btn-secondary h-12 justify-center {% if not beetle.image_asset.image_file or not can_download_original %}col-span-2{% endif %}" data-testid="open-annotation"
              title="Open in the annotation page" aria-label="Open in the annotation page">
             <i class="fi fi-rr-edit text-sm" aria-hidden="true"></i>
             Edit
           </a>
         {% endif %}
-        {% if beetle.image_asset.image_file %}
+        {% if beetle.image_asset.image_file and can_download_original %}
           <a href="{{ beetle.image_asset.image_file.url }}" download class="btn-primary h-12 justify-center {% if not can_annotate %}col-span-2{% endif %}">
             Download
           </a>
         {% endif %}
       </div>
+        {% endif %}
       {% endif %}
     </div>
 
@@ -562,7 +564,7 @@
 {% comment %} THE WHOLE PHOTO, over the page (owner, round 7), like the game's photo viewer: every box on it, zoom (the
    buttons, the wheel, a pinch or a double click; drag when zoomed), lighting and the flag. Esc, the cross or a click
    outside the photo closes it. photo_viewer.js runs it. {% endcomment %}
-<div id="photo-viewer" class="hidden" role="dialog" aria-modal="true" aria-label="Whole photo" data-testid="photo-viewer" data-src="{{ beetle.display_url }}">
+<div id="photo-viewer" class="hidden" role="dialog" aria-modal="true" aria-label="Whole photo" data-testid="photo-viewer" data-src="{{ photo_url|default:beetle.display_url }}">
   <button type="button" id="pv-close" class="pv-btn" aria-label="Close" title="Close (Esc)"><i class="fi fi-rr-cross" aria-hidden="true"></i></button>
   <div id="pv-photo">
     <div id="pv-frame" title="Scroll, pinch or double-click to zoom">

@@ -13,6 +13,7 @@ from django.db.models.functions import Cast, Coalesce
 from django.urls import reverse
 from django.utils.http import urlencode
 
+from . import image_previews
 from .fact_game_models import FactGameAnswer
 from .knowledge_edits import LIVE, facts_of, put_on, waiting
 from .knowledge_glance import LOOKS, split_name
@@ -142,9 +143,11 @@ def _thumb(name):
     return ImageAsset._meta.get_field("thumb_small").storage.url(name) if name else ""
 
 
-def _full(file, sha256):
-    """The whole photo, as the specimen pages show it: a thumbnail is far too small for a large place (BUG-2, staging review)."""
-    return ImageAsset(image_file=file, image_sha256=sha256).display_url if file else ""
+def _full(file, sha256, asset_id=None):
+    """Web-sized (~720px WebP) preview for Taxonomy Browser cards and species pages."""
+    if not file or not asset_id:
+        return ""
+    return image_previews.preview_url_for(asset_id, file, sha256)
 
 
 PHOTO_PRIORITY_ORDER = ("pref_validated", "pref_not_single", "pref_is_label", "pref_not_dorsal", "beetles", "id")
@@ -215,9 +218,9 @@ def images(species_id):
             continue
         seen.add(asset_id)
         photos.append((asset_id, beetle_id, thumb, file, sha256))
-    return [{"thumb": _thumb(thumb), "full": "" if i else _full(file, sha256), "name": "",   # only the first one is shown large
+    return [{"thumb": _thumb(thumb), "full": "" if i else _full(file, sha256, asset_id), "name": "",   # only the first one is shown large
              "link": reverse("beetle_detail", kwargs={"beetle_id": beetle})}
-            for i, (_, beetle, thumb, file, sha256) in enumerate(photos[:IMAGES_SHOWN])], len(photos)
+            for i, (asset_id, beetle, thumb, file, sha256) in enumerate(photos[:IMAGES_SHOWN])], len(photos)
 
 
 def _thumbs(rank, name):
@@ -241,8 +244,11 @@ def _thumbs(rank, name):
     else:
         key = first = f"taxon__{below}"
     order = (first, "pref_no_thumb", *PHOTO_PRIORITY_ORDER)
-    return {one: (_thumb(thumb), _full(file, sha256)) for one, thumb, file, sha256 in found.order_by(*order).distinct(first)
-            .values_list(key, "image_asset__thumb_small", "image_asset__image_file", "image_asset__image_sha256")}
+    return {
+        one: (_thumb(thumb), _full(file, sha256, asset_id))
+        for one, asset_id, thumb, file, sha256 in found.order_by(*order).distinct(first)
+        .values_list(key, "image_asset_id", "image_asset__thumb_small", "image_asset__image_file", "image_asset__image_sha256")
+    }
 
 
 def subfamily_thumbs():
@@ -262,9 +268,9 @@ def subfamily_thumbs():
     )
     order = ("taxon__subfamily", "pref_no_thumb", *PHOTO_PRIORITY_ORDER)
     return {
-        sf: (_thumb(thumb), _full(file, sha256))
-        for sf, thumb, file, sha256 in found.order_by(*order).distinct("taxon__subfamily").values_list(
-            "taxon__subfamily", "image_asset__thumb_small", "image_asset__image_file", "image_asset__image_sha256"
+        sf: (_thumb(thumb), _full(file, sha256, asset_id))
+        for sf, asset_id, thumb, file, sha256 in found.order_by(*order).distinct("taxon__subfamily").values_list(
+            "taxon__subfamily", "image_asset_id", "image_asset__thumb_small", "image_asset__image_file", "image_asset__image_sha256"
         )
     }
 

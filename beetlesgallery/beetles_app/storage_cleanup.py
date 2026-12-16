@@ -2,7 +2,7 @@
 Free disk space held by files the site no longer needs (run nightly by `manage.py cleanup_storage`).
 
 Only ever deletes inside downloads/, uploads/ and tmp_uploads/ under MEDIA_ROOT, never the image set itself
-(originals/, display/, thumbnails/) or the species tables (reference/):
+(originals/, display/, thumbnails/, previews/, crops/) or the species tables (reference/):
 
 * Downloads: a finished download's CSV/ZIP once it expires (DOWNLOAD_RETENTION_DAYS after it was built), leftovers
   of builds that crashed, and result files no download points to any more. Any download can be built again.

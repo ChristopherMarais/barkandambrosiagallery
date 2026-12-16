@@ -48,9 +48,11 @@
             <div class="w-32 sm:w-36 shrink-0 flex items-center justify-center p-3">
               <a {% if areas.details or not user.is_authenticated %}href="{% url 'beetle_detail' beetle_id=b.id %}"{% endif %}
                 class="flex items-center justify-center w-full h-32 bg-black/5 rounded-xl overflow-hidden border border-black/5 shadow-xs">
-                <div class="thumb-wrap relative flex items-center justify-center w-full h-full" data-src="{% if b.image_asset and b.image_asset.thumb_small %}{{ b.image_asset.thumb_small.url }}{% endif %}" data-alt="{{ b.ref_scientificName|default:'Unidentified' }}" data-img-class="thumb-img w-full h-full object-contain">
+                <div class="thumb-wrap relative flex items-center justify-center w-full h-full" data-src="{% if b.image_asset and b.image_asset.thumb_small %}{{ b.image_asset.thumb_small.url }}{% elif b.preview_url %}{{ b.preview_url }}{% endif %}" data-alt="{{ b.ref_scientificName|default:'Unidentified' }}" data-img-class="thumb-img w-full h-full object-contain">
                   {% if b.image_asset and b.image_asset.thumb_small %}
-                    <img src="{{ b.image_asset.thumb_small.url }}" alt="{{ b.ref_scientificName|default:'Unidentified' }}" {% thumb_size b.image_asset %} loading="lazy" decoding="async" class="thumb-img w-full h-full object-contain" onerror="handleThumbError(this)" />
+                    <img src="{{ b.image_asset.thumb_small.url }}"{% if b.preview_url %} data-full-src="{{ b.preview_url }}" data-thumb{% endif %} alt="{{ b.ref_scientificName|default:'Unidentified' }}" {% thumb_size b.image_asset %} loading="lazy" decoding="async" class="thumb-img w-full h-full object-contain" onerror="handleThumbError(this)" />
+                  {% elif b.preview_url %}
+                    <img src="{{ b.preview_url }}" alt="{{ b.ref_scientificName|default:'Unidentified' }}" loading="lazy" decoding="async" class="thumb-img w-full h-full object-contain" onerror="handleThumbError(this)" />
                   {% else %}
                     {% include "beetles/includes/_no_preview.html" %}
                   {% endif %}
@@ -175,13 +177,17 @@
     </div>
 
     {# Gallery View #}
-    <div id="gallery-view" class="hidden grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+    <div id="gallery-view" class="hidden grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4" hidden>
       {% for b in beetles %}
         <div class="gallery-item group relative">
           <a {% if areas.details or not user.is_authenticated %}href="{% url 'beetle_detail' beetle_id=b.id %}"{% endif %} class="block aspect-square bg-gray-100 rounded-lg overflow-hidden border border-gray-200 hover:border-gray-500 hover:shadow-lg transition-all">
             {% if b.image_asset and b.image_asset.thumb_small %}
               <div class="thumb-wrap w-full h-full" data-src="{{ b.image_asset.thumb_small.url }}" data-alt="{{ b.ref_scientificName|default:'Unidentified' }}" data-img-class="thumb-img w-full h-full object-cover">
-                <img src="{{ b.image_asset.thumb_small.url }}" alt="{{ b.ref_scientificName|default:'Unidentified' }}" {% thumb_size b.image_asset %} loading="lazy" decoding="async" class="thumb-img w-full h-full object-cover" onerror="handleThumbError(this)" />
+                <img src="{{ b.image_asset.thumb_small.url }}"{% if b.preview_url %} data-full-src="{{ b.preview_url }}" data-thumb{% endif %} alt="{{ b.ref_scientificName|default:'Unidentified' }}" {% thumb_size b.image_asset %} loading="lazy" decoding="async" class="thumb-img w-full h-full object-cover" onerror="handleThumbError(this)" />
+              </div>
+            {% elif b.preview_url %}
+              <div class="thumb-wrap w-full h-full" data-src="{{ b.preview_url }}" data-alt="{{ b.ref_scientificName|default:'Unidentified' }}" data-img-class="thumb-img w-full h-full object-cover">
+                <img src="{{ b.preview_url }}" alt="{{ b.ref_scientificName|default:'Unidentified' }}" loading="lazy" decoding="async" class="thumb-img w-full h-full object-cover" onerror="handleThumbError(this)" />
               </div>
             {% else %}
               <div class="thumb-wrap w-full h-full">{% include "beetles/includes/_no_preview.html" %}</div>

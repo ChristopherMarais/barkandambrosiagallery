@@ -5,6 +5,7 @@ Only validations make one (game_scoring records RetroCredit); points from agreem
 """
 from django.utils import timezone
 
+from . import image_previews
 from .game import RANKS
 from .models import RetroCredit
 
@@ -23,8 +24,8 @@ def _said(answer):
     return given[-1] if given else "Skipped"
 
 
-def _roi_image(roi):
-    return {"url": roi.display_url, "box": [roi.bbox_x, roi.bbox_y, roi.bbox_width, roi.bbox_height]}
+def _roi_image(roi, user=None):
+    return {"url": image_previews.best_url_for(roi, user), "box": [roi.bbox_x, roi.bbox_y, roi.bbox_width, roi.bbox_height]}
 
 
 def items(player, unseen_only=False, limit=None):
@@ -45,11 +46,11 @@ def items(player, unseen_only=False, limit=None):
         row = {
             "id": c.id, "mode": a.mode, "said": _said(a), "truth": c.validated_name,
             "change": c.change, "after": round(c.points_after, 1), "validated_at": c.validated_at,
-            "answered_at": a.answered_at, "images": [_roi_image(a.roi)], "new": c.seen_at is None,
+            "answered_at": a.answered_at, "images": [_roi_image(a.roi, player)], "new": c.seen_at is None,
             "right": all(getattr(a, f"correct_{r}") is not False for r in RANKS),
         }
         if a.mode == "pair" and a.roi_b is not None and a.roi_b.has_bbox():
-            row["images"].append(_roi_image(a.roi_b))
+            row["images"].append(_roi_image(a.roi_b, player))
             from .game_scoring import species_name
             row["partner"] = species_name(a.roi_b.taxon)
         out.append(row)

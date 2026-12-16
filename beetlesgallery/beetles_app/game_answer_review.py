@@ -23,7 +23,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.core.cache import cache
 from django.db.models import Q
 
-from . import game, game_crops, game_feedback, game_levels, game_scoring
+from . import game, game_crops, game_feedback, game_levels, game_scoring, image_previews
 from .game import RANKS, game_setting
 from .models import AnswerPoints, Beetles, GameAnswer, ModelPrediction
 from .predictions import best_predictions, rank_tips
@@ -608,7 +608,7 @@ def _images(answer, item):
     the whole photo opened from the review goes through them all.
     """
     shown = _shown(answer, item)
-    out = [None if r is None else photo(r) for r in shown]
+    out = [None if r is None else photo(r, user=answer.player) for r in shown]
     for i, (image, roi) in enumerate(zip(out, shown)):
         if image is not None and roi.has_bbox():
             image.update({size: game_crops.crop_url(answer.round_id, answer.index, i, roi, size)
@@ -619,7 +619,7 @@ def _images(answer, item):
     if any(others) and game_levels.SPECIMEN_PHOTOS in game_levels.for_player(answer.player)["perks"]:
         for image, more in zip(out, others):
             if image is not None and more:
-                image["photos"] = [dict(photo(m), aspect=m.aspect or "") for m in more]
+                image["photos"] = [dict(photo(m, user=answer.player), aspect=m.aspect or "") for m in more]
     return out
 
 
@@ -629,9 +629,9 @@ def thumb_url(roi):
     return asset.thumb_small.url if asset is not None and asset.thumb_small else ""
 
 
-def photo(roi):
+def photo(roi, user=None):
     """A whole photo for the page: where it is, the beetle's box, and its thumbnail (#601)."""
-    return {"url": roi.display_url, "box": [roi.bbox_x, roi.bbox_y, roi.bbox_width, roi.bbox_height],
+    return {"url": image_previews.best_url_for(roi, user), "box": [roi.bbox_x, roi.bbox_y, roi.bbox_width, roi.bbox_height],
             "thumb": thumb_url(roi)}
 
 

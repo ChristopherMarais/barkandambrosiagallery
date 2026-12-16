@@ -182,6 +182,13 @@ class ImageAsset(models.Model):
                 return self.image_file.storage.url(path)
         return self.image_file.url
 
+    @property
+    def preview_url(self):
+        """Lower-resolution (~720px WebP) preview endpoint URL for browsers and public views."""
+        from . import image_previews
+
+        return image_previews.preview_url(self)
+
 class Beetles(models.Model):
     """
     Single wide table for image + specimen + context metadata.
@@ -439,6 +446,13 @@ class Beetles(models.Model):
         """Delegates display URL generation to the linked ImageAsset."""
         if self.image_asset: 
             return self.image_asset.display_url
+        return ""
+
+    @property
+    def preview_url(self):
+        """Delegates web-preview URL generation to the linked ImageAsset."""
+        if self.image_asset:
+            return self.image_asset.preview_url
         return ""
 
     @property
