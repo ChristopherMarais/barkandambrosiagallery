@@ -250,7 +250,7 @@ class SpinnersMoveTests(SimpleTestCase):
     def test_loading_words_use_unified_spinner(self):
         self.assertIn('<span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span>',
                       (TEMPLATES / "beetles" / "taxonomy_browser.html").read_text(encoding="utf-8"))
-        self.assertIn('<li class="text-gray-500 animate-pulse">Loading…</li>',
+        self.assertIn('<span class="loading-spinner loading-spinner-xs" aria-hidden="true"></span> Loading</li>',
                       (TEMPLATES / "beetles" / "tool_annotate.html").read_text(encoding="utf-8"))
         self.assertIn('<span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span>',
                       (TEMPLATES / "beetles" / "data_management.html").read_text(encoding="utf-8"))
