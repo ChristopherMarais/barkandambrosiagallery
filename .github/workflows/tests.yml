@@ -8,8 +8,13 @@ on:
 permissions:
   contents: read
 
-# Runs entirely on the GitHub runner: Postgres and Redis are throwaway service
-# containers, and no repository secrets are used, so this cannot reach the
+# Cancel superseded runs on a PR when a new commit is pushed; never cancel pushes to main.
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Runs entirely on the GitHub runner: Postgres is a throwaway RAM-backed service
+# container, and no repository secrets are used, so this cannot reach the
 # production server.
 jobs:
   # Unused or undefined names, duplicate definitions and other real mistakes; rules in ruff.toml.
@@ -48,9 +53,13 @@ jobs:
           pixi run install-js
           pixi run build-css
 
-  test:
-    name: Django tests
+  test-shards:
+    name: Django tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
 
     services:
       postgres:
@@ -62,19 +71,11 @@ jobs:
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=1g
           --health-cmd "pg_isready -U beetles_user -d beetles_db"
-          --health-interval 5s
+          --health-interval 2s
           --health-timeout 5s
-          --health-retries 10
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+          --health-retries 15
 
     env:
       DJANGO_SECRET_KEY: "ci-only-key-not-a-secret"
@@ -84,14 +85,14 @@ jobs:
       POSTGRES_USER: beetles_user
       POSTGRES_PASSWORD: devpass
       POSTGRES_DB: beetles_db
-      CELERY_BROKER_URL: "redis://localhost:6379/0"
-      REDIS_CACHE_URL: "redis://localhost:6379/1"
+      TEST_SHARD_INDEX: ${{ matrix.shard }}
+      TEST_SHARD_TOTAL: "4"
 
     steps:
       - uses: actions/checkout@v4
 
       - name: Setup Pixi
-        uses: prefix-dev/setup-pixi@v0.8.1
+        uses: prefix-dev/setup-pixi@v0.81.0
         with:
           pixi-version: v0.81.0
           cache: true
@@ -104,9 +105,27 @@ jobs:
       # schema that doesn't match the code (a deploy only runs migrate).
       # --check fails when a migration is missing; --dry-run writes nothing.
       - name: Check for missing migrations
+        if: matrix.shard == 1
         run: pixi run python manage.py makemigrations --check --dry-run
 
-      # The test runner builds its own empty database by running every
-      # migration, so this also catches migrations that fail on a fresh DB.
-      - name: Run tests
-        run: pixi run python manage.py test beetlesgallery --noinput -v 2
+      # Each shard builds its own empty Postgres DB by running every migration,
+      # clones it per CPU worker (--parallel=auto), and runs 1/4 of all TestCase
+      # classes so all 4 shards together cover 100% of the test suite.
+      - name: Run tests (shard ${{ matrix.shard }}/4)
+        run: pixi run python manage.py test beetlesgallery --noinput --parallel=auto -v 1
+
+  # Keeps a single top-level "Django tests" check summarizing all 4 shards.
+  test:
+    name: Django tests
+    needs: test-shards
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all shards passed
+        env:
+          SHARDS_RESULT: ${{ needs.test-shards.result }}
+        run: |
+          if [ "$SHARDS_RESULT" != "success" ]; then
+            echo "One or more Django test shards failed ($SHARDS_RESULT)."
+            exit 1
+          fi
