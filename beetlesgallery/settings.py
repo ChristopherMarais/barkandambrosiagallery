@@ -423,3 +423,17 @@ REST_FRAMEWORK = {
         'rest_framework.permissions.IsAuthenticated',  # Require authentication
     ],
 }
+
+# --- Test runner speed & parallel isolation (manage.py test only) ---
+# Production, staging, and local development keep PBKDF2 password hashing and Redis caching untouched.
+# Under `manage.py test`, fast MD5 password hashing avoids 1M-iteration PBKDF2 per test user,
+# in-memory LocMemCache isolates parallel workers from sharing Redis, and GalleryTestRunner
+# gives each `--parallel` worker its own throwaway MEDIA_ROOT.
+if sys.argv[1:2] == ["test"]:
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        }
+    }
+    TEST_RUNNER = "beetlesgallery.test_runner.GalleryTestRunner"

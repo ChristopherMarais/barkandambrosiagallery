@@ -154,10 +154,23 @@ def write_table(table):
             writer.writerow([address, method, *(cells[who] for who in ACTORS)])
 
 
+GOLDEN_SHARDS = 4
+
+
+def all_address_methods():
+    """Sorted list of all (address, method) pairs across site and API routes."""
+    return [
+        (name, method)
+        for name, route in sorted({**addresses(), **ADMIN}.items())
+        for method in (API_METHODS if route.startswith("api/") else SITE_METHODS)
+    ]
+
+
 # Nothing leaves the test: no AI service, no background jobs
 @override_settings(MODAL_API_URL="")
-class GoldenTableTests(PageBehaviourCase):
+class _GoldenTableBase(PageBehaviourCase):
     maxDiff = None
+    shard = 0
 
     @classmethod
     def setUpTestData(cls):
@@ -231,34 +244,46 @@ class GoldenTableTests(PageBehaviourCase):
         finally:
             transaction.savepoint_rollback(point)
 
-    def now(self):
+    def now(self, pairs=None):
         """{(address, method): {who: outcome}} as the site answers now."""
         table = {}
-        for name, route in sorted({**addresses(), **ADMIN}.items()):
-            for method in (API_METHODS if route.startswith("api/") else SITE_METHODS):
-                cells = {}
-                for who in ACTORS:
-                    url = self.url(name, who)
-                    if method == "GET" and name in QUERY:
-                        url = f"{url}?{QUERY[name](self.made)}"
-                    cells[who] = self.ask(who, method, url)
-                table[name, method] = cells
+        for name, method in (all_address_methods() if pairs is None else pairs):
+            cells = {}
+            for who in ACTORS:
+                url = self.url(name, who)
+                if method == "GET" and name in QUERY:
+                    url = f"{url}?{QUERY[name](self.made)}"
+                cells[who] = self.ask(who, method, url)
+            table[name, method] = cells
         return table
 
-    def test_every_address_answers_as_recorded(self):
-        now = self.now()
+    def _check_shard(self):
+        all_pairs = all_address_methods()
         if os.environ.get(RECORD_ENV) == RECORD_WORD:
-            write_table(now)
-            self.skipTest(f"Recorded {len(now)} rows in {TABLE.name}. Read its git diff before you commit it.")
+            if self.shard == 0:
+                full = self.now(all_pairs)
+                write_table(full)
+                self.skipTest(f"Recorded {len(full)} rows in {TABLE.name}. Read its git diff before you commit it.")
+            self.skipTest("Shard 0 recorded the full table.")
         recorded = read_table()
         how = f"To record the table again on purpose, see the top of {Path(__file__).name}."
-        new, gone = sorted(set(now) - set(recorded)), sorted(set(recorded) - set(now))
-        self.assertFalse(new, f"Not in the golden table yet: {new}. {how}")
-        self.assertFalse(gone, f"In the golden table but no longer an address: {gone}. {how}")
+        if self.shard == 0:
+            new, gone = sorted(set(all_pairs) - set(recorded)), sorted(set(recorded) - set(all_pairs))
+            self.assertFalse(new, f"Not in the golden table yet: {new}. {how}")
+            self.assertFalse(gone, f"In the golden table but no longer an address: {gone}. {how}")
+        shard_pairs = [pair for pair in all_pairs[self.shard::GOLDEN_SHARDS] if pair in recorded]
+        now = self.now(shard_pairs)
         changed = [f"{address} {method} as {who}: was '{recorded[address, method][who]}', now '{cells[who]}'"
                    for (address, method), cells in sorted(now.items()) for who in ACTORS
                    if cells[who] != recorded[address, method][who]]
         self.assertFalse(changed, f"{len(changed)} answers changed:\n" + "\n".join(changed) + f"\n{how}")
+
+
+class GoldenTableTests(_GoldenTableBase):
+    shard = 0
+
+    def test_every_address_answers_as_recorded(self):
+        self._check_shard()
 
     def test_the_table_is_only_recorded_on_purpose(self):
         """The file is there, complete, and nothing in the test run asks for a new one."""
@@ -267,3 +292,24 @@ class GoldenTableTests(PageBehaviourCase):
         self.assertNotEqual(os.environ.get(RECORD_ENV), RECORD_WORD, "The table was recorded in this run, not checked.")
         for cells in recorded.values():
             self.assertTrue(all(cells.values()))
+
+
+class GoldenTableShard1Tests(_GoldenTableBase):
+    shard = 1
+
+    def test_every_address_answers_as_recorded(self):
+        self._check_shard()
+
+
+class GoldenTableShard2Tests(_GoldenTableBase):
+    shard = 2
+
+    def test_every_address_answers_as_recorded(self):
+        self._check_shard()
+
+
+class GoldenTableShard3Tests(_GoldenTableBase):
+    shard = 3
+
+    def test_every_address_answers_as_recorded(self):
+        self._check_shard()
