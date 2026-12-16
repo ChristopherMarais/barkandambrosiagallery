@@ -6,6 +6,11 @@
 {% block content %}
 <style>
 {% include "beetles/includes/roi_box_css.html" %}
+  /* Match beetles-page ROI box colors with sharp square corners (only specimen detail uses rounded corners). */
+  .bv-img-frame .roi-box,
+  .bv-modal-roi-box {
+    border-radius: 0;
+  }
   .bv-thumb-stage {
     position: relative;
     display: flex;

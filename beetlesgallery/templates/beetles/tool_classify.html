@@ -965,22 +965,25 @@ document.addEventListener('DOMContentLoaded', () => {
             const color = getDetectionColor(det);
             const coreWidth = active ? activeLineWidth : baseLineWidth;
 
-            // Draw Box: unrecognised beetles use a black-and-white double outline (matching roi_box_css.html)
+            // Draw Box: unrecognised beetles match roi_box_css.html colors with sharp square corners
+            // (unselected = white core + dark inner/outer edge; active = dark core + white inner/outer edge)
             if (unrecognised) {
-                const halo = Math.max(1.5 * scale, 1.5);
+                const halo = Math.max(1 * scale, 1);
+                const core = Math.max(2 * scale, 2);
+                const offset = (core + halo) * 0.5;
+                const coreStroke = active ? 'rgba(17, 24, 39, 0.9)' : 'rgba(255, 255, 255, 0.9)';
+                const haloStroke = active ? 'rgba(255, 255, 255, 0.9)' : 'rgba(0, 0, 0, 0.4)';
                 ctx.save();
-                ctx.lineWidth = coreWidth + halo * 2;
-                ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-                ctx.strokeRect(x1, y1, w, h);
-                ctx.lineWidth = coreWidth;
-                ctx.strokeStyle = 'rgba(17, 24, 39, 0.92)';
-                ctx.strokeRect(x1, y1, w, h);
-                const inset = (coreWidth + halo) * 0.5;
-                if (w > inset * 2 + 2 && h > inset * 2 + 2) {
-                    ctx.lineWidth = Math.max(1 * scale, 1);
-                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-                    ctx.strokeRect(x1 + inset, y1 + inset, w - inset * 2, h - inset * 2);
+                ctx.lineJoin = 'miter';
+                ctx.lineWidth = halo;
+                ctx.strokeStyle = haloStroke;
+                ctx.strokeRect(x1 - offset, y1 - offset, w + offset * 2, h + offset * 2);
+                if (w > offset * 2 + 2 && h > offset * 2 + 2) {
+                    ctx.strokeRect(x1 + offset, y1 + offset, w - offset * 2, h - offset * 2);
                 }
+                ctx.lineWidth = core;
+                ctx.strokeStyle = coreStroke;
+                ctx.strokeRect(x1, y1, w, h);
                 ctx.restore();
             } else {
                 ctx.beginPath();
@@ -1022,7 +1025,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (unrecognised) {
                     ctx.save();
                     ctx.lineWidth = Math.max(1 * scale, 1);
-                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
                     ctx.strokeRect(lx, ly, bgW, bgH);
                     ctx.restore();
                 }

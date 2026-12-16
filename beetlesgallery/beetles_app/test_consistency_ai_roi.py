@@ -141,9 +141,10 @@ class BulkValidateAiSuggestionsAndModalTests(PageBehaviourCase):
     def test_bulk_validate_template_uses_shared_roi_boxes_empty_state_modal_chrome_and_select_chevrons(self):
         html = self.client.get(reverse("bulk_validate")).content.decode()
 
-        # Shared ROI box CSS on cards and modal
+        # Shared ROI box CSS on cards and modal, with sharp square corners (only detail page uses rounded corners)
         self.assertIn(".roi-box {", html)
         self.assertIn(".roi-box-current {", html)
+        self.assertIn(".bv-img-frame .roi-box,\n  .bv-modal-roi-box {\n    border-radius: 0;", html)
         self.assertIn('<span class="roi-box"', html)
         self.assertNotIn("outline-solid outline-1 outline-gray-900", html)
         self.assertIn("'roi-box bv-modal-roi-box'", html)
