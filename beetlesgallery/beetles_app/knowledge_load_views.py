@@ -36,12 +36,15 @@ def load_page(request):
             if not uploaded and chunked_id:
                 taken = chunked_upload.take(request.user, chunked_id, chunked_total, name=chunked_name)
                 if taken is None:
-                    raise loader.CheckError("The release ZIP did not arrive completely. Please upload it again.")
+                    raise loader.CheckError(
+                        loader.PUBLIC_ERROR_MESSAGES["incomplete_upload"],
+                        code="incomplete_upload",
+                    )
                 uploaded = taken
             job = loader.stage_upload(uploaded, request.POST.get("version", ""), request.user)
         except loader.CheckError as exc:
-            logger.warning("Knowledge release upload/check failed: %s", exc)
-            error = "Unable to process the release ZIP. Please verify the file and try again."
+            logger.warning("Knowledge release upload/check failed (%s): %s", exc.code, exc)
+            error = loader.PUBLIC_ERROR_MESSAGES.get(exc.code, loader.DEFAULT_CHECK_ERROR)
             if is_ajax:
                 return JsonResponse({"success": False, "error": error}, status=400)
         else:
@@ -85,7 +88,8 @@ def load_start(request, job_id):
     try:
         loader.start_load_job(job.id)
     except loader.CheckError as exc:
-        messages.error(request, str(exc))
+        logger.warning("Knowledge release start failed (%s): %s", exc.code, exc)
+        messages.error(request, loader.PUBLIC_ERROR_MESSAGES.get(exc.code, loader.DEFAULT_CHECK_ERROR))
     else:
         load_knowledge_release_task.delay(str(job.id))
         messages.success(request, f"Loading release {job.version} in the background.")
