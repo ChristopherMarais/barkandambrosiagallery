@@ -78,7 +78,7 @@ class FlagMenuTests(FlagMenuCase):
 class RecapExitTests(FlagMenuCase):
     def test_the_recaps_way_home_says_exit(self):
         page = self.page()
-        self.assertIn(f'<a href="{reverse("game_home")}" class="inline-flex items-center justify-center px-6 py-3.5 text-base font-medium text-gray-700 border '
+        self.assertIn(f'<a href="{reverse("game_home")}" class="px-6 py-3.5 text-base font-medium text-gray-700 border '
                       'border-gray-300 rounded-xl" data-testid="recap-home">Exit</a>', page)
         recap = self.between(page, '<div id="recap"', 'data-testid="discussions-link"')
         self.assertNotIn(" home</a>", recap)
