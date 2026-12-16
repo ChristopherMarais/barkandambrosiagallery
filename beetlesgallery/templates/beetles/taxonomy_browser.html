@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Taxonomy browser | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+{% block title %}Taxonomy browser{% if edit_mode %} &mdash; Edit{% endif %} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 {% block meta_description %}Explore the bark and ambrosia beetle taxonomy, from subfamily down to species, with example specimen images.{% endblock %}
 {% load static beetle_tags %}
 
@@ -303,30 +303,64 @@
 {% endblock %}
 
 {% block content %}
-<section id="taxonomy-browser-root" class="relative z-0"{% if areas.facts and request.GET.edit %} data-kg-edit{% endif %}>
-  {% if areas.facts %}<div id="taxonomy-csrf-holder" hidden>{% csrf_token %}</div>{% endif %}
+<section id="taxonomy-browser-root" class="relative z-0"{% if edit_mode %} data-kg-edit{% endif %}>
+  {% if edit_mode %}<div id="taxonomy-csrf-holder" hidden>{% csrf_token %}</div>{% endif %}
   <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
-    <h1 class="page-title" style="margin-bottom: 0;">Taxonomy browser</h1>
-    {% if areas.facts %}
-    <div class="flex items-center gap-2">
-      <button type="button" id="taxonomy-edit-toggle" data-testid="taxonomy-edit-toggle"
-        aria-pressed="{% if request.GET.edit %}true{% else %}false{% endif %}"
-        class="{% if request.GET.edit %}btn-primary{% else %}btn-secondary{% endif %} text-sm">
-        <i class="fi fi-rr-edit" aria-hidden="true"></i>
-        <span data-edit-label>{% if request.GET.edit %}Editing facts{% else %}Edit facts{% endif %}</span>
-      </button>
-    </div>
-    {% endif %}
+    <h1 class="page-title" style="margin-bottom: 0;">{% if edit_mode %}Edit taxonomy{% else %}Taxonomy browser{% endif %}</h1>
+    <button type="button" id="taxonomy-info-btn" data-testid="taxonomy-info-btn" data-kg-info-open
+      class="btn-secondary inline-flex h-9 w-9 items-center justify-center p-0 shrink-0 hit-area"
+      title="How it works" aria-label="How it works">
+      <i class="fi fi-rr-info text-sm leading-none" aria-hidden="true"></i>
+    </button>
   </div>
-  {% if areas.facts %}
-  <div id="taxonomy-edit-banner" data-testid="taxonomy-edit-banner" role="status"
-    class="kg-edit-banner bg-amber-50 border-amber-300 text-amber-900{% if not request.GET.edit %} hidden{% endif %}">
-    <div class="kg-edit-banner-left">
-      <span class="font-semibold">Editing mode active &mdash; changes apply to taxonomy facts</span>
-      <span id="taxonomy-lock-status" data-testid="taxonomy-lock-status" class="kg-lock-pill">Select a taxon to lock</span>
-      <a href="{% url 'fact_changes' %}" class="text-xs underline text-amber-900">Edit facts queue</a>
+  <dialog id="taxonomy-info-dialog" data-testid="taxonomy-info-dialog" aria-labelledby="taxonomy-info-title">
+    <div class="kg-info-head">
+      <h2 id="taxonomy-info-title" class="kg-info-title">How the taxonomy browser works</h2>
+      <button type="button" class="kg-close hit-area" data-kg-info-close aria-label="Close"><i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i></button>
     </div>
-    <button type="button" id="taxonomy-exit-edit" data-testid="taxonomy-exit-edit" class="btn-secondary text-xs">Exit edit mode</button>
+    <div class="kg-info-body">
+      <dl class="kg-info-list">
+        <div>
+          <dt>Browse &amp; search</dt>
+          <dd>Expand the tree or search across taxa, synonyms, authorities, host plants, distribution, morphology, and sources.{% if edit_mode %} Open <strong>Filters</strong> below the search box to show only taxa with facts flagged for editor review.{% endif %}</dd>
+        </div>
+        <div>
+          <dt>Facts &amp; sources</dt>
+          <dd>Click any fact row or pill to inspect every supporting and opposing citation. Use the external-link icon (<i class="fi fi-rr-arrow-up-right-from-square text-xs text-gray-600 leading-none" aria-hidden="true"></i>) to jump directly to the primary source. Numbers show how many independent sources support a fact, or how many species share a record.</dd>
+        </div>
+        <div>
+          <dt>What can be recorded</dt>
+          <dd>Host plants, fungal associates, enemies &amp; other organisms, distribution, size, morphology, identification keys, descriptions, publications, and DNA records. Only categories with recorded data are shown for each taxon.</dd>
+        </div>
+        {% if edit_mode %}
+        <div>
+          <dt>Editing mode</dt>
+          <dd>Click the <strong>edit icon</strong> (<i class="fi fi-rr-edit text-xs text-gray-600 leading-none" aria-hidden="true"></i>) beside any fact to correct it, add a source, or remove it. Selecting a taxon locks it while you edit or add facts so two editors do not overwrite each other. Switch to the <strong>Taxonomy browser</strong> tab for read-only browsing.</dd>
+        </div>
+        {% else %}
+        <div>
+          <dt>Flag a fact</dt>
+          <dd>Spot an error or weak source? Click the <strong>flag icon</strong> beside a fact (or open the fact and click <strong>Flag this fact for review</strong>), choose a reason, and submit. The page stays unchanged until an editor reviews it.</dd>
+        </div>
+        {% endif %}
+      </dl>
+    </div>
+    <div class="kg-info-foot">
+      <button type="button" class="btn-secondary" data-kg-info-close>Close</button>
+    </div>
+  </dialog>
+  {% if edit_mode %}
+  <div id="taxonomy-edit-banner" data-testid="taxonomy-edit-banner" role="status"
+    class="kg-edit-banner bg-amber-50 border-amber-300 text-amber-900">
+    <div class="kg-edit-banner-left">
+      <span class="font-semibold">Editing mode</span>
+      {% if can_edit_facts %}
+      <span id="taxonomy-lock-status" data-testid="taxonomy-lock-status" class="kg-lock-pill" hidden></span>
+      {% else %}
+      <span id="taxonomy-lock-status" data-testid="taxonomy-lock-status" class="kg-lock-pill">Read-only facts (species tables access)</span>
+      {% endif %}
+    </div>
+    <span class="text-xs text-amber-900">Click the <strong>Taxonomy browser</strong> tab for read-only browsing</span>
   </div>
   {% endif %}
 
@@ -358,7 +392,7 @@
           </div>
         </div>
 
-        {# Unified full-text search bar (no rank dropdown) #}
+        {# Unified full-text search bar (plus Annotate-style collapsible Filters menu on Edit taxonomy only) #}
         <div class="px-3 pt-4 pb-3 shrink-0">
           <div class="taxonomy-filter-row">
             <div style="position: relative; flex: 1 1 0; min-width: 0;">
@@ -370,6 +404,36 @@
               <div id="taxonomy-suggestions" class="taxonomy-suggestions" role="listbox" aria-label="Search results"></div>
             </div>
           </div>
+          {% if edit_mode %}
+          <details id="taxonomy-filters-details" class="mt-2.5 group border border-gray-200 rounded-lg overflow-hidden relative" data-testid="taxonomy-filters-menu">
+            <summary class="cursor-pointer px-3 py-2 bg-gray-50 text-xs font-semibold text-gray-700 hover:bg-gray-100 flex items-center justify-between list-none [&::-webkit-details-marker]:hidden">
+              <span class="flex items-center gap-1.5">
+                <span>Filters</span>
+                <span id="taxonomy-filter-count" class="hidden inline-flex items-center rounded-full bg-gray-200 px-2 py-0.5 text-[10px] font-bold text-gray-800"></span>
+              </span>
+              <i class="fi fi-rr-angle-small-down group-open:rotate-180 transition-transform" aria-hidden="true"></i>
+            </summary>
+            <div class="p-3 space-y-3 border-t border-gray-200 bg-white">
+              <label class="flex items-center justify-between gap-2 text-xs text-gray-700 cursor-pointer select-none">
+                <span class="flex items-center gap-2">
+                  <input type="checkbox" id="taxonomy-flagged-filter" data-testid="taxonomy-flagged-filter"
+                    class="h-4 w-4 rounded-sm border-gray-300 accent-gray-600 cursor-pointer">
+                  <span>Flagged for review</span>
+                </span>
+                {% if flagged_count %}<span class="text-[11px] font-medium text-gray-500 tabular-nums">{{ flagged_count|digit_groups }}</span>{% endif %}
+              </label>
+              <button type="button" id="taxonomy-apply-filters" data-testid="taxonomy-apply-filters" class="btn-primary flex w-full">
+                Apply filters
+              </button>
+            </div>
+          </details>
+          <div id="taxonomy-active-filters" class="hidden flex-wrap items-center gap-1.5 mt-2" data-testid="taxonomy-active-filters">
+            <button type="button" id="taxonomy-flagged-pill" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-2.5 py-0.5 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 transition" title="Remove filter">
+              <span>Flagged for review</span>
+              <i class="fi fi-rr-cross text-[10px] leading-none text-gray-600" aria-hidden="true"></i>
+            </button>
+          </div>
+          {% endif %}
         </div>
 
         {# The tree is rendered by JS into this container #}
@@ -385,16 +449,15 @@
         <div id="mobile-species-bar" class="items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 px-4 py-1.5 shrink-0">
           <button type="button" id="mobile-species-back" aria-label="Back to the taxonomy tree"
             class="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-700">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+            <i class="fi fi-rr-angle-left text-xs leading-none" aria-hidden="true"></i>
             Taxonomy
           </button>
-          {% if areas.facts %}
-          <button type="button" id="mobile-taxonomy-edit-toggle" data-testid="mobile-taxonomy-edit-toggle"
-            aria-pressed="{% if request.GET.edit %}true{% else %}false{% endif %}"
-            class="{% if request.GET.edit %}btn-primary{% else %}btn-secondary{% endif %} text-xs px-2.5 py-1.5">
+          {% if edit_mode %}
+          <span id="mobile-edit-indicator" data-testid="mobile-edit-indicator"
+            class="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-300 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
             <i class="fi fi-rr-edit" aria-hidden="true"></i>
-            <span data-edit-label>{% if request.GET.edit %}Editing facts{% else %}Edit facts{% endif %}</span>
-          </button>
+            <span>Editing mode</span>
+          </span>
           {% endif %}
         </div>
 
@@ -437,26 +500,28 @@
   // ---------- data ----------
   const TREE = {{ taxonomy_tree_json|safe }};
   const SPECIES_MAP = {{ species_map_json|safe }};
-  const CAN_EDIT = {% if areas.facts %}true{% else %}false{% endif %};
+  const EDIT_MODE = {% if edit_mode %}true{% else %}false{% endif %};
+  const CAN_EDIT_FACTS = {% if can_edit_facts %}true{% else %}false{% endif %};
+  const FLAGGED_SUBJECTS = new Set({{ flagged_subjects_json|safe }});
   const SEARCH_ALL_URL = "{% url 'taxonomy_search_all' %}";
   const LOCK_URL       = "{% url 'taxon_edit_lock' %}";
   const UNLOCK_URL     = "{% url 'taxon_edit_unlock' %}";
 
   // ---------- DOM refs ----------
   const browserSection = document.getElementById("taxonomy-browser-root");
-  const editToggleBtns = [
-    document.getElementById("taxonomy-edit-toggle"),
-    document.getElementById("mobile-taxonomy-edit-toggle")
-  ].filter(Boolean);
-  const exitEditBtn = document.getElementById("taxonomy-exit-edit");
-  const editBanner = document.getElementById("taxonomy-edit-banner");
   const lockStatusEl = document.getElementById("taxonomy-lock-status");
+  const filtersDetailsEl = document.getElementById("taxonomy-filters-details");
+  const filterCountEl = document.getElementById("taxonomy-filter-count");
+  const activeFiltersEl = document.getElementById("taxonomy-active-filters");
+  const flaggedCheckboxEl = document.getElementById("taxonomy-flagged-filter");
+  const applyFiltersBtn = document.getElementById("taxonomy-apply-filters");
+  const flaggedPillBtn = document.getElementById("taxonomy-flagged-pill");
   const rootEl      = document.getElementById("taxonomy-tree-root");
   const detailPanel = document.getElementById("species-detail-panel");
   const detailPlaceholder = document.getElementById("species-detail-placeholder");
   const detailSection = document.getElementById("taxonomy-detail-section");
 
-  var CHEVRON_SVG = '<svg class="kg-collapsible-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>';
+  var CHEVRON_SVG = '<i class="fi fi-rr-angle-small-down kg-collapsible-chevron" aria-hidden="true"></i>';
 
   function getCsrfToken() {
     var input = document.querySelector('#taxonomy-csrf-holder input[name="csrfmiddlewaretoken"]') ||
@@ -467,7 +532,7 @@
   }
 
   function isEditing() {
-    return Boolean(CAN_EDIT && browserSection && browserSection.hasAttribute("data-kg-edit"));
+    return Boolean(EDIT_MODE && CAN_EDIT_FACTS);
   }
 
   // ---------- Taxon editing lock lifecycle ----------
@@ -477,10 +542,15 @@
 
   function setLockStatus(text, kind) {
     if (!lockStatusEl) return;
-    lockStatusEl.textContent = text;
     lockStatusEl.classList.remove("kg-lock-pill--own", "kg-lock-pill--other");
-    if (kind === "own") lockStatusEl.classList.add("kg-lock-pill--own");
-    if (kind === "other") lockStatusEl.classList.add("kg-lock-pill--other");
+    if (kind === "other" && text) {
+      lockStatusEl.textContent = text;
+      lockStatusEl.classList.add("kg-lock-pill--other");
+      lockStatusEl.hidden = false;
+    } else {
+      lockStatusEl.textContent = "";
+      lockStatusEl.hidden = true;
+    }
   }
 
   function clearLockWarningInPanel() {
@@ -508,7 +578,7 @@
     if (target === activeLockSubject) activeLockSubject = null;
     if (browserSection) browserSection.removeAttribute("data-kg-locked-other");
     clearLockWarningInPanel();
-    if (!CAN_EDIT || !target) return;
+    if (!CAN_EDIT_FACTS || !target) return;
     var fd = new FormData();
     fd.append("subject", target);
     var csrf = getCsrfToken();
@@ -521,7 +591,7 @@
   }
 
   function acquireLock(subject) {
-    if (!CAN_EDIT || !isEditing() || !subject) return;
+    if (!isEditing() || !subject) return;
     if (activeLockSubject && activeLockSubject !== subject) {
       releaseLock(activeLockSubject, false);
     }
@@ -567,80 +637,6 @@
   });
   window.addEventListener("pagehide", function () {
     if (activeLockSubject) releaseLock(activeLockSubject, true);
-  });
-
-  function currentSubject() {
-    if (!shownTaxon) return null;
-    if (shownTaxon.indexOf(":") !== -1) return shownTaxon;
-    return "species:" + shownTaxon;
-  }
-
-  function refreshOpenPanel() {
-    var container = detailPanel.querySelector("[data-kg-url]");
-    if (container && window.loadTaxonFacts) {
-      window.loadTaxonFacts(container, container.dataset.kgUrl);
-    }
-    var editLink = detailPanel.querySelector('[data-testid="edit-taxon"]');
-    if (editLink && editLink.closest("#species-detail-panel") && !editLink.closest("[data-kg-url]")) {
-      editLink.classList.toggle("hidden", isEditing());
-    }
-  }
-
-  function setEditing(on) {
-    if (!CAN_EDIT || !browserSection) return;
-    if (on) {
-      browserSection.setAttribute("data-kg-edit", "");
-    } else {
-      releaseLock(activeLockSubject, false);
-      browserSection.removeAttribute("data-kg-edit");
-    }
-    editToggleBtns.forEach(function (btn) {
-      btn.setAttribute("aria-pressed", on ? "true" : "false");
-      btn.classList.toggle("btn-primary", on);
-      btn.classList.toggle("btn-secondary", !on);
-      var lbl = btn.querySelector("[data-edit-label]");
-      if (lbl) lbl.textContent = on ? "Editing facts" : "Edit facts";
-    });
-    if (editBanner) {
-      editBanner.classList.toggle("hidden", !on);
-    }
-    if (on) {
-      var subj = currentSubject();
-      if (subj) {
-        acquireLock(subj);
-      } else {
-        setLockStatus("Select a taxon to lock", "");
-      }
-    } else {
-      setLockStatus("Select a taxon to lock", "");
-    }
-    try {
-      var url = new URL(window.location.href);
-      if (on) url.searchParams.set("edit", "1"); else url.searchParams.delete("edit");
-      history.replaceState(history.state, "", url.pathname + url.search + url.hash);
-    } catch (_) {}
-    refreshOpenPanel();
-  }
-
-  editToggleBtns.forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      setEditing(!isEditing());
-    });
-  });
-  if (exitEditBtn) {
-    exitEditBtn.addEventListener("click", function () {
-      setEditing(false);
-    });
-  }
-
-  // Clicking "Edit" inside the browser's detail panel turns on in-place Edit mode instead of leaving the tree
-  detailPanel.addEventListener("click", function (e) {
-    var editLink = e.target.closest('[data-testid="edit-taxon"]');
-    if (!editLink || !CAN_EDIT || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-    e.preventDefault();
-    if (!isEditing()) {
-      setEditing(true);
-    }
   });
 
   // Intercept clickable daughter-taxa cards and subfamily overview cards right inside the Taxonomy Browser
@@ -885,21 +881,19 @@
     detailPanel.innerHTML =
       '<div class="kg-panel-head">' +
         '<h2 style="font-size:1.25rem; font-weight:600; color:#1f2937; margin:0; font-style:italic;">' + escapeHtml(scientificName) + '</h2>' +
-        (CAN_EDIT ? '<a href="' + speciesPageUrl(node.species_id) + '?edit=1" data-testid="edit-taxon" class="kg-inline-edit-link' + (isEditing() ? ' hidden' : '') + '">Edit facts</a>' : '') +
       '</div>' +
       '<p style="font-size:0.8rem; color:#6b7280; margin:0 0 14px 0; display:flex; flex-wrap:wrap; align-items:center; gap:6px;">' +
         'Accepted name ID <code id="accepted-id-value" style="background:#f3f4f6; padding:2px 6px; border-radius:4px;">' + escapeHtml(node.species_id) + '</code>' +
         '<button type="button" class="copy-accepted-id hit-area" data-value="' + escapeHtml(node.species_id) + '" title="Copy accepted name ID" aria-label="Copy accepted name ID" ' +
           'style="border:0; background:none; cursor:pointer; color:#6b7280; display:inline-flex; align-items:center;">' +
-          '<svg class="copy-accepted-icon" width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>' +
-          '<svg class="copy-accepted-check" width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="display:none; color:#16a34a;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>' +
+          '<i class="fi fi-rr-copy copy-accepted-icon text-xs leading-none" aria-hidden="true"></i>' +
+          '<i class="fi fi-rr-check copy-accepted-check text-xs leading-none" style="display:none; color:#16a34a;" aria-hidden="true"></i>' +
         '</button>' +
       '</p>' +
       '<div id="images-section" style="margin-bottom:14px;">' +
         '<div class="species-images-header"><h3>Images</h3></div>' +
         '<div class="inline-flex items-center gap-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>' +
       '</div>' +
-      '<div id="facts-section"></div>' +
       '<details class="kg-collapsible" id="taxonomy-details-section" data-testid="taxonomy-details-collapsible" open>' +
         '<summary><span class="kg-collapsible-title">Taxonomy details</span>' + CHEVRON_SVG + '</summary>' +
         '<div class="kg-collapsible-body">' +
@@ -918,7 +912,8 @@
         '<div class="kg-collapsible-body">' +
           '<div class="inline-flex items-center gap-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>' +
         '</div>' +
-      '</details>';
+      '</details>' +
+      '<div id="facts-section"></div>';
 
     loadTaxonFacts(document.getElementById("facts-section"), speciesPageUrl(node.species_id));
 
@@ -933,15 +928,16 @@
         var names = data.names || [];
         if (names.length === 0) {
           container.innerHTML =
-            '<summary><span class="kg-collapsible-title">Described names / synonyms <span class="kg-collapsible-count">0</span></span>' + CHEVRON_SVG + '</summary>' +
+            '<summary><span class="kg-collapsible-title">Described names / synonyms <span class="kg-collapsible-count">0 names</span></span>' + CHEVRON_SVG + '</summary>' +
             '<div class="kg-collapsible-body"><p style="font-size:0.85rem; color:#6b7280; font-style:italic; margin:0;">None recorded</p></div>';
           return;
         }
 
         var shown = names.slice(0, 5).map(function (n) { return synonymLine(n, false); }).join("");
         var rest = names.slice(5).map(function (n) { return synonymLine(n, true); }).join("");
+        var nameCountLabel = names.length + (names.length === 1 ? " name" : " names");
         container.innerHTML =
-          '<summary><span class="kg-collapsible-title">Described names / synonyms <span class="kg-collapsible-count">' + names.length + '</span></span>' + CHEVRON_SVG + '</summary>' +
+          '<summary><span class="kg-collapsible-title">Described names / synonyms <span class="kg-collapsible-count">' + nameCountLabel + '</span></span>' + CHEVRON_SVG + '</summary>' +
           '<div class="kg-collapsible-body">' +
             '<ul style="list-style:none; margin:0; padding:0;">' + shown + rest + '</ul>' +
             (rest ? '<button type="button" class="show-all-synonyms hit-area" style="margin-top:8px; border:0; background:none; padding:0; ' +
@@ -1078,14 +1074,21 @@
   }
 
   function openTaxonInBrowser(rank, target) {
-    // Ensure full tree is rendered if a search filter currently pruned the tree
-    if (isTreeFiltered) {
-      filterInputEl.value = "";
-      isTreeFiltered = false;
-      renderTree(TREE, false);
+    var base = activeBaseTree();
+    var found = findTaxonPath(base, rank, target, []);
+    if (!found && flaggedOnly) {
+      setFlaggedFilter(false, true);
+      base = TREE;
+      found = findTaxonPath(base, rank, target, []);
     }
-    var found = findTaxonPath(TREE, rank, target, []);
     if (!found) return false;
+
+    // Ensure the active tree (full or flagged) is rendered cleanly if a text query pruned it
+    if (isTreeFiltered && filterInputEl.value.trim()) {
+      filterInputEl.value = "";
+      isTreeFiltered = flaggedOnly;
+      renderTree(base, flaggedOnly);
+    }
 
     var scope = rootEl;
     for (var i = 0; i < found.ancestors.length; i++) {
@@ -1127,6 +1130,36 @@
 
   // ---------- unified search / tree filtering ----------
   var isTreeFiltered = false;
+  var flaggedOnly = false;
+
+  function filterTreeFlagged(nodes) {
+    var result = [];
+    nodes.forEach(function (node) {
+      if (node.level === "species") {
+        if (FLAGGED_SUBJECTS.has("species:" + node.species_id)) {
+          result.push(node);
+        }
+      } else {
+        var key = node.level + ":" + node.name;
+        var filteredChildren = filterTreeFlagged(node.children || []);
+        if (FLAGGED_SUBJECTS.has(key) || filteredChildren.length > 0) {
+          result.push({
+            id: node.id,
+            name: node.name,
+            level: node.level,
+            speciesCount: node.speciesCount,
+            imageCount: node.imageCount,
+            children: filteredChildren
+          });
+        }
+      }
+    });
+    return result;
+  }
+
+  function activeBaseTree() {
+    return flaggedOnly ? filterTreeFlagged(TREE) : TREE;
+  }
 
   function queryTokens(query) {
     var raw = (query || "").toLowerCase().split(/\s+/);
@@ -1226,11 +1259,11 @@
     return covered;
   }
 
-  function renderTree(nodes, expandAll) {
+  function renderTree(nodes, expandAll, emptyText) {
     rootEl.innerHTML = "";
 
     if (nodes.length === 0) {
-      rootEl.innerHTML = '<p style="font-size:0.85rem; color:#6b7280; font-style:italic; padding:8px 0;">No matches</p>';
+      rootEl.innerHTML = '<p style="font-size:0.85rem; color:#6b7280; font-style:italic; padding:8px 0;">' + escapeHtml(emptyText || "No matches") + '</p>';
       return;
     }
 
@@ -1246,8 +1279,66 @@
     }
   }
 
+  // ---------- unified search controls ----------
+  var filterInputEl = document.getElementById("taxonomy-filter-input");
+  var suggestionsEl = document.getElementById("taxonomy-suggestions");
+  var filterTimer = null;
+  var selectedSuggestionIndex = -1;
+  var currentResults = [];
+  var ajaxAbortController = null;
+
+  function setFlaggedFilter(on, syncUrl) {
+    flaggedOnly = Boolean(EDIT_MODE && on);
+    if (browserSection) {
+      if (flaggedOnly) browserSection.setAttribute("data-kg-flagged-filter", "");
+      else browserSection.removeAttribute("data-kg-flagged-filter");
+    }
+    if (flaggedCheckboxEl) {
+      flaggedCheckboxEl.checked = flaggedOnly;
+    }
+    if (filterCountEl) {
+      filterCountEl.textContent = flaggedOnly ? "1" : "";
+      filterCountEl.classList.toggle("hidden", !flaggedOnly);
+    }
+    if (activeFiltersEl) {
+      activeFiltersEl.classList.toggle("hidden", !flaggedOnly);
+      activeFiltersEl.classList.toggle("flex", flaggedOnly);
+    }
+    if (syncUrl !== false) {
+      try {
+        var url = new URL(window.location.href);
+        if (flaggedOnly) url.searchParams.set("flagged", "1"); else url.searchParams.delete("flagged");
+        history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+      } catch (_) {}
+    }
+    applyUnifiedSearch();
+    if (flaggedOnly && window.highlightFlaggedSections) {
+      window.highlightFlaggedSections(detailPanel);
+    }
+  }
+
+  if (applyFiltersBtn) {
+    applyFiltersBtn.addEventListener("click", function () {
+      if (filtersDetailsEl) filtersDetailsEl.open = false;
+      setFlaggedFilter(Boolean(flaggedCheckboxEl && flaggedCheckboxEl.checked), true);
+    });
+  }
+  if (flaggedPillBtn) {
+    flaggedPillBtn.addEventListener("click", function () {
+      setFlaggedFilter(false, true);
+    });
+  }
+
   // ---------- initial render ----------
-  renderTree(TREE, false);
+  (function initTreeAndParams() {
+    var initParams = new URLSearchParams(window.location.search);
+    var initFlagged = initParams.get("flagged");
+    if (EDIT_MODE && (initFlagged === "1" || initFlagged === "true")) {
+      setFlaggedFilter(true, false);
+    } else {
+      renderTree(TREE, false);
+    }
+  })();
 
   // ---------- deep links ----------
   (function focusSpeciesFromUrl() {
@@ -1277,14 +1368,6 @@
     row.scrollIntoView({ block: "center" });
     if (!isPhone() && hasPanel(target.taxNode)) showGroupDetail(target.taxNode, target);
   })();
-
-  // ---------- unified search controls ----------
-  var filterInputEl = document.getElementById("taxonomy-filter-input");
-  var suggestionsEl = document.getElementById("taxonomy-suggestions");
-  var filterTimer = null;
-  var selectedSuggestionIndex = -1;
-  var currentResults = [];
-  var ajaxAbortController = null;
 
   function closeSuggestions() {
     currentResults = [];
@@ -1347,18 +1430,25 @@
       ajaxAbortController = null;
     }
 
+    var base = activeBaseTree();
+
     if (!query) {
-      isTreeFiltered = false;
+      isTreeFiltered = flaggedOnly;
       renderUnifiedResults([]);
-      renderTree(TREE, false);
+      renderTree(base, flaggedOnly, flaggedOnly ? "No flagged taxa" : "No matches");
       return;
     }
 
     // 1. Live client-side tree filter across all taxon ranks, authority, and original genus
     var tokens = queryTokens(query);
-    var treeMatches = filterTreeMerged(TREE, tokens, null, null);
+    var treeMatches;
+    if (!flaggedOnly && query.toLowerCase() === "flagged") {
+      treeMatches = filterTreeFlagged(TREE);
+    } else {
+      treeMatches = filterTreeMerged(base, tokens, null, null);
+    }
     isTreeFiltered = true;
-    renderTree(treeMatches, true);
+    renderTree(treeMatches, true, flaggedOnly ? "No matching flagged taxa" : "No matches");
 
     if (query.length < 2) {
       renderUnifiedResults([]);
@@ -1368,7 +1458,8 @@
     // 2. Full-text backend search across taxa, authority, synonyms, and all KG text tables
     var controller = new AbortController();
     ajaxAbortController = controller;
-    fetch(SEARCH_ALL_URL + "?q=" + encodeURIComponent(query), { signal: controller.signal })
+    var url = SEARCH_ALL_URL + "?q=" + encodeURIComponent(query) + (flaggedOnly ? "&flagged=1" : "");
+    fetch(url, { signal: controller.signal })
       .then(function (res) { return res.ok ? res.json() : { results: [] }; })
       .then(function (data) {
         if (ajaxAbortController === controller) ajaxAbortController = null;
@@ -1383,7 +1474,9 @@
             else if (item.rank && item.name) groupSet.add(item.rank + ":" + item.name);
           });
           if (!treeCoversResults(treeMatches, speciesSet, groupSet)) {
-            var merged = filterTreeMerged(TREE, tokens, speciesSet, groupSet);
+            var mergeBase = (!flaggedOnly && query.toLowerCase() === "flagged") ? filterTreeFlagged(TREE) : base;
+            var mergeTokens = (!flaggedOnly && query.toLowerCase() === "flagged") ? [] : tokens;
+            var merged = filterTreeMerged(mergeBase, mergeTokens, speciesSet, groupSet);
             if (merged.length > 0) renderTree(merged, true);
           }
         }

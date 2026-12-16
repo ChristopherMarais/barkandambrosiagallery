@@ -1,6 +1,5 @@
 {% comment %}Correcting one fact, adding a source to it, or removing it: part of its pop-up (fact_card.html).{% endcomment %}
-<details class="kg-edit" data-testid="edit-fact"{% if edit_draft %} open{% endif %}>
-  <summary class="kg-vote-btn">Edit</summary>
+<div class="kg-edit" data-testid="edit-fact">
   <form method="post" action="{% url 'fact_edit' fact.fact_id %}" class="kg-form" data-kg-form data-kg-confirm="Are you sure you want to save this fact update?">{% csrf_token %}<input type="hidden" name="seen" value="{{ code }}">
     <fieldset class="kg-what-to-do"><legend class="sr-only">What do you want to do?</legend>
       {% if boxes %}<label><input type="radio" name="kind" value="correct"{% if not edit_draft or edit_draft.kind == "correct" %} checked{% endif %}> Correct it</label>{% endif %}
@@ -11,4 +10,4 @@
     <p class="kg-note"><span class="kg-for-correct">Leave the source empty when one that is listed here says so. </span><span class="kg-for-source">The citation is only needed when the source is not in our list yet. </span>Your name is shown beside the update.</p>
     <div class="kg-form-end"><button class="btn-primary">Save</button></div>
   </form>
-</details>
+</div>

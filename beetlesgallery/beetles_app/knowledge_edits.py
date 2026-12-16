@@ -20,7 +20,7 @@ from .knowledge_glance import LOOKS_ORDER, Glances
 from .knowledge_shared import COLUMNS, KINDS, TRAIT, Shared
 from .knowledge_load import RANKS, SECTIONS
 from .knowledge_models import KnowledgeComment, KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeSource, KnowledgeTaxon, KnowledgeVote
-from .knowledge_people import Refused, is_editor, opened, shown_name
+from .knowledge_people import Refused, can_edit_section, is_editor, opened, shown_name
 from .knowledge_words import (BOXES, PARTS, SENTENCES, SEXES, WRITTEN, Known, clean, code, key, read_source, sentence, tidy_text,
                               year_of)
 from .models import Taxon
@@ -198,7 +198,9 @@ def listed(facts):
 def suggest(user, kind, *, fact=None, subject="", seen="", **what):
     """Save what somebody wants to change. An editor's is accepted at once; anyone else's waits for an editor. ``seen`` is the
     code_of the fact when the form was opened."""
-    subject, editor = fact.subject if fact else subject, is_editor(user)
+    subject = fact.subject if fact else subject
+    section = fact.section if fact is not None else SECTIONS.get(what.get("predicate", ""))
+    editor = can_edit_section(user, section) if section else is_editor(user)
     if kind not in Kind.values or (fact is None) != (kind == Kind.ADD):
         raise Refused("Please pick what you want to update.")
     if fact is not None and (not fact.in_release or fact.removed):

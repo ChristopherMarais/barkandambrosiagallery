@@ -54,6 +54,14 @@ PATHOGENS_VIEW, PATHOGENS_DOWNLOAD, PATHOGENS_PROPOSALS = (
     "pathogens_view", "pathogens_download", "pathogens_proposals",
 )
 INTERACTIONS, NOTICE, FACTS, BULK_FACTS, LOAD_DATA = "interactions", "site_notice", "facts", "bulk_facts", "load_data"
+FACTS_HOSTS, FACTS_FUNGI, FACTS_ORGANISMS, FACTS_PLACES, FACTS_SIZE, FACTS_TRAITS, FACTS_DNA = (
+    "facts_hosts", "facts_fungi", "facts_organisms", "facts_places", "facts_size", "facts_traits", "facts_dna",
+)
+FACT_SECTION_KEYS = (
+    FACTS_HOSTS, FACTS_FUNGI, FACTS_ORGANISMS, FACTS_PLACES, FACTS_SIZE, FACTS_TRAITS, FACTS_DNA,
+)
+FACT_EDIT_AREAS = (FACTS, *FACT_SECTION_KEYS)
+TAXONOMY_EDIT_AREAS = (*FACT_EDIT_AREAS, SPECIES)
 
 # The default of a switch for the whole site: who has it without anybody giving it to them
 VISITORS, ACCOUNTS, TICKED = "visitors", "accounts", "ticked"
@@ -70,7 +78,7 @@ SECTION_LABELS = {"images": "Images", "taxonomy": "Taxonomy", "ai": "AI", "game"
                   "pathogens": "Pathogens", "site": "Site"}
 TAB_LABELS = {
     ("images", "browse"): "Image browser", ("images", "annotate"): "Annotate", ("images", "bulk_validate"): "Multi-validate",
-    ("images", "data"): "Data", ("taxonomy", "browse"): "Taxonomy browser", ("taxonomy", "edit"): "Edit facts",
+    ("images", "data"): "Data", ("taxonomy", "browse"): "Taxonomy browser", ("taxonomy", "edit"): "Edit",
     ("taxonomy", "data"): "Data", ("ai", "identify"): "Identify", ("ai", "predictions"): "Data",
     ("game", "play"): "Play", ("game", "settings"): "Settings",
     ("account", "access_requests"): "Requests", ("account", "site_notice"): "Notice",
@@ -129,6 +137,20 @@ SWITCHES = (
     Switch(FACTS_COMMENT, "Comment on facts", "Add comments on facts in open taxon groups.",
            "taxonomy", "browse", ACCOUNTS, READING),
     Switch(FACTS, "Facts from publications", "Update facts, decide about the updates others suggest, open a genus for votes and comments, and hide comments.",
+           "taxonomy", "edit", TICKED, EDITING),
+    Switch(FACTS_HOSTS, "Edit host plants", "Add, correct, and remove host plant facts.",
+           "taxonomy", "edit", TICKED, EDITING),
+    Switch(FACTS_FUNGI, "Edit fungi", "Add, correct, and remove fungal associate facts.",
+           "taxonomy", "edit", TICKED, EDITING),
+    Switch(FACTS_ORGANISMS, "Edit enemies and associates", "Add, correct, and remove natural enemy and associated organism facts.",
+           "taxonomy", "edit", TICKED, EDITING),
+    Switch(FACTS_PLACES, "Edit distribution", "Add, correct, and remove distribution and geographic facts.",
+           "taxonomy", "edit", TICKED, EDITING),
+    Switch(FACTS_SIZE, "Edit size", "Add, correct, and remove body size measurement facts.",
+           "taxonomy", "edit", TICKED, EDITING),
+    Switch(FACTS_TRAITS, "Edit morphology", "Add, correct, and remove morphological character facts.",
+           "taxonomy", "edit", TICKED, EDITING),
+    Switch(FACTS_DNA, "Edit DNA records", "Remove or add sources to DNA record facts.",
            "taxonomy", "edit", TICKED, EDITING),
     Switch(BULK_FACTS, "Bulk update facts", "Update many facts on the species pages at once, from a CSV. They are on the pages without another editor's review.",
            "taxonomy", "data", TICKED, EDITING),
@@ -193,8 +215,19 @@ GROUP_OF = {key: group_of(key) for key in KEYS}
 # 2026-11-18). A superuser can still give those to someone by hand on the Account page. requestable() is the list
 # right now, which follows the defaults a superuser has changed.
 REQUESTABLE = [s.key for s in SWITCHES if s.default == TICKED and not s.site_tool]
-# Areas that come with another one: editing names and records includes boxes; bulk validation includes validating one at a time
-INCLUDED = {BOXES: {ANNOTATE}, VALIDATE: {BULK_VALIDATE}}
+# Areas that come with another one: editing names and records includes boxes; bulk validation includes validating one at a time;
+# Facts from publications includes all seven per-category fact editing switches.
+INCLUDED = {
+    BOXES: {ANNOTATE},
+    VALIDATE: {BULK_VALIDATE},
+    FACTS_HOSTS: {FACTS},
+    FACTS_FUNGI: {FACTS},
+    FACTS_ORGANISMS: {FACTS},
+    FACTS_PLACES: {FACTS},
+    FACTS_SIZE: {FACTS},
+    FACTS_TRAITS: {FACTS},
+    FACTS_DNA: {FACTS},
+}
 # The "Staff" preset on the account page (what a curator usually needs); every box can still be changed one by one.
 # Before areas were granted one by one, a curator ("staff") had these.
 CURATOR_AREAS = [BOXES, ANNOTATE, VALIDATE, AI_RECOMMEND, UPLOAD, UPDATE, INTERACTIONS]

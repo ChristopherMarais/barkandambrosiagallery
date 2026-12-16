@@ -27,10 +27,10 @@ from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.core.files.storage import default_storage
 from django.core.management import CommandError, call_command
 
-from . import chunked_upload, knowledge, knowledge_edits
+from . import chunked_upload, knowledge, knowledge_edits, knowledge_people
 from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_RECOMMEND, ANNOTATE, BOXES,
                     BROWSE_IMAGES, BULK_FACTS, FACTS, FLAG_IMAGES, LOAD_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE,
-                    UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
+                    TAXONOMY_EDIT_AREAS, UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
 from .csv_columns import modern_columns
 from .models import Beetles, UploadBatch, DownloadJob, UpdateBatch, ImageAsset, KnowledgeEdit, KnowledgeRelease
 from .schema import REQUIRED_COLS, MAX_ROWS
@@ -1947,10 +1947,9 @@ def _build_taxonomy_browser_payload():
     )
 
 
-@area_required(TAXONOMY_BROWSE)
-def taxonomy_browser(request):
+def _render_taxonomy_browser(request, *, edit_mode=False):
     """
-    Display the taxonomy browser page dynamically grouped from flat Postgres records (cached in Redis).
+    Shared renderer for the read-only Taxonomy browser (/taxonomy/) and dedicated Taxonomy Edit tab (/taxonomy/edit/).
     """
     from django.core.cache import cache
 
@@ -1961,6 +1960,7 @@ def taxonomy_browser(request):
     tree_json, species_map_json = payload
 
     subfamilies = knowledge.subfamilies_overview()
+    flagged = sorted(knowledge.flagged_subjects())
 
     return render(request, 'beetles/taxonomy_browser.html', {
         'taxonomy_tree_json': tree_json,
@@ -1968,7 +1968,27 @@ def taxonomy_browser(request):
         'subfamilies': subfamilies,
         'subfamilies_json': json.dumps(subfamilies, ensure_ascii=False),
         'facts_loaded': knowledge.release() is not None,   # the empty panel says what will appear in it
+        'edit_mode': edit_mode,
+        'can_edit_facts': edit_mode and knowledge_people.can_edit_any_facts(request.user),
+        'flagged_subjects_json': json.dumps(flagged, ensure_ascii=False),
+        'flagged_count': len(flagged),
     })
+
+
+@area_required(TAXONOMY_BROWSE)
+def taxonomy_browser(request):
+    """
+    Display the strictly read-only taxonomy browser page dynamically grouped from flat Postgres records (cached in Redis).
+    """
+    return _render_taxonomy_browser(request, edit_mode=False)
+
+
+@area_required(TAXONOMY_EDIT_AREAS)
+def taxonomy_edit(request):
+    """
+    Display the dedicated Taxonomy Edit tab using the same browser template in persistent editing mode.
+    """
+    return _render_taxonomy_browser(request, edit_mode=True)
 
 
 def described_names_for_species(request):

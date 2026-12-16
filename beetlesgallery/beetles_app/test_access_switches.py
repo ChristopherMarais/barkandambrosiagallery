@@ -27,13 +27,16 @@ MIGRATION = "0065_access_switches"   # renumber here too when it moves behind an
 
 # What the site did before there were switches, written out: the code's defaults must stay this.
 TICKED_TODAY = ["boxes", "annotate", "validate", "ai_recommend", "upload", "update", "bulk_validate", "predictions",
-                "species_tables", "interactions", "site_notice", "facts", "bulk_facts", "load_data",
+                "species_tables", "interactions", "site_notice", "facts",
+                "facts_hosts", "facts_fungi", "facts_organisms", "facts_places", "facts_size", "facts_traits", "facts_dna",
+                "bulk_facts", "load_data",
                 "game_admin", "access_requests", "pathogens_proposals"]
 EVERY_ACCOUNT_TODAY = ["details", "download", "flag_images", "taxonomy_browse", "taxonomy_download",
                        "facts_vote", "facts_comment", "game_play", "game_flag", "pathogens_download"]
 VISITORS_TODAY = ["browse_images", "ai_identify", "ai_keep_photo", "pathogens_view"]
 REQUESTABLE_TODAY = ["boxes", "annotate", "validate", "ai_recommend", "upload", "update", "bulk_validate", "bulk_facts",
-                     "interactions", "facts"]
+                     "interactions", "facts",
+                     "facts_hosts", "facts_fungi", "facts_organisms", "facts_places", "facts_size", "facts_traits", "facts_dna"]
 SITE_TOOLS = ["site_notice", "species_tables", "predictions", "load_data",
               "game_admin", "access_requests", "pathogens_proposals"]
 

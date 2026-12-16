@@ -16,8 +16,8 @@ from dataclasses import dataclass
 from django.urls import reverse
 
 from .areas import (
-    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, FACTS, GAME_ADMIN, GAME_PLAY,
-    LOAD_DATA, NOTICE, PREDICTIONS, SPECIES, TAXONOMY_BROWSE, UPDATE, UPLOAD, has_area,
+    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, GAME_ADMIN, GAME_PLAY,
+    LOAD_DATA, NOTICE, PREDICTIONS, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD, has_area,
 )
 
 # A page's context may hold these two keys: {tab key: address} to point a tab somewhere else on this page (e.g. the
@@ -84,8 +84,8 @@ SECTIONS = (
         # The taxonomy browser is where a taxon is read: the tree, and its images and facts beside it. A taxon's own
         # page points this tab at the browser opened at that taxon (knowledge_views.tabs_of).
         Tab("browse", "Taxonomy browser", "taxonomy_browser", ("/taxonomy/",), TAXONOMY_BROWSE),
-        # The editors' side: the list of fact updates. Every account may still read that list: only editors have it as a tab.
-        Tab("edit", "Edit facts", "fact_changes", ("/taxonomy/edits/",), FACTS),
+        # The editors' side: the dedicated Taxonomy Edit workspace (and legacy /taxonomy/edits/ queue).
+        Tab("edit", "Edit", "taxonomy_edit", ("/taxonomy/edit/", "/taxonomy/edits/"), TAXONOMY_EDIT_AREAS),
         Tab("data", "Data", "taxonomy_data", ("/taxonomy/data/", "/my-uploads/facts/", "/taxonomy/load/"),
             (BULK_FACTS, SPECIES, LOAD_DATA)),
     )),

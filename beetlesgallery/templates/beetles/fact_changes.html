@@ -15,13 +15,13 @@
     {% if editor %}{% if areas.bulk_facts or areas.species_tables or areas.load_data %}<a href="{% url 'taxonomy_data' %}#update-history" data-testid="view-update-history">Update history</a>{% else %}<a href="{% url 'fact_changes' %}?status=accepted" data-testid="view-update-history">Update history</a>{% endif %}<a href="{% url 'changes_csv' %}">Download all (CSV)</a>{% endif %}
   </p>
   {% if editor %}
-  <p class="kg-note" data-testid="edit-how">Open the <a href="{% url 'taxonomy_browser' %}">browser</a> and choose Edit facts to update facts inline, or jump straight to a taxon below.</p>
+  <p class="kg-note" data-testid="edit-how">Open the <a href="{% url 'taxonomy_edit' %}">Edit</a> tab to update facts inline, or jump straight to a taxon below.</p>
   <div class="mt-4 mb-4 max-w-md relative" data-testid="edit-taxon-search">
     <label for="edit-jump-input" class="block text-xs font-semibold text-gray-700 mb-1">Jump to a taxon in edit mode</label>
     <input type="search" id="edit-jump-input" class="kg-input" autocomplete="off"
       placeholder="Search any species, genus, tribe, or subfamily…"
       data-search-url="{% url 'taxonomy_search_all' %}"
-      data-browser-url="{% url 'taxonomy_browser' %}">
+      data-browser-url="{% url 'taxonomy_edit' %}">
     <ul id="edit-jump-results" class="kg-found" hidden></ul>
   </div>
   {% endif %}
@@ -110,7 +110,6 @@
       if (item.genus && item.rank === "genus") params.set("genus", item.genus);
       if (!params.toString() && item.rank && item.name) params.set(item.rank, item.name);
     }
-    params.set("edit", "1");
     return browserUrl + "?" + params.toString();
   }
 

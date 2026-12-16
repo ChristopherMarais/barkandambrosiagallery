@@ -1,26 +1,37 @@
 {% comment %}Flag a fact for editor review (knowledge_people.flag_fact). No open-group prerequisite; no public agree/comment threads.{% endcomment %}
 {% if error %}<p class="kg-error" role="alert">{{ error }}</p>{% endif %}
-{% if can_flag and areas.facts_vote %}
+{% if can_flag and areas.facts_vote and not editing %}
 <div class="kg-vote" data-testid="flag-review">
   <div class="kg-vote-row">
-    <button type="button" class="kg-vote-btn kg-vote-question{% if flagged_by_me %} kg-mine{% endif %}" data-kg-question data-testid="flag-fact-btn" aria-controls="kg-why" aria-expanded="{% if draft_reason %}true{% else %}false{% endif %}">{% if flagged_by_me %}Flagged for review{% else %}Flag for review{% endif %}</button>
-    {% if flagged_by_me %}<span class="kg-note">You flagged this fact for editors.</span>{% endif %}
+    <button type="button" class="kg-vote-btn kg-vote-question{% if flagged_by_me %} kg-mine{% endif %}" data-kg-question data-testid="flag-fact-btn" aria-controls="kg-why" aria-expanded="{% if open_flag or draft_reason %}true{% else %}false{% endif %}">
+      <i class="fi fi-rr-flag kg-flag-icon" aria-hidden="true"></i>
+      <span>{% if flagged_by_me %}Flagged for review{% else %}Flag this fact for review{% endif %}</span>
+    </button>
+    {% if flagged_by_me %}
+    <span class="kg-vote-help">You flagged this fact for editors. Click to update or remove your flag.</span>
+    {% else %}
+    <span class="kg-vote-help">Spot an error or weak source? Flag it for editors — the page stays unchanged until reviewed.</span>
+    {% endif %}
   </div>
-  <form id="kg-why" class="kg-why" method="post" action="{% url 'fact_vote' fact.fact_id %}" data-kg-form{% if not draft_reason %} hidden{% endif %}>{% csrf_token %}
+  <form id="kg-why" class="kg-why" method="post" action="{% url 'fact_vote' fact.fact_id %}" data-kg-form{% if not open_flag and not draft_reason %} hidden{% endif %}>{% csrf_token %}
     <fieldset>
       <legend>Why should editors review this fact?</legend>
-      {% for value, label, hint in reasons %}<label><input type="radio" name="reason" value="{{ value }}" required{% if draft_reason == value or not draft_reason and mine.reason == value %} checked{% endif %}> <span>{{ label }} <small>{{ hint }}</small></span></label>{% endfor %}
+      {% for value, label, hint in reasons %}<label><input type="radio" name="reason" value="{{ value }}" required{% if draft_reason == value or not draft_reason and mine.reason == value %} checked{% endif %}> <span><strong>{{ label }}</strong> <small>{{ hint }}</small></span></label>{% endfor %}
     </fieldset>
-    <textarea name="text" rows="2" maxlength="2000" aria-label="Optional note for editors" placeholder="Optional note or source for editors">{% if draft_reason %}{{ draft }}{% endif %}</textarea>
-    <button name="says" value="question" class="btn-primary">Submit flag</button>
-    {% if flagged_by_me %}<button name="says" value="" class="btn-secondary" formnovalidate>Remove my flag</button>{% endif %}
+    <label for="kg-flag-note" class="kg-why-note-label">Note or better source <small>(optional; required for "Other")</small></label>
+    <textarea id="kg-flag-note" name="text" rows="2" maxlength="2000" placeholder="Add a short note, page number, or better citation for editors">{% if draft_reason %}{{ draft }}{% endif %}</textarea>
+    <div class="kg-why-actions">
+      <button name="says" value="question" class="btn-primary">Submit flag</button>
+      <button type="button" class="btn-secondary" data-kg-question-cancel>Cancel</button>
+      {% if flagged_by_me %}<button name="says" value="" class="btn-secondary" formnovalidate>Remove my flag</button>{% endif %}
+    </div>
   </form>
 </div>
 {% endif %}
-{% if areas.facts and questioning %}
+{% if can_see_flags and questioning %}
 <ul class="kg-said" data-testid="said">
   {% for v in questioning|slice:":12" %}<li><b class="kg-question">{{ v.get_reason_display }}</b> {{ v.name }}</li>{% endfor %}
   {% if questioning|length > 12 %}<li>and {{ questioning|length|add:"-12" }} more flags</li>{% endif %}
 </ul>
 {% endif %}
-{% if areas.facts and n_before %}<p class="kg-note">{{ n_before }} flag{{ n_before|pluralize }} from before the correction {{ n_before|pluralize:"is,are" }} not counted.</p>{% endif %}
+{% if can_see_flags and n_before %}<p class="kg-note">{{ n_before }} flag{{ n_before|pluralize }} from before the correction {{ n_before|pluralize:"is,are" }} not counted.</p>{% endif %}

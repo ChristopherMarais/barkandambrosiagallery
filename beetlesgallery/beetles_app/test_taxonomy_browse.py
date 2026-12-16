@@ -23,7 +23,9 @@ class BrowseCase(KnowledgeCase):
         AreaGrant.objects.create(user=self.editor, area="facts")
         self.species = reverse("species_page", args=["T-1"])
         self.genus = reverse("group_page", args=["genus", "Testus"])
-        self.browser, self.updates = reverse("taxonomy_browser"), reverse("fact_changes")
+        self.browser, self.edit_tab, self.updates = (
+            reverse("taxonomy_browser"), reverse("taxonomy_edit"), reverse("fact_changes"),
+        )
 
     def html(self, url, **query):
         response = self.client.get(url, query)
@@ -64,20 +66,22 @@ class EditSideWithoutFactsTests(BrowseCase):
 
 
 class BrowserPanelTests(BrowseCase):
-    def test_only_an_editor_gets_the_edit_link_for_a_species(self):
-        self.assertIn("const CAN_EDIT = false;", self.html(self.browser))
+    def test_read_only_browser_has_no_inline_edit_links_even_for_editors(self):
+        self.assertIn("const EDIT_MODE = false;", self.html(self.browser))
+        self.assertNotIn(EDIT_LINK, self.html(self.browser))
         self.client.force_login(self.editor)
         html = self.html(self.browser)
-        self.assertIn("const CAN_EDIT = true;", html)
-        self.assertIn(EDIT_LINK, html)   # written by the script, only when CAN_EDIT
+        self.assertIn("const EDIT_MODE = false;", html)
+        self.assertNotIn(EDIT_LINK, html)
+        edit_html = self.html(self.edit_tab)
+        self.assertIn("const EDIT_MODE = true;", edit_html)
 
-    def test_only_an_editor_gets_the_edit_link_for_a_group(self):
+    def test_group_panel_has_no_inline_edit_link_in_read_only_browser(self):
         for loaded in (False, True):
             if loaded: self.load(small_release())
-            self.client.force_login(self.user)
-            self.assertNotIn(EDIT_LINK, self.html(self.genus, panel=1))
-            self.client.force_login(self.editor)
-            self.assertIn(f'href="{self.genus}?edit=1" {EDIT_LINK}', self.html(self.genus, panel=1))
+            for actor in (self.user, self.editor):
+                self.client.force_login(actor)
+                self.assertNotIn(EDIT_LINK, self.html(self.genus, panel=1))
 
     def test_the_panels_open_without_facts(self):
         for url in (self.species, self.genus):
@@ -129,5 +133,5 @@ class UpdatesPageTests(BrowseCase):
         self.assertNotIn('data-testid="edit-how"', self.html(self.updates))
         self.client.force_login(self.editor)
         line = self.html(self.updates).split('data-testid="edit-how"')[1].split("</p>")[0]
-        self.assertIn("choose Edit", line)
-        self.assertIn(f'href="{self.browser}"', line)
+        self.assertIn("Edit", line)
+        self.assertIn(f'href="{self.edit_tab}"', line)

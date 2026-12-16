@@ -256,7 +256,7 @@ class ThemeSpinnerMobileTabsAndPolishTests(PageBehaviourCase):
         self.assertIn("calc(100vh - 15.5rem)", tax)
 
         fact_changes = (TEMPLATES / "beetles" / "fact_changes.html").read_text(encoding="utf-8")
-        self.assertIn("choose Edit facts", fact_changes)
+        self.assertIn("Edit</a> tab", fact_changes)
         self.assertIn("tab-segmented-group", fact_changes)
 
         for rel in (

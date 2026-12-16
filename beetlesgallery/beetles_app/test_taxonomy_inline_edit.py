@@ -21,24 +21,29 @@ class TaxonomyInlineEditTests(KnowledgeCase):
         self.editor = get_user_model().objects.create_user("tax_editor", password="pw")
         AreaGrant.objects.create(user=self.editor, area="facts")
         self.browser = reverse("taxonomy_browser")
+        self.edit_tab = reverse("taxonomy_edit")
         self.species = reverse("species_page", args=["T-1"])
         self.genus = reverse("group_page", args=["genus", "Testus"])
 
-    def test_only_editors_get_inline_edit_toggle_and_mode_on_browser(self):
+    def test_browser_is_strictly_read_only_and_edit_tab_is_always_in_edit_mode(self):
         section_edit = '<section id="taxonomy-browser-root" class="relative z-0" data-kg-edit>'
+        for actor in (self.user, self.editor):
+            self.client.force_login(actor)
+            for query in ({}, {"edit": "1"}):
+                html = self.client.get(self.browser, query).content.decode()
+                self.assertNotIn('data-testid="taxonomy-edit-toggle"', html)
+                self.assertNotIn('data-testid="taxonomy-edit-banner"', html)
+                self.assertNotIn(section_edit, html)
+
         self.client.force_login(self.user)
-        html = self.client.get(self.browser, {"edit": "1"}).content.decode()
-        self.assertNotIn('data-testid="taxonomy-edit-toggle"', html)
-        self.assertNotIn(section_edit, html)
+        self.assertEqual(self.client.get(self.edit_tab).status_code, 403)
 
         self.client.force_login(self.editor)
-        read_html = self.client.get(self.browser).content.decode()
-        self.assertIn('data-testid="taxonomy-edit-toggle"', read_html)
-        self.assertNotIn(section_edit, read_html)
-
-        edit_html = self.client.get(self.browser, {"edit": "1"}).content.decode()
+        edit_html = self.client.get(self.edit_tab).content.decode()
         self.assertIn(section_edit, edit_html)
-        self.assertIn('aria-pressed="true"', edit_html)
+        self.assertIn('data-testid="taxonomy-edit-banner"', edit_html)
+        self.assertNotIn('data-testid="taxonomy-edit-toggle"', edit_html)
+        self.assertNotIn('data-testid="taxonomy-exit-edit"', edit_html)
 
     def test_panel_endpoints_return_edit_controls_only_for_editors(self):
         self.client.force_login(self.user)

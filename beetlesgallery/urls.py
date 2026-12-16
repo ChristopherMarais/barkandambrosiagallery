@@ -62,6 +62,7 @@ urlpatterns = [
 
     # 3. /taxonomy/ -> Taxonomy Browser (Sidebar "Taxonomy Browser" links here)
     path('taxonomy/', beetles_views.taxonomy_browser, name='taxonomy_browser'),
+    path('taxonomy/edit/', beetles_views.taxonomy_edit, name='taxonomy_edit'),
     path('taxonomy/described-names/', beetles_views.described_names_for_species, name='described_names_for_species'),
     path('taxonomy/species-images/', beetles_views.species_images, name='species_images'),
     path('taxonomy/search/', beetles_views.taxonomy_search, name='taxonomy_search'),

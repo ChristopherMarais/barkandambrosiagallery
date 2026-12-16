@@ -28,7 +28,7 @@ class TabTitleAndSmartRoutingTests(PageBehaviourCase):
             for section in site_sections.SECTIONS
         }
         self.assertEqual(labels["images"], ["Image browser", "Annotate", "Multi-validate", "Data"])
-        self.assertEqual(labels["taxonomy"], ["Taxonomy browser", "Edit facts", "Data"])
+        self.assertEqual(labels["taxonomy"], ["Taxonomy browser", "Edit", "Data"])
         self.assertEqual(labels["ai"], ["Identify", "Data"])
         self.assertEqual(labels["game"], ["Play", "Leaderboard", "Unlocks", "Expertise", "History", "Settings"])
         self.assertEqual(labels["account"], ["Profile", "My data", "Requests", "Permissions", "Notice"])

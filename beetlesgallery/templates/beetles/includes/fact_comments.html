@@ -1,5 +1,5 @@
 {# Flag notes: editors see all notes; a regular user sees only their own submitted flag note. Public comment threads and forms are removed. #}
-{% if areas.facts and flag_notes %}
+{% if can_see_flags and flag_notes %}
 <section class="kg-comments" data-testid="flag-notes">
   <h3 class="kg-card-heading">Flag notes <small>{{ flag_notes|length }}</small></h3>
   {% for c in flag_notes %}

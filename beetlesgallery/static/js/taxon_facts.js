@@ -16,18 +16,47 @@
     if (tabLoadCount === 0 && window.setTabLoading) window.setTabLoading(false);
   }
 
+  function isEditMode() {
+    return Boolean(document.querySelector("[data-kg-edit]"));
+  }
+
+  function setDialogHeader(box, title, icon) {
+    var heading = box.querySelector("[data-kg-dialog-heading]");
+    var iconEl = box.querySelector("[data-kg-dialog-icon]");
+    if (heading) heading.textContent = title || (isEditMode() ? "Edit fact" : "Fact details");
+    if (iconEl) {
+      var safeIcon = /^fi-rr-[a-z0-9-]+$/.test(icon || "") ? icon : (isEditMode() ? "fi-rr-edit" : "fi-rr-document");
+      iconEl.className = "fi " + safeIcon + " kg-dialog-icon";
+    }
+  }
+
   function dialog() {
     var box = document.getElementById("fact-dialog");
     if (box) return box;
     box = document.createElement("dialog");
     box.id = "fact-dialog";
-    box.setAttribute("aria-label", "One fact and its sources");
-    box.innerHTML = '<div class="kg-dialog-inner kg"><button type="button" class="kg-close" aria-label="Close">×</button>' +
-      '<div class="kg-dialog-body"></div></div>' +
-      '<div class="kg-nav"><button type="button" data-kg-step="-1">‹ Previous</button><span></span>' +
-      '<button type="button" data-kg-step="1">Next ›</button></div>';
+    box.setAttribute("aria-labelledby", "kg-dialog-title");
+    box.innerHTML =
+      '<div class="kg-dialog-head">' +
+        '<h2 id="kg-dialog-title" class="kg-dialog-title">' +
+          '<i class="fi fi-rr-document kg-dialog-icon" data-kg-dialog-icon aria-hidden="true"></i>' +
+          '<span data-kg-dialog-heading>Fact details</span>' +
+        '</h2>' +
+        '<button type="button" class="kg-close hit-area" aria-label="Close" data-kg-close><i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i></button>' +
+      '</div>' +
+      '<div class="kg-dialog-inner kg"><div class="kg-dialog-body"></div></div>' +
+      '<div class="kg-dialog-foot">' +
+        '<div class="kg-nav" hidden>' +
+          '<button type="button" data-kg-step="-1"><i class="fi fi-rr-angle-left" aria-hidden="true"></i> Previous</button>' +
+          '<span></span>' +
+          '<button type="button" data-kg-step="1">Next <i class="fi fi-rr-angle-right" aria-hidden="true"></i></button>' +
+        '</div>' +
+        '<button type="button" class="btn-secondary" data-kg-close>Close</button>' +
+      '</div>';
     document.body.appendChild(box);
-    box.querySelector(".kg-close").addEventListener("click", function () { box.close(); });
+    box.querySelectorAll("[data-kg-close]").forEach(function (btn) {
+      btn.addEventListener("click", function () { box.close(); });
+    });
     box.addEventListener("close", function () { if (outdated) showAgain(); });
     box.addEventListener("click", function (e) { if (e.target === box) box.close(); });   // outside the box
     return box;
@@ -40,18 +69,24 @@
     box.id = "kg-confirm-dialog";
     box.setAttribute("data-testid", "kg-confirm-dialog");
     box.setAttribute("aria-labelledby", "kg-confirm-title");
-    box.innerHTML = '<div class="kg-confirm-inner">' +
-      '<h3 id="kg-confirm-title" class="kg-confirm-title">Confirm fact update</h3>' +
-      '<p id="kg-confirm-body" class="kg-confirm-body">Are you sure you want to save this change?</p>' +
+    box.innerHTML =
+      '<div class="kg-dialog-head">' +
+        '<h3 id="kg-confirm-title" class="kg-dialog-title">Confirm fact update</h3>' +
+        '<button type="button" class="kg-close hit-area" aria-label="Close" data-kg-confirm-cancel><i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i></button>' +
+      '</div>' +
+      '<div class="kg-confirm-inner">' +
+        '<p id="kg-confirm-body" class="kg-confirm-body">Are you sure you want to save this change?</p>' +
       '</div>' +
       '<div class="kg-confirm-actions">' +
-      '<button type="button" class="btn-secondary" data-kg-confirm-cancel data-testid="kg-confirm-cancel">Cancel</button>' +
-      '<button type="button" class="btn-primary" data-kg-confirm-ok data-testid="kg-confirm-ok">Confirm update</button>' +
+        '<button type="button" class="btn-secondary" data-kg-confirm-cancel data-testid="kg-confirm-cancel">Cancel</button>' +
+        '<button type="button" class="btn-primary" data-kg-confirm-ok data-testid="kg-confirm-ok">Confirm update</button>' +
       '</div>';
     document.body.appendChild(box);
-    box.querySelector("[data-kg-confirm-cancel]").addEventListener("click", function () {
-      pendingConfirm = null;
-      box.close();
+    box.querySelectorAll("[data-kg-confirm-cancel]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        pendingConfirm = null;
+        box.close();
+      });
     });
     box.querySelector("[data-kg-confirm-ok]").addEventListener("click", function () {
       var cb = pendingConfirm;
@@ -91,8 +126,13 @@
   }
 
   function showPlace(id) {
-    var ids = factsOnPage(), found = ids.indexOf(id), nav = dialog().querySelector(".kg-nav");
+    var nav = dialog().querySelector(".kg-nav");
     current = id;
+    if (isEditMode()) {
+      nav.hidden = true;
+      return;
+    }
+    var ids = factsOnPage(), found = ids.indexOf(id);
     if (found !== -1) at = found;   // a fact opened from inside the box may not be on this page: stay where we were
     nav.hidden = ids.length < 2;
     nav.querySelector("span").textContent = found === -1 ? "" : (found + 1) + " of " + ids.length;
@@ -112,7 +152,7 @@
 
   // On an editor's Edit side (data-kg-edit on the page) the box has the forms to update a fact too: the server is told
   function inMode(url) {
-    return document.querySelector("[data-kg-edit]") ? url + (url.indexOf("?") === -1 ? "?" : "&") + "edit=1" : url;
+    return isEditMode() ? url + (url.indexOf("?") === -1 ? "?" : "&") + "edit=1" : url;
   }
 
   function parse(html) {
@@ -125,32 +165,46 @@
   }
 
   function fill(body, content) {
+    var box = body.closest("#fact-dialog");
+    var root = content.firstElementChild;
+    if (box && root) {
+      setDialogHeader(box, root.getAttribute("data-dialog-title"), root.getAttribute("data-dialog-icon"));
+    }
     body.replaceChildren(content);
     body.inert = false;
     body.querySelectorAll(".kg-comment-text a").forEach(function (a) { a.target = "_blank"; a.rel = "noopener nofollow"; });
   }
 
-  // Update the editor-only Flagged badge beside the fact wherever the page lists it
+  // Update the Flagged badge and direct flag icon beside the fact wherever the page lists it
   function showVotes(id, tally) {
+    var flagged = Boolean(tally && tally.childElementCount);
     document.querySelectorAll("[data-fact]").forEach(function (el) {
       if (el.dataset.fact !== id || el.closest("#fact-dialog, .kg-glance")) return;
       var old = el.querySelector(".kg-tally");
       if (old) old.remove();
-      if (tally && tally.childElementCount) {
+      if (flagged) {
         var works = el.querySelector(".kg-works");
         if (works) works.prepend(tally.cloneNode(true)); else el.append(tally.cloneNode(true));
       }
     });
+    document.querySelectorAll("[data-fact-flag]").forEach(function (btn) {
+      if (btn.dataset.factFlag !== id || btn.closest("#fact-dialog")) return;
+      btn.classList.toggle("kg-flag-icon-btn--flagged", flagged);
+    });
   }
 
-  function openFact(id, every) {
-    load("/taxonomy/facts/" + encodeURIComponent(id) + "/" + (every ? "?all=1" : ""), id, every);
+  function openFact(id, every, openFlag) {
+    var params = [];
+    if (every) params.push("all=1");
+    if (openFlag) params.push("flag=1");
+    load("/taxonomy/facts/" + encodeURIComponent(id) + "/" + (params.length ? "?" + params.join("&") : ""), id, every);
   }
 
   // Anything the box can show: a fact (id), or the form for a new one (no id, so no previous and next)
   function load(url, id, stay) {
     var box = dialog(), body = box.querySelector(".kg-dialog-body"), mine = ++latest;
     body.inert = true;   // the fact that is still shown must not take a click meant for the next one
+    setDialogHeader(box, isEditMode() ? (id ? "Edit fact" : "Add a fact") : "Fact details", isEditMode() ? "fi-rr-edit" : "fi-rr-document");
     if (!box.open) { body.innerHTML = '<div class="inline-flex items-center gap-2 py-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>'; box.showModal(); }
     if (id) showPlace(id); else { current = ""; box.querySelector(".kg-nav").hidden = true; }
     beginTabLoad();
@@ -196,6 +250,23 @@
   }
 
   document.addEventListener("click", function (e) {
+    // Open / close Taxonomy Browser "How it works" modal
+    var infoOpen = e.target.closest("[data-kg-info-open]");
+    if (infoOpen) {
+      var infoDlg = document.getElementById("taxonomy-info-dialog");
+      if (infoDlg && !infoDlg.open) infoDlg.showModal();
+      return;
+    }
+    var infoClose = e.target.closest("[data-kg-info-close]");
+    if (infoClose) {
+      var infoDlgClose = infoClose.closest("dialog");
+      if (infoDlgClose && infoDlgClose.open) infoDlgClose.close();
+      return;
+    }
+    if (e.target && e.target.id === "taxonomy-info-dialog" && e.target.open) {
+      e.target.close();
+      return;
+    }
     // Open collapsible section when a jump link targets #kg-...
     var jumpLink = e.target.closest('a[href^="#kg-"]');
     if (jumpLink) {
@@ -205,6 +276,10 @@
       }
       return;
     }
+    var editBtn = e.target.closest("[data-fact-edit]");
+    if (editBtn) { openFact(editBtn.dataset.factEdit); return; }
+    var flagBtn = e.target.closest("[data-fact-flag]");
+    if (flagBtn) { openFact(flagBtn.dataset.factFlag, false, true); return; }
     var fact = e.target.closest("[data-fact]");
     if (fact) { openFact(fact.dataset.fact); return; }
     var step = e.target.closest("[data-kg-step]");
@@ -214,6 +289,14 @@
       var why = document.getElementById("kg-why");
       why.hidden = !why.hidden;
       question.setAttribute("aria-expanded", String(!why.hidden));
+      return;
+    }
+    var cancelFlag = e.target.closest("[data-kg-question-cancel]");
+    if (cancelFlag) {
+      var whyForm = document.getElementById("kg-why");
+      var toggleBtn = document.querySelector("[data-kg-question]");
+      if (whyForm) whyForm.hidden = true;
+      if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "false");
       return;
     }
     var form = e.target.closest("[data-kg-load]");
@@ -227,7 +310,7 @@
     if (every) { openFact(every.dataset.kgEvery, true); return; }
     var all = e.target.closest("[data-kg-all]");
     if (all) {
-      all.previousElementSibling.querySelectorAll(":scope > [hidden]").forEach(function (one) { one.hidden = false; });
+      all.previousElementSibling.querySelectorAll(":scope > [hidden], :scope > tbody > [hidden]").forEach(function (one) { one.hidden = false; });
       all.remove();
     }
   });
@@ -327,6 +410,18 @@
   var chosen = document.querySelector('.kg-lists [aria-selected="true"]');
   if (chosen) chosen.scrollIntoView({ block: "nearest", inline: "nearest" });
 
+  window.highlightFlaggedSections = function (root) {
+    if (!root || !document.querySelector("[data-kg-flagged-filter]")) return;
+    root.querySelectorAll("details.kg-collapsible.kg-section").forEach(function (det) {
+      if (det.querySelector(".kg-flagged-badge")) {
+        det.open = true;
+        det.querySelectorAll("li[hidden], .kg-pill-wrap[hidden]").forEach(function (el) {
+          if (el.querySelector(".kg-flagged-badge")) el.hidden = false;
+        });
+      }
+    });
+  };
+
   // For the taxonomy browser: put the facts of a species, or the whole panel of a group, into an element.
   window.loadTaxonFacts = function (element, url) {
     element.dataset.kgUrl = url;
@@ -334,7 +429,16 @@
     return fetch(inMode(url + "?panel=1")).then(read)
       .then(function (html) {
         if (!element.isConnected) return;
+        var syn = document.getElementById("synonyms-section");
+        if (syn && element.contains(syn) && element.parentNode) {
+          element.parentNode.insertBefore(syn, element);
+        }
         element.innerHTML = html;
+        var glance = element.querySelector('[data-testid="glance-collapsible"]');
+        if (syn && glance) {
+          glance.insertAdjacentElement("afterend", syn);
+        }
+        window.highlightFlaggedSections(element);
         if (window.progressiveImages) window.progressiveImages(element);   // its large photos, sharp
       })
       .catch(function () {
