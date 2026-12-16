@@ -27,7 +27,14 @@ class GalleryTestCase(PageBehaviourCase):
         cls.brazil = make_beetle(image=img_brazil, taxon=xyl, collection_country="Brazil")
 
     def get(self, query="", **extra):
+        extra.setdefault("HTTP_X_REQUESTED_WITH", "XMLHttpRequest")
         return self.client.get(f"{self.URL}?{query}", **extra)
+
+    def get_shell(self, query="", **extra):
+        return self.client.get(f"{self.URL}?{query}", **extra)
+
+    def get_filters(self, query="", **extra):
+        return self.client.get(f"{reverse('gallery_filters')}?{query}", **extra)
 
     def image_ids(self, response):
         """Ids of the images shown on the page, in display order."""
@@ -99,13 +106,15 @@ class GalleryFilterTests(GalleryTestCase):
         self.assertEqual(response.context["res_max"], "5")
 
     def test_filter_dropdowns_list_the_available_options(self):
-        groups = self.get("country=USA").context["filter_groups"]
-        self.assertTrue(groups)  # built on a normal page load
+        res = self.get_filters("country=USA")
+        self.assertEqual(res.status_code, 200)
+        groups = res.json()["filter_groups"]
+        self.assertTrue(groups)  # built by the lazy filters endpoint
 
     def test_default_view_dropdowns_are_cached(self):
-        self.get()
+        self.get_filters()
         make_beetle(collection_country="Peru")  # added after the dropdowns were cached
-        cached = self.get().context["filter_groups"]
+        cached = self.get_filters().json()["filter_groups"]
         self.assertNotIn("Peru", repr(cached))
 
 
@@ -173,7 +182,9 @@ class GalleryAjaxTests(GalleryTestCase):
         self.assertIsNone(response.context["filter_groups"])
 
     def test_normal_request_gets_the_full_page(self):
-        self.assertTemplateUsed(self.get(), "beetles/image_browser.html")
+        response = self.get_shell()
+        self.assertTemplateUsed(response, "beetles/image_browser.html")
+        self.assertTrue(response.context["shell_mode"])
 
 
 class LandingPageTests(GalleryTestCase):
@@ -220,7 +231,9 @@ class GallerySortTests(PageBehaviourCase):
         self.none = make_beetle()
 
     def order(self, sort):
-        response = self.client.get(reverse("beetles_image_browser"), {"sort": sort})
+        response = self.client.get(
+            reverse("beetles_image_browser"), {"sort": sort}, HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+        )
         self.assertEqual(response.status_code, 200)
         return [b.id for b in response.context["beetles"]]
 

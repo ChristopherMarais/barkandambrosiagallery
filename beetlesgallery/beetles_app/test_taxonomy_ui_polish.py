@@ -5,8 +5,6 @@ All is hidden on a phone (it would open 7800+ species at once), the search place
 searches, the raw "valid_species_id" becomes a copyable "Accepted name ID", the picture icon has a real label, and
 every node (not just subfamilies) shows its species and image counts.
 """
-import json
-
 from django.urls import reverse
 
 from beetlesgallery.beetles_app.models import Synonym
@@ -98,8 +96,9 @@ class TaxonomyUiPolishTests(PageBehaviourCase):
         make_beetle(taxon=self.ips)
         make_beetle(taxon=self.ips)
         self.client.force_login(self.user)
-        response = self.client.get(reverse("taxonomy_browser"))
-        tree = json.loads(response.context["taxonomy_tree_json"])
+        response = self.client.get(reverse("taxonomy_tree_data"))
+        self.assertEqual(response.status_code, 200)
+        tree = response.json()["tree"]
         scolytinae = next(n for n in tree if n["name"] == "Scolytinae")
         self.assertEqual(scolytinae["imageCount"], 2)
         ipini = next(t for t in scolytinae["children"] if t["name"] == "Ipini")
@@ -122,13 +121,13 @@ class TaxonomyUiPolishTests(PageBehaviourCase):
         first = make_beetle(taxon=self.ips)
         make_beetle(image=first.image_asset, taxon=self.ips)   # a second specimen on the same photo
         self.client.force_login(self.user)
-        tree = json.loads(self.client.get(reverse("taxonomy_browser")).context["taxonomy_tree_json"])
+        tree = self.client.get(reverse("taxonomy_tree_data")).json()["tree"]
         scolytinae = next(n for n in tree if n["name"] == "Scolytinae")
         self.assertEqual(scolytinae["imageCount"], 1)
 
     def test_deleted_specimens_are_not_counted(self):
         make_beetle(taxon=self.ips).delete()
         self.client.force_login(self.user)
-        tree = json.loads(self.client.get(reverse("taxonomy_browser")).context["taxonomy_tree_json"])
+        tree = self.client.get(reverse("taxonomy_tree_data")).json()["tree"]
         scolytinae = next(n for n in tree if n["name"] == "Scolytinae")
         self.assertEqual(scolytinae["imageCount"], 0)

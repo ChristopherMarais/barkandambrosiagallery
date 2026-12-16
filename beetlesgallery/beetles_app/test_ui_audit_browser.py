@@ -16,6 +16,10 @@ class BrowserTestCase(PageBehaviourCase):
     URL = "/beetles/"
 
     def get(self, query="", **extra):
+        extra.setdefault("HTTP_X_REQUESTED_WITH", "XMLHttpRequest")
+        return self.client.get(f"{self.URL}?{query}", **extra)
+
+    def get_shell(self, query="", **extra):
         return self.client.get(f"{self.URL}?{query}", **extra)
 
     @staticmethod
@@ -96,15 +100,16 @@ class ThumbnailTests(BrowserTestCase):
     def test_a_broken_thumbnail_retries_through_javascript(self):
         image = make_image(image_institution="UF", thumb_small="thumbnails/aa/bb/x_96.webp")
         make_beetle(image=image, bbox="validated")
+        shell = self.get_shell().content.decode()
+        self.assertIn("handleThumbError", shell)
+        self.assertIn("thumb-retry-btn", shell)
         html = self.get().content.decode()
-        self.assertIn("handleThumbError", html)
-        self.assertIn("thumb-retry-btn", html)
         self.assertIn('onerror="handleThumbError(this)"', html)
 
     def test_the_retry_handler_validates_the_url_before_building_img_src(self):
         # Same-origin-checked via the URL constructor, not a raw attribute read straight into img.src
         # (CodeQL DOM text reinterpreted as HTML / js/xss-through-dom, #618).
-        html = self.get().content.decode()
+        html = self.get_shell().content.decode()
         self.assertIn("new URL(src, location.href)", html)
         self.assertIn("parsed.origin !== location.origin", html)
         self.assertIn("parsed.protocol !== 'http:'", html)
@@ -133,12 +138,12 @@ class SearchAndFilterTests(BrowserTestCase):
     """browser-placeholder, browser-filter."""
 
     def test_the_search_placeholder_is_short_with_helper_text_below(self):
-        html = self.get().content.decode()
+        html = self.get_shell().content.decode()
         self.assertIn('placeholder="Search names or IDs"', html)
         self.assertIn("Searches", html)
 
     def test_filters_button_is_a_real_button_with_no_active_count(self):
-        html = self.get().content.decode()
+        html = self.get_shell().content.decode()
         tag = self.opening_tag(html, 'id="toggle-filters-btn"')
         self.assertIn("btn-secondary", tag)
         self.assertNotIn("Filters &middot;", html)
@@ -146,16 +151,16 @@ class SearchAndFilterTests(BrowserTestCase):
     def test_filters_button_shows_an_active_count_pill(self):
         image = make_image(image_institution="UF")
         make_beetle(image=image, collection_country="USA")
-        html = self.get("country=USA").content.decode()
+        html = self.get_shell("country=USA").content.decode()
         self.assertIn("Filters &middot; 1", html)
-        self.assertEqual(self.get("country=USA").context["active_filter_count"], 1)
+        self.assertEqual(self.get_shell("country=USA").context["active_filter_count"], 1)
 
     def test_active_filter_count_adds_the_size_and_resolution_ranges(self):
-        response = self.get("size_min=1&res_max=5")
+        response = self.get_shell("size_min=1&res_max=5")
         self.assertEqual(response.context["active_filter_count"], 2)
 
     def test_no_filters_means_no_count(self):
-        self.assertEqual(self.get().context["active_filter_count"], 0)
+        self.assertEqual(self.get_shell().context["active_filter_count"], 0)
 
 
 class GridViewTests(BrowserTestCase):

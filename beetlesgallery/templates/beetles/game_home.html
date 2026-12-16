@@ -18,9 +18,11 @@
     #game-home .gh-community { display: grid; grid-template-columns: 20rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
     #game-home .gh-community [data-testid="discussions-link"] { margin-top: 0; }
   }
-  #game-info-dialog {
-    width: min(34rem, calc(100vw - 1.5rem));
-    max-height: min(85vh, 40rem);
+  #game-info-dialog,
+  #last-session-losses-dialog {
+    width: min(36rem, calc(100vw - 1.5rem));
+    max-height: min(85vh, 42rem);
+    margin: auto;
     padding: 0;
     border: 0;
     border-radius: 0.75rem;
@@ -29,8 +31,10 @@
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
     overflow: hidden;
   }
-  #game-info-dialog[open] { display: flex; flex-direction: column; }
-  #game-info-dialog::backdrop { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); }
+  #game-info-dialog[open],
+  #last-session-losses-dialog[open] { display: flex; flex-direction: column; }
+  #game-info-dialog::backdrop,
+  #last-session-losses-dialog::backdrop { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); }
   .game-info-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.875rem 1.25rem; background: #f9fafb; border-bottom: 1px solid #e5e7eb; flex-shrink: 0; }
   .game-info-title { font-size: 1rem; font-weight: 700; color: #111827; margin: 0; }
   .game-info-close { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 0.375rem; color: #9ca3af; background: transparent; flex-shrink: 0; transition: background-color 150ms ease, color 150ms ease; cursor: pointer; }
@@ -109,8 +113,29 @@
       <div><div class="text-sm font-semibold text-gray-900">New badge: {{ b.name }}</div><div class="text-xs text-gray-500">{{ b.how }}</div></div>
     </div>
     {% endfor %}
-    <a href="{% url 'game_report' %}" class="mt-3 inline-block text-sm text-gray-600 underline hover:text-gray-900"><i class="fi fi-rr-bulb"></i> Where I lost points</a>
+    <button type="button" data-last-session-losses-open aria-haspopup="dialog" aria-controls="last-session-losses-dialog"
+      class="mt-3 inline-flex items-center gap-1.5 text-sm text-gray-600 underline hover:text-gray-900 cursor-pointer"
+      data-testid="last-session-losses-btn"><i class="fi fi-rr-bulb" aria-hidden="true"></i> Where I lost points</button>
   </section>
+  <dialog id="last-session-losses-dialog" data-testid="last-session-losses-dialog" aria-labelledby="last-session-losses-title">
+    <div class="game-info-head">
+      <h2 id="last-session-losses-title" class="game-info-title">Where you lost points</h2>
+      <button type="button" class="game-info-close hit-area" data-last-session-losses-close aria-label="Close">
+        <i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="game-info-body text-left">
+      {% if r.losses.answers %}
+      {% include "beetles/includes/game_losses.html" with losses=r.losses period="this session" embedded=True %}
+      {% else %}
+      <p class="text-sm text-gray-600">No checked beetles in this session &mdash; point losses only appear for known (validated) beetles.</p>
+      {% endif %}
+    </div>
+    <div class="game-info-foot">
+      <a href="{% url 'game_report' %}" class="text-sm text-gray-600 underline hover:text-gray-900" data-testid="last-session-losses-full-report">Full performance report</a>
+      <button type="button" class="btn-secondary" data-last-session-losses-close>Close</button>
+    </div>
+  </dialog>
   {% endwith %}
   {% endif %}
 
@@ -130,8 +155,12 @@
           <span class="font-bold text-gray-900">{{ rewards.level_name }}</span>
           <span class="ml-auto text-sm font-semibold text-gray-900 tabular-nums" data-testid="score">{{ score.score|digit_groups }} pts</span>
         </div>
-        <div class="progress-bar mt-3" role="meter" aria-label="Progress to the next level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{% widthratio rewards.level_progress 1 100 %}">
-          <div class="progress-bar-fill" style="width: {% widthratio rewards.level_progress 1 100 %}%"></div>
+        <div class="mt-3 flex items-center gap-2" data-testid="level-progress-row">
+          <span class="text-xs font-semibold text-gray-700 whitespace-nowrap tabular-nums" data-testid="level-progress-from">Level {{ rewards.level }}</span>
+          <div class="progress-bar flex-1" role="meter" aria-label="Progress to the next level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{% widthratio rewards.level_progress 1 100 %}">
+            <div class="progress-bar-fill" style="width: {% widthratio rewards.level_progress 1 100 %}%"></div>
+          </div>
+          {% if rewards.next %}<span class="text-xs font-semibold text-gray-500 whitespace-nowrap tabular-nums" data-testid="level-progress-to">Level {{ rewards.next.level }}</span>{% endif %}
         </div>
         <div class="mt-1.5 text-xs text-gray-500">
           {% if not rewards.next %}Top level{% else %}{% if rewards.to_next %}{{ rewards.to_next|digit_groups }} pts to {{ rewards.next.name }}{% elif rewards.next.rating_short %}{% widthratio rewards.next.rating_needed 1 100 %}% reliability to {{ rewards.next.name }}{% else %}Almost at {{ rewards.next.name }}{% endif %}{% if rewards.next.perks %}: unlocks {{ rewards.next.perks|join:", "|lower }}{% endif %}{% endif %}
@@ -144,8 +173,8 @@
         </a>
         <a href="{% url 'game_history' %}?day=today" class="p-3 bg-gray-50 border border-gray-100 rounded-2xl flex items-center gap-2 hover:border-gray-300 hover:bg-gray-100" title="Your daily goal adapts to how much you play, like a step goal: it rises when you beat it and eases when you don't (never below {{ goal_floor }})." data-testid="daily-goal">
           <i class="fi fi-rr-bullseye-arrow {% if rewards.goal_met %}text-green-600{% else %}text-gray-400{% endif %}"></i>
-          {# "79 today · goal 20", not "79/20 today" (reads like a fraction over 100%, #gh-today) #}
-          <span class="min-w-0 text-sm font-semibold text-gray-900 leading-snug">{{ rewards.today }} today &middot; goal {{ rewards.goal }}{% if rewards.goal_met %} <i class="fi fi-rr-check text-green-600"></i>{% endif %}</span>
+          {# "79 beetles today · goal 20", not "79/20 today" (reads like a fraction over 100%, #gh-today) #}
+          <span class="min-w-0 text-sm font-semibold text-gray-900 leading-snug">{{ rewards.today }} beetle{{ rewards.today|pluralize }} today &middot; goal {{ rewards.goal }}{% if rewards.goal_met %} <i class="fi fi-rr-check text-green-600"></i>{% endif %}</span>
         </a>
       </div>
     </div>
@@ -161,7 +190,7 @@
   {# Unseen curator reviews shown directly on the Play home #}
   <div class="gh-checked mb-6" data-testid="checked-recap">
     <div class="flex items-baseline justify-between mb-2">
-      <h2 class="text-lg font-semibold text-gray-900">Reviewed by curators{% if checked_new > checked|length %} <span class="text-sm font-normal text-gray-500">({{ checked_new }})</span>{% endif %}</h2>
+      <h2 class="text-lg font-semibold text-gray-900">Reviewed by curators{% if checked_new > checked|length %} <span class="text-sm font-normal text-gray-500">({{ checked_new }} new)</span>{% endif %}</h2>
       <a href="{% url 'game_history' %}?tab=checked" class="text-sm underline text-gray-600 hover:text-gray-900 hit-area">All</a>
     </div>
     <p class="mb-2 text-sm text-gray-600" data-testid="checked-since">Since your last visit: {{ checked_new|digit_groups }} answer{{ checked_new|pluralize }} checked, {% if checked_change > 0 %}+{% endif %}{{ checked_change|floatformat:"-1" }} point{{ checked_change|pluralize }}.</p>
@@ -197,10 +226,17 @@
   <script>
   (function () {
     const dlg = document.getElementById("game-info-dialog");
-    if (dlg) {
+    const lossDlg = document.getElementById("last-session-losses-dialog");
+    if (dlg || lossDlg) {
       document.addEventListener("click", (e) => {
-        if (e.target.closest("[data-game-info-open]")) { if (!dlg.open) dlg.showModal(); return; }
-        if (e.target.closest("[data-game-info-close]") || (e.target === dlg && dlg.open)) { dlg.close(); }
+        if (dlg) {
+          if (e.target.closest("[data-game-info-open]")) { if (!dlg.open) dlg.showModal(); return; }
+          if (e.target.closest("[data-game-info-close]") || (e.target === dlg && dlg.open)) { dlg.close(); return; }
+        }
+        if (lossDlg) {
+          if (e.target.closest("[data-last-session-losses-open]")) { if (!lossDlg.open) lossDlg.showModal(); return; }
+          if (e.target.closest("[data-last-session-losses-close]") || (e.target === lossDlg && lossDlg.open)) { lossDlg.close(); }
+        }
       });
     }
     const box = document.getElementById("share-qr");

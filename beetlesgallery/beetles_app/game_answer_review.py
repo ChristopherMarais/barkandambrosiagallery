@@ -51,22 +51,31 @@ def review(answer, item):
     held = answer.score_hold and not skipped   # its name is being checked: not counted for now
     basis = "skip" if skipped else "held" if held else BASIS.get(row.basis if row else None, "pending")
     losses = game_feedback.answer_losses(answer, row) if row is not None and basis == "truth" else None
+    shown = _shown(answer, item)
+    images, other_rois = _images(answer, item, shown=shown, return_others=True)
     out = {
         "mode": answer.mode, "skipped": skipped, "reported": answer.skipped and answer.score_hold, "held": held,
         # "Seen before": on each photo it applies to (seen, per photo in the order shown; a grid marks its tiles, #600)
         "again": (answer.is_retry or answer.seen_before) and answer.mode not in ("odd", "select"),
-        "images": _images(answer, item), "verdict": None,
+        "images": images, "verdict": None,
         "points": _points(row, basis, losses),
         # a big grid's sharp crops load once a photo is zoomed, as in the feed (game_crops.BIG_GRID)
         "sharp_on_zoom": game_crops.sharp_on_zoom(item),
     }
     facts = {}
     if not (skipped or held):
-        shown = _shown(answer, item)
-        opinions = Opinions(answer.player_id, [r.id for r in shown if r is not None and not game_scoring.is_truth(r)])
+        unvalidated = [r.id for r in shown if r is not None and not game_scoring.is_truth(r)]
+        unvalidated += [m.id for more in other_rois for m in more if m is not None and not game_scoring.is_truth(m)]
+        opinions = Opinions(answer.player_id, unvalidated)
         body, facts = BODIES[answer.mode](answer, item, basis, row, losses, opinions)
         out.update(body)
         out["beetles"] = _beetles(answer, shown, opinions)
+        # Each additional photo of the same specimen carries its own AI / player / validated IDs so stepping through
+        # the review gallery shows the prediction for the photo currently on screen, not only the primary one.
+        for image, more in zip(images, other_rois):
+            if image is not None and image.get("photos") and more:
+                for photo_dict, m in zip(image["photos"], more):
+                    photo_dict["beetle"] = _beetle_entry(m, opinions)
         seen = game.seen_recently_ids(answer.player, [t.id for t in shown if t is not None],
                                       now=answer.answered_at, exclude=answer.pk)
         if answer.mode in ("odd", "select"):   # which tiles the player had seen before, each marked (#600)
@@ -326,6 +335,23 @@ def _part(name, rank):
 # ---------------------------------------------------------------------------
 # Every beetle's names on its photo (#541)
 # ---------------------------------------------------------------------------
+def _beetle_entry(roi, opinions):
+    """Names, dots and confidence columns for one ROI (validated truth, or AI + players' opinions)."""
+    if roi is None:
+        return None
+    if game_scoring.is_truth(roi):
+        label = game_feedback._label(roi.taxon)
+        return {"validated": True, "tier": roi.get_label_source_display() or "Verified", "source": "truth",
+                "expert": False, "columns": [], "ranks": [_validated(r, label[r]) for r in RANKS]}
+    said = (opinions.said(roi.id) or {}).get("ranks") or {}
+    tips = opinions.tips(roi.id)
+    ranks = [_likeliest(r, said.get(r), tips.get(r)) for r in RANKS]
+    deepest = next((r for r in reversed(ranks) if r["name"]), None)
+    columns = [c for c in ("ai", "players") if any(r["columns"][c] for r in ranks)]
+    return {"validated": False, "tier": None, "source": deepest["source"] if deepest else "",
+            "expert": bool(deepest and deepest.get("expert")), "columns": columns, "ranks": ranks}
+
+
 def _beetles(answer, shown, opinions):
     """
     For each photo in the order shown (None for one gone since or flagged): {"validated", "tier", "source", "expert",
@@ -334,23 +360,7 @@ def _beetles(answer, shown, opinions):
     heads only those. "source" and "expert" are those of the photo's deepest name, as before.
     """
     flagged = set(answer.flagged or []) if answer.mode in ("odd", "select") else set()
-    out = []
-    for i, roi in enumerate(shown):
-        if roi is None or i in flagged:
-            out.append(None)
-        elif game_scoring.is_truth(roi):
-            label = game_feedback._label(roi.taxon)
-            out.append({"validated": True, "tier": roi.get_label_source_display() or "Verified", "source": "truth",
-                        "expert": False, "columns": [], "ranks": [_validated(r, label[r]) for r in RANKS]})
-        else:
-            said = (opinions.said(roi.id) or {}).get("ranks") or {}
-            tips = opinions.tips(roi.id)
-            ranks = [_likeliest(r, said.get(r), tips.get(r)) for r in RANKS]
-            deepest = next((r for r in reversed(ranks) if r["name"]), None)
-            columns = [c for c in ("ai", "players") if any(r["columns"][c] for r in ranks)]
-            out.append({"validated": False, "tier": None, "source": deepest["source"] if deepest else "",
-                        "expert": bool(deepest and deepest.get("expert")), "columns": columns, "ranks": ranks})
-    return out
+    return [None if (roi is None or i in flagged) else _beetle_entry(roi, opinions) for i, roi in enumerate(shown)]
 
 
 def _validated(rank, name):
@@ -600,27 +610,30 @@ def _shown(answer, item):
     return [answer.roi]
 
 
-def _images(answer, item):
+def _images(answer, item, shown=None, return_others=False):
     """
     The photos as they were shown, for Back, each with its thumbnail (shown first in the whole-photo view, #601), the
     crops the feed showed it with ("small", "large"; so Back draws them from the crops the page has already, not from
     the whole photos) and, for one photo or a pair, the specimen's other photos once the player has unlocked them, so
     the whole photo opened from the review goes through them all.
     """
-    shown = _shown(answer, item)
-    out = [None if r is None else photo(r, user=answer.player) for r in shown]
+    if shown is None:
+        shown = _shown(answer, item)
+    out = [None if r is None else dict(photo(r, user=answer.player), aspect=r.aspect or "") for r in shown]
     for i, (image, roi) in enumerate(zip(out, shown)):
         if image is not None and roi.has_bbox():
             image.update({size: game_crops.crop_url(answer.round_id, answer.index, i, roi, size)
                           for size in game_crops.SIZES})
+    empty_others = [[] for _ in shown]
     if answer.mode in ("odd", "select"):   # a grid shows each beetle on its own
-        return out
+        return (out, empty_others) if return_others else out
     others = [game.specimen_photos(r) if r is not None else [] for r in shown]
     if any(others) and game_levels.SPECIMEN_PHOTOS in game_levels.for_player(answer.player)["perks"]:
         for image, more in zip(out, others):
             if image is not None and more:
                 image["photos"] = [dict(photo(m, user=answer.player), aspect=m.aspect or "") for m in more]
-    return out
+        return (out, others) if return_others else out
+    return (out, empty_others) if return_others else out
 
 
 def thumb_url(roi):
@@ -666,12 +679,12 @@ def _signed(value):
 
 def _headline(out):
     """
-    One short line for the top of the card (#569): "Correct to species · +45", "Correct · Same tribe · +3", "Not quite ·
-    You said Same genus · It's Same tribe · −3", "Found 2 of 3 · 1 wrong · +1.7" (Select all, or Odd One Out with
-    several odd ones), "Not checked yet · +3 so far", "Skipped · −0.3".
+    One short line for the top of the card (#569): "Correct to species · +45 pts", "Correct · Same tribe · +3 pts",
+    "Not quite · You said Same genus · It's Same tribe · −3 pts", "Found 2 of 3 · 1 wrong · +1.7 pts" (Select all, or
+    Odd One Out with several odd ones), "Not checked yet · +3 pts so far", "Skipped · −0.3 pts".
     """
     points = out["points"]
-    amount = _signed(points["earned"])
+    amount = f"{_signed(points['earned'])} pts"
     if out["skipped"]:
         return "Reported · no points" if out["reported"] else f"Skipped · {amount}"
     if out["held"]:

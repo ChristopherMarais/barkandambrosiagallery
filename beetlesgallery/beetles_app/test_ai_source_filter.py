@@ -74,7 +74,7 @@ class AISourceFilterTests(PageBehaviourCase):
         cls.all_ids = cls.ai_ids | cls.non_ai_ids
 
     def _gallery_image_ids(self, query=""):
-        response = self.client.get(f"/beetles/?{query}")
+        response = self.client.get(f"/beetles/?{query}", HTTP_X_REQUESTED_WITH="XMLHttpRequest")
         self.assertEqual(response.status_code, 200)
         return {b.image_asset_id for b in response.context["beetles"]}
 
@@ -132,7 +132,9 @@ class AISourceFilterTests(PageBehaviourCase):
         response = self.client.get("/beetles/")
         self.assertEqual(response.status_code, 200)
 
-        groups = dict(response.context["filter_groups"])
+        filters_res = self.client.get(reverse("gallery_filters"))
+        self.assertEqual(filters_res.status_code, 200)
+        groups = {g["category"]: g["filters"] for g in filters_res.json()["filter_groups"]}
         self.assertIn("Image Details", groups)
         params = [f["param"] for f in groups["Image Details"]]
         self.assertIn("from_ai", params)
@@ -151,9 +153,9 @@ class AISourceFilterTests(PageBehaviourCase):
         self.assertEqual(self._gallery_image_ids("from_ai=No"), self.non_ai_ids)
         self.assertEqual(self._gallery_image_ids("from_ai=Yes&from_ai=No"), self.all_ids)
 
-        # Selected state persists in filter_groups
-        yes_resp = self.client.get("/beetles/?from_ai=Yes")
-        yes_groups = dict(yes_resp.context["filter_groups"])
+        # Selected state persists in both the shell and the lazy filter JSON endpoint
+        yes_resp = self.client.get(reverse("gallery_filters"), {"from_ai": "Yes"})
+        yes_groups = {g["category"]: g["filters"] for g in yes_resp.json()["filter_groups"]}
         yes_cfg = next(f for f in yes_groups["Image Details"] if f["param"] == "from_ai")
         self.assertEqual(yes_cfg["selected"], ["Yes"])
 

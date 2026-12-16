@@ -61,3 +61,44 @@ class SummaryTests(ScoringCase):
         report = self.client.get(reverse("game_report")).content.decode()
         self.assertIn("Where you lost points", report)
         self.assertIn("last 30 days", report)
+
+    def test_post_session_recap_opens_losses_in_a_modal(self):
+        from datetime import timedelta
+
+        ans = self.answer(self.user, self.roi(self.t_affinis), dict(AFFINIS, species=""))
+        self.points(ans)
+        self.client.force_login(self.user)
+        since = int((ans.answered_at - timedelta(minutes=1)).timestamp() * 1000)
+        res = self.client.post(
+            reverse("game_exit"),
+            {"round": str(ans.round_id), "since": since},
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 200)
+        losses = res.json()["recap"]["losses"]
+        self.assertEqual(losses["answers"], 1)
+        self.assertGreater(losses["lost"], 0)
+        self.assertEqual(losses["ranks"][0]["rank"], "species")
+
+        play_html = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
+        self.assertIn('id="recap-learn"', play_html)
+        self.assertIn('aria-controls="recap-losses-dialog"', play_html)
+        self.assertIn('id="recap-losses-dialog"', play_html)
+        self.assertNotIn('href="/game/report/" class="inline-flex items-center justify-center gap-2 px-6 py-3.5', play_html)
+
+    def test_home_last_session_recap_opens_losses_in_a_modal(self):
+        from datetime import timedelta
+
+        ans = self.answer(self.user, self.roi(self.t_affinis), dict(AFFINIS, species=""))
+        self.points(ans)
+        self.client.force_login(self.user)
+        since = int((ans.answered_at - timedelta(minutes=1)).timestamp() * 1000)
+        self.assertEqual(
+            self.client.post(reverse("game_exit"), {"beacon": "1", "round": str(ans.round_id), "since": str(since)}).status_code,
+            204,
+        )
+        home_html = self.client.get(reverse("game_home")).content.decode()
+        self.assertIn('data-testid="last-session-losses-btn"', home_html)
+        self.assertIn('id="last-session-losses-dialog"', home_html)
+        self.assertIn("checked beetle", home_html)
+        self.assertIn("this session", home_html)

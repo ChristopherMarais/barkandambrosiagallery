@@ -12,7 +12,7 @@
     <div class="mt-1 text-sm font-semibold text-gray-500" data-testid="game-card-unplayed">Not played yet</div>
     {% if link %}<span class="inline-block text-xs text-gray-700 underline">Play</span>{% else %}<a href="{% url 'game_play' key %}" class="relative z-10 inline-block text-xs text-gray-700 underline hover:text-gray-900">Play</a>{% endif %}
     {% else %}
-    <div class="mt-1 text-lg font-bold text-gray-900 tabular-nums"{% if title %} title="{{ title }}"{% endif %}>{% if s.accuracy is not None %}{% widthratio s.accuracy 1 100 %}%{% else %}&mdash;{% endif %}</div>
+    <div class="mt-1 text-lg font-bold text-gray-900 tabular-nums"{% if title %} title="{{ title }}"{% endif %}>{% if s.accuracy is not None %}{% widthratio s.accuracy 1 100 %}% <span class="text-xs font-normal text-gray-500">{% if key == 'select' %}perfect{% else %}accuracy{% endif %}</span>{% else %}&mdash;{% endif %}</div>
     <div class="text-xs text-gray-500 tabular-nums">{{ s.points|digit_groups }} pts</div>
     {% endif %}
 </div>

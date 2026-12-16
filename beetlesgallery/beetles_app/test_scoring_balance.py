@@ -318,7 +318,7 @@ class VerdictTests(ReviewCase):
         self.assertEqual([r["verdict"] for r in (right, stopped, overreach)], ["right", "partly", "wrong"])
         self.assertEqual(stopped["points"]["earned"], 21.0)
         self.assertEqual(overreach["points"]["earned"], -35.0)
-        self.assertEqual(overreach["headline"], "Correct to genus · −35")
+        self.assertEqual(overreach["headline"], "Correct to genus · −35 pts")
 
 
 class ConsensusTests(SimpleTestCase):

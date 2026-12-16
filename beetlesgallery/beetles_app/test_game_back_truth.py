@@ -39,9 +39,9 @@ class BackTruthTests(GameCase):
         self.assertEqual([s["validated"] for s in sides].count(False), 1)   # the unvalidated one
         self.assertIn("Xyleborus ferrugineus", [s["name"] for s in sides if s["validated"]])
 
-    def test_the_back_sheet_has_room_for_it_and_its_button_just_says_current_beetle(self):
+    def test_the_back_sheet_has_room_for_it_and_its_button_says_back_to_game(self):
         self.client.force_login(self.user)
         page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         self.assertIn('id="previous-review"', page)
-        self.assertIn('class="btn-primary w-full h-12 text-base rounded-xl">Current beetle</button>', page)
-        self.assertNotIn("Back to the current beetle", page)
+        self.assertIn('class="btn-primary w-full h-12 text-base rounded-xl">Back to game</button>', page)
+        self.assertNotIn("Current beetle", page)
