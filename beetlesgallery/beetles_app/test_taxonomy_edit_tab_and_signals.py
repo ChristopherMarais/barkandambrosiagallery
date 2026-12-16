@@ -156,6 +156,7 @@ class ReadOnlyBrowserAndEditTabTests(KnowledgeCase):
                 self.assertIn('data-testid="taxonomy-edit-banner"', html)
                 self.assertIn(">Editing mode</span>", html)
                 self.assertNotIn("changes apply to taxonomy facts", html)
+                self.assertNotIn("Flagged &amp; updates queue", html)
                 self.assertIn('data-testid="taxonomy-lock-status"', html)
                 self.assertIn('data-testid="mobile-edit-indicator"', html)
                 self.assertNotIn('id="taxonomy-edit-toggle"', html)
