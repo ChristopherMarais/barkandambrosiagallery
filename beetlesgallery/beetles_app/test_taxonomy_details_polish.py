@@ -13,6 +13,7 @@ Tests for Taxonomy Browser Details Polish:
 
 Uses tiny synthetic fixtures only (never real knowledge-graph data).
 """
+import re
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -672,3 +673,35 @@ class ConflictsEveryTaxonLevelTests(KnowledgeCase):
             scaled_items = knowledge.conflicts("genus:Testus", [])
         self.assertGreater(len(scaled_items), len(base_items))
         self.assertEqual(len(scaled_queries), len(base_queries))
+
+
+class GlanceOnlyOpenAndTaxonomyDetailsPlacementTests(KnowledgeCase):
+    """At a glance is the only collapsible open by default; Taxonomy details sits below it and starts closed."""
+
+    def setUp(self):
+        super().setUp()
+        self.load(small_release())
+
+    def test_only_at_a_glance_is_open_and_taxonomy_details_moves_below_it(self):
+        browser_html = self.client.get(reverse("taxonomy_browser")).content.decode()
+        self.assertIn(
+            '<details class="kg-collapsible" id="taxonomy-details-section" data-testid="taxonomy-details-collapsible">',
+            browser_html,
+        )
+        self.assertNotIn('data-testid="taxonomy-details-collapsible" open', browser_html)
+        self.assertNotIn('data-testid="synonyms-collapsible" open', browser_html)
+
+        # In the species facts panel, only At a glance starts open; all other <details> start closed
+        panel_html = self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"}).content.decode()
+        open_details = [
+            tag for tag in re.findall(r"<details\b[^>]*>", panel_html) if re.search(r"\bopen\b", tag)
+        ]
+        self.assertEqual(len(open_details), 1)
+        self.assertIn('data-testid="glance-collapsible"', open_details[0])
+
+        # loadTaxonFacts rescues both #taxonomy-details-section and #synonyms-section and places them after glance
+        js = (STATIC / "js" / "taxon_facts.js").read_text(encoding="utf-8")
+        self.assertIn('document.getElementById("taxonomy-details-section")', js)
+        self.assertIn('document.getElementById("synonyms-section")', js)
+        self.assertIn('glance.insertAdjacentElement("afterend", rescued.taxDet)', js)
+        self.assertIn('rescued.taxDet.insertAdjacentElement("afterend", rescued.syn)', js)

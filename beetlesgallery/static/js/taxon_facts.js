@@ -418,23 +418,38 @@
   window.loadTaxonFacts = function (element, url) {
     element.dataset.kgUrl = url;
     beginTabLoad();
+    function rescuePanelCollapsibles() {
+      var taxDet = document.getElementById("taxonomy-details-section");
+      if (taxDet && element.contains(taxDet) && element.parentNode) {
+        element.parentNode.insertBefore(taxDet, element);
+      }
+      var syn = document.getElementById("synonyms-section");
+      if (syn && element.contains(syn) && element.parentNode) {
+        element.parentNode.insertBefore(syn, element);
+      }
+      return { taxDet: taxDet, syn: syn };
+    }
     return fetch(inMode(url + "?panel=1")).then(read)
       .then(function (html) {
         if (!element.isConnected) return;
-        var syn = document.getElementById("synonyms-section");
-        if (syn && element.contains(syn) && element.parentNode) {
-          element.parentNode.insertBefore(syn, element);
-        }
+        var rescued = rescuePanelCollapsibles();
         element.innerHTML = html;
         var glance = element.querySelector('[data-testid="glance-collapsible"]');
-        if (syn && glance) {
-          glance.insertAdjacentElement("afterend", syn);
+        if (glance) {
+          if (rescued.taxDet) {
+            glance.insertAdjacentElement("afterend", rescued.taxDet);
+            if (rescued.syn) rescued.taxDet.insertAdjacentElement("afterend", rescued.syn);
+          } else if (rescued.syn) {
+            glance.insertAdjacentElement("afterend", rescued.syn);
+          }
         }
         window.highlightFlaggedSections(element);
         if (window.progressiveImages) window.progressiveImages(element);   // its large photos, sharp
       })
       .catch(function () {
-        if (element.isConnected) element.innerHTML = '<p class="kg-note">The facts could not be loaded.</p>';
+        if (!element.isConnected) return;
+        rescuePanelCollapsibles();
+        element.innerHTML = '<p class="kg-note">The facts could not be loaded.</p>';
       })
       .finally(endTabLoad);
   };

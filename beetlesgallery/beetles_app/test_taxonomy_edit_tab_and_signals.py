@@ -649,7 +649,16 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         self.assertNotIn('class="kg-collapsible-chevron" fill="none"', browser_html)
         self.assertIn('data-testid="taxonomy-info-dialog"', browser_html)
         self.assertIn("Flag a fact", browser_html)
-        # Taxonomy details and Described synonyms appear above KG facts (#facts-section)
+        # Taxonomy details starts closed like all other sub-menus (only At a glance opens by default)
+        self.assertIn(
+            'id="taxonomy-details-section" data-testid="taxonomy-details-collapsible">',
+            browser_html,
+        )
+        self.assertNotIn(
+            'data-testid="taxonomy-details-collapsible" open',
+            browser_html,
+        )
+        # Fallback shell order before facts load keeps taxonomy-details before synonyms before facts-section
         self.assertLess(
             browser_html.index('id="taxonomy-details-section"'),
             browser_html.index('id="synonyms-section"'),
@@ -677,10 +686,12 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         species_panel = self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"}).content.decode()
         self.assertIn("fi-rr-flag", species_panel)
 
-        # Described names / synonyms moves directly below At a glance once species facts load
+        # Taxonomy details and Described names / synonyms move below At a glance once species facts load
         js = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "js" / "taxon_facts.js").read_text(encoding="utf-8")
+        self.assertIn('document.getElementById("taxonomy-details-section")', js)
         self.assertIn('document.getElementById("synonyms-section")', js)
-        self.assertIn('glance.insertAdjacentElement("afterend", syn)', js)
+        self.assertIn('glance.insertAdjacentElement("afterend", rescued.taxDet)', js)
+        self.assertIn('rescued.taxDet.insertAdjacentElement("afterend", rescued.syn)', js)
 
     def test_edit_mode_pen_icons_and_standardized_direct_edit_modal(self):
         # Read-only panel shows flag buttons and never edit pen buttons
