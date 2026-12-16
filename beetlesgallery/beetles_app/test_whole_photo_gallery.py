@@ -64,7 +64,7 @@ class GalleryDataTests(ReviewCase):
         # 2. Similarity review: both sides carry their own per-photo AI IDs for their additional specimen photos
         partner = self.photo("SPEC-PARTNER-1", aspect="dorsal")
         self.photo("SPEC-PARTNER-1", aspect="frontal")
-        sim = self.pair(roi_a1, partner, "genus")
+        sim = self.answer({"a": str(roi_a1.id), "b": str(partner.id), "check": False, "mode": "pair"}, {"pair_answer": "genus"})
         side_a_img = next(im for im in sim["images"] if im["aspect"] == "dorsal" and any(p["aspect"] == "lateral" for p in im.get("photos", [])))
         sim_other_sp = next(r for r in side_a_img["photos"][0]["beetle"]["ranks"] if r["rank"] == "species")
         self.assertEqual((sim_other_sp["name"], sim_other_sp["sure"]), ("Xyleborus ferrugineus", 64))
