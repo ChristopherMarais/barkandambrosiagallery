@@ -201,7 +201,8 @@ class SpeciesDraftLockTests(SpeciesDraftTestBase):
             "kind": "edit_species", "target_id": "200", "fields": {"tribe": "Otherini"},
         })
         self.assertEqual(r_stage.status_code, 409)
-        self.assertIn("Draft locked by species-admin-a", r_stage.json()["error"])
+        self.assertEqual(r_stage.json()["locked_by"], "species-admin-a")
+        self.assertIn("locked", r_stage.json()["error"].lower())
 
         self.assertEqual(
             self.post_json("species_draft_unstage", kwargs={"change_id": change_id}).status_code,
