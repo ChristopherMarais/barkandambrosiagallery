@@ -215,9 +215,9 @@ class TaxonomyBrowserOverhaulTests(KnowledgeCase):
 
     def test_clean_stats_no_brackets_and_compact_daughter_cards_without_photo_strip(self):
         sf_panel = self.client.get(reverse("group_page", args=["subfamily", "Scolytinae"]), {"panel": "1"}).content.decode()
-        self.assertIn("<dt>Tribes</dt>", sf_panel)
-        self.assertIn("<dt>Genera</dt>", sf_panel)
-        self.assertIn("<dt>Species</dt>", sf_panel)
+        self.assertIn('<th scope="row">Tribes</th>', sf_panel)
+        self.assertIn('<th scope="row">Genera</th>', sf_panel)
+        self.assertIn('<th scope="row">Species</th>', sf_panel)
         self.assertNotIn("species)", sf_panel)
         self.assertNotIn("Open as a page", sf_panel)
         self.assertNotIn("kg-photos-group", sf_panel)
@@ -225,8 +225,8 @@ class TaxonomyBrowserOverhaulTests(KnowledgeCase):
         self.assertIn('class="kg-collapsible', sf_panel)
 
         genus_panel = self.client.get(reverse("group_page", args=["genus", "Testus"]), {"panel": "1"}).content.decode()
-        self.assertIn("<dt>Species</dt>", genus_panel)
-        self.assertNotIn("<dt>Genera</dt>", genus_panel)
+        self.assertIn('<th scope="row">Species</th>', genus_panel)
+        self.assertNotIn('<th scope="row">Genera</th>', genus_panel)
         self.assertIn('data-taxon-rank="species" data-species-id="T-1"', genus_panel)
 
     def test_species_panel_uses_consistent_collapsible_sections(self):

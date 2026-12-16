@@ -1,2 +1,2 @@
-{% if e.url %}<a href="{{ e.url }}" target="_blank" rel="noopener">{{ e.source.citation|default:e.url }}</a>{% else %}{{ e.source.citation }}{% endif %}
+{% with link=e.best_url|default:e.url %}{% if link %}<a href="{{ link }}" target="_blank" rel="noopener">{{ e.source.citation|default:link }} ↗</a>{% else %}{{ e.source.citation }}{% endif %}{% endwith %}
 <small>{% if e.where %}{{ e.where }}{% endif %}{% if e.where and e.relation %} · {% endif %}{{ e.relation }}{% if e.second_hand %} · repeats an older source{% endif %}{% if e.source.kind == "abstract" %} · only the abstract was read{% endif %}{% if e.edit_id %}{% if e.where or e.relation %} · {% endif %}added on this site{% endif %}</small>

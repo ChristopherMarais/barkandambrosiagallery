@@ -72,7 +72,7 @@
 @container (min-width: 44rem) {
   .kg-glance { grid-template-columns: minmax(16rem, 5fr) minmax(0, 7fr); gap: 2rem; }
   .kg-glance-no-photo { grid-template-columns: 1fr; }
-  .kg-glance-no-photo .kg-about { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; align-items: start; }
+  .kg-glance-no-photo .kg-about { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 1.5rem; align-items: start; }
 }
 
 /* The sections of the page, always in reach. The site's page wrapper hides sideways overflow, which would stop anything
@@ -398,3 +398,71 @@ button.kg-row:hover { background: #f3f4f6; }
 .species-images-header .kg-all { padding: 0.15rem 0.45rem; }
 .kg-flag-notes { margin: 0.35rem 0; padding-left: 0.75rem; border-left: 2px solid #e5e7eb; font-size: 0.8125rem; color: #4b5563; }
 .kg-flag-notes li { padding: 0.1rem 0; }
+
+/* At a glance — crisp table/list presentation with linked sources */
+.kg-glance-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; color: #111827; }
+.kg-glance-table th,
+.kg-glance-table td { padding: 0.5rem 0.25rem; border-bottom: 1px solid #f3f4f6; vertical-align: top; text-align: left; }
+.kg-glance-table tr:last-child th,
+.kg-glance-table tr:last-child td { border-bottom: 0; }
+.kg-glance-table th { width: 7.5rem; font-size: 0.8125rem; font-weight: 500; color: #6b7280; padding-right: 0.75rem; white-space: nowrap; }
+.kg-glance-stat { font-weight: 600; color: #111827; }
+.kg-glance-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; }
+.kg-glance-item { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 1.5rem; }
+.kg-glance-item > button { text-align: left; color: #111827; font-size: 0.875rem; line-height: 1.35; }
+.kg-glance-item > button:hover { text-decoration: underline; text-underline-offset: 2px; }
+.kg-glance-meta { display: inline-flex; align-items: center; gap: 0.25rem; flex-shrink: 0; }
+.kg-glance-count { font-size: 0.75rem; color: #6b7280; white-space: nowrap; }
+.kg-glance-more { margin-top: 0.25rem; }
+.kg-glance-look-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.5rem; line-height: 1.4; }
+.kg-glance-part { font-size: 0.75rem; font-weight: 600; color: #4b5563; min-width: 5.5rem; }
+.kg-glance-states { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.1rem; }
+.kg-glance-state { display: inline-flex; align-items: center; gap: 0.05rem; }
+.kg-glance-state > button { font-size: 0.875rem; color: #111827; }
+.kg-glance-state > button:hover { text-decoration: underline; text-underline-offset: 2px; }
+.kg-sep { color: #9ca3af; margin-right: 0.25rem; }
+.kg-glance-table .kg-differ { color: #92400e; background: #fef3c7; border-radius: 0.25rem; padding: 0.1rem 0.45rem; font-size: 0.8125rem; display: inline-block; }
+
+/* Shared by its species — scannable tables with explicit species coverage */
+.kg-shared-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; margin-top: 0.35rem; }
+.kg-shared-table thead th { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: #6b7280; padding: 0.35rem 0.5rem; border-bottom: 1px solid #e5e7eb; text-align: left; }
+.kg-shared-table tbody th,
+.kg-shared-table tbody td { padding: 0.4rem 0.5rem; border-bottom: 1px solid #f3f4f6; vertical-align: baseline; text-align: left; }
+.kg-shared-table tbody tr[hidden] { display: none; }
+.kg-shared-table tbody tr:hover { background: #f9fafb; }
+.kg-shared-cat { width: 7.5rem; font-size: 0.8125rem; font-weight: 500; color: #6b7280; white-space: nowrap; }
+.kg-shared-aspect { width: 9.5rem; font-size: 0.8125rem; font-weight: 500; color: #4b5563; }
+.kg-shared-link { text-align: left; color: #111827; font-weight: 500; }
+.kg-shared-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.kg-shared-link small { font-weight: 400; color: #6b7280; }
+.kg-col-right { text-align: right !important; white-space: nowrap; }
+.kg-shared-cov { font-size: 0.75rem; color: #6b7280; }
+.kg-shared-traits { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 0.75rem; }
+.kg-shared-part h3 { font-size: 0.8125rem; font-weight: 600; color: #374151; margin: 0 0 0.25rem; }
+.kg-row-compact { grid-template-columns: minmax(0, 1fr) auto; }
+.kg-others-list { font-size: 0.85rem; color: #4b5563; line-height: 1.5; margin: 0.25rem 0; }
+
+/* Explicit pill publication counts & direct Flag-for-review icon buttons */
+.kg-pill-count { color: #6b7280; font-size: 0.72rem; font-weight: 400; margin-left: 0.15rem; }
+.kg-flag-icon-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.65rem; height: 1.65rem; border-radius: 0.375rem; color: #9ca3af; background: transparent; transition: color 0.15s, background-color 0.15s; cursor: pointer; }
+.kg-flag-icon-btn svg { width: 0.875rem; height: 0.875rem; }
+.kg-flag-icon-btn:hover,
+.kg-flag-icon-btn:focus-visible { color: #92400e; background: #fffbeb; }
+.kg-flag-icon-btn--flagged { color: #b45309; background: #fffbeb; }
+.kg-glance-meta .kg-flag-icon-btn { width: 1.35rem; height: 1.35rem; }
+.kg-glance-meta .kg-flag-icon-btn svg { width: 0.75rem; height: 0.75rem; }
+@media (pointer: coarse) { .kg-flag-icon-btn { min-width: 2.25rem; min-height: 2.25rem; } }
+
+/* Clear Flag-for-review box inside the Fact Card dialog */
+.kg-vote-btn { display: inline-flex; align-items: center; gap: 0.4rem; }
+.kg-flag-svg { width: 0.95rem; height: 0.95rem; flex: none; }
+.kg-vote-help { font-size: 0.8125rem; color: #6b7280; line-height: 1.4; flex: 1 1 14rem; }
+.kg-why-note-label { display: block; font-size: 0.8125rem; font-weight: 600; color: #374151; margin-top: 0.6rem; }
+.kg-why-note-label small { font-weight: 400; color: #6b7280; }
+.kg-why-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.45rem; }
+
+@media (max-width: 639px) {
+  .kg-glance-table th { width: 5.75rem; }
+  .kg-shared-cat, .kg-shared-aspect { width: auto; white-space: normal; }
+  .kg-col-right { white-space: normal; }
+}

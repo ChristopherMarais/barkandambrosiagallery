@@ -14,7 +14,7 @@ opens it with its sources. Every category sits inside a consistent collapsible <
   {% endif %}
   {% if n_facts %}
   <p class="kg-note">
-    {% if rank %}What sources say about the {{ rank }} as a whole. {% endif %}Collected from publications; open any fact to inspect its sources or flag it for review.
+    {% if rank %}What sources say about the {{ rank }} as a whole. {% endif %}Click any fact to see all citations, use ↗ to open the primary source, or click the flag icon to flag it for review.
     {% if areas.taxonomy_download %}{% if taxon %}<a href="{% url 'species_csv' csv_args %}" data-testid="facts-csv">Download (CSV)</a>
     {% elif rank != "subfamily" %}<a href="{% url 'group_csv' rank title %}" data-testid="facts-csv">Download with all its species (CSV)</a>{% endif %}{% endif %}
     <a href="{% url 'fact_changes' %}?taxon={{ subject|urlencode }}" data-testid="changes-link">Updates{% if n_waiting %} ({{ n_waiting|digit_groups }} waiting){% endif %}</a>
@@ -23,13 +23,13 @@ opens it with its sources. Every category sits inside a consistent collapsible <
   <p class="kg-note" data-testid="no-facts">{% if rank %}Nothing from the literature about the {{ rank }} as a whole yet.{% else %}Nothing from the literature yet.{% endif %}</p>
   {% endif %}
   {% if jump|length > 1 %}
-  <nav class="kg-jump" aria-label="Sections">{% for key, label, count in jump %}<a href="#kg-{{ key }}"{% if key == "differ" %} class="kg-differ"{% endif %}>{{ label }} <span>{{ count|digit_groups }}</span></a>{% endfor %}</nav>
+  <nav class="kg-jump" aria-label="Sections">{% for key, label, count in jump %}<a href="#kg-{{ key }}"{% if key == "differ" %} class="kg-differ"{% endif %} title="{{ label }}: {{ count|digit_groups_text }} item{{ count|pluralize }}">{{ label }} <span>{{ count|digit_groups }}</span></a>{% endfor %}</nav>
   {% endif %}
 
   {% for list in lists %}
   <details class="kg-collapsible kg-section" id="kg-{{ list.key }}" data-testid="kg-section-{{ list.key }}">
     <summary>
-      <span class="kg-collapsible-title">{{ list.title }} <span class="kg-collapsible-count">{{ list.facts|length|digit_groups }}</span></span>
+      <span class="kg-collapsible-title">{{ list.title }} <span class="kg-collapsible-count">{{ list.facts|length|digit_groups }} fact{{ list.facts|length|pluralize }}</span></span>
       <span class="kg-collapsible-actions">{% include "beetles/includes/fact_add_button.html" with section=list.key %}<svg class="kg-collapsible-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></span>
     </summary>
     <div class="kg-collapsible-body">
@@ -37,10 +37,10 @@ opens it with its sources. Every category sits inside a consistent collapsible <
         {% for f in list.facts %}<li{% if forloop.counter > shown %} hidden{% endif %}><div class="kg-row-wrap"><button type="button" class="kg-row" data-fact="{{ f.fact_id }}">
           <span class="kg-what">{% if f.name %}<i>{{ f.name }}</i> <small>{{ f.author }}</small>{% else %}{{ f.label }}{% endif %} {% include "beetles/includes/fact_mark.html" %}</span>
           <span class="kg-how">{{ f.aspect }}{% if f.aspect and f.group %} · {% endif %}{{ f.group }}</span>
-          <span class="kg-works">{% include "beetles/includes/fact_game_signal.html" %}{% include "beetles/includes/fact_tally.html" %}{% if f.disputed %}<em>sources differ</em>{% endif %}{{ f.works|digit_groups }} work{{ f.works|pluralize }}</span>
-        </button>{% if f.primary_source_url %}<a href="{{ f.primary_source_url }}" target="_blank" rel="noopener" class="kg-src-link" data-testid="fact-primary-source" title="Open primary source" aria-label="Open primary source">↗</a>{% endif %}</div></li>{% endfor %}
+          <span class="kg-works" title="Reported by {{ f.works|digit_groups_text }} independent publication{{ f.works|pluralize }}">{% include "beetles/includes/fact_game_signal.html" %}{% include "beetles/includes/fact_tally.html" %}{% if f.disputed %}<em>sources differ</em>{% endif %}{{ f.works|digit_groups }} publication{{ f.works|pluralize }}</span>
+        </button>{% if areas.facts_vote %}<button type="button" class="kg-flag-icon-btn{% if f.question %} kg-flag-icon-btn--flagged{% endif %}" data-fact-flag="{{ f.fact_id }}" title="{% if f.question %}Flagged for review — click to view or update{% else %}Flag this fact for editor review{% endif %}" aria-label="Flag fact for review"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5v11"/><path d="M3 3h8.5l-1.75 3L11.5 9H3"/></svg></button>{% endif %}{% if f.primary_source_url %}<a href="{{ f.primary_source_url }}" target="_blank" rel="noopener" class="kg-src-link" data-testid="fact-primary-source" title="Source: {{ f.primary_source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}</div></li>{% endfor %}
       </ul>
-      {% if list.facts|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ list.facts|length|digit_groups }}</button>{% endif %}
+      {% if list.facts|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ list.facts|length|digit_groups }} facts</button>{% endif %}
     </div>
   </details>
   {% endfor %}
@@ -48,11 +48,11 @@ opens it with its sources. Every category sits inside a consistent collapsible <
   {% for hint in hints %}
   <details class="kg-collapsible kg-section" id="kg-{{ hint.key }}" data-testid="of-genus">
     <summary>
-      <span class="kg-collapsible-title">{{ hint.title }}</span>
+      <span class="kg-collapsible-title">{{ hint.title }} <span class="kg-collapsible-count">from genus</span></span>
       <span class="kg-collapsible-actions">{% include "beetles/includes/fact_add_button.html" with section=hint.key %}<svg class="kg-collapsible-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></span>
     </summary>
     <div class="kg-collapsible-body">
-      <p class="kg-hint">Nothing recorded for this species. {% if hint.shared %}In its genus <a href="{% url 'group_page' 'genus' taxon.genus %}#kg-shared" data-taxon-rank="genus" data-taxon-name="{{ taxon.genus }}"><i>{{ taxon.genus }}</i></a>: {% for one in hint.shared %}{% if not forloop.first %}, {% endif %}{% if one.italic %}<i>{{ one.name }}</i>{% else %}{{ one.name }}{% endif %} <small>({% if one.n == one.of %}all {{ one.of|digit_groups }}{% else %}{{ one.n|digit_groups }} of {{ one.of|digit_groups }}{% endif %} species with records)</small>{% endfor %}.{% else %}Sources say of its genus <a href="{% url 'group_page' 'genus' taxon.genus %}" data-taxon-rank="genus" data-taxon-name="{{ taxon.genus }}"><i>{{ taxon.genus }}</i></a> as a whole: {% for f in hint.stated %}{% if not forloop.first %}, {% endif %}<button type="button" data-fact="{{ f.fact_id }}">{% if f.name %}<i>{{ f.name }}</i>{% else %}{{ f.label }}{% endif %}</button>{% endfor %}.{% endif %}</p>
+      <p class="kg-hint">Nothing recorded for this species. {% if hint.shared %}In its genus <a href="{% url 'group_page' 'genus' taxon.genus %}#kg-shared" data-taxon-rank="genus" data-taxon-name="{{ taxon.genus }}"><i>{{ taxon.genus }}</i></a>: {% for one in hint.shared %}{% if not forloop.first %}, {% endif %}{% if one.italic %}<i>{{ one.name }}</i>{% else %}{{ one.name }}{% endif %} <small>({% if one.n == one.of %}all {{ one.of|digit_groups }}{% else %}{{ one.n|digit_groups }} of {{ one.of|digit_groups }}{% endif %} species with records)</small>{% endfor %}.{% else %}Sources say of its genus <a href="{% url 'group_page' 'genus' taxon.genus %}" data-taxon-rank="genus" data-taxon-name="{{ taxon.genus }}"><i>{{ taxon.genus }}</i></a> as a whole: {% for f in hint.stated %}{% if not forloop.first %}, {% endif %}<span class="kg-pill-wrap"><button type="button" data-fact="{{ f.fact_id }}">{% if f.name %}<i>{{ f.name }}</i>{% else %}{{ f.label }}{% endif %}</button>{% if f.primary_source_url %}<a href="{{ f.primary_source_url }}" target="_blank" rel="noopener" class="kg-src-link kg-src-link--pill" data-testid="fact-primary-source" title="Source: {{ f.primary_source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}</span>{% endfor %}.{% endif %}</p>
     </div>
   </details>
   {% endfor %}
@@ -60,7 +60,7 @@ opens it with its sources. Every category sits inside a consistent collapsible <
   {% if places %}
   <details class="kg-collapsible kg-section" id="kg-places" data-testid="kg-section-places">
     <summary>
-      <span class="kg-collapsible-title">Distribution <span class="kg-collapsible-count">{{ n_places|digit_groups }}</span></span>
+      <span class="kg-collapsible-title">Distribution <span class="kg-collapsible-count">{{ n_places|digit_groups }} place{{ n_places|pluralize }}</span></span>
       <span class="kg-collapsible-actions">{% include "beetles/includes/fact_add_button.html" with section="places" %}<svg class="kg-collapsible-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></span>
     </summary>
     <div class="kg-collapsible-body">
@@ -71,12 +71,12 @@ opens it with its sources. Every category sits inside a consistent collapsible <
           {% if row.fact %}<div class="kg-row-wrap"><button type="button" class="kg-row" data-fact="{{ row.fact.fact_id }}">
             <span class="kg-what">{{ row.country }} {% with f=row.fact %}{% include "beetles/includes/fact_mark.html" %}{% endwith %}</span>
             <span class="kg-how">{{ row.fact.aspect }}</span>
-            <span class="kg-works">{% with f=row.fact %}{% include "beetles/includes/fact_game_signal.html" %}{% include "beetles/includes/fact_tally.html" %}{% endwith %}{% if row.fact.disputed %}<em>sources differ</em>{% endif %}{{ row.fact.works|digit_groups }} work{{ row.fact.works|pluralize }}</span>
-          </button>{% if row.fact.primary_source_url %}<a href="{{ row.fact.primary_source_url }}" target="_blank" rel="noopener" class="kg-src-link" data-testid="fact-primary-source" title="Open primary source" aria-label="Open primary source">↗</a>{% endif %}</div>{% else %}<span class="kg-row kg-row-plain"><span class="kg-what">{{ row.country }}</span></span>{% endif %}
-          {% if row.parts %}<div class="kg-pills kg-parts">{% for f in row.parts %}<span class="kg-pill-wrap"><button type="button" class="kg-pill{% if f.disputed %} kg-pill-differ{% endif %}" data-fact="{{ f.fact_id }}">{{ f.label }}{% if f.aspect %} <small>{{ f.aspect }}</small>{% endif %}{% include "beetles/includes/fact_game_signal.html" %}{% include "beetles/includes/fact_tally.html" %}</button>{% if f.primary_source_url %}<a href="{{ f.primary_source_url }}" target="_blank" rel="noopener" class="kg-src-link kg-src-link--pill" data-testid="fact-primary-source" title="Open primary source" aria-label="Open primary source">↗</a>{% endif %}</span>{% endfor %}</div>{% endif %}
+            <span class="kg-works" title="Reported by {{ row.fact.works|digit_groups_text }} independent publication{{ row.fact.works|pluralize }}">{% with f=row.fact %}{% include "beetles/includes/fact_game_signal.html" %}{% include "beetles/includes/fact_tally.html" %}{% endwith %}{% if row.fact.disputed %}<em>sources differ</em>{% endif %}{{ row.fact.works|digit_groups }} publication{{ row.fact.works|pluralize }}</span>
+          </button>{% if areas.facts_vote %}<button type="button" class="kg-flag-icon-btn{% if row.fact.question %} kg-flag-icon-btn--flagged{% endif %}" data-fact-flag="{{ row.fact.fact_id }}" title="{% if row.fact.question %}Flagged for review — click to view or update{% else %}Flag this fact for editor review{% endif %}" aria-label="Flag fact for review"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5v11"/><path d="M3 3h8.5l-1.75 3L11.5 9H3"/></svg></button>{% endif %}{% if row.fact.primary_source_url %}<a href="{{ row.fact.primary_source_url }}" target="_blank" rel="noopener" class="kg-src-link" data-testid="fact-primary-source" title="Source: {{ row.fact.primary_source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}</div>{% else %}<span class="kg-row kg-row-plain"><span class="kg-what">{{ row.country }}</span></span>{% endif %}
+          {% if row.parts %}<div class="kg-pills kg-parts">{% for f in row.parts %}<span class="kg-pill-wrap"><button type="button" class="kg-pill{% if f.disputed %} kg-pill-differ{% endif %}" data-fact="{{ f.fact_id }}">{{ f.label }}{% if f.aspect %} <small>{{ f.aspect }}</small>{% endif %}{% if f.works > 1 %} <small class="kg-pill-count" title="Reported by {{ f.works|digit_groups_text }} independent publications">· {{ f.works|digit_groups }} publications</small>{% endif %}{% include "beetles/includes/fact_game_signal.html" %}{% include "beetles/includes/fact_tally.html" %}</button>{% if f.primary_source_url %}<a href="{{ f.primary_source_url }}" target="_blank" rel="noopener" class="kg-src-link kg-src-link--pill" data-testid="fact-primary-source" title="Source: {{ f.primary_source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}</span>{% endfor %}</div>{% endif %}
         </li>{% endfor %}
       </ul>
-      {% if countries|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ countries|length }}</button>{% endif %}
+      {% if countries|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ countries|length }} places</button>{% endif %}
       {% endfor %}
     </div>
   </details>
@@ -85,7 +85,7 @@ opens it with its sources. Every category sits inside a consistent collapsible <
   {% if size %}
   <details class="kg-collapsible kg-section" id="kg-size" data-testid="kg-section-size">
     <summary>
-      <span class="kg-collapsible-title">Size <span class="kg-collapsible-count">{{ size|length }}</span></span>
+      <span class="kg-collapsible-title">Size <span class="kg-collapsible-count">{{ size|length|digit_groups }} measurement{{ size|length|pluralize }}</span></span>
       <span class="kg-collapsible-actions">{% include "beetles/includes/fact_add_button.html" with section="size" %}<svg class="kg-collapsible-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></span>
     </summary>
     <div class="kg-collapsible-body">
@@ -93,10 +93,10 @@ opens it with its sources. Every category sits inside a consistent collapsible <
         {% for f in size %}<li{% if forloop.counter > shown %} hidden{% endif %}><div class="kg-row-wrap"><button type="button" class="kg-row" data-fact="{{ f.fact_id }}">
           <span class="kg-what">{% if f.predicate == "has_measurement" %}{{ f.label }}{% else %}{{ f.aspect }} <i>{{ f.label }}</i>{% endif %} {% include "beetles/includes/fact_mark.html" %}</span>
           <span class="kg-how">{% if f.predicate == "has_measurement" %}{{ f.aspect }}{% if f.sex %}, {{ f.sex }}{% endif %}{% endif %}</span>
-          <span class="kg-works">{% include "beetles/includes/fact_game_signal.html" %}{% include "beetles/includes/fact_tally.html" %}{% if f.disputed %}<em>sources differ</em>{% endif %}{{ f.works|digit_groups }} work{{ f.works|pluralize }}</span>
-        </button>{% if f.primary_source_url %}<a href="{{ f.primary_source_url }}" target="_blank" rel="noopener" class="kg-src-link" data-testid="fact-primary-source" title="Open primary source" aria-label="Open primary source">↗</a>{% endif %}</div></li>{% endfor %}
+          <span class="kg-works" title="Reported by {{ f.works|digit_groups_text }} independent publication{{ f.works|pluralize }}">{% include "beetles/includes/fact_game_signal.html" %}{% include "beetles/includes/fact_tally.html" %}{% if f.disputed %}<em>sources differ</em>{% endif %}{{ f.works|digit_groups }} publication{{ f.works|pluralize }}</span>
+        </button>{% if areas.facts_vote %}<button type="button" class="kg-flag-icon-btn{% if f.question %} kg-flag-icon-btn--flagged{% endif %}" data-fact-flag="{{ f.fact_id }}" title="{% if f.question %}Flagged for review — click to view or update{% else %}Flag this fact for editor review{% endif %}" aria-label="Flag fact for review"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5v11"/><path d="M3 3h8.5l-1.75 3L11.5 9H3"/></svg></button>{% endif %}{% if f.primary_source_url %}<a href="{{ f.primary_source_url }}" target="_blank" rel="noopener" class="kg-src-link" data-testid="fact-primary-source" title="Source: {{ f.primary_source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}</div></li>{% endfor %}
       </ul>
-      {% if size|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ size|length }}</button>{% endif %}
+      {% if size|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ size|length }} measurements</button>{% endif %}
     </div>
   </details>
   {% endif %}
@@ -104,7 +104,7 @@ opens it with its sources. Every category sits inside a consistent collapsible <
   {% if traits %}
   <details class="kg-collapsible kg-section" id="kg-traits" data-testid="kg-section-traits">
     <summary>
-      <span class="kg-collapsible-title">Morphology <span class="kg-collapsible-count">{{ n_traits|digit_groups }}</span></span>
+      <span class="kg-collapsible-title">Morphology <span class="kg-collapsible-count">{% if n_traits %}{{ n_traits|digit_groups }} trait{{ n_traits|pluralize }}{% else %}{{ n_from_group|digit_groups }} from genus{% endif %}</span></span>
       <span class="kg-collapsible-actions">{% include "beetles/includes/fact_add_button.html" with section="traits" %}<svg class="kg-collapsible-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></span>
     </summary>
     <div class="kg-collapsible-body">
@@ -116,10 +116,10 @@ opens it with its sources. Every category sits inside a consistent collapsible <
           <ul class="kg-list">
             {% for aspect, facts in characters %}<li class="kg-trait"{% if forloop.counter > 6 %} hidden{% endif %}>
               <span class="kg-how">{{ aspect }}</span>
-              <span class="kg-pills">{% for f in facts %}{% if f.of %}<button type="button" class="kg-pill kg-pill-above" data-kg-load="{{ f.link }}">{{ f.label }}{% if f.sex %} <small>{{ f.sex }}</small>{% endif %} <small>from its genus, {% if f.n == f.of %}all {{ f.of }}{% else %}{{ f.n }} of {{ f.of }}{% endif %}</small></button>{% else %}<span class="kg-pill-wrap"><button type="button" class="kg-pill{% if f.disputed %} kg-pill-differ{% endif %}" data-fact="{{ f.fact_id }}"{% if f.works > 1 %} title="{{ f.works }} works say so"{% endif %}>{{ f.label }}{% if f.sex %} <small>{{ f.sex }}</small>{% endif %}{% if f.works > 1 %} <b>{{ f.works }}</b>{% endif %} {% include "beetles/includes/fact_mark.html" %}{% include "beetles/includes/fact_game_signal.html" %}{% include "beetles/includes/fact_tally.html" %}</button>{% if f.primary_source_url %}<a href="{{ f.primary_source_url }}" target="_blank" rel="noopener" class="kg-src-link kg-src-link--pill" data-testid="fact-primary-source" title="Open primary source" aria-label="Open primary source">↗</a>{% endif %}</span>{% endif %}{% endfor %}</span>
+              <span class="kg-pills">{% for f in facts %}{% if f.of %}<button type="button" class="kg-pill kg-pill-above" data-kg-load="{{ f.link }}">{{ f.label }}{% if f.sex %} <small>{{ f.sex }}</small>{% endif %} <small>from its genus, {% if f.n == f.of %}all {{ f.of }} species{% else %}{{ f.n }} of {{ f.of }} species{% endif %}</small></button>{% else %}<span class="kg-pill-wrap"><button type="button" class="kg-pill{% if f.disputed %} kg-pill-differ{% endif %}" data-fact="{{ f.fact_id }}"{% if f.works > 1 %} title="Reported by {{ f.works|digit_groups_text }} independent publications"{% endif %}>{{ f.label }}{% if f.sex %} <small>{{ f.sex }}</small>{% endif %}{% if f.works > 1 %} <small class="kg-pill-count">· {{ f.works|digit_groups }} publications</small>{% endif %} {% include "beetles/includes/fact_mark.html" %}{% include "beetles/includes/fact_game_signal.html" %}{% include "beetles/includes/fact_tally.html" %}</button>{% if f.primary_source_url %}<a href="{{ f.primary_source_url }}" target="_blank" rel="noopener" class="kg-src-link kg-src-link--pill" data-testid="fact-primary-source" title="Source: {{ f.primary_source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}</span>{% endif %}{% endfor %}</span>
             </li>{% endfor %}
           </ul>
-          {% if characters|length > 6 %}<button type="button" class="kg-all" data-kg-all>Show all {{ characters|length }}</button>{% endif %}
+          {% if characters|length > 6 %}<button type="button" class="kg-all" data-kg-all>Show all {{ characters|length }} traits</button>{% endif %}
         </div>
         {% endfor %}
       </div>
@@ -130,17 +130,17 @@ opens it with its sources. Every category sits inside a consistent collapsible <
   {% if conflicts %}
   <details class="kg-collapsible kg-section" id="kg-differ" data-testid="kg-section-differ">
     <summary>
-      <span class="kg-collapsible-title">Where sources differ <span class="kg-collapsible-count">{{ conflicts|length }}</span></span>
+      <span class="kg-collapsible-title">Where sources differ <span class="kg-collapsible-count">{{ conflicts|length|digit_groups }} conflict{{ conflicts|length|pluralize }}</span></span>
       <svg class="kg-collapsible-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
     </summary>
     <div class="kg-collapsible-body">
       <ul class="kg-list">
         {% for c in conflicts %}<li class="kg-conflict"{% if forloop.counter > shown %} hidden{% endif %} data-testid="conflict">
           <span class="kg-what">{{ c.topic|capfirst }}</span>
-          <span class="kg-sides">{% for side in c.sides %}{% if not forloop.first %}<span class="kg-or">or</span>{% endif %}<span class="kg-side">{% if side.facts %}{% with f=side.facts.0 %}<button type="button" class="kg-pill kg-pill-differ" data-fact="{{ f.fact_id }}">{{ side.says }}{% if f.sex %} <small>{{ f.sex }}</small>{% endif %}{% if c.kind != "status_native_vs_introduced" %} <b>{{ f.works|digit_groups }}</b>{% endif %}{% include "beetles/includes/fact_game_signal.html" %}{% include "beetles/includes/fact_tally.html" %}</button>{% endwith %}{% else %}{{ side.says }}{% endif %}</span>{% endfor %}</span>
+          <span class="kg-sides">{% for side in c.sides %}{% if not forloop.first %}<span class="kg-or">or</span>{% endif %}<span class="kg-side">{% if side.facts %}{% with f=side.facts.0 %}<span class="kg-pill-wrap"><button type="button" class="kg-pill kg-pill-differ" data-fact="{{ f.fact_id }}">{{ side.says }}{% if f.sex %} <small>{{ f.sex }}</small>{% endif %}{% if c.kind != "status_native_vs_introduced" %} <small class="kg-pill-count" title="Reported by {{ f.works|digit_groups_text }} independent publication{{ f.works|pluralize }}">· {{ f.works|digit_groups }} publication{{ f.works|pluralize }}</small>{% endif %}{% include "beetles/includes/fact_game_signal.html" %}{% include "beetles/includes/fact_tally.html" %}</button>{% if f.primary_source_url %}<a href="{{ f.primary_source_url }}" target="_blank" rel="noopener" class="kg-src-link kg-src-link--pill" data-testid="fact-primary-source" title="Source: {{ f.primary_source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}</span>{% endwith %}{% else %}{{ side.says }}{% endif %}</span>{% endfor %}</span>
         </li>{% endfor %}
       </ul>
-      {% if conflicts|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ conflicts|length }}</button>{% endif %}
+      {% if conflicts|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ conflicts|length }} conflicts</button>{% endif %}
     </div>
   </details>
   {% endif %}
@@ -148,16 +148,16 @@ opens it with its sources. Every category sits inside a consistent collapsible <
   {% if keys %}
   <details class="kg-collapsible kg-section" id="kg-keys" data-testid="kg-section-keys">
     <summary>
-      <span class="kg-collapsible-title">Identification keys <span class="kg-collapsible-count">{{ keys|length }}</span></span>
+      <span class="kg-collapsible-title">Identification keys <span class="kg-collapsible-count">{{ keys|length|digit_groups }} key{{ keys|length|pluralize }}</span></span>
       <svg class="kg-collapsible-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
     </summary>
     <div class="kg-collapsible-body">
       <ul class="kg-list kg-works-list">
         {% for k in keys %}<li{% if forloop.counter > shown %} hidden{% endif %}>
-          {% if k.url %}<a href="{{ k.url }}" target="_blank" rel="noopener">{{ k.title|default:"Key" }}</a>{% else %}<b>{{ k.title|default:"Key" }}</b>{% endif %}
+          {% if k.url %}<a href="{{ k.url }}" target="_blank" rel="noopener">{{ k.title|default:"Key" }} ↗</a>{% else %}<b>{{ k.title|default:"Key" }}</b>{% endif %}
           <small>{{ k.citation|truncatechars:170 }}</small></li>{% endfor %}
       </ul>
-      {% if keys|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ keys|length }}</button>{% endif %}
+      {% if keys|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ keys|length }} keys</button>{% endif %}
     </div>
   </details>
   {% endif %}
@@ -165,15 +165,15 @@ opens it with its sources. Every category sits inside a consistent collapsible <
   {% if described %}
   <details class="kg-collapsible kg-section" id="kg-described" data-testid="kg-section-described">
     <summary>
-      <span class="kg-collapsible-title">Described in <span class="kg-collapsible-count">{{ described|length }}</span></span>
+      <span class="kg-collapsible-title">Described in <span class="kg-collapsible-count">{{ described|length|digit_groups }} description{{ described|length|pluralize }}</span></span>
       <svg class="kg-collapsible-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
     </summary>
     <div class="kg-collapsible-body">
       <ul class="kg-list kg-works-list">
         {% for d in described %}<li{% if forloop.counter > shown %} hidden{% endif %}>
-          {% if d.original %}<b class="kg-original">First description</b> {% endif %}{% if d.url %}<a href="{{ d.url }}" target="_blank" rel="noopener">{{ d.citation|truncatechars:200 }}</a>{% else %}{{ d.citation|truncatechars:200 }}{% endif %}</li>{% endfor %}
+          {% if d.original %}<b class="kg-original">First description</b> {% endif %}{% if d.url %}<a href="{{ d.url }}" target="_blank" rel="noopener">{{ d.citation|truncatechars:200 }} ↗</a>{% else %}{{ d.citation|truncatechars:200 }}{% endif %}</li>{% endfor %}
       </ul>
-      {% if described|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ described|length }}</button>{% endif %}
+      {% if described|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ described|length }} descriptions</button>{% endif %}
     </div>
   </details>
   {% endif %}
@@ -181,16 +181,16 @@ opens it with its sources. Every category sits inside a consistent collapsible <
   {% if works %}
   <details class="kg-collapsible kg-section" id="kg-works" data-testid="kg-section-works">
     <summary>
-      <span class="kg-collapsible-title">Publications <span class="kg-collapsible-count">{{ n_works|digit_groups }}</span></span>
+      <span class="kg-collapsible-title">Publications <span class="kg-collapsible-count">{{ n_works|digit_groups }} publication{{ n_works|pluralize }}</span></span>
       <svg class="kg-collapsible-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
     </summary>
     <div class="kg-collapsible-body">
       <ul class="kg-list kg-works-list">
         {% for w in works %}<li{% if forloop.counter > shown %} hidden{% endif %}>
-          {% if w.link %}<a href="{{ w.link }}" target="_blank" rel="noopener">{{ w.citation|truncatechars:200 }}</a>{% else %}{{ w.citation|truncatechars:200 }}{% endif %}
+          {% if w.link %}<a href="{{ w.link }}" target="_blank" rel="noopener">{{ w.citation|truncatechars:200 }} ↗</a>{% else %}{{ w.citation|truncatechars:200 }}{% endif %}
           <small>{{ w.facts|digit_groups }} fact{{ w.facts|pluralize }} on this page</small></li>{% endfor %}
       </ul>
-      {% if works|length > shown %}<button type="button" class="kg-all" data-kg-all>Show {% if n_works > works|length %}the first {{ works|length }}{% else %}all {{ works|length }}{% endif %}</button>{% endif %}
+      {% if works|length > shown %}<button type="button" class="kg-all" data-kg-all>Show {% if n_works > works|length %}the first {{ works|length }}{% else %}all {{ works|length }}{% endif %} publications</button>{% endif %}
     </div>
   </details>
   {% endif %}
@@ -198,12 +198,12 @@ opens it with its sources. Every category sits inside a consistent collapsible <
   {% if dna %}
   <details class="kg-collapsible kg-section" id="kg-dna" data-testid="kg-section-dna">
     <summary>
-      <span class="kg-collapsible-title">DNA records <span class="kg-collapsible-count">{{ dna|length }}</span></span>
+      <span class="kg-collapsible-title">DNA records <span class="kg-collapsible-count">{{ dna|length|digit_groups }} record{{ dna|length|pluralize }}</span></span>
       <svg class="kg-collapsible-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
     </summary>
     <div class="kg-collapsible-body">
-      <div class="kg-pills">{% for f in dna %}<span class="kg-pill-wrap"{% if forloop.counter > 16 %} hidden{% endif %}><button type="button" class="kg-pill" data-fact="{{ f.fact_id }}">{{ f.label }}{% if f.aspect %} <small>{{ f.aspect }}</small>{% endif %}{% include "beetles/includes/fact_game_signal.html" %}{% include "beetles/includes/fact_tally.html" %}</button>{% if f.primary_source_url %}<a href="{{ f.primary_source_url }}" target="_blank" rel="noopener" class="kg-src-link kg-src-link--pill" data-testid="fact-primary-source" title="Open primary source" aria-label="Open primary source">↗</a>{% endif %}</span>{% endfor %}</div>
-      {% if dna|length > 16 %}<button type="button" class="kg-all" data-kg-all>Show all {{ dna|length }}</button>{% endif %}
+      <div class="kg-pills">{% for f in dna %}<span class="kg-pill-wrap"{% if forloop.counter > 16 %} hidden{% endif %}><button type="button" class="kg-pill" data-fact="{{ f.fact_id }}">{{ f.label }}{% if f.aspect %} <small>{{ f.aspect }}</small>{% endif %}{% if f.works > 1 %} <small class="kg-pill-count">· {{ f.works|digit_groups }} publications</small>{% endif %}{% include "beetles/includes/fact_game_signal.html" %}{% include "beetles/includes/fact_tally.html" %}</button>{% if f.primary_source_url %}<a href="{{ f.primary_source_url }}" target="_blank" rel="noopener" class="kg-src-link kg-src-link--pill" data-testid="fact-primary-source" title="Source: {{ f.primary_source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}</span>{% endfor %}</div>
+      {% if dna|length > 16 %}<button type="button" class="kg-all" data-kg-all>Show all {{ dna|length }} records</button>{% endif %}
     </div>
   </details>
   {% endif %}

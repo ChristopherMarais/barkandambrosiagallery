@@ -130,21 +130,29 @@
     body.querySelectorAll(".kg-comment-text a").forEach(function (a) { a.target = "_blank"; a.rel = "noopener nofollow"; });
   }
 
-  // Update the Flagged badge beside the fact wherever the page lists it
+  // Update the Flagged badge and direct flag icon beside the fact wherever the page lists it
   function showVotes(id, tally) {
+    var flagged = Boolean(tally && tally.childElementCount);
     document.querySelectorAll("[data-fact]").forEach(function (el) {
       if (el.dataset.fact !== id || el.closest("#fact-dialog, .kg-glance")) return;
       var old = el.querySelector(".kg-tally");
       if (old) old.remove();
-      if (tally && tally.childElementCount) {
+      if (flagged) {
         var works = el.querySelector(".kg-works");
         if (works) works.prepend(tally.cloneNode(true)); else el.append(tally.cloneNode(true));
       }
     });
+    document.querySelectorAll("[data-fact-flag]").forEach(function (btn) {
+      if (btn.dataset.factFlag !== id || btn.closest("#fact-dialog")) return;
+      btn.classList.toggle("kg-flag-icon-btn--flagged", flagged);
+    });
   }
 
-  function openFact(id, every) {
-    load("/taxonomy/facts/" + encodeURIComponent(id) + "/" + (every ? "?all=1" : ""), id, every);
+  function openFact(id, every, openFlag) {
+    var params = [];
+    if (every) params.push("all=1");
+    if (openFlag) params.push("flag=1");
+    load("/taxonomy/facts/" + encodeURIComponent(id) + "/" + (params.length ? "?" + params.join("&") : ""), id, every);
   }
 
   // Anything the box can show: a fact (id), or the form for a new one (no id, so no previous and next)
@@ -205,6 +213,8 @@
       }
       return;
     }
+    var flagBtn = e.target.closest("[data-fact-flag]");
+    if (flagBtn) { openFact(flagBtn.dataset.factFlag, false, true); return; }
     var fact = e.target.closest("[data-fact]");
     if (fact) { openFact(fact.dataset.fact); return; }
     var step = e.target.closest("[data-kg-step]");
@@ -214,6 +224,14 @@
       var why = document.getElementById("kg-why");
       why.hidden = !why.hidden;
       question.setAttribute("aria-expanded", String(!why.hidden));
+      return;
+    }
+    var cancelFlag = e.target.closest("[data-kg-question-cancel]");
+    if (cancelFlag) {
+      var whyForm = document.getElementById("kg-why");
+      var toggleBtn = document.querySelector("[data-kg-question]");
+      if (whyForm) whyForm.hidden = true;
+      if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "false");
       return;
     }
     var form = e.target.closest("[data-kg-load]");
@@ -227,7 +245,7 @@
     if (every) { openFact(every.dataset.kgEvery, true); return; }
     var all = e.target.closest("[data-kg-all]");
     if (all) {
-      all.previousElementSibling.querySelectorAll(":scope > [hidden]").forEach(function (one) { one.hidden = false; });
+      all.previousElementSibling.querySelectorAll(":scope > [hidden], :scope > tbody > [hidden]").forEach(function (one) { one.hidden = false; });
       all.remove();
     }
   });

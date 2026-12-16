@@ -1,6 +1,7 @@
 {% load static beetle_tags %}{% comment %}
-What a taxon is at a glance: main facts in words and a map (knowledge.glance). Higher taxa show compact daughter-taxa
-cards instead of a separate 4-photo strip; species pages show photos on standalone pages while the browser renders them.
+What a taxon is at a glance: structured table/list with linked primary sources and a distribution map (knowledge.glance).
+Higher taxa show compact daughter-taxa cards instead of a separate 4-photo strip; species pages show photos on standalone
+pages while the taxonomy browser renders them.
 {% endcomment %}{% static 'img/world.svg' as world %}
 <div class="kg-glance{% if not images or panel or rank %} kg-glance-no-photo{% endif %}" data-testid="glance">
   {% if images and not panel and not rank %}
@@ -11,23 +12,105 @@ cards instead of a separate 4-photo strip; species pages show photos on standalo
 
   <div class="kg-about">
     {% if glance.length or glance.looks or glance.lists or glance.continents or glance_counts or conflicts %}
-    <dl class="kg-box">
-      {% for stat_label, stat_count in glance_counts %}
-      <div><dt>{{ stat_label }}</dt><dd>{{ stat_count|digit_groups }}</dd></div>
-      {% endfor %}
-      {% if glance.length %}<div><dt>Length</dt><dd>{{ glance.length }}</dd></div>{% endif %}
-      {% if glance.looks %}<div><dt>Looks</dt><dd>{{ glance.looks|capfirst }}</dd></div>{% endif %}
-      {% for list in glance.lists %}
-      <div><dt>{{ list.title }}</dt><dd>{% for one in list.top %}{% if not forloop.first %}, {% endif %}{% if one.fact %}<button type="button" data-fact="{{ one.fact }}">{% if one.italic %}<i>{{ one.name }}</i>{% else %}{{ one.name }}{% endif %}</button>{% else %}{% if one.italic %}<i>{{ one.name }}</i>{% else %}{{ one.name }}{% endif %} <small>{{ one.species|digit_groups }} species</small>{% endif %}{% endfor %}{% if list.more > 0 %} {% if rank %}<small>and {{ list.more|digit_groups }} more</small>{% else %}<a class="kg-more" href="#kg-{{ list.section }}">+{{ list.more|digit_groups }}</a>{% endif %}{% endif %}</dd></div>
-      {% endfor %}
-      {% if glance.continents %}<div><dt>Lives in</dt><dd>{{ glance.continents|join:", " }} {% if rank %}<small>{{ glance.n_countries|digit_groups }} countr{{ glance.n_countries|pluralize:"y,ies" }}</small>{% else %}<a class="kg-more" href="#kg-places">{{ glance.n_countries|digit_groups }} countr{{ glance.n_countries|pluralize:"y,ies" }} in all</a>{% endif %}</dd></div>{% endif %}
-      {% if conflicts %}<div><dt>Sources differ</dt><dd><a class="kg-differ" href="#kg-differ">on {{ conflicts|length }} point{{ conflicts|length|pluralize }}</a></dd></div>{% endif %}
-    </dl>
+    <table class="kg-glance-table" data-testid="glance-table">
+      <tbody>
+        {% for stat_label, stat_count in glance_counts %}
+        <tr>
+          <th scope="row">{{ stat_label }}</th>
+          <td><span class="kg-glance-stat">{{ stat_count|digit_groups }}</span></td>
+        </tr>
+        {% endfor %}
+        {% if glance.length %}
+        <tr>
+          <th scope="row">Length</th>
+          <td>
+            {% if glance.length_fact_id %}
+            <div class="kg-glance-item">
+              <button type="button" data-fact="{{ glance.length_fact_id }}">{{ glance.length }}</button>
+              <span class="kg-glance-meta">
+                {% if glance.length_works %}<span class="kg-glance-count" title="Reported by {{ glance.length_works|digit_groups_text }} independent publication{{ glance.length_works|pluralize }}">{{ glance.length_works|digit_groups }} publication{{ glance.length_works|pluralize }}</span>{% endif %}
+                {% if areas.facts_vote %}<button type="button" class="kg-flag-icon-btn" data-fact-flag="{{ glance.length_fact_id }}" title="Flag this fact for editor review" aria-label="Flag fact for review"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5v11"/><path d="M3 3h8.5l-1.75 3L11.5 9H3"/></svg></button>{% endif %}
+                {% if glance.length_source_url %}<a href="{{ glance.length_source_url }}" target="_blank" rel="noopener" class="kg-src-link kg-src-link--pill" data-testid="fact-primary-source" title="Source: {{ glance.length_source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}
+              </span>
+            </div>
+            {% else %}
+            {{ glance.length }}
+            {% endif %}
+          </td>
+        </tr>
+        {% endif %}
+        {% if glance.looks_items %}
+        <tr>
+          <th scope="row">Appearance</th>
+          <td>
+            <ul class="kg-glance-list">
+              {% for item in glance.looks_items %}
+              <li class="kg-glance-look-row">
+                <span class="kg-glance-part">{{ item.part|capfirst }}</span>
+                <span class="kg-glance-states">{% for st in item.states %}{% if not forloop.first %}<span class="kg-sep">, </span>{% endif %}<span class="kg-glance-state">{% if st.fact_id %}<button type="button" data-fact="{{ st.fact_id }}">{{ st.label }}</button>{% if st.source_url %}<a href="{{ st.source_url }}" target="_blank" rel="noopener" class="kg-src-link kg-src-link--pill" data-testid="fact-primary-source" title="Source: {{ st.source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}{% else %}{{ st.label }}{% endif %}</span>{% endfor %}</span>
+              </li>
+              {% endfor %}
+            </ul>
+          </td>
+        </tr>
+        {% elif glance.looks %}
+        <tr>
+          <th scope="row">Appearance</th>
+          <td>{{ glance.looks|capfirst }}</td>
+        </tr>
+        {% endif %}
+        {% for list in glance.lists %}
+        <tr>
+          <th scope="row">{{ list.title }}</th>
+          <td>
+            <ul class="kg-glance-list">
+              {% for one in list.top %}
+              <li class="kg-glance-item">
+                {% if one.fact %}
+                  <button type="button" data-fact="{{ one.fact }}">{% if one.italic %}<i>{{ one.name }}</i>{% else %}{{ one.name }}{% endif %}</button>
+                  <span class="kg-glance-meta">
+                    {% if one.works %}<span class="kg-glance-count" title="Reported by {{ one.works|digit_groups_text }} independent publication{{ one.works|pluralize }}">{{ one.works|digit_groups }} publication{{ one.works|pluralize }}</span>{% endif %}
+                    {% if one.question %}<span class="kg-flagged-badge" title="{{ one.question }} flagged for review">Flagged</span>{% endif %}
+                    {% if areas.facts_vote %}<button type="button" class="kg-flag-icon-btn{% if one.question %} kg-flag-icon-btn--flagged{% endif %}" data-fact-flag="{{ one.fact }}" title="Flag this fact for editor review" aria-label="Flag fact for review"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5v11"/><path d="M3 3h8.5l-1.75 3L11.5 9H3"/></svg></button>{% endif %}
+                    {% if one.source_url %}<a href="{{ one.source_url }}" target="_blank" rel="noopener" class="kg-src-link kg-src-link--pill" data-testid="fact-primary-source" title="Source: {{ one.source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}
+                  </span>
+                {% else %}
+                  <span>{% if one.italic %}<i>{{ one.name }}</i>{% else %}{{ one.name }}{% endif %}</span>
+                  <span class="kg-glance-meta"><span class="kg-glance-count">{{ one.species|digit_groups }} species</span></span>
+                {% endif %}
+              </li>
+              {% endfor %}
+            </ul>
+            {% if list.more > 0 %}
+              <div class="kg-glance-more">{% if rank %}<span class="kg-glance-count">and {{ list.more|digit_groups }} more</span>{% else %}<a class="kg-more" href="#kg-{{ list.section }}">+{{ list.more|digit_groups }} more in {{ list.title|lower }}</a>{% endif %}</div>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        {% if glance.continents %}
+        <tr>
+          <th scope="row">Distribution</th>
+          <td>
+            <div class="kg-glance-item">
+              <span>{{ glance.continents|join:", " }}</span>
+              <span class="kg-glance-meta">{% if rank %}<span class="kg-glance-count">{{ glance.n_countries|digit_groups }} countr{{ glance.n_countries|pluralize:"y,ies" }}</span>{% else %}<a class="kg-more" href="#kg-places">{{ glance.n_countries|digit_groups }} countr{{ glance.n_countries|pluralize:"y,ies" }} in all</a>{% endif %}</span>
+            </div>
+          </td>
+        </tr>
+        {% endif %}
+        {% if conflicts %}
+        <tr>
+          <th scope="row">Sources differ</th>
+          <td><a class="kg-differ" href="#kg-differ">On {{ conflicts|length }} point{{ conflicts|length|pluralize }}</a></td>
+        </tr>
+        {% endif %}
+      </tbody>
+    </table>
     {% endif %}
     {% if glance.countries %}
     <figure class="kg-map" data-testid="map">
-      <svg viewBox="0 0 1000 453" role="img" aria-label="Map: recorded in {{ glance.n_countries }} countr{{ glance.n_countries|pluralize:"y,ies" }}"><use href="{{ world }}#world"/>{% for c in glance.countries %}<use href="{{ world }}#{{ c.code }}" class="kg-{{ c.look }}"{% if c.fact %} data-fact="{{ c.fact }}"{% endif %}><title>{{ c.name }}{% if c.species %}: {{ c.species }} species{% elif c.look == "introduced" %} (introduced){% elif c.look == "few" %} (few works say so){% endif %}</title></use>{% endfor %}</svg>
-      <figcaption>{% if rank %}Darker: more species{% else %}<i class="kg-key kg-recorded"></i> Recorded{% if glance.any_introduced %}<i class="kg-key kg-introduced"></i> Introduced{% endif %}{% if glance.any_few %}<i class="kg-key kg-few"></i> Few works say so{% endif %}{% endif %}</figcaption>
+      <svg viewBox="0 0 1000 453" role="img" aria-label="Map: recorded in {{ glance.n_countries }} countr{{ glance.n_countries|pluralize:"y,ies" }}"><use href="{{ world }}#world"/>{% for c in glance.countries %}<use href="{{ world }}#{{ c.code }}" class="kg-{{ c.look }}"{% if c.fact %} data-fact="{{ c.fact }}"{% endif %}><title>{{ c.name }}{% if c.species %}: {{ c.species }} species{% elif c.look == "introduced" %} (introduced){% elif c.look == "few" %} (few publications){% endif %}</title></use>{% endfor %}</svg>
+      <figcaption>{% if rank %}Darker: more species{% else %}<i class="kg-key kg-recorded"></i> Recorded{% if glance.any_introduced %}<i class="kg-key kg-introduced"></i> Introduced{% endif %}{% if glance.any_few %}<i class="kg-key kg-few"></i> Few publications{% endif %}{% endif %}</figcaption>
     </figure>
     {% endif %}
   </div>

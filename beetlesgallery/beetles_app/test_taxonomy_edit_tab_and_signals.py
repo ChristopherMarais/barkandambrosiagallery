@@ -549,3 +549,68 @@ class PrimarySourceLinksTests(KnowledgeCase):
             self.assertEqual(item["text"], "↗")
             self.assertTrue(item["href"].startswith(("https://", "http://")), item["href"])
         self.assertFalse(any(h.lower().startswith("javascript:") for h in parser.all_hrefs))
+
+
+class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
+    def setUp(self):
+        super().setUp()
+        self.load(small_release())
+        self.client.force_login(self.user)
+
+    def test_at_a_glance_renders_table_with_linked_sources_and_clear_counts(self):
+        panel_html = self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"}).content.decode()
+        self.assertIn('data-testid="glance-table"', panel_html)
+        self.assertIn('data-testid="fact-primary-source"', panel_html)
+        self.assertIn("https://example.org/a", panel_html)
+        self.assertIn("publication", panel_html)
+        # Explicit section header units instead of mysterious bare counts
+        self.assertIn("fact", panel_html)
+        self.assertIn("place", panel_html)
+        self.assertIn("trait", panel_html)
+        # No nested <a> inside <button> anywhere in panel (including glance, conflicts, traits)
+        parser = LinkNestingParser()
+        parser.feed(panel_html)
+        self.assertEqual(parser.nested_links, [])
+
+    def test_shared_by_its_species_renders_table_and_popup_links_sources(self):
+        from beetlesgallery.beetles_app.test_knowledge_shared import family_release
+        from beetlesgallery.beetles_app.testing import make_taxon
+
+        for i in (3, 4, 5):
+            make_taxon(f"T-{i}", scientific_name=f"Testus no{i}", genus="Testus", species=f"no{i}", tribe="Testini", subfamily="Scolytinae")
+        self.load(family_release())
+
+        genus_html = self.client.get(reverse("group_page", args=["genus", "Testus"]), {"panel": "1"}).content.decode()
+        self.assertIn('data-testid="shared-lists-table"', genus_html)
+        self.assertIn("Species coverage", genus_html)
+        self.assertIn("species with records", genus_html)
+
+        sharing_html = self.client.get(
+            reverse("group_shared", args=["genus", "Testus"]),
+            {"kind": "hosts", "level": "family", "value": "Pinaceae"},
+        ).content.decode()
+        self.assertIn('data-testid="fact-primary-source"', sharing_html)
+        self.assertIn('data-fact-flag="f1"', sharing_html)
+
+    def test_direct_flag_button_and_flag_query_auto_expands_flag_form_and_links_doi_sources(self):
+        panel_html = self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"}).content.decode()
+        self.assertIn('data-fact-flag="f1"', panel_html)
+
+        # Default fact card has clear flag help text and collapsed form
+        card_default = self.client.get(reverse("fact_card", args=["f1"])).content.decode()
+        self.assertIn("Flag this fact for review", card_default)
+        self.assertIn("the page stays unchanged until reviewed", card_default)
+        self.assertIn('aria-expanded="false"', card_default)
+
+        # ?flag=1 auto-expands the flag form immediately
+        card_flag = self.client.get(reverse("fact_card", args=["f1"]), {"flag": "1"}).content.decode()
+        self.assertIn('aria-expanded="true"', card_flag)
+
+        # DOI-only source without evidence.url still renders as a clickable DOI link inside fact_card
+        doi_src = KnowledgeSource.objects.create(
+            source_id="src-card-doi", citation="Card DOI Paper (2024)", doi="10.5555/card.test", url="", kind="paper"
+        )
+        KnowledgeEvidence.objects.create(fact_id="f1", source=doi_src, supports=True, url="")
+        card_with_doi = self.client.get(reverse("fact_card", args=["f1"])).content.decode()
+        self.assertIn("https://doi.org/10.5555/card.test", card_with_doi)
+

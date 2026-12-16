@@ -3,10 +3,25 @@
   <p class="card-label">{% if rank == "genus" %}<i>{{ name }}</i>{% else %}{{ name }}{% endif %} · {{ about }}</p>
   <h2 class="kg-card-title">{% if italic %}<i>{{ value }}</i>{% else %}{{ value|capfirst }}{% endif %}{% if sex %} ({{ sex }}){% endif %}</h2>
   <h3 class="kg-card-heading">Recorded for {{ n_has|digit_groups }} species</h3>
-  <p class="kg-note">Open one to see its sources.</p>
-  <div class="kg-pills">{% for species, fact in has %}<button type="button" class="kg-pill" data-fact="{{ fact }}"><i>{{ species }}</i></button>{% endfor %}</div>
-  {% if n_has > has|length %}<p class="kg-note">The first {{ has|length }} are shown.</p>{% endif %}
-  {% if n_others %}<h3 class="kg-card-heading">{{ n_others|digit_groups }} species recorded with something else only</h3>
-  <p class="kg-sides">{% for species in others %}<i>{{ species }}</i>{% endfor %}</p>
-  {% if n_others > others|length %}<p class="kg-note">The first {{ others|length }} are shown.</p>{% endif %}{% endif %}
+  <p class="kg-note">Open any species to inspect all its sources or flag the fact for review.</p>
+  <ul class="kg-list">
+    {% for item in has_items %}
+    <li>
+      <div class="kg-row-wrap">
+        <button type="button" class="kg-row kg-row-compact" data-fact="{{ item.fact }}">
+          <span class="kg-what"><i>{{ item.species }}</i></span>
+          <span class="kg-works">View sources</span>
+        </button>
+        {% if areas.facts_vote %}<button type="button" class="kg-flag-icon-btn" data-fact-flag="{{ item.fact }}" title="Flag this fact for editor review" aria-label="Flag fact for review"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5v11"/><path d="M3 3h8.5l-1.75 3L11.5 9H3"/></svg></button>{% endif %}
+        {% if item.source_url %}<a href="{{ item.source_url }}" target="_blank" rel="noopener" class="kg-src-link" data-testid="fact-primary-source" title="Source: {{ item.source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if n_has > has|length %}<p class="kg-note">The first {{ has|length }} species are shown.</p>{% endif %}
+  {% if n_others %}
+  <h3 class="kg-card-heading">{{ n_others|digit_groups }} species recorded with something else only</h3>
+  <p class="kg-others-list">{% for species in others %}{% if not forloop.first %}, {% endif %}<i>{{ species }}</i>{% endfor %}</p>
+  {% if n_others > others|length %}<p class="kg-note">The first {{ others|length }} species are shown.</p>{% endif %}
+  {% endif %}
 </div>

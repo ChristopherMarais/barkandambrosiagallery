@@ -163,7 +163,10 @@ def card(request, fact, **more):
                 .order_by("second_hand", F("year").desc(nulls_last=True), "pk"))
     n = dict(evidence.order_by().values_list("supports").annotate(n=Count("pk")))
     every = bool(request.GET.get("all")) or max(n.values(), default=0) <= SOURCES_SENT
-    listed = {supports: evidence.filter(supports=supports)[:None if every else SOURCES_SHOWN] for supports in (True, False)}
+    listed = {supports: list(evidence.filter(supports=supports)[:None if every else SOURCES_SHOWN]) for supports in (True, False)}
+    for ev_list in listed.values():
+        for ev in ev_list:
+            ev.best_url = knowledge.evidence_url(ev)
     # The other side, when sources differ
     other_side = set()
     for c in KnowledgeConflict.objects.filter(subject=fact.subject):
@@ -174,6 +177,13 @@ def card(request, fact, **more):
     if fact.predicate in ("has_host", "not_a_host"):
         others = KnowledgeFact.objects.filter(in_release=True, subject=fact.subject, target=fact.target,
                                               predicate__in=("has_host", "not_a_host")).exclude(pk=fact.pk)
+    others_list = edits.put_on(others, subject=fact.subject)
+    if others_list:
+        other_sources = knowledge.primary_sources([f.pk for f in others_list])
+        for f in others_list:
+            src = other_sources.get(f.pk)
+            f.primary_source_url = src[0] if src else ""
+            f.primary_source_label = src[1] if src else ""
     status_code = more.pop("status_code", None)
     fact.game_signal = knowledge.game_signals([fact.pk]).get(fact.pk)
     said, mode = people.said(fact, request.user), editing(request)
@@ -186,12 +196,14 @@ def card(request, fact, **more):
     can_edit_this = people.can_edit_section(request.user, fact.section)
     can_see_flags = people.is_editor(request.user) or can_edit_this
     can_edit = mode and can_edit_this and fact.in_release and not fact.removed and not locked_by
+    open_flag = bool(request.GET.get("flag") or more.get("draft_reason"))
     return render(request, "beetles/includes/fact_card.html", {
-        "fact": fact, "others": edits.put_on(others, subject=fact.subject),
+        "fact": fact, "others": others_list,
         "shown": SOURCES_SHOWN if every and not request.GET.get("all") else max(n.values(), default=0), "every": every,
         "sources": listed[True], "n_sources": n.get(True, 0), "against": listed[False], "n_against": n.get(False, 0),
         "by_computer": evidence.filter(by_computer=True).exists(), **said, "editing": mode, "edits": edits.about(fact, request.user, mode),
-        "locked_by": locked_by, "can_edit": can_edit, "can_see_flags": can_see_flags, "code": edits.code_of(fact),
+        "locked_by": locked_by, "can_edit": can_edit, "can_see_flags": can_see_flags, "open_flag": open_flag,
+        "code": edits.code_of(fact),
         "boxes": boxes(fact.predicate, fact.section, {**edits.parts_of(fact), **draft})
         if can_edit and fact.predicate in SENTENCES else [], **more,
     }, status=status_code if status_code is not None else (400 if more.get("error") else 200))
@@ -301,9 +313,20 @@ def group_shared(request, rank, name):
     if not found["has"]:
         raise Http404("Nothing shared")
     shown = knowledge.SHARING_SHOWN
+    shown_has = found["has"][:shown]
+    src_map = knowledge.primary_sources([fact_id for _, fact_id in shown_has])
+    has_items = [
+        {
+            "species": sp,
+            "fact": fact_id,
+            "source_url": src_map[fact_id][0] if fact_id in src_map else "",
+            "source_label": src_map[fact_id][1] if fact_id in src_map else "",
+        }
+        for sp, fact_id in shown_has
+    ]
     return render(request, "beetles/includes/fact_sharing.html", {
         "rank": rank, "name": name, "about": found["about"], "value": asked["value"], "italic": asked["level"] in ("genus", "species"), "sex": asked["sex"],
-        "has": found["has"][:shown], "n_has": len(found["has"]), "others": found["others"][:shown], "n_others": len(found["others"])})
+        "has": shown_has, "has_items": has_items, "n_has": len(found["has"]), "others": found["others"][:shown], "n_others": len(found["others"])})
 
 
 @area_required(TAXONOMY_DOWNLOAD)

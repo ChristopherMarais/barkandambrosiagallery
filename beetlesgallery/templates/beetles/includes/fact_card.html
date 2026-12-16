@@ -20,26 +20,26 @@
   {% if others %}
   <div class="kg-others">
     <b>Other sources say</b>
-    <span class="kg-pills">{% for f in others %}<button type="button" class="kg-pill kg-pill-differ" data-fact="{{ f.fact_id }}">{% if f.predicate == "has_host" %}it is a host{% elif f.predicate == "not_a_host" %}it is not a host{% else %}{{ f.label }}{% if f.sex %} <small>{{ f.sex }}</small>{% endif %}{% endif %}</button>{% endfor %}</span>
+    <span class="kg-pills">{% for f in others %}<span class="kg-pill-wrap"><button type="button" class="kg-pill kg-pill-differ" data-fact="{{ f.fact_id }}">{% if f.predicate == "has_host" %}it is a host{% elif f.predicate == "not_a_host" %}it is not a host{% else %}{{ f.label }}{% if f.sex %} <small>{{ f.sex }}</small>{% endif %}{% endif %}</button>{% if f.primary_source_url %}<a href="{{ f.primary_source_url }}" target="_blank" rel="noopener" class="kg-src-link kg-src-link--pill" data-testid="fact-primary-source" title="Source: {{ f.primary_source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}</span>{% endfor %}</span>
   </div>
   {% endif %}
 
-  <h3 class="kg-card-heading">{{ n_sources|digit_groups }} source{{ n_sources|pluralize }}{% if fact.works and fact.works != n_sources %} <small>{{ fact.works|digit_groups }} independent work{{ fact.works|pluralize }}</small>{% endif %}</h3>
-  {% if fact.works and fact.works != n_sources %}<p class="kg-note">A work counts once, however many sources repeat it. One database can repeat many works.</p>{% endif %}
+  <h3 class="kg-card-heading">{{ n_sources|digit_groups }} source{{ n_sources|pluralize }}{% if fact.works and fact.works != n_sources %} <small>({{ fact.works|digit_groups }} independent publication{{ fact.works|pluralize }})</small>{% endif %}</h3>
+  {% if fact.works and fact.works != n_sources %}<p class="kg-note">An independent publication counts once even if several databases repeat it.</p>{% endif %}
   {% if by_computer %}<p class="kg-note">A computer read this in the source and can be wrong. Please check the page given.</p>{% endif %}
   <ul class="kg-list kg-works-list">
     {% for e in sources %}<li{% if forloop.counter > shown %} hidden{% endif %}>{% include "beetles/includes/fact_source.html" %}</li>{% endfor %}
   </ul>
-  {% if not every %}{% if n_sources > sources|length %}<button type="button" class="kg-all" data-kg-every="{{ fact.fact_id }}">Show all {{ n_sources|digit_groups }}</button>{% endif %}
-  {% elif sources|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ n_sources|digit_groups }}</button>{% endif %}
+  {% if not every %}{% if n_sources > sources|length %}<button type="button" class="kg-all" data-kg-every="{{ fact.fact_id }}">Show all {{ n_sources|digit_groups }} sources</button>{% endif %}
+  {% elif sources|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ n_sources|digit_groups }} sources</button>{% endif %}
 
   {% if against %}
-  <h3 class="kg-card-heading">Says otherwise ({{ n_against|digit_groups }})</h3>
+  <h3 class="kg-card-heading">Says otherwise ({{ n_against|digit_groups }} source{{ n_against|pluralize }})</h3>
   <ul class="kg-list kg-works-list">
     {% for e in against %}<li{% if forloop.counter > shown %} hidden{% endif %}>{% include "beetles/includes/fact_source.html" %}</li>{% endfor %}
   </ul>
-  {% if not every %}{% if n_against > against|length %}<button type="button" class="kg-all" data-kg-every="{{ fact.fact_id }}">Show all {{ n_against|digit_groups }}</button>{% endif %}
-  {% elif against|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ n_against|digit_groups }}</button>{% endif %}
+  {% if not every %}{% if n_against > against|length %}<button type="button" class="kg-all" data-kg-every="{{ fact.fact_id }}">Show all {{ n_against|digit_groups }} sources</button>{% endif %}
+  {% elif against|length > shown %}<button type="button" class="kg-all" data-kg-all>Show all {{ n_against|digit_groups }} sources</button>{% endif %}
   {% endif %}
 
   {% include "beetles/includes/fact_comments.html" %}

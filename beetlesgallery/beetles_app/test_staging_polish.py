@@ -37,7 +37,7 @@ class TaxonPhotoTests(PageBehaviourCase):
         page = reverse("group_page", args=["genus", "Testus"])
         for query in ({}, {"panel": 1}):
             resp = self.client.get(page, query)
-            self.assertContains(resp, "<dt>Species</dt>")
+            self.assertContains(resp, '<th scope="row">Species</th>')
             self.assertNotContains(resp, "#kg-children")
 
     def test_the_link_to_the_images_has_no_loose_ends(self):

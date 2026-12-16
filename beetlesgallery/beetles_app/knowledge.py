@@ -15,7 +15,7 @@ from django.utils.http import urlencode
 
 from .fact_game_models import FactGameAnswer
 from .knowledge_edits import LIVE, facts_of, put_on, waiting
-from .knowledge_glance import split_name
+from .knowledge_glance import LOOKS, split_name
 from .knowledge_load import INTERCEPTED, RANKS, REGULATED, link as safe_link
 from .knowledge_models import (KnowledgeConflict, KnowledgeDescription, KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeKey,
                                KnowledgeRelease, KnowledgeSource, KnowledgeTaxon, KnowledgeVote)
@@ -129,9 +129,11 @@ def conflicts(subject, facts, removed=frozenset()):
 def works_about(subject):
     """(the publications behind most of this taxon's facts, how many there are in all). Databases are not listed."""
     found = (KnowledgeEvidence.objects.filter(fact__subject=subject, fact__in_release=True, source__kind__in=("paper", "abstract"))
-             .values(citation=F("source__citation"), link=F("source__url"), published=F("source__year"))
+             .values(citation=F("source__citation"), link=F("source__url"), doi=F("source__doi"), published=F("source__year"))
              .annotate(facts=Count("fact", distinct=True)).order_by("-facts", "-published", "citation"))
     results = list(found[:WORKS_LISTED])
+    for row in results:
+        row["link"] = safe_link((row.get("link") or "").strip()) or _safe_doi_url(row.get("doi") or "")
     total = len(results) if len(results) < WORKS_LISTED else found.count()
     return results, total
 
@@ -299,25 +301,78 @@ def subfamilies_overview():
     return sorted(cards, key=lambda c: (not c["has_photo"], c["name"]))
 
 
-def glance(taxon, rank=None):
+def glance(taxon, rank=None, *, facts_by_id=None, facts_by_section=None):
     """KnowledgeTaxon.glance, ready for includes/taxon_glance.html."""
     if taxon is None:
         return {}
     known = taxon.glance
+    facts_by_id = facts_by_id or {}
+    facts_by_section = facts_by_section or {}
     lists = []
     for key, title, section in (("hosts", "Host plants", "hosts"), ("collected", "Collected on", "hosts"),
                                 ("fungi", "Fungi", "fungi"), ("enemies", "Enemies", "organisms")):
         if key not in known or key == "collected" and "hosts" in known:
             continue
-        top = [{"name": name, "italic": bool(split_name(name)[0]), **({"species": more} if rank else {"fact": more})}
-               for name, more in known[key]["top"]]
+        top = []
+        for name, more in known[key]["top"]:
+            if rank:
+                top.append({"name": name, "italic": bool(split_name(name)[0]), "species": more})
+            else:
+                entry = {"name": name, "italic": bool(split_name(name)[0]), "fact": more}
+                fact = facts_by_id.get(more)
+                if fact is not None:
+                    entry["works"] = fact.works
+                    entry["source_url"] = getattr(fact, "primary_source_url", "")
+                    entry["source_label"] = getattr(fact, "primary_source_label", "")
+                    entry["question"] = getattr(fact, "question", 0)
+                top.append(entry)
         lists.append({"title": title, "section": section, "top": top, "more": known[key]["n"] - len(top)})
+
+    # Structured appearance rows with clickable facts + primary source links where available
+    part_by_char = dict(LOOKS)
+    trait_lookup = {}
+    for f in facts_by_section.get(S.TRAITS, ()):
+        part = part_by_char.get(f.target)
+        if not part:
+            continue
+        k = (part, f.label)
+        prev = trait_lookup.get(k)
+        if prev is None or (f.works, not f.sex) > (prev.works, not prev.sex):
+            trait_lookup[k] = f
+    looks_items = []
+    for part, states in known.get("looks", []):
+        rendered_states = []
+        for st in states:
+            f = trait_lookup.get((part, st))
+            rendered_states.append({
+                "label": st,
+                "fact_id": f.fact_id if f is not None else "",
+                "works": f.works if f is not None else 0,
+                "source_url": getattr(f, "primary_source_url", "") if f is not None else "",
+                "source_label": getattr(f, "primary_source_label", "") if f is not None else "",
+            })
+        looks_items.append({"part": part, "states": rendered_states})
+
+    # Match best body-length measurement fact so Length in At a glance links directly to its fact + source
+    size_facts = [f for f in facts_by_section.get(S.SIZE, ()) if f.predicate == "has_measurement"]
+    length_fact = None
+    if size_facts:
+        length_fact = max(
+            size_facts,
+            key=lambda f: ("length" in (f.aspect or "").lower() or "body" in (f.aspect or "").lower(), f.works),
+        )
+
     countries = known.get("countries", {})
     most = max((one[2] for one in countries.values()), default=1) if rank else 1
     status = {one[2] for one in countries.values()}
     return {
         "length": _length(taxon, rank),
+        "length_fact_id": length_fact.fact_id if length_fact is not None else "",
+        "length_works": length_fact.works if length_fact is not None else 0,
+        "length_source_url": getattr(length_fact, "primary_source_url", "") if length_fact is not None else "",
+        "length_source_label": getattr(length_fact, "primary_source_label", "") if length_fact is not None else "",
         "looks": "; ".join(f"{', '.join(states)} {part}" for part, states in known.get("looks", [])),
+        "looks_items": looks_items,
         "lists": lists, "continents": known.get("continents", []), "n_countries": len(countries),
         "countries": [{"code": code, "name": name, "fact": fact, "species": n if rank else 0,
                        # four greys for a group: one species, ..., as many as anywhere
@@ -409,13 +464,22 @@ def hints(species, missing, genus_shares=None):
     stated = defaultdict(list)
     for fact in named(by_support(facts_of([f"genus:{species.genus}"], predicate__in=[HINTS[section][1] for section in missing]))):
         stated[fact.section].append(fact)
+    shown_stated = []
     out = {}
     for section in missing:
         rows = known.get(HINTS[section][0], {})
         lines = [{"name": value, "italic": level in ("genus", "species"), "n": n, "of": rows["of"]}
                  for level, value, n in (rows["all"] + rows["most"])[:3]] if rows else []
         if lines or stated[section]:
-            out[section] = {"title": section.label, "key": section, "shared": lines, "stated": [] if lines else stated[section][:4]}
+            picked = [] if lines else stated[section][:4]
+            shown_stated.extend(picked)
+            out[section] = {"title": section.label, "key": section, "shared": lines, "stated": picked}
+    if shown_stated:
+        src_map = primary_sources([f.pk for f in shown_stated])
+        for f in shown_stated:
+            src = src_map.get(f.pk)
+            f.primary_source_url = src[0] if src else ""
+            f.primary_source_label = src[1] if src else ""
     return out
 
 
@@ -502,6 +566,16 @@ def _safe_doi_url(doi):
     return ""
 
 
+def evidence_url(ev):
+    """Best safe http(s):// URL for one KnowledgeEvidence row (evidence.url -> source.url -> https://doi.org/{doi})."""
+    source = getattr(ev, "source", None)
+    return (
+        safe_link((ev.url or "").strip())
+        or safe_link((source.url or "").strip() if source else "")
+        or _safe_doi_url(source.doi if source else "")
+    )
+
+
 def primary_sources(fact_ids):
     """Pick the best safe http(s):// primary source URL per fact_id in 1 bulk query.
     Prefers non-second-hand supporting evidence, then evidence.url -> source.url -> https://doi.org/{source.doi}."""
@@ -517,14 +591,10 @@ def primary_sources(fact_ids):
     for ev in rows:
         if ev.fact_id in out:
             continue
-        source = ev.source
-        url = (
-            safe_link((ev.url or "").strip())
-            or safe_link((source.url or "").strip() if source else "")
-            or _safe_doi_url(source.doi if source else "")
-        )
+        url = evidence_url(ev)
         if not url:
             continue
+        source = ev.source
         label = ((source.citation or "").strip() if source else "") or url
         out[ev.fact_id] = (url, label)
     return out
@@ -580,9 +650,10 @@ def sections(subject, user, editing=False, species=None):
     rank, _, name = subject.partition(":")
     allowed_edit_sections = editable_sections(user) if editing else set()
     can_add_any = bool(allowed_edit_sections & {one.section for one in ADDABLE})
+    facts_by_id = {f.pk: f for f in facts}
     return {
         "release": loaded, "subject": subject, "n_facts": len(facts), "jump": [j for j in jump if j[2]],
-        "glance": glance(taxon, None if rank == "species" else rank),
+        "glance": glance(taxon, None if rank == "species" else rank, facts_by_id=facts_by_id, facts_by_section=sorted_in),
         "shared": shared(rank, name, taxon.glance["shared"]) if taxon and taxon.glance.get("shared") else None,
         "lists": [one for one in lists if one["facts"]], "places": places(sorted_in[S.PLACES]),
         "n_places": len(sorted_in[S.PLACES]), "size": sorted_in[S.SIZE],
