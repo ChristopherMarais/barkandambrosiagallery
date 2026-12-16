@@ -28,7 +28,7 @@ now each row shows rank, player, score and overall accuracy only; tap a row to o
             {% if row.discoveries %}<i class="fi fi-rr-sparkles text-amber-600" title="New species finder: {{ row.discoveries }}" data-testid="finder-badge"></i>{% endif %}
           </span>
         </td>
-        <td class="py-2.5 px-1.5 sm:px-2 text-right tabular-nums">{{ row.score|digit_groups }}</td>
+        <td class="py-2.5 px-1.5 sm:px-2 text-right tabular-nums">{{ row.score|digit_groups }} <span class="text-xs text-gray-500">pts</span></td>
         <td class="py-2.5 px-1.5 sm:px-2 text-right tabular-nums" data-testid="accuracy">{% if row.accuracy is not None %}{% widthratio row.accuracy 1 100 %}%{% else %}<span class="text-gray-500">&mdash;</span>{% endif %}</td>
         <td class="py-2.5 pl-1 pr-3 text-right text-gray-400"><i class="fi fi-rr-angle-small-down board-row-chev" aria-hidden="true"></i></td>
       </tr>

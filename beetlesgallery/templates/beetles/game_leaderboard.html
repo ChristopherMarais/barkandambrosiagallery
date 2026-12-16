@@ -144,7 +144,7 @@
     <li class="{% if row.player_id == user.id %}bg-gray-100{% endif %}" data-testid="board-row">
       <details class="group">
         <summary class="list-none cursor-pointer flex items-center gap-3 px-3 py-2.5 select-none">
-          <span class="w-5 text-right text-gray-500 tabular-nums text-sm shrink-0">{{ row.position }}</span>
+          <span class="w-8 text-right text-gray-500 tabular-nums text-sm shrink-0">#{{ row.position }}</span>
           <span class="flex-1 min-w-0">
             <span class="flex items-center gap-1 flex-wrap">
               <a href="{% url 'game_profile' row.player_id %}" class="font-medium text-gray-900 underline decoration-gray-300 hover:decoration-gray-900">{{ row.username|player_name }}</a>

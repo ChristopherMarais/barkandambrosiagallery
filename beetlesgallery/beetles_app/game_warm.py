@@ -119,7 +119,8 @@ def take(player, mode):
     if mode != MIXED:
         return None
     info = game_levels.for_player(player)
-    key = KEY.format(player.pk, game.play_mode(player, info))
+    chosen = game.play_mode(player, info)
+    key = KEY.format(player.pk, chosen)
     entry = cache.get(key)
     if not entry:
         return None
@@ -134,6 +135,8 @@ def take(player, mode):
     # the reviews since named those beetles, and so every other photo of the same specimens (#541)
     answered = {str(i) for i in game.same_specimen(answered - {"None"})}
     items = [it for it in entry["items"] if answered.isdisjoint(game._item_ids(it))]
+    if chosen in game.BUILDERS:
+        items = [it for it in items if it.get("mode") == chosen]
     if not items:
         return None
     rnd = GameRound.objects.create(player=player, mode=mode, items=items)

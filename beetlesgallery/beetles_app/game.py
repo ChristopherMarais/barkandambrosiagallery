@@ -1362,7 +1362,7 @@ def batch_items(player, mode, size=None, fresh_only=False, choice=None):
     if not items:
         return [], ""
     # spread(), with the player's due mistakes in place of some scored items (#490)
-    return game_relearn.feed_with_retries(player, mode, items), notice
+    return game_relearn.feed_with_retries(player, mode, items, choice=choice), notice
 
 
 BUILDERS = {"pair": "build_pair_items", "odd": "build_odd_items", "select": "build_select_items",
@@ -2174,7 +2174,7 @@ def specimen_photos(roi, limit=6):
         .filter(specimen=key.lower(), is_deleted=False, image_asset__isnull=False,
                 image_asset__is_deleted=False, bbox_x__isnull=False, bbox_width__gt=0)
         .exclude(image_asset_id=roi.image_asset_id).exclude(LABEL_PHOTO)
-        .select_related("image_asset").order_by("aspect", "id")
+        .select_related("image_asset", "taxon").order_by("aspect", "id")
     )
     ok = single_beetle({c.image_asset_id for c in candidates})
     return [c for c in candidates if c.image_asset_id in ok][:limit]

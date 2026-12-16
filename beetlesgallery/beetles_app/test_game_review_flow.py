@@ -84,7 +84,7 @@ class PageTests(GameCase):
         self.assertIn("previous = (await api(previousUrl)).review;", page)
         self.assertIn('renderReview(previous, $("previous-review"));', page)
         self.assertIn("if (busy) return false;   // never over a review in progress", page)
-        self.assertIn('class="btn-primary w-full h-12 text-base rounded-xl">Current beetle</button>', page)
+        self.assertIn('class="btn-primary w-full h-12 text-base rounded-xl">Back to game</button>', page)
 
     def test_new_text_calls_the_ai_ibbi_ai(self):
         page = self.page()

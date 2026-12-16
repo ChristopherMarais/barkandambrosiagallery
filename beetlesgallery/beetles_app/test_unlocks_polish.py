@@ -42,3 +42,17 @@ class NextLevelLineTests(GameCase):
         self.client.force_login(self.user)
         page = self.client.get(reverse("game_unlocks")).content.decode()
         self.assertNotIn('data-testid="level-next"', page)
+
+    def test_level_progress_bars_show_current_level_on_left_and_next_on_right(self):
+        PlayerScore.objects.create(player=self.user, score=0, rating=0.0)
+        self.client.force_login(self.user)
+        for url in (reverse("game_unlocks"), reverse("game_home")):
+            with self.subTest(url=url):
+                page = self.client.get(url).content.decode()
+                row_start = page.index('data-testid="level-progress-row"')
+                row_end = page.index('data-testid="level-progress-to"', row_start) + 80
+                row = page[row_start:row_end]
+                self.assertIn('data-testid="level-progress-from">Level 1</span>', row)
+                self.assertIn('data-testid="level-progress-to">Level 2</span>', row)
+                self.assertLess(row.index("Level 1"), row.index('class="progress-bar'))
+                self.assertLess(row.index('class="progress-bar'), row.index("Level 2"))

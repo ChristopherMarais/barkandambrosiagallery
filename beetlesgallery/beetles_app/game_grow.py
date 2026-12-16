@@ -39,14 +39,16 @@ def start_round(player, mode, fresh_only=False):
     rest on the worker (grow_later). A whole batch where game work stays in the request. None if nothing is playable.
     """
     from . import game
+    from .models import GameRound
 
     size = game.game_setting("GAME_ROUND_SIZE", 10)
     first = game.game_setting("GAME_FIRST_ITEMS", FIRST)   # 0: always whole
     if not _background() or not 0 < first < size:
         return game.start_round(player, mode, fresh_only=fresh_only)
+    choice = game.play_mode(player) if mode == GameRound.Mode.MIXED else None
     rnd = game.start_round(player, mode, size=first, fresh_only=fresh_only)
     if rnd is not None:
-        cache.set(SPEC.format(rnd.id), {"size": size, "fresh_only": fresh_only, "misses": 0}, KEEP)
+        cache.set(SPEC.format(rnd.id), {"size": size, "fresh_only": fresh_only, "misses": 0, "choice": choice}, KEEP)
         grow_later(rnd)
     return rnd
 
@@ -92,7 +94,8 @@ def grow(rnd, n=None):
         for _attempt in range(2):   # a second go when some still came out as beetles it has already
             token = game.avoiding.set(frozenset(taken))
             try:
-                built, _ = game.batch_items(rnd.player, rnd.mode, size=want - len(items), fresh_only=spec["fresh_only"])
+                built, _ = game.batch_items(rnd.player, rnd.mode, size=want - len(items), fresh_only=spec["fresh_only"],
+                                            choice=spec.get("choice"))
             finally:
                 game.avoiding.reset(token)
             for it in built:

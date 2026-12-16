@@ -342,7 +342,10 @@ class PageTests(ReadingCase):
             self.ask(player, what, fact_id="h2", source=SCHEDL)
         card = self.send("no", self.hand(self.anna, fact_id="h2", source=SCHEDL)).json()["card"]
         self.assertIn("what 3 other readers answered", card)
-        self.assertEqual(re.findall(r'<span class="fg-count">(\d+)</span>', card), ["2", "0", "1"])   # yes, something else, not mentioned
+        self.assertEqual(
+            re.findall(r'<span class="fg-count">(\d+) readers?</span>', card),
+            ["2", "0", "1"],
+        )   # yes, something else, not mentioned
         for name in ("ben", "carla", "dana"):
             self.assertNotIn(name, card)
 
@@ -385,7 +388,7 @@ class PageTests(ReadingCase):
         self.update("remove", "h1", note="Not in the paper")
         page = self.client.get(reverse("fact_game")).content.decode()
         for part in ("Your reading", "<dd>2</dd>", "<dd>0 of 1</dd>", "<dd>−15</dd>", "Not a proven reader yet", "you have 1",
-                     "<strong>+20</strong> settled", "first +15: an editor updated the fact", "<strong>−35</strong> check",
+                     "<strong>+20 pts</strong> &middot; settled", "first +15 pts: an editor updated the fact", "<strong>−35 pts</strong> &middot; check",
                      "no points", "Skipped", "Host plant = <i>Pinus radiata"):
             self.assertIn(part, page)
         self.assertEqual(scored(FactGameAnswer.objects.get(player=self.anna, kind="made", choice="yes")), COST)
