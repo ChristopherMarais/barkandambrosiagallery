@@ -206,8 +206,8 @@ def answer(request):
     except morph_game.Gone:
         card, label = _question_html(request, GONE)
         return JsonResponse({"card": card, "focus_label": label})
-    except Refused as exc:
-        return JsonResponse({"error": str(exc)}, status=400)
+    except Refused as _exc:
+        return JsonResponse({"error": "Request could not be processed."}, status=400)
 
     if row.choice in rules.JUDGED:
         card = _result_html(request, row)
