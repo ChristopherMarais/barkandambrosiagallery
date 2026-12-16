@@ -639,6 +639,7 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
             self.assertNotIn("What sources say about the", panel_html)
             self.assertNotIn("Collected from publications", panel_html)
             self.assertNotIn('data-testid="changes-link"', panel_html)
+            self.assertNotIn('data-testid="facts-csv"', panel_html)
             self.assertNotIn('class="kg-jump"', panel_html)
 
 

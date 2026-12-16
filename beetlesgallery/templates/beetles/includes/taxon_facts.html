@@ -13,13 +13,7 @@ opens it with its sources. Every category sits inside a consistent collapsible <
     {% include "beetles/includes/taxon_shared.html" %}
   {% endif %}
   {% if panel %}
-    {% if n_facts and areas.taxonomy_download %}
-      {% if taxon %}
-      <div class="kg-panel-actions"><a href="{% url 'species_csv' csv_args %}" class="kg-action-link" data-testid="facts-csv">Download facts (CSV)</a></div>
-      {% elif rank != "subfamily" %}
-      <div class="kg-panel-actions"><a href="{% url 'group_csv' rank title %}" class="kg-action-link" data-testid="facts-csv">Download facts (CSV)</a></div>
-      {% endif %}
-    {% elif not n_facts and not rank %}
+    {% if not n_facts and not rank %}
       <p class="kg-note" data-testid="no-facts">No literature facts recorded yet.</p>
     {% endif %}
   {% else %}
