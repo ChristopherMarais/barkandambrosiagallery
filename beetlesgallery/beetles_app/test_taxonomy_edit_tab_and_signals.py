@@ -160,6 +160,9 @@ class ReadOnlyBrowserAndEditTabTests(KnowledgeCase):
                 self.assertNotIn("changes apply to taxonomy facts", html)
                 self.assertNotIn("Flagged &amp; updates queue", html)
                 self.assertIn('data-testid="taxonomy-lock-status"', html)
+                self.assertNotIn("Select a taxon to lock", html)
+                if expects_fact_edit:
+                    self.assertIn('id="taxonomy-lock-status" data-testid="taxonomy-lock-status" class="kg-lock-pill" hidden>', html)
                 self.assertIn('data-testid="mobile-edit-indicator"', html)
                 self.assertNotIn('id="taxonomy-edit-toggle"', html)
                 self.assertNotIn('id="mobile-taxonomy-edit-toggle"', html)
@@ -247,16 +250,24 @@ class FlaggedVisibilityAndFilterTests(KnowledgeCase):
     def test_flagged_filter_toggle_context_and_search_all_flagged_only(self):
         KnowledgeVote.objects.create(fact_id="f1", user=self.other, agrees=False, reason="doubtful")
 
-        # Both /taxonomy/ and /taxonomy/edit/ expose the Flagged filter button with count and JSON set
-        for actor, url in ((self.user, reverse("taxonomy_browser")), (self.editor, reverse("taxonomy_edit"))):
-            self.client.force_login(actor)
-            res = self.client.get(url)
-            self.assertEqual(res.status_code, 200)
-            self.assertEqual(res.context["flagged_count"], 1)
-            self.assertEqual(json.loads(res.context["flagged_subjects_json"]), ["species:T-1"])
-            html = res.content.decode()
-            self.assertIn('data-testid="taxonomy-flagged-filter"', html)
-            self.assertIn("Flagged (1)", " ".join(strip_tags(html).split()))
+        # Normal read-only Taxonomy browser omits the Filters menu; Edit taxonomy shows it inside an Annotate-style collapsible menu
+        self.client.force_login(self.user)
+        browser_res = self.client.get(reverse("taxonomy_browser"))
+        self.assertEqual(browser_res.status_code, 200)
+        browser_html = browser_res.content.decode()
+        self.assertNotIn('data-testid="taxonomy-filters-menu"', browser_html)
+        self.assertNotIn('data-testid="taxonomy-flagged-filter"', browser_html)
+
+        self.client.force_login(self.editor)
+        edit_res = self.client.get(reverse("taxonomy_edit"))
+        self.assertEqual(edit_res.status_code, 200)
+        self.assertEqual(edit_res.context["flagged_count"], 1)
+        self.assertEqual(json.loads(edit_res.context["flagged_subjects_json"]), ["species:T-1"])
+        edit_html = edit_res.content.decode()
+        self.assertIn('data-testid="taxonomy-filters-menu"', edit_html)
+        self.assertIn('data-testid="taxonomy-flagged-filter"', edit_html)
+        self.assertIn('data-testid="taxonomy-apply-filters"', edit_html)
+        self.assertIn("Flagged for review", " ".join(strip_tags(edit_html).split()))
 
         # Normal search for "Testus" returns both T-1 and T-2; flagged=1 returns ONLY T-1
         self.client.force_login(self.user)
