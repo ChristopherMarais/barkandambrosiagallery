@@ -56,7 +56,29 @@ def forget_board_cache():
     cache.set(BOARD_CACHE_VERSION_KEY, ver, 60 * 60 * 24 * 7)
 
 
-def _reading_by_kind_bulk(player_ids, since=None):
+def _normalize_taxon(taxon):
+    """Return (rank, value) when ``taxon`` names a valid branch rank and value, else None."""
+    if not taxon:
+        return None
+    rank, value = taxon
+    value = (value or "").strip()
+    return (rank, value) if rank in BRANCH_SKILL and value else None
+
+
+def _taxon_answer_q(rank, value, prefix=""):
+    """Match GameAnswers (or AnswerPoints via prefix='answer__') belonging to a subfamily, tribe, or genus."""
+    return Q(**{f"{prefix}roi__taxon__{rank}__iexact": value}) | Q(**{f"{prefix}ref_{rank}__iexact": value})
+
+
+def _taxon_fact_subjects(rank, value):
+    """FactGameAnswer.subject strings ('species:<valid_species_id>') inside a subfamily, tribe, or genus."""
+    from .models import Taxon
+
+    ids = Taxon.objects.filter(**{f"{rank}__iexact": value}).values_list("valid_species_id", flat=True)
+    return [f"species:{sid}" for sid in ids if sid]
+
+
+def _reading_by_kind_bulk(player_ids, since=None, subjects=None):
     """Batched accuracy_by_kind for every player on a reading leaderboard page (1 query instead of N)."""
     from . import fact_game
     from .fact_game_models import FactGameAnswer
@@ -65,18 +87,21 @@ def _reading_by_kind_bulk(player_ids, since=None):
     ids = list(player_ids)
     if not ids:
         return {}
-    qs = FactGameAnswer.objects.filter(player_id__in=ids, choice__in=JUDGED)
-    if since is not None:
-        qs = qs.filter(answered_at__gte=since)
     by_player = {}
-    for r in qs.values("player_id", "section").annotate(
-        sources=Count("id", filter=Q(source_shown=True)),
-        reading_n=Count("id", filter=Q(source_shown=True, proof__isnull=False)),
-        reading_ok=Count("id", filter=Q(source_shown=True, proof=True)),
-        recall_n=Count("id", filter=Q(source_shown=False, right__isnull=False)),
-        recall_ok=Count("id", filter=Q(source_shown=False, right=True)),
-    ):
-        by_player.setdefault(r["player_id"], {})[r["section"]] = r
+    if subjects is None or subjects:
+        qs = FactGameAnswer.objects.filter(player_id__in=ids, choice__in=JUDGED)
+        if since is not None:
+            qs = qs.filter(answered_at__gte=since)
+        if subjects is not None:
+            qs = qs.filter(subject__in=subjects)
+        for r in qs.values("player_id", "section").annotate(
+            sources=Count("id", filter=Q(source_shown=True)),
+            reading_n=Count("id", filter=Q(source_shown=True, proof__isnull=False)),
+            reading_ok=Count("id", filter=Q(source_shown=True, proof=True)),
+            recall_n=Count("id", filter=Q(source_shown=False, right__isnull=False)),
+            recall_ok=Count("id", filter=Q(source_shown=False, right=True)),
+        ):
+            by_player.setdefault(r["player_id"], {})[r["section"]] = r
     out = {}
     for pid in ids:
         rows = by_player.get(pid, {})
@@ -100,16 +125,17 @@ def _reading_by_kind_bulk(player_ids, since=None):
     return out
 
 
-def mode_stats(player_ids=None, since=None):
+def mode_stats(player_ids=None, since=None, taxon=None):
     """
     Each game kept apart: {player_id: {"classify": {...}, "pair": {...}, "odd": {...}, "select": {...}}}, each with
     ``accuracy`` (None until GAME_MIN_JUDGED_FOR_ACCURACY ranks were judged), ``judged``, ``correct`` and ``points``.
     Accuracy is counted as for the overall rating (game_scoring.ratings): the first time a player saw a validated
-    beetle, rank by rank, and a Find Them All grid once, right when perfect. With ``since``, only answers given from
-    then on (a leaderboard period).
+    beetle, rank by rank, and a Find Them All grid once, right when perfect. With ``since`` and/or ``taxon``, only
+    matching answers are counted (leaderboard filters).
     """
     from collections import defaultdict
 
+    taxon = _normalize_taxon(taxon)
     min_judged = game.game_setting("GAME_MIN_JUDGED_FOR_ACCURACY", 10)
     out = defaultdict(lambda: {m: {"correct": 0, "judged": 0, "points": 0.0, "accuracy": None} for m in GAMES})
     # a beetle seen before (#541) earns its points but stays out of accuracy, as in the overall rating
@@ -119,6 +145,9 @@ def mode_stats(player_ids=None, since=None):
     if since is not None:
         answers = answers.filter(answered_at__gte=since)
         points = points.filter(answer__answered_at__gte=since)
+    if taxon is not None:
+        answers = answers.filter(_taxon_answer_q(*taxon))
+        points = points.filter(_taxon_answer_q(*taxon, prefix="answer__"))
     if player_ids is not None:
         answers = answers.filter(player_id__in=list(player_ids))
         points = points.filter(answer__player_id__in=list(player_ids))
@@ -144,9 +173,9 @@ def mode_stats(player_ids=None, since=None):
     return out
 
 
-def _accuracy(score, games, since, min_judged):
-    """All time: the overall rating's accuracy. For a period: every game's judged ranks in that period together."""
-    if since is None:
+def _accuracy(score, games, since, min_judged, filtered=False):
+    """All time (unfiltered): the overall rating's accuracy. For a period or taxon filter: judged ranks in that slice."""
+    if since is None and not filtered and score is not None:
         return score.accuracy if score.judged >= min_judged else None
     correct = sum(g["correct"] for g in games.values())
     judged = sum(g["judged"] for g in games.values())
@@ -223,27 +252,37 @@ def last_week_top(top=3, now=None):
     return [dict(r) for r in rows]
 
 
-def reading_board(sort="score", period="week", q="", limit=50):
+def reading_board(sort="score", period="week", q="", limit=50, taxon=None):
     """
     G3/G4/G6: Leaderboard Reading tab: sources checked, reading check accuracy, recall accuracy, accuracy by kind
-    of fact, flags that led to an editor update, and Literature expert / proven reader marks.
+    of fact, flags that led to an editor update, and Literature expert / proven reader marks. Optionally filtered
+    to one taxon branch ``(rank, value)``.
     """
     from . import fact_game
     from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
     from .fact_game_rules import JUDGED
     from .game_scoring import wilson
 
+    taxon = _normalize_taxon(taxon)
     ttl = _board_cache_ttl() if not q else 0
-    cache_key = f"game:board:v{_board_cache_version()}:reading:{sort}:{period}:{limit}" if ttl else None
+    taxon_key = f":{taxon[0]}:{taxon[1].lower()}" if taxon else ""
+    cache_key = f"game:board:v{_board_cache_version()}:reading:{sort}:{period}:{limit}{taxon_key}" if ttl else None
     if cache_key:
         cached = cache.get(cache_key)
         if cached is not None:
             return [dict(r) for r in cached]
 
     since = period_start(period)
+    subjects = _taxon_fact_subjects(*taxon) if taxon else None
+    if subjects is not None and not subjects:
+        if cache_key:
+            cache.set(cache_key, [], ttl)
+        return []
     qs = FactGameAnswer.objects.filter(choice__in=JUDGED)
     if since is not None:
         qs = qs.filter(answered_at__gte=since)
+    if subjects is not None:
+        qs = qs.filter(subject__in=subjects)
     agg_rows = list(qs.values("player_id").annotate(
         sources=Count("id", filter=Q(source_shown=True)),
         checks=Count("id", filter=Q(source_shown=True, proof__isnull=False)),
@@ -265,11 +304,11 @@ def reading_board(sort="score", period="week", q="", limit=50):
         r.player_id: (wilson(r.checks_right, r.checks) if r.checks else 0.0)
         for r in readers
     }
-    lit_counts = dict(
-        PlayerFactSkill.objects.filter(player_id__in=pids, proven=True)
-        .values("player_id").annotate(n=Count("id")).values_list("player_id", "n")
-    )
-    flag_counts = fact_game.flags_that_led_to_update(pids, since=since)
+    lit_qs = PlayerFactSkill.objects.filter(player_id__in=pids, proven=True)
+    if taxon is not None:
+        lit_qs = lit_qs.filter(rank=taxon[0], branch__iexact=taxon[1])
+    lit_counts = dict(lit_qs.values("player_id").annotate(n=Count("id")).values_list("player_id", "n"))
+    flag_counts = fact_game.flags_that_led_to_update(pids, since=since, subjects=subjects)
 
     rows = []
     for r in agg_rows:
@@ -314,7 +353,7 @@ def reading_board(sort="score", period="week", q="", limit=50):
     for i, row in enumerate(rows, start=1):
         row["position"] = i
     rows = rows[:limit] if limit else rows
-    by_kind = _reading_by_kind_bulk([r["player_id"] for r in rows], since=since)
+    by_kind = _reading_by_kind_bulk([r["player_id"] for r in rows], since=since, subjects=subjects)
     for row in rows:
         row["by_kind"] = by_kind.get(row["player_id"], [])
     if cache_key:
@@ -322,77 +361,109 @@ def reading_board(sort="score", period="week", q="", limit=50):
     return [dict(r) for r in rows]
 
 
-def board(sort="score", period="week", q="", limit=50, tab="all"):
+def board(sort="score", period="week", q="", limit=50, tab="all", taxon=None):
     """
     Rows: position, player_id, username, level, level_name, score, accuracy, id_accuracy, sim_accuracy, odd_accuracy,
     select_accuracy, viewed, is_expert, discoveries, sources_checked, is_proven_reader, lit_experts.
     ``tab``: "all" (unified score, default), "images" (image games only), or "reading" (Check the Source).
+    ``taxon``: optional ``(rank, value)`` tuple (subfamily, tribe, or genus) filtering scores, views, and accuracy
+    to that branch of the tree.
     """
+    taxon = _normalize_taxon(taxon)
     if tab == "reading":
-        return reading_board(sort=sort, period=period, q=q, limit=limit)
+        return reading_board(sort=sort, period=period, q=q, limit=limit, taxon=taxon)
     from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
     from .fact_game_rules import JUDGED
     from .game_scoring import wilson
 
     ttl = _board_cache_ttl() if not q else 0
-    cache_key = f"game:board:v{_board_cache_version()}:{tab}:{sort}:{period}:{limit}" if ttl else None
+    taxon_key = f":{taxon[0]}:{taxon[1].lower()}" if taxon else ""
+    cache_key = f"game:board:v{_board_cache_version()}:{tab}:{sort}:{period}:{limit}{taxon_key}" if ttl else None
     if cache_key:
         cached = cache.get(cache_key)
         if cached is not None:
             return [dict(r) for r in cached]
 
     scores = {s.player_id: s for s in PlayerScore.objects.all()}
-    names = dict(get_user_model().objects.filter(id__in=scores).values_list("id", "username"))
-    experts = set(PlayerSkill.objects.filter(proven=True).values_list("player_id", flat=True))
+    if taxon is not None:
+        experts = set(PlayerSkill.objects.filter(
+            rank=BRANCH_SKILL[taxon[0]], branch__iexact=taxon[1], proven=True,
+        ).values_list("player_id", flat=True))
+    else:
+        experts = set(PlayerSkill.objects.filter(proven=True).values_list("player_id", flat=True))
     readers = {r.player_id: r for r in FactGameReader.objects.all()}
     proven_readers = {pid for pid, r in readers.items() if r.proven}
     fact_ratings = {pid: (wilson(r.checks_right, r.checks) if r.checks else 0.0) for pid, r in readers.items()}
-    lit_counts = dict(
-        PlayerFactSkill.objects.filter(proven=True).values("player_id").annotate(n=Count("id")).values_list("player_id", "n")
-    )
+    lit_qs = PlayerFactSkill.objects.filter(proven=True)
+    if taxon is not None:
+        lit_qs = lit_qs.filter(rank=taxon[0], branch__iexact=taxon[1])
+    lit_counts = dict(lit_qs.values("player_id").annotate(n=Count("id")).values_list("player_id", "n"))
     since = period_start(period)
     found = SpeciesDiscovery.objects.all() if since is None else SpeciesDiscovery.objects.filter(created_at__gte=since)
+    if taxon is not None:
+        found = found.filter(**{f"roi__taxon__{taxon[0]}__iexact": taxon[1]})
     finds = dict(found.values("player").annotate(n=Count("id")).values_list("player", "n"))
 
-    fact_qs = FactGameAnswer.objects.filter(choice__in=JUDGED)
-    if since is not None:
-        fact_qs = fact_qs.filter(answered_at__gte=since)
-    fact_agg = {
-        r["player_id"]: (r["pts"] or 0.0, r["sources"] or 0)
-        for r in fact_qs.values("player_id").annotate(
-            pts=Sum("points"), sources=Count("id", filter=Q(source_shown=True))
-        )
-    }
+    subjects = _taxon_fact_subjects(*taxon) if taxon else None
+    if subjects is not None and not subjects:
+        fact_agg = {}
+    else:
+        fact_qs = FactGameAnswer.objects.filter(choice__in=JUDGED)
+        if since is not None:
+            fact_qs = fact_qs.filter(answered_at__gte=since)
+        if subjects is not None:
+            fact_qs = fact_qs.filter(subject__in=subjects)
+        fact_agg = {
+            r["player_id"]: (r["pts"] or 0.0, r["sources"] or 0)
+            for r in fact_qs.values("player_id").annotate(
+                pts=Sum("points"), sources=Count("id", filter=Q(source_shown=True))
+            )
+        }
 
-    if since is not None:
-        week_points = dict(
-            AnswerPoints.objects.filter(answer__answered_at__gte=since).values("answer__player")
-            .annotate(s=Sum("points")).values_list("answer__player", "s")
+    filtered = since is not None or taxon is not None
+    if filtered:
+        pts_qs = AnswerPoints.objects.all()
+        ans_qs = GameAnswer.objects.all()
+        if since is not None:
+            pts_qs = pts_qs.filter(answer__answered_at__gte=since)
+            ans_qs = ans_qs.filter(answered_at__gte=since)
+        if taxon is not None:
+            pts_qs = pts_qs.filter(_taxon_answer_q(*taxon, prefix="answer__"))
+            ans_qs = ans_qs.filter(_taxon_answer_q(*taxon))
+        slice_points = dict(
+            pts_qs.values("answer__player").annotate(s=Sum("points")).values_list("answer__player", "s")
         )
-        week_viewed = dict(
-            GameAnswer.objects.filter(answered_at__gte=since).values("player").annotate(n=Count("id")).values_list("player", "n")
+        slice_viewed = dict(
+            ans_qs.values("player").annotate(n=Count("id")).values_list("player", "n")
         )
     elif tab == "images":
         all_image_points = dict(
             AnswerPoints.objects.values("answer__player").annotate(s=Sum("points")).values_list("answer__player", "s")
         )
-    by_game = mode_stats(since=since)
+    candidate_ids = (set(scores) | set(slice_viewed) | set(fact_agg)) if filtered else set(scores)
+    names = dict(get_user_model().objects.filter(id__in=candidate_ids).values_list("id", "username"))
+    by_game = mode_stats(since=since, taxon=taxon)
     min_judged = game.game_setting("GAME_MIN_JUDGED_FOR_ACCURACY", 10)
     rows = []
-    for pid, s in scores.items():
+    for pid in candidate_ids:
         if pid not in names:
             continue
+        s = scores.get(pid)
         f_pts, f_sources = fact_agg.get(pid, (0.0, 0))
-        if tab == "images" and s.viewed == 0:
-            continue
-        if tab == "all" and s.viewed == 0 and f_sources == 0 and f_pts == 0:
-            continue
+        if not filtered:
+            if tab == "images" and (s is None or s.viewed == 0):
+                continue
+            if tab == "all" and (s is None or s.viewed == 0) and f_sources == 0 and f_pts == 0:
+                continue
         # what other players see: a guessed email address finds nobody (player_names)
         if q and q.lower() not in str(shown_name(names[pid])).lower():
             continue
-        level = game_levels.describe(s.score, max(s.rating, fact_ratings.get(pid, 0.0)))
-        if since:
-            img_pts, viewed = max(0.0, week_points.get(pid, 0.0)), week_viewed.get(pid, 0)
+        level = game_levels.describe(
+            s.score if s else 0.0,
+            max(s.rating if s else 0.0, fact_ratings.get(pid, 0.0)),
+        )
+        if filtered:
+            img_pts, viewed = max(0.0, slice_points.get(pid, 0.0)), slice_viewed.get(pid, 0)
             if tab == "images":
                 if not viewed:
                     continue
@@ -406,7 +477,7 @@ def board(sort="score", period="week", q="", limit=50, tab="all"):
             score = max(0.0, all_image_points.get(pid, 0.0)) if tab == "images" else s.score
         rows.append({
             "player_id": pid, "username": names[pid], "level": level["level"], "level_name": level["name"],
-            "score": round(score), "accuracy": _accuracy(s, by_game[pid], since, min_judged),
+            "score": round(score), "accuracy": _accuracy(s, by_game[pid], since, min_judged, filtered=bool(taxon)),
             "viewed": viewed, "sources_checked": f_sources,
             "is_expert": pid in experts, "is_proven_reader": pid in proven_readers,
             "lit_experts": lit_counts.get(pid, 0), "discoveries": finds.get(pid, 0),
@@ -424,7 +495,7 @@ def board(sort="score", period="week", q="", limit=50, tab="all"):
         row["position"] = i
     rows = rows[:limit] if limit else rows
     # each shown player's accuracy rank by rank, naming and telling apart kept apart: one query for the page
-    by_rank = rank_accuracy([row["player_id"] for row in rows], since=since)
+    by_rank = rank_accuracy([row["player_id"] for row in rows], since=since, taxon=taxon)
     for row in rows:
         row["by_rank"] = by_rank.get(row["player_id"], [])
     if cache_key:
@@ -614,18 +685,21 @@ def rank_standing(player, bins=20):
     return out
 
 
-def rank_accuracy(player_ids, since=None):
+def rank_accuracy(player_ids, since=None, taxon=None):
     """
     {player_id: [{"rank", "title", "naming", "apart"}]}, a row per rank, each cell {"ok", "n", "accuracy", "step"}
     (accuracy None when nothing was judged there). Naming is the Naming game; apart is telling beetles apart
-    (Similarity, Odd One Out). One query for every player on the page; ``since``: a board period.
+    (Similarity, Odd One Out). One query for every player on the page; ``since`` / ``taxon``: leaderboard filters.
     """
+    taxon = _normalize_taxon(taxon)
     ids = list(player_ids)
     if not ids:
         return {}
     answers = _judged_answers().filter(player_id__in=ids)
     if since is not None:
         answers = answers.filter(answered_at__gte=since)
+    if taxon is not None:
+        answers = answers.filter(_taxon_answer_q(*taxon))
     rows = {row["player"]: row for row in answers.values("player").annotate(
         **_rank_counts(NAMING_GAMES, "naming_"), **_rank_counts(TELLING_APART_GAMES, "apart_")).order_by()}
 

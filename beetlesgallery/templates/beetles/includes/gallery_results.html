@@ -1,4 +1,4 @@
-{% load beetle_tags %}  <div id="gallery-results-container" class="transition-opacity duration-150">
+{% load beetle_tags %}  <div id="gallery-results-container" class="transition-opacity duration-150" data-total-matches="{{ total_matches|default:0 }}">
 
     {# --- TOP BAR ROW 1: RESULT COUNT + DOWNLOAD / DESELECT ACTIONS --- #}
     <div class="w-full max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4 mb-4" data-testid="gallery-top-actions">
@@ -50,9 +50,9 @@
                 class="flex items-center justify-center w-full h-32 bg-black/5 rounded-xl overflow-hidden border border-black/5 shadow-xs">
                 <div class="thumb-wrap relative flex items-center justify-center w-full h-full" data-src="{% if b.image_asset and b.image_asset.thumb_small %}{{ b.image_asset.thumb_small.url }}{% elif b.preview_url %}{{ b.preview_url }}{% endif %}" data-alt="{{ b.ref_scientificName|default:'Unidentified' }}" data-img-class="thumb-img w-full h-full object-contain">
                   {% if b.image_asset and b.image_asset.thumb_small %}
-                    <img src="{{ b.image_asset.thumb_small.url }}"{% if b.preview_url %} data-full-src="{{ b.preview_url }}" data-thumb{% endif %} alt="{{ b.ref_scientificName|default:'Unidentified' }}" {% thumb_size b.image_asset %} loading="lazy" decoding="async" class="thumb-img w-full h-full object-contain" onerror="handleThumbError(this)" />
+                    <img src="{{ b.image_asset.thumb_small.url }}"{% if b.preview_url %} data-full-src="{{ b.preview_url }}" data-thumb{% endif %} alt="{{ b.ref_scientificName|default:'Unidentified' }}" {% thumb_size b.image_asset %} loading="{% if forloop.counter <= 4 %}eager{% else %}lazy{% endif %}"{% if forloop.counter <= 4 %} fetchpriority="high"{% endif %} decoding="async" class="thumb-img w-full h-full object-contain" onerror="handleThumbError(this)" />
                   {% elif b.preview_url %}
-                    <img src="{{ b.preview_url }}" alt="{{ b.ref_scientificName|default:'Unidentified' }}" loading="lazy" decoding="async" class="thumb-img w-full h-full object-contain" onerror="handleThumbError(this)" />
+                    <img src="{{ b.preview_url }}" alt="{{ b.ref_scientificName|default:'Unidentified' }}" loading="{% if forloop.counter <= 4 %}eager{% else %}lazy{% endif %}"{% if forloop.counter <= 4 %} fetchpriority="high"{% endif %} decoding="async" class="thumb-img w-full h-full object-contain" onerror="handleThumbError(this)" />
                   {% else %}
                     {% include "beetles/includes/_no_preview.html" %}
                   {% endif %}
@@ -183,11 +183,11 @@
           <a {% if areas.details or not user.is_authenticated %}href="{% url 'beetle_detail' beetle_id=b.id %}"{% endif %} class="block aspect-square bg-gray-100 rounded-lg overflow-hidden border border-gray-200 hover:border-gray-500 hover:shadow-lg transition-all">
             {% if b.image_asset and b.image_asset.thumb_small %}
               <div class="thumb-wrap w-full h-full" data-src="{{ b.image_asset.thumb_small.url }}" data-alt="{{ b.ref_scientificName|default:'Unidentified' }}" data-img-class="thumb-img w-full h-full object-cover">
-                <img src="{{ b.image_asset.thumb_small.url }}"{% if b.preview_url %} data-full-src="{{ b.preview_url }}" data-thumb{% endif %} alt="{{ b.ref_scientificName|default:'Unidentified' }}" {% thumb_size b.image_asset %} loading="lazy" decoding="async" class="thumb-img w-full h-full object-cover" onerror="handleThumbError(this)" />
+                <img src="{{ b.image_asset.thumb_small.url }}"{% if b.preview_url %} data-full-src="{{ b.preview_url }}" data-thumb{% endif %} alt="{{ b.ref_scientificName|default:'Unidentified' }}" {% thumb_size b.image_asset %} loading="{% if forloop.counter <= 4 %}eager{% else %}lazy{% endif %}"{% if forloop.counter <= 4 %} fetchpriority="high"{% endif %} decoding="async" class="thumb-img w-full h-full object-cover" onerror="handleThumbError(this)" />
               </div>
             {% elif b.preview_url %}
               <div class="thumb-wrap w-full h-full" data-src="{{ b.preview_url }}" data-alt="{{ b.ref_scientificName|default:'Unidentified' }}" data-img-class="thumb-img w-full h-full object-cover">
-                <img src="{{ b.preview_url }}" alt="{{ b.ref_scientificName|default:'Unidentified' }}" loading="lazy" decoding="async" class="thumb-img w-full h-full object-cover" onerror="handleThumbError(this)" />
+                <img src="{{ b.preview_url }}" alt="{{ b.ref_scientificName|default:'Unidentified' }}" loading="{% if forloop.counter <= 4 %}eager{% else %}lazy{% endif %}"{% if forloop.counter <= 4 %} fetchpriority="high"{% endif %} decoding="async" class="thumb-img w-full h-full object-cover" onerror="handleThumbError(this)" />
               </div>
             {% else %}
               <div class="thumb-wrap w-full h-full">{% include "beetles/includes/_no_preview.html" %}</div>

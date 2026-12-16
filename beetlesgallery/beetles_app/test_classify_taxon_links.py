@@ -425,9 +425,10 @@ class WhereTheLinksLeadTests(LinkCase):
         self.assertIn('["subfamily", "tribe", "genus"].forEach(function (level) {', browser)
         self.assertIn("return li.dataset.name === name;", browser)   # by our spelling, exactly
         self.client.force_login(self.user)
-        page = self.client.get(IPS_LINKS["species"]).content.decode()
+        self.assertEqual(self.client.get(IPS_LINKS["species"]).status_code, 200)
+        tree_payload = self.client.get(reverse("taxonomy_tree_data")).content.decode()
         for ours in ('"species_id": "1733"', '"name": "Ips"', '"name": "Ipini"', '"name": "Scolytinae"'):
-            self.assertIn(ours, page)
+            self.assertIn(ours, tree_payload)
 
 
 class PageTests(SimpleTestCase):

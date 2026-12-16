@@ -82,19 +82,19 @@ class RoundLayoutTests(RoundWordingCase):
         self.assertEqual(html.count('data-testid="round-row"'), 3)
         self.assertEqual(html.count('class="rv-head"'), 3)
         self.assertEqual(html.count('class="rv-verdict right"'), 3)
-        self.assertIn("Correct to species · +2", html)   # the card's headline: deepest rank right, then the points
+        self.assertIn("Correct to species · +2 pts", html)   # the card's headline: deepest rank right, then the points
 
     def test_the_verdict_dot_follows_the_review_colours(self):
         self.judged_session(["classify"], correct=False)
         html = self.sessions_html()
         self.assertIn('class="rv-verdict wrong"', html)
-        self.assertIn("Not quite · +2", html)
+        self.assertIn("Not quite · +2 pts", html)
 
     def test_an_unchecked_round_is_grey(self):
         self.judged_session(["classify"], judged=False)
         html = self.sessions_html()
         self.assertIn('class="rv-verdict none"', html)
-        self.assertIn("Not checked yet · +2 so far", html)
+        self.assertIn("Not checked yet · +2 pts so far", html)
 
     def test_a_mixed_session_names_each_rounds_game(self):
         self.judged_session(["classify", "pair"])

@@ -121,6 +121,8 @@ facts_sheet,GET,sign in,no access,no access,no access,no access,no access,no acc
 facts_sheet,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,wrong method
 facts_upload,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,page
 facts_upload,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to facts_upload,no access,to facts_upload
+gallery_filters,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+gallery_filters,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 game_answer,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 game_answer,POST,sign in,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409,status 409
 game_applied_revert,GET,sign in,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
@@ -346,10 +348,14 @@ taxonomy_data,GET,sign in,no access,no access,no access,no access,no access,no a
 taxonomy_data,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,page,no access,page
 taxonomy_edit,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,page,no access,no access,page
 taxonomy_edit,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,page,no access,no access,page
+taxonomy_overview,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+taxonomy_overview,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 taxonomy_search,GET,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
 taxonomy_search,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 taxonomy_search_all,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 taxonomy_search_all,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+taxonomy_tree_data,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+taxonomy_tree_data,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 team,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 team,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 tool_annotate,GET,sign in,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page

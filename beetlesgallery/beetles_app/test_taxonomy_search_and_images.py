@@ -5,7 +5,6 @@ and species thumbnail grids).
 
 Uses tiny synthetic fixtures only (never real knowledge-graph data).
 """
-import json
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
@@ -290,7 +289,9 @@ class ExpandedTaxonomySearchTests(KnowledgeCase):
     def test_browser_payload_exposes_authority_subtribe_and_original_genus_and_unions_tree_results(self):
         res = self.client.get(reverse("taxonomy_browser"))
         self.assertEqual(res.status_code, 200)
-        sp_map = json.loads(res.context["species_map_json"])
+        tree_res = self.client.get(reverse("taxonomy_tree_data"))
+        self.assertEqual(tree_res.status_code, 200)
+        sp_map = tree_res.json()["species_map"]
         self.assertEqual(sp_map["T-1"]["scientificNameAuthority"], "(Eichhoff, 1868)")
         self.assertEqual(sp_map["T-1"]["subtribe"], "Testina")
         self.assertEqual(sp_map["T-1"]["originalGenus"], "Prototestus")
@@ -323,11 +324,17 @@ class ProgressiveTaxonImagesTests(PageBehaviourCase):
 
     def test_subfamily_cards_and_daughter_cards_render_progressive_full_src(self):
         browser_html = self.client.get(reverse("taxonomy_browser")).content.decode()
-        self.assertIn('src="/media/thumbnails/ab/cd/sharp_96.webp"', browser_html)
-        self.assertIn(f'data-full-src="{self.asset.preview_url}"', browser_html)
         self.assertNotIn("/media/originals/", browser_html)
+        self.assertIn('setAttribute("data-full-src"', browser_html)
+        self.assertIn("window.progressiveImages(detailPlaceholder)", browser_html)
         self.assertIn("window.progressiveImages(container)", browser_html)
         self.assertIn("window.progressiveImages(section)", browser_html)
+
+        overview = self.client.get(reverse("taxonomy_overview")).json()["subfamilies"]
+        sharp = next(sf for sf in overview if sf["name"] == "Sharpinae")
+        self.assertEqual(sharp["thumb"], "/media/thumbnails/ab/cd/sharp_96.webp")
+        self.assertEqual(sharp["full"], self.asset.preview_url)
+        self.assertNotIn("/media/originals/", sharp["full"])
 
         for rank, name in (("subfamily", "Sharpinae"), ("tribe", "Sharpini"), ("genus", "Sharpus")):
             panel = self.client.get(reverse("group_page", args=[rank, name]), {"panel": "1"}).content.decode()

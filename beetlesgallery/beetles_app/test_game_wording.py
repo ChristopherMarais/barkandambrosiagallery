@@ -84,7 +84,8 @@ class NamesTests(PlayPageCase):
 class PromptTests(PlayPageCase):
     def test_find_them_all_says_select_every(self):
         page = self.play_page()
-        self.assertIn('$("select-prompt").replaceChildren("Select every ", name, size);', page)
+        self.assertIn('$("select-prompt").replaceChildren("Select every ", name);', page)
+        self.assertNotIn('item.images.length + " beetles"', page)
         self.assertIn('data-help-mode="select">Select every beetle of the group', page)
         self.assertNotIn("Tap every", without_comments(page))
         self.assertNotIn("tap every", without_comments(page))

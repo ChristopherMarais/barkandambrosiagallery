@@ -36,10 +36,13 @@ class LeaderboardPolishTests(ScoringCase):
         self.assertIn("grid grid-cols-4", nav)
         self.assertNotIn("rounded-full", nav)   # not pills that wrap to a second line
 
-    def test_the_specialists_selects_are_labelled(self):
+    def test_the_taxon_filter_selects_are_labelled_inside_the_leaderboard_form(self):
         page = self.page()
-        self.assertIn('<label for="branch-rank" class="block text-xs font-medium text-gray-500 mb-1">Rank</label>', page)
-        self.assertIn('<label for="branch-value" class="block text-xs font-medium text-gray-500 mb-1">Taxon</label>', page)
+        start = page.index('role="search"')
+        form = page[start:page.index("</form>", start)]
+        self.assertIn('<label for="branch-rank" class="block text-xs font-medium text-gray-500 mb-1">Rank</label>', form)
+        self.assertIn('<label for="branch-value" class="block text-xs font-medium text-gray-500 mb-1">Taxon</label>', form)
+        self.assertNotIn(">Specialists</h2>", page)
 
     def test_your_row_says_you(self):
         page = self.page()

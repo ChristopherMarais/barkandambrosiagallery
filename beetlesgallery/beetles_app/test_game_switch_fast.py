@@ -296,3 +296,89 @@ class PageTests(GameCase):
     def test_next_to_photo_is_measured(self):
         self.assertIn('performance.mark("game:next")', js_function("next"))
         self.assertIn('"game:photo"', PAGE)
+
+
+@override_settings(GAME_ROUND_SIZE=6, GAME_RECOMPUTE_IN_BACKGROUND=True)
+class ModeSwitchConsistencyTests(FastCase):
+    """Switching game modes must always land in the chosen mode, never falling back to Similarity."""
+
+    def setUp(self):
+        super().setUp()
+        for t in (self.t_affinis, self.t_ferr, self.t_plat):
+            for _ in range(4):
+                self.roi(t, validated=True)
+        GamePreference.objects.create(player=self.user, granted_perks=["all"], play_mode="pair")
+
+    def _record_due_pair_mistake(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from beetlesgallery.beetles_app.models import Beetles, GameAnswer
+
+        aff = Beetles.objects.filter(taxon=self.t_affinis, bbox_is_validated=True).first()
+        ferr = Beetles.objects.filter(taxon=self.t_ferr, bbox_is_validated=True).first()
+        rnd = GameRound.objects.create(player=self.user, mode="mixed", items=[], finished_at=timezone.now() - timedelta(hours=3))
+        ans = GameAnswer.objects.create(
+            round=rnd, player=self.user, mode="pair", index=0, roi=aff, roi_b=ferr,
+            is_check=True, pair_answer="tribe", correct_species=False,
+        )
+        GameAnswer.objects.filter(pk=ans.pk).update(answered_at=timezone.now() - timedelta(hours=3))
+        return aff
+
+    def test_warming_other_modes_never_injects_current_mode_retries(self):
+        self._record_due_pair_mistake()
+        built = game_warm.build(self.user)
+        for choice in ("classify", "odd", "select"):
+            self.assertIn(choice, built)
+            entry = cache.get(game_warm.KEY.format(self.user.pk, choice))
+            self.assertIsNotNone(entry)
+            modes = {it.get("mode") for it in entry["items"]}
+            self.assertEqual(modes, {choice}, f"warm batch for {choice} leaked modes: {modes}")
+
+    def test_warm_take_strips_mismatched_mode_items_from_single_mode_batch(self):
+        from beetlesgallery.beetles_app import game_levels
+        from beetlesgallery.beetles_app.models import Beetles
+
+        roi = Beetles.objects.filter(taxon=self.t_affinis, bbox_is_validated=True).first()
+        other = Beetles.objects.filter(taxon=self.t_ferr, bbox_is_validated=True).first()
+        GamePreference.objects.filter(player=self.user).update(play_mode="classify")
+        info = game_levels.for_player(self.user)
+        sig = game_warm._signature(info, game.player_focus(self.user))
+        cache.set(game_warm.KEY.format(self.user.pk, "classify"), {
+            "items": [
+                {"a": str(roi.id), "b": str(other.id), "check": True, "retry": True, "mode": "pair"},
+                {"a": str(other.id), "b": None, "check": True, "mode": "classify"},
+            ],
+            "notice": "", "sig": sig, "at": time.time(),
+        }, 60)
+        taken = game_warm.take(self.user, "mixed")
+        self.assertIsNotNone(taken)
+        self.assertEqual([it["mode"] for it in taken.items], ["classify"])
+
+    def test_switching_via_prefs_then_non_fresh_start_lands_in_chosen_mode(self):
+        # Simulates playing Similarity, visiting Check the Source, clicking Naming (POST /game/prefs/),
+        # then loading /game/play/mixed/ which posts game_start without fresh=True.
+        old, data, _ = self.start("mixed")
+        self.assertEqual(data["item"]["mode"], "pair")
+        res = self.post("game_prefs", {"play_mode": "classify"})
+        self.assertEqual(res.status_code, 200)
+        old.refresh_from_db()
+        self.assertIsNotNone(old.finished_at)
+        rnd, data, _ = self.start("mixed")
+        self.assertNotEqual(rnd.id, old.id)
+        self.assertEqual(data["item"]["mode"], "classify")
+
+    def test_non_fresh_start_refuses_to_resume_mismatched_single_mode_round(self):
+        old, data, _ = self.start("mixed")
+        self.assertEqual(data["item"]["mode"], "pair")
+        # Even if play_mode changed directly without closing the open round, game_start must not resume Similarity.
+        GamePreference.objects.filter(player=self.user).update(play_mode="classify")
+        rnd, data, _ = self.start("mixed")
+        self.assertNotEqual(rnd.id, old.id)
+        self.assertEqual(data["item"]["mode"], "classify")
+
+    def test_frontend_mode_switch_guards_stale_responses(self):
+        self.assertIn("let feedSeq = 0;", PAGE)
+        self.assertIn("if (seq !== feedSeq) return;", js_function("savePrefs"))
+        self.assertIn("if (mySeq !== feedSeq) return;", js_function("startFeed"))

@@ -172,7 +172,7 @@
   function pointsSub(item) {
     const l = item.losses;
     if (!l) return "";
-    const lost = l.lost > 0 ? `${fmt(-l.lost)} missed` : "";
+    const lost = l.lost > 0 ? `${fmt(-l.lost)} pts missed` : "";
     // how hard the beetle was (#492): a gain × m, a loss × (2 − m)
     const m = l.multiplier ? (l.earned < 0 ? 2 - l.multiplier : l.multiplier) : 1;
     const hard = Math.abs(m - 1) >= 0.01 ? `×${m.toFixed(2)} ${l.multiplier > 1 ? "harder" : "easier"} beetle` : "";
@@ -185,8 +185,8 @@
   function rankPoints(item, r) {
     const cell = item.losses && item.losses.kind === "classify" ? item.losses.ranks[r] : null;
     if (!cell || !cell.state) return "";
-    if (cell.state === "right") return `<span class="text-green-700 tabular-nums">${fmt(cell.points)}</span>`;
-    return `<span class="text-red-700 tabular-nums" title="${STATE_NOTE[cell.state]}">${fmt(-cell.lost)}</span>`;
+    if (cell.state === "right") return `<span class="text-green-700 tabular-nums">${fmt(cell.points)} pts</span>`;
+    return `<span class="text-red-700 tabular-nums" title="${STATE_NOTE[cell.state]}">${fmt(-cell.lost)} pts</span>`;
   }
   function pairNote(item) {
     const l = item.losses;
@@ -307,7 +307,7 @@
       ? `<p class="text-xs text-red-700">${t.count > 1 ? "A pick" : "That one"} shares the ${esc(t.rank)} with the rest. ${fmt(-item.losses.lost)} pts missed.</p>` : "";
     const names = item.sides.map((side, i) => `
       <div class="flex items-center justify-between gap-2 text-sm">
-        <span><span class="font-semibold">${i + 1}:</span> ${dbName(side)} ${sideStatus(side)}</span>
+        <span><span class="font-semibold">Image #${i + 1}:</span> ${dbName(side)} ${sideStatus(side)}</span>
         ${reportControl(item, side)}
       </div>`).join("");
     return `
@@ -326,7 +326,7 @@
     const found = t.members ? `Found ${t.right} of ${t.members}${t.wrong ? ` · ${t.wrong} wrong` : ""}` : "";
     const names = item.sides.map((side, i) => `
       <div class="flex items-center justify-between gap-2 text-sm">
-        <span><span class="font-semibold">${i + 1}:</span> ${dbName(side)} ${sideStatus(side)}</span>
+        <span><span class="font-semibold">Image #${i + 1}:</span> ${dbName(side)} ${sideStatus(side)}</span>
         ${reportControl(item, side)}
       </div>`).join("");
     return `
@@ -396,7 +396,7 @@
       chips.appendChild(a);
       select.add(new Option(label, id));
     };
-    cards.forEach(({ n, item }) => add(`answer-${n + 1}`, `#${n + 1}` + (item.skipped ? " skipped" : item.verdict === "wrong" ? " not quite" : item.verdict === "partly" ? " partly" : "")));
+    cards.forEach(({ n, item }) => add(`answer-${n + 1}`, `Round #${n + 1}` + (item.skipped ? " skipped" : item.verdict === "wrong" ? " not quite" : item.verdict === "partly" ? " partly" : "")));
     if (correct) add("correct-group", `Fully correct (${correct})`);
   }
 
@@ -422,7 +422,7 @@
         <div class="mb-3">
           <div class="flex items-center justify-between gap-2">
             <span class="flex items-center gap-2 min-w-0">
-              <span class="text-xs font-semibold text-gray-500">#${n + 1}</span>
+              <span class="text-xs font-semibold text-gray-500">Round #${n + 1}</span>
               ${headerBadge(item)}
             </span>
             <span class="flex items-center gap-2 shrink-0">${chip(item)}${pointsLine(item)}</span>
@@ -446,7 +446,9 @@
         if (item.sides.length > 1) {
           const tag = document.createElement("span");
           tag.className = "absolute top-1.5 left-1.5 inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 text-xs font-bold leading-none bg-white/90 rounded-sm";
-          tag.textContent = item.mode === "odd" || item.mode === "select" ? String(i + 1) : i === 0 ? "A" : "B";
+          tag.textContent = item.mode === "odd" || item.mode === "select"
+            ? (item.sides.length > 9 ? "#" + (i + 1) : "Image #" + (i + 1))
+            : (i === 0 ? "Image A" : "Image B");
           btn.appendChild(tag);
         }
         btn.addEventListener("click", () => openLightbox(side.url, side.box));
