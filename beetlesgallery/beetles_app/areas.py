@@ -164,7 +164,7 @@ SWITCHES = (
            "ai", "identify", VISITORS, PUBLIC),
     Switch(PREDICTIONS, "Model predictions", "Upload AI model predictions for many images.",
            "ai", "predictions", TICKED, SITE_TOOLS, site_tool=True),
-    Switch(GAME_PLAY, "Play the game", "Play Beetle Detective and Check the Source, view reports and leaderboards.",
+    Switch(GAME_PLAY, "Play the game", "Play Beetle Detective and Fact Check, view reports and leaderboards.",
            "game", "play", ACCOUNTS, READING),
     Switch(GAME_FLAG, "Flag a game item", "Flag a beetle photo, box, or fact while playing.",
            "game", "play", ACCOUNTS, READING),

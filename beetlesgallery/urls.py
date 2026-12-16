@@ -154,7 +154,7 @@ urlpatterns = [
     path('game/api/exit/', game_views.game_exit, name='game_exit'),
     path('game/me/', game_views.game_report, name='game_report'),
     path('game/how-it-works/', game_views.game_how, name='game_how'),
-    # Check the Source, the reading game on the facts from publications (fact_game_views.py)
+    # Fact Check, the reading game on the facts from publications (fact_game_views.py)
     path('game/source/', fact_game_views.page, name='fact_game'),
     path('game/source/next/', fact_game_views.next_question, name='fact_game_next'),
     path('game/source/answer/', fact_game_views.answer, name='fact_game_answer'),

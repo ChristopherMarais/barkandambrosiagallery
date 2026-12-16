@@ -7,7 +7,7 @@
   /* Three markers per taxon on the site's one scale (game_scale.py, game_trust.expertise_bands, #572): an empty
      grey marker for too few answers yet, red under 50%, then orange, yellow and green up to what an expert needs, and
      deep green for an expert. The round dot is naming (Naming): it glows for a Naming expert, like the top level. The
-     triangle is telling apart (Distinction, #539) and the rounded tile is literature (Check the Source): plain deep
+     triangle is telling apart (Distinction, #539) and the rounded tile is literature (Fact Check): plain deep
      green for an expert, never glowing. The colours are the .scale-fill-* shades of input.css. Each marker carries its
      own status class (includes/expertise_marks.html): never style one by a class on an ancestor, or every taxon inside
      an expert one would look expert too. */
@@ -47,7 +47,7 @@
     <ul class="space-y-1 mb-1.5">
       <li class="flex items-center gap-2"><span class="tree-dot mark-expert" aria-hidden="true"></span><span><strong>Naming expert</strong>: names a taxon&rsquo;s beetles in Naming and Find Them All.</span></li>
       <li class="flex items-center gap-2"><span class="tree-tri mark-expert" aria-hidden="true"></span><span><strong>Distinction expert</strong>: tells them apart in Similarity and Odd One Out.</span></li>
-      <li class="flex items-center gap-2"><span class="tree-lit mark-expert" aria-hidden="true"></span><span><strong>Literature expert</strong>: checks sources reliably in Check the Source.</span></li>
+      <li class="flex items-center gap-2"><span class="tree-lit mark-expert" aria-hidden="true"></span><span><strong>Literature expert</strong>: checks sources reliably in Fact Check.</span></li>
       <li class="flex items-center gap-2"><i class="fi fi-rr-crown text-gray-900" aria-hidden="true"></i><span><strong>Complete expert</strong>: Naming, Distinction and Literature expert in one group.</span></li>
     </ul>
     <p>Either one, in a taxon: at least {% widthratio tree.min_accuracy 1 100 %}% correct over {{ tree.min_judged|digit_groups }} or more checked answers, covering {% widthratio tree.children_share 1 100 %}% of its members (a tribe&rsquo;s genera, a genus&rsquo;s species) with at least {{ tree.per_species|digit_groups }} answers each.</p>

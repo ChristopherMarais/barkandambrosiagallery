@@ -1,5 +1,5 @@
 """
-Tests for per-taxon Literature expertise in the game expertise tree and Focus support in Check the Source.
+Tests for per-taxon Literature expertise in the game expertise tree and Focus support in Fact Check.
 Uses only synthetic made-up facts from ReadingCase (never real knowledge-graph data).
 """
 import html
@@ -54,7 +54,7 @@ class LiteratureExpertiseTreeTests(ReadingCase):
         self.assertEqual(game_trust.lit_status(1, 1, True, 5), "expert")
 
     def test_expertise_tree_maps_literature_skills_per_taxon_and_surfaces_played_branches(self):
-        # Anna plays ONLY Check the Source (zero image answers):
+        # Anna plays ONLY Fact Check (zero image answers):
         # - Scolytinae: 25 sources, 10/10 checks, proven Literature expert
         # - Testini: 12 sources, 7/10 checks -> good
         # - Testus: 8 sources, 2/5 checks -> fair (independent of expert parent Scolytinae!)
@@ -119,7 +119,7 @@ class LiteratureExpertiseTreeTests(ReadingCase):
 
 
 class LiteratureFocusTests(ReadingCase):
-    """Unified GamePreference Focus applies to Check the Source (reading, recall, UI, and syncing)."""
+    """Unified GamePreference Focus applies to Fact Check (reading, recall, UI, and syncing)."""
 
     def setUp(self):
         super().setUp()
@@ -154,7 +154,9 @@ class LiteratureFocusTests(ReadingCase):
                 if row is None:
                     break
                 seen.append(row)
-                self.say(row, "skip")
+                cand = row.shown.get("candidate_index")
+                pick = f"opt:{cand}" if row.shown.get("style") == "mcq" and cand is not None else "yes"
+                self.say(row, pick)
         self.assertEqual(len(seen), 3)
         self.assertEqual({r.subject for r in seen}, {"species:O-1"})
 
@@ -202,13 +204,13 @@ class LiteratureFocusTests(ReadingCase):
         post_resp = self.client.post(reverse("game_unlocks"), {"focus_rank": "tribe", "focus_value": "Otherini"})
         self.assertRedirects(post_resp, reverse("game_unlocks"), fetch_redirect_response=False)
 
-        # GET /game/source/ shows Otherini (tribe) selected in the Focus picker and includes Pick taxon button
+        # GET /game/source/ shows Otherini in the compact Focus button and in the Focus dialog state
         page = self.client.get(reverse("fact_game"))
         self.assertEqual(page.status_code, 200)
-        self.assertContains(page, 'data-testid="fg-group"')
-        self.assertContains(page, 'data-testid="fg-pick-focus"')
-        self.assertContains(page, 'value="tribe:Otherini" selected')
-        self.assertContains(page, "Otherini (tribe)")
+        self.assertContains(page, 'data-testid="fg-focus-btn"')
+        self.assertContains(page, 'data-testid="fg-focus-dialog"')
+        self.assertContains(page, "Focus &middot; Otherini")
+        self.assertContains(page, 'name="group" value="tribe:Otherini"')
 
         # Initial POST /game/source/next/ returns an Otherus (tribe Otherini) statement
         with draws(REAL):
@@ -218,7 +220,8 @@ class LiteratureFocusTests(ReadingCase):
         # Clearing Focus on /game/unlocks/ also clears it on /game/source/ (no stale session filter)
         self.client.post(reverse("game_unlocks"), {"focus_rank": "", "focus_value": ""})
         page_after = self.client.get(reverse("fact_game"))
-        self.assertNotContains(page_after, 'value="tribe:Otherini" selected')
+        self.assertNotContains(page_after, "Focus &middot; Otherini")
+        self.assertNotContains(page_after, 'name="group" value="tribe:Otherini"')
 
     def test_focus_without_open_facts_shows_clear_focus_button_and_syncs_clearing(self):
         self._grant_focus("subfamily", "Platypodinae")
@@ -238,14 +241,14 @@ class LiteratureFocusTests(ReadingCase):
 
     def test_changing_group_in_check_the_source_syncs_game_preference_and_prefs_endpoint_works(self):
         self._grant_focus("", "")
-        # Selecting genus:Otherus in Check the Source syncs GamePreference
+        # Selecting genus:Otherus in Fact Check syncs GamePreference
         with draws(REAL):
             resp = self.client.post(reverse("fact_game_next"), {"group": "genus:Otherus"}).json()
         self.assertIn("Otherus solus", resp["card"])
         pref = GamePreference.objects.get(player=self.anna)
         self.assertEqual((pref.focus_rank, pref.focus_value), ("genus", "Otherus"))
 
-        # Updating focus via /game/prefs/ (used by the Pick taxon modal and Play sheet) updates Check the Source
+        # Updating focus via /game/prefs/ (used by the Focus modal and Play sheet) updates Fact Check
         prefs_resp = self.client.post(
             reverse("game_prefs"),
             data=json.dumps({"focus_rank": "tribe", "focus_value": "Testini"}),
@@ -256,7 +259,7 @@ class LiteratureFocusTests(ReadingCase):
             next_resp = self.client.post(reverse("fact_game_next")).json()
         self.assertIn("Testus", next_resp["card"])
 
-    def test_unlocks_and_how_pages_note_focus_applies_to_check_the_source(self):
-        self.assertContains(self.client.get(reverse("game_unlocks")), "Applies to beetle games and Check the Source.")
-        self.assertContains(self.client.get(reverse("game_how")), "It also applies to Check the Source.")
+    def test_unlocks_and_how_pages_note_focus_applies_to_fact_check(self):
+        self.assertContains(self.client.get(reverse("game_unlocks")), "Applies to beetle games and Fact Check.")
+        self.assertContains(self.client.get(reverse("game_how")), "It also applies to Fact Check.")
 

@@ -1197,7 +1197,7 @@ class TaxonEditLockAdmin(admin.ModelAdmin):
         return request.user.is_staff
 
 
-# --- Check the Source, the reading game (fact_game_models.py): to look up; the game itself judges the answers ---------------
+# --- Fact Check, the reading game (fact_game_models.py): to look up; the game itself judges the answers ---------------
 
 from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill   # noqa: E402
 

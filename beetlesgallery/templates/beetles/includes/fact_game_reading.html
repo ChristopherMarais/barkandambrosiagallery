@@ -1,14 +1,14 @@
-{% load fact_game_tags %}
+{% load beetle_tags fact_game_tags %}
 {% comment %}
-"Your reading" under Check the Source (fact_game.reading): the totals, how the checks went, and the last answers with
+"Your reading" under Fact Check (fact_game.reading): the totals, how the checks went, and the last answers with
 the points they have now. The first points are shown beside them when an update or other readers changed them since.
 {% endcomment %}
 {% if answers %}
 <h2 class="section-heading">Your reading</h2>
 <dl class="fg-totals{% if recall_total %} fg-totals-4{% endif %}" data-testid="fg-totals">
-  <div><dt>Read</dt><dd>{{ reader.answers }}</dd></div>
-  <div><dt>Checks right</dt><dd>{{ reader.checks_right }} of {{ reader.checks }}</dd></div>
-  {% if recall_total %}<div><dt>Memory right</dt><dd>{{ recall_right }} of {{ recall_total }}</dd></div>{% endif %}
+  <div><dt>Read</dt><dd>{{ reader.answers|digit_groups }}</dd></div>
+  <div><dt>Checks right</dt><dd>{{ reader.checks_right|digit_groups }} of {{ reader.checks|digit_groups }}</dd></div>
+  {% if recall_total %}<div><dt>Memory right</dt><dd>{{ recall_right|digit_groups }} of {{ recall_total|digit_groups }}</dd></div>{% endif %}
   <div><dt>Source points</dt><dd>{{ reader.points|signed_points }}</dd></div>
 </dl>
 {% if lit_experts %}

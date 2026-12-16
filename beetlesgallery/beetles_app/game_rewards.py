@@ -17,7 +17,7 @@ from django.utils import timezone
 from .game_scale import HEX, level_classes, level_hex, level_step, value_step
 from .models import GameAnswer
 
-SOURCE_BEETLE_WEIGHT = 5   # G5: 1 checked source in Check the Source counts as 5 beetles toward daily goal & streak
+SOURCE_BEETLE_WEIGHT = 5   # G5: 1 checked source in Fact Check counts as 5 beetles toward daily goal & streak
 
 def daily_goal():
     """The lowest a daily goal can be (GAME_DAILY_GOAL, 20): every new player starts there."""
@@ -62,7 +62,7 @@ def goal_history(counts, until):
 
 
 def _source_day_counts(player, since=None, before=None):
-    """{day: 5 * sources_checked} for judged Check the Source reading answers (source_shown=True)."""
+    """{day: 5 * sources_checked} for judged Fact Check reading answers (source_shown=True)."""
     from .fact_game_models import FactGameAnswer
     from .fact_game_rules import JUDGED
 
@@ -233,12 +233,12 @@ BADGES = OrderedDict([
     ("weekend", ("Weekend naturalist", "Reach the daily goal on a Saturday and the Sunday after", "fi-rr-calendar-day", True)),
     ("leap", ("Leap beetle", "Play on 29 February", "fi-rr-frog", True)),
     ("fullmoon", ("Full moon", "Play on a night of the full moon", "fi-rr-moon-stars", True)),
-    # Check the Source & Literature expertise (G5/G6)
-    ("source1", ("First source", "Check your first source in Check the Source", "fi-rr-book-alt", True)),
-    ("source10", ("Fact checker", "Check 10 sources in Check the Source", "fi-rr-book-open-cover", True)),
-    ("source50", ("Library regular", "Check 50 sources in Check the Source", "fi-rr-bookmark", True)),
-    ("source250", ("Archivist", "Check 250 sources in Check the Source", "fi-rr-diploma", True)),
-    ("source_proven", ("Proven reader", "Become a proven reader in Check the Source", "fi-rr-badge-check", False)),
+    # Fact Check & Literature expertise (G5/G6)
+    ("source1", ("First source", "Check your first source in Fact Check", "fi-rr-book-alt", True)),
+    ("source10", ("Fact checker", "Check 10 sources in Fact Check", "fi-rr-book-open-cover", True)),
+    ("source50", ("Library regular", "Check 50 sources in Fact Check", "fi-rr-bookmark", True)),
+    ("source250", ("Archivist", "Check 250 sources in Fact Check", "fi-rr-diploma", True)),
+    ("source_proven", ("Proven reader", "Become a proven reader in Fact Check", "fi-rr-badge-check", False)),
     ("source_flag1", ("Sharp reader", "Flag a fact that leads to an editor update", "fi-rr-flag", False)),
     ("source_flag10", ("Editor's ally", "10 flagged facts that led to editor updates", "fi-rr-megaphone", False)),
     ("recall1", ("Good memory", "Get your first memory recall check right without the source", "fi-rr-bulb", False)),
@@ -442,7 +442,7 @@ def _calendar_badges(done, per_day):
 
 
 def _fact_badges(player, before=None):
-    """Check the Source, recall, Literature expert, and Complete expert badges (G5/G6)."""
+    """Fact Check, recall, Literature expert, and Complete expert badges (G5/G6)."""
     from . import fact_game
     from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
     from .fact_game_rules import JUDGED, SECTIONS

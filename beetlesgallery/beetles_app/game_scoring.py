@@ -957,7 +957,7 @@ def _write_lock():
 
 def _chronological_score(image_events, fact_events):
     """
-    Combine image answer points and Check the Source (reading + recall) points in chronological order,
+    Combine image answer points and Fact Check (reading + recall) points in chronological order,
     never letting the running total drop below zero. Used by both recompute() and sync_player_scores()
     so step-by-step scoring and full recompute always produce identical totals.
     """

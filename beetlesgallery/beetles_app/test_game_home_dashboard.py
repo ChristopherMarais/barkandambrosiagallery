@@ -1,7 +1,7 @@
 """
 The game home is a calm single-page Play-first screen with a compact hero (Play + Level/Streak/Daily goal),
 compact game-mode summary cards, and compact Invite/Discussions links — no nested in-page tab menu, no redundant
-Badges link, no tour link under Play, and no standalone Check the Source tile.
+Badges link, no tour link under Play, and no standalone Fact Check tile.
 """
 import re
 from pathlib import Path

@@ -783,7 +783,7 @@ def expertise_tree(player):
     The taxonomy as subfamily > tribe > genus, each branch with how well the player identifies what is inside it:
     a subfamily shows their tribe calls within it, a tribe their genus calls, a genus their species calls; how
     well they tell those apart in Similarity and Odd One Out (apart_counts); and how reliably they verify sources
-    for that branch in Check the Source (PlayerFactSkill). ``status`` is expert for a Naming expert,
+    for that branch in Fact Check (PlayerFactSkill). ``status`` is expert for a Naming expert,
     ``apart_status`` for a Distinction expert, and ``lit_status`` for a Literature expert. Branches they have not
     played are counted but not listed one by one.
     """

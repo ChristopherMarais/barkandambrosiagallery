@@ -518,7 +518,7 @@ def flagged_subjects():
 
 
 def game_signals(fact_ids):
-    """Aggregate Check the Source answers from proven readers per fact_id (1 query).
+    """Aggregate Fact Check answers from proven readers per fact_id (1 query).
     Returns {fact_id: {"yes", "no", "absent", "disagree", "total", "status", "tooltip"}} for facts with total > 0."""
     ids = list(fact_ids)
     if not ids:
@@ -556,7 +556,7 @@ def game_signals(fact_ids):
             "disagree": disagree,
             "total": total,
             "status": status,
-            "tooltip": f"Check the Source (proven readers): {yes} confirmed, {disagree} disagreed",
+            "tooltip": f"Fact Check (proven readers): {yes} confirmed, {disagree} disagreed",
         }
     return out
 
