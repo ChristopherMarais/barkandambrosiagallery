@@ -91,8 +91,8 @@ class ImageBrowserFastShellTests(PageBehaviourCase):
 
         groups = {g["category"]: g["filters"] for g in res.json()["filter_groups"]}
         self.assertIn("Taxonomy", groups)
-        self.assertIn("Specimen Details", groups)
-        country_cfg = next(f for f in groups["Specimen Details"] if f["param"] == "country")
+        self.assertIn("Collection", groups)
+        country_cfg = next(f for f in groups["Collection"] if f["param"] == "country")
         self.assertIn("USA", country_cfg["options"])
         self.assertIn("Germany", country_cfg["options"])
 
