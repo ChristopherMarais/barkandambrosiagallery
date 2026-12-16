@@ -381,7 +381,15 @@
     return fetch(inMode(url + "?panel=1")).then(read)
       .then(function (html) {
         if (!element.isConnected) return;
+        var syn = document.getElementById("synonyms-section");
+        if (syn && element.contains(syn) && element.parentNode) {
+          element.parentNode.insertBefore(syn, element);
+        }
         element.innerHTML = html;
+        var glance = element.querySelector('[data-testid="glance-collapsible"]');
+        if (syn && glance) {
+          glance.insertAdjacentElement("afterend", syn);
+        }
         window.highlightFlaggedSections(element);
         if (window.progressiveImages) window.progressiveImages(element);   // its large photos, sharp
       })

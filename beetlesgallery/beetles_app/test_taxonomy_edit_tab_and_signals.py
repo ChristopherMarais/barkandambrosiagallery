@@ -11,7 +11,9 @@ Uses tiny synthetic fixtures only (never real knowledge-graph data).
 """
 import json
 from html.parser import HTMLParser
+from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -654,5 +656,10 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
             self.assertNotIn("M3 2.5v11", panel_html)
         species_panel = self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"}).content.decode()
         self.assertIn("fi-rr-flag", species_panel)
+
+        # Described names / synonyms moves directly below At a glance once species facts load
+        js = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "js" / "taxon_facts.js").read_text(encoding="utf-8")
+        self.assertIn('document.getElementById("synonyms-section")', js)
+        self.assertIn('glance.insertAdjacentElement("afterend", syn)', js)
 
 
