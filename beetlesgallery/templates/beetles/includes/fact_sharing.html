@@ -1,18 +1,18 @@
 {% load beetle_tags %}{% comment %}The species behind one line of "Shared by its species", in the pop-up (knowledge_views.group_shared).{% endcomment %}
-<div data-testid="sharing">
+<div data-testid="sharing" data-dialog-title="Shared by species" data-dialog-icon="fi-rr-list">
   <p class="card-label">{% if rank == "genus" %}<i>{{ name }}</i>{% else %}{{ name }}{% endif %} · {{ about }}</p>
   <h2 class="kg-card-title">{% if italic %}<i>{{ value }}</i>{% else %}{{ value|capfirst }}{% endif %}{% if sex %} ({{ sex }}){% endif %}</h2>
   <h3 class="kg-card-heading">Recorded for {{ n_has|digit_groups }} species</h3>
-  <p class="kg-note">Open any species to inspect all its sources or flag the fact for review.</p>
+  <p class="kg-note">{% if editing %}Open any species or click the edit icon to edit its fact.{% else %}Open any species to inspect all its sources or flag the fact for review.{% endif %}</p>
   <ul class="kg-list">
     {% for item in has_items %}
     <li>
       <div class="kg-row-wrap">
         <button type="button" class="kg-row kg-row-compact" data-fact="{{ item.fact }}">
           <span class="kg-what"><i>{{ item.species }}</i></span>
-          <span class="kg-works">View sources</span>
+          <span class="kg-works">{% if editing %}Edit{% else %}View sources{% endif %}</span>
         </button>
-        {% if areas.facts_vote %}<button type="button" class="kg-flag-icon-btn" data-fact-flag="{{ item.fact }}" title="Flag this fact for editor review" aria-label="Flag fact for review"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>{% endif %}
+        {% if editing %}{% if can_edit_shared %}<button type="button" class="kg-edit-icon-btn" data-fact-edit="{{ item.fact }}" data-testid="fact-edit-btn" title="Edit this fact" aria-label="Edit fact"><i class="fi fi-rr-edit" aria-hidden="true"></i></button>{% endif %}{% elif areas.facts_vote %}<button type="button" class="kg-flag-icon-btn" data-fact-flag="{{ item.fact }}" title="Flag this fact for editor review" aria-label="Flag fact for review"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>{% endif %}
         {% if item.source_url %}<a href="{{ item.source_url }}" target="_blank" rel="noopener" class="kg-src-link" data-testid="fact-primary-source" title="Source: {{ item.source_label|default:'Open primary source' }}" aria-label="Open primary source"><i class="fi fi-rr-arrow-up-right-from-square" aria-hidden="true"></i></a>{% endif %}
       </div>
     </li>

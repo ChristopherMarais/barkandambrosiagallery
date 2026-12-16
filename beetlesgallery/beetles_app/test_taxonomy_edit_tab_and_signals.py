@@ -674,4 +674,53 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         self.assertIn('document.getElementById("synonyms-section")', js)
         self.assertIn('glance.insertAdjacentElement("afterend", syn)', js)
 
+    def test_edit_mode_pen_icons_and_standardized_direct_edit_modal(self):
+        # Read-only panel shows flag buttons and never edit pen buttons
+        ro_panel = self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"}).content.decode()
+        self.assertIn('data-fact-flag="f1"', ro_panel)
+        self.assertNotIn('data-fact-edit=', ro_panel)
+        self.assertNotIn('data-testid="fact-edit-btn"', ro_panel)
+
+        # Grant a user hosts-only edit permission and verify direct edit pen icons respect section permissions
+        hosts_editor = User.objects.create_user("edit_pen_hosts", password="pw")
+        _grant(hosts_editor, areas.FACTS_HOSTS)
+        self.client.force_login(hosts_editor)
+
+        edit_panel = self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1", "edit": "1"}).content.decode()
+        self.assertIn('data-fact-edit="f1"', edit_panel)
+        self.assertIn('data-testid="fact-edit-btn"', edit_panel)
+        self.assertIn("fi-rr-edit", edit_panel)
+        self.assertNotIn('data-fact-edit="f4"', edit_panel)  # f4 is places, not permitted for hosts-only editor
+        self.assertNotIn("kg-flag-icon-btn", edit_panel)  # No flag-for-review buttons in Edit mode
+
+        # Flag f1 by another user so we can confirm editors still see existing flags without the flag form
+        KnowledgeVote.objects.create(fact_id="f1", user=self.user, agrees=False, reason="wrong_source")
+
+        # Edit-mode fact card: no "Flag this fact for review" form, no nested <details>/<summary>Edit</summary>, form immediately shown
+        edit_card = self.client.get(reverse("fact_card", args=["f1"]), {"edit": "1"}).content.decode()
+        self.assertIn('data-dialog-title="Edit fact"', edit_card)
+        self.assertIn('data-dialog-icon="fi-rr-edit"', edit_card)
+        self.assertIn('data-testid="edit-fact"', edit_card)
+        self.assertIn('<div class="kg-edit" data-testid="edit-fact">', edit_card)
+        self.assertNotIn('<details class="kg-edit"', edit_card)
+        self.assertNotIn("<summary", edit_card)
+        self.assertNotIn('data-testid="flag-review"', edit_card)
+        self.assertNotIn('data-testid="flag-fact-btn"', edit_card)
+        self.assertIn('data-testid="said"', edit_card)  # Editors still see why users flagged the fact
+
+        # Read-only fact card keeps "Flag this fact for review" and omits the edit form
+        ro_card = self.client.get(reverse("fact_card", args=["f1"])).content.decode()
+        self.assertIn('data-dialog-title="Fact details"', ro_card)
+        self.assertIn('data-testid="flag-review"', ro_card)
+        self.assertNotIn('data-testid="edit-fact"', ro_card)
+
+        # Standardized dialog chrome and Edit-mode Previous/Next suppression in taxon_facts.js
+        js = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "js" / "taxon_facts.js").read_text(encoding="utf-8")
+        self.assertIn('class="kg-dialog-head"', js)
+        self.assertIn('class="kg-dialog-foot"', js)
+        self.assertIn("data-kg-close", js)
+        self.assertIn("[data-fact-edit]", js)
+        self.assertIn("if (isEditMode())", js)
+
+
 

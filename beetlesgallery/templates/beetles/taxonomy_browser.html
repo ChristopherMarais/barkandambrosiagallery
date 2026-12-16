@@ -316,7 +316,7 @@
   <dialog id="taxonomy-info-dialog" data-testid="taxonomy-info-dialog" aria-labelledby="taxonomy-info-title">
     <div class="kg-info-head">
       <h2 id="taxonomy-info-title" class="kg-info-title">How the taxonomy browser works</h2>
-      <button type="button" class="kg-close" data-kg-info-close aria-label="Close"><i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i></button>
+      <button type="button" class="kg-close hit-area" data-kg-info-close aria-label="Close"><i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i></button>
     </div>
     <div class="kg-info-body">
       <dl class="kg-info-list">
@@ -332,14 +332,15 @@
           <dt>What can be recorded</dt>
           <dd>Host plants, fungal associates, enemies &amp; other organisms, distribution, size, morphology, identification keys, descriptions, publications, and DNA records. Only categories with recorded data are shown for each taxon.</dd>
         </div>
-        <div>
-          <dt>Flag a fact</dt>
-          <dd>Spot an error or weak source? Click the <strong>flag icon</strong> beside a fact (or open the fact and click <strong>Flag this fact for review</strong>), choose a reason, and submit. The page stays unchanged until an editor reviews it.</dd>
-        </div>
         {% if edit_mode %}
         <div>
           <dt>Editing mode</dt>
-          <dd>Selecting a taxon locks it while you edit or add facts so two editors do not overwrite each other. Switch to the <strong>Taxonomy browser</strong> tab for read-only browsing.</dd>
+          <dd>Click the <strong>edit icon</strong> (<i class="fi fi-rr-edit text-xs text-gray-600 leading-none" aria-hidden="true"></i>) beside any fact to correct it, add a source, or remove it. Selecting a taxon locks it while you edit or add facts so two editors do not overwrite each other. Switch to the <strong>Taxonomy browser</strong> tab for read-only browsing.</dd>
+        </div>
+        {% else %}
+        <div>
+          <dt>Flag a fact</dt>
+          <dd>Spot an error or weak source? Click the <strong>flag icon</strong> beside a fact (or open the fact and click <strong>Flag this fact for review</strong>), choose a reason, and submit. The page stays unchanged until an editor reviews it.</dd>
         </div>
         {% endif %}
       </dl>

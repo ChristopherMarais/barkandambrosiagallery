@@ -16,18 +16,47 @@
     if (tabLoadCount === 0 && window.setTabLoading) window.setTabLoading(false);
   }
 
+  function isEditMode() {
+    return Boolean(document.querySelector("[data-kg-edit]"));
+  }
+
+  function setDialogHeader(box, title, icon) {
+    var heading = box.querySelector("[data-kg-dialog-heading]");
+    var iconEl = box.querySelector("[data-kg-dialog-icon]");
+    if (heading) heading.textContent = title || (isEditMode() ? "Edit fact" : "Fact details");
+    if (iconEl) {
+      var safeIcon = /^fi-rr-[a-z0-9-]+$/.test(icon || "") ? icon : (isEditMode() ? "fi-rr-edit" : "fi-rr-document");
+      iconEl.className = "fi " + safeIcon + " kg-dialog-icon";
+    }
+  }
+
   function dialog() {
     var box = document.getElementById("fact-dialog");
     if (box) return box;
     box = document.createElement("dialog");
     box.id = "fact-dialog";
-    box.setAttribute("aria-label", "One fact and its sources");
-    box.innerHTML = '<div class="kg-dialog-inner kg"><button type="button" class="kg-close" aria-label="Close"><i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i></button>' +
-      '<div class="kg-dialog-body"></div></div>' +
-      '<div class="kg-nav"><button type="button" data-kg-step="-1">‹ Previous</button><span></span>' +
-      '<button type="button" data-kg-step="1">Next ›</button></div>';
+    box.setAttribute("aria-labelledby", "kg-dialog-title");
+    box.innerHTML =
+      '<div class="kg-dialog-head">' +
+        '<h2 id="kg-dialog-title" class="kg-dialog-title">' +
+          '<i class="fi fi-rr-document kg-dialog-icon" data-kg-dialog-icon aria-hidden="true"></i>' +
+          '<span data-kg-dialog-heading>Fact details</span>' +
+        '</h2>' +
+        '<button type="button" class="kg-close hit-area" aria-label="Close" data-kg-close><i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i></button>' +
+      '</div>' +
+      '<div class="kg-dialog-inner kg"><div class="kg-dialog-body"></div></div>' +
+      '<div class="kg-dialog-foot">' +
+        '<div class="kg-nav" hidden>' +
+          '<button type="button" data-kg-step="-1"><i class="fi fi-rr-angle-left" aria-hidden="true"></i> Previous</button>' +
+          '<span></span>' +
+          '<button type="button" data-kg-step="1">Next <i class="fi fi-rr-angle-right" aria-hidden="true"></i></button>' +
+        '</div>' +
+        '<button type="button" class="btn-secondary" data-kg-close>Close</button>' +
+      '</div>';
     document.body.appendChild(box);
-    box.querySelector(".kg-close").addEventListener("click", function () { box.close(); });
+    box.querySelectorAll("[data-kg-close]").forEach(function (btn) {
+      btn.addEventListener("click", function () { box.close(); });
+    });
     box.addEventListener("close", function () { if (outdated) showAgain(); });
     box.addEventListener("click", function (e) { if (e.target === box) box.close(); });   // outside the box
     return box;
@@ -40,18 +69,24 @@
     box.id = "kg-confirm-dialog";
     box.setAttribute("data-testid", "kg-confirm-dialog");
     box.setAttribute("aria-labelledby", "kg-confirm-title");
-    box.innerHTML = '<div class="kg-confirm-inner">' +
-      '<h3 id="kg-confirm-title" class="kg-confirm-title">Confirm fact update</h3>' +
-      '<p id="kg-confirm-body" class="kg-confirm-body">Are you sure you want to save this change?</p>' +
+    box.innerHTML =
+      '<div class="kg-dialog-head">' +
+        '<h3 id="kg-confirm-title" class="kg-dialog-title">Confirm fact update</h3>' +
+        '<button type="button" class="kg-close hit-area" aria-label="Close" data-kg-confirm-cancel><i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i></button>' +
+      '</div>' +
+      '<div class="kg-confirm-inner">' +
+        '<p id="kg-confirm-body" class="kg-confirm-body">Are you sure you want to save this change?</p>' +
       '</div>' +
       '<div class="kg-confirm-actions">' +
-      '<button type="button" class="btn-secondary" data-kg-confirm-cancel data-testid="kg-confirm-cancel">Cancel</button>' +
-      '<button type="button" class="btn-primary" data-kg-confirm-ok data-testid="kg-confirm-ok">Confirm update</button>' +
+        '<button type="button" class="btn-secondary" data-kg-confirm-cancel data-testid="kg-confirm-cancel">Cancel</button>' +
+        '<button type="button" class="btn-primary" data-kg-confirm-ok data-testid="kg-confirm-ok">Confirm update</button>' +
       '</div>';
     document.body.appendChild(box);
-    box.querySelector("[data-kg-confirm-cancel]").addEventListener("click", function () {
-      pendingConfirm = null;
-      box.close();
+    box.querySelectorAll("[data-kg-confirm-cancel]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        pendingConfirm = null;
+        box.close();
+      });
     });
     box.querySelector("[data-kg-confirm-ok]").addEventListener("click", function () {
       var cb = pendingConfirm;
@@ -91,8 +126,13 @@
   }
 
   function showPlace(id) {
-    var ids = factsOnPage(), found = ids.indexOf(id), nav = dialog().querySelector(".kg-nav");
+    var nav = dialog().querySelector(".kg-nav");
     current = id;
+    if (isEditMode()) {
+      nav.hidden = true;
+      return;
+    }
+    var ids = factsOnPage(), found = ids.indexOf(id);
     if (found !== -1) at = found;   // a fact opened from inside the box may not be on this page: stay where we were
     nav.hidden = ids.length < 2;
     nav.querySelector("span").textContent = found === -1 ? "" : (found + 1) + " of " + ids.length;
@@ -112,7 +152,7 @@
 
   // On an editor's Edit side (data-kg-edit on the page) the box has the forms to update a fact too: the server is told
   function inMode(url) {
-    return document.querySelector("[data-kg-edit]") ? url + (url.indexOf("?") === -1 ? "?" : "&") + "edit=1" : url;
+    return isEditMode() ? url + (url.indexOf("?") === -1 ? "?" : "&") + "edit=1" : url;
   }
 
   function parse(html) {
@@ -125,6 +165,11 @@
   }
 
   function fill(body, content) {
+    var box = body.closest("#fact-dialog");
+    var root = content.firstElementChild;
+    if (box && root) {
+      setDialogHeader(box, root.getAttribute("data-dialog-title"), root.getAttribute("data-dialog-icon"));
+    }
     body.replaceChildren(content);
     body.inert = false;
     body.querySelectorAll(".kg-comment-text a").forEach(function (a) { a.target = "_blank"; a.rel = "noopener nofollow"; });
@@ -159,6 +204,7 @@
   function load(url, id, stay) {
     var box = dialog(), body = box.querySelector(".kg-dialog-body"), mine = ++latest;
     body.inert = true;   // the fact that is still shown must not take a click meant for the next one
+    setDialogHeader(box, isEditMode() ? (id ? "Edit fact" : "Add a fact") : "Fact details", isEditMode() ? "fi-rr-edit" : "fi-rr-document");
     if (!box.open) { body.innerHTML = '<div class="inline-flex items-center gap-2 py-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>'; box.showModal(); }
     if (id) showPlace(id); else { current = ""; box.querySelector(".kg-nav").hidden = true; }
     beginTabLoad();
@@ -230,6 +276,8 @@
       }
       return;
     }
+    var editBtn = e.target.closest("[data-fact-edit]");
+    if (editBtn) { openFact(editBtn.dataset.factEdit); return; }
     var flagBtn = e.target.closest("[data-fact-flag]");
     if (flagBtn) { openFact(flagBtn.dataset.factFlag, false, true); return; }
     var fact = e.target.closest("[data-fact]");

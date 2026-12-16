@@ -1,6 +1,6 @@
 {% comment %}Flag a fact for editor review (knowledge_people.flag_fact). No open-group prerequisite; no public agree/comment threads.{% endcomment %}
 {% if error %}<p class="kg-error" role="alert">{{ error }}</p>{% endif %}
-{% if can_flag and areas.facts_vote %}
+{% if can_flag and areas.facts_vote and not editing %}
 <div class="kg-vote" data-testid="flag-review">
   <div class="kg-vote-row">
     <button type="button" class="kg-vote-btn kg-vote-question{% if flagged_by_me %} kg-mine{% endif %}" data-kg-question data-testid="flag-fact-btn" aria-controls="kg-why" aria-expanded="{% if open_flag or draft_reason %}true{% else %}false{% endif %}">

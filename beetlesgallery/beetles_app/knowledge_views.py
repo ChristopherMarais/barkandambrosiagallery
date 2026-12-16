@@ -324,9 +324,13 @@ def group_shared(request, rank, name):
         }
         for sp, fact_id in shown_has
     ]
+    mode = editing(request)
+    shared_section = {"hosts": "hosts", "fungi": "fungi", "enemies": "organisms", "places": "places", "traits": "traits"}.get(asked["kind"], "")
+    can_edit_shared = mode and shared_section in people.editable_sections(request.user)
     return render(request, "beetles/includes/fact_sharing.html", {
         "rank": rank, "name": name, "about": found["about"], "value": asked["value"], "italic": asked["level"] in ("genus", "species"), "sex": asked["sex"],
-        "has": shown_has, "has_items": has_items, "n_has": len(found["has"]), "others": found["others"][:shown], "n_others": len(found["others"])})
+        "has": shown_has, "has_items": has_items, "n_has": len(found["has"]), "others": found["others"][:shown], "n_others": len(found["others"]),
+        "editing": mode, "can_edit_shared": can_edit_shared})
 
 
 @area_required(TAXONOMY_DOWNLOAD)
