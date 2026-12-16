@@ -33,7 +33,7 @@
           {% if not m.unlocked %}<i class="fi fi-rr-lock" aria-hidden="true"></i>{% endif %}{{ m.name }}
         </button>
         {% endfor %}
-        {% if source_on %}<a href="{% url 'fact_game' %}" data-testid="mg-mode-source" class="mg-mode-btn">Check the Source</a>{% endif %}
+        {% if source_on %}<a href="{% url 'fact_game' %}" data-testid="mg-mode-source" class="mg-mode-btn">Fact Check</a>{% endif %}
         <span class="mg-mode-btn mg-mode-active" aria-current="page">Morphology</span>
       </div>
     </nav>

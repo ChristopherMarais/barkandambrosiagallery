@@ -13,7 +13,7 @@
   <section class="mt-4 mb-8 p-5 bg-white border border-gray-200 rounded-2xl" data-testid="quick-start">
     <h2 class="text-lg font-semibold text-gray-900 mb-3">In 30 seconds</h2>
     <ol class="text-sm text-gray-700 list-decimal pl-5 space-y-1.5">
-      <li>Tap <strong>Play</strong>. Each beetle is one of four games: <strong>Similarity</strong> (how related are two beetles?), <strong>Odd One Out</strong> (which beetle doesn't belong?), <strong>Find Them All</strong> (select every beetle of one group) or <strong>Naming</strong> (name it).{% if source_on %} You can also switch to <strong>Check the Source</strong> right from the game mode bar.{% endif %}</li>
+      <li>Tap <strong>Play</strong>. Each beetle is one of four games: <strong>Similarity</strong> (how related are two beetles?), <strong>Odd One Out</strong> (which beetle doesn't belong?), <strong>Find Them All</strong> (select every beetle of one group) or <strong>Naming</strong> (name it).{% if source_on %} You can also switch to <strong>Fact Check</strong> right from the game mode bar.{% endif %}</li>
       <li><strong>Stop at the rank you're sure of.</strong> A correct tribe scores more than the same tribe with a guessed, wrong genus. Skipping costs almost nothing.</li>
       <li><strong>Take your time.</strong> There is no timer: look things up in keys, papers or a reference collection, and pause whenever you like.</li>
       <li>A photo must show a good part of the beetle.</li>
@@ -43,7 +43,7 @@
       <a href="#levels" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Levels</a>
       <a href="#labels" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Your labels</a>
       <a href="#leaderboard" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Leaderboard</a>
-      {% if source_on %}<a href="#source" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Check the Source</a>{% endif %}
+      {% if source_on %}<a href="#source" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Fact Check</a>{% endif %}
       {% if morph_on %}<a href="#morphology" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Morphology</a>{% endif %}
       <a href="#faq" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Quick answers</a>
     </nav>
@@ -58,7 +58,7 @@
       <option value="levels">Levels</option>
       <option value="labels">Your labels</option>
       <option value="leaderboard">Leaderboard</option>
-      {% if source_on %}<option value="source">Check the Source</option>{% endif %}
+      {% if source_on %}<option value="source">Fact Check</option>{% endif %}
       {% if morph_on %}<option value="morphology">Morphology</option>{% endif %}
       <option value="faq">Quick answers</option>
     </select>
@@ -162,7 +162,7 @@
       <div class="table-scroll"><table class="text-sm w-full"><thead class="text-xs uppercase tracking-wider text-gray-500"><tr><th class="text-left py-1 pr-3">Level</th><th class="text-right py-1 pr-3">Points</th><th class="text-right py-1 pr-3">Reliability</th></tr></thead><tbody>
         {% for l in levels %}<tr class="border-t border-gray-200"><td class="py-1.5 pr-3 text-gray-900"><span class="inline-flex items-center gap-2">{% include "beetles/includes/game_level_badge.html" with level=l.level name=l.name %}{{ l.name }}</span>{% if l.perks %}<div class="text-xs text-gray-500">Unlocks: {% for p in l.perks %}{{ p.title|lower }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}</td><td class="py-1 pr-3 text-right tabular-nums">{{ l.points|digit_groups }}</td><td class="py-1 pr-3 text-right tabular-nums">{% if l.rating %}{% widthratio l.rating 1 100 %}%{% else %}&mdash;{% endif %}</td></tr>{% endfor %}
       </tbody></table></div>
-      <p class="mt-3 text-sm text-gray-600"><strong>Focus</strong> lets you play only one subfamily, tribe or genus: beetles named in it, and beetles nobody has named yet that IBBI-AI places there.{% if source_on %} It also applies to Check the Source.{% endif %} Change it any time on the <a href="{% url 'game_unlocks' %}" class="underline">unlocks page</a>.</p>
+      <p class="mt-3 text-sm text-gray-600"><strong>Focus</strong> lets you play only one subfamily, tribe or genus: beetles named in it, and beetles nobody has named yet that IBBI-AI places there.{% if source_on %} It also applies to Fact Check.{% endif %} Change it any time on the <a href="{% url 'game_unlocks' %}" class="underline">unlocks page</a>.</p>
       </div>
       </details>
     </section>
@@ -216,7 +216,7 @@
       <div><dt class="font-semibold text-gray-900">Do other players affect my score?</dt>
         <dd>Only on beetles nobody has checked yet: there you earn points when strong players agree with you, and you never lose any (<a href="#unchecked" class="underline">more</a>). On checked beetles only the real name counts.</dd></div>
       <div><dt class="font-semibold text-gray-900">What is an expert?</dt>
-        <dd>Expertise is earned one taxon at a time. A <strong>Naming expert</strong> names its beetles reliably, proven on checked beetles across most of its members: their names for unchecked beetles there can go into the database without review (<a href="#labels" class="underline">more</a>). A <strong>Distinction expert</strong> tells its beetles apart just as reliably but may not know their names; it doesn&rsquo;t unlock anything.{% if source_on %} A <strong>Literature expert</strong> checks sources reliably in Check the Source, and a <strong>Complete expert</strong> holds all three in the same beetle group.{% endif %}</dd></div>
+        <dd>Expertise is earned one taxon at a time. A <strong>Naming expert</strong> names its beetles reliably, proven on checked beetles across most of its members: their names for unchecked beetles there can go into the database without review (<a href="#labels" class="underline">more</a>). A <strong>Distinction expert</strong> tells its beetles apart just as reliably but may not know their names; it doesn&rsquo;t unlock anything.{% if source_on %} A <strong>Literature expert</strong> checks sources reliably in Fact Check, and a <strong>Complete expert</strong> holds all three in the same beetle group.{% endif %}</dd></div>
     </dl>
   </section>
 

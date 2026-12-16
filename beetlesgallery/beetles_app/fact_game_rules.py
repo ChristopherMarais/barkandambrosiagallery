@@ -1,5 +1,5 @@
 """
-The rules of Check the Source (docs/fact_game.md): what an answer means, and what it pays.
+The rules of Fact Check (docs/fact_game.md): what an answer means, and what it pays.
 
 No database here. fact_game_scores.py reads the pages as they are now and hands these functions what they need, so an
 answer can be judged again, the same way, whenever a fact is updated.
@@ -24,8 +24,8 @@ PREDICATES = ("has_host", "recorded_on_plant", "has_fungal_associate", "has_natu
 SECTIONS = ("hosts", "places", "fungi", "organisms", "size")
 READABLE = ("paper", "abstract", "website")   # the kinds of source a person can open and read
 
-YES, NO, ABSENT = "yes", "no", "absent"
-JUDGED = (YES, NO, ABSENT)   # answers that say something about the source; skip and no_access never count
+YES, NO, ABSENT, WRONG_OPT = "yes", "no", "absent", "wrong_opt"
+JUDGED = (YES, NO, ABSENT, WRONG_OPT)   # answers that say something about the source; skip and no_access never count
 # What a statement was when it was handed out. REAL: a fact of ours that is not settled. The others are checks.
 # MADE: made up on purpose, no source gives it for that species. SETTLED: a fact that an editor or enough proven
 # readers settled. SURE: a fact the release is sure of, used while there is no settled one to show; the release can be
@@ -90,7 +90,7 @@ def judge(choice, kind, stated, readers=(), gone=""):
     """
     How an answer stands now.
 
-    ``choice``    YES, NO or ABSENT; anything else is not judged
+    ``choice``    YES, NO, ABSENT or WRONG_OPT; anything else is not judged
     ``kind``      what the statement was when it was handed out: REAL, MADE, SETTLED or SURE
     ``stated``    a Stated when the pages now list the statement for the taxon with this source, else None
     ``readers``   what each other proven reader answered to the same statement: True for yes, False for no or absent
@@ -141,13 +141,14 @@ def judge(choice, kind, stated, readers=(), gone=""):
             check = FAIRLY
     if choice not in JUDGED:
         return Outcome(says, confidence, settled, check, None, None)
-    agrees = (choice == YES) == says
+    agrees = False if choice == WRONG_OPT else (choice == YES) == says
     proof = None
     if kind == MADE and stated is None:
-        proof = choice != YES
+        proof = choice not in (YES, WRONG_OPT)
     elif kind in (SETTLED, SURE) and firm(stated):
         proof = choice == YES
-    return Outcome(says, confidence, settled, check, agrees if check or settled else None, proof)
+    right = False if choice == WRONG_OPT else (agrees if check or settled else None)
+    return Outcome(says, confidence, settled, check, right, proof)
 
 
 def points(choice, outcome, paid, work, bonus, wrong_cost):
@@ -160,13 +161,16 @@ def points(choice, outcome, paid, work, bonus, wrong_cost):
     ``wrong_cost``   what a wrong claim costs for each point it earns when right (game_scoring.wrong_cost)
 
     A check answered right earns the work points; missed, it costs where we are certain and earns nothing where we are
-    only fairly sure. Anything else earns the work points whatever the answer, and the bonus once it is settled that
-    way. An answer given while the reader's checks were bad earns nothing, but a missed check still costs.
+    only fairly sure. Picking a distractor on an unsettled statement (WRONG_OPT) earns nothing and costs nothing.
+    Anything else earns the work points whatever the answer, and the bonus once it is settled that way. An answer given
+    while the reader's checks were bad earns nothing, but a missed check still costs.
     """
     if choice not in JUDGED:
         return 0.0
     if outcome.check and not outcome.right:
         return -round(wrong_cost * work, 2) if outcome.check == CERTAIN else 0.0
+    if choice == WRONG_OPT:
+        return 0.0
     if not paid:
         return 0.0
     return round(work + (bonus if outcome.settled and outcome.right and not outcome.check else 0.0), 2)

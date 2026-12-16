@@ -1,5 +1,5 @@
 """
-Check the Source: the rules by themselves (fact_game_rules.py). What an answer means, what it pays, when readers or an
+Fact Check: the rules by themselves (fact_game_rules.py). What an answer means, what it pays, when readers or an
 editor settle a statement, what a check is, and which names can stand in for each other. No database.
 """
 from django.test import SimpleTestCase
@@ -161,6 +161,30 @@ class CheckTests(SimpleTestCase):
         self.assertEqual(all_three(SURE, None, gone="editor"), [WORK, WORK + BONUS, WORK + BONUS])
         self.assertEqual(all_three(SURE, HIGH, DENY), [WORK, WORK + BONUS, WORK + BONUS])
         self.assertIsNone(judge("no", SURE, OPEN).proof)
+
+    def test_wrong_opt_scoring_across_all_kinds(self):
+        # MADE: picking a distractor fails the CERTAIN check (costs even when unreliable)
+        out_made = judge("wrong_opt", MADE, None)
+        self.assertEqual((out_made.check, out_made.right, out_made.proof), ("certain", False, False))
+        self.assertEqual(paid("wrong_opt", MADE, None), COST)
+        self.assertEqual(paid("wrong_opt", MADE, None, reliable=False), COST)
+        # SETTLED: fails CERTAIN check
+        out_settled = judge("wrong_opt", SETTLED, EDITED)
+        self.assertEqual((out_settled.check, out_settled.right, out_settled.proof), ("certain", False, False))
+        self.assertEqual(paid("wrong_opt", SETTLED, EDITED), COST)
+        # SURE: misses FAIRLY check (0 points, proof=False)
+        out_sure = judge("wrong_opt", SURE, HIGH)
+        self.assertEqual((out_sure.check, out_sure.right, out_sure.proof), ("fairly", False, False))
+        self.assertEqual(paid("wrong_opt", SURE, HIGH), 0.0)
+        # REAL (unsettled or later settled): right=False, proof=None, 0.0 points (zero penalty, zero work points)
+        out_real = judge("wrong_opt", REAL, OPEN)
+        self.assertEqual((out_real.check, out_real.right, out_real.proof), ("", False, None))
+        self.assertEqual(paid("wrong_opt", REAL, OPEN), 0.0)
+        self.assertEqual(paid("wrong_opt", REAL, EDITED), 0.0)
+        # MADE that later became a fact (editor added picked option): no longer a check -> penalty refunded to 0.0
+        out_added = judge("wrong_opt", MADE, EDITED)
+        self.assertEqual((out_added.check, out_added.right, out_added.proof), ("", False, None))
+        self.assertEqual(paid("wrong_opt", MADE, EDITED), 0.0)
 
 
 class ReliableTests(SimpleTestCase):

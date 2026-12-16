@@ -117,7 +117,8 @@ class GenusTests(FamilyCase):
         before, row = self.shared(), KnowledgeTaxon.objects.get(pk="genus:Testus")
         del row.glance["shared"]
         row.save()
-        self.assertNotContains(self.genus(), 'data-testid="shared"')
+        self.assertNotContains(self.genus(), 'data-testid="shared-section-hosts"')
+        self.assertNotContains(self.genus(), "species with records")
         edits.refresh_groups(["species:T-1"], [])
         self.assertEqual(self.shared(), before)
 
@@ -126,7 +127,10 @@ class GenusTests(FamilyCase):
 
     def test_the_page_says_how_many_species(self):
         for page in (self.genus(), self.genus(panel=1)):
-            self.assertContains(page, 'data-testid="shared"', count=1)
+            self.assertNotContains(page, "Shared by its species")
+            self.assertNotContains(page, 'id="kg-shared"')
+            self.assertContains(page, 'data-testid="shared-section-hosts"', count=1)
+            self.assertContains(page, 'data-testid="shared-trait-pill"', count=1)
             self.assertContains(page, 'all <span class="digit-group">4</span> species with records')
 
     def test_a_line_opens_the_species_behind_it(self):

@@ -4,16 +4,20 @@ What the species and group pages show: the facts about one taxon, sorted into se
 The tables are described in knowledge_models.py. Without a loaded release everything here is empty and the pages show
 the names and the images only.
 """
+import html
 import math
+import re
+import statistics
 from collections import defaultdict
 from types import SimpleNamespace
+from urllib.parse import urlsplit, urlunsplit
 
 from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Q, Subquery, TextField, Value, When
 from django.db.models.functions import Cast, Coalesce
 from django.urls import reverse
 from django.utils.http import urlencode
 
-from . import image_previews
+from . import fact_game_rules, image_previews
 from .fact_game_models import FactGameAnswer
 from .knowledge_edits import LIVE, facts_of, put_on, waiting
 from .knowledge_glance import LOOKS, split_name
@@ -40,6 +44,74 @@ SHARED = (("hosts", "Host plants"), ("fungi", "Fungi"), ("enemies", "Enemies"), 
 HINTS = {S.HOSTS: ("hosts", "has_host"), S.FUNGI: ("fungi", "has_fungal_associate"), S.ORGANISMS: ("enemies", "has_natural_enemy"),
          S.PLACES: ("places", "occurs_in")}
 SHARING_SHOWN = 200
+CONFLICTS_CAP = 50
+
+_HTML_TAG_RE = re.compile(r"</?[a-zA-Z][^>]*>")
+_DOI_PREFIX_RE = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*|doi\.org/)", re.IGNORECASE)
+_DOI_URL_RE = re.compile(r"^https?://(?:dx\.)?doi\.org/(.+)$", re.IGNORECASE)
+_DASH_RE = re.compile(r"[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]")
+_SIZE_FALLBACK_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)(?:\s*[–—-]\s*(\d+(?:\.\d+)?))?\s*mm\s*$", re.IGNORECASE)
+
+# Concise entomology glossary for bark & ambrosia beetle morphology (Morphology info dialog)
+MORPH_BODY_TERMS = (
+    ("Body", "Overall silhouette, colour, proportions, and general habitus of the adult beetle."),
+    ("Head", "Anterior capsule bearing the eyes, antennae, frons, epistoma, and mouthparts; often partly concealed beneath the pronotum in dorsal view."),
+    ("Frons", "Front face of the head between the eyes and above the mouthparts; frequently shows diagnostic sculpture, punctures, impressions, or sex-specific setae."),
+    ("Epistoma", "Lower anterior margin of the head directly above the mandibles; may be smooth, notched, emarginate, or bear a median tooth or brush of setae."),
+    ("Eye", "Compound eye on the side of the head; may be entire, emarginate (notched), or completely divided into upper and lower halves."),
+    ("Antenna", "Segmented feeler made of the basal scape, middle funicle (counted by segment number), and expanded apical club (often marked with sutures)."),
+    ("Pronotum", "Dorsal shield covering the thorax; typically divided into a roughened anterior slope (often with asperities), a raised summit, and a smoother or punctate disc."),
+    ("Scutellum", "Small triangular or rounded plate at the dorsal midline where the bases of the elytra meet the pronotum."),
+    ("Elytra", "Hardened forewings covering the abdomen, divided into an upper disc with longitudinal puncture rows (striae), raised intervals (interstriae), and the central seam (suture)."),
+    ("Elytral declivity", "Posterior sloping face of the elytra; its steepness (slope), curvature, impressed relief, and armature (spines, teeth, granules, or tubercles) are key identification features."),
+    ("Abdomen / sternites", "Ventral abdominal segments beneath the elytra; their slope, profile, and sculpture help separate genera and species."),
+    ("Legs / protibiae", "Walking and boring limbs; the fore-tibiae (protibiae) commonly bear socketed teeth or denticles along the outer margin."),
+)
+
+MORPH_ATTRIBUTE_TERMS = (
+    ("Shape", "Overall outline or profile of a structure (such as cylindrical, stout, elongate, ovate, or convex)."),
+    ("Colour", "Cuticular pigmentation of the body or a specific structure, ranging from yellowish-brown to dark brown or black."),
+    ("Sculpture / surface", "Micro-texture of the exoskeleton such as smooth, shining, reticulate, shagreened, rugose, or striate."),
+    ("Punctation", "Size, depth, shape, and spacing of small pits (punctures) on the head, pronotum, or elytra."),
+    ("Vestiture", "Surface covering of fine hairs (setae), bristles, or flattened scales, including their length, density, and arrangement."),
+    ("Armature", "Raised projections such as tiny denticles, granules, tubercles, or larger spines along margins, pronotum, or declivity."),
+    ("Slope & curvature", "Angle and contour of a surface (such as flat, convex, concave, steep, or gradually descending), especially on the frons and elytral declivity."),
+)
+
+_MORPH_EXTRA_TERMS = (
+    ("thorax", "Thorax", "Middle body region bearing the pronotum dorsally and the legs and wings laterally and ventrally."),
+    ("prothorax", "Prothorax", "First thoracic segment, covered dorsally by the pronotum and bearing the forelegs."),
+    ("wings", "Wings", "Membranous hindwings folded beneath the elytra and used for dispersal flight."),
+    ("genitalia", "Genitalia", "Internal reproductive structures (such as the male aedeagus) sometimes used to separate closely related species."),
+    ("scape", "Antennal scape", "Elongated basal segment of the antenna connecting the head to the funicle."),
+    ("funicle", "Antennal funicle", "Middle chain of small segments between the scape and the club; its segment count is often diagnostic."),
+    ("club", "Antennal club", "Expanded apical segments of the antenna, commonly bearing transverse, procurved, or recurved sutures."),
+    ("suture", "Suture", "Line where two plates meet — either the seam between the closed elytra or a groove across the antennal club."),
+    ("stria", "Striae", "Longitudinal rows of punctures or grooves running down the length of each elytron."),
+    ("interstria", "Interstriae", "Longitudinal raised intervals lying between adjacent striae on the elytra, numbered outward from the suture."),
+    ("asperit", "Asperities", "Coarse, backward-pointing rasp-like bumps on the anterior slope of the pronotum used for gripping tunnel walls."),
+    ("summit", "Pronotal summit", "Highest dorsal point of the pronotum separating the anterior slope from the posterior disc."),
+    ("disc", "Disc", "Central dorsal surface of the pronotum or elytra ahead of the posterior declivity."),
+    ("setae", "Setae", "Fine hair-like or bristle-like outgrowths on the cuticle; their shape and length form the vestiture."),
+    ("scale", "Scales", "Flattened, broadened setae forming dense or patchy vestiture on the pronotum or elytra."),
+    ("tubercle", "Tubercles", "Small rounded or conical bumps, frequently arranged in rows along elytral interstriae or the declivity."),
+    ("spine", "Spines", "Pointed, prominent projections, often paired along the margins of the elytral declivity."),
+    ("denticle", "Denticles", "Minute tooth-like projections along the outer margin of the protibiae, epistoma, or declivity."),
+    ("granule", "Granules", "Very small grain-like bumps roughening a cuticular surface."),
+    ("relief", "Relief", "Vertical contour of a surface — whether elevated, flat, grooved, or impressed (sulcate or concave)."),
+    ("ratio", "Ratio / proportions", "Relative length-to-width or part-to-part proportions used to quantify body or structure shape."),
+    ("comparison", "Morphological comparison", "Relative comparison of one structure's size, width, or prominence against another part."),
+)
+
+_MORPH_LOOKUP = []
+for _term, _defn in MORPH_BODY_TERMS + MORPH_ATTRIBUTE_TERMS:
+    for _tok in re.split(r"[/&]", _term):
+        _clean_tok = _tok.strip().lower()
+        if _clean_tok:
+            _MORPH_LOOKUP.append((_clean_tok, _term, _defn))
+for _needle, _term, _defn in _MORPH_EXTRA_TERMS:
+    _MORPH_LOOKUP.append((_needle, _term, _defn))
+_MORPH_LOOKUP.sort(key=lambda item: -len(item[0]))
 
 
 def placeholder(rank, name, above):
@@ -60,7 +132,293 @@ def body_order(region):
 
 
 def by_support(facts):
-    return sorted(facts, key=lambda f: (-f.works, f.label))
+    return sorted(facts, key=lambda f: (-f.works, -getattr(f, "n", 0), f.label))
+
+
+def _clean_citation(text):
+    """Unescape HTML entities, strip inline markup tags, and collapse whitespace."""
+    cleaned = _HTML_TAG_RE.sub("", html.unescape(text or ""))
+    return " ".join(cleaned.split()).strip()
+
+
+def _normalize_citation(text):
+    """Canonical lowercase key for matching duplicate citations across punctuation and spacing variations."""
+    cleaned = _DASH_RE.sub("-", _clean_citation(text)).casefold()
+    return cleaned.rstrip(" .;,:-")
+
+
+def _normalize_doi(raw_doi, raw_url=""):
+    """Extract a canonical lowercase DOI (e.g. '10.1234/abc') from a DOI string or doi.org URL, or ''."""
+    candidates = []
+    if raw_doi:
+        candidates.append(_DOI_PREFIX_RE.sub("", raw_doi.strip()).strip())
+    if raw_url:
+        m = _DOI_URL_RE.match(raw_url.strip())
+        if m:
+            candidates.append(m.group(1).strip())
+    for cand in candidates:
+        cand = cand.rstrip(" .;,)/").lower()
+        if cand.startswith("10.") and "/" in cand and not any(c.isspace() for c in cand):
+            return cand
+    return ""
+
+
+def _normalize_url(url):
+    """Normalize a safe http(s):// URL for deduplication (lowercase scheme/host, no trailing slash or fragment)."""
+    cleaned = safe_link((url or "").strip())
+    if not cleaned:
+        return ""
+    parts = urlsplit(cleaned)
+    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/"), parts.query, ""))
+
+
+def _pick_better_citation(current, candidate):
+    """Choose the cleanest, most informative display citation between two merged duplicates."""
+    cur = _clean_citation(current)
+    cand = _clean_citation(candidate)
+    if not cur:
+        return cand
+    if not cand:
+        return cur
+    cur_upper = len(cur) > 6 and cur.isupper()
+    cand_upper = len(cand) > 6 and cand.isupper()
+    if cur_upper and not cand_upper:
+        return cand
+    if cand_upper and not cur_upper:
+        return cur
+    return cand if len(cand) > len(cur) else cur
+
+
+def _merge_publication_records(records, *, match_url=False):
+    """Deduplicate publication/description rows by canonical DOI, normalized citation + compatible year, and
+    optionally normalized URL path. Merges bridging duplicates cleanly and preserves distinct fact_id sets."""
+    groups = []
+    parent = []
+    by_doi = {}
+    by_url = {}
+    by_cit = defaultdict(list)
+
+    def find(idx):
+        while parent[idx] != idx:
+            parent[idx] = parent[parent[idx]]
+            idx = parent[idx]
+        return idx
+
+    def years_compatible(y1, y2):
+        return y1 is None or y2 is None or y1 == y2
+
+    def merge_into(dst, src):
+        dst, src = find(dst), find(src)
+        if dst == src:
+            return dst
+        g_dst, g_src = groups[dst], groups[src]
+        g_dst["fact_ids"] |= g_src["fact_ids"]
+        g_dst["original"] = g_dst["original"] or g_src["original"]
+        g_dst["citation"] = _pick_better_citation(g_dst["citation"], g_src["citation"])
+        if not g_dst["explicit_url"] and g_src["explicit_url"]:
+            g_dst["explicit_url"] = g_src["explicit_url"]
+        elif g_dst["explicit_url"] and g_src["explicit_url"]:
+            # Prefer a direct publisher/article URL over a bare doi.org redirect if both are safe
+            if _DOI_URL_RE.match(g_dst["explicit_url"]) and not _DOI_URL_RE.match(g_src["explicit_url"]):
+                g_dst["explicit_url"] = g_src["explicit_url"]
+        if not g_dst["doi"] and g_src["doi"]:
+            g_dst["doi"] = g_src["doi"]
+        if g_dst["year"] is None:
+            g_dst["year"] = g_src["year"]
+        elif g_src["year"] is not None:
+            g_dst["year"] = max(g_dst["year"], g_src["year"])
+        parent[src] = dst
+        groups[src] = None
+        return dst
+
+    for rec in records:
+        display_cit = _clean_citation(rec.get("citation") or "")
+        norm_cit = _normalize_citation(display_cit)
+        raw_url = (rec.get("url") or "").strip()
+        explicit_url = safe_link(raw_url)
+        raw_doi = (rec.get("doi") or "").strip()
+        norm_doi = _normalize_doi(raw_doi, raw_url)
+        norm_url = _normalize_url(explicit_url) if match_url else ""
+        # Only match by URL when it points to a specific path/query (never collapse distinct papers sharing a homepage)
+        url_parts = urlsplit(norm_url) if norm_url else None
+        url_key = norm_url if (url_parts and (url_parts.path or url_parts.query)) else ""
+        year = rec.get("year")
+
+        matched = []
+        if norm_doi and norm_doi in by_doi:
+            matched.append(find(by_doi[norm_doi]))
+        if url_key and url_key in by_url:
+            matched.append(find(by_url[url_key]))
+        if norm_cit and norm_cit in by_cit:
+            for cand_idx in by_cit[norm_cit]:
+                root = find(cand_idx)
+                g_cand = groups[root]
+                if g_cand is not None and years_compatible(g_cand["year"], year):
+                    matched.append(root)
+                    break
+
+        idx = len(groups)
+        groups.append({
+            "citation": display_cit,
+            "explicit_url": explicit_url,
+            "doi": norm_doi or raw_doi,
+            "year": year,
+            "fact_ids": set(rec.get("fact_ids") or ()),
+            "original": bool(rec.get("original")),
+        })
+        parent.append(idx)
+
+        root = idx
+        for other in dict.fromkeys(matched):
+            root = merge_into(other, root)
+
+        if norm_doi:
+            by_doi[norm_doi] = root
+        if url_key:
+            by_url[url_key] = root
+        if norm_cit:
+            roots = [find(i) for i in by_cit[norm_cit]]
+            if root not in roots:
+                roots.append(root)
+            by_cit[norm_cit] = list(dict.fromkeys(roots))
+
+    return [g for g in groups if g is not None]
+
+
+def _measurement_mm(label):
+    """Parse a numeric millimeter measurement (exact or range midpoint), or None."""
+    if not label:
+        return None
+    val = fact_game_rules.mm(label)
+    if val is not None:
+        return val
+    found = _SIZE_FALLBACK_RE.match(label)
+    if not found:
+        return None
+    low = float(found.group(1))
+    high = float(found.group(2) or low)
+    return (low + high) / 2
+
+
+def _format_mm(val):
+    """Format a millimeter value cleanly: 2.0 -> '2 mm', 2.25 -> '2.25 mm', 2.4 -> '2.4 mm'."""
+    return f"{val:.2f}".rstrip("0").rstrip(".") + " mm"
+
+
+def size_medians(size_facts, taxon=None, rank=None, member_subjects=None):
+    """Compute median millimeter measurements per dimension from numeric has_measurement facts
+    (and higher-taxon / species body-length measurements when available on higher taxa)."""
+    by_dim = defaultdict(list)
+    for fact in size_facts:
+        if fact.predicate != "has_measurement":
+            continue
+        val = _measurement_mm(fact.label)
+        if val is None:
+            continue
+        raw_aspect = " ".join((fact.aspect or "").split()).strip().lower()
+        dim = "body length" if (not raw_aspect or raw_aspect == "length") else raw_aspect
+        by_dim[dim].append(val)
+
+    out = []
+    for dim in sorted(by_dim, key=lambda d: (d != "body length", d)):
+        vals = by_dim[dim]
+        med = statistics.median(vals)
+        out.append({
+            "dimension": dim,
+            "label": f"Median {dim}",
+            "value": med,
+            "formatted": _format_mm(med),
+            "count": len(vals),
+            "from_species": False,
+        })
+
+    if rank in RANKS and "body length" not in by_dim:
+        member_lengths = []
+        if member_subjects:
+            member_lengths = list(
+                KnowledgeTaxon.objects.filter(pk__in=member_subjects, length_mm__isnull=False)
+                .values_list("length_mm", flat=True)
+            )
+        if taxon is not None and taxon.length_mm is not None:
+            out.insert(0, {
+                "dimension": "body length",
+                "label": "Median body length",
+                "value": float(taxon.length_mm),
+                "formatted": _format_mm(float(taxon.length_mm)),
+                "count": len(member_lengths),
+                "from_species": True,
+            })
+        elif member_lengths:
+            med = statistics.median(member_lengths)
+            out.insert(0, {
+                "dimension": "body length",
+                "label": "Median body length",
+                "value": med,
+                "formatted": _format_mm(med),
+                "count": len(member_lengths),
+                "from_species": True,
+            })
+        elif member_subjects:
+            sp_vals = []
+            for label, aspect in KnowledgeFact.objects.filter(
+                subject__in=member_subjects,
+                in_release=True,
+                section=S.SIZE,
+                predicate="has_measurement",
+            ).values_list("label", "aspect"):
+                raw_aspect = " ".join((aspect or "").split()).strip().lower()
+                if raw_aspect not in ("", "length", "body length"):
+                    continue
+                val = _measurement_mm(label)
+                if val is not None:
+                    sp_vals.append(val)
+            if sp_vals:
+                med = statistics.median(sp_vals)
+                out.insert(0, {
+                    "dimension": "body length",
+                    "label": "Median body length",
+                    "value": med,
+                    "formatted": _format_mm(med),
+                    "count": len(sp_vals),
+                    "from_species": False,
+                })
+    return out
+
+
+def morph_glossary(traits_list):
+    """Build glossary data for the Morphology info dialog, including definitions matched to this taxon's shown terms."""
+    shown = []
+    seen = set()
+    for part, characters in traits_list or ():
+        candidates = [part] + [aspect for aspect, _ in characters]
+        for text in candidates:
+            low = (text or "").lower()
+            if not low:
+                continue
+            for needle, term, defn in _MORPH_LOOKUP:
+                if needle in low and term not in seen:
+                    seen.add(term)
+                    shown.append((term, defn))
+    return {
+        "shown": shown,
+        "body": MORPH_BODY_TERMS,
+        "attributes": MORPH_ATTRIBUTE_TERMS,
+    }
+
+
+def _fill_missing_works(facts):
+    """Ensure facts with works == 0 fall back to their distinct supporting source count in 1 bulk query."""
+    zero_ids = [f.pk for f in facts if not f.works]
+    if not zero_ids:
+        return
+    counts = dict(
+        KnowledgeEvidence.objects.filter(fact_id__in=zero_ids, supports=True)
+        .values_list("fact_id")
+        .annotate(n=Count("source_id", distinct=True))
+    )
+    for fact in facts:
+        if not fact.works:
+            fact.works = counts.get(fact.pk, 0)
 
 
 def named(facts):
@@ -102,14 +460,46 @@ def traits(facts):
     return out
 
 
-def conflicts(subject, facts, removed=frozenset()):
-    """Where two sources differ, with the facts on each side (the ones on this page). An editor settles one by removing the
-    facts of one side, or by correcting them: so that both say the same, or at all when it is about a size or "native"."""
+def _conflict_topic_for_fact(fact):
+    """Human-readable topic label for a disputed or contradicted fact."""
+    if fact.section in (S.HOSTS, S.FUNGI, S.ORGANISMS):
+        return split_name(fact.label)[0] or fact.label
+    if fact.section == S.TRAITS:
+        return " ".join(part for part in (fact.group, fact.aspect) if part) or fact.label
+    if fact.section == S.SIZE:
+        return fact.aspect or "body length"
+    if fact.section == S.PLACES:
+        if fact.group and fact.group.lower() != (fact.label or "").lower():
+            return f"{fact.label}, {fact.group}"
+        return fact.label or fact.group
+    return fact.label or fact.statement
+
+
+def _subject_conflicts(subject, facts, removed=frozenset(), *, explicit_conflicts=None):
+    """All unresolved source disagreements for a single taxon subject:
+      1. Explicit KnowledgeConflict rows for subject.
+      2. has_host vs not_a_host for the same target.
+      3. has_associated_organism / has_natural_enemy / has_fungal_associate vs not_associated_with for the same target.
+      4. Multiple has_character_state facts on the same (target, sex) with 2+ distinct labels.
+      5. Any remaining unedited fact with disputed=True or against > 0.
+    """
     here = {f.fact_id: f for f in facts}
     out = []
-    for conflict in KnowledgeConflict.objects.filter(subject=subject):
-        sides = [{"says": says, "facts": [here[i] for i in ids if i in here], "gone": ids and removed.issuperset(ids)}
-                 for says, ids in ((conflict.side_a, conflict.facts_a), (conflict.side_b, conflict.facts_b))]
+    covered_fact_ids = set()
+    covered_char_keys = set()
+
+    explicit = (
+        KnowledgeConflict.objects.filter(subject=subject)
+        if explicit_conflicts is None
+        else explicit_conflicts
+    )
+    for conflict in explicit:
+        covered_fact_ids.update(conflict.facts_a)
+        covered_fact_ids.update(conflict.facts_b)
+        sides = [
+            {"says": says, "facts": [here[i] for i in ids if i in here], "gone": bool(ids and removed.issuperset(ids))}
+            for says, ids in ((conflict.side_a, conflict.facts_a), (conflict.side_b, conflict.facts_b))
+        ]
         settled = sides[0]["gone"] or sides[1]["gone"]
         for side in sides:
             if any(f.edited for f in side["facts"]):
@@ -117,26 +507,307 @@ def conflicts(subject, facts, removed=frozenset()):
                 settled = settled or conflict.kind != "different character state"
         settled = settled or sides[0]["says"] == sides[1]["says"]
         if sides[0]["says"] and sides[1]["says"] and not settled:
+            if conflict.kind == "different character state":
+                for f in sides[0]["facts"] + sides[1]["facts"]:
+                    if f.target:
+                        covered_char_keys.add((f.target, f.sex or ""))
             out.append({"topic": conflict.topic, "kind": conflict.kind, "sides": sides})
-    # A plant one source calls a host and another says is not
-    hosts = {f.target: f for f in facts if f.predicate == "has_host"}
+
+    # 2. A plant one source calls a host and another says is not
+    hosts = {f.target: f for f in facts if f.predicate == "has_host" and f.target}
     for fact in facts:
-        if fact.predicate == "not_a_host" and fact.target in hosts:
-            out.append({"topic": split_name(fact.label)[0] or fact.label, "kind": "host", "sides": [
-                {"says": "a host", "facts": [hosts[fact.target]]}, {"says": "not a host", "facts": [fact]}]})
+        if fact.predicate == "not_a_host" and fact.target and fact.target in hosts:
+            pos = hosts[fact.target]
+            covered_fact_ids.update((pos.fact_id, fact.fact_id))
+            out.append({
+                "topic": split_name(fact.label)[0] or fact.label,
+                "kind": "host",
+                "sides": [
+                    {"says": "a host", "facts": [pos]},
+                    {"says": "not a host", "facts": [fact]},
+                ],
+            })
+
+    # 3. An organism or fungus one source links and another explicitly rules out
+    associates = {
+        f.target: f
+        for f in facts
+        if f.predicate in ("has_associated_organism", "has_natural_enemy", "has_fungal_associate") and f.target
+    }
+    for fact in facts:
+        if fact.predicate == "not_associated_with" and fact.target and fact.target in associates:
+            pos = associates[fact.target]
+            covered_fact_ids.update((pos.fact_id, fact.fact_id))
+            pos_label = "a natural enemy" if pos.predicate == "has_natural_enemy" else "associated"
+            out.append({
+                "topic": split_name(fact.label)[0] or fact.label,
+                "kind": "associate",
+                "sides": [
+                    {"says": pos_label, "facts": [pos]},
+                    {"says": "not associated", "facts": [fact]},
+                ],
+            })
+
+    # 4. Conflicting character states for the same (character target, sex) without an explicit KnowledgeConflict
+    by_char = defaultdict(list)
+    for fact in facts:
+        if fact.predicate == "has_character_state" and fact.target:
+            by_char[(fact.target, fact.sex or "")].append(fact)
+    for (target, sex), group_facts in by_char.items():
+        if (target, sex) in covered_char_keys:
+            continue
+        by_state = {}
+        for f in group_facts:
+            key_state = (f.label or "").strip().casefold()
+            if not key_state:
+                continue
+            prev = by_state.get(key_state)
+            if prev is None or (f.works, f.fact_id) > (prev.works, prev.fact_id):
+                by_state[key_state] = f
+        if len(by_state) >= 2:
+            covered_fact_ids.update(f.fact_id for f in group_facts)
+            ordered = sorted(by_state.values(), key=lambda f: (-f.works, f.label))
+            first = ordered[0]
+            topic = " ".join(p for p in (first.group, first.aspect) if p) or target.replace(".", " ").replace("_", " ")
+            out.append({
+                "topic": topic,
+                "kind": "different character state",
+                "sides": [{"says": f.label, "facts": [f]} for f in ordered],
+            })
+
+    # 5. Any remaining disputed or contradicted fact not already represented above
+    for fact in facts:
+        if fact.fact_id in covered_fact_ids or fact.edited:
+            continue
+        if fact.disputed or fact.against > 0:
+            covered_fact_ids.add(fact.fact_id)
+            out.append({
+                "topic": _conflict_topic_for_fact(fact),
+                "kind": "disputed_fact",
+                "sides": [
+                    {"says": "Supported", "facts": [fact]},
+                    {"says": "Contradicted", "facts": [], "fact_id": fact.fact_id, "against": fact.against},
+                ],
+            })
+
     return sorted(out, key=lambda c: (c["kind"] == "different character state", c["topic"]))
 
 
+def _member_species_map(rank, name):
+    """{species_subject: (valid_species_id, scientific_name)} for all named species inside a higher taxon."""
+    if rank not in RANKS or not name:
+        return {}
+    return {
+        species_subject(sid): (sid, sci)
+        for sid, sci in Taxon.objects.filter(**{rank: name}).values_list("valid_species_id", "scientific_name")
+        if sid and sci
+    }
+
+
+def conflicts(subject, facts, removed=frozenset(), *, member_species=None, user=None):
+    """Where sources differ at every taxon level (species, genus, tribe, subfamily).
+    For higher taxa, combines direct group-level conflicts with unresolved member-species conflicts (bulk-loaded,
+    capped cleanly at CONFLICTS_CAP)."""
+    direct = _subject_conflicts(subject, facts, removed)
+    rank, _, name = subject.partition(":")
+    if rank not in RANKS:
+        return direct
+
+    sp_map = _member_species_map(rank, name) if member_species is None else member_species
+    if not sp_map or len(direct) >= CONFLICTS_CAP:
+        return direct[:CONFLICTS_CAP]
+
+    sp_subjects = list(sp_map.keys())
+    sp_explicit_rows = list(
+        KnowledgeConflict.objects.filter(subject__in=sp_subjects).order_by("subject", "topic")[: CONFLICTS_CAP * 2]
+    )
+    multi_char_groups = list(
+        KnowledgeFact.objects.filter(subject__in=sp_subjects, in_release=True, predicate="has_character_state")
+        .exclude(target="")
+        .values("subject", "target", "sex")
+        .annotate(n_labels=Count("label", distinct=True))
+        .filter(n_labels__gt=1)[:60]
+    )
+    flagged_or_neg = list(
+        KnowledgeFact.objects.filter(subject__in=sp_subjects, in_release=True)
+        .filter(Q(disputed=True) | Q(against__gt=0) | Q(predicate__in=("not_a_host", "not_associated_with")))
+        .defer("statement")
+        .order_by("-works", "fact_id")[:150]
+    )
+
+    facts_by_pk = {f.pk: f for f in flagged_or_neg}
+    extra_q = Q()
+    need_ids = set()
+    for c in sp_explicit_rows:
+        need_ids.update(c.facts_a)
+        need_ids.update(c.facts_b)
+    need_ids -= set(facts_by_pk)
+    if need_ids:
+        extra_q |= Q(pk__in=need_ids)
+
+    for grp in multi_char_groups:
+        extra_q |= Q(
+            subject=grp["subject"],
+            predicate="has_character_state",
+            target=grp["target"],
+            sex=grp["sex"],
+        )
+
+    neg_pairs = {
+        (f.subject, f.target)
+        for f in flagged_or_neg
+        if f.predicate in ("not_a_host", "not_associated_with") and f.target
+    }
+    for sp_subj, tgt in neg_pairs:
+        extra_q |= Q(
+            subject=sp_subj,
+            target=tgt,
+            predicate__in=("has_host", "has_associated_organism", "has_natural_enemy", "has_fungal_associate"),
+        )
+
+    if extra_q:
+        for f in KnowledgeFact.objects.filter(extra_q, in_release=True).exclude(pk__in=facts_by_pk).defer("statement"):
+            facts_by_pk[f.pk] = f
+
+    relevant_subjects = {c.subject for c in sp_explicit_rows} | {f.subject for f in facts_by_pk.values()}
+    if not relevant_subjects:
+        return direct
+
+    all_sp_facts = (
+        put_on(list(facts_by_pk.values()), keep_removed=True, subject__in=relevant_subjects)
+        if facts_by_pk
+        else []
+    )
+    sp_facts_by_subj = defaultdict(list)
+    sp_removed_by_subj = defaultdict(set)
+    for f in all_sp_facts:
+        if f.removed:
+            sp_removed_by_subj[f.subject].add(f.pk)
+        else:
+            sp_facts_by_subj[f.subject].append(f)
+
+    sp_explicit_by_subj = defaultdict(list)
+    for c in sp_explicit_rows:
+        sp_explicit_by_subj[c.subject].append(c)
+
+    aggregated = []
+    for sp_subj in sorted(relevant_subjects, key=lambda s: sp_map[s][1]):
+        sid, sci = sp_map[sp_subj]
+        sp_url = reverse("species_page", args=[sid])
+        for item in _subject_conflicts(
+            sp_subj,
+            sp_facts_by_subj.get(sp_subj, ()),
+            sp_removed_by_subj.get(sp_subj, frozenset()),
+            explicit_conflicts=sp_explicit_by_subj.get(sp_subj, ()),
+        ):
+            item["species_id"] = sid
+            item["species_name"] = sci
+            item["species_url"] = sp_url
+            aggregated.append(item)
+
+    remaining = CONFLICTS_CAP - len(direct)
+    kept_agg = aggregated[:remaining]
+
+    # Enrich only the species facts rendered in the kept conflicts (bulk queries, 0 N+1)
+    kept_facts = []
+    seen_pks = set()
+    for item in kept_agg:
+        for side in item["sides"]:
+            for f in side.get("facts") or ():
+                if f.pk not in seen_pks:
+                    seen_pks.add(f.pk)
+                    kept_facts.append(f)
+    if kept_facts:
+        _fill_missing_works(kept_facts)
+        kept_ids = [f.pk for f in kept_facts]
+        kept_subjs = {f.subject for f in kept_facts}
+        add_votes(kept_facts, user, subject__in=kept_subjs)
+        signals = game_signals(kept_ids)
+        src_map = primary_sources(kept_ids)
+        for f in kept_facts:
+            f.game_signal = signals.get(f.pk)
+            src = src_map.get(f.pk)
+            f.primary_source_url = src[0] if src else ""
+            f.primary_source_label = src[1] if src else ""
+
+    return direct + kept_agg
+
+
 def works_about(subject):
-    """(the publications behind most of this taxon's facts, how many there are in all). Databases are not listed."""
-    found = (KnowledgeEvidence.objects.filter(fact__subject=subject, fact__in_release=True, source__kind__in=("paper", "abstract"))
-             .values(citation=F("source__citation"), link=F("source__url"), doi=F("source__doi"), published=F("source__year"))
-             .annotate(facts=Count("fact", distinct=True)).order_by("-facts", "-published", "citation"))
-    results = list(found[:WORKS_LISTED])
-    for row in results:
-        row["link"] = safe_link((row.get("link") or "").strip()) or _safe_doi_url(row.get("doi") or "")
-    total = len(results) if len(results) < WORKS_LISTED else found.count()
-    return results, total
+    """(the publications behind most of this taxon's facts, how many there are in all). Databases are not listed.
+    Duplicate sources (same normalized DOI, or same normalized citation & compatible year) are merged with distinct
+    fact counts and best links."""
+    ev_rows = list(
+        KnowledgeEvidence.objects.filter(
+            fact__subject=subject,
+            fact__in_release=True,
+            source__kind__in=("paper", "abstract"),
+        ).values_list("fact_id", "source_id")
+    )
+    if not ev_rows:
+        return [], 0
+    facts_by_source = defaultdict(set)
+    for fact_id, source_id in ev_rows:
+        facts_by_source[source_id].add(fact_id)
+
+    sources = (
+        KnowledgeSource.objects.filter(pk__in=facts_by_source)
+        .order_by("source_id")
+        .values_list("source_id", "citation", "url", "doi", "year")
+    )
+    records = [
+        {
+            "citation": citation,
+            "url": url,
+            "doi": doi,
+            "year": year,
+            "fact_ids": facts_by_source[source_id],
+        }
+        for source_id, citation, url, doi, year in sources
+    ]
+    merged = _merge_publication_records(records, match_url=False)
+    results = []
+    for g in merged:
+        link = g["explicit_url"] or _safe_doi_url(g["doi"])
+        results.append({
+            "citation": g["citation"],
+            "link": link,
+            "doi": g["doi"],
+            "published": g["year"],
+            "facts": len(g["fact_ids"]),
+        })
+    results.sort(key=lambda r: (-r["facts"], -(r["published"] if r["published"] is not None else -10**9), r["citation"]))
+    return results[:WORKS_LISTED], len(results)
+
+
+def descriptions_about(subject):
+    """Deduplicated descriptions for a taxon, preserving original=True if any duplicate is an original description,
+    best safe URL, non-null year, and cleanest citation."""
+    rows = list(KnowledgeDescription.objects.filter(subject=subject).order_by("-original", "-year", "pk"))
+    if not rows:
+        return []
+    records = [
+        {
+            "citation": d.citation,
+            "url": d.url,
+            "doi": "",
+            "year": d.year,
+            "original": d.original,
+        }
+        for d in rows
+    ]
+    merged = _merge_publication_records(records, match_url=True)
+    out = [
+        SimpleNamespace(
+            citation=g["citation"],
+            year=g["year"],
+            url=g["explicit_url"] or _safe_doi_url(g["doi"]),
+            original=g["original"],
+        )
+        for g in merged
+    ]
+    out.sort(key=lambda d: (not d.original, -(d.year if d.year is not None else -10**9), d.citation))
+    return out
 
 
 def _thumb(name):
@@ -414,14 +1085,14 @@ def _length(taxon, rank=None):
 
 
 def shared(rank, name, known):
-    """What the species of a group have in common (knowledge_shared.py), ready for includes/taxon_shared.html."""
+    """What the species of a group have in common (knowledge_shared.py), folded into the normal taxon sections."""
     link = reverse("group_shared", args=[rank, name])
 
     def shown(level, value, n, of, **more):
         return {"name": value, "italic": level in ("genus", "species"), "n": n, "of": of,
                 "link": f"{link}?{urlencode({'level': level, 'value': value, **more})}"}
 
-    lists = [{"title": title, "of": known[kind]["of"], **{
+    lists = [{"key": kind, "title": title, "of": known[kind]["of"], **{
         part: [shown(level, value, n, known[kind]["of"], kind=kind) for level, value, n in known[kind][part]] for part in ("all", "most")}}
         for kind, title in SHARED if kind in known]
     parts = defaultdict(list)
@@ -495,6 +1166,7 @@ def hints(species, missing, genus_shares=None):
             shown_stated.extend(picked)
             out[section] = {"title": section.label, "key": section, "shared": lines, "stated": picked}
     if shown_stated:
+        _fill_missing_works(shown_stated)
         src_map = primary_sources([f.pk for f in shown_stated])
         for f in shown_stated:
             src = src_map.get(f.pk)
@@ -532,7 +1204,7 @@ def flagged_subjects():
 
 
 def game_signals(fact_ids):
-    """Aggregate Check the Source answers from proven readers per fact_id (1 query).
+    """Aggregate Fact Check answers from proven readers per fact_id (1 query).
     Returns {fact_id: {"yes", "no", "absent", "disagree", "total", "status", "tooltip"}} for facts with total > 0."""
     ids = list(fact_ids)
     if not ids:
@@ -570,7 +1242,7 @@ def game_signals(fact_ids):
             "disagree": disagree,
             "total": total,
             "status": status,
-            "tooltip": f"Check the Source (proven readers): {yes} confirmed, {disagree} disagreed",
+            "tooltip": f"Fact Check (proven readers): {yes} confirmed, {disagree} disagreed",
         }
     return out
 
@@ -627,10 +1299,12 @@ def sections(subject, user, editing=False, species=None):
     loaded = release()
     if loaded is None:
         return {}
+    rank, _, name = subject.partition(":")
     facts = put_on(KnowledgeFact.objects.filter(subject=subject, in_release=True).defer("statement"), keep_removed=True,
                    subject=subject)
     removed = {f.pk for f in facts if f.removed}
     facts = [f for f in facts if f.pk not in removed]
+    _fill_missing_works(facts)
     n_voted = add_votes(facts, user, subject=subject)
     fact_ids = [f.pk for f in facts]
     signals = game_signals(fact_ids)
@@ -643,41 +1317,92 @@ def sections(subject, user, editing=False, species=None):
     sorted_in = defaultdict(list)
     for fact in by_support(facts):
         sorted_in[fact.section].append(fact)
-    lists = [{"key": key, "title": key.label, "facts": named(sorted_in[key])} for key in (S.HOSTS, S.FUNGI, S.ORGANISMS)]
-    keys = list(KnowledgeKey.objects.filter(subject=subject).order_by("-complete", "-year", "title"))
-    described = list(KnowledgeDescription.objects.filter(subject=subject).order_by("-original", "-year"))
+
     taxon = KnowledgeTaxon.objects.filter(pk=subject).first()
-    differ = conflicts(subject, facts, removed)
+    member_sp = _member_species_map(rank, name) if rank in RANKS else {}
+
+    known_shared = taxon.glance.get("shared") if (taxon and rank in RANKS) else None
+    shared_data = shared(rank, name, known_shared) if known_shared else None
+    shared_lists_by_section = defaultdict(list)
+    shared_trait_items = []
+    if shared_data and known_shared:
+        section_for_kind = {"hosts": S.HOSTS, "fungi": S.FUNGI, "enemies": S.ORGANISMS, "places": S.PLACES}
+        for row in shared_data["lists"]:
+            target_sec = section_for_kind.get(row["key"])
+            if target_sec:
+                shared_lists_by_section[target_sec].extend(row["all"] + row["most"])
+        group_shared_link = reverse("group_shared", args=[rank, name])
+        for target, sex, region, part, aspect, state, n, of in known_shared.get("traits", ()):
+            shared_trait_items.append(SimpleNamespace(
+                region=region, group=part, aspect=aspect, sex=sex, label=state, works=0, n=n, of=of,
+                from_species=True,
+                link=f"{group_shared_link}?{urlencode({'kind': 'traits', 'level': 'state', 'value': state, 'character': target, 'sex': sex})}",
+            ))
+
+    lists = [
+        {
+            "key": key,
+            "title": key.label,
+            "facts": named(sorted_in[key]),
+            "shared": shared_lists_by_section.get(key, []),
+        }
+        for key in (S.HOSTS, S.FUNGI, S.ORGANISMS)
+    ]
+    shared_places = shared_lists_by_section.get(S.PLACES, [])
+    keys = list(KnowledgeKey.objects.filter(subject=subject).order_by("-complete", "-year", "title"))
+    described = descriptions_about(subject)
+    differ = conflicts(subject, facts, removed, member_species=member_sp, user=user)
     works, n_works = works_about(subject)
     genus_shares = _genus_shares(species) if species else {}
     from_group = inherited(species, facts, genus_shares=genus_shares) if species else []
     of_genus = hints(species, {section for section in HINTS if not sorted_in[section]}, genus_shares=genus_shares) if species else {}
     dna = sorted(sorted_in[S.DNA], key=lambda f: (["has_sequences", "has_genome_assembly"].index(f.predicate)
                                                   if f.predicate != "has_reads_in" else 2, f.label))
+    size_meds = size_medians(
+        sorted_in[S.SIZE],
+        taxon=taxon,
+        rank=rank if rank in RANKS else None,
+        member_subjects=list(member_sp.keys()),
+    )
+    rendered_traits = traits(sorted_in[S.TRAITS] + from_group + shared_trait_items)
+    glossary = morph_glossary(rendered_traits) if rendered_traits else None
+    has_aggregates = bool(any(shared_lists_by_section.values()) or shared_trait_items or size_meds or differ)
+
     jump = [
-        ("hosts", "Host plants", len(sorted_in[S.HOSTS])), ("fungi", "Fungi", len(sorted_in[S.FUNGI])),
-        ("organisms", "Enemies and others", len(sorted_in[S.ORGANISMS])), ("places", "Distribution", len(sorted_in[S.PLACES])),
-        ("size", "Size", len(sorted_in[S.SIZE])), ("traits", "Morphology", len(sorted_in[S.TRAITS]) or len(from_group)),
-        ("differ", "Sources differ", len(differ)), ("keys", "Keys", len(keys)), ("described", "Descriptions", len(described)),
-        ("works", "Publications", n_works), ("dna", "DNA", len(dna)),
+        ("hosts", "Host plants", len(sorted_in[S.HOSTS]) or len(shared_lists_by_section[S.HOSTS])),
+        ("fungi", "Fungi", len(sorted_in[S.FUNGI]) or len(shared_lists_by_section[S.FUNGI])),
+        ("organisms", "Enemies and others", len(sorted_in[S.ORGANISMS]) or len(shared_lists_by_section[S.ORGANISMS])),
+        ("places", "Distribution", len(sorted_in[S.PLACES]) or len(shared_places)),
+        ("size", "Size", len(sorted_in[S.SIZE]) or len(size_meds)),
+        ("traits", "Morphology", len(sorted_in[S.TRAITS]) or len(shared_trait_items) or len(from_group)),
+        ("differ", "Sources differ", len(differ)),
+        ("keys", "Keys", len(keys)),
+        ("described", "Descriptions", len(described)),
+        ("works", "Publications", n_works),
+        ("dna", "DNA", len(dna)),
     ]
     gaps = [title for key, title, has in (
-        ("hosts", "host plants", sorted_in[S.HOSTS] or S.HOSTS in of_genus), ("fungi", "fungi", sorted_in[S.FUNGI] or S.FUNGI in of_genus),
-        ("organisms", "enemies and other organisms", sorted_in[S.ORGANISMS] or S.ORGANISMS in of_genus),
-        ("places", "distribution", sorted_in[S.PLACES] or S.PLACES in of_genus),
-        ("size", "size", sorted_in[S.SIZE]), ("traits", "morphology", sorted_in[S.TRAITS] or from_group),
-        ("keys", "identification keys", keys), ("dna", "DNA records", sorted_in[S.DNA])) if not has]
-    rank, _, name = subject.partition(":")
+        ("hosts", "host plants", sorted_in[S.HOSTS] or shared_lists_by_section[S.HOSTS] or S.HOSTS in of_genus),
+        ("fungi", "fungi", sorted_in[S.FUNGI] or shared_lists_by_section[S.FUNGI] or S.FUNGI in of_genus),
+        ("organisms", "enemies and other organisms", sorted_in[S.ORGANISMS] or shared_lists_by_section[S.ORGANISMS] or S.ORGANISMS in of_genus),
+        ("places", "distribution", sorted_in[S.PLACES] or shared_places or S.PLACES in of_genus),
+        ("size", "size", sorted_in[S.SIZE] or size_meds),
+        ("traits", "morphology", sorted_in[S.TRAITS] or shared_trait_items or from_group),
+        ("keys", "identification keys", keys),
+        ("dna", "DNA records", sorted_in[S.DNA])) if not has]
     allowed_edit_sections = editable_sections(user) if editing else set()
     can_add_any = bool(allowed_edit_sections & {one.section for one in ADDABLE})
     facts_by_id = {f.pk: f for f in facts}
     return {
-        "release": loaded, "subject": subject, "n_facts": len(facts), "jump": [j for j in jump if j[2]],
+        "release": loaded, "subject": subject, "n_facts": len(facts), "has_aggregates": has_aggregates,
+        "jump": [j for j in jump if j[2]],
         "glance": glance(taxon, None if rank == "species" else rank, facts_by_id=facts_by_id, facts_by_section=sorted_in),
-        "shared": shared(rank, name, taxon.glance["shared"]) if taxon and taxon.glance.get("shared") else None,
-        "lists": [one for one in lists if one["facts"]], "places": places(sorted_in[S.PLACES]),
-        "n_places": len(sorted_in[S.PLACES]), "size": sorted_in[S.SIZE],
-        "traits": traits(sorted_in[S.TRAITS] + from_group), "n_from_group": len(from_group), "hints": list(of_genus.values()),
+        "shared": shared_data,
+        "lists": [one for one in lists if one["facts"] or one["shared"]],
+        "places": places(sorted_in[S.PLACES]), "shared_places": shared_places,
+        "n_places": len(sorted_in[S.PLACES]), "size": sorted_in[S.SIZE], "size_medians": size_meds,
+        "traits": rendered_traits, "n_from_group": len(from_group), "n_shared_traits": len(shared_trait_items),
+        "morph_glossary": glossary, "hints": list(of_genus.values()),
         "n_traits": len(sorted_in[S.TRAITS]), "dna": dna, "keys": keys, "described": described,
         "works": works, "n_works": n_works, "conflicts": differ, "gaps": gaps, "shown": SHOWN,
         "n_voted": n_voted, "opened": opened(subject), "editing": editing, "n_waiting": waiting(subject),

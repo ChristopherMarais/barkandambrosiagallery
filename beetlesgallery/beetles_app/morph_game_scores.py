@@ -332,7 +332,7 @@ def recompute_consensus(beetle_id, body_part, *, subject="", body_region="", res
 
 def _sync_player_scores(players):
     """
-    Refresh PlayerScore.score chronologically across image answers, Check the Source answers, and Morphology
+    Refresh PlayerScore.score chronologically across image answers, Fact Check answers, and Morphology
     answers using per-player row locks, leaving image-only rating/accuracy/judged/viewed/labelled untouched.
     """
     from .fact_game_models import FactGameAnswer

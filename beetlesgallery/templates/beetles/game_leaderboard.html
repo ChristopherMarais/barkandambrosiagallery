@@ -50,7 +50,7 @@
     {% if fact_summary.sources_checked or fact_summary.recall %}
     <div class="mb-3" data-testid="stats-fact-kinds">
       <div class="flex items-baseline justify-between mb-1.5">
-        <h3 class="text-sm font-semibold text-gray-900">Check the Source</h3>
+        <h3 class="text-sm font-semibold text-gray-900">Fact Check</h3>
         <span class="text-xs text-gray-500 tabular-nums">{{ fact_summary.sources_checked|digit_groups }} source{{ fact_summary.sources_checked|pluralize }} checked{% if fact_summary.check_accuracy is not None %} &middot; {% widthratio fact_summary.check_accuracy 1 100 %}% checks{% endif %}</span>
       </div>
       {% include "beetles/includes/fact_kind_accuracy.html" with by_kind=fact_summary.by_kind %}

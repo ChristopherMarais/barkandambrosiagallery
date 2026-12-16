@@ -2216,7 +2216,7 @@ class UserActiveSession(models.Model):
 
 # What the literature says about each beetle (its own file; imported here so Django finds the tables)
 from .knowledge_models import *   # noqa: E402,F401,F403
-# The reading game on those facts, Check the Source (its own file too)
+# The reading game on those facts, Fact Check (its own file too)
 from .fact_game_models import *   # noqa: E402,F401,F403
 # Inline species & synonym draft editor + version audit log (its own file too)
 from .species_draft_models import *   # noqa: E402,F401,F403

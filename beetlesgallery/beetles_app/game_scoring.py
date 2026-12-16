@@ -957,7 +957,7 @@ def _write_lock():
 
 def _chronological_score(image_events, fact_events, morph_events=()):
     """
-    Combine image answer points, Check the Source (reading + recall) points, and Morphology points
+    Combine image answer points, Fact Check (reading + recall) points, and Morphology points
     in chronological order, never letting the running total drop below zero. Used by recompute(),
     sync_player_scores(), fact_game_scores._sync_player_scores(), and morph_game_scores._sync_player_scores()
     so step-by-step scoring and full recompute always produce identical totals.

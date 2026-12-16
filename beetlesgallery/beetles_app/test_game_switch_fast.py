@@ -357,7 +357,7 @@ class ModeSwitchConsistencyTests(FastCase):
         self.assertEqual([it["mode"] for it in taken.items], ["classify"])
 
     def test_switching_via_prefs_then_non_fresh_start_lands_in_chosen_mode(self):
-        # Simulates playing Similarity, visiting Check the Source, clicking Naming (POST /game/prefs/),
+        # Simulates playing Similarity, visiting Fact Check, clicking Naming (POST /game/prefs/),
         # then loading /game/play/mixed/ which posts game_start without fresh=True.
         old, data, _ = self.start("mixed")
         self.assertEqual(data["item"]["mode"], "pair")

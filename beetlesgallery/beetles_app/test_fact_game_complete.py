@@ -1,5 +1,5 @@
 """
-Tests for G2-G6: Check the Source completion (memory recall, unified scoring & leaderboard tabs,
+Tests for G2-G6: Fact Check completion (memory recall, unified scoring & leaderboard tabs,
 accuracy by kind of fact, progressive unlocks & badges & daily goal/streak, Literature & Complete expertise).
 Uses only synthetic made-up facts from ReadingCase (never real knowledge-graph data).
 """
@@ -173,14 +173,14 @@ class UnifiedScoringAndBoardTests(ReadingCase):
         self.assertEqual(score_after.score, score_before.score)
         self.assertEqual(score_after.rating, 0.0)
 
-        # Image rank_unlock and PROPOSALS never open from Check the Source alone
+        # Image rank_unlock and PROPOSALS never open from Fact Check alone
         ranks = game_levels.rank_for(self.anna)
         self.assertEqual(ranks["rank"], "subfamily")
         info = game_levels.for_player(self.anna)
         self.assertFalse(info["proposals"])
 
     def test_leaderboard_tabs_all_images_reading(self):
-        # Anna plays only Check the Source (with a reading check + a flag that leads to an edit)
+        # Anna plays only Fact Check (with a reading check + a flag that leads to an edit)
         self.ask(self.anna, "no", fact_id="h1", source=WOOD)
         self.update("remove", "h1", note="Not in paper")
         self.ask(self.anna, "no", kind="made", says=ALBA)
@@ -266,7 +266,8 @@ class ProgressionRewardsAndExpertiseTests(ReadingCase):
 
         page = self.client.get(reverse("fact_game"))
         self.assertContains(page, "Size (Level 2)")
-        self.assertNotContains(page, 'data-testid="fg-group"')
+        self.assertContains(page, 'data-testid="fg-group-locked"')
+        self.assertNotContains(page, 'id="fg-focus-ranks"')
 
         # Elevate Anna to Level 4 (score + rating)
         PlayerScore.objects.update_or_create(player=self.anna, defaults={"score": 5000.0, "rating": 0.9})
@@ -277,7 +278,9 @@ class ProgressionRewardsAndExpertiseTests(ReadingCase):
         self.assertTrue(u4["harder"])
 
         page4 = self.client.get(reverse("fact_game"))
-        self.assertContains(page4, 'data-testid="fg-group"')
+        self.assertContains(page4, 'id="fg-focus-ranks"')
+        self.assertContains(page4, 'id="fg-focus-taxon"')
+        self.assertNotContains(page4, 'data-testid="fg-group-locked"')
 
     def test_daily_goal_counts_one_source_as_five_beetles_without_touching_image_total(self):
         for fid in ("h1", "h2", "p1", "z1"):

@@ -1,4 +1,4 @@
-"""Check the Source on the game's own pages: its tile on the game home and its part of "How the game works". Both show
+"""Fact Check on the game's own pages: its tile on the game home and its part of "How the game works". Both show
 only when the game has questions (fact_game.available), so nothing changes there until facts are loaded and a group is
 opened."""
 from django import template

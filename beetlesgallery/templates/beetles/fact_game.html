@@ -1,76 +1,126 @@
 {% extends "base.html" %}
-{% load static %}
-{% block title %}Check the Source | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+{% load static fact_game_tags %}
+{% block title %}Fact Check | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/fact_game.css' %}">{% endblock %}
 
 {% block content %}
+{% source_game_numbers as n %}
 <div class="fg-page" id="fact-game" data-next="{% url 'fact_game_next' %}" data-taxa-url="{% url 'game_taxa' %}" data-prefs-url="{% url 'game_prefs' %}" data-play-url="{% url 'game_play' 'mixed' %}">
   {% if available %}
-  {# In-game mode bar matching game_play.html so switching between beetle games and Check the Source is one tap #}
-  <nav class="fg-modes" aria-label="Game modes" data-testid="fg-mode-bar">
-    <button type="button" data-fg-mode="both" data-unlocked="{% if choose_game %}1{% else %}0{% endif %}" data-lock="Choosing your game unlocks at level {{ choose_game_level }}." class="fg-mode-all{% if not choose_game %} fg-mode-locked{% endif %}">
-      {% if choose_game %}<i class="fi fi-rr-shuffle" aria-hidden="true"></i>{% else %}<i class="fi fi-rr-lock" aria-hidden="true"></i>{% endif %}All modes
-    </button>
-    <div class="fg-mode-group">
-      {% for m in play_modes %}
-      <button type="button" data-fg-mode="{{ m.key }}" data-unlocked="{% if m.unlocked %}1{% else %}0{% endif %}" data-choose="{% if choose_game %}1{% else %}0{% endif %}" data-lock="{% if not m.unlocked %}{{ m.name }} unlocks at level {{ m.level }}.{% endif %}" class="fg-mode-btn{% if not m.unlocked %} fg-mode-locked{% endif %}">
-        {% if not m.unlocked %}<i class="fi fi-rr-lock" aria-hidden="true"></i>{% endif %}{{ m.name }}
+  {# In-game mode bar + Focus button matching game_play.html #}
+  <div class="fg-toolbar">
+    <nav class="fg-modes" aria-label="Game modes" data-testid="fg-mode-bar">
+      <button type="button" data-fg-mode="both" data-unlocked="{% if choose_game %}1{% else %}0{% endif %}" data-lock="Choosing your game unlocks at level {{ choose_game_level }}." class="fg-mode-all{% if not choose_game %} fg-mode-locked{% endif %}">
+        {% if choose_game %}<i class="fi fi-rr-shuffle" aria-hidden="true"></i>{% else %}<i class="fi fi-rr-lock" aria-hidden="true"></i>{% endif %}All modes
       </button>
-      {% endfor %}
-      <span class="fg-mode-btn fg-mode-active" aria-current="page">Check the Source</span>
-      {% if morph_on %}<a href="{% url 'morph_game' %}" data-testid="fg-mode-morph" class="fg-mode-btn">Morphology</a>{% endif %}
-    </div>
-  </nav>
+      <div class="fg-mode-group">
+        {% for m in play_modes %}
+        <button type="button" data-fg-mode="{{ m.key }}" data-unlocked="{% if m.unlocked %}1{% else %}0{% endif %}" data-choose="{% if choose_game %}1{% else %}0{% endif %}" data-lock="{% if not m.unlocked %}{{ m.name }} unlocks at level {{ m.level }}.{% endif %}" class="fg-mode-btn{% if not m.unlocked %} fg-mode-locked{% endif %}">
+          {% if not m.unlocked %}<i class="fi fi-rr-lock" aria-hidden="true"></i>{% endif %}{{ m.name }}
+        </button>
+        {% endfor %}
+        <span class="fg-mode-btn fg-mode-active" aria-current="page">Fact Check</span>
+        {% if morph_on %}<a href="{% url 'morph_game' %}" data-testid="fg-mode-morph" class="fg-mode-btn">Morphology</a>{% endif %}
+      </div>
+    </nav>
+    <button type="button" id="fg-focus-btn" data-testid="fg-focus-btn" class="fg-focus-btn{% if focus_summary %} fg-focus-btn-active{% endif %}" aria-haspopup="dialog" aria-controls="fg-focus-dialog" title="Focus on a fact type or beetle group">
+      <i class="fi fi-rr-bullseye" aria-hidden="true"></i>
+      <span id="fg-focus-btn-label" class="fg-focus-btn-label">{% if focus_summary %}Focus &middot; {{ focus_summary }}{% else %}Focus{% endif %}</span>
+    </button>
+  </div>
   {% endif %}
 
-  <h1 class="page-title">Check the Source</h1>
-  <p class="page-intro">One statement, one source. Open the source and say whether it states that.</p>
+  <div class="page-title-row">
+    <h1 class="page-title">Fact Check</h1>
+    {% include "beetles/includes/info_button.html" with dialog_id="fg-info-dialog" btn_id="fg-info-btn" testid="fg-info-btn" label="How Fact Check works" %}
+  </div>
+
+  <dialog id="fg-info-dialog" class="page-info-dialog" data-testid="fg-info-dialog" aria-labelledby="fg-info-title">
+    <div class="page-info-head">
+      <h2 id="fg-info-title" class="page-info-title">How Fact Check works</h2>
+      <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close">
+        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="page-info-body">
+      <dl class="page-info-list">
+        <div>
+          <dt>Multiple choice</dt>
+          <dd>You get one publication and up to four fact statements. Open the source and pick the statement it supports, or choose <strong>None of the above are in the source</strong> when none match.</dd>
+        </div>
+        <div>
+          <dt>When to use Skip</dt>
+          <dd><strong>Skip</strong> should only be used when you cannot access the source. It costs nothing and defers that source so it will not reappear unless no other sources remain.</dd>
+        </div>
+        <div>
+          <dt>Flagging for editors</dt>
+          <dd>Choosing <strong>None of the above are in the source</strong> on one of our facts flags the fact and source for editor review, along with your optional note.</dd>
+        </div>
+        <div>
+          <dt>Points, checks &amp; recall</dt>
+          <dd>Reading earns {{ n.read }} points (+{{ n.bonus }} when later settled your way). Some cards are checks (known facts or decoys): missing a certain check costs {{ n.cost }} points. Settled facts return after {{ n.recall_days }} day{{ n.recall_days|pluralize }} as memory checks (+{{ n.recall }} points, no penalty if missed).</dd>
+        </div>
+      </dl>
+    </div>
+    <div class="page-info-foot fg-info-foot">
+      <a href="{% url 'game_how' %}#source" class="fg-link">Full rules &amp; scoring</a>
+      <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
+    </div>
+  </dialog>
+
   <div id="fg-toasts" class="fg-toasts" aria-live="polite" aria-atomic="false"></div>
 
   {% if available %}
-  <form class="fg-focus" method="post" action="{% url 'fact_game_next' %}" data-fg="focus">{% csrf_token %}
-    <span class="fg-filter">
-      <label for="fg-focus">Read about</label>
-      <select id="fg-focus" name="focus" class="select-chevron">
-        <option value="">Everything unlocked</option>
-        {% for item in unlocks.kinds %}<option value="{{ item.key }}"{% if item.key == focus %} selected{% endif %}{% if not item.unlocked %} disabled{% endif %}>{{ item.label }}{% if not item.unlocked %} (Level {{ item.level }}){% endif %}</option>{% endfor %}
-      </select>
-    </span>
-    {% if unlocks.can_pick_group %}
-    <span class="fg-filter">
-      <label for="fg-group">Focus</label>
-      <select id="fg-group" name="group" class="select-chevron" data-testid="fg-group">
-        <option value="">All open groups</option>
-        {% for subject, label in groups %}<option value="{{ subject }}"{% if subject == group %} selected{% endif %}>{{ label }}</option>{% endfor %}
-      </select>
-      {% if unlocks.has_focus_perk %}
-      <button type="button" id="fg-pick-focus" class="btn-secondary fg-tap fg-pick-btn" data-testid="fg-pick-focus" title="Choose any subfamily, tribe, or genus">Pick taxon</button>
-      {% endif %}
-    </span>
-    {% endif %}
+  <form id="fg-state-form" method="post" action="{% url 'fact_game_next' %}" data-fg="state" hidden>{% csrf_token %}
+    <input type="hidden" name="focus" value="{{ focus }}">
+    <input type="hidden" name="group" value="{{ group }}">
   </form>
+
   {% if unlocks.has_focus_perk %}
   {{ unlocks.focus_ranks|json_script:"fg-focus-ranks-data" }}
   {{ active_focus|json_script:"fg-active-focus-data" }}
-  <dialog id="fg-focus-dialog" class="fg-dialog" aria-labelledby="fg-focus-dialog-title">
+  {% endif %}
+  <dialog id="fg-focus-dialog" class="fg-dialog" data-testid="fg-focus-dialog" aria-labelledby="fg-focus-dialog-title">
     <div class="fg-dialog-head">
       <h2 id="fg-focus-dialog-title">Focus</h2>
-      <button type="button" id="fg-focus-close" class="fg-dialog-close" aria-label="Close"><i class="fi fi-rr-cross" aria-hidden="true"></i></button>
+      <button type="button" id="fg-focus-close" class="fg-dialog-close hit-area" aria-label="Close"><i class="fi fi-rr-cross" aria-hidden="true"></i></button>
     </div>
     <div class="fg-dialog-body">
-      <p class="fg-hint" style="margin-top:0">Focus on one subfamily, tribe, or genus across beetle games and Check the Source.</p>
-      <div id="fg-focus-ranks" class="fg-rank-grid"></div>
-      <label class="fg-sr" for="fg-focus-taxon">Taxon</label>
-      <select id="fg-focus-taxon" class="select-chevron fg-dialog-select" disabled></select>
-      <p id="fg-focus-error" class="fg-error" role="alert" hidden></p>
-      <div class="fg-dialog-actions">
-        <button type="button" id="fg-focus-clear" class="btn-secondary fg-tap">Show everything</button>
-        <button type="button" id="fg-focus-apply" class="btn-primary fg-tap" disabled>Apply focus</button>
+      <div class="fg-dialog-field">
+        <label for="fg-focus" class="fg-dialog-label">Read about</label>
+        <select id="fg-focus" name="focus" data-testid="fg-focus-topic" class="select-chevron fg-dialog-select">
+          <option value="">Everything unlocked</option>
+          {% for item in unlocks.kinds %}<option value="{{ item.key }}"{% if item.key == focus %} selected{% endif %}{% if not item.unlocked %} disabled{% endif %}>{{ item.label }}{% if not item.unlocked %} (Level {{ item.level }}){% endif %}</option>{% endfor %}
+        </select>
       </div>
+      {% if unlocks.has_focus_perk %}
+      <div class="fg-dialog-field">
+        <span class="fg-dialog-label">Taxon focus</span>
+        <p class="fg-hint fg-dialog-hint">Applies to beetle games and Fact Check.</p>
+        <div id="fg-focus-ranks" class="fg-rank-grid"></div>
+        <label class="fg-sr" for="fg-focus-taxon">Taxon</label>
+        <select id="fg-focus-taxon" class="select-chevron fg-dialog-select" disabled></select>
+      </div>
+      {% elif unlocks.can_pick_group %}
+      <div class="fg-dialog-field">
+        <label for="fg-group" class="fg-dialog-label">Taxon focus</label>
+        <select id="fg-group" name="group" data-testid="fg-group" class="select-chevron fg-dialog-select">
+          <option value="">All open groups</option>
+          {% for subject, label in groups %}<option value="{{ subject }}"{% if subject == group %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      {% else %}
+      <p class="fg-hint fg-dialog-hint" data-testid="fg-group-locked"><i class="fi fi-rr-lock" aria-hidden="true"></i> Taxon focus unlocks at Level 3.</p>
+      {% endif %}
+      <p id="fg-focus-error" class="fg-error" role="alert" hidden></p>
+    </div>
+    <div class="fg-dialog-foot">
+      <button type="button" id="fg-focus-clear" data-testid="fg-focus-clear" class="btn-secondary fg-tap">Show everything</button>
+      <button type="button" id="fg-focus-apply" data-testid="fg-focus-apply" class="btn-primary fg-tap">Apply focus</button>
     </div>
   </dialog>
-  {% endif %}
+
   <div id="fg-card" aria-live="polite"><div class="fg-wait flex items-center gap-3"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Finding something to read&hellip;</span></div></div>
   <noscript><p class="fg-none">This game needs JavaScript.</p></noscript>
   {% else %}
@@ -78,7 +128,6 @@
   {% endif %}
 
   <section id="fg-reading" class="fg-reading">{% include "beetles/includes/fact_game_reading.html" %}</section>
-  {% if available %}<p class="fg-more"><a href="{% url 'game_how' %}#source">How Check the Source works</a></p>{% endif %}
 </div>
 {% endblock %}
 

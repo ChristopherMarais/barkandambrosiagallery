@@ -365,7 +365,7 @@ def board(sort="score", period="week", q="", limit=50, tab="all", taxon=None):
     """
     Rows: position, player_id, username, level, level_name, score, accuracy, id_accuracy, sim_accuracy, odd_accuracy,
     select_accuracy, viewed, is_expert, discoveries, sources_checked, is_proven_reader, lit_experts.
-    ``tab``: "all" (unified score, default), "images" (image games only), or "reading" (Check the Source).
+    ``tab``: "all" (unified score, default), "images" (image games only), or "reading" (Fact Check).
     ``taxon``: optional ``(rank, value)`` tuple (subfamily, tribe, or genus) filtering scores, views, and accuracy
     to that branch of the tree.
     """

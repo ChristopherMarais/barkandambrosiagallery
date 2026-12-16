@@ -258,7 +258,7 @@ def rank_unlock(level, answered, granted_any=False):
 
 
 def rank_for(player, info=None, answered=None):
-    """rank_unlock() for this player. Uses image-only reliability so Check the Source never unlocks image ranks."""
+    """rank_unlock() for this player. Uses image-only reliability so Fact Check never unlocks image ranks."""
     from .models import GameAnswer
 
     info = for_player(player) if info is None else info

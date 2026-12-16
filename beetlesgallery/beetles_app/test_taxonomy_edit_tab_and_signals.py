@@ -1,10 +1,10 @@
 """
 Comprehensive tests for PR-T1 (Taxonomy Edit tab, Flagged filter, granular per-category permissions,
-Check the Source proven-reader signals, and direct primary source links):
+Fact Check proven-reader signals, and direct primary source links):
   1. Strictly read-only Taxonomy browser (/taxonomy/) vs dedicated Edit tab (/taxonomy/edit/)
   2. Flagged facts visible on both browsers + Flagged filter toggle + search_all(flagged_only=True)
   3. Granular per-category KG fact permissions (7 sections + umbrella FACTS inclusion + server-side 403)
-  4. Proven-reader Check the Source game indicators (confirmed, contested, unchecked, breakdown)
+  4. Proven-reader Fact Check game indicators (confirmed, contested, unchecked, breakdown)
   5. Direct primary source links (↗) with valid non-nested HTML, safe URL sanitization, and 1 bulk query
 
 Uses tiny synthetic fixtures only (never real knowledge-graph data).
@@ -463,7 +463,7 @@ class CheckTheSourceGameSignalsTests(KnowledgeCase):
 
         card_f4 = self.client.get(reverse("fact_card", args=["f4"])).content.decode()
         self.assertIn('data-testid="fact-game-breakdown"', card_f4)
-        self.assertIn("Check the Source (proven readers): 3 confirmed", card_f4)
+        self.assertIn("Fact Check (proven readers): 3 confirmed", card_f4)
         self.assertIn("1 not in source", card_f4)
         self.assertIn("1 says otherwise", card_f4)
 
@@ -591,7 +591,7 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         parser.feed(panel_html)
         self.assertEqual(parser.nested_links, [])
 
-    def test_shared_by_its_species_renders_table_and_popup_links_sources(self):
+    def test_shared_by_its_species_folds_into_normal_sections_and_popup_links_sources(self):
         from beetlesgallery.beetles_app.test_knowledge_shared import family_release
         from beetlesgallery.beetles_app.testing import make_taxon
 
@@ -600,8 +600,12 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         self.load(family_release())
 
         genus_html = self.client.get(reverse("group_page", args=["genus", "Testus"]), {"panel": "1"}).content.decode()
-        self.assertIn('data-testid="shared-lists-table"', genus_html)
-        self.assertIn("Species coverage", genus_html)
+        self.assertNotIn("Shared by its species", genus_html)
+        self.assertNotIn('id="kg-shared"', genus_html)
+        self.assertIn('id="kg-hosts"', genus_html)
+        self.assertIn('data-testid="shared-section-hosts"', genus_html)
+        self.assertIn('id="kg-traits"', genus_html)
+        self.assertIn('data-testid="shared-trait-pill"', genus_html)
         self.assertIn("species with records", genus_html)
 
         sharing_html = self.client.get(
@@ -645,7 +649,16 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         self.assertNotIn('class="kg-collapsible-chevron" fill="none"', browser_html)
         self.assertIn('data-testid="taxonomy-info-dialog"', browser_html)
         self.assertIn("Flag a fact", browser_html)
-        # Taxonomy details and Described synonyms appear above KG facts (#facts-section)
+        # Taxonomy details starts closed like all other sub-menus (only At a glance opens by default)
+        self.assertIn(
+            'id="taxonomy-details-section" data-testid="taxonomy-details-collapsible">',
+            browser_html,
+        )
+        self.assertNotIn(
+            'data-testid="taxonomy-details-collapsible" open',
+            browser_html,
+        )
+        # Fallback shell order before facts load keeps taxonomy-details before synonyms before facts-section
         self.assertLess(
             browser_html.index('id="taxonomy-details-section"'),
             browser_html.index('id="synonyms-section"'),
@@ -673,10 +686,12 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         species_panel = self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"}).content.decode()
         self.assertIn("fi-rr-flag", species_panel)
 
-        # Described names / synonyms moves directly below At a glance once species facts load
+        # Taxonomy details and Described names / synonyms move below At a glance once species facts load
         js = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "js" / "taxon_facts.js").read_text(encoding="utf-8")
+        self.assertIn('document.getElementById("taxonomy-details-section")', js)
         self.assertIn('document.getElementById("synonyms-section")', js)
-        self.assertIn('glance.insertAdjacentElement("afterend", syn)', js)
+        self.assertIn('glance.insertAdjacentElement("afterend", rescued.taxDet)', js)
+        self.assertIn('rescued.taxDet.insertAdjacentElement("afterend", rescued.syn)', js)
 
     def test_edit_mode_pen_icons_and_standardized_direct_edit_modal(self):
         # Read-only panel shows flag buttons and never edit pen buttons
@@ -718,13 +733,15 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         self.assertIn('data-testid="flag-review"', ro_card)
         self.assertNotIn('data-testid="edit-fact"', ro_card)
 
-        # Standardized dialog chrome and Edit-mode Previous/Next suppression in taxon_facts.js
+        # Standardized dialog chrome without Previous/Next modal pager in taxon_facts.js
         js = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "js" / "taxon_facts.js").read_text(encoding="utf-8")
         self.assertIn('class="kg-dialog-head"', js)
         self.assertIn('class="kg-dialog-foot"', js)
         self.assertIn("data-kg-close", js)
         self.assertIn("[data-fact-edit]", js)
-        self.assertIn("if (isEditMode())", js)
+        self.assertNotIn("kg-nav", js)
+        self.assertNotIn("data-kg-step", js)
+        self.assertNotIn("Previous", js)
 
 
 

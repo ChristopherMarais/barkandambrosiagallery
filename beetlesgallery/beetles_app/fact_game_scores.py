@@ -1,5 +1,5 @@
 """
-Check the Source: judging the answers again (docs/fact_game.md).
+Fact Check: judging the answers again (docs/fact_game.md).
 
 No answer is judged once and for all. rescore() looks at the pages as they are now and applies the one rule of
 fact_game_rules.py to the answers it is given. It runs after every new answer (for the other answers to that statement),
@@ -89,19 +89,40 @@ def reliable(player, but=None):
     return rules.reliable(latest_checks(player, but), grace, share)
 
 
+def _checked_opt(row):
+    """The option dict a MADE MCQ row is judged against: the picked option if one was chosen, else statement."""
+    shown = row.shown or {}
+    if shown.get("style") == "mcq" and row.kind == rules.MADE:
+        idx = shown.get("picked_index")
+        opts = shown.get("options") or []
+        if isinstance(idx, int) and 0 <= idx < len(opts):
+            return opts[idx]
+    return shown.get("statement") or {}
+
+
 def statement_keys(row):
     """What the statement a row showed goes by (fact_game_rules.name_keys)."""
-    said = row.shown.get("statement") or {}
-    return rules.name_keys(row.section, said.get("label", ""), said.get("target", ""), said.get("group", ""))
+    said = _checked_opt(row)
+    section = (said.get("section") if row.kind == rules.MADE else None) or row.section
+    return rules.name_keys(section, said.get("label", ""), said.get("target", ""), said.get("group", ""))
 
 
 class Pages:
     """What the pages say now about the taxa of some answers: enough to judge those answers."""
 
     def __init__(self, rows):
-        subjects = sorted({row.subject for row in rows})
+        subjects = {row.subject for row in rows}
+        sections = {row.section for row in rows}
+        for row in rows:
+            if row.kind == rules.MADE:
+                opt = _checked_opt(row)
+                if opt.get("subject"):
+                    subjects.add(opt["subject"])
+                if opt.get("section"):
+                    sections.add(opt["section"])
+        subjects = sorted(subjects)
         facts = put_on(KnowledgeFact.objects.filter(subject__in=subjects, in_release=True, predicate__in=rules.PREDICATES,
-                                                    section__in={row.section for row in rows}), subject__in=subjects)
+                                                    section__in=sections), subject__in=subjects)
         self.facts, self.by_id = defaultdict(list), {}   # the facts the pages show: removed ones are not among them
         for fact in facts:
             fact.keys = set(rules.name_keys(fact.section, fact.label, fact.target, fact.group))
@@ -126,11 +147,15 @@ class Pages:
     def states(self, row):
         """The facts that say the row's statement now, with the row's source behind them."""
         if row.pk not in self._states:
-            keys, aspect = statement_keys(row), row.shown.get("aspect", "")
+            opt = _checked_opt(row) if row.kind == rules.MADE else None
+            subject = (opt.get("subject") if opt else None) or row.subject
+            section = (opt.get("section") if opt else None) or row.section
+            aspect = (opt.get("aspect") if opt and "aspect" in opt else (row.shown or {}).get("aspect", ""))
+            keys = statement_keys(row)
             self._states[row.pk] = [
-                fact for fact in self.facts.get((row.subject, row.section), ())
+                fact for fact in self.facts.get((subject, section), ())
                 if row.source_id in self.sources.get(fact.pk, ()) and fact.keys.intersection(keys)
-                and (row.section != "size" or fact.aspect == aspect)]
+                and (section != "size" or fact.aspect == aspect)]
         return self._states[row.pk]
 
     def by_editor(self, fact, source_id):
@@ -158,6 +183,8 @@ class Pages:
         giving Literature experts in the taxon's group extra weight."""
         readers, counted = [], {row.player_id}   # nobody counts twice: not with an answer and a vote, and never for themselves
         for other in others:
+            if other.choice == rules.WRONG_OPT:
+                continue
             if other.player_id in proven and other.player_id not in counted:
                 counted.add(other.player_id)
                 w = (weights or {}).get(other.player_id, 1.0)
@@ -271,7 +298,7 @@ def score(rows, cause="", others=None):
 
 
 def refresh_fact_skills(players, proven_readers=None):
-    """Recompute PlayerFactSkill (Literature expertise per group) strictly from Check the Source answers."""
+    """Recompute PlayerFactSkill (Literature expertise per group) strictly from Fact Check answers."""
     players = sorted(set(players))
     if not players:
         return
@@ -439,7 +466,10 @@ def rescore(cause="", *, subjects=None, questions=None, players=None, facts=None
     written beside an answer whose points changed. Returns how many answers changed.
     """
     which = Q(choice__in=JUDGED)
-    for name, values in (("subject", subjects), ("question", questions), ("player", players), ("fact_id", facts)):
+    if subjects is not None:
+        subj_list = list(subjects)
+        which &= Q(subject__in=subj_list) | Q(kind=rules.MADE, choice=rules.WRONG_OPT, shown__picked_subject__in=subj_list)
+    for name, values in (("question", questions), ("player", players), ("fact_id", facts)):
         if values is not None:
             which &= Q(**{f"{name}__in": list(values)})
     pairs = set(FactGameAnswer.objects.filter(which).values_list("subject", "player_id").distinct())
@@ -474,7 +504,7 @@ def facts_changed(subjects):
         subjects = sorted(set(subjects))
         transaction.on_commit(lambda: _after_update(subjects))
     except Exception:
-        logger.exception("Check the Source could not plan to judge its answers again")
+        logger.exception("Fact Check could not plan to judge its answers again")
 
 
 def _after_update(subjects):
@@ -483,14 +513,16 @@ def _after_update(subjects):
             FactGameAnswer.objects.filter(choice="").delete()   # questions handed out before it are asked anew
             rescore("release")
         elif subjects:
-            about = FactGameAnswer.objects.filter(subject__in=subjects)
+            about = FactGameAnswer.objects.filter(
+                Q(subject__in=subjects) | Q(kind=rules.MADE, choice=rules.WRONG_OPT, shown__picked_subject__in=subjects)
+            )
             there = set(about.values_list("choice", flat=True).distinct())   # nothing, on most days: one small query
             if "" in there:
-                about.filter(choice="").delete()
+                FactGameAnswer.objects.filter(subject__in=subjects, choice="").delete()
             if there.intersection(JUDGED):
                 rescore("updated", subjects=subjects)
     except Exception:
-        logger.exception("Check the Source could not judge its answers again")
+        logger.exception("Fact Check could not judge its answers again")
 
 
 def _new_release():
