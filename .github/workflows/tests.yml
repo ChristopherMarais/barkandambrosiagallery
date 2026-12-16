@@ -76,6 +76,15 @@ jobs:
           --health-interval 2s
           --health-timeout 5s
           --health-retries 15
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
 
     env:
       DJANGO_SECRET_KEY: "ci-only-key-not-a-secret"
@@ -85,6 +94,8 @@ jobs:
       POSTGRES_USER: beetles_user
       POSTGRES_PASSWORD: devpass
       POSTGRES_DB: beetles_db
+      CELERY_BROKER_URL: "redis://localhost:6379/0"
+      REDIS_CACHE_URL: "redis://localhost:6379/1"
       TEST_SHARD_INDEX: ${{ matrix.shard }}
       TEST_SHARD_TOTAL: "4"
 
