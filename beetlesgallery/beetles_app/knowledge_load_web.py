@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 EXPECTED_FILES = {f"{table}.csv.gz": table for table in knowledge_load.TABLES}
 MAX_ZIP_BYTES = 2 * 1024 * 1024 * 1024       # 2 GiB compressed upload
 MAX_UNPACKED_BYTES = 4 * 1024 * 1024 * 1024  # 4 GiB total decompressed CSV bytes
-VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
+VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$")
 LOCK_KEY = "knowledge_load:active"
 LOCK_TTL = 3600
 CHUNK_SIZE = 64 * 1024
@@ -57,9 +57,9 @@ def live_stage(job):
 
 PUBLIC_ERROR_MESSAGES = {
     "incomplete_upload": "The upload did not arrive completely. Please upload it again.",
-    "missing_version": "Enter a label or version name (for example v2.29 or host-plants-2026).",
-    "invalid_version": "Label may contain only letters, digits, dots, underscores and hyphens (up to 40 characters).",
-    "invalid_mode": "Choose either 'Add / update facts' or 'Replace existing release'.",
+    "missing_version": "Enter a label or version name (for example v2.29 or Host plants 2026).",
+    "invalid_version": "Label may contain only letters, digits, spaces, dots, underscores and hyphens (up to 40 characters).",
+    "invalid_mode": "Bulk uploads always add or update facts (existing facts are not removed).",
     "missing_file": "Choose a .csv, .csv.gz, or .zip file to upload.",
     "invalid_extension": "Unsupported file type. Upload a .csv, .csv.gz, or .zip file.",
     "zip_too_large": "The uploaded file exceeds the maximum allowed size.",
@@ -114,7 +114,7 @@ def _limits():
 
 
 def clean_version(raw):
-    version = (raw or "").strip()
+    version = re.sub(r"\s+", " ", (raw or "").strip())
     if not version:
         raise CheckError(PUBLIC_ERROR_MESSAGES["missing_version"], code="missing_version")
     if not VERSION_RE.match(version):
@@ -124,7 +124,7 @@ def clean_version(raw):
 
 def clean_mode(raw):
     mode = (raw or "merge").strip().lower()
-    if mode not in knowledge_edge_csv.VALID_MODES:
+    if mode != "merge":
         raise CheckError(PUBLIC_ERROR_MESSAGES["invalid_mode"], code="invalid_mode")
     return mode
 

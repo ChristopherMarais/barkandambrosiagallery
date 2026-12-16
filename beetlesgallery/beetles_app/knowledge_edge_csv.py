@@ -700,8 +700,22 @@ def _refresh_merged_taxa(affected_subjects, affected_looks, size_summaries, subj
             to_update_sizes, ["length_mm", "length_min", "length_max"], batch_size=CHUNK,
         )
 
-    # Recompute species glances for affected species
+    # Recompute species glances for affected species.
+    # For full/large datasets (>= 500 species), a single streaming rebuild pass is much faster
+    # while still preserving size summaries for any untouched taxa.
     affected_species = sorted(s for s in affected_subjects if s.startswith("species:"))
+    if len(affected_species) >= 500:
+        merged_sizes = {
+            subj: (l_mm, l_min, l_max)
+            for subj, l_mm, l_min, l_max in KnowledgeTaxon.objects.values_list(
+                "subject", "length_mm", "length_min", "length_max",
+            )
+            if l_mm is not None or l_min is not None or l_max is not None
+        }
+        merged_sizes.update(size_summaries)
+        _rebuild_all_taxa(lookup, merged_sizes, subject_names)
+        return
+
     usual_looks = None
     for start in range(0, len(affected_species), CHUNK):
         batch = affected_species[start:start + CHUNK]

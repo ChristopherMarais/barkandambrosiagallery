@@ -425,6 +425,8 @@ class TaxonomyDataModalsAndSecurityTests(PageBehaviourCase):
         self.assertIn("Taken synthetic edit", html)
         self.assertNotIn("Check release", html)
         self.assertNotIn("&larr;", html)
+        self.assertNotIn('id="bulk-facts-mode"', html)
+        self.assertNotIn("Replace existing release", html)
 
     def test_legacy_subpage_gets_redirect_directly_to_taxonomy_data_modals(self):
         self.client.force_login(self.admin_user)
@@ -487,8 +489,7 @@ class TaxonomyDataModalsAndSecurityTests(PageBehaviourCase):
             resp = self.client.post(
                 reverse("knowledge_load"),
                 {
-                    "version": "chunk-csv-1",
-                    "mode": "merge",
+                    "version": "v2.29 batch 1",
                     "data_file_upload_id": uid,
                     "data_file_total": len(raw),
                     "data_file_name": "bulk.csv.gz",
@@ -498,6 +499,8 @@ class TaxonomyDataModalsAndSecurityTests(PageBehaviourCase):
         self.assertEqual(resp.status_code, 200)
         payload = resp.json()
         self.assertTrue(payload["success"])
+        self.assertEqual(payload["version"], "v2.29 batch 1")
+        self.assertEqual(payload["mode"], "merge")
         delay_mock.assert_called_once_with(payload["job_id"])
         self.assertFalse(chunked_upload.part_path(self.admin_user, uid).exists())
 
@@ -514,6 +517,7 @@ class TaxonomyDataModalsAndSecurityTests(PageBehaviourCase):
             ("empty-csv", "facts.csv", b"taxon_id,predicate,value\n", "merge"),
             ("unknown-predicate", "facts.csv", b"taxon_id,predicate,value\nspecies:T-1,invented_edge,Pinus\n", "merge"),
             ("bad-gzip", "facts.csv.gz", b"not-gzip-bytes", "merge"),
+            ("replace-disallowed", "facts.csv", b"taxon_id,predicate,value\nspecies:T-1,has_host,Pinus\n", "replace"),
             ("invalid-mode", "facts.csv", b"taxon_id,predicate,value\nspecies:T-1,has_host,Pinus\n", "drop_all"),
         ]
         for label, fname, body, mode in cases:

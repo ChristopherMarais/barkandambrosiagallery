@@ -150,19 +150,14 @@
         <form id="form-upload-bulk-facts" method="post" action="{% url 'knowledge_load' %}" enctype="multipart/form-data"
           data-max-bytes="2147483648" data-chunk-input="data_file" class="space-y-4" data-testid="upload-bulk-facts-form">
           {% csrf_token %}
-          <div class="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label for="bulk-facts-version" class="block text-sm font-semibold text-gray-700 mb-1">Label or version</label>
-              <input id="bulk-facts-version" name="version" type="text" maxlength="40" required placeholder="e.g. v2.29 or host-plants-2026"
-                class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-800">
-            </div>
-            <div>
-              <label for="bulk-facts-mode" class="block text-sm font-semibold text-gray-700 mb-1">Load mode</label>
-              <select id="bulk-facts-mode" name="mode" class="select-chevron w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-800">
-                <option value="merge" selected>Add / update facts</option>
-                <option value="replace">Replace existing release</option>
-              </select>
-            </div>
+          <div>
+            <label for="bulk-facts-version" class="block text-sm font-semibold text-gray-700 mb-1">Label or version</label>
+            <input id="bulk-facts-version" name="version" type="text" maxlength="40" required
+              pattern="[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}"
+              title="Letters, digits, spaces, dots, underscores and hyphens (up to 40 characters)"
+              placeholder="e.g. v2.29 or Host plants 2026"
+              class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-800">
+            <p class="mt-1 text-xs text-gray-500">Adds new facts and updates matching ones. Existing facts are never removed here.</p>
           </div>
 
           <div>
