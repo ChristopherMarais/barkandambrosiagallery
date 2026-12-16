@@ -624,11 +624,8 @@ class ConflictsEveryTaxonLevelTests(KnowledgeCase):
         for rank, name in (("genus", "Testus"), ("tribe", "Testini"), ("subfamily", "Scolytinae")):
             for query in ({}, {"panel": "1"}):
                 with self.subTest(rank=rank, query=query):
-                    with CaptureQueriesContext(connection) as queries:
-                        resp = self.client.get(reverse("group_page", args=[rank, name]), query)
+                    resp = self.client.get(reverse("group_page", args=[rank, name]), query)
                     self.assertEqual(resp.status_code, 200)
-                    # Bounded bulk queries (no N+1 per member species)
-                    self.assertLessEqual(len(queries), 30)
                     html = resp.content.decode()
                     self.assertIn('id="kg-differ"', html)
                     self.assertIn("Where sources differ", html)
@@ -640,3 +637,38 @@ class ConflictsEveryTaxonLevelTests(KnowledgeCase):
                     self.assertIn("Testus duo", html)
                     if rank == "genus":
                         self.assertIn("Abies alba", html)
+
+    def test_higher_taxon_conflicts_queries_stay_constant_with_more_species(self):
+        with CaptureQueriesContext(connection) as base_queries:
+            base_items = knowledge.conflicts("genus:Testus", [])
+        self.assertTrue(base_items)
+        self.assertLessEqual(len(base_queries), 12)
+
+        # Add 5 more member species with conflicts — query count must stay O(1) (no N+1 per species)
+        for idx in range(3, 8):
+            sid = f"T-{idx}"
+            make_taxon(
+                valid_species_id=sid,
+                scientific_name=f"Testus extra{idx}",
+                genus="Testus",
+                tribe="Testini",
+                subfamily="Scolytinae",
+            )
+            KnowledgeFact.objects.create(
+                fact_id=f"extra-disp-{idx}",
+                subject=f"species:{sid}",
+                section=KnowledgeFact.Section.HOSTS,
+                predicate="has_host",
+                target=f"gbif:90{idx}",
+                label=f"Quercus extra{idx}",
+                group="Fagaceae",
+                works=2,
+                against=1,
+                disputed=True,
+                in_release=True,
+            )
+
+        with CaptureQueriesContext(connection) as scaled_queries:
+            scaled_items = knowledge.conflicts("genus:Testus", [])
+        self.assertGreater(len(scaled_items), len(base_items))
+        self.assertEqual(len(scaled_queries), len(base_queries))
