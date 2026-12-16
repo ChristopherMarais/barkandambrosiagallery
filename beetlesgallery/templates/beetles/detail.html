@@ -124,10 +124,6 @@
     <div{% if ref_species.scientificName %} data-sci-title{% endif %}>
       {# Same title as the gallery card: the linked taxon's name, or "Unidentified" (#112). The name only: the authority is in the Taxonomy card (owner, round 7). #}
       <h1 class="page-title">{{ ref_species.scientificName|default:"Unidentified" }}</h1>
-      <div class="mt-1 flex items-center gap-2 text-sm" data-testid="detail-record-id">
-        <span class="font-semibold text-gray-600 shrink-0">Record ID:</span>
-        {% include "beetles/includes/short_id.html" with value=beetle.id %}
-      </div>
     </div>
 
     {# #618 detail-prevnext: one small bordered pager, right of the header row, aligned to the title's centre. #}
