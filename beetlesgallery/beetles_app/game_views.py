@@ -32,7 +32,7 @@ from . import game_answer_review, game_applied, game_crops, game_history_rounds,
 from . import game_grid_ladder, game_grow, game_warm
 from . import game_taxa as taxa_tree
 from .areas import ANNOTATE, BOXES, GAME_ADMIN, GAME_FLAG, GAME_PLAY, VALIDATE, area_required, has_area
-from .models import Beetles, GameAnswer, GameReport, GameRound, ImageLock, LabelReview, PlayerScore, RetroCredit, Taxon
+from .models import Beetles, FactGameReader, GameAnswer, GameReport, GameRound, ImageLock, LabelReview, PlayerScore, RetroCredit, Taxon
 from .predictions import suggestions_for
 
 logger = logging.getLogger(__name__)
@@ -96,6 +96,18 @@ def game_home(request):
     for g in game_levels.GAMES:
         games_stats[g]["locked"] = g not in unlocked_games
         games_stats[g]["unlock_level"] = game_levels.game_level(g)
+    source_card = None
+    if fact_game.available():
+        reader = FactGameReader.objects.filter(pk=request.user.pk).first()
+        if reader is not None:
+            source_card = {
+                "answers": reader.answers,
+                "checks": reader.checks,
+                "accuracy": (reader.checks_right / reader.checks) if reader.checks else None,
+                "points": round(reader.points),
+            }
+        else:
+            source_card = {"answers": 0, "checks": 0, "accuracy": None, "points": 0}
     return render(request, "beetles/game_home.html", {
         "last_session": last_session,
         "checked": checked, "checked_new": checked_new, "checked_change": checked_change,
@@ -105,6 +117,7 @@ def game_home(request):
         "rewards": rewards,
         "goal_floor": game_rewards.daily_goal(),
         "games": games_stats,
+        "source_card": source_card,
         # the public address in production (SITE_URL), this server's own when developing
         "share_url": (request.build_absolute_uri(reverse("game_home")) if settings.DEBUG
                       else settings.SITE_URL.rstrip("/") + reverse("game_home")),

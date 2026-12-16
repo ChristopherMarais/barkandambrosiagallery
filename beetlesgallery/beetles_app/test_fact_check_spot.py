@@ -609,3 +609,35 @@ class SkipDeferralFocusAndInfoTests(ReadingCase):
         cache.clear()
         unlocks_closed = self.client.get(reverse("game_unlocks")).content.decode()
         self.assertNotIn('data-testid="unlocks-fact-focus"', unlocks_closed)
+
+    def test_game_home_shows_compact_fact_check_card_in_game_split_when_available(self):
+        # Unplayed state: card appears inside game-split with sm:grid-cols-3, links to /game/source/, no source-game-tile
+        home = self.client.get(reverse("game_home")).content.decode()
+        self.assertIn('data-testid="game-card-source"', home)
+        self.assertIn("sm:grid-cols-3", home)
+        self.assertIn(f'href="{reverse("fact_game")}"', home)
+        self.assertIn('aria-label="Play Fact Check"', home)
+        self.assertIn("Fact Check", home)
+        self.assertIn("Not played yet", home)
+        self.assertNotIn('data-testid="source-game-tile"', home)
+
+        # Played with 1 open reading answer (no checks yet): shows checked count and points
+        self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
+        home_checked = self.client.get(reverse("game_home")).content.decode()
+        self.assertIn('data-testid="game-card-source"', home_checked)
+        self.assertIn('<span class="digit-group">1</span> <span class="text-xs font-normal text-gray-500">checked</span>', home_checked)
+        self.assertIn('<span class="digit-group">15</span> pts', home_checked)
+
+        # Played with a scored check: shows check accuracy percentage and updated points
+        self.check(self.anna, True)
+        home_acc = self.client.get(reverse("game_home")).content.decode()
+        self.assertIn('100% <span class="text-xs font-normal text-gray-500">accuracy</span>', home_acc)
+        self.assertIn('<span class="digit-group">30</span> pts', home_acc)
+
+        # Hidden when no open groups exist (not fact_game.available()), reverting game-split to sm:grid-cols-4
+        KnowledgeOpenGroup.objects.all().delete()
+        cache.clear()
+        home_closed = self.client.get(reverse("game_home")).content.decode()
+        self.assertNotIn('data-testid="game-card-source"', home_closed)
+        self.assertIn("sm:grid-cols-4", home_closed)
+
