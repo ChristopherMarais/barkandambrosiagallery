@@ -620,7 +620,9 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
     def test_taxonomy_browser_has_how_it_works_button_and_omits_panel_bloat_text(self):
         browser_html = self.client.get(reverse("taxonomy_browser")).content.decode()
         self.assertIn('data-testid="taxonomy-info-btn"', browser_html)
-        self.assertIn("How it works", browser_html)
+        self.assertIn('aria-label="How it works"', browser_html)
+        self.assertIn("fi-rr-info", browser_html)
+        self.assertNotIn("<span>How it works</span>", browser_html)
         self.assertIn('data-testid="taxonomy-info-dialog"', browser_html)
         self.assertIn("Flag a fact", browser_html)
         # Taxonomy details and Described synonyms appear above KG facts (#facts-section)
