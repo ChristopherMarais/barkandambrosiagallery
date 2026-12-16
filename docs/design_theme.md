@@ -104,6 +104,12 @@ Always pick button classes from `beetlesgallery/static/css/input.css` by **role*
 ## 8. Cross-Page Consistency & Guardrails
 
 - **Same concept = same presentation:** if the same entity appears in two places (AI suggestions, bounding boxes, status pills, card metadata, upload modals), render it with the exact same shared partial/component and styling.
+- **Canonical icon set (Flaticon `uicons-regular-rounded`):** always use `<i class="fi fi-rr-*" aria-hidden="true"></i>` for UI icons — never hand-code inline Heroicon/Feather `<svg>` UI icons (inline SVGs are reserved for brand social logos, maps/diagrams, and photo overlay masks). Use one consistent icon per concept across the entire site:
+  - Flag: `fi-rr-flag` · Lock / Unlock: `fi-rr-lock` / `fi-rr-unlock` · Info / Help: `fi-rr-info`
+  - Copy / Copied check: `fi-rr-copy` / `fi-rr-check` · Close modal: `fi-rr-cross`
+  - Edit: `fi-rr-edit` · Search: `fi-rr-search` · Upload / Download: `fi-rr-upload` / `fi-rr-download`
+  - Dropdown / accordion chevron: `fi-rr-angle-small-down` (and `fi-rr-angle-small-right`) · Prev / Next pager: `fi-rr-angle-left` / `fi-rr-angle-right`
+  - External link: `fi-rr-arrow-up-right-from-square` · Photo / no-preview placeholder: `fi-rr-picture`
 - **Read-only vs. Edit separation:** the normal `Taxonomy browser` (`/taxonomy/`) is strictly read-only (never add inline edit buttons there); all fact & species editing happens under the dedicated **Edit** tab (`/taxonomy/edit/`) with clear visual edit-mode styling and locks.
 - **Automated guards:** run `test_auth_and_theme_rules`, `test_audit_components_finish`, `test_theme_csrf_sessions`, and `test_tailwind4` after template or CSS changes.
 
