@@ -586,7 +586,9 @@ def play_events(player, before, badges=True, now=None):
         unlocked = " Unlocked: " + ", ".join(PERKS[p][0] if p in games else PERKS[p][0].lower() for p in gained) + "." if gained else ""
         # the pop-up and its confetti take the new level's colour on the scale
         events.append({"kind": "level", "title": f"Level {now['level']}", "text": f"You are now a {now['level_name']}.{unlocked}",
-                       "level": now["level"], "icon": level_icon(now["level"]), "step": level_step(now["level"]),
+                       "level": now["level"], "level_name": now["level_name"],
+                       "unlocked": [PERKS[p][0] for p in gained],
+                       "icon": level_icon(now["level"]), "step": level_step(now["level"]),
                        "badge": level_classes(now["level"]), "colour": level_hex(now["level"])})
         if PROPOSALS in gained:
             events.append({"kind": "proposals", "title": "Your labels now count", "text": PERKS[PROPOSALS][1]})
@@ -692,9 +694,10 @@ def recap(player, since, until=None):
     from django.db.models import Sum
     from .models import AnswerPoints
     points = AnswerPoints.objects.filter(answer__in=sitting).aggregate(s=Sum("points"))["s"] or 0.0
-    from . import game
+    from . import game, game_feedback
     accuracy = right / scored.count() if scored.exists() else None
     challenge = game.target_difficulty(player)
+    losses = game_feedback.loss_summary(sitting.select_related("points"))
     return {
         "accuracy": accuracy, "accuracy_tier": value_step(accuracy),
         "challenge": round(challenge * 100), "challenge_tier": value_step(challenge),
@@ -703,4 +706,5 @@ def recap(player, since, until=None):
         "scored": scored.count(), "right": right,
         "streak": state["streak"], "level": state["level"], "level_name": state["level_name"],
         "today": state["today"], "goal": state["goal"], "badges": new,
+        "losses": losses,
     }

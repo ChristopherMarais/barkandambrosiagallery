@@ -18,7 +18,7 @@ from django.views.decorators.http import require_GET
 from django.db import transaction
 from django.conf import settings
 from django.contrib import messages
-from django.http import HttpResponseNotAllowed, FileResponse, Http404, JsonResponse
+from django.http import HttpResponse, HttpResponseNotAllowed, FileResponse, Http404, JsonResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth import update_session_auth_hash, get_user_model
 from django.contrib.auth.decorators import login_required, user_passes_test
@@ -603,53 +603,25 @@ GALLERY_SORTS = {
 }
 
 
-@area_required(BROWSE_IMAGES)
-def gallery(request):
-    from .utils import build_query_q, filter_beetles_queryset, FILTERS_CONFIG
+def _parse_gallery_params(request):
+    """Parse Image Browser query parameters and cache keys without hitting the database."""
+    import hashlib
+    from .utils import FILTERS_CONFIG
+
     try:
         page_size = int(request.GET.get("per_page", 12))
     except (ValueError, TypeError):
         page_size = 12
 
-    WARN_IMAGE_SIZE_BYTES = getattr(settings, "WARN_IMAGE_SIZE_BYTES", 10 * 1024 * 1024)
-    
-    from django.db.models import Prefetch
-
-    # 1. Define exactly what a "Sibling" is (must not be deleted)
-    sibling_prefetch = Prefetch(
-        'image_asset__specimens',
-        queryset=Beetles.objects.filter(is_deleted=False).select_related('taxon'),
-        to_attr='active_siblings' # This stores them in a list, preventing recursion
-    )
-
-    # 2. Apply it to your main query
-    base_qs = Beetles.objects.filter(is_deleted=False).select_related(
-        'image_asset', 'taxon'
-    ).prefetch_related(
-        sibling_prefetch
-    ).order_by("-id")
-
-    # 1. Text Search
     raw_q = request.GET.get("q", "").strip()
-    if raw_q:
-        q_obj, ignored = build_query_q(raw_q)
-        base_search_qs = base_qs.filter(q_obj)
-        ignored_tokens = ignored
-    else:
-        base_search_qs = base_qs
-        ignored_tokens = []
 
-    # 2. Capture Active Filters (Updated for Multi-Select)
     active_filters = {}
     for cfg in FILTERS_CONFIG:
-        # Use getlist to capture multiple values (e.g. ?country=USA&country=Canada)
         vals = request.GET.getlist(cfg["param"])
-        # Clean and filter empty strings
         clean_vals = [v.strip() for v in vals if v.strip()]
         if clean_vals:
             active_filters[cfg["param"]] = clean_vals
 
-    # Capture Range Filters (Size & Resolution)
     size_min = request.GET.get("size_min", "").strip()
     size_max = request.GET.get("size_max", "").strip()
     res_min = request.GET.get("res_min", "").strip()
@@ -686,19 +658,7 @@ def gallery(request):
     clear_size_query = _query_without("size_min", "size_max") if (size_min or size_max) else ""
     clear_res_query = _query_without("res_min", "res_max") if (res_min or res_max) else ""
 
-    def apply_filters(qs, filters_dict, exclude_param=None):
-        return filter_beetles_queryset(qs, filters_dict, size_min, size_max, res_min, res_max, exclude_param)
-
-    # 3. Final Results
-    final_qs = apply_filters(base_search_qs, active_filters, exclude_param=None)
-
-    is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
-
-    # 4. Build Dynamic Options & Cache
-    # Build a stable signature of the query state (filters + search), excluding page number
-    import hashlib
-    from django.core.cache import cache
-
+    sort = request.GET.get("sort", "")
     is_default_view = not raw_q and not active_filters and not any((size_min, size_max, res_min, res_max))
     query_sig_raw = f"q={raw_q}|f={sorted(active_filters.items())}|smin={size_min}|smax={size_max}|rmin={res_min}|rmax={res_max}"
     query_sig_hash = hashlib.md5(query_sig_raw.encode("utf-8")).hexdigest()
@@ -710,28 +670,199 @@ def gallery(request):
         filters_cache_key = f"gallery:filters:{query_sig_hash}"
         filters_cache_ttl = 60 * 15  # 15 minutes for specific filtered sets
 
-    # On AJAX pagination requests, skip building the heavy filter dropdowns (saves ~9MB of HTML)
+    return {
+        "page_size": page_size,
+        "raw_q": raw_q,
+        "active_filters": active_filters,
+        "size_min": size_min,
+        "size_max": size_max,
+        "res_min": res_min,
+        "res_max": res_max,
+        "active_filter_count": active_filter_count,
+        "active_filter_pills": active_filter_pills,
+        "clear_size_query": clear_size_query,
+        "clear_res_query": clear_res_query,
+        "sort": sort,
+        "is_default_view": is_default_view,
+        "query_sig_hash": query_sig_hash,
+        "filters_cache_key": filters_cache_key,
+        "filters_cache_ttl": filters_cache_ttl,
+        "count_cache_key": f"gallery:count:{query_sig_hash}",
+    }
+
+
+def _build_gallery_filter_shells(active_filters):
+    """Build zero-DB filter group metadata for the fast-shell Image Browser layout.
+
+    Static-option filters include their fixed choices immediately; DB-backed filters include only
+    currently-selected values (so form submits stay accurate before /beetles/filters/ hydrates).
+    """
+    from collections import defaultdict
+    from .utils import FILTERS_CONFIG, GAME_FILTER_CHOICES
+
+    categories = list(dict.fromkeys(cfg["category"] for cfg in FILTERS_CONFIG))
+    grouped_filters = defaultdict(list)
+
+    for cfg in FILTERS_CONFIG:
+        param = cfg["param"]
+        selected = active_filters.get(param, [])
+        kind = cfg["type"]
+        if kind in ("custom_has_rois", "custom_all_rois_val", "custom_has_type_status", "custom_from_ai"):
+            options = ["Yes", "No"]
+            dynamic = False
+        elif kind == "custom_label_source":
+            options = ["None"] + [label for _, label in Beetles.LabelSource.choices]
+            dynamic = False
+        elif kind == "custom_game_filter":
+            options = [label for _, label in GAME_FILTER_CHOICES]
+            dynamic = False
+        else:
+            options = list(selected)
+            dynamic = True
+        grouped_filters[cfg["category"]].append({
+            "param": param,
+            "label": cfg["label"],
+            "options": options,
+            "selected": selected,
+            "dynamic": dynamic,
+        })
+
+    return [(cat, grouped_filters[cat]) for cat in categories if grouped_filters[cat]]
+
+
+def _get_cached_gallery_filters(params):
+    """Fetch or compute the Redis-cached filter dropdown options for an Image Browser query."""
+    from django.core.cache import cache
+    from .utils import build_query_q
+
+    filter_context = cache.get(params["filters_cache_key"])
+    if filter_context is not None:
+        return filter_context
+
+    base_qs = Beetles.objects.filter(is_deleted=False)
+    if params["raw_q"]:
+        q_obj, _ = build_query_q(params["raw_q"])
+        base_search_qs = base_qs.filter(q_obj)
+    else:
+        base_search_qs = base_qs
+
+    filter_context = _build_gallery_filter_context(base_search_qs, params["active_filters"])
+    cache.set(params["filters_cache_key"], filter_context, params["filters_cache_ttl"])
+    return filter_context
+
+
+@area_required(BROWSE_IMAGES)
+def gallery_filters(request):
+    """Cached JSON endpoint returning dynamic filter dropdown options for the Image Browser."""
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
+
+    params = _parse_gallery_params(request)
+    filter_context = _get_cached_gallery_filters(params)
+    response = JsonResponse({
+        "filter_groups": [
+            {"category": cat, "filters": flist}
+            for cat, flist in filter_context
+        ],
+    })
+    response["Cache-Control"] = "private, max-age=60"
+    return response
+
+
+@area_required(BROWSE_IMAGES)
+def gallery(request):
+    from django.core.cache import cache
+    from django.db.models import Prefetch
+    from .utils import build_query_q, filter_beetles_queryset
+
+    WARN_IMAGE_SIZE_BYTES = getattr(settings, "WARN_IMAGE_SIZE_BYTES", 10 * 1024 * 1024)
+    params = _parse_gallery_params(request)
+    page_size = params["page_size"]
+    raw_q = params["raw_q"]
+    active_filters = params["active_filters"]
+    size_min = params["size_min"]
+    size_max = params["size_max"]
+    res_min = params["res_min"]
+    res_max = params["res_max"]
+    sort = params["sort"]
+
+    is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
+    wants_ssr = request.GET.get("ssr") == "1"
+
+    base_context = {
+        "q": raw_q,
+        "warn_size_bytes": WARN_IMAGE_SIZE_BYTES,
+        "selected_filters": active_filters,
+        "active_filter_pills": params["active_filter_pills"],
+        "clear_size_query": params["clear_size_query"],
+        "clear_res_query": params["clear_res_query"],
+        "active_filter_count": params["active_filter_count"],
+        "per_page": page_size,
+        "sort": sort,
+        "sort_options": [(k, v[0]) for k, v in GALLERY_SORTS.items()],
+        "size_min": size_min,
+        "size_max": size_max,
+        "res_min": res_min,
+        "res_max": res_max,
+        "filters_url": reverse("gallery_filters"),
+    }
+
+    # Fast-shell initial navigation: paint the full layout and skeleton cards immediately with zero
+    # specimen/filter DB queries, then hydrate results via AJAX and preload filters lazily.
+    if not is_ajax and not wants_ssr:
+        base_context.update({
+            "shell_mode": True,
+            "total_matches": None,
+            "filter_groups": _build_gallery_filter_shells(active_filters),
+        })
+        return render(request, "beetles/image_browser.html", base_context)
+
+    # 1. Define exactly what a "Sibling" is (must not be deleted)
+    sibling_prefetch = Prefetch(
+        'image_asset__specimens',
+        queryset=Beetles.objects.filter(is_deleted=False).select_related('taxon'),
+        to_attr='active_siblings' # This stores them in a list, preventing recursion
+    )
+
+    # 2. Apply it to your main query
+    base_qs = Beetles.objects.filter(is_deleted=False).select_related(
+        'image_asset', 'taxon'
+    ).prefetch_related(
+        sibling_prefetch
+    ).order_by("-id")
+
+    # 3. Text Search
+    if raw_q:
+        q_obj, ignored = build_query_q(raw_q)
+        base_search_qs = base_qs.filter(q_obj)
+        ignored_tokens = ignored
+    else:
+        base_search_qs = base_qs
+        ignored_tokens = []
+
+    # 4. Final Results
+    final_qs = filter_beetles_queryset(
+        base_search_qs, active_filters, size_min, size_max, res_min, res_max, exclude_param=None
+    )
+
+    # On AJAX requests, skip building the heavy filter dropdowns (loaded lazily via /beetles/filters/)
     filter_context = None
     if not is_ajax:
-        filter_context = cache.get(filters_cache_key)
-        if filter_context is None:
-            filter_context = _build_gallery_filter_context(base_search_qs, active_filters)
-            cache.set(filters_cache_key, filter_context, filters_cache_ttl)
+        filter_context = _get_cached_gallery_filters(params)
 
     # 5. Pagination
     final_qs = final_qs.order_by("image_asset", "id").distinct("image_asset")
 
     # Optional sort. DISTINCT ON (one row per image) needs its own ordering, so pick the rows first
     # and sort the picked rows. No sort asked for keeps the original (fast) order.
-    sort = request.GET.get("sort", "")
     if sort in GALLERY_SORTS:
         final_qs = base_qs.filter(pk__in=final_qs.values("pk")).order_by(*GALLERY_SORTS[sort][1], "id")
 
     # Critical: Fetch taxon in the same SQL call to guarantee O(1) performance
     final_qs = final_qs.select_related("image_asset", "taxon")
-    
+
     # Cache total count by query signature to bypass expensive COUNT(*) SQL query on page flips
-    count_cache_key = f"gallery:count:{query_sig_hash}"
+    count_cache_key = params["count_cache_key"]
     cached_total_count = cache.get(count_cache_key)
 
     paginator = Paginator(final_qs, page_size)
@@ -739,7 +870,7 @@ def gallery(request):
         paginator.count = cached_total_count
     else:
         cached_total_count = paginator.count
-        cache.set(count_cache_key, cached_total_count, filters_cache_ttl)
+        cache.set(count_cache_key, cached_total_count, params["filters_cache_ttl"])
 
     page = request.GET.get("page", 1)
     try:
@@ -803,7 +934,7 @@ def gallery(request):
                 b.has_multiple_aspect = len({s.aspect for s in siblings}) > 1
                 b.has_multiple_country = len({s.collection_country for s in siblings}) > 1
                 b.has_multiple_sex = len({s.specimen_sex for s in siblings}) > 1
-                
+
                 # Taxonomy Aggregation via DB instances
                 taxa = {s.taxon_id for s in siblings}
                 if len(taxa) > 1:
@@ -821,28 +952,16 @@ def gallery(request):
             b.warn_large = False
 
     context = {
+        **base_context,
+        "shell_mode": False,
         "beetles": beetles_page,
         "paginator": paginator,
         "page_obj": beetles_page,
         "is_paginated": beetles_page.has_other_pages(),
         "page_options_html": page_options_html,
-        "q": raw_q,
         "ignored_tokens": ignored_tokens,
         "total_matches": paginator.count,
-        "warn_size_bytes": WARN_IMAGE_SIZE_BYTES,
         "filter_groups": filter_context,
-        "selected_filters": active_filters,
-        "active_filter_pills": active_filter_pills,
-        "clear_size_query": clear_size_query,
-        "clear_res_query": clear_res_query,
-        "active_filter_count": active_filter_count,
-        "per_page": page_size,
-        "sort": sort,
-        "sort_options": [(k, v[0]) for k, v in GALLERY_SORTS.items()],
-        "size_min": size_min,
-        "size_max": size_max,
-        "res_min": res_min,
-        "res_max": res_max,
     }
 
     if is_ajax:
@@ -1898,13 +2017,14 @@ def stream_updates(request):
     return JsonResponse(data)
 
 TAXONOMY_BROWSER_CACHE_KEY = "taxonomy:browser_payload:v2"
+TAXONOMY_OVERVIEW_CACHE_KEY = "taxonomy:overview:v1"
 TAXONOMY_BROWSER_CACHE_TTL = 600
 
 
 def clear_taxonomy_browser_cache():
     from django.core.cache import cache
     try:
-        cache.delete(TAXONOMY_BROWSER_CACHE_KEY)
+        cache.delete_many([TAXONOMY_BROWSER_CACHE_KEY, TAXONOMY_OVERVIEW_CACHE_KEY])
     except Exception:
         pass
 
@@ -2040,38 +2160,88 @@ def _build_taxonomy_browser_payload():
     )
 
 
-def _render_taxonomy_browser(request, *, edit_mode=False):
-    """
-    Shared renderer for the read-only Taxonomy browser (/taxonomy/) and dedicated Taxonomy Edit tab (/taxonomy/edit/).
-    """
+def _get_taxonomy_browser_payload():
+    """Return cached (tree_json, species_map_json) strings, building on cache miss."""
     from django.core.cache import cache
 
     payload = cache.get(TAXONOMY_BROWSER_CACHE_KEY)
     if payload is None:
         payload = _build_taxonomy_browser_payload()
         cache.set(TAXONOMY_BROWSER_CACHE_KEY, payload, TAXONOMY_BROWSER_CACHE_TTL)
-    tree_json, species_map_json = payload
+    return payload
 
-    subfamilies = knowledge.subfamilies_overview()
-    flagged = sorted(knowledge.flagged_subjects())
+
+def _get_taxonomy_overview():
+    """Return cached subfamily overview cards list, building on cache miss."""
+    from django.core.cache import cache
+
+    subfamilies = cache.get(TAXONOMY_OVERVIEW_CACHE_KEY)
+    if subfamilies is None:
+        subfamilies = knowledge.subfamilies_overview()
+        cache.set(TAXONOMY_OVERVIEW_CACHE_KEY, subfamilies, TAXONOMY_BROWSER_CACHE_TTL)
+    return subfamilies
+
+
+def _render_taxonomy_browser(request, *, edit_mode=False):
+    """
+    Shared fast-shell renderer for the read-only Taxonomy browser (/taxonomy/) and Taxonomy Edit tab (/taxonomy/edit/).
+
+    Renders the two-column page shell immediately without embedding the multi-megabyte tree/species JSON or
+    running the subfamily thumbnail / flagged queries synchronously; the client hydrates overview cards and
+    tree data in parallel from /taxonomy/overview/ and /taxonomy/tree-data/.
+    """
+    from beetlesgallery.beetles_app.models import Taxon
 
     return render(request, 'beetles/taxonomy_browser.html', {
-        'taxonomy_tree_json': tree_json,
-        'species_map_json': species_map_json,
-        'subfamilies': subfamilies,
-        'subfamilies_json': json.dumps(subfamilies, ensure_ascii=False),
+        'has_taxa': Taxon.objects.exists(),
         'facts_loaded': knowledge.release() is not None,   # the empty panel says what will appear in it
         'edit_mode': edit_mode,
         'can_edit_facts': edit_mode and knowledge_people.can_edit_any_facts(request.user),
-        'flagged_subjects_json': json.dumps(flagged, ensure_ascii=False),
-        'flagged_count': len(flagged),
+        'tree_data_url': reverse('taxonomy_tree_data'),
+        'overview_url': reverse('taxonomy_overview'),
     })
+
+
+@area_required((TAXONOMY_BROWSE, *TAXONOMY_EDIT_AREAS))
+def taxonomy_overview(request):
+    """Lightweight cached JSON endpoint for the Taxonomy Browser's subfamily overview cards."""
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
+
+    subfamilies = _get_taxonomy_overview()
+    can_edit_tax = any(has_area(request.user, a) for a in TAXONOMY_EDIT_AREAS)
+    include_edit = request.GET.get("edit") == "1" and can_edit_tax
+    flagged_count = len(knowledge.flagged_subjects()) if include_edit else 0
+    response = JsonResponse({
+        "subfamilies": subfamilies,
+        "facts_loaded": knowledge.release() is not None,
+        "flagged_count": flagged_count,
+    })
+    response["Cache-Control"] = "private, no-cache" if include_edit else "private, max-age=30"
+    return response
+
+
+@area_required((TAXONOMY_BROWSE, *TAXONOMY_EDIT_AREAS))
+def taxonomy_tree_data(request):
+    """Cached JSON endpoint returning the taxonomy tree and species metadata map."""
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
+
+    tree_json, species_map_json = _get_taxonomy_browser_payload()
+    can_edit_tax = any(has_area(request.user, a) for a in TAXONOMY_EDIT_AREAS)
+    include_edit = request.GET.get("edit") == "1" and can_edit_tax
+    flagged_json = json.dumps(sorted(knowledge.flagged_subjects()), ensure_ascii=False) if include_edit else "[]"
+    # Splice the pre-serialized cached JSON fragments directly to avoid re-parsing/re-dumping megabytes per request.
+    body = f'{{"tree":{tree_json},"species_map":{species_map_json},"flagged_subjects":{flagged_json}}}'
+    response = HttpResponse(body, content_type="application/json; charset=utf-8")
+    response["Cache-Control"] = "private, no-cache" if include_edit else "private, max-age=60"
+    return response
 
 
 @area_required(TAXONOMY_BROWSE)
 def taxonomy_browser(request):
     """
-    Display the strictly read-only taxonomy browser page dynamically grouped from flat Postgres records (cached in Redis).
+    Display the strictly read-only taxonomy browser page shell; tree & overview cards hydrate asynchronously.
     """
     return _render_taxonomy_browser(request, edit_mode=False)
 

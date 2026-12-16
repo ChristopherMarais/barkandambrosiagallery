@@ -428,12 +428,18 @@ class TakenAwayEverywhereTests(SwitchCase):
         self.client.force_login(self.basic)
         link = f'href="{reverse("beetle_detail", args=[beetle.id])}"'
         self.assertEqual(self.client.get(reverse("beetle_detail", args=[beetle.id])).status_code, 200)
-        self.assertIn(link, self.client.get(reverse("beetles_image_browser")).content.decode())
+        self.assertIn(
+            link,
+            self.client.get(reverse("beetles_image_browser"), HTTP_X_REQUESTED_WITH="XMLHttpRequest").content.decode(),
+        )
         access_switches.set_person(self.basic, {"details": TAKEN, "download": TAKEN}, self.superuser, access_switches.ACCOUNT)
         cache.clear()
         response = self.client.get(reverse("beetle_detail", args=[beetle.id]))
         self.assertContains(response, 'data-testid="needs-access"', status_code=403)
-        self.assertNotIn(link, self.client.get(reverse("beetles_image_browser")).content.decode())
+        self.assertNotIn(
+            link,
+            self.client.get(reverse("beetles_image_browser"), HTTP_X_REQUESTED_WITH="XMLHttpRequest").content.decode(),
+        )
         self.assertEqual(self.client.post(reverse("start_batch_download"), {"selection_mode": "ids"}).status_code, 403)
 
     def test_the_api_and_the_annotation_page(self):

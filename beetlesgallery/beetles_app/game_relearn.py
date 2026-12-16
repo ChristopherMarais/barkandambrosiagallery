@@ -276,27 +276,27 @@ def _select_item(beetle, mistake, ctx):
 BUILD = {"classify": _classify_item, "pair": _pair_item, "odd": _odd_item, "select": _select_item}
 
 
-def _round_games(player, mode):
-    """The games a batch may hold: the round's own game, or in the mix what the player plays (game.play_mode)."""
+def _round_games(player, mode, choice=None):
+    """The games a batch may hold: the round's own game, or in the mix what the player plays (or ``choice``)."""
     from .game_levels import for_player, games
 
     if mode != GameRound.Mode.MIXED:
         return [mode] if mode in BUILD else []
     info = for_player(player)
-    chosen = game.play_mode(player, info)
+    chosen = choice or game.play_mode(player, info)
     return [chosen] if chosen in BUILD else [g for g in games(info["perks"]) if g in BUILD]
 
 
-def retry_items(player, mode, room, avoid=()):
+def retry_items(player, mode, room, avoid=(), choice=None):
     """
     Up to ``room`` (and GAME_RETRY_PER_BATCH) items that bring back the player's mistakes, each in the game chosen by
     game_for (another game where that one can't be built), marked "retry" and with its "mode". ``avoid``: beetles
-    not to use.
+    not to use. ``choice``: build retries for this mixed-feed choice instead of the saved play_mode (game_warm).
     """
     from .game_levels import rank_for
 
     want = min(game_setting("GAME_RETRY_PER_BATCH", 2), room)
-    available = _round_games(player, mode)
+    available = _round_games(player, mode, choice=choice)
     if want <= 0 or not available:
         return []
     ready = due(player)
@@ -359,12 +359,12 @@ def _swap_in(items, retries):
     return out
 
 
-def feed_with_retries(player, mode, items):
+def feed_with_retries(player, mode, items, choice=None):
     """
     A batch's items in the order shown (game.spread), with the player's due mistakes in place of some of its scored
-    items, spread through it.
+    items, spread through it. ``choice`` keeps pre-warmed batches restricted to the game they were built for.
     """
-    retries = retry_items(player, mode, sum(1 for it in items if it["check"]))
+    retries = retry_items(player, mode, sum(1 for it in items if it["check"]), choice=choice)
     return _space(game.spread(_swap_in(items, retries) if retries else items))
 
 

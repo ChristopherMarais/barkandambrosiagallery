@@ -78,10 +78,58 @@ class BoardTests(ScoringCase):
         self.assertIn(reverse("game_leaderboard"), home)
 
     def test_the_branch_filter_on_the_page(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from beetlesgallery.beetles_app.models import AnswerPoints, GameAnswer
+        from beetlesgallery.beetles_app.test_game import AFFINIS
+        from beetlesgallery.beetles_app.test_game_scoring import PLAT
+
+        # bob scores in Xyleborus (this week), ann scores in Platypus (this week), cy scores in Xyleborus (last month)
+        bob_ans = self.answer(self.bob, self.roi(self.t_affinis), AFFINIS)
+        AnswerPoints.objects.create(answer=bob_ans, points=45)
+        ann_ans = self.answer(self.ann, self.roi(self.t_plat), PLAT)
+        AnswerPoints.objects.create(answer=ann_ans, points=60)
+        cy_ans = self.answer(self.cy, self.roi(self.t_affinis), AFFINIS)
+        GameAnswer.objects.filter(pk=cy_ans.pk).update(answered_at=timezone.now() - timedelta(days=40))
+        AnswerPoints.objects.create(answer=cy_ans, points=90)
         PlayerSkill.objects.create(player=self.bob, rank="species", branch="Xyleborus", correct=30, judged=30, lower_bound=0.92, proven=True)
+
         self.client.force_login(self.ann)
-        ctx = self.client.get(reverse("game_leaderboard"), {"rank": "genus", "branch": "Xyleborus"}).context
-        self.assertEqual(self.names(ctx["branch_rows"]), ["bob"])
+        week_res = self.client.get(reverse("game_leaderboard"), {"rank": "genus", "branch": "Xyleborus", "period": "week"})
+        self.assertEqual(self.names(week_res.context["rows"]), ["bob"])
+        self.assertTrue(week_res.context["rows"][0]["is_expert"])
+
+        all_res = self.client.get(reverse("game_leaderboard"), {"rank": "genus", "branch": "Xyleborus", "period": "all"})
+        self.assertEqual(self.names(all_res.context["rows"]), ["cy", "bob"])
+        self.assertFalse(all_res.context["rows"][0]["is_expert"])
+        self.assertTrue(all_res.context["rows"][1]["is_expert"])
+
+        html = week_res.content.decode()
+        self.assertNotIn(">Specialists</h2>", html)
+        self.assertIn('data-testid="taxon-filter"', html)
+        self.assertIn("&rank=genus&branch=Xyleborus", html)   # period tabs keep the active taxon filter
+
+    def test_taxon_filter_works_for_reading_tab(self):
+        from django.utils import timezone
+
+        from beetlesgallery.beetles_app.fact_game_models import FactGameAnswer
+
+        now = timezone.now()
+        FactGameAnswer.objects.create(
+            player=self.bob, question="q1", subject=f"species:{self.t_affinis.valid_species_id}",
+            section="hosts", predicate="has_host", source_id="s1", choice="yes",
+            points=15, source_shown=True, proof=True, answered_at=now,
+        )
+        FactGameAnswer.objects.create(
+            player=self.ann, question="q2", subject=f"species:{self.t_plat.valid_species_id}",
+            section="hosts", predicate="has_host", source_id="s2", choice="yes",
+            points=30, source_shown=True, proof=True, answered_at=now,
+        )
+        rows = game_board.board(tab="reading", period="all", taxon=("genus", "Xyleborus"))
+        self.assertEqual(self.names(rows), ["bob"])
+        self.assertEqual(rows[0]["score"], 15)
 
     def test_a_profile_shows_level_score_and_expertise(self):
         PlayerSkill.objects.create(player=self.bob, rank="species", branch="Xyleborus", correct=30, judged=30, lower_bound=0.92, proven=True)

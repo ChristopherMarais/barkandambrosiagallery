@@ -278,7 +278,7 @@ class LevelIconTests(SimpleTestCase):
         from django.template.loader import render_to_string
         html = render_to_string("beetles/includes/game_level_badge.html", {"level": 2, "name": "Larva"})
         self.assertIn("fi-rr-worm", html)
-        self.assertIn(">2</span>", html)
+        self.assertIn("Lv 2</span>", html)
 
     def test_an_identification_expert_is_a_glowing_deep_green_dot_like_the_top_level(self):
         import re

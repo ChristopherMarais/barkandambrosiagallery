@@ -21,13 +21,13 @@ what other readers answered (numbers only), and where the answer went. Only ever
   </p>
   {% if not row.paid and verdict != "failed" and verdict != "recall_wrong" %}<p class="fg-sure" data-testid="fg-unpaid">This answer earns nothing just now: too many of your latest checks were wrong. Once {{ needs }} of them are right again, your answers earn points as before.</p>{% endif %}
   {% if not is_recall %}
-  {% if row.paid and verdict == "open" %}<p class="fg-sure">The points are for the reading. If it is settled the way you answered, you get {{ bonus }} more.</p>{% endif %}
+  {% if row.paid and verdict == "open" %}<p class="fg-sure">The points are for the reading. If it is settled the way you answered, you get {{ bonus }} more pts.</p>{% endif %}
   {% if sent %}<p class="fg-sure" data-testid="fg-sent">Your answer{% if row.text %} and your note{% endif %} went to the editors, and show beside the fact on its species page.</p>
   {% elif held %}<p class="fg-sure" data-testid="fg-held">Your answer is kept here. It was not sent to the editors, because too many of your latest checks were wrong.</p>{% endif %}
   {% if verdict == "failed" and made %}<p class="fg-hint">If the source does say it, add the fact on the species page. When an editor accepts it, you get these points back.</p>{% endif %}
   <ul class="fg-options fg-done" data-testid="fg-chosen">
     {% for label, n, mine in counts %}
-    <li class="fg-option{% if mine %} fg-mine{% endif %}"><span>{{ label }}{% if mine %} <span class="fg-tag">Your answer</span>{% endif %}</span><span class="fg-count">{{ n }}</span></li>
+    <li class="fg-option{% if mine %} fg-mine{% endif %}"><span>{{ label }}{% if mine %} <span class="fg-tag">Your answer</span>{% endif %}</span><span class="fg-count">{{ n }} reader{{ n|pluralize }}</span></li>
     {% endfor %}
   </ul>
   <p class="fg-hint">{% if readers %}The numbers: what {{ readers }} other reader{{ readers|pluralize }} answered.{% else %}No other reader has answered this one yet.{% endif %}</p>

@@ -70,7 +70,7 @@ class CacheHitTests(QueryCountCase):
         self.assertFalse(any("COUNT(" in sql for sql in sql_of(warm)), "\n".join(sql_of(warm)))
 
     def test_gallery_match_count_is_cached(self):
-        cold, warm = self.cold_and_warm_queries("/beetles/")
+        cold, warm = self.cold_and_warm_queries("/beetles/", HTTP_X_REQUESTED_WITH="XMLHttpRequest")
         self.assertTrue(any("COUNT(" in sql for sql in sql_of(cold)))
         self.assertFalse(any("COUNT(" in sql for sql in sql_of(warm)), "\n".join(sql_of(warm)))
 

@@ -351,8 +351,9 @@ def game_leaderboard(request):
     period = request.GET.get("period") if request.GET.get("period") in game_board.PERIODS else "week"
     q = (request.GET.get("q") or "").strip()[:50]
     branch_rank = request.GET.get("rank") if request.GET.get("rank") in game_board.BRANCH_SKILL else ""
-    branch_value = (request.GET.get("branch") or "").strip()[:100]
-    rows = game_board.board(sort=sort, period=period, q=q, limit=100, tab=tab)
+    branch_value = (request.GET.get("branch") or "").strip()[:100] if branch_rank else ""
+    taxon = (branch_rank, branch_value) if branch_rank and branch_value else None
+    rows = game_board.board(sort=sort, period=period, q=q, limit=100, tab=tab, taxon=taxon)
     if tab == "reading":
         headline_key = "recall_accuracy" if sort == "recall_accuracy" else "check_accuracy"
         headline_label = "Recall" if sort == "recall_accuracy" else "Checks"
@@ -378,7 +379,6 @@ def game_leaderboard(request):
     recent = GameAnswer.objects.filter(player=request.user, answered_at__gte=since).select_related("points")
     return render(request, "beetles/game_leaderboard.html", {
         "rows": rows,
-        "branch_rows": game_board.branch_board(branch_rank, branch_value) if branch_rank and branch_value else None,
         "tab": tab, "tabs": game_board.TABS,
         "sort": sort, "period": period, "q": q, "sorts": sorts, "periods": game_board.PERIODS,
         "resets_at": game_board.period_end(period),
@@ -972,12 +972,16 @@ def _next_batch(rnd):
     ahead = _batch_ahead(rnd)
     if ahead is not None:
         first = _next_index(ahead, 0)
+        if first is not None and rnd.mode == GameRound.Mode.MIXED:
+            chosen = game.play_mode(rnd.player)
+            if chosen in game.BUILDERS and (ahead.items[first].get("mode") or ahead.mode) != chosen:
+                first = None
         if first is not None:
             from django.core.cache import cache
 
             ahead.notice = cache.get(AHEAD_NOTICE.format(ahead.id)) or ""
             return ahead, first
-        ahead.delete()   # its beetles have gone since
+        ahead.delete()   # its beetles have gone since, or the chosen game changed
     fresh = game_grow.start_round(rnd.player, rnd.mode, fresh_only=True)   # its first beetles now, the rest later
     return fresh, (_next_index(fresh, 0) if fresh else None)
 
@@ -1070,6 +1074,10 @@ def game_start(request):
     rnd = game.resumable_round(request.user, mode)
     fresh = bool((body or {}).get("fresh"))
     index = _next_index(rnd) if rnd and not fresh else None
+    if index is not None and mode == GameRound.Mode.MIXED:
+        chosen = game.play_mode(request.user)
+        if chosen in game.BUILDERS and (rnd.items[index].get("mode") or rnd.mode) != chosen:
+            index = None
     if index is None:
         if rnd is not None:
             _drop_ahead(rnd)
@@ -1131,6 +1139,7 @@ def game_prefs(request):
     body = _json_body(request) or {}
     info = game_levels.for_player(request.user)
     pref, _ = GamePreference.objects.get_or_create(player=request.user)
+    before = (pref.play_mode, pref.focus_rank, pref.focus_value)
     if "play_mode" in body:
         mode = body.get("play_mode")
         if mode not in GamePreference.PlayMode.values:
@@ -1159,6 +1168,11 @@ def game_prefs(request):
                 return JsonResponse({"error": f"Choose a {rank} from the list."}, status=400)
             pref.focus_rank, pref.focus_value = rank, canonical
     pref.save()
+    if (pref.play_mode, pref.focus_rank, pref.focus_value) != before:
+        rnd = game.resumable_round(request.user, GameRound.Mode.MIXED)
+        if rnd is not None:
+            _drop_ahead(rnd)
+            game.finish_round_later(rnd)
     return JsonResponse({"prefs": _prefs(request.user)})
 
 
@@ -1223,8 +1237,8 @@ def game_upcoming(request, round_id):
 def _chip(player, state=None):
     """The small counters in the feed's header: today's beetles against the daily goal, and the day streak."""
     state = game_rewards.progress(player) if state is None else state
-    chip = {k: state[k] for k in ("today", "goal", "goal_met", "streak", "level", "score", "next_at", "level_progress",
-                                  "rank", "rank_next")}
+    chip = {k: state[k] for k in ("today", "goal", "goal_met", "streak", "level", "level_name", "score", "next_at",
+                                  "level_progress", "rank", "rank_next")}
     chip["level_icon"] = game_levels.level_icon(state["level"])
     return chip
 

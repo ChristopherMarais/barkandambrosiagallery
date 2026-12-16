@@ -59,7 +59,9 @@ class BasicAccountTests(PageTestCase):
         from django.core.cache import cache
         cache.clear()   # the browser keeps its result count; another test's count must not hide this card
         beetle = make_beetle(image=make_image())
-        page = self.client.get(reverse("beetles_image_browser")).content.decode()
+        page = self.client.get(
+            reverse("beetles_image_browser"), HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+        ).content.decode()
         self.assertIn(f'href="{reverse("beetle_detail", args=[beetle.id])}"', page)
 
 
