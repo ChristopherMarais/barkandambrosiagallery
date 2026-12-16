@@ -201,3 +201,22 @@ class DetailUiPolishTests(PageBehaviourCase):
         page = self.page(second)
         self.assertIn("Other images of this specimen (1)", page)
         self.assertNotIn("More images of the same specimen", page)
+
+    def test_record_id_is_in_identifiers_card_and_not_under_the_title(self):
+        page = self.page()
+        self.assertNotIn('data-testid="detail-record-id"', page)
+        self.assertNotIn("Record ID:", page[:page.index(">Identifiers<")])
+
+        ids_section = page[page.index(">Identifiers<"):]
+        self.assertIn(">Record ID</dt>", ids_section)
+        self.assertNotIn(">ROI ID</dt>", ids_section)
+        self.assertIn(f'data-testid="roi-id-value">{self.roi.id}</span>', ids_section)
+        self.assertIn('title="Copy Record ID"', ids_section)
+
+    def test_pagers_use_uicon_arrows(self):
+        make_beetle(image=self.roi.image_asset, bbox="unvalidated")
+        page = self.page()
+        self.assertIn("fi-rr-angle-left", page)
+        self.assertIn("fi-rr-angle-right", page)
+        self.assertNotIn("M15 19l-7-7 7-7", page)
+        self.assertNotIn("M9 5l7 7-7 7", page)

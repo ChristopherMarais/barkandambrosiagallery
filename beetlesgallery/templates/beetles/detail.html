@@ -132,21 +132,21 @@
          aria-label="Specimen pager" data-testid="specimen-pager">
       {% if prev_sibling %}
         <a href="{% url 'beetle_detail' beetle_id=prev_sibling.id %}" class="flex h-7 w-7 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 hover:text-black transition hit-area" title="Previous ROI" aria-label="Previous ROI">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+          <i class="fi fi-rr-angle-left text-xs leading-none" aria-hidden="true"></i>
         </a>
       {% else %}
         <span class="flex h-7 w-7 items-center justify-center rounded-md text-gray-300" aria-hidden="true">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+          <i class="fi fi-rr-angle-left text-xs leading-none" aria-hidden="true"></i>
         </span>
       {% endif %}
       <span class="px-1 text-sm font-semibold text-gray-700 tabular-nums">{{ current_sibling_index|digit_groups }} / {{ total_siblings|digit_groups }}</span>
       {% if next_sibling %}
         <a href="{% url 'beetle_detail' beetle_id=next_sibling.id %}" class="flex h-7 w-7 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 hover:text-black transition hit-area" title="Next ROI" aria-label="Next ROI">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+          <i class="fi fi-rr-angle-right text-xs leading-none" aria-hidden="true"></i>
         </a>
       {% else %}
         <span class="flex h-7 w-7 items-center justify-center rounded-md text-gray-300" aria-hidden="true">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+          <i class="fi fi-rr-angle-right text-xs leading-none" aria-hidden="true"></i>
         </span>
       {% endif %}
     </nav>
@@ -246,21 +246,21 @@
               {% if current_sibling_index %}
                 {% if prev_sibling %}
                   <a href="{% url 'beetle_detail' beetle_id=prev_sibling.id %}" class="flex h-11 w-11 items-center justify-center rounded-lg text-gray-600 hover:bg-black/5 hover:text-black transition" title="Previous ROI" aria-label="Previous ROI" data-testid="roi-pager-prev">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                    <i class="fi fi-rr-angle-left text-sm leading-none" aria-hidden="true"></i>
                   </a>
                 {% else %}
                   <span class="flex h-11 w-11 items-center justify-center rounded-lg text-gray-300" aria-hidden="true">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                    <i class="fi fi-rr-angle-left text-sm leading-none" aria-hidden="true"></i>
                   </span>
                 {% endif %}
                 <span class="px-1 text-sm text-gray-600 tabular-nums">ROI {{ current_sibling_index|digit_groups }} of {{ total_siblings|digit_groups }}</span>
                 {% if next_sibling %}
                   <a href="{% url 'beetle_detail' beetle_id=next_sibling.id %}" class="flex h-11 w-11 items-center justify-center rounded-lg text-gray-600 hover:bg-black/5 hover:text-black transition" title="Next ROI" aria-label="Next ROI" data-testid="roi-pager-next">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                    <i class="fi fi-rr-angle-right text-sm leading-none" aria-hidden="true"></i>
                   </a>
                 {% else %}
                   <span class="flex h-11 w-11 items-center justify-center rounded-lg text-gray-300" aria-hidden="true">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                    <i class="fi fi-rr-angle-right text-sm leading-none" aria-hidden="true"></i>
                   </span>
                 {% endif %}
               {% endif %}
@@ -473,10 +473,10 @@
           <div class="group-section mt-4">
               <h3 class="section-heading">Identifiers</h3>
               <dl class="grid grid-cols-3 gap-x-3 gap-y-2 text-sm items-center">
-                <dt class="col-span-1 text-gray-600">ROI ID</dt>
+                <dt class="col-span-1 text-gray-600">Record ID</dt>
                 <dd class="col-span-2 flex items-center gap-2">
                   <span class="font-mono text-xs text-gray-600 break-all select-all" data-testid="roi-id-value">{{ beetle.id }}</span>
-                  <button type="button" class="copy-id-btn shrink-0 text-gray-500 hover:text-black transition" data-value="{{ beetle.id }}" title="Copy ROI ID" aria-label="Copy ROI ID" data-testid="copy-roi-id">
+                  <button type="button" class="copy-id-btn shrink-0 text-gray-500 hover:text-black transition" data-value="{{ beetle.id }}" title="Copy Record ID" aria-label="Copy Record ID" data-testid="copy-roi-id">
                     <i class="fi fi-rr-copy copy-id-icon text-sm" aria-hidden="true"></i>
                     <i class="fi fi-rr-check copy-id-check hidden text-sm text-green-600" aria-hidden="true"></i>
                   </button>
