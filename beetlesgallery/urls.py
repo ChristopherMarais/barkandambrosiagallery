@@ -27,6 +27,7 @@ from beetlesgallery.beetles_app import auth_sessions
 from beetlesgallery.beetles_app import privacy_views
 from beetlesgallery.beetles_app import knowledge_edit_views, knowledge_load_views, knowledge_sheet_views, knowledge_views
 from beetlesgallery.beetles_app.views import LoginViewWithRedirectMessage, PostOnlyLogoutView
+from beetlesgallery.beetles_app import species_draft_views
 
 urlpatterns = [
     path("admin/tools/valid-species/", beetles_views.admin_valid_species, name="admin_valid_species"),
@@ -93,6 +94,12 @@ urlpatterns = [
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/shared/$', knowledge_views.group_shared, name='group_shared'),
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/facts\.csv$', knowledge_views.group_csv, name='group_csv'),
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/open/$', knowledge_views.group_open, name='group_open'),
+    # Inline species & synonym draft editor (species_draft_views.py)
+    path('taxonomy/species-draft/status/', species_draft_views.species_draft_status, name='species_draft_status'),
+    path('taxonomy/species-draft/stage/', species_draft_views.species_draft_stage, name='species_draft_stage'),
+    path('taxonomy/species-draft/unstage/<int:change_id>/', species_draft_views.species_draft_unstage, name='species_draft_unstage'),
+    path('taxonomy/species-draft/discard/', species_draft_views.species_draft_discard, name='species_draft_discard'),
+    path('taxonomy/species-draft/publish/', species_draft_views.species_draft_publish, name='species_draft_publish'),
 
     # 4. /interactions/ -> Ecological Interactions (Pathogen & Parasite Database Preview)
     path('interactions/', beetles_views.interactions_preview, name='interactions_preview'),

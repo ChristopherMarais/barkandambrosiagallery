@@ -1221,3 +1221,59 @@ class UserActiveSessionAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+# --- Species & synonym inline draft editor (species_draft_models.py) ------------------------------------------------------
+
+from .species_draft_models import SpeciesDraftChange, SpeciesDraftSession, SpeciesVersionLog   # noqa: E402
+
+
+@admin.register(SpeciesDraftSession)
+class SpeciesDraftSessionAdmin(admin.ModelAdmin):
+    list_display = ("singleton_key", "editor", "created_at", "updated_at")
+    search_fields = ("=editor__username", "editor__email")
+    readonly_fields = ("singleton_key", "editor", "created_at", "updated_at")
+    ordering = ("-updated_at",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SpeciesDraftChange)
+class SpeciesDraftChangeAdmin(admin.ModelAdmin):
+    list_display = ("session", "kind", "target_id", "created_at", "updated_at")
+    list_filter = ("kind",)
+    search_fields = ("=target_id", "=session__editor__username")
+    readonly_fields = ("session", "kind", "target_id", "before", "after", "created_at", "updated_at")
+    ordering = ("-updated_at",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SpeciesVersionLog)
+class SpeciesVersionLogAdmin(admin.ModelAdmin):
+    list_display = ("id", "published_by", "published_at", "changes_count", "valid_species_archive", "described_names_archive")
+    list_filter = ("published_at",)
+    search_fields = ("=published_by__username", "note", "valid_species_archive", "described_names_archive")
+    readonly_fields = (
+        "published_by", "published_at", "note", "changes_count", "summary",
+        "valid_species_archive", "described_names_archive",
+    )
+    ordering = ("-published_at", "-id")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
