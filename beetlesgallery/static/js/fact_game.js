@@ -328,28 +328,6 @@
             });
             return;
         }
-        var subBtn = event.target.closest ? event.target.closest("[data-fg-submode]") : null;
-        if (subBtn) {
-            event.preventDefault();
-            if (busy || subBtn.classList.contains("fg-submode-active")) {
-                return;
-            }
-            var nextSub = subBtn.getAttribute("data-fg-submode") || "";
-            var bar = subBtn.closest("[data-testid='fg-submode-bar']");
-            if (bar) {
-                var allBtns = bar.querySelectorAll("[data-fg-submode]");
-                for (var i = 0; i < allBtns.length; i++) {
-                    var on = allBtns[i] === subBtn;
-                    allBtns[i].classList.toggle("fg-submode-active", on);
-                    allBtns[i].setAttribute("aria-checked", on ? "true" : "false");
-                }
-            }
-            setState("submode", nextSub);
-            if (stateForm) {
-                send(stateForm, { submode: nextSub }, show);
-            }
-            return;
-        }
         var clearBtn = event.target.closest ? event.target.closest("[data-fg='clear-focus']") : null;
         if (clearBtn) {
             event.preventDefault();
@@ -439,12 +417,11 @@
                     event.preventDefault();
                     selectPick(answerForm, "none");
                 } else if (key === "s") {
-                    var mcqSkip = answerForm.querySelector("[data-testid='fg-skip']");
-                    if (mcqSkip) {
+                    var mcqSkipRadio = answerForm.querySelector("input[name='pick'][value='skip']");
+                    if (mcqSkipRadio) {
                         event.preventDefault();
-                        pressed = mcqSkip;
+                        selectPick(answerForm, "skip");
                         send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)), pick: "skip" }, show);
-                        pressed = null;
                     }
                 } else if (event.key === "Enter") {
                     if ((!isInteractive(target) || (target.tagName === "INPUT" && target.type === "radio")) &&

@@ -45,20 +45,20 @@
     <div class="page-info-body">
       <dl class="page-info-list">
         <div>
-          <dt>Verify a Fact</dt>
-          <dd>You get one statement about a species and one publication. Open the source and say whether it states that fact, states something else, or does not mention it.</dd>
+          <dt>Multiple choice</dt>
+          <dd>You get one publication and up to four fact statements. Open the source and pick the statement it supports, or choose <strong>None of the above are in the source</strong> when none match.</dd>
         </div>
         <div>
-          <dt>Spot the Fact</dt>
-          <dd>Pick which of four options the source states for the species, or choose <strong>None of these are in the source</strong> when none match. Distractors adapt to your level.</dd>
+          <dt>When to use Skip</dt>
+          <dd><strong>Skip</strong> should only be used when you cannot access the source. It costs nothing and defers that source so it will not reappear unless no other sources remain.</dd>
         </div>
         <div>
-          <dt>Skipping &amp; flagging</dt>
-          <dd><strong>Skip</strong> costs nothing and moves straight to another source. Answering &ldquo;No&rdquo;, &ldquo;Not mentioned&rdquo;, or &ldquo;None of these&rdquo; on one of our facts flags it for editor review with your optional note.</dd>
+          <dt>Flagging for editors</dt>
+          <dd>Choosing <strong>None of the above are in the source</strong> on one of our facts flags the fact and source for editor review, along with your optional note.</dd>
         </div>
         <div>
-          <dt>Points &amp; checks</dt>
-          <dd>Reading earns {{ n.read }} points (+{{ n.bonus }} when later settled your way). Some cards are checks (known facts or decoys): missing a certain check costs {{ n.cost }} points.</dd>
+          <dt>Points, checks &amp; recall</dt>
+          <dd>Reading earns {{ n.read }} points (+{{ n.bonus }} when later settled your way). Some cards are checks (known facts or decoys): missing a certain check costs {{ n.cost }} points. Settled facts return after {{ n.recall_days }} day{{ n.recall_days|pluralize }} as memory checks (+{{ n.recall }} points, no penalty if missed).</dd>
         </div>
       </dl>
     </div>
@@ -71,18 +71,9 @@
   <div id="fg-toasts" class="fg-toasts" aria-live="polite" aria-atomic="false"></div>
 
   {% if available %}
-  <div class="fg-submode-wrap">
-    <div class="fg-submode-bar" role="radiogroup" aria-label="Fact Check mode" data-testid="fg-submode-bar">
-      <button type="button" role="radio" aria-checked="{% if not submode %}true{% else %}false{% endif %}" data-fg-submode="" data-testid="fg-submode-all" class="fg-submode-btn{% if not submode %} fg-submode-active{% endif %}">All</button>
-      <button type="button" role="radio" aria-checked="{% if submode == 'verify' %}true{% else %}false{% endif %}" data-fg-submode="verify" data-testid="fg-submode-verify" class="fg-submode-btn{% if submode == 'verify' %} fg-submode-active{% endif %}">Verify a Fact</button>
-      <button type="button" role="radio" aria-checked="{% if submode == 'spot' %}true{% else %}false{% endif %}" data-fg-submode="spot" data-testid="fg-submode-spot" class="fg-submode-btn{% if submode == 'spot' %} fg-submode-active{% endif %}">Spot the Fact</button>
-    </div>
-  </div>
-
   <form id="fg-state-form" method="post" action="{% url 'fact_game_next' %}" data-fg="state" hidden>{% csrf_token %}
     <input type="hidden" name="focus" value="{{ focus }}">
     <input type="hidden" name="group" value="{{ group }}">
-    <input type="hidden" name="submode" value="{{ submode }}">
   </form>
 
   {% if unlocks.has_focus_perk %}

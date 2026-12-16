@@ -18,11 +18,8 @@ from .fact_game_rules import JUDGED, SECTIONS
 from .knowledge_people import Refused
 from .models import GamePreference, Taxon
 
-FOCUS = "fact_game_focus"                      # in the session: the kind of fact this player wants to read about, "" for any
-GROUP = "fact_game_group"                      # in the session (Level 3+): beetle group to focus on, "" for any
-SUBMODE = "fact_game_submode"                  # in the session: "" (All), "verify", or "spot"
-SKIPPED_SOURCES = "fact_game_skipped_sources"  # in the session: source_ids skipped during this session (capped at 200)
-MAX_SKIPPED_SOURCES = 200
+FOCUS = "fact_game_focus"   # in the session: the kind of fact this player wants to read about, "" for any
+GROUP = "fact_game_group"   # in the session (Level 3+): beetle group to focus on, "" for any
 GONE = "That one was updated in the meantime. Here is another."
 
 
@@ -71,32 +68,6 @@ def _focus(request, info=None):
     return request.session.get(FOCUS, ""), sess_group
 
 
-def _submode(request):
-    """The selected Fact Check sub-mode in the session: '' (All), 'verify', or 'spot'."""
-    if "submode" in request.POST:
-        raw = request.POST.get("submode", "").strip()
-        request.session[SUBMODE] = raw if raw in fact_game.SUBMODES else ""
-    saved = request.session.get(SUBMODE, "")
-    return saved if saved in fact_game.SUBMODES else ""
-
-
-def _skipped_sources(request):
-    raw = request.session.get(SKIPPED_SOURCES)
-    return [str(s) for s in raw if s] if isinstance(raw, list) else []
-
-
-def _record_skipped_source(request, source_id):
-    if not source_id:
-        return
-    seen = _skipped_sources(request)
-    if source_id in seen:
-        seen.remove(source_id)
-    seen.append(source_id)
-    if len(seen) > MAX_SKIPPED_SOURCES:
-        seen = seen[-MAX_SKIPPED_SOURCES:]
-    request.session[SKIPPED_SOURCES] = seen
-
-
 def _reading(request):
     return render_to_string("beetles/includes/fact_game_reading.html", fact_game.reading(request.user), request)
 
@@ -105,7 +76,6 @@ def _question(request, note=""):
     """The card with the statement this player answers next, or the one that says there is none."""
     info = game_levels.for_player(request.user)
     focus, group = _focus(request, info=info)
-    submode = _submode(request)
     unlocks = fact_game.unlocks_for(request.user, info=info)
     effective_focus = focus if focus in unlocks["unlocked_sections"] else ""
     effective_group = group if unlocks["can_pick_group"] else ""
@@ -114,8 +84,6 @@ def _question(request, note=""):
         effective_focus,
         group=effective_group,
         enforce_unlocks=True,
-        submode=submode,
-        extra_closed=_skipped_sources(request),
         info=info,
     )
     group_label = ""
@@ -135,7 +103,6 @@ def page(request):
     info = game_levels.for_player(request.user)
     unlocks = fact_game.unlocks_for(request.user, info=info)
     focus, group = _focus(request, info=info)
-    submode = _submode(request)
     if focus not in unlocks["unlocked_sections"]:
         focus = ""
     if not unlocks["can_pick_group"]:
@@ -160,7 +127,6 @@ def page(request):
         "available": fact_game.available(),
         "focus": focus,
         "group": group,
-        "submode": submode,
         "focus_summary": focus_summary,
         "active_focus": {"rank": active_rank, "value": active_value} if active_rank in game_levels.FOCUS_PERK and active_value else None,
         "kinds": fact_game.FOCUS,
@@ -199,8 +165,6 @@ def answer(request):
         return JsonResponse({"card": _question(request, GONE)})
     except Refused as e:
         return JsonResponse({"error": str(e)}, status=400)
-    if fresh and row.choice == Choice.SKIP and row.source_shown:
-        _record_skipped_source(request, row.source_id)
     # A skipped statement shows nothing about itself: straight on to the next one
     card = _result(request, row) if row.choice in JUDGED else _question(request)
     events = []

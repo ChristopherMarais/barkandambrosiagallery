@@ -154,7 +154,9 @@ class LiteratureFocusTests(ReadingCase):
                 if row is None:
                     break
                 seen.append(row)
-                self.say(row, "skip")
+                cand = row.shown.get("candidate_index")
+                pick = f"opt:{cand}" if row.shown.get("style") == "mcq" and cand is not None else "yes"
+                self.say(row, pick)
         self.assertEqual(len(seen), 3)
         self.assertEqual({r.subject for r in seen}, {"species:O-1"})
 

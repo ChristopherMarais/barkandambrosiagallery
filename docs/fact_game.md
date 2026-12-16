@@ -7,24 +7,18 @@ denial.
 Nothing shows until a release of the facts is loaded and a group is opened for votes: no link in the Play mode bar, no
 section in "How the game works", and the page says there is nothing to read yet.
 
-## Sub-modes and what a player sees
+## What a player sees
 
-A compact sub-mode switcher on the Fact Check screen lets players choose:
+Fact Check is a single unified multiple-choice reading game (with spaced-repetition memory recall checks mixed in when due):
 
-- **All** (default): mixes **Verify a Fact** and **Spot the Fact** ~50/50, plus due memory recall checks.
-- **Verify a Fact**: shows the species, fact kind, source (citation, locator when available, and "Open the source" button),
-  and one statement ("We have: Host plant = *Picea abies*"):
-  - Yes, it says this
-  - No, it says something else (with an optional note)
-  - It does not mention this
-- **Spot the Fact**: shows the species, fact kind, source, and asks "Which `<what>` does this source state?" with four
-  shuffled options plus a fifth option **None of these are in the source** (with an optional note). Distractor difficulty
-  adapts to the player's level (easier unrelated distractors at Levels 1–2, mixed at Level 3, closer harder distractors
-  at Level 4+). If fewer than three valid distractors exist for a fact (or fewer than four for a decoy round), the card
-  falls back cleanly to Verify a Fact.
-- **Skip**: one penalty-free Skip button costs nothing and avoids offering that same source again during the session.
-- **Focus**: lives behind a compact **Focus** button beside the mode bar (and on `/game/unlocks/`), combining **Read
-  about** (fact type) and **Taxon focus** (synced with `GamePreference` when unlocked).
+- **The source**: citation, locator (`Where:`) when available, and **Open the source** link button. (If all non-skipped sources are exhausted and an earlier skipped source reappears, a brief neutral notice explains why.)
+- **Which of these does the source state?**:
+  - Up to four randomly shuffled full-sentence fact options (e.g. `*Ips pini* has host plant *Pinus strobus*`, `*Ips pini* occurs in Germany`, `*Ips pini* (female) has body length 3.5–4.2 mm`), with scientific names italicized.
+  - **None of the above are in the source** (selecting it reveals an optional note input and flags our candidate fact & source for editor review).
+  - **Skip** — right inside the multiple-choice list. **Skip should only be used when you cannot access the source**: it costs nothing and defers that source in the database so neither the skipped fact nor any other fact from that source reappears unless no other sources remain under the current Focus.
+- **Similarity-grounded, non-repeating distractors**: false options are verified against the KG (never a recorded fact for that species) and draw across five generators — same species / different value, same partner / different species, same species / different fact type, same-source cross-paired facts, and popular wrong picks (`WRONG_OPT`) — adapting difficulty to player level (easier mix at Levels 1–2, balanced at Level 3, closer/same-source/popular-wrong at Level 4+) while avoiding repeating false facts already shown to the same user.
+- **Focus**: lives behind a compact **Focus** button beside the mode bar (and on `/game/unlocks/`), combining **Read about** (fact type) and **Taxon focus** (synced with `GamePreference` when unlocked).
+- Historical `verify`-style `FactGameAnswer` rows remain supported for judging and rescoring.
 
 ## Which statements
 
@@ -33,13 +27,13 @@ Only facts that plainly say something is so, as the pages show them, about speci
 person can open (a paper, an abstract or a website with a web address). Only names the release matched to a known
 species or genus, countries and states, and sizes in numbers.
 
-A statement is one of four kinds, and nothing tells them apart before the answer (Spot the Fact cards expose only
-option indices and display text — never `candidate_index`, `kind`, or `fact_id`):
+A statement is one of four kinds, and nothing tells them apart before the answer (cards expose only option indices and
+display sentence parts — never `candidate_index`, `kind`, or `fact_id`):
 
 | Kind | What it is | Confirmed (`yes` / candidate option) | Denied (`no` / `absent` / `none`) | Distractor picked (`wrong_opt`) |
 |---|---|---|---|---|
 | real | a fact of ours that is not settled | work points | work points, and a flag on the fact | 0 points, no flag, excluded from settling |
-| made | made up on purpose: no source gives it for that species (four decoys in Spot the Fact) | costs | work points | costs (certain check failed) |
+| made | made up on purpose: no source gives any of the options for those species (all decoys) | costs | work points | costs (certain check failed) |
 | settled | a fact an editor's update made what it is, or that enough proven readers agree on | work points | costs; the reader can flag it after the result | costs (certain check failed) |
 | sure | a fact the release is sure of (level high), used while there is no settled one to show | work points | nothing: the release can be wrong. Still a flag on the fact | 0 points (fairly sure check missed) |
 
@@ -69,7 +63,7 @@ fact was removed) is judged like a real statement.
 
 ## Flags
 
-A "no", "not mentioned", or Spot the Fact "None of these are in the source" about a real or sure statement is at once a
+A "None of the above are in the source" (or legacy "no" / "not mentioned") about a real or sure statement is at once a
 "Question this" on the fact's page (`knowledge_people.vote`): reason "Not in the source", or "Something else" with the
 comment "The source says: ..." when the reader wrote what it says instead. The card says so before the answer. A settled
 fact is not flagged by itself; the result offers the flag. A made-up statement writes nothing to the facts.

@@ -23,13 +23,6 @@
 .fg-focus-btn i { flex: none; font-size: 0.875rem; }
 .fg-focus-btn-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Compact segmented sub-mode switcher (All / Verify a Fact / Spot the Fact) */
-.fg-submode-wrap { margin: 0 0 1rem; }
-.fg-submode-bar { display: inline-flex; flex-wrap: nowrap; gap: 0.25rem; max-width: 100%; overflow-x: auto; padding: 0.1875rem; border-radius: 0.5rem; background: #f3f4f6; }
-.fg-submode-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 2.5rem; padding: 0 0.75rem; border: 0; border-radius: 0.375rem; background: transparent; color: #4b5563; font-size: 0.875rem; font-weight: 600; line-height: 1.2; white-space: nowrap; cursor: pointer; }
-.fg-submode-btn:hover:not(.fg-submode-active) { color: #111827; }
-.fg-submode-active { background: #fff; color: #111827; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }
-
 /* Standardized modal chrome for Focus dialog (matches docs/design_theme.md & .page-info-dialog) */
 .fg-dialog { width: min(28rem, calc(100vw - 1.5rem)); max-height: min(85vh, 40rem); margin: auto; padding: 0; border: 0; border-radius: 0.75rem; background: #fff; color: #111827; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); overflow: hidden; }
 .fg-dialog[open] { display: flex; flex-direction: column; }
@@ -73,6 +66,7 @@
 .fg-option:has(input:checked) { border-color: #6b7280; background: #f3f4f6; }
 .fg-option input { flex: none; width: 1.125rem; height: 1.125rem; margin: 0; }
 .fg-option-none { border-style: dashed; }
+.fg-option-skip { border-color: #e5e7eb; color: #4b5563; }
 
 .fg-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
 .fg-actions .btn-main { flex: 1 1 100%; }

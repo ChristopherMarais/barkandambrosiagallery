@@ -30,14 +30,20 @@ def draws(value):
 
 
 class PickingTests(ReadingCase):
-    def everything(self, player, focus=""):
+    def _answer_pick(self, row):
+        if row.shown.get("style") == "mcq":
+            cand = row.shown.get("candidate_index")
+            return f"opt:{cand}" if cand is not None else "none"
+        return "yes" if row.kind != "made" else "no"
+
+    def everything(self, player, focus="", stop_at_revisited=False):
         """Ask until nothing is left: every statement this player can get."""
         rows = []
         for _ in range(60):
             row = fact_game.next_question(player, focus)
-            if row is None:
+            if row is None or (stop_at_revisited and row.shown.get("revisited")):
                 break
-            rows.append(fact_game.answer(player, row.pk, "skip")[0])
+            rows.append(fact_game.answer(player, row.pk, self._answer_pick(row))[0])
         return rows
 
     def test_every_fact_that_can_be_read_is_handed_out_once_and_no_other(self):
@@ -65,25 +71,32 @@ class PickingTests(ReadingCase):
 
     def test_a_made_up_statement_is_something_no_source_says_about_that_species(self):
         with draws(MADE):
-            rows = [fact_game.answer(self.anna, fact_game.next_question(self.anna).pk, "skip")[0] for _ in range(12)]
+            rows = []
+            for _ in range(12):
+                row = fact_game.next_question(self.anna)
+                self.assertIsNotNone(row)
+                rows.append(fact_game.answer(self.anna, row.pk, "none" if row.shown.get("style") == "mcq" else "no")[0])
         for row in rows:
-            said = row.shown["statement"]
             self.assertEqual((row.kind, row.fact_id), ("made", ""))
-            self.assertFalse(KnowledgeFact.objects.filter(subject=row.subject, label=said["label"]).exists())
             self.assertIn(row.source_id, (WOOD, SCHEDL))   # a real source of that species' facts of that kind
             self.assertTrue(KnowledgeFact.objects.filter(subject=row.subject, section=row.section, evidence__source=row.source_id).exists())
-            # and something of the same kind: a country beside countries, a size beside sizes, a species beside species
-            if row.section == "places":
-                self.assertTrue(said["target"].startswith("country:"))
-            elif row.section == "size":
-                self.assertTrue(said["label"].endswith(" mm"))
-            else:
-                self.assertNotEqual(said["label"], "Pinus L.")
+            options = row.shown.get("options") or [row.shown["statement"]]
+            for opt in options:
+                opt_subject = opt.get("subject") or row.subject
+                opt_section = opt.get("section") or row.section
+                self.assertFalse(KnowledgeFact.objects.filter(subject=opt_subject, section=opt_section, label=opt["label"]).exists())
+                if opt_section == "places":
+                    self.assertTrue(opt["target"].startswith(("country:", "subdivision:")))
+                elif opt_section == "size":
+                    self.assertTrue(opt["label"].endswith(" mm"))
         self.assertEqual(len({row.question for row in rows}), 12)
 
     def test_a_fact_we_know_is_one_the_release_is_sure_of_while_nothing_is_settled(self):
         with draws(KNOWN):
-            rows = [fact_game.answer(self.anna, fact_game.next_question(self.anna).pk, "skip")[0] for _ in range(3)]
+            rows = []
+            for _ in range(3):
+                row = fact_game.next_question(self.anna)
+                rows.append(fact_game.answer(self.anna, row.pk, self._answer_pick(row))[0])
         self.assertEqual(sorted((row.kind, row.fact_id) for row in rows[:2]), [("sure", "h1"), ("sure", "z1")])   # the two of level high
         self.assertEqual(rows[2].kind, "real")   # no more of them: then a fact to read, a check alone is no game
 
@@ -148,9 +161,14 @@ class PickingTests(ReadingCase):
     def test_a_source_that_did_not_open_is_not_offered_again(self):
         self.say(self.hand(self.anna, fact_id="p1"), "no_access")
         with draws(REAL):
-            rows = self.everything(self.anna)
+            # Pass 1 serves only SCHEDL while any SCHEDL facts remain unseen
+            rows = self.everything(self.anna, stop_at_revisited=True)
         self.assertEqual({one.source_id for one in rows}, {SCHEDL})
         self.assertEqual({one.fact_id for one in rows}, {"h1", "h2", "s3", "t1", "t2", "t3"})   # the facts Schedl has too
+        # Once SCHEDL is completely exhausted, Pass 2 falls back to WOOD with revisited=True
+        revisited = FactGameAnswer.objects.filter(player=self.anna, choice="").get()
+        self.assertEqual(revisited.source_id, WOOD)
+        self.assertTrue(revisited.shown.get("revisited"))
 
     def test_species_of_a_group_that_is_not_open_are_never_asked_about(self):
         KnowledgeOpenGroup.objects.all().delete()
@@ -165,18 +183,12 @@ class PickingTests(ReadingCase):
 
     def test_the_next_statement_takes_a_handful_of_queries(self):
         self.ask(self.ben, "yes")
-        for draw, most in ((REAL, 13), (MADE, 14), (KNOWN, 14)):
-            with self.subTest(submode="verify", draw=draw), draws(draw), mock.patch.object(fact_game._Index, "somewhere", return_value=("species:T-1", "hosts")):
-                fact_game.next_question(self.carla, submode="verify")   # the list of open species is kept after the first time
+        for draw, most in ((REAL, 28), (MADE, 28), (KNOWN, 28)):
+            with self.subTest(draw=draw), draws(draw), mock.patch.object(fact_game._Index, "somewhere", return_value=("species:T-1", "hosts")):
+                fact_game.next_question(self.carla)   # the list of open species is kept after the first time
                 FactGameAnswer.objects.filter(player__in=[self.carla, self.anna], choice="").delete()
                 with CaptureQueriesContext(connection) as queries:
-                    self.assertIsNotNone(fact_game.next_question(self.anna, submode="verify"))
-                self.assertLessEqual(len(queries), most, [query["sql"][:90] for query in queries])
-        for draw, most in ((REAL, 24), (MADE, 24), (KNOWN, 24)):
-            with self.subTest(submode="spot", draw=draw), draws(draw), mock.patch.object(fact_game._Index, "somewhere", return_value=("species:T-1", "hosts")):
-                FactGameAnswer.objects.filter(player__in=[self.carla, self.anna], choice="").delete()
-                with CaptureQueriesContext(connection) as queries:
-                    self.assertIsNotNone(fact_game.next_question(self.anna, submode="spot"))
+                    self.assertIsNotNone(fact_game.next_question(self.anna))
                 self.assertLessEqual(len(queries), most, [query["sql"][:90] for query in queries])
 
     def test_knowing_that_there_is_nothing_costs_one_query(self):
@@ -247,11 +259,12 @@ class PageTests(ReadingCase):
         self.assertContains(page, '<h1 class="page-title">Fact Check</h1>', html=True)
         for part in (
             "css/fact_game.css", "js/fact_game.js", 'id="fg-card"', 'id="fg-toasts"',
-            'data-testid="fg-submode-bar"', 'data-testid="fg-focus-btn"', 'data-testid="fg-focus-dialog"',
+            'data-testid="fg-focus-btn"', 'data-testid="fg-focus-dialog"',
             'data-testid="fg-info-btn"', 'data-testid="fg-info-dialog"',
             "Read about", "Host plants", "Distribution", "Size",
         ):
             self.assertContains(page, part)
+        self.assertNotContains(page, 'data-testid="fg-submode-bar"')   # single unified Fact Check game
         self.assertNotContains(page, 'class="fg-focus"')    # inline filter bar moved into Focus dialog
         self.assertNotContains(page, "&larr;")              # Play section tabs sit above: no redundant back link
         self.assertNotContains(page, "Your reading")        # nothing answered yet
@@ -269,22 +282,29 @@ class PageTests(ReadingCase):
         self.assertNotContains(self.client.get(reverse("game_how")), 'id="source"')
 
     def test_a_statement_does_not_give_itself_away(self):
-        """A fact of ours, one we made up and one we know are the same card but for the words of the statement."""
+        """A fact of ours, one we made up and one we know are the same card shape with zero truth leakage."""
         self.settle()
         shapes, kinds = [], []
         for draw in (REAL, MADE, KNOWN):
             FactGameAnswer.objects.all().delete()
             with draws(draw):
-                answer = self.client.post(reverse("fact_game_next"), {"submode": "verify"}).json()
+                answer = self.client.post(reverse("fact_game_next"), {"focus": "hosts"}).json()
             self.assertEqual(list(answer), ["card"])
             row = FactGameAnswer.objects.get()
             card = answer["card"]
             kinds.append(row.kind)
-            for part in (row.shown["statement"]["text"].split()[0], row.shown["link"], 'target="_blank" rel="noopener noreferrer"',
-                         "Yes, it says this", "No, it says something else", "It does not mention this", "go to the editors"):
+            self.assertEqual(row.shown.get("style"), "mcq")
+            for part in (row.shown["link"], 'target="_blank" rel="noopener noreferrer"',
+                         "Which of these does the source state?",
+                         "None of the above are in the source",
+                         'data-testid="fg-opt-skip"',
+                         "flags the fact and source for editor review"):
                 self.assertIn(part, card)
+            # Minimalist card: no redundant species/fact-kind heading and no separate Skip or no-access buttons
+            self.assertNotIn('<h2 class="fg-ask">', card)
             self.assertNotIn('data-testid="fg-no-access"', card)
-            for secret in (row.source_id, row.question, "kind", "check"):
+            self.assertNotIn('data-testid="fg-skip"', card)
+            for secret in (row.source_id, row.question, "candidate_index", "kind", "check", '"gen"'):
                 self.assertNotIn(secret, card)
             if row.fact_id:
                 self.assertNotIn(f'"{row.fact_id}"', card)
@@ -293,7 +313,7 @@ class PageTests(ReadingCase):
         self.assertEqual(kinds, ["real", "made", "settled"])
         self.assertEqual(shapes[0], shapes[1])
         self.assertEqual(shapes[0], shapes[2])
-        self.assertEqual(sum('type="radio"' in tag for tag in shapes[0]), 3)
+        self.assertEqual(sum('type="radio"' in tag for tag in shapes[0]), 6)   # 4 facts + None of the above + Skip
 
     def test_an_answer_gets_its_result_once(self):
         row = self.hand(self.anna, fact_id="h2", source=SCHEDL)
@@ -365,9 +385,7 @@ class PageTests(ReadingCase):
     def test_skipping_and_a_source_that_does_not_open_cost_nothing_and_go_on(self):
         for pick in ("skip", "no_access"):
             with self.subTest(pick=pick), draws(REAL):
-                session = self.client.session
-                session.pop("fact_game_skipped_sources", None)
-                session.save()
+                FactGameAnswer.objects.filter(player=self.anna).delete()
                 self.client.post(reverse("fact_game_next"))
                 row = FactGameAnswer.objects.filter(player=self.anna, choice="").get()
                 answer = self.send(pick, row).json()
@@ -375,9 +393,8 @@ class PageTests(ReadingCase):
                 self.assertNotIn(f'name="id" value="{row.pk}"', answer["card"])
                 row.refresh_from_db()
                 self.assertEqual((row.choice, row.right, row.points), (pick, None, 0))
-                if pick == "skip":
-                    self.assertIn(row.source_id, self.client.session.get("fact_game_skipped_sources", []))
-                FactGameAnswer.objects.filter(player=self.anna, choice="").delete()
+                next_pending = FactGameAnswer.objects.filter(player=self.anna, choice="").get()
+                self.assertNotEqual(next_pending.source_id, row.source_id)   # DB-persisted skip defers skipped source
         self.assertFalse(FactGameReader.objects.exists())
         self.assertIn("no points", self.client.get(reverse("fact_game")).content.decode())
 
@@ -452,7 +469,8 @@ class PageTests(ReadingCase):
             last = fact_game.next_question(self.anna, group="genus:Otherus", enforce_unlocks=True)
         self.assertIsNotNone(last)
         self.assertEqual(last.fact_id, "o3")
-        self.say(last, "yes")
+        cand = last.shown.get("candidate_index")
+        self.say(last, f"opt:{cand}" if last.shown.get("style") == "mcq" and cand is not None else "yes")
         # Now Otherus is genuinely exhausted: card prompts changing Focus
         resp = self.client.post(reverse("fact_game_next"), {"group": "genus:Otherus"}).json()
         self.assertIn('data-testid="fg-nothing-left"', resp["card"])
@@ -472,10 +490,11 @@ class PageTests(ReadingCase):
         self.assertIn('document.querySelector("dialog[open]")', js)
         self.assertIn('"opt:"', js)
         self.assertIn('"none"', js)
+        self.assertIn('selectPick(answerForm, "skip")', js)
         self.assertIn("flex-wrap: wrap", css)
         self.assertIn("#fg-card[aria-busy=\"true\"]", css)
         self.assertIn(".fg-totals-4", css)
-        self.assertIn(".fg-submode-bar", css)
+        self.assertIn(".fg-option-skip", css)
         self.assertIn(".fg-focus-btn", css)
 
 

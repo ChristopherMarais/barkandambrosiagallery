@@ -1,11 +1,15 @@
 """
-Tests for Fact Check overhaul & Spot the Fact multiple-choice game:
-- Rename "Check the Source" -> "Fact Check"
-- Sub-mode switcher (All / Verify a Fact / Spot the Fact) with session persistence
-- Adaptive distractor selection by player level
-- Spot the Fact MCQ card building, fallback, zero anti-cheat leakage, answering, scoring, consensus exclusion, and flagging
-- Merged single Skip button with session-level skipped-source avoidance (capped at 200)
-- Minimalist Focus modal, Info modal, and Fact Check topic focus inside /game/unlocks/
+Tests for unified Fact Check multiple-choice overhaul:
+- Single unified multiple-choice Fact Check game (no separate sub-mode toggle)
+- Minimalist card layout (no redundant species/fact-kind header; full-sentence italicized options;
+  "None of the above are in the source" and "Skip" inside the radio list; single Answer button)
+- Rich similarity-grounded, KG-verified, non-repeating distractors across all 5 generators
+  (same species/different value, same partner/different species, same species/different fact type,
+  same-source cross-paired, and popular wrong picks) + level-adaptive difficulty + partial-distractor MCQ
+- Strict DB-persisted skip deferral (Pass 1 excludes all skipped sources; Pass 2.1 serves unseen facts
+  from oldest-skipped source first with revisited notice; Pass 2.2 reopens oldest skipped row)
+- Minimalist Focus modal, Info modal + How to play explaining Skip is only for inaccessible sources,
+  and Fact Check topic focus synced with /game/unlocks/
 Uses only synthetic facts from ReadingCase (never real KG data).
 """
 import re
@@ -22,10 +26,12 @@ from beetlesgallery.beetles_app.models import (
     FactGameAnswer,
     GamePreference,
     KnowledgeComment,
+    KnowledgeEvidence,
     KnowledgeFact,
     KnowledgeOpenGroup,
     KnowledgeVote,
     PlayerScore,
+    Taxon,
 )
 from beetlesgallery.beetles_app.test_fact_game import COST, SCHEDL, WOOD, WORK, ReadingCase, stands
 from beetlesgallery.beetles_app.test_fact_game_pages import KNOWN, MADE, REAL, draws
@@ -43,12 +49,10 @@ class AdaptiveDistractorTests(ReadingCase):
         self.page = fact_game._Taxon("species:T-1")
 
     def test_places_distractors_adapt_across_levels(self):
-        # T-1 has p1 = Mexico (North America). Near = US, CA (North America); Far = DE, FR, IT (Europe), JP (Asia).
         like = KnowledgeFact.objects.get(pk="p1")
         near_countries = {"United States", "Canada"}
         far_countries = {"Germany", "France", "Italy", "Japan"}
 
-        # Levels 1-2 prefer far (easy-to-exclude) countries first -> zero North American countries
         for lvl in (1, 2):
             picks = fact_game._wrong_names(self.page, like, WOOD, 3, self.index, level=lvl)
             self.assertEqual(len(picks), 3)
@@ -56,22 +60,18 @@ class AdaptiveDistractorTests(ReadingCase):
             self.assertTrue(labels.issubset(far_countries), f"L{lvl} got {labels}")
             self.assertEqual(labels & near_countries, set())
 
-        # Level 3 mixes near and far (1-2 near + 1-2 far)
         picks3 = fact_game._wrong_names(self.page, like, WOOD, 3, self.index, level=3)
         self.assertEqual(len(picks3), 3)
         labels3 = {p["label"] for p in picks3}
         self.assertGreaterEqual(len(labels3 & near_countries), 1)
         self.assertGreaterEqual(len(labels3 & far_countries), 1)
 
-        # Level 4+ prefers near (hard-to-exclude) countries first -> includes both US and CA
         picks4 = fact_game._wrong_names(self.page, like, WOOD, 3, self.index, level=4)
         self.assertEqual(len(picks4), 3)
         labels4 = {p["label"] for p in picks4}
         self.assertTrue(near_countries.issubset(labels4), f"L4 got {labels4}")
 
     def test_hosts_distractors_adapt_and_always_exclude_page_taken(self):
-        # T-1 has h1 = Pinus radiata (Pinaceae). Abies alba is Pinaceae (near); Fagus/Betula/Ulmus/Acer/Tilia are far.
-        # Quercus robur (not_a_host), Larix decidua (h5), Sorbus aucuparia (h6), Picea abies (h2) are in page.taken.
         like = KnowledgeFact.objects.get(pk="h1")
         forbidden = {"Pinus radiata D.Don", "Picea abies (L.) H.Karst.", "Quercus robur L.",
                      "Larix decidua Mill.", "Sorbus aucuparia L."}
@@ -80,22 +80,19 @@ class AdaptiveDistractorTests(ReadingCase):
         self.assertEqual(len(picks1), 3)
         labels1 = {p["label"] for p in picks1}
         self.assertEqual(labels1 & forbidden, set())
-        self.assertNotIn("Abies alba Mill.", labels1)   # Pinaceae avoided at Level 1
+        self.assertNotIn("Abies alba Mill.", labels1)
 
         picks4 = fact_game._wrong_names(self.page, like, WOOD, 3, self.index, level=4)
         self.assertEqual(len(picks4), 3)
         labels4 = {p["label"] for p in picks4}
         self.assertEqual(labels4 & forbidden, set())
-        self.assertIn("Abies alba Mill.", labels4)      # Pinaceae preferred at Level 4+
+        self.assertIn("Abies alba Mill.", labels4)
 
-        # Legacy level=None still works identically
         picks_legacy = fact_game._wrong_names(self.page, like, WOOD, 3, self.index)
         self.assertEqual(len(picks_legacy), 3)
         self.assertEqual({p["label"] for p in picks_legacy} & forbidden, set())
 
     def test_size_distractors_adapt_and_respect_apart(self):
-        # T-1 has z1 = 2.0-2.5 mm (mid 2.25; within 2x = [1.125, 4.5]).
-        # Near sizes: 3.0-3.5 (y1), 4.0-4.5 (y2). Far sizes: 1.0-1.2 (x2), 5.0-6.0 (x1), 7.0-8.0 (o3).
         like = KnowledgeFact.objects.get(pk="z1")
         near_sizes = {"3–3.5 mm", "4–4.5 mm"}
         far_sizes = {"1–1.2 mm", "5–6 mm", "7–8 mm"}
@@ -109,8 +106,154 @@ class AdaptiveDistractorTests(ReadingCase):
         self.assertTrue(near_sizes.issubset({p["label"] for p in picks4}))
 
 
-class SpotTheFactGameplayTests(ReadingCase):
-    """Spot the Fact building, anti-cheat, fallback, answering, scoring, consensus exclusion, and flagging."""
+class RichDistractorGeneratorsTests(ReadingCase):
+    """All 5 similarity-grounded distractor generators, KG truth checks, zero-repeat per user, partial MCQ, and sentences."""
+
+    def setUp(self):
+        super().setUp()
+        KnowledgeOpenGroup.objects.create(subject="genus:Otherus")
+        cache.clear()
+
+    def test_all_five_distractor_generators_produce_valid_kg_verified_false_facts(self):
+        index = fact_game._Index()
+        page = fact_game._Taxon("species:T-1")
+        h1 = KnowledgeFact.objects.get(pk="h1")
+        cand_key = fact_game._key("species:T-1", "hosts", WOOD, "", "name:pinus radiata")
+
+        # Seed a popular wrong pick by Ben (a false option on T-1 hosts: Tilia cordata)
+        pop_opt = fact_game._build_option(
+            "species:T-1", "Testus unus", "hosts", "has_host", "Tilia cordata Mill.", "gbif:12", "Malvaceae",
+        )
+        FactGameAnswer.objects.create(
+            player=self.ben,
+            question=cand_key,
+            kind="real",
+            fact_id="h1",
+            subject="species:T-1",
+            section="hosts",
+            predicate="has_host",
+            source_id=WOOD,
+            choice=FactGameAnswer.Choice.WRONG_OPT,
+            picked=pop_opt["sentence"],
+            source_shown=True,
+            shown={"name": "Testus unus", "style": "mcq", "options": [pop_opt], "candidate_index": None, "picked_index": 0},
+        )
+
+        # Draw a wide pool at Level 4 so every generator has room to contribute
+        distractors = fact_game._build_distractors(
+            page, h1, WOOD, 20, index, asked=fact_game._Asked(self.anna), level=4, cand_key=cand_key,
+        )
+        gens_seen = {opt.get("gen") for opt in distractors}
+        self.assertTrue(
+            {"same_species", "same_partner", "diff_section", "same_source_cross", "popular_wrong"}.issubset(gens_seen),
+            f"Expected all 5 generators, got {gens_seen}",
+        )
+
+        # Every single distractor MUST be genuinely FALSE in the KG for its own (subject, section)
+        for opt in distractors:
+            self.assertFalse(
+                KnowledgeFact.objects.filter(subject=opt["subject"], section=opt["section"], label=opt["label"]).exists(),
+                f"Distractor matched real KG fact: {opt}",
+            )
+            # Testus duo (species:T-2) has genus-only Pinus L. -> must NEVER be paired with Pinus radiata!
+            if opt["subject"] == "species:T-2" and opt["section"] == "hosts":
+                self.assertNotIn("Pinus", opt["text"])
+
+        # Popular wrong pick is prioritized first at Level 4
+        top3 = fact_game._build_distractors(
+            page, h1, WOOD, 3, index, asked=fact_game._Asked(self.anna), level=4, cand_key=cand_key,
+        )
+        self.assertTrue(any(o["label"] == "Tilia cordata Mill." and o["subject"] == "species:T-1" for o in top3))
+
+        # If an editor adds that popular wrong pick to the KG, it is immediately excluded!
+        self.add("Tilia cordata Mill.", source="https://doi.org/10.1234/wood", subject="species:T-1")
+        fresh_page = fact_game._Taxon("species:T-1")
+        after_add = fact_game._build_distractors(
+            fresh_page, h1, WOOD, 20, index, asked=fact_game._Asked(self.anna), level=4, cand_key=cand_key,
+        )
+        self.assertFalse(any(o["label"] == "Tilia cordata Mill." and o["subject"] == "species:T-1" for o in after_add))
+
+    def test_same_false_fact_is_never_shown_twice_to_same_user_until_pool_exhausted(self):
+        index = fact_game._Index()
+        row1 = fact_game._make(
+            self.anna, fact_game._Asked(self.anna), index, "species:T-1", "hosts", fact_game.REAL,
+            fact_id="h1", source_id=WOOD, style="mcq", level=1,
+        )
+        self.assertEqual(row1.shown["style"], "mcq")
+        c1 = row1.shown["candidate_index"]
+        false_keys_1 = {
+            fact_game._option_key(o["subject"], o["section"], o["label"], o["target"], o["group"], o["aspect"])
+            for i, o in enumerate(row1.shown["options"]) if i != c1
+        }
+        self.assertEqual(len(false_keys_1), 3)
+
+        # Round 2 for Anna on h2 -> none of round 1's false facts may reappear!
+        asked2 = fact_game._Asked(self.anna)
+        self.assertTrue(false_keys_1.issubset(asked2.seen_false))
+        row2 = fact_game._make(
+            self.anna, asked2, index, "species:T-1", "hosts", fact_game.REAL,
+            fact_id="h2", source_id=SCHEDL, style="mcq", level=1,
+        )
+        self.assertEqual(row2.shown["style"], "mcq")
+        c2 = row2.shown["candidate_index"]
+        false_keys_2 = {
+            fact_game._option_key(o["subject"], o["section"], o["label"], o["target"], o["group"], o["aspect"])
+            for i, o in enumerate(row2.shown["options"]) if i != c2
+        }
+        self.assertEqual(len(false_keys_2), 3)
+        self.assertEqual(false_keys_1 & false_keys_2, set())
+
+    def test_partial_distractors_still_render_mcq_and_only_zero_falls_back_to_verify(self):
+        # Keep ONLY h1 (species:T-1, Pinus radiata) and s1 (species:T-2, Abies alba) -> at most 2 valid distractors exist!
+        KnowledgeFact.objects.exclude(pk__in=["h1", "s1"]).delete()
+        cache.clear()
+        index = fact_game._Index()
+        row = fact_game._make(
+            self.anna, fact_game._Asked(self.anna), index, "species:T-1", "hosts", fact_game.REAL,
+            fact_id="h1", source_id=WOOD, style="mcq", level=1,
+        )
+        self.assertIsNotNone(row)
+        self.assertEqual(row.shown["style"], "mcq")
+        self.assertGreaterEqual(len(row.shown["options"]), 2)
+        self.assertLessEqual(len(row.shown["options"]), 4)
+        self.assertIn(row.shown["candidate_index"], range(len(row.shown["options"])))
+
+        # Delete s1 too (literally 1 fact in entire DB, 0 distractors possible) -> falls back cleanly to verify
+        FactGameAnswer.objects.all().delete()
+        KnowledgeFact.objects.exclude(pk="h1").delete()
+        KnowledgeEvidence.objects.exclude(fact_id="h1").delete()
+        cache.clear()
+        # Also ensure no sister species exist in Taxon so same_partner cannot synthesize a distractor
+        Taxon.objects.exclude(valid_species_id="T-1").delete()
+        row_verify = fact_game._make(
+            self.anna, fact_game._Asked(self.anna), fact_game._Index(), "species:T-1", "hosts", fact_game.REAL,
+            fact_id="h1", source_id=WOOD, style="mcq", level=1,
+        )
+        self.assertIsNotNone(row_verify)
+        self.assertEqual(row_verify.shown["style"], "verify")
+
+    def test_full_sentence_formatting_across_all_predicates(self):
+        cases = [
+            ("hosts", "has_host", "Pinus strobus L.", "gbif:100", "", "", "Ips pini has host plant Pinus strobus", True),
+            ("hosts", "recorded_on_plant", "Abies balsamea Mill.", "gbif:101", "", "", "Ips pini was recorded on plant Abies balsamea", True),
+            ("places", "occurs_in", "Germany", "country:DE", "", "", "Ips pini occurs in Germany", False),
+            ("fungi", "has_fungal_associate", "Ophiostoma ips (Rumbold)", "gbif:102", "", "", "Ips pini has associated fungus Ophiostoma ips", True),
+            ("organisms", "has_natural_enemy", "Thanasimus dubius (F.)", "gbif:103", "", "", "Ips pini has natural enemy Thanasimus dubius", True),
+            ("organisms", "has_associated_organism", "Dendrolaelaps quadrisetus", "gbif:104", "", "", "Ips pini has associated organism Dendrolaelaps quadrisetus", True),
+            ("size", "has_measurement", "3.5–4.2 mm", "", "body length", "", "Ips pini has body length 3.5–4.2 mm", False),
+            ("size", "has_measurement", "3.5–4.2 mm", "", "body length", "female", "Ips pini (female) has body length 3.5–4.2 mm", False),
+        ]
+        for sec, pred, lbl, tgt, asp, sex, expected, italic in cases:
+            with self.subTest(predicate=pred, sex=sex):
+                opt = fact_game._build_option("species:I-1", "Ips pini", sec, pred, lbl, tgt, "", asp, sex)
+                self.assertEqual(opt["sentence"], expected)
+                disp = fact_game._option_display(opt)
+                self.assertEqual(disp["italic"], italic)
+                self.assertEqual(disp["species"], "Ips pini")
+
+
+class UnifiedFactCheckGameplayTests(ReadingCase):
+    """Unified multiple-choice card layout, zero leakage, scoring, consensus exclusion, flagging, and recall."""
 
     def setUp(self):
         super().setUp()
@@ -118,17 +261,15 @@ class SpotTheFactGameplayTests(ReadingCase):
 
     def _make_mcq(self, player, draw=REAL, focus="", **kwargs):
         with draws(draw), mock.patch.object(fact_game._Index, "somewhere", return_value=("species:T-1", focus or "hosts")):
-            return fact_game.next_question(player, focus=focus, submode="spot", **kwargs)
+            return fact_game.next_question(player, focus=focus, **kwargs)
 
-    def test_spot_the_fact_does_not_give_itself_away_across_real_made_and_settled(self):
-        # Remove genus-only host s4 (which intentionally falls back to verify) so every host fact has >= 4 distractors
-        KnowledgeFact.objects.filter(pk="s4").delete()
+    def test_minimalist_card_layout_and_zero_leakage_across_real_made_and_settled(self):
         self.settle()
         shapes, kinds = [], []
         for draw in (REAL, MADE, KNOWN):
             FactGameAnswer.objects.all().delete()
             with draws(draw):
-                resp = self.client.post(reverse("fact_game_next"), {"submode": "spot", "focus": "hosts"}).json()
+                resp = self.client.post(reverse("fact_game_next"), {"focus": "hosts"}).json()
             row = FactGameAnswer.objects.get()
             self.assertEqual(row.shown.get("style"), "mcq")
             self.assertEqual(len(row.shown.get("options", [])), 4)
@@ -138,20 +279,31 @@ class SpotTheFactGameplayTests(ReadingCase):
             else:
                 self.assertIn(row.shown.get("candidate_index"), (0, 1, 2, 3))
 
-            # question() exposes ONLY option indices + text + italic, NEVER candidate_index or statement value
+            # question() exposes ONLY option index + structured display parts, NEVER candidate_index/kind/fact_id/gen
             q = fact_game.question(row)
             self.assertEqual(q["style"], "mcq")
             self.assertEqual(q["says"]["value"], "")
             self.assertEqual([o["index"] for o in q["options"]], [0, 1, 2, 3])
             for o in q["options"]:
-                self.assertEqual(set(o.keys()), {"index", "text", "italic"})
+                self.assertEqual(set(o.keys()), {"index", "species", "sex", "relation", "value", "italic"})
 
             card = resp["card"]
+            # Minimalist layout: NO redundant species or fact-kind heading at top of card
+            self.assertNotIn('<h2 class="fg-ask">', card)
+            self.assertNotIn('<div class="card-label">Host plants</div>', card)
+            # Source at top + unified multiple-choice radio list with None + Skip inside
+            self.assertIn('data-testid="fg-open"', card)
+            self.assertIn("Which of these does the source state?", card)
             self.assertIn('data-testid="fg-mcq-options"', card)
             self.assertIn('data-testid="fg-opt-none"', card)
-            self.assertIn("None of these are in the source", card)
+            self.assertIn("None of the above are in the source", card)
+            self.assertIn('data-testid="fg-opt-skip"', card)
+            self.assertIn('data-testid="fg-answer"', card)
+            self.assertNotIn('data-testid="fg-skip"', card)
             self.assertNotIn('data-testid="fg-no-access"', card)
-            for secret in (row.source_id, row.question, "candidate_index", "kind", "check", "made", "settled"):
+            # Full-sentence option with italicized beetle species
+            self.assertIn("<i>Testus ", card)
+            for secret in (row.source_id, row.question, "candidate_index", "kind", "check", "made", "settled", '"gen"'):
                 self.assertNotIn(secret, card)
             if row.fact_id:
                 self.assertNotIn(f'"{row.fact_id}"', card)
@@ -162,46 +314,40 @@ class SpotTheFactGameplayTests(ReadingCase):
         self.assertEqual(kinds, ["real", "made", "settled"])
         self.assertEqual(shapes[0], shapes[1])
         self.assertEqual(shapes[0], shapes[2])
-        self.assertEqual(sum('type="radio"' in tag for tag in shapes[0]), 5)
+        # 4 shuffled facts + None of the above + Skip = 6 radios, and 1 single Answer button
+        self.assertEqual(sum('type="radio"' in tag for tag in shapes[0]), 6)
+        self.assertEqual(sum("<button " in tag for tag in shapes[0]), 1)
 
-    def test_spot_the_fact_falls_back_to_verify_when_fewer_than_three_distractors_exist(self):
-        # s4 (genus "Pinus L." on T-2) has zero other plant genera in the release -> falls back cleanly to verify
-        asked = fact_game._Asked(self.anna)
-        index = fact_game._Index()
-        row = fact_game._make(self.anna, asked, index, "species:T-2", "hosts", fact_game.REAL, fact_id="s4", source_id=WOOD, style="mcq", level=1)
-        self.assertIsNotNone(row)
-        self.assertEqual(row.shown.get("style"), "verify")
-        self.assertNotIn("options", row.shown)
-
-    def test_answering_spot_the_fact_candidate_confirms_earns_points_and_emits_events(self):
+    def test_answering_candidate_confirms_saves_full_sentence_and_emits_events(self):
         row = self._make_mcq(self.anna, draw=REAL, focus="hosts")
         self.assertEqual(row.shown["style"], "mcq")
         cand = row.shown["candidate_index"]
-        cand_text = row.shown["options"][cand]["text"]
+        cand_sentence = row.shown["options"][cand]["sentence"]
 
         resp = self.client.post(reverse("fact_game_answer"), {"id": row.pk, "pick": f"opt:{cand}"}).json()
         row.refresh_from_db()
         self.assertEqual(row.choice, FactGameAnswer.Choice.YES)
-        self.assertEqual(row.picked, cand_text)
+        self.assertEqual(row.picked, cand_sentence)
+        self.assertIn("Testus unus has host plant", row.picked)
         self.assertEqual(row.shown.get("picked_index"), cand)
         self.assertEqual(row.points, WORK)
         self.assertEqual(row.flag, "")
         self.assertIn('data-testid="fg-mcq-result"', resp["card"])
         self.assertIn("Your answer", resp["card"])
         self.assertIn("Our record", resp["card"])
-        # Live reward events fire for MCQ answers too (First source badge)
+        self.assertIn("None of the above are in the source", resp["card"])
         badge_titles = [e["title"] for e in resp["events"] if e["kind"] == "badge"]
         self.assertIn("First source", badge_titles)
 
-    def test_answering_spot_the_fact_distractor_on_real_settled_sure_and_made(self):
+    def test_answering_distractor_on_real_settled_sure_and_made_with_refund(self):
         # 1. REAL + distractor -> WRONG_OPT, right=False, proof=None, points=0.0, no flag, hint to add on species page
         real_row = self._make_mcq(self.anna, draw=REAL, focus="hosts")
-        wrong_idx = next(i for i in range(4) if i != real_row.shown["candidate_index"])
-        wrong_text = real_row.shown["options"][wrong_idx]["text"]
+        wrong_idx = next(i for i in range(len(real_row.shown["options"])) if i != real_row.shown["candidate_index"])
+        wrong_sentence = real_row.shown["options"][wrong_idx]["sentence"]
         resp = self.client.post(reverse("fact_game_answer"), {"id": real_row.pk, "pick": f"opt:{wrong_idx}"}).json()
         real_row.refresh_from_db()
         self.assertEqual(real_row.choice, FactGameAnswer.Choice.WRONG_OPT)
-        self.assertEqual(real_row.picked, wrong_text)
+        self.assertEqual(real_row.picked, wrong_sentence)
         self.assertEqual(stands(real_row), (False, "", None, 0.0))
         self.assertEqual(real_row.flag, "")
         self.assertFalse(KnowledgeVote.objects.exists())
@@ -213,33 +359,35 @@ class SpotTheFactGameplayTests(ReadingCase):
         FactGameAnswer.objects.filter(player=self.ben).delete()
         settled_row = self._make_mcq(self.ben, draw=KNOWN, focus="hosts")
         self.assertEqual(settled_row.kind, "settled")
-        wrong_s = next(i for i in range(4) if i != settled_row.shown["candidate_index"])
+        wrong_s = next(i for i in range(len(settled_row.shown["options"])) if i != settled_row.shown["candidate_index"])
         fact_game.answer(self.ben, settled_row.pk, f"opt:{wrong_s}")
         self.assertEqual(stands(settled_row), (False, "editor", False, COST))
 
         # 3. SURE + distractor -> WRONG_OPT, right=False, proof=False, points=0.0
-        asked_c = fact_game._Asked(self.carla)
-        sure_row = fact_game._make(self.carla, asked_c, fact_game._Index(), "species:T-1", "hosts", fact_game.KNOWN,
-                                   fact_id="h1", source_id=WOOD, style="mcq", level=1)
+        sure_row = fact_game._make(
+            self.carla, fact_game._Asked(self.carla), fact_game._Index(), "species:T-1", "hosts",
+            fact_game.KNOWN, fact_id="h1", source_id=WOOD, style="mcq", level=1,
+        )
         self.assertEqual(sure_row.kind, "sure")
-        wrong_u = next(i for i in range(4) if i != sure_row.shown["candidate_index"])
+        wrong_u = next(i for i in range(len(sure_row.shown["options"])) if i != sure_row.shown["candidate_index"])
         fact_game.answer(self.carla, sure_row.pk, f"opt:{wrong_u}")
         self.assertEqual(stands(sure_row), (False, "", False, 0.0))
 
-        # 4. MADE + any option -> WRONG_OPT, right=False, proof=False, points=COST; adding picked option refunds penalty
+        # 4. MADE + any option -> WRONG_OPT, COST (-35); adding that exact picked option on its subject refunds penalty!
         made_row = self._make_mcq(self.dana, draw=MADE, focus="hosts")
         self.assertEqual(made_row.kind, "made")
         self.assertIsNone(made_row.shown["candidate_index"])
-        picked_opt = made_row.shown["options"][1]
-        resp_made = fact_game.answer(self.dana, made_row.pk, "opt:1")[0]
+        # Pick a hosts option (possibly cross-species!) so self.add can add it cleanly
+        host_idx = next(i for i, o in enumerate(made_row.shown["options"]) if o.get("section") == "hosts")
+        picked_opt = made_row.shown["options"][host_idx]
+        resp_made = fact_game.answer(self.dana, made_row.pk, f"opt:{host_idx}")[0]
         self.assertEqual(resp_made.choice, FactGameAnswer.Choice.WRONG_OPT)
         self.assertEqual(stands(made_row), (False, "", False, COST))
-        # Editor adds that picked option with that source -> rescore refunds the -35 penalty to 0.0
         src_url = f"https://doi.org/{made_row.source_id.partition(':')[2]}"
-        self.add(picked_opt["text"], source=src_url, subject=made_row.subject)
+        self.add(picked_opt["text"], source=src_url, subject=picked_opt["subject"])
         self.assertEqual(stands(made_row), (False, "editor", None, 0.0))
 
-    def test_answering_none_on_spot_the_fact_for_made_and_real_with_flagging(self):
+    def test_answering_none_on_made_and_real_with_flagging(self):
         # MADE + none -> passes check (+15, proof=True), no flag
         made_row = self._make_mcq(self.anna, draw=MADE, focus="hosts")
         self.assertEqual(made_row.kind, "made")
@@ -251,9 +399,10 @@ class SpotTheFactGameplayTests(ReadingCase):
         self.assertFalse(KnowledgeVote.objects.exists())
 
         # REAL + none + note -> choice=NO, flag=SENT, KnowledgeVote + KnowledgeComment created
-        asked = fact_game._Asked(self.anna)
-        real_row = fact_game._make(self.anna, asked, fact_game._Index(), "species:T-1", "hosts", fact_game.REAL,
-                                   fact_id="h2", source_id=SCHEDL, style="mcq", level=1)
+        real_row = fact_game._make(
+            self.anna, fact_game._Asked(self.anna), fact_game._Index(), "species:T-1", "hosts",
+            fact_game.REAL, fact_id="h2", source_id=SCHEDL, style="mcq", level=1,
+        )
         resp_r = self.client.post(
             reverse("fact_game_answer"),
             {"id": real_row.pk, "pick": "none", "text": "Larix laricina"},
@@ -268,33 +417,34 @@ class SpotTheFactGameplayTests(ReadingCase):
         # Unreliable reader -> flag is HELD, not SENT
         for _ in range(5):
             self.check(self.ben, False)
-        asked_b = fact_game._Asked(self.ben)
-        held_row = fact_game._make(self.ben, asked_b, fact_game._Index(), "species:T-1", "hosts", fact_game.REAL,
-                                   fact_id="h2", source_id=SCHEDL, style="mcq", level=1)
+        held_row = fact_game._make(
+            self.ben, fact_game._Asked(self.ben), fact_game._Index(), "species:T-1", "hosts",
+            fact_game.REAL, fact_id="h2", source_id=SCHEDL, style="mcq", level=1,
+        )
         fact_game.answer(self.ben, held_row.pk, "none")
         held_row.refresh_from_db()
         self.assertEqual((held_row.choice, held_row.flag, held_row.paid, held_row.points), ("absent", "held", False, 0.0))
 
     @override_settings(GAME_TRUST_MIN_JUDGED=2)
     def test_wrong_opt_is_excluded_from_settling_tallies(self):
-        # Three proven readers pick a distractor on h2 -> must NEVER count as NO votes or settle h2 against it!
         self.prove(self.ben, self.carla, self.dana)
         anna_yes = self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
         index = fact_game._Index()
         for reader in (self.ben, self.carla, self.dana):
-            row = fact_game._make(reader, fact_game._Asked(reader), index, "species:T-1", "hosts", fact_game.REAL,
-                                  fact_id="h2", source_id=SCHEDL, style="mcq", level=1)
-            wrong_idx = next(i for i in range(4) if i != row.shown["candidate_index"])
+            row = fact_game._make(
+                reader, fact_game._Asked(reader), index, "species:T-1", "hosts", fact_game.REAL,
+                fact_id="h2", source_id=SCHEDL, style="mcq", level=1,
+            )
+            wrong_idx = next(i for i in range(len(row.shown["options"])) if i != row.shown["candidate_index"])
             fact_game.answer(reader, row.pk, f"opt:{wrong_idx}")
         self.assertIsNone(fact_game._readers_settled(anna_yes.question, self.anna))
         anna_yes.refresh_from_db()
         self.assertEqual(anna_yes.settled, "")
         self.assertEqual(anna_yes.confidence, 0.6)
-        # look() also excludes WRONG_OPT from other-reader count
         looked = fact_game.look(anna_yes)
         self.assertEqual(looked["readers"], 0)
 
-    def test_invalid_picks_are_refused_on_mcq_and_verify(self):
+    def test_invalid_picks_refused_and_legacy_verify_rows_still_work(self):
         mcq = self._make_mcq(self.anna, draw=REAL, focus="hosts")
         for bad in ("yes", "no", "absent", "wrong_opt", "opt:4", "opt:-1", "opt:abc", "opt:", ""):
             with self.subTest(style="mcq", pick=bad):
@@ -306,83 +456,126 @@ class SpotTheFactGameplayTests(ReadingCase):
             with self.subTest(style="verify", pick=bad):
                 r = self.client.post(reverse("fact_game_answer"), {"id": verify.pk, "pick": bad})
                 self.assertEqual(r.status_code, 400)
+        ok = self.client.post(reverse("fact_game_answer"), {"id": verify.pk, "pick": "yes"})
+        self.assertEqual(ok.status_code, 200)
+
+    def test_recall_mixes_in_naturally_when_due(self):
+        self.settle()
+        orig = self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
+        FactGameAnswer.objects.filter(pk=orig.pk).update(answered_at=timezone.now() - timedelta(days=5))
+        with mock.patch.object(fact_game.random, "random", return_value=0.0):
+            resp = self.client.post(reverse("fact_game_next")).json()
+        self.assertIn('data-testid="fg-recall"', resp["card"])
 
 
-class SubmodeSkipFocusAndUnlocksTests(ReadingCase):
-    """Sub-mode switcher persistence, merged Skip session exclusion, minimalist Focus modal, and Unlocks topic focus."""
+class SkipDeferralFocusAndInfoTests(ReadingCase):
+    """Strict DB-persisted skip deferral (Pass 1 -> Pass 2.1 -> Pass 2.2), minimalist Focus, Info modal, and Unlocks sync."""
 
     def setUp(self):
         super().setUp()
         self.client.force_login(self.anna)
 
-    def test_submode_switcher_persists_in_session_and_switches_pending_cards(self):
-        # Default submode is "" (All)
-        page = self.client.get(reverse("fact_game")).content.decode()
-        self.assertIn('data-testid="fg-submode-bar"', page)
-        self.assertIn('data-testid="fg-submode-all" class="fg-submode-btn fg-submode-active"', page)
+    def _confirm_pick(self, row):
+        if row.shown.get("style") == "mcq":
+            cand = row.shown.get("candidate_index")
+            return f"opt:{cand}" if cand is not None else "none"
+        return "yes"
 
-        # Switch to Verify a Fact -> persisted in session
+    def test_strict_db_persisted_skip_deferral_across_sessions_and_pass2_revisit(self):
+        # 1. Anna skips p1 (WOOD) via HTTP POST (Skip radio inside multiple choice)
+        p1_row = fact_game._make(
+            self.anna, fact_game._Asked(self.anna), fact_game._Index(), "species:T-1", "places",
+            fact_game.REAL, fact_id="p1", source_id=WOOD, style="mcq", level=1,
+        )
         with draws(REAL):
-            r_verify = self.client.post(reverse("fact_game_next"), {"submode": "verify"}).json()
-        self.assertEqual(self.client.session.get("fact_game_submode"), "verify")
-        self.assertIn('data-fg-style="verify"', r_verify["card"])
-
-        # Switch to Spot the Fact while verify row is still pending -> returns an MCQ card!
-        KnowledgeFact.objects.filter(pk="s4").delete()
-        with draws(REAL):
-            r_spot = self.client.post(reverse("fact_game_next"), {"submode": "spot", "focus": "hosts"}).json()
-        self.assertEqual(self.client.session.get("fact_game_submode"), "spot")
-        self.assertIn('data-fg-style="mcq"', r_spot["card"])
-
-        # Reloading /game/source/ reflects persisted Spot the Fact selection
-        page2 = self.client.get(reverse("fact_game")).content.decode()
-        self.assertIn('data-testid="fg-submode-spot" class="fg-submode-btn fg-submode-active"', page2)
-
-        # Recall is NOT mixed in when submode is "verify" or "spot", only under "" (All)
-        FactGameAnswer.objects.all().delete()
-        self.settle()
-        orig = self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
-        FactGameAnswer.objects.filter(pk=orig.pk).update(answered_at=timezone.now() - timedelta(days=5))
-        with mock.patch.object(fact_game.random, "random", return_value=0.0):
-            r_spot_no_recall = self.client.post(reverse("fact_game_next"), {"submode": "spot"}).json()
-        self.assertNotIn('data-testid="fg-recall"', r_spot_no_recall["card"])
-        FactGameAnswer.objects.filter(player=self.anna, choice="").delete()
-        with mock.patch.object(fact_game.random, "random", return_value=0.0):
-            r_all_recall = self.client.post(reverse("fact_game_next"), {"submode": ""}).json()
-        self.assertIn('data-testid="fg-recall"', r_all_recall["card"])
-
-    def test_merged_skip_records_skipped_source_in_session_avoids_it_and_caps_at_200(self):
-        # Hand Anna a WOOD statement, skip it -> WOOD is added to session["fact_game_skipped_sources"]
-        row = self.hand(self.anna, fact_id="p1", source=WOOD)
-        with draws(REAL):
-            resp = self.client.post(reverse("fact_game_answer"), {"id": row.pk, "pick": "skip"}).json()
-        self.assertEqual(self.client.session.get("fact_game_skipped_sources"), [WOOD])
-        # Next card handed out avoids WOOD and uses SCHEDL instead
-        pending = FactGameAnswer.objects.filter(player=self.anna, choice="").get()
-        self.assertEqual(pending.source_id, SCHEDL)
+            resp = self.client.post(reverse("fact_game_answer"), {"id": p1_row.pk, "pick": "skip"}).json()
         self.assertIn('data-testid="fg-question"', resp["card"])
-        self.assertNotIn('data-testid="fg-no-access"', resp["card"])
+        self.assertNotIn('data-testid="fg-revisited"', resp["card"])
+        first_after_skip = FactGameAnswer.objects.filter(player=self.anna, choice="").get()
+        self.assertEqual(first_after_skip.source_id, SCHEDL)
 
-        # Cap check: list never grows beyond 200 entries
-        session = self.client.session
-        session[fact_game_views.SKIPPED_SOURCES] = [f"doi:10.1/{i}" for i in range(250)]
-        session.save()
-        self.client.post(reverse("fact_game_answer"), {"id": pending.pk, "pick": "skip"})
-        stored = self.client.session.get(fact_game_views.SKIPPED_SOURCES)
-        self.assertEqual(len(stored), 200)
-        self.assertEqual(stored[-1], SCHEDL)
+        # 2. Log out and log back in (fresh session!) -> DB deferral MUST still hold!
+        self.client.logout()
+        self.client.force_login(self.anna)
 
-    def test_minimalist_focus_button_info_modal_and_unlocks_topic_sync(self):
-        # Info button is uniform icon-only fi-rr-info opening standardized page-info-dialog
+        # Pass 1: answer all 6 SCHEDL facts -> ZERO WOOD cards may appear until ALL 6 SCHEDL facts are done!
+        schedl_facts = set()
+        with draws(REAL):
+            for _ in range(6):
+                row = fact_game.next_question(self.anna)
+                self.assertIsNotNone(row)
+                self.assertEqual(row.source_id, SCHEDL)
+                self.assertFalse(row.shown.get("revisited"))
+                schedl_facts.add(row.fact_id)
+                fact_game.answer(self.anna, row.pk, self._confirm_pick(row))
+        self.assertEqual(schedl_facts, {"h1", "h2", "s3", "t1", "t2", "t3"})
+
+        # 3. Pass 2.1: SCHEDL is completely exhausted -> unseen WOOD facts reappear with revisited notice!
+        with draws(REAL):
+            revisited_http = self.client.post(reverse("fact_game_next")).json()
+        self.assertIn('data-testid="fg-revisited"', revisited_http["card"])
+        self.assertIn("showing a source you skipped earlier", revisited_http["card"])
+        pass21_row = FactGameAnswer.objects.filter(player=self.anna, choice="").get()
+        self.assertEqual(pass21_row.source_id, WOOD)
+        self.assertNotEqual(pass21_row.fact_id, "p1")   # skipped p1 stays deferred while other WOOD facts exist
+        self.assertTrue(pass21_row.shown.get("revisited"))
+
+        # Answer all 13 remaining unseen WOOD facts (19 total answered out of 20 ASKABLE; p1 is still skipped)
+        wood_unseen = set()
+        with draws(REAL):
+            for _ in range(13):
+                row = fact_game.next_question(self.anna)
+                self.assertIsNotNone(row)
+                self.assertEqual(row.source_id, WOOD)
+                self.assertNotEqual(row.fact_id, "p1")
+                self.assertTrue(row.shown.get("revisited"))
+                wood_unseen.add(row.fact_id)
+                fact_game.answer(self.anna, row.pk, self._confirm_pick(row))
+        self.assertEqual(len(wood_unseen), 13)
+
+        # 4. Pass 2.2: ALL unseen facts across ALL sources are exhausted -> reopens Anna's skipped p1 row!
+        with draws(REAL):
+            reopened = fact_game.next_question(self.anna)
+        self.assertIsNotNone(reopened)
+        self.assertEqual(reopened.pk, p1_row.pk)
+        self.assertEqual(reopened.choice, "")
+        self.assertIsNone(reopened.answered_at)
+        self.assertTrue(reopened.shown.get("revisited"))
+
+        # 5. Once Anna finally answers the reopened p1 row, the queue is genuinely empty (None)
+        fact_game.answer(self.anna, reopened.pk, self._confirm_pick(reopened))
+        with draws(REAL):
+            self.assertIsNone(fact_game.next_question(self.anna))
+
+    def test_pass2_revisits_oldest_skipped_source_first(self):
+        # Skip WOOD earlier, then SCHEDL later -> both sources skipped -> Pass 2.1 must revisit WOOD first!
+        r_wood = self.ask(self.anna, "skip", fact_id="p1", source=WOOD)
+        r_schedl = self.ask(self.anna, "skip", fact_id="h2", source=SCHEDL)
+        now = timezone.now()
+        FactGameAnswer.objects.filter(pk=r_wood.pk).update(answered_at=now - timedelta(hours=2))
+        FactGameAnswer.objects.filter(pk=r_schedl.pk).update(answered_at=now - timedelta(hours=1))
+
+        with draws(REAL):
+            next_row = fact_game.next_question(self.anna)
+        self.assertIsNotNone(next_row)
+        self.assertEqual(next_row.source_id, WOOD)
+        self.assertTrue(next_row.shown.get("revisited"))
+
+    def test_minimalist_focus_info_modal_how_page_and_unlocks_topic_sync(self):
         page = self.client.get(reverse("fact_game")).content.decode()
+        self.assertNotIn('data-testid="fg-submode-bar"', page)
         self.assertIn('data-testid="fg-info-btn"', page)
         self.assertIn('data-info-dialog-open="fg-info-dialog"', page)
         self.assertIn('class="page-info-dialog"', page)
-        self.assertIn("Verify a Fact", page)
-        self.assertIn("Spot the Fact", page)
+        self.assertIn("should only be used when you cannot access the source", page)
+        self.assertIn("None of the above are in the source", page)
         self.assertNotIn('class="fg-focus"', page)
         self.assertNotIn('class="fg-more"', page)
         self.assertNotIn('data-testid="fg-pick-focus"', page)
+
+        # How to play page also explains Skip is only for inaccessible sources
+        how = self.client.get(reverse("game_how")).content.decode()
+        self.assertIn("should only be used when you cannot access the source", how)
 
         # Unlocks page shows Fact Check topic selector when source_on is True
         unlocks_page = self.client.get(reverse("game_unlocks")).content.decode()
