@@ -466,3 +466,21 @@ button.kg-row:hover { background: #f3f4f6; }
   .kg-shared-cat, .kg-shared-aspect { width: auto; white-space: normal; }
   .kg-col-right { white-space: normal; }
 }
+
+/* Minimalist panel action link (no text bloat inside browser panel) */
+.kg-panel-actions { display: flex; justify-content: flex-end; align-items: center; gap: 0.75rem; margin: 0.5rem 0 0.15rem; }
+.kg-action-link { font-size: 0.78rem; color: #4b5563; text-decoration: underline; text-underline-offset: 2px; }
+.kg-action-link:hover { color: #111827; }
+
+/* Taxonomy browser "How it works" info modal */
+#taxonomy-info-dialog { width: min(34rem, calc(100vw - 1.5rem)); max-height: min(85vh, 40rem); padding: 0; border: 0; border-radius: 0.875rem; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); }
+#taxonomy-info-dialog[open] { display: flex; flex-direction: column; }
+#taxonomy-info-dialog::backdrop { background: rgba(17, 24, 39, 0.45); }
+.kg-info-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 1rem 1.25rem; border-bottom: 1px solid #e5e7eb; }
+.kg-info-head .kg-close { float: none; margin: 0; }
+.kg-info-title { font-size: 1.05rem; font-weight: 700; color: #111827; margin: 0; }
+.kg-info-body { padding: 1rem 1.25rem; overflow-y: auto; }
+.kg-info-list { margin: 0; display: flex; flex-direction: column; gap: 0.85rem; }
+.kg-info-list dt { font-size: 0.85rem; font-weight: 600; color: #111827; margin-bottom: 0.15rem; }
+.kg-info-list dd { margin: 0; font-size: 0.84rem; line-height: 1.5; color: #4b5563; }
+.kg-info-foot { display: flex; justify-content: flex-end; padding: 0.75rem 1.25rem; border-top: 1px solid #e5e7eb; background: #f9fafb; border-radius: 0 0 0.875rem 0.875rem; }

@@ -204,6 +204,23 @@
   }
 
   document.addEventListener("click", function (e) {
+    // Open / close Taxonomy Browser "How it works" modal
+    var infoOpen = e.target.closest("[data-kg-info-open]");
+    if (infoOpen) {
+      var infoDlg = document.getElementById("taxonomy-info-dialog");
+      if (infoDlg && !infoDlg.open) infoDlg.showModal();
+      return;
+    }
+    var infoClose = e.target.closest("[data-kg-info-close]");
+    if (infoClose) {
+      var infoDlgClose = infoClose.closest("dialog");
+      if (infoDlgClose && infoDlgClose.open) infoDlgClose.close();
+      return;
+    }
+    if (e.target && e.target.id === "taxonomy-info-dialog" && e.target.open) {
+      e.target.close();
+      return;
+    }
     // Open collapsible section when a jump link targets #kg-...
     var jumpLink = e.target.closest('a[href^="#kg-"]');
     if (jumpLink) {

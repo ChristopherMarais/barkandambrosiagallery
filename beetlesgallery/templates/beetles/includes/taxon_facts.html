@@ -12,15 +12,27 @@ opens it with its sources. Every category sits inside a consistent collapsible <
     {% endif %}
     {% include "beetles/includes/taxon_shared.html" %}
   {% endif %}
-  {% if n_facts %}
-  <p class="kg-note">
-    {% if rank %}What sources say about the {{ rank }} as a whole. {% endif %}Click any fact to see all citations, use ↗ to open the primary source, or click the flag icon to flag it for review.
-    {% if areas.taxonomy_download %}{% if taxon %}<a href="{% url 'species_csv' csv_args %}" data-testid="facts-csv">Download (CSV)</a>
-    {% elif rank != "subfamily" %}<a href="{% url 'group_csv' rank title %}" data-testid="facts-csv">Download with all its species (CSV)</a>{% endif %}{% endif %}
-    <a href="{% url 'fact_changes' %}?taxon={{ subject|urlencode }}" data-testid="changes-link">Updates{% if n_waiting %} ({{ n_waiting|digit_groups }} waiting){% endif %}</a>
-  </p>
+  {% if panel %}
+    {% if n_facts and areas.taxonomy_download %}
+      {% if taxon %}
+      <div class="kg-panel-actions"><a href="{% url 'species_csv' csv_args %}" class="kg-action-link" data-testid="facts-csv">Download facts (CSV)</a></div>
+      {% elif rank != "subfamily" %}
+      <div class="kg-panel-actions"><a href="{% url 'group_csv' rank title %}" class="kg-action-link" data-testid="facts-csv">Download facts (CSV)</a></div>
+      {% endif %}
+    {% elif not n_facts and not rank %}
+      <p class="kg-note" data-testid="no-facts">No literature facts recorded yet.</p>
+    {% endif %}
   {% else %}
-  <p class="kg-note" data-testid="no-facts">{% if rank %}Nothing from the literature about the {{ rank }} as a whole yet.{% else %}Nothing from the literature yet.{% endif %}</p>
+    {% if n_facts %}
+    <p class="kg-note">
+      {% if rank %}What sources say about the {{ rank }} as a whole. {% endif %}Click any fact to see all citations, use ↗ to open the primary source, or click the flag icon to flag it for review.
+      {% if areas.taxonomy_download %}{% if taxon %}<a href="{% url 'species_csv' csv_args %}" data-testid="facts-csv">Download (CSV)</a>
+      {% elif rank != "subfamily" %}<a href="{% url 'group_csv' rank title %}" data-testid="facts-csv">Download with all its species (CSV)</a>{% endif %}{% endif %}
+      <a href="{% url 'fact_changes' %}?taxon={{ subject|urlencode }}" data-testid="changes-link">Updates{% if n_waiting %} ({{ n_waiting|digit_groups }} waiting){% endif %}</a>
+    </p>
+    {% else %}
+    <p class="kg-note" data-testid="no-facts">{% if rank %}Nothing from the literature about the {{ rank }} as a whole yet.{% else %}Nothing from the literature yet.{% endif %}</p>
+    {% endif %}
   {% endif %}
   {% if jump|length > 1 %}
   <nav class="kg-jump" aria-label="Sections">{% for key, label, count in jump %}<a href="#kg-{{ key }}"{% if key == "differ" %} class="kg-differ"{% endif %} title="{{ label }}: {{ count|digit_groups_text }} item{{ count|pluralize }}">{{ label }} <span>{{ count|digit_groups }}</span></a>{% endfor %}</nav>

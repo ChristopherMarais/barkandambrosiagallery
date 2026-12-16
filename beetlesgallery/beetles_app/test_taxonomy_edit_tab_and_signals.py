@@ -614,3 +614,21 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         card_with_doi = self.client.get(reverse("fact_card", args=["f1"])).content.decode()
         self.assertIn("https://doi.org/10.5555/card.test", card_with_doi)
 
+    def test_taxonomy_browser_has_how_it_works_button_and_omits_panel_bloat_text(self):
+        browser_html = self.client.get(reverse("taxonomy_browser")).content.decode()
+        self.assertIn('data-testid="taxonomy-info-btn"', browser_html)
+        self.assertIn("How it works", browser_html)
+        self.assertIn('data-testid="taxonomy-info-dialog"', browser_html)
+        self.assertIn("Flag a fact", browser_html)
+
+        for panel_url in (
+            reverse("group_page", args=["subfamily", "Scolytinae"]),
+            reverse("group_page", args=["genus", "Testus"]),
+            reverse("species_page", args=["T-1"]),
+        ):
+            panel_html = self.client.get(panel_url, {"panel": "1"}).content.decode()
+            self.assertNotIn("What sources say about the", panel_html)
+            self.assertNotIn("Collected from publications", panel_html)
+            self.assertNotIn('data-testid="changes-link"', panel_html)
+
+

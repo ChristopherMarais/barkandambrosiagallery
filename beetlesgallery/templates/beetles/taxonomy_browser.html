@@ -307,7 +307,43 @@
   {% if edit_mode %}<div id="taxonomy-csrf-holder" hidden>{% csrf_token %}</div>{% endif %}
   <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
     <h1 class="page-title" style="margin-bottom: 0;">{% if edit_mode %}Edit taxonomy{% else %}Taxonomy browser{% endif %}</h1>
+    <button type="button" id="taxonomy-info-btn" data-testid="taxonomy-info-btn" data-kg-info-open
+      class="btn-secondary hit-area">
+      <i class="fi fi-rr-info text-sm" aria-hidden="true"></i>
+      <span>How it works</span>
+    </button>
   </div>
+  <dialog id="taxonomy-info-dialog" data-testid="taxonomy-info-dialog" aria-labelledby="taxonomy-info-title">
+    <div class="kg-info-head">
+      <h2 id="taxonomy-info-title" class="kg-info-title">How the taxonomy browser works</h2>
+      <button type="button" class="kg-close" data-kg-info-close aria-label="Close">&times;</button>
+    </div>
+    <div class="kg-info-body">
+      <dl class="kg-info-list">
+        <div>
+          <dt>Browse &amp; search</dt>
+          <dd>Expand the tree or search across taxa, synonyms, authorities, host plants, distribution, morphology, and sources. Toggle <strong>Flagged</strong> to view only taxa with facts flagged for editor review.</dd>
+        </div>
+        <div>
+          <dt>Facts &amp; sources</dt>
+          <dd>Click any fact row or pill to inspect every supporting and opposing citation. Use <strong>↗</strong> to jump directly to the primary source. Numbers show how many independent publications support a fact, or how many species share a record.</dd>
+        </div>
+        <div>
+          <dt>Flag a fact</dt>
+          <dd>Spot an error or weak source? Click the <strong>flag icon</strong> beside a fact (or open the fact and click <strong>Flag this fact for review</strong>), choose a reason, and submit. The page stays unchanged until an editor reviews it.</dd>
+        </div>
+        {% if edit_mode %}
+        <div>
+          <dt>Editing mode</dt>
+          <dd>Selecting a taxon locks it while you edit or add facts so two editors do not overwrite each other. Switch to the <strong>Taxonomy browser</strong> tab for read-only browsing.</dd>
+        </div>
+        {% endif %}
+      </dl>
+    </div>
+    <div class="kg-info-foot">
+      <button type="button" class="btn-secondary" data-kg-info-close>Close</button>
+    </div>
+  </dialog>
   {% if edit_mode %}
   <div id="taxonomy-edit-banner" data-testid="taxonomy-edit-banner" role="status"
     class="kg-edit-banner bg-amber-50 border-amber-300 text-amber-900">
