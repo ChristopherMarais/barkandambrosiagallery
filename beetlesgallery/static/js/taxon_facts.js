@@ -291,6 +291,7 @@
     });
     section.querySelector("[data-kg-left]").textContent = left;
     section.querySelector("[data-kg-none]").hidden = left > 0;
+    if (window.progressiveImages) window.progressiveImages(section);
   });
 
   // The search box at the top of a page: suggestions while typing, Enter for the first one

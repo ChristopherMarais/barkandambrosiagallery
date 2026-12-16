@@ -12,7 +12,7 @@ In the Taxonomy Browser panel, clicking a card expands and opens that daughter t
   {% if not half.grouper and halves|length > 1 %}<h4 class="kg-no-photo">No photo yet</h4>{% endif %}
   <ul class="kg-cards kg-cards-compact{% if not half.grouper %} kg-cards-plain{% endif %}">
     {% for c in half.list %}<li data-find="{{ c.find }}"><a href="{{ c.link }}" class="kg-daughter-card" data-taxon-rank="{{ below }}"{% if below == "species" %} data-species-id="{{ c.species_id }}"{% else %} data-taxon-name="{{ c.raw_name }}"{% endif %}>
-      {% if c.thumb %}<img src="{{ c.thumb }}" alt="{{ c.name }}" loading="lazy" decoding="async">{% endif %}
+      {% if c.thumb or c.full %}<img src="{{ c.thumb|default:c.full }}"{% if c.full and c.thumb %} data-full-src="{{ c.full }}" data-thumb{% endif %} alt="{{ c.name }}" loading="lazy" decoding="async">{% endif %}
       <span class="kg-card-text">
         <b>{% if below == "tribe" %}{{ c.name }}{% else %}<i>{{ c.name }}</i>{% endif %}</b>
       </span></a></li>{% endfor %}

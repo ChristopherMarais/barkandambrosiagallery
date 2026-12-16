@@ -5,7 +5,7 @@ cards instead of a separate 4-photo strip; species pages show photos on standalo
 <div class="kg-glance{% if not images or panel or rank %} kg-glance-no-photo{% endif %}" data-testid="glance">
   {% if images and not panel and not rank %}
   <div class="kg-photos" data-testid="taxon-images">
-    {% for image in images %}<a href="{{ image.link }}"{% if image.name %} title="{{ image.name }}"{% endif %}>{% if image.thumb %}<img src="{{ image.thumb }}"{% if image.full %} data-full-src="{{ image.full }}"{% endif %} alt="{{ image.name|default:title }}"{% if not forloop.first %} loading="lazy"{% endif %} decoding="async">{% else %}<span>No preview</span>{% endif %}{% if image.name %}<small>{{ image.name }}</small>{% endif %}</a>{% endfor %}
+    {% for image in images %}<a href="{{ image.link }}"{% if image.name %} title="{{ image.name }}"{% endif %}>{% if image.thumb or image.full %}<img src="{{ image.thumb|default:image.full }}"{% if image.full and image.thumb %} data-full-src="{{ image.full }}" data-thumb{% endif %} alt="{{ image.name|default:title }}"{% if not forloop.first %} loading="lazy"{% endif %} decoding="async">{% else %}<span>No preview</span>{% endif %}{% if image.name %}<small>{{ image.name }}</small>{% endif %}</a>{% endfor %}
   </div>
   {% endif %}
 
