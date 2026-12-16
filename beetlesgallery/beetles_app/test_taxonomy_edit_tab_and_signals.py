@@ -615,10 +615,12 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         panel_html = self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"}).content.decode()
         self.assertIn('data-fact-flag="f1"', panel_html)
 
-        # Default fact card has clear flag help text and collapsed form
+        # Default fact card keeps flag action clean without cluttered helper text
         card_default = self.client.get(reverse("fact_card", args=["f1"])).content.decode()
         self.assertIn("Flag this fact for review", card_default)
-        self.assertIn("the page stays unchanged until reviewed", card_default)
+        self.assertIn("Why should reviewers check this fact?", card_default)
+        self.assertNotIn("Spot an error or weak source?", card_default)
+        self.assertNotIn("the page stays unchanged until reviewed", card_default)
         self.assertIn('aria-expanded="false"', card_default)
 
         # ?flag=1 auto-expands the flag form immediately
