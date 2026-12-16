@@ -547,8 +547,8 @@
   var activeSpeciesId = null;
   const EDIT_MODE = {% if edit_mode %}true{% else %}false{% endif %};
   const CAN_EDIT_FACTS = {% if can_edit_facts %}true{% else %}false{% endif %};
-  const TREE_DATA_URL  = "{{ tree_data_url|escapejs }}";
-  const OVERVIEW_URL   = "{{ overview_url|escapejs }}";
+  const TREE_DATA_URL  = "{% url 'taxonomy_tree_data' %}";
+  const OVERVIEW_URL   = "{% url 'taxonomy_overview' %}";
   const SEARCH_ALL_URL = "{% url 'taxonomy_search_all' %}";
   const LOCK_URL       = "{% url 'taxon_edit_lock' %}";
   const UNLOCK_URL     = "{% url 'taxon_edit_unlock' %}";

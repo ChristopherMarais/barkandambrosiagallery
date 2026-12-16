@@ -36,7 +36,7 @@ than plain text, and "Download Selected" is disabled until something is ticked (
       <div class="relative inline-block text-left">
         <button type="button" onclick="toggleDownloadMenu(this.nextElementSibling)" data-testid="download-all" class="btn-secondary text-sm"{% if shell_mode %} disabled{% endif %}>
           <i class="fi fi-rr-download text-sm" aria-hidden="true"></i>
-          <span>Download all{% if not shell_mode %} ({{ total_matches|digit_groups }}){% endif %}</span>
+          <span>{% if shell_mode %}Download all{% else %}Download all ({{ total_matches|digit_groups }}){% endif %}</span>
           <i class="fi fi-rr-angle-small-down text-sm transition-transform duration-200" aria-hidden="true"></i>
         </button>
         <div class="hidden absolute {% if menu_up %}bottom-full mb-2{% else %}mt-2{% endif %} right-0 z-50 w-64 origin-top-right rounded-lg bg-white shadow-xl ring-1 ring-black/5 flex flex-col py-1 download-menu">

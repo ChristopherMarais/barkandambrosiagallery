@@ -394,7 +394,7 @@
 <script>
 
   // --- 1. Filter Dropdown Logic (with lazy hydration from /beetles/filters/) ---
-  const FILTERS_URL = "{{ filters_url|escapejs }}";
+  const FILTERS_URL = "{% url 'gallery_filters' %}";
   let filtersLoaded = {% if shell_mode %}false{% else %}true{% endif %};
   let filtersLoading = false;
   let filtersPromise = null;
