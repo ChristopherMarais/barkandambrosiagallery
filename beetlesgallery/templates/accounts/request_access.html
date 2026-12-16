@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block meta_description %}Sign up for the Bark and Ambrosia Beetle Gallery.{% endblock %}
 
-{% block title %}{% if signed_in %}Ask for more access{% else %}Sign up{% endif %} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+{% block title %}{% if signed_in %}Ask for more access{% else %}Sign up{% endif %} | Bark & Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
 <section class="{% if signed_in %}max-w-xl{% else %}mx-auto max-w-lg py-6{% endif %}" data-testid="{% if signed_in %}request-access-page{% else %}signup-page{% endif %}">
