@@ -14,6 +14,7 @@ Views and JSON/export endpoints for the Morphology game (docs/morph_game.md):
 """
 import csv
 import json
+import logging
 
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, render
@@ -28,6 +29,8 @@ from .knowledge_people import Refused
 from .knowledge_sheet import cell
 from .models import Beetles, GamePreference, Taxon
 from .morph_game_models import MorphGameAnswer, MorphPartConsensus
+
+logger = logging.getLogger(__name__)
 
 SUBMODE_KEY = "morph_game_submode"
 REGION_KEY = "morph_game_region"
@@ -231,7 +234,13 @@ def flag(request):
             request.POST.get("text", ""),
         )
     except Refused as exc:
-        return JsonResponse({"error": str(exc)}, status=400)
+        logger.warning(
+            "Morph flag refused for user=%s, id=%r",
+            getattr(request.user, "pk", None),
+            sent,
+            exc_info=True,
+        )
+        return JsonResponse({"error": "Unable to submit flag."}, status=400)
     html = render_to_string(
         "beetles/includes/fact_game_flagged.html",
         {"species": morph_game.species_link(row)},
