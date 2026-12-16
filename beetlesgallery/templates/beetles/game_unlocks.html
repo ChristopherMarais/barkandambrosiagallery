@@ -67,6 +67,18 @@
     </form>
   </div>
 
+  <!-- Badges -->
+  <section id="badges" class="mb-5" data-testid="unlocks-badges">
+    <div class="flex items-baseline justify-between gap-2 mb-2.5">
+      <h2 class="text-base font-semibold text-gray-900">Badges</h2>
+      <span class="text-xs text-gray-500 tabular-nums">{{ badges_earned|digit_groups }} of {{ badges|length|digit_groups }} earned</span>
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      {% for b in badges %}{% if b.earned %}{% include "beetles/includes/game_badge.html" %}{% endif %}{% endfor %}
+      {% for b in badges %}{% if not b.earned %}{% include "beetles/includes/game_badge.html" %}{% endif %}{% endfor %}
+    </div>
+  </section>
+
   <!-- Your labels: short, with the details for those who want them -->
   <div id="labels" class="p-4 border border-gray-200 bg-white rounded-2xl mb-8{% if labels_new %} labels-new{% endif %}" data-testid="labels-status">
     <h2 class="text-base font-semibold text-gray-900 mb-1">Your labels</h2>

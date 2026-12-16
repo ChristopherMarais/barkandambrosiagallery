@@ -74,13 +74,13 @@
     {% if complete_in %}
     <h2 class="font-semibold text-gray-900 mb-1.5">Complete expert in</h2>
     <ul class="flex flex-wrap gap-2 mb-3" data-testid="expertise-complete">
-      {% for e in complete_in %}<li class="px-3 py-1 rounded-full bg-gray-900 text-white text-xs"><i class="fi fi-rr-crown"></i> {{ e.rank }} <span class="{% if e.rank == 'genus' %}italic{% endif %}">{{ e.branch }}</span></li>{% endfor %}
+      {% for e in complete_in %}<li class="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-gray-900 text-white text-xs leading-snug"><i class="fi fi-rr-crown"></i> <span>{{ e.rank }} <span class="{% if e.rank == 'genus' %}italic{% endif %}">{{ e.branch }}</span></span></li>{% endfor %}
     </ul>
     {% endif %}
     {% if literature_in %}
     <h2 class="font-semibold text-gray-900 mb-1.5">Literature expert in</h2>
     <ul class="flex flex-wrap gap-2">
-      {% for e in literature_in %}<li class="px-3 py-1 rounded-full border border-green-200 bg-green-50 text-green-800 text-xs"><i class="fi fi-rr-book-alt"></i> {{ e.rank }} <span class="{% if e.rank == 'genus' %}italic{% endif %}">{{ e.branch }}</span> ({{ e.checked|digit_groups }} sources)</li>{% endfor %}
+      {% for e in literature_in %}<li class="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full border border-green-200 bg-green-50 text-green-800 text-xs leading-snug"><i class="fi fi-rr-book-alt"></i> <span>{{ e.rank }} <span class="{% if e.rank == 'genus' %}italic{% endif %}">{{ e.branch }}</span> ({{ e.checked|digit_groups }} sources)</span></li>{% endfor %}
     </ul>
     {% endif %}
   </section>

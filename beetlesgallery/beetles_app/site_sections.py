@@ -93,11 +93,11 @@ SECTIONS = (
         Tab("identify", "Identify", "tool_classify", ("/tools/classify/",), AI_IDENTIFY),
         Tab("predictions", "Data", "upload_predictions", ("/tools/predictions/",), PREDICTIONS),
     )),
-    # Play (Beetle Detective): sidebar says "Play"; tabs at the top switch between Play, Leaderboard, Unlocks,
+    # Play (Beetle Detective): sidebar says "Play"; tabs at the top switch between Play, Statistics, Unlocks,
     # Expertise, History, and (for game admins) Settings.
     Section("game", "Play", "fi-rr-gamepad", "Test your eye and help label beetle images.", (
         Tab("play", "Play", "game_home", ("/game/",), GAME_PLAY),
-        Tab("leaderboard", "Leaderboard", "game_leaderboard", ("/game/leaderboard/",), GAME_PLAY),
+        Tab("statistics", "Statistics", "game_leaderboard", ("/game/leaderboard/", "/game/report/"), GAME_PLAY),
         Tab("unlocks", "Unlocks", "game_unlocks", ("/game/unlocks/",), GAME_PLAY),
         Tab("expertise", "Expertise", "game_expertise", ("/game/expertise/",), GAME_PLAY),
         Tab("history", "History", "game_history", ("/game/history/", "/game/rounds/"), GAME_PLAY),

@@ -40,13 +40,19 @@
        (below) parses it with the URL constructor and only navigates same-origin http(s) -- the recognised pattern
        for clearing CodeQL's DOM-text-reinterpreted-as-HTML / js/xss-through-dom, since a same-file string check
        isn't a barrier CodeQL's dataflow models recognise. -->
-  <div class="sm:hidden flex gap-2 mb-4">
-    <select class="select-chevron flex-1 min-w-0 h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Game" data-testid="game-filter-select" onchange="safeFilterNav(this.value)">
-      {% for c in game_chips %}<option value="{{ c.url }}" {% if c.active %}selected{% endif %}>{{ c.label }}</option>{% endfor %}
-    </select>
-    <select class="select-chevron flex-1 min-w-0 h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Day" data-testid="day-filter-select" onchange="safeFilterNav(this.value)">
-      {% for c in day_chips %}<option value="{{ c.url }}" {% if c.active %}selected{% endif %}>{{ c.label }}</option>{% endfor %}
-    </select>
+  <div class="sm:hidden grid grid-cols-2 gap-2 mb-4">
+    <div>
+      <label for="game-filter-select" class="card-label block mb-1">Game mode</label>
+      <select id="game-filter-select" class="select-chevron w-full h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Game" data-testid="game-filter-select" onchange="safeFilterNav(this.value)">
+        {% for c in game_chips %}<option value="{{ c.url }}" {% if c.active %}selected{% endif %}>{{ c.label }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="day-filter-select" class="card-label block mb-1">Time period</label>
+      <select id="day-filter-select" class="select-chevron w-full h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Day" data-testid="day-filter-select" onchange="safeFilterNav(this.value)">
+        {% for c in day_chips %}<option value="{{ c.url }}" {% if c.active %}selected{% endif %}>{{ c.label }}</option>{% endfor %}
+      </select>
+    </div>
   </div>
   <script>
     // Parses with the URL constructor and only ever navigates same-origin http(s): the pattern CodeQL's
@@ -57,12 +63,20 @@
       if (u.origin === location.origin && (u.protocol === "http:" || u.protocol === "https:")) location.href = u.href;
     }
   </script>
-  <nav class="hidden sm:flex mb-2 flex-wrap gap-1" aria-label="Game" data-testid="game-filter">
-    {% for c in game_chips %}<a href="{{ c.url }}" {% if c.active %}aria-current="true" {% endif %}class="px-3 py-1.5 rounded-full text-sm border {% if c.active %}bg-gray-600 border-gray-600 text-white font-semibold{% else %}bg-white border-gray-300 text-gray-700 hover:bg-gray-50{% endif %}">{{ c.label }}</a>{% endfor %}
-  </nav>
-  <nav class="hidden sm:flex mb-4 flex-wrap gap-1" aria-label="Day" data-testid="day-filter">
-    {% for c in day_chips %}<a href="{{ c.url }}" {% if c.active %}aria-current="true" {% endif %}class="px-3 py-1.5 rounded-full text-sm border {% if c.active %}bg-gray-600 border-gray-600 text-white font-semibold{% else %}bg-white border-gray-300 text-gray-700 hover:bg-gray-50{% endif %}">{{ c.label }}</a>{% endfor %}
-  </nav>
+  <div class="hidden sm:block mb-4 p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-4">
+    <div>
+      <div class="card-label mb-2">Game mode</div>
+      <nav class="hidden sm:flex flex-col gap-1 p-1 bg-gray-100 rounded-lg" aria-label="Game" data-testid="game-filter">
+        {% for c in game_chips %}<a href="{{ c.url }}" {% if c.active %}aria-current="true" {% endif %}class="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm transition-colors {% if c.active %}bg-white text-gray-900 font-semibold shadow-xs{% else %}text-gray-600 hover:text-gray-900{% endif %}"><span class="w-2 h-2 rounded-full shrink-0 {% if c.active %}bg-gray-700{% else %}border border-gray-400{% endif %}" aria-hidden="true"></span>{{ c.label }}</a>{% endfor %}
+      </nav>
+    </div>
+    <div class="border-t border-gray-200 pt-3">
+      <div class="card-label mb-2">Time period</div>
+      <nav class="hidden sm:flex tab-segmented-group w-full" aria-label="Day" data-testid="day-filter">
+        {% for c in day_chips %}<a href="{{ c.url }}" {% if c.active %}aria-current="true" {% endif %}class="tab-segment whitespace-nowrap {% if c.active %}tab-segment-active{% else %}tab-segment-inactive{% endif %}">{{ c.label }}</a>{% endfor %}
+      </nav>
+    </div>
+  </div>
   {% if heading %}
   <div class="mb-4" data-testid="history-summary">
     <h2 class="text-lg font-semibold text-gray-900">{{ heading }}</h2>

@@ -242,7 +242,7 @@ class AccuracyByKindTests(ReadingCase):
         self.assertEqual(by_kind["hosts"]["recall_n"], 1)
         self.assertEqual(by_kind["hosts"]["recall_ok"], 1)
 
-        for url in (reverse("game_report"), reverse("game_home"), reverse("game_profile", args=[self.anna.pk])):
+        for url in (reverse("game_report"), reverse("game_leaderboard"), reverse("game_profile", args=[self.anna.pk])):
             resp = self.client.get(url)
             self.assertEqual(resp.status_code, 200)
             self.assertContains(resp, 'data-testid="fact-kind-accuracy"')

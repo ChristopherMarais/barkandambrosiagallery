@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load beetle_tags %}
-{% block title %}Leaderboard | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+{% block title %}Statistics | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -11,31 +11,117 @@
     #game-board .lb-cols { display: grid; grid-template-columns: minmax(0, 1fr) 24rem; column-gap: 2.5rem; align-items: start; }
     #game-board .lb-side { position: sticky; top: 1rem; }
     #game-board .lb-side > h2:first-child { margin-top: 0; }
+    #game-board .st-ranks .acc-ranks { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
   }
 </style>
 {% endblock %}
 
 {% block content %}
 <div id="game-board" class="max-w-4xl">
-  <h1 class="page-title">Leaderboard</h1>
+  <h1 class="page-title">Statistics</h1>
+
+  {# Personal statistics summary (combined with Leaderboard under Statistics) #}
+  <section class="mb-8" data-testid="stats-personal">
+    <div class="flex items-baseline justify-between gap-2 mb-3">
+      <h2 class="text-lg font-semibold text-gray-900">Your performance</h2>
+      <a href="{% url 'game_report' %}" class="text-sm text-gray-500 underline hover:text-gray-900 hit-area">Full report</a>
+    </div>
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl">
+        <div class="card-label">Labelled</div>
+        <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ report.summary.labelled|digit_groups }}</div>
+      </div>
+      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl">
+        <div class="card-label">Accuracy</div>
+        <div class="mt-1 text-2xl font-semibold tabular-nums scale-{{ report.summary.accuracy|scale }}" data-testid="stats-accuracy">
+          {% if report.summary.accuracy is not None %}{% widthratio report.summary.accuracy 1 100 %}%{% else %}<span class="text-gray-500">&mdash;</span>{% endif %}
+        </div>
+      </div>
+      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl">
+        <div class="card-label">Sessions</div>
+        <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ report.rounds|digit_groups }}</div>
+      </div>
+      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl">
+        <div class="card-label">Challenge</div>
+        <div class="mt-1 text-2xl font-semibold tabular-nums scale-{{ report.challenge|scale }}">{% widthratio report.challenge 1 100 %}<span class="text-xs font-normal text-gray-500"> / 100</span></div>
+      </div>
+    </div>
+
+    <div class="st-ranks mb-3">
+      {% include "beetles/includes/game_accuracy_ranks.html" %}
+    </div>
+
+    {% if fact_summary.sources_checked or fact_summary.recall %}
+    <div class="mb-3" data-testid="stats-fact-kinds">
+      <div class="flex items-baseline justify-between mb-1.5">
+        <h3 class="text-sm font-semibold text-gray-900">Check the Source</h3>
+        <span class="text-xs text-gray-500 tabular-nums">{{ fact_summary.sources_checked|digit_groups }} source{{ fact_summary.sources_checked|pluralize }} checked{% if fact_summary.check_accuracy is not None %} &middot; {% widthratio fact_summary.check_accuracy 1 100 %}% checks{% endif %}</span>
+      </div>
+      {% include "beetles/includes/fact_kind_accuracy.html" with by_kind=fact_summary.by_kind %}
+    </div>
+    {% endif %}
+
+    {% if losses.answers or report.monthly|length > 1 %}
+    <details class="group border border-gray-200 rounded-xl bg-white" data-testid="stats-more-details">
+      <summary class="flex items-center justify-between gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 cursor-pointer list-none hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
+        <span>Where you lost points &amp; monthly trend</span>
+        <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i>
+      </summary>
+      <div class="px-4 pb-4 pt-2 border-t border-gray-100 space-y-5">
+        {% if losses.answers %}
+        {% include "beetles/includes/game_losses.html" with losses=losses period="last 30 days" %}
+        {% endif %}
+        {% if report.monthly|length > 1 %}
+        <div>
+          <h3 class="text-sm font-semibold text-gray-900 mb-2">Last six months</h3>
+          <div class="border border-gray-200 rounded-lg overflow-hidden">
+            <table class="w-full text-sm">
+              <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider">
+                <tr>
+                  <th class="py-2 pl-4 pr-2 text-left">Month</th>
+                  <th class="py-2 px-2 text-right">Labelled</th>
+                  <th class="py-2 pl-2 pr-4 text-left w-1/2">Accuracy</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for m in report.monthly %}
+                <tr class="border-t border-gray-100">
+                  <td class="py-2 pl-4 pr-2 text-gray-900 whitespace-nowrap">{{ m.month|date:"M Y" }}</td>
+                  <td class="py-2 px-2 text-right tabular-nums">{{ m.labelled }}</td>
+                  <td class="py-2 pl-2 pr-4">
+                    {% if m.accuracy is not None %}
+                    <div class="flex items-center gap-2" title="{{ m.judged }} scored ranks">
+                      <div class="flex-1 h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                        <div class="h-full rounded-full scale-fill-{{ m.accuracy|scale }}" style="width: {% widthratio m.accuracy 1 100 %}%"></div>
+                      </div>
+                      <span class="text-xs text-gray-600 tabular-nums w-9 text-right">{% widthratio m.accuracy 1 100 %}%</span>
+                    </div>
+                    {% else %}<span class="text-gray-500">&mdash;</span>{% endif %}
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </details>
+    {% endif %}
+  </section>
 
   <div class="lb-cols">
   <div class="lb-main">
+  <h2 class="text-lg font-semibold text-gray-900 mb-3">Leaderboard</h2>
 
-  {# G3: All, Images, and Reading tabs in one segmented strip #}
-  <div class="tab-segmented-group grid grid-cols-3 w-full mb-3 text-xs sm:text-sm" role="tablist" aria-label="Game scope" data-testid="lb-tabs">
-    {% for key, label in tabs.items %}
-    <a href="?tab={{ key }}&period={{ period }}{% if q %}&q={{ q|urlencode }}{% endif %}"
-       class="tab-segment truncate {% if tab == key %}tab-segment-active{% else %}tab-segment-inactive{% endif %}"
-       {% if tab == key %}aria-current="page"{% endif %}>{{ label }}</a>
-    {% endfor %}
-  </div>
-
-  <form method="get" class="flex flex-wrap items-center gap-2 mb-4" role="search">
-    <input type="hidden" name="tab" value="{{ tab }}">
+  <form method="get" class="flex flex-wrap items-center gap-2 mb-3" role="search">
     <input type="search" name="q" value="{{ q }}" placeholder="Search players&hellip;" aria-label="Search players"
       class="h-10 px-3 flex-1 min-w-40 border border-gray-300 rounded-lg">
-    <select name="sort" class="select-chevron h-10 px-3 border border-gray-300 rounded-lg bg-white" aria-label="Sort by" onchange="this.form.submit()">
+    <select name="tab" class="select-chevron h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Game scope" data-testid="lb-tabs" onchange="this.form.submit()">
+      {% for key, label in tabs.items %}<option value="{{ key }}" {% if tab == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <select name="sort" class="select-chevron h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Sort by" onchange="this.form.submit()">
       {% for key, label in sorts.items %}<option value="{{ key }}" {% if sort == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
     <input type="hidden" name="period" value="{{ period }}">
