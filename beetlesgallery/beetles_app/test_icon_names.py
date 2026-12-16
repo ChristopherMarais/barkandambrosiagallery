@@ -21,3 +21,23 @@ class IconNameTests(SimpleTestCase):
         page = (TEMPLATES / "beetles" / "tool_classify.html").read_text(encoding="utf-8")
         self.assertIn('<i id="cropIcon" class="fi fi-rr-tool-crop cls-icon"></i>', page)
         self.assertIn("'fi-rr-expand' : 'fi-rr-tool-crop'", page)
+
+    def test_interactions_and_no_preview_use_uicons_instead_of_inline_svg_icons(self):
+        interactions = (TEMPLATES / "beetles" / "interactions_preview.html").read_text(encoding="utf-8")
+        self.assertNotIn("<svg", interactions)
+        for icon in (
+            "fi-rr-angle-small-down",
+            "fi-rr-search",
+            "fi-rr-cross",
+            "fi-rr-arrow-up-right-from-square",
+            "fi-rr-check",
+        ):
+            self.assertIn(icon, interactions)
+
+        no_preview = (TEMPLATES / "beetles" / "includes" / "_no_preview.html").read_text(encoding="utf-8")
+        self.assertNotIn("<svg", no_preview)
+        self.assertIn("fi-rr-picture", no_preview)
+
+        browser = (TEMPLATES / "beetles" / "image_browser.html").read_text(encoding="utf-8")
+        self.assertNotIn("<svg", browser)
+        self.assertIn("fi-rr-picture", browser)
