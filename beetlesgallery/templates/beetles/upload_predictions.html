@@ -16,7 +16,7 @@
 <section class="max-w-4xl space-y-6" data-testid="upload-predictions-page">
   <div>
     <h1 class="page-title">Upload predictions</h1>
-    <p class="text-sm text-gray-600 mt-1 max-w-2xl" data-testid="predictions-intro">
+    <p class="page-intro max-w-2xl" data-testid="predictions-intro">
       Upload an AI model's species guesses for ROIs. They appear as an unverified suggestion on ROIs that
       have no species label yet, and they set how hard the game treats each image.
       A prediction never changes an ROI's label.
@@ -85,7 +85,8 @@
 <div id="modal-upload-predictions" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-predictions" role="dialog" aria-modal="true">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-upload-predictions')"></div>
   <div class="flex min-h-screen items-center justify-center p-4 text-center">
-    <div class="relative w-full max-w-lg transform overflow-hidden rounded-lg bg-white text-left shadow-xl transition-all">
+    <div class="relative w-full max-w-lg transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all">
+      <button type="button" onclick="closeModal('modal-upload-predictions')" aria-label="Close" class="absolute top-4 right-4 z-10 text-gray-400 hover:text-gray-600 transition hit-area"><i class="fi fi-rr-cross text-lg"></i></button>
       <form method="post" id="form-upload-predictions" enctype="multipart/form-data">
         {% csrf_token %}
         <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
@@ -100,12 +101,12 @@
 
                 <div class="flex gap-3 mb-6">
                   <a href="{% static 'downloads/predictions_upload_template.csv' %}"
-                    class="flex-1 flex items-center justify-center gap-2 rounded-lg border border-dashed border-gray-300 bg-gray-50 px-3 py-3 text-sm font-bold text-gray-600 hover:bg-gray-100 hover:border-gray-400 hover:text-gray-800 transition text-center">
+                    class="btn-secondary flex-1 py-2.5 text-center">
                     <i class="fi fi-rr-download"></i>
                     <span>Download CSV template</span>
                   </a>
                   <button type="button" onclick="openModal('modal-prediction-columns')"
-                    class="flex-1 flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-3 text-sm font-bold text-gray-600 hover:bg-gray-50 hover:text-gray-600 transition shadow-xs">
+                    class="btn-secondary flex-1 py-2.5">
                     <i class="fi fi-rr-book-alt"></i>
                     <span>What the columns mean</span>
                   </button>

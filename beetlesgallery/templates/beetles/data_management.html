@@ -20,7 +20,7 @@
 
   {# --- Page Header --- #}
   <h1 class="page-title">My data</h1>
-  <p class="text-sm text-gray-600 mt-1 mb-8 max-w-2xl" data-testid="data-actions-intro">
+  <p class="page-intro mb-8 max-w-2xl" data-testid="data-actions-intro">
     To download images, use the <a href="{% url 'beetles_image_browser' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="data-browse-link">Image Browser</a>.{% if areas.upload or areas.update %} <a href="{% url 'images_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="images-data-link">Images &rarr; Data</a>{% endif %}{% if areas.bulk_facts or areas.species_tables or areas.load_data %}{% if areas.upload or areas.update %} &middot;{% endif %} <a href="{% url 'taxonomy_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="taxonomy-data-link">Taxonomy &rarr; Data</a>{% endif %}
   </p>
 
@@ -33,7 +33,7 @@
 
       {# --- TABLE 1: MY DOWNLOADS --- #}
       <div>
-        <h3 class="text-xl font-semibold mb-3 text-gray-800">My downloads</h3>
+        <h3 class="text-base font-semibold mb-3 text-gray-900">My downloads</h3>
         <p class="text-sm text-gray-500 mb-4">
           Downloads are kept for 14 days, then deleted. You can always ask for them again from the gallery.
         </p>
@@ -74,7 +74,7 @@
                 <td class="px-4 py-3" id="status-download-{{ job.id }}">
                   {% if job.status == 'ready' %}
                   <span
-                    class="inline-flex items-center justify-center w-28 rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
+                    class="inline-flex items-center justify-center w-28 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-800 whitespace-nowrap">
                     Ready
                   </span>
                   {% if job.expires_at %}
@@ -84,7 +84,7 @@
                   {% endif %}
                   {% elif job.status == 'failed' %}
                   <span
-                    class="inline-flex items-center justify-center w-28 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800"
+                    class="inline-flex items-center justify-center w-28 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800 whitespace-nowrap"
                     title="{{ job.error_message }}">
                     Failed
                   </span>
@@ -94,17 +94,17 @@
                   {% endif %}
                   {% elif job.status == 'expired' %}
                   <span
-                    class="inline-flex items-center justify-center w-28 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
+                    class="inline-flex items-center justify-center w-28 rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600 whitespace-nowrap">
                     Expired
                   </span>
                   {% elif job.status == 'building' or job.status == 'pending' %}
                   <span
-                    class="inline-flex items-center justify-center w-28 rounded-full bg-gray-200 px-2 py-0.5 text-xs font-medium text-gray-700 animate-pulse">
+                    class="inline-flex items-center justify-center w-28 rounded-full bg-gray-200 px-2.5 py-0.5 text-xs font-medium text-gray-700 animate-pulse whitespace-nowrap">
                     {{ job.get_status_display }}
                   </span>
                   {% else %}
                   <span
-                    class="inline-flex items-center justify-center w-28 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-800">
+                    class="inline-flex items-center justify-center w-28 rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600 whitespace-nowrap">
                     {{ job.get_status_display }}
                   </span>
                   {% endif %}
@@ -172,7 +172,7 @@
       <div>
         <div class="border-t border-gray-200 mb-8"></div>
 
-        <h3 class="text-xl font-semibold mb-3 text-gray-800">My uploads</h3>
+        <h3 class="text-base font-semibold mb-3 text-gray-900">My uploads</h3>
 
         <div id="table-uploads" data-restriction="max-h-80"
           class="rounded-lg border border-gray-200 bg-white wide-table max-h-80 transition-all duration-500 ease-in-out relative">
@@ -195,12 +195,12 @@
                 <td class="px-4 py-3" id="status-upload-{{ b.id }}">
                   {% if b.status == "imported" %}
                   <span
-                    class="inline-flex items-center justify-center w-28 rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Imported</span>
+                    class="inline-flex items-center justify-center w-28 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-800 whitespace-nowrap">Imported</span>
                   {% elif b.status == "validated" %}
                   <span
-                    class="inline-flex items-center justify-center w-28 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-800">Validated</span>
+                    class="inline-flex items-center justify-center w-28 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-800 whitespace-nowrap">Validated</span>
                   {% elif b.status == "rejected" or b.status == "import_failed" %}
-                    <span class="inline-flex items-center justify-center w-28 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
+                    <span class="inline-flex items-center justify-center w-28 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800 whitespace-nowrap">
                       {{ b.get_status_display }}
                     </span>
                     {% if b.error_report_file %}
@@ -208,7 +208,7 @@
                         class="ml-2 text-xs text-red-600 underline hover:no-underline hit-area">Details</button>
                     {% endif %}
                   {% else %}
-                    <span class="inline-flex items-center justify-center w-28 rounded-full bg-gray-200 px-2 py-0.5 text-xs font-medium text-gray-700 animate-pulse">
+                    <span class="inline-flex items-center justify-center w-28 rounded-full bg-gray-200 px-2.5 py-0.5 text-xs font-medium text-gray-700 animate-pulse whitespace-nowrap">
                       {{ b.get_status_display }}
                     </span>
                   {% endif %}
@@ -242,7 +242,7 @@
       <div>
         <div class="border-t border-gray-200 mb-8"></div>
 
-        <h3 class="text-xl font-semibold mb-3 text-gray-800">My updates</h3>
+        <h3 class="text-base font-semibold mb-3 text-gray-900">My updates</h3>
 
         <div id="table-updates" data-restriction="max-h-80"
           class="rounded-lg border border-gray-200 bg-white wide-table max-h-80 transition-all duration-500 ease-in-out relative">
@@ -265,12 +265,12 @@
                 <td class="px-4 py-3" id="status-update-{{ u.id }}">
                   {% if u.status == "applied" %}
                   <span
-                    class="inline-flex items-center justify-center w-28 rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Applied</span>
+                    class="inline-flex items-center justify-center w-28 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-800 whitespace-nowrap">Applied</span>
                   {% elif u.status == "validated" %}
                   <span
-                    class="inline-flex items-center justify-center w-28 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-800">Validated</span>
+                    class="inline-flex items-center justify-center w-28 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-800 whitespace-nowrap">Validated</span>
                   {% elif u.status == "rejected" or u.status == "apply_failed" %}
-                    <span class="inline-flex items-center justify-center w-28 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
+                    <span class="inline-flex items-center justify-center w-28 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800 whitespace-nowrap">
                       {{ u.get_status_display }}
                     </span>
                     {% if u.report_file %}
@@ -281,7 +281,7 @@
                         class="ml-2 text-xs text-red-600 underline hover:no-underline hit-area">Details</button>
                     {% endif %}
                   {% else %}
-                    <span class="inline-flex items-center justify-center w-28 rounded-full bg-gray-200 px-2 py-0.5 text-xs font-medium text-gray-700 animate-pulse">
+                    <span class="inline-flex items-center justify-center w-28 rounded-full bg-gray-200 px-2.5 py-0.5 text-xs font-medium text-gray-700 animate-pulse whitespace-nowrap">
                       {{ u.get_status_display }}
                     </span>
                   {% endif %}
@@ -318,16 +318,16 @@
 </section>
 
 {# --- Log Modal & Script --- #}
-<div id="log-modal" onclick="if(event.target === this) closeModal('log-modal')"
-  class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+<div id="log-modal" onclick="if(event.target === this) closeModal('log-modal')" role="dialog" aria-modal="true" aria-labelledby="log-modal-title"
+  class="fixed inset-0 z-50 hidden bg-gray-900/50 backdrop-blur-xs flex items-center justify-center p-4">
 
   <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[80vh] flex flex-col overflow-hidden">
 
     <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
       <h3 id="log-modal-title" class="text-lg font-semibold text-gray-800 flex items-center gap-2">
       </h3>
-      <button type="button" onclick="closeModal('log-modal')" aria-label="Close" class="text-gray-500 hover:text-gray-800 transition hit-area">
-        <i class="fi fi-rr-cross"></i>
+      <button type="button" onclick="closeModal('log-modal')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
+        <i class="fi fi-rr-cross text-lg"></i>
       </button>
     </div>
 
@@ -339,9 +339,8 @@
       </pre>
     </div>
 
-    <div class="px-6 py-3 border-t border-gray-200 bg-white flex justify-end">
-      <button onclick="closeModal('log-modal')"
-        class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-sm font-medium transition">
+    <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end">
+      <button type="button" onclick="closeModal('log-modal')" class="btn-secondary">
         Close
       </button>
     </div>
@@ -414,6 +413,12 @@
     if (e.target === this) closeLogModal();
   });
 
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    const modal = document.getElementById('log-modal');
+    if (modal && !modal.classList.contains('hidden')) closeModal('log-modal');
+  });
+
   document.addEventListener('DOMContentLoaded', function () {
     function fetchUpdates() {
       fetch("{% url 'stream_updates' %}", { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
@@ -476,7 +481,7 @@
     if (safeLabel && typeof safeLabel === "string") {
       safeLabel = safeLabel.charAt(0).toUpperCase() + safeLabel.slice(1);
     }
-    let html = `<span class="inline-flex items-center justify-center px-3 py-1 rounded-full text-xs font-medium capitalize whitespace-nowrap ${badgeClass}" style="text-transform: capitalize;">${safeLabel}</span>`;
+    let html = `<span class="inline-flex items-center justify-center w-28 rounded-full px-2.5 py-0.5 text-xs font-medium capitalize whitespace-nowrap ${badgeClass}" style="text-transform: capitalize;">${safeLabel}</span>`;
     if (fileUrl) {
       html += `<button onclick="viewLog('${inlineJsArg(fileUrl)}', '${linkText}')" class="ml-2 text-xs ${linkClass} underline hover:no-underline hit-area">${linkText}</button>`;
     } else if (errorMessage) {

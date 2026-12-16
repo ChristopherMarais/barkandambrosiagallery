@@ -718,7 +718,7 @@
   }
 
   function groupDigits(n) {
-    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
+    return typeof window.digitGroupsText === "function" ? window.digitGroupsText(n) : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f");
   }
 
   function ensureBranchRendered(li) {
@@ -765,7 +765,7 @@
       '<span class="tree-toggle-icon">+</span>' +
       '<span class="tree-label">' +
         escapeHtml(node.name) +
-        ' <span class="tree-count">(' + node.speciesCount + ' species)</span>' +
+        ' <span class="tree-count">(' + digitGroupsText(node.speciesCount) + ' species)</span>' +
       '</span>';
 
     const browseLink = browseImagesLink(node, node.name);
@@ -850,6 +850,7 @@
    * Populate the right-hand detail panel for the clicked species.
    */
   function showSpeciesDetail(node) {
+    closeSuggestions();
     var seq = ++speciesDetailSeq;
     const ref = SPECIES_MAP[node.species_id] || {};
     const scientificName = ref.scientificName || node.scientific_name || "—";
@@ -863,11 +864,11 @@
       openMobileSpecies(node.species_id);
     }
 
-    function fieldRow(label, value) {
+    function fieldRow(label, value, italic) {
       if (!value) return "";
       return '<div style="display:flex; padding:5px 0; border-bottom:1px solid #f3f4f6;">' +
         '<span style="width:140px; min-width:140px; font-size:0.85rem; font-weight:500; color:#6b7280;">' + label + '</span>' +
-        '<span style="font-size:0.85rem; color:#1f2937; min-width:0; overflow-wrap:anywhere;">' + escapeHtml(value) + '</span>' +
+        '<span' + (italic ? ' class="italic"' : '') + ' style="font-size:0.85rem; color:#1f2937; min-width:0; overflow-wrap:anywhere;' + (italic ? ' font-style:italic;' : '') + '">' + escapeHtml(value) + '</span>' +
         '</div>';
     }
 
@@ -905,11 +906,11 @@
           fieldRow("Subfamily",        ref.subfamily) +
           fieldRow("Tribe",            ref.tribe) +
           fieldRow("Subtribe",         ref.subtribe) +
-          fieldRow("Genus",            ref.genus) +
-          fieldRow("Species",          ref.species) +
+          fieldRow("Genus",            ref.genus, true) +
+          fieldRow("Species",          ref.species, true) +
           fieldRow("Authority",        ref.scientificNameAuthority) +
-          fieldRow("Subspecies",       ref.subspecies) +
-          fieldRow("Original genus",   ref.originalGenus) +
+          fieldRow("Subspecies",       ref.subspecies, true) +
+          fieldRow("Original genus",   ref.originalGenus, true) +
         '</div>' +
       '</details>' +
       '<details class="kg-collapsible" id="synonyms-section" data-testid="synonyms-collapsible">' +
@@ -1011,6 +1012,7 @@
   }
 
   function showGroupDetail(node, li) {
+    closeSuggestions();
     speciesDetailSeq++;
     document.querySelectorAll(".tree-species-btn--active").forEach(function (el) {
       el.classList.remove("tree-species-btn--active");
@@ -1240,12 +1242,28 @@
   var currentResults = [];
   var ajaxAbortController = null;
 
+  function closeSuggestions() {
+    currentResults = [];
+    selectedSuggestionIndex = -1;
+    if (ajaxAbortController) {
+      ajaxAbortController.abort();
+      ajaxAbortController = null;
+    }
+    var el = suggestionsEl || document.getElementById("taxonomy-suggestions");
+    if (el) {
+      el.innerHTML = "";
+      el.style.display = "none";
+    }
+  }
+
   function renderUnifiedResults(results) {
     currentResults = results || [];
     selectedSuggestionIndex = -1;
     if (!currentResults.length) {
-      suggestionsEl.innerHTML = "";
-      suggestionsEl.style.display = "none";
+      if (suggestionsEl) {
+        suggestionsEl.innerHTML = "";
+        suggestionsEl.style.display = "none";
+      }
       return;
     }
     suggestionsEl.innerHTML = currentResults.map(function (item, i) {

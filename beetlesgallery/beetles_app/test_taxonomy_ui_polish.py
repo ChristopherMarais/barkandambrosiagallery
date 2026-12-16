@@ -114,7 +114,7 @@ class TaxonomyUiPolishTests(PageBehaviourCase):
 
         page = self.page()
         # the image count now sits beside the picture icon instead of after the word "images"
-        self.assertIn("node.speciesCount + ' species)", page)
+        self.assertIn("digitGroupsText(node.speciesCount) + ' species)", page)
         self.assertIn("const count = node.imageCount || 0;", page)
         self.assertNotIn("' images)", page)
 

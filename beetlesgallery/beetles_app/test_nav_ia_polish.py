@@ -229,4 +229,5 @@ class StaticTemplateGuardsTests(SimpleTestCase):
         bulk_src = (TEMPLATES / "beetles/fact_bulk.html").read_text(encoding="utf-8")
         self.assertIn('label="Taxonomy data"', bulk_src)
         load_src = (TEMPLATES / "beetles/knowledge_load.html").read_text(encoding="utf-8")
-        self.assertNotIn('includes/back_link.html', load_src)
+        self.assertIn('includes/back_link.html', load_src)
+        self.assertIn('label="Taxonomy data"', load_src)
