@@ -143,6 +143,10 @@ _BASE62_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwx
 class DraftError(Exception):
     """Base error for species draft operations."""
 
+    def __init__(self, message: str = "", *, code: str = ""):
+        self.code = code
+        super().__init__(message)
+
 
 class DraftValidationError(DraftError):
     """Invalid input or business-rule violation (HTTP 400)."""
@@ -928,14 +932,17 @@ def publish_draft(user, note: str) -> SpeciesVersionLog:
     """Atomically apply staged species/synonym edits, export & archive CSVs, log the version, and clear caches."""
     cleaned_note = _clean_note(note)
     if not cleaned_note:
-        raise DraftValidationError("A version note is required before publishing.")
+        raise DraftValidationError("A version note is required before publishing.", code="note_required")
     if len(cleaned_note) > MAX_NOTE_LENGTH:
-        raise DraftValidationError(f"Version note must be {MAX_NOTE_LENGTH} characters or fewer.")
+        raise DraftValidationError(
+            f"Version note must be {MAX_NOTE_LENGTH} characters or fewer.",
+            code="note_too_long",
+        )
 
     with transaction.atomic():
         session = _get_locked_session()
         if session is None:
-            raise DraftValidationError("There is no active species draft to publish.")
+            raise DraftValidationError("There is no active species draft to publish.", code="no_active_draft")
 
         if session.editor_id != user.pk:
             raise DraftLockConflict(
@@ -946,7 +953,7 @@ def publish_draft(user, note: str) -> SpeciesVersionLog:
 
         changes = list(session.changes.all().order_by("created_at", "id"))
         if not changes:
-            raise DraftValidationError("No staged changes to publish.")
+            raise DraftValidationError("No staged changes to publish.", code="no_staged_changes")
 
         review_snapshot = review_draft(session)
         ordered_changes = sorted(changes, key=lambda c: (PUBLISH_ORDER.get(c.kind, 99), c.created_at, c.id))

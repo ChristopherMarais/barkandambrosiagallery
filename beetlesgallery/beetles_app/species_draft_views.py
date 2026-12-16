@@ -23,9 +23,9 @@ def _parse_payload(request) -> dict:
         try:
             data = json.loads(request.body.decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
-            raise draft.DraftValidationError("Invalid JSON request body.")
+            raise draft.DraftValidationError("Invalid JSON request body.", code="invalid_json")
         if not isinstance(data, dict):
-            raise draft.DraftValidationError("Request body must be a JSON object.")
+            raise draft.DraftValidationError("Request body must be a JSON object.", code="invalid_object")
         return data
     return request.POST.dict()
 
@@ -46,6 +46,16 @@ def _to_bool(value) -> bool:
     return str(value or "").strip().lower() in ("1", "true", "yes", "on")
 
 
+_VALIDATION_MESSAGES = {
+    "invalid_json": "Invalid JSON request body.",
+    "invalid_object": "Request body must be a JSON object.",
+    "note_required": "A version note is required before publishing.",
+    "note_too_long": "Version note is too long.",
+    "no_active_draft": "There is no active species draft to publish.",
+    "no_staged_changes": "No staged changes to publish.",
+}
+
+
 def _error_response(exc: draft.DraftError) -> JsonResponse:
     if isinstance(exc, draft.DraftLockConflict):
         return JsonResponse(
@@ -60,7 +70,8 @@ def _error_response(exc: draft.DraftError) -> JsonResponse:
         )
     if isinstance(exc, draft.DraftNotFoundError):
         return JsonResponse({"ok": False, "error": "Draft not found."}, status=404)
-    return JsonResponse({"ok": False, "error": "Invalid draft request."}, status=400)
+    message = _VALIDATION_MESSAGES.get(getattr(exc, "code", ""), "Invalid draft request.")
+    return JsonResponse({"ok": False, "error": message}, status=400)
 
 
 @area_required((TAXONOMY_BROWSE, SPECIES), on_denied="json")
