@@ -937,13 +937,15 @@ def accuracy_by_kind(player, since=None):
     return out
 
 
-def flags_that_led_to_update(player_ids=None, since=None):
+def flags_that_led_to_update(player_ids=None, since=None, subjects=None):
     """{player_id: count} of flagged facts (flag=SENT) whose fact later received a live editor update."""
     qs = FactGameAnswer.objects.filter(flag=Flag.SENT, source_shown=True, answered_at__isnull=False).exclude(fact_id="")
     if player_ids is not None:
         qs = qs.filter(player_id__in=list(player_ids))
     if since is not None:
         qs = qs.filter(answered_at__gte=since)
+    if subjects is not None:
+        qs = qs.filter(subject__in=subjects)
     flagged = list(qs.values_list("player_id", "fact_id", "answered_at"))
     if not flagged:
         return {}
