@@ -225,3 +225,11 @@ class DetailUiPolishTests(PageBehaviourCase):
         bare_page = self.page(bare)
         self.assertIn('data-testid="detail-record-id"', bare_page)
         self.assertIn(f'data-copy-id="{bare.id}"', bare_page)
+
+    def test_pagers_use_uicon_arrows(self):
+        make_beetle(image=self.roi.image_asset, bbox="unvalidated")
+        page = self.page()
+        self.assertIn("fi-rr-angle-left", page)
+        self.assertIn("fi-rr-angle-right", page)
+        self.assertNotIn("M15 19l-7-7 7-7", page)
+        self.assertNotIn("M9 5l7 7-7 7", page)
