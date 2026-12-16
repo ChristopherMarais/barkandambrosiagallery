@@ -318,10 +318,15 @@ class TaxonEditLockAndConfirmationTests(KnowledgeCase):
         self.assertIn('data-testid="taxonomy-lock-status"', html)
         self.assertNotIn('data-testid="taxonomy-exit-edit"', html)
 
-        # Confirmation modal hooks exist on edit/add forms, NOT on Flag for review
+        # Confirmation modal hooks exist on edit/add forms, NOT on Flag for review (read-only card)
         card_html = self.client.get(reverse("fact_card", args=["f1"]), {"edit": "1"}).content.decode()
         self.assertIn("data-kg-confirm=", card_html)
-        flag_form = card_html[card_html.index('id="kg-why"'):card_html.index("</form>", card_html.index('id="kg-why"'))]
+        self.assertNotIn('id="kg-why"', card_html)
+
+        ro_card_html = self.client.get(reverse("fact_card", args=["f1"])).content.decode()
+        flag_form = ro_card_html[
+            ro_card_html.index('id="kg-why"'):ro_card_html.index("</form>", ro_card_html.index('id="kg-why"'))
+        ]
         self.assertNotIn("data-kg-confirm", flag_form)
 
         add_html = self.client.get(reverse("fact_add"), {"taxon": "species:T-1", "predicate": "has_host"}).content.decode()
