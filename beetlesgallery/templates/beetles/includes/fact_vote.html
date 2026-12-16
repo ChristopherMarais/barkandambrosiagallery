@@ -4,7 +4,7 @@
 <div class="kg-vote" data-testid="flag-review">
   <div class="kg-vote-row">
     <button type="button" class="kg-vote-btn kg-vote-question{% if flagged_by_me %} kg-mine{% endif %}" data-kg-question data-testid="flag-fact-btn" aria-controls="kg-why" aria-expanded="{% if open_flag or draft_reason %}true{% else %}false{% endif %}">
-      <svg class="kg-flag-svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5v11"/><path d="M3 3h8.5l-1.75 3L11.5 9H3"/></svg>
+      <i class="fi fi-rr-flag kg-flag-icon" aria-hidden="true"></i>
       <span>{% if flagged_by_me %}Flagged for review{% else %}Flag this fact for review{% endif %}</span>
     </button>
     {% if flagged_by_me %}

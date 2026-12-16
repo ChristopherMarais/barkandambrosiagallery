@@ -37,7 +37,7 @@
   {% if names %}
   <div class="kg">
     <details class="kg-collapsible kg-section">
-      <summary><span class="kg-collapsible-title">Described names <span class="kg-collapsible-count">{{ names|length }} name{{ names|length|pluralize }}</span></span><svg class="kg-collapsible-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></summary>
+      <summary><span class="kg-collapsible-title">Described names <span class="kg-collapsible-count">{{ names|length }} name{{ names|length|pluralize }}</span></span><i class="fi fi-rr-angle-small-down kg-collapsible-chevron" aria-hidden="true"></i></summary>
       <div class="kg-collapsible-body">
         <ul class="kg-list kg-works-list">{% for n in names %}<li{% if forloop.counter > 8 %} hidden{% endif %}><i>{{ n.described_scientific_name }}</i> <small class="kg-inline">{{ n.described_scientific_name_authority|default:"" }}</small></li>{% endfor %}</ul>
         {% if names|length > 8 %}<button type="button" class="kg-all" data-kg-all>Show all {{ names|length }} names</button>{% endif %}

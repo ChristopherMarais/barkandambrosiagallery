@@ -22,7 +22,7 @@
     box = document.createElement("dialog");
     box.id = "fact-dialog";
     box.setAttribute("aria-label", "One fact and its sources");
-    box.innerHTML = '<div class="kg-dialog-inner kg"><button type="button" class="kg-close" aria-label="Close">×</button>' +
+    box.innerHTML = '<div class="kg-dialog-inner kg"><button type="button" class="kg-close" aria-label="Close"><i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i></button>' +
       '<div class="kg-dialog-body"></div></div>' +
       '<div class="kg-nav"><button type="button" data-kg-step="-1">‹ Previous</button><span></span>' +
       '<button type="button" data-kg-step="1">Next ›</button></div>';

@@ -623,6 +623,8 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         self.assertIn('aria-label="How it works"', browser_html)
         self.assertIn("fi-rr-info", browser_html)
         self.assertNotIn("<span>How it works</span>", browser_html)
+        self.assertNotIn("kg-flag-svg", browser_html)
+        self.assertNotIn('class="kg-collapsible-chevron" fill="none"', browser_html)
         self.assertIn('data-testid="taxonomy-info-dialog"', browser_html)
         self.assertIn("Flag a fact", browser_html)
         # Taxonomy details and Described synonyms appear above KG facts (#facts-section)
@@ -647,5 +649,10 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
             self.assertNotIn('data-testid="changes-link"', panel_html)
             self.assertNotIn('data-testid="facts-csv"', panel_html)
             self.assertNotIn('class="kg-jump"', panel_html)
+            self.assertIn("fi-rr-angle-small-down", panel_html)
+            self.assertNotIn('class="kg-collapsible-chevron" fill="none"', panel_html)
+            self.assertNotIn("M3 2.5v11", panel_html)
+        species_panel = self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"}).content.decode()
+        self.assertIn("fi-rr-flag", species_panel)
 
 

@@ -12,7 +12,7 @@
           <span class="kg-what"><i>{{ item.species }}</i></span>
           <span class="kg-works">View sources</span>
         </button>
-        {% if areas.facts_vote %}<button type="button" class="kg-flag-icon-btn" data-fact-flag="{{ item.fact }}" title="Flag this fact for editor review" aria-label="Flag fact for review"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5v11"/><path d="M3 3h8.5l-1.75 3L11.5 9H3"/></svg></button>{% endif %}
+        {% if areas.facts_vote %}<button type="button" class="kg-flag-icon-btn" data-fact-flag="{{ item.fact }}" title="Flag this fact for editor review" aria-label="Flag fact for review"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>{% endif %}
         {% if item.source_url %}<a href="{{ item.source_url }}" target="_blank" rel="noopener" class="kg-src-link" data-testid="fact-primary-source" title="Source: {{ item.source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}
       </div>
     </li>
