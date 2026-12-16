@@ -562,7 +562,8 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         self.assertIn('data-testid="glance-table"', panel_html)
         self.assertIn('data-testid="fact-primary-source"', panel_html)
         self.assertIn("https://example.org/a", panel_html)
-        self.assertIn("publication", panel_html)
+        self.assertIn("source", panel_html)
+        self.assertNotIn(" work", panel_html)
         # Explicit section header units instead of mysterious bare counts
         self.assertIn("fact", panel_html)
         self.assertIn("place", panel_html)

@@ -28,7 +28,7 @@ pages while the taxonomy browser renders them.
             <div class="kg-glance-item">
               <button type="button" data-fact="{{ glance.length_fact_id }}">{{ glance.length }}</button>
               <span class="kg-glance-meta">
-                {% if glance.length_works %}<span class="kg-glance-count" title="Reported by {{ glance.length_works|digit_groups_text }} independent publication{{ glance.length_works|pluralize }}">{{ glance.length_works|digit_groups }} publication{{ glance.length_works|pluralize }}</span>{% endif %}
+                {% if glance.length_works %}<span class="kg-glance-count" title="Reported by {{ glance.length_works|digit_groups_text }} independent source{{ glance.length_works|pluralize }}">{{ glance.length_works|digit_groups }} source{{ glance.length_works|pluralize }}</span>{% endif %}
                 {% if areas.facts_vote %}<button type="button" class="kg-flag-icon-btn" data-fact-flag="{{ glance.length_fact_id }}" title="Flag this fact for editor review" aria-label="Flag fact for review"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5v11"/><path d="M3 3h8.5l-1.75 3L11.5 9H3"/></svg></button>{% endif %}
                 {% if glance.length_source_url %}<a href="{{ glance.length_source_url }}" target="_blank" rel="noopener" class="kg-src-link kg-src-link--pill" data-testid="fact-primary-source" title="Source: {{ glance.length_source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}
               </span>
@@ -69,7 +69,7 @@ pages while the taxonomy browser renders them.
                 {% if one.fact %}
                   <button type="button" data-fact="{{ one.fact }}">{% if one.italic %}<i>{{ one.name }}</i>{% else %}{{ one.name }}{% endif %}</button>
                   <span class="kg-glance-meta">
-                    {% if one.works %}<span class="kg-glance-count" title="Reported by {{ one.works|digit_groups_text }} independent publication{{ one.works|pluralize }}">{{ one.works|digit_groups }} publication{{ one.works|pluralize }}</span>{% endif %}
+                    {% if one.works %}<span class="kg-glance-count" title="Reported by {{ one.works|digit_groups_text }} independent source{{ one.works|pluralize }}">{{ one.works|digit_groups }} source{{ one.works|pluralize }}</span>{% endif %}
                     {% if one.question %}<span class="kg-flagged-badge" title="{{ one.question }} flagged for review">Flagged</span>{% endif %}
                     {% if areas.facts_vote %}<button type="button" class="kg-flag-icon-btn{% if one.question %} kg-flag-icon-btn--flagged{% endif %}" data-fact-flag="{{ one.fact }}" title="Flag this fact for editor review" aria-label="Flag fact for review"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5v11"/><path d="M3 3h8.5l-1.75 3L11.5 9H3"/></svg></button>{% endif %}
                     {% if one.source_url %}<a href="{{ one.source_url }}" target="_blank" rel="noopener" class="kg-src-link kg-src-link--pill" data-testid="fact-primary-source" title="Source: {{ one.source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}
@@ -109,8 +109,8 @@ pages while the taxonomy browser renders them.
     {% endif %}
     {% if glance.countries %}
     <figure class="kg-map" data-testid="map">
-      <svg viewBox="0 0 1000 453" role="img" aria-label="Map: recorded in {{ glance.n_countries }} countr{{ glance.n_countries|pluralize:"y,ies" }}"><use href="{{ world }}#world"/>{% for c in glance.countries %}<use href="{{ world }}#{{ c.code }}" class="kg-{{ c.look }}"{% if c.fact %} data-fact="{{ c.fact }}"{% endif %}><title>{{ c.name }}{% if c.species %}: {{ c.species }} species{% elif c.look == "introduced" %} (introduced){% elif c.look == "few" %} (few publications){% endif %}</title></use>{% endfor %}</svg>
-      <figcaption>{% if rank %}Darker: more species{% else %}<i class="kg-key kg-recorded"></i> Recorded{% if glance.any_introduced %}<i class="kg-key kg-introduced"></i> Introduced{% endif %}{% if glance.any_few %}<i class="kg-key kg-few"></i> Few publications{% endif %}{% endif %}</figcaption>
+      <svg viewBox="0 0 1000 453" role="img" aria-label="Map: recorded in {{ glance.n_countries }} countr{{ glance.n_countries|pluralize:"y,ies" }}"><use href="{{ world }}#world"/>{% for c in glance.countries %}<use href="{{ world }}#{{ c.code }}" class="kg-{{ c.look }}"{% if c.fact %} data-fact="{{ c.fact }}"{% endif %}><title>{{ c.name }}{% if c.species %}: {{ c.species }} species{% elif c.look == "introduced" %} (introduced){% elif c.look == "few" %} (few sources){% endif %}</title></use>{% endfor %}</svg>
+      <figcaption>{% if rank %}Darker: more species{% else %}<i class="kg-key kg-recorded"></i> Recorded{% if glance.any_introduced %}<i class="kg-key kg-introduced"></i> Introduced{% endif %}{% if glance.any_few %}<i class="kg-key kg-few"></i> Few sources{% endif %}{% endif %}</figcaption>
     </figure>
     {% endif %}
   </div>
