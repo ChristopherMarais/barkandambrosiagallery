@@ -2204,3 +2204,5 @@ class UserActiveSession(models.Model):
 from .knowledge_models import *   # noqa: E402,F401,F403
 # The reading game on those facts, Check the Source (its own file too)
 from .fact_game_models import *   # noqa: E402,F401,F403
+# Inline species & synonym draft editor + version audit log (its own file too)
+from .species_draft_models import *   # noqa: E402,F401,F403

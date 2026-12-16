@@ -312,6 +312,16 @@ species-list,POST,no access,wrong method,wrong method,wrong method,wrong method,
 species-list,PUT,no access,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 species_csv,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
 species_csv,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+species_draft_discard,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,no access,no access,no access,wrong method
+species_draft_discard,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,no access,page
+species_draft_publish,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,no access,no access,no access,wrong method
+species_draft_publish,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request,no access,no access,no access,no access,no access,bad request
+species_draft_stage,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,no access,no access,no access,wrong method
+species_draft_stage,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request,no access,no access,no access,no access,no access,bad request
+species_draft_status,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+species_draft_status,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+species_draft_unstage,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,no access,no access,no access,wrong method
+species_draft_unstage,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found,no access,no access,no access,no access,no access,not found
 species_images,GET,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
 species_images,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 species_page,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page

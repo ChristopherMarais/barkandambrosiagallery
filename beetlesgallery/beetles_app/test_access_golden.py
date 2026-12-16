@@ -66,6 +66,7 @@ PARAMS = {
     "group_shared": lambda f, who: {"rank": "genus", "name": f["genus"]},
     "group_csv": lambda f, who: {"rank": "genus", "name": f["genus"]},
     "group_open": lambda f, who: {"rank": "genus", "name": f["genus"]},
+    "species_draft_unstage": lambda f, who: {"change_id": 1},
     "interactions_download": lambda f, who: {"name": "dataset", "ext": "csv"},
     "beetle_detail": lambda f, who: {"beetle_id": f["beetle"]},
     "report_roi": lambda f, who: {"beetle_id": f["beetle"]},
