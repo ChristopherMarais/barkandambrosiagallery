@@ -116,13 +116,19 @@ class ReadOnlyBrowserAndEditTabTests(KnowledgeCase):
                     self.assertNotIn('data-testid="edit-taxon"', html)
                     self.assertIn("const EDIT_MODE = false;", html)
 
-        # Group panel in read-only browser also never renders inline "Edit facts" link
+        # Group & species panels in read-only browser never render inline "Edit facts" or "Knowledge graph <ver>" footer
         self.client.force_login(self.facts_editor)
         panel_html = self.client.get(
             reverse("group_page", args=["genus", "Testus"]), {"panel": "1"}
         ).content.decode()
         self.assertNotIn('data-testid="edit-taxon"', panel_html)
         self.assertNotIn("Edit facts", panel_html)
+        self.assertNotIn("Knowledge graph", panel_html)
+
+        species_panel = self.client.get(
+            reverse("species_page", args=["T-1"]), {"panel": "1"}
+        ).content.decode()
+        self.assertNotIn("Knowledge graph", species_panel)
 
     def test_taxonomy_edit_tab_access_and_persistent_edit_mode(self):
         # Anonymous -> redirect to login
