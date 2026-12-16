@@ -326,7 +326,7 @@ def board(sort="score", period="week", q="", limit=50, tab="all"):
     """
     Rows: position, player_id, username, level, level_name, score, accuracy, id_accuracy, sim_accuracy, odd_accuracy,
     select_accuracy, viewed, is_expert, discoveries, sources_checked, is_proven_reader, lit_experts.
-    ``tab``: "all" (unified score, default), "images" (image games only), or "reading" (Check the Source).
+    ``tab``: "all" (unified score, default), "images" (image games only), or "reading" (Fact Check).
     """
     if tab == "reading":
         return reading_board(sort=sort, period=period, q=q, limit=limit)

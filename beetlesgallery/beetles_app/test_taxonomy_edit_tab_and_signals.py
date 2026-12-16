@@ -1,10 +1,10 @@
 """
 Comprehensive tests for PR-T1 (Taxonomy Edit tab, Flagged filter, granular per-category permissions,
-Check the Source proven-reader signals, and direct primary source links):
+Fact Check proven-reader signals, and direct primary source links):
   1. Strictly read-only Taxonomy browser (/taxonomy/) vs dedicated Edit tab (/taxonomy/edit/)
   2. Flagged facts visible on both browsers + Flagged filter toggle + search_all(flagged_only=True)
   3. Granular per-category KG fact permissions (7 sections + umbrella FACTS inclusion + server-side 403)
-  4. Proven-reader Check the Source game indicators (confirmed, contested, unchecked, breakdown)
+  4. Proven-reader Fact Check game indicators (confirmed, contested, unchecked, breakdown)
   5. Direct primary source links (↗) with valid non-nested HTML, safe URL sanitization, and 1 bulk query
 
 Uses tiny synthetic fixtures only (never real knowledge-graph data).
@@ -461,7 +461,7 @@ class CheckTheSourceGameSignalsTests(KnowledgeCase):
 
         card_f4 = self.client.get(reverse("fact_card", args=["f4"])).content.decode()
         self.assertIn('data-testid="fact-game-breakdown"', card_f4)
-        self.assertIn("Check the Source (proven readers): 3 confirmed", card_f4)
+        self.assertIn("Fact Check (proven readers): 3 confirmed", card_f4)
         self.assertIn("1 not in source", card_f4)
         self.assertIn("1 says otherwise", card_f4)
 

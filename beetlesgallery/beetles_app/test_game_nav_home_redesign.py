@@ -1,11 +1,11 @@
 """
 Tests for the Play section navigation and home screen redesign:
 - Top Play tabs: Play, Statistics, Unlocks, Expertise, History (+ Settings for admins)
-- Single-page Play home (no nested in-page tab bar, no Badges link, no Show me around under Play, no standalone Check the Source tile)
+- Single-page Play home (no nested in-page tab bar, no Badges link, no Show me around under Play, no standalone Fact Check tile)
 - Show me around the game lives in How it works
 - Badges live under Unlocks
 - Statistics combines personal stats + Leaderboard (with compact Scope select instead of stacked double tab bars)
-- Check the Source integrated into the in-game mode bar in Play and Check the Source
+- Fact Check integrated into the in-game mode bar in Play and Fact Check
 """
 from django.urls import reverse
 
@@ -83,10 +83,10 @@ class PlayNavAndHomeRedesignTests(ReadingCase):
 
         source = self.client.get(reverse("fact_game")).content.decode()
         self.assertIn('data-testid="fg-mode-bar"', source)
-        for label in ("All modes", "Similarity", "Odd One Out", "Find Them All", "Naming", "Check the Source"):
+        for label in ("All modes", "Similarity", "Odd One Out", "Find Them All", "Naming", "Fact Check"):
             self.assertIn(label, source)
 
-        # When no groups are open, Check the Source disappears from Play toolbar and mode bar hides
+        # When no groups are open, Fact Check disappears from Play toolbar and mode bar hides
         KnowledgeOpenGroup.objects.all().delete()
         play_closed = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         self.assertNotIn('data-testid="play-mode-source"', play_closed)

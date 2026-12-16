@@ -1,5 +1,5 @@
 """
-Check the Source: judging answers against the pages, and judging them again when the facts are updated
+Fact Check: judging answers against the pages, and judging them again when the facts are updated
 (fact_game_scores.py). What an answer earns, what a missed check costs, when a denial goes to the editors, and every
 case in which the points must follow the facts: a removal, its undoing, a correction, an added fact or source, a new
 release, other readers. The rules by themselves are in test_fact_game_rules.py, the pages in test_fact_game_pages.py.
@@ -622,7 +622,7 @@ class AgainAndAgainTests(ReadingCase):
         FactGameAnswer.objects.filter(pk=row.pk).update(points=1, right=False)
         out = io.StringIO()
         call_command("recompute_game_scores", stdout=out)
-        self.assertIn("Check the Source: 1 answer changed.", out.getvalue())
+        self.assertIn("Fact Check: 1 answer changed.", out.getvalue())
         self.assertEqual(stands(row), (True, "", True, WORK))
 
     def test_count_again_updates_player_score_without_global_advisory_lock(self):

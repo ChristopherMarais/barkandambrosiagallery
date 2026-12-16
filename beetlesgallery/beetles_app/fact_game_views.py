@@ -1,5 +1,5 @@
 """
-The page of Check the Source, the reading game (docs/fact_game.md), and what it posts: the next statement, an answer,
+The page of Fact Check, the reading game (docs/fact_game.md), and what it posts: the next statement, an answer,
 a flag. The game itself is in fact_game.py.
 
 The server builds and remembers each statement (a FactGameAnswer row). Its card carries the id of that row and the
@@ -13,17 +13,21 @@ from django.views.decorators.http import require_POST
 
 from . import fact_game, game, game_levels, game_rewards
 from .areas import GAME_FLAG, GAME_PLAY, area_required
+from .fact_game_models import FactGameAnswer
 from .fact_game_rules import JUDGED, SECTIONS
 from .knowledge_people import Refused
 from .models import GamePreference, Taxon
 
-FOCUS = "fact_game_focus"   # in the session: the kind of fact this player wants to read about, "" for any
-GROUP = "fact_game_group"   # in the session (Level 3+): beetle group to focus on, "" for any
+FOCUS = "fact_game_focus"                      # in the session: the kind of fact this player wants to read about, "" for any
+GROUP = "fact_game_group"                      # in the session (Level 3+): beetle group to focus on, "" for any
+SUBMODE = "fact_game_submode"                  # in the session: "" (All), "verify", or "spot"
+SKIPPED_SOURCES = "fact_game_skipped_sources"  # in the session: source_ids skipped during this session (capped at 200)
+MAX_SKIPPED_SOURCES = 200
 GONE = "That one was updated in the meantime. Here is another."
 
 
 def _sync_group_preference(user, raw, info):
-    """Sync a Check the Source taxon selection with the player's GamePreference focus when that rank is unlocked."""
+    """Sync a Fact Check taxon selection with the player's GamePreference focus when that rank is unlocked."""
     if not raw:
         GamePreference.objects.filter(player=user).update(focus_rank="", focus_value="")
         return ""
@@ -67,6 +71,32 @@ def _focus(request, info=None):
     return request.session.get(FOCUS, ""), sess_group
 
 
+def _submode(request):
+    """The selected Fact Check sub-mode in the session: '' (All), 'verify', or 'spot'."""
+    if "submode" in request.POST:
+        raw = request.POST.get("submode", "").strip()
+        request.session[SUBMODE] = raw if raw in fact_game.SUBMODES else ""
+    saved = request.session.get(SUBMODE, "")
+    return saved if saved in fact_game.SUBMODES else ""
+
+
+def _skipped_sources(request):
+    raw = request.session.get(SKIPPED_SOURCES)
+    return [str(s) for s in raw if s] if isinstance(raw, list) else []
+
+
+def _record_skipped_source(request, source_id):
+    if not source_id:
+        return
+    seen = _skipped_sources(request)
+    if source_id in seen:
+        seen.remove(source_id)
+    seen.append(source_id)
+    if len(seen) > MAX_SKIPPED_SOURCES:
+        seen = seen[-MAX_SKIPPED_SOURCES:]
+    request.session[SKIPPED_SOURCES] = seen
+
+
 def _reading(request):
     return render_to_string("beetles/includes/fact_game_reading.html", fact_game.reading(request.user), request)
 
@@ -75,14 +105,23 @@ def _question(request, note=""):
     """The card with the statement this player answers next, or the one that says there is none."""
     info = game_levels.for_player(request.user)
     focus, group = _focus(request, info=info)
+    submode = _submode(request)
     unlocks = fact_game.unlocks_for(request.user, info=info)
+    effective_focus = focus if focus in unlocks["unlocked_sections"] else ""
     effective_group = group if unlocks["can_pick_group"] else ""
-    row = fact_game.next_question(request.user, focus, group=effective_group, enforce_unlocks=True)
+    row = fact_game.next_question(
+        request.user,
+        effective_focus,
+        group=effective_group,
+        enforce_unlocks=True,
+        submode=submode,
+        extra_closed=_skipped_sources(request),
+    )
     group_label = ""
     if row is None and effective_group:
         group_label = dict(fact_game.open_groups_for_picker()).get(effective_group) or fact_game.group_label(effective_group)
     context = {"q": fact_game.question(row) if row is not None else None, "note": note,
-               "focus": dict(fact_game.FOCUS).get(focus, ""), "group": group_label}
+               "focus": dict(fact_game.FOCUS).get(effective_focus, ""), "group": group_label}
     return render_to_string("beetles/includes/fact_game_question.html", context, request)
 
 
@@ -95,6 +134,9 @@ def page(request):
     info = game_levels.for_player(request.user)
     unlocks = fact_game.unlocks_for(request.user, info=info)
     focus, group = _focus(request, info=info)
+    submode = _submode(request)
+    if focus not in unlocks["unlocked_sections"]:
+        focus = ""
     if not unlocks["can_pick_group"]:
         group = ""
     groups = list(fact_game.open_groups_for_picker()) if unlocks["can_pick_group"] else []
@@ -103,6 +145,9 @@ def page(request):
         if label:
             groups.insert(0, (group, label))
     active_rank, _, active_value = group.partition(":") if group else ("", "", "")
+    focus_label = dict(fact_game.FOCUS).get(focus, "")
+    group_short = active_value
+    focus_summary = " \u00b7 ".join(p for p in (group_short, focus_label) if p)
     available_games = set(game_levels.games(info["perks"]))
     choose_game = game_levels.CHOOSE_GAME in info["perks"]
     play_modes = [
@@ -114,6 +159,8 @@ def page(request):
         "available": fact_game.available(),
         "focus": focus,
         "group": group,
+        "submode": submode,
+        "focus_summary": focus_summary,
         "active_focus": {"rank": active_rank, "value": active_value} if active_rank in game_levels.FOCUS_PERK and active_value else None,
         "kinds": fact_game.FOCUS,
         "unlocks": unlocks,
@@ -138,8 +185,10 @@ def answer(request):
     """One answer to one statement. Sent a second time, it gives the first result again and scores nothing."""
     sent = request.POST.get("id", "")
     pick = request.POST.get("pick", "")
-    before = game_rewards.progress(request.user) if pick in JUDGED else None
-    had_badges = game_rewards.earned_badges(request.user) if pick in JUDGED else None
+    Choice = FactGameAnswer.Choice
+    is_skip = pick in (Choice.SKIP, Choice.NO_ACCESS, "")
+    before = None if is_skip else game_rewards.progress(request.user)
+    had_badges = None if is_skip else game_rewards.earned_badges(request.user)
     try:
         if not sent.isdigit() or len(sent) > 15:
             raise fact_game.Gone()
@@ -149,6 +198,8 @@ def answer(request):
         return JsonResponse({"card": _question(request, GONE)})
     except Refused as e:
         return JsonResponse({"error": str(e)}, status=400)
+    if fresh and row.choice == Choice.SKIP and row.source_shown:
+        _record_skipped_source(request, row.source_id)
     # A skipped statement shows nothing about itself: straight on to the next one
     card = _result(request, row) if row.choice in JUDGED else _question(request)
     events = []

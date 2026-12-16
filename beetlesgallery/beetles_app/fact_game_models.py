@@ -1,5 +1,5 @@
 """
-Check the Source, the reading game on the facts from publications (docs/fact_game.md).
+Fact Check, the reading game on the facts from publications (docs/fact_game.md).
 
 A player gets one statement about a species with one source, reads the source and says whether it states that. Every
 statement handed out is a row here, with exactly what was shown, so it can be judged again whenever the fact is updated.
@@ -27,6 +27,7 @@ class FactGameAnswer(models.Model):
         YES = "yes", "Yes, it says this"
         NO = "no", "No, it says something else"
         ABSENT = "absent", "It does not mention this"
+        WRONG_OPT = "wrong_opt", "Picked another option"
         SKIP = "skip", "Skipped"
         NO_ACCESS = "no_access", "Could not open the source"
 
@@ -111,7 +112,7 @@ class FactGameReader(models.Model):
 class PlayerFactSkill(models.Model):
     """
     A player's Literature expertise in one beetle group (subfamily, tribe, or genus), computed strictly from
-    Check the Source reading and recall answers (never stored in PlayerSkill so image-label trust stays image-only).
+    Fact Check reading and recall answers (never stored in PlayerSkill so image-label trust stays image-only).
     """
     class Rank(models.TextChoices):
         SUBFAMILY = "subfamily", "Subfamily"

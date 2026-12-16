@@ -358,7 +358,7 @@ button.kg-row:hover { background: #f3f4f6; }
 [data-kg-flagged-filter] .kg-row:has(.kg-flagged-badge),
 [data-kg-flagged-filter] .kg-pill:has(.kg-flagged-badge) { background: #fffbeb; box-shadow: inset 3px 0 0 #f59e0b; }
 
-/* Check the Source proven-reader agreement badges and fact card breakdown */
+/* Fact Check proven-reader agreement badges and fact card breakdown */
 .kg-game-signal { display: inline-flex; align-items: center; gap: 0.15rem; margin: 0 0.3rem 0 0; padding: 0.05rem 0.4rem; border-radius: 999px; font-size: 0.6875rem; font-weight: 600; white-space: nowrap; }
 .kg-game-signal--confirmed { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
 .kg-game-signal--contested { background: #fffbeb; color: #92400e; border: 1px solid #fcd34d; }

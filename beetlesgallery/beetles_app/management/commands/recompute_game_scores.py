@@ -44,6 +44,6 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(
             f"Re-scored {n} player{'s' if n != 1 else ''}. Experts named {len(applied)} beetle{'s' if len(applied) != 1 else ''}. "
             f"New species found: {len(found)}. Disputed labels flagged: {len(disputed)}."))
-        # The reading game, Check the Source: its answers against the facts as the pages show them now
+        # The reading game, Fact Check: its answers against the facts as the pages show them now
         read = fact_game_scores.rescore(players=ids)
-        self.stdout.write(f"Check the Source: {read} answer{'s' if read != 1 else ''} changed.")
+        self.stdout.write(f"Fact Check: {read} answer{'s' if read != 1 else ''} changed.")

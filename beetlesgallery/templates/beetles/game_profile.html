@@ -65,7 +65,7 @@
 
   {% if p.fact_summary.sources_checked or p.fact_summary.recall %}
   <div class="mb-8" data-testid="profile-fact-kinds">
-    <h2 class="text-lg font-semibold text-gray-900 mb-2">Check the Source</h2>
+    <h2 class="text-lg font-semibold text-gray-900 mb-2">Fact Check</h2>
     {% include "beetles/includes/fact_kind_accuracy.html" with by_kind=p.fact_summary.by_kind %}
   </div>
   {% endif %}

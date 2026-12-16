@@ -1,5 +1,5 @@
 """
-Check the Source: judging the answers again (docs/fact_game.md).
+Fact Check: judging the answers again (docs/fact_game.md).
 
 No answer is judged once and for all. rescore() looks at the pages as they are now and applies the one rule of
 fact_game_rules.py to the answers it is given. It runs after every new answer (for the other answers to that statement),
@@ -91,7 +91,14 @@ def reliable(player, but=None):
 
 def statement_keys(row):
     """What the statement a row showed goes by (fact_game_rules.name_keys)."""
-    said = row.shown.get("statement") or {}
+    shown = row.shown or {}
+    if shown.get("style") == "mcq" and row.kind == rules.MADE:
+        idx = shown.get("picked_index")
+        opts = shown.get("options") or []
+        if isinstance(idx, int) and 0 <= idx < len(opts):
+            said = opts[idx]
+            return rules.name_keys(row.section, said.get("label", ""), said.get("target", ""), said.get("group", ""))
+    said = shown.get("statement") or {}
     return rules.name_keys(row.section, said.get("label", ""), said.get("target", ""), said.get("group", ""))
 
 
@@ -158,6 +165,8 @@ class Pages:
         giving Literature experts in the taxon's group extra weight."""
         readers, counted = [], {row.player_id}   # nobody counts twice: not with an answer and a vote, and never for themselves
         for other in others:
+            if other.choice == rules.WRONG_OPT:
+                continue
             if other.player_id in proven and other.player_id not in counted:
                 counted.add(other.player_id)
                 w = (weights or {}).get(other.player_id, 1.0)
@@ -271,7 +280,7 @@ def score(rows, cause="", others=None):
 
 
 def refresh_fact_skills(players, proven_readers=None):
-    """Recompute PlayerFactSkill (Literature expertise per group) strictly from Check the Source answers."""
+    """Recompute PlayerFactSkill (Literature expertise per group) strictly from Fact Check answers."""
     players = sorted(set(players))
     if not players:
         return
@@ -460,7 +469,7 @@ def facts_changed(subjects):
         subjects = sorted(set(subjects))
         transaction.on_commit(lambda: _after_update(subjects))
     except Exception:
-        logger.exception("Check the Source could not plan to judge its answers again")
+        logger.exception("Fact Check could not plan to judge its answers again")
 
 
 def _after_update(subjects):
@@ -476,7 +485,7 @@ def _after_update(subjects):
             if there.intersection(JUDGED):
                 rescore("updated", subjects=subjects)
     except Exception:
-        logger.exception("Check the Source could not judge its answers again")
+        logger.exception("Fact Check could not judge its answers again")
 
 
 def _new_release():

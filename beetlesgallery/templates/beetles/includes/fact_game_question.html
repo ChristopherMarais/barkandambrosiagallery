@@ -1,10 +1,10 @@
 {% comment %}
-One statement of Check the Source (fact_game.question), or the card that says there is none. It carries the id of the
+One question of Fact Check (fact_game.question), or the card that says there is none. It carries the id of the
 player's row and the texts to show, nothing else: not whether it is a fact of ours, a settled one, or one we made up.
 {% endcomment %}
 {% if q %}
 {% if q.is_recall %}
-<form class="fg-card" method="post" action="{% url 'fact_game_answer' %}" data-fg="answer" data-testid="fg-recall">{% csrf_token %}
+<form class="fg-card" method="post" action="{% url 'fact_game_answer' %}" data-fg="answer" data-fg-style="recall" data-testid="fg-recall">{% csrf_token %}
   <input type="hidden" name="id" value="{{ q.id }}">
   <input type="hidden" name="seconds" value="">
   {% if note %}<p class="fg-note" role="status">{{ note }}</p>{% endif %}
@@ -24,8 +24,41 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
   <p class="fg-hint">Memory checks earn bonus points when right and cost nothing if missed.</p>
   <p class="fg-hint fg-kbd-hint">Keys: 1&ndash;2 or Y/N to pick, Enter to submit, S to skip.</p>
 </form>
+{% elif q.style == "mcq" %}
+<form class="fg-card" method="post" action="{% url 'fact_game_answer' %}" data-fg="answer" data-fg-style="mcq" data-testid="fg-question">{% csrf_token %}
+  <input type="hidden" name="id" value="{{ q.id }}">
+  <input type="hidden" name="seconds" value="">
+  {% if note %}<p class="fg-note" role="status">{{ note }}</p>{% endif %}
+  <div class="card-label">{{ q.kind }}</div>
+  <h2 class="fg-ask"><i>{{ q.name }}</i></h2>
+  <div class="fg-source">
+    <div class="card-label">The source</div>
+    <p class="fg-citation">{{ q.citation }}</p>
+    {% if q.where %}<p class="fg-where">Where: {{ q.where }}</p>{% endif %}
+    <a class="btn-secondary fg-tap" href="{{ q.link }}" target="_blank" rel="noopener noreferrer" data-testid="fg-open"><i class="fi fi-rr-arrow-up-right-from-square" aria-hidden="true"></i>Open the source</a>
+  </div>
+  <fieldset class="fg-options" data-testid="fg-mcq-options">
+    <legend class="fg-legend">Which {{ q.prompt_what }} does this source state?</legend>
+    {% for opt in q.options %}
+    <label class="fg-option" data-testid="fg-opt-{{ opt.index }}"><input type="radio" name="pick" value="opt:{{ opt.index }}"><span>{% if opt.italic %}<i>{{ opt.text }}</i>{% else %}{{ opt.text }}{% endif %}</span></label>
+    {% endfor %}
+    <label class="fg-option fg-option-none" data-testid="fg-opt-none"><input type="radio" name="pick" value="none"><span>None of these are in the source</span></label>
+    <div class="fg-else" data-fg="else" hidden>
+      <label class="fg-sr" for="fg-text">What does it say instead?</label>
+      <input type="text" id="fg-text" name="text" maxlength="300" autocomplete="off" placeholder="What does it say instead? (optional)">
+      <p class="fg-hint">Choosing this on one of our facts flags the fact and source for editor review.</p>
+    </div>
+  </fieldset>
+  <p class="fg-error" role="alert" hidden></p>
+  <div class="fg-actions">
+    <button type="submit" class="btn-main fg-tap" data-testid="fg-answer" disabled>Answer</button>
+    <button type="submit" name="pick" value="skip" class="btn-secondary fg-tap" data-testid="fg-skip">Skip</button>
+  </div>
+  <p class="fg-hint">Skipping costs nothing.</p>
+  <p class="fg-hint fg-kbd-hint">Keys: 1&ndash;4 to pick, 5 or N for none, Enter to submit, S to skip.</p>
+</form>
 {% else %}
-<form class="fg-card" method="post" action="{% url 'fact_game_answer' %}" data-fg="answer" data-testid="fg-question">{% csrf_token %}
+<form class="fg-card" method="post" action="{% url 'fact_game_answer' %}" data-fg="answer" data-fg-style="verify" data-testid="fg-question">{% csrf_token %}
   <input type="hidden" name="id" value="{{ q.id }}">
   <input type="hidden" name="seconds" value="">
   {% if note %}<p class="fg-note" role="status">{{ note }}</p>{% endif %}
@@ -53,7 +86,6 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
   <div class="fg-actions">
     <button type="submit" class="btn-main fg-tap" data-testid="fg-answer" disabled>Answer</button>
     <button type="submit" name="pick" value="skip" class="btn-secondary fg-tap" data-testid="fg-skip">Skip</button>
-    <button type="submit" name="pick" value="no_access" class="btn-secondary fg-tap" data-testid="fg-no-access">I can&rsquo;t open the source</button>
   </div>
   <p class="fg-hint">Skipping costs nothing.</p>
   <p class="fg-hint fg-kbd-hint">Keys: 1&ndash;3 or Y/N/M to pick, Enter to submit, S to skip.</p>
@@ -62,8 +94,8 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
 {% else %}
 <div class="fg-card" data-testid="fg-nothing-left">
   {% if note %}<p class="fg-note" role="status">{{ note }}</p>{% endif %}
-  <p>{% if focus and group %}Nothing more to read about {{ focus|lower }} in {{ group }} right now. Pick another kind or group above.{% elif focus %}Nothing more to read about {{ focus|lower }} right now. Pick another kind above.{% elif group %}Nothing more to read in {{ group }} right now. Pick another group above.{% else %}You have read everything we have for now. More comes when more groups of beetles are open.{% endif %}</p>
-  {% if group %}
+  <p>{% if focus and group %}Nothing more to read about {{ focus|lower }} in {{ group }} right now. Change Focus above to pick another topic or group.{% elif focus %}Nothing more to read about {{ focus|lower }} right now. Change Focus above to pick another topic.{% elif group %}Nothing more to read in {{ group }} right now. Change Focus above to pick another group.{% else %}You have read everything we have for now. More comes when more groups of beetles are open.{% endif %}</p>
+  {% if group or focus %}
   <div class="fg-actions">
     <button type="button" class="btn-secondary fg-tap" data-fg="clear-focus" data-testid="fg-clear-focus">Clear focus</button>
   </div>

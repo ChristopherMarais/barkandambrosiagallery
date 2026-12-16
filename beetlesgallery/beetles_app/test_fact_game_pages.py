@@ -1,5 +1,5 @@
 """
-Check the Source: which statements are handed out, the page, and what it posts (fact_game.py, fact_game_views.py).
+Fact Check: which statements are handed out, the page, and what it posts (fact_game.py, fact_game_views.py).
 Signed-in players only; nothing anywhere until a release is loaded and a group is opened; a statement never gives away
 whether it is a fact of ours or a check; one answer per statement; a denial goes to the fact's page, or is kept back.
 Judging is in test_fact_game.py.
@@ -166,11 +166,17 @@ class PickingTests(ReadingCase):
     def test_the_next_statement_takes_a_handful_of_queries(self):
         self.ask(self.ben, "yes")
         for draw, most in ((REAL, 13), (MADE, 14), (KNOWN, 14)):
-            with self.subTest(draw=draw), draws(draw), mock.patch.object(fact_game._Index, "somewhere", return_value=("species:T-1", "hosts")):
-                fact_game.next_question(self.carla)   # the list of open species is kept after the first time
+            with self.subTest(submode="verify", draw=draw), draws(draw), mock.patch.object(fact_game._Index, "somewhere", return_value=("species:T-1", "hosts")):
+                fact_game.next_question(self.carla, submode="verify")   # the list of open species is kept after the first time
                 FactGameAnswer.objects.filter(player__in=[self.carla, self.anna], choice="").delete()
                 with CaptureQueriesContext(connection) as queries:
-                    self.assertIsNotNone(fact_game.next_question(self.anna))
+                    self.assertIsNotNone(fact_game.next_question(self.anna, submode="verify"))
+                self.assertLessEqual(len(queries), most, [query["sql"][:90] for query in queries])
+        for draw, most in ((REAL, 20), (MADE, 20), (KNOWN, 20)):
+            with self.subTest(submode="spot", draw=draw), draws(draw), mock.patch.object(fact_game._Index, "somewhere", return_value=("species:T-1", "hosts")):
+                FactGameAnswer.objects.filter(player__in=[self.carla, self.anna], choice="").delete()
+                with CaptureQueriesContext(connection) as queries:
+                    self.assertIsNotNone(fact_game.next_question(self.anna, submode="spot"))
                 self.assertLessEqual(len(queries), most, [query["sql"][:90] for query in queries])
 
     def test_knowing_that_there_is_nothing_costs_one_query(self):
@@ -207,7 +213,9 @@ class NothingLoadedTests(PageBehaviourCase):
     def test_the_game_home_and_how_to_play_do_not_mention_it(self):
         for name in ("game_home", "game_how"):
             with self.subTest(page=name):
-                self.assertNotContains(self.client.get(reverse(name)), "Check the Source")
+                resp = self.client.get(reverse(name))
+                self.assertNotContains(resp, "Fact Check")
+                self.assertNotContains(resp, "Check the Source")
 
 
 class PageTests(ReadingCase):
@@ -236,9 +244,15 @@ class PageTests(ReadingCase):
 
     def test_the_page(self):
         page = self.client.get(reverse("fact_game"))
-        self.assertContains(page, '<h1 class="page-title">Check the Source</h1>', html=True)
-        for part in ("css/fact_game.css", "js/fact_game.js", 'id="fg-card"', 'id="fg-toasts"', "Read about", "Host plants", "Distribution", "Size"):
+        self.assertContains(page, '<h1 class="page-title">Fact Check</h1>', html=True)
+        for part in (
+            "css/fact_game.css", "js/fact_game.js", 'id="fg-card"', 'id="fg-toasts"',
+            'data-testid="fg-submode-bar"', 'data-testid="fg-focus-btn"', 'data-testid="fg-focus-dialog"',
+            'data-testid="fg-info-btn"', 'data-testid="fg-info-dialog"',
+            "Read about", "Host plants", "Distribution", "Size",
+        ):
             self.assertContains(page, part)
+        self.assertNotContains(page, 'class="fg-focus"')    # inline filter bar moved into Focus dialog
         self.assertNotContains(page, "&larr;")              # Play section tabs sit above: no redundant back link
         self.assertNotContains(page, "Your reading")        # nothing answered yet
         self.assertFalse(FactGameAnswer.objects.exists())   # looking at the page hands out nothing
@@ -261,7 +275,7 @@ class PageTests(ReadingCase):
         for draw in (REAL, MADE, KNOWN):
             FactGameAnswer.objects.all().delete()
             with draws(draw):
-                answer = self.client.post(reverse("fact_game_next")).json()
+                answer = self.client.post(reverse("fact_game_next"), {"submode": "verify"}).json()
             self.assertEqual(list(answer), ["card"])
             row = FactGameAnswer.objects.get()
             card = answer["card"]
@@ -269,6 +283,7 @@ class PageTests(ReadingCase):
             for part in (row.shown["statement"]["text"].split()[0], row.shown["link"], 'target="_blank" rel="noopener noreferrer"',
                          "Yes, it says this", "No, it says something else", "It does not mention this", "go to the editors"):
                 self.assertIn(part, card)
+            self.assertNotIn('data-testid="fg-no-access"', card)
             for secret in (row.source_id, row.question, "kind", "check"):
                 self.assertNotIn(secret, card)
             if row.fact_id:
@@ -349,6 +364,9 @@ class PageTests(ReadingCase):
     def test_skipping_and_a_source_that_does_not_open_cost_nothing_and_go_on(self):
         for pick in ("skip", "no_access"):
             with self.subTest(pick=pick), draws(REAL):
+                session = self.client.session
+                session.pop("fact_game_skipped_sources", None)
+                session.save()
                 self.client.post(reverse("fact_game_next"))
                 row = FactGameAnswer.objects.filter(player=self.anna, choice="").get()
                 answer = self.send(pick, row).json()
@@ -356,6 +374,8 @@ class PageTests(ReadingCase):
                 self.assertNotIn(f'name="id" value="{row.pk}"', answer["card"])
                 row.refresh_from_db()
                 self.assertEqual((row.choice, row.right, row.points), (pick, None, 0))
+                if pick == "skip":
+                    self.assertIn(row.source_id, self.client.session.get("fact_game_skipped_sources", []))
                 FactGameAnswer.objects.filter(player=self.anna, choice="").delete()
         self.assertFalse(FactGameReader.objects.exists())
         self.assertIn("no points", self.client.get(reverse("fact_game")).content.decode())
@@ -430,11 +450,11 @@ class PageTests(ReadingCase):
         self.assertIsNotNone(last)
         self.assertEqual(last.fact_id, "o3")
         self.say(last, "yes")
-        # Now Otherus is genuinely exhausted: card prompts picking another group
+        # Now Otherus is genuinely exhausted: card prompts changing Focus
         resp = self.client.post(reverse("fact_game_next"), {"group": "genus:Otherus"}).json()
         self.assertIn('data-testid="fg-nothing-left"', resp["card"])
         self.assertIn("Otherus (genus)", resp["card"])
-        self.assertIn("Pick another group above", resp["card"])
+        self.assertIn("Change Focus above to pick another group", resp["card"])
 
     def test_frontend_assets_include_busy_retry_shortcuts_and_mobile_layout(self):
         from pathlib import Path
@@ -446,9 +466,14 @@ class PageTests(ReadingCase):
         self.assertIn('data-testid", "fg-retry"', js)
         self.assertIn("showEvents(body.events)", js)
         self.assertIn('event.key === "Enter" || event.key === " "', js)
+        self.assertIn('document.querySelector("dialog[open]")', js)
+        self.assertIn('"opt:"', js)
+        self.assertIn('"none"', js)
         self.assertIn("flex-wrap: wrap", css)
         self.assertIn("#fg-card[aria-busy=\"true\"]", css)
         self.assertIn(".fg-totals-4", css)
+        self.assertIn(".fg-submode-bar", css)
+        self.assertIn(".fg-focus-btn", css)
 
 
 class FlagTests(ReadingCase):

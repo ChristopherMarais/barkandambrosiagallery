@@ -392,36 +392,52 @@ def game_profile(request, user_id):
 @area_required(GAME_PLAY)
 def game_unlocks(request):
     """The level ladder, what each level unlocks, and the focus a player can choose with what they have unlocked."""
+    from . import fact_game_views
     from .models import GamePreference
 
     info = game_levels.for_player(request.user)
     pref, _ = GamePreference.objects.get_or_create(player=request.user)
+    source_on = fact_game.available()
+    fact_unlocks = fact_game.unlocks_for(request.user, info=info) if source_on else None
     error = ""
     # only the focus form posts here: a post without its fields (say, the removed Leaderboards card) changes nothing
-    if request.method == "POST" and "focus_rank" not in request.POST:
-        return redirect("game_unlocks")
     if request.method == "POST":
-        rank = request.POST.get("focus_rank", "")
-        value = (request.POST.get("focus_value") or "").strip()[:100]
-        if not rank:
-            pref.focus_rank, pref.focus_value = "", ""
-            pref.save()
+        has_rank = "focus_rank" in request.POST
+        has_fact = source_on and "fact_focus" in request.POST
+        if not has_rank and not has_fact:
             return redirect("game_unlocks")
-        if rank not in game_levels.FOCUS_PERK or game_levels.FOCUS_PERK[rank] not in info["perks"]:
-            error = "That focus is not unlocked yet."
-        elif not value or not Taxon.objects.filter(game.COMPLETE_TAXON, **{f"{rank}__iexact": value}).exists():
-            error = f"Choose a {rank} from the list."
-        else:
-            canonical = Taxon.objects.filter(**{f"{rank}__iexact": value}).values_list(rank, flat=True).first()
-            pref.focus_rank, pref.focus_value = rank, canonical
-            pref.save()
+        rank = request.POST.get("focus_rank", "") if has_rank else ""
+        value = (request.POST.get("focus_value") or "").strip()[:100] if has_rank else ""
+        canonical = ""
+        if has_rank and rank:
+            if rank not in game_levels.FOCUS_PERK or game_levels.FOCUS_PERK[rank] not in info["perks"]:
+                error = "That focus is not unlocked yet."
+            elif not value or not Taxon.objects.filter(game.COMPLETE_TAXON, **{f"{rank}__iexact": value}).exists():
+                error = f"Choose a {rank} from the list."
+            else:
+                canonical = Taxon.objects.filter(**{f"{rank}__iexact": value}).values_list(rank, flat=True).first()
+        if not error:
+            if has_rank:
+                pref.focus_rank, pref.focus_value = (rank, canonical) if rank else ("", "")
+                pref.save()
+            if has_fact:
+                raw_fact = request.POST.get("fact_focus", "").strip()
+                request.session[fact_game_views.FOCUS] = (
+                    raw_fact if raw_fact in fact_unlocks["unlocked_sections"] else ""
+                )
             return redirect("game_unlocks")
     badges = game_rewards.badge_cards(request.user)
+    saved_fact_focus = request.session.get(fact_game_views.FOCUS, "") if source_on else ""
+    if source_on and saved_fact_focus not in fact_unlocks["unlocked_sections"]:
+        saved_fact_focus = ""
     return render(request, "beetles/game_unlocks.html", {
         "info": info, "ladder": game_levels.table(), "pref": pref, "error": error,
         "focus_active": game.player_focus(request.user),
         "focus_ranks": [(r, label, game_levels.FOCUS_PERK[r] in info["perks"]) for r, label in
                         (("subfamily", "Subfamily"), ("tribe", "Tribe"), ("genus", "Genus"))],
+        "source_on": source_on,
+        "fact_unlocks": fact_unlocks,
+        "fact_focus": saved_fact_focus,
         "badges": badges,
         "badges_earned": sum(1 for b in badges if b["earned"]),
         "proposal_level": game_levels.proposal_level(),

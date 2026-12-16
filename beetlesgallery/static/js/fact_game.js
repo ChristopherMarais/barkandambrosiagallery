@@ -1,4 +1,4 @@
-// Check the Source, the reading game (templates/beetles/fact_game.html). The server keeps each statement; this only
+// Fact Check, the reading game (templates/beetles/fact_game.html). The server keeps each statement; this only
 // asks for the next one, posts the answer, and shows the card that comes back. A card is HTML the server rendered.
 (function () {
     "use strict";
@@ -7,11 +7,33 @@
     if (!root || !card) {
         return;
     }
+    var stateForm = document.getElementById("fg-state-form");
     var reading = document.getElementById("fg-reading");
     var toasts = document.getElementById("fg-toasts");
     var shownAt = Date.now();
     var pressed = null;   // the button that sent a form, where the browser does not say (event.submitter)
     var busy = false;
+
+    function csrfToken() {
+        var inp = stateForm ? stateForm.querySelector("input[name='csrfmiddlewaretoken']") : null;
+        return inp ? inp.value : "";
+    }
+
+    function stateInput(name) {
+        return stateForm ? stateForm.querySelector("input[name='" + name + "']") : null;
+    }
+
+    function setState(name, value) {
+        var inp = stateInput(name);
+        if (inp) {
+            inp.value = value || "";
+        }
+    }
+
+    function getState(name) {
+        var inp = stateInput(name);
+        return inp ? inp.value : "";
+    }
 
     function post(form, extra) {
         var data = new FormData(form);
@@ -245,6 +267,37 @@
         } catch (e) { /* ignore invalid URL */ }
     }
 
+    function updateFocusButton(topicVal, groupVal) {
+        var btn = document.getElementById("fg-focus-btn");
+        var lbl = document.getElementById("fg-focus-btn-label");
+        if (!btn || !lbl) {
+            return;
+        }
+        var parts = [];
+        if (groupVal) {
+            var colon = groupVal.indexOf(":");
+            parts.push(colon > 0 ? groupVal.slice(colon + 1) : groupVal);
+        }
+        if (topicVal) {
+            var topicSel = document.getElementById("fg-focus");
+            var topicText = "";
+            if (topicSel) {
+                for (var i = 0; i < topicSel.options.length; i++) {
+                    if (topicSel.options[i].value === topicVal) {
+                        topicText = topicSel.options[i].textContent.replace(/\s*\(Level \d+\)$/, "").trim();
+                        break;
+                    }
+                }
+            }
+            if (topicText) {
+                parts.push(topicText);
+            }
+        }
+        var summary = parts.join(" \u00b7 ");
+        lbl.textContent = summary ? "Focus \u00b7 " + summary : "Focus";
+        btn.classList.toggle("fg-focus-btn-active", Boolean(summary));
+    }
+
     root.addEventListener("click", function (event) {
         var modeBtn = event.target.closest ? event.target.closest("[data-fg-mode]") : null;
         if (modeBtn) {
@@ -263,12 +316,10 @@
                 goSameOrigin(playUrl);
                 return;
             }
-            var tokenInput = root.querySelector("form[data-fg='focus'] input[name='csrfmiddlewaretoken']");
-            var token = tokenInput ? tokenInput.value : "";
             fetch(prefsEndpoint, {
                 method: "POST",
                 credentials: "same-origin",
-                headers: { "Content-Type": "application/json", "X-CSRFToken": token },
+                headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken() },
                 body: JSON.stringify({ play_mode: modeKey }),
             }).then(function () {
                 goSameOrigin(playUrl);
@@ -277,16 +328,44 @@
             });
             return;
         }
+        var subBtn = event.target.closest ? event.target.closest("[data-fg-submode]") : null;
+        if (subBtn) {
+            event.preventDefault();
+            if (busy || subBtn.classList.contains("fg-submode-active")) {
+                return;
+            }
+            var nextSub = subBtn.getAttribute("data-fg-submode") || "";
+            var bar = subBtn.closest("[data-testid='fg-submode-bar']");
+            if (bar) {
+                var allBtns = bar.querySelectorAll("[data-fg-submode]");
+                for (var i = 0; i < allBtns.length; i++) {
+                    var on = allBtns[i] === subBtn;
+                    allBtns[i].classList.toggle("fg-submode-active", on);
+                    allBtns[i].setAttribute("aria-checked", on ? "true" : "false");
+                }
+            }
+            setState("submode", nextSub);
+            if (stateForm) {
+                send(stateForm, { submode: nextSub }, show);
+            }
+            return;
+        }
         var clearBtn = event.target.closest ? event.target.closest("[data-fg='clear-focus']") : null;
         if (clearBtn) {
             event.preventDefault();
-            var focusForm = root.querySelector("form[data-fg='focus']");
+            var topicSel = document.getElementById("fg-focus");
+            if (topicSel) {
+                topicSel.value = "";
+            }
             var groupSel = document.getElementById("fg-group");
             if (groupSel) {
                 groupSel.value = "";
             }
-            if (focusForm) {
-                send(focusForm, { group: "" }, show);
+            setState("focus", "");
+            setState("group", "");
+            updateFocusButton("", "");
+            if (stateForm) {
+                send(stateForm, { focus: "", group: "" }, show);
             }
             return;
         }
@@ -301,13 +380,10 @@
             if (answer) {
                 answer.disabled = false;
             }
-            var other = target.form.querySelector("[data-fg='else']");   // "it says something else": what, then?
+            var other = target.form.querySelector("[data-fg='else']");   // "it says something else" or "none of these"
             if (other) {
-                other.hidden = target.value !== "no";
+                other.hidden = target.value !== "no" && target.value !== "none";
             }
-        }
-        if (target.id === "fg-focus" || target.id === "fg-group") {
-            send(target.form, {}, show);
         }
     });
 
@@ -322,7 +398,7 @@
             var extra = { seconds: String(Math.round((Date.now() - shownAt) / 1000)) };
             var by = event.submitter || pressed;
             if (by && by.name) {
-                extra[by.name] = by.value;   // Skip, or the source does not open
+                extra[by.name] = by.value;   // Skip
             } else if (!form.querySelector("input[name='pick']:checked")) {
                 return;
             }
@@ -341,8 +417,7 @@
     });
 
     document.addEventListener("keydown", function (event) {
-        var focusDialog = document.getElementById("fg-focus-dialog");
-        if (focusDialog && focusDialog.open) {
+        if (document.querySelector("dialog[open]")) {
             return;
         }
         if (busy || event.ctrlKey || event.metaKey || event.altKey) {
@@ -355,6 +430,31 @@
                 return;
             }
             var key = event.key.toLowerCase();
+            var style = answerForm.getAttribute("data-fg-style") || "";
+            if (style === "mcq") {
+                if (key === "1" || key === "2" || key === "3" || key === "4") {
+                    event.preventDefault();
+                    selectPick(answerForm, "opt:" + String(Number(key) - 1));
+                } else if (key === "5" || key === "n") {
+                    event.preventDefault();
+                    selectPick(answerForm, "none");
+                } else if (key === "s") {
+                    var mcqSkip = answerForm.querySelector("[data-testid='fg-skip']");
+                    if (mcqSkip) {
+                        event.preventDefault();
+                        pressed = mcqSkip;
+                        send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)), pick: "skip" }, show);
+                        pressed = null;
+                    }
+                } else if (event.key === "Enter") {
+                    if ((!isInteractive(target) || (target.tagName === "INPUT" && target.type === "radio")) &&
+                            answerForm.querySelector("input[name='pick']:checked")) {
+                        event.preventDefault();
+                        send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)) }, show);
+                    }
+                }
+                return;
+            }
             if (key === "1" || key === "y") {
                 event.preventDefault();
                 selectPick(answerForm, "yes");
@@ -391,19 +491,22 @@
         }
     });
 
-    // Taxon focus modal: shares GamePreference focus with beetle games via /game/prefs/ and /game/taxa/
-    var pickBtn = document.getElementById("fg-pick-focus");
+    // Unified Focus modal: stages Read about (fact type) and Taxon focus (synced with GamePreference when unlocked)
+    var focusBtn = document.getElementById("fg-focus-btn");
     var focusDialog = document.getElementById("fg-focus-dialog");
-    if (pickBtn && focusDialog) {
+    if (focusBtn && focusDialog) {
+        var topicSelect = document.getElementById("fg-focus");
+        var groupSelect = document.getElementById("fg-group");
         var ranksDataEl = document.getElementById("fg-focus-ranks-data");
         var activeDataEl = document.getElementById("fg-active-focus-data");
+        var ranksBox = document.getElementById("fg-focus-ranks");
+        var taxonSelect = document.getElementById("fg-focus-taxon");
+        var hasFocusPerk = Boolean(ranksBox && taxonSelect);
         var focusRanks = [];
         try { focusRanks = ranksDataEl ? JSON.parse(ranksDataEl.textContent) : []; } catch (e) { focusRanks = []; }
         var activeFocus = null;
         try { activeFocus = activeDataEl ? JSON.parse(activeDataEl.textContent) : null; } catch (e) { activeFocus = null; }
 
-        var ranksBox = document.getElementById("fg-focus-ranks");
-        var taxonSelect = document.getElementById("fg-focus-taxon");
         var focusErr = document.getElementById("fg-focus-error");
         var applyBtn = document.getElementById("fg-focus-apply");
         var clearBtn = document.getElementById("fg-focus-clear");
@@ -412,31 +515,33 @@
         var prefsUrl = root.getAttribute("data-prefs-url") || "";
         var chosenRank = "";
 
+        function closeFocusDialog() {
+            if (typeof focusDialog.close === "function") {
+                focusDialog.close();
+            } else {
+                focusDialog.removeAttribute("open");
+            }
+        }
+
         function showFocusError(msg) {
             if (!focusErr) return;
             focusErr.textContent = msg || "";
             focusErr.hidden = !msg;
         }
 
-        function csrfToken() {
-            var inp = root.querySelector("form[data-fg='focus'] input[name='csrfmiddlewaretoken']");
-            return inp ? inp.value : "";
-        }
-
         function currentGroupState() {
-            var sel = document.getElementById("fg-group");
-            var raw = sel ? sel.value : "";
+            var raw = getState("group");
             if (raw && raw.indexOf(":") > 0) {
                 var idx = raw.indexOf(":");
                 return { rank: raw.slice(0, idx), value: raw.slice(idx + 1) };
             }
-            return activeFocus;
+            return null;
         }
 
         function loadTaxa(rank, selected) {
+            if (!taxonSelect) return;
             taxonSelect.innerHTML = "";
             taxonSelect.disabled = true;
-            applyBtn.disabled = true;
             showFocusError("");
             if (!rank || !taxaUrl) {
                 return;
@@ -446,7 +551,7 @@
                 .then(function (data) {
                     var placeholder = document.createElement("option");
                     placeholder.value = "";
-                    placeholder.textContent = "Choose a " + rank + "\u2026";
+                    placeholder.textContent = "All taxa (" + rank + ")";
                     taxonSelect.appendChild(placeholder);
                     (data.options || []).forEach(function (o) {
                         var opt = document.createElement("option");
@@ -457,7 +562,6 @@
                     if (selected) {
                         taxonSelect.value = selected;
                     }
-                    applyBtn.disabled = !taxonSelect.value;
                 })
                 .catch(function () {
                     showFocusError("Could not load taxa list. Please try again.");
@@ -465,6 +569,7 @@
         }
 
         function renderRanks() {
+            if (!ranksBox) return;
             ranksBox.innerHTML = "";
             focusRanks.forEach(function (r) {
                 var btn = document.createElement("button");
@@ -494,34 +599,17 @@
             });
         }
 
-        function syncGroupSelect(rank, value) {
-            var sel = document.getElementById("fg-group");
-            if (!sel) return;
-            if (!rank || !value) {
-                sel.value = "";
-                activeFocus = null;
-                return;
+        function commitFocus(topicVal, groupVal) {
+            setState("focus", topicVal);
+            setState("group", groupVal);
+            updateFocusButton(topicVal, groupVal);
+            closeFocusDialog();
+            if (stateForm) {
+                send(stateForm, { focus: topicVal, group: groupVal }, show);
             }
-            var subject = rank + ":" + value;
-            var label = value + " (" + rank + ")";
-            var exists = false;
-            for (var i = 0; i < sel.options.length; i++) {
-                if (sel.options[i].value === subject) {
-                    exists = true;
-                    break;
-                }
-            }
-            if (!exists) {
-                var opt = document.createElement("option");
-                opt.value = subject;
-                opt.textContent = label;
-                sel.insertBefore(opt, sel.options[1] || null);
-            }
-            sel.value = subject;
-            activeFocus = { rank: rank, value: value };
         }
 
-        function saveFocusPref(payload) {
+        function saveTaxonPrefAndCommit(payload, topicVal) {
             showFocusError("");
             applyBtn.disabled = true;
             clearBtn.disabled = true;
@@ -542,58 +630,84 @@
                 }
                 var f = res.body && res.body.prefs && res.body.prefs.focus;
                 if (f && f.rank && f.value) {
-                    syncGroupSelect(f.rank, f.value);
+                    activeFocus = { rank: f.rank, value: f.value };
+                    commitFocus(topicVal, f.rank + ":" + f.value);
                 } else {
-                    syncGroupSelect("", "");
-                }
-                focusDialog.close();
-                var focusForm = root.querySelector("form[data-fg='focus']");
-                if (focusForm) {
-                    send(focusForm, { group: f && f.rank && f.value ? f.rank + ":" + f.value : "" }, show);
+                    activeFocus = null;
+                    commitFocus(topicVal, "");
                 }
             }).catch(function () {
                 showFocusError("Could not reach the server. Please try again.");
             }).then(function () {
                 clearBtn.disabled = false;
-                applyBtn.disabled = !taxonSelect.value;
+                applyBtn.disabled = false;
             });
         }
 
-        pickBtn.addEventListener("click", function () {
-            var cur = currentGroupState();
-            var unlockedRanks = focusRanks.filter(function (r) { return r.unlocked; }).map(function (r) { return r.rank; });
-            chosenRank = (cur && unlockedRanks.indexOf(cur.rank) !== -1) ? cur.rank : (unlockedRanks[0] || "");
-            renderRanks();
-            loadTaxa(chosenRank, cur && cur.rank === chosenRank ? cur.value : "");
+        focusBtn.addEventListener("click", function () {
+            showFocusError("");
+            if (topicSelect) {
+                topicSelect.value = getState("focus");
+            }
+            if (hasFocusPerk) {
+                var cur = currentGroupState();
+                var unlockedRanks = focusRanks.filter(function (r) { return r.unlocked; }).map(function (r) { return r.rank; });
+                chosenRank = (cur && unlockedRanks.indexOf(cur.rank) !== -1) ? cur.rank : (unlockedRanks[0] || "");
+                renderRanks();
+                loadTaxa(chosenRank, cur && cur.rank === chosenRank ? cur.value : "");
+            } else if (groupSelect) {
+                groupSelect.value = getState("group");
+            }
             if (typeof focusDialog.showModal === "function") {
                 focusDialog.showModal();
             } else {
                 focusDialog.setAttribute("open", "");
             }
         });
-        taxonSelect.addEventListener("change", function () {
-            applyBtn.disabled = !taxonSelect.value;
-        });
+
         applyBtn.addEventListener("click", function () {
-            if (!chosenRank || !taxonSelect.value) return;
-            saveFocusPref({ focus_rank: chosenRank, focus_value: taxonSelect.value });
+            var topicVal = topicSelect ? topicSelect.value : "";
+            if (hasFocusPerk) {
+                var taxonVal = taxonSelect ? taxonSelect.value : "";
+                if (chosenRank && taxonVal) {
+                    saveTaxonPrefAndCommit({ focus_rank: chosenRank, focus_value: taxonVal }, topicVal);
+                } else if (activeFocus || getState("group")) {
+                    saveTaxonPrefAndCommit({ focus_rank: "" }, topicVal);
+                } else {
+                    commitFocus(topicVal, "");
+                }
+                return;
+            }
+            var groupVal = groupSelect ? groupSelect.value : "";
+            commitFocus(topicVal, groupVal);
         });
+
         clearBtn.addEventListener("click", function () {
-            saveFocusPref({ focus_rank: "" });
+            if (topicSelect) {
+                topicSelect.value = "";
+            }
+            if (groupSelect) {
+                groupSelect.value = "";
+            }
+            if (hasFocusPerk) {
+                saveTaxonPrefAndCommit({ focus_rank: "" }, "");
+                return;
+            }
+            commitFocus("", "");
         });
+
         if (closeBtn) {
-            closeBtn.addEventListener("click", function () { focusDialog.close(); });
+            closeBtn.addEventListener("click", closeFocusDialog);
         }
         focusDialog.addEventListener("click", function (event) {
             if (event.target === focusDialog) {
-                focusDialog.close();
+                closeFocusDialog();
             }
         });
     }
 
     // The first statement: the one this player was handed before, or a new one
-    var focus = root.querySelector("form[data-fg='focus']");
-    if (focus) {
-        send(focus, {}, show);
+    if (stateForm) {
+        send(stateForm, {}, show);
     }
 })();
