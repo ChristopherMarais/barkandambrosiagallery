@@ -20,7 +20,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET
 
-from . import identification
+from . import identification, predictions, taxon_links
 from .areas import BOXES, BULK_VALIDATE, area_required, has_area
 from .models import IMAGE_VALIDATED, Beetles, ImageAsset, ImageLock, ModelPrediction, record_roi_history
 
@@ -541,10 +541,50 @@ def bulk_validate_image_detail(request, image_id):
     thumb_url = image.thumb_small.url if image.thumb_small else ""
     display_url = image.display_url or thumb_url
     annotate_base = reverse("tool_annotate")
+    suggestions_by_roi = predictions.suggestions_for(rois)
 
     roi_items = []
     for roi in rois:
         taxon = roi.taxon
+        valid_species_id = roi.depicts_valid_name_id or (taxon.valid_species_id if taxon else "")
+        species_url = taxon_links.taxon_url("species", species_id=valid_species_id) if valid_species_id else ""
+        taxonomy_urls = {
+            "scientific_name": species_url if (taxon and taxon.scientific_name) else "",
+            "subfamily": taxon_links.taxon_url("subfamily", subfamily=taxon.subfamily or "") if taxon else "",
+            "tribe": (
+                taxon_links.taxon_url(
+                    "tribe",
+                    subfamily=taxon.subfamily or "",
+                    tribe=taxon.tribe or "",
+                )
+                if taxon
+                else ""
+            ),
+            "genus": (
+                taxon_links.taxon_url(
+                    "genus",
+                    subfamily=taxon.subfamily or "",
+                    tribe=taxon.tribe or "",
+                    genus=taxon.genus or "",
+                )
+                if taxon
+                else ""
+            ),
+            "species": species_url if (taxon and taxon.species) else "",
+            "subspecies": species_url if (taxon and taxon.subspecies) else "",
+        }
+        ai_suggestions = [
+            {
+                "model_name": s["model_name"],
+                "model_key": s["model_key"],
+                "model_version": s["model_version"] or "",
+                "created_at": s["created_at"].strftime("%Y-%m-%d") if s.get("created_at") else "",
+                "levels": s["levels"],
+                "runners_up": s["runners_up"],
+                "top_species": s["top_species"],
+            }
+            for s in suggestions_by_roi.get(roi.id, [])
+        ]
         ai_preds = [
             {
                 "model_name": pred.model_name,
@@ -565,13 +605,14 @@ def bulk_validate_image_detail(request, image_id):
             "detail_url": reverse("beetle_detail", args=[roi.pk]),
             "annotate_url": f"{annotate_base}?image={image.pk}&roi={roi.pk}",
             "scientific_name": (taxon.scientific_name or "") if taxon else "",
-            "valid_species_id": roi.depicts_valid_name_id or (taxon.valid_species_id if taxon else ""),
+            "valid_species_id": valid_species_id,
             "subfamily": (taxon.subfamily or "") if taxon else "",
             "tribe": (taxon.tribe or "") if taxon else "",
             "subtribe": (taxon.subtribe or "") if taxon else "",
             "genus": (taxon.genus or "") if taxon else "",
             "species": (taxon.species or "") if taxon else "",
             "subspecies": (taxon.subspecies or "") if taxon else "",
+            "taxonomy_urls": taxonomy_urls,
             "authority": (taxon.authority or "") if taxon else "",
             "authority_year": (taxon.authority_year or "") if taxon else "",
             "original_genus": (taxon.original_genus or "") if taxon else "",
@@ -592,6 +633,7 @@ def bulk_validate_image_detail(request, image_id):
             "bbox_width": roi.bbox_width,
             "bbox_height": roi.bbox_height,
             "bbox_is_validated": roi.bbox_is_validated,
+            "ai_suggestions": ai_suggestions,
             "ai_predictions": ai_preds,
         })
 

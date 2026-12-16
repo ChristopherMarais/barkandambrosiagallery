@@ -233,7 +233,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
                 <canvas id="probsChart"></canvas>
             </div>
 
-            <div id="ranksPanel" class="hidden mt-4 divide-y divide-gray-100 text-sm" data-testid="ranks-panel"></div>
+            <div id="ranksPanel" class="hidden mt-4 border-t border-gray-100 pt-3" data-testid="ranks-panel"></div>
 
             {% if areas.flag_images %}
             {# Flag a wrong box or name on a kept photo; posts to report_roi (GameReport) for curators #}
@@ -293,7 +293,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
       Don't keep my image <span class="text-gray-500">(sets the same checkbox on the page)</span>
     </label>
     <div class="mt-5 flex justify-between gap-3">
-      <a href="{% url 'image_browser' %}" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100">No thanks</a>
+      <a href="{% url 'image_browser' %}" class="btn-secondary">No thanks</a>
       <button type="button" id="termsAgree" class="btn-primary">Agree and continue</button>
     </div>
   </div>
@@ -308,7 +308,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
         <h2 id="taxaTitle" class="text-lg font-semibold text-gray-900">What <span id="taxaModel"></span> can name</h2>
         <p id="taxaCounts" class="text-xs text-gray-500 mt-1" data-testid="model-taxa-counts"></p>
       </div>
-      <button type="button" id="taxaClose" class="shrink-0 h-8 w-8 inline-flex items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-800" aria-label="Close"><i class="fi fi-rr-cross-small text-lg leading-none"></i></button>
+      <button type="button" id="taxaClose" class="shrink-0 text-gray-500 hover:text-gray-800 transition hit-area" aria-label="Close"><i class="fi fi-rr-cross text-lg" aria-hidden="true"></i></button>
     </div>
     <div class="px-5 pt-3">
       <input type="search" id="taxaFilter" placeholder="Filter by name…" autocomplete="off" aria-label="Filter the names" class="block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-gray-500" data-testid="model-taxa-filter">
@@ -628,52 +628,78 @@ document.addEventListener('DOMContentLoaded', () => {
     function renderRanks(det) {
         const panel = ui.ranksPanel;
         panel.replaceChildren();
+        function makeRankRow(rank, taxonNode, prob, uncertain) {
+            const tr = document.createElement('tr');
+            tr.dataset.rank = rank;
+            const tdRank = document.createElement('td');
+            tdRank.className = 'py-0.5 pr-2 text-gray-500 capitalize';
+            tdRank.style.width = '4.75rem';
+            tdRank.textContent = rank;
+            const tdVal = document.createElement('td');
+            tdVal.className = 'py-0.5 pr-2 ' + (uncertain ? 'text-gray-500' : 'text-gray-900');
+            tdVal.append(taxonNode);
+            const tdBar = document.createElement('td');
+            tdBar.className = 'py-0.5';
+            tdBar.style.width = '7rem';
+            tdBar.title = "The model's confidence";
+            const barWrap = document.createElement('div');
+            barWrap.style.display = 'flex';
+            barWrap.style.alignItems = 'center';
+            barWrap.style.gap = '0.4rem';
+            const track = document.createElement('div');
+            track.style.flex = '1';
+            track.style.height = '5px';
+            track.style.borderRadius = '9999px';
+            track.style.background = '#e5e7eb';
+            const fill = document.createElement('div');
+            const clamped = Math.max(0, Math.min(1, Number(prob) || 0));
+            fill.style.height = '5px';
+            fill.style.borderRadius = '9999px';
+            fill.style.background = '#4b5563';
+            fill.style.width = `${Math.round(clamped * 100)}%`;
+            track.append(fill);
+            const pct = document.createElement('span');
+            pct.className = 'text-[10px] tabular-nums text-gray-600';
+            pct.style.width = '2.5rem';
+            pct.style.textAlign = 'right';
+            pct.textContent = formatPct(prob);
+            barWrap.append(track, pct);
+            tdBar.append(barWrap);
+            tr.append(tdRank, tdVal, tdBar);
+            return tr;
+        }
+        const table = document.createElement('table');
+        table.className = 'w-full text-xs';
+        const tbody = document.createElement('tbody');
         if (!det.levels) {
             const best = det.best_taxon;
             if (!best || !best.link) { panel.classList.add('hidden'); return; }
             const rank = best.rank || 'species';
             const link = taxonLink(best.link, 'underline hover:text-black', best.name);
             if (!link) { panel.classList.add('hidden'); return; }
-            const row = document.createElement('div');
-            row.className = 'flex items-baseline justify-between gap-3 py-1.5';
-            const name = document.createElement('span');
-            const badge = document.createElement('span');
-            badge.className = 'text-[10px] uppercase tracking-wide text-gray-500 mr-2';
-            badge.textContent = rank;
             const taxon = document.createElement('span');
             taxon.className = inItalics(rank) ? 'italic' : '';
             taxon.append(link);
-            name.append(badge, taxon);
-            const pct = document.createElement('span');
-            pct.className = 'tabular-nums text-xs';
-            pct.textContent = formatPct(confidenceOf(det));
-            row.append(name, pct);
-            panel.appendChild(row);
+            tbody.append(makeRankRow(rank, taxon, confidenceOf(det), false));
+            table.append(tbody);
+            panel.append(table);
             panel.classList.remove('hidden');
             return;
         }
         ['subfamily', 'tribe', 'genus', 'species'].forEach(rank => {
             const level = det.levels[rank];
             if (!level) return;
-            const row = document.createElement('div');
-            row.className = 'flex items-baseline justify-between gap-3 py-1.5' + (level.known ? '' : ' text-gray-500');
-            const name = document.createElement('span');
-            const badge = document.createElement('span');
-            badge.className = 'text-[10px] uppercase tracking-wide text-gray-500 mr-2';
-            badge.textContent = rank;
             const taxon = document.createElement('span');
             taxon.className = inItalics(rank) ? 'italic' : '';
             // a name of ours is a link; the "?" of a rank the model is not sure of stays outside it
             const link = taxonLink(level.link, 'underline hover:text-black', level.taxon);
             taxon.append(link || level.taxon, level.known ? '' : ' ?');
-            name.append(badge, taxon);
-            const pct = document.createElement('span');
-            pct.className = 'tabular-nums text-xs';
-            pct.textContent = formatPct(level.prob);
-            row.append(name, pct);
-            panel.appendChild(row);
+            tbody.append(makeRankRow(rank, taxon, level.prob, !level.known));
         });
-        panel.classList.toggle('hidden', !panel.childElementCount);
+        if (!tbody.childElementCount) { panel.classList.add('hidden'); return; }
+        table.append(tbody);
+        panel.append(table);
+        panel.classList.remove('hidden');
     }
 
     // --- Canvas & Interaction Logic ---
@@ -939,22 +965,25 @@ document.addEventListener('DOMContentLoaded', () => {
             const color = getDetectionColor(det);
             const coreWidth = active ? activeLineWidth : baseLineWidth;
 
-            // Draw Box: unrecognised beetles use a black-and-white double outline (matching roi_box_css.html)
+            // Draw Box: unrecognised beetles match roi_box_css.html colors with sharp square corners
+            // (unselected = white core + dark inner/outer edge; active = dark core + white inner/outer edge)
             if (unrecognised) {
-                const halo = Math.max(1.5 * scale, 1.5);
+                const halo = Math.max(1 * scale, 1);
+                const core = Math.max(2 * scale, 2);
+                const offset = (core + halo) * 0.5;
+                const coreStroke = active ? 'rgba(17, 24, 39, 0.9)' : 'rgba(255, 255, 255, 0.9)';
+                const haloStroke = active ? 'rgba(255, 255, 255, 0.9)' : 'rgba(0, 0, 0, 0.4)';
                 ctx.save();
-                ctx.lineWidth = coreWidth + halo * 2;
-                ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-                ctx.strokeRect(x1, y1, w, h);
-                ctx.lineWidth = coreWidth;
-                ctx.strokeStyle = 'rgba(17, 24, 39, 0.92)';
-                ctx.strokeRect(x1, y1, w, h);
-                const inset = (coreWidth + halo) * 0.5;
-                if (w > inset * 2 + 2 && h > inset * 2 + 2) {
-                    ctx.lineWidth = Math.max(1 * scale, 1);
-                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-                    ctx.strokeRect(x1 + inset, y1 + inset, w - inset * 2, h - inset * 2);
+                ctx.lineJoin = 'miter';
+                ctx.lineWidth = halo;
+                ctx.strokeStyle = haloStroke;
+                ctx.strokeRect(x1 - offset, y1 - offset, w + offset * 2, h + offset * 2);
+                if (w > offset * 2 + 2 && h > offset * 2 + 2) {
+                    ctx.strokeRect(x1 + offset, y1 + offset, w - offset * 2, h - offset * 2);
                 }
+                ctx.lineWidth = core;
+                ctx.strokeStyle = coreStroke;
+                ctx.strokeRect(x1, y1, w, h);
                 ctx.restore();
             } else {
                 ctx.beginPath();
@@ -996,7 +1025,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (unrecognised) {
                     ctx.save();
                     ctx.lineWidth = Math.max(1 * scale, 1);
-                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
                     ctx.strokeRect(lx, ly, bgW, bgH);
                     ctx.restore();
                 }

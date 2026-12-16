@@ -64,7 +64,7 @@
                  {# Never truncate the name: let it wrap to two lines instead (#618 browser-truncate) #}
                  <h3 class="font-bold text-base text-gray-900 leading-tight line-clamp-2">
                    <a {% if areas.details or not user.is_authenticated %}href="{% url 'beetle_detail' beetle_id=b.id %}"{% endif %} class="hover:text-gray-600 hover:underline">
-                     {{ b.ref_scientificName|default:"Unidentified" }}
+                     {% if b.ref_scientificName %}<i>{{ b.ref_scientificName }}</i>{% else %}Unidentified{% endif %}
                    </a>
                  </h3>
                  <div class="flex items-center gap-2 mt-1 min-w-0">
@@ -75,7 +75,7 @@
                </div>
                <div class="shrink-0 pt-0.5">
                    <label class="flex items-center gap-1.5 cursor-pointer select-none group/check">
-                    <input type="checkbox" class="row-select h-4 w-4 rounded-sm border-gray-300 text-gray-800 accent-gray-500 cursor-pointer" value="{{ b.id }}">
+                    <input type="checkbox" class="row-select h-4 w-4 rounded-sm border-gray-300 text-gray-800 accent-gray-600 cursor-pointer" value="{{ b.id }}">
                   </label>
                </div>
              </div>
@@ -113,7 +113,7 @@
                   <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0 italic">Multiple</dd>
                 {% elif b.specimen_sex %}
                   <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Sex</dt>
-                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0">{{ b.specimen_sex|lower }}</dd>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0">{{ b.specimen_sex }}</dd>
                 {% endif %}
 
                 {% if b.image_asset.image_institution %}
@@ -195,13 +195,13 @@
             {# Checkbox in the top-left corner: shown on hover for a mouse, always shown for touch (#618 browser-grid-select) #}
             <div class="grid-select-overlay absolute top-2 left-2 opacity-0 group-hover:opacity-100 transition-opacity">
               <label class="flex items-center cursor-pointer" onclick="event.preventDefault(); event.stopPropagation();">
-                <input type="checkbox" class="row-select h-5 w-5 rounded-sm border-gray-300 bg-white shadow-xs text-gray-800 accent-gray-500 cursor-pointer" value="{{ b.id }}" onclick="event.stopPropagation();">
+                <input type="checkbox" class="row-select h-5 w-5 rounded-sm border-gray-300 bg-white shadow-xs text-gray-800 accent-gray-600 cursor-pointer" value="{{ b.id }}" onclick="event.stopPropagation();">
               </label>
             </div>
           </a>
           {# Optional: Show scientific name on hover #}
-          <div class="mt-1 text-xs text-center truncate text-gray-600 italic">
-            {{ b.ref_scientificName|default:"Unidentified" }}
+          <div class="mt-1 text-xs text-center truncate text-gray-600">
+            {% if b.ref_scientificName %}<i>{{ b.ref_scientificName }}</i>{% else %}Unidentified{% endif %}
           </div>
         </div>
       {% empty %}

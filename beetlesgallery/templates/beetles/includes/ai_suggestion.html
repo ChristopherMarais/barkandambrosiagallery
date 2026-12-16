@@ -3,36 +3,35 @@ What the best model said about this ROI, one line per rank with the model's conf
 A suggestion only: it never sets the label. ✓ / ≠ compare it with the current label.
 {% endcomment %}
 {% if suggestions %}
-<div class="group-section mt-4" data-testid="ai-suggestion">
-  <h3 class="section-heading">AI suggestion</h3>
-  <p class="mb-2 text-xs text-text/60">From an AI model, not checked by a person. The percentages are the model's confidence.</p>
+<div class="group-section mt-4 rounded-lg border border-gray-200 bg-white p-3" data-testid="ai-suggestion">
+  <div class="text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-1"><i class="fi fi-rr-microchip-ai" aria-hidden="true"></i> AI suggestion</div>
+  <p class="text-[11px] text-gray-500 mb-2">From an AI model, not checked by a person. The percentages are the model's confidence.</p>
   {% for s in suggestions %}
-  <div class="rounded-lg border border-gray-200 bg-white p-3 {% if not forloop.last %}mb-2{% endif %}">
-    <table class="w-full text-sm">
-      <tbody>
-      {% for l in s.levels %}
-        <tr data-rank="{{ l.rank }}">
-          <td class="py-1 pr-2 text-text/60 capitalize" style="width:5.5rem">{{ l.rank }}</td>
-          <td class="py-1 pr-2 text-text/80 {% if l.rank == 'genus' or l.rank == 'species' %}italic{% endif %}">{{ l.value }}</td>
-          <td class="py-1" style="width:8.5rem">
-            <div style="display:flex;align-items:center;gap:0.5rem" title="{% if l.source == 'species' %}Added up from the species candidates (a lower bound){% else %}The model's confidence{% endif %}">
-              <div style="flex:1;height:6px;border-radius:9999px;background:#e5e7eb"><div style="height:6px;border-radius:9999px;background:#4b5563;width:{% widthratio l.confidence 1 100 %}%"></div></div>
-              <span class="text-xs tabular-nums text-text/80" style="width:2.5rem;text-align:right">{% widthratio l.confidence 1 100 %}%</span>
-            </div>
-          </td>
-          <td class="py-1 pl-2 text-xs" style="width:1.25rem">
-            {% if l.agrees is True %}<span style="color:#16a34a" title="Matches the current label">&#10003;</span>
-            {% elif l.agrees is False %}<span style="color:#b45309" title="Differs from the current label">&ne;</span>{% endif %}
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    {% if s.runners_up %}
-    <p class="mt-2 text-xs text-text/60">Also possible: {% for r in s.runners_up %}<i>{{ r.value }}</i> {% widthratio r.confidence 1 100 %}%{% if not forloop.last %}, {% endif %}{% endfor %}</p>
-    {% endif %}
-    <p class="mt-1 text-text/50 break-all" style="font-size:11px">{{ s.model_name }}{% if s.model_version %} · {{ s.model_version }}{% endif %} · {{ s.created_at|date:"Y-m-d" }}</p>
-  </div>
+  {% if not forloop.first %}<hr class="my-2 border-gray-200">{% endif %}
+  <table class="w-full text-xs">
+    <tbody>
+    {% for l in s.levels %}
+      <tr data-rank="{{ l.rank }}">
+        <td class="py-0.5 pr-2 text-gray-500 capitalize" style="width:4.75rem">{{ l.rank }}</td>
+        <td class="py-0.5 pr-2 text-gray-900 {% if l.rank == 'genus' or l.rank == 'species' %}italic{% endif %}">{{ l.value }}</td>
+        <td class="py-0.5" style="width:7rem" title="{% if l.source == 'species' %}Added up from the species candidates (a lower bound){% else %}The model's confidence{% endif %}">
+          <div style="display:flex;align-items:center;gap:0.4rem">
+            <div style="flex:1;height:5px;border-radius:9999px;background:#e5e7eb"><div style="height:5px;border-radius:9999px;background:#4b5563;width:{% widthratio l.confidence 1 100 %}%"></div></div>
+            <span class="text-[10px] tabular-nums text-gray-600" style="width:2.25rem;text-align:right">{% widthratio l.confidence 1 100 %}%</span>
+          </div>
+        </td>
+        <td class="py-0.5 pl-1 text-xs" style="width:1rem">
+          {% if l.agrees is True %}<span style="color:#16a34a" title="Matches the current label">&#10003;</span>
+          {% elif l.agrees is False %}<span style="color:#b45309" title="Differs from the current label">&ne;</span>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if s.runners_up %}
+  <div class="text-[10px] text-gray-500 mt-1">Also possible: {% for r in s.runners_up %}<i>{{ r.value }}</i> {% widthratio r.confidence 1 100 %}%{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+  {% endif %}
+  <div class="text-[10px] text-gray-500 mt-1 break-all">{{ s.model_name }}{% if s.model_version %} · {{ s.model_version }}{% endif %}</div>
   {% endfor %}
 </div>
 {% endif %}

@@ -112,6 +112,7 @@
 
   /* #618 detail-empty: the "Show all N fields" link only appears once a card actually has something hidden. */
   .group-section dl:not(:has(.field-hidden)) + .show-all-fields { display: none; }
+  [data-sci-title] .page-title { font-style: italic; }
 </style>
 {% endblock %}
 
@@ -120,7 +121,7 @@
 
   {# --- HEADER & SPECIMEN PAGER --- #}
   <header class="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-    <div>
+    <div{% if ref_species.scientificName %} data-sci-title{% endif %}>
       {# Same title as the gallery card: the linked taxon's name, or "Unidentified" (#112). The name only: the authority is in the Taxonomy card (owner, round 7). #}
       <h1 class="page-title">{{ ref_species.scientificName|default:"Unidentified" }}</h1>
     </div>
@@ -335,7 +336,7 @@
               {% endwith %}
               <dl class="grid grid-cols-3 gap-x-3 gap-y-2 text-sm items-center">
                 <dt class="col-span-1 text-gray-600 {% if not ref_species.scientificName %}hidden field-hidden{% endif %}">Scientific name</dt>
-                <dd class="col-span-2 text-gray-800 {% if not ref_species.scientificName %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.scientificName %}<a href="{% url 'taxonomy_browser' %}?species={{ beetle.depicts_valid_name_id|urlencode }}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser">{{ ref_species.scientificName }}</a>{% else %}{{ ref_species.scientificName|default:"—" }}{% endif %}</dd>
+                <dd class="col-span-2 text-gray-800 {% if not ref_species.scientificName %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.scientificName %}<a href="{% url 'taxonomy_browser' %}?species={{ beetle.depicts_valid_name_id|urlencode }}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser"><i>{{ ref_species.scientificName }}</i></a>{% elif ref_species.scientificName %}<i>{{ ref_species.scientificName }}</i>{% else %}—{% endif %}</dd>
 
                 <dt class="col-span-1 text-gray-600 {% if not ref_species.authority %}hidden field-hidden{% endif %}">Authority</dt>
                 <dd class="col-span-2 text-gray-800 {% if not ref_species.authority %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.authority %}<a href="{% url 'taxonomy_browser' %}?species={{ beetle.depicts_valid_name_id|urlencode }}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser">{{ ref_species.authority }}</a>{% else %}{{ ref_species.authority|default:"—" }}{% endif %}</dd>

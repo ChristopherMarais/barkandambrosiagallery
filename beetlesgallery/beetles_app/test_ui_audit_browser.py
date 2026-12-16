@@ -49,7 +49,7 @@ class TruncateAndDensityTests(BrowserTestCase):
         html = self.get().content.decode()
         # The name's own <h3> (not the thumbnail's "alt" text, nor an unrelated <h3> elsewhere on the page)
         # must wrap (line-clamp-2), not clip with "truncate".
-        match = re.search(r'<h3 class="([^"]*)">\s*<a[^>]*>\s*Xyleborinus saginatus', html)
+        match = re.search(r'<h3 class="([^"]*)">\s*<a[^>]*>\s*<i>Xyleborinus saginatus</i>', html)
         self.assertIsNotNone(match, "couldn't find the name's own <h3>")
         classes = match.group(1)
         self.assertIn("line-clamp-2", classes)
