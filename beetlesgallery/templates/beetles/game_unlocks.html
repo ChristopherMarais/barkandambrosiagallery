@@ -12,7 +12,7 @@
     <div class="flex items-center gap-2">
       {% include "beetles/includes/game_level_badge.html" with level=info.level name=info.name size="lg" %}
       <span class="text-xl font-bold text-gray-900">{{ info.name }}</span>
-      <span class="ml-auto text-sm text-gray-600 tabular-nums"><strong class="text-gray-900">{{ info.score|digit_groups }}</strong> pts &middot; <strong class="text-gray-900">{% widthratio info.rating 1 100 %}%</strong></span>
+      <span class="ml-auto text-sm text-gray-600 tabular-nums"><strong class="text-gray-900">{{ info.score|digit_groups }}</strong> pts &middot; <strong class="text-gray-900">{% widthratio info.rating 1 100 %}%</strong> reliability</span>
     </div>
     {% if info.next %}
     <div class="progress-bar mt-3"><div class="progress-bar-fill" style="width: {% widthratio info.progress 1 100 %}%"></div></div>
@@ -38,7 +38,7 @@
         <div class="font-semibold {% if row.level <= info.level %}text-gray-900{% endif %}">{{ row.name }}</div>
         {% for perk in row.perks %}<div class="text-xs {% if row.level <= info.level %}text-gray-700{% endif %}"><i class="fi {% if row.level <= info.level %}fi-rr-unlock{% else %}fi-rr-lock{% endif %}"></i> {{ perk.title }}</div>{% endfor %}
       </div>
-      <div class="text-xs text-right tabular-nums whitespace-nowrap">{{ row.points|digit_groups }} pts{% if row.rating %}<br>{% widthratio row.rating 1 100 %}%{% endif %}</div>
+      <div class="text-xs text-right tabular-nums whitespace-nowrap">{{ row.points|digit_groups }} pts{% if row.rating %}<br>{% widthratio row.rating 1 100 %}% reliability{% endif %}</div>
     </li>
     {% endfor %}
   </ol>

@@ -23,15 +23,15 @@ class HeadlineTests(ReviewCase):
 
     def test_a_right_similarity_says_the_rung_once(self):
         review = self.pair(self.roi(self.t_affinis), self.roi(self.t_ferr), "genus")
-        self.assertRegex(review["headline"], r"^Correct · Same genus · \+[\d.]+$")
+        self.assertRegex(review["headline"], r"^Correct · Same genus · \+[\d.]+ pts$")
 
     def test_a_wrong_similarity_says_what_was_said_and_what_it_is_in_one_line(self):
         review = self.pair(self.roi(self.t_affinis), self.roi(self.t_ferr), "species")
-        self.assertRegex(review["headline"], r"^Not quite · You said Same species · It's Same genus · −[\d.]+$")
+        self.assertRegex(review["headline"], r"^Not quite · You said Same species · It's Same genus · −[\d.]+ pts$")
 
-    def test_no_points_word_and_no_pending_filler(self):
+    def test_points_include_unit_and_no_pending_filler(self):
         review = self.classify(self.roi(self.t_affinis), AFFINIS)
-        self.assertEqual(review["headline"], "Correct to species · +45")
+        self.assertEqual(review["headline"], "Correct to species · +45 pts")
         review = self.classify(self.roi(validated=False), AFFINIS)
         self.assertEqual(review["headline"], "Not checked yet")
 

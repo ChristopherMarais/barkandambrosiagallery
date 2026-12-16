@@ -342,7 +342,10 @@ class PageTests(ReadingCase):
             self.ask(player, what, fact_id="h2", source=SCHEDL)
         card = self.send("no", self.hand(self.anna, fact_id="h2", source=SCHEDL)).json()["card"]
         self.assertIn("what 3 other readers answered", card)
-        self.assertEqual(re.findall(r'<span class="fg-count">(\d+)</span>', card), ["2", "0", "1"])   # yes, something else, not mentioned
+        self.assertEqual(
+            re.findall(r'<span class="fg-count">(\d+) readers?</span>', card),
+            ["2", "0", "1"],
+        )   # yes, something else, not mentioned
         for name in ("ben", "carla", "dana"):
             self.assertNotIn(name, card)
 

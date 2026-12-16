@@ -133,7 +133,7 @@ class PlayHeaderTests(GameCase):
 
     def test_the_daily_count_reads_as_today_and_goal(self):
         page = self.page()
-        self.assertIn('chip.today + " today · goal " + chip.goal', page)
+        self.assertIn('chip.today + (chip.today === 1 ? " beetle" : " beetles") + " today · goal " + chip.goal', page)
 
 
 class PlaySubmitTests(GameCase):

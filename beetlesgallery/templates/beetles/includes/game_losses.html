@@ -11,7 +11,7 @@
   {% if losses.ranks %}
   <table class="w-full text-sm">
     <thead class="text-[11px] uppercase tracking-wider text-gray-500">
-      <tr><th class="text-left font-semibold pb-1">Naming</th><th class="text-right font-semibold pb-1 px-2">Correct</th><th class="text-right font-semibold pb-1 px-2">Wrong</th><th class="text-right font-semibold pb-1 px-2 hidden sm:table-cell" title="Left blank though the beetle has one">Stopped</th><th class="text-right font-semibold pb-1">Lost</th></tr>
+      <tr><th class="text-left font-semibold pb-1">Naming</th><th class="text-right font-semibold pb-1 px-2">Correct</th><th class="text-right font-semibold pb-1 px-2">Wrong</th><th class="text-right font-semibold pb-1 px-2 hidden sm:table-cell" title="Left blank though the beetle has one">Stopped</th><th class="text-right font-semibold pb-1">Lost (pts)</th></tr>
     </thead>
     <tbody>
       {% for row in losses.ranks %}
@@ -29,7 +29,7 @@
   {% if losses.odd %}
   <table class="w-full text-sm{% if losses.ranks %} mt-3{% endif %}" data-testid="losses-odd">
     <thead class="text-[11px] uppercase tracking-wider text-gray-500">
-      <tr><th class="text-left font-semibold pb-1">Odd One Out</th><th class="text-right font-semibold pb-1 px-2">Correct</th><th class="text-right font-semibold pb-1 px-2">Wrong</th><th class="text-right font-semibold pb-1">Lost</th></tr>
+      <tr><th class="text-left font-semibold pb-1">Odd One Out</th><th class="text-right font-semibold pb-1 px-2">Correct</th><th class="text-right font-semibold pb-1 px-2">Wrong</th><th class="text-right font-semibold pb-1">Lost (pts)</th></tr>
     </thead>
     <tbody>
       {% for row in losses.odd %}
@@ -46,7 +46,7 @@
   {% if losses.select %}
   <table class="w-full text-sm{% if losses.ranks or losses.odd %} mt-3{% endif %}" data-testid="losses-select">
     <thead class="text-[11px] uppercase tracking-wider text-gray-500">
-      <tr><th class="text-left font-semibold pb-1">Find Them All</th><th class="text-right font-semibold pb-1 px-2">Correct</th><th class="text-right font-semibold pb-1 px-2">Wrong</th><th class="text-right font-semibold pb-1 px-2" title="In the group, but not tapped">Missed</th><th class="text-right font-semibold pb-1">Lost</th></tr>
+      <tr><th class="text-left font-semibold pb-1">Find Them All</th><th class="text-right font-semibold pb-1 px-2">Correct</th><th class="text-right font-semibold pb-1 px-2">Wrong</th><th class="text-right font-semibold pb-1 px-2" title="In the group, but not tapped">Missed</th><th class="text-right font-semibold pb-1">Lost (pts)</th></tr>
     </thead>
     <tbody>
       {% for row in losses.select %}
@@ -66,7 +66,7 @@
     {% for row in losses.pair %}
     <li class="flex items-baseline justify-between gap-2">
       <span class="text-gray-700">Similarity: {% if row.kind == "too_close" %}called them closer relatives than they are{% elif row.kind == "cautious" %}played it safe (true, but not as close as they are){% else %}related beetles called strangers, or the other way round{% endif %} <span class="text-gray-500">&times;{{ row.count|digit_groups }}</span></span>
-      <span class="tabular-nums font-semibold text-red-700">&minus;{{ row.lost|digit_groups }}</span>
+      <span class="tabular-nums font-semibold text-red-700">&minus;{{ row.lost|digit_groups }} pts</span>
     </li>
     {% endfor %}
   </ul>

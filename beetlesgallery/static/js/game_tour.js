@@ -19,7 +19,7 @@
     { el: "rank-lock", text: "Start with the big groups. Tribe, genus and species open one by one after a few beetles." },
     { el: "find-btn-genus", text: "Long list? Tap the magnifier, or just start typing, to search it." },
     { el: "skip", text: "Not sure? Skip it. It costs very little." },
-    { el: "back", text: "Back shows your last beetle and what you answered." },
+    { el: "back", text: "Back shows your previous round and what you answered." },
     { el: "submit", text: "Submit locks in your answer and shows what it earned; Next brings the next beetle. Naming a beetle earns the most points, but a sure tribe beats a wrong genus." },
     { el: "chip", text: "Beetles today against your daily goal. The flame is your streak: days in a row you reached the goal." },
     { el: "progress-btn", text: "Your level, points and combo streak. Tap here to see them; new levels unlock more of the game." },
@@ -44,7 +44,7 @@
     const spot = $("tour-spot");
     const bubble = $("tour-bubble");
     $("tour-text").textContent = typeof step.text === "function" ? step.text() : step.text;
-    $("tour-count").textContent = (at + 1) + " / " + steps.length;
+    $("tour-count").textContent = "Step " + (at + 1) + " of " + steps.length;
     $("tour-back").disabled = at === 0;
     $("tour-next").textContent = at === steps.length - 1 ? "Let's play" : "Next";
     const r = el.getBoundingClientRect();

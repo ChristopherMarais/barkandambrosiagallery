@@ -763,7 +763,7 @@ def _item_images(rnd, index, extras=False):
     rois = _shown_rois(rnd.items[index])
     images = [{"url": image_previews.best_url_for(r, rnd.player), "box": _box(r), "thumb": game_answer_review.thumb_url(r),
                "small": _crop_url(rnd, index, i, r, "small"), "large": _crop_url(rnd, index, i, r, "large"),
-               "ar": game_crops.aspect(r)}
+               "ar": game_crops.aspect(r), "aspect": r.aspect or ""}
               for i, r in enumerate(rois)]
     if rnd.items[index].get("tiles"):
         return images
