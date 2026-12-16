@@ -1692,13 +1692,35 @@ def _gallery_photo(asset_id):
 CLASSIFIER_EXAMPLES = [
     {"file": "monarthrum_nudum.jpg", "title": "Monarthrum nudum", "credit": "SL Wood, Brigham Young University", "licence": "CC-BY-NC 4.0"},
     {"file": "phloeosinus_deleoni.jpg", "title": "Phloeosinus deleoni", "credit": "TH Atkinson, University of Texas at Austin", "licence": "CC-BY-NC 4.0"},
-    {"file": "xyleborinus_saginatus.jpg", "title": "Xyleborinus saginatus", "credit": "TH Atkinson, University of Texas at Austin", "licence": "CC-BY-NC 4.0"},
     {"file": "xyleborinus_saxesenii.jpg", "title": "Xyleborinus saxesenii", "credit": "Christina Boser, Centre for Biodiversity Genomics", "licence": "CC-BY-SA"},
 ]
 # Gallery photos that are examples too (ImageAsset ids), shown while they are in the gallery. Never kept again either.
 CLASSIFIER_GALLERY_EXAMPLES = [
     {"asset": "0050ca5a-e88d-4d09-8ff6-9644f2a10775", "title": "Several beetles"},
+    {"asset": "02086a56-985b-4828-b1ff-9bd6c9713aa6", "title": "Multiple species"},
+    {"asset": "0d863bbb-b11f-4c6d-a055-1ad693fa9686", "title": ""},
 ]
+
+
+def _gallery_example_title(asset, explicit=""):
+    """Short tooltip title for a gallery example: explicit label, else derived from its species annotations."""
+    if explicit:
+        return explicit
+    names = []
+    seen = set()
+    count = 0
+    for roi in asset.specimens.filter(is_deleted=False).select_related("taxon"):
+        count += 1
+        name = (roi.taxon.scientific_name if roi.taxon_id and roi.taxon else "") or (roi.depicts_name_verbatim or "")
+        name = name.strip()
+        if name and name not in seen:
+            seen.add(name)
+            names.append(name)
+    if len(names) > 1:
+        return "Multiple species"
+    if len(names) == 1:
+        return names[0]
+    return "Several beetles" if count > 1 else "Gallery example"
 
 
 def _classifier_examples(user=None):
@@ -1711,8 +1733,14 @@ def _classifier_examples(user=None):
         if asset is None:
             continue
         src = image_previews.best_url_for(asset, user)
-        examples.append({**ex, "src": src, "file": os.path.basename(src.split("?")[0]) or "example.jpg",
-                         "credit": asset.photographer or asset.image_institution or "", "licence": ""})
+        examples.append({
+            **ex,
+            "title": _gallery_example_title(asset, ex.get("title", "")),
+            "src": src,
+            "file": os.path.basename(src.split("?")[0]) or "example.jpg",
+            "credit": asset.photographer or asset.image_institution or "",
+            "licence": "",
+        })
     return examples
 
 

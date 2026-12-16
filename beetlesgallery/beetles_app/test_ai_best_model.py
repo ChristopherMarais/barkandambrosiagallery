@@ -182,17 +182,35 @@ class PageTextTests(ClassifyCase):
         self.assertIn("title: { display: true, text: 'Species'", chart)
 
     def test_a_gallery_photo_is_an_example_while_it_is_in_the_gallery(self):
-        self.assertEqual(CLASSIFIER_GALLERY_EXAMPLES[0]["asset"], "0050ca5a-e88d-4d09-8ff6-9644f2a10775")
+        self.assertEqual(
+            [ex["asset"] for ex in CLASSIFIER_GALLERY_EXAMPLES],
+            [
+                "0050ca5a-e88d-4d09-8ff6-9644f2a10775",
+                "02086a56-985b-4828-b1ff-9bd6c9713aa6",
+                "0d863bbb-b11f-4c6d-a055-1ad693fa9686",
+            ],
+        )
         self.assertEqual(self.page().count('class="example-btn'), len(CLASSIFIER_EXAMPLES))   # not here: left out
         buffer = io.BytesIO()
         Image.new("RGB", (40, 30), "white").save(buffer, "JPEG")
         photo = make_image(id=uuid.UUID(CLASSIFIER_GALLERY_EXAMPLES[0]["asset"]), photographer="A. Photographer")
         photo.image_file.save("several.jpg", ContentFile(buffer.getvalue()))
+        multi = make_image(id=uuid.UUID(CLASSIFIER_GALLERY_EXAMPLES[1]["asset"]), photographer="B. Photographer")
+        multi.image_file.save("multi.jpg", ContentFile(buffer.getvalue()))
+        extra = make_image(id=uuid.UUID(CLASSIFIER_GALLERY_EXAMPLES[2]["asset"]), photographer="C. Photographer")
+        extra.image_file.save("extra.jpg", ContentFile(buffer.getvalue()))
+        make_beetle(image=extra, depicts_name_verbatim="Ips calligraphus")
         page = self.page()
-        self.assertEqual(page.count('class="example-btn'), len(CLASSIFIER_EXAMPLES) + 1)
+        self.assertEqual(page.count('class="example-btn'), len(CLASSIFIER_EXAMPLES) + 3)
         self.assertIn(f'data-src="{photo.display_url}"', page)
         self.assertIn("Several beetles", page)
         self.assertIn("A. Photographer", page)
+        self.assertIn(f'data-src="{multi.display_url}"', page)
+        self.assertIn("Multiple species", page)
+        self.assertIn("B. Photographer", page)
+        self.assertIn(f'data-src="{extra.display_url}"', page)
+        self.assertIn("Ips calligraphus", page)
+        self.assertIn("C. Photographer", page)
 
     def test_a_timeout_says_the_model_is_waking_up_and_other_errors_stay_generic(self):
         self.assertEqual(TIMEOUT_MESSAGE, "IBBI-AI is waking up. Please try again in a minute.")
