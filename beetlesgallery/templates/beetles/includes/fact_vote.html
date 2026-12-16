@@ -8,18 +8,16 @@
       <span>{% if flagged_by_me %}Flagged for review{% else %}Flag this fact for review{% endif %}</span>
     </button>
     {% if flagged_by_me %}
-    <span class="kg-vote-help">You flagged this fact for editors. Click to update or remove your flag.</span>
-    {% else %}
-    <span class="kg-vote-help">Spot an error or weak source? Flag it for editors — the page stays unchanged until reviewed.</span>
+    <span class="kg-vote-help">You flagged this fact for reviewers. Click to update or remove your flag.</span>
     {% endif %}
   </div>
   <form id="kg-why" class="kg-why" method="post" action="{% url 'fact_vote' fact.fact_id %}" data-kg-form{% if not open_flag and not draft_reason %} hidden{% endif %}>{% csrf_token %}
     <fieldset>
-      <legend>Why should editors review this fact?</legend>
+      <legend>Why should reviewers check this fact?</legend>
       {% for value, label, hint in reasons %}<label><input type="radio" name="reason" value="{{ value }}" required{% if draft_reason == value or not draft_reason and mine.reason == value %} checked{% endif %}> <span><strong>{{ label }}</strong> <small>{{ hint }}</small></span></label>{% endfor %}
     </fieldset>
     <label for="kg-flag-note" class="kg-why-note-label">Note or better source <small>(optional; required for "Other")</small></label>
-    <textarea id="kg-flag-note" name="text" rows="2" maxlength="2000" placeholder="Add a short note, page number, or better citation for editors">{% if draft_reason %}{{ draft }}{% endif %}</textarea>
+    <textarea id="kg-flag-note" name="text" rows="2" maxlength="2000" placeholder="Add a short note, page number, or better citation for reviewers">{% if draft_reason %}{{ draft }}{% endif %}</textarea>
     <div class="kg-why-actions">
       <button name="says" value="question" class="btn-primary">Submit flag</button>
       <button type="button" class="btn-secondary" data-kg-question-cancel>Cancel</button>

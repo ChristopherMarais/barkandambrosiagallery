@@ -211,12 +211,15 @@ class TaxonomyBrowserOverhaulTests(KnowledgeCase):
     def test_default_subfamily_cards_and_no_open_as_page_links(self):
         html = self.client.get(reverse("taxonomy_browser")).content.decode()
         self.assertIn('data-testid="subfamilies-overview"', html)
-        self.assertIn('data-testid="subfamily-card"', html)
-        self.assertIn('data-taxon-rank="subfamily" data-taxon-name="Scolytinae"', html)
+        self.assertIn('setAttribute("data-testid", "subfamily-card")', html)
+        self.assertIn('btn.dataset.taxonRank = "subfamily"', html)
         self.assertNotIn("Open as a page", html)
         self.assertIn('data-testid="show-less-images"', html)
         self.assertIn('data-testid="taxonomy-details-collapsible"', html)
         self.assertIn('data-testid="synonyms-collapsible"', html)
+
+        overview = self.client.get(reverse("taxonomy_overview")).json()["subfamilies"]
+        self.assertTrue(any(sf["name"] == "Scolytinae" for sf in overview))
 
     def test_clean_stats_no_brackets_and_compact_daughter_cards_without_photo_strip(self):
         sf_panel = self.client.get(reverse("group_page", args=["subfamily", "Scolytinae"]), {"panel": "1"}).content.decode()

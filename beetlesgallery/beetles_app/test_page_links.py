@@ -28,7 +28,7 @@ class GalleryTaxonomyLinkTests(PageBehaviourCase):
         cls.unidentified = make_beetle()
 
     def gallery_html(self):
-        return self.client.get("/beetles/").content.decode()
+        return self.client.get("/beetles/", HTTP_X_REQUESTED_WITH="XMLHttpRequest").content.decode()
 
     def test_taxonomy_terms_link_to_that_species_in_the_taxonomy_browser(self):
         html = self.gallery_html()
