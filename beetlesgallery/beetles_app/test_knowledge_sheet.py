@@ -74,7 +74,10 @@ class DownloadTests(SheetCase):
     def test_the_empty_sheet_and_names_that_are_not_there(self):
         self.assertEqual(self.get_sheet(""), [])
         for name in ("Nothing here", "Scolytinae", "species:nope"):   # a subfamily is too much
-            self.assertRedirects(self.client.get(reverse("facts_sheet"), {"taxon": name}), reverse("facts_bulk"))
+            self.assertRedirects(
+                self.client.get(reverse("facts_sheet"), {"taxon": name}),
+                reverse("taxonomy_data") + "#bulk-update",
+            )
 
     def test_an_old_name_finds_the_species(self):
         Synonym.objects.create(taxon=self.one, name_id="N-9", described_scientific_name="Bostrichus priscus")

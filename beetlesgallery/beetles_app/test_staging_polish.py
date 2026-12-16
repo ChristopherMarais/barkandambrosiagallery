@@ -59,8 +59,17 @@ class BackLinkTests(PageBehaviourCase):
         self.user.is_superuser = True
         self.user.save()
         self.client.force_login(self.user)
-        self.assertContains(self.client.get(reverse("facts_bulk")), "&larr; Taxonomy data")
-        self.assertContains(self.client.get(reverse("knowledge_load")), "&larr; Taxonomy data")
+        self.assertRedirects(
+            self.client.get(reverse("facts_bulk")),
+            reverse("taxonomy_data") + "#bulk-update",
+            fetch_redirect_response=False,
+        )
+        self.assertRedirects(
+            self.client.get(reverse("knowledge_load")),
+            reverse("taxonomy_data") + "#upload-bulk-facts",
+            fetch_redirect_response=False,
+        )
+        self.assertNotContains(self.client.get(reverse("taxonomy_data")), "&larr;")
 
     def test_the_list_of_updates_keeps_its_way_back_for_those_without_tabs(self):
         self.client.force_login(self.user)

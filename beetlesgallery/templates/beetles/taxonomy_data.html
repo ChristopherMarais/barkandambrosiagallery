@@ -16,35 +16,55 @@
 <section class="max-w-4xl space-y-6" data-testid="taxonomy-data-page">
   <div>
     <h1 class="page-title">Taxonomy data</h1>
-    <p class="page-intro max-w-2xl">Manage taxonomy facts, knowledge graph releases, reference tables, and update history.</p>
+    <p class="page-intro max-w-2xl">Upload bulk facts, edit facts from a spreadsheet, manage species reference tables, and review edit history.</p>
   </div>
 
-  <div class="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden">
-    {% if areas.bulk_facts %}
-    <a href="{% url 'facts_bulk' %}" data-testid="open-bulk-facts"
-      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
-      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-document"></i></span>
-      <span class="flex-1 min-w-0">
-        <span class="block text-sm font-semibold text-gray-900">Bulk update facts</span>
-        <span class="block text-xs text-gray-500">Update many taxon facts at once from a spreadsheet.</span>
-      </span>
-      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0"></i>
-    </a>
-    {% endif %}
+  {% if areas.load_data %}
+  <div id="bulk-facts-status-banner"
+    class="{% if not active_load_job %}hidden {% endif %}rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+    data-testid="active-bulk-facts-banner"
+    {% if active_load_job %}data-status-url="{% url 'knowledge_load_status' active_load_job.id %}"{% endif %}>
+    <div class="flex items-center gap-3 min-w-0">
+      <span id="banner-spinner" class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>
+      <div class="min-w-0">
+        <p class="text-sm font-semibold text-gray-900">
+          <span id="banner-title">{% if active_load_job %}Loading {{ active_load_job.version }}{% else %}Loading bulk facts{% endif %}</span>
+        </p>
+        <p id="banner-stage" class="text-xs text-gray-600" role="status" aria-live="polite">
+          {% if active_load_job %}{{ active_load_job.stage|default:"Queued for background load..." }}{% endif %}
+        </p>
+      </div>
+    </div>
+    <button type="button" onclick="openModal('modal-upload-bulk-facts')" class="btn-secondary text-xs">View progress</button>
+  </div>
+  {% endif %}
 
+  <div class="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden">
     {% if areas.load_data %}
-    <a href="{% url 'knowledge_load' %}" data-testid="open-load-data"
+    <button type="button" onclick="openModal('modal-upload-bulk-facts')" data-testid="open-upload-bulk-facts"
       class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
       <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-database"></i></span>
       <span class="flex-1 min-w-0">
-        <span class="block text-sm font-semibold text-gray-900">Load knowledge graph release</span>
+        <span class="block text-sm font-semibold text-gray-900">Upload bulk facts</span>
         <span class="block text-xs text-gray-500">
-          Check and load a release ZIP.
+          Upload an edge-list CSV (.csv or .csv.gz) or legacy release ZIP.
           {% if latest_release %}Loaded: <strong>{{ latest_release.version }}</strong> ({{ latest_release.facts|digit_groups }} facts).{% endif %}
         </span>
       </span>
       <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0"></i>
-    </a>
+    </button>
+    {% endif %}
+
+    {% if areas.bulk_facts %}
+    <button type="button" onclick="openModal('modal-bulk-update-facts')" data-testid="open-bulk-facts"
+      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-document"></i></span>
+      <span class="flex-1 min-w-0">
+        <span class="block text-sm font-semibold text-gray-900">Bulk update facts</span>
+        <span class="block text-xs text-gray-500">Update many taxon facts at once from an editable spreadsheet.</span>
+      </span>
+      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0"></i>
+    </button>
     {% endif %}
 
     {% if areas.species_tables %}
@@ -63,9 +83,9 @@
       class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
       <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-time-past"></i></span>
       <span class="flex-1 min-w-0">
-        <span class="block text-sm font-semibold text-gray-900">Update history</span>
+        <span class="block text-sm font-semibold text-gray-900">Edit history</span>
         <span class="block text-xs text-gray-500">
-          Accepted ({{ history_counts.accepted|digit_groups }}), declined ({{ history_counts.declined|digit_groups }}), and undone ({{ history_counts.undone|digit_groups }}) fact edits.
+          Accepted ({{ history_counts.accepted|digit_groups }}), taken ({{ history_counts.taken|digit_groups }}), declined ({{ history_counts.declined|digit_groups }}), and undone ({{ history_counts.undone|digit_groups }}) fact edits.
         </span>
       </span>
       <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0"></i>
@@ -73,8 +93,298 @@
   </div>
 </section>
 
+{% if areas.load_data %}
+{# --- MODAL 1: UPLOAD BULK FACTS --- #}
+<div id="modal-upload-bulk-facts" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="upload-bulk-facts-heading" role="dialog" aria-modal="true" data-testid="upload-bulk-facts-modal">
+  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-upload-bulk-facts')"></div>
+  <div class="flex min-h-screen items-center justify-center p-4">
+    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90vh]">
+      <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+        <h2 id="upload-bulk-facts-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
+          <i class="fi fi-rr-database text-gray-500"></i>
+          Upload bulk facts
+        </h2>
+        <button type="button" onclick="closeModal('modal-upload-bulk-facts')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
+          <i class="fi fi-rr-cross text-lg"></i>
+        </button>
+      </div>
+      <div class="p-6 overflow-y-auto space-y-5">
+        <div class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700" data-testid="current-release">
+          {% if latest_release %}
+          <span class="font-semibold text-gray-900">Currently loaded:</span>
+          <strong>{{ latest_release.version }}</strong>
+          &middot; {{ latest_release.facts|digit_groups }} facts
+          &middot; {{ latest_release.sources|digit_groups }} sources
+          &middot; {{ latest_release.loaded_at|date:"Y-m-d H:i" }}
+          {% else %}
+          <span class="text-gray-500">No bulk facts loaded yet.</span>
+          {% endif %}
+        </div>
+
+        <div id="bulk-facts-live-card"
+          class="{% if not active_load_job %}hidden {% endif %}rounded-xl border border-gray-300 bg-gray-50 p-4 space-y-3"
+          data-testid="active-load"
+          {% if active_load_job %}data-status-url="{% url 'knowledge_load_status' active_load_job.id %}"{% endif %}>
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>
+              <h3 id="bulk-facts-live-title" class="text-sm font-semibold text-gray-900">
+                {% if active_load_job %}Loading {{ active_load_job.version }}{% else %}Loading bulk facts{% endif %}
+              </h3>
+            </div>
+            <span id="bulk-facts-live-status" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-gray-200 text-gray-800">
+              {% if active_load_job %}{{ active_load_job.get_status_display }}{% else %}Queued{% endif %}
+            </span>
+          </div>
+          <div class="progress-bar h-1.5">
+            <div class="progress-bar-fill upload-working" style="width: 100%"></div>
+          </div>
+          <p id="bulk-facts-live-stage" class="text-sm text-gray-700" role="status" aria-live="polite">
+            {% if active_load_job %}{{ active_load_job.stage|default:"Queued for background load..." }}{% endif %}
+          </p>
+          <p class="text-xs text-gray-500">Existing facts stay live until loading finishes. You can close this dialog and keep browsing.</p>
+        </div>
+
+        <div id="bulk-facts-result-card" class="hidden rounded-xl border p-4 text-sm" role="status" aria-live="polite" data-testid="bulk-facts-result"></div>
+
+        <form id="form-upload-bulk-facts" method="post" action="{% url 'knowledge_load' %}" enctype="multipart/form-data"
+          data-max-bytes="2147483648" data-chunk-input="data_file" class="space-y-4" data-testid="upload-bulk-facts-form">
+          {% csrf_token %}
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label for="bulk-facts-version" class="block text-sm font-semibold text-gray-700 mb-1">Label or version</label>
+              <input id="bulk-facts-version" name="version" type="text" maxlength="40" required placeholder="e.g. v2.29 or host-plants-2026"
+                class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-800">
+            </div>
+            <div>
+              <label for="bulk-facts-mode" class="block text-sm font-semibold text-gray-700 mb-1">Load mode</label>
+              <select id="bulk-facts-mode" name="mode" class="select-chevron w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-800">
+                <option value="merge" selected>Add / update facts</option>
+                <option value="replace">Replace existing release</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            {% include "beetles/includes/drop_zone.html" with input_id="bulk-facts-file" name="data_file" label="Facts file" hint=".csv, .csv.gz, or legacy release .zip (up to 2 GB)" accept=".csv,.gz,.zip,text/csv,application/gzip,application/zip" required=True small=True %}
+            <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <p class="text-xs text-gray-500">Uploaded in chunks, loaded in the background, and deleted automatically after processing.</p>
+              <a href="{% url 'knowledge_load_example_csv' %}" class="btn-secondary text-xs py-1.5 px-3" data-testid="download-example-csv">
+                <i class="fi fi-rr-download"></i>
+                <span>Download example CSV</span>
+              </a>
+            </div>
+          </div>
+
+          <details class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600" data-testid="bulk-facts-columns-help">
+            <summary class="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">What do the columns mean?</summary>
+            <div class="mt-3 space-y-3 text-xs text-gray-600">
+              <p>Upload a flat edge-list <code>.csv</code> or <code>.csv.gz</code> (UTF-8, column names case-insensitive). Multiple rows with the same <code>fact_id</code> (or identical fact fields) attach multiple sources to one fact automatically.</p>
+              <div class="space-y-1.5">
+                <p class="font-semibold text-gray-800">Required columns</p>
+                <ul class="list-disc pl-5 space-y-1">
+                  <li><code>taxon_id</code> (alias <code>subject</code>): e.g. <code>species:1733</code>, <code>genus:Ips</code>, <code>tribe:Ipini</code>, <code>subfamily:Scolytinae</code>, or bare species ID <code>1733</code>.</li>
+                  <li><code>taxon_name</code>: fallback lookup by accepted scientific name, synonym, or higher taxon name when <code>taxon_id</code> is omitted (at least one of <code>taxon_id</code> or <code>taxon_name</code> is required).</li>
+                  <li><code>predicate</code> (alias <code>relation</code>): fact type (<code>has_host</code>, <code>recorded_on_plant</code>, <code>not_a_host</code>, <code>has_fungal_associate</code>, <code>has_natural_enemy</code>, <code>has_associated_organism</code>, <code>not_associated_with</code>, <code>occurs_in</code>, <code>intercepted_in</code>, <code>regulated_in</code>, <code>has_measurement</code>, <code>larger_than</code>, <code>smaller_than</code>, <code>similar_size_to</code>, <code>has_character_state</code>, <code>has_character_value</code>, <code>has_comparison</code>), DNA (<code>has_sequences</code>, <code>has_genome_assembly</code>, <code>has_reads_in</code>), or metadata (<code>has_description</code>, <code>has_key</code>, <code>has_conflict</code>, <code>has_size_summary</code>).</li>
+                  <li><code>value</code> (aliases <code>label</code>, <code>object_label</code>): the host plant, place, measurement, character state, citation, key title, or conflict topic.</li>
+                </ul>
+              </div>
+              <div class="space-y-1.5">
+                <p class="font-semibold text-gray-800">Optional fact detail columns</p>
+                <ul class="list-disc pl-5 space-y-1">
+                  <li><code>fact_id</code>: stable fact ID (auto-hashed deterministically if omitted so re-uploads are idempotent).</li>
+                  <li><code>section</code>: <code>hosts</code>, <code>fungi</code>, <code>organisms</code>, <code>places</code>, <code>size</code>, <code>traits</code>, or <code>dna</code> (auto-inferred from <code>predicate</code> if omitted).</li>
+                  <li><code>target</code> (alias <code>object</code>): canonical ID such as <code>gbif:...</code>, <code>country:MX</code>, <code>subdivision:MX-CHP</code>, or character ID.</li>
+                  <li><code>group</code>, <code>region</code>, <code>aspect</code>, <code>sex</code> (<code>female</code> / <code>male</code>), <code>statement</code> (auto-generated if blank), <code>level</code> (<code>high</code>, <code>medium</code>, <code>low</code>, <code>doubted</code>), <code>works</code>, <code>against</code>, <code>disputed</code> (<code>true</code>/<code>false</code>).</li>
+                </ul>
+              </div>
+              <div class="space-y-1.5">
+                <p class="font-semibold text-gray-800">Optional source and metadata columns</p>
+                <ul class="list-disc pl-5 space-y-1">
+                  <li><code>source_id</code> (auto-derived from DOI, URL, or citation if omitted), <code>source_citation</code> (alias <code>citation</code>), <code>source_year</code> (alias <code>year</code>), <code>source_doi</code> (alias <code>doi</code>), <code>source_url</code> (alias <code>url</code>, <code>http(s)://</code> only), <code>source_kind</code> (<code>paper</code>, <code>abstract</code>, <code>website</code>, <code>dataset</code>, <code>database</code>).</li>
+                  <li><code>supports</code> (default <code>true</code>), <code>where</code> (e.g. <code>p. 12</code>), <code>second_hand</code>, <code>by_computer</code>, and <code>extra</code> (JSON object for <code>has_description</code>, <code>has_key</code>, <code>has_conflict</code>, or <code>has_size_summary</code>).</li>
+                </ul>
+              </div>
+            </div>
+          </details>
+
+          <div id="progress-container-bulk-facts" class="hidden">
+            <div class="progress-bar h-1.5">
+              <div id="progress-bar-bulk-facts" class="progress-bar-fill transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <p id="progress-text-bulk-facts" class="text-sm text-gray-500 mt-2 text-center">Starting upload...</p>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-end gap-3">
+            <button type="submit" id="btn-submit-bulk-facts" class="btn-primary" data-testid="submit-bulk-facts-btn" {% if active_load_job %}disabled{% endif %}>Upload bulk facts</button>
+          </div>
+        </form>
+
+        <div class="space-y-3 pt-2 border-t border-gray-200" data-testid="load-history">
+          <h3 class="text-base font-semibold text-gray-900">Recent uploads</h3>
+          {% if load_history %}
+          <div class="rounded-lg border border-gray-200 bg-white wide-table">
+            <table class="table-cards w-full text-sm text-left">
+              <thead class="bg-gray-100 text-xs uppercase text-gray-500 font-semibold border-b border-gray-200">
+                <tr>
+                  <th class="px-3 py-2">Label</th>
+                  <th class="px-3 py-2">Status</th>
+                  <th class="px-3 py-2">By</th>
+                  <th class="px-3 py-2">When</th>
+                  <th class="px-3 py-2 text-right">Facts</th>
+                  <th class="px-3 py-2 text-right">Sources</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100">
+                {% for item in load_history %}
+                <tr class="hover:bg-gray-50 transition">
+                  <td class="px-3 py-2 font-semibold text-gray-900">{{ item.version }}</td>
+                  <td class="px-3 py-2 text-xs text-gray-700">{{ item.get_status_display }}{% if item.error %} &middot; <span class="text-red-700">{{ item.error|truncatechars:80 }}</span>{% endif %}</td>
+                  <td class="px-3 py-2 text-gray-600">{{ item.uploaded_by.username|default:"-" }}</td>
+                  <td class="px-3 py-2 text-xs text-gray-500 whitespace-nowrap">{{ item.created_at|date:"Y-m-d H:i" }}</td>
+                  <td class="px-3 py-2 text-right tabular-nums text-gray-700">{{ item.facts_loaded|digit_groups }}</td>
+                  <td class="px-3 py-2 text-right tabular-nums text-gray-700">{{ item.sources_loaded|digit_groups }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+          {% include "beetles/includes/empty_state.html" with icon="fi-rr-database" text="No bulk fact uploads yet." compact=True %}
+          {% endif %}
+        </div>
+      </div>
+      <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
+        <button type="button" onclick="closeModal('modal-upload-bulk-facts')" class="btn-secondary">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if areas.bulk_facts %}
+{# --- MODAL 2: BULK UPDATE FACTS --- #}
+<div id="modal-bulk-update-facts" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="bulk-update-facts-heading" role="dialog" aria-modal="true" data-testid="bulk-update-facts-modal">
+  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-bulk-update-facts')"></div>
+  <div class="flex min-h-screen items-center justify-center p-4">
+    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90vh]">
+      <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+        <h2 id="bulk-update-facts-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
+          <i class="fi fi-rr-document text-gray-500"></i>
+          Bulk update facts
+        </h2>
+        <button type="button" onclick="closeModal('modal-bulk-update-facts')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
+          <i class="fi fi-rr-cross text-lg"></i>
+        </button>
+      </div>
+      <div class="p-6 overflow-y-auto space-y-5">
+        <p class="text-sm text-gray-600">Download a sheet, edit it in a spreadsheet, and upload it back. You see every update before it is applied, and a whole upload can be undone.</p>
+
+        <div id="bulk-update-error" class="hidden rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900" role="alert" data-testid="bulk-update-error"></div>
+
+        <div class="space-y-2">
+          <h3 class="text-sm font-semibold text-gray-900">1. Download editable spreadsheet</h3>
+          <form action="{% url 'facts_sheet' %}" method="get" class="flex flex-wrap items-center gap-2" data-testid="bulk-download-sheet-form">
+            <input name="taxon" required aria-label="Species, genus or tribe" placeholder="Species, genus or tribe" autocomplete="off"
+              class="flex-1 min-w-48 px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-800">
+            <button type="submit" class="btn-secondary text-sm">
+              <i class="fi fi-rr-download"></i>
+              <span>Download sheet</span>
+            </button>
+            <a href="{% url 'facts_sheet' %}" class="btn-secondary text-sm">Empty sheet</a>
+          </form>
+        </div>
+
+        <div class="space-y-3 pt-2 border-t border-gray-200">
+          <h3 class="text-sm font-semibold text-gray-900">2. Upload edited CSV</h3>
+          <form id="form-bulk-update-facts" method="post" action="{% url 'facts_bulk' %}" enctype="multipart/form-data" class="space-y-4" data-testid="bulk-update-upload-form">
+            {% csrf_token %}
+            {% include "beetles/includes/drop_zone.html" with input_id="bulk-update-file" name="file" label="Edited spreadsheet" type_label=".csv" max_mb=bulk_max_mb accept=".csv,text/csv" required=True small=True %}
+
+            <div>
+              <label for="bulk-update-note" class="block text-sm font-semibold text-gray-700 mb-1">Why <span class="font-normal text-xs text-gray-500">(optional default note)</span></label>
+              <input id="bulk-update-note" name="note" type="text" maxlength="2000" placeholder="For rows without a note of their own"
+                class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-800">
+            </div>
+
+            <details class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600">
+              <summary class="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">One source for all new facts</summary>
+              <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label for="bulk-update-source" class="block text-xs font-semibold text-gray-700 mb-1">Source (DOI or URL)</label>
+                  <input id="bulk-update-source" name="source" type="text" maxlength="1000" placeholder="DOI or web address"
+                    class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-800">
+                </div>
+                <div>
+                  <label for="bulk-update-where" class="block text-xs font-semibold text-gray-700 mb-1">Page</label>
+                  <input id="bulk-update-where" name="where" type="text" maxlength="120" placeholder="p. 12"
+                    class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-800">
+                </div>
+                <div class="sm:col-span-2">
+                  <label for="bulk-update-citation" class="block text-xs font-semibold text-gray-700 mb-1">Citation</label>
+                  <input id="bulk-update-citation" name="citation" type="text" maxlength="1500" placeholder="Authors, year, title, journal"
+                    class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-800">
+                </div>
+              </div>
+            </details>
+
+            <div id="progress-container-bulk-update" class="hidden">
+              <div class="progress-bar h-1.5">
+                <div id="progress-bar-bulk-update" class="progress-bar-fill upload-working" style="width: 100%"></div>
+              </div>
+              <p id="progress-text-bulk-update" class="text-sm text-gray-500 mt-2 text-center">Checking spreadsheet...</p>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <span class="text-xs text-gray-500">Nothing changes until you review and apply.</span>
+              <button type="submit" id="btn-submit-bulk-update" class="btn-primary">Check and review updates</button>
+            </div>
+          </form>
+        </div>
+
+        <details class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600" data-testid="bulk-update-columns-help">
+          <summary class="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">What do the columns mean?</summary>
+          <dl class="mt-3 space-y-2 text-xs text-gray-600">
+            <div><dt class="font-semibold text-gray-800 inline">Correct:</dt> <dd class="inline">Change <code>what</code>, <code>how</code>, <code>group</code>, or <code>sex</code>. An empty cell changes nothing; write <code>CLEAR</code> to empty one.</dd></div>
+            <div><dt class="font-semibold text-gray-800 inline">Remove:</dt> <dd class="inline">Write <code>remove</code> in the <code>action</code> column. Deleting a row does nothing.</dd></div>
+            <div><dt class="font-semibold text-gray-800 inline">Add a source:</dt> <dd class="inline">Fill in <code>source</code> (DOI or URL), <code>page</code>, and for a new source its full <code>citation</code>.</dd></div>
+            <div><dt class="font-semibold text-gray-800 inline">Add a fact:</dt> <dd class="inline">Add a new row leaving <code>fact_id</code> and <code>check</code> empty. Fill in <code>taxon</code>, <code>kind</code>, <code>what</code>, and a source. Kinds: {{ bulk_kinds|join:", " }}.</dd></div>
+            <div><dt class="font-semibold text-gray-800 inline">Morphology:</dt> <dd class="inline"><code>group</code> is the body part, <code>how</code> the character, and <code>what</code> the state (e.g. frons, shape, flat).</dd></div>
+            <div><dt class="font-semibold text-gray-800 inline">Leave alone:</dt> <dd class="inline"><code>fact_id</code>, <code>check</code>, <code>works</code>, and <code>statement</code>. Unchanged rows are skipped. Save as CSV UTF-8; at most {{ bulk_max_changes|digit_groups }} updates per file.</dd></div>
+          </dl>
+        </details>
+
+        <div class="space-y-3 pt-2 border-t border-gray-200" data-testid="bulk-update-uploads">
+          <h3 class="text-base font-semibold text-gray-900">Earlier uploads</h3>
+          {% if bulk_uploads %}
+          <ul class="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden">
+            {% for one in bulk_uploads %}
+            <li>
+              <a href="{% url 'facts_upload' one.pk %}" class="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-gray-50 transition">
+                <span class="min-w-0">
+                  <span class="block font-medium text-gray-900 truncate">{{ one.filename }}</span>
+                  <span class="block text-xs text-gray-500">{{ one.by }}, {{ one.created_at|date:"j M Y" }}</span>
+                </span>
+                <span class="shrink-0 text-xs">{% if not one.applied_at %}<span class="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">Not applied</span>{% else %}<span class="text-gray-500">Applied</span>{% endif %}</span>
+              </a>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          {% include "beetles/includes/empty_state.html" with icon="fi-rr-document" text="No spreadsheet updates uploaded yet." compact=True %}
+          {% endif %}
+        </div>
+      </div>
+      <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
+        <button type="button" onclick="closeModal('modal-bulk-update-facts')" class="btn-secondary">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 {% if areas.species_tables %}
-{# --- MODAL 1: SPECIES REFERENCE TABLES --- #}
+{# --- MODAL 3: SPECIES REFERENCE TABLES --- #}
 <div id="modal-species-tables" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="species-tables-heading" role="dialog" aria-modal="true" data-testid="species-tables-section">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-species-tables')"></div>
   <div class="flex min-h-screen items-center justify-center p-4">
@@ -200,7 +510,7 @@
   </div>
 </div>
 
-{# --- MODAL 2: UPLOAD TAXONOMY REFERENCE --- #}
+{# --- MODAL 4: UPLOAD TAXONOMY REFERENCE --- #}
 <div id="modal-upload-taxonomy" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-taxonomy" role="dialog" aria-modal="true">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-upload-taxonomy')"></div>
   <div class="flex min-h-screen items-center justify-center p-4 text-center">
@@ -248,7 +558,7 @@
 </div>
 {% endif %}
 
-{# --- MODAL 3: UPDATE HISTORY --- #}
+{# --- MODAL 5: EDIT HISTORY --- #}
 <div id="modal-update-history" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-history" role="dialog" aria-modal="true" data-testid="update-history-modal">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-update-history')"></div>
   <div class="flex min-h-screen items-center justify-center p-4">
@@ -256,7 +566,7 @@
       <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
         <h3 class="text-lg font-bold text-gray-800 flex items-center gap-2" id="modal-title-history">
           <i class="fi fi-rr-time-past text-gray-500"></i>
-          Update history
+          Edit history
         </h3>
         <button type="button" onclick="closeModal('modal-update-history')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
           <i class="fi fi-rr-cross text-lg"></i>
@@ -266,6 +576,7 @@
         <div class="flex flex-wrap gap-2" data-testid="history-filter-tabs">
           <button type="button" data-history-filter="all" class="btn-primary text-xs">All ({{ history_counts.all|digit_groups }})</button>
           <button type="button" data-history-filter="accepted" class="btn-secondary text-xs">Accepted ({{ history_counts.accepted|digit_groups }})</button>
+          <button type="button" data-history-filter="taken" class="btn-secondary text-xs">Taken ({{ history_counts.taken|digit_groups }})</button>
           <button type="button" data-history-filter="declined" class="btn-secondary text-xs">Declined ({{ history_counts.declined|digit_groups }})</button>
           <button type="button" data-history-filter="undone" class="btn-secondary text-xs">Undone ({{ history_counts.undone|digit_groups }})</button>
         </div>
@@ -278,7 +589,7 @@
         {% if history_edits %}
         <ul id="update-history-list" class="kg-change-list">
           {% for edit in history_edits %}
-          <li data-edit-status="{% if edit.status == 'taken' %}accepted{% else %}{{ edit.status }}{% endif %}">
+          <li data-edit-status="{{ edit.status }}">
             <div>
               <a class="kg-change-taxon" href="{% url 'fact_changes' %}?taxon={{ edit.subject|urlencode }}">{{ edit.name }}</a>
               <span class="ml-2 text-xs text-gray-500">{{ edit.get_status_display }}</span>
@@ -291,9 +602,9 @@
           </li>
           {% endfor %}
         </ul>
-        <p id="update-history-empty-filter" class="hidden text-sm text-gray-500 py-4 text-center">No updates with this status.</p>
+        <p id="update-history-empty-filter" class="hidden text-sm text-gray-500 py-4 text-center">No edits with this status.</p>
         {% else %}
-        {% include "beetles/includes/empty_state.html" with icon="fi-rr-time-past" text="No update history yet. Accepted, declined, and undone fact edits will appear here." compact=True %}
+        {% include "beetles/includes/empty_state.html" with icon="fi-rr-time-past" text="No edit history yet. Accepted, taken, declined, and undone fact edits will appear here." compact=True %}
         {% endif %}
       </div>
       <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
@@ -307,7 +618,13 @@
 <script>
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
-    for (const id of ['modal-upload-taxonomy', 'modal-species-tables', 'modal-update-history']) {
+    for (const id of [
+      'modal-upload-taxonomy',
+      'modal-upload-bulk-facts',
+      'modal-bulk-update-facts',
+      'modal-species-tables',
+      'modal-update-history',
+    ]) {
       const el = document.getElementById(id);
       if (el && !el.classList.contains('hidden')) {
         closeModal(id);
@@ -316,9 +633,19 @@
     }
   });
 
-  if (window.location.hash === '#update-history') {
-    openModal('modal-update-history');
-  }
+  (function openModalFromHash() {
+    const map = {
+      '#upload-bulk-facts': 'modal-upload-bulk-facts',
+      '#bulk-update': 'modal-bulk-update-facts',
+      '#species-tables': 'modal-species-tables',
+      '#update-history': 'modal-update-history',
+      '#edit-history': 'modal-update-history',
+    };
+    const modalId = map[window.location.hash];
+    if (modalId && document.getElementById(modalId)) {
+      openModal(modalId);
+    }
+  })();
 
   document.querySelectorAll('[data-history-filter]').forEach(function (btn) {
     btn.addEventListener('click', function () {
@@ -337,6 +664,198 @@
       if (emptyEl) emptyEl.classList.toggle('hidden', visible > 0);
     });
   });
+
+  {% if areas.load_data %}
+  (function initBulkFactsUpload() {
+    const liveCard = document.getElementById('bulk-facts-live-card');
+    const liveTitle = document.getElementById('bulk-facts-live-title');
+    const liveStatus = document.getElementById('bulk-facts-live-status');
+    const liveStage = document.getElementById('bulk-facts-live-stage');
+    const resultCard = document.getElementById('bulk-facts-result-card');
+    const banner = document.getElementById('bulk-facts-status-banner');
+    const bannerTitle = document.getElementById('banner-title');
+    const bannerStage = document.getElementById('banner-stage');
+    const submitBtn = document.getElementById('btn-submit-bulk-facts');
+    const progressContainer = document.getElementById('progress-container-bulk-facts');
+    let pollTimer = null;
+
+    function groupNum(n) {
+      return String(n ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    }
+
+    function showResult(ok, title, detail) {
+      if (!resultCard) return;
+      resultCard.replaceChildren();
+      resultCard.className = 'rounded-xl border p-4 text-sm ' + (ok ? 'border-green-200 bg-green-50 text-green-900' : 'border-red-200 bg-red-50 text-red-900');
+      const h = document.createElement('p');
+      h.className = 'font-semibold';
+      h.textContent = title;
+      const p = document.createElement('p');
+      p.className = 'mt-1 text-xs';
+      p.textContent = detail;
+      resultCard.append(h, p);
+      resultCard.classList.remove('hidden');
+    }
+
+    function startPolling(statusUrl, version) {
+      if (!statusUrl) return;
+      if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+      if (resultCard) resultCard.classList.add('hidden');
+      if (liveCard) {
+        liveCard.classList.remove('hidden');
+        liveCard.dataset.statusUrl = statusUrl;
+      }
+      if (banner) {
+        banner.classList.remove('hidden');
+        banner.dataset.statusUrl = statusUrl;
+      }
+      if (version) {
+        if (liveTitle) liveTitle.textContent = 'Loading ' + version;
+        if (bannerTitle) bannerTitle.textContent = 'Loading ' + version;
+      }
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Upload bulk facts';
+      }
+
+      function tick() {
+        fetch(statusUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (data) {
+            if (!data) {
+              pollTimer = setTimeout(tick, 3000);
+              return;
+            }
+            if (liveStatus) liveStatus.textContent = data.status_display || data.status;
+            if (liveStage && data.stage) liveStage.textContent = data.stage;
+            if (bannerStage && data.stage) bannerStage.textContent = data.stage;
+            if (data.finished) {
+              if (liveCard) liveCard.classList.add('hidden');
+              if (banner) banner.classList.add('hidden');
+              if (submitBtn) submitBtn.disabled = false;
+              if (data.status === 'done') {
+                showResult(
+                  true,
+                  'Loaded ' + (data.version || 'bulk facts'),
+                  groupNum(data.facts_loaded) + ' facts and ' + groupNum(data.sources_loaded) + ' sources loaded. Reloading page...'
+                );
+                setTimeout(function () { window.location.reload(); }, 1200);
+              } else {
+                showResult(
+                  false,
+                  'Upload failed',
+                  data.error || 'Loading failed. Nothing was changed.'
+                );
+              }
+              return;
+            }
+            pollTimer = setTimeout(tick, 2000);
+          })
+          .catch(function () {
+            pollTimer = setTimeout(tick, 4000);
+          });
+      }
+      pollTimer = setTimeout(tick, 1200);
+    }
+
+    attachUploadHandler(
+      'form-upload-bulk-facts',
+      'progress-container-bulk-facts',
+      'progress-bar-bulk-facts',
+      'progress-text-bulk-facts',
+      'btn-submit-bulk-facts',
+      function (payload) {
+        if (progressContainer) progressContainer.classList.add('hidden');
+        if (payload && payload.status_url) {
+          if (liveStage && payload.stage) liveStage.textContent = payload.stage;
+          if (bannerStage && payload.stage) bannerStage.textContent = payload.stage;
+          startPolling(payload.status_url, payload.version);
+        } else {
+          window.location.reload();
+        }
+      }
+    );
+
+    const existingUrl = (liveCard && liveCard.dataset.statusUrl) || (banner && banner.dataset.statusUrl);
+    if (existingUrl) {
+      startPolling(existingUrl);
+    }
+  })();
+  {% endif %}
+
+  {% if areas.bulk_facts %}
+  (function initBulkUpdateFacts() {
+    const form = document.getElementById('form-bulk-update-facts');
+    const errorBox = document.getElementById('bulk-update-error');
+    const submitBtn = document.getElementById('btn-submit-bulk-update');
+    const progressBox = document.getElementById('progress-container-bulk-update');
+    if (!form) return;
+
+    function showBulkError(payload, fallbackText) {
+      if (!errorBox) return;
+      errorBox.replaceChildren();
+      const heading = document.createElement('p');
+      heading.className = 'font-semibold';
+      heading.textContent = (payload && payload.filename)
+        ? payload.filename + ' was not saved'
+        : (payload && payload.error) || fallbackText || 'Could not check spreadsheet.';
+      errorBox.appendChild(heading);
+
+      if (payload && payload.problems && payload.problems.length) {
+        const sub = document.createElement('p');
+        sub.className = 'mt-1 mb-2 text-xs';
+        const cnt = payload.problem_count || payload.problems.length;
+        sub.textContent = cnt + (cnt === 1 ? ' row has a problem.' : ' rows have a problem.') + ' Fix them and upload again.';
+        errorBox.appendChild(sub);
+        const ul = document.createElement('ul');
+        ul.className = 'space-y-1 text-xs';
+        payload.problems.forEach(function (pair) {
+          const li = document.createElement('li');
+          const b = document.createElement('strong');
+          b.textContent = 'Row ' + pair[0] + ' ';
+          li.append(b, document.createTextNode(pair[1]));
+          ul.appendChild(li);
+        });
+        errorBox.appendChild(ul);
+        if (payload.more) {
+          const more = document.createElement('p');
+          more.className = 'mt-2 text-xs';
+          more.textContent = 'And ' + payload.more + ' more.';
+          errorBox.appendChild(more);
+        }
+      }
+      errorBox.classList.remove('hidden');
+      errorBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    form.addEventListener('submit', async function (e) {
+      if (!window.fetch || !window.FormData) return;
+      e.preventDefault();
+      if (errorBox) errorBox.classList.add('hidden');
+      if (submitBtn) submitBtn.disabled = true;
+      if (progressBox) progressBox.classList.remove('hidden');
+      try {
+        const res = await fetch(form.action, {
+          method: 'POST',
+          body: new FormData(form),
+          headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        });
+        let data = null;
+        try { data = await res.json(); } catch (err) { data = null; }
+        if (res.ok && data && data.success && data.redirect) {
+          window.location.href = data.redirect;
+          return;
+        }
+        showBulkError(data, 'The file could not be checked. Please verify it and try again.');
+      } catch (err) {
+        showBulkError(null, 'Could not reach the server. Please try again.');
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+        if (progressBox) progressBox.classList.add('hidden');
+      }
+    });
+  })();
+  {% endif %}
 
   {% if areas.species_tables %}
   function toggleTable(containerId, btnId) {

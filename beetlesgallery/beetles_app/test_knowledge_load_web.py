@@ -1,6 +1,7 @@
 """
-Loading a knowledge-graph release ZIP from the website (S5): access control, private storage outside MEDIA_ROOT,
-strict ZIP validation, check-first summary without DB writes, background load with cleanup, and concurrency lock.
+Loading bulk taxonomy facts (.csv / .csv.gz) and legacy knowledge-graph release ZIPs from the website:
+access control, shared private dot-folder under MEDIA_ROOT blocked with HTTP 404, strict ZIP validation,
+direct validation + immediate background queueing, cleanup, and concurrency lock.
 Uses only tiny made-up rows (never real knowledge-graph data).
 """
 import csv
@@ -14,9 +15,11 @@ from unittest import mock
 
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import override_settings
+from django.http import Http404
+from django.test import RequestFactory, override_settings
 from django.urls import reverse
 
+from beetlesgallery import urls as project_urls
 from beetlesgallery.beetles_app import areas, knowledge_load, knowledge_load_web
 from beetlesgallery.beetles_app.models import AreaGrant, KnowledgeFact, KnowledgeLoadJob, KnowledgeRelease
 from beetlesgallery.beetles_app.test_knowledge import small_release
@@ -88,17 +91,33 @@ class KnowledgeLoadWebTests(PageBehaviourCase):
         self.client.force_login(self.user)
         self.assertEqual(self.client.get(url).status_code, 403)
 
+        expected = reverse("taxonomy_data") + "#upload-bulk-facts"
         self.client.force_login(self.loader)
-        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertRedirects(self.client.get(url), expected, fetch_redirect_response=False)
 
         self.client.force_login(self.superuser)
-        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertRedirects(self.client.get(url), expected, fetch_redirect_response=False)
 
     def test_private_upload_dir_is_outside_media_root(self):
+        """Staged uploads live in the shared MEDIA_ROOT/.knowledge_uploads dot-folder blocked with HTTP 404."""
         with override_settings(KNOWLEDGE_UPLOAD_DIR=None):
             private_dir = knowledge_load_web.private_upload_dir().resolve()
         media_root = Path(settings.MEDIA_ROOT).resolve()
-        self.assertFalse(private_dir.is_relative_to(media_root))
+        self.assertEqual(private_dir, (media_root / ".knowledge_uploads").resolve())
+        self.assertTrue(private_dir.is_relative_to(media_root))
+        self.assertTrue(private_dir.name.startswith("."))
+
+        probe = private_dir / "probe.csv"
+        probe.write_text("x", encoding="utf-8")
+        self.addCleanup(lambda: probe.unlink(missing_ok=True))
+
+        self.assertEqual(self.client.get("/media/.knowledge_uploads/probe.csv").status_code, 404)
+        with self.assertRaises(Http404):
+            project_urls.media_serve_with_cache(
+                RequestFactory().get("/media/.knowledge_uploads/probe.csv"),
+                ".knowledge_uploads/probe.csv",
+                document_root=media_root,
+            )
 
     def test_security_rejections_and_cleanup(self):
         self.client.force_login(self.loader)
@@ -107,6 +126,7 @@ class KnowledgeLoadWebTests(PageBehaviourCase):
             ("nested-folder", make_release_zip(extra_members={"data/facts.csv.gz": b"x"})),
             ("traversal", make_release_zip(extra_members={"../facts.csv.gz": b"x"})),
             ("unexpected-file", make_release_zip(extra_members={"extra.txt": b"nope"})),
+            ("missing-table", make_release_zip(omit=("descriptions",))),
         ]
         for label, payload in bad_cases:
             with self.subTest(case=label):
@@ -114,8 +134,8 @@ class KnowledgeLoadWebTests(PageBehaviourCase):
                     "version": "v1.0",
                     "zip_file": uploaded_zip(payload),
                 })
-                self.assertEqual(resp.status_code, 200)
-                self.assertContains(resp, 'data-testid="load-error"')
+                self.assertEqual(resp.status_code, 400)
+                self.assertContains(resp, 'data-testid="load-error"', status_code=400)
                 self.assertEqual(list(Path(self.tmp.name).iterdir()), [])
                 self.assertFalse(KnowledgeLoadJob.objects.exists())
 
@@ -129,7 +149,7 @@ class KnowledgeLoadWebTests(PageBehaviourCase):
             "version": "v1.0",
             "zip_file": uploaded_zip(buf.getvalue()),
         })
-        self.assertContains(resp, 'data-testid="load-error"')
+        self.assertContains(resp, 'data-testid="load-error"', status_code=400)
         self.assertEqual(list(Path(self.tmp.name).iterdir()), [])
 
         # Unpacked size budget is enforced
@@ -138,63 +158,50 @@ class KnowledgeLoadWebTests(PageBehaviourCase):
                 "version": "v1.0",
                 "zip_file": uploaded_zip(make_release_zip()),
             })
-        self.assertContains(resp, "size limit")
+        self.assertContains(resp, "size limit", status_code=400)
         self.assertEqual(list(Path(self.tmp.name).iterdir()), [])
 
-    def test_check_first_shows_summary_without_touching_database_and_discard_deletes_zip(self):
+    def test_legacy_stage_and_discard_deletes_staged_zip(self):
+        """Backwards-compatible stage_upload + load_discard endpoint still cleans up staged files."""
         self.client.force_login(self.loader)
-        resp = self.client.post(reverse("knowledge_load"), {
-            "version": "v1.0",
-            "zip_file": uploaded_zip(make_release_zip(omit=("descriptions",))),
-        })
-        self.assertRedirects(resp, reverse("knowledge_load"))
-        self.assertFalse(KnowledgeRelease.objects.exists())
-        self.assertFalse(KnowledgeFact.objects.exists())
-
-        job = KnowledgeLoadJob.objects.get()
+        job = knowledge_load_web.stage_upload(
+            uploaded_zip(make_release_zip(omit=("descriptions",))), "v1.0", self.loader
+        )
         self.assertEqual(job.status, KnowledgeLoadJob.Status.CHECKED)
-        self.assertTrue(Path(job.zip_path).is_file())
-
-        page = self.client.get(reverse("knowledge_load")).content.decode()
-        self.assertIn('data-testid="checked-release"', page)
-        self.assertIn('data-testid="missing-tables-warning"', page)
-        self.assertIn("descriptions", page)
-        self.assertNotIn('data-testid="start-load-btn"', page)
-
-        # Discard deletes the private ZIP file
+        self.assertFalse(job.summary["ok"])
         zip_file = Path(job.zip_path)
+        self.assertTrue(zip_file.is_file())
+
         resp = self.client.post(reverse("knowledge_load_discard", args=[job.id]))
-        self.assertRedirects(resp, reverse("knowledge_load"))
+        self.assertRedirects(resp, reverse("taxonomy_data") + "#upload-bulk-facts", fetch_redirect_response=False)
         job.refresh_from_db()
         self.assertEqual(job.status, KnowledgeLoadJob.Status.DISCARDED)
         self.assertEqual(job.zip_path, "")
         self.assertFalse(zip_file.exists())
 
-    def test_full_check_start_and_load_flow_and_status_hides_paths(self):
+    def test_direct_zip_upload_queues_immediately_loads_and_status_hides_paths(self):
         self.client.force_login(self.loader)
-        resp = self.client.post(reverse("knowledge_load"), {
-            "version": "v1.0",
-            "zip_file": uploaded_zip(make_release_zip()),
-        })
-        self.assertRedirects(resp, reverse("knowledge_load"))
-        job = KnowledgeLoadJob.objects.get()
+        with mock.patch("beetlesgallery.beetles_app.tasks.load_knowledge_release_task.delay") as delay_mock:
+            resp = self.client.post(
+                reverse("knowledge_load"),
+                {"version": "v1.0", "zip_file": uploaded_zip(make_release_zip())},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+        self.assertTrue(payload["success"])
+        job = KnowledgeLoadJob.objects.get(pk=payload["job_id"])
+        delay_mock.assert_called_once_with(str(job.id))
         zip_file = Path(job.zip_path)
         self.assertTrue(zip_file.is_file())
-
-        page = self.client.get(reverse("knowledge_load")).content.decode()
-        self.assertIn('data-testid="start-load-btn"', page)
-
-        with mock.patch("beetlesgallery.beetles_app.tasks.load_knowledge_release_task.delay") as delay_mock:
-            resp = self.client.post(reverse("knowledge_load_start", args=[job.id]))
-        self.assertRedirects(resp, reverse("knowledge_load"))
-        delay_mock.assert_called_once_with(str(job.id))
+        self.assertEqual(job.status, KnowledgeLoadJob.Status.QUEUED)
 
         # Status endpoint never leaks server path
         status_resp = self.client.get(reverse("knowledge_load_status", args=[job.id]))
         self.assertEqual(status_resp.status_code, 200)
-        payload = status_resp.json()
-        self.assertEqual(payload["status"], KnowledgeLoadJob.Status.QUEUED)
-        self.assertNotIn("zip_path", payload)
+        status_payload = status_resp.json()
+        self.assertEqual(status_payload["status"], KnowledgeLoadJob.Status.QUEUED)
+        self.assertNotIn("zip_path", status_payload)
         self.assertNotIn(self.tmp.name, status_resp.content.decode())
 
         # Run worker task
@@ -211,22 +218,23 @@ class KnowledgeLoadWebTests(PageBehaviourCase):
         self.assertTrue(KnowledgeRelease.objects.filter(version="v1.0").exists())
         self.assertTrue(KnowledgeFact.objects.filter(in_release=True).exists())
 
-        # Re-checking the same version warns that it was already loaded
-        self.client.post(reverse("knowledge_load"), {
-            "version": "v1.0",
-            "zip_file": uploaded_zip(make_release_zip()),
-        })
-        page = self.client.get(reverse("knowledge_load")).content.decode()
-        self.assertIn('data-testid="already-loaded-warning"', page)
-
     def test_concurrency_guard_refuses_second_load_while_active(self):
         KnowledgeLoadJob.objects.create(
             version="v0.9", original_filename="running.zip",
             status=KnowledgeLoadJob.Status.LOADING, uploaded_by=self.loader,
         )
+        self.client.force_login(self.loader)
+        resp = self.client.post(
+            reverse("knowledge_load"),
+            {"version": "v1.0", "zip_file": uploaded_zip(make_release_zip())},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.json()["error"], knowledge_load_web.PUBLIC_ERROR_MESSAGES["busy"])
+        self.assertEqual(list(Path(self.tmp.name).iterdir()), [])
+
         job = knowledge_load_web.stage_upload(uploaded_zip(make_release_zip()), "v1.0", self.loader)
         with self.assertRaises(knowledge_load_web.CheckError):
             knowledge_load_web.start_load_job(job.id)
         job.refresh_from_db()
         self.assertEqual(job.status, KnowledgeLoadJob.Status.CHECKED)
-

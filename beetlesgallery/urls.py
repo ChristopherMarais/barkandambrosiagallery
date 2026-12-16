@@ -78,6 +78,7 @@ urlpatterns = [
     path('taxonomy/edits/changes.csv', knowledge_edit_views.changes_csv, name='changes_csv'),
     path('taxonomy/data/', beetles_views.taxonomy_data, name='taxonomy_data'),
     path('taxonomy/load/', knowledge_load_views.load_page, name='knowledge_load'),
+    path('taxonomy/load/example.csv', knowledge_load_views.example_csv, name='knowledge_load_example_csv'),
     path('taxonomy/load/<uuid:job_id>/start/', knowledge_load_views.load_start, name='knowledge_load_start'),
     path('taxonomy/load/<uuid:job_id>/discard/', knowledge_load_views.load_discard, name='knowledge_load_discard'),
     path('taxonomy/load/<uuid:job_id>/status/', knowledge_load_views.load_status, name='knowledge_load_status'),

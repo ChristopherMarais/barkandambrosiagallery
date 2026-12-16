@@ -89,6 +89,6 @@ def refresh_fact_groups_task(subjects, looks):
 
 @shared_task(ignore_result=True)
 def load_knowledge_release_task(job_id):
-    """Unpack and load a checked knowledge-graph release ZIP in the background (knowledge_load_web.run_load_job)."""
+    """Load an uploaded bulk-facts CSV/CSV.GZ or knowledge-graph release ZIP in the background (heavy queue)."""
     from beetlesgallery.beetles_app.knowledge_load_web import run_load_job
     run_load_job(job_id)

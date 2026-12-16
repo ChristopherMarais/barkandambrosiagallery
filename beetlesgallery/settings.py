@@ -340,6 +340,7 @@ CELERY_TASK_ROUTES = {
     "beetlesgallery.beetles_app.tasks.import_predictions_task": {"queue": HEAVY_QUEUE},
     "beetlesgallery.beetles_app.tasks.precut_game_crops_task": {"queue": HEAVY_QUEUE},
     "beetlesgallery.beetles_app.tasks.warm_game_batches_task": {"queue": HEAVY_QUEUE},
+    "beetlesgallery.beetles_app.tasks.load_knowledge_release_task": {"queue": HEAVY_QUEUE},
 }
 
 # --- Logging ---

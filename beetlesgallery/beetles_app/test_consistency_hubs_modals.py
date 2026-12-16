@@ -93,21 +93,20 @@ class DataManagementConsistencyTests(PageBehaviourCase):
 class DataHubsAndUploadModalsConsistencyTests(PageBehaviourCase):
     def test_page_intro_used_across_all_data_hubs(self):
         self.client.force_login(self.superuser)
-        for url_name in ("images_data", "taxonomy_data", "upload_predictions", "knowledge_load"):
+        for url_name in ("images_data", "taxonomy_data", "upload_predictions"):
             with self.subTest(url_name=url_name):
                 html = self.client.get(reverse(url_name)).content.decode()
                 self.assertIn('class="page-intro', html)
 
-    def test_knowledge_load_back_link_and_empty_state(self):
+    def test_taxonomy_data_upload_modal_empty_state_and_no_back_links(self):
         self.client.force_login(self.superuser)
-        html = self.client.get(reverse("knowledge_load")).content.decode()
-        self.assertIn(f'href="{reverse("taxonomy_data")}"', html)
-        self.assertIn("&larr; Taxonomy data", html)
+        html = self.client.get(reverse("taxonomy_data")).content.decode()
+        self.assertNotIn("&larr; Taxonomy data", html)
         history_start = html.index('data-testid="load-history"')
-        history_block = html[history_start:html.index("</section>", history_start)]
+        history_block = html[history_start:html.index('id="modal-bulk-update-facts"', history_start)]
         self.assertIn("data-empty-state", history_block)
         self.assertIn("fi-rr-database", history_block)
-        self.assertIn("No web loads recorded yet.", history_block)
+        self.assertIn("No bulk fact uploads yet.", history_block)
 
     def test_taxonomy_data_modal_header_select_chevron_and_upload_modal(self):
         self.client.force_login(self.superuser)

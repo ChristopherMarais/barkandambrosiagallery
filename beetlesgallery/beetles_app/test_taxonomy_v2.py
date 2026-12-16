@@ -15,6 +15,7 @@ import tempfile
 import uuid
 from datetime import timedelta
 from pathlib import Path
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -79,16 +80,20 @@ class ChunkedKnowledgeLoadTests(PageBehaviourCase):
         part = chunked_upload.part_path(self.loader, uid)
         self.assertTrue(part.exists())
 
-        resp = self.client.post(
-            reverse("knowledge_load"),
-            {"version": "v0.1-synth", "zip_file_upload_id": uid, "zip_file_total": len(raw), "zip_file_name": "rel.zip"},
-            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
-        )
+        with mock.patch("beetlesgallery.beetles_app.tasks.load_knowledge_release_task.delay") as delay_mock:
+            resp = self.client.post(
+                reverse("knowledge_load"),
+                {"version": "v0.1-synth", "zip_file_upload_id": uid, "zip_file_total": len(raw), "zip_file_name": "rel.zip"},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.json(), {"success": True, "redirect": reverse("knowledge_load")})
+        payload = resp.json()
+        self.assertTrue(payload["success"])
         self.assertFalse(part.exists())
         job = KnowledgeLoadJob.objects.get()
-        self.assertEqual(job.status, KnowledgeLoadJob.Status.CHECKED)
+        self.assertEqual(payload["job_id"], str(job.id))
+        delay_mock.assert_called_once_with(str(job.id))
+        self.assertEqual(job.status, KnowledgeLoadJob.Status.QUEUED)
         self.assertEqual(job.version, "v0.1-synth")
         self.assertTrue(Path(job.zip_path).is_file())
 
@@ -111,16 +116,16 @@ class ChunkedKnowledgeLoadTests(PageBehaviourCase):
         self.assertFalse(part.exists())
         self.assertFalse(KnowledgeLoadJob.objects.exists())
 
-    def test_load_page_wires_chunked_handler_and_links_back_to_taxonomy_data(self):
+    def test_taxonomy_data_modal_wires_chunked_handler_without_back_links(self):
         self.client.force_login(self.loader)
-        res = self.client.get(reverse("knowledge_load"))
+        res = self.client.get(reverse("taxonomy_data"))
         self.assertEqual(res.status_code, 200)
         html = res.content.decode()
-        self.assertIn('data-chunk-input="zip_file"', html)
+        self.assertIn('data-chunk-input="data_file"', html)
         self.assertIn('data-max-bytes="2147483648"', html)
         self.assertIn(f"const CHUNK_BYTES = {chunked_upload.CHUNK_BYTES};", html)
-        self.assertIn('attachUploadHandler("check-release-form"', html)
-        self.assertIn("&larr; Taxonomy data", html)
+        self.assertIn("'form-upload-bulk-facts'", html)
+        self.assertNotIn("&larr; Taxonomy data", html)
 
 
 class RepresentativeImagePriorityTests(PageBehaviourCase):
@@ -416,7 +421,7 @@ class EditFactsAndDataTabTests(KnowledgeCase):
         self.assertEqual(res.status_code, 200)
         html = res.content.decode()
         self.assertIn('data-testid="open-bulk-facts"', html)
-        self.assertIn('data-testid="open-load-data"', html)
+        self.assertIn('data-testid="open-upload-bulk-facts"', html)
         self.assertIn("v0.9-synth", html)
         self.assertIn('data-testid="open-species-tables"', html)
         self.assertIn('data-testid="open-update-history"', html)
