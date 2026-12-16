@@ -1224,8 +1224,8 @@ def game_upcoming(request, round_id):
 def _chip(player, state=None):
     """The small counters in the feed's header: today's beetles against the daily goal, and the day streak."""
     state = game_rewards.progress(player) if state is None else state
-    chip = {k: state[k] for k in ("today", "goal", "goal_met", "streak", "level", "score", "next_at", "level_progress",
-                                  "rank", "rank_next")}
+    chip = {k: state[k] for k in ("today", "goal", "goal_met", "streak", "level", "level_name", "score", "next_at",
+                                  "level_progress", "rank", "rank_next")}
     chip["level_icon"] = game_levels.level_icon(state["level"])
     return chip
 

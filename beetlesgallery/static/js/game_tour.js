@@ -22,7 +22,7 @@
     { el: "back", text: "Back shows your previous round and what you answered." },
     { el: "submit", text: "Submit locks in your answer and shows what it earned; Next brings the next beetle. Naming a beetle earns the most points, but a sure tribe beats a wrong genus." },
     { el: "chip", text: "Beetles today against your daily goal. The flame is your streak: days in a row you reached the goal." },
-    { el: "progress-btn", text: "Your level, points and combo streak. Tap here to see them; new levels unlock more of the game." },
+    { el: "progress-btn", text: "Your level, points, streak, and any unlocks or badges earned in this session. Tap here any time." },
     { el: "open-help", text: "How to play: the rules in short, any time." },
     { el: "toolbar", text: "Pick the game and a focus here once you've unlocked them." },
     { el: "report-chip-0", text: "Bad photo (blurry, not a beetle, a box that misses it)? Tap Flag here, at the bottom left of the photo. You lose no points. A photo must show a good part of the beetle." },

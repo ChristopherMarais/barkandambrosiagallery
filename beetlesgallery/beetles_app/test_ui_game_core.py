@@ -131,6 +131,42 @@ class PlayHeaderTests(GameCase):
         self.assertIn('id="progress-pop"', page)
         self.assertLess(page.index('id="progress-pop"'), page.index('id="combo"'))
 
+    def test_stats_popover_spells_out_level_points_units_and_session_unlocks(self):
+        from beetlesgallery.beetles_app import game_rewards, game_views
+
+        page = self.page()
+        # Full text "Level N" and explicit "points" unit (never bare "L1 · 0/50")
+        self.assertIn('"Level " + chip.level + (chip.level_name ? " · " + chip.level_name : "")', page)
+        self.assertIn('digitGroupsText(chip.score) + "/" + digitGroupsText(chip.next_at) + " points"', page)
+        self.assertIn('data-testid="progress-level-bar"', page)
+        # Every counter in the popover has a clear short label + unit
+        self.assertIn('data-testid="session-metrics"', page)
+        self.assertIn(">Session</span>", page)
+        self.assertIn(">Today</span>", page)
+        self.assertIn(">Streak</span>", page)
+        self.assertIn('id="pp-session-unit">beetles</span>', page)
+        self.assertIn(">beetles</span>", page)
+        self.assertIn('id="pp-streak-unit">days</span>', page)
+        self.assertIn("&middot; no skips</span>", page)
+        # Session unlocks, badges, and achievements log inside the popover + unread indicator dot
+        self.assertIn('data-testid="progress-dot"', page)
+        self.assertIn('data-testid="session-achievements"', page)
+        self.assertIn('data-testid="session-achievements-list"', page)
+        self.assertIn("function recordSessionEvent(event)", page)
+        self.assertIn("(data.events || []).forEach((ev) => { recordSessionEvent(ev); toast(ev); });", page)
+
+        # _chip includes level_name and play_events level-up carries structured unlocked perk names
+        chip = game_views._chip(self.user)
+        self.assertEqual(chip["level"], 1)
+        self.assertEqual(chip["level_name"], "Egg")
+
+        before = {"level": 1, "level_name": "Egg", "perks": [], "rank": "subfamily", "goal_met": False, "total": 0, "streak": 0, "goal": 20}
+        now = {"level": 2, "level_name": "Larva", "perks": ["odd_one_out", "choose_game"], "rank": "subfamily", "goal_met": False, "total": 5, "streak": 0, "goal": 20}
+        evs = game_rewards.play_events(self.user, before, badges=False, now=now)
+        level_ev = next(e for e in evs if e["kind"] == "level")
+        self.assertEqual(level_ev["level_name"], "Larva")
+        self.assertEqual(level_ev["unlocked"], ["Odd One Out", "Choose your game"])
+
     def test_the_daily_count_reads_as_today_and_goal(self):
         page = self.page()
         self.assertIn('chip.today + (chip.today === 1 ? " beetle" : " beetles") + " today · goal " + chip.goal', page)

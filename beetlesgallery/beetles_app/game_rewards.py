@@ -559,7 +559,9 @@ def play_events(player, before, badges=True, now=None):
         unlocked = " Unlocked: " + ", ".join(PERKS[p][0] if p in games else PERKS[p][0].lower() for p in gained) + "." if gained else ""
         # the pop-up and its confetti take the new level's colour on the scale
         events.append({"kind": "level", "title": f"Level {now['level']}", "text": f"You are now a {now['level_name']}.{unlocked}",
-                       "level": now["level"], "icon": level_icon(now["level"]), "step": level_step(now["level"]),
+                       "level": now["level"], "level_name": now["level_name"],
+                       "unlocked": [PERKS[p][0] for p in gained],
+                       "icon": level_icon(now["level"]), "step": level_step(now["level"]),
                        "badge": level_classes(now["level"]), "colour": level_hex(now["level"])})
         if PROPOSALS in gained:
             events.append({"kind": "proposals", "title": "Your labels now count", "text": PERKS[PROPOSALS][1]})
