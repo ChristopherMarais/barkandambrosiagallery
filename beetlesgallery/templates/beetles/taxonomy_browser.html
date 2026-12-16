@@ -856,7 +856,6 @@
         '<div class="species-images-header"><h3>Images</h3></div>' +
         '<div class="inline-flex items-center gap-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>' +
       '</div>' +
-      '<div id="facts-section"></div>' +
       '<details class="kg-collapsible" id="taxonomy-details-section" data-testid="taxonomy-details-collapsible" open>' +
         '<summary><span class="kg-collapsible-title">Taxonomy details</span>' + CHEVRON_SVG + '</summary>' +
         '<div class="kg-collapsible-body">' +
@@ -875,7 +874,8 @@
         '<div class="kg-collapsible-body">' +
           '<div class="inline-flex items-center gap-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>' +
         '</div>' +
-      '</details>';
+      '</details>' +
+      '<div id="facts-section"></div>';
 
     loadTaxonFacts(document.getElementById("facts-section"), speciesPageUrl(node.species_id));
 
@@ -890,15 +890,16 @@
         var names = data.names || [];
         if (names.length === 0) {
           container.innerHTML =
-            '<summary><span class="kg-collapsible-title">Described names / synonyms <span class="kg-collapsible-count">0</span></span>' + CHEVRON_SVG + '</summary>' +
+            '<summary><span class="kg-collapsible-title">Described names / synonyms <span class="kg-collapsible-count">0 names</span></span>' + CHEVRON_SVG + '</summary>' +
             '<div class="kg-collapsible-body"><p style="font-size:0.85rem; color:#6b7280; font-style:italic; margin:0;">None recorded</p></div>';
           return;
         }
 
         var shown = names.slice(0, 5).map(function (n) { return synonymLine(n, false); }).join("");
         var rest = names.slice(5).map(function (n) { return synonymLine(n, true); }).join("");
+        var nameCountLabel = names.length + (names.length === 1 ? " name" : " names");
         container.innerHTML =
-          '<summary><span class="kg-collapsible-title">Described names / synonyms <span class="kg-collapsible-count">' + names.length + '</span></span>' + CHEVRON_SVG + '</summary>' +
+          '<summary><span class="kg-collapsible-title">Described names / synonyms <span class="kg-collapsible-count">' + nameCountLabel + '</span></span>' + CHEVRON_SVG + '</summary>' +
           '<div class="kg-collapsible-body">' +
             '<ul style="list-style:none; margin:0; padding:0;">' + shown + rest + '</ul>' +
             (rest ? '<button type="button" class="show-all-synonyms hit-area" style="margin-top:8px; border:0; background:none; padding:0; ' +

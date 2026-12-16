@@ -620,6 +620,15 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         self.assertIn("How it works", browser_html)
         self.assertIn('data-testid="taxonomy-info-dialog"', browser_html)
         self.assertIn("Flag a fact", browser_html)
+        # Taxonomy details and Described synonyms appear above KG facts (#facts-section)
+        self.assertLess(
+            browser_html.index('id="taxonomy-details-section"'),
+            browser_html.index('id="synonyms-section"'),
+        )
+        self.assertLess(
+            browser_html.index('id="synonyms-section"'),
+            browser_html.index('id="facts-section"'),
+        )
 
         for panel_url in (
             reverse("group_page", args=["subfamily", "Scolytinae"]),
