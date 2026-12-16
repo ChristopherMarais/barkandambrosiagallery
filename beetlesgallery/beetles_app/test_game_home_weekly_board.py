@@ -74,7 +74,7 @@ class LastWeekTests(BoardCase):
         self.points(self.bob, 70, self.last_week + timedelta(days=1))
         page = self.client.get(reverse("game_leaderboard")).content.decode()
         self.assertIn('data-testid="last-week"', page)
-        self.assertIn(f"bob</a> ({digit_groups(70)})", page)
+        self.assertIn(f"bob</a> ({digit_groups(70)} pts)", page)
 
 
 class EveryoneTakesPartTests(BoardCase):

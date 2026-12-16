@@ -627,6 +627,26 @@
     #recap > div { max-width: 40rem; }
     #recap-stats:not(.hidden) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
+  #recap-losses-dialog {
+    width: min(36rem, calc(100vw - 1.5rem));
+    max-height: min(85vh, 42rem);
+    margin: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 0.75rem;
+    background: #ffffff;
+    color: #111827;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+    overflow: hidden;
+  }
+  #recap-losses-dialog[open] { display: flex; flex-direction: column; }
+  #recap-losses-dialog::backdrop { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); }
+  .recap-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.875rem 1.25rem; background: #f9fafb; border-bottom: 1px solid #e5e7eb; flex-shrink: 0; }
+  .recap-modal-title { font-size: 1rem; font-weight: 700; color: #111827; margin: 0; }
+  .recap-modal-close { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 0.375rem; color: #9ca3af; background: transparent; flex-shrink: 0; transition: background-color 150ms ease, color 150ms ease; cursor: pointer; }
+  .recap-modal-close:hover { background: #e5e7eb; color: #374151; }
+  .recap-modal-body { padding: 1.15rem 1.25rem; overflow-y: auto; flex: 1 1 auto; min-height: 0; background: #ffffff; text-align: left; }
+  .recap-modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1.25rem; border-top: 1px solid #e5e7eb; background: #f9fafb; flex-shrink: 0; }
 </style>
 {% endblock %}
 
@@ -853,12 +873,27 @@
     <div id="recap-badges" class="mb-6 space-y-2"></div>
     <div class="flex flex-col gap-3">
       <button type="button" id="recap-more" class="btn-main px-6 py-3.5 text-base">Keep playing</button>
-      <a href="{% url 'game_report' %}" class="inline-flex items-center justify-center gap-2 px-6 py-3.5 text-base font-medium text-gray-700 border border-gray-300 rounded-xl" data-testid="recap-learn"><i class="fi fi-rr-bulb"></i> Where I lost points</a>
+      <button type="button" id="recap-learn" aria-haspopup="dialog" aria-controls="recap-losses-dialog" class="inline-flex items-center justify-center gap-2 px-6 py-3.5 text-base font-medium text-gray-700 border border-gray-300 rounded-xl hover:bg-gray-50 disabled:opacity-50" data-testid="recap-learn" disabled><i class="fi fi-rr-bulb" aria-hidden="true"></i> Where I lost points</button>
       <a href="{% url 'game_home' %}" class="px-6 py-3.5 text-base font-medium text-gray-700 border border-gray-300 rounded-xl" data-testid="recap-home">Exit</a>
     </div>
     <a href="{{ discussions }}" target="_blank" rel="noopener" class="mt-6 inline-block text-sm text-gray-500 underline hover:text-gray-800" data-testid="discussions-link">Bug or idea? Tell us on GitHub Discussions</a>
   </div>
 </div>
+
+<!-- Where I lost points modal (opened from the post-session recap without navigating away) -->
+<dialog id="recap-losses-dialog" data-testid="recap-losses-dialog" aria-labelledby="recap-losses-title">
+  <div class="recap-modal-head">
+    <h2 id="recap-losses-title" class="recap-modal-title">Where you lost points</h2>
+    <button type="button" class="recap-modal-close hit-area" data-recap-losses-close aria-label="Close">
+      <i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i>
+    </button>
+  </div>
+  <div id="recap-losses-body" class="recap-modal-body" data-testid="recap-losses-body"></div>
+  <div class="recap-modal-foot">
+    <a href="{% url 'game_report' %}" class="text-sm text-gray-600 underline hover:text-gray-900" data-testid="recap-losses-full-report">Full performance report</a>
+    <button type="button" class="btn-secondary" data-recap-losses-close>Close</button>
+  </div>
+</dialog>
 
 <canvas id="confetti" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:95"></canvas>
 
@@ -2765,14 +2800,19 @@
   let leaving = null;            // the exit request while it is on its way
   let recapSeen = false;         // this sitting's recap is (or was) on screen: nothing to send when the page goes
   let answeredAtOpen = 0;        // `answered` when this sitting began: whether it labelled anything
+  let recapLosses = null;        // this session's lost-points summary for the modal
   function recapState(title, line, stats) {
     $("recap-title").textContent = title;
     $("recap-line").textContent = line;
     $("recap-stats").classList.toggle("hidden", !stats);
     $("recap-badges").innerHTML = "";
+    recapLosses = null;
+    if ($("recap-learn")) $("recap-learn").disabled = true;
   }
   function fillRecap(r) {
     recapState("Nice session!", digitGroupsText(r.labelled) + " beetles labelled. Level " + r.level + ", " + r.level_name + ". " + r.today + " of " + r.goal + " beetles today.", true);
+    recapLosses = r.losses || { answers: 0 };
+    if ($("recap-learn")) $("recap-learn").disabled = false;
     $("recap-points").textContent = (r.points > 0 ? "+" : "") + digitGroupsText(r.points);
     $("recap-right").textContent = r.scored ? digitGroupsText(r.right) + "/" + digitGroupsText(r.scored) : "—";
     $("recap-streak").textContent = r.streak;
@@ -2809,10 +2849,14 @@
     $("recap-saving").classList.add("hidden");
     if ($("recap").classList.contains("hidden")) return;   // they went back to playing meanwhile
     if (data && data.recap && data.recap.labelled) fillRecap(data.recap);
-    else if (data) recapState("See you soon!", "No beetles labelled this time.", false);
-    else recapState("See you soon!", "Your answers are saved. Your score is on the game home.", false);
+    else if (data) {
+      recapState("See you soon!", "No beetles labelled this time.", false);
+      recapLosses = (data.recap && data.recap.losses) || { answers: 0 };
+      if ($("recap-learn")) $("recap-learn").disabled = false;
+    } else recapState("See you soon!", "Your answers are saved. Your score is on the game home.", false);
   });
   $("recap-more").addEventListener("click", async () => {
+    closeLossesModal();
     $("recap").classList.add("hidden");
     if (leaving) await leaving;   // the batch is closed before the next one starts
     recapSeen = false;
@@ -2820,6 +2864,131 @@
     openedAt = Date.now();   // the next sitting is counted from here
     startFeed();
   });
+
+  function lossesModalOpen() {
+    const dlg = $("recap-losses-dialog");
+    return !!(dlg && dlg.open);
+  }
+  function closeLossesModal() {
+    const dlg = $("recap-losses-dialog");
+    if (dlg && dlg.open) dlg.close();
+  }
+  function renderLossesTable(headers, rows, hasMargin) {
+    const table = node("table", "w-full text-sm" + (hasMargin ? " mt-3" : ""));
+    const thead = node("thead", "text-[11px] uppercase tracking-wider text-gray-500");
+    const hrow = document.createElement("tr");
+    headers.forEach((h) => {
+      const th = node("th", h.cls, h.text);
+      if (h.title) th.title = h.title;
+      hrow.appendChild(th);
+    });
+    thead.appendChild(hrow);
+    table.appendChild(thead);
+    const tbody = document.createElement("tbody");
+    rows.forEach((cells) => {
+      const tr = node("tr", "border-t border-gray-100");
+      cells.forEach((c) => tr.appendChild(node("td", c.cls, c.text)));
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    return table;
+  }
+  function renderLossesModal(losses) {
+    const body = $("recap-losses-body");
+    body.replaceChildren();
+    if (!losses || !losses.answers) {
+      body.appendChild(node("p", "text-sm text-gray-600",
+        "No checked beetles in this session — point losses only appear for known (validated) beetles."));
+      return;
+    }
+    body.appendChild(node("p", "text-xs text-gray-500 mb-3",
+      digitGroupsText(losses.answers) + " checked beetle" + (losses.answers === 1 ? "" : "s") + " · this session"));
+    if (!losses.lost) {
+      const ok = node("p", "text-sm text-green-700");
+      const ic = node("i", "fi fi-rr-check");
+      ic.setAttribute("aria-hidden", "true");
+      ok.append(ic, " Nothing lost: every checked beetle was fully correct.");
+      body.appendChild(ok);
+      return;
+    }
+    let hasTable = false;
+    if (losses.ranks && losses.ranks.length) {
+      body.appendChild(renderLossesTable([
+        { text: "Naming", cls: "text-left font-semibold pb-1" },
+        { text: "Correct", cls: "text-right font-semibold pb-1 px-2" },
+        { text: "Wrong", cls: "text-right font-semibold pb-1 px-2" },
+        { text: "Stopped", cls: "text-right font-semibold pb-1 px-2 hidden sm:table-cell", title: "Left blank though the beetle has one" },
+        { text: "Lost (pts)", cls: "text-right font-semibold pb-1" },
+      ], losses.ranks.map((r) => [
+        { text: r.label, cls: "py-1.5 text-gray-900" },
+        { text: digitGroupsText(r.right), cls: "py-1.5 px-2 text-right tabular-nums text-gray-700" },
+        { text: digitGroupsText(r.wrong), cls: "py-1.5 px-2 text-right tabular-nums " + (r.wrong ? "text-red-700" : "text-gray-500") },
+        { text: digitGroupsText(r.stopped), cls: "py-1.5 px-2 text-right tabular-nums hidden sm:table-cell " + (r.stopped ? "text-amber-700" : "text-gray-500") },
+        { text: r.lost ? "−" + digitGroupsText(r.lost) : "0", cls: "py-1.5 text-right tabular-nums font-semibold " + (r.lost ? "text-red-700" : "text-gray-500") },
+      ]), false));
+      hasTable = true;
+    }
+    if (losses.odd && losses.odd.length) {
+      body.appendChild(renderLossesTable([
+        { text: "Odd One Out", cls: "text-left font-semibold pb-1" },
+        { text: "Correct", cls: "text-right font-semibold pb-1 px-2" },
+        { text: "Wrong", cls: "text-right font-semibold pb-1 px-2" },
+        { text: "Lost (pts)", cls: "text-right font-semibold pb-1" },
+      ], losses.odd.map((r) => [
+        { text: r.label, cls: "py-1.5 text-gray-900" },
+        { text: digitGroupsText(r.right), cls: "py-1.5 px-2 text-right tabular-nums text-gray-700" },
+        { text: digitGroupsText(r.wrong), cls: "py-1.5 px-2 text-right tabular-nums " + (r.wrong ? "text-red-700" : "text-gray-500") },
+        { text: r.lost ? "−" + digitGroupsText(r.lost) : "0", cls: "py-1.5 text-right tabular-nums font-semibold " + (r.lost ? "text-red-700" : "text-gray-500") },
+      ]), hasTable));
+      hasTable = true;
+    }
+    if (losses.select && losses.select.length) {
+      body.appendChild(renderLossesTable([
+        { text: "Find Them All", cls: "text-left font-semibold pb-1" },
+        { text: "Correct", cls: "text-right font-semibold pb-1 px-2" },
+        { text: "Wrong", cls: "text-right font-semibold pb-1 px-2" },
+        { text: "Missed", cls: "text-right font-semibold pb-1 px-2", title: "In the group, but not tapped" },
+        { text: "Lost (pts)", cls: "text-right font-semibold pb-1" },
+      ], losses.select.map((r) => [
+        { text: r.label, cls: "py-1.5 text-gray-900" },
+        { text: digitGroupsText(r.right), cls: "py-1.5 px-2 text-right tabular-nums text-gray-700" },
+        { text: digitGroupsText(r.wrong), cls: "py-1.5 px-2 text-right tabular-nums " + (r.wrong ? "text-red-700" : "text-gray-500") },
+        { text: digitGroupsText(r.missed), cls: "py-1.5 px-2 text-right tabular-nums " + (r.missed ? "text-amber-700" : "text-gray-500") },
+        { text: r.lost ? "−" + digitGroupsText(r.lost) : "0", cls: "py-1.5 text-right tabular-nums font-semibold " + (r.lost ? "text-red-700" : "text-gray-500") },
+      ]), hasTable));
+      hasTable = true;
+    }
+    if (losses.pair && losses.pair.length) {
+      const ul = node("ul", (hasTable ? "mt-3 " : "") + "space-y-1 text-sm");
+      losses.pair.forEach((r) => {
+        const li = node("li", "flex items-baseline justify-between gap-2");
+        const desc = r.kind === "too_close" ? "called them closer relatives than they are"
+          : r.kind === "cautious" ? "played it safe (true, but not as close as they are)"
+          : "related beetles called strangers, or the other way round";
+        li.appendChild(node("span", "text-gray-700", "Similarity: " + desc + " ", node("span", "text-gray-500", "×" + digitGroupsText(r.count))));
+        li.appendChild(node("span", "tabular-nums font-semibold text-red-700", "−" + digitGroupsText(r.lost) + " pts"));
+        ul.appendChild(li);
+      });
+      body.appendChild(ul);
+    }
+    if (losses.tip) {
+      const tip = node("p", "mt-3 text-sm text-gray-600");
+      const bulb = node("i", "fi fi-rr-bulb");
+      bulb.setAttribute("aria-hidden", "true");
+      tip.append(bulb, " " + losses.tip);
+      body.appendChild(tip);
+    }
+  }
+  if ($("recap-learn") && $("recap-losses-dialog")) {
+    const lossDlg = $("recap-losses-dialog");
+    $("recap-learn").addEventListener("click", () => {
+      renderLossesModal(recapLosses);
+      if (!lossDlg.open) lossDlg.showModal();
+    });
+    lossDlg.addEventListener("click", (e) => {
+      if (e.target.closest("[data-recap-losses-close]") || e.target === lossDlg) closeLossesModal();
+    });
+  }
 
   // Closed before the recap showed (closing the tab, a link away): a beacon, which outlives the page, closes the
   // sitting all the same, and the game home shows its recap once. A phone that kills the page without a word is
@@ -3307,7 +3476,11 @@
   window.addEventListener("popstate", (e) => {
     if (e.state && e.state.beetleGame) return;   // Forward, back onto that entry
     backCaught = false;
-    if (!$("recap").classList.contains("hidden")) { location.href = root.dataset.homeUrl; return; }
+    if (!$("recap").classList.contains("hidden")) {
+      if (lossesModalOpen()) { catchBack(); closeLossesModal(); return; }
+      location.href = root.dataset.homeUrl;
+      return;
+    }
     catchBack();
     if (!$("light-panel").classList.contains("hidden")) { toggleLight(false); return; }
     if (!$("progress-pop").classList.contains("hidden")) { toggleProgress(false); return; }
@@ -3364,6 +3537,7 @@
   window.addEventListener("blur", () => { ctrlAlone = false; });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      if (lossesModalOpen()) { closeLossesModal(); return; }
       if (!$("report-menu").classList.contains("hidden")) { closeReportMenu(); return; }   // the Flag's reasons first
       if (!$("recap").classList.contains("hidden")) return;
       if (!$("light-panel").classList.contains("hidden")) { toggleLight(false); return; }
@@ -3378,6 +3552,7 @@
     // Backspace keeps its own job on a list (and with Shift): a search is corrected
     if (e.key === "Backspace" && (e.shiftKey || (t && t.tagName === "SELECT"))) return;
     if (!$("recap").classList.contains("hidden")) {
+      if (lossesModalOpen()) return;
       if (e.key === "Enter") { e.preventDefault(); $("recap-more").click(); }
       return;
     }

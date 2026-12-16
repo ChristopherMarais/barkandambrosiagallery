@@ -665,9 +665,10 @@ def recap(player, since, until=None):
     from django.db.models import Sum
     from .models import AnswerPoints
     points = AnswerPoints.objects.filter(answer__in=sitting).aggregate(s=Sum("points"))["s"] or 0.0
-    from . import game
+    from . import game, game_feedback
     accuracy = right / scored.count() if scored.exists() else None
     challenge = game.target_difficulty(player)
+    losses = game_feedback.loss_summary(sitting.select_related("points"))
     return {
         "accuracy": accuracy, "accuracy_tier": value_step(accuracy),
         "challenge": round(challenge * 100), "challenge_tier": value_step(challenge),
@@ -676,4 +677,5 @@ def recap(player, since, until=None):
         "scored": scored.count(), "right": right,
         "streak": state["streak"], "level": state["level"], "level_name": state["level_name"],
         "today": state["today"], "goal": state["goal"], "badges": new,
+        "losses": losses,
     }

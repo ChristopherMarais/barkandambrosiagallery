@@ -1,10 +1,15 @@
-{% load beetle_tags %}{# Where points were lost on validated beetles. Needs ``losses`` from game_feedback.loss_summary; optional ``period``. #}
+{% load beetle_tags %}{# Where points were lost on validated beetles. Needs ``losses`` from game_feedback.loss_summary; optional ``period`` and ``embedded`` (inside a modal). #}
 {% if losses.answers %}
+{% if embedded %}
+<div data-testid="losses">
+  <p class="text-xs text-gray-500 mb-3">{{ losses.answers|digit_groups }} checked beetle{{ losses.answers|pluralize }}{% if period %} &middot; {{ period }}{% endif %}</p>
+{% else %}
 <section class="p-4 bg-white border border-gray-200 rounded-2xl" data-testid="losses">
   <div class="flex items-baseline justify-between gap-2 mb-2">
     <h2 class="text-base font-semibold text-gray-900">Where you lost points</h2>
     <span class="text-xs text-gray-500">{{ losses.answers|digit_groups }} checked beetle{{ losses.answers|pluralize }}{% if period %} &middot; {{ period }}{% endif %}</span>
   </div>
+{% endif %}
   {% if not losses.lost %}
   <p class="text-sm text-green-700"><i class="fi fi-rr-check"></i> Nothing lost: every checked beetle was fully correct.</p>
   {% else %}
@@ -73,5 +78,5 @@
   {% endif %}
   {% if losses.tip %}<p class="mt-3 text-sm text-gray-600"><i class="fi fi-rr-bulb"></i> {{ losses.tip }}</p>{% endif %}
   {% endif %}
-</section>
+{% if embedded %}</div>{% else %}</section>{% endif %}
 {% endif %}
