@@ -509,7 +509,7 @@
 
         {# Default overview shown until a taxon is chosen: starts with skeleton cards and fills progressively from /taxonomy/overview/ #}
         <div id="species-detail-placeholder" class="overflow-y-auto p-6 flex-1" data-testid="subfamilies-overview" aria-busy="true">
-          <p class="text-sm text-gray-600 mb-4">Choose a subfamily below or a taxon in the tree: its images and <span id="overview-facts-noun">{% if facts_loaded %}facts{% else %}names{% endif %}</span> appear here.</p>
+          <p id="overview-intro" class="text-sm text-gray-600 mb-4">Choose a subfamily below or a taxon in the tree: its images and {% if facts_loaded %}facts{% else %}names{% endif %} appear here.</p>
           <div id="subfamilies-grid-wrap" data-testid="subfamilies-skeleton">
             <div class="kg-subfamily-grid" aria-hidden="true">
               <div class="kg-subfamily-card kg-subfamily-card--skel"><span class="kg-subfamily-thumb"><span class="bag-skel" style="width:100%;height:100%;border-radius:0;"></span></span><span class="kg-subfamily-meta"><span class="bag-skel" style="height:0.95rem;width:62%;margin-bottom:0.25rem;"></span><span class="bag-skel" style="height:0.7rem;width:85%;"></span></span></div>
@@ -1580,9 +1580,8 @@
     row.classList.add("tree-node-container--focus");
     row.scrollIntoView({ block: "center" });
     var targetKey = target.taxNode.level + ":" + target.taxNode.name;
-    if (!isPhone() && hasPanel(target.taxNode) && shownTaxon !== targetKey) {
-      showGroupDetail(target.taxNode, target);
-    }
+    if (shownTaxon === targetKey) return;
+    if (!isPhone() && hasPanel(target.taxNode)) showGroupDetail(target.taxNode, target);
   }
 
   // Kick off deep-link right panel immediately in parallel with tree + overview data
@@ -1623,8 +1622,11 @@
       })
       .then(function (data) {
         if (data && typeof data.facts_loaded === "boolean") {
-          var nounEl = document.getElementById("overview-facts-noun");
-          if (nounEl) nounEl.textContent = data.facts_loaded ? "facts" : "names";
+          var introEl = document.getElementById("overview-intro");
+          if (introEl) {
+            introEl.textContent = "Choose a subfamily below or a taxon in the tree: its images and " +
+              (data.facts_loaded ? "facts" : "names") + " appear here.";
+          }
         }
         if (flaggedCountEl && data && data.flagged_count > 0) {
           flaggedCountEl.textContent = groupDigits(data.flagged_count);
