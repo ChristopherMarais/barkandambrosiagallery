@@ -1,102 +1,133 @@
 {% extends "base.html" %}
 {% block meta_description %}Sign up for the Bark and Ambrosia Beetle Gallery.{% endblock %}
 
-{% block title %}{% if signed_in %}Ask for more access{% else %}Sign up{% endif %} | Bark & Ambrosia Beetle Gallery{% endblock %}
+{% block title %}{% if signed_in %}Ask for more access{% else %}Sign up{% endif %} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
-<section class="max-w-2xl">
-  {% if not signed_in %}{% url 'login' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Sign in" %}{% endif %}
+<section class="{% if signed_in %}max-w-xl{% else %}mx-auto max-w-lg py-6{% endif %}" data-testid="{% if signed_in %}request-access-page{% else %}signup-page{% endif %}">
   <h1 class="page-title">{% if signed_in %}Ask for more access{% else %}Sign up{% endif %}</h1>
-  <p class="text-gray-600 mb-2">
-    {% if signed_in %}Your account already works. Tell us what else you'd like to help with, such as drawing bounding boxes or checking names, and we'll get back to you.{% else %}Choose a username and password and tell us who you are. Confirm your email and your account works straight away.{% endif %}
-  </p>
-  <p class="text-sm text-gray-500 mb-8" data-testid="basic-summary">Every account can view and download everything on the site: the image browser with every specimen's page, downloads, the taxonomy browser, the pathogens page, IBBI-AI and {{ game_name }}.</p>
+  {% if not signed_in %}{% include "accounts/includes/auth_tabs.html" with active="signup" %}{% endif %}
 
-  <form method="post" novalidate data-testid="signup-form" data-ga-start="sign_up_started" class="bg-gray-50 rounded-xl p-6 border border-gray-200 shadow-xs space-y-5">
-    {% csrf_token %}
-    {% if form.non_field_errors %}
-    <div class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">{{ form.non_field_errors }}</div>
-    {% endif %}
+  <div class="rounded-xl border border-gray-200 bg-white shadow-xs p-5 sm:p-6">
+    <p class="text-sm text-gray-600 mb-5">
+      {% if signed_in %}Tell us what else you'd like to help with, such as drawing bounding boxes or checking names.{% else %}Confirm your email and your account works straight away.{% endif %}
+    </p>
 
-    {# Bots fill this in; people never see it. #}
-    <div style="position:absolute; left:-9999px;" aria-hidden="true">
-      <label for="id_leave_blank">Leave this empty</label>
-      {{ form.leave_blank }}
-    </div>
+    <form method="post" novalidate data-testid="signup-form" data-ga-start="sign_up_started" class="space-y-4">
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+      <div class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">{{ form.non_field_errors }}</div>
+      {% endif %}
 
-    <div>
-      <label for="id_name" class="block text-sm font-semibold text-gray-700 mb-2">Your name</label>
-      <input id="id_name" name="name" type="text" maxlength="200" required autocomplete="name" value="{{ form.name.value|default:'' }}"
-        class="w-full px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700">
-      {% for error in form.name.errors %}<p class="text-sm text-red-700 mt-1">{{ error }}</p>{% endfor %}
-    </div>
+      {# Bots fill this in; people never see it. #}
+      <div style="position:absolute; left:-9999px;" aria-hidden="true">
+        <label for="id_leave_blank">Leave this empty</label>
+        {{ form.leave_blank }}
+      </div>
 
-    <div>
-      <label for="id_email" class="block text-sm font-semibold text-gray-700 mb-2">Email</label>
-      <input id="id_email" name="email" type="email" maxlength="254" required autocomplete="email" value="{{ form.email.value|default:'' }}"
-        class="w-full px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700">
-      {% for error in form.email.errors %}<p class="text-sm text-red-700 mt-1">{{ error }}</p>{% endfor %}
-    </div>
-
-    {% if not signed_in %}
-    <div class="rounded-lg border border-gray-200 bg-white p-4 space-y-4">
-      <p class="text-sm text-gray-600">Choose the username and password you will sign in with. We send a link to your email to confirm it; your account works once you open it.</p>
       <div>
-        <label for="id_username" class="block text-sm font-semibold text-gray-700 mb-2">Username <span class="font-normal text-gray-500">(shown to other players)</span></label>
+        <label for="id_name" class="block text-sm font-semibold text-gray-700 mb-1.5">Your name</label>
+        <input id="id_name" name="name" type="text" maxlength="200" required autocomplete="name" value="{{ form.name.value|default:'' }}"
+          class="w-full px-4 py-2.5 rounded-lg border border-gray-300 bg-white text-gray-900">
+        {% for error in form.name.errors %}<p class="text-sm text-red-700 mt-1">{{ error }}</p>{% endfor %}
+      </div>
+
+      <div>
+        <label for="id_email" class="block text-sm font-semibold text-gray-700 mb-1.5">Email</label>
+        <input id="id_email" name="email" type="email" maxlength="254" required autocomplete="email" value="{{ form.email.value|default:'' }}"
+          class="w-full px-4 py-2.5 rounded-lg border border-gray-300 bg-white text-gray-900">
+        {% for error in form.email.errors %}<p class="text-sm text-red-700 mt-1">{{ error }}</p>{% endfor %}
+      </div>
+
+      {% if not signed_in %}
+      <div>
+        <label for="id_username" class="block text-sm font-semibold text-gray-700 mb-1.5">Username <span class="font-normal text-gray-500">(shown to other players)</span></label>
         {% comment %}
           A player name, suggested from "Your name" (the script below); "nickname" so browsers don't fill in the email.
           Sign-in takes the username or the email (auth_backends), so nobody needs their email as a username.
         {% endcomment %}
         <div class="flex gap-2">
           <input id="id_username" name="username" type="text" maxlength="150" required autocomplete="nickname" value="{{ form.username.value|default:'' }}"
-            data-testid="signup-username" class="w-full px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700">
+            data-testid="signup-username" class="w-full px-4 py-2.5 rounded-lg border border-gray-300 bg-white text-gray-900">
           <button type="button" class="btn-secondary shrink-0" data-testid="username-another" title="Suggest another" aria-label="Suggest another username" hidden>&#8635;</button>
         </div>
-        <p class="text-sm text-gray-500 mt-1" data-testid="username-preview" aria-live="polite" hidden>On the leaderboard: <span class="font-semibold text-gray-900"></span></p>
+        <p class="text-xs text-gray-500 mt-1" data-testid="username-preview" aria-live="polite" hidden>On the leaderboard: <span class="font-semibold text-gray-900"></span></p>
         {% for error in form.username.errors %}<p class="text-sm text-red-700 mt-1">{{ error }}</p>{% endfor %}
       </div>
+
       <div class="grid gap-4 sm:grid-cols-2">
         <div>
-          <label for="id_password1" class="block text-sm font-semibold text-gray-700 mb-2">Password</label>
-          <input id="id_password1" name="password1" type="password" required autocomplete="new-password"
-            class="w-full px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700">
+          <label for="id_password1" class="block text-sm font-semibold text-gray-700 mb-1.5">Password</label>
+          <div class="relative">
+            <input id="id_password1" name="password1" type="password" required autocomplete="new-password"
+              class="w-full pl-4 pr-8 py-2.5 rounded-lg border border-gray-300 bg-white text-gray-900">
+            <button type="button" onclick="toggleSignupPassword('id_password1', this)"
+              aria-label="Toggle password visibility"
+              class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 hit-area">
+              <i class="fi fi-rr-eye text-base" aria-hidden="true"></i>
+            </button>
+          </div>
           {% for error in form.password1.errors %}<p class="text-sm text-red-700 mt-1">{{ error }}</p>{% endfor %}
         </div>
         <div>
-          <label for="id_password2" class="block text-sm font-semibold text-gray-700 mb-2">Confirm password</label>
-          <input id="id_password2" name="password2" type="password" required autocomplete="new-password"
-            class="w-full px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700">
+          <label for="id_password2" class="block text-sm font-semibold text-gray-700 mb-1.5">Confirm password</label>
+          <div class="relative">
+            <input id="id_password2" name="password2" type="password" required autocomplete="new-password"
+              class="w-full pl-4 pr-8 py-2.5 rounded-lg border border-gray-300 bg-white text-gray-900">
+            <button type="button" onclick="toggleSignupPassword('id_password2', this)"
+              aria-label="Toggle password visibility"
+              class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 hit-area">
+              <i class="fi fi-rr-eye text-base" aria-hidden="true"></i>
+            </button>
+          </div>
           {% for error in form.password2.errors %}<p class="text-sm text-red-700 mt-1">{{ error }}</p>{% endfor %}
         </div>
       </div>
-    </div>
-    {% endif %}
+      {% endif %}
 
-    <div>
-      <label for="id_affiliation" class="block text-sm font-semibold text-gray-700 mb-2">Institution or affiliation</label>
-      <input id="id_affiliation" name="affiliation" type="text" maxlength="200" required autocomplete="organization" value="{{ form.affiliation.value|default:'' }}"
-        class="w-full px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700">
-      {% for error in form.affiliation.errors %}<p class="text-sm text-red-700 mt-1">{{ error }}</p>{% endfor %}
-    </div>
+      <div>
+        <label for="id_affiliation" class="block text-sm font-semibold text-gray-700 mb-1.5">Institution or affiliation</label>
+        <input id="id_affiliation" name="affiliation" type="text" maxlength="200" required autocomplete="organization" value="{{ form.affiliation.value|default:'' }}"
+          class="w-full px-4 py-2.5 rounded-lg border border-gray-300 bg-white text-gray-900">
+        {% for error in form.affiliation.errors %}<p class="text-sm text-red-700 mt-1">{{ error }}</p>{% endfor %}
+      </div>
 
-    {% if signed_in %}
-    <div>
-      <label for="id_reason" class="block text-sm font-semibold text-gray-700 mb-2">What would you like to help with?</label>
-      <textarea id="id_reason" name="reason" rows="4" maxlength="2000" required
-        class="w-full px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700">{{ form.reason.value|default:'' }}</textarea>
-      {% for error in form.reason.errors %}<p class="text-sm text-red-700 mt-1">{{ error }}</p>{% endfor %}
-    </div>
-    {% endif %}
+      {% if signed_in %}
+      <div>
+        <label for="id_reason" class="block text-sm font-semibold text-gray-700 mb-1.5">What would you like to help with?</label>
+        <textarea id="id_reason" name="reason" rows="4" maxlength="2000" required
+          class="w-full px-4 py-2.5 rounded-lg border border-gray-300 bg-white text-gray-900">{{ form.reason.value|default:'' }}</textarea>
+        {% for error in form.reason.errors %}<p class="text-sm text-red-700 mt-1">{{ error }}</p>{% endfor %}
+      </div>
+      {% endif %}
 
-    <button type="submit" class="btn-main" data-testid="signup-submit">
-      {% if signed_in %}<i class="fi fi-rr-paper-plane"></i><span>Send request</span>{% else %}<i class="fi fi-rr-user-add"></i><span>Sign up</span>{% endif %}
-    </button>
-  </form>
+      <div class="pt-1">
+        <button type="submit" class="btn-main w-full" data-testid="signup-submit">
+          {% if signed_in %}<i class="fi fi-rr-paper-plane"></i><span>Send request</span>{% else %}<i class="fi fi-rr-user-add"></i><span>Sign up</span>{% endif %}
+        </button>
+      </div>
+    </form>
+
+    <p class="mt-4 pt-4 border-t border-gray-100 text-xs text-gray-500" data-testid="basic-summary">Every account can view and download everything on the site: the image browser with every specimen's page, downloads, taxonomy, pathogens, IBBI-AI and {{ game_name }}.</p>
+  </div>
 </section>
 {% endblock %}
 
 {% block extra_js %}
 <script>
+  function toggleSignupPassword(fieldId, btn) {
+    const input = document.getElementById(fieldId);
+    const icon = btn && btn.querySelector('i');
+    if (!input) return;
+    if (input.type === 'password') {
+      input.type = 'text';
+      if (icon) { icon.classList.remove('fi-rr-eye'); icon.classList.add('fi-rr-eye-crossed'); }
+    } else {
+      input.type = 'password';
+      if (icon) { icon.classList.remove('fi-rr-eye-crossed'); icon.classList.add('fi-rr-eye'); }
+    }
+  }
+
   // Coming Back here after signing up, browsers refill what was typed: start blank, as a fresh visit would.
   window.addEventListener('pageshow', function (event) {
     var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
@@ -117,7 +148,7 @@
   var suggested = '', turn = 0;
 
   function usernameIdeas(name) {
-    var parts = name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    var parts = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
       .replace(/[^a-z0-9\s.'-]/g, ' ').replace(/['.-]/g, '').split(/\s+/).filter(Boolean);
     if (!parts.length) return [];
     var first = parts[0], last = parts[parts.length - 1];

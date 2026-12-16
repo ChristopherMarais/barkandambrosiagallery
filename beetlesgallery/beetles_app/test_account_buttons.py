@@ -214,7 +214,7 @@ class RequestAccessExplainsTheReviewTests(ReadsPages, PageBehaviourCase):
                     self.assertNotIn(old, html)
 
     def test_only_people_not_signed_in_get_the_sign_in_link(self):
-        self.assertEqual(self.one(self.main("request_access").root, "a", href=reverse("login")).words, "← Sign in")
+        self.assertEqual(self.one(self.main("request_access").root, "a", href=reverse("login")).words, "Sign in")
         self.client.force_login(self.user)
         self.assertEqual(self.main("request_access").root.find_all("a", href=reverse("login")), [])
 

@@ -1,0 +1,9 @@
+{% comment %}
+Shared sliding Sign in / Sign up tab strip for logged-out authentication pages.
+Reuses .tab-segmented-group + page_tabs.js so visitors switch between Sign in and Sign up
+without back buttons or extra banner clutter.
+{% endcomment %}<nav class="tab-segmented-group w-full mb-5" aria-label="Account access" data-testid="auth-tabs">
+  <a href="{% url 'login' %}" class="tab-segment hit-area whitespace-nowrap {% if active == 'signin' %}tab-segment-active{% else %}tab-segment-inactive{% endif %}"{% if active == 'signin' %} aria-current="page"{% endif %} data-testid="auth-tab-signin">Sign in</a>
+  <a href="{% url 'signup' %}" class="tab-segment hit-area whitespace-nowrap {% if active == 'signup' %}tab-segment-active{% else %}tab-segment-inactive{% endif %}"{% if active == 'signup' %} aria-current="page"{% endif %} data-testid="request-access">Sign up</a>
+</nav>
+
