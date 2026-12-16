@@ -35,6 +35,10 @@ class PlayNavAndHomeRedesignTests(ReadingCase):
     def test_play_home_is_streamlined_and_tour_lives_in_how_it_works(self):
         home = self.client.get(reverse("game_home")).content.decode()
         self.assertIn('data-testid="play"', home)
+        self.assertIn('data-testid="game-info-btn"', home)
+        self.assertIn('aria-label="How it works"', home)
+        self.assertIn("fi-rr-info", home)
+        self.assertNotIn(">How it works</a>", home)
         self.assertIn('data-testid="home-games"', home)
         self.assertIn('data-testid="home-community"', home)
         self.assertIn('data-testid="share-qr"', home)

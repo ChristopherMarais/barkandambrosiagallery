@@ -26,8 +26,12 @@
 
   <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
     <h1 class="page-title" style="margin-bottom: 0;"><span class="inline-flex items-center gap-2">{{ game_name }}</span></h1>
-    <div class="flex items-center gap-4 text-sm">
-      <a href="{% url 'game_how' %}" class="text-gray-500 underline hover:text-gray-900 hit-area">How it works</a>
+    <div class="flex items-center gap-2">
+      <a href="{% url 'game_how' %}" data-testid="game-info-btn"
+        class="btn-secondary inline-flex h-9 w-9 items-center justify-center p-0 shrink-0 hit-area"
+        title="How it works" aria-label="How it works">
+        <i class="fi fi-rr-info text-sm leading-none" aria-hidden="true"></i>
+      </a>
     </div>
   </div>
 
