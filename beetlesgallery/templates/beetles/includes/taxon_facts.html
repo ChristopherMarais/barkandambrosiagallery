@@ -211,7 +211,6 @@ opens it with its sources. Every category sits inside a consistent collapsible <
   </details>
   {% endif %}
 
-  {% if n_facts and gaps %}<p class="kg-note" data-testid="gaps"><b>Nothing recorded yet:</b> {{ gaps|join:", " }}.</p>{% endif %}
   {% if editing and can_add_any %}<div class="mt-3"><button type="button" class="btn-secondary" data-kg-load="{% url 'fact_add' %}?taxon={{ subject|urlencode }}" data-testid="add-fact">+ Add a fact</button></div>{% endif %}
 </div>
 {% endif %}
