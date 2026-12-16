@@ -9,7 +9,6 @@ Check the Source proven-reader signals, and direct primary source links):
 
 Uses tiny synthetic fixtures only (never real knowledge-graph data).
 """
-import json
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -261,13 +260,16 @@ class FlaggedVisibilityAndFilterTests(KnowledgeCase):
         self.client.force_login(self.editor)
         edit_res = self.client.get(reverse("taxonomy_edit"))
         self.assertEqual(edit_res.status_code, 200)
-        self.assertEqual(edit_res.context["flagged_count"], 1)
-        self.assertEqual(json.loads(edit_res.context["flagged_subjects_json"]), ["species:T-1"])
         edit_html = edit_res.content.decode()
         self.assertIn('data-testid="taxonomy-filters-menu"', edit_html)
         self.assertIn('data-testid="taxonomy-flagged-filter"', edit_html)
         self.assertIn('data-testid="taxonomy-apply-filters"', edit_html)
         self.assertIn("Flagged for review", " ".join(strip_tags(edit_html).split()))
+
+        overview_edit = self.client.get(reverse("taxonomy_overview"), {"edit": "1"}).json()
+        self.assertEqual(overview_edit["flagged_count"], 1)
+        tree_edit = self.client.get(reverse("taxonomy_tree_data"), {"edit": "1"}).json()
+        self.assertEqual(tree_edit["flagged_subjects"], ["species:T-1"])
 
         # Normal search for "Testus" returns both T-1 and T-2; flagged=1 returns ONLY T-1
         self.client.force_login(self.user)

@@ -48,16 +48,16 @@ class ImageBrowserAnnotationFilterTests(PageBehaviourCase):
         )
 
     def get(self, query=""):
-        return self.client.get(f"/beetles/?{query}")
+        return self.client.get(f"/beetles/?{query}", HTTP_X_REQUESTED_WITH="XMLHttpRequest")
 
     def image_ids(self, response):
         return {b.image_asset_id for b in response.context["beetles"]}
 
     def test_annotation_status_dropdowns_match_annotate_parity(self):
         cache.clear()
-        response = self.get()
+        response = self.client.get(reverse("gallery_filters"))
         self.assertEqual(response.status_code, 200)
-        groups = dict(response.context["filter_groups"])
+        groups = {g["category"]: g["filters"] for g in response.json()["filter_groups"]}
         self.assertIn("Annotation Status", groups)
         by_param = {f["param"]: f for f in groups["Annotation Status"]}
 
@@ -175,7 +175,11 @@ class ImageBrowserGameFilterTests(TrustCase):
         self.client.force_login(self.staff)
 
     def image_ids(self, *values):
-        response = self.client.get(reverse("beetles_image_browser"), {"game_filter": list(values)})
+        response = self.client.get(
+            reverse("beetles_image_browser"),
+            {"game_filter": list(values)},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
         self.assertEqual(response.status_code, 200)
         return {b.image_asset_id for b in response.context["beetles"]}
 
@@ -220,7 +224,9 @@ class ImageBrowserToolbarAndThemeTests(PageBehaviourCase):
 
     def test_top_and_bottom_toolbar_order_and_inline_controls(self):
         self.client.force_login(self.user)
-        html = self.client.get("/beetles/?per_page=1&page=1").content.decode()
+        html = self.client.get(
+            "/beetles/?per_page=1&page=1", HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+        ).content.decode()
 
         # Top bar: Row 1 (count + download + deselect) above Row 2 (Cards|Gallery toggle inline with pager)
         top_actions_idx = html.index('data-testid="gallery-top-actions"')
@@ -291,7 +297,7 @@ class ImageBrowserToolbarAndThemeTests(PageBehaviourCase):
     def test_mobile_card_field_grid_stacks_without_label_overlap(self):
         image = make_image(image_institution="University of Florida", photographer="Dr. Jane Entomologist")
         make_beetle(image=image, bbox="validated")
-        html = self.client.get("/beetles/").content.decode()
+        html = self.client.get("/beetles/", HTTP_X_REQUESTED_WITH="XMLHttpRequest").content.decode()
         self.assertIn('<dl class="grid grid-cols-1 sm:grid-cols-3 gap-x-3 gap-y-1 sm:gap-y-1.5 text-sm items-baseline mt-3">', html)
         dt_cls = "text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words"
         dd_cls = "sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0"

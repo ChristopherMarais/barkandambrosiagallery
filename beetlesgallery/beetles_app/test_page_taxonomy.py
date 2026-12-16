@@ -2,8 +2,6 @@
 Behaviour tests for the Taxonomy Browser page and its AJAX endpoints:
 the search box, described names and species images (issue #206, part 3).
 """
-import json
-
 from django.urls import reverse
 
 from beetlesgallery.beetles_app.models import Synonym
@@ -38,9 +36,12 @@ class TaxonomyTestCase(PageBehaviourCase):
 class TaxonomyBrowserTreeTests(TaxonomyTestCase):
     def tree(self):
         self.client.force_login(self.user)
-        response = self.client.get(reverse("taxonomy_browser"))
+        shell = self.client.get(reverse("taxonomy_browser"))
+        self.assertEqual(shell.status_code, 200)
+        response = self.client.get(reverse("taxonomy_tree_data"))
         self.assertEqual(response.status_code, 200)
-        return response, json.loads(response.context["taxonomy_tree_json"])
+        payload = response.json()
+        return payload, payload["tree"]
 
     def test_tree_is_grouped_subfamily_tribe_genus_species(self):
         _, tree = self.tree()
@@ -63,8 +64,8 @@ class TaxonomyBrowserTreeTests(TaxonomyTestCase):
         self.assertEqual(xyleborus["children"][0]["name"], "affinis minor")
 
     def test_species_details_are_available_by_id(self):
-        response, _ = self.tree()
-        details = json.loads(response.context["species_map_json"])
+        payload, _ = self.tree()
+        details = payload["species_map"]
         self.assertEqual(details["T-IPS"]["scientificName"], "Ips typographus")
         self.assertEqual(set(details), {"T-IPS", "T-XYL", "T-PLA"})
 

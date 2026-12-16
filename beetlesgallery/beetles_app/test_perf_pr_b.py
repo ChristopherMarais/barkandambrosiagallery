@@ -31,6 +31,7 @@ from beetlesgallery.beetles_app.models import (
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image, make_taxon
 from beetlesgallery.beetles_app.views import (
     TAXONOMY_BROWSER_CACHE_KEY,
+    TAXONOMY_OVERVIEW_CACHE_KEY,
     _build_annotate_filter_context,
     clear_taxonomy_browser_cache,
 )
@@ -89,15 +90,20 @@ class ViewsPerfAndGuardTests(PageBehaviourCase):
             species="typographus",
             scientific_name="Ips typographus",
         )
-        res1 = self.client.get(reverse("taxonomy_browser"))
+        res1 = self.client.get(reverse("taxonomy_tree_data"))
         self.assertEqual(res1.status_code, 200)
         self.assertIsNotNone(cache.get(TAXONOMY_BROWSER_CACHE_KEY))
+
+        ov1 = self.client.get(reverse("taxonomy_overview"))
+        self.assertEqual(ov1.status_code, 200)
+        self.assertIsNotNone(cache.get(TAXONOMY_OVERVIEW_CACHE_KEY))
 
         img = make_image()
         make_beetle(image=img, taxon=taxon)
         self.assertIsNone(cache.get(TAXONOMY_BROWSER_CACHE_KEY))
+        self.assertIsNone(cache.get(TAXONOMY_OVERVIEW_CACHE_KEY))
 
-        res2 = self.client.get(reverse("taxonomy_browser"))
+        res2 = self.client.get(reverse("taxonomy_tree_data"))
         self.assertEqual(res2.status_code, 200)
         self.assertIn('"imageCount": 1', res2.content.decode())
 

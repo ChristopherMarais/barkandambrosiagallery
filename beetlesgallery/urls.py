@@ -60,11 +60,14 @@ urlpatterns = [
     
     # 2. /beetles/ -> Gallery View (Sidebar "Beetles" links here)
     path('beetles/', beetles_views.gallery, name='beetles_image_browser'),
+    path('beetles/filters/', beetles_views.gallery_filters, name='gallery_filters'),
     path('beetles/data/', beetles_views.images_data, name='images_data'),
 
     # 3. /taxonomy/ -> Taxonomy Browser (Sidebar "Taxonomy Browser" links here)
     path('taxonomy/', beetles_views.taxonomy_browser, name='taxonomy_browser'),
     path('taxonomy/edit/', beetles_views.taxonomy_edit, name='taxonomy_edit'),
+    path('taxonomy/overview/', beetles_views.taxonomy_overview, name='taxonomy_overview'),
+    path('taxonomy/tree-data/', beetles_views.taxonomy_tree_data, name='taxonomy_tree_data'),
     path('taxonomy/described-names/', beetles_views.described_names_for_species, name='described_names_for_species'),
     path('taxonomy/species-images/', beetles_views.species_images, name='species_images'),
     path('taxonomy/search/', beetles_views.taxonomy_search, name='taxonomy_search'),

@@ -299,6 +299,41 @@
     content-visibility: auto;
     contain-intrinsic-size: auto 2rem;
   }
+
+  /* ---------- neutral progressive loading skeletons ---------- */
+  @keyframes bag-skel-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.48; }
+  }
+  .bag-skel {
+    display: block;
+    background: #e5e7eb;
+    border-radius: 0.375rem;
+    animation: bag-skel-pulse 1.5s ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bag-skel { animation: none; }
+  }
+  .bag-skel-tree {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.15rem 0.25rem;
+  }
+  .bag-skel-tree-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.3rem 0.4rem;
+  }
+  .kg-subfamily-card--skel {
+    cursor: default;
+    pointer-events: none;
+  }
+  .kg-subfamily-card--skel:hover {
+    border-color: #e5e7eb;
+    box-shadow: none;
+  }
 </style>
 {% endblock %}
 
@@ -364,7 +399,7 @@
   </div>
   {% endif %}
 
-  {% if not taxonomy_tree_json or taxonomy_tree_json == "[]" %}
+  {% if not has_taxa %}
     <div class="rounded-lg border border-gray-200 bg-gray-50 p-6 text-gray-600">
       The taxonomy has not been loaded yet. A superuser can upload the species list on the
       Taxonomy &rarr; Data page, or run
@@ -420,7 +455,7 @@
                     class="h-4 w-4 rounded-sm border-gray-300 accent-gray-600 cursor-pointer">
                   <span>Flagged for review</span>
                 </span>
-                {% if flagged_count %}<span class="text-[11px] font-medium text-gray-500 tabular-nums">{{ flagged_count|digit_groups }}</span>{% endif %}
+                <span id="taxonomy-flagged-count" class="text-[11px] font-medium text-gray-500 tabular-nums hidden"></span>
               </label>
               <button type="button" id="taxonomy-apply-filters" data-testid="taxonomy-apply-filters" class="btn-primary flex w-full">
                 Apply filters
@@ -436,8 +471,19 @@
           {% endif %}
         </div>
 
-        {# The tree is rendered by JS into this container #}
-        <div id="taxonomy-tree-root" class="overflow-y-auto p-3 flex-1"></div>
+        {# The tree is rendered progressively by JS into this container; starts with layout-matched skeleton rows #}
+        <div id="taxonomy-tree-root" class="overflow-y-auto p-3 flex-1" aria-busy="true">
+          <div class="bag-skel-tree" data-testid="taxonomy-tree-skeleton" aria-hidden="true">
+            <div class="bag-skel-tree-row"><span class="bag-skel" style="width:1.1rem;height:1.1rem;border-radius:0.2rem;flex-shrink:0;"></span><span class="bag-skel" style="height:0.85rem;width:58%;"></span><span class="bag-skel" style="height:0.8rem;width:2.5rem;margin-left:auto;"></span></div>
+            <div class="bag-skel-tree-row"><span class="bag-skel" style="width:1.1rem;height:1.1rem;border-radius:0.2rem;flex-shrink:0;"></span><span class="bag-skel" style="height:0.85rem;width:46%;"></span><span class="bag-skel" style="height:0.8rem;width:2.2rem;margin-left:auto;"></span></div>
+            <div class="bag-skel-tree-row"><span class="bag-skel" style="width:1.1rem;height:1.1rem;border-radius:0.2rem;flex-shrink:0;"></span><span class="bag-skel" style="height:0.85rem;width:64%;"></span><span class="bag-skel" style="height:0.8rem;width:2.5rem;margin-left:auto;"></span></div>
+            <div class="bag-skel-tree-row"><span class="bag-skel" style="width:1.1rem;height:1.1rem;border-radius:0.2rem;flex-shrink:0;"></span><span class="bag-skel" style="height:0.85rem;width:52%;"></span><span class="bag-skel" style="height:0.8rem;width:2rem;margin-left:auto;"></span></div>
+            <div class="bag-skel-tree-row"><span class="bag-skel" style="width:1.1rem;height:1.1rem;border-radius:0.2rem;flex-shrink:0;"></span><span class="bag-skel" style="height:0.85rem;width:68%;"></span><span class="bag-skel" style="height:0.8rem;width:2.5rem;margin-left:auto;"></span></div>
+            <div class="bag-skel-tree-row"><span class="bag-skel" style="width:1.1rem;height:1.1rem;border-radius:0.2rem;flex-shrink:0;"></span><span class="bag-skel" style="height:0.85rem;width:44%;"></span><span class="bag-skel" style="height:0.8rem;width:2.1rem;margin-left:auto;"></span></div>
+            <div class="bag-skel-tree-row"><span class="bag-skel" style="width:1.1rem;height:1.1rem;border-radius:0.2rem;flex-shrink:0;"></span><span class="bag-skel" style="height:0.85rem;width:60%;"></span><span class="bag-skel" style="height:0.8rem;width:2.4rem;margin-left:auto;"></span></div>
+            <div class="bag-skel-tree-row"><span class="bag-skel" style="width:1.1rem;height:1.1rem;border-radius:0.2rem;flex-shrink:0;"></span><span class="bag-skel" style="height:0.85rem;width:50%;"></span><span class="bag-skel" style="height:0.8rem;width:2rem;margin-left:auto;"></span></div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -461,24 +507,19 @@
           {% endif %}
         </div>
 
-        {# Default overview shown until a taxon is chosen: clickable subfamily cards #}
-        <div id="species-detail-placeholder" class="overflow-y-auto p-6 flex-1" data-testid="subfamilies-overview">
-          <p class="text-sm text-gray-600 mb-4">Choose a subfamily below or a taxon in the tree: its images and {% if facts_loaded %}facts{% else %}names{% endif %} appear here.</p>
-          {% if subfamilies %}
-          <div class="kg-subfamily-grid">
-            {% for sf in subfamilies %}
-            <button type="button" class="kg-subfamily-card" data-taxon-rank="subfamily" data-taxon-name="{{ sf.name }}" data-testid="subfamily-card">
-              <span class="kg-subfamily-thumb">
-                {% if sf.thumb or sf.full %}<img src="{{ sf.thumb|default:sf.full }}"{% if sf.full and sf.thumb %} data-full-src="{{ sf.full }}" data-thumb{% endif %} alt="{{ sf.name }}" loading="lazy" decoding="async">{% else %}<span class="kg-subfamily-thumb-empty">No photo yet</span>{% endif %}
-              </span>
-              <span class="kg-subfamily-meta">
-                <span class="kg-subfamily-name">{{ sf.name }}</span>
-                <span class="kg-subfamily-stats">{{ sf.tribes_count|digit_groups }} tribe{{ sf.tribes_count|pluralize }} &middot; {{ sf.genera_count|digit_groups }} {{ sf.genera_count|pluralize:"genus,genera" }} &middot; {{ sf.species_count|digit_groups }} species</span>
-              </span>
-            </button>
-            {% endfor %}
+        {# Default overview shown until a taxon is chosen: starts with skeleton cards and fills progressively from /taxonomy/overview/ #}
+        <div id="species-detail-placeholder" class="overflow-y-auto p-6 flex-1" data-testid="subfamilies-overview" aria-busy="true">
+          <p class="text-sm text-gray-600 mb-4">Choose a subfamily below or a taxon in the tree: its images and <span id="overview-facts-noun">{% if facts_loaded %}facts{% else %}names{% endif %}</span> appear here.</p>
+          <div id="subfamilies-grid-wrap" data-testid="subfamilies-skeleton">
+            <div class="kg-subfamily-grid" aria-hidden="true">
+              <div class="kg-subfamily-card kg-subfamily-card--skel"><span class="kg-subfamily-thumb"><span class="bag-skel" style="width:100%;height:100%;border-radius:0;"></span></span><span class="kg-subfamily-meta"><span class="bag-skel" style="height:0.95rem;width:62%;margin-bottom:0.25rem;"></span><span class="bag-skel" style="height:0.7rem;width:85%;"></span></span></div>
+              <div class="kg-subfamily-card kg-subfamily-card--skel"><span class="kg-subfamily-thumb"><span class="bag-skel" style="width:100%;height:100%;border-radius:0;"></span></span><span class="kg-subfamily-meta"><span class="bag-skel" style="height:0.95rem;width:54%;margin-bottom:0.25rem;"></span><span class="bag-skel" style="height:0.7rem;width:78%;"></span></span></div>
+              <div class="kg-subfamily-card kg-subfamily-card--skel"><span class="kg-subfamily-thumb"><span class="bag-skel" style="width:100%;height:100%;border-radius:0;"></span></span><span class="kg-subfamily-meta"><span class="bag-skel" style="height:0.95rem;width:68%;margin-bottom:0.25rem;"></span><span class="bag-skel" style="height:0.7rem;width:82%;"></span></span></div>
+              <div class="kg-subfamily-card kg-subfamily-card--skel"><span class="kg-subfamily-thumb"><span class="bag-skel" style="width:100%;height:100%;border-radius:0;"></span></span><span class="kg-subfamily-meta"><span class="bag-skel" style="height:0.95rem;width:58%;margin-bottom:0.25rem;"></span><span class="bag-skel" style="height:0.7rem;width:74%;"></span></span></div>
+              <div class="kg-subfamily-card kg-subfamily-card--skel"><span class="kg-subfamily-thumb"><span class="bag-skel" style="width:100%;height:100%;border-radius:0;"></span></span><span class="kg-subfamily-meta"><span class="bag-skel" style="height:0.95rem;width:60%;margin-bottom:0.25rem;"></span><span class="bag-skel" style="height:0.7rem;width:80%;"></span></span></div>
+              <div class="kg-subfamily-card kg-subfamily-card--skel"><span class="kg-subfamily-thumb"><span class="bag-skel" style="width:100%;height:100%;border-radius:0;"></span></span><span class="kg-subfamily-meta"><span class="bag-skel" style="height:0.95rem;width:50%;margin-bottom:0.25rem;"></span><span class="bag-skel" style="height:0.7rem;width:76%;"></span></span></div>
+            </div>
           </div>
-          {% endif %}
         </div>
 
         {# populated by JS when a taxon is clicked #}
@@ -491,18 +532,23 @@
   {% endif %}
 </section>
 
-{% if taxonomy_tree_json and taxonomy_tree_json != "[]" %}
+{% if has_taxa %}
 <script src="{% static 'js/taxon_facts.js' %}"></script>
 <script>
 (function () {
   "use strict";
 
-  // ---------- data ----------
-  const TREE = {{ taxonomy_tree_json|safe }};
-  const SPECIES_MAP = {{ species_map_json|safe }};
+  // ---------- data (hydrated asynchronously after the layout shell paints) ----------
+  var TREE = [];
+  var SPECIES_MAP = {};
+  var FLAGGED_SUBJECTS = new Set();
+  var treeLoaded = false;
+  var pendingTreeFocus = null;
+  var activeSpeciesId = null;
   const EDIT_MODE = {% if edit_mode %}true{% else %}false{% endif %};
   const CAN_EDIT_FACTS = {% if can_edit_facts %}true{% else %}false{% endif %};
-  const FLAGGED_SUBJECTS = new Set({{ flagged_subjects_json|safe }});
+  const TREE_DATA_URL  = "{{ tree_data_url|escapejs }}";
+  const OVERVIEW_URL   = "{{ overview_url|escapejs }}";
   const SEARCH_ALL_URL = "{% url 'taxonomy_search_all' %}";
   const LOCK_URL       = "{% url 'taxon_edit_lock' %}";
   const UNLOCK_URL     = "{% url 'taxon_edit_unlock' %}";
@@ -512,6 +558,7 @@
   const lockStatusEl = document.getElementById("taxonomy-lock-status");
   const filtersDetailsEl = document.getElementById("taxonomy-filters-details");
   const filterCountEl = document.getElementById("taxonomy-filter-count");
+  const flaggedCountEl = document.getElementById("taxonomy-flagged-count");
   const activeFiltersEl = document.getElementById("taxonomy-active-filters");
   const flaggedCheckboxEl = document.getElementById("taxonomy-flagged-filter");
   const applyFiltersBtn = document.getElementById("taxonomy-apply-filters");
@@ -519,6 +566,7 @@
   const rootEl      = document.getElementById("taxonomy-tree-root");
   const detailPanel = document.getElementById("species-detail-panel");
   const detailPlaceholder = document.getElementById("species-detail-placeholder");
+  const subfamiliesGridWrap = document.getElementById("subfamilies-grid-wrap");
   const detailSection = document.getElementById("taxonomy-detail-section");
 
   var CHEVRON_SVG = '<i class="fi fi-rr-angle-small-down kg-collapsible-chevron" aria-hidden="true"></i>';
@@ -646,8 +694,16 @@
     e.preventDefault();
     var rank = card.dataset.taxonRank;
     var target = rank === "species" ? card.dataset.speciesId : card.dataset.taxonName;
-    if (rank && target) {
+    if (!rank || !target) return;
+    if (treeLoaded) {
       openTaxonInBrowser(rank, target);
+    } else {
+      pendingTreeFocus = { rank: rank, target: target };
+      if (rank === "species") {
+        showSpeciesDetail({ species_id: target, name: "", scientific_name: "" });
+      } else {
+        showGroupDetail({ level: rank, name: target }, null);
+      }
     }
   }
   detailPanel.addEventListener("click", handleTaxonCardClick);
@@ -848,8 +904,10 @@
   function showSpeciesDetail(node) {
     closeSuggestions();
     var seq = ++speciesDetailSeq;
+    activeSpeciesId = node.species_id;
     const ref = SPECIES_MAP[node.species_id] || {};
-    const scientificName = ref.scientificName || node.scientific_name || "—";
+    const hasMeta = Boolean(ref.scientificName || node.scientific_name);
+    const scientificName = ref.scientificName || node.scientific_name || "Loading…";
 
     detailPlaceholder.classList.add("hidden");
     detailPanel.classList.remove("hidden");
@@ -878,9 +936,19 @@
       '</li>';
     }
 
+    var metaRowsHtml =
+      fieldRow("Subfamily",        ref.subfamily) +
+      fieldRow("Tribe",            ref.tribe) +
+      fieldRow("Subtribe",         ref.subtribe) +
+      fieldRow("Genus",            ref.genus, true) +
+      fieldRow("Species",          ref.species, true) +
+      fieldRow("Authority",        ref.scientificNameAuthority) +
+      fieldRow("Subspecies",       ref.subspecies, true) +
+      fieldRow("Original genus",   ref.originalGenus, true);
+
     detailPanel.innerHTML =
       '<div class="kg-panel-head">' +
-        '<h2 style="font-size:1.25rem; font-weight:600; color:#1f2937; margin:0; font-style:italic;">' + escapeHtml(scientificName) + '</h2>' +
+        '<h2 id="species-detail-heading" style="font-size:1.25rem; font-weight:600; color:#1f2937; margin:0; font-style:italic;">' + escapeHtml(scientificName) + '</h2>' +
       '</div>' +
       '<p style="font-size:0.8rem; color:#6b7280; margin:0 0 14px 0; display:flex; flex-wrap:wrap; align-items:center; gap:6px;">' +
         'Accepted name ID <code id="accepted-id-value" style="background:#f3f4f6; padding:2px 6px; border-radius:4px;">' + escapeHtml(node.species_id) + '</code>' +
@@ -896,15 +964,8 @@
       '</div>' +
       '<details class="kg-collapsible" id="taxonomy-details-section" data-testid="taxonomy-details-collapsible" open>' +
         '<summary><span class="kg-collapsible-title">Taxonomy details</span>' + CHEVRON_SVG + '</summary>' +
-        '<div class="kg-collapsible-body">' +
-          fieldRow("Subfamily",        ref.subfamily) +
-          fieldRow("Tribe",            ref.tribe) +
-          fieldRow("Subtribe",         ref.subtribe) +
-          fieldRow("Genus",            ref.genus, true) +
-          fieldRow("Species",          ref.species, true) +
-          fieldRow("Authority",        ref.scientificNameAuthority) +
-          fieldRow("Subspecies",       ref.subspecies, true) +
-          fieldRow("Original genus",   ref.originalGenus, true) +
+        '<div class="kg-collapsible-body" id="taxonomy-details-body">' +
+          (metaRowsHtml || (!treeLoaded && !hasMeta ? '<div class="inline-flex items-center gap-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>' : '')) +
         '</div>' +
       '</details>' +
       '<details class="kg-collapsible" id="synonyms-section" data-testid="synonyms-collapsible">' +
@@ -1016,6 +1077,7 @@
   function showGroupDetail(node, li) {
     closeSuggestions();
     speciesDetailSeq++;
+    activeSpeciesId = null;
     document.querySelectorAll(".tree-species-btn--active").forEach(function (el) {
       el.classList.remove("tree-species-btn--active");
     });
@@ -1329,25 +1391,176 @@
     });
   }
 
-  // ---------- initial render ----------
-  (function initTreeAndParams() {
+  // ---------- progressive shell hydration (overview cards + taxonomy tree in parallel) ----------
+  function safeMediaUrl(value) {
+    if (!value) return "";
+    try {
+      var u = new URL(value, window.location.href);
+      if (u.origin === window.location.origin && (u.protocol === "http:" || u.protocol === "https:")) {
+        return u.pathname + u.search + u.hash;
+      }
+    } catch (_) {}
+    return "";
+  }
+
+  function hydrateOpenSpeciesMeta() {
+    if (!activeSpeciesId) return;
+    var ref = SPECIES_MAP[activeSpeciesId];
+    if (!ref) return;
+    var heading = document.getElementById("species-detail-heading");
+    if (heading && ref.scientificName) heading.textContent = ref.scientificName;
+    var body = document.getElementById("taxonomy-details-body");
+    if (!body) return;
+    function row(label, value, italic) {
+      if (!value) return "";
+      return '<div style="display:flex; padding:5px 0; border-bottom:1px solid #f3f4f6;">' +
+        '<span style="width:140px; min-width:140px; font-size:0.85rem; font-weight:500; color:#6b7280;">' + label + '</span>' +
+        '<span' + (italic ? ' class="italic"' : '') + ' style="font-size:0.85rem; color:#1f2937; min-width:0; overflow-wrap:anywhere;' + (italic ? ' font-style:italic;' : '') + '">' + escapeHtml(value) + '</span>' +
+        '</div>';
+    }
+    body.innerHTML =
+      row("Subfamily", ref.subfamily) +
+      row("Tribe", ref.tribe) +
+      row("Subtribe", ref.subtribe) +
+      row("Genus", ref.genus, true) +
+      row("Species", ref.species, true) +
+      row("Authority", ref.scientificNameAuthority) +
+      row("Subspecies", ref.subspecies, true) +
+      row("Original genus", ref.originalGenus, true);
+  }
+
+  function renderSubfamilyCards(subfamilies) {
+    if (!subfamiliesGridWrap) return;
+    subfamiliesGridWrap.removeAttribute("data-testid");
+    if (detailPlaceholder) detailPlaceholder.setAttribute("aria-busy", "false");
+    if (!Array.isArray(subfamilies) || subfamilies.length === 0) {
+      subfamiliesGridWrap.innerHTML = "";
+      return;
+    }
+    var grid = document.createElement("div");
+    grid.className = "kg-subfamily-grid";
+    subfamilies.forEach(function (sf) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "kg-subfamily-card";
+      btn.dataset.taxonRank = "subfamily";
+      btn.dataset.taxonName = sf.name || "";
+      btn.setAttribute("data-testid", "subfamily-card");
+
+      var thumbWrap = document.createElement("span");
+      thumbWrap.className = "kg-subfamily-thumb";
+      var thumbUrl = safeMediaUrl(sf.thumb);
+      var fullUrl = safeMediaUrl(sf.full);
+      var initialUrl = thumbUrl || fullUrl;
+      if (initialUrl) {
+        var img = document.createElement("img");
+        img.src = initialUrl;
+        if (fullUrl && thumbUrl && fullUrl !== thumbUrl) {
+          img.setAttribute("data-full-src", fullUrl);
+          img.setAttribute("data-thumb", "");
+        }
+        img.alt = sf.name || "";
+        img.loading = "lazy";
+        img.decoding = "async";
+        thumbWrap.appendChild(img);
+      } else {
+        var emptySpan = document.createElement("span");
+        emptySpan.className = "kg-subfamily-thumb-empty";
+        emptySpan.textContent = "No photo yet";
+        thumbWrap.appendChild(emptySpan);
+      }
+
+      var meta = document.createElement("span");
+      meta.className = "kg-subfamily-meta";
+      var nameSpan = document.createElement("span");
+      nameSpan.className = "kg-subfamily-name";
+      nameSpan.textContent = sf.name || "";
+      var statsSpan = document.createElement("span");
+      statsSpan.className = "kg-subfamily-stats";
+      var tc = Number(sf.tribes_count) || 0;
+      var gc = Number(sf.genera_count) || 0;
+      var sc = Number(sf.species_count) || 0;
+      statsSpan.textContent =
+        groupDigits(tc) + (tc === 1 ? " tribe" : " tribes") + " \u00b7 " +
+        groupDigits(gc) + (gc === 1 ? " genus" : " genera") + " \u00b7 " +
+        groupDigits(sc) + " species";
+      meta.appendChild(nameSpan);
+      meta.appendChild(statsSpan);
+
+      btn.appendChild(thumbWrap);
+      btn.appendChild(meta);
+      grid.appendChild(btn);
+    });
+    subfamiliesGridWrap.innerHTML = "";
+    subfamiliesGridWrap.appendChild(grid);
+    if (window.progressiveImages) window.progressiveImages(detailPlaceholder);
+  }
+
+  function highlightTaxonInTree(rank, target) {
+    var base = activeBaseTree();
+    var found = findTaxonPath(base, rank, target, []);
+    if (!found && flaggedOnly) {
+      setFlaggedFilter(false, true);
+      base = TREE;
+      found = findTaxonPath(base, rank, target, []);
+    }
+    if (!found) return false;
+    var scope = rootEl;
+    for (var i = 0; i < found.ancestors.length; i++) {
+      var anc = found.ancestors[i];
+      var branch = Array.prototype.find.call(
+        scope.querySelectorAll('li.tree-branch[data-level="' + anc.level + '"]'),
+        function (li) { return li.dataset.name === anc.name; }
+      );
+      if (!branch) return false;
+      setBranchOpen(branch, true);
+      scope = branch;
+    }
+    if (rank === "species") {
+      var btn = scope.querySelector('.tree-species-btn[data-species-id="' + CSS.escape(target) + '"]');
+      if (!btn) return false;
+      rootEl.querySelectorAll(".tree-species-btn--active").forEach(function (el) {
+        el.classList.remove("tree-species-btn--active");
+      });
+      btn.classList.add("tree-species-btn--active");
+      btn.scrollIntoView({ block: "center" });
+      hydrateOpenSpeciesMeta();
+      return true;
+    }
+    var targetBranch = Array.prototype.find.call(
+      scope.querySelectorAll('li.tree-branch[data-level="' + rank + '"]'),
+      function (li) { return li.dataset.name === target; }
+    );
+    if (!targetBranch) return false;
+    setBranchOpen(targetBranch, true);
+    markShown(rank + ":" + target, targetBranch);
+    var row = targetBranch.querySelector(":scope > .tree-node-container");
+    if (row) row.scrollIntoView({ block: "center" });
+    return true;
+  }
+
+  function initTreeAndParams() {
     var initParams = new URLSearchParams(window.location.search);
     var initFlagged = initParams.get("flagged");
     if (EDIT_MODE && (initFlagged === "1" || initFlagged === "true")) {
       setFlaggedFilter(true, false);
+    } else if (filterInputEl && filterInputEl.value.trim()) {
+      applyUnifiedSearch();
     } else {
       renderTree(TREE, false);
     }
-  })();
+  }
 
-  // ---------- deep links ----------
-  (function focusSpeciesFromUrl() {
+  function focusSpeciesFromUrl() {
     var focusId = new URLSearchParams(window.location.search).get("species");
-    if (!focusId) return;
-    openTaxonInBrowser("species", focusId);
-  })();
+    if (!focusId) return false;
+    if (shownTaxon === focusId) {
+      return highlightTaxonInTree("species", focusId);
+    }
+    return openTaxonInBrowser("species", focusId);
+  }
 
-  (function focusBranchFromUrl() {
+  function focusBranchFromUrl() {
     var params = new URLSearchParams(window.location.search);
     if (params.get("species")) return;
     var scope = rootEl, target = null;
@@ -1366,8 +1579,121 @@
     var row = target.querySelector(":scope > .tree-node-container");
     row.classList.add("tree-node-container--focus");
     row.scrollIntoView({ block: "center" });
-    if (!isPhone() && hasPanel(target.taxNode)) showGroupDetail(target.taxNode, target);
+    var targetKey = target.taxNode.level + ":" + target.taxNode.name;
+    if (!isPhone() && hasPanel(target.taxNode) && shownTaxon !== targetKey) {
+      showGroupDetail(target.taxNode, target);
+    }
+  }
+
+  // Kick off deep-link right panel immediately in parallel with tree + overview data
+  var startupPendingFetches = 0;
+  function beginBootstrapFetch() {
+    startupPendingFetches++;
+    if (startupPendingFetches === 1 && window.setTabLoading) window.setTabLoading(true);
+  }
+  function endBootstrapFetch() {
+    startupPendingFetches = Math.max(0, startupPendingFetches - 1);
+    if (startupPendingFetches === 0 && window.setTabLoading) window.setTabLoading(false);
+  }
+
+  (function preloadDeepLinkPanel() {
+    var params = new URLSearchParams(window.location.search);
+    var focusSpecies = params.get("species");
+    if (focusSpecies) {
+      showSpeciesDetail({ species_id: focusSpecies, name: "", scientific_name: "" });
+      return;
+    }
+    var deepRank = null, deepName = null;
+    ["subfamily", "tribe", "genus"].forEach(function (level) {
+      var val = params.get(level);
+      if (val) { deepRank = level; deepName = val; }
+    });
+    if (deepRank && deepName && !isPhone() && deepName.indexOf("Unknown ") !== 0) {
+      showGroupDetail({ level: deepRank, name: deepName }, null);
+    }
   })();
+
+  function loadOverviewData() {
+    beginBootstrapFetch();
+    var url = OVERVIEW_URL + (EDIT_MODE ? "?edit=1" : "");
+    fetch(url, { credentials: "same-origin", headers: { "Accept": "application/json" } })
+      .then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        if (data && typeof data.facts_loaded === "boolean") {
+          var nounEl = document.getElementById("overview-facts-noun");
+          if (nounEl) nounEl.textContent = data.facts_loaded ? "facts" : "names";
+        }
+        if (flaggedCountEl && data && data.flagged_count > 0) {
+          flaggedCountEl.textContent = groupDigits(data.flagged_count);
+          flaggedCountEl.classList.remove("hidden");
+        }
+        renderSubfamilyCards((data && data.subfamilies) || []);
+      })
+      .catch(function () {
+        if (detailPlaceholder) detailPlaceholder.setAttribute("aria-busy", "false");
+        if (subfamiliesGridWrap) {
+          subfamiliesGridWrap.innerHTML =
+            '<div class="rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-600 flex items-center justify-between gap-3">' +
+              '<span>Could not load the subfamily overview.</span>' +
+              '<button type="button" class="btn-secondary text-xs" id="retry-overview-btn">Retry</button>' +
+            '</div>';
+          var retryBtn = document.getElementById("retry-overview-btn");
+          if (retryBtn) retryBtn.addEventListener("click", loadOverviewData);
+        }
+      })
+      .finally(endBootstrapFetch);
+  }
+
+  function loadTreeData() {
+    beginBootstrapFetch();
+    var url = TREE_DATA_URL + (EDIT_MODE ? "?edit=1" : "");
+    fetch(url, { credentials: "same-origin", headers: { "Accept": "application/json" } })
+      .then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        TREE = (data && Array.isArray(data.tree)) ? data.tree : [];
+        SPECIES_MAP = (data && data.species_map && typeof data.species_map === "object") ? data.species_map : {};
+        FLAGGED_SUBJECTS = new Set((data && Array.isArray(data.flagged_subjects)) ? data.flagged_subjects : []);
+        treeLoaded = true;
+        if (rootEl) rootEl.setAttribute("aria-busy", "false");
+        initTreeAndParams();
+        if (pendingTreeFocus) {
+          var pending = pendingTreeFocus;
+          pendingTreeFocus = null;
+          var key = pending.rank === "species" ? pending.target : (pending.rank + ":" + pending.target);
+          if (shownTaxon === key) {
+            highlightTaxonInTree(pending.rank, pending.target);
+          } else {
+            openTaxonInBrowser(pending.rank, pending.target);
+          }
+        } else {
+          if (!focusSpeciesFromUrl()) {
+            focusBranchFromUrl();
+          }
+        }
+      })
+      .catch(function () {
+        if (rootEl) {
+          rootEl.setAttribute("aria-busy", "false");
+          rootEl.innerHTML =
+            '<div class="rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-600 flex flex-col items-start gap-2">' +
+              '<span>Could not load the taxonomy tree.</span>' +
+              '<button type="button" class="btn-secondary text-xs" id="retry-tree-btn">Retry</button>' +
+            '</div>';
+          var retryBtn = document.getElementById("retry-tree-btn");
+          if (retryBtn) retryBtn.addEventListener("click", loadTreeData);
+        }
+      })
+      .finally(endBootstrapFetch);
+  }
+
+  loadOverviewData();
+  loadTreeData();
 
   function closeSuggestions() {
     currentResults = [];
@@ -1416,7 +1742,17 @@
         var item = currentResults[idx];
         renderUnifiedResults([]);
         if (item) {
-          openTaxonInBrowser(item.rank, item.rank === "species" ? item.species_id : item.name);
+          var target = item.rank === "species" ? item.species_id : item.name;
+          if (treeLoaded) {
+            openTaxonInBrowser(item.rank, target);
+          } else {
+            pendingTreeFocus = { rank: item.rank, target: target };
+            if (item.rank === "species") {
+              showSpeciesDetail({ species_id: target, name: item.name || "", scientific_name: item.name || "" });
+            } else {
+              showGroupDetail({ level: item.rank, name: target }, null);
+            }
+          }
         }
       });
     });
@@ -1435,20 +1771,24 @@
     if (!query) {
       isTreeFiltered = flaggedOnly;
       renderUnifiedResults([]);
-      renderTree(base, flaggedOnly, flaggedOnly ? "No flagged taxa" : "No matches");
+      if (treeLoaded) {
+        renderTree(base, flaggedOnly, flaggedOnly ? "No flagged taxa" : "No matches");
+      }
       return;
     }
 
     // 1. Live client-side tree filter across all taxon ranks, authority, and original genus
     var tokens = queryTokens(query);
-    var treeMatches;
-    if (!flaggedOnly && query.toLowerCase() === "flagged") {
-      treeMatches = filterTreeFlagged(TREE);
-    } else {
-      treeMatches = filterTreeMerged(base, tokens, null, null);
+    var treeMatches = [];
+    if (treeLoaded) {
+      if (!flaggedOnly && query.toLowerCase() === "flagged") {
+        treeMatches = filterTreeFlagged(TREE);
+      } else {
+        treeMatches = filterTreeMerged(base, tokens, null, null);
+      }
+      isTreeFiltered = true;
+      renderTree(treeMatches, true, flaggedOnly ? "No matching flagged taxa" : "No matches");
     }
-    isTreeFiltered = true;
-    renderTree(treeMatches, true, flaggedOnly ? "No matching flagged taxa" : "No matches");
 
     if (query.length < 2) {
       renderUnifiedResults([]);
@@ -1466,7 +1806,7 @@
         var results = (data && data.results) || [];
         renderUnifiedResults(results);
         // Merge backend synonym/authority/KG matches into the tree whenever they add taxa beyond local matches
-        if (results.length > 0) {
+        if (treeLoaded && results.length > 0) {
           var speciesSet = new Set();
           var groupSet = new Set();
           results.forEach(function (item) {
@@ -1514,7 +1854,17 @@
         e.preventDefault();
         var item = currentResults[selectedSuggestionIndex];
         renderUnifiedResults([]);
-        openTaxonInBrowser(item.rank, item.rank === "species" ? item.species_id : item.name);
+        var target = item.rank === "species" ? item.species_id : item.name;
+        if (treeLoaded) {
+          openTaxonInBrowser(item.rank, target);
+        } else {
+          pendingTreeFocus = { rank: item.rank, target: target };
+          if (item.rank === "species") {
+            showSpeciesDetail({ species_id: target, name: item.name || "", scientific_name: item.name || "" });
+          } else {
+            showGroupDetail({ level: item.rank, name: target }, null);
+          }
+        }
       }
     } else if (e.key === "Escape") {
       renderUnifiedResults([]);

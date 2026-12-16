@@ -273,16 +273,14 @@ class QualityTiersAcrossViewsTests(MediaTempMixin, PageBehaviourCase):
 
     def test_image_browser_cards_and_gallery_use_progressive_web_previews_never_originals(self):
         self.client.logout()
-        html = self.client.get(reverse("beetles_image_browser")).content.decode()
-        self.assertIn(f'src="{self.asset.thumb_small.url}"', html)
-        self.assertIn(f'data-full-src="{self.asset.preview_url}" data-thumb', html)
-        # Both Card View and Gallery View emit data-full-src with the preview URL
-        self.assertEqual(html.count(f'data-full-src="{self.asset.preview_url}" data-thumb'), 2)
-        self.assertNotIn("/media/originals/", html)
-        self.assertIn("window.progressiveImages", html)
+        shell = self.client.get(reverse("beetles_image_browser")).content.decode()
+        self.assertNotIn("/media/originals/", shell)
+        self.assertIn("window.progressiveImages", shell)
 
-        # AJAX fragment also emits progressive preview URLs
+        # AJAX results fragment emits progressive preview URLs for both Card View and Gallery View
         ajax = self.client.get(reverse("beetles_image_browser"), HTTP_X_REQUESTED_WITH="XMLHttpRequest").content.decode()
+        self.assertIn(f'src="{self.asset.thumb_small.url}"', ajax)
+        self.assertIn(f'data-full-src="{self.asset.preview_url}" data-thumb', ajax)
         self.assertEqual(ajax.count(f'data-full-src="{self.asset.preview_url}" data-thumb'), 2)
         self.assertNotIn("/media/originals/", ajax)
 
@@ -290,15 +288,20 @@ class QualityTiersAcrossViewsTests(MediaTempMixin, PageBehaviourCase):
         no_thumb = self.make_real_asset((1200, 800), thumb=False)
         make_beetle(image=no_thumb, taxon=self.taxon, bbox="validated")
         cache.clear()
-        html2 = self.client.get(reverse("beetles_image_browser")).content.decode()
-        self.assertIn(f'src="{no_thumb.preview_url}"', html2)
-        self.assertNotIn("/media/originals/", html2)
+        ajax2 = self.client.get(reverse("beetles_image_browser"), HTTP_X_REQUESTED_WITH="XMLHttpRequest").content.decode()
+        self.assertIn(f'src="{no_thumb.preview_url}"', ajax2)
+        self.assertNotIn("/media/originals/", ajax2)
 
     def test_taxonomy_browser_cards_and_species_gallery_use_web_previews_never_originals(self):
         self.client.force_login(self.user)
         browser = self.client.get(reverse("taxonomy_browser")).content.decode()
-        self.assertIn(f'data-full-src="{self.asset.preview_url}"', browser)
         self.assertNotIn("/media/originals/", browser)
+        self.assertIn('setAttribute("data-full-src"', browser)
+
+        overview = self.client.get(reverse("taxonomy_overview")).json()["subfamilies"]
+        tierinae = next(sf for sf in overview if sf["name"] == "Tierinae")
+        self.assertEqual(tierinae["full"], self.asset.preview_url)
+        self.assertNotIn("/media/originals/", tierinae["full"])
 
         for rank, name in (("subfamily", "Tierinae"), ("tribe", "Tierini"), ("genus", "Tierus")):
             panel = self.client.get(reverse("group_page", args=[rank, name]), {"panel": "1"}).content.decode()
