@@ -200,6 +200,11 @@ class ComplexPagesInfoButtonsTests(PageBehaviourCase):
         self.assertIn("addCopyIdRow(provDl, 'Record ID', roi.id)", html)
         self.assertNotIn("addCopyIdRow(provDl, 'ROI ID', roi.id)", html)
 
+        # Lock badge uses unified UIcon (fi-rr-lock), not an inline SVG padlock
+        bulk_src = (TEMPLATES / "beetles" / "bulk_validate.html").read_text(encoding="utf-8")
+        self.assertIn("fi-rr-lock", bulk_src)
+        self.assertNotIn("<svg", bulk_src)
+
     def test_image_browser_renders_info_button_and_dialog(self):
         html = self.client.get(reverse("beetles_image_browser")).content.decode("utf-8")
         self._assert_icon_button_and_dialog(
