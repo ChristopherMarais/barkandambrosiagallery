@@ -308,8 +308,8 @@ def seed_save(request):
         return JsonResponse({"error": "beetle_id is required."}, status=400)
     try:
         saved = morph_game.save_seed_pins(request.user, beetle_id, pins)
-    except Refused as exc:
-        return JsonResponse({"error": str(exc)}, status=400)
+    except Refused:
+        return JsonResponse({"error": "Request could not be processed."}, status=400)
     seeded_count = MorphPartConsensus.objects.filter(curator_verified=True).values("beetle_id").distinct().count()
     return JsonResponse({"ok": True, "saved": saved, "seeded_count": seeded_count})
 
