@@ -8,8 +8,8 @@ import math
 from collections import defaultdict
 from types import SimpleNamespace
 
-from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Q, Subquery, Value, When
-from django.db.models.functions import Coalesce
+from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Q, Subquery, TextField, Value, When
+from django.db.models.functions import Cast, Coalesce
 from django.urls import reverse
 from django.utils.http import urlencode
 
@@ -17,7 +17,7 @@ from .knowledge_edits import facts_of, put_on, waiting
 from .knowledge_glance import split_name
 from .knowledge_load import INTERCEPTED, RANKS, REGULATED
 from .knowledge_models import (KnowledgeConflict, KnowledgeDescription, KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeKey,
-                               KnowledgeRelease, KnowledgeTaxon)
+                               KnowledgeRelease, KnowledgeSource, KnowledgeTaxon)
 from .knowledge_people import add_votes, opened
 from .knowledge_shared import KINDS, TRAIT, place_steps, steps
 from .models import Beetles, ImageAsset, Synonym, Taxon
@@ -220,13 +220,23 @@ def _thumbs(rank, name):
     """{species id, genus or tribe: (its best photo small, and whole)} for everything one step below a group."""
     below = BELOW[rank]
     found = photo_priority_qs(
-        Beetles.objects.filter(is_deleted=False, image_asset__thumb_small__gt="", **{f"taxon__{rank}": name})
+        Beetles.objects.filter(
+            Q(image_asset__thumb_small__gt="") | Q(image_asset__image_file__gt=""),
+            is_deleted=False,
+            **{f"taxon__{rank}": name},
+        )
+    ).annotate(
+        pref_no_thumb=Case(
+            When(image_asset__thumb_small__gt="", then=Value(0)),
+            default=Value(1),
+            output_field=IntegerField(),
+        )
     )
     if below == "species":
         key, first = "taxon__valid_species_id", "taxon_id"
     else:
         key = first = f"taxon__{below}"
-    order = (first, *PHOTO_PRIORITY_ORDER)
+    order = (first, "pref_no_thumb", *PHOTO_PRIORITY_ORDER)
     return {one: (_thumb(thumb), _full(file, sha256)) for one, thumb, file, sha256 in found.order_by(*order).distinct(first)
             .values_list(key, "image_asset__thumb_small", "image_asset__image_file", "image_asset__image_sha256")}
 
@@ -235,12 +245,18 @@ def subfamily_thumbs():
     """{subfamily: (its best photo small, and whole)} using the representative-photo priority."""
     found = photo_priority_qs(
         Beetles.objects.filter(
+            Q(image_asset__thumb_small__gt="") | Q(image_asset__image_file__gt=""),
             is_deleted=False,
-            image_asset__thumb_small__gt="",
             taxon__subfamily__gt="",
         )
+    ).annotate(
+        pref_no_thumb=Case(
+            When(image_asset__thumb_small__gt="", then=Value(0)),
+            default=Value(1),
+            output_field=IntegerField(),
+        )
     )
-    order = ("taxon__subfamily", *PHOTO_PRIORITY_ORDER)
+    order = ("taxon__subfamily", "pref_no_thumb", *PHOTO_PRIORITY_ORDER)
     return {
         sf: (_thumb(thumb), _full(file, sha256))
         for sf, thumb, file, sha256 in found.order_by(*order).distinct("taxon__subfamily").values_list(
@@ -276,7 +292,7 @@ def subfamilies_overview():
             "tribes_count": row["tribes_count"],
             "genera_count": row["genera_count"],
             "species_count": row["species_count"],
-            "has_photo": bool(thumb),
+            "has_photo": bool(thumb or full),
         })
     return sorted(cards, key=lambda c: (not c["has_photo"], c["name"]))
 
@@ -460,28 +476,41 @@ def children(rank, name):
     taxa = Taxon.objects.filter(**{rank: name})
     if below == "species":
         rows = [(t.scientific_name, t.valid_species_id, species_subject(t.valid_species_id),
-                 reverse("species_page", args=[t.valid_species_id])) for t in taxa if t.scientific_name]
+                 reverse("species_page", args=[t.valid_species_id]),
+                 " ".join(filter(None, (t.scientific_name_authority, t.authority, t.authority_year, t.original_genus))))
+                for t in taxa if t.scientific_name]
     else:
-        rows = [(f"{n} sp. {UNNAMED}" if placeholder(below, n, name) else n, n, f"{below}:{n}", reverse("group_page", args=[below, n]))
+        rows = [(f"{n} sp. {UNNAMED}" if placeholder(below, n, name) else n, n, f"{below}:{n}", reverse("group_page", args=[below, n]), "")
                 for n in taxa.exclude(**{f"{below}__isnull": True}).exclude(**{below: ""}).order_by(below)
                 .values_list(below, flat=True).distinct()]
-    known = KnowledgeTaxon.objects.in_bulk([subject for _, _, subject, _ in rows])
+    known = KnowledgeTaxon.objects.in_bulk([subject for _, _, subject, _, _ in rows])
     thumbs = _thumbs(rank, name)
     cards = []
-    for title, key, subject, link in rows:
+    for title, key, subject, link, extra_find in rows:
         taxon = known.get(subject)
         about = taxon.glance if taxon else {}
         hosts = about.get("hosts") or about.get("collected") or {}
+        fungi = about.get("fungi") or {}
+        enemies = about.get("enemies") or {}
+        thumb, full = thumbs.get(key, ("", ""))
         cards.append({
             "name": title, "raw_name": key, "rank": below, "species_id": key if below == "species" else "",
-            "link": link, "thumb": thumbs.get(key, ("", ""))[0], "full": thumbs.get(key, ("", ""))[1],
-            "has_photo": key in thumbs, "species": about.get("species", 0),
+            "link": link, "thumb": thumb, "full": full,
+            "has_photo": bool(thumb or full), "species": about.get("species", 0),
             "length": _length(taxon, None if below == "species" else below) if taxon else "",
             "hosts": [one for one, _ in hosts.get("top", [])[:2 if below == "species" else 3]],
             "continents": about.get("continents", []),
             # what the box above the cards searches in
-            "find": " ".join([title, *hosts.get("genera", []), *about.get("continents", []),
-                              *(one[1] for one in about.get("countries", {}).values() if one[2] != "few")]).lower(),
+            "find": " ".join(filter(None, [
+                title, extra_find,
+                *hosts.get("genera", []),
+                *(one for one, _ in hosts.get("top", [])),
+                *(one for one, _ in fungi.get("top", [])),
+                *(one for one, _ in enemies.get("top", [])),
+                *(f"{part} {' '.join(states)}" for part, states in about.get("looks", [])),
+                *about.get("continents", []),
+                *(one[1] for one in about.get("countries", {}).values() if one[2] != "few"),
+            ])).lower(),
         })
     return sorted(cards, key=lambda c: (not c["has_photo"], UNNAMED in c["name"], c["name"]))
 
@@ -548,6 +577,51 @@ _FACT_REASON = {
 }
 
 
+_TOKEN_STRIP = ",;()[]\"'"
+
+
+def _clip(text, max_len=96):
+    text = " ".join((text or "").split())
+    if len(text) > max_len:
+        return text[: max_len - 3].rstrip() + "…"
+    return text
+
+
+def _search_tokens(query):
+    """Split a cleaned search query into up to 5 tokens, stripping outer punctuation like commas/parens."""
+    tokens = [raw.strip(_TOKEN_STRIP) for raw in query.split()]
+    tokens = [t for t in tokens if t]
+    return tokens[:5] if tokens else [query]
+
+
+def _all_tokens_q(tokens, per_token_q):
+    q = per_token_q(tokens[0])
+    for tok in tokens[1:]:
+        q &= per_token_q(tok)
+    return q
+
+
+def _year_int(tok):
+    if len(tok) == 4 and tok.isdigit():
+        val = int(tok)
+        if 1500 <= val <= 2200:
+            return val
+    return None
+
+
+def _all_in(tokens_low, *parts):
+    hay = " ".join(p for p in parts if p).lower()
+    return bool(hay) and all(tok in hay for tok in tokens_low)
+
+
+def _format_authority(full_authority, author, year):
+    base = (full_authority or author or "").strip()
+    yr = (year or "").strip()
+    if yr and yr in base:
+        return base
+    return ", ".join(filter(None, (base, yr)))
+
+
 def _fact_snippet(section, label, group, aspect, region, statement):
     prefix = _FACT_REASON.get(section, "Fact")
     if section == S.TRAITS:
@@ -559,15 +633,15 @@ def _fact_snippet(section, label, group, aspect, region, statement):
         text = label
     else:
         text = statement or ""
-    text = text.strip()
-    if len(text) > 96:
-        text = text[:93].rstrip() + "…"
+    text = _clip(text)
     return f"{prefix}: {text}" if text else prefix
 
 
-def search_all(query, limit=30):
+def search_all(query, limit=40):
     """
-    Unified full-text search across Taxon ranks/names, Synonyms, and loaded KnowledgeFact / KnowledgeDescription rows.
+    Unified full-text search across Taxon ranks/names/authority, Synonyms (names & authority), and all loaded
+    knowledge-graph text tables (facts including live accepted edits, descriptions, identification keys,
+    conflicts, and publication sources/DOIs).
     Returns up to ``limit`` ranked dicts:
       {"rank", "name", "species_id", "subfamily", "tribe", "genus", "match_reason", "snippet"}.
     """
@@ -575,17 +649,15 @@ def search_all(query, limit=30):
     if len(query) < 2:
         return []
     q_low = query.lower()
+    tokens = _search_tokens(query)
+    tokens_low = [t.lower() for t in tokens]
     results = []
     seen = set()
 
-    def add_item(rank, name, species_id, subfamily, tribe, genus, match_reason, snippet):
+    def make_item(rank, name, species_id, subfamily, tribe, genus, match_reason, snippet):
         if not name:
-            return
-        key = (rank, species_id if rank == "species" else name)
-        if key in seen:
-            return
-        seen.add(key)
-        results.append({
+            return None
+        return {
             "rank": rank,
             "name": name,
             "species_id": species_id or "",
@@ -594,99 +666,257 @@ def search_all(query, limit=30):
             "genus": genus or "",
             "match_reason": match_reason,
             "snippet": snippet,
-        })
+        }
+
+    def add_item(item):
+        if not item:
+            return False
+        key = (item["rank"], item["species_id"] if item["rank"] == "species" else item["name"])
+        if key in seen:
+            return False
+        seen.add(key)
+        results.append(item)
+        return True
 
     # 1. Higher taxa (subfamily, tribe, genus)
+    higher_q = _all_tokens_q(
+        tokens,
+        lambda t: Q(subfamily__icontains=t) | Q(tribe__icontains=t) | Q(genus__icontains=t),
+    )
     higher_rows = list(
-        Taxon.objects.filter(
-            Q(subfamily__icontains=query) | Q(tribe__icontains=query) | Q(genus__icontains=query)
-        ).values_list("subfamily", "tribe", "genus").distinct()[:300]
+        Taxon.objects.filter(higher_q).values_list("subfamily", "tribe", "genus").distinct()[:300]
     )
     higher_candidates = {}
     rank_order = {"subfamily": 0, "tribe": 1, "genus": 2}
     for sf, tr, gn in higher_rows:
-        if sf and q_low in sf.lower():
+        if sf and _all_in(tokens_low, sf):
             higher_candidates.setdefault(("subfamily", sf), (sf, "", ""))
-        if tr and q_low in tr.lower():
+        if tr and any(t in tr.lower() for t in tokens_low) and _all_in(tokens_low, sf, tr):
             higher_candidates.setdefault(("tribe", tr), (sf or "", tr, ""))
-        if gn and q_low in gn.lower():
+        if gn and any(t in gn.lower() for t in tokens_low) and _all_in(tokens_low, sf, tr, gn):
             higher_candidates.setdefault(("genus", gn), (sf or "", tr or "", gn))
     for (rank, name), (sf, tr, gn) in sorted(
         higher_candidates.items(),
         key=lambda kv: (kv[0][1].lower() != q_low, not kv[0][1].lower().startswith(q_low), rank_order[kv[0][0]], kv[0][1]),
     ):
         crumbs = " › ".join(p for p in (sf, tr) if p and p != name)
-        add_item(rank, name, "", sf, tr, gn, rank.capitalize(), crumbs or rank.capitalize())
+        add_item(make_item(rank, name, "", sf, tr, gn, rank.capitalize(), crumbs or rank.capitalize()))
         if len(results) >= limit:
             return results[:limit]
 
-    # 2. Species (scientific_name, species epithet, original_genus)
-    sp_rows = list(
-        Taxon.objects.filter(
-            Q(scientific_name__icontains=query) | Q(species__icontains=query) | Q(original_genus__icontains=query)
-        ).values_list("valid_species_id", "scientific_name", "subfamily", "tribe", "genus", "original_genus")[:80]
+    # 2. Species (names, subtribe, subspecies, original_genus, accepted ID, and authority/year)
+    sp_q = _all_tokens_q(
+        tokens,
+        lambda t: (
+            Q(scientific_name__icontains=t)
+            | Q(species__icontains=t)
+            | Q(subspecies__icontains=t)
+            | Q(subtribe__icontains=t)
+            | Q(original_genus__icontains=t)
+            | Q(scientific_name_authority__icontains=t)
+            | Q(authority__icontains=t)
+            | Q(authority_year__icontains=t)
+            | Q(valid_species_id__iexact=t)
+        ),
     )
+    sp_rows = list(
+        Taxon.objects.filter(sp_q).values_list(
+            "valid_species_id", "scientific_name", "subfamily", "tribe", "subtribe",
+            "genus", "species", "subspecies", "original_genus",
+            "scientific_name_authority", "authority", "authority_year",
+        )[:120]
+    )
+
+    direct_species = []
+    authority_bucket = []
 
     def sp_sort(row):
         sci = (row[1] or "").lower()
-        name_hit = q_low in sci
+        name_hit = _all_in(tokens_low, sci)
         return (not name_hit, not sci.startswith(q_low), f" {q_low}" not in sci, sci)
 
-    for sid, sci, sf, tr, gn, orig in sorted(sp_rows, key=sp_sort):
+    for sid, sci, sf, tr, subtr, gn, sp_ep, subsp, orig, sci_auth, auth, auth_yr in sorted(sp_rows, key=sp_sort):
         if not sci:
             continue
-        if q_low in sci.lower():
-            reason = "Species"
-            snippet = " › ".join(p for p in (sf, tr, gn) if p)
+        auth_line = _format_authority(sci_auth, auth, auth_yr)
+        if _all_in(tokens_low, sci, sp_ep, subsp):
+            direct_species.append(make_item("species", sci, sid, sf, tr, gn, "Species", " › ".join(p for p in (sf, tr, gn) if p)))
+        elif sid and sid.lower() == q_low:
+            direct_species.append(make_item("species", sci, sid, sf, tr, gn, "Accepted ID", f"ID: {sid}"))
+        elif subtr and _all_in(tokens_low, subtr):
+            direct_species.append(make_item("species", sci, sid, sf, tr, gn, "Subtribe", f"Subtribe: {subtr}"))
+        elif orig and _all_in(tokens_low, orig):
+            direct_species.append(make_item("species", sci, sid, sf, tr, gn, "Original genus", f"Original genus: {orig}"))
+        elif auth_line and _all_in(tokens_low, auth_line):
+            authority_bucket.append(make_item("species", sci, sid, sf, tr, gn, "Authority", f"Authority: {auth_line}"))
+        elif auth_line and any(t in auth_line.lower() for t in tokens_low):
+            # Multi-token match spanning both name and authority (e.g. "Ips Linnaeus")
+            direct_species.append(make_item("species", sci, sid, sf, tr, gn, "Authority", f"Authority: {auth_line}"))
+        elif orig and any(t in orig.lower() for t in tokens_low):
+            direct_species.append(make_item("species", sci, sid, sf, tr, gn, "Original genus", f"Original genus: {orig}"))
+        elif subtr and any(t in subtr.lower() for t in tokens_low):
+            direct_species.append(make_item("species", sci, sid, sf, tr, gn, "Subtribe", f"Subtribe: {subtr}"))
         else:
-            reason = "Original genus"
-            snippet = f"Original genus: {orig}"
-        add_item("species", sci, sid, sf, tr, gn, reason, snippet)
+            direct_species.append(make_item("species", sci, sid, sf, tr, gn, "Species", " › ".join(p for p in (sf, tr, gn) if p)))
+
+    for item in direct_species:
+        add_item(item)
         if len(results) >= limit:
             return results[:limit]
 
-    # 3. Synonyms
-    syn_rows = (
-        Synonym.objects.filter(described_scientific_name__icontains=query, taxon__isnull=False)
+    # 3. Synonyms (described names, synonym ranks, and synonym authority/year)
+    syn_q = _all_tokens_q(
+        tokens,
+        lambda t: (
+            Q(described_scientific_name__icontains=t)
+            | Q(described_scientific_name_authority__icontains=t)
+            | Q(authority__icontains=t)
+            | Q(year__icontains=t)
+            | Q(genus__icontains=t)
+            | Q(species__icontains=t)
+            | Q(subspecies__icontains=t)
+            | Q(name_id__iexact=t)
+        ),
+    )
+    syn_rows = list(
+        Synonym.objects.filter(syn_q, taxon__isnull=False)
         .select_related("taxon")
         .order_by("described_scientific_name")
         .values_list(
-            "described_scientific_name", "taxon__valid_species_id", "taxon__scientific_name",
+            "described_scientific_name", "described_scientific_name_authority", "authority", "year",
+            "taxon__valid_species_id", "taxon__scientific_name",
             "taxon__subfamily", "taxon__tribe", "taxon__genus",
-        )[:40]
+        )[:60]
     )
-    for syn_name, sid, sci, sf, tr, gn in syn_rows:
-        add_item("species", sci, sid, sf, tr, gn, "Synonym", f"Described as {syn_name}")
-        if len(results) >= limit:
-            return results[:limit]
+    syn_bucket = []
+    for syn_name, syn_sci_auth, syn_auth, syn_year, sid, sci, sf, tr, gn in syn_rows:
+        auth_line = _format_authority(syn_sci_auth, syn_auth, syn_year)
+        only_auth = bool(auth_line) and not any(t in (syn_name or "").lower() for t in tokens_low) and _all_in(tokens_low, auth_line)
+        reason = "Synonym authority" if only_auth else "Synonym"
+        snippet = f"Described as {syn_name}" + (f" ({auth_line})" if auth_line else "")
+        syn_bucket.append(make_item("species", sci, sid, sf, tr, gn, reason, _clip(snippet, 110)))
 
-    # 4. Knowledge graph facts and descriptions (when a release is loaded)
-    if release() is not None and len(results) < limit:
+    # 4. Knowledge graph text tables (facts + live edits, descriptions, keys, conflicts, publications/DOIs)
+    fact_bucket = []
+    desc_bucket = []
+    key_bucket = []
+    conflict_bucket = []
+    pub_bucket = []
+
+    if release() is not None:
         removed_subq = KnowledgeEdit.objects.filter(
             fact=OuterRef("pk"), kind=KnowledgeEdit.Kind.REMOVE, status=KnowledgeEdit.Status.ACCEPTED
         )
-        fact_rows = list(
+        fact_q = _all_tokens_q(
+            tokens,
+            lambda t: (
+                Q(label__icontains=t)
+                | Q(group__icontains=t)
+                | Q(aspect__icontains=t)
+                | Q(region__icontains=t)
+                | Q(statement__icontains=t)
+                | Q(sex__icontains=t)
+                | Q(target__icontains=t)
+            ),
+        )
+        matched_facts = list(
             KnowledgeFact.objects.filter(~Exists(removed_subq), in_release=True)
-            .filter(
-                Q(label__icontains=query)
-                | Q(group__icontains=query)
-                | Q(aspect__icontains=query)
-                | Q(region__icontains=query)
-                | Q(statement__icontains=query)
+            .filter(fact_q)
+            .order_by("-works", "label")[:80]
+        )
+        # Include facts whose accepted editor correction (KnowledgeEdit.after) matches the query
+        edit_q = _all_tokens_q(tokens, lambda t: Q(after_text__icontains=t))
+        edited_ids = list(
+            KnowledgeEdit.objects.filter(
+                kind=KnowledgeEdit.Kind.CORRECT,
+                status=KnowledgeEdit.Status.ACCEPTED,
+                fact__in_release=True,
             )
-            .order_by("-works", "label")
-            .values_list("subject", "section", "label", "group", "aspect", "region", "statement")[:80]
+            .annotate(after_text=Cast("after", TextField()))
+            .filter(edit_q)
+            .values_list("fact_id", flat=True)
+            .distinct()[:40]
         )
+        have_pks = {f.pk for f in matched_facts}
+        missing_pks = [pk for pk in edited_ids if pk and pk not in have_pks]
+        if missing_pks:
+            matched_facts.extend(
+                KnowledgeFact.objects.filter(~Exists(removed_subq), pk__in=missing_pks, in_release=True)
+            )
+        if matched_facts:
+            matched_facts = put_on(matched_facts, fact_id__in=[f.pk for f in matched_facts])
+            matched_facts = [
+                f for f in matched_facts
+                if _all_in(tokens_low, f.label, f.group, f.aspect, f.region, f.statement, f.sex, f.target)
+            ]
+
+        def _desc_tok_q(t):
+            q = Q(citation__icontains=t)
+            y = _year_int(t)
+            return q | Q(year=y) if y is not None else q
+
         desc_rows = list(
-            KnowledgeDescription.objects.filter(citation__icontains=query)
+            KnowledgeDescription.objects.filter(_all_tokens_q(tokens, _desc_tok_q))
             .order_by("-original", "-year")
-            .values_list("subject", "citation")[:30]
+            .values_list("subject", "citation", "year")[:40]
         )
+
+        def _key_tok_q(t):
+            q = Q(title__icontains=t) | Q(citation__icontains=t)
+            y = _year_int(t)
+            return q | Q(year=y) if y is not None else q
+
+        key_rows = list(
+            KnowledgeKey.objects.filter(_all_tokens_q(tokens, _key_tok_q))
+            .order_by("-complete", "-year", "title")
+            .values_list("subject", "title", "citation", "year")[:40]
+        )
+
+        conflict_q = _all_tokens_q(
+            tokens,
+            lambda t: Q(topic__icontains=t) | Q(side_a__icontains=t) | Q(side_b__icontains=t),
+        )
+        conflict_rows = list(
+            KnowledgeConflict.objects.filter(conflict_q)
+            .values_list("subject", "topic", "side_a", "side_b")[:30]
+        )
+
+        def _src_tok_q(t):
+            q = Q(citation__icontains=t) | Q(doi__icontains=t)
+            y = _year_int(t)
+            return q | Q(year=y) if y is not None else q
+
+        src_rows = list(
+            KnowledgeSource.objects.filter(_all_tokens_q(tokens, _src_tok_q))
+            .values_list("source_id", "citation", "doi", "year")[:50]
+        )
+        src_map = {sid: (cit, doi, yr) for sid, cit, doi, yr in src_rows}
+        ev_rows = []
+        if src_map:
+            removed_ev_subq = KnowledgeEdit.objects.filter(
+                fact=OuterRef("fact_id"), kind=KnowledgeEdit.Kind.REMOVE, status=KnowledgeEdit.Status.ACCEPTED
+            )
+            ev_rows = list(
+                KnowledgeEvidence.objects.filter(
+                    ~Exists(removed_ev_subq),
+                    source_id__in=src_map,
+                    fact__in_release=True,
+                )
+                .values_list("fact__subject", "source_id")
+                .distinct()[:80]
+            )
 
         # Resolve all matched subjects to Taxon hierarchy in bulk (0 N+1 queries)
         sp_ids = set()
         group_names = defaultdict(set)
-        for subject in [r[0] for r in fact_rows] + [r[0] for r in desc_rows]:
+        all_subjects = (
+            [f.subject for f in matched_facts]
+            + [r[0] for r in desc_rows]
+            + [r[0] for r in key_rows]
+            + [r[0] for r in conflict_rows]
+            + [r[0] for r in ev_rows]
+        )
+        for subject in all_subjects:
             r_kind, _, r_val = subject.partition(":")
             if r_kind == "species" and r_val:
                 sp_ids.add(r_val)
@@ -714,32 +944,78 @@ def search_all(query, limit=30):
                         (sf or "", tr or "" if g_rank != "subfamily" else "", gn or "" if g_rank == "genus" else ""),
                     )
 
-        def add_subject_match(subject, reason, snippet):
+        def resolve_subject(subject, reason, snippet):
             r_kind, _, r_val = subject.partition(":")
             if r_kind == "species":
                 info = sp_lookup.get(r_val)
                 if info:
                     sci, sf, tr, gn = info
-                    add_item("species", sci, r_val, sf, tr, gn, reason, snippet)
+                    return make_item("species", sci, r_val, sf, tr, gn, reason, snippet)
             elif r_kind in RANKS:
                 info = group_lookup.get((r_kind, r_val))
                 if info:
                     sf, tr, gn = info
-                    add_item(r_kind, r_val, "", sf, tr, gn, reason, snippet)
+                    return make_item(r_kind, r_val, "", sf, tr, gn, reason, snippet)
+            return None
 
-        for subject, section, label, group, aspect, region, statement in fact_rows:
-            reason = _FACT_REASON.get(section, "Fact")
-            snippet = _fact_snippet(section, label, group, aspect, region, statement)
-            add_subject_match(subject, reason, snippet)
-            if len(results) >= limit:
-                return results[:limit]
+        for fact in matched_facts:
+            reason = _FACT_REASON.get(fact.section, "Fact")
+            snippet = _fact_snippet(fact.section, fact.label, fact.group, fact.aspect, fact.region, fact.statement)
+            item = resolve_subject(fact.subject, reason, snippet)
+            if item:
+                fact_bucket.append(item)
 
-        for subject, citation in desc_rows:
-            snip = citation.strip()
-            if len(snip) > 96:
-                snip = snip[:93].rstrip() + "…"
-            add_subject_match(subject, "Description", f"Described in: {snip}")
+        for subject, citation, year in desc_rows:
+            snip = _clip(citation or str(year or ""))
+            item = resolve_subject(subject, "Description", f"Described in: {snip}")
+            if item:
+                desc_bucket.append(item)
+
+        for subject, title, citation, year in key_rows:
+            if title and citation and not _all_in(tokens_low, title):
+                text = f"{title} — {citation}"
+            else:
+                text = title or citation or str(year or "")
+            item = resolve_subject(subject, "Key", f"Key: {_clip(text)}")
+            if item:
+                key_bucket.append(item)
+
+        for subject, topic, side_a, side_b in conflict_rows:
+            sides = " vs ".join(p for p in (side_a, side_b) if p)
+            text = f"{topic}: {sides}" if (topic and sides) else (topic or sides)
+            item = resolve_subject(subject, "Sources differ", _clip(text))
+            if item:
+                conflict_bucket.append(item)
+
+        for subject, source_id in ev_rows:
+            cit, doi, yr = src_map.get(source_id, ("", "", None))
+            if doi and any(t in doi.lower() for t in tokens_low) and doi not in (cit or ""):
+                text = f"{cit} ({doi})" if cit else doi
+            else:
+                text = cit or doi or str(yr or "")
+            item = resolve_subject(subject, "Publication", f"Publication: {_clip(text)}")
+            if item:
+                pub_bucket.append(item)
+
+    # Balanced merge across secondary buckets so one large category (e.g. Authority) never starves Synonyms or KG hits
+    active_buckets = [
+        b for b in (authority_bucket, syn_bucket, fact_bucket, desc_bucket, key_bucket, conflict_bucket, pub_bucket) if b
+    ]
+    if active_buckets and len(results) < limit:
+        remaining = limit - len(results)
+        share = max(4, remaining // len(active_buckets))
+        leftovers = []
+        for bucket in active_buckets:
+            added = 0
+            for idx, item in enumerate(bucket):
+                if added >= share or len(results) >= limit:
+                    leftovers.extend(bucket[idx:])
+                    break
+                if add_item(item):
+                    added += 1
+        for item in leftovers:
             if len(results) >= limit:
-                return results[:limit]
+                break
+            add_item(item)
 
     return results[:limit]

@@ -1804,7 +1804,7 @@ def stream_updates(request):
 
     return JsonResponse(data)
 
-TAXONOMY_BROWSER_CACHE_KEY = "taxonomy:browser_payload:v1"
+TAXONOMY_BROWSER_CACHE_KEY = "taxonomy:browser_payload:v2"
 TAXONOMY_BROWSER_CACHE_TTL = 600
 
 
@@ -1828,11 +1828,15 @@ def _build_taxonomy_browser_payload():
         "valid_species_id",
         "scientific_name",
         "scientific_name_authority",
+        "authority",
+        "authority_year",
         "subfamily",
         "tribe",
+        "subtribe",
         "genus",
         "species",
         "subspecies",
+        "original_genus",
     )
 
     # How many images depict each species (#618 tax-counts: species counts already showed on every node; this adds
@@ -1852,7 +1856,20 @@ def _build_taxonomy_browser_payload():
     tree_dict = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
     species_map = {}
 
-    for valid_species_id, scientific_name, scientific_name_authority, subfamily, tribe, genus, species, subspecies in taxa_rows:
+    for (
+        valid_species_id,
+        scientific_name,
+        scientific_name_authority,
+        authority,
+        authority_year,
+        subfamily,
+        tribe,
+        subtribe,
+        genus,
+        species,
+        subspecies,
+        original_genus,
+    ) in taxa_rows:
         subf = subfamily.strip() if subfamily else "Unknown Subfamily"
         tribe_clean = tribe.strip() if tribe else "Unknown Tribe"
         genus_clean = genus.strip() if genus else "Unknown Genus"
@@ -1872,15 +1889,22 @@ def _build_taxonomy_browser_payload():
             "imageCount": image_counts.get(valid_species_id, 0),
         })
 
-        # Pre-fetch for the UI detail pane
+        auth_display = scientific_name_authority or (
+            ", ".join(p for p in ((authority or "").strip(), (authority_year or "").strip()) if p) or None
+        )
+        # Pre-fetch for the UI detail pane & local search
         species_map[valid_species_id] = {
             "scientificName": scientific_name,
-            "scientificNameAuthority": scientific_name_authority,
+            "scientificNameAuthority": auth_display,
+            "authority": authority,
+            "authorityYear": authority_year,
             "subfamily": subfamily,
             "tribe": tribe,
+            "subtribe": subtribe,
             "genus": genus,
             "species": species,
             "subspecies": subspecies,
+            "originalGenus": original_genus,
         }
 
     # 3. Recursively convert nested dicts to arrays with speciesCount and imageCount
@@ -2019,9 +2043,11 @@ def species_images(request):
             continue
         seen_assets.add(asset.pk)
         thumb_url = asset.thumb_small.url if asset.thumb_small else None
+        full_url = asset.display_url or thumb_url
         images.append({
             "beetle_id": str(b.id),
             "thumb_url": thumb_url,
+            "full_url": full_url,
             "detail_url": reverse("beetle_detail", kwargs={"beetle_id": b.id}),
         })
 

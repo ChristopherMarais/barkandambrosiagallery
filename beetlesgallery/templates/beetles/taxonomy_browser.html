@@ -364,8 +364,8 @@
             <div style="position: relative; flex: 1 1 0; min-width: 0;">
               <input type="search" id="taxonomy-filter-input" data-testid="taxonomy-search-input"
                 class="taxonomy-filter-input"
-                aria-label="Search taxa, synonyms, hosts, countries, traits"
-                placeholder="Search taxa, synonyms, hosts, countries, traits…"
+                aria-label="Search taxa, synonyms, authority, hosts, countries, traits, sources"
+                placeholder="Search taxa, synonyms, authority, hosts, countries, traits, sources…"
                 autocomplete="off" />
               <div id="taxonomy-suggestions" class="taxonomy-suggestions" role="listbox" aria-label="Search results"></div>
             </div>
@@ -406,7 +406,7 @@
             {% for sf in subfamilies %}
             <button type="button" class="kg-subfamily-card" data-taxon-rank="subfamily" data-taxon-name="{{ sf.name }}" data-testid="subfamily-card">
               <span class="kg-subfamily-thumb">
-                {% if sf.thumb %}<img src="{{ sf.thumb }}" alt="{{ sf.name }}" loading="lazy" decoding="async">{% else %}<span class="kg-subfamily-thumb-empty">No photo yet</span>{% endif %}
+                {% if sf.thumb or sf.full %}<img src="{{ sf.thumb|default:sf.full }}"{% if sf.full and sf.thumb %} data-full-src="{{ sf.full }}" data-thumb{% endif %} alt="{{ sf.name }}" loading="lazy" decoding="async">{% else %}<span class="kg-subfamily-thumb-empty">No photo yet</span>{% endif %}
               </span>
               <span class="kg-subfamily-meta">
                 <span class="kg-subfamily-name">{{ sf.name }}</span>
@@ -973,10 +973,15 @@
         }
 
         var thumbsHtml = images.map(function (img, i) {
-          var src = img.thumb_url || "";
+          var thumbSrc = img.thumb_url || "";
+          var fullSrc = img.full_url || "";
+          var initialSrc = thumbSrc || fullSrc;
+          var upgradeAttrs = (thumbSrc && fullSrc && fullSrc !== thumbSrc)
+            ? ' data-full-src="' + escapeHtml(fullSrc) + '" data-thumb'
+            : '';
           return '<a href="' + escapeHtml(img.detail_url) + '" class="species-thumb-link" data-thumb-index="' + i + '"' + (i >= 12 ? ' hidden' : '') + ' target="_blank" rel="noopener">' +
-            (src
-              ? '<img src="' + escapeHtml(src) + '" alt="Beetle ' + escapeHtml(img.beetle_id) + '" class="species-thumb-img" loading="lazy" decoding="async" />'
+            (initialSrc
+              ? '<img src="' + escapeHtml(initialSrc) + '"' + upgradeAttrs + ' alt="Beetle ' + escapeHtml(img.beetle_id) + '" class="species-thumb-img" loading="lazy" decoding="async" />'
               : '<div class="species-thumb-placeholder">No image</div>'
             ) +
           '</a>';
@@ -989,6 +994,7 @@
           '</div>' +
           '<div class="species-thumb-grid">' + thumbsHtml + '</div>' +
           (images.length > 12 ? '<button type="button" class="kg-all show-all-images" data-testid="show-all-images">Show all ' + groupDigits(images.length) + '</button>' : '');
+        if (window.progressiveImages) window.progressiveImages(container);
       })
       .catch(function () {
         if (seq !== speciesDetailSeq) return;
@@ -1122,23 +1128,61 @@
   // ---------- unified search / tree filtering ----------
   var isTreeFiltered = false;
 
-  function filterTreeAnyRank(nodes, query) {
-    if (!query) return nodes;
-    var q = query.toLowerCase();
-    var result = [];
+  function queryTokens(query) {
+    var raw = (query || "").toLowerCase().split(/\s+/);
+    var out = [];
+    for (var i = 0; i < raw.length; i++) {
+      var tok = raw[i].replace(/^[,;()[\]"']+|[,;()[\]"']+$/g, "");
+      if (tok) out.push(tok);
+    }
+    return out.length ? out.slice(0, 5) : [(query || "").toLowerCase()].filter(Boolean);
+  }
 
+  function speciesMatchesTokens(node, tokens) {
+    var ref = SPECIES_MAP[node.species_id] || {};
+    var haystack = [
+      node.name,
+      node.scientific_name,
+      node.species_id,
+      ref.scientificName,
+      ref.scientificNameAuthority,
+      ref.authority,
+      ref.authorityYear,
+      ref.originalGenus,
+      ref.subtribe,
+      ref.subspecies,
+      ref.genus,
+      ref.tribe,
+      ref.subfamily
+    ].filter(Boolean).join(" ").toLowerCase();
+    for (var i = 0; i < tokens.length; i++) {
+      if (haystack.indexOf(tokens[i]) === -1) return false;
+    }
+    return true;
+  }
+
+  function groupMatchesTokens(node, tokens) {
+    var nameLow = (node.name || "").toLowerCase();
+    for (var i = 0; i < tokens.length; i++) {
+      if (nameLow.indexOf(tokens[i]) === -1) return false;
+    }
+    return tokens.length > 0;
+  }
+
+  function filterTreeMerged(nodes, tokens, speciesSet, groupSet) {
+    var result = [];
     nodes.forEach(function (node) {
       if (node.level === "species") {
-        var haystack = (node.name + " " + (node.scientific_name || "")).toLowerCase();
-        if (haystack.indexOf(q) !== -1) {
+        if ((speciesSet && speciesSet.has(node.species_id)) || (tokens.length && speciesMatchesTokens(node, tokens))) {
           result.push(node);
         }
       } else {
-        var ownMatch = node.name.toLowerCase().indexOf(q) !== -1;
+        var key = node.level + ":" + node.name;
+        var ownMatch = (groupSet && groupSet.has(key)) || (tokens.length && groupMatchesTokens(node, tokens));
         if (ownMatch) {
           result.push(node);
         } else {
-          var filteredChildren = filterTreeAnyRank(node.children || [], query);
+          var filteredChildren = filterTreeMerged(node.children || [], tokens, speciesSet, groupSet);
           if (filteredChildren.length > 0) {
             result.push({
               id: node.id,
@@ -1152,34 +1196,34 @@
         }
       }
     });
-
     return result;
   }
 
-  function filterTreeByResults(nodes, speciesSet, groupSet) {
-    var result = [];
-    nodes.forEach(function (node) {
-      if (node.level === "species") {
-        if (speciesSet.has(node.species_id)) result.push(node);
-      } else {
-        if (groupSet.has(node.level + ":" + node.name)) {
-          result.push(node);
+  function filterTreeAnyRank(nodes, query) {
+    if (!query) return nodes;
+    return filterTreeMerged(nodes, queryTokens(query), null, null);
+  }
+
+  function treeCoversResults(nodes, speciesSet, groupSet) {
+    var foundSpecies = new Set();
+    var foundGroups = new Set();
+    function walk(list) {
+      for (var i = 0; i < list.length; i++) {
+        var node = list[i];
+        if (node.level === "species") {
+          foundSpecies.add(node.species_id);
         } else {
-          var filteredChildren = filterTreeByResults(node.children || [], speciesSet, groupSet);
-          if (filteredChildren.length > 0) {
-            result.push({
-              id: node.id,
-              name: node.name,
-              level: node.level,
-              speciesCount: node.speciesCount,
-              imageCount: node.imageCount,
-              children: filteredChildren
-            });
-          }
+          foundGroups.add(node.level + ":" + node.name);
+          if (node.children && node.children.length) walk(node.children);
         }
       }
-    });
-    return result;
+    }
+    walk(nodes);
+    var covered = true;
+    speciesSet.forEach(function (sid) { if (!foundSpecies.has(sid)) covered = false; });
+    if (!covered) return false;
+    groupSet.forEach(function (g) { if (!foundGroups.has(g)) covered = false; });
+    return covered;
   }
 
   function renderTree(nodes, expandAll) {
@@ -1310,8 +1354,9 @@
       return;
     }
 
-    // 1. Live client-side tree filter across all taxon ranks
-    var treeMatches = filterTreeAnyRank(TREE, query);
+    // 1. Live client-side tree filter across all taxon ranks, authority, and original genus
+    var tokens = queryTokens(query);
+    var treeMatches = filterTreeMerged(TREE, tokens, null, null);
     isTreeFiltered = true;
     renderTree(treeMatches, true);
 
@@ -1320,7 +1365,7 @@
       return;
     }
 
-    // 2. Full-text backend search across taxa, synonyms, and KG facts/descriptions
+    // 2. Full-text backend search across taxa, authority, synonyms, and all KG text tables
     var controller = new AbortController();
     ajaxAbortController = controller;
     fetch(SEARCH_ALL_URL + "?q=" + encodeURIComponent(query), { signal: controller.signal })
@@ -1329,16 +1374,18 @@
         if (ajaxAbortController === controller) ajaxAbortController = null;
         var results = (data && data.results) || [];
         renderUnifiedResults(results);
-        // If no local taxon name matched (e.g. host plant, country, synonym), filter tree to backend results too
-        if (treeMatches.length === 0 && results.length > 0) {
+        // Merge backend synonym/authority/KG matches into the tree whenever they add taxa beyond local matches
+        if (results.length > 0) {
           var speciesSet = new Set();
           var groupSet = new Set();
           results.forEach(function (item) {
             if (item.rank === "species" && item.species_id) speciesSet.add(item.species_id);
             else if (item.rank && item.name) groupSet.add(item.rank + ":" + item.name);
           });
-          var fromBackend = filterTreeByResults(TREE, speciesSet, groupSet);
-          if (fromBackend.length > 0) renderTree(fromBackend, true);
+          if (!treeCoversResults(treeMatches, speciesSet, groupSet)) {
+            var merged = filterTreeMerged(TREE, tokens, speciesSet, groupSet);
+            if (merged.length > 0) renderTree(merged, true);
+          }
         }
       })
       .catch(function (err) {
@@ -1425,6 +1472,7 @@
         section.querySelectorAll(".species-thumb-link[hidden]").forEach(function (a) { a.hidden = false; });
         var lessBtn = section.querySelector(".show-less-images");
         if (lessBtn) lessBtn.classList.remove("hidden");
+        if (window.progressiveImages) window.progressiveImages(section);
       }
       allImages.classList.add("hidden");
       return;

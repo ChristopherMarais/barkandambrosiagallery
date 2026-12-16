@@ -130,7 +130,7 @@ def group_page(request, rank, name):
                "below_title": {"species": "Species", "genus": "Genera", "tribe": "Tribes"}[knowledge.BELOW[rank]],
                "glance_species": glance_species, "glance_counts": glance_counts,
                "editing": mode, **knowledge.sections(f"{rank}:{name}", request.user, mode)}
-    context["images"] = [card for card in context["children"] if card["thumb"]][:4]   # one of each of four of its taxa
+    context["images"] = [card for card in context["children"] if card["thumb"] or card["full"]][:4]   # one of each of four of its taxa
     context["before"], context["after"] = knowledge.beside(rank, name, first)
     context["all_images"] = urlencode({rank: name})
     context["above"] = [(r, getattr(first, r)) for r in ("subfamily", "tribe", "genus")
