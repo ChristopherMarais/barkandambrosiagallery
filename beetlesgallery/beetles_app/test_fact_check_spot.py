@@ -367,8 +367,7 @@ class SubmodeSkipFocusAndUnlocksTests(ReadingCase):
         session = self.client.session
         session[fact_game_views.SKIPPED_SOURCES] = [f"doi:10.1/{i}" for i in range(250)]
         session.save()
-        row2 = self.hand(self.anna, fact_id="h2", source=SCHEDL)
-        self.client.post(reverse("fact_game_answer"), {"id": row2.pk, "pick": "skip"})
+        self.client.post(reverse("fact_game_answer"), {"id": pending.pk, "pick": "skip"})
         stored = self.client.session.get(fact_game_views.SKIPPED_SOURCES)
         self.assertEqual(len(stored), 200)
         self.assertEqual(stored[-1], SCHEDL)
