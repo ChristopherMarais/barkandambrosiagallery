@@ -96,6 +96,7 @@ Always pick button classes from `beetlesgallery/static/css/input.css` by **role*
   - Uniform red alert banner for errors (`rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800`).
   - Password visibility toggles (`fi-rr-eye` / `fi-rr-eye-crossed`, `.hit-area`) on password inputs.
 - CSRF failures redirect cleanly with a friendly message rather than showing a raw Django 403 page (`views.csrf_failure`).
+- **One email per user:** email addresses are case-insensitively unique across Sign up, Create user, Edit user, and Django admin.
 
 ---
 

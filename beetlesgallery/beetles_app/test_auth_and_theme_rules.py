@@ -159,3 +159,98 @@ class StreamlinedAuthFlowViewTests(PageBehaviourCase):
         self.assertNotIn("Back to the gallery", expired_html)
         self.assertNotIn("&larr;", expired_html)
 
+
+class UniqueEmailPerUserTests(PageBehaviourCase):
+    def test_signup_rejects_duplicate_email_for_active_and_inactive_users(self):
+        from django.contrib.auth import get_user_model
+        from beetlesgallery.beetles_app.test_access import form_data
+
+        User = get_user_model()
+        User.objects.create_user("active-u", email="active@example.org", password="pw", is_active=True)
+        User.objects.create_user("closed-u", email="closed@example.org", password="pw", is_active=False)
+
+        for uname, email in (("dup1", "ACTIVE@example.org"), ("dup2", "CLOSED@example.org")):
+            with self.subTest(email=email):
+                resp = self.client.post(reverse("signup"), form_data(username=uname, email=email))
+                self.assertEqual(resp.status_code, 200)
+                self.assertContains(resp, "already exists")
+                self.assertFalse(User.objects.filter(username=uname).exists())
+
+    def test_create_account_and_my_account_enforce_unique_email(self):
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        existing = User.objects.create_user("existing-u", email="taken@example.org", password="pw")
+        other = User.objects.create_user("other-u", email="other@example.org", password="pw")
+        self.client.force_login(self.superuser)
+
+        # Create account rejects duplicate email case-insensitively
+        resp_dup = self.client.post(
+            reverse("create_account"),
+            {
+                "username": "new-dup",
+                "email": "TAKEN@example.org",
+                "password1": "Strong-Pass-987!",
+                "password2": "Strong-Pass-987!",
+            },
+        )
+        self.assertEqual(resp_dup.status_code, 200)
+        self.assertContains(resp_dup, "already exists")
+        self.assertFalse(User.objects.filter(username="new-dup").exists())
+
+        # Create account accepts unique email and normalizes to lowercase
+        resp_ok = self.client.post(
+            reverse("create_account"),
+            {
+                "username": "new-ok",
+                "email": "Fresh@Example.ORG",
+                "password1": "Strong-Pass-987!",
+                "password2": "Strong-Pass-987!",
+            },
+        )
+        self.assertEqual(resp_ok.status_code, 302)
+        self.assertEqual(User.objects.get(username="new-ok").email, "fresh@example.org")
+
+        # Edit user rejects assigning another user's email
+        self.client.post(
+            reverse("my_account"),
+            {
+                "action_edit_user": "1",
+                "user_id": str(other.pk),
+                "username": other.username,
+                "email": existing.email.upper(),
+                "role": "standard",
+                "is_active": "on",
+            },
+        )
+        other.refresh_from_db()
+        self.assertEqual(other.email, "other@example.org")
+
+    def test_django_admin_user_forms_enforce_unique_email(self):
+        from django.contrib import admin
+        from django.contrib.auth import get_user_model
+        from beetlesgallery.beetles_app.forms import UniqueEmailUserChangeForm
+
+        User = get_user_model()
+        u1 = User.objects.create_user("adm1", email="one@example.org", password="pw")
+        u2 = User.objects.create_user("adm2", email="two@example.org", password="pw")
+
+        self.assertIs(admin.site._registry[User].form, UniqueEmailUserChangeForm)
+
+        # Cannot change u2's email to u1's email (case-insensitive)
+        bad_form = UniqueEmailUserChangeForm(
+            data={"username": u2.username, "email": "ONE@example.org", "date_joined": u2.date_joined},
+            instance=u2,
+        )
+        self.assertFalse(bad_form.is_valid())
+        self.assertIn("email", bad_form.errors)
+
+        # Keeping u1's own email is allowed
+        ok_form = UniqueEmailUserChangeForm(
+            data={"username": u1.username, "email": "ONE@example.org", "date_joined": u1.date_joined},
+            instance=u1,
+        )
+        ok_form.is_valid()
+        self.assertNotIn("email", ok_form.errors)
+
+

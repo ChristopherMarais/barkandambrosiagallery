@@ -1,9 +1,22 @@
 from django import forms
-from django.contrib.auth.forms import UserCreationForm, PasswordChangeForm
+from django.contrib.auth.forms import UserChangeForm, UserCreationForm, PasswordChangeForm
 from django.contrib.auth import get_user_model
 
 
 User = get_user_model()
+
+
+def validate_unique_email(raw_email, *, exclude_user_id=None):
+    """Normalize an email address and enforce one unique non-blank email per user (case-insensitive)."""
+    email = (raw_email or "").strip().lower()
+    if not email:
+        return ""
+    qs = User.objects.filter(email__iexact=email)
+    if exclude_user_id is not None:
+        qs = qs.exclude(pk=exclude_user_id)
+    if qs.exists():
+        raise forms.ValidationError("An account with this email already exists.")
+    return email
 
 # A grey box that turns darker grey while typing in it. (The old "border-stroke" had no colour defined and
 # old focus border colour, "primary", is white, so a focused box, like the autofocused Username, lost its border.) Tailwind
@@ -31,6 +44,10 @@ class TailwindUserCreationForm(UserCreationForm):
     username = forms.CharField(
         widget=forms.TextInput(attrs={"class": TAILWIND_INPUT, "placeholder": "Choose a username", "autocomplete": "username", "autofocus": "autofocus"})
     )
+    email = forms.EmailField(
+        required=False,
+        widget=forms.EmailInput(attrs={"class": TAILWIND_INPUT, "placeholder": "Email (optional)", "autocomplete": "email"}),
+    )
     password1 = forms.CharField(
         widget=forms.PasswordInput(attrs={"class": TAILWIND_INPUT, "placeholder": "Password", "autocomplete": "new-password"})
     )
@@ -40,7 +57,23 @@ class TailwindUserCreationForm(UserCreationForm):
 
     class Meta:
         model = User
-        fields = ("username",)
+        fields = ("username", "email")
+
+    def clean_email(self):
+        return validate_unique_email(self.cleaned_data.get("email", ""))
+
+
+class UniqueEmailAdminUserCreationForm(UserCreationForm):
+    def clean_email(self):
+        return validate_unique_email(self.cleaned_data.get("email", ""))
+
+
+class UniqueEmailUserChangeForm(UserChangeForm):
+    def clean_email(self):
+        return validate_unique_email(
+            self.cleaned_data.get("email", ""),
+            exclude_user_id=self.instance.pk if self.instance else None,
+        )
 
 class PasswordChangeFormStyled(PasswordChangeForm):
     """Same form as Django’s, but with visible, styled inputs."""
@@ -134,8 +167,22 @@ class AccessRequestForm(forms.Form):
         if self.signed_in:
             return data
         email, p1, p2 = data.get("email"), data.get("password1"), data.get("password2")
-        if email and User.objects.filter(email__iexact=email, is_active=True).exists():
-            self.add_error("email", "An account with this email already exists. Sign in, or use \"Forgot your password?\" on the sign-in page.")
+        if email:
+            existing = list(User.objects.filter(email__iexact=email).values_list("pk", "is_active"))
+            if existing:
+                from .models import AccessRequest
+                ids = [pk for pk, _ in existing]
+                all_inactive = all(not active for _, active in existing)
+                has_unconfirmed_pending = all_inactive and AccessRequest.objects.filter(
+                    user_id__in=ids,
+                    status=AccessRequest.Status.PENDING,
+                    email_verified_at__isnull=True,
+                ).exists()
+                if not has_unconfirmed_pending:
+                    self.add_error(
+                        "email",
+                        'An account with this email already exists. Sign in, or use "Forgot password?" on the sign-in page.',
+                    )
         if not p1:
             self.add_error("password1", "Choose a password.")
         elif p1 != p2:

@@ -111,6 +111,14 @@ def my_account(request):
                     return redirect("my_account")
                 target_user.username = new_username
 
+            # 1b. Update Email (if provided; enforce one unique email per user)
+            if "email" in request.POST:
+                new_email = request.POST.get("email", "").strip().lower()
+                if new_email and get_user_model().objects.filter(email__iexact=new_email).exclude(pk=target_user.pk).exists():
+                    messages.error(request, "An account with this email already exists.")
+                    return redirect("my_account")
+                target_user.email = new_email
+
             # 2. Update Role
             role = request.POST.get("role")
             if role == "superuser":
@@ -968,11 +976,6 @@ def create_account(request):
         form = TailwindUserCreationForm(request.POST)
         if form.is_valid():
             user = form.save()
-            # save email if you included it in the template
-            email = request.POST.get("email", "").strip()
-            if email:
-                user.email = email
-                user.save(update_fields=["email"])
             return redirect(f"{reverse('create_account')}?{urlencode({'created': user.username})}")
     else:
         created = request.GET.get("created", "")

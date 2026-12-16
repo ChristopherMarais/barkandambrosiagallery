@@ -30,6 +30,12 @@
           </div>
 
           <div class="mb-4">
+            <label class="mb-2.5 block font-medium">Email <span class="font-normal text-gray-500">(optional)</span></label>
+            {{ form.email }}
+            {{ form.email.errors }}
+          </div>
+
+          <div class="mb-4">
             <label class="mb-2.5 block font-medium">Password</label>
             <div class="relative">
               {{ form.password1 }}

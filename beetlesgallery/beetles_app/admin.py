@@ -1,5 +1,8 @@
 from django.contrib import admin
+from django.contrib.auth import get_user_model
+from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.utils.html import format_html, mark_safe
+from .forms import UniqueEmailAdminUserCreationForm, UniqueEmailUserChangeForm
 from .models import (
     UploadBatch, UpdateBatch, Beetles, ImageAsset, DownloadJob, ImageLock,
     Taxon, Synonym, CategoryMapping, GameRound, GameAnswer, GridStep,
@@ -9,6 +12,18 @@ from .models import (
     UserActiveSession,
 )
 from simple_history.admin import SimpleHistoryAdmin
+
+
+_User = get_user_model()
+if _User in admin.site._registry:
+    admin.site.unregister(_User)
+
+
+@admin.register(_User)
+class UniqueEmailUserAdmin(BaseUserAdmin):
+    """Enforce case-insensitive unique email per user in Django admin."""
+    form = UniqueEmailUserChangeForm
+    add_form = UniqueEmailAdminUserCreationForm
 
 @admin.action(description="Restore selected items (Undo Soft Delete)")
 def restore_items(modeladmin, request, queryset):

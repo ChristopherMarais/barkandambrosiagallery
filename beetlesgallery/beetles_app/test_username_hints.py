@@ -54,10 +54,11 @@ class SignInWithEmailTests(AccessCase):
         self.send(username="lovelace", email="lovelace@example.org")
         self.assertContains(self.login("lovelace@example.org"), "confirm your email first")
 
-    def test_an_unconfirmed_sign_up_sharing_an_email_with_a_closed_account_is_still_told_why(self):
+    def test_a_closed_account_blocks_a_second_signup_with_the_same_email(self):
         get_user_model().objects.create_user("old", "lovelace@example.org", "Old-Horse-1-Staple", is_active=False)
-        self.send(username="lovelace", email="lovelace@example.org")
-        self.assertContains(self.login("lovelace@example.org"), "confirm your email first")
+        res = self.send(username="lovelace", email="lovelace@example.org")
+        self.assertContains(res, "already exists")
+        self.assertFalse(get_user_model().objects.filter(username="lovelace").exists())
 
     def test_people_signed_in_before_this_stay_signed_in(self):
         self.client.force_login(self.ada, backend="django.contrib.auth.backends.ModelBackend")
