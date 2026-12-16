@@ -340,8 +340,9 @@ def game_leaderboard(request):
     period = request.GET.get("period") if request.GET.get("period") in game_board.PERIODS else "week"
     q = (request.GET.get("q") or "").strip()[:50]
     branch_rank = request.GET.get("rank") if request.GET.get("rank") in game_board.BRANCH_SKILL else ""
-    branch_value = (request.GET.get("branch") or "").strip()[:100]
-    rows = game_board.board(sort=sort, period=period, q=q, limit=100, tab=tab)
+    branch_value = (request.GET.get("branch") or "").strip()[:100] if branch_rank else ""
+    taxon = (branch_rank, branch_value) if branch_rank and branch_value else None
+    rows = game_board.board(sort=sort, period=period, q=q, limit=100, tab=tab, taxon=taxon)
     if tab == "reading":
         headline_key = "recall_accuracy" if sort == "recall_accuracy" else "check_accuracy"
         headline_label = "Recall" if sort == "recall_accuracy" else "Checks"
@@ -367,7 +368,6 @@ def game_leaderboard(request):
     recent = GameAnswer.objects.filter(player=request.user, answered_at__gte=since).select_related("points")
     return render(request, "beetles/game_leaderboard.html", {
         "rows": rows,
-        "branch_rows": game_board.branch_board(branch_rank, branch_value) if branch_rank and branch_value else None,
         "tab": tab, "tabs": game_board.TABS,
         "sort": sort, "period": period, "q": q, "sorts": sorts, "periods": game_board.PERIODS,
         "resets_at": game_board.period_end(period),

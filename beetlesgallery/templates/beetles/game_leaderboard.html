@@ -4,13 +4,8 @@
 
 {% block extra_css %}
 <style>
-  /* A computer (lg, 64rem and up): the board on the left and the Specialists beside it, not under a long list.
-     Below lg the wrappers are plain blocks and the page is the phone's, one column in the same order. */
+  /* Desktop (lg, 64rem and up): four-column accuracy summary cards above the unified leaderboard. */
   @media (min-width: 64rem) {
-    #game-board { max-width: 100%; }
-    #game-board .lb-cols { display: grid; grid-template-columns: minmax(0, 1fr) 24rem; column-gap: 2.5rem; align-items: start; }
-    #game-board .lb-side { position: sticky; top: 1rem; }
-    #game-board .lb-side > h2:first-child { margin-top: 0; }
     #game-board .st-ranks .acc-ranks { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
   }
 </style>
@@ -111,25 +106,43 @@
     {% endif %}
   </section>
 
-  <div class="lb-cols">
-  <div class="lb-main">
   <h2 class="text-lg font-semibold text-gray-900 mb-3">Leaderboard</h2>
 
-  <form method="get" class="flex flex-wrap items-center gap-2 mb-3" role="search">
-    <input type="search" name="q" value="{{ q }}" placeholder="Search players&hellip;" aria-label="Search players"
-      class="h-10 px-3 flex-1 min-w-40 border border-gray-300 rounded-lg">
-    <select name="tab" class="select-chevron h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Game scope" data-testid="lb-tabs" onchange="this.form.submit()">
-      {% for key, label in tabs.items %}<option value="{{ key }}" {% if tab == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select>
-    <select name="sort" class="select-chevron h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Sort by" onchange="this.form.submit()">
-      {% for key, label in sorts.items %}<option value="{{ key }}" {% if sort == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select>
+  <form method="get" id="board-filter-form" data-taxa-url="{% url 'game_taxa' %}" class="space-y-2 mb-3" role="search">
+    <div class="flex flex-wrap items-center gap-2">
+      <input type="search" name="q" value="{{ q }}" placeholder="Search players&hellip;" aria-label="Search players"
+        class="h-10 px-3 flex-1 min-w-40 border border-gray-300 rounded-lg">
+      <select name="tab" class="select-chevron h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Game scope" data-testid="lb-tabs" onchange="this.form.submit()">
+        {% for key, label in tabs.items %}<option value="{{ key }}" {% if tab == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <select name="sort" class="select-chevron h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Sort by" onchange="this.form.submit()">
+        {% for key, label in sorts.items %}<option value="{{ key }}" {% if sort == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="flex flex-wrap items-end gap-2" data-testid="taxon-filter">
+      <div>
+        <label for="branch-rank" class="block text-xs font-medium text-gray-500 mb-1">Rank</label>
+        <select name="rank" id="branch-rank" class="select-chevron h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm">
+          <option value="">All taxa</option>
+          <option value="subfamily" {% if branch_rank == 'subfamily' %}selected{% endif %}>Subfamily</option>
+          <option value="tribe" {% if branch_rank == 'tribe' %}selected{% endif %}>Tribe</option>
+          <option value="genus" {% if branch_rank == 'genus' %}selected{% endif %}>Genus</option>
+        </select>
+      </div>
+      <div class="flex-1 min-w-40">
+        <label for="branch-value" class="block text-xs font-medium text-gray-500 mb-1">Taxon</label>
+        <select name="branch" id="branch-value" class="select-chevron w-full h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" data-current="{{ branch_value }}" {% if not branch_rank %}disabled{% endif %}>{% if branch_value %}<option value="{{ branch_value }}" selected>{{ branch_value }}</option>{% endif %}</select>
+      </div>
+      {% if branch_rank and branch_value %}
+      <a href="?tab={{ tab }}&period={{ period }}&sort={{ sort }}{% if q %}&q={{ q|urlencode }}{% endif %}" class="btn-secondary h-10 inline-flex items-center px-3 text-sm" data-testid="clear-taxon">All taxa</a>
+      {% endif %}
+    </div>
     <input type="hidden" name="period" value="{{ period }}">
   </form>
   <!-- One segmented control, not pills that wrap to a second line (#618 lb-periods) -->
   <div class="tab-segmented-group grid grid-cols-4 w-full mb-2 text-xs sm:text-sm" role="tablist" aria-label="Period" data-testid="periods">
     {% for key, label in periods.items %}
-    <a href="?tab={{ tab }}&period={{ key }}&sort={{ sort }}{% if q %}&q={{ q|urlencode }}{% endif %}"
+    <a href="?tab={{ tab }}&period={{ key }}&sort={{ sort }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if branch_rank and branch_value %}&rank={{ branch_rank|urlencode }}&branch={{ branch_value|urlencode }}{% endif %}"
        class="tab-segment truncate {% if period == key %}tab-segment-active{% else %}tab-segment-inactive{% endif %}"
        {% if period == key %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
@@ -191,78 +204,69 @@
       </details>
     </li>
     {% empty %}
-    <li>{% url 'game_play' 'mixed' as play_url %}{% include "beetles/includes/empty_state.html" with icon="fi-rr-trophy" text="No players to show. Players who score in this period will appear here." action_url=play_url action_label="Play" compact=True %}</li>
+    <li>{% url 'game_play' 'mixed' as play_url %}{% if branch_rank and branch_value %}{% with text="No players to show for "|add:branch_value|add:" in this period. Players who score in it will appear here." %}{% include "beetles/includes/empty_state.html" with icon="fi-rr-trophy" text=text action_url=play_url action_label="Play" compact=True %}{% endwith %}{% else %}{% include "beetles/includes/empty_state.html" with icon="fi-rr-trophy" text="No players to show. Players who score in this period will appear here." action_url=play_url action_label="Play" compact=True %}{% endif %}</li>
     {% endfor %}
   </ol>
-  {% if period == 'week' and last_week %}{% include "beetles/includes/game_last_week.html" %}{% endif %}
-  </div>
-
-  <!-- Specialists -->
-  <div class="lb-side">
-  <h2 class="text-lg font-semibold text-gray-900 mt-10 mb-1">Specialists</h2>
-  <p class="text-sm text-gray-600 mb-3">The best players inside one part of the tree: for a genus, how well they name its species; for a tribe, its genera; for a subfamily, its tribes.</p>
-  <form method="get" class="flex flex-wrap items-end gap-2 mb-4" id="branch-form" data-taxa-url="{% url 'game_taxa' %}">
-    <div>
-      <label for="branch-rank" class="block text-xs font-medium text-gray-500 mb-1">Rank</label>
-      <select name="rank" id="branch-rank" class="select-chevron h-10 px-3 border border-gray-300 rounded-lg bg-white">
-        <option value="">Choose&hellip;</option>
-        <option value="subfamily" {% if branch_rank == 'subfamily' %}selected{% endif %}>Subfamily</option>
-        <option value="tribe" {% if branch_rank == 'tribe' %}selected{% endif %}>Tribe</option>
-        <option value="genus" {% if branch_rank == 'genus' %}selected{% endif %}>Genus</option>
-      </select>
-    </div>
-    <div class="flex-1 min-w-40">
-      <label for="branch-value" class="block text-xs font-medium text-gray-500 mb-1">Taxon</label>
-      <select name="branch" id="branch-value" class="select-chevron w-full h-10 px-3 border border-gray-300 rounded-lg bg-white" data-current="{{ branch_value }}" {% if not branch_rank %}disabled{% endif %}>{% if branch_value %}<option value="{{ branch_value }}" selected>{{ branch_value }}</option>{% endif %}</select>
-    </div>
-    <button type="submit" class="btn-primary h-10">Show</button>
-  </form>
-  {% if branch_rows is not None %}
-  <div class="table-scroll border border-gray-200 rounded-lg">
-    <table class="w-full text-sm">
-      <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider">
-        <tr><th class="py-2 pl-4 pr-2 text-left w-10">#</th><th class="py-2 px-2 text-left">Player</th><th class="py-2 px-2 text-right">Correct</th><th class="py-2 pl-2 pr-4 text-right">Accuracy</th></tr>
-      </thead>
-      <tbody>
-        {% for row in branch_rows %}
-        <tr class="border-t border-gray-100 {% if row.player_id == user.id %}bg-gray-100 font-semibold{% endif %}">
-          <td class="py-2.5 pl-4 pr-2 text-gray-500">{{ row.position }}</td>
-          <td class="py-2.5 px-2"><a href="{% url 'game_profile' row.player_id %}" class="underline decoration-gray-300 hover:decoration-gray-900">{{ row.username|player_name }}</a>{% if row.is_expert %} <span class="text-xs font-semibold text-green-700">Naming expert</span>{% endif %}</td>
-          <td class="py-2.5 px-2 text-right tabular-nums">{{ row.correct|digit_groups }}/{{ row.judged|digit_groups }}</td>
-          <td class="py-2.5 pl-2 pr-4 text-right tabular-nums">{% widthratio row.accuracy 1 100 %}%</td>
-        </tr>
-        {% empty %}
-        <tr><td colspan="4">{% url 'game_play' 'mixed' as play_url %}{% with text="Nobody has played enough of "|add:branch_value|add:" yet. Specialists in it will appear here." %}{% include "beetles/includes/empty_state.html" with icon="fi-rr-trophy" text=text action_url=play_url action_label="Be the first" compact=True %}{% endwith %}</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% endif %}
-  </div>
-  </div>
+  {% if period == 'week' and last_week and not branch_value %}{% include "beetles/includes/game_last_week.html" %}{% endif %}
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
 (function () {
+  const form = document.getElementById("board-filter-form");
   const rank = document.getElementById("branch-rank");
   const value = document.getElementById("branch-value");
-  const url = document.getElementById("branch-form").dataset.taxaUrl;
-  async function load() {
+  const url = form.dataset.taxaUrl;
+  let hadTaxon = Boolean(value.dataset.current);
+  async function load(autoFocus) {
     value.innerHTML = "";
     value.disabled = !rank.value;
-    if (!rank.value) return;
+    if (!rank.value) {
+      const allOpt = document.createElement("option");
+      allOpt.value = "";
+      allOpt.textContent = "All taxa";
+      value.appendChild(allOpt);
+      return;
+    }
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Choose taxon\u2026";
+    value.appendChild(placeholder);
     const data = await (await fetch(url + "?rank=" + encodeURIComponent(rank.value))).json();
-    (data.options || []).forEach((o) => { const el = document.createElement("option"); el.value = el.textContent = o.value; value.appendChild(el); });
+    (data.options || []).forEach((o) => {
+      const el = document.createElement("option");
+      el.value = el.textContent = o.value;
+      value.appendChild(el);
+    });
     const current = value.dataset.current;
     if (current && ![...value.options].some((o) => o.value === current)) {
-      const el = document.createElement("option"); el.value = el.textContent = current; value.prepend(el);
+      const el = document.createElement("option");
+      el.value = el.textContent = current;
+      value.insertBefore(el, placeholder.nextSibling);
     }
     if (current) value.value = current;
+    if (autoFocus) value.focus();
   }
-  rank.addEventListener("change", () => { value.dataset.current = ""; load(); });
-  load();
+  rank.addEventListener("change", () => {
+    value.dataset.current = "";
+    if (!rank.value && hadTaxon) {
+      value.innerHTML = "";
+      value.disabled = true;
+      form.submit();
+      return;
+    }
+    load(true);
+  });
+  value.addEventListener("change", () => {
+    if (value.value) {
+      form.submit();
+    } else if (hadTaxon) {
+      rank.value = "";
+      form.submit();
+    }
+  });
+  load(false);
 })();
 
 (function () {
