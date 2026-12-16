@@ -201,3 +201,27 @@ class DetailUiPolishTests(PageBehaviourCase):
         page = self.page(second)
         self.assertIn("Other images of this specimen (1)", page)
         self.assertNotIn("More images of the same specimen", page)
+
+    def test_record_id_is_shown_and_copyable_under_the_title(self):
+        page = self.page()
+        h1_start = page.index('<h1 class="page-title">')
+        h1_end = page.index("</h1>", h1_start)
+        rec_start = page.index('data-testid="detail-record-id"')
+        rec_end = page.index("</div>", rec_start)
+        rec_block = page[rec_start:rec_end]
+
+        self.assertGreater(rec_start, h1_end)
+        self.assertLess(rec_start, page.index('data-testid="roi-toolbar"'))
+        self.assertNotIn(str(self.roi.id)[:8], page[h1_start:h1_end])
+        self.assertIn("Record ID:", rec_block)
+        self.assertIn(str(self.roi.id)[:8], rec_block)
+        self.assertIn(f'data-copy-id="{self.roi.id}"', rec_block)
+
+        ids_section = page[page.index(">Identifiers<"):]
+        self.assertIn(">Record ID</dt>", ids_section)
+        self.assertIn(f'data-testid="roi-id-value">{self.roi.id}</span>', ids_section)
+
+        bare = make_beetle(image=make_image(image_file="tests/photo.jpg"))
+        bare_page = self.page(bare)
+        self.assertIn('data-testid="detail-record-id"', bare_page)
+        self.assertIn(f'data-copy-id="{bare.id}"', bare_page)
