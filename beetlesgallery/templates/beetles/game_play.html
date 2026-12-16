@@ -1327,6 +1327,7 @@
     $("lb-names").replaceChildren(...(names ? [namesLabel(names, previous, true)] : []));
     $("lb-names").classList.toggle("hidden", !names);
     $("lightbox").classList.toggle("with-names", !!names);
+    return names;
   }
   function stepGallery(step) {
     if (gallery.length < 2) return;
@@ -1355,7 +1356,8 @@
     $("lb-soft-img").removeAttribute("src");
     // from a review: this photo's own names (AI / player / validated IDs), every rank in full (#600).
     // Set before the photo, whose size leaves room for them.
-    showLightboxNames(gallery[0]);
+    const names = showLightboxNames(gallery[0]);
+    $("lightbox").classList.toggle("with-names", !!names);
     lbAspect = 0;
     showPhoto(gallery[0] || { url, box, thumb: own ? own.thumb : "" });
     gallery.forEach((p) => { if (p.thumb) loadImage(p.thumb).catch(() => {}); });   // the others' thumbnails, ready
@@ -1708,6 +1710,7 @@
 
   // ---------- unlocks in the feed: which game, and focus ----------
   let prefs = null;
+  let feedSeq = 0;
   function renderPrefs(p) {
     if (p && $("light-btn")) $("light-btn").classList.toggle("hidden", !p.light);   // Lighting unlocks at a level
     if (p) $("lb-light").classList.toggle("hidden", !p.light);
@@ -1751,11 +1754,14 @@
   }
   async function savePrefs(body) {
     switching(true);   // the old game fades out at once, before the server has answered
+    const seq = ++feedSeq;
     try {
       const data = await api(root.dataset.prefsUrl, body);
+      if (seq !== feedSeq) return;
       renderPrefs(data.prefs);
-      await startFeed(true);   // the new choice applies from the next beetle
+      await startFeed(true, seq);   // the new choice applies from the next beetle
     } catch (e) {
+      if (seq !== feedSeq) return;
       switching(false);
       toast({ kind: "lock", title: "Locked", text: e.message });
     }
@@ -1771,7 +1777,8 @@
     return !p.choose_game && key !== p.play_mode ? choose : "";
   }
   document.querySelectorAll(".play-opt").forEach((b) => b.addEventListener("click", () => {
-    if (!prefs || b.dataset.play === prefs.play_mode) return;
+    if (!prefs) return;
+    if (b.dataset.play === prefs.play_mode && (b.dataset.play === "both" || b.dataset.play === MODE)) return;
     const why = lockReason(prefs, b.dataset.play);
     if (why) {
       toast({ kind: "lock", title: "Locked", text: why });
@@ -1914,7 +1921,8 @@
   function warmOthers() {
     if (PAGE_MODE === "mixed" && $("toolbar") && prefs && prefs.choose_game) api(root.dataset.warmUrl, { mode: PAGE_MODE }).catch(() => {});
   }
-  async function startFeed(fresh) {
+  async function startFeed(fresh, seq) {
+    const mySeq = seq !== undefined ? seq : ++feedSeq;
     // Switching game or focus: the beetle on screen stays, locked, with the slim bar, until the new one is in (#542)
     const keep = !!fresh && !$("stage").classList.contains("hidden");
     const before = phase;
@@ -1929,6 +1937,7 @@
     showError("");
     try {
       const data = await api(root.dataset.startUrl, { mode: PAGE_MODE, fresh: !!fresh });
+      if (mySeq !== feedSeq) return;
       roundId = data.round;
       updateChip(data.chip);
       renderPrefs(data.prefs);
@@ -1936,9 +1945,11 @@
       $("focus-line").classList.toggle("hidden", !data.focus || !!$("toolbar"));
       upcoming = null;
       await present(data.item);
+      if (mySeq !== feedSeq) return;
       feedNotes(data);   // the feed had to change game: say why
       warmOthers();
     } catch (e) {
+      if (mySeq !== feedSeq) return;
       if (keep) switching(false);
       if (keep) setPhase(before);
       else $("loading").classList.add("hidden");

@@ -388,7 +388,7 @@ class PageTests(ReadingCase):
         self.update("remove", "h1", note="Not in the paper")
         page = self.client.get(reverse("fact_game")).content.decode()
         for part in ("Your reading", "<dd>2</dd>", "<dd>0 of 1</dd>", "<dd>−15</dd>", "Not a proven reader yet", "you have 1",
-                     "<strong>+20</strong> settled", "first +15: an editor updated the fact", "<strong>−35</strong> check",
+                     "<strong>+20 pts</strong> &middot; settled", "first +15 pts: an editor updated the fact", "<strong>−35 pts</strong> &middot; check",
                      "no points", "Skipped", "Host plant = <i>Pinus radiata"):
             self.assertIn(part, page)
         self.assertEqual(scored(FactGameAnswer.objects.get(player=self.anna, kind="made", choice="yes")), COST)

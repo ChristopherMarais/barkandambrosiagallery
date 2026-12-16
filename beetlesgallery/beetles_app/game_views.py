@@ -763,7 +763,7 @@ def _item_images(rnd, index, extras=False):
     rois = _shown_rois(rnd.items[index])
     images = [{"url": image_previews.best_url_for(r, rnd.player), "box": _box(r), "thumb": game_answer_review.thumb_url(r),
                "small": _crop_url(rnd, index, i, r, "small"), "large": _crop_url(rnd, index, i, r, "large"),
-               "ar": game_crops.aspect(r), "aspect": r.aspect or ""}
+               "ar": game_crops.aspect(r)}
               for i, r in enumerate(rois)]
     if rnd.items[index].get("tiles"):
         return images
@@ -959,12 +959,16 @@ def _next_batch(rnd):
     ahead = _batch_ahead(rnd)
     if ahead is not None:
         first = _next_index(ahead, 0)
+        if first is not None and rnd.mode == GameRound.Mode.MIXED:
+            chosen = game.play_mode(rnd.player)
+            if chosen in game.BUILDERS and (ahead.items[first].get("mode") or ahead.mode) != chosen:
+                first = None
         if first is not None:
             from django.core.cache import cache
 
             ahead.notice = cache.get(AHEAD_NOTICE.format(ahead.id)) or ""
             return ahead, first
-        ahead.delete()   # its beetles have gone since
+        ahead.delete()   # its beetles have gone since, or the chosen game changed
     fresh = game_grow.start_round(rnd.player, rnd.mode, fresh_only=True)   # its first beetles now, the rest later
     return fresh, (_next_index(fresh, 0) if fresh else None)
 
@@ -1057,6 +1061,10 @@ def game_start(request):
     rnd = game.resumable_round(request.user, mode)
     fresh = bool((body or {}).get("fresh"))
     index = _next_index(rnd) if rnd and not fresh else None
+    if index is not None and mode == GameRound.Mode.MIXED:
+        chosen = game.play_mode(request.user)
+        if chosen in game.BUILDERS and (rnd.items[index].get("mode") or rnd.mode) != chosen:
+            index = None
     if index is None:
         if rnd is not None:
             _drop_ahead(rnd)
@@ -1118,6 +1126,7 @@ def game_prefs(request):
     body = _json_body(request) or {}
     info = game_levels.for_player(request.user)
     pref, _ = GamePreference.objects.get_or_create(player=request.user)
+    before = (pref.play_mode, pref.focus_rank, pref.focus_value)
     if "play_mode" in body:
         mode = body.get("play_mode")
         if mode not in GamePreference.PlayMode.values:
@@ -1146,6 +1155,11 @@ def game_prefs(request):
                 return JsonResponse({"error": f"Choose a {rank} from the list."}, status=400)
             pref.focus_rank, pref.focus_value = rank, canonical
     pref.save()
+    if (pref.play_mode, pref.focus_rank, pref.focus_value) != before:
+        rnd = game.resumable_round(request.user, GameRound.Mode.MIXED)
+        if rnd is not None:
+            _drop_ahead(rnd)
+            game.finish_round_later(rnd)
     return JsonResponse({"prefs": _prefs(request.user)})
 
 
