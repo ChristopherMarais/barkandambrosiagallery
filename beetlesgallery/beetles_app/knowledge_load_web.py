@@ -39,6 +39,22 @@ LOCK_TTL = 3600
 CHUNK_SIZE = 64 * 1024
 
 
+def stage_cache_key(job_id):
+    return f"knowledge_load:stage:{job_id}"
+
+
+def live_stage(job):
+    """Return the latest stage label, reading Redis during active atomic transactions."""
+    if job.status in (KnowledgeLoadJob.Status.QUEUED, KnowledgeLoadJob.Status.LOADING):
+        try:
+            cached = cache.get(stage_cache_key(job.pk))
+            if cached:
+                return str(cached)
+        except Exception:
+            pass
+    return job.stage
+
+
 PUBLIC_ERROR_MESSAGES = {
     "incomplete_upload": "The upload did not arrive completely. Please upload it again.",
     "missing_version": "Enter a label or version name (for example v2.29 or host-plants-2026).",
@@ -437,7 +453,12 @@ def run_load_job(job_id):
             raise CheckError("Staged upload file not found.", code="staged_missing")
 
         def say(message):
-            KnowledgeLoadJob.objects.filter(pk=job.pk).update(stage=str(message)[:120])
+            msg = str(message)[:120]
+            try:
+                cache.set(stage_cache_key(job.pk), msg, LOCK_TTL)
+            except Exception:
+                pass
+            KnowledgeLoadJob.objects.filter(pk=job.pk).update(stage=msg)
 
         if fmt in ("edge_csv", "edge_csv_gz"):
             release, hidden, n_facts, n_sources = knowledge_edge_csv.load(
@@ -489,6 +510,7 @@ def run_load_job(job_id):
         ])
         try:
             cache.delete(LOCK_KEY)
+            cache.delete(stage_cache_key(job.pk))
         except Exception:
             pass
     return job

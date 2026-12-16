@@ -157,7 +157,7 @@ def load_status(request, job_id):
         "version": job.version,
         "status": job.status,
         "status_display": job.get_status_display(),
-        "stage": job.stage,
+        "stage": loader.live_stage(job),
         "mode": summary.get("mode", "merge"),
         "facts_loaded": job.facts_loaded,
         "sources_loaded": job.sources_loaded,

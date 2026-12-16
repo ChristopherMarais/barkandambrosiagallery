@@ -25,6 +25,7 @@ from unittest import mock
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import Http404
 from django.test import RequestFactory, override_settings
@@ -601,3 +602,26 @@ class TaxonomyDataModalsAndSecurityTests(PageBehaviourCase):
         ok_data = resp_ok.json()
         self.assertTrue(ok_data["success"])
         self.assertIn("/my-uploads/facts/", ok_data["redirect"])
+
+    def test_live_stage_cache_visible_during_loading_and_cleared_on_finish(self):
+        self.client.force_login(self.admin_user)
+        job = KnowledgeLoadJob.objects.create(
+            version="live-stage",
+            status=KnowledgeLoadJob.Status.LOADING,
+            stage="Reading CSV rows...",
+            uploaded_by=self.admin_user,
+        )
+        cache.set(knowledge_load_web.stage_cache_key(job.pk), "Refreshing taxon summaries...", 60)
+        try:
+            resp = self.client.get(reverse("knowledge_load_status", args=[job.id]))
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.json()["stage"], "Refreshing taxon summaries...")
+
+            job.status = KnowledgeLoadJob.Status.DONE
+            job.stage = "Loaded."
+            job.save(update_fields=["status", "stage"])
+            resp_done = self.client.get(reverse("knowledge_load_status", args=[job.id]))
+            self.assertEqual(resp_done.json()["stage"], "Loaded.")
+        finally:
+            cache.delete(knowledge_load_web.stage_cache_key(job.pk))
+
