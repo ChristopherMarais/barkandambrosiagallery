@@ -203,6 +203,8 @@ group_shared,GET,sign in,not found,not found,not found,not found,not found,not f
 group_shared,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 image_browser,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 image_browser,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+image_preview,GET,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+image_preview,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 imageasset-classify,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
 imageasset-classify,GET,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
 imageasset-classify,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method

@@ -324,17 +324,19 @@ class ProgressiveTaxonImagesTests(PageBehaviourCase):
     def test_subfamily_cards_and_daughter_cards_render_progressive_full_src(self):
         browser_html = self.client.get(reverse("taxonomy_browser")).content.decode()
         self.assertIn('src="/media/thumbnails/ab/cd/sharp_96.webp"', browser_html)
-        self.assertIn('data-full-src="/media/originals/ab/cd/sharp.jpg"', browser_html)
+        self.assertIn(f'data-full-src="{self.asset.preview_url}"', browser_html)
+        self.assertNotIn("/media/originals/", browser_html)
         self.assertIn("window.progressiveImages(container)", browser_html)
         self.assertIn("window.progressiveImages(section)", browser_html)
 
         for rank, name in (("subfamily", "Sharpinae"), ("tribe", "Sharpini"), ("genus", "Sharpus")):
             panel = self.client.get(reverse("group_page", args=[rank, name]), {"panel": "1"}).content.decode()
             self.assertIn('src="/media/thumbnails/ab/cd/sharp_96.webp"', panel)
-            self.assertIn('data-full-src="/media/originals/ab/cd/sharp.jpg"', panel)
+            self.assertIn(f'data-full-src="{self.asset.preview_url}"', panel)
+            self.assertNotIn("/media/originals/", panel)
 
     def test_species_images_endpoint_returns_both_thumb_url_and_full_url(self):
-        # Second image with only image_file (no thumb_small) should still return full_url
+        # Second image with only image_file (no thumb_small) should still return full_url (web preview)
         full_only = make_image(
             thumb_small="",
             image_file="originals/ef/01/fullonly.jpg",
@@ -347,9 +349,9 @@ class ProgressiveTaxonImagesTests(PageBehaviourCase):
         imgs = res.json()["images"]
         self.assertEqual(len(imgs), 2)
         self.assertEqual(imgs[0]["thumb_url"], "/media/thumbnails/ab/cd/sharp_96.webp")
-        self.assertEqual(imgs[0]["full_url"], "/media/originals/ab/cd/sharp.jpg")
+        self.assertEqual(imgs[0]["full_url"], self.asset.preview_url)
         self.assertIsNone(imgs[1]["thumb_url"])
-        self.assertEqual(imgs[1]["full_url"], "/media/originals/ef/01/fullonly.jpg")
+        self.assertEqual(imgs[1]["full_url"], full_only.preview_url)
 
     def test_progressive_image_script_is_viewport_aware_and_concurrency_capped(self):
         script = (STATIC_JS / "progressive_image.js").read_text(encoding="utf-8")

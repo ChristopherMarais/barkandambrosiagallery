@@ -646,20 +646,34 @@
 
     if (viewMode === 'gallery') {
       // Show gallery, hide card
-      if (cardViewContainer) cardViewContainer.classList.add('hidden');
-      if (galleryViewContainer) galleryViewContainer.classList.remove('hidden');
+      if (cardViewContainer) {
+        cardViewContainer.classList.add('hidden');
+        cardViewContainer.hidden = true;
+      }
+      if (galleryViewContainer) {
+        galleryViewContainer.classList.remove('hidden');
+        galleryViewContainer.hidden = false;
+      }
 
       // Update button states
       if (cardViewBtn) cardViewBtn.classList.remove('active');
       if (galleryViewBtn) galleryViewBtn.classList.add('active');
+      if (galleryViewContainer && window.progressiveImages) window.progressiveImages(galleryViewContainer);
     } else {
       // Show card, hide gallery
-      if (cardViewContainer) cardViewContainer.classList.remove('hidden');
-      if (galleryViewContainer) galleryViewContainer.classList.add('hidden');
+      if (cardViewContainer) {
+        cardViewContainer.classList.remove('hidden');
+        cardViewContainer.hidden = false;
+      }
+      if (galleryViewContainer) {
+        galleryViewContainer.classList.add('hidden');
+        galleryViewContainer.hidden = true;
+      }
 
       // Update button states
       if (cardViewBtn) cardViewBtn.classList.add('active');
       if (galleryViewBtn) galleryViewBtn.classList.remove('active');
+      if (cardViewContainer && window.progressiveImages) window.progressiveImages(cardViewContainer);
     }
 
     // Save preference

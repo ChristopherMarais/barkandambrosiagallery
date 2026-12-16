@@ -28,7 +28,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from . import fact_game, game, game_board, game_checked, game_discoveries, game_feedback, game_queue, game_levels, game_rewards, game_scoring, game_tips, game_trust
-from . import game_answer_review, game_applied, game_crops, game_history_rounds
+from . import game_answer_review, game_applied, game_crops, game_history_rounds, image_previews
 from . import game_grid_ladder, game_grow, game_warm
 from . import game_taxa as taxa_tree
 from .areas import ANNOTATE, BOXES, GAME_ADMIN, GAME_FLAG, GAME_PLAY, VALIDATE, area_required, has_area
@@ -544,7 +544,7 @@ def game_round_review(request, round_id):
         return redirect("game_play", mode=rnd.mode)
     # opened from History filtered to one game (#574): a mixed session shows that game's answers only
     only = request.GET.get("game") if request.GET.get("game") in game_levels.GAMES else ""
-    feedback = game_feedback.round_feedback(rnd, mode=only)
+    feedback = game_feedback.round_feedback(rnd, mode=only, viewer=request.user)
     return render(request, "beetles/game_round_review.html", {
         "round": rnd, "only": only, "only_label": game_levels.GAME_NAMES.get(only, ""),
         "feedback": feedback,
@@ -757,7 +757,7 @@ def _item_images(rnd, index, extras=False):
     (game_levels.SPECIMEN_PHOTOS). Odd One Out shows its beetles in a grid, each on its own (no other photos of them).
     """
     rois = _shown_rois(rnd.items[index])
-    images = [{"url": r.display_url, "box": _box(r), "thumb": game_answer_review.thumb_url(r),
+    images = [{"url": image_previews.best_url_for(r, rnd.player), "box": _box(r), "thumb": game_answer_review.thumb_url(r),
                "small": _crop_url(rnd, index, i, r, "small"), "large": _crop_url(rnd, index, i, r, "large"),
                "ar": game_crops.aspect(r)}
               for i, r in enumerate(rois)]
@@ -770,7 +770,7 @@ def _item_images(rnd, index, extras=False):
             if more:
                 image["more"] = len(more)
                 if unlocked:
-                    image["photos"] = [dict(game_answer_review.photo(m), aspect=m.aspect or "") for m in more]
+                    image["photos"] = [dict(game_answer_review.photo(m, user=rnd.player), aspect=m.aspect or "") for m in more]
     return images
 
 

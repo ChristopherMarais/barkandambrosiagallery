@@ -1,4 +1,5 @@
 import os
+import mimetypes
 import zipfile
 import uuid
 import json
@@ -13,6 +14,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
 from django.db import transaction
 from django.conf import settings
 from django.contrib import messages
@@ -27,7 +29,8 @@ from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.core.files.storage import default_storage
 from django.core.management import CommandError, call_command
 
-from . import chunked_upload, knowledge, knowledge_edits, knowledge_people
+from beetlesgallery.cache_policy import MEDIA_IMAGE_CACHE
+from . import chunked_upload, image_previews, knowledge, knowledge_edits, knowledge_people
 from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_RECOMMEND, ANNOTATE, BOXES,
                     BROWSE_IMAGES, BULK_FACTS, FACTS, FLAG_IMAGES, LOAD_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE,
                     TAXONOMY_EDIT_AREAS, UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
@@ -932,12 +935,17 @@ def beetle_detail(request, beetle_id):
     else:
         ref_version = "Database Managed (No Sync History)"
 
+    can_download_original = image_previews.can_access_originals(request.user)
+    photo_url = beetle.display_url if can_download_original else beetle.preview_url
+
     return render(
         request,
         "beetles/detail.html",
         {
             "report_reasons": REPORT_REASONS,
             "beetle": beetle, 
+            "photo_url": photo_url,
+            "can_download_original": can_download_original,
             # every other name this ROI was given, most recent first (the shown one is the most reliable)
             "other_names": list(beetle.names.exclude(valid_species_id=beetle.depicts_valid_name_id or "").select_related("taxon")[:20]),
             "ref_species": ref_species, 
@@ -956,6 +964,29 @@ def beetle_detail(request, beetle_id):
             TAB_CURRENT_KEY: "__none__",
         },
     )
+
+
+@require_GET
+def image_preview_serve(request, asset_id):
+    """Serve a cached ~720px WebP web preview for an ImageAsset (publicly cacheable)."""
+    asset = ImageAsset.objects.filter(pk=asset_id, is_deleted=False).first()
+    if asset is None or not asset.image_file:
+        raise Http404("Image not found.")
+    path, content_type = image_previews.ensure_preview(asset)
+    if path is not None:
+        response = FileResponse(open(path, "rb"), content_type=content_type)
+        response["Cache-Control"] = MEDIA_IMAGE_CACHE
+        return response
+    if asset.thumb_small and asset.thumb_small.name:
+        try:
+            if asset.thumb_small.storage.exists(asset.thumb_small.name):
+                ctype = mimetypes.guess_type(asset.thumb_small.name)[0] or "image/webp"
+                response = FileResponse(asset.thumb_small.open("rb"), content_type=ctype)
+                response["Cache-Control"] = "public, max-age=300"
+                return response
+        except OSError:
+            logger.warning("Could not open fallback thumbnail for image %s", asset.id, exc_info=True)
+    raise Http404("Preview not available.")
 
 
 @never_cache
@@ -1670,7 +1701,7 @@ CLASSIFIER_GALLERY_EXAMPLES = [
 ]
 
 
-def _classifier_examples():
+def _classifier_examples(user=None):
     """The examples with the address of their photo: the built-in files, then the gallery photos that are there."""
     from django.templatetags.static import static
 
@@ -1679,7 +1710,7 @@ def _classifier_examples():
         asset = _gallery_photo(ex["asset"])
         if asset is None:
             continue
-        src = asset.display_url
+        src = image_previews.best_url_for(asset, user)
         examples.append({**ex, "src": src, "file": os.path.basename(src.split("?")[0]) or "example.jpg",
                          "credit": asset.photographer or asset.image_institution or "", "licence": ""})
     return examples
@@ -1752,13 +1783,13 @@ def tool_classify(request):
     gallery_photo = None
     if asset is not None:
         # its thumbnail and size too, so the page shows the small one at once, at its full size, until the photo is in (#607)
-        gallery_photo = {"id": str(asset.id), "url": asset.display_url,
+        gallery_photo = {"id": str(asset.id), "url": image_previews.best_url_for(asset, request.user),
                          "thumb": asset.thumb_small.url if asset.thumb_small else "",
                          "width": asset.image_width, "height": asset.image_height}
     from . import ibbi_species
 
     return render(request, 'beetles/tool_classify.html', {
-        'examples': _classifier_examples(), 'ibbi_docs_url': ibbi_models.IBBI_DOCS_URL, 'gallery_photo': gallery_photo,
+        'examples': _classifier_examples(request.user), 'ibbi_docs_url': ibbi_models.IBBI_DOCS_URL, 'gallery_photo': gallery_photo,
         'keep_threshold': classify_assist.KEEP_THRESHOLD, 'lowest_threshold': classify_assist.LOWEST_THRESHOLD,
         # what each model can name ("See which" under the model picker)
         'model_taxa': ibbi_species.page_data(), 'model_summary': ibbi_species.summary(ibbi_models.DEFAULT),
@@ -2096,7 +2127,7 @@ def species_images(request):
             continue
         seen_assets.add(asset.pk)
         thumb_url = asset.thumb_small.url if asset.thumb_small else None
-        full_url = asset.display_url or thumb_url
+        full_url = asset.preview_url or thumb_url
         images.append({
             "beetle_id": str(b.id),
             "thumb_url": thumb_url,

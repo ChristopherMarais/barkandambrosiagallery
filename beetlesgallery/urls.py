@@ -4,11 +4,12 @@ from django.contrib import admin
 from django.urls import path, re_path, include
 from django.conf import settings
 from django.conf.urls.static import static
-from django.http import Http404
+from django.http import Http404, HttpResponseForbidden
+from django.utils.cache import patch_vary_headers
 from django.views.generic import RedirectView, TemplateView
 from django.views.static import serve
 
-from beetlesgallery.cache_policy import media_cache_control
+from beetlesgallery.cache_policy import is_gated_media, media_cache_control, normalize_media_path
 from beetlesgallery.beetles_app import views as beetles_views
 from beetlesgallery.beetles_app import chunked_upload
 from beetlesgallery.beetles_app import game_views
@@ -115,6 +116,7 @@ urlpatterns = [
 
     path('beetles/<uuid:beetle_id>/', beetles_views.beetle_detail, name='beetle_detail'),
     path('beetles/<uuid:beetle_id>/report/', roi_reports.report_roi, name='report_roi'),
+    path('images/<uuid:asset_id>/preview/', beetles_views.image_preview_serve, name='image_preview'),
 
     # --- Tools ---
     path('upload/', beetles_views.upload_file, name='upload'),
@@ -195,18 +197,30 @@ PRIVATE_MEDIA = re.compile(r"(^|/)\.|\.(sql|sql\.gz|dump|log)$", re.I)
 
 
 def media_serve_with_cache(request, path, document_root=None, show_indexes=False):
-    if PRIVATE_MEDIA.search(path):
+    normalized = normalize_media_path(path)
+    if PRIVATE_MEDIA.search(path) or PRIVATE_MEDIA.search(normalized):
         raise Http404
+    gated = is_gated_media(normalized)
+    if gated:
+        from beetlesgallery.beetles_app.image_previews import can_access_originals
+
+        if not can_access_originals(getattr(request, "user", None)):
+            response = HttpResponseForbidden("Full-resolution images require download access.")
+            response["Cache-Control"] = "no-store"
+            response["Vary"] = "Cookie"
+            return response
+    if document_root is None:
+        document_root = settings.MEDIA_ROOT
     response = serve(request, path, document_root, show_indexes)
-    # Images cache for a year (their names are SHA-256 hashes); other media for 30 days. Browser and Cloudflare.
-    response["Cache-Control"] = media_cache_control(path)
+    # Public derivatives cache for a year on browser & Cloudflare; gated originals stay strictly private + Vary: Cookie.
+    response["Cache-Control"] = media_cache_control(normalized)
+    if gated:
+        patch_vary_headers(response, ("Cookie",))
     return response
 
 # Serve Media Files (User Uploads) manually since we don't have Nginx
 urlpatterns += [
-    re_path(r'^media/(?P<path>.*)$', media_serve_with_cache, {
-        'document_root': settings.MEDIA_ROOT,
-    }),
+    re_path(r'^media/(?P<path>.*)$', media_serve_with_cache),
 ]
 
 if settings.DEBUG:

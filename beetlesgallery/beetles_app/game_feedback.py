@@ -105,14 +105,16 @@ def grid_verdict(grid):
     return "right" if grid["perfect"] else "partly" if grid["right"] and not grid["wrong"] else "wrong"
 
 
-def _side(roi, player_reports, others):
+def _side(roi, player_reports, others, user=None):
     """What the database says about one ROI in a feedback item."""
+    from . import image_previews
+
     verified = bool(roi.bbox_is_validated and roi.taxon)
     report = player_reports.get(roi.id)
     return {
         "roi_id": str(roi.id),
         "image_id": str(roi.image_asset_id) if roi.image_asset_id else "",
-        "url": roi.display_url,
+        "url": image_previews.best_url_for(roi, user),
         "box": [roi.bbox_x, roi.bbox_y, roi.bbox_width, roi.bbox_height],
         "verified": verified,
         "label": _label(roi.taxon),
@@ -121,7 +123,7 @@ def _side(roi, player_reports, others):
     }
 
 
-def round_feedback(rnd, mode=""):
+def round_feedback(rnd, mode="", viewer=None):
     """Every answered item of a finished round with the database's view of it; with ``mode``, that game's only."""
     answers = list(
         rnd.answers.filter(**({"mode": mode} if mode else {})).select_related("roi__taxon", "roi__image_asset", "roi_b__taxon", "roi_b__image_asset", "points")
@@ -143,6 +145,7 @@ def round_feedback(rnd, mode=""):
         if deepest:
             others[entry["roi"].id] = {"value": deepest["value"], "answers": entry["answers"]}
 
+    viewer_user = viewer if viewer is not None else rnd.player
     items = []
     right = scored = 0
     for a in answers:
@@ -153,7 +156,7 @@ def round_feedback(rnd, mode=""):
             sides = []
             for i, tile in enumerate(shown):
                 if tile is not None:
-                    side = _side(tile, player_reports, others)
+                    side = _side(tile, player_reports, others, user=viewer_user)
                     side.update(state=grid["tiles"][i], picked=i in set(a.picks or []), odd=False,
                                 flagged=i in set(a.flagged or []),
                                 label=_rank_label(tile.taxon, a.grid_rank))   # only as far as the round showed
@@ -173,7 +176,7 @@ def round_feedback(rnd, mode=""):
                 odd_places |= {i for i, state in enumerate(states) if state in ("right", "missed")}
             for i, tile_id in enumerate(a.tiles or []):
                 if str(tile_id) in tiles:
-                    side = _side(tiles[str(tile_id)], player_reports, others)
+                    side = _side(tiles[str(tile_id)], player_reports, others, user=viewer_user)
                     side["picked"] = not a.skipped and i in picked
                     side["odd"] = i in odd_places
                     side["flagged"] = i in set(a.flagged or [])
@@ -189,9 +192,9 @@ def round_feedback(rnd, mode=""):
             truth_odd = {"rank": a.grid_rank, "group": (a.grid_group or {}).get(a.grid_rank, ""),
                          "odd_name": ", ".join(names), "count": len(odd_places)}
         else:
-            sides = [_side(a.roi, player_reports, others)]
+            sides = [_side(a.roi, player_reports, others, user=viewer_user)]
         if a.mode not in ("odd", "select") and a.roi_b_id:
-            sides.append(_side(a.roi_b, player_reports, others))
+            sides.append(_side(a.roi_b, player_reports, others, user=viewer_user))
             if rnd.items[a.index].get("flip"):
                 sides.reverse()
         verdict = select_verdict if a.mode == "select" else _verdict(a) if a.is_check and not a.score_hold else None

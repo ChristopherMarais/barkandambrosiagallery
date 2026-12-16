@@ -623,7 +623,7 @@
 
           {% if image.thumb_small %}
           <div class="bv-img-frame{% if image.is_portrait %} bv-img-portrait{% endif %}"{% if image.thumb_aspect %} data-has-aspect="1" style="aspect-ratio: {{ image.thumb_aspect }};"{% endif %}>
-            <img src="{{ image.thumb_small.url }}" alt="" {% thumb_size image %} class="bv-img" loading="lazy" decoding="async">
+            <img src="{{ image.thumb_small.url }}"{% if image.display_url %} data-full-src="{{ image.display_url }}" data-thumb{% endif %} alt="" {% thumb_size image %} class="bv-img" loading="lazy" decoding="async">
             {% for roi in image.active_rois %}{% if roi.bbox_x is not None %}
             <span class="roi-box" title="{{ roi.taxon.scientific_name|default:'No name' }}"
               style="left: {{ roi.bbox_x|percent }}%; top: {{ roi.bbox_y|percent }}%; width: {{ roi.bbox_width|percent }}%; height: {{ roi.bbox_height|percent }}%;"></span>

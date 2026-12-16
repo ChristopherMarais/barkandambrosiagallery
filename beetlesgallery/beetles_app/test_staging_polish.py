@@ -22,7 +22,8 @@ class TaxonPhotoTests(PageBehaviourCase):
     def test_only_the_large_photo_of_a_species_gets_the_whole_image(self):
         photos, n = knowledge.images("T-1")
         self.assertEqual(n, 2)
-        self.assertIn("originals/", photos[0]["full"])
+        self.assertIn("/preview/", photos[0]["full"])
+        self.assertNotIn("originals/", photos[0]["full"])
         self.assertEqual(photos[1]["full"], "")
         self.assertContains(self.client.get(reverse("species_page", args=["T-1"])), "data-full-src=", count=1)
 

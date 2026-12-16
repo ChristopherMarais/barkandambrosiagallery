@@ -120,10 +120,18 @@ class GalleryPhotoTests(ClassifyCase):
             post.assert_not_called()
 
     def test_the_page_shows_the_gallery_photo_ready_to_classify(self):
+        # Anonymous visitors get the web preview URL (never the gated original)
         page = self.client.get(reverse("tool_classify"), {"asset": str(self.asset.id)}).content.decode()
         start = page.index('<script id="gallery-photo" type="application/json">') + len('<script id="gallery-photo" type="application/json">')
         photo = json.loads(page[start:page.index("</script>", start)])
-        self.assertEqual({k: photo[k] for k in ("id", "url")}, {"id": str(self.asset.id), "url": self.asset.display_url})
+        self.assertEqual({k: photo[k] for k in ("id", "url")}, {"id": str(self.asset.id), "url": self.asset.preview_url})
+        # Signed-in accounts with download access get the full display URL
+        self.client.force_login(self.user)
+        signed_page = self.client.get(reverse("tool_classify"), {"asset": str(self.asset.id)}).content.decode()
+        s_start = signed_page.index('<script id="gallery-photo" type="application/json">') + len('<script id="gallery-photo" type="application/json">')
+        signed_photo = json.loads(signed_page[s_start:signed_page.index("</script>", s_start)])
+        self.assertEqual({k: signed_photo[k] for k in ("id", "url")}, {"id": str(self.asset.id), "url": self.asset.display_url})
+        self.client.logout()
         for other in ("not-an-id", str(uuid.uuid4())):
             self.assertNotIn('id="gallery-photo"', self.client.get(reverse("tool_classify"), {"asset": other}).content.decode())
 

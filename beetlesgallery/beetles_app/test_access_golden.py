@@ -70,6 +70,7 @@ PARAMS = {
     "interactions_download": lambda f, who: {"name": "dataset", "ext": "csv"},
     "beetle_detail": lambda f, who: {"beetle_id": f["beetle"]},
     "report_roi": lambda f, who: {"beetle_id": f["beetle"]},
+    "image_preview": lambda f, who: {"asset_id": f["image"]},
     "bulk_validate_image_detail": lambda f, who: {"image_id": f["image"]},
     "facts_upload": lambda f, who: {"upload_id": f["facts_upload"]},
     "knowledge_load_start": lambda f, who: {"job_id": f["knowledge_load_job"]},
