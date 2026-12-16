@@ -561,8 +561,9 @@ class PrimarySourceLinksTests(KnowledgeCase):
             self.assertEqual(item["target"], "_blank")
             self.assertEqual(item["rel"], "noopener")
             self.assertEqual(item["aria_label"], "Open primary source")
-            self.assertEqual(item["text"], "↗")
             self.assertTrue(item["href"].startswith(("https://", "http://")), item["href"])
+        self.assertIn("fi-rr-arrow-up-right-from-square", panel_html)
+        self.assertNotIn("↗", panel_html)
         self.assertFalse(any(h.lower().startswith("javascript:") for h in parser.all_hrefs))
 
 

@@ -13,7 +13,7 @@
           <span class="kg-works">View sources</span>
         </button>
         {% if areas.facts_vote %}<button type="button" class="kg-flag-icon-btn" data-fact-flag="{{ item.fact }}" title="Flag this fact for editor review" aria-label="Flag fact for review"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>{% endif %}
-        {% if item.source_url %}<a href="{{ item.source_url }}" target="_blank" rel="noopener" class="kg-src-link" data-testid="fact-primary-source" title="Source: {{ item.source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}
+        {% if item.source_url %}<a href="{{ item.source_url }}" target="_blank" rel="noopener" class="kg-src-link" data-testid="fact-primary-source" title="Source: {{ item.source_label|default:'Open primary source' }}" aria-label="Open primary source"><i class="fi fi-rr-arrow-up-right-from-square" aria-hidden="true"></i></a>{% endif %}
       </div>
     </li>
     {% endfor %}

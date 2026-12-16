@@ -20,7 +20,7 @@
   {% if others %}
   <div class="kg-others">
     <b>Other sources say</b>
-    <span class="kg-pills">{% for f in others %}<span class="kg-pill-wrap"><button type="button" class="kg-pill kg-pill-differ" data-fact="{{ f.fact_id }}">{% if f.predicate == "has_host" %}it is a host{% elif f.predicate == "not_a_host" %}it is not a host{% else %}{{ f.label }}{% if f.sex %} <small>{{ f.sex }}</small>{% endif %}{% endif %}</button>{% if f.primary_source_url %}<a href="{{ f.primary_source_url }}" target="_blank" rel="noopener" class="kg-src-link kg-src-link--pill" data-testid="fact-primary-source" title="Source: {{ f.primary_source_label|default:'Open primary source' }}" aria-label="Open primary source">↗</a>{% endif %}</span>{% endfor %}</span>
+    <span class="kg-pills">{% for f in others %}<span class="kg-pill-wrap"><button type="button" class="kg-pill kg-pill-differ" data-fact="{{ f.fact_id }}">{% if f.predicate == "has_host" %}it is a host{% elif f.predicate == "not_a_host" %}it is not a host{% else %}{{ f.label }}{% if f.sex %} <small>{{ f.sex }}</small>{% endif %}{% endif %}</button>{% if f.primary_source_url %}<a href="{{ f.primary_source_url }}" target="_blank" rel="noopener" class="kg-src-link kg-src-link--pill" data-testid="fact-primary-source" title="Source: {{ f.primary_source_label|default:'Open primary source' }}" aria-label="Open primary source"><i class="fi fi-rr-arrow-up-right-from-square" aria-hidden="true"></i></a>{% endif %}</span>{% endfor %}</span>
   </div>
   {% endif %}
 

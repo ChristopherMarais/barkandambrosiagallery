@@ -124,9 +124,10 @@ button.kg-row:hover { background: #f3f4f6; }
 .kg-pills { display: inline-flex; flex-wrap: wrap; gap: 0.3rem; }
 .kg-pill-wrap { display: inline-flex; align-items: center; gap: 0.15rem; }
 .kg-pill-wrap[hidden] { display: none; }
-.kg-src-link { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.65rem; height: 1.65rem; border-radius: 0.375rem; font-size: 0.8rem; line-height: 1; color: #6b7280; text-decoration: none; transition: color 0.15s, background-color 0.15s; }
+.kg-src-link { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.65rem; height: 1.65rem; border-radius: 0.375rem; font-size: 0.78rem; line-height: 1; color: #6b7280; text-decoration: none; transition: color 0.15s, background-color 0.15s; }
+.kg-src-link i { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
 .kg-src-link:hover, .kg-src-link:focus-visible { color: #111827; background: #f3f4f6; }
-.kg-src-link--pill { width: 1.35rem; height: 1.35rem; font-size: 0.72rem; }
+.kg-src-link--pill { width: 1.35rem; height: 1.35rem; font-size: 0.68rem; }
 @media (pointer: coarse) { .kg-src-link { min-width: 2.25rem; min-height: 2.25rem; } }
 .kg-pill { font-size: 0.8125rem; line-height: 1.25rem; padding: 0.05rem 0.55rem; color: #1f2937; background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 999px; text-align: left; }
 .kg-pill[hidden] { display: none; }
