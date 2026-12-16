@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% load static beetle_tags %}
+{% block title %}Morphology | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/morph_game.css' %}">{% endblock %}
+
+{% block content %}
+<div class="mg-page" id="morph-game"
+  data-next="{% url 'morph_game_next' %}"
+  data-taxa-url="{% url 'game_taxa' %}"
+  data-prefs-url="{% url 'game_prefs' %}"
+  data-play-url="{% url 'game_play' 'mixed' %}"
+  data-submode="{{ submode|default:'' }}"
+  data-region="{{ region|default:'' }}"
+  data-group="{{ group|default:'' }}">
+
+  {% if available %}
+  <div class="mg-toolbar" data-testid="mg-toolbar">
+    <nav class="mg-modes" aria-label="Game modes" data-testid="mg-mode-bar">
+      <button type="button" data-mg-mode="both"
+        data-unlocked="{% if choose_game %}1{% else %}0{% endif %}"
+        data-lock="Choosing your game unlocks at level {{ choose_game_level }}."
+        class="mg-mode-all{% if not choose_game %} mg-mode-locked{% endif %}">
+        {% if choose_game %}<i class="fi fi-rr-shuffle" aria-hidden="true"></i>{% else %}<i class="fi fi-rr-lock" aria-hidden="true"></i>{% endif %}All modes
+      </button>
+      <div class="mg-mode-group">
+        {% for m in play_modes %}
+        <button type="button" data-mg-mode="{{ m.key }}"
+          data-unlocked="{% if m.unlocked %}1{% else %}0{% endif %}"
+          data-choose="{% if choose_game %}1{% else %}0{% endif %}"
+          data-lock="{% if not m.unlocked %}{{ m.name }} unlocks at level {{ m.level }}.{% endif %}"
+          class="mg-mode-btn{% if not m.unlocked %} mg-mode-locked{% endif %}">
+          {% if not m.unlocked %}<i class="fi fi-rr-lock" aria-hidden="true"></i>{% endif %}{{ m.name }}
+        </button>
+        {% endfor %}
+        {% if source_on %}<a href="{% url 'fact_game' %}" data-testid="mg-mode-source" class="mg-mode-btn">Fact Check</a>{% endif %}
+        <span class="mg-mode-btn mg-mode-active" aria-current="page">Morphology</span>
+      </div>
+    </nav>
+    <button type="button" id="mg-focus-btn" data-testid="mg-focus-btn"
+      class="mg-focus-btn hit-area{% if region or active_focus or group %} is-active{% endif %}"
+      aria-haspopup="dialog" aria-controls="mg-focus-dialog"
+      title="Filter by body part or taxon">
+      <i class="fi fi-rr-bullseye" aria-hidden="true"></i>
+      <span id="mg-focus-label">{{ focus_label|default:"Focus" }}</span>
+    </button>
+  </div>
+  {% endif %}
+
+  <div class="mg-head">
+    <h1 class="page-title">Morphology</h1>
+    <div class="mg-head-actions">
+      {% if can_seed %}
+      <a href="{% url 'morph_game_seed' %}" class="btn-secondary mg-seed-link" data-testid="mg-seed-link">
+        <i class="fi fi-rr-marker" aria-hidden="true"></i> Seed pins
+      </a>
+      {% endif %}
+      <button type="button" id="mg-info-btn" data-testid="mg-info-btn"
+        data-info-dialog-open="mg-info-dialog" aria-haspopup="dialog" aria-controls="mg-info-dialog"
+        class="btn-secondary btn-info-icon h-9 w-9 p-0 justify-center hit-area"
+        title="How Morphology works" aria-label="How Morphology works">
+        <i class="fi fi-rr-info text-base" aria-hidden="true"></i>
+      </button>
+    </div>
+  </div>
+
+  <div id="mg-toasts" class="mg-toasts" aria-live="polite" aria-atomic="false"></div>
+
+  {% if available %}
+  <form id="mg-filter-form" method="post" action="{% url 'morph_game_next' %}" data-mg="filter" hidden>{% csrf_token %}
+    <input type="hidden" name="submode" id="mg-input-submode" value="{{ submode|default:'' }}">
+    <input type="hidden" name="region" id="mg-input-region" value="{{ region|default:'' }}">
+    <input type="hidden" name="group" id="mg-input-group" value="{{ group|default:'' }}">
+  </form>
+
+  <div class="mg-submode-bar" role="group" aria-label="Morphology mode" data-testid="mg-submode-bar">
+    <button type="button" data-mg-submode="" data-testid="mg-submode-all"
+      class="mg-submode-btn{% if not submode %} mg-submode-active{% endif %}"
+      aria-pressed="{% if not submode %}true{% else %}false{% endif %}">All</button>
+    <button type="button" data-mg-submode="locate" data-testid="mg-submode-locate"
+      class="mg-submode-btn{% if submode == 'locate' %} mg-submode-active{% endif %}"
+      aria-pressed="{% if submode == 'locate' %}true{% else %}false{% endif %}">Locate &amp; Check</button>
+    <button type="button" data-mg-submode="match" data-testid="mg-submode-match"
+      class="mg-submode-btn{% if submode == 'match' %} mg-submode-active{% endif %}"
+      aria-pressed="{% if submode == 'match' %}true{% else %}false{% endif %}">Match the Beetle</button>
+  </div>
+
+  <div id="mg-card" aria-live="polite">
+    <div class="mg-wait">
+      <span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>
+      <span>Loading</span>
+    </div>
+  </div>
+  <noscript><p class="mg-none">This game needs JavaScript.</p></noscript>
+
+  {% if focus_ranks %}{{ focus_ranks|json_script:"mg-focus-ranks-data" }}{% elif unlocks.focus_ranks %}{{ unlocks.focus_ranks|json_script:"mg-focus-ranks-data" }}{% endif %}
+  {{ active_focus|json_script:"mg-active-focus-data" }}
+
+  <dialog id="mg-focus-dialog" class="mg-dialog" data-testid="mg-focus-dialog" aria-labelledby="mg-focus-dialog-title">
+    <div class="mg-dialog-head">
+      <h2 id="mg-focus-dialog-title">Focus</h2>
+      <button type="button" id="mg-focus-close" class="mg-dialog-close hit-area" aria-label="Close">
+        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="mg-dialog-body">
+      <div class="mg-field-group">
+        <label class="mg-field-label" for="mg-focus-region">Body part</label>
+        <select id="mg-focus-region" class="select-chevron mg-dialog-select" data-testid="mg-focus-region">
+          <option value="">All visible parts</option>
+          {% for key, label in body_groups %}
+          <option value="{{ key }}"{% if key == region %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if focus_ranks or unlocks.focus_ranks %}
+      <div class="mg-field-group">
+        <span class="mg-field-label">Taxon focus</span>
+        <p class="mg-hint" style="margin-top:0">Focus on one subfamily, tribe, or genus across games.</p>
+        <div id="mg-focus-ranks" class="mg-rank-grid"></div>
+        <label class="mg-sr" for="mg-focus-taxon">Taxon</label>
+        <select id="mg-focus-taxon" class="select-chevron mg-dialog-select" disabled></select>
+      </div>
+      {% endif %}
+      <p id="mg-focus-error" class="mg-error" role="alert" hidden></p>
+    </div>
+    <div class="mg-dialog-foot">
+      <button type="button" id="mg-focus-clear" class="btn-secondary mg-tap" data-testid="mg-focus-clear">Show everything</button>
+      <button type="button" id="mg-focus-apply" class="btn-primary mg-tap" data-testid="mg-focus-apply">Apply focus</button>
+    </div>
+  </dialog>
+
+  <dialog id="mg-lightbox" class="mg-dialog mg-lightbox" data-testid="mg-lightbox" aria-labelledby="mg-lightbox-title">
+    <div class="mg-dialog-head">
+      <h2 id="mg-lightbox-title">Inspect specimen</h2>
+      <button type="button" id="mg-lightbox-close" class="mg-dialog-close hit-area" aria-label="Close">
+        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="mg-lightbox-body">
+      <img id="mg-lightbox-img" class="mg-lightbox-img" src="" alt="Full specimen crop">
+    </div>
+    <div class="mg-dialog-foot">
+      <span class="mg-hint" style="margin:0 auto 0 0;">Click image to zoom in or out.</span>
+      <button type="button" id="mg-lightbox-close-btn" class="btn-secondary">Close</button>
+    </div>
+  </dialog>
+  {% else %}
+  <p class="mg-none" data-testid="mg-nothing">No morphology questions are available yet. Questions appear here once validated specimen photos and morphological traits are loaded.</p>
+  {% endif %}
+
+  <section id="mg-stats" class="mg-stats">{% include "beetles/includes/morph_game_stats.html" %}</section>
+
+  <dialog id="mg-info-dialog" class="page-info-dialog" data-testid="mg-info-dialog" aria-labelledby="mg-info-title">
+    <div class="page-info-head">
+      <h2 id="mg-info-title" class="page-info-title">How Morphology works</h2>
+      <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close">
+        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="page-info-body">
+      <dl class="page-info-list">
+        <div>
+          <dt>Locate &amp; Check</dt>
+          <dd>Tap the requested body part directly on the specimen photo to place a pin, then check whether the literature trait matches what you see.</dd>
+        </div>
+        <div>
+          <dt>Match the Beetle</dt>
+          <dd>Compare four specimen photos and choose the beetle that displays the target morphological trait.</dd>
+        </div>
+        <div>
+          <dt>Not visible &amp; Skip</dt>
+          <dd>If a structure is hidden from that camera angle or unclear, select <strong>Not visible in this photo</strong> or <strong>Skip</strong> &mdash; neither costs points.</dd>
+        </div>
+        <div>
+          <dt>Focus &amp; lighting</dt>
+          <dd>Use <strong>Focus</strong> in the mode bar to narrow by body part or taxon, and use the corner <strong>Lighting</strong> and zoom controls to inspect dark or fine features.</dd>
+        </div>
+      </dl>
+    </div>
+    <div class="page-info-foot" style="justify-content: space-between; align-items: center;">
+      <a href="{% url 'game_how' %}#morphology" class="mg-link text-sm">Full rules</a>
+      <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
+    </div>
+  </dialog>
+</div>
+{% endblock %}
+
+{% block extra_js %}{% if available %}<script src="{% static 'js/morph_game.js' %}"></script>{% endif %}{% endblock %}

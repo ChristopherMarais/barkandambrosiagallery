@@ -1,0 +1,196 @@
+{% comment %}
+One Morphology question card: either Format 1 ("check_photo" / Locate & Check) or Format 2 ("match_beetle" / Match the Beetle).
+Rendered server-side and injected into #mg-card. Never reveals species name, correct option, or beetle ID before answering.
+{% endcomment %}
+{% if q %}
+{% if q.format == "check_photo" %}
+{% with part_label=q.body_part_display|default:q.body_part small_url=q.photo.small|default:q.crop_small large_url=q.photo.large|default:q.crop_large view_label=q.photo.view|default:q.aspect %}
+<form class="mg-card" method="post" action="{% url 'morph_game_answer' %}" data-mg="answer" data-format="check_photo" data-testid="mg-locate-card">{% csrf_token %}
+  <input type="hidden" name="id" value="{{ q.id }}">
+  <input type="hidden" name="seconds" value="">
+  <input type="hidden" name="pin_x" value="" data-mg="pin-x">
+  <input type="hidden" name="pin_y" value="" data-mg="pin-y">
+  {% if note %}<p class="mg-note" role="status">{{ note }}</p>{% endif %}
+
+  <div class="mg-step-bar">
+    {% if q.needs_pin %}
+    <p class="mg-step-prompt" data-testid="mg-pin-prompt">
+      <span class="mg-step-pill" data-mg="step1-pill">Step 1</span>
+      Tap the <strong>{{ part_label }}</strong> on the beetle
+    </p>
+    {% else %}
+    <p class="mg-step-prompt" data-testid="mg-spotlight-prompt">
+      <span class="mg-step-pill">{{ part_label|capfirst }}</span>
+      {% if q.trait_title %}<span>{{ q.trait_title }}</span>{% endif %}
+    </p>
+    {% endif %}
+  </div>
+
+  <div class="mg-photo-wrap" data-mg="photo-wrap" data-crop-pad="0.25" data-needs-pin="{% if q.needs_pin %}1{% else %}0{% endif %}">
+    {% if view_label %}<span class="mg-view-pill">{{ view_label }}</span>{% endif %}
+    <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" hidden>
+      <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
+    </button>
+
+    <div class="mg-photo-viewport">
+      <div class="mg-photo-canvas" data-mg="photo-canvas">
+        <img class="mg-photo-img" src="{{ small_url }}" data-large="{{ large_url }}" alt="Beetle specimen photo" draggable="false" data-mg="photo-img">
+        <div class="mg-pin-overlay" data-mg="pin-overlay">
+          {% if q.needs_pin %}
+          <span id="mg-user-pin" class="mg-pin mg-pin-user" data-mg="user-pin" hidden aria-hidden="true"></span>
+          {% elif q.spotlight_pin %}
+          <span class="mg-pin mg-pin-spotlight" data-mg="spotlight-pin"
+            data-roi-x="{{ q.spotlight_pin.x }}" data-roi-y="{{ q.spotlight_pin.y }}"
+            data-roi-r="{{ q.spotlight_pin.radius|default:q.radius|default:'0.14' }}"
+            aria-hidden="true"></span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="mg-photo-tools">
+      <button type="button" class="mg-tool-btn mg-tool-icon-only hit-area" data-mg="zoom-open"
+        data-zoom-src="{{ large_url|default:small_url }}"
+        data-zoom-label="{{ part_label|capfirst }}{% if view_label %} &middot; {{ view_label }}{% endif %}"
+        title="Inspect specimen" aria-label="Inspect specimen">
+        <i class="fi fi-rr-expand" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast">
+        <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
+      </button>
+    </div>
+
+    <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
+      <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
+      <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
+      <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
+    </div>
+  </div>
+
+  {% if q.needs_pin %}
+  <p class="mg-step2-wait" data-mg="step2-wait">Tap the <strong>{{ part_label }}</strong> on the photo above to reveal Step 2, or click <strong>Not visible in this photo</strong>.</p>
+  {% endif %}
+
+  <div class="mg-step2" data-mg="step2"{% if q.needs_pin %} hidden{% endif %}>
+    <fieldset class="mg-options">
+      <legend class="mg-legend">
+        {% if q.needs_pin %}<span class="mg-step-pill">Step 2</span> {% endif %}
+        {% if q.statement_prompt %}
+          {{ q.statement_prompt }}
+        {% elif q.is_mcq or q.mode == "mcq" %}
+          What is the {{ part_label }}{% if q.character_label and q.character_label != part_label %} {{ q.character_label }}{% endif %}{% if q.sex %} ({{ q.sex }}){% endif %}?
+        {% else %}
+          Does this beetle show: {{ part_label }}{% if q.character_label and q.character_label != part_label %} {{ q.character_label }}{% endif %} = {{ q.prompt_state }}{% if q.sex %} ({{ q.sex }}){% endif %}?
+        {% endif %}
+      </legend>
+      {% if q.is_mcq or q.mode == "mcq" %}
+        {% for opt in q.options %}
+        <label class="mg-option">
+          <input type="radio" name="pick" value="{% if opt.value %}{{ opt.value }}{% else %}opt:{{ opt.index|default:forloop.counter0 }}{% endif %}">
+          <span>{% if opt.label %}{{ opt.label }}{% else %}{{ opt }}{% endif %}</span>
+        </label>
+        {% endfor %}
+        <label class="mg-option">
+          <input type="radio" name="pick" value="none" data-testid="mg-opt-none">
+          <span>None of these / doesn&rsquo;t match (flag)</span>
+        </label>
+        <div class="mg-else" data-mg="else" hidden>
+          <label class="mg-sr" for="mg-text">What do you see instead?</label>
+          <input type="text" id="mg-text" name="text" maxlength="300" autocomplete="off" placeholder="What do you see instead? (optional)">
+        </div>
+      {% else %}
+        <label class="mg-option">
+          <input type="radio" name="pick" value="yes" data-testid="mg-opt-yes">
+          <span>Yes, matches photo</span>
+        </label>
+        <label class="mg-option">
+          <input type="radio" name="pick" value="no" data-testid="mg-opt-no">
+          <span>No, looks different (flag)</span>
+        </label>
+        <div class="mg-else" data-mg="else" hidden>
+          <label class="mg-sr" for="mg-text">What do you see instead?</label>
+          <input type="text" id="mg-text" name="text" maxlength="300" autocomplete="off" placeholder="What do you see instead? (optional)">
+        </div>
+      {% endif %}
+    </fieldset>
+  </div>
+
+  <p class="mg-error" role="alert" hidden></p>
+  <div class="mg-actions">
+    <button type="submit" class="btn-main mg-tap" data-testid="mg-answer" disabled>Answer</button>
+    <button type="submit" name="pick" value="not_visible" class="btn-secondary mg-tap" data-testid="mg-not-visible">Not visible in this photo</button>
+    <button type="submit" name="pick" value="skip" class="btn-secondary mg-tap" data-testid="mg-skip">Skip</button>
+  </div>
+  <p class="mg-hint">Not visible and Skip cost nothing. Tap again on the photo to adjust your pin.</p>
+</form>
+{% endwith %}
+
+{% elif q.format == "match_beetle" %}
+{% with part_label=q.body_part_display|default:q.body_part %}
+<form class="mg-card" method="post" action="{% url 'morph_game_answer' %}" data-mg="answer" data-format="match_beetle" data-testid="mg-match-card">{% csrf_token %}
+  <input type="hidden" name="id" value="{{ q.id }}">
+  <input type="hidden" name="seconds" value="">
+  {% if note %}<p class="mg-note" role="status">{{ note }}</p>{% endif %}
+
+  <div class="card-label">Match the Beetle</div>
+  <h2 class="mg-ask">Which beetle matches this trait?</h2>
+  <div class="mg-trait-chip" data-testid="mg-trait-chip">
+    {% if q.trait_title %}
+      {{ q.trait_title }}
+    {% else %}
+      {{ part_label|capfirst }}{% if q.character_label and q.character_label != part_label %} &middot; {{ q.character_label }}{% endif %}: {{ q.prompt_state }}{% if q.sex %} ({{ q.sex }}){% endif %}
+    {% endif %}
+  </div>
+
+  <div class="mg-match-toolbar">
+    <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast">
+      <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
+    </button>
+    <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
+      <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
+      <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
+      <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
+    </div>
+  </div>
+
+  <fieldset class="mg-match-grid">
+    <legend class="mg-sr">Choose the beetle matching this trait</legend>
+    {% for p in q.photos %}
+    {% with p_small=p.small|default:p.crop_small p_large=p.large|default:p.crop_large p_view=p.view|default:p.aspect %}
+    <label class="mg-match-tile" data-testid="mg-match-slot-{{ p.slot }}">
+      <input type="radio" name="pick" value="slot:{{ p.slot }}">
+      <span class="mg-match-frame">
+        <img src="{{ p_small }}" data-large="{{ p_large }}" alt="Candidate beetle {{ forloop.counter }}" draggable="false" data-mg="photo-img">
+        {% if p_view %}<span class="mg-view-pill">{{ p_view }}</span>{% endif %}
+        <span class="mg-match-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
+        <button type="button" class="mg-tile-zoom hit-area" data-mg="zoom-open"
+          data-zoom-src="{{ p_large|default:p_small }}"
+          data-zoom-label="Candidate {{ forloop.counter }}{% if p_view %} &middot; {{ p_view }}{% endif %}"
+          title="Inspect specimen" aria-label="Inspect candidate {{ forloop.counter }}">
+          <i class="fi fi-rr-expand" aria-hidden="true"></i>
+        </button>
+      </span>
+    </label>
+    {% endwith %}
+    {% endfor %}
+  </fieldset>
+
+  <p class="mg-error" role="alert" hidden></p>
+  <div class="mg-actions">
+    <button type="submit" class="btn-main mg-tap" data-testid="mg-answer" disabled>Answer</button>
+    <button type="submit" name="pick" value="skip" class="btn-secondary mg-tap" data-testid="mg-skip">Skip</button>
+  </div>
+  <p class="mg-hint">Skipping costs nothing.</p>
+</form>
+{% endwith %}
+{% endif %}
+{% else %}
+<div class="mg-card" data-testid="mg-nothing-left">
+  {% if note %}<p class="mg-note" role="status">{{ note }}</p>{% endif %}
+  <p class="mg-ask">No more morphology questions match this filter right now.</p>
+  <p class="mg-hint">Try switching sub-mode or clearing your body part or taxon focus.</p>
+  <div class="mg-actions">
+    <button type="button" class="btn-secondary mg-tap" data-mg="clear-focus" data-testid="mg-clear-focus">Show everything</button>
+  </div>
+</div>
+{% endif %}

@@ -26,7 +26,7 @@ from django.utils.http import urlencode
 from django.utils.text import slugify
 from django.views.decorators.http import require_GET, require_POST
 
-from . import knowledge, knowledge_edits as edits, knowledge_people as people
+from . import knowledge, knowledge_edits as edits, knowledge_people as people, morph_game
 from .areas import FACTS, FACTS_COMMENT, FACTS_VOTE, TAXONOMY_BROWSE, TAXONOMY_DOWNLOAD, area_required
 from .knowledge_models import (KnowledgeComment, KnowledgeConflict, KnowledgeEvidence, KnowledgeFact, KnowledgeOpenGroup,
                                KnowledgeTaxon, KnowledgeVote, TaxonEditLock)
@@ -80,9 +80,15 @@ def species_page(request, species_id):
     mode = editing(request)   # worked out here, not read back from the sections: without a release there are none
     context = {"taxon": taxon, "title": taxon.scientific_name, "authority": taxon.scientific_name_authority, "csv_args": species_id,
                "editing": mode, **knowledge.sections(knowledge.species_subject(species_id), request.user, mode, species=taxon)}
+    images, n_images = knowledge.images(species_id)
+    lead = images[0] if images else None
+    lead_beetle_id = lead["beetle_id"] if lead else ""
+    lead_bbox = lead.get("bbox") if lead else None
+    context["lead_bbox"] = lead_bbox
+    context["morph_pins"] = morph_game.species_pins(species_id, lead_beetle_id) if lead_beetle_id and lead_bbox else []
     if request.GET.get("panel"):
         return render(request, "beetles/includes/taxon_facts.html", {**context, "panel": True})
-    context["images"], context["n_images"] = knowledge.images(species_id)
+    context["images"], context["n_images"] = images, n_images
     names = (("genus", taxon.genus), ("species", taxon.species), ("subspecies", taxon.subspecies))
     context["all_images"] = urlencode([(rank, name) for rank, name in names if name])
     context["tree"] = urlencode({"species": species_id})

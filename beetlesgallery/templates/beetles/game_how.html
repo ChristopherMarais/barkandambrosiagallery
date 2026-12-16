@@ -44,6 +44,7 @@
       <a href="#labels" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Your labels</a>
       <a href="#leaderboard" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Leaderboard</a>
       {% if source_on %}<a href="#source" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Fact Check</a>{% endif %}
+      {% if morph_on %}<a href="#morphology" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Morphology</a>{% endif %}
       <a href="#faq" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Quick answers</a>
     </nav>
     <select class="select-chevron sm:hidden w-full h-10 px-3 border border-gray-300 rounded-lg bg-white" aria-label="Jump to section" data-jump-to>
@@ -58,6 +59,7 @@
       <option value="labels">Your labels</option>
       <option value="leaderboard">Leaderboard</option>
       {% if source_on %}<option value="source">Fact Check</option>{% endif %}
+      {% if morph_on %}<option value="morphology">Morphology</option>{% endif %}
       <option value="faq">Quick answers</option>
     </select>
   </div>
@@ -197,6 +199,7 @@
       </details>
     </section>
     {% if source_on %}{% include "beetles/includes/fact_game_how.html" %}{% endif %}
+    {% if morph_on %}{% include "beetles/includes/morph_game_how.html" %}{% endif %}
   </div>
 
   <h2 class="text-xl font-semibold text-gray-900 mt-10 mb-3 scroll-mt-16" id="faq">Quick answers</h2>

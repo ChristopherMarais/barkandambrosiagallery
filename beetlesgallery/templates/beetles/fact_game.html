@@ -21,6 +21,7 @@
         </button>
         {% endfor %}
         <span class="fg-mode-btn fg-mode-active" aria-current="page">Fact Check</span>
+        {% if morph_on %}<a href="{% url 'morph_game' %}" data-testid="fg-mode-morph" class="fg-mode-btn">Morphology</a>{% endif %}
       </div>
     </nav>
     <button type="button" id="fg-focus-btn" data-testid="fg-focus-btn" class="fg-focus-btn{% if focus_summary %} fg-focus-btn-active{% endif %}" aria-haspopup="dialog" aria-controls="fg-focus-dialog" title="Focus on a fact type or beetle group">

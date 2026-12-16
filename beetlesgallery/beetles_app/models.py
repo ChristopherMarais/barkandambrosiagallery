@@ -2220,3 +2220,5 @@ from .knowledge_models import *   # noqa: E402,F401,F403
 from .fact_game_models import *   # noqa: E402,F401,F403
 # Inline species & synonym draft editor + version audit log (its own file too)
 from .species_draft_models import *   # noqa: E402,F401,F403
+# Morphology game: visual trait verification & body-part landmark annotation (its own file too)
+from .morph_game_models import MorphGameAnswer, MorphGamePlayer, MorphPartConsensus   # noqa: E402,F401

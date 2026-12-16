@@ -27,12 +27,12 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from . import fact_game, game, game_board, game_checked, game_discoveries, game_feedback, game_queue, game_levels, game_rewards, game_scoring, game_tips, game_trust
+from . import fact_game, game, game_board, game_checked, game_discoveries, game_feedback, game_queue, game_levels, game_rewards, game_scoring, game_tips, game_trust, morph_game
 from . import game_answer_review, game_applied, game_crops, game_history_rounds, image_previews
 from . import game_grid_ladder, game_grow, game_warm
 from . import game_taxa as taxa_tree
 from .areas import ANNOTATE, BOXES, GAME_ADMIN, GAME_FLAG, GAME_PLAY, VALIDATE, area_required, has_area
-from .models import Beetles, FactGameReader, GameAnswer, GameReport, GameRound, ImageLock, LabelReview, PlayerScore, RetroCredit, Taxon
+from .models import Beetles, FactGameReader, GameAnswer, GameReport, GameRound, ImageLock, LabelReview, MorphGamePlayer, PlayerScore, RetroCredit, Taxon
 from .predictions import suggestions_for
 
 logger = logging.getLogger(__name__)
@@ -96,6 +96,16 @@ def game_home(request):
     for g in game_levels.GAMES:
         games_stats[g]["locked"] = g not in unlocked_games
         games_stats[g]["unlock_level"] = game_levels.game_level(g)
+    morph_card = None
+    if morph_game.available():
+        p = MorphGamePlayer.objects.filter(pk=request.user.pk).first()
+        morph_card = {
+            "answers": p.answers if p else 0,
+            "pins": p.pins if p else 0,
+            "checks": p.checks if p else 0,
+            "accuracy": (p.checks_right / p.checks) if (p and p.checks) else None,
+            "points": round(p.points) if p else 0,
+        }
     source_card = None
     if fact_game.available():
         reader = FactGameReader.objects.filter(pk=request.user.pk).first()
@@ -117,6 +127,7 @@ def game_home(request):
         "rewards": rewards,
         "goal_floor": game_rewards.daily_goal(),
         "games": games_stats,
+        "morph_card": morph_card,
         "source_card": source_card,
         # the public address in production (SITE_URL), this server's own when developing
         "share_url": (request.build_absolute_uri(reverse("game_home")) if settings.DEBUG
@@ -498,6 +509,7 @@ def game_how(request):
         "odd_skip": game.game_setting("GAME_POINTS_ODD_SKIP", 0.0),
         "difficulty_spread": round(game_scoring.difficulty_spread() * 100),
         "recall_days": _weight_label(game.game_setting("GAME_EXPERTISE_RECALL_DAYS", 30)),
+        "morph_on": morph_game.available(),
     })
 
 
@@ -522,6 +534,7 @@ def game_play(request, mode):
         "last_review": _last_review_url(request.user),
         "idle_minutes": game.IDLE_MINUTES,
         "source_on": fact_game.available(),
+        "morph_on": morph_game.available(),
         **_onboarding(request),
     })
 

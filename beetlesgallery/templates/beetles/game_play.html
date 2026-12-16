@@ -771,6 +771,7 @@
         <button type="button" role="radio" data-play="select" data-short="Find all" data-long="Find Them All" class="play-opt shrink-0 inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md whitespace-nowrap">Find Them All</button>
         <button type="button" role="radio" data-play="classify" data-short="Name" data-long="Naming" class="play-opt shrink-0 inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md whitespace-nowrap">Naming</button>
         {% if source_on %}<a href="{% url 'fact_game' %}" data-testid="play-mode-source" class="shrink-0 whitespace-nowrap inline-flex items-center justify-center h-10 px-3 rounded-md text-gray-600 hover:text-gray-900">Fact Check</a>{% endif %}
+        {% if morph_on %}<a href="{% url 'morph_game' %}" data-testid="play-mode-morph" class="shrink-0 whitespace-nowrap inline-flex items-center justify-center h-10 px-3 rounded-md text-gray-600 hover:text-gray-900">Morphology</a>{% endif %}
       </div>
     </div>
     {# Focus at the mode tabs' 14px, with a 44px touch target (#play-modes) #}

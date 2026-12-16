@@ -307,6 +307,162 @@
     }
   });
 
+  // Interactive consensus anatomy pins on the lead specimen photo (includes/taxon_glance.html)
+  function initLeadMorphPins(scope) {
+    (scope || document).querySelectorAll("[data-kg-lead-pins]").forEach(function (wrap) {
+      if (wrap.dataset.kgPinsReady === "1") return;
+      wrap.dataset.kgPinsReady = "1";
+      var stage = wrap.querySelector("[data-kg-lead-stage]");
+      var img = stage ? stage.querySelector("img") : null;
+      var layer = wrap.querySelector("[data-kg-pin-layer]");
+      var tooltip = wrap.querySelector("[data-kg-pin-tooltip]");
+      var toggle = wrap.querySelector("[data-kg-pins-toggle]");
+      var dataEl = wrap.querySelector("script[type='application/json']");
+      if (!stage || !img || !layer || !toggle) return;
+
+      var pins = [];
+      try { pins = dataEl ? JSON.parse(dataEl.textContent) : []; } catch (err) { pins = []; }
+      var bx = parseFloat(wrap.getAttribute("data-bbox-x"));
+      var by = parseFloat(wrap.getAttribute("data-bbox-y"));
+      var bw = parseFloat(wrap.getAttribute("data-bbox-w"));
+      var bh = parseFloat(wrap.getAttribute("data-bbox-h"));
+      if (!isFinite(bx) || !isFinite(by) || !isFinite(bw) || !isFinite(bh)) return;
+
+      function positionLayerAndDots() {
+        var boxW = img.clientWidth;
+        var boxH = img.clientHeight;
+        var natW = img.naturalWidth;
+        var natH = img.naturalHeight;
+        if (boxW && boxH && natW && natH) {
+          var scale = Math.min(boxW / natW, boxH / natH);
+          var drawW = natW * scale;
+          var drawH = natH * scale;
+          var offX = img.offsetLeft + (boxW - drawW) / 2;
+          var offY = img.offsetTop + (boxH - drawH) / 2;
+          layer.style.left = offX.toFixed(1) + "px";
+          layer.style.top = offY.toFixed(1) + "px";
+          layer.style.width = drawW.toFixed(1) + "px";
+          layer.style.height = drawH.toFixed(1) + "px";
+          layer.style.right = "auto";
+          layer.style.bottom = "auto";
+        }
+        layer.querySelectorAll("[data-kg-pin-dot]").forEach(function (dot) {
+          var px = parseFloat(dot.getAttribute("data-pin-x"));
+          var py = parseFloat(dot.getAttribute("data-pin-y"));
+          if (!isFinite(px) || !isFinite(py)) return;
+          var leftPct = Math.max(0, Math.min(100, (bx + px * bw) * 100));
+          var topPct = Math.max(0, Math.min(100, (by + py * bh) * 100));
+          dot.style.left = leftPct.toFixed(3) + "%";
+          dot.style.top = topPct.toFixed(3) + "%";
+        });
+      }
+
+      function hideTooltip() {
+        if (tooltip) tooltip.hidden = true;
+        layer.querySelectorAll("[data-kg-pin-dot].is-active").forEach(function (d) { d.classList.remove("is-active"); });
+      }
+
+      function showTooltip(dot) {
+        if (!tooltip) return;
+        var idx = parseInt(dot.getAttribute("data-pin-idx"), 10);
+        var pin = pins[idx];
+        if (!pin) return;
+        layer.querySelectorAll("[data-kg-pin-dot].is-active").forEach(function (d) { d.classList.remove("is-active"); });
+        dot.classList.add("is-active");
+        tooltip.textContent = "";
+
+        var head = document.createElement("div");
+        head.className = "kg-pin-tooltip-head";
+        var title = document.createElement("span");
+        title.className = "kg-pin-tooltip-title";
+        var rawLabel = pin.label || pin.body_part || "Body part";
+        title.textContent = rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1);
+        head.appendChild(title);
+
+        var closeBtn = document.createElement("button");
+        closeBtn.type = "button";
+        closeBtn.className = "kg-pin-tooltip-close hit-area";
+        closeBtn.setAttribute("aria-label", "Close");
+        var icon = document.createElement("i");
+        icon.className = "fi fi-rr-cross-small";
+        icon.setAttribute("aria-hidden", "true");
+        closeBtn.appendChild(icon);
+        closeBtn.addEventListener("click", function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          hideTooltip();
+        });
+        head.appendChild(closeBtn);
+        tooltip.appendChild(head);
+
+        var list = document.createElement("ul");
+        list.className = "kg-pin-tooltip-list";
+        var traits = Array.isArray(pin.traits) ? pin.traits : [];
+        if (traits.length) {
+          traits.slice(0, 6).forEach(function (t) {
+            var li = document.createElement("li");
+            if (typeof t === "string") {
+              li.textContent = t;
+            } else {
+              var parts = [];
+              if (t.aspect) parts.push(t.aspect + ": " + (t.label || ""));
+              else if (t.label) parts.push(t.label);
+              var text = parts.join("");
+              if (t.sex) text += " (" + t.sex + ")";
+              li.textContent = text;
+            }
+            list.appendChild(li);
+          });
+        } else {
+          var emptyLi = document.createElement("li");
+          emptyLi.textContent = pin.curator_verified ? "Curator-verified anatomy landmark" : "Consensus anatomy landmark";
+          list.appendChild(emptyLi);
+        }
+        tooltip.appendChild(list);
+        tooltip.hidden = false;
+      }
+
+      toggle.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var nextOn = layer.hidden;
+        layer.hidden = !nextOn;
+        toggle.setAttribute("aria-pressed", String(nextOn));
+        if (nextOn) {
+          positionLayerAndDots();
+        } else {
+          hideTooltip();
+        }
+      });
+
+      layer.querySelectorAll("[data-kg-pin-dot]").forEach(function (dot) {
+        dot.addEventListener("click", function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (dot.classList.contains("is-active") && tooltip && !tooltip.hidden) {
+            hideTooltip();
+          } else {
+            showTooltip(dot);
+          }
+        });
+        dot.addEventListener("mouseenter", function () { showTooltip(dot); });
+        dot.addEventListener("focus", function () { showTooltip(dot); });
+      });
+
+      document.addEventListener("click", function (ev) {
+        if (!wrap.contains(ev.target)) hideTooltip();
+      });
+      document.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape") hideTooltip();
+      });
+
+      img.addEventListener("load", positionLayerAndDots);
+      window.addEventListener("resize", positionLayerAndDots);
+      positionLayerAndDots();
+    });
+  }
+  initLeadMorphPins(document);
+
   // Intercept AJAX forms inside #fact-dialog AND full-page fact-update forms with confirmation modal
   document.addEventListener("submit", function (e) {
     var ajaxForm = e.target.closest("[data-kg-form]");
@@ -444,6 +600,7 @@
           }
         }
         window.highlightFlaggedSections(element);
+        initLeadMorphPins(element);
         if (window.progressiveImages) window.progressiveImages(element);   // its large photos, sharp
       })
       .catch(function () {

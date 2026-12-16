@@ -33,18 +33,20 @@
 .kg { container-type: inline-size; }
 .kg-glance { display: grid; grid-template-columns: 1fr; gap: 1.25rem; margin: 1rem 0 0.5rem; align-items: start; }
 .kg-photos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; }
-.kg-photos a { display: block; border: 1px solid #e5e7eb; border-radius: 0.5rem; background: #f9fafb; overflow: hidden; }
-.kg-photos a:hover { border-color: #9ca3af; }
-.kg-photos a:nth-child(n+7) { display: none; }
-.kg-photos a:first-child { grid-column: 1 / -1; }
+.kg-photos > a { display: block; border: 1px solid #e5e7eb; border-radius: 0.5rem; background: #f9fafb; overflow: hidden; }
+.kg-photos > a:hover { border-color: #9ca3af; }
+.kg-photos > :nth-child(n+7) { display: none; }
+.kg-photos > a:first-child,
+.kg-photos > .kg-lead-photo-wrap { grid-column: 1 / -1; }
 .kg-photos img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; }
-.kg-photos a:first-child img { aspect-ratio: 4 / 3; }
+.kg-photos > a:first-child img,
+.kg-lead-photo-wrap img { aspect-ratio: 4 / 3; }
 .kg-photos a > span { display: flex; aspect-ratio: 1; align-items: center; justify-content: center; font-size: 0.75rem; color: #6b7280; }
 .kg-photos small { display: block; padding: 0.25rem 0.5rem; font-size: 0.75rem; font-style: italic; color: #4b5563; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kg-photos-group { grid-template-columns: repeat(2, 1fr); }
-.kg-photos-group a:first-child { grid-column: auto; }
-.kg-photos-group a:only-child { grid-column: 1 / -1; }
-.kg-photos-group a:first-child img { aspect-ratio: 1; }
+.kg-photos-group > a:first-child { grid-column: auto; }
+.kg-photos-group > a:only-child { grid-column: 1 / -1; }
+.kg-photos-group > a:first-child img { aspect-ratio: 1; }
 .kg-more-images { font-size: 0.8125rem; }
 .kg-box > div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid #e5e7eb; }
 .kg-box dt { font-size: 0.8125rem; color: #6b7280; padding-top: 0.1rem; }
@@ -501,3 +503,27 @@ button.kg-row:hover { background: #f3f4f6; }
 
 /* Divider subheading when a higher-taxon section has both direct facts and across-species aggregates */
 .kg-agg-heading { font-size: 0.75rem; font-weight: 600; color: #6b7280; margin: 0.75rem 0 0.25rem; padding-top: 0.5rem; border-top: 1px solid #f3f4f6; }
+
+/* Interactive consensus anatomy pins on lead species specimen photo */
+.kg-lead-photo-wrap { position: relative; border: 1px solid #e5e7eb; border-radius: 0.5rem; background: #f9fafb; overflow: visible; }
+.kg-lead-photo-wrap:hover { border-color: #9ca3af; }
+.kg-lead-stage { position: relative; overflow: hidden; border-radius: 0.5rem; }
+.kg-lead-link { display: block; }
+.kg-pins-toggle { position: absolute; left: 0.5rem; bottom: 0.5rem; z-index: 4; display: inline-flex; align-items: center; gap: 0.35rem; height: 1.875rem; padding: 0 0.65rem; border: 1px solid #d1d5db; border-radius: 9999px; background: rgba(255, 255, 255, 0.92); color: #374151; font-size: 0.75rem; font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
+.kg-pins-toggle:hover { background: #fff; border-color: #6b7280; color: #111827; }
+.kg-pins-toggle[aria-pressed="true"] { background: #374151; border-color: #374151; color: #fff; }
+.kg-pin-layer { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.kg-pin-layer[hidden] { display: none; }
+.kg-pin-dot { position: absolute; transform: translate(-50%, -50%); width: 0.95rem; height: 0.95rem; padding: 0; border-radius: 9999px; border: 2px solid rgba(255, 255, 255, 0.92); background: rgba(75, 85, 99, 0.76); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); pointer-events: auto; cursor: pointer; transition: transform 0.15s ease, background-color 0.15s ease; }
+.kg-pin-dot:hover, .kg-pin-dot.is-active { transform: translate(-50%, -50%) scale(1.22); background: #1f2937; z-index: 5; }
+.kg-pin-tooltip { position: absolute; left: 0.5rem; right: 0.5rem; top: 0.5rem; z-index: 6; max-width: 22rem; padding: 0.55rem 0.75rem; border: 1px solid #d1d5db; border-radius: 0.5rem; background: rgba(255, 255, 255, 0.96); color: #111827; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14); font-size: 0.8125rem; line-height: 1.4; }
+.kg-pin-tooltip[hidden] { display: none; }
+.kg-pin-tooltip-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.2rem; }
+.kg-pin-tooltip-title { font-weight: 700; color: #111827; }
+.kg-pin-tooltip-close { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border: 0; border-radius: 0.25rem; background: transparent; color: #6b7280; cursor: pointer; }
+.kg-pin-tooltip-close:hover { background: #f3f4f6; color: #111827; }
+.kg-pin-tooltip-list { margin: 0; padding: 0; list-style: none; color: #374151; }
+.kg-pin-tooltip-list li + li { margin-top: 0.125rem; }
+@media (prefers-reduced-motion: reduce) {
+  .kg-pin-dot { transition: none; }
+}

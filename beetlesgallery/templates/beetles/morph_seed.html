@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% load static beetle_tags %}
+{% block title %}Seed morphology pins | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/morph_game.css' %}">{% endblock %}
+
+{% block content %}
+<div class="mg-seed-page" id="morph-seed"
+  data-next-url="{% url 'morph_game_seed_next' %}"
+  data-save-url="{% url 'morph_game_seed_save' %}"
+  data-seeded-count="{{ seeded_count|default:0 }}">
+
+  <div class="mg-head">
+    <h1 class="page-title">Seed morphology pins</h1>
+    <div class="mg-head-actions">
+      <a href="{% url 'morph_game' %}" class="btn-secondary mg-seed-link" data-testid="mg-seed-to-game">
+        <i class="fi fi-rr-bullseye" aria-hidden="true"></i> Play Morphology
+      </a>
+      <button type="button" id="mg-seed-info-btn" data-testid="mg-seed-info-btn"
+        data-info-dialog-open="mg-seed-info-dialog" aria-haspopup="dialog" aria-controls="mg-seed-info-dialog"
+        class="btn-secondary btn-info-icon h-9 w-9 p-0 justify-center hit-area"
+        title="How pin seeding works" aria-label="How pin seeding works">
+        <i class="fi fi-rr-info text-base" aria-hidden="true"></i>
+      </button>
+    </div>
+  </div>
+
+  <form id="mg-seed-csrf" hidden>{% csrf_token %}</form>
+
+  <div class="mg-seed-meta">
+    <div>
+      <span id="mg-seed-species" class="mg-seed-species" data-testid="mg-seed-species"></span>
+      <span id="mg-seed-view" class="mg-step-pill" hidden></span>
+    </div>
+    <span id="mg-seed-counter" class="mg-seed-counter" data-testid="mg-seed-counter">
+      <i class="fi fi-rr-marker" aria-hidden="true"></i>
+      <span id="mg-seed-count-num">{{ seeded_count|default:0|digit_groups }}</span> photos seeded
+    </span>
+  </div>
+
+  <div id="mg-seed-loading" class="mg-wait">
+    <span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>
+    <span>Loading</span>
+  </div>
+
+  <div id="mg-seed-empty" class="mg-card" data-testid="mg-seed-empty" hidden>
+    <p class="mg-ask">No more photos waiting for seed pins right now.</p>
+    <p class="mg-hint">Every eligible specimen photo already has curator gold pins.</p>
+  </div>
+
+  <div id="mg-seed-workspace" class="mg-seed-grid" data-testid="mg-seed-workspace" hidden>
+    <div class="mg-photo-wrap mg-seed-stage" id="mg-seed-photo-wrap" data-mg="photo-wrap" data-crop-pad="0.25" data-needs-pin="1">
+      <div class="mg-photo-viewport">
+        <div class="mg-photo-canvas" id="mg-seed-canvas" data-mg="photo-canvas">
+          <img id="mg-seed-img" class="mg-photo-img" src="" alt="Specimen crop to annotate" draggable="false">
+          <div id="mg-seed-overlay" class="mg-pin-overlay"></div>
+        </div>
+      </div>
+
+      <div class="mg-photo-tools">
+        <button type="button" id="mg-seed-zoom" class="mg-tool-btn mg-tool-icon-only hit-area" title="Inspect specimen" aria-label="Inspect specimen">
+          <i class="fi fi-rr-expand" aria-hidden="true"></i>
+        </button>
+        <button type="button" id="mg-seed-light-toggle" class="mg-tool-btn hit-area" aria-expanded="false" title="Adjust brightness and contrast">
+          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
+        </button>
+      </div>
+
+      <div id="mg-seed-light-panel" class="mg-light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
+        <label class="mg-light-row"><span>Brightness</span><input type="range" id="mg-seed-brightness" min="50" max="250" step="5" value="100" aria-label="Brightness"></label>
+        <label class="mg-light-row"><span>Contrast</span><input type="range" id="mg-seed-contrast" min="50" max="250" step="5" value="100" aria-label="Contrast"></label>
+        <div class="mg-light-foot"><button type="button" id="mg-seed-light-reset" class="mg-light-reset">Reset</button></div>
+      </div>
+    </div>
+
+    <aside class="mg-seed-panel" aria-label="Anatomical parts checklist">
+      <h2>Anatomical parts</h2>
+      <p class="mg-hint" style="margin-top:0">Select a part below, then click the photo to place its gold pin (or mark <strong>Not visible</strong>).</p>
+      <ul id="mg-seed-parts" class="mg-seed-parts" data-testid="mg-seed-parts"></ul>
+      <p id="mg-seed-error" class="mg-error" role="alert" hidden></p>
+      <div class="mg-actions">
+        <button type="button" id="mg-seed-save" class="btn-primary mg-tap" data-testid="mg-seed-save">Save &amp; Next</button>
+        <button type="button" id="mg-seed-skip" class="btn-secondary mg-tap" data-testid="mg-seed-skip">Skip photo</button>
+      </div>
+    </aside>
+  </div>
+
+  <dialog id="mg-lightbox" class="mg-dialog mg-lightbox" data-testid="mg-lightbox" aria-labelledby="mg-lightbox-title">
+    <div class="mg-dialog-head">
+      <h2 id="mg-lightbox-title">Inspect specimen</h2>
+      <button type="button" id="mg-lightbox-close" class="mg-dialog-close hit-area" aria-label="Close">
+        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="mg-lightbox-body">
+      <img id="mg-lightbox-img" class="mg-lightbox-img" src="" alt="Full specimen crop">
+    </div>
+    <div class="mg-dialog-foot">
+      <span class="mg-hint" style="margin:0 auto 0 0;">Click image to zoom in or out.</span>
+      <button type="button" id="mg-lightbox-close-btn" class="btn-secondary">Close</button>
+    </div>
+  </dialog>
+
+  <dialog id="mg-seed-info-dialog" class="page-info-dialog" data-testid="mg-seed-info-dialog" aria-labelledby="mg-seed-info-title">
+    <div class="page-info-head">
+      <h2 id="mg-seed-info-title" class="page-info-title">Curator pin seeding</h2>
+      <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close">
+        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="page-info-body">
+      <dl class="page-info-list">
+        <div>
+          <dt>Gold reference pins</dt>
+          <dd>Click an anatomical part in the checklist, then click its center on the beetle photo. Placing a pin automatically advances to the next unpinned part.</dd>
+        </div>
+        <div>
+          <dt>Not visible</dt>
+          <dd>Mark structures hidden by the camera angle as <strong>Not visible</strong> so players aren&rsquo;t asked to locate occluded parts.</dd>
+        </div>
+        <div>
+          <dt>Keyboard shortcuts</dt>
+          <dd>Use <strong>1&ndash;9</strong> to select parts, <strong>N</strong> to toggle Not visible on the active part, and <strong>Ctrl+Enter</strong> to Save &amp; Next.</dd>
+        </div>
+      </dl>
+    </div>
+    <div class="page-info-foot">
+      <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
+    </div>
+  </dialog>
+</div>
+{% endblock %}
+
+{% block extra_js %}<script src="{% static 'js/morph_seed.js' %}"></script>{% endblock %}
