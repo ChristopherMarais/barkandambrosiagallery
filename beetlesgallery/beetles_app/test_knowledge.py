@@ -276,7 +276,8 @@ class GroupPageTests(KnowledgeCase):
         self.load()
         page = self.client.get(reverse("group_page", args=["genus", "testus"]))
         self.assertContains(page, 'data-fact="g1"')
-        self.assertNotContains(page, 'data-fact="f1"')
+        self.assertEqual([f.pk for part in page.context["lists"] for f in part["facts"]], ["g1"])
+        self.assertNotContains(page, 'data-fact="f6"')
         self.assertEqual([c["name"] for c in page.context["children"]], ["Testus duo", "Testus unus"])
 
     def test_a_tribe_lists_genera_and_a_subfamily_tribes(self):

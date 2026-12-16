@@ -2,7 +2,7 @@
 // sources, flag-for-review controls, and editor tools (with confirmation modal before saving any fact update).
 (function () {
   "use strict";
-  var latest = 0, at = -1, current = "", outdated = false;
+  var latest = 0, outdated = false;
   var pendingConfirm = null;
   var tabLoadCount = 0;
 
@@ -46,11 +46,6 @@
       '</div>' +
       '<div class="kg-dialog-inner kg"><div class="kg-dialog-body"></div></div>' +
       '<div class="kg-dialog-foot">' +
-        '<div class="kg-nav" hidden>' +
-          '<button type="button" data-kg-step="-1"><i class="fi fi-rr-angle-left" aria-hidden="true"></i> Previous</button>' +
-          '<span></span>' +
-          '<button type="button" data-kg-step="1">Next <i class="fi fi-rr-angle-right" aria-hidden="true"></i></button>' +
-        '</div>' +
         '<button type="button" class="btn-secondary" data-kg-close>Close</button>' +
       '</div>';
     document.body.appendChild(box);
@@ -109,35 +104,11 @@
     box.querySelector("[data-kg-confirm-ok]").focus();
   }
 
-  // The facts of the page in the order they are listed, each once
-  function factsOnPage() {
-    var seen = {}, ids = [];
-    document.querySelectorAll("[data-fact]").forEach(function (el) {
-      if (!el.closest("#fact-dialog, .kg-glance") && !seen[el.dataset.fact]) { seen[el.dataset.fact] = true; ids.push(el.dataset.fact); }
-    });
-    return ids;
-  }
-
   // Once the box is closed after a change: the lists behind it as they are now
   function showAgain() {
     outdated = false;
     var panel = document.querySelector("[data-kg-url]");
     if (panel) window.loadTaxonFacts(panel, panel.dataset.kgUrl); else location.reload();
-  }
-
-  function showPlace(id) {
-    var nav = dialog().querySelector(".kg-nav");
-    current = id;
-    if (isEditMode()) {
-      nav.hidden = true;
-      return;
-    }
-    var ids = factsOnPage(), found = ids.indexOf(id);
-    if (found !== -1) at = found;   // a fact opened from inside the box may not be on this page: stay where we were
-    nav.hidden = ids.length < 2;
-    nav.querySelector("span").textContent = found === -1 ? "" : (found + 1) + " of " + ids.length;
-    nav.querySelector('[data-kg-step="-1"]').disabled = at <= 0;
-    nav.querySelector('[data-kg-step="1"]').disabled = at >= ids.length - 1;
   }
 
   function read(res) {
@@ -200,13 +171,12 @@
     load("/taxonomy/facts/" + encodeURIComponent(id) + "/" + (params.length ? "?" + params.join("&") : ""), id, every);
   }
 
-  // Anything the box can show: a fact (id), or the form for a new one (no id, so no previous and next)
+  // Anything the box can show: a fact (id), or the form for a new one (no id)
   function load(url, id, stay) {
     var box = dialog(), body = box.querySelector(".kg-dialog-body"), mine = ++latest;
     body.inert = true;   // the fact that is still shown must not take a click meant for the next one
     setDialogHeader(box, isEditMode() ? (id ? "Edit fact" : "Add a fact") : "Fact details", isEditMode() ? "fi-rr-edit" : "fi-rr-document");
     if (!box.open) { body.innerHTML = '<div class="inline-flex items-center gap-2 py-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>'; box.showModal(); }
-    if (id) showPlace(id); else { current = ""; box.querySelector(".kg-nav").hidden = true; }
     beginTabLoad();
     fetch(inMode(url)).then(read)
       .then(function (html) {
@@ -223,24 +193,21 @@
   }
 
   function submitAjaxForm(form, submitter) {
-    var body = form.closest(".kg-dialog-body"), mine = ++latest, data = new FormData(form), id = current;
+    var body = form.closest(".kg-dialog-body"), mine = ++latest, data = new FormData(form);
     if (submitter && submitter.name) data.append(submitter.name, submitter.value);
-    // Until the answer is there: no second click, and no going on to the next fact
+    // Until the answer is there: no second click
     body.inert = true;
-    dialog().querySelectorAll("[data-kg-step]").forEach(function (one) { one.disabled = true; });
     fetch(inMode(form.action), { method: "POST", body: data }).then(read)
       .then(function (html) {
         var content = parse(html);   // the page's own tally is brought up to date in any case
         if (mine !== latest) return;
         fill(body, content);
-        if (id) showPlace(id);
         var error = body.querySelector(".kg-error, .kg-done, .kg-lock-warning");
         if (error) error.scrollIntoView({ block: "center" });
       })
       .catch(function () {
         if (mine !== latest) return;
         body.inert = false;
-        if (id) showPlace(id);
         var note = form.querySelector(".kg-error") || document.createElement("p");
         note.className = "kg-error";
         note.setAttribute("role", "alert");
@@ -250,6 +217,25 @@
   }
 
   document.addEventListener("click", function (e) {
+    // Open / close Morphology terms guide modal without toggling its enclosing <details> summary
+    var morphOpen = e.target.closest("[data-kg-morph-info]");
+    if (morphOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      var morphDlg = document.getElementById("kg-morph-glossary-dialog");
+      if (morphDlg && typeof morphDlg.showModal === "function" && !morphDlg.open) morphDlg.showModal();
+      return;
+    }
+    var morphClose = e.target.closest("[data-kg-morph-close]");
+    if (morphClose) {
+      var morphDlgClose = morphClose.closest("dialog");
+      if (morphDlgClose && morphDlgClose.open) morphDlgClose.close();
+      return;
+    }
+    if (e.target && e.target.id === "kg-morph-glossary-dialog" && e.target.open) {
+      e.target.close();
+      return;
+    }
     // Open / close Taxonomy Browser "How it works" modal
     var infoOpen = e.target.closest("[data-kg-info-open]");
     if (infoOpen) {
@@ -282,8 +268,6 @@
     if (flagBtn) { openFact(flagBtn.dataset.factFlag, false, true); return; }
     var fact = e.target.closest("[data-fact]");
     if (fact) { openFact(fact.dataset.fact); return; }
-    var step = e.target.closest("[data-kg-step]");
-    if (step) { openFact(factsOnPage()[at + Number(step.dataset.kgStep)]); return; }
     var question = e.target.closest("[data-kg-question]");
     if (question) {
       var why = document.getElementById("kg-why");
@@ -312,6 +296,14 @@
     if (all) {
       all.previousElementSibling.querySelectorAll(":scope > [hidden], :scope > tbody > [hidden]").forEach(function (one) { one.hidden = false; });
       all.remove();
+    }
+  });
+
+  // Prevent Space keyup on an info button inside <summary> from toggling its enclosing <details>
+  document.addEventListener("keyup", function (e) {
+    if (e.key === " " && e.target && e.target.closest && e.target.closest("[data-kg-morph-info]")) {
+      e.preventDefault();
+      e.stopPropagation();
     }
   });
 

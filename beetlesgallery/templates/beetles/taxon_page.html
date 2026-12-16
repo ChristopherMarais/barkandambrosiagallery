@@ -46,8 +46,6 @@
   </div>
   {% endif %}
   {% if children %}<div class="kg">{% include "beetles/includes/taxon_cards.html" %}</div>{% endif %}
-  {% include "beetles/includes/taxon_shared.html" %}
-  {% if rank and release %}<h2 class="kg-whole">About the {{ rank }} as a whole</h2>{% endif %}
   {% include "beetles/includes/taxon_facts.html" %}
 </div>
 {% endblock %}

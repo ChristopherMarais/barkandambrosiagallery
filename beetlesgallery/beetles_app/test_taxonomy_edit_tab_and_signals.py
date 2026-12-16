@@ -589,7 +589,7 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         parser.feed(panel_html)
         self.assertEqual(parser.nested_links, [])
 
-    def test_shared_by_its_species_renders_table_and_popup_links_sources(self):
+    def test_shared_by_its_species_folds_into_normal_sections_and_popup_links_sources(self):
         from beetlesgallery.beetles_app.test_knowledge_shared import family_release
         from beetlesgallery.beetles_app.testing import make_taxon
 
@@ -598,8 +598,12 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         self.load(family_release())
 
         genus_html = self.client.get(reverse("group_page", args=["genus", "Testus"]), {"panel": "1"}).content.decode()
-        self.assertIn('data-testid="shared-lists-table"', genus_html)
-        self.assertIn("Species coverage", genus_html)
+        self.assertNotIn("Shared by its species", genus_html)
+        self.assertNotIn('id="kg-shared"', genus_html)
+        self.assertIn('id="kg-hosts"', genus_html)
+        self.assertIn('data-testid="shared-section-hosts"', genus_html)
+        self.assertIn('id="kg-traits"', genus_html)
+        self.assertIn('data-testid="shared-trait-pill"', genus_html)
         self.assertIn("species with records", genus_html)
 
         sharing_html = self.client.get(
@@ -714,13 +718,15 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         self.assertIn('data-testid="flag-review"', ro_card)
         self.assertNotIn('data-testid="edit-fact"', ro_card)
 
-        # Standardized dialog chrome and Edit-mode Previous/Next suppression in taxon_facts.js
+        # Standardized dialog chrome without Previous/Next modal pager in taxon_facts.js
         js = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "js" / "taxon_facts.js").read_text(encoding="utf-8")
         self.assertIn('class="kg-dialog-head"', js)
         self.assertIn('class="kg-dialog-foot"', js)
         self.assertIn("data-kg-close", js)
         self.assertIn("[data-fact-edit]", js)
-        self.assertIn("if (isEditMode())", js)
+        self.assertNotIn("kg-nav", js)
+        self.assertNotIn("data-kg-step", js)
+        self.assertNotIn("Previous", js)
 
 
 
