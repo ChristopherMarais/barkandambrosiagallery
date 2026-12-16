@@ -117,16 +117,18 @@ class SpotTheFactGameplayTests(ReadingCase):
         self.client.force_login(self.anna)
 
     def _make_mcq(self, player, draw=REAL, focus="", **kwargs):
-        with draws(draw):
+        with draws(draw), mock.patch.object(fact_game._Index, "somewhere", return_value=("species:T-1", focus or "hosts")):
             return fact_game.next_question(player, focus=focus, submode="spot", **kwargs)
 
     def test_spot_the_fact_does_not_give_itself_away_across_real_made_and_settled(self):
+        # Remove genus-only host s4 (which intentionally falls back to verify) so every host fact has >= 4 distractors
+        KnowledgeFact.objects.filter(pk="s4").delete()
         self.settle()
         shapes, kinds = [], []
         for draw in (REAL, MADE, KNOWN):
             FactGameAnswer.objects.all().delete()
             with draws(draw):
-                resp = self.client.post(reverse("fact_game_next"), {"submode": "spot"}).json()
+                resp = self.client.post(reverse("fact_game_next"), {"submode": "spot", "focus": "hosts"}).json()
             row = FactGameAnswer.objects.get()
             self.assertEqual(row.shown.get("style"), "mcq")
             self.assertEqual(len(row.shown.get("options", [])), 4)
@@ -326,8 +328,9 @@ class SubmodeSkipFocusAndUnlocksTests(ReadingCase):
         self.assertIn('data-fg-style="verify"', r_verify["card"])
 
         # Switch to Spot the Fact while verify row is still pending -> returns an MCQ card!
+        KnowledgeFact.objects.filter(pk="s4").delete()
         with draws(REAL):
-            r_spot = self.client.post(reverse("fact_game_next"), {"submode": "spot"}).json()
+            r_spot = self.client.post(reverse("fact_game_next"), {"submode": "spot", "focus": "hosts"}).json()
         self.assertEqual(self.client.session.get("fact_game_submode"), "spot")
         self.assertIn('data-fg-style="mcq"', r_spot["card"])
 
