@@ -42,10 +42,10 @@
     <h2 class="text-lg font-semibold text-gray-900">Your last session</h2>
     <p class="mt-1 text-sm text-gray-500">{{ r.labelled|digit_groups }} beetle{{ r.labelled|pluralize }} labelled. Level {{ r.level }}, {{ r.level_name }}. {{ r.today }} of {{ r.goal }} beetles today.</p>
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
-      <div class="p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900" data-testid="last-session-points">{% if r.points > 0 %}+{% endif %}{{ r.points|digit_groups }}</div><div class="text-xs text-gray-500">points &middot; <a href="{% url 'game_how' %}#scoring" class="underline hover:text-gray-800">why?</a></div></div>
-      <div class="p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold scale-{{ r.accuracy_tier }}">{% if r.scored %}{{ r.right|digit_groups }}/{{ r.scored|digit_groups }}{% else %}&mdash;{% endif %}</div><div class="text-xs text-gray-500">known beetles correct</div></div>
-      <div class="p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold scale-{{ r.challenge_tier }}">{{ r.challenge }}/100</div><div class="text-xs text-gray-500">challenge</div></div>
-      <div class="p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900">{{ r.streak }}</div><div class="text-xs text-gray-500">day streak</div></div>
+      <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900" data-testid="last-session-points">{% if r.points > 0 %}+{% endif %}{{ r.points|digit_groups }}</div><div class="text-xs text-gray-500">points &middot; <a href="{% url 'game_how' %}#scoring" class="underline hover:text-gray-800">why?</a></div></div>
+      <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold scale-{{ r.accuracy_tier }}">{% if r.scored %}{{ r.right|digit_groups }}/{{ r.scored|digit_groups }}{% else %}&mdash;{% endif %}</div><div class="text-xs text-gray-500">known beetles correct</div></div>
+      <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold scale-{{ r.challenge_tier }}">{{ r.challenge }}/100</div><div class="text-xs text-gray-500">challenge</div></div>
+      <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900">{{ r.streak }}</div><div class="text-xs text-gray-500">day streak</div></div>
     </div>
     {% for b in r.badges %}
     <div class="flex items-center gap-3 mt-2 p-3 border border-gray-300 rounded-2xl text-left">
@@ -89,7 +89,7 @@
         <a href="{% url 'game_history' %}?day=today" class="p-3 bg-gray-50 border border-gray-100 rounded-2xl flex items-center gap-2 hover:border-gray-300 hover:bg-gray-100" title="Your daily goal adapts to how much you play, like a step goal: it rises when you beat it and eases when you don't (never below {{ goal_floor }})." data-testid="daily-goal">
           <i class="fi fi-rr-bullseye-arrow {% if rewards.goal_met %}text-green-600{% else %}text-gray-400{% endif %}"></i>
           {# "79 today · goal 20", not "79/20 today" (reads like a fraction over 100%, #gh-today) #}
-          <span class="text-sm font-semibold text-gray-900">{{ rewards.today }} today &middot; goal {{ rewards.goal }}{% if rewards.goal_met %} <i class="fi fi-rr-check text-green-600"></i>{% endif %}</span>
+          <span class="min-w-0 text-sm font-semibold text-gray-900 leading-snug">{{ rewards.today }} today &middot; goal {{ rewards.goal }}{% if rewards.goal_met %} <i class="fi fi-rr-check text-green-600"></i>{% endif %}</span>
         </a>
       </div>
     </div>
@@ -123,7 +123,7 @@
     {# QR code stays folded until opened (r7 D4). #}
     <div class="text-center" data-testid="share-qr">
       <details class="group" data-testid="share-qr-toggle">
-        <summary class="btn-secondary w-full list-none cursor-pointer"><i class="fi fi-rr-user-add"></i> Invite others to play</summary>
+        <summary class="btn-secondary w-full list-none cursor-pointer [&::-webkit-details-marker]:hidden"><i class="fi fi-rr-user-add"></i> Invite others to play</summary>
         <div class="mt-3 p-5 bg-white border border-gray-200 rounded-2xl">
           <p class="text-sm text-gray-500 mb-4">Let them scan this to join.</p>
           <div id="share-qr" class="inline-block p-3 bg-white rounded-xl border border-gray-100" data-url="{{ share_url }}" style="width: 272px; height: 272px"></div>

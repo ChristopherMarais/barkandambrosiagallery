@@ -28,21 +28,21 @@
     </div>
 
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-      <div class="p-3.5 bg-gray-50 border border-gray-200 rounded-xl">
+      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl">
         <div class="card-label">Labelled</div>
         <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ report.summary.labelled|digit_groups }}</div>
       </div>
-      <div class="p-3.5 bg-gray-50 border border-gray-200 rounded-xl">
+      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl">
         <div class="card-label">Accuracy</div>
         <div class="mt-1 text-2xl font-semibold tabular-nums scale-{{ report.summary.accuracy|scale }}" data-testid="stats-accuracy">
           {% if report.summary.accuracy is not None %}{% widthratio report.summary.accuracy 1 100 %}%{% else %}<span class="text-gray-500">&mdash;</span>{% endif %}
         </div>
       </div>
-      <div class="p-3.5 bg-gray-50 border border-gray-200 rounded-xl">
+      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl">
         <div class="card-label">Sessions</div>
         <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ report.rounds|digit_groups }}</div>
       </div>
-      <div class="p-3.5 bg-gray-50 border border-gray-200 rounded-xl">
+      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl">
         <div class="card-label">Challenge</div>
         <div class="mt-1 text-2xl font-semibold tabular-nums scale-{{ report.challenge|scale }}">{% widthratio report.challenge 1 100 %}<span class="text-xs font-normal text-gray-500"> / 100</span></div>
       </div>
