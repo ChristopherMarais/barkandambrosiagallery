@@ -18,6 +18,28 @@
     #game-home .gh-community { display: grid; grid-template-columns: 20rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
     #game-home .gh-community [data-testid="discussions-link"] { margin-top: 0; }
   }
+  #game-info-dialog {
+    width: min(34rem, calc(100vw - 1.5rem));
+    max-height: min(85vh, 40rem);
+    padding: 0;
+    border: 0;
+    border-radius: 0.75rem;
+    background: #ffffff;
+    color: #111827;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+    overflow: hidden;
+  }
+  #game-info-dialog[open] { display: flex; flex-direction: column; }
+  #game-info-dialog::backdrop { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); }
+  .gh-info-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.875rem 1.25rem; background: #f9fafb; border-bottom: 1px solid #e5e7eb; flex-shrink: 0; }
+  .gh-info-title { font-size: 1rem; font-weight: 700; color: #111827; margin: 0; }
+  .gh-info-close { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 0.375rem; color: #9ca3af; background: transparent; flex-shrink: 0; transition: background-color 150ms ease, color 150ms ease; cursor: pointer; }
+  .gh-info-close:hover { background: #e5e7eb; color: #374151; }
+  .gh-info-body { padding: 1.15rem 1.25rem; overflow-y: auto; flex: 1 1 auto; min-height: 0; background: #ffffff; }
+  .gh-info-list { margin: 0; display: flex; flex-direction: column; gap: 0.85rem; }
+  .gh-info-list dt { font-size: 0.85rem; font-weight: 600; color: #111827; margin-bottom: 0.15rem; }
+  .gh-info-list dd { margin: 0; font-size: 0.84rem; line-height: 1.5; color: #4b5563; }
+  .gh-info-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1.25rem; border-top: 1px solid #e5e7eb; background: #f9fafb; flex-shrink: 0; }
 </style>
 {% endblock %}
 
@@ -27,13 +49,47 @@
   <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
     <h1 class="page-title" style="margin-bottom: 0;"><span class="inline-flex items-center gap-2">{{ game_name }}</span></h1>
     <div class="flex items-center gap-2">
-      <a href="{% url 'game_how' %}" data-testid="game-info-btn"
+      <button type="button" id="game-info-btn" data-testid="game-info-btn"
+        data-game-info-open aria-haspopup="dialog" aria-controls="game-info-dialog"
         class="btn-secondary inline-flex h-9 w-9 items-center justify-center p-0 shrink-0 hit-area"
         title="How it works" aria-label="How it works">
         <i class="fi fi-rr-info text-sm leading-none" aria-hidden="true"></i>
-      </a>
+      </button>
     </div>
   </div>
+
+  <dialog id="game-info-dialog" data-testid="game-info-dialog" aria-labelledby="game-info-title">
+    <div class="gh-info-head">
+      <h2 id="game-info-title" class="gh-info-title">How {{ game_name }} works</h2>
+      <button type="button" class="gh-info-close hit-area" data-game-info-close aria-label="Close">
+        <i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="gh-info-body">
+      <dl class="gh-info-list">
+        <div>
+          <dt>Play &amp; game modes</dt>
+          <dd>Click <strong>Play</strong> to start a session across Similarity, Odd One Out, Find Them All, and Naming. Switch modes or open <strong>Check the Source</strong> anytime from the mode bar inside Play.</dd>
+        </div>
+        <div>
+          <dt>Answer only as far as you&rsquo;re sure</dt>
+          <dd>Wrong guesses cost more than stopping at a broader rank, and skipping costs little or nothing. There is no timer &mdash; keys and references are welcome.</dd>
+        </div>
+        <div>
+          <dt>Levels, unlocks &amp; badges</dt>
+          <dd>Build points and reliability to level up, unlock new modes and taxon Focus, and earn badges on the <strong>Unlocks</strong> tab.</dd>
+        </div>
+        <div>
+          <dt>Expertise &amp; curator review</dt>
+          <dd>Track Naming, Distinction, and Literature expertise per taxon on the <strong>Expertise</strong> tab, and view your performance and rankings under <strong>Statistics</strong>.</dd>
+        </div>
+      </dl>
+    </div>
+    <div class="gh-info-foot">
+      <a href="{% url 'game_how' %}" data-testid="game-how-full-link" class="text-sm text-gray-600 underline hover:text-gray-900">Full rules &amp; walkthrough</a>
+      <button type="button" class="btn-secondary" data-game-info-close>Close</button>
+    </div>
+  </dialog>
 
   {% if last_session %}
   {# Recap of a sitting left without seeing its summary #}
@@ -140,6 +196,13 @@
   <script src="{% static 'js/vendor/qrcode.min.js' %}"></script>
   <script>
   (function () {
+    const dlg = document.getElementById("game-info-dialog");
+    if (dlg) {
+      document.addEventListener("click", (e) => {
+        if (e.target.closest("[data-game-info-open]")) { if (!dlg.open) dlg.showModal(); return; }
+        if (e.target.closest("[data-game-info-close]") || (e.target === dlg && dlg.open)) { dlg.close(); }
+      });
+    }
     const box = document.getElementById("share-qr");
     if (!window.QRCode || !box) { if (box) box.closest("[data-testid='share-qr']").classList.add("hidden"); return; }
     new QRCode(box, { text: box.dataset.url, width: 248, height: 248, colorDark: "#111827", colorLight: "#ffffff",

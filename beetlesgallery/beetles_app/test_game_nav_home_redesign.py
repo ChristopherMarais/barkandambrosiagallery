@@ -36,6 +36,8 @@ class PlayNavAndHomeRedesignTests(ReadingCase):
         home = self.client.get(reverse("game_home")).content.decode()
         self.assertIn('data-testid="play"', home)
         self.assertIn('data-testid="game-info-btn"', home)
+        self.assertIn('data-testid="game-info-dialog"', home)
+        self.assertIn('data-game-info-open', home)
         self.assertIn('aria-label="How it works"', home)
         self.assertIn("fi-rr-info", home)
         self.assertNotIn(">How it works</a>", home)
