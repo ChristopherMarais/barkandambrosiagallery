@@ -463,6 +463,29 @@
       </footer>
     </div>
   </div>
+  <script>
+    (function () {
+      document.addEventListener("click", function (e) {
+        if (!e.target || typeof e.target.closest !== "function") return;
+        var openBtn = e.target.closest("[data-info-dialog-open]");
+        if (openBtn) {
+          var id = openBtn.getAttribute("data-info-dialog-open");
+          var dlg = id ? document.getElementById(id) : null;
+          if (dlg && typeof dlg.showModal === "function" && !dlg.open) dlg.showModal();
+          return;
+        }
+        var closeBtn = e.target.closest("[data-info-dialog-close]");
+        if (closeBtn) {
+          var parentDlg = closeBtn.closest("dialog");
+          if (parentDlg && parentDlg.open) parentDlg.close();
+          return;
+        }
+        if (e.target.tagName === "DIALOG" && e.target.classList.contains("page-info-dialog") && e.target.open) {
+          e.target.close();
+        }
+      });
+    })();
+  </script>
   {% block extra_js %}{% endblock %}
   {% if ga_measurement_id %}
   {# The cookie choice for Google Analytics. Shown until the visitor picks Accept or Reject, and again from "Cookie settings" #}

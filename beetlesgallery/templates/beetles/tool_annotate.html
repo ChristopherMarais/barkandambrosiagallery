@@ -152,15 +152,51 @@
 
 <div class="h-full flex flex-col">
   <div class="mb-4 shrink-0">
-    <h1 class="page-title" style="margin-bottom: 0.25rem">Image annotation</h1>
+    <div class="page-title-row" style="margin-bottom: 0.25rem;">
+      <h1 class="page-title">Image annotation</h1>
+      {% include "beetles/includes/info_button.html" with dialog_id="annotate-info-dialog" testid="annotate-info-btn" label="How image annotation works" %}
+    </div>
     <p class="text-xs text-gray-500 mt-1 hidden md:block">
       <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded-sm text-[10px]">W/S or Up/Down</kbd> Prev/Next Image
       <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded-sm text-[10px] ml-2">D</kbd> Switch tab
       <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded-sm text-[10px] ml-2">A</kbd> Save target
       <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded-sm text-[10px] ml-2">F</kbd> Validate ROI
-      <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded-sm text-[10px] ml-2">Space</kbd> Validate all & next
+      <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded-sm text-[10px] ml-2">Space</kbd> Validate all &amp; next
     </p>
   </div>
+  <dialog id="annotate-info-dialog" class="page-info-dialog" data-testid="annotate-info-dialog" aria-labelledby="annotate-info-title">
+    <div class="page-info-head">
+      <h2 id="annotate-info-title" class="page-info-title">How image annotation works</h2>
+      <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close"><i class="fi fi-rr-cross text-xs" aria-hidden="true"></i></button>
+    </div>
+    <div class="page-info-body">
+      <dl class="page-info-list">
+        <div>
+          <dt>Boxes &amp; ROIs</dt>
+          <dd>Click and drag on the canvas to draw a bounding box around each beetle (ROI), drag handles to resize, or click a box's corner <strong>X</strong> to delete it. Green boxes are validated, amber boxes are not yet validated, and blue shows the selected box.</dd>
+        </div>
+        <div>
+          <dt>Naming &amp; validating</dt>
+          <dd>Use the right-hand panel to assign taxonomy and specimen metadata to each ROI, save your edits, and validate individual ROIs or the entire image once every box is checked.</dd>
+        </div>
+        <div>
+          <dt>Image locks</dt>
+          <dd>Opening an image locks it for you while you work so another curator cannot overwrite your changes or bulk-validate it at the same time. Switching images or leaving the page releases the lock.</dd>
+        </div>
+        <div>
+          <dt>AI suggestions</dt>
+          <dd>Run <strong>Generate (IBBI-AI)</strong> or inspect existing AI predictions inside each ROI card to compare model confidence against the assigned taxonomy before saving.</dd>
+        </div>
+        <div>
+          <dt>Keyboard shortcuts</dt>
+          <dd><strong>W / S</strong> (or <strong>Up / Down</strong>) moves to the previous or next image, <strong>D</strong> switches right-panel tabs, <strong>A</strong> saves the current form, <strong>F</strong> validates the selected ROI, and <strong>Space</strong> validates all ROIs and advances.</dd>
+        </div>
+      </dl>
+    </div>
+    <div class="page-info-foot">
+      <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
+    </div>
+  </dialog>
 
   <div id="annot-row" class="flex h-full min-h-0" style="height: calc(100vh - 13.5rem); min-height: 24rem;">
   <script>
@@ -3198,8 +3234,8 @@ async function unvalidateRoi(idx) {
 // KEYBOARD SHORTCUTS
 // ---------------------------------------------------------
 document.addEventListener('keydown', (e) => {
-    // Prevent triggering shortcuts if typing in an input/textarea
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') {
+    // Prevent triggering shortcuts if typing in an input/textarea or viewing an info dialog
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || document.querySelector('dialog[open]')) {
         return;
     }
 
