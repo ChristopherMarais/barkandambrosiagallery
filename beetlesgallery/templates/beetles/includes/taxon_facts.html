@@ -34,9 +34,6 @@ opens it with its sources. Every category sits inside a consistent collapsible <
     <p class="kg-note" data-testid="no-facts">{% if rank %}Nothing from the literature about the {{ rank }} as a whole yet.{% else %}Nothing from the literature yet.{% endif %}</p>
     {% endif %}
   {% endif %}
-  {% if jump|length > 1 %}
-  <nav class="kg-jump" aria-label="Sections">{% for key, label, count in jump %}<a href="#kg-{{ key }}"{% if key == "differ" %} class="kg-differ"{% endif %} title="{{ label }}: {{ count|digit_groups_text }} item{{ count|pluralize }}">{{ label }} <span>{{ count|digit_groups }}</span></a>{% endfor %}</nav>
-  {% endif %}
 
   {% for list in lists %}
   <details class="kg-collapsible kg-section" id="kg-{{ list.key }}" data-testid="kg-section-{{ list.key }}">
