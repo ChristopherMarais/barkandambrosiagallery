@@ -6,6 +6,7 @@
   {% if fact.removed %}<p class="kg-note">This fact was removed from the page.</p>
   {% elif not fact.in_release %}<p class="kg-note">This fact is no longer {% if fact.by_people %}on the page{% else %}in the knowledge graph{% endif %}.</p>{% endif %}
   {% if locked_by %}<p class="kg-lock-warning" role="alert" data-testid="fact-locked-banner">Locked for editing by <strong>{{ locked_by }}</strong>. Editing is disabled until they finish.</p>{% endif %}
+  {% if fact.game_signal %}<p class="kg-game-breakdown kg-game-breakdown--{{ fact.game_signal.status }}" data-testid="fact-game-breakdown">Check the Source (proven readers): {{ fact.game_signal.yes }} confirmed &middot; {{ fact.game_signal.absent }} not in source &middot; {{ fact.game_signal.no }} says otherwise</p>{% endif %}
 
   {% include "beetles/includes/fact_vote.html" %}
   {% if can_edit %}{% include "beetles/includes/fact_change_form.html" %}{% endif %}

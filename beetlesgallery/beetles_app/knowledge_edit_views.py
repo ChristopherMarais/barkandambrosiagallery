@@ -26,9 +26,9 @@ from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_GET, require_POST
 
 from . import knowledge_edits as edits
-from .areas import FACTS, TAXONOMY_BROWSE, area_required
+from .areas import FACT_EDIT_AREAS, FACTS, LABELS, TAXONOMY_BROWSE, area_required
 from .knowledge_models import KnowledgeComment, KnowledgeEdit, KnowledgeVote, TaxonEditLock
-from .knowledge_people import Refused, is_editor, shown_name
+from .knowledge_people import Refused, SECTION_AREAS, can_edit_section, editable_sections, is_editor, shown_name
 from .knowledge_sheet import cell
 from .knowledge_views import Echo, card, get_fact, tree_at
 from .knowledge_words import ADD, ADDABLE, WRITTEN, boxes
@@ -67,7 +67,7 @@ def _lock_payload(request):
     return {}
 
 
-@area_required(FACTS, on_denied="json")
+@area_required(FACT_EDIT_AREAS, on_denied="json")
 @require_POST
 def taxon_edit_lock(request):
     """Acquire or refresh an editing lock for a taxon subject, or return 409 if another editor holds it."""
@@ -101,7 +101,7 @@ def taxon_edit_lock(request):
         )
 
 
-@area_required(FACTS, on_denied="json")
+@area_required(FACT_EDIT_AREAS, on_denied="json")
 @require_POST
 def taxon_edit_unlock(request):
     """Release the current user's editing lock for a taxon subject (or all their locks)."""
@@ -114,11 +114,18 @@ def taxon_edit_unlock(request):
     return JsonResponse({"ok": True})
 
 
-@area_required(FACTS, IN_POPUP)
+@area_required(FACT_EDIT_AREAS, IN_POPUP)
 @require_POST
 def fact_edit(request, fact_id):
     """An editor corrects a fact, adds a source to it or removes it. It is on the page at once."""
     fact, kind = get_fact(fact_id), request.POST.get("kind", "")
+    if not can_edit_section(request.user, fact.section):
+        area_key = SECTION_AREAS.get(fact.section, FACTS)
+        return render(
+            request, IN_POPUP,
+            {"area": LABELS.get(area_key, area_key), "can_request": True},
+            status=403,
+        )
     holder = TaxonEditLock.active_holder(fact.subject)
     if holder and holder.locked_by_id != request.user.pk:
         who = shown_name(holder.locked_by.username)
@@ -140,7 +147,7 @@ def fact_edit(request, fact_id):
     return card(request, get_fact(fact_id), changed=True, done="Saved.")
 
 
-@area_required(FACTS, IN_POPUP)
+@area_required(FACT_EDIT_AREAS, IN_POPUP)
 def fact_add(request):
     """An editor adds a fact. Two steps in one pop-up: which kind of fact, then the form for it."""
     sent = _plain(request.POST if request.method == "POST" else request.GET)
@@ -149,9 +156,18 @@ def fact_add(request):
     if name is None:
         raise Http404("No such species or group")
     kind = ADD.get(sent.get("predicate", ""))
+    if kind and not can_edit_section(request.user, kind.section):
+        area_key = SECTION_AREAS.get(kind.section, FACTS)
+        return render(
+            request, IN_POPUP,
+            {"area": LABELS.get(area_key, area_key), "can_request": True},
+            status=403,
+        )
+    allowed_sections = editable_sections(request.user)
+    allowed_kinds = [one for one in ADDABLE if one.section in allowed_sections]
     holder = TaxonEditLock.active_holder(subject)
     locked_by = shown_name(holder.locked_by.username) if (holder and holder.locked_by_id != request.user.pk) else ""
-    context = {"subject": subject, "name": name, "kind": kind, "kinds": ADDABLE, "locked_by": locked_by}
+    context = {"subject": subject, "name": name, "kind": kind, "kinds": allowed_kinds, "locked_by": locked_by}
     if request.method == "POST":
         if locked_by:
             context.update(error=f"This taxon is currently locked for editing by {locked_by}.", draft=sent)
@@ -269,7 +285,7 @@ def _questioned(facts):
         fact.reasons = [(words, n) for key, words in KnowledgeVote.Reason.choices if (n := getattr(fact, f"q_{key}"))]
         fact.notes = notes_by_fact.get(fact.pk, [])
         fact.link = f"{page_of(fact.subject)}?edit=1#fact={quote(fact.pk, safe='')}"
-        fact.browser_link = f"{reverse('taxonomy_browser')}?{tree_at(fact.subject)}&edit=1"
+        fact.browser_link = f"{reverse('taxonomy_edit')}?{tree_at(fact.subject)}"
 
 
 def page_of(subject):

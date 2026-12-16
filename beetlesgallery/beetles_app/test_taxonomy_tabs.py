@@ -24,7 +24,9 @@ class TabsCase(EditCase):
         super().setUp()
         self.species = reverse("species_page", args=["T-1"])
         self.genus = reverse("group_page", args=["genus", "Testus"])
-        self.browser, self.updates = reverse("taxonomy_browser"), reverse("fact_changes")
+        self.browser, self.edit_tab, self.updates = (
+            reverse("taxonomy_browser"), reverse("taxonomy_edit"), reverse("fact_changes"),
+        )
         self.popup = reverse("fact_card", args=["f1"])
         # the browser opened at the species, and at the genus
         self.at = {self.species: self.browser + "?species=T-1",
@@ -53,23 +55,24 @@ class WhoSeesTheTabsTests(TabsCase):
             links, current = self.tabs(url, edit=1)
             self.assertEqual((sorted(links), current), (["browse", "data"], ["browse"]), url)
 
-    def test_an_editor_has_both_and_updates_always_opens_the_updates_list(self):
+    def test_an_editor_has_both_and_edit_tab_always_opens_taxonomy_edit(self):
         self.as_editor()
         for url in (self.species, self.genus):
-            there = {"browse": self.at[url], "edit": self.updates}   # Browse opens at this taxon; Updates opens /taxonomy/edits/
+            there = {"browse": self.at[url], "edit": self.edit_tab}
             self.assertEqual(self.tabs(url), (there, ["browse"]))
             self.assertEqual(self.tabs(url, edit=1), (there, ["browse"]))
 
-    def test_for_the_browser_the_edit_side_is_the_list_of_updates(self):
+    def test_for_the_browser_the_edit_side_is_the_dedicated_edit_tab(self):
         self.as_editor()
-        there = {"browse": self.browser, "edit": self.updates}
+        there = {"browse": self.browser, "edit": self.edit_tab}
         self.assertEqual(self.tabs(self.browser), (there, ["browse"]))
+        self.assertEqual(self.tabs(self.edit_tab), (there, ["edit"]))
         self.assertEqual(self.tabs(self.updates), (there, ["edit"]))
 
     def test_the_updates_of_one_taxon_lead_back_to_it_in_the_browser(self):
         self.as_editor()
         for taxon, page in (("species:T-1", self.species), ("genus:Testus", self.genus)):
-            self.assertEqual(self.tabs(self.updates, taxon=taxon), ({"browse": self.at[page], "edit": self.updates}, ["edit"]))
+            self.assertEqual(self.tabs(self.updates, taxon=taxon), ({"browse": self.at[page], "edit": self.edit_tab}, ["edit"]))
 
 
 class ReadingTests(TabsCase):

@@ -11,9 +11,11 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from .areas import FACTS, has_area
+from .areas import (
+    FACTS, FACTS_DNA, FACTS_FUNGI, FACTS_HOSTS, FACTS_ORGANISMS, FACTS_PLACES, FACTS_SIZE, FACTS_TRAITS, has_area,
+)
 from .knowledge_load import RANKS
-from .knowledge_models import KnowledgeComment, KnowledgeOpenGroup, KnowledgeVote
+from .knowledge_models import KnowledgeComment, KnowledgeFact, KnowledgeOpenGroup, KnowledgeVote
 from .models import Taxon
 from .player_names import shown_name
 
@@ -35,8 +37,37 @@ class Refused(Exception):
     """Not saved; the message says why."""
 
 
+SECTION_AREAS = {
+    KnowledgeFact.Section.HOSTS: FACTS_HOSTS,
+    KnowledgeFact.Section.FUNGI: FACTS_FUNGI,
+    KnowledgeFact.Section.ORGANISMS: FACTS_ORGANISMS,
+    KnowledgeFact.Section.PLACES: FACTS_PLACES,
+    KnowledgeFact.Section.SIZE: FACTS_SIZE,
+    KnowledgeFact.Section.TRAITS: FACTS_TRAITS,
+    KnowledgeFact.Section.DNA: FACTS_DNA,
+}
+
+
 def is_editor(user):
     return has_area(user, FACTS)
+
+
+def can_edit_section(user, section):
+    """Whether this user may add, correct, or remove facts in ``section``."""
+    area = SECTION_AREAS.get(section)
+    if area is not None:
+        return has_area(user, area)
+    return has_area(user, FACTS)
+
+
+def editable_sections(user):
+    """Set of KnowledgeFact.Section values this user is permitted to edit."""
+    return {section for section in SECTION_AREAS if can_edit_section(user, section)}
+
+
+def can_edit_any_facts(user):
+    """Whether this user can edit facts in at least one KG category (or holds umbrella FACTS)."""
+    return has_area(user, FACTS) or any(has_area(user, area) for area in SECTION_AREAS.values())
 
 
 # --- which groups are open -------------------------------------------------------------------------------------------

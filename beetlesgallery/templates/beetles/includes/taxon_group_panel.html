@@ -1,7 +1,6 @@
 {% load beetle_tags %}{% comment %}A genus, tribe or subfamily in the taxonomy browser's panel.{% endcomment %}
 <div class="kg-panel-head" data-subject="{{ rank }}:{{ title }}">
   <h2 class="kg-panel-title">{% if rank == "genus" %}<i>{{ title }}</i>{% else %}{{ title }}{% endif %} <span class="kg-authority">{{ rank }}</span></h2>
-  {% if areas.facts and not editing %}<a href="{% url 'group_page' rank title %}?edit=1" data-testid="edit-taxon" class="kg-inline-edit-link">Edit facts</a>{% endif %}
 </div>
 {% if children %}<div class="kg">{% include "beetles/includes/taxon_cards.html" %}</div>{% endif %}
 {% if release %}

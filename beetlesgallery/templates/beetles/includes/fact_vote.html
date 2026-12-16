@@ -17,10 +17,10 @@
   </form>
 </div>
 {% endif %}
-{% if areas.facts and questioning %}
+{% if can_see_flags and questioning %}
 <ul class="kg-said" data-testid="said">
   {% for v in questioning|slice:":12" %}<li><b class="kg-question">{{ v.get_reason_display }}</b> {{ v.name }}</li>{% endfor %}
   {% if questioning|length > 12 %}<li>and {{ questioning|length|add:"-12" }} more flags</li>{% endif %}
 </ul>
 {% endif %}
-{% if areas.facts and n_before %}<p class="kg-note">{{ n_before }} flag{{ n_before|pluralize }} from before the correction {{ n_before|pluralize:"is,are" }} not counted.</p>{% endif %}
+{% if can_see_flags and n_before %}<p class="kg-note">{{ n_before }} flag{{ n_before|pluralize }} from before the correction {{ n_before|pluralize:"is,are" }} not counted.</p>{% endif %}

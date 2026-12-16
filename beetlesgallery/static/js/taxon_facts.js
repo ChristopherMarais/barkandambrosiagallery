@@ -130,7 +130,7 @@
     body.querySelectorAll(".kg-comment-text a").forEach(function (a) { a.target = "_blank"; a.rel = "noopener nofollow"; });
   }
 
-  // Update the editor-only Flagged badge beside the fact wherever the page lists it
+  // Update the Flagged badge beside the fact wherever the page lists it
   function showVotes(id, tally) {
     document.querySelectorAll("[data-fact]").forEach(function (el) {
       if (el.dataset.fact !== id || el.closest("#fact-dialog, .kg-glance")) return;
@@ -327,6 +327,18 @@
   var chosen = document.querySelector('.kg-lists [aria-selected="true"]');
   if (chosen) chosen.scrollIntoView({ block: "nearest", inline: "nearest" });
 
+  window.highlightFlaggedSections = function (root) {
+    if (!root || !document.querySelector("[data-kg-flagged-filter]")) return;
+    root.querySelectorAll("details.kg-collapsible.kg-section").forEach(function (det) {
+      if (det.querySelector(".kg-flagged-badge")) {
+        det.open = true;
+        det.querySelectorAll("li[hidden], .kg-pill-wrap[hidden]").forEach(function (el) {
+          if (el.querySelector(".kg-flagged-badge")) el.hidden = false;
+        });
+      }
+    });
+  };
+
   // For the taxonomy browser: put the facts of a species, or the whole panel of a group, into an element.
   window.loadTaxonFacts = function (element, url) {
     element.dataset.kgUrl = url;
@@ -335,6 +347,7 @@
       .then(function (html) {
         if (!element.isConnected) return;
         element.innerHTML = html;
+        window.highlightFlaggedSections(element);
         if (window.progressiveImages) window.progressiveImages(element);   // its large photos, sharp
       })
       .catch(function () {

@@ -8,8 +8,8 @@ from django.urls import resolve, reverse
 
 from beetlesgallery.beetles_app import site_sections
 from beetlesgallery.beetles_app.areas import (
-    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, FACTS, GAME_ADMIN, GAME_PLAY,
-    LOAD_DATA, NOTICE, PREDICTIONS, SPECIES, TAXONOMY_BROWSE, UPDATE, UPLOAD,
+    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, FACTS, FACTS_HOSTS, GAME_ADMIN, GAME_PLAY,
+    LOAD_DATA, NOTICE, PREDICTIONS, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD,
 )
 from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.site_sections import (
@@ -45,8 +45,9 @@ class ListTests(SimpleTestCase):
 
     def test_every_access_rule_is_data(self):
         known = {site_sections.EVERYONE, site_sections.ACCOUNT, site_sections.SUPERUSER,
-                 BROWSE_IMAGES, BOXES, BULK_VALIDATE, TAXONOMY_BROWSE, FACTS, AI_IDENTIFY, PREDICTIONS, GAME_ADMIN,
-                 GAME_PLAY, ACCESS_REQUESTS, NOTICE, (UPLOAD, UPDATE), (BULK_FACTS, SPECIES, LOAD_DATA)}
+                 BROWSE_IMAGES, BOXES, BULK_VALIDATE, TAXONOMY_BROWSE, FACTS, TAXONOMY_EDIT_AREAS, AI_IDENTIFY,
+                 PREDICTIONS, GAME_ADMIN, GAME_PLAY, ACCESS_REQUESTS, NOTICE, (UPLOAD, UPDATE),
+                 (BULK_FACTS, SPECIES, LOAD_DATA)}
         for section in SECTIONS:
             self.assertIn(section.access, known)
             for tab in section.tabs:
@@ -66,6 +67,7 @@ class ListTests(SimpleTestCase):
             "/tools/annotate/": ("images", "annotate"),
             "/tools/bulk-validate/": ("images", "bulk_validate"),
             "/taxonomy/species/X/": ("taxonomy", "browse"),
+            "/taxonomy/edit/": ("taxonomy", "edit"),
             "/taxonomy/edits/": ("taxonomy", "edit"),
             "/tools/predictions/0b0b0b0b-0000-0000-0000-000000000000/": ("ai", "predictions"),
             "/game/leaderboard/": ("game", "leaderboard"),
@@ -130,8 +132,9 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
             UPLOAD: ("/beetles/", ["browse", "data"]),
             UPDATE: ("/beetles/", ["browse", "data"]),
             FACTS: ("/taxonomy/", ["browse", "edit"]),
+            FACTS_HOSTS: ("/taxonomy/", ["browse", "edit"]),
             BULK_FACTS: ("/taxonomy/", ["browse", "data"]),
-            SPECIES: ("/taxonomy/", ["browse", "data"]),
+            SPECIES: ("/taxonomy/", ["browse", "edit", "data"]),
             LOAD_DATA: ("/taxonomy/", ["browse", "data"]),
             PREDICTIONS: ("/tools/classify/", ["identify", "predictions"]),
             ACCESS_REQUESTS: ("/accounts/me/", ["account", "data", "access_requests"]),
@@ -164,16 +167,14 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
                          ["play", "leaderboard", "unlocks", "expertise", "history", "settings"])
 
     def test_a_tab_shows_exactly_when_its_page_opens(self):
-        """may_open agrees with each view: a hidden tab's page refuses, a shown tab's page answers. One exception:
-        every account reads the list of updates, but only editors have it as their Edit tab (what editing needs is
-        refused by its own views: test_taxonomy_tabs.py)."""
+        """may_open agrees with each view: a hidden tab's page refuses, a shown tab's page answers."""
         self.grant(BOXES, PREDICTIONS)
         self.client.force_login(self.user)
         for section in SECTIONS:
             for tab in section.tabs:
                 with self.subTest(tab=tab.key):
                     status = self.client.get(reverse(tab.url_name)).status_code
-                    self.assertEqual(may_open(self.user, tab) or tab.key == "edit", status == 200, status)
+                    self.assertEqual(may_open(self.user, tab), status == 200, status)
 
     def test_the_current_tab_and_the_override_hook(self):
         su = self.superuser

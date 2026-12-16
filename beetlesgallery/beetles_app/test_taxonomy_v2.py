@@ -286,8 +286,9 @@ class TaxonomyBrowserOverhaulTests(KnowledgeCase):
         self.assertEqual(KnowledgeVote.objects.filter(fact_id="f1", agrees=False, reason="doubtful").count(), 1)
         self.assertEqual(KnowledgeComment.objects.filter(fact_id="f1", text="Needs verification").count(), 1)
 
-        # Regular user sees no public tallies; editor sees Flagged badge and queue entry
-        self.assertNotContains(self.client.get(reverse("species_page", args=["T-1"])), "kg-flagged-badge")
+        # Both regular users and editors see the subtle Flagged badge (no Agree counts or public comments);
+        # editors also see the Flagged for review queue entry and note
+        self.assertContains(self.client.get(reverse("species_page", args=["T-1"])), "kg-flagged-badge")
         self.client.force_login(self.editor)
         self.assertContains(self.client.get(reverse("species_page", args=["T-1"])), "kg-flagged-badge")
         queue = self.client.get(reverse("fact_changes"))
@@ -307,11 +308,15 @@ class TaxonEditLockAndConfirmationTests(KnowledgeCase):
 
     def test_visual_edit_mode_banner_and_confirmation_attributes(self):
         self.client.force_login(self.editor_a)
-        html = self.client.get(reverse("taxonomy_browser"), {"edit": "1"}).content.decode()
+        read_html = self.client.get(reverse("taxonomy_browser"), {"edit": "1"}).content.decode()
+        self.assertNotIn('data-testid="taxonomy-edit-banner"', read_html)
+        self.assertNotIn('data-testid="taxonomy-edit-toggle"', read_html)
+
+        html = self.client.get(reverse("taxonomy_edit")).content.decode()
         self.assertIn('data-testid="taxonomy-edit-banner"', html)
-        self.assertIn("Editing mode active", html)
+        self.assertIn("Editing mode", html)
         self.assertIn('data-testid="taxonomy-lock-status"', html)
-        self.assertIn('data-testid="taxonomy-exit-edit"', html)
+        self.assertNotIn('data-testid="taxonomy-exit-edit"', html)
 
         # Confirmation modal hooks exist on edit/add forms, NOT on Flag for review
         card_html = self.client.get(reverse("fact_card", args=["f1"]), {"edit": "1"}).content.decode()

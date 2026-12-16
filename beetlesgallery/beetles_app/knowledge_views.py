@@ -52,7 +52,7 @@ def _group(rank, name):
 
 def editing(request):
     """The Edit view was asked for (?edit=1), by an editor. The address alone never gives it."""
-    return bool(request.GET.get("edit")) and people.is_editor(request.user)
+    return bool(request.GET.get("edit")) and people.can_edit_any_facts(request.user)
 
 
 def tree_at(subject):
@@ -106,7 +106,9 @@ def taxon_find(request):
 @require_GET
 def taxonomy_search_all(request):
     """Unified full-text search across taxa, synonyms, and loaded knowledge-graph facts/descriptions."""
-    results = knowledge.search_all(request.GET.get("q", ""))
+    raw_flagged = (request.GET.get("flagged") or "").strip().lower()
+    flagged_only = raw_flagged in ("1", "true", "yes")
+    results = knowledge.search_all(request.GET.get("q", ""), flagged_only=flagged_only)
     return JsonResponse({"results": results})
 
 
@@ -173,6 +175,7 @@ def card(request, fact, **more):
         others = KnowledgeFact.objects.filter(in_release=True, subject=fact.subject, target=fact.target,
                                               predicate__in=("has_host", "not_a_host")).exclude(pk=fact.pk)
     status_code = more.pop("status_code", None)
+    fact.game_signal = knowledge.game_signals([fact.pk]).get(fact.pk)
     said, mode = people.said(fact, request.user), editing(request)
     draft = more.get("edit_draft") or {}
     locked_by = ""
@@ -180,13 +183,15 @@ def card(request, fact, **more):
         holder = TaxonEditLock.active_holder(fact.subject)
         if holder and holder.locked_by_id != request.user.pk:
             locked_by = people.shown_name(holder.locked_by.username)
-    can_edit = mode and fact.in_release and not fact.removed and not locked_by
+    can_edit_this = people.can_edit_section(request.user, fact.section)
+    can_see_flags = people.is_editor(request.user) or can_edit_this
+    can_edit = mode and can_edit_this and fact.in_release and not fact.removed and not locked_by
     return render(request, "beetles/includes/fact_card.html", {
         "fact": fact, "others": edits.put_on(others, subject=fact.subject),
         "shown": SOURCES_SHOWN if every and not request.GET.get("all") else max(n.values(), default=0), "every": every,
         "sources": listed[True], "n_sources": n.get(True, 0), "against": listed[False], "n_against": n.get(False, 0),
         "by_computer": evidence.filter(by_computer=True).exists(), **said, "editing": mode, "edits": edits.about(fact, request.user, mode),
-        "locked_by": locked_by, "can_edit": can_edit, "code": edits.code_of(fact),
+        "locked_by": locked_by, "can_edit": can_edit, "can_see_flags": can_see_flags, "code": edits.code_of(fact),
         "boxes": boxes(fact.predicate, fact.section, {**edits.parts_of(fact), **draft})
         if can_edit and fact.predicate in SENTENCES else [], **more,
     }, status=status_code if status_code is not None else (400 if more.get("error") else 200))

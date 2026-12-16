@@ -330,6 +330,8 @@ taxonomy_browser,GET,sign in,page,page,page,page,page,page,page,page,page,page,p
 taxonomy_browser,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 taxonomy_data,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,page,no access,page
 taxonomy_data,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,page,no access,page
+taxonomy_edit,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,page,no access,no access,page
+taxonomy_edit,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,page,no access,no access,page
 taxonomy_search,GET,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
 taxonomy_search,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 taxonomy_search_all,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
