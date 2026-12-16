@@ -741,7 +741,7 @@ class BulkValidateImageDetailTests(PageBehaviourCase):
         pick_css = pick_css[:pick_css.index("}")]
         self.assertIn("position: absolute;", pick_css)
         self.assertIn("top: 0.5rem;", pick_css)
-        self.assertIn("left: 0.5rem;", pick_css)
+        self.assertIn("right: 0.5rem;", pick_css)
         card_start = html.index('data-testid="bulk-image"')
         thumb_start = html.index('bv-thumb-stage', card_start)
         pick_start = html.index('class="bv-pick-badge"', thumb_start)
