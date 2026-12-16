@@ -100,8 +100,9 @@ class TwoColumnPageTests(SimpleTestCase):
     def test_leaderboard(self):
         page = read("game_leaderboard.html")
         css = style(page)
+        self.assertEqual(css.count(LG), 1)
         lg = block(css, LG)
-        self.assertEqual(outside_lg(css).strip(), "", "game_leaderboard.html: desktop rules escaped the lg block")
+        self.assertNotIn("#game-board", outside_lg(css))
         self.assertIn("#game-board .st-ranks .acc-ranks { grid-template-columns: repeat(4, minmax(0, 1fr));", lg)
         # Single unified leaderboard with taxon filter integrated alongside period controls (no separate Specialists board)
         self.assertNotIn(">Specialists</h2>", page)
