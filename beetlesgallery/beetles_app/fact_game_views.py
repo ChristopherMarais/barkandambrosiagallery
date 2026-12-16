@@ -116,6 +116,7 @@ def _question(request, note=""):
         enforce_unlocks=True,
         submode=submode,
         extra_closed=_skipped_sources(request),
+        info=info,
     )
     group_label = ""
     if row is None and effective_group:

@@ -172,7 +172,7 @@ class PickingTests(ReadingCase):
                 with CaptureQueriesContext(connection) as queries:
                     self.assertIsNotNone(fact_game.next_question(self.anna, submode="verify"))
                 self.assertLessEqual(len(queries), most, [query["sql"][:90] for query in queries])
-        for draw, most in ((REAL, 20), (MADE, 20), (KNOWN, 20)):
+        for draw, most in ((REAL, 24), (MADE, 24), (KNOWN, 24)):
             with self.subTest(submode="spot", draw=draw), draws(draw), mock.patch.object(fact_game._Index, "somewhere", return_value=("species:T-1", "hosts")):
                 FactGameAnswer.objects.filter(player__in=[self.carla, self.anna], choice="").delete()
                 with CaptureQueriesContext(connection) as queries:

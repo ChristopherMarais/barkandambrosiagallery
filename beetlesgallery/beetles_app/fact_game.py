@@ -804,7 +804,7 @@ def _matches_submode(row, submode):
     return is_mcq if submode == "spot" else not is_mcq
 
 
-def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, submode="", extra_closed=None):
+def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, submode="", extra_closed=None, info=None):
     """
     The statement this player answers next: the one they were handed and have not answered, a due memory recall
     check (G2), or a new reading statement (Verify a Fact or Spot the Fact). None when there is nothing to ask.
@@ -827,13 +827,14 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
     if enforce_unlocks:
         mode = ""
     submode = submode if submode in SUBMODES else ""
-    info = None
     unlocks = None
-    if enforce_unlocks:
+    if enforce_unlocks or (submode == "spot" and info is None):
         from . import game_levels
 
-        info = game_levels.for_player(player)
-        unlocks = unlocks_for(player, info=info)
+        if info is None:
+            info = game_levels.for_player(player)
+        if enforce_unlocks:
+            unlocks = unlocks_for(player, info=info)
     allowed = unlocks["unlocked_sections"] if unlocks else set(rules.SECTIONS)
     harder = unlocks["harder"] if unlocks else False
     if group is None:
@@ -869,6 +870,8 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
     style = _pick_style(submode)
     if unlocks is not None:
         level = unlocks["level"]
+    elif info is not None:
+        level = info["level"]
     elif style == "mcq":
         from . import game_levels
 
