@@ -166,9 +166,11 @@
      Pick by role, not by look (site-buttons, #618): btn-main is the page's one purpose (at most one per page),
      btn-primary commits a form or dialog, btn-secondary is everything else (Cancel, Close, Download ...), and a
      plain text link only navigates. No black buttons.
-   - One of each shared piece: includes/drop_zone.html for every file input, includes/back_link.html above a
-     sub-page's title, includes/short_id.html for an id shown in passing, .hit-area on a small link or icon button,
-     and the :focus-visible ring above (never outline-hidden or a focus:ring of a page's own).
+   - One of each shared piece (full rules in docs/design_theme.md): includes/drop_zone.html for every file input,
+     includes/page_tabs.html (and accounts/includes/auth_tabs.html) for sliding tabs, includes/short_id.html for an id
+     shown in passing, .loading-spinner for all loading states, .hit-area on small links/icon buttons, and the
+     :focus-visible ring above (never outline-hidden or a focus:ring of a page's own). Avoid back_link.html except on
+     deep drill-down child pages with no direct tab (never on auth, tabbed, modal, or public info pages).
    - Ticked boxes and radio buttons are dark grey (see above).
    - Numbers of four digits or more are grouped in threes (12 345): the |digit_groups filter in templates,
      digitGroups() / digitGroupsText() in scripts (static/js/digit_groups.js).

@@ -286,6 +286,7 @@
 
                 {# Render Fields using your helper template #}
                 {% include "accounts/field.html" with field=create_user_form.username label="Username" %}
+                {% include "accounts/field.html" with field=create_user_form.email label="Email (optional)" %}
                 {% include "accounts/field.html" with field=create_user_form.password1 label="Password" %}
                 {% include "accounts/field.html" with field=create_user_form.password2 label="Confirm password" %}
               </div>

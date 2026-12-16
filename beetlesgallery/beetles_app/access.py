@@ -142,7 +142,17 @@ def submit_request(request, data):
             if signed_in:
                 user, verified = request.user, timezone.now()
             else:
-                user = User(username=data["username"], email=data["email"], first_name=data["name"][:150], is_active=False)
+                if User.objects.filter(email__iexact=data["email"]).exists():
+                    waiting = AccessRequest.objects.filter(
+                        email__iexact=data["email"], status=AccessRequest.Status.PENDING, email_verified_at__isnull=True,
+                        user__is_active=False,
+                    ).select_related("user").first()
+                    if waiting:
+                        error = send_verification_email(waiting, verification_url(request, waiting.user))
+                        waiting.notify_error = f"Confirmation email failed: {error}" if error else ""
+                        waiting.save(update_fields=["notify_error"])
+                    return None
+                user = User(username=data["username"], email=data["email"].strip().lower(), first_name=data["name"][:150], is_active=False)
                 user.set_password(data["password1"])
                 user.save()
                 verified = None

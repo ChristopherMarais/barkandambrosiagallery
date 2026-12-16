@@ -58,7 +58,7 @@ class SignUpTests(PageBehaviourCase):
     def test_the_main_button_says_sign_up(self):
         page = self.client.get(reverse("signup")).content.decode()
         button = re.search(r'<button[^>]*data-testid="signup-submit"[^>]*>(.*?)</button>', page, re.S)
-        self.assertIn('class="btn-main"', button.group(0))
+        self.assertIn("btn-main", button.group(0))
         self.assertEqual(" ".join(re.sub(r"<[^>]+>", " ", button.group(1)).split()), "Sign up")
 
     def test_signing_up_still_makes_the_request_and_sends_a_friendly_email(self):

@@ -47,9 +47,11 @@ End every task with a checklist report: one line per step, done or not needed an
 - Small, reviewable PRs, one topic each, with tests. New tests go in new files where possible, so open PRs merge cleanly.
 - Grey/white/black theme; colour only where it carries meaning. Ratings use one scale (grey, then red → orange →
   yellow → green; `game_scale.py`); blue means IBBI-AI and purple the players. Keep player-facing text short.
-- The house style is written down at the top of `beetlesgallery/static/css/input.css`: three button looks
-  (`.btn-main` light grey with dark bold text, `.btn-primary` dark grey with white text, `.btn-secondary` white with
-  a grey outline; never black), dark-grey ticks, numbers grouped in threes. Follow it on new pages.
+- The full site theme and UI/UX rules live in `docs/design_theme.md` (with CSS tokens and button/spinner components
+  in `beetlesgallery/static/css/input.css`). Read `docs/design_theme.md` before changing any template or stylesheet:
+  minimalist white/grey theme, color only for meaning, three button roles (`.btn-main`, `.btn-primary`, `.btn-secondary`;
+  never black), dark-grey ticks, unified `.loading-spinner` saying "Loading", numbers grouped in threes, modal-based Data
+  hubs, sliding `.tab-segmented-group` tabs, and **no back buttons** on auth, tabbed, modal, or public info pages.
 
 ## Project facts
 <!-- Lasting commands and gotchas (checklist step 4), one short line each. -->
@@ -70,3 +72,4 @@ End every task with a checklist report: one line per step, done or not needed an
 
 ## Lessons learned
 <!-- One line per repeated mistake, newest first: date, the mistake, the rule. -->
+- 2026-12-16: Auth pages and modal/data subpages kept reintroducing inconsistent back links and off-theme grey cards — follow `docs/design_theme.md` strictly (zero back buttons on auth, tabbed, modal, and info pages; use sliding `.tab-segmented-group` tabs and consistent white cards; enforce with `test_auth_and_theme_rules.py`).

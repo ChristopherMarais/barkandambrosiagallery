@@ -106,7 +106,8 @@ class ButtonRoleTests(SimpleTestCase):
 
     def test_account_forms_use_the_house_buttons(self):
         self.assertIn("btn-primary", opening_tag(template("accounts/signin.html"), 'value="Sign in"'))
-        self.assertIn("btn-secondary", opening_tag(template("accounts/signin.html"), 'data-testid="request-access"'))
+        self.assertIn("auth_tabs.html", template("accounts/signin.html"))
+        self.assertIn("tab-segment", opening_tag(template("accounts/includes/auth_tabs.html"), 'data-testid="request-access"'))
         self.assertNotIn("inline-flex w-auto justify-center rounded-md", template("accounts/my_account.html"))
 
 

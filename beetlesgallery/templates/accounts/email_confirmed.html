@@ -3,14 +3,25 @@
 {% block title %}Email confirmation | Bark & Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
-<section class="max-w-2xl">
+<section class="mx-auto max-w-lg py-6" data-testid="email-confirmed-page">
   {% if access_request %}
   <h1 class="page-title">Email confirmed</h1>
-  <p class="text-gray-600 mb-6">Thank you, {{ access_request.name }}. Your account is ready: <a href="{% url 'login' %}" class="underline hover:text-black">sign in</a> with the username you chose.{% if access_request.status == "pending" %} We will email you about the rest.{% endif %}</p>
+  <div class="rounded-xl border border-gray-200 bg-white shadow-xs p-5 sm:p-6 space-y-5">
+    <p class="text-sm text-gray-600">
+      Thank you, {{ access_request.name }}. Your account is ready to sign in with the username you chose.{% if access_request.status == "pending" %} We will email you about the rest.{% endif %}
+    </p>
+    <div>
+      <a href="{% url 'login' %}" class="btn-primary w-full" data-testid="email-confirmed-signin">Sign in</a>
+    </div>
+  </div>
   {% else %}
   <h1 class="page-title">This link has expired</h1>
-  <p class="text-gray-600 mb-6">The link is old or was already used for a request that has been decided. You can <a href="{% url 'signup' %}" class="underline hover:text-black">sign up again</a>.</p>
+  <div class="rounded-xl border border-gray-200 bg-white shadow-xs p-5 sm:p-6 space-y-5">
+    <p class="text-sm text-gray-600">This link is old or was already used.</p>
+    <div>
+      <a href="{% url 'signup' %}" class="btn-primary w-full" data-testid="email-expired-signup">Sign up again</a>
+    </div>
+  </div>
   {% endif %}
-  {% url 'image_browser' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Back to the gallery" %}
 </section>
 {% endblock %}
