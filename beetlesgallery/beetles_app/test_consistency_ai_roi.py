@@ -341,7 +341,7 @@ class DetailAndGalleryItalicAndSexTests(PageBehaviourCase):
         self.assertNotIn("<i>Unidentified</i>", unnamed_html)
 
     def test_gallery_results_preserves_sex_casing_italicizes_named_species_and_uses_accent_gray_600(self):
-        html = self.client.get("/beetles/").content.decode()
+        html = self.client.get("/beetles/", HTTP_X_REQUESTED_WITH="XMLHttpRequest").content.decode()
         self.assertIn("<i>Ips typographus</i>", html)
         self.assertNotIn("<i>Unidentified</i>", html)
         self.assertIn(">Female</dd>", html)

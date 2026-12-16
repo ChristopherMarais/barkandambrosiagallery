@@ -174,7 +174,7 @@ class TaxonomyBrowserFastShellTests(PageBehaviourCase):
         self.assertNotIn("Xyleborus affinis", html)
 
     def test_overview_and_tree_data_endpoints_cache_gate_and_expose_edit_flags_only_to_editors(self):
-        KnowledgeRelease.objects.create(version="v-test", fact_count=1, source_count=1)
+        KnowledgeRelease.objects.create(version="v-test", facts=1, sources=1)
         KnowledgeFact.objects.create(
             fact_id="f-shell-1",
             subject="species:TAX-1",
@@ -228,3 +228,4 @@ class TaxonomyBrowserFastShellTests(PageBehaviourCase):
         clear_taxonomy_browser_cache()
         self.assertIsNone(cache.get(TAXONOMY_BROWSER_CACHE_KEY))
         self.assertIsNone(cache.get(TAXONOMY_OVERVIEW_CACHE_KEY))
+

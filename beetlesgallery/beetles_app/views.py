@@ -18,7 +18,7 @@ from django.views.decorators.http import require_GET
 from django.db import transaction
 from django.conf import settings
 from django.contrib import messages
-from django.http import HttpResponseNotAllowed, FileResponse, Http404, JsonResponse
+from django.http import HttpResponse, HttpResponseNotAllowed, FileResponse, Http404, JsonResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth import update_session_auth_hash, get_user_model
 from django.contrib.auth.decorators import login_required, user_passes_test
