@@ -6,7 +6,39 @@
 
 {% block content %}
 <section class="relative z-0">
-  <h1 class="page-title">Beetle image browser</h1>
+  <div class="page-title-row mb-5">
+    <h1 class="page-title">Beetle image browser</h1>
+    {% include "beetles/includes/info_button.html" with dialog_id="browser-info-dialog" testid="browser-info-btn" label="How the image browser works" %}
+  </div>
+  <dialog id="browser-info-dialog" class="page-info-dialog" data-testid="browser-info-dialog" aria-labelledby="browser-info-title">
+    <div class="page-info-head">
+      <h2 id="browser-info-title" class="page-info-title">How the image browser works</h2>
+      <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close"><i class="fi fi-rr-cross text-xs" aria-hidden="true"></i></button>
+    </div>
+    <div class="page-info-body">
+      <dl class="page-info-list">
+        <div>
+          <dt>Search &amp; filters</dt>
+          <dd>Search by scientific name, genus, species, Record ID, Image ID, specimen ID, institution, photographer, country, or type status. Open <strong>Filters</strong> to combine taxonomy, specimen, image, and annotation criteria, then click <strong>Apply filters</strong>.</dd>
+        </div>
+        <div>
+          <dt>Cards vs. gallery</dt>
+          <dd>Switch between <strong>Cards</strong> (detailed metadata beside each photo) and <strong>Gallery</strong> (compact grid) above the results, and change sort order or items per page at any time.</dd>
+        </div>
+        <div>
+          <dt>Selecting &amp; downloading</dt>
+          <dd>Tick records to build a selection across pages, then use <strong>Download selected</strong> or <strong>Download all</strong> to export matching images and specimen metadata.</dd>
+        </div>
+        <div>
+          <dt>Record IDs</dt>
+          <dd>Each specimen ROI has a unique <strong>Record ID</strong> with a quick copy button. Click any specimen card to open its full detail page with bounding boxes, taxonomy links, and attribution.</dd>
+        </div>
+      </dl>
+    </div>
+    <div class="page-info-foot">
+      <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
+    </div>
+  </dialog>
 
   <form method="get" id="main-form" class="w-full max-w-7xl mx-auto mb-8">
     <div class="flex flex-col gap-4">

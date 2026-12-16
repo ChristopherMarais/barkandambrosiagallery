@@ -46,7 +46,8 @@ class TitleTests(PageCase):
         subtitle = page.index("Intelligent Bark Beetle Identifier")
         self.assertLess(title, subtitle)
         heading = page[page.rfind("<section", 0, title):page.index("</section>", title)]
-        self.assertNotIn("fi fi-", heading)
+        title_block = page[title:page.index("</p>", subtitle) + 4]
+        self.assertNotIn("fi fi-", title_block)
         self.assertNotIn("fi-rr-sparkles", heading)
 
 

@@ -320,11 +320,39 @@
 </style>
 
 <section id="bulk">
-  <h1 class="page-title">Multi-validate</h1>
-  <p class="text-gray-600 mb-6 max-w-3xl">
-    Unvalidated images with bounding boxes. Inspect the ROIs and species names, select the images that are right, and
-    validate them together. Images currently open in Annotate cannot be bulk-validated until closed.
-  </p>
+  <div class="page-title-row mb-5">
+    <h1 class="page-title">Multi-validate</h1>
+    {% include "beetles/includes/info_button.html" with dialog_id="bulk-info-dialog" testid="bulk-info-btn" label="How Multi-validate works" %}
+  </div>
+  <dialog id="bulk-info-dialog" class="page-info-dialog" data-testid="bulk-info-dialog" aria-labelledby="bulk-info-title">
+    <div class="page-info-head">
+      <h2 id="bulk-info-title" class="page-info-title">How Multi-validate works</h2>
+      <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close"><i class="fi fi-rr-cross text-xs" aria-hidden="true"></i></button>
+    </div>
+    <div class="page-info-body">
+      <dl class="page-info-list">
+        <div>
+          <dt>What's shown</dt>
+          <dd>Unvalidated images that already have one or more bounding boxes (ROIs). Images without boxes must be boxed in Annotate first.</dd>
+        </div>
+        <div>
+          <dt>Inspecting &amp; selecting</dt>
+          <dd>Inspect the bounding boxes and species names on each card, or click <strong>Details</strong> for full specimen metadata and AI suggestions. Tick the images that are right and click <strong>Validate selected</strong> to validate them together.</dd>
+        </div>
+        <div>
+          <dt>Annotate locks</dt>
+          <dd>Images currently open in Annotate cannot be bulk-validated until closed there.</dd>
+        </div>
+        <div>
+          <dt>Filters &amp; sorting</dt>
+          <dd>Search, change <strong>Sort by</strong>, or open <strong>Filters</strong> to narrow by taxonomy, specimen traits, ID tier, overlapping ROIs, or low AI confidence, then click <strong>Apply filters</strong>.</dd>
+        </div>
+      </dl>
+    </div>
+    <div class="page-info-foot">
+      <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
+    </div>
+  </dialog>
 
   {# Search bar, inline Sort dropdown, active filter pills, and unified collapsible Filters drawer. #}
   <form method="get" id="bulk-filter-form" class="w-full max-w-7xl mx-auto mb-6" data-testid="bulk-filters">
@@ -1339,7 +1367,7 @@
         addRow(provDl, 'Image notes', data.image_notes);
         addRow(provDl, 'Import path', data.full_path_at_import, { className: 'font-mono text-xs text-gray-700' });
         addCopyIdRow(provDl, 'Image ID', data.id);
-        if (roi) addCopyIdRow(provDl, 'ROI ID', roi.id);
+        if (roi) addCopyIdRow(provDl, 'Record ID', roi.id);
         provSec.appendChild(provDl);
         rightCol.appendChild(provSec);
       }

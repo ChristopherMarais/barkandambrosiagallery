@@ -53,10 +53,44 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
 
 <section class="relative z-0">
     <div class="max-w-4xl">
-        <h1 class="page-title">IBBI-AI</h1>
-        <p class="cls-subtitle text-sm font-medium text-gray-500" data-testid="ibbi-subtitle">Intelligent Bark Beetle Identifier</p>
+        <div class="flex items-start justify-between gap-3">
+            <div>
+                <h1 class="page-title">IBBI-AI</h1>
+                <p class="cls-subtitle text-sm font-medium text-gray-500" data-testid="ibbi-subtitle">Intelligent Bark Beetle Identifier</p>
+            </div>
+            {% include "beetles/includes/info_button.html" with dialog_id="classify-info-dialog" testid="classify-info-btn" label="How IBBI-AI works" %}
+        </div>
     </div>
 </section>
+<dialog id="classify-info-dialog" class="page-info-dialog" data-testid="classify-info-dialog" aria-labelledby="classify-info-title">
+    <div class="page-info-head">
+        <h2 id="classify-info-title" class="page-info-title">How IBBI-AI works</h2>
+        <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close"><i class="fi fi-rr-cross text-xs" aria-hidden="true"></i></button>
+    </div>
+    <div class="page-info-body">
+        <dl class="page-info-list">
+            <div>
+                <dt>Upload or gallery photo</dt>
+                <dd>Drop an image, take a photo with your camera, try an example, or open a gallery specimen via <strong>Generate AI recommendation</strong>. Use <strong>Crop</strong> before identifying to focus on a single beetle, and scroll over the photo to zoom in.</dd>
+            </div>
+            <div>
+                <dt>Model options</dt>
+                <dd>Open <strong>Model options</strong> to choose a model architecture and see which taxa it can identify. Higher-coverage models recognise more species; narrower models may run faster.</dd>
+            </div>
+            <div>
+                <dt>Box colours &amp; confidence vibrancy</dt>
+                <dd>Detected boxes are coloured by taxonomic group and modulated by prediction confidence&mdash;brighter, more vibrant borders indicate higher confidence, while faded borders reflect lower confidence. Use the confidence slider to filter detections live.</dd>
+            </div>
+            <div>
+                <dt>Keeping photos for curation</dt>
+                <dd>By default, uploaded photos containing a detected beetle are added to the gallery as unvalidated records (with location metadata stripped) for experts to review. Tick <strong>Don't keep my image</strong> under Model options to opt out.</dd>
+            </div>
+        </dl>
+    </div>
+    <div class="page-info-foot">
+        <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
+    </div>
+</dialog>
 
 <div class="pt-6 pb-8" data-testid="ai-page">
 
