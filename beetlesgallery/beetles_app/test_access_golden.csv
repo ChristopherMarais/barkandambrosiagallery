@@ -282,6 +282,28 @@ login,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,
 login,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 logout,GET,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 logout,POST,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser
+morph_game,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+morph_game,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+morph_game_answer,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+morph_game_answer,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+morph_game_crop,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+morph_game_crop,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+morph_game_export_csv,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+morph_game_export_csv,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+morph_game_export_json,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+morph_game_export_json,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+morph_game_flag,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+morph_game_flag,POST,sign in,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
+morph_game_next,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+morph_game_next,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+morph_game_seed,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+morph_game_seed,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+morph_game_seed_crop,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+morph_game_seed_crop,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+morph_game_seed_next,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+morph_game_seed_next,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+morph_game_seed_save,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+morph_game_seed_save,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
 my_account,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 my_account,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 password_reset,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page

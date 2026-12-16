@@ -1221,7 +1221,7 @@ def images_data(request):
 def taxonomy_data(request):
     """Taxonomy -> Data: modal hub for bulk facts upload, bulk spreadsheet edits, species tables, and edit history."""
     from django.db.models import Count
-    from . import knowledge_sheet, knowledge_words
+    from . import knowledge_sheet, knowledge_words, morph_game
     from .knowledge_models import KnowledgeLoadJob, KnowledgeUpload
     from .knowledge_people import shown_name
 
@@ -1284,6 +1284,7 @@ def taxonomy_data(request):
         "history_edits": history_edits,
         "history_counts": history_counts,
         "is_facts_editor": is_facts_editor,
+        "morph_export": morph_game.export_summary(request.user),
     })
 
 

@@ -14,6 +14,7 @@ from beetlesgallery.beetles_app import views as beetles_views
 from beetlesgallery.beetles_app import chunked_upload
 from beetlesgallery.beetles_app import game_views
 from beetlesgallery.beetles_app import fact_game_views
+from beetlesgallery.beetles_app import morph_game_views
 from beetlesgallery.beetles_app import game_tuning_views
 from beetlesgallery.beetles_app import site_notice
 from beetlesgallery.beetles_app import bulk_validate
@@ -156,6 +157,18 @@ urlpatterns = [
     path('game/source/next/', fact_game_views.next_question, name='fact_game_next'),
     path('game/source/answer/', fact_game_views.answer, name='fact_game_answer'),
     path('game/source/flag/', fact_game_views.flag, name='fact_game_flag'),
+    # Morphology, the visual anatomy & trait game (morph_game_views.py)
+    path('game/morphology/', morph_game_views.page, name='morph_game'),
+    path('game/morphology/next/', morph_game_views.next_question, name='morph_game_next'),
+    path('game/morphology/answer/', morph_game_views.answer, name='morph_game_answer'),
+    path('game/morphology/flag/', morph_game_views.flag, name='morph_game_flag'),
+    path('game/morphology/crop/<int:row_id>/<int:slot>/<str:size>/', morph_game_views.crop, name='morph_game_crop'),
+    path('game/morphology/seed/', morph_game_views.seed, name='morph_game_seed'),
+    path('game/morphology/seed/next/', morph_game_views.seed_next, name='morph_game_seed_next'),
+    path('game/morphology/seed/save/', morph_game_views.seed_save, name='morph_game_seed_save'),
+    path('game/morphology/seed/crop/<uuid:beetle_id>/<str:size>/', morph_game_views.seed_crop, name='morph_game_seed_crop'),
+    path('game/morphology/export.csv', morph_game_views.export_csv, name='morph_game_export_csv'),
+    path('game/morphology/export.json', morph_game_views.export_json, name='morph_game_export_json'),
     path('game/unlocks/', game_views.game_unlocks, name='game_unlocks'),
     path('game/api/prefs/', game_views.game_prefs, name='game_prefs'),
     path('game/api/warm/', game_views.game_warm_others, name='game_warm'),

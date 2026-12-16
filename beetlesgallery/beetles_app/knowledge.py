@@ -209,18 +209,32 @@ def images(species_id):
         )
     )
     rows = qs.order_by("pref_no_thumb", *PHOTO_PRIORITY_ORDER).values_list(
-        "image_asset_id", "id", "image_asset__thumb_small", "image_asset__image_file", "image_asset__image_sha256"
+        "image_asset_id", "id", "image_asset__thumb_small", "image_asset__image_file", "image_asset__image_sha256",
+        "bbox_x", "bbox_y", "bbox_width", "bbox_height",
     )
     seen = set()
     photos = []
-    for asset_id, beetle_id, thumb, file, sha256 in rows:
+    for asset_id, beetle_id, thumb, file, sha256, bx, by, bw, bh in rows:
         if asset_id in seen:
             continue
         seen.add(asset_id)
-        photos.append((asset_id, beetle_id, thumb, file, sha256))
-    return [{"thumb": _thumb(thumb), "full": "" if i else _full(file, sha256, asset_id), "name": "",   # only the first one is shown large
-             "link": reverse("beetle_detail", kwargs={"beetle_id": beetle})}
-            for i, (asset_id, beetle, thumb, file, sha256) in enumerate(photos[:IMAGES_SHOWN])], len(photos)
+        bbox = (
+            {"x": bx, "y": by, "w": bw, "h": bh}
+            if bx is not None and by is not None and bw and bh and bw > 0 and bh > 0
+            else None
+        )
+        photos.append((asset_id, beetle_id, thumb, file, sha256, bbox))
+    return [
+        {
+            "thumb": _thumb(thumb),
+            "full": "" if i else _full(file, sha256, asset_id),   # only the first one is shown large
+            "name": "",
+            "link": reverse("beetle_detail", kwargs={"beetle_id": beetle}),
+            "beetle_id": str(beetle),
+            "bbox": bbox,
+        }
+        for i, (asset_id, beetle, thumb, file, sha256, bbox) in enumerate(photos[:IMAGES_SHOWN])
+    ], len(photos)
 
 
 def _thumbs(rank, name):

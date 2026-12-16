@@ -955,13 +955,14 @@ def _write_lock():
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(%s)", [LOCK_KEY])
 
-def _chronological_score(image_events, fact_events):
+def _chronological_score(image_events, fact_events, morph_events=()):
     """
-    Combine image answer points and Check the Source (reading + recall) points in chronological order,
-    never letting the running total drop below zero. Used by both recompute() and sync_player_scores()
+    Combine image answer points, Check the Source (reading + recall) points, and Morphology points
+    in chronological order, never letting the running total drop below zero. Used by recompute(),
+    sync_player_scores(), fact_game_scores._sync_player_scores(), and morph_game_scores._sync_player_scores()
     so step-by-step scoring and full recompute always produce identical totals.
     """
-    if not fact_events:
+    if not fact_events and not morph_events:
         total = 0.0
         for _, _, p in image_events:
             total = max(0.0, total + p)
@@ -969,6 +970,7 @@ def _chronological_score(image_events, fact_events):
     events = [
         *((ts, 0, order, p) for ts, order, p in image_events),
         *((ts, 1, order, p) for ts, order, p in fact_events),
+        *((ts, 2, order, p) for ts, order, p in morph_events),
     ]
     events.sort(key=lambda e: (e[0] or timezone.make_aware(timezone.datetime(1970, 1, 1)), e[1], e[2]))
     total = 0.0
@@ -979,11 +981,13 @@ def _chronological_score(image_events, fact_events):
 
 def sync_player_scores(player_ids):
     """
-    Refresh PlayerScore.score for these players from their current AnswerPoints + judged FactGameAnswer rows,
-    leaving image-only rating/accuracy/judged/viewed/labelled untouched.
+    Refresh PlayerScore.score for these players from their current AnswerPoints, judged FactGameAnswer,
+    and judged MorphGameAnswer rows, leaving image-only rating/accuracy/judged/viewed/labelled untouched.
     """
     from .fact_game_models import FactGameAnswer
     from .fact_game_rules import JUDGED
+    from .morph_game_models import MorphGameAnswer
+    from .morph_game_rules import JUDGED as MORPH_JUDGED
 
     pids = sorted(set(player_ids))
     if not pids:
@@ -1009,10 +1013,22 @@ def sync_player_scores(player_ids):
     ):
         fact_by_player[pid].append((when or created, pk, pts))
 
+    morph_by_player = defaultdict(list)
+    for pid, when, created, pk, pts in (
+        MorphGameAnswer.objects.filter(player_id__in=pids, choice__in=MORPH_JUDGED)
+        .order_by("player_id", "answered_at", "pk")
+        .values_list("player_id", "answered_at", "created_at", "pk", "points")
+    ):
+        morph_by_player[pid].append((when or created, pk, pts))
+
     with transaction.atomic():
         _write_lock()
         for pid in pids:
-            total = _chronological_score(img_by_player.get(pid, ()), fact_by_player.get(pid, ()))
+            total = _chronological_score(
+                img_by_player.get(pid, ()),
+                fact_by_player.get(pid, ()),
+                morph_by_player.get(pid, ()),
+            )
             PlayerScore.objects.update_or_create(player_id=pid, defaults={"score": total})
 
 
@@ -1024,6 +1040,8 @@ def recompute(player_ids=None):
     """
     from .fact_game_models import FactGameAnswer
     from .fact_game_rules import JUDGED
+    from .morph_game_models import MorphGameAnswer
+    from .morph_game_rules import JUDGED as MORPH_JUDGED
 
     sync_late_truth(player_ids)
     table = ratings()
@@ -1071,7 +1089,14 @@ def recompute(player_ids=None):
     for pid, when, created, pk, pts in fact_qs.values_list("player_id", "answered_at", "created_at", "pk", "points"):
         fact_by_player[pid].append((when or created, pk, pts))
 
-    players = sorted(set(by_player) | set(fact_by_player)) if player_ids is None else list(player_ids)
+    morph_qs = MorphGameAnswer.objects.filter(choice__in=MORPH_JUDGED).order_by("player_id", "answered_at", "pk")
+    if player_ids is not None:
+        morph_qs = morph_qs.filter(player_id__in=list(player_ids))
+    morph_by_player = defaultdict(list)
+    for pid, when, created, pk, pts in morph_qs.values_list("player_id", "answered_at", "created_at", "pk", "points"):
+        morph_by_player[pid].append((when or created, pk, pts))
+
+    players = sorted(set(by_player) | set(fact_by_player) | set(morph_by_player)) if player_ids is None else list(player_ids)
     existing = set(get_user_model().objects.filter(id__in=players).values_list("id", flat=True))
     with transaction.atomic():
         _write_lock()
@@ -1083,7 +1108,11 @@ def recompute(player_ids=None):
                 continue
             entries = by_player.get(pid, [])
             img_events = [(a.answered_at, a.index, p) for a, p in entries]
-            total = _chronological_score(img_events, fact_by_player.get(pid, ()))
+            total = _chronological_score(
+                img_events,
+                fact_by_player.get(pid, ()),
+                morph_by_player.get(pid, ()),
+            )
             rating, accuracy, judged = table.get(pid, (0.0, None, 0))
             PlayerScore.objects.update_or_create(player_id=pid, defaults=dict(
                 score=total, rating=round(rating, 4), accuracy=accuracy, judged=judged,
@@ -1139,11 +1168,14 @@ def score_for(player):
     """The player's PlayerScore, created (and computed) the first time it is asked for."""
     from .fact_game_models import FactGameAnswer
     from .fact_game_rules import JUDGED
+    from .morph_game_models import MorphGameAnswer
+    from .morph_game_rules import JUDGED as MORPH_JUDGED
 
     found = PlayerScore.objects.filter(player=player).first()
     if found is None and (
         GameAnswer.objects.filter(player=player).exists()
         or FactGameAnswer.objects.filter(player=player, choice__in=JUDGED).exists()
+        or MorphGameAnswer.objects.filter(player=player, choice__in=MORPH_JUDGED).exists()
     ):
         recompute([player.id])
         found = PlayerScore.objects.filter(player=player).first()

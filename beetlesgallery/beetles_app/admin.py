@@ -1223,6 +1223,34 @@ class FactGameReaderAdmin(KnowledgeAdmin):
     search_fields = ("=player__username",)
 
 
+# --- Morphology game (morph_game_models.py): visual trait verification & body-part pins -----------------------------------
+
+from .morph_game_models import MorphGameAnswer, MorphGamePlayer, MorphPartConsensus   # noqa: E402
+
+
+@admin.register(MorphPartConsensus)
+class MorphPartConsensusAdmin(KnowledgeAdmin):
+    list_display = ("beetle_id", "subject", "body_part", "body_region", "x", "y", "spread", "not_visible",
+                    "n_pins", "n_not_visible", "curator_verified", "settled", "updated_at")
+    list_filter = ("settled", "curator_verified", "not_visible", "body_region")
+    search_fields = ("=beetle_id", "=subject", "body_part")
+
+
+@admin.register(MorphGameAnswer)
+class MorphGameAnswerAdmin(KnowledgeAdmin):
+    list_display = ("player", "format", "subject", "body_part", "kind", "choice", "pin_check", "pin_hit",
+                    "right", "points", "flag", "answered_at")
+    list_filter = ("format", "kind", "choice", "pin_check", "pin_hit", "flag")
+    search_fields = ("=player__username", "=fact_id", "=subject", "=beetle_id", "body_part")
+
+
+@admin.register(MorphGamePlayer)
+class MorphGamePlayerAdmin(KnowledgeAdmin):
+    list_display = ("player", "answers", "pins", "checks", "checks_right", "points", "proven")
+    list_filter = ("proven",)
+    search_fields = ("=player__username",)
+
+
 @admin.register(UserActiveSession)
 class UserActiveSessionAdmin(admin.ModelAdmin):
     list_display = ("user", "device_label", "ip_address", "updated_at")

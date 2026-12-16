@@ -11,7 +11,7 @@ from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.views.decorators.http import require_POST
 
-from . import fact_game, game, game_levels, game_rewards
+from . import fact_game, game, game_levels, game_rewards, morph_game
 from .areas import GAME_FLAG, GAME_PLAY, area_required
 from .fact_game_rules import JUDGED, SECTIONS
 from .knowledge_people import Refused
@@ -112,6 +112,7 @@ def page(request):
     ]
     context = {
         "available": fact_game.available(),
+        "morph_on": morph_game.available(),
         "focus": focus,
         "group": group,
         "active_focus": {"rank": active_rank, "value": active_value} if active_rank in game_levels.FOCUS_PERK and active_value else None,

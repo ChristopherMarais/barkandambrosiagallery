@@ -345,6 +345,8 @@ def _sync_player_scores(players):
     """
     from .game_scoring import _chronological_score
     from .models import AnswerPoints, PlayerScore
+    from .morph_game_models import MorphGameAnswer
+    from .morph_game_rules import JUDGED as MORPH_JUDGED
 
     pids = sorted(set(players))
     if not pids:
@@ -369,13 +371,25 @@ def _sync_player_scores(players):
     ):
         fact_by_player[pid].append((when or created, pk, pts))
 
+    morph_by_player = defaultdict(list)
+    for pid, when, created, pk, pts in (
+        MorphGameAnswer.objects.filter(player_id__in=existing, choice__in=MORPH_JUDGED)
+        .order_by("player_id", "answered_at", "pk")
+        .values_list("player_id", "answered_at", "created_at", "pk", "points")
+    ):
+        morph_by_player[pid].append((when or created, pk, pts))
+
     score_rows = list(PlayerScore.objects.select_for_update().filter(player_id__in=existing).order_by("player_id"))
     if len(score_rows) < len(existing):
         PlayerScore.objects.bulk_create([PlayerScore(player_id=pid) for pid in existing], ignore_conflicts=True)
         score_rows = list(PlayerScore.objects.select_for_update().filter(player_id__in=existing).order_by("player_id"))
     now = timezone.now()
     for row in score_rows:
-        row.score = _chronological_score(img_by_player.get(row.player_id, ()), fact_by_player.get(row.player_id, ()))
+        row.score = _chronological_score(
+            img_by_player.get(row.player_id, ()),
+            fact_by_player.get(row.player_id, ()),
+            morph_by_player.get(row.player_id, ()),
+        )
         row.updated_at = now
     PlayerScore.objects.bulk_update(score_rows, ["score", "updated_at"], batch_size=500)
 

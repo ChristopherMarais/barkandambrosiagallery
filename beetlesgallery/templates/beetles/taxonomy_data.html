@@ -79,6 +79,20 @@
     </button>
     {% endif %}
 
+    {% if areas.taxonomy_download and morph_export %}
+    <button type="button" onclick="openModal('modal-morph-alignments')" data-testid="open-morph-alignments"
+      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-bullseye"></i></span>
+      <span class="flex-1 min-w-0">
+        <span class="block text-sm font-semibold text-gray-900">Morphology alignments</span>
+        <span class="block text-xs text-gray-500">
+          {{ morph_export.consensus|digit_groups }} consensus pins across {{ morph_export.species|digit_groups }} species{% if morph_export.curator %} ({{ morph_export.curator|digit_groups }} curator-verified){% endif %}.
+        </span>
+      </span>
+      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0"></i>
+    </button>
+    {% endif %}
+
     <button type="button" onclick="openModal('modal-update-history')" data-testid="open-update-history"
       class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
       <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-time-past"></i></span>
@@ -611,6 +625,54 @@
   </div>
 </div>
 
+{% if areas.taxonomy_download and morph_export %}
+{# --- MODAL 6: MORPHOLOGY ALIGNMENTS EXPORT --- #}
+<div id="modal-morph-alignments" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="morph-alignments-heading" role="dialog" aria-modal="true" data-testid="morph-alignments-modal">
+  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-morph-alignments')"></div>
+  <div class="flex min-h-screen items-center justify-center p-4">
+    <div class="relative w-full max-w-2xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90vh]">
+      <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+        <h2 id="morph-alignments-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
+          <i class="fi fi-rr-bullseye text-gray-500" aria-hidden="true"></i>
+          Morphology alignments
+        </h2>
+        <button type="button" onclick="closeModal('modal-morph-alignments')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
+          <i class="fi fi-rr-cross text-lg" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="p-6 overflow-y-auto space-y-5">
+        <p class="text-sm text-gray-600">Download settled anatomical landmark pins joined with specimen bounding boxes, whole-image coordinates, and recorded morphology traits.</p>
+        <div class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700" data-testid="morph-alignments-summary">
+          <strong class="text-gray-900">{{ morph_export.total|digit_groups }}</strong> settled pin{{ morph_export.total|pluralize }}
+          &middot; {{ morph_export.consensus|digit_groups }} player consensus
+          &middot; {{ morph_export.curator|digit_groups }} curator-verified
+          &middot; {{ morph_export.species|digit_groups }} species
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <a href="{% url 'morph_game_export_csv' %}" class="btn-secondary text-sm" data-testid="morph-export-csv">
+            <i class="fi fi-rr-download" aria-hidden="true"></i>
+            <span>Download CSV</span>
+          </a>
+          <a href="{% url 'morph_game_export_json' %}" class="btn-secondary text-sm" data-testid="morph-export-json">
+            <i class="fi fi-rr-download" aria-hidden="true"></i>
+            <span>Download JSON</span>
+          </a>
+          {% if morph_export.can_seed %}
+          <a href="{% url 'morph_game_seed' %}" class="btn-primary text-sm" data-testid="morph-export-seed">
+            <i class="fi fi-rr-marker" aria-hidden="true"></i>
+            <span>Curator seed pins</span>
+          </a>
+          {% endif %}
+        </div>
+      </div>
+      <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
+        <button type="button" onclick="closeModal('modal-morph-alignments')" class="btn-secondary">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 {% include "beetles/includes/upload_handler_js.html" %}
 <script>
   document.addEventListener('keydown', function (e) {
@@ -620,6 +682,7 @@
       'modal-upload-bulk-facts',
       'modal-bulk-update-facts',
       'modal-species-tables',
+      'modal-morph-alignments',
       'modal-update-history',
     ]) {
       const el = document.getElementById(id);
@@ -635,6 +698,7 @@
       '#upload-bulk-facts': 'modal-upload-bulk-facts',
       '#bulk-update': 'modal-bulk-update-facts',
       '#species-tables': 'modal-species-tables',
+      '#morph-alignments': 'modal-morph-alignments',
       '#update-history': 'modal-update-history',
       '#edit-history': 'modal-update-history',
     };

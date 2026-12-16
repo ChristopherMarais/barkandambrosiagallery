@@ -18,6 +18,7 @@ from .game_scale import HEX, level_classes, level_hex, level_step, value_step
 from .models import GameAnswer
 
 SOURCE_BEETLE_WEIGHT = 5   # G5: 1 checked source in Check the Source counts as 5 beetles toward daily goal & streak
+MORPH_BEETLE_WEIGHT = 1    # 1 judged Morphology answer counts as 1 beetle toward daily goal & streak
 
 def daily_goal():
     """The lowest a daily goal can be (GAME_DAILY_GOAL, 20): every new player starts there."""
@@ -75,6 +76,20 @@ def _source_day_counts(player, since=None, before=None):
     return {r["day"]: r["n"] * SOURCE_BEETLE_WEIGHT for r in rows}
 
 
+def _morph_day_counts(player, since=None, before=None):
+    """{day: MORPH_BEETLE_WEIGHT * judged_answers} for judged Morphology answers."""
+    from .morph_game_models import MorphGameAnswer
+    from .morph_game_rules import JUDGED as MORPH_JUDGED
+
+    rows = MorphGameAnswer.objects.filter(player=player, choice__in=MORPH_JUDGED, answered_at__isnull=False)
+    if since is not None:
+        rows = rows.filter(answered_at__date__gte=since)
+    if before is not None:
+        rows = rows.filter(answered_at__lt=before)
+    rows = rows.annotate(day=TruncDate("answered_at", tzinfo=timezone.get_current_timezone())).values("day").annotate(n=Count("id"))
+    return {r["day"]: r["n"] * MORPH_BEETLE_WEIGHT for r in rows}
+
+
 def _image_day_counts(player, since=None, before=None):
     rows = labelled(player)
     if since is not None:
@@ -88,6 +103,8 @@ def _image_day_counts(player, since=None, before=None):
 def _day_counts(player, since=None, before=None):
     out = _image_day_counts(player, since=since, before=before)
     for day, weighted in _source_day_counts(player, since=since, before=before).items():
+        out[day] = out.get(day, 0) + weighted
+    for day, weighted in _morph_day_counts(player, since=since, before=before).items():
         out[day] = out.get(day, 0) + weighted
     return out
 
@@ -109,6 +126,8 @@ def active_days(player):
     """The set of calendar days (server time) on which the player answered something."""
     from .fact_game_models import FactGameAnswer
     from .fact_game_rules import JUDGED
+    from .morph_game_models import MorphGameAnswer
+    from .morph_game_rules import JUDGED as MORPH_JUDGED
 
     days = set(
         GameAnswer.objects.filter(player=player, skipped=False)
@@ -120,7 +139,12 @@ def active_days(player):
         .annotate(day=TruncDate("answered_at", tzinfo=timezone.get_current_timezone()))
         .values_list("day", flat=True).distinct()
     )
-    return days | set(source_days)
+    morph_days = (
+        MorphGameAnswer.objects.filter(player=player, choice__in=MORPH_JUDGED, answered_at__isnull=False)
+        .annotate(day=TruncDate("answered_at", tzinfo=timezone.get_current_timezone()))
+        .values_list("day", flat=True).distinct()
+    )
+    return days | set(source_days) | set(morph_days)
 
 
 def goal_days(player):
@@ -153,9 +177,12 @@ def progress(player):
     today_date = timezone.localdate()
     image_counts = _image_day_counts(player)
     source_counts = _source_day_counts(player)
+    morph_counts = _morph_day_counts(player)
     total = sum(image_counts.values())
     counts = dict(image_counts)
     for day, weighted in source_counts.items():
+        counts[day] = counts.get(day, 0) + weighted
+    for day, weighted in morph_counts.items():
         counts[day] = counts.get(day, 0) + weighted
     today = counts.get(today_date, 0)
     since_60 = today_date - timedelta(days=60)

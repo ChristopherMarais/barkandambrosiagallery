@@ -1,0 +1,64 @@
+{% load beetle_tags fact_game_tags %}
+{% comment %}
+Player Morphology statistics summary (morph_game.player_stats), rendered below #mg-card and refreshed after each answer.
+{% endcomment %}
+{% if answers or player_stats.answers or stats.answers %}
+<h2 class="section-heading">Your morphology</h2>
+<dl class="mg-totals" data-testid="mg-totals">
+  <div>
+    <dt>Answered</dt>
+    <dd>{{ player_stats.answers|default:stats.answers|default:answers|default:0|digit_groups }}</dd>
+  </div>
+  <div>
+    <dt>Pins placed</dt>
+    <dd>{{ player_stats.pins|default:stats.pins|default:0|digit_groups }}</dd>
+  </div>
+  <div>
+    <dt>Checks right</dt>
+    <dd>{% if player_stats %}{{ player_stats.checks_right|digit_groups }} of {{ player_stats.checks|digit_groups }}{% else %}{{ stats.right|default:0|digit_groups }}{% endif %}</dd>
+  </div>
+  <div>
+    <dt>Points</dt>
+    <dd>{% if player_stats %}{{ player_stats.points|signed_points }}{% elif stats.points is not None %}{{ stats.points|signed_points }}{% else %}0{% endif %}</dd>
+  </div>
+</dl>
+
+{% if reliable is False %}
+<p class="mg-note" style="margin-top:0.75rem" data-testid="mg-unreliable">{{ recent_right }} of your latest {{ recent }} checks were right. Until {{ needs }} of them are, your answers earn nothing and your flags are not sent to curators.</p>
+{% endif %}
+
+{% if player_stats %}
+<p class="mg-hint" data-testid="mg-proven">
+  {% if player_stats.proven %}
+  You are a proven morphology annotator: your pins count toward settling anatomy landmarks.
+  {% elif least %}
+  Not a proven annotator yet. That takes {{ least }} checks, nearly all right; you have {{ player_stats.checks }}.
+  {% endif %}
+</p>
+{% endif %}
+
+{% with recent_list=last|default:stats.recent %}
+{% if recent_list %}
+<ul class="mg-last" data-testid="mg-last">
+  {% for one in recent_list %}
+  <li>
+    <span class="mg-last-what">
+      {% if one.species_name %}<i>{{ one.species_name }}</i>{% elif one.name %}<i>{{ one.name }}</i>{% endif %}
+      {% if one.body_part %} &middot; {{ one.body_part }}{% endif %}
+      {% if one.recorded_state %}<br><span class="mg-last-sub">{% if one.character_label %}{{ one.character_label }} = {% endif %}{{ one.recorded_state }}</span>{% endif %}
+      {% if one.choice_label %}<br><span class="mg-last-sub">{{ one.choice_label }}{% if one.held %} &middot; flag not sent{% endif %}</span>{% endif %}
+    </span>
+    <span class="mg-last-pts">
+      {% if one.judged is False %}
+      no points
+      {% else %}
+      <strong>{{ one.points|default:0|signed_points }}</strong>
+      {% if one.first is not None %}<br><span class="mg-last-sub">first {{ one.first|signed_points }}</span>{% endif %}
+      {% endif %}
+    </span>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endwith %}
+{% endif %}
