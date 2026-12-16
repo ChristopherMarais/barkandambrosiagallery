@@ -349,7 +349,8 @@ class PageTests(ReadingCase):
             self.assertNotIn(part, card)
         self.assertFalse(KnowledgeVote.objects.exists())
         page = self.client.get(reverse("fact_game")).content.decode()
-        for part in ("1 of your latest 5 checks were right", "your flags are not sent to the editors", "flag not sent", "<dd>1 of 5</dd>"):
+        for part in ("1 of your latest 5 checks were right", "your flags are not sent to the editors", "flag not sent",
+                     '<dd><span class="digit-group">1</span> of <span class="digit-group">5</span></dd>'):
             self.assertIn(part, page)
 
     def test_what_other_readers_answered_is_shown_as_numbers_only(self):
@@ -404,7 +405,9 @@ class PageTests(ReadingCase):
         self.send("yes", self.hand(self.anna, kind="made", says=ALBA))
         self.update("remove", "h1", note="Not in the paper")
         page = self.client.get(reverse("fact_game")).content.decode()
-        for part in ("Your reading", "<dd>2</dd>", "<dd>0 of 1</dd>", "<dd>−15</dd>", "Not a proven reader yet", "you have 1",
+        for part in ("Your reading", '<dd><span class="digit-group">2</span></dd>',
+                     '<dd><span class="digit-group">0</span> of <span class="digit-group">1</span></dd>',
+                     "<dd>−15</dd>", "Not a proven reader yet", "you have 1",
                      "<strong>+20</strong> settled", "first +15: an editor updated the fact", "<strong>−35</strong> check",
                      "no points", "Skipped", "Host plant = <i>Pinus radiata"):
             self.assertIn(part, page)

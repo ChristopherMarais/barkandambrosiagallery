@@ -166,7 +166,7 @@ class SpotTheFactGameplayTests(ReadingCase):
         # s4 (genus "Pinus L." on T-2) has zero other plant genera in the release -> falls back cleanly to verify
         asked = fact_game._Asked(self.anna)
         index = fact_game._Index()
-        row = fact_game._make(self.anna, asked, index, "species:T-2", "hosts", REAL, fact_id="s4", source_id=WOOD, style="mcq", level=1)
+        row = fact_game._make(self.anna, asked, index, "species:T-2", "hosts", fact_game.REAL, fact_id="s4", source_id=WOOD, style="mcq", level=1)
         self.assertIsNotNone(row)
         self.assertEqual(row.shown.get("style"), "verify")
         self.assertNotIn("options", row.shown)
@@ -250,7 +250,7 @@ class SpotTheFactGameplayTests(ReadingCase):
 
         # REAL + none + note -> choice=NO, flag=SENT, KnowledgeVote + KnowledgeComment created
         asked = fact_game._Asked(self.anna)
-        real_row = fact_game._make(self.anna, asked, fact_game._Index(), "species:T-1", "hosts", REAL,
+        real_row = fact_game._make(self.anna, asked, fact_game._Index(), "species:T-1", "hosts", fact_game.REAL,
                                    fact_id="h2", source_id=SCHEDL, style="mcq", level=1)
         resp_r = self.client.post(
             reverse("fact_game_answer"),
@@ -267,7 +267,7 @@ class SpotTheFactGameplayTests(ReadingCase):
         for _ in range(5):
             self.check(self.ben, False)
         asked_b = fact_game._Asked(self.ben)
-        held_row = fact_game._make(self.ben, asked_b, fact_game._Index(), "species:T-1", "hosts", REAL,
+        held_row = fact_game._make(self.ben, asked_b, fact_game._Index(), "species:T-1", "hosts", fact_game.REAL,
                                    fact_id="h2", source_id=SCHEDL, style="mcq", level=1)
         fact_game.answer(self.ben, held_row.pk, "none")
         held_row.refresh_from_db()
@@ -280,7 +280,7 @@ class SpotTheFactGameplayTests(ReadingCase):
         anna_yes = self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
         index = fact_game._Index()
         for reader in (self.ben, self.carla, self.dana):
-            row = fact_game._make(reader, fact_game._Asked(reader), index, "species:T-1", "hosts", REAL,
+            row = fact_game._make(reader, fact_game._Asked(reader), index, "species:T-1", "hosts", fact_game.REAL,
                                   fact_id="h2", source_id=SCHEDL, style="mcq", level=1)
             wrong_idx = next(i for i in range(4) if i != row.shown["candidate_index"])
             fact_game.answer(reader, row.pk, f"opt:{wrong_idx}")
