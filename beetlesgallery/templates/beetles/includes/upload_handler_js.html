@@ -56,7 +56,7 @@
     e.returnValue = true;   // older browsers ask only when this is set
   }
 
-  function attachUploadHandler(formId, progressContainerId, progressBarId, progressTextId, submitBtnId) {
+  function attachUploadHandler(formId, progressContainerId, progressBarId, progressTextId, submitBtnId, onSuccess) {
     const form = document.getElementById(formId);
     if (!form) return;
 
@@ -157,7 +157,12 @@
             try {
               const response = JSON.parse(xhr.responseText);
               if (response.success || response.reload) {
-                window.location.reload();
+                if (typeof onSuccess === 'function') {
+                  stopDots();
+                  onSuccess(response);
+                } else {
+                  window.location.reload();
+                }
               } else {
                 showError('Error: ' + (response.error || 'Unknown error'));
               }
@@ -203,10 +208,15 @@
           formData.append(chunkName + '_upload_id', uploadId);
           formData.append(chunkName + '_total', file.size);
           formData.append(chunkName + '_name', file.name);
-          await sendNamingForm();
+          const payload = await sendNamingForm();
           forgetUploadId(file);
           window.removeEventListener('beforeunload', warnBeforeLeaving);
-          window.location.reload();
+          if (typeof onSuccess === 'function') {
+            stopDots();
+            onSuccess(payload);
+          } else {
+            window.location.reload();
+          }
         } catch (err) {
           window.removeEventListener('beforeunload', warnBeforeLeaving);
           showError((err && err.message) || 'The upload did not finish. Please try again.', idleLabel);
@@ -263,7 +273,7 @@
           const percent = Math.round((offset / file.size) * 100);
           progressBar.classList.remove('upload-working');
           progressBar.style.width = percent + '%';
-          progressText.innerText = (chunkName === 'zip' ? 'Uploading images: ' : 'Uploading release: ') + percent + '% (' + formatBytes(offset) + ' of ' +
+          progressText.innerText = (chunkName === 'zip' ? 'Uploading images: ' : 'Uploading file: ') + percent + '% (' + formatBytes(offset) + ' of ' +
             formatBytes(file.size) + '). Keep this page open.';
         }
         return uploadId;
@@ -305,9 +315,10 @@
             headers: { 'X-Requested-With': 'XMLHttpRequest' } });
         } catch (err) { /* reported below */ }
         if (res && (res.type === 'opaqueredirect' || res.ok)) {
+          let payload = null;
           if (res.ok) {
             try {
-              const payload = await res.json();
+              payload = await res.json();
               if (payload && payload.success === false) {
                 throw new Error(payload.error || 'The server refused the upload.');
               }
@@ -315,7 +326,7 @@
               if (err && err.name !== 'SyntaxError') throw err;
             }
           }
-          return;
+          return payload;
         }
         if (res && res.status >= 400 && res.status < 500) {
           let errMsg = 'The server refused the upload (error ' + res.status + ').';

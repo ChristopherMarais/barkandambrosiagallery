@@ -1,10 +1,11 @@
 """
-Check and load a knowledge-graph release ZIP from the website (S5).
+Validate and load bulk taxonomy facts (.csv, .csv.gz) or legacy knowledge-graph release ZIPs from the website.
 
-The uploaded ZIP and anything unpacked from it stay in a private folder outside MEDIA_ROOT (never served by the web
-server), and both are deleted as soon as the load finishes, fails, or is discarded. Only the exact ``<table>.csv.gz``
-files named in ``knowledge_load.TABLES`` are accepted: no folders, no symlinks, no path tricks, and a hard cap on
-compressed and unpacked bytes.
+Uploaded files and any temporary extraction live inside a private dot-folder under MEDIA_ROOT
+(``MEDIA_ROOT / ".knowledge_uploads"``) so both web and Celery worker containers share the same
+volume in staging and production, while ``urls.PRIVATE_MEDIA`` blocks every dot-prefixed media path
+with HTTP 404. Staged files and temporary folders are always deleted once loading finishes, fails,
+or is discarded.
 """
 import csv
 import gzip
@@ -24,26 +25,44 @@ from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
-from . import knowledge_load
+from . import knowledge_edge_csv, knowledge_load
 from .knowledge_models import KnowledgeLoadJob, KnowledgeRelease
 
 logger = logging.getLogger(__name__)
 
 EXPECTED_FILES = {f"{table}.csv.gz": table for table in knowledge_load.TABLES}
-MAX_ZIP_BYTES = 2 * 1024 * 1024 * 1024       # 2 GiB compressed ZIP
+MAX_ZIP_BYTES = 2 * 1024 * 1024 * 1024       # 2 GiB compressed upload
 MAX_UNPACKED_BYTES = 4 * 1024 * 1024 * 1024  # 4 GiB total decompressed CSV bytes
-VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
+VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$")
 LOCK_KEY = "knowledge_load:active"
 LOCK_TTL = 3600
 CHUNK_SIZE = 64 * 1024
 
 
+def stage_cache_key(job_id):
+    return f"knowledge_load:stage:{job_id}"
+
+
+def live_stage(job):
+    """Return the latest stage label, reading Redis during active atomic transactions."""
+    if job.status in (KnowledgeLoadJob.Status.QUEUED, KnowledgeLoadJob.Status.LOADING):
+        try:
+            cached = cache.get(stage_cache_key(job.pk))
+            if cached:
+                return str(cached)
+        except Exception:
+            pass
+    return job.stage
+
+
 PUBLIC_ERROR_MESSAGES = {
-    "incomplete_upload": "The release ZIP did not arrive completely. Please upload it again.",
-    "missing_version": "Enter a release name (for example v2.29).",
-    "invalid_version": "Release name may contain only letters, digits, dots, underscores and hyphens (up to 40 characters).",
-    "missing_file": "Choose a release ZIP file to check.",
-    "zip_too_large": "The uploaded ZIP exceeds the maximum allowed size.",
+    "incomplete_upload": "The upload did not arrive completely. Please upload it again.",
+    "missing_version": "Enter a label or version name (for example v2.29 or Host plants 2026).",
+    "invalid_version": "Label may contain only letters, digits, spaces, dots, underscores and hyphens (up to 40 characters).",
+    "invalid_mode": "Bulk uploads always add or update facts (existing facts are not removed).",
+    "missing_file": "Choose a .csv, .csv.gz, or .zip file to upload.",
+    "invalid_extension": "Unsupported file type. Upload a .csv, .csv.gz, or .zip file.",
+    "zip_too_large": "The uploaded file exceeds the maximum allowed size.",
     "invalid_zip": "This file is not a valid ZIP archive.",
     "empty_zip": "The ZIP archive is empty.",
     "has_folders": "ZIP must contain flat .csv.gz files with no folders.",
@@ -54,16 +73,22 @@ PUBLIC_ERROR_MESSAGES = {
     "duplicate_file": "Duplicate file found inside the ZIP archive.",
     "unpacked_too_large": "Unpacked data exceeds the size limit.",
     "unreadable_table": "A .csv.gz table inside the ZIP could not be read. Please verify the file and try again.",
-    "not_waiting": "This check is no longer waiting to be loaded.",
-    "missing_tables": "This release is missing required tables or facts and cannot be loaded.",
-    "staged_missing": "The staged ZIP file is no longer available. Please upload and check it again.",
-    "busy": "Another release load is already running. Wait for it to finish first.",
+    "empty_csv": "The CSV file is empty or has no data rows.",
+    "bad_columns": "The CSV contains unknown column names. Open 'What do the columns mean?' to check the supported columns.",
+    "duplicate_columns": "The CSV repeats a column or uses two aliases for the same column.",
+    "missing_columns": "The CSV must include predicate, value, and taxon_id (or taxon_name) columns.",
+    "unknown_predicate": "The CSV contains an unrecognized predicate. Open 'What do the columns mean?' to check supported predicates.",
+    "unreadable_csv": "Could not read the CSV file. Save it as UTF-8 (.csv or .csv.gz) and try again.",
+    "not_waiting": "This upload is no longer waiting to be loaded.",
+    "missing_tables": "This release ZIP is missing required tables or facts and cannot be loaded.",
+    "staged_missing": "The staged upload file is no longer available. Please upload it again.",
+    "busy": "Another bulk facts upload is already running. Wait for it to finish first.",
 }
-DEFAULT_CHECK_ERROR = "Unable to process the release ZIP. Please verify the file and try again."
+DEFAULT_CHECK_ERROR = "Unable to process the uploaded file. Please verify the file and try again."
 
 
 class CheckError(Exception):
-    """The uploaded ZIP or request cannot be loaded; nothing was changed."""
+    """The uploaded file or request cannot be loaded; nothing was changed."""
 
     def __init__(self, message, code="generic"):
         super().__init__(message)
@@ -71,9 +96,12 @@ class CheckError(Exception):
 
 
 def private_upload_dir():
-    """Private directory outside MEDIA_ROOT for staged release ZIPs and temporary unpacking."""
+    """
+    Private dot-folder inside MEDIA_ROOT for staged uploads and temporary unpacking.
+    Shared between web and Celery worker containers; blocked with HTTP 404 by urls.PRIVATE_MEDIA.
+    """
     configured = getattr(settings, "KNOWLEDGE_UPLOAD_DIR", None)
-    root = Path(configured) if configured else Path(settings.BASE_DIR) / ".private_knowledge_uploads"
+    root = Path(configured) if configured else Path(settings.MEDIA_ROOT) / ".knowledge_uploads"
     root.mkdir(parents=True, exist_ok=True)
     return root
 
@@ -86,12 +114,30 @@ def _limits():
 
 
 def clean_version(raw):
-    version = (raw or "").strip()
+    version = re.sub(r"\s+", " ", (raw or "").strip())
     if not version:
         raise CheckError(PUBLIC_ERROR_MESSAGES["missing_version"], code="missing_version")
     if not VERSION_RE.match(version):
         raise CheckError(PUBLIC_ERROR_MESSAGES["invalid_version"], code="invalid_version")
     return version
+
+
+def clean_mode(raw):
+    mode = (raw or "merge").strip().lower()
+    if mode != "merge":
+        raise CheckError(PUBLIC_ERROR_MESSAGES["invalid_mode"], code="invalid_mode")
+    return mode
+
+
+def _detect_upload_format(filename):
+    lower = os.path.basename(filename or "").lower()
+    if lower.endswith(".csv.gz"):
+        return "edge_csv_gz", ".csv.gz"
+    if lower.endswith(".csv"):
+        return "edge_csv", ".csv"
+    if lower.endswith(".zip"):
+        return "release_zip", ".zip"
+    raise CheckError(PUBLIC_ERROR_MESSAGES["invalid_extension"], code="invalid_extension")
 
 
 def _safe_unlink(path):
@@ -152,7 +198,6 @@ class _ByteBudgetStream(io.RawIOBase):
 def inspect_zip(zip_path, version):
     """
     Validate a staged ZIP and count rows per table without unpacking to disk or touching the database.
-    Returns a summary dict for the Check page.
     """
     version = clean_version(version)
     max_zip, max_unpacked = _limits()
@@ -200,6 +245,8 @@ def inspect_zip(zip_path, version):
     already_loaded = KnowledgeRelease.objects.filter(version=version).exists()
     facts_rows = seen.get("facts", 0)
     return {
+        "format": "release_zip",
+        "mode": "replace",
         "version": version,
         "tables": tables,
         "missing": missing,
@@ -211,8 +258,18 @@ def inspect_zip(zip_path, version):
     }
 
 
+def _stream_to_private(uploaded_file, dest, max_bytes):
+    written = 0
+    with open(dest, "wb") as out:
+        for chunk in uploaded_file.chunks():
+            written += len(chunk)
+            if written > max_bytes:
+                raise CheckError(PUBLIC_ERROR_MESSAGES["zip_too_large"], code="zip_too_large")
+            out.write(chunk)
+
+
 def stage_upload(uploaded_file, version, user):
-    """Save an uploaded ZIP to the private folder, check it, and create a CHECKED job."""
+    """Legacy helper: save an uploaded ZIP to the private folder, check it, and create a CHECKED job."""
     version = clean_version(version)
     if uploaded_file is None:
         raise CheckError(PUBLIC_ERROR_MESSAGES["missing_file"], code="missing_file")
@@ -222,14 +279,8 @@ def stage_upload(uploaded_file, version, user):
 
     job_id = uuid.uuid4()
     dest = private_upload_dir() / f"release-{job_id}.zip"
-    written = 0
     try:
-        with open(dest, "wb") as out:
-            for chunk in uploaded_file.chunks():
-                written += len(chunk)
-                if written > max_zip:
-                    raise CheckError(PUBLIC_ERROR_MESSAGES["zip_too_large"], code="zip_too_large")
-                out.write(chunk)
+        _stream_to_private(uploaded_file, dest, max_zip)
         summary = inspect_zip(dest, version)
     except Exception:
         _safe_unlink(dest)
@@ -247,8 +298,68 @@ def stage_upload(uploaded_file, version, user):
     )
 
 
+def stage_and_queue_upload(uploaded_file, version, user, *, mode="merge"):
+    """
+    Save an uploaded .csv, .csv.gz, or legacy .zip into the shared private dot-folder,
+    run immediate format/header validation, and atomically create a QUEUED job ready for Celery.
+    """
+    version = clean_version(version)
+    mode = clean_mode(mode)
+    if uploaded_file is None:
+        raise CheckError(PUBLIC_ERROR_MESSAGES["missing_file"], code="missing_file")
+
+    max_zip, max_unpacked = _limits()
+    if getattr(uploaded_file, "size", 0) > max_zip:
+        raise CheckError(PUBLIC_ERROR_MESSAGES["zip_too_large"], code="zip_too_large")
+
+    original_name = os.path.basename(getattr(uploaded_file, "name", "") or "")
+    fmt, ext = _detect_upload_format(original_name)
+
+    job_id = uuid.uuid4()
+    dest = private_upload_dir() / f"upload-{job_id}{ext}"
+    try:
+        _stream_to_private(uploaded_file, dest, max_zip)
+        if fmt in ("edge_csv", "edge_csv_gz"):
+            try:
+                summary = knowledge_edge_csv.quick_validate(
+                    dest,
+                    is_gzip=(fmt == "edge_csv_gz"),
+                    max_unpacked_bytes=max_unpacked,
+                )
+            except knowledge_edge_csv.EdgeCSVError as exc:
+                raise CheckError(str(exc), code=exc.code) from exc
+            summary["mode"] = mode
+            summary["version"] = version
+        else:
+            summary = inspect_zip(dest, version)
+            if not summary.get("ok"):
+                raise CheckError(PUBLIC_ERROR_MESSAGES["missing_tables"], code="missing_tables")
+
+        with transaction.atomic():
+            active = KnowledgeLoadJob.objects.select_for_update().filter(
+                status__in=(KnowledgeLoadJob.Status.QUEUED, KnowledgeLoadJob.Status.LOADING)
+            ).exists()
+            if active:
+                raise CheckError(PUBLIC_ERROR_MESSAGES["busy"], code="busy")
+            job = KnowledgeLoadJob.objects.create(
+                id=job_id,
+                version=version,
+                original_filename=original_name[:255],
+                status=KnowledgeLoadJob.Status.QUEUED,
+                stage="Queued for background load...",
+                summary=summary,
+                zip_path=str(dest),
+                uploaded_by=user,
+            )
+    except Exception:
+        _safe_unlink(dest)
+        raise
+
+    return job
+
+
 def discard_job(job):
-    """Delete the staged ZIP and mark a CHECKED job as discarded."""
+    """Delete the staged file and mark a CHECKED job as discarded."""
     if job.status != KnowledgeLoadJob.Status.CHECKED:
         return False
     _safe_unlink(job.zip_path)
@@ -299,12 +410,12 @@ def _extract_safely(zip_path, dest_dir):
                         break
                     total_written += len(chunk)
                     if total_written > max_unpacked:
-                        raise CheckError("Unpacked data exceeds the size limit.")
+                        raise CheckError("Unpacked data exceeds the size limit.", code="unpacked_too_large")
                     dst.write(chunk)
 
 
 def run_load_job(job_id):
-    """Background worker entry point: unpack privately, run knowledge_load.load() atomically, clean up."""
+    """Background worker entry point: load edge-list CSV/CSV.GZ or legacy release ZIP atomically, then clean up."""
     job = KnowledgeLoadJob.objects.filter(pk=job_id).first()
     if job is None or job.status not in (KnowledgeLoadJob.Status.QUEUED, KnowledgeLoadJob.Status.CHECKED):
         return job
@@ -317,7 +428,7 @@ def run_load_job(job_id):
 
     if not locked:
         job.status = KnowledgeLoadJob.Status.FAILED
-        job.error = "Another release load is already running."
+        job.error = PUBLIC_ERROR_MESSAGES["busy"]
         job.stage = "Failed."
         job.finished_at = timezone.now()
         _safe_unlink(job.zip_path)
@@ -327,37 +438,64 @@ def run_load_job(job_id):
 
     extract_dir = None
     zip_path = job.zip_path
+    summary = job.summary or {}
+    fmt = summary.get("format", "release_zip")
+    mode = summary.get("mode", "replace")
+    _, max_unpacked = _limits()
+
     try:
         job.status = KnowledgeLoadJob.Status.LOADING
         job.started_at = timezone.now()
-        job.stage = "Unpacking release..."
+        job.stage = "Reading uploaded CSV..." if fmt in ("edge_csv", "edge_csv_gz") else "Unpacking release..."
         job.save(update_fields=["status", "started_at", "stage"])
 
         if not zip_path or not Path(zip_path).is_file():
-            raise CheckError("Staged ZIP file not found.")
-
-        extract_dir = tempfile.mkdtemp(prefix="unpack-", dir=str(private_upload_dir()))
-        _extract_safely(zip_path, extract_dir)
+            raise CheckError("Staged upload file not found.", code="staged_missing")
 
         def say(message):
-            KnowledgeLoadJob.objects.filter(pk=job.pk).update(stage=str(message)[:120])
+            msg = str(message)[:120]
+            try:
+                cache.set(stage_cache_key(job.pk), msg, LOCK_TTL)
+            except Exception:
+                pass
+            KnowledgeLoadJob.objects.filter(pk=job.pk).update(stage=msg)
 
-        release, hidden = knowledge_load.load(extract_dir, job.version, say=say)
+        if fmt in ("edge_csv", "edge_csv_gz"):
+            release, hidden, n_facts, n_sources = knowledge_edge_csv.load(
+                zip_path,
+                job.version,
+                mode=mode,
+                is_gzip=(fmt == "edge_csv_gz"),
+                say=say,
+                max_unpacked_bytes=max_unpacked,
+            )
+            facts_loaded = n_facts
+            sources_loaded = n_sources
+        else:
+            extract_dir = tempfile.mkdtemp(prefix="unpack-", dir=str(private_upload_dir()))
+            _extract_safely(zip_path, extract_dir)
+            release, hidden = knowledge_load.load(extract_dir, job.version, say=say)
+            facts_loaded = release.facts
+            sources_loaded = release.sources
+
         job.refresh_from_db()
         job.status = KnowledgeLoadJob.Status.DONE
         job.stage = "Loaded."
-        job.facts_loaded = release.facts
-        job.sources_loaded = release.sources
+        job.facts_loaded = facts_loaded
+        job.sources_loaded = sources_loaded
         job.facts_hidden = hidden
         job.error = ""
         job.finished_at = timezone.now()
-    except (CheckError, knowledge_load.LoadError, zipfile.BadZipFile) as exc:
+    except (CheckError, knowledge_edge_csv.EdgeCSVError, knowledge_load.LoadError, zipfile.BadZipFile) as exc:
         job.status = KnowledgeLoadJob.Status.FAILED
         job.stage = "Failed."
-        job.error = str(exc)
+        message = str(exc)
+        if extract_dir and str(extract_dir) in message:
+            message = PUBLIC_ERROR_MESSAGES["missing_tables"]
+        job.error = message
         job.finished_at = timezone.now()
     except Exception:
-        logger.exception("Knowledge release load %s failed", job.id)
+        logger.exception("Bulk facts / knowledge release load %s failed", job.id)
         job.status = KnowledgeLoadJob.Status.FAILED
         job.stage = "Failed."
         job.error = "Loading failed unexpectedly. Nothing was changed."
@@ -372,7 +510,7 @@ def run_load_job(job_id):
         ])
         try:
             cache.delete(LOCK_KEY)
+            cache.delete(stage_cache_key(job.pk))
         except Exception:
             pass
     return job
-

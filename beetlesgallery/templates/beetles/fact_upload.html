@@ -5,7 +5,6 @@
 
 {% block content %}
 <section class="kg-page kg max-w-4xl">
-  {% url 'facts_bulk' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Bulk update facts" %}
   <h1 class="page-title">{% if not upload.applied_at %}Check the updates{% else %}{{ upload.filename }}{% endif %}</h1>
   <p class="kg-note" data-testid="upload-counts">
     {% if not upload.applied_at %}{{ upload.filename }} updates {{ n|digit_groups }} fact{{ n|pluralize }} of {{ n_species|digit_groups }} species or group{{ n_species|pluralize }}. {% if upload.unchanged %}{{ upload.unchanged|digit_groups }} row{{ upload.unchanged|pluralize }} stay{{ upload.unchanged|pluralize:"s," }} as {{ upload.unchanged|pluralize:"it is,they are" }}. {% endif %}Nothing is on the pages yet.{% if by != viewer %} Uploaded by {{ by }}.{% endif %}

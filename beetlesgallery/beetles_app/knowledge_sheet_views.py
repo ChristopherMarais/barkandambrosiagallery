@@ -1,16 +1,17 @@
 """
-Changing many facts at once with a spreadsheet (knowledge_sheet.py). Part of Data management, with its own permission
+Changing many facts at once with a spreadsheet (knowledge_sheet.py). Part of Taxonomy -> Data, with its own permission
 (areas.BULK_FACTS).
 
-    /my-uploads/facts/                      download a sheet, upload it, and the earlier uploads
+    /my-uploads/facts/                      GET redirects to /taxonomy/data/#bulk-update; POST checks an edited CSV
     /my-uploads/facts/sheet.csv?taxon=Ips   the facts of a species or group, ready to edit; without a taxon only the header
     /my-uploads/facts/12/                   what one upload changes: look, then apply or cancel; later, undo it
 """
 import csv
+import logging
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.http import StreamingHttpResponse
+from django.http import JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -26,36 +27,98 @@ from .knowledge_views import Echo
 from .knowledge_words import ADDABLE
 from .models import Taxon
 
+logger = logging.getLogger(__name__)
 Kind, Status = KnowledgeEdit.Kind, KnowledgeEdit.Status
 PER_PAGE = 50
 TYPED = ("note", "source", "citation", "where")
 
 
+def _taxonomy_bulk_url():
+    return reverse("taxonomy_data") + "#bulk-update"
+
+
+def _ajax_sheet_error(exc_text):
+    """Return a safe public message for file-level sheet errors (never expose raw tracebacks)."""
+    if "CSV UTF-8" in exc_text:
+        return sheet.SAVE_AS
+    if "A column is in the file twice." in exc_text:
+        return "A column is in the file twice."
+    if "There is no column called" in exc_text:
+        return "The file has an unknown column name. Keep the column names from the downloaded sheet."
+    if "names of the columns" in exc_text:
+        return "The first row must have the names of the columns, as in the sheet you can download."
+    if "more than" in exc_text and "facts" in exc_text:
+        return f"The file updates more than {sheet.MAX_CHANGES:,} facts. Please split it."
+    return "Could not read this spreadsheet. Please check the file format and try again."
+
+
 @area_required(BULK_FACTS)
 def bulk(request):
-    context = {"max_mb": sheet.MAX_BYTES // 1024 // 1024, "max_changes": sheet.MAX_CHANGES,
-               "kinds": [one.title for one in ADDABLE], "draft": {}}
-    if request.method == "POST":
-        context["draft"] = {one: request.POST.get(one, "").replace("\x00", "") for one in TYPED}
-        file = request.FILES.get("file")
+    if request.method != "POST":
+        return redirect(_taxonomy_bulk_url())
+
+    is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
+    max_mb = sheet.MAX_BYTES // 1024 // 1024
+    context = {
+        "max_mb": max_mb,
+        "max_changes": sheet.MAX_CHANGES,
+        "kinds": [one.title for one in ADDABLE],
+        "draft": {one: request.POST.get(one, "").replace("\x00", "") for one in TYPED},
+    }
+    file = request.FILES.get("file")
+    if file is None:
+        msg = "Please choose a file."
+        if is_ajax:
+            return JsonResponse({"success": False, "error": msg}, status=400)
+        context["error"] = msg
+    elif file.size > sheet.MAX_BYTES:
+        msg = f"The file is too large; the limit is {max_mb} MB."
+        if is_ajax:
+            return JsonResponse({"success": False, "error": msg}, status=400)
+        context["error"] = msg
+    else:
         try:
-            if file is None:
-                raise Refused("Please choose a file.")
-            if file.size > sheet.MAX_BYTES:
-                raise Refused(f"The file is too large; the limit is {context['max_mb']} MB.")
             result = sheet.read(file.read(), **context["draft"])
+        except Refused as exc:
+            logger.warning("Bulk update sheet rejected: %s", exc)
+            if is_ajax:
+                return JsonResponse({"success": False, "error": _ajax_sheet_error(str(exc))}, status=400)
+            context["error"] = str(exc)
+        else:
             if not result.problems and not result.edits:
-                raise Refused("Nothing was changed in this file." + (f" Row {result.warnings[0][0]}: {result.warnings[0][1]}" if result.warnings else ""))
-            if not result.problems:
-                return redirect("facts_upload", sheet.keep_draft(result, request.user, file.name).pk)
-            context.update(result=result, filename=file.name)
-        except Refused as e:
-            context["error"] = str(e)
+                msg = "Nothing was changed in this file." + (
+                    f" Row {result.warnings[0][0]}: {result.warnings[0][1]}" if result.warnings else ""
+                )
+                if is_ajax:
+                    return JsonResponse({"success": False, "error": msg}, status=400)
+                context["error"] = msg
+            elif not result.problems:
+                upload = sheet.keep_draft(result, request.user, file.name)
+                dest = reverse("facts_upload", args=[upload.pk])
+                if is_ajax:
+                    return JsonResponse({"success": True, "redirect": dest})
+                return redirect(dest)
+            else:
+                if is_ajax:
+                    return JsonResponse({
+                        "success": False,
+                        "filename": file.name,
+                        "problem_count": len(result.problems),
+                        "problems": [[num, text] for num, text in result.listed],
+                        "more": result.more,
+                        "error": f"{len(result.problems)} row(s) have a problem. Fix them and upload the file again.",
+                    }, status=400)
+                context.update(result=result, filename=file.name)
+
     uploads = list(KnowledgeUpload.objects.select_related("user").order_by("-pk")[:20])
     for upload in uploads:
         upload.by = shown_name(upload.user.username) if upload.user else "a former member"
-    return render(request, "beetles/fact_bulk.html", {**context, "uploads": uploads},
-                  status=400 if "error" in context or "result" in context else 200)
+    return render(
+        request,
+        "beetles/fact_bulk.html",
+        {**context, "uploads": uploads},
+        status=400,
+    )
 
 
 @area_required(BULK_FACTS)
@@ -71,7 +134,7 @@ def sheet_csv(request):
                 raise Refused("A whole subfamily is too much for one sheet. Please pick a tribe, genus or species.")
         except Refused as e:
             messages.error(request, str(e))
-            return redirect("facts_bulk")
+            return redirect(_taxonomy_bulk_url())
         subjects = [subject]
         if rank != "species":
             subjects += [f"species:{one}" for one in
@@ -81,7 +144,7 @@ def sheet_csv(request):
     writer = csv.writer(Echo(), lineterminator="\r\n")
 
     def lines():
-        yield "﻿" + writer.writerow(sheet.COLUMNS)   # the mark lets Excel read the accents
+        yield "\ufeff" + writer.writerow(sheet.COLUMNS)   # the mark lets Excel read the accents
         for row in sheet.sheet_rows(subjects):
             yield writer.writerow(row)
     response = StreamingHttpResponse(lines(), content_type="text/csv; charset=utf-8")
@@ -98,7 +161,7 @@ def upload_page(request, upload_id):
             if what == "cancel":
                 sheet.cancel(upload)
                 messages.success(request, "Cancelled. Nothing was changed.")
-                return redirect("facts_bulk")
+                return redirect(_taxonomy_bulk_url())
             if what in ("apply", "undo"):
                 done, not_done = (sheet.apply if what == "apply" else sheet.undo)(upload, request.user)
         except Refused as e:
@@ -109,7 +172,7 @@ def upload_page(request, upload_id):
                 said += f" {not_done:,} could not be {'applied' if what == 'apply' else 'undone'}, because the fact was changed since."
             messages.success(request, said)
         there = KnowledgeUpload.objects.filter(pk=upload_id).exists()   # not when it was cancelled in another tab
-        return redirect("facts_upload", upload_id) if there else redirect("facts_bulk")
+        return redirect("facts_upload", upload_id) if there else redirect(_taxonomy_bulk_url())
 
     kinds, statuses, n_again = sheet.counts(upload)
     rows, show = upload.edits.all(), request.GET.get("show", "")

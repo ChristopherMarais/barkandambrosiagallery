@@ -75,13 +75,13 @@ class TaxonomyDataTabTests(PageBehaviourCase):
         self.client.force_login(person("bulker", areas.BULK_FACTS))
         page = self.client.get(url).content.decode()
         self.assertIn('data-testid="open-bulk-facts"', page)
-        self.assertNotIn('data-testid="open-load-data"', page)
+        self.assertNotIn('data-testid="open-upload-bulk-facts"', page)
         self.assertNotIn('data-testid="species-tables-section"', page)
 
         KnowledgeRelease.objects.create(version="v1.0-test", facts=12, sources=3)
         self.client.force_login(person("loader", areas.LOAD_DATA))
         page = self.client.get(url).content.decode()
-        self.assertIn('data-testid="open-load-data"', page)
+        self.assertIn('data-testid="open-upload-bulk-facts"', page)
         self.assertIn("v1.0-test", page)
 
         self.client.force_login(person("taxonomist", areas.SPECIES))

@@ -60,7 +60,9 @@ class UploadComponentTests(SimpleTestCase):
         self.assertIn('input_id="new-zip-file" name="zip"', images_data)   # the chunked upload finds it by name
         self.assertIn('data-chunk-input="zip"', images_data)
         self.assertIn('input_id="update-csv-file" name="csv_file"', images_data)
-        self.assertEqual(taxonomy_data.count('{% include "beetles/includes/drop_zone.html"'), 1)
+        self.assertEqual(taxonomy_data.count('{% include "beetles/includes/drop_zone.html"'), 3)
+        self.assertIn('input_id="bulk-facts-file" name="data_file"', taxonomy_data)
+        self.assertIn('input_id="bulk-update-file" name="file"', taxonomy_data)
         self.assertIn('input_id="taxonomy-csv-file" name="csv_file"', taxonomy_data)
 
     def test_the_zone_carries_the_input_and_shows_type_and_limit(self):

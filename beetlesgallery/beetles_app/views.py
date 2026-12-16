@@ -1185,10 +1185,33 @@ def images_data(request):
 
 @area_required((BULK_FACTS, SPECIES, LOAD_DATA))
 def taxonomy_data(request):
-    """Taxonomy -> Data: bulk update facts, species tables, KG release loading, and update history."""
+    """Taxonomy -> Data: modal hub for bulk facts upload, bulk spreadsheet edits, species tables, and edit history."""
     from django.db.models import Count
+    from . import knowledge_sheet, knowledge_words
+    from .knowledge_models import KnowledgeLoadJob, KnowledgeUpload
+    from .knowledge_people import shown_name
 
-    latest_release = KnowledgeRelease.objects.first() if has_area(request.user, LOAD_DATA) else None
+    can_load = has_area(request.user, LOAD_DATA)
+    can_bulk = has_area(request.user, BULK_FACTS)
+    latest_release = KnowledgeRelease.objects.first() if can_load else None
+    active_load_job = (
+        KnowledgeLoadJob.objects.filter(
+            status__in=(KnowledgeLoadJob.Status.QUEUED, KnowledgeLoadJob.Status.LOADING)
+        ).first()
+        if can_load
+        else None
+    )
+    load_history = (
+        list(KnowledgeLoadJob.objects.select_related("uploaded_by").all()[:20])
+        if can_load
+        else []
+    )
+    bulk_uploads = []
+    if can_bulk:
+        bulk_uploads = list(KnowledgeUpload.objects.select_related("user").order_by("-pk")[:20])
+        for upload in bulk_uploads:
+            upload.by = shown_name(upload.user.username) if upload.user else "a former member"
+
     history_statuses = (
         KnowledgeEdit.Status.ACCEPTED,
         KnowledgeEdit.Status.TAKEN,
@@ -1201,7 +1224,8 @@ def taxonomy_data(request):
         .annotate(n=Count("pk"))
     )
     history_counts = {
-        "accepted": counts.get(KnowledgeEdit.Status.ACCEPTED, 0) + counts.get(KnowledgeEdit.Status.TAKEN, 0),
+        "accepted": counts.get(KnowledgeEdit.Status.ACCEPTED, 0),
+        "taken": counts.get(KnowledgeEdit.Status.TAKEN, 0),
         "declined": counts.get(KnowledgeEdit.Status.DECLINED, 0),
         "undone": counts.get(KnowledgeEdit.Status.UNDONE, 0),
     }
@@ -1216,6 +1240,12 @@ def taxonomy_data(request):
     return render(request, "beetles/taxonomy_data.html", {
         **_species_tables_context(request.user),
         "latest_release": latest_release,
+        "active_load_job": active_load_job,
+        "load_history": load_history,
+        "bulk_max_mb": knowledge_sheet.MAX_BYTES // 1024 // 1024,
+        "bulk_max_changes": knowledge_sheet.MAX_CHANGES,
+        "bulk_kinds": [one.title for one in knowledge_words.ADDABLE],
+        "bulk_uploads": bulk_uploads,
         "chunk_bytes": chunked_upload.CHUNK_BYTES,
         "history_edits": history_edits,
         "history_counts": history_counts,

@@ -60,10 +60,10 @@ class SiteTablesTests(SimpleTestCase):
         my_data = template("beetles/data_management.html")
         images_data = template("beetles/images_data.html")
         taxonomy_data = template("beetles/taxonomy_data.html")
-        # downloads, uploads, updates on My data; field definitions on Image data; version history on Taxonomy data
+        # downloads, uploads, updates on My data; field definitions on Image data; recent loads + version history on Taxonomy data
         self.assertEqual(my_data.count('<table class="table-cards'), 3)
         self.assertEqual(images_data.count('<table class="table-cards'), 1)
-        self.assertEqual(taxonomy_data.count('<table class="table-cards'), 1)
+        self.assertEqual(taxonomy_data.count('<table class="table-cards'), 2)
         self.assertIn("@media (min-width: 640px) { .wide-table > table { min-width: 36rem; } }", my_data)
         # rows added by the script get their column names too
         self.assertIn("window.labelTableCards(tbody.closest('table'))", taxonomy_data)
