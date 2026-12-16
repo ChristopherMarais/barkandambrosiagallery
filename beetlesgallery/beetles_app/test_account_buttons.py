@@ -218,12 +218,11 @@ class RequestAccessExplainsTheReviewTests(ReadsPages, PageBehaviourCase):
         self.client.force_login(self.user)
         self.assertEqual(self.main("request_access").root.find_all("a", href=reverse("login")), [])
 
-    def test_the_form_names_ibbi_ai_and_the_game(self):
+    def test_the_form_omits_the_verbose_basic_summary_blurb(self):
         for label, html in self.each_page(["request_access"]):
             with self.subTest(page=label):
-                basic = self.one(MainContent(html).root, data_testid="basic-summary").words
-                self.assertIn("IBBI-AI", basic)
-                self.assertIn(settings.GAME_DISPLAY_NAME, basic)
+                self.assertNotIn('data-testid="basic-summary"', html)
+                self.assertNotIn("Every account can view and download everything", html)
 
     def test_the_review_page_and_the_emails_call_the_ai_ibbi_ai(self):
         self.client.force_login(self.superuser)

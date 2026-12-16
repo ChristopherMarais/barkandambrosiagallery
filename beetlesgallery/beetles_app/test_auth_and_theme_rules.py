@@ -140,6 +140,7 @@ class StreamlinedAuthFlowViewTests(PageBehaviourCase):
         self.assertEqual(resp.status_code, 200)
         html = resp.content.decode("utf-8")
         self.assertNotIn('data-testid="auth-tabs"', html)
+        self.assertNotIn('data-testid="basic-summary"', html)
         self.assertNotIn("&larr;", html)
 
     def test_request_access_sent_and_email_confirmed_have_clean_actions_without_back_links(self):

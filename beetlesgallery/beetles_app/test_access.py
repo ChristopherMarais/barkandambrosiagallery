@@ -82,8 +82,7 @@ class RequestFormTests(AccessCase):
         self.assertNotContains(response, 'name="reason"')
         for _, label, _ in access.AREAS:
             self.assertNotContains(response, label)
-        self.assertContains(response, 'data-testid="basic-summary"')
-        self.assertContains(response, "every specimen's page, downloads")
+        self.assertNotContains(response, 'data-testid="basic-summary"')
 
     def test_submitting_makes_an_inactive_account_and_only_emails_the_applicant(self):
         response = self.send()
