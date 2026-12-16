@@ -43,9 +43,10 @@
     {% endfor %}
   </ol>
 
-  <!-- Focus (also on the game screen) -->
+  <!-- Focus (also on the game screen and Check the Source) -->
   <div class="p-4 bg-white border border-gray-200 rounded-2xl mb-5">
-    <h2 class="text-base font-semibold text-gray-900 mb-2">Focus</h2>
+    <h2 class="text-base font-semibold text-gray-900 mb-1">Focus</h2>
+    <p class="text-xs text-gray-500 mb-3">Applies to beetle games and Check the Source.</p>
     {% if error %}<p class="text-sm text-red-700 mb-2" role="alert">{{ error }}</p>{% endif %}
     <form method="post" class="flex flex-col sm:flex-row gap-2 sm:items-end" id="focus-form" data-taxa-url="{% url 'game_taxa' %}">
       {% csrf_token %}

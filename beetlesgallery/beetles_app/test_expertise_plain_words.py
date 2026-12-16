@@ -95,6 +95,7 @@ class RuleBoxTests(PlainWordsCase):
         box = page[page.index('data-testid="expertise-rule"'):page.index("</section>")]
         self.assertIn('<span class="tree-dot mark-expert" aria-hidden="true"></span>', box)
         self.assertIn('<span class="tree-tri mark-expert" aria-hidden="true"></span>', box)
+        self.assertIn('<span class="tree-lit mark-expert" aria-hidden="true"></span>', box)
 
 
 class KeyAndIntroTests(PlainWordsCase):
@@ -104,13 +105,13 @@ class KeyAndIntroTests(PlainWordsCase):
         for gone in ("Gold: Distinction expert; it unlocks nothing.", "Gold and glowing", "unlocks nothing"):
             self.assertNotIn(gone, text)
         key = text_of(page[page.index('data-testid="expertise-legend"'):page.index('id="tree"')])
-        self.assertIn("naming telling apart", key)   # the one-line summary (#618 exp-legend)
+        self.assertIn("naming telling apart literature", key)   # the one-line summary (#618 exp-legend)
         self.assertNotIn("<details", page[page.index('data-testid="expertise-legend"'):page.index('id="tree"')])   # always shown (r7 D3)
         self.assertIn("Not yet: fewer than 5 answers Fair under 50%", key)   # words of the scale (#572)
         self.assertNotIn(".", key)   # labels only, no sentences
         self.assertIn('data-testid="legend-expert"><span class="tree-dot mark-expert"></span>'
-                      '<span class="tree-tri mark-expert"></span>Expert</span>', page)
-        self.assertIn('<span class="tree-tri mark-unknown"></span>Not yet: fewer than 5 answers', page)
+                      '<span class="tree-tri mark-expert"></span><span class="tree-lit mark-expert"></span>Expert</span>', page)
+        self.assertIn('<span class="tree-lit mark-unknown"></span>Not yet: fewer than 5 answers', page)
 
     def test_the_intro_is_short_and_says_how_it_works(self):
         intro = self.section(self.page(), "expertise-intro")
@@ -137,3 +138,4 @@ class TriangleMarkerTests(PlainWordsCase):
         page = self.page()
         self.assertIn('<span class="tree-tri mark-unknown" title="Telling apart" aria-hidden="true"></span>', page)
         self.assertIn('<span class="tree-dot mark-unknown" title="Naming" aria-hidden="true"></span>', page)
+        self.assertIn('<span class="tree-lit mark-unknown" title="Literature" aria-hidden="true"></span>', page)

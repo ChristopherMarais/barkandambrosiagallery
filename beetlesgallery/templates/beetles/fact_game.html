@@ -5,7 +5,7 @@
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/fact_game.css' %}">{% endblock %}
 
 {% block content %}
-<div class="fg-page" id="fact-game" data-next="{% url 'fact_game_next' %}">
+<div class="fg-page" id="fact-game" data-next="{% url 'fact_game_next' %}" data-taxa-url="{% url 'game_taxa' %}" data-prefs-url="{% url 'game_prefs' %}">
   <h1 class="page-title">Check the Source</h1>
   <p class="page-intro">One statement, one source. Open the source and say whether it states that.</p>
   <div id="fg-toasts" class="fg-toasts" aria-live="polite" aria-atomic="false"></div>
@@ -19,16 +19,40 @@
         {% for item in unlocks.kinds %}<option value="{{ item.key }}"{% if item.key == focus %} selected{% endif %}{% if not item.unlocked %} disabled{% endif %}>{{ item.label }}{% if not item.unlocked %} (Level {{ item.level }}){% endif %}</option>{% endfor %}
       </select>
     </span>
-    {% if unlocks.can_pick_group and groups %}
+    {% if unlocks.can_pick_group %}
     <span class="fg-filter">
-      <label for="fg-group">Group</label>
+      <label for="fg-group">Focus</label>
       <select id="fg-group" name="group" class="select-chevron" data-testid="fg-group">
         <option value="">All open groups</option>
         {% for subject, label in groups %}<option value="{{ subject }}"{% if subject == group %} selected{% endif %}>{{ label }}</option>{% endfor %}
       </select>
+      {% if unlocks.has_focus_perk %}
+      <button type="button" id="fg-pick-focus" class="btn-secondary fg-tap fg-pick-btn" data-testid="fg-pick-focus" title="Choose any subfamily, tribe, or genus">Pick taxon</button>
+      {% endif %}
     </span>
     {% endif %}
   </form>
+  {% if unlocks.has_focus_perk %}
+  {{ unlocks.focus_ranks|json_script:"fg-focus-ranks-data" }}
+  {{ active_focus|json_script:"fg-active-focus-data" }}
+  <dialog id="fg-focus-dialog" class="fg-dialog" aria-labelledby="fg-focus-dialog-title">
+    <div class="fg-dialog-head">
+      <h2 id="fg-focus-dialog-title">Focus</h2>
+      <button type="button" id="fg-focus-close" class="fg-dialog-close" aria-label="Close"><i class="fi fi-rr-cross" aria-hidden="true"></i></button>
+    </div>
+    <div class="fg-dialog-body">
+      <p class="fg-hint" style="margin-top:0">Focus on one subfamily, tribe, or genus across beetle games and Check the Source.</p>
+      <div id="fg-focus-ranks" class="fg-rank-grid"></div>
+      <label class="fg-sr" for="fg-focus-taxon">Taxon</label>
+      <select id="fg-focus-taxon" class="select-chevron fg-dialog-select" disabled></select>
+      <p id="fg-focus-error" class="fg-error" role="alert" hidden></p>
+      <div class="fg-dialog-actions">
+        <button type="button" id="fg-focus-clear" class="btn-secondary fg-tap">Show everything</button>
+        <button type="button" id="fg-focus-apply" class="btn-primary fg-tap" disabled>Apply focus</button>
+      </div>
+    </div>
+  </dialog>
+  {% endif %}
   <div id="fg-card" aria-live="polite"><div class="fg-wait flex items-center gap-3"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Finding something to read&hellip;</span></div></div>
   <noscript><p class="fg-none">This game needs JavaScript.</p></noscript>
   {% else %}

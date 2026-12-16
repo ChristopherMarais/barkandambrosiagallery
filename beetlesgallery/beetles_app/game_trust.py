@@ -695,6 +695,13 @@ def apart_status(ok, n, cover, min_shown):
     return accuracy_status(ok, n, min_shown)
 
 
+def lit_status(checks_right, checks, proven, min_shown):
+    """How literature checking in a branch is shown: unknown (too few checks yet), fair .. great by accuracy, or expert."""
+    if proven:
+        return "expert"
+    return accuracy_status(checks_right, checks, min_shown)
+
+
 def apart_counts(player):
     """
     {(rank, branch_lower): [correct, judged, branch_display, {child: answers}]}, shaped like skill_counts: how well
@@ -766,29 +773,61 @@ def expertise_legend():
     return legend
 
 
+# expertise_tree keys each row by the child rank named inside it (subfamily rows test tribes, tribe rows test genera,
+# genus rows test species), whereas PlayerFactSkill stores literature stats under the row's own rank.
+CHILD_TO_LIT_RANK = {"tribe": "subfamily", "genus": "tribe", "species": "genus"}
+
+
 def expertise_tree(player):
     """
     The taxonomy as subfamily > tribe > genus, each branch with how well the player identifies what is inside it:
-    a subfamily shows their tribe calls within it, a tribe their genus calls, a genus their species calls; and how
-    well they tell those apart in Similarity and Odd One Out (apart_counts). ``status`` is expert for a Naming expert,
-    ``apart_status`` for a Distinction expert. Branches they have not played are counted but
-    not listed one by one.
+    a subfamily shows their tribe calls within it, a tribe their genus calls, a genus their species calls; how
+    well they tell those apart in Similarity and Odd One Out (apart_counts); and how reliably they verify sources
+    for that branch in Check the Source (PlayerFactSkill). ``status`` is expert for a Naming expert,
+    ``apart_status`` for a Distinction expert, and ``lit_status`` for a Literature expert. Branches they have not
+    played are counted but not listed one by one.
     """
+    from . import fact_game_rules, fact_game_scores
+    from .fact_game_models import FactGameReader, PlayerFactSkill
+
     min_shown = game_setting("GAME_REPORT_MIN_JUDGED", 5)
     skills = {(s.rank, s.branch.lower()): s for s in skills_for(player)}
     apart = apart_counts(player)
     available = children_available()
+    lit_skills = {(s.rank, s.branch.lower()): s for s in PlayerFactSkill.objects.filter(player=player)}
+    reader = FactGameReader.objects.filter(pk=player.pk).first()
+    lit_min_checked, lit_min_judged, lit_min_accuracy = fact_game_scores.lit_expert_thresholds()
 
     def node(rank, name):
         key = (rank, name.lower())
         skill = skills.get(key)
         apart_ok, apart_n, _, shown = apart.get(key, (0, 0, name, {}))
         apart_cover = coverage(available.get(key, {}), shown)
+        lit_rank = CHILD_TO_LIT_RANK.get(rank)
+        if lit_rank is None:
+            lit_checked = reader.answers if reader else 0
+            lit_checks = reader.checks if reader else 0
+            lit_checks_right = reader.checks_right if reader else 0
+            lit_proven = bool(
+                reader and fact_game_rules.lit_expert(
+                    reader.proven, reader.answers, reader.checks, reader.checks_right,
+                    lit_min_checked, lit_min_judged, lit_min_accuracy,
+                )
+            )
+        else:
+            lit = lit_skills.get((lit_rank, name.lower()))
+            lit_checked = lit.checked if lit else 0
+            lit_checks = lit.checks if lit else 0
+            lit_checks_right = lit.checks_right if lit else 0
+            lit_proven = bool(lit and lit.proven)
         return {
             "apart_correct": apart_ok, "apart_judged": apart_n,
             "apart_status": apart_status(apart_ok, apart_n, apart_cover, min_shown),
             "apart_children_total": apart_cover["children_total"], "apart_children_done": apart_cover["children_done"],
             "apart_children_needed": apart_cover["children_needed"],
+            "lit_checked": lit_checked, "lit_checks": lit_checks, "lit_checks_right": lit_checks_right,
+            "lit_proven": lit_proven,
+            "lit_status": lit_status(lit_checks_right, lit_checks, lit_proven, min_shown),
             "name": name, "status": node_status(skill, min_shown),
             "judged": skill.judged if skill else 0, "correct": skill.correct if skill else 0,
             "accuracy": (skill.correct / skill.judged) if skill and skill.judged else None,
@@ -797,6 +836,14 @@ def expertise_tree(player):
             "children_total": skill.children_total if skill else 0, "children_done": skill.children_done if skill else 0,
             "children_needed": skill.children_needed if skill else 0, "unit": CHILDREN_UNIT[rank],
         }
+
+    def visible(n):
+        return (
+            n["status"] != "unknown"
+            or n["apart_status"] != "unknown"
+            or n["lit_status"] != "unknown"
+            or n["lit_checked"] >= min_shown
+        )
 
     layout = defaultdict(lambda: defaultdict(set))
     for subfamily, tribe, genus in Taxon.objects.filter(COMPLETE_TAXON).values_list("subfamily", "tribe", "genus").distinct():
@@ -808,9 +855,9 @@ def expertise_tree(player):
         for tribe in sorted(layout[subfamily]):
             t = node("genus", tribe)
             genera = [node("species", g) for g in sorted(layout[subfamily][tribe])]
-            t["genera"] = [g for g in genera if g["status"] != "unknown" or g["apart_status"] != "unknown"]
+            t["genera"] = [g for g in genera if visible(g)]
             t["hidden"] = len(genera) - len(t["genera"])
-            if t["status"] != "unknown" or t["apart_status"] != "unknown" or t["genera"]:
+            if visible(t) or t["genera"]:
                 sub["tribes"].append(t)
             else:
                 sub["hidden"] += 1
@@ -819,4 +866,5 @@ def expertise_tree(player):
     return {"root": root, "subfamilies": tree, "min_shown": min_shown, "per_species": per_species(),
             "children_share": children_share(), "min_accuracy": min_accuracy(), "legend": expertise_legend(),
             "min_judged": game_setting("GAME_TRUST_MIN_JUDGED", 10),
+            "lit_min_checked": lit_min_checked, "lit_min_judged": lit_min_judged, "lit_min_accuracy": lit_min_accuracy,
             "experts": sum(1 for s in skills.values() if s.proven)}

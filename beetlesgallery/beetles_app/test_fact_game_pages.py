@@ -165,7 +165,7 @@ class PickingTests(ReadingCase):
 
     def test_the_next_statement_takes_a_handful_of_queries(self):
         self.ask(self.ben, "yes")
-        for draw, most in ((REAL, 12), (MADE, 13), (KNOWN, 13)):
+        for draw, most in ((REAL, 13), (MADE, 14), (KNOWN, 14)):
             with self.subTest(draw=draw), draws(draw), mock.patch.object(fact_game._Index, "somewhere", return_value=("species:T-1", "hosts")):
                 fact_game.next_question(self.carla)   # the list of open species is kept after the first time
                 FactGameAnswer.objects.filter(player__in=[self.carla, self.anna], choice="").delete()

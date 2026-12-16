@@ -85,9 +85,9 @@ def _open_species(groups):
     which = Q()
     for group in groups:
         rank, _, name = group.partition(":")
-        if rank in RANKS:
-            which |= Q(**{rank: name})
-        elif rank == "species":
+        if rank in RANKS and name:
+            which |= Q(**{f"{rank}__iexact": name})
+        elif rank == "species" and name:
             which |= Q(valid_species_id=name)
     if not which:
         return []
@@ -446,11 +446,13 @@ def _make(player, asked, index, subject, section, want, fact_id="", source_id=""
     return None
 
 
-def _from(waiting, player, asked, index, focus, want, allowed=None):
+def _from(waiting, player, asked, index, focus, want, allowed=None, group_subjects=None):
     """A statement from a list of (fact, source, subject, section) that are worth asking, if this player can get one."""
     waiting = [(fact_id, source_id, subject, section) for fact_id, source_id, subject, section in dict.fromkeys(waiting)
                if fact_id and fact_id not in asked.facts and source_id not in asked.closed and (not focus or section == focus)
-               and (allowed is None or section in allowed) and index.has(subject, section)]
+               and (allowed is None or section in allowed)
+               and (group_subjects is None or subject in group_subjects)
+               and index.has(subject, section)]
     random.shuffle(waiting)
     for fact_id, source_id, subject, section in waiting[:2]:
         if row := _make(player, asked, index, subject, section, want, fact_id, source_id):
@@ -458,14 +460,14 @@ def _from(waiting, player, asked, index, focus, want, allowed=None):
     return None
 
 
-def _from_pool(player, asked, index, focus, allowed=None):
+def _from_pool(player, asked, index, focus, allowed=None, group_subjects=None):
     """A statement another reader answered and that is not settled yet: with more readers it can settle."""
     latest = (FactGameAnswer.objects.filter(kind=REAL, choice__in=JUDGED, settled="").exclude(player=player).order_by("-pk")
               .values_list("fact_id", "source_id", "subject", "section")[:POOL])
-    return _from(latest, player, asked, index, focus, REAL, allowed=allowed)
+    return _from(latest, player, asked, index, focus, REAL, allowed=allowed, group_subjects=group_subjects)
 
 
-def _from_settled(player, asked, index, focus, allowed=None):
+def _from_settled(player, asked, index, focus, allowed=None, group_subjects=None):
     """A settled fact, for a check: one that an editor's update made what it is, or that readers agree on."""
     Kind = KnowledgeEdit.Kind
     updates = (KnowledgeEdit.objects.filter(status__in=LIVE, fact__isnull=False).exclude(kind=Kind.REMOVE).order_by("-pk")
@@ -474,7 +476,7 @@ def _from_settled(player, asked, index, focus, allowed=None):
               .values_list("fact_id", "source_id", "subject", "section")[:POOL])
     waiting = [(fact_id, source_id if kind == Kind.SOURCE else "", subject, SECTION_OF.get(predicate, ""))
                for fact_id, source_id, subject, predicate, kind in updates]   # another source settles it for that source only
-    return _from(waiting + list(agreed), player, asked, index, focus, KNOWN, allowed=allowed)
+    return _from(waiting + list(agreed), player, asked, index, focus, KNOWN, allowed=allowed, group_subjects=group_subjects)
 
 
 def recall_delay_days():
@@ -482,11 +484,28 @@ def recall_delay_days():
     return int(game_setting("GAME_SOURCE_RECALL_DAYS", rules.RECALL_DELAY_DAYS))
 
 
-def unlocks_for(player):
+def player_focus_group(player, info=None):
+    """The player's GamePreference taxonomic focus as 'rank:value', or '' when unset or locked."""
+    from . import game
+
+    found = game.player_focus(player, info=info)
+    return f"{found[0]}:{found[1]}" if found else ""
+
+
+def group_label(group):
+    """Display label for a 'rank:value' taxon focus subject, e.g. 'Ips (genus)'."""
+    if not group:
+        return ""
+    rank, _, name = group.partition(":")
+    return f"{name} ({rank})" if rank in RANKS and name else ""
+
+
+def unlocks_for(player, info=None):
     """Progressive Check the Source unlocks based on the player's unified level (G5)."""
     from . import game_levels
 
-    info = game_levels.for_player(player)
+    if info is None:
+        info = game_levels.for_player(player)
     level = info["level"]
     granted_all = bool(info.get("granted")) and set(info.get("granted", ())) == set(game_levels.PERKS)
     kinds = []
@@ -497,11 +516,18 @@ def unlocks_for(player):
         if ok:
             unlocked_sections.add(key)
         kinds.append({"key": key, "label": label, "unlocked": ok, "level": need})
+    focus_ranks = [
+        {"rank": r, "unlocked": perk in info["perks"], "level": game_levels.perk_level(perk)}
+        for r, perk in game_levels.FOCUS_PERK.items()
+    ]
+    has_focus_perk = any(r["unlocked"] for r in focus_ranks)
     return {
         "level": level,
         "kinds": kinds,
         "unlocked_sections": unlocked_sections,
-        "can_pick_group": granted_all or level >= GROUP_FOCUS_LEVEL,
+        "can_pick_group": granted_all or level >= GROUP_FOCUS_LEVEL or has_focus_perk,
+        "has_focus_perk": has_focus_perk,
+        "focus_ranks": focus_ranks,
         "harder": granted_all or level >= HARDER_LEVEL,
     }
 
@@ -625,23 +651,34 @@ def _fallback_where(asked, index, sections_pool, group_subjects=None):
     return pairs
 
 
-def next_question(player, focus="", group="", mode="", enforce_unlocks=False):
+def next_question(player, focus="", group=None, mode="", enforce_unlocks=False):
     """
     The statement this player answers next: the one they were handed and have not answered, a due memory recall
     check (G2), or a new reading statement. None when there is nothing to ask.
 
+    When ``group`` is None, the player's GamePreference taxonomic focus (subfamily, tribe, or genus) applies
+    automatically. Pass ``group=""`` to ask across all open groups explicitly.
+
     When ``enforce_unlocks`` is True (web play), sections follow the player's progressive level unlocks (G5),
-    focus group requires Level 3+, Level 4+ prioritizes harder disputed/low-confidence facts, and client-supplied
-    ``mode`` overrides (e.g. direct ``mode=recall`` farming) are ignored.
+    focus group requires Level 3+ (or a focus perk), Level 4+ prioritizes harder disputed/low-confidence facts,
+    and client-supplied ``mode`` overrides (e.g. direct ``mode=recall`` farming) are ignored.
     """
     index = _Index()
     if not index:
         return None
     if enforce_unlocks:
         mode = ""
-    unlocks = unlocks_for(player) if enforce_unlocks else None
+    info = None
+    unlocks = None
+    if enforce_unlocks:
+        from . import game_levels
+
+        info = game_levels.for_player(player)
+        unlocks = unlocks_for(player, info=info)
     allowed = unlocks["unlocked_sections"] if unlocks else set(rules.SECTIONS)
     harder = unlocks["harder"] if unlocks else False
+    if group is None:
+        group = player_focus_group(player, info=info)
     if unlocks and not unlocks["can_pick_group"]:
         group = ""
     group_subjects = _group_subjects(group)
@@ -667,11 +704,10 @@ def next_question(player, focus="", group="", mode="", enforce_unlocks=False):
     share = CHECKS_NEW if asked.checks < NEW_READER or not asked.reliable else CHECKS_KNOWN
     draw = random.random()
     want = REAL if draw >= share else MADE if draw < share / 2 else KNOWN
-    if group_subjects is None:
-        row = (_from_pool(player, asked, index, focus, allowed=allowed) if want == REAL
-               else _from_settled(player, asked, index, focus, allowed=allowed) if want == KNOWN else None)
-        if row is not None:
-            return row
+    row = (_from_pool(player, asked, index, focus, allowed=allowed, group_subjects=group_subjects) if want == REAL
+           else _from_settled(player, asked, index, focus, allowed=allowed, group_subjects=group_subjects) if want == KNOWN else None)
+    if row is not None:
+        return row
     sections_pool = [focus] if focus else [s for s in index.sections if s in allowed and index.sections.get(s)]
     if not sections_pool:
         return None

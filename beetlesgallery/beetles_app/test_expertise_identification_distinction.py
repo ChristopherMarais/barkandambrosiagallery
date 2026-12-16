@@ -148,11 +148,17 @@ class TreeTests(ExpertCase):
         self.page = self.client.get(reverse("game_expertise")).content.decode()
 
     def marks(self, name):
-        """The Identification and Distinction markers just before a taxon's name on the tree."""
-        found = re.search(r'<span class="tree-dot mark-(\w+)"[^>]*></span><span class="tree-tri mark-(\w+)"[^>]*>'
-                          r'</span>\s*<span class="tree-name[^"]*">' + re.escape(name) + "<", self.page)
+        """The Naming and Distinction markers (and Literature marker) just before a taxon's name on the tree."""
+        found = re.search(
+            r'<span class="tree-dot mark-(\w+)"[^>]*></span>'
+            r'<span class="tree-tri mark-(\w+)"[^>]*></span>'
+            r'<span class="tree-lit mark-(\w+)"[^>]*></span>\s*'
+            r'<span class="tree-name[^"]*">' + re.escape(name) + "<",
+            self.page,
+        )
         self.assertIsNotNone(found, name)
-        return found.groups()
+        self.assertEqual(found.group(3), "unknown")
+        return found.group(1), found.group(2)
 
     def test_each_taxon_has_its_own_two_markers_whatever_its_parent_is(self):
         self.assertEqual(self.marks("Subfamilies"), ("expert", "expert"))
@@ -173,9 +179,10 @@ class TreeTests(ExpertCase):
         self.assertNotIn("Two dots", self.page)
         self.assertIn('data-testid="legend-naming"><span class="tree-dot', self.page)
         self.assertIn('data-testid="legend-apart"><span class="tree-tri', self.page)
-        # every colour band shows both shapes
+        self.assertIn('data-testid="legend-literature"><span class="tree-lit', self.page)
+        # every colour band shows all three shapes
         self.assertIn('data-testid="legend-good"><span class="tree-dot mark-good"></span>'
-                      '<span class="tree-tri mark-good"></span>', self.page)
+                      '<span class="tree-tri mark-good"></span><span class="tree-lit mark-good"></span>', self.page)
         # and the page above it says how to become each
         self.assertIn("Distinction expert", text_of(self.page[:self.page.index('data-testid="expertise-legend"')]))
 
@@ -220,16 +227,17 @@ class MarkerStyleTests(SimpleTestCase):
     def test_no_marker_is_styled_by_an_ancestors_class(self):
         self.assertNotIn(".st-", self.style)
         for selector, _ in self.rules:
-            self.assertNotRegex(selector, r"[\w\])-]\s+\.tree-(dot|square)")   # a descendant combinator
+            self.assertNotRegex(selector, r"[\w\])-]\s+\.tree-(dot|tri|lit|square)")   # a descendant combinator
 
     def test_only_the_identification_expert_glows(self):
         animated = [s for s, body in self.rules if re.search(r"animation\s*:(?!\s*none)", body)]
         self.assertEqual(animated, [".tree-dot.mark-expert"])
         self.assertIn("box-shadow", self.rule(".tree-dot.mark-expert"))
-        square = self.rule(".tree-tri.mark-expert")
-        self.assertIn("#15803d", square)   # deep green, the top of the scale (#572)
-        self.assertNotIn("box-shadow", square)
-        self.assertNotIn("animation", square)
+        for selector in (".tree-tri.mark-expert", ".tree-lit.mark-expert"):
+            rule = self.rule(selector)
+            self.assertIn("#15803d", rule)   # deep green, the top of the scale (#572)
+            self.assertNotIn("box-shadow", rule)
+            self.assertNotIn("animation", rule)
 
 
 class WordingTests(ExpertCase):

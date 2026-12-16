@@ -63,5 +63,10 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
 <div class="fg-card" data-testid="fg-nothing-left">
   {% if note %}<p class="fg-note" role="status">{{ note }}</p>{% endif %}
   <p>{% if focus and group %}Nothing more to read about {{ focus|lower }} in {{ group }} right now. Pick another kind or group above.{% elif focus %}Nothing more to read about {{ focus|lower }} right now. Pick another kind above.{% elif group %}Nothing more to read in {{ group }} right now. Pick another group above.{% else %}You have read everything we have for now. More comes when more groups of beetles are open.{% endif %}</p>
+  {% if group %}
+  <div class="fg-actions">
+    <button type="button" class="btn-secondary fg-tap" data-fg="clear-focus" data-testid="fg-clear-focus">Clear focus</button>
+  </div>
+  {% endif %}
 </div>
 {% endif %}
