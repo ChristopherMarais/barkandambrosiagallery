@@ -243,14 +243,15 @@ class PageTests(ReadingCase):
         self.assertNotContains(page, "Your reading")        # nothing answered yet
         self.assertFalse(FactGameAnswer.objects.exists())   # looking at the page hands out nothing
 
-    def test_the_game_home_and_how_to_play_show_it_when_there_is_something_to_read(self):
-        self.assertContains(self.client.get(reverse("game_home")), 'data-testid="source-game-tile"')
+    def test_the_game_play_toolbar_and_how_to_play_show_it_when_there_is_something_to_read(self):
+        self.assertNotContains(self.client.get(reverse("game_home")), 'data-testid="source-game-tile"')
+        self.assertContains(self.client.get(reverse("game_play", args=["mixed"])), 'data-testid="play-mode-source"')
         how = self.client.get(reverse("game_how"))
         for part in ('id="source"', 'href="#source"', '<option value="source">', "Reading earns 15 points", "costs 35 points",
                      "80% of your latest 20 checks", "you get 5 more", "earns 10 points", "Source points count towards your overall score"):
             self.assertContains(how, part)
         KnowledgeOpenGroup.objects.all().delete()
-        self.assertNotContains(self.client.get(reverse("game_home")), "source-game-tile")
+        self.assertNotContains(self.client.get(reverse("game_play", args=["mixed"])), "play-mode-source")
         self.assertNotContains(self.client.get(reverse("game_how")), 'id="source"')
 
     def test_a_statement_does_not_give_itself_away(self):

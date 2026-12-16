@@ -5,7 +5,24 @@
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/fact_game.css' %}">{% endblock %}
 
 {% block content %}
-<div class="fg-page" id="fact-game" data-next="{% url 'fact_game_next' %}" data-taxa-url="{% url 'game_taxa' %}" data-prefs-url="{% url 'game_prefs' %}">
+<div class="fg-page" id="fact-game" data-next="{% url 'fact_game_next' %}" data-taxa-url="{% url 'game_taxa' %}" data-prefs-url="{% url 'game_prefs' %}" data-play-url="{% url 'game_play' 'mixed' %}">
+  {% if available %}
+  {# In-game mode bar matching game_play.html so switching between beetle games and Check the Source is one tap #}
+  <nav class="fg-modes" aria-label="Game modes" data-testid="fg-mode-bar">
+    <button type="button" data-fg-mode="both" data-unlocked="{% if choose_game %}1{% else %}0{% endif %}" data-lock="Choosing your game unlocks at level {{ choose_game_level }}." class="fg-mode-all{% if not choose_game %} fg-mode-locked{% endif %}">
+      {% if choose_game %}<i class="fi fi-rr-shuffle" aria-hidden="true"></i>{% else %}<i class="fi fi-rr-lock" aria-hidden="true"></i>{% endif %}All modes
+    </button>
+    <div class="fg-mode-group">
+      {% for m in play_modes %}
+      <button type="button" data-fg-mode="{{ m.key }}" data-unlocked="{% if m.unlocked %}1{% else %}0{% endif %}" data-choose="{% if choose_game %}1{% else %}0{% endif %}" data-lock="{% if not m.unlocked %}{{ m.name }} unlocks at level {{ m.level }}.{% endif %}" class="fg-mode-btn{% if not m.unlocked %} fg-mode-locked{% endif %}">
+        {% if not m.unlocked %}<i class="fi fi-rr-lock" aria-hidden="true"></i>{% endif %}{{ m.name }}
+      </button>
+      {% endfor %}
+      <span class="fg-mode-btn fg-mode-active" aria-current="page">Check the Source</span>
+    </div>
+  </nav>
+  {% endif %}
+
   <h1 class="page-title">Check the Source</h1>
   <p class="page-intro">One statement, one source. Open the source and say whether it states that.</p>
   <div id="fg-toasts" class="fg-toasts" aria-live="polite" aria-atomic="false"></div>

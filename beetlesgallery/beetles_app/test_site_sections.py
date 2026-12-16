@@ -70,7 +70,8 @@ class ListTests(SimpleTestCase):
             "/taxonomy/edit/": ("taxonomy", "edit"),
             "/taxonomy/edits/": ("taxonomy", "edit"),
             "/tools/predictions/0b0b0b0b-0000-0000-0000-000000000000/": ("ai", "predictions"),
-            "/game/leaderboard/": ("game", "leaderboard"),
+            "/game/leaderboard/": ("game", "statistics"),
+            "/game/report/": ("game", "statistics"),
             "/game/unlocks/": ("game", "unlocks"),
             "/game/expertise/": ("game", "expertise"),
             "/game/history/": ("game", "history"),
@@ -162,9 +163,9 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
         self.assertEqual(keys(section_tabs("/accounts/me/", su)),
                          ["account", "data", "access_requests", "access", "site_notice"])
         self.assertEqual(keys(section_tabs("/game/", self.user)),
-                         ["play", "leaderboard", "unlocks", "expertise", "history"])
+                         ["play", "statistics", "unlocks", "expertise", "history"])
         self.assertEqual(keys(section_tabs("/game/", su)),
-                         ["play", "leaderboard", "unlocks", "expertise", "history", "settings"])
+                         ["play", "statistics", "unlocks", "expertise", "history", "settings"])
 
     def test_a_tab_shows_exactly_when_its_page_opens(self):
         """may_open agrees with each view: a hidden tab's page refuses, a shown tab's page answers."""

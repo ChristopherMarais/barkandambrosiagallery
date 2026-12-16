@@ -103,6 +103,13 @@ def page(request):
         if label:
             groups.insert(0, (group, label))
     active_rank, _, active_value = group.partition(":") if group else ("", "", "")
+    available_games = set(game_levels.games(info["perks"]))
+    choose_game = game_levels.CHOOSE_GAME in info["perks"]
+    play_modes = [
+        {"key": g, "name": game_levels.GAME_NAMES[g], "unlocked": g in available_games,
+         "level": game_levels.game_level(g)}
+        for g in game_levels.GAMES
+    ]
     context = {
         "available": fact_game.available(),
         "focus": focus,
@@ -111,6 +118,9 @@ def page(request):
         "kinds": fact_game.FOCUS,
         "unlocks": unlocks,
         "groups": groups,
+        "play_modes": play_modes,
+        "choose_game": choose_game,
+        "choose_game_level": game_levels.perk_level(game_levels.CHOOSE_GAME),
         **fact_game.reading(request.user),
     }
     return render(request, "beetles/fact_game.html", context)

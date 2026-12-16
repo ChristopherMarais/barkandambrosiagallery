@@ -110,14 +110,9 @@ class GameHomeAndUnlocksTests(GameCase):
 
         self.client.force_login(self.user)
         page = self.client.get(reverse("game_home")).content.decode()
-        self.assertIn('data-testid="gh-tab-stats"', page)
-        self.assertIn(">Stats</button>", page)
-        self.assertNotIn(">My stats</button>", page)
+        self.assertNotIn('data-testid="game-home-tabs"', page)
         self.assertIn('data-testid="checked-recap"', page)
-        self.assertLess(page.index('data-testid="checked-recap"'), page.index('data-testid="game-home-tabs"'))
-        # Keyboard arrow navigation + hash persistence present
-        self.assertIn("ArrowRight", page)
-        self.assertIn("history.replaceState", page)
+        self.assertLess(page.index('data-testid="checked-recap"'), page.index('data-testid="home-games"'))
 
     def test_unlocks_copy_clarifies_points_vs_reliability(self):
         # Level 2 -> 3 requires points and 60% reliability; if reliability is met, don't say "% to go"

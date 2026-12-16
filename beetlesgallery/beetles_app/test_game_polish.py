@@ -24,13 +24,14 @@ class StandingTests(ScoringCase):
         self.assertIsNone(s["me"])
         self.assertEqual(s["needed"], 10)
 
-    def test_the_home_shows_it_and_a_qr_code_to_share(self):
+    def test_the_home_shows_qr_code_and_statistics_shows_standing(self):
         self.client.force_login(self.user)
-        page = self.client.get(reverse("game_home")).content.decode()
-        self.assertIn('data-testid="accuracy-standing"', page)
-        self.assertIn('data-testid="share-qr"', page)
+        home = self.client.get(reverse("game_home")).content.decode()
+        self.assertIn('data-testid="share-qr"', home)
         from django.conf import settings
-        self.assertIn(settings.SITE_URL.rstrip("/") + "/game/", page)   # the public address, not this server's
+        self.assertIn(settings.SITE_URL.rstrip("/") + "/game/", home)   # the public address, not this server's
+        stats = self.client.get(reverse("game_leaderboard")).content.decode()
+        self.assertIn('data-testid="accuracy-standing"', stats)
 
 
 class BadgeTests(ScoringCase):
@@ -132,7 +133,7 @@ class LayoutTests(ScoringCase):
     def test_checked_beetles_live_in_the_history_linked_from_the_game_home(self):
         self.client.force_login(self.user)
         home = self.client.get(reverse("game_home")).content.decode()
-        self.assertIn('data-testid="history-link"', home)
+        self.assertIn('data-testid="tab-game-history"', home)
         self.assertIn(reverse("game_history"), home)
         self.assertNotIn(reverse("game_checked"), self.client.get(reverse("game_leaderboard")).content.decode())
         self.assertRedirects(self.client.get(reverse("game_checked")), reverse("game_history") + "?tab=checked")

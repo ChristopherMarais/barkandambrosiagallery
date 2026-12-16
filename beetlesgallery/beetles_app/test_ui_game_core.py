@@ -60,30 +60,22 @@ class HomeWordingTests(GameCase):
         self.assertNotIn("Level 2:", page)
 
     def test_the_more_nav_is_a_two_row_grid_on_a_phone(self):
-        # game sub-pages moved to the shared top section tab strip (never breaking "Leaderboard" mid-word)
+        # game sub-pages sit in the shared top section tab strip
         page = self.home()
         self.assertIn('data-testid="page-tabs"', page)
-        self.assertIn(">Leaderboard</a>", page)
+        self.assertIn(">Statistics</a>", page)
         self.assertNotIn("Leader&shy;board", page)
 
 
 class HomeLeaderboardTableTests(GameCase):
-    def test_the_home_board_shows_rank_player_score_accuracy_only(self):
-        # eight columns ran off the right edge at 390px (#gh-leaderboard); now one Accuracy column, with the
-        # per-game breakdown behind a tap (a sibling row, still in the page for anyone who taps)
+    def test_the_statistics_board_shows_rank_player_score_accuracy_and_details(self):
         PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 10, "viewed": 1})
-        # game_board.board() defaults to period="week" and only counts a player whose GameAnswers fall in that
-        # window (not just PlayerScore.viewed) -- give it one, so the row isn't filtered out.
         rnd = GameRound.objects.create(player=self.user, mode="classify", items=[])
         GameAnswer.objects.create(round=rnd, player=self.user, mode="classify", index=0, roi=self.roi(), is_check=True)
         self.client.force_login(self.user)
-        # game_board_table.html (board-row/-detail, per-game accuracy testids) is the Home page's leaderboard
-        # widget; the standalone Leaderboard page (game_leaderboard) got its own redesign in #618's reports-meta
-        # batch and no longer uses this shared include.
-        page = self.client.get(reverse("game_home")).content.decode()
+        page = self.client.get(reverse("game_leaderboard")).content.decode()
         self.assertIn('data-testid="board-row"', page)
-        self.assertIn('data-testid="board-row-detail"', page)
-        self.assertIn('data-testid="accuracy"', page)
+        self.assertIn('data-testid="headline-accuracy"', page)
         for testid in ("id-accuracy", "sim-accuracy", "odd-accuracy", "select-accuracy"):
             self.assertIn(f'data-testid="{testid}"', page)
 

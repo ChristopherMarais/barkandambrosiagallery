@@ -101,7 +101,7 @@ class PhoneLayoutUntouchedTests(SimpleTestCase):
 
 
 class GameHomeTests(SimpleTestCase):
-    """The game home uses a compact Play-first hero above a clean tabbed workspace (Games, My stats, Community)."""
+    """The game home uses a compact Play-first hero above single-page mode cards and footer links."""
 
     HOME = (Path(__file__).resolve().parent.parent / "templates" / "beetles" / "game_home.html").read_text(encoding="utf-8")
 
@@ -111,12 +111,12 @@ class GameHomeTests(SimpleTestCase):
         self.assertIn("#game-home { max-width: 100%; }", lg)
         self.assertIn("#game-home .gh-hero { display: grid;", lg)
         self.assertNotIn("gh-hero", style.replace(lg, ""))
-        self.assertIn('data-testid="game-home-tabs"', self.HOME)
+        self.assertNotIn('data-testid="game-home-tabs"', self.HOME)
 
     def test_the_phone_s_order_is_kept(self):
         home = self.HOME
         order = ['data-testid="last-session"', 'data-testid="play"', 'data-testid="daily-goal"',
-                 'data-testid="checked-recap"', 'data-testid="game-home-tabs"', "game_split.html",
-                 "game_accuracy_ranks.html", 'data-testid="home-board"', 'data-testid="share-qr"', "game_discussions.html"]
+                 'data-testid="checked-recap"', 'data-testid="home-games"', "game_split.html",
+                 'data-testid="share-qr"', "game_discussions.html"]
         at = [home.index(marker) for marker in order]
         self.assertEqual(at, sorted(at))

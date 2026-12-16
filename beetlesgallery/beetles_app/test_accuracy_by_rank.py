@@ -117,10 +117,10 @@ class RankStandingTests(RankCase):
             game_board.rank_standing(self.user)   # everyone's is cached
         self.assertLessEqual(len(queries), 1)
 
-    def test_the_home_shows_four_plots(self):
+    def test_the_statistics_page_shows_four_plots(self):
         self.answers(self.user, 10, subfamily=True, tribe=False)
         self.client.force_login(self.user)
-        page = self.client.get(reverse("game_home")).content.decode()
+        page = self.client.get(reverse("game_leaderboard")).content.decode()
         self.assertIn('data-testid="accuracy-by-rank"', page)
         for rank in ("subfamily", "tribe", "genus", "species"):
             self.assertIn(f'data-testid="accuracy-standing" data-rank="{rank}"', page)

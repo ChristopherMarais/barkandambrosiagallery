@@ -5,7 +5,7 @@
 
 {% block extra_css %}
 <style>
-  /* Desktop (lg, 64rem and up): compact Play-first hero above a clean tabbed workspace (Games, Stats, Community).
+  /* Desktop (lg, 64rem and up): calm single-page Play-first hero above compact game cards and footer links.
      Below lg the wrappers are plain blocks in one column. */
   @media (min-width: 64rem) {
     #game-home { max-width: 100%; }
@@ -13,11 +13,10 @@
     #game-home .gh-play-col { grid-column: span 7; display: flex; flex-direction: column; justify-content: center; }
     #game-home .gh-stats-col { grid-column: span 5; display: flex; flex-direction: column; gap: 0.75rem; justify-content: center; }
     #game-home .gh-play-btn { min-height: 5rem; font-size: 1.5rem; }
-    #game-home .gh-ranks .acc-ranks { gap: 0.75rem; }
-    @media (min-width: 80rem) { #game-home .gh-ranks .acc-ranks { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
     #game-home .gh-checked .checked-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
     #game-home .gh-checked .checked-list > * { margin: 0; }
-    #game-home .gh-community { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1.5rem; align-items: start; }
+    #game-home .gh-community { display: grid; grid-template-columns: 20rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+    #game-home .gh-community [data-testid="discussions-link"] { margin-top: 0; }
   }
 </style>
 {% endblock %}
@@ -28,7 +27,6 @@
   <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
     <h1 class="page-title" style="margin-bottom: 0;"><span class="inline-flex items-center gap-2">{{ game_name }}</span></h1>
     <div class="flex items-center gap-4 text-sm">
-      <a href="{% url 'game_profile' user.id %}" class="text-gray-500 underline hover:text-gray-900 hit-area">Badges</a>
       <a href="{% url 'game_how' %}" class="text-gray-500 underline hover:text-gray-900 hit-area">How it works</a>
     </div>
   </div>
@@ -60,10 +58,9 @@
   <div class="gh-hero mb-6">
     <div class="gh-play-col mb-4 lg:mb-0">
       <a href="{% url 'game_play' 'mixed' %}" data-testid="play"
-        class="btn-main gh-play-btn flex w-full py-5 mb-2 text-2xl rounded-2xl">
+        class="btn-main gh-play-btn flex w-full py-5 text-2xl rounded-2xl">
         <i class="fi fi-rr-play"></i> Play
       </a>
-      <p class="text-center text-sm"><a href="{% url 'game_play' 'mixed' %}?tour=1" class="text-gray-500 underline hover:text-gray-900" data-testid="home-tour">Show me around the game</a></p>
     </div>
 
     <div class="gh-stats-col">
@@ -101,7 +98,7 @@
   {% endif %}
 
   {% if checked %}
-  {# Unseen curator reviews promoted above the tabs so pop_unseen() never hides them in an inactive tab #}
+  {# Unseen curator reviews shown directly on the Play home #}
   <div class="gh-checked mb-6" data-testid="checked-recap">
     <div class="flex items-baseline justify-between mb-2">
       <h2 class="text-lg font-semibold text-gray-900">Reviewed by curators{% if checked_new > checked|length %} <span class="text-sm font-normal text-gray-500">({{ checked_new }})</span>{% endif %}</h2>
@@ -112,75 +109,26 @@
   </div>
   {% endif %}
 
-  {# Simple in-page tabs so the homescreen stays calm and focused: Games | Stats | Community #}
-  <div class="page-tabs-scroll max-w-full overflow-x-auto py-1 mb-4">
-    <div class="tab-segmented-group min-w-full sm:min-w-0" role="tablist" aria-label="Game home sections" data-testid="game-home-tabs">
-      <button type="button" role="tab" aria-selected="true" tabindex="0" aria-controls="gh-panel-games" data-gh-tab="games" data-testid="gh-tab-games"
-        class="tab-segment hit-area whitespace-nowrap tab-segment-active">Games</button>
-      <button type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="gh-panel-stats" data-gh-tab="stats" data-testid="gh-tab-stats"
-        class="tab-segment hit-area whitespace-nowrap tab-segment-inactive">Stats</button>
-      <button type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="gh-panel-community" data-gh-tab="community" data-testid="gh-tab-community"
-        class="tab-segment hit-area whitespace-nowrap tab-segment-inactive">Community</button>
-    </div>
-  </div>
-
-  {# Tab 1: Games (default) #}
-  <section id="gh-panel-games" role="tabpanel" data-gh-panel="games" class="mb-6">
+  {# Compact per-mode summary cards (no nested tab menu) #}
+  <section class="mb-6" data-testid="home-games">
     {% include "beetles/includes/game_split.html" with link=True %}
-    {% load fact_game_tags %}{% source_game_tile %}
   </section>
 
-  {# Tab 2: Stats #}
-  <section id="gh-panel-stats" role="tabpanel" data-gh-panel="stats" class="mb-6" hidden>
-    <div class="gh-ranks mb-5">
-      {% include "beetles/includes/game_accuracy_ranks.html" %}
-      {% if fact_summary.sources_checked %}
-      <div class="mt-4" data-testid="home-fact-kinds">
-        <div class="flex items-baseline justify-between mb-1.5">
-          <h2 class="text-sm font-semibold text-gray-900">Check the Source accuracy</h2>
-          <a href="{% url 'game_report' %}" class="text-xs underline text-gray-600 hover:text-gray-900">Full report</a>
+  {# Compact invite & feedback row #}
+  <section class="gh-community pt-4 border-t border-gray-100 space-y-4 lg:space-y-0" data-testid="home-community">
+    {# QR code stays folded until opened (r7 D4). #}
+    <div class="text-center" data-testid="share-qr">
+      <details class="group" data-testid="share-qr-toggle">
+        <summary class="btn-secondary w-full list-none cursor-pointer"><i class="fi fi-rr-user-add"></i> Invite others to play</summary>
+        <div class="mt-3 p-5 bg-white border border-gray-200 rounded-2xl">
+          <p class="text-sm text-gray-500 mb-4">Let them scan this to join.</p>
+          <div id="share-qr" class="inline-block p-3 bg-white rounded-xl border border-gray-100" data-url="{{ share_url }}" style="width: 272px; height: 272px"></div>
+          <p class="mt-3 text-xs text-gray-500 break-all">{{ share_url }}</p>
         </div>
-        {% include "beetles/includes/fact_kind_accuracy.html" with by_kind=fact_summary.by_kind %}
-      </div>
-      {% endif %}
+      </details>
     </div>
-
-    <div class="flex flex-wrap items-center gap-4 text-sm text-gray-600">
-      <a href="{% url 'game_report' %}" class="underline hover:text-gray-900 hit-area">Full report</a>
-      <a href="{% url 'game_profile' user.id %}" class="underline hover:text-gray-900 hit-area">Badges</a>
-      <a href="{% url 'game_history' %}" class="underline hover:text-gray-900 hit-area" data-testid="history-link">History</a>
-    </div>
-  </section>
-
-  {# Tab 3: Community (Top players, Invite QR, Discussions) #}
-  <section id="gh-panel-community" role="tabpanel" data-gh-panel="community" class="mb-6" hidden>
-    <div class="gh-community">
-      <div class="mb-6 lg:mb-0" data-testid="home-board">
-        <div class="flex items-baseline justify-between mb-2">
-          <h2 class="text-lg font-semibold text-gray-900">Top players of all time</h2>
-          <a href="{% url 'game_leaderboard' %}?period=all" class="text-sm underline text-gray-600 hover:text-gray-900 hit-area">All</a>
-        </div>
-        {% if board %}
-        {% include "beetles/includes/game_board_table.html" with rows=board %}
-        {% else %}
-        <p class="p-4 text-sm text-gray-500 border border-gray-200 rounded-lg" data-testid="home-board-empty">No scores yet.</p>
-        {% endif %}
-      </div>
-
-      <div class="space-y-4">
-        {# QR code stays folded until opened (r7 D4). #}
-        <div class="text-center" data-testid="share-qr">
-          <details class="group" data-testid="share-qr-toggle">
-            <summary class="btn-secondary w-full list-none cursor-pointer"><i class="fi fi-rr-user-add"></i> Invite others to play</summary>
-            <div class="mt-3 p-5 bg-white border border-gray-200 rounded-2xl">
-              <p class="text-sm text-gray-500 mb-4">Let them scan this to join.</p>
-              <div id="share-qr" class="inline-block p-3 bg-white rounded-xl border border-gray-100" data-url="{{ share_url }}" style="width: 272px; height: 272px"></div>
-              <p class="mt-3 text-xs text-gray-500 break-all">{{ share_url }}</p>
-            </div>
-          </details>
-        </div>
-        {% include "beetles/includes/game_discussions.html" %}
-      </div>
+    <div>
+      {% include "beetles/includes/game_discussions.html" %}
     </div>
   </section>
 
@@ -192,49 +140,6 @@
     if (!window.QRCode || !box) { if (box) box.closest("[data-testid='share-qr']").classList.add("hidden"); return; }
     new QRCode(box, { text: box.dataset.url, width: 248, height: 248, colorDark: "#111827", colorLight: "#ffffff",
                       correctLevel: QRCode.CorrectLevel.M });
-  })();
-
-  (function () {
-    const tabs = Array.from(document.querySelectorAll("[data-gh-tab]"));
-    const panels = Array.from(document.querySelectorAll("[data-gh-panel]"));
-    if (!tabs.length) return;
-    const valid = new Set(tabs.map((btn) => btn.dataset.ghTab));
-    function show(name, opts) {
-      if (!valid.has(name)) return;
-      tabs.forEach((btn) => {
-        const on = btn.dataset.ghTab === name;
-        btn.setAttribute("aria-selected", on ? "true" : "false");
-        btn.setAttribute("tabindex", on ? "0" : "-1");
-        btn.classList.toggle("tab-segment-active", on);
-        btn.classList.toggle("tab-segment-inactive", !on);
-        if (on && opts && opts.focus) btn.focus();
-      });
-      panels.forEach((panel) => {
-        panel.hidden = panel.dataset.ghPanel !== name;
-      });
-      if (!opts || opts.hash !== false) {
-        try { history.replaceState(null, "", "#" + name); } catch (_) {}
-      }
-    }
-    tabs.forEach((btn, i) => {
-      btn.addEventListener("click", () => show(btn.dataset.ghTab));
-      btn.addEventListener("keydown", (e) => {
-        let next = null;
-        if (e.key === "ArrowRight") next = (i + 1) % tabs.length;
-        else if (e.key === "ArrowLeft") next = (i - 1 + tabs.length) % tabs.length;
-        else if (e.key === "Home") next = 0;
-        else if (e.key === "End") next = tabs.length - 1;
-        if (next === null) return;
-        e.preventDefault();
-        show(tabs[next].dataset.ghTab, { focus: true });
-      });
-    });
-    const fromHash = () => {
-      const h = (location.hash || "").replace(/^#/, "");
-      if (valid.has(h)) show(h, { hash: false });
-    };
-    fromHash();
-    window.addEventListener("hashchange", fromHash);
   })();
   </script>
 

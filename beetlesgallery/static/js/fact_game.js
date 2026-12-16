@@ -233,7 +233,50 @@
         return tag === "A" || tag === "BUTTON" || tag === "SUMMARY" || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
     }
 
+    function goSameOrigin(targetUrl) {
+        if (!targetUrl) {
+            return;
+        }
+        try {
+            var u = new URL(targetUrl, window.location.href);
+            if (u.origin === window.location.origin && (u.protocol === "http:" || u.protocol === "https:")) {
+                window.location.assign(u.href);
+            }
+        } catch (e) { /* ignore invalid URL */ }
+    }
+
     root.addEventListener("click", function (event) {
+        var modeBtn = event.target.closest ? event.target.closest("[data-fg-mode]") : null;
+        if (modeBtn) {
+            event.preventDefault();
+            var modeKey = modeBtn.getAttribute("data-fg-mode");
+            var unlocked = modeBtn.getAttribute("data-unlocked") === "1";
+            var lockMsg = modeBtn.getAttribute("data-lock") || "";
+            if (!unlocked) {
+                showToast({ kind: "lock", title: "Locked", text: lockMsg, icon: "fi-rr-lock" }, 0);
+                return;
+            }
+            var playUrl = root.getAttribute("data-play-url") || "";
+            var prefsEndpoint = root.getAttribute("data-prefs-url") || "";
+            var canChoose = modeBtn.getAttribute("data-choose") === "1" || modeKey === "both";
+            if (!canChoose) {
+                goSameOrigin(playUrl);
+                return;
+            }
+            var tokenInput = root.querySelector("form[data-fg='focus'] input[name='csrfmiddlewaretoken']");
+            var token = tokenInput ? tokenInput.value : "";
+            fetch(prefsEndpoint, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json", "X-CSRFToken": token },
+                body: JSON.stringify({ play_mode: modeKey }),
+            }).then(function () {
+                goSameOrigin(playUrl);
+            }).catch(function () {
+                goSameOrigin(playUrl);
+            });
+            return;
+        }
         var clearBtn = event.target.closest ? event.target.closest("[data-fg='clear-focus']") : null;
         if (clearBtn) {
             event.preventDefault();

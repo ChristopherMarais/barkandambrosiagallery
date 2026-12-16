@@ -62,14 +62,15 @@ class PeriodTests(ScoringCase):
         profile = self.client.get(reverse("game_profile", args=[self.bob.id])).content.decode()
         self.assertIn('data-testid="weekly-wins"', profile)
 
-    def test_the_home_board_is_all_time_even_in_a_quiet_week(self):
-        # the game home shows the top players of all time (owner, 2026-10-19; it was this week's, #497)
+    def test_all_time_board_is_stable_in_a_quiet_week_and_home_stays_streamlined(self):
         self.client.force_login(self.ann)
-        ctx = self.client.get(reverse("game_home")).context
-        self.assertNotIn("last_week", ctx)
-        self.assertEqual([r["username"] for r in ctx["board"]],
-                         [r["username"] for r in game_board.board(period="all", limit=5)])
+        home_ctx = self.client.get(reverse("game_home")).context
+        self.assertNotIn("last_week", home_ctx)
+        self.assertNotIn("board", home_ctx)
+        all_rows = self.client.get(reverse("game_leaderboard"), {"period": "all"}).context["rows"]
+        self.assertEqual([r["username"] for r in all_rows],
+                         [r["username"] for r in game_board.board(period="all", limit=100)])
         self.points(self.cy, 5, self.this_week + timedelta(hours=1))
-        ctx = self.client.get(reverse("game_home")).context
-        self.assertEqual([r["username"] for r in ctx["board"]],
-                         [r["username"] for r in game_board.board(period="all", limit=5)])
+        all_rows_after = self.client.get(reverse("game_leaderboard"), {"period": "all"}).context["rows"]
+        self.assertEqual([r["username"] for r in all_rows_after],
+                         [r["username"] for r in game_board.board(period="all", limit=100)])

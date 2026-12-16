@@ -88,8 +88,6 @@ def game_home(request):
     last_session = _pop_last_session(request, left_at)
     game_discoveries.find([request.user.id])
     checked, checked_new, checked_change = game_checked.pop_unseen(request.user)
-    # the top players of all time (owner, 2026-10-19; it was this week's, #497); the full board keeps its periods
-    board = game_board.board(period="all", limit=5)
     rewards = game_rewards.progress(request.user)
     # Locked games (not yet unlocked by level) look the same as unplayed ones without this: both show "–"
     # and "0 pts" (gh-locked). Mark each game's stats so the card can tell the two apart.
@@ -105,10 +103,6 @@ def game_home(request):
         "discoveries": game_discoveries.pop_unseen(request.user),
         "score": game_scoring.score_for(request.user),
         "rewards": rewards,
-        "board": board,
-        # one accuracy plot per rank (subfamily, tribe, genus, species), not one for everything together
-        "rank_standing": game_board.rank_standing(request.user),
-        "fact_summary": fact_game.reading_summary(request.user),
         "goal_floor": game_rewards.daily_goal(),
         "games": games_stats,
         # the public address in production (SITE_URL), this server's own when developing
@@ -369,6 +363,8 @@ def game_leaderboard(request):
             row["headline_accuracy"] = row.get(headline_key)
             row["headline_label"] = headline_label
             row["headline_title"] = headline_title
+    since = timezone.now() - timedelta(days=30)
+    recent = GameAnswer.objects.filter(player=request.user, answered_at__gte=since).select_related("points")
     return render(request, "beetles/game_leaderboard.html", {
         "rows": rows,
         "branch_rows": game_board.branch_board(branch_rank, branch_value) if branch_rank and branch_value else None,
@@ -377,6 +373,10 @@ def game_leaderboard(request):
         "resets_at": game_board.period_end(period),
         "last_week": game_board.last_week_top(),
         "branch_rank": branch_rank, "branch_value": branch_value,
+        "report": game_trust.player_report(request.user),
+        "losses": game_feedback.loss_summary(recent),
+        "rank_standing": game_board.rank_standing(request.user),
+        "fact_summary": fact_game.reading_summary(request.user),
     })
 
 
@@ -416,11 +416,14 @@ def game_unlocks(request):
             pref.focus_rank, pref.focus_value = rank, canonical
             pref.save()
             return redirect("game_unlocks")
+    badges = game_rewards.badge_cards(request.user)
     return render(request, "beetles/game_unlocks.html", {
         "info": info, "ladder": game_levels.table(), "pref": pref, "error": error,
         "focus_active": game.player_focus(request.user),
         "focus_ranks": [(r, label, game_levels.FOCUS_PERK[r] in info["perks"]) for r, label in
                         (("subfamily", "Subfamily"), ("tribe", "Tribe"), ("genus", "Genus"))],
+        "badges": badges,
+        "badges_earned": sum(1 for b in badges if b["earned"]),
         "proposal_level": game_levels.proposal_level(),
         "per_species": game_trust.per_species(), "children_share": game_trust.children_share(),
         "trust_accuracy": game_trust.min_accuracy(),
@@ -489,6 +492,7 @@ def game_play(request, mode):
         "rungs": RUNGS,
         "last_review": _last_review_url(request.user),
         "idle_minutes": game.IDLE_MINUTES,
+        "source_on": fact_game.available(),
         **_onboarding(request),
     })
 

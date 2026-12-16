@@ -37,26 +37,25 @@ class BoardCase(ScoringCase):
 
 
 class AllTimeHomeBoardTests(BoardCase):
-    def test_the_home_board_is_all_time(self):
+    def test_all_time_board_lives_in_statistics_and_home_links_to_statistics(self):
         self.points(self.bob, 40, self.this_week + timedelta(hours=1))   # bob leads this week; ann leads all time
-        response = self.home()
-        rows = response.context["board"]
+        home = self.home().content.decode()
+        self.assertIn('data-testid="tab-game-statistics"', home)
+        self.assertNotIn('data-testid="home-board"', home)
+
+        response = self.client.get(reverse("game_leaderboard"), {"period": "all"})
+        rows = response.context["rows"]
         self.assertEqual(rows[0]["username"], "ann")
         self.assertEqual(rows[0]["score"], 50000)
         page = response.content.decode()
-        self.assertIn("Top players of all time", page)
-        self.assertNotIn("Top players this week", page)
-        self.assertIn(f'href="{reverse("game_leaderboard")}?period=all"', page)   # "All" opens the same period
-        self.assertNotIn('data-testid="home-board-empty"', page)
-        self.assertNotIn('data-testid="last-week"', page)   # last week's line lives on the full leaderboard
+        self.assertNotIn('data-testid="last-week"', page)   # last week's line lives on the weekly view
 
-    def test_with_no_scores_at_all_it_says_so(self):
+    def test_with_no_scores_at_all_statistics_says_so_and_home_links_to_statistics(self):
         PlayerScore.objects.all().delete()   # nobody has played yet
-        response = self.home()
-        self.assertEqual(response.context["board"], [])
-        page = response.content.decode()
-        self.assertIn("No scores yet.", page)
-        self.assertIn("Leaderboard</a>", page)   # the way to the full board is always there (#gh-icons-row)
+        home = self.home().content.decode()
+        self.assertIn(">Statistics</a>", home)
+        page = self.client.get(reverse("game_leaderboard"), {"period": "all"}).content.decode()
+        self.assertIn("No players to show.", page)
 
 
 class LastWeekTests(BoardCase):
@@ -85,7 +84,6 @@ class EveryoneTakesPartTests(BoardCase):
         profile = reverse("game_profile", args=[self.bob.id])
         self.client.force_login(self.user)
         pages = {name: self.client.get(url).content.decode() for name, url in (
-            ("home", reverse("game_home")),
             ("leaderboard", reverse("game_leaderboard")),
             ("search", reverse("game_leaderboard") + "?q=bo"),
             ("profile", profile),
@@ -95,7 +93,7 @@ class EveryoneTakesPartTests(BoardCase):
             with self.subTest(page=name):
                 self.assertIn("bob", page)
                 self.assertNotIn("A player", page)
-        for name in ("home", "leaderboard", "search"):
+        for name in ("leaderboard", "search"):
             self.assertIn(f'href="{profile}"', pages[name], name)
         self.assertIn("bob&rsquo;s expertise", pages["expertise"])
 
