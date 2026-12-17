@@ -165,73 +165,17 @@
     }
 
     function showToast(ev, delay) {
-        if (!toasts || !ev || !ev.title) {
+        if (!ev || !window.GamePopups) {
             return;
         }
-        var box = document.createElement("div");
-        box.className = "fg-toast fg-toast-" + String(ev.kind || "notice").replace(/[^a-z0-9_-]/gi, "");
-        box.setAttribute("role", "status");
-        if (ev.colour && /^#[0-9a-fA-F]{3,8}$/.test(ev.colour)) {
-            box.style.borderLeftColor = ev.colour;
-        }
-        if (ev.icon && /^fi-[a-z0-9-]+$/i.test(ev.icon)) {
-            var icon = document.createElement("i");
-            icon.className = "fi " + ev.icon + " fg-toast-icon";
-            icon.setAttribute("aria-hidden", "true");
-            if (ev.colour && /^#[0-9a-fA-F]{3,8}$/.test(ev.colour)) {
-                icon.style.color = ev.colour;
-            }
-            box.appendChild(icon);
-        }
-        var body = document.createElement("div");
-        body.className = "fg-toast-body";
-        var title = document.createElement("div");
-        title.className = "fg-toast-title";
-        title.textContent = ev.title;
-        body.appendChild(title);
-        if (ev.text) {
-            var text = document.createElement("div");
-            text.className = "fg-toast-text";
-            text.textContent = ev.text;
-            body.appendChild(text);
-        }
-        box.appendChild(body);
-        var close = document.createElement("button");
-        close.type = "button";
-        close.className = "fg-toast-close";
-        close.setAttribute("aria-label", "Dismiss");
-        close.textContent = "\u00d7";
-        var dismissed = false;
-        function dismiss() {
-            if (dismissed) {
-                return;
-            }
-            dismissed = true;
-            box.classList.remove("fg-toast-in");
-            setTimeout(function () {
-                if (box.parentNode) {
-                    box.parentNode.removeChild(box);
-                }
-            }, 260);
-        }
-        close.addEventListener("click", dismiss);
-        box.appendChild(close);
-        setTimeout(function () {
-            toasts.appendChild(box);
-            requestAnimationFrame(function () {
-                box.classList.add("fg-toast-in");
-            });
-            setTimeout(dismiss, 4500);
-        }, delay || 0);
+        window.GamePopups.show(ev, { container: toasts, delay: delay || 0 });
     }
 
     function showEvents(events) {
-        if (!Array.isArray(events) || !events.length) {
+        if (!Array.isArray(events) || !events.length || !window.GamePopups) {
             return;
         }
-        events.forEach(function (ev, idx) {
-            showToast(ev, idx * 140);
-        });
+        window.GamePopups.showAll(events, { container: toasts });
     }
 
     function prefetchNext() {

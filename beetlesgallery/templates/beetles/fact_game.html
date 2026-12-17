@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="{% static 'css/fact_game.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_mode_picker.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_exit_modal.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_popups.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -62,7 +63,7 @@
     {% endif %}
   </div>
 
-  <div id="fg-toasts" class="fg-toasts" aria-live="polite" aria-atomic="false"></div>
+  <div id="fg-toasts" class="gp-popups" aria-live="polite" aria-atomic="false"></div>
 
   <div class="fg-stage" id="fg-stage" data-testid="fg-stage">
     <div class="fg-stage-inner">
@@ -188,5 +189,6 @@
 {% block extra_js %}
 <script src="{% static 'js/game_exit_modal.js' %}"></script>
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
+<script src="{% static 'js/game_popups.js' %}"></script>
 {% if available %}<script src="{% static 'js/fact_game.js' %}"></script>{% endif %}
 {% endblock %}

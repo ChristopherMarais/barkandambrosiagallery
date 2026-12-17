@@ -324,30 +324,14 @@
     }
   }
 
-  function showToast(ev) {
-    if (!toastsEl || !ev) return;
-    const el = document.createElement("div");
-    const isReward = ["level", "goal", "milestone", "badge", "proposals", "rank"].includes(ev.kind);
-    el.className = "og-toast" + (isReward ? " is-reward" : "");
-    const body = document.createElement("div");
-    body.className = "og-toast-body";
-    const title = document.createElement("div");
-    title.className = "og-toast-title";
-    title.textContent = ev.title || "Update";
-    body.appendChild(title);
-    if (ev.text) {
-      const text = document.createElement("div");
-      text.className = "og-toast-text";
-      text.textContent = ev.text;
-      body.appendChild(text);
-    }
-    el.appendChild(body);
-    toastsEl.appendChild(el);
-    requestAnimationFrame(() => el.classList.add("is-shown"));
-    setTimeout(() => {
-      el.classList.remove("is-shown");
-      setTimeout(() => el.remove(), 250);
-    }, 3600);
+  function showToast(ev, delay) {
+    if (!ev || !window.GamePopups) return;
+    window.GamePopups.show(ev, { container: toastsEl, delay: delay || 0 });
+  }
+
+  function showEvents(events) {
+    if (!Array.isArray(events) || !events.length || !window.GamePopups) return;
+    window.GamePopups.showAll(events, { container: toastsEl });
   }
 
   function showInlineError(msg) {
@@ -427,7 +411,7 @@
       }
       if (res.data.chip) updateChip(res.data.chip);
       if (Array.isArray(res.data.events)) {
-        res.data.events.forEach(showToast);
+        showEvents(res.data.events);
       }
       if (res.data.card) {
         const keepLight = !res.data.skipped;
@@ -558,7 +542,7 @@
         if (res.data.card) {
           mountCard(res.data.card, { resetLight: true });
         } else {
-          showToast({ title: "Photo flagged", text: "Sent to curators for review.", kind: "info" });
+          showToast({ title: "Photo flagged", text: "Sent to curators for review.", kind: "notice", icon: "fi-rr-flag" });
         }
       } finally {
         setButtonSpinner(reportSubmit, false);
