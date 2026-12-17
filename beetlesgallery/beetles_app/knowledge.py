@@ -2292,7 +2292,7 @@ def search_all(query, limit=40, flagged_only=False):
 
         for subject, title, citation, year in key_rows:
             if title and citation and not _all_in(tokens_low, title):
-                text = f"{title} — {citation}"
+                text = f"{title} ({citation})"
             else:
                 text = title or citation or str(year or "")
             item = resolve_subject(subject, "Key", f"Key: {_clip(text)}")
