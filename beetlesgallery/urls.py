@@ -28,7 +28,9 @@ from beetlesgallery.beetles_app import access_views
 from beetlesgallery.beetles_app import access_tab_views
 from beetlesgallery.beetles_app import auth_sessions
 from beetlesgallery.beetles_app import privacy_views
-from beetlesgallery.beetles_app import knowledge_edit_views, knowledge_load_views, knowledge_sheet_views, knowledge_views
+from beetlesgallery.beetles_app import (
+    knowledge_edit_views, knowledge_key_views, knowledge_load_views, knowledge_sheet_views, knowledge_views,
+)
 from beetlesgallery.beetles_app.views import LoginViewWithRedirectMessage, PostOnlyLogoutView
 from beetlesgallery.beetles_app import species_draft_views
 
@@ -140,6 +142,9 @@ urlpatterns = [
     path("reference/archive/<str:ref_type>/<str:filename>/", beetles_views.download_taxonomy_archive, name="download_taxonomy_archive"),
     path('tools/classify/', beetles_views.tool_classify, name='tool_classify'),
     path('tools/classify/warm/', beetles_views.tool_classify_warm, name='tool_classify_warm'),
+    path('tools/key/', knowledge_key_views.key_page, name='ai_key'),
+    path('tools/key/step/', knowledge_key_views.key_step, name='ai_key_step'),
+    path('tools/key/tree/', knowledge_key_views.key_tree, name='ai_key_tree'),
     path('tools/annotate/', beetles_views.tool_annotate, name='tool_annotate'),
     path('tools/predictions/', beetles_views.upload_predictions, name='upload_predictions'),
     path('tools/predictions/<uuid:job_id>/', beetles_views.upload_predictions_status, name='upload_predictions_status'),
