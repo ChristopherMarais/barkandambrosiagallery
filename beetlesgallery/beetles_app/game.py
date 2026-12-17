@@ -1199,11 +1199,12 @@ class _Grids:
             self.checks.sample(same, (most - 2) * 3, self.target, self.avoid | {anchor.id}), photos, most - 2)
         for size in self.sizes():
             for k in range(min(wanted, most_odds(size), len(odds)), 0, -1):
-                n = min(len(opens), self.odd_ai(size, pair, k))
+                ai_slots = self.odd_ai(size, pair, k)
+                n = min(len(opens), ai_slots)
                 need = size - 1 - k - n
                 if len(rest) >= need:
                     return {"a": odds[0], "odds": odds[:k], "tiles": [anchor.id, *rest[:need], *opens[:n], *odds[:k]],
-                            "group": group, "size": size, "paired": not pair or _has_pair(kinds, n)}
+                            "group": group, "size": size, "paired": not pair or _has_pair(kinds[:n], ai_slots)}
         return None
 
     def select(self, anchor, rank, pair):
@@ -1234,11 +1235,12 @@ class _Grids:
         rest += _distinct_photos(self.checks.sample(others, (want - len(rest)) * 3, self.target,
                                                     self.avoid | set(rest)), photos, want - len(rest))
         for size in self.sizes():
-            mix = select_mix(size, len(members), len(opens), len(rest), self.select_ai(size, pair))
+            ai_slots = self.select_ai(size, pair)
+            mix = select_mix(size, len(members), len(opens), len(rest), ai_slots)
             if mix:
                 m, a, k = mix
                 return {"a": anchor.id, "tiles": [*members[:m], *opens[:a], *rest[:k]], "group": group, "size": size,
-                        "paired": not pair or _has_pair(kinds, a)}
+                        "paired": not pair or _has_pair(kinds[:a], ai_slots)}
         return None
 
 
