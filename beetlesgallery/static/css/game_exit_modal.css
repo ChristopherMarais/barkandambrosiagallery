@@ -208,6 +208,21 @@
   gap: 0.5rem;
 }
 
+.gem-discussions {
+  padding-top: 0.25rem;
+  text-align: center;
+  font-size: 0.75rem;
+}
+
+.gem-discussions a {
+  color: #6b7280;
+  text-decoration: underline;
+}
+
+.gem-discussions a:hover {
+  color: #111827;
+}
+
 .gem-losses-foot {
   flex-direction: row;
   align-items: center;

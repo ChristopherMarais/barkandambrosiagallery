@@ -54,6 +54,11 @@
       <button type="button" id="recap-more" class="btn-secondary" data-gem-stay data-testid="recap-more">Keep playing</button>
       <a href="{% url 'game_home' %}" id="recap-home" class="btn-primary" data-testid="recap-home">Exit</a>
     </div>
+    {% if discussions %}
+    <div class="gem-discussions">
+      <a href="{{ discussions }}" target="_blank" rel="noopener" data-testid="discussions-link">Bug or idea? Tell us on GitHub Discussions</a>
+    </div>
+    {% endif %}
   </div>
 </dialog>
 
