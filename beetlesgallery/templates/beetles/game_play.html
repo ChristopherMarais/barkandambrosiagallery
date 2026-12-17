@@ -10,6 +10,7 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/game_mode_picker.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_exit_modal.css' %}">
+<link rel="stylesheet" href="{% static 'css/flag_fact_modal.css' %}">
 <style>
   /* The game is one fixed screen: header, photos, answer panel. Nothing moves between beetles, so the buttons are
      always exactly where your thumb left them. */
@@ -135,6 +136,12 @@
   #mixed-extra .fg-says { margin: 0.5rem 0; font-size: 0.9375rem; }
   #mixed-extra .mg-step-pill { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 9999px; background: #e5e7eb; font-size: 0.75rem; font-weight: 700; margin-right: 0.25rem; }
   #mixed-extra .mg-error, #mixed-extra .fg-error { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: #fef2f2; color: #991b1b; font-size: 0.8125rem; }
+  #mixed-extra .fg-source-reminder { margin: 0 0 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid #fcd34d; border-radius: 0.5rem; background: #fffbeb; color: #92400e; font-size: 0.8125rem; font-weight: 600; }
+  #mixed-extra .fg-source-reminder[hidden] { display: none; }
+  #mixed-extra .fg-options[data-fg-source-locked="1"] .fg-option { opacity: 0.72; }
+  #mixed-extra .fg-open-btn.fg-open-done { border-color: #86efac; background: #f0fdf4; color: #166534; }
+  #mixed-extra .fg-open-btn.fg-open-pulse { border-color: #d97706; background: #fffbeb; color: #92400e; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.35); }
+  #mixed-extra .fg-flag-row, #mixed-extra .mg-flag-row { margin-top: 0.75rem; padding-top: 0.625rem; border-top: 1px solid #f3f4f6; }
   #mixed-extra .mg-else input, #mixed-extra .fg-else input { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid #d1d5db; border-radius: 0.5rem; font-size: 0.875rem; }
   #mixed-extra .mg-match-check, #mixed-extra .mg-match-toolbar, #mixed-extra .mg-photo-tools, #mixed-extra .mg-light-panel, #mixed-extra .mg-reset-zoom, #mixed-extra .mg-tile-zoom, #mixed-extra .mg-kbd-hint, #mixed-extra .fg-kbd-hint { display: none; }
   #ladder { position: relative; display: flex; flex-direction: column; gap: 0.25rem; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -947,6 +954,7 @@
 
 <!-- When you leave: unified Session summary modal -->
 {% include "beetles/includes/game_exit_modal.html" %}
+{% if areas.game_flag %}{% include "beetles/includes/flag_fact_modal.html" %}{% endif %}
 
 <canvas id="confetti" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:95"></canvas>
 
@@ -993,6 +1001,7 @@
 <script src="{% static 'js/long_press.js' %}"></script>
 <script src="{% static 'js/game_exit_modal.js' %}"></script>
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
+{% if areas.game_flag %}<script src="{% static 'js/flag_fact_modal.js' %}"></script>{% endif %}
 <script>
 (function () {
   const root = document.getElementById("game");
@@ -2188,8 +2197,46 @@
       const userPin = form.querySelector('[data-mg="user-pin"]');
       const step2 = form.querySelector('[data-mg="step2"]');
       const step2Wait = form.querySelector('[data-mg="step2-wait"]');
+      const sourceOpenedInput = form.querySelector('input[name="source_opened"][data-fg-source-opened]');
+      const sourceOpenLink = form.querySelector('[data-testid="fg-open"]');
+      const sourceReminder = form.querySelector('[data-fg="source-reminder"]');
+      const fgOptions = form.querySelector('.fg-options');
+      const needsSource = () => Boolean(sourceOpenedInput && sourceOpenedInput.value !== "1");
+      const remindSource = () => {
+        form.querySelectorAll('input[name="pick"]').forEach((r) => { r.checked = false; });
+        if (answerBtn) answerBtn.disabled = true;
+        if (sourceReminder) {
+          sourceReminder.textContent = "Open the source first before choosing an answer.";
+          sourceReminder.hidden = false;
+        }
+        if (sourceOpenLink) {
+          sourceOpenLink.classList.remove("fg-open-pulse");
+          void sourceOpenLink.offsetWidth;
+          sourceOpenLink.classList.add("fg-open-pulse");
+          setTimeout(() => sourceOpenLink.classList.remove("fg-open-pulse"), 1400);
+        }
+      };
+      if (sourceOpenLink && sourceOpenedInput) {
+        sourceOpenLink.addEventListener("click", () => {
+          sourceOpenedInput.value = "1";
+          if (fgOptions) fgOptions.removeAttribute("data-fg-source-locked");
+          if (sourceReminder) { sourceReminder.textContent = ""; sourceReminder.hidden = true; }
+          sourceOpenLink.classList.remove("fg-open-pulse");
+          sourceOpenLink.classList.add("fg-open-done");
+          const lbl = sourceOpenLink.querySelector("[data-fg-open-label]");
+          if (lbl) lbl.textContent = "Source opened";
+        });
+        form.addEventListener("click", (ev) => {
+          const hit = ev.target && ev.target.closest ? ev.target.closest(".fg-option, input[name='pick']") : null;
+          if (hit && needsSource()) {
+            ev.preventDefault();
+            remindSource();
+          }
+        });
+      }
       const syncBtn = () => {
         if (!answerBtn) return;
+        if (needsSource()) { answerBtn.disabled = true; return; }
         const checked = !!form.querySelector('input[name="pick"]:checked');
         const pinReady = !needsPin || (pinX && pinX.value && pinY && pinY.value);
         answerBtn.disabled = !(checked && pinReady);
@@ -2216,6 +2263,7 @@
         }
       }
       form.addEventListener("change", () => {
+        if (needsSource()) { remindSource(); return; }
         const picked = form.querySelector('input[name="pick"]:checked');
         const elseBox = form.querySelector('[data-fg="else"], [data-mg="else"]');
         if (elseBox && picked) {
@@ -2232,10 +2280,16 @@
         fd.set("seconds", String(Math.max(0, Math.round((Date.now() - shownAt) / 1000))));
         const pickVal = String(fd.get("pick") || "");
         clickedPick = "";
+        const isFactSkip = pickVal === "skip" || pickVal === "no_access";
+        if (kind === "fact" && !isFactSkip && needsSource()) {
+          remindSource();
+          return;
+        }
         const targetUrl = kind === "morph" ? prefs.all_modes.morph_answer_url : prefs.all_modes.fact_answer_url;
         const resp = await fetch(targetUrl, { method: "POST", headers: { "X-CSRFToken": csrf }, body: fd });
         const payload = await resp.json().catch(() => ({}));
         if (!resp.ok) {
+          if (payload.requires_source) { remindSource(); return; }
           const errEl = form.querySelector(".mg-error, .fg-error");
           if (errEl) { errEl.textContent = payload.error || "Could not submit."; errEl.hidden = false; }
           return;
@@ -4012,6 +4066,7 @@
       if (!closeOverlays()) $("exit").click();   // nothing open: Esc leaves
       return;
     }
+    if (window.FlagFactModal && window.FlagFactModal.isOpen()) return;
     if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     const t = e.target;
     if (isTyping(t)) return;

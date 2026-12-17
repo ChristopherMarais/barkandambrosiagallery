@@ -460,8 +460,10 @@ class PageTests(ReadingCase):
         first = self.send("yes", row)
         card = first.json()["card"]
         for part in ("Thank you. This fact is not settled yet.", "+45 pts", "you get 15 more pts", "Your answer", "Host plant = <i>Picea abies",
-                     "No other reader has answered this one yet.", reverse("species_page", args=["T-1"]) + "#kg-hosts", "Flag this fact"):
+                     "No other reader has answered this one yet.", "Flag this fact for review"):
             self.assertIn(part, card)
+        self.assertNotIn("See the facts on the species page", card)
+        self.assertNotIn('data-testid="fg-species"', card)
         self.assertNotIn("went to the editors", card)
         self.assertIn("Source points", first.json()["reading"])
         again = self.send("absent", row).json()   # a second answer changes nothing and shows the first result
@@ -485,8 +487,8 @@ class PageTests(ReadingCase):
                 ("yes", {"kind": "made", "says": ALBA}, ("This was a check: we made this statement up.", "−45 pts", "add the fact on the species page")),
                 ("yes", {"kind": "settled", "fact_id": "h2", "source": SCHEDL}, ("Right. This was a check: this fact is settled.", "+45 pts")),
                 ("absent", {"kind": "settled", "fact_id": "h2", "source": SCHEDL},
-                 ("this fact is settled, an editor checked it.", "−45 pts", "Still sure? Flag this fact for the editors",
-                  '<details class="fg-flag" open', 'value="not_in_source" checked')),
+                 ("this fact is settled, an editor checked it.", "−45 pts", "Still sure? Flag this fact for review",
+                  'data-testid="fg-flag"', "data-flag-fact-open", 'data-flag-reason="not_in_source"')),
                 ("yes", {"kind": "sure"}, ("Right. This was a check: we are fairly sure of this fact.", "+45 pts")),
                 ("no", {"kind": "sure"}, ("we are fairly sure the source says this", "it costs nothing", "0 pts", "Your answer went to the editors"))):
             with self.subTest(pick=pick, which=which):

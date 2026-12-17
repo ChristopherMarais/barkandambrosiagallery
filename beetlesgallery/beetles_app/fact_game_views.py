@@ -25,6 +25,7 @@ from .models import GamePreference, Taxon
 FOCUS = "fact_game_focus"   # in the session: the kind of fact this player wants to read about, "" for any
 GROUP = "fact_game_group"   # in the session (Level 3+): beetle group to focus on, "" for any
 GONE = "That one was updated in the meantime. Here is another."
+SOURCE_OPEN_REQUIRED = "Open the source first before choosing an answer."
 
 _SAFE_REFUSED = {
     "Please pick one of the answers.": "Please pick one of the answers.",
@@ -239,7 +240,21 @@ def answer(request):
     sent = request.POST.get("id", "")
     pick = request.POST.get("pick", "")
     Choice = FactGameAnswer.Choice
-    is_skip = pick in (Choice.SKIP, Choice.NO_ACCESS, "")
+    actual_skip = pick in (Choice.SKIP, Choice.NO_ACCESS)
+    is_skip = actual_skip or pick == ""
+    source_opened = request.POST.get("source_opened")
+    if not actual_skip and source_opened is not None and source_opened.strip() != "1":
+        if sent.isdigit() and len(sent) <= 15:
+            pending_row = (
+                FactGameAnswer.objects.filter(pk=int(sent), player=request.user)
+                .only("pk", "source_shown", "choice")
+                .first()
+            )
+            if pending_row is not None and pending_row.source_shown and not pending_row.choice:
+                return JsonResponse(
+                    {"ok": False, "error": SOURCE_OPEN_REQUIRED, "requires_source": True},
+                    status=400,
+                )
     before = None if is_skip else game_rewards.progress(request.user)
     had_fact_badges = None if is_skip else game_rewards._fact_badges(request.user)
     try:
@@ -314,4 +329,11 @@ def flag(request):
                              request.POST.get("reason", ""), request.POST.get("text", ""))
     except Refused as e:
         return JsonResponse({"error": _safe_refused(e, "Unable to submit flag.")}, status=400)
-    return JsonResponse({"flag": render_to_string("beetles/includes/fact_game_flagged.html", {"species": fact_game.species_link(row)}, request)})
+    return JsonResponse({
+        "ok": True,
+        "flag": render_to_string(
+            "beetles/includes/fact_game_flagged.html",
+            {"species": fact_game.species_link(row)},
+            request,
+        ),
+    })

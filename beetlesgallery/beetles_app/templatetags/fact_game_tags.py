@@ -3,12 +3,18 @@ only when the game has questions (fact_game.available), so nothing changes there
 opened."""
 from django import template
 
-from beetlesgallery.beetles_app import fact_game, fact_game_scores, game_rewards
+from beetlesgallery.beetles_app import fact_game, fact_game_scores, game_rewards, knowledge_people
 from beetlesgallery.beetles_app.game_scoring import wrong_cost
 from beetlesgallery.beetles_app.fact_game_models import FactGameReader
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
 register = template.Library()
+
+
+@register.simple_tag
+def fact_flag_reasons():
+    """{% fact_flag_reasons as flag_reasons %}: canonical (value, label, hint) tuples from knowledge_people.REASONS."""
+    return knowledge_people.REASONS
 
 
 @register.simple_tag

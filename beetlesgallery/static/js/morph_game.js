@@ -1969,7 +1969,8 @@
             return;
         }
         if (
-            (focusDlg && focusDlg.open)
+            (window.FlagFactModal && window.FlagFactModal.isOpen())
+            || (focusDlg && focusDlg.open)
             || (infoDlg && infoDlg.open)
             || (reportDialog && reportDialog.open)
             || (historyDialog && historyDialog.open)

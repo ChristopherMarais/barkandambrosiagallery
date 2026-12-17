@@ -1720,6 +1720,10 @@ def look(row):
         "bonus": round(scores.consensus_bonus()),
         "needs": f"{share:.0%}",
         "can_flag": bool(has_fact and row.paid and row.flag != Flag.SENT),
+        "flag_fact_text": (
+            f"{species_name} \u00b7 {trait_title}" if species_name and trait_title else (trait_title or species_name)
+        ),
+        "flag_reasons": knowledge_people.REASONS,
         "reasons": KnowledgeVote.Reason.choices,
         "reason": KnowledgeVote.Reason.DOUBTFUL if row.choice == Choice.MISMATCH else "",
     }

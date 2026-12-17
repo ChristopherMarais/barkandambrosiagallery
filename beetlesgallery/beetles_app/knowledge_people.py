@@ -32,6 +32,9 @@ HINTS = {
     KnowledgeVote.Reason.OTHER: "Please explain in the comment",
 }
 
+# Canonical (value, label, hint) options shared across Taxonomy Browser, Fact Check, and Morphology
+REASONS = tuple((r.value, r.label, HINTS[r]) for r in KnowledgeVote.Reason)
+
 
 class Refused(Exception):
     """Not saved; the message says why."""
@@ -243,7 +246,7 @@ def said(fact, user):
             "comments": comments, "n_comments": sum(not c.hidden_at for c in comments),
             "flag_notes": [c for c in comments if not c.hidden_at],
             "my_flag_notes": [c for c in comments if not c.hidden_at and c.own],
-            "reasons": [(r.value, r.label, HINTS[r]) for r in KnowledgeVote.Reason], "my_name": _name(user)}
+            "reasons": list(REASONS), "my_name": _name(user)}
 
 
 def _name(user):

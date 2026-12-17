@@ -2502,6 +2502,12 @@ def look(row):
                 fallback_aspect=shown.get("aspect", ""),
                 fallback_sex=shown.get("sex", ""),
             )
+    if is_mcq and record_opt:
+        sex_part = f" ({record_opt['sex']})" if record_opt.get("sex") else ""
+        flag_fact_text = f"{record_opt['species']}{sex_part} {record_opt['relation']} {record_opt['value']}".strip()
+    else:
+        q_name = row.shown.get("name", "")
+        flag_fact_text = f"{q_name} \u00b7 {says['what']}: {says['value']}" if q_name else f"{says['what']}: {says['value']}"
     return {
         "row": row, "question": question(row), "says": says, "verdict": verdict, "settled": outcome.settled,
         "denied": denied, "is_recall": not row.source_shown, "is_mcq": is_mcq, "mcq_options": mcq_options,
@@ -2512,12 +2518,14 @@ def look(row):
         "counts": [(label, said.get(value, 0), value == row.choice) for value, label in Choice.choices[:3]], "readers": len(others),
         "species": species_link(row), "sent": row.flag == Flag.SENT, "held": row.flag == Flag.HELD,
         "can_flag": row.source_shown and has_fact and row.paid and row.flag != Flag.SENT,
+        "flag_fact_text": flag_fact_text,
+        "flag_reasons": knowledge_people.REASONS,
         "reasons": KnowledgeVote.Reason.choices,
         "reason": KnowledgeVote.Reason.NOT_IN_SOURCE if denied else "", "needs": f"{share:.0%}",
     }
 
 
-def _line(row):
+def _line(row, live_fact_ids=None):
     """One answer in "Your reading"."""
     judged = row.choice in JUDGED
     moved = judged and row.points_first is not None and round(row.points_first) != round(row.points)
@@ -2533,9 +2541,30 @@ def _line(row):
         said_text = "None of the above are in the source"
     else:
         said_text = dict(Choice.choices).get(row.choice, row.choice)
-    return {"name": row.shown.get("name", ""), "says": statement(row), "said": said_text,
-            "judged": judged, "state": state, "right": row.right, "paid": row.paid, "held": row.flag == Flag.HELD, "points": row.points,
-            "first": row.points_first if moved else None, "why": dict(FactGameAnswer.Why.choices).get(row.why, "") if moved else ""}
+    name = row.shown.get("name", "")
+    says = statement(row)
+    fact_summary = f"{name} \u00b7 {says['what']}: {says['value']}" if name else f"{says['what']}: {says['value']}"
+    has_live_fact = bool(row.fact_id and row.kind != MADE and (live_fact_ids is None or row.fact_id in live_fact_ids))
+    can_flag = bool(judged and row.source_shown and has_live_fact and row.paid and row.flag != Flag.SENT)
+    return {
+        "id": row.pk,
+        "name": name,
+        "says": says,
+        "said": said_text,
+        "judged": judged,
+        "state": state,
+        "right": row.right,
+        "paid": row.paid,
+        "held": row.flag == Flag.HELD,
+        "flagged": row.flag == Flag.SENT,
+        "can_flag": can_flag,
+        "fact_summary": fact_summary,
+        "default_reason": KnowledgeVote.Reason.NOT_IN_SOURCE if row.choice in (NO, ABSENT) else "",
+        "draft_note": row.text or "",
+        "points": row.points,
+        "first": row.points_first if moved else None,
+        "why": dict(FactGameAnswer.Why.choices).get(row.why, "") if moved else "",
+    }
 
 
 def accuracy_by_kind(player, since=None):
@@ -2704,11 +2733,18 @@ def reading(player, last=10):
         total=Count("id"),
         right=Count("id", filter=Q(right=True)),
     )
+    last_rows = list(answered.order_by("-answered_at", "-pk")[:last])
+    cand_fact_ids = [r.fact_id for r in last_rows if r.fact_id and r.kind != MADE and r.source_shown]
+    live_fact_ids = (
+        set(KnowledgeFact.objects.filter(pk__in=cand_fact_ids, in_release=True).values_list("pk", flat=True))
+        if cand_fact_ids
+        else set()
+    )
     return {
         "reader": reader, "answers": answer_count, "least": least, "recent": len(recent),
         "recent_right": sum(recent), "reliable": rules.reliable(recent, grace, share), "needs": f"{share:.0%}",
         "recall_total": recall_agg["total"] or 0, "recall_right": recall_agg["right"] or 0,
         "by_kind": accuracy_by_kind(player),
         "lit_experts": literature_experts(player),
-        "last": [_line(row) for row in answered.order_by("-answered_at", "-pk")[:last]],
+        "last": [_line(row, live_fact_ids=live_fact_ids) for row in last_rows],
     }
