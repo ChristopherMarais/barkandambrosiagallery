@@ -749,7 +749,7 @@ def build_scope_matrix(scope="", sex="", source_mode="all"):
 
     stamp = _cache_stamp()
     raw_tag = f"v1|{stamp}|{norm_scope.lower()}|{sex}|{source_mode}"
-    cache_key = "taxonomy_key:matrix:" + hashlib.sha1(raw_tag.encode("utf-8")).hexdigest()[:24]
+    cache_key = "taxonomy_key:matrix:" + hashlib.sha256(raw_tag.encode("utf-8")).hexdigest()[:24]
 
     local_hit = _local_get(cache_key)
     if local_hit is not None:
@@ -1017,7 +1017,7 @@ def available_scopes():
     plus global trait-covered species count. Cached by release/edit stamp.
     """
     stamp = _cache_stamp()
-    cache_key = "taxonomy_key:scopes:" + hashlib.sha1(f"v1|{stamp}".encode("utf-8")).hexdigest()[:24]
+    cache_key = "taxonomy_key:scopes:" + hashlib.sha256(f"v1|{stamp}".encode("utf-8")).hexdigest()[:24]
     cached = _local_get(cache_key)
     if cached is not None:
         return cached

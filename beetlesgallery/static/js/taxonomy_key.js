@@ -105,6 +105,34 @@
     }
   }
 
+  function safeHttpUrl(rawUrl) {
+    if (typeof rawUrl !== "string") return "";
+    var trimmed = rawUrl.trim();
+    if (!trimmed) return "";
+    try {
+      var parsed = new URL(trimmed);
+      if (parsed.protocol === "https:") {
+        return "https://" + parsed.host + parsed.pathname + parsed.search + parsed.hash;
+      }
+      if (parsed.protocol === "http:") {
+        return "http://" + parsed.host + parsed.pathname + parsed.search + parsed.hash;
+      }
+    } catch (err) {
+      return "";
+    }
+    return "";
+  }
+
+  function speciesBrowserHref(sp) {
+    var spId = sp && sp.species_id ? String(sp.species_id) : "";
+    return spId ? "/taxonomy/?species=" + encodeURIComponent(spId) : "/taxonomy/";
+  }
+
+  function speciesPageHref(sp) {
+    var spId = sp && sp.species_id ? String(sp.species_id) : "";
+    return spId ? "/taxonomy/species/" + encodeURIComponent(spId) + "/" : "/taxonomy/";
+  }
+
   function setLoading(isLoading) {
     if (!els.loading) return;
     els.loading.classList.toggle("hidden", !isLoading);
@@ -308,9 +336,10 @@
     clearNode(container);
     (keys || []).forEach(function (k) {
       var li = el("li", "tk-keys-item");
-      if (k.url) {
+      var safeUrl = safeHttpUrl(k.url);
+      if (safeUrl) {
         var a = document.createElement("a");
-        a.href = k.url;
+        a.href = safeUrl;
         a.target = "_blank";
         a.rel = "noopener noreferrer";
         a.textContent = k.title;
@@ -333,7 +362,7 @@
 
   function createSpeciesLink(sp, className) {
     var a = el("a", className || "tk-candidate-link");
-    a.href = sp.browser_url || sp.species_url || "#";
+    a.href = speciesBrowserHref(sp);
     var em = document.createElement("i");
     em.textContent = sp.scientific_name;
     a.appendChild(em);
@@ -648,12 +677,12 @@
 
         var links = el("div", "tk-terminal-links");
         var browserLink = el("a", "btn-secondary");
-        browserLink.href = sp.browser_url;
+        browserLink.href = speciesBrowserHref(sp);
         browserLink.textContent = "Taxonomy browser";
         links.appendChild(browserLink);
 
         var pageLink = el("a", "btn-secondary");
-        pageLink.href = sp.species_url;
+        pageLink.href = speciesPageHref(sp);
         pageLink.textContent = "Species page";
         links.appendChild(pageLink);
         top.appendChild(links);
@@ -676,8 +705,10 @@
               li.appendChild(document.createTextNode((mt.recorded_values || []).join(", ") || mt.chosen_label));
             }
             (mt.sources || []).forEach(function (src) {
+              var safeSrc = safeHttpUrl(src.url);
+              if (!safeSrc) return;
               var a = el("a", "tk-source-link");
-              a.href = src.url;
+              a.href = safeSrc;
               a.target = "_blank";
               a.rel = "noopener noreferrer";
               a.title = src.label;
@@ -732,7 +763,7 @@
           meta.appendChild(el("span", "tk-pill tk-pill-neutral", plural(sp.key_count, "key", "keys")));
         }
         var spLink = el("a", "tk-source-link hit-area");
-        spLink.href = sp.species_url;
+        spLink.href = speciesPageHref(sp);
         spLink.title = "Open species page for " + sp.scientific_name;
         spLink.setAttribute("aria-label", "Open species page for " + sp.scientific_name);
         spLink.appendChild(icon("fi-rr-arrow-up-right-from-square"));
@@ -967,9 +998,10 @@
     clearNode(els.glossarySources);
     sources.forEach(function (src) {
       var li = document.createElement("li");
-      if (src.url) {
+      var safeSrc = safeHttpUrl(src.url);
+      if (safeSrc) {
         var a = document.createElement("a");
-        a.href = src.url;
+        a.href = safeSrc;
         a.target = "_blank";
         a.rel = "noopener noreferrer";
         a.textContent = src.citation;
