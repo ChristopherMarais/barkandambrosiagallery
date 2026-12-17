@@ -1461,10 +1461,15 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
             match = re.search(r'<script id="mg-card-terms" type="application/json">(.*?)</script>', html, re.S)
             self.assertIsNotNone(match, "Expected embedded JSON terms payload on card")
             terms_data = json.loads(match.group(1))
-            visible_html = re.sub(r"<script\b[^>]*>.*?</script>", "", html, flags=re.S)
+            visible_html = html[:match.start()] + html[match.end():]
             return terms_data, visible_html
 
-        # Locate question card: clickable term + upright info icon, JSON payload, ZERO inline definition text
+        # Main page info modal includes keyboard shortcuts guide with zero em-dashes
+        self.assertContains(res_page, 'data-testid="mg-info-shortcuts"')
+        self.assertNotContains(res_page, "&mdash;")
+        self.assertNotContains(res_page, "\u2014")
+
+        # Locate question card: clickable term + upright info icon, JSON payload, desktop .kbd caps, ZERO inline definition text
         res_loc = self.client.post(reverse("morph_game_next"), {"submode": "locate", "region": "thorax"})
         self.assertEqual(res_loc.status_code, 200)
         loc_html = res_loc.json()["card"]
@@ -1472,6 +1477,8 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         self.assertIn('data-testid="mg-term-word"', loc_html)
         self.assertIn('data-testid="mg-term-info-btn"', loc_html)
         self.assertIn("data-mg-terms-open", loc_html)
+        for cap in ('<kbd class="kbd" aria-hidden="true">Enter</kbd>', '<kbd class="kbd" aria-hidden="true">N</kbd>', '<kbd class="kbd" aria-hidden="true">X</kbd>', '<kbd class="kbd" aria-hidden="true">L</kbd>', '<kbd class="kbd" aria-hidden="true">Q</kbd>', '<kbd class="kbd" aria-hidden="true">R</kbd>'):
+            self.assertIn(cap, loc_html)
         loc_terms, loc_visible = extract_terms_and_visible_html(loc_html)
         self.assertTrue(any(t["term"] == "Pronotum" for t in loc_terms))
         for entry in loc_terms:
@@ -1479,11 +1486,13 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
             self.assertNotIn(" \u2013 ", entry["definition"])
             self.assertNotIn(entry["definition"], loc_visible)
 
-        # Match the Beetle question card + Result card also expose on-demand terms cleanly
+        # Match the Beetle question card + Result card also expose on-demand terms & desktop .kbd caps cleanly
         res_match = self.client.post(reverse("morph_game_next"), {"submode": "match", "region": "thorax"})
         self.assertEqual(res_match.status_code, 200)
         match_html = res_match.json()["card"]
         self.assertIn('data-testid="mg-term-info-btn"', match_html)
+        for digit in ("1", "2", "3", "4"):
+            self.assertIn(f'<kbd class="kbd" aria-hidden="true">{digit}</kbd>', match_html)
         match_terms, match_visible = extract_terms_and_visible_html(match_html)
         self.assertTrue(any(t["term"] == "Pronotum" for t in match_terms))
         for entry in match_terms:
@@ -1497,6 +1506,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         self.assertEqual(res_ans.status_code, 200)
         ans_html = res_ans.json()["card"]
         self.assertIn('data-testid="mg-term-info-btn"', ans_html)
+        self.assertIn('<kbd class="kbd" aria-hidden="true">Enter</kbd>', ans_html)
         ans_terms, ans_visible = extract_terms_and_visible_html(ans_html)
         self.assertTrue(len(ans_terms) >= 1)
         for entry in ans_terms:

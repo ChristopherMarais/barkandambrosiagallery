@@ -93,6 +93,17 @@
 .mg-tool-btn.is-flagged, .mg-tile-flag.is-flagged { border-color: #d1d5db; background: #f3f4f6; color: #6b7280; cursor: default; }
 .mg-tool-icon-only { width: 2rem; padding: 0; }
 
+/* Desktop-only keyboard shortcut key caps (hidden on touch devices, matching game_play.html) */
+.mg-page .kbd { display: none; align-items: center; justify-content: center; min-width: 1.25rem; height: 1.25rem; padding: 0 0.3rem; margin-left: 0.4rem; border: 1px solid currentColor; border-radius: 0.3rem; font-size: 0.625rem; font-weight: 600; line-height: 1; opacity: 0.55; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+#morph-game.has-kbd .kbd { display: inline-flex; }
+@media (pointer: coarse) { #morph-game.has-kbd .kbd { display: none; } }
+@media (pointer: fine) { #morph-game.has-kbd .mg-tool-icon-only { width: auto; padding: 0 0.5rem; } }
+.mg-tool-btn .kbd { margin-left: 0.15rem; min-width: 1.1rem; height: 1.1rem; padding: 0 0.22rem; font-size: 0.5625rem; }
+.mg-option .kbd { margin-left: auto; }
+.mg-tile-badges { position: absolute; left: 0.45rem; top: 0.45rem; z-index: 4; display: inline-flex; align-items: center; gap: 0.3rem; pointer-events: none; }
+.mg-tile-badges .mg-view-pill { position: static; }
+.mg-tile-badges .kbd { margin-left: 0; background: rgba(255, 255, 255, 0.94); color: #374151; border-color: #d1d5db; opacity: 0.92; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1); }
+
 /* Lighting popover panel */
 .mg-light-panel { position: absolute; right: 0.5rem; bottom: 2.85rem; z-index: 8; width: min(17.5rem, calc(100% - 1rem)); padding: 0.75rem; background: #fff; border: 1px solid #d1d5db; border-radius: 0.75rem; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15); }
 .mg-light-panel[hidden] { display: none; }

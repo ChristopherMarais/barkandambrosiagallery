@@ -43,7 +43,7 @@ Result card after answering a Morphology question (check_photo or match_beetle).
         {% endif %}
         {% if terms %}
         <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
-          title="What do these morphology terms mean?" aria-label="Morphology term meanings"
+          title="What do these morphology terms mean? (I)" aria-label="Morphology term meanings"
           aria-haspopup="dialog" aria-controls="mg-term-dialog">
           <i class="fi fi-rr-info" aria-hidden="true"></i>
         </button>
@@ -67,7 +67,7 @@ Result card after answering a Morphology question (check_photo or match_beetle).
       </div>
       {% if terms %}
       <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
-        title="What do these morphology terms mean?" aria-label="Morphology term meanings"
+        title="What do these morphology terms mean? (I)" aria-label="Morphology term meanings"
         aria-haspopup="dialog" aria-controls="mg-term-dialog">
         <i class="fi fi-rr-info" aria-hidden="true"></i>
       </button>
@@ -151,19 +151,19 @@ Result card after answering a Morphology question (check_photo or match_beetle).
           <button type="button" class="mg-tool-btn hit-area" data-mg-report-open
             data-row-id="{{ row.pk|default:answer_id }}" data-slot="0" data-answered="1"
             data-testid="mg-report-photo-btn"
-            title="Flag bad photo, box, or name" aria-label="Flag photo">
-            <i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flag</span>
+            title="Flag bad photo, box, or name (R)" aria-label="Flag photo">
+            <i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flag</span><kbd class="kbd" aria-hidden="true">R</kbd>
           </button>
           {% endif %}
           <button type="button" class="mg-tool-btn mg-tool-icon-only hit-area" data-mg="zoom-open"
             data-zoom-src="{{ large_url|default:small_url }}"
             data-zoom-label="{{ species_name|default:'Specimen' }}{% if part_label %} &middot; {{ part_label }}{% endif %}"
-            title="Inspect specimen" aria-label="Inspect specimen">
-            <i class="fi fi-rr-expand" aria-hidden="true"></i>
+            title="Inspect specimen (Q)" aria-label="Inspect specimen">
+            <i class="fi fi-rr-expand" aria-hidden="true"></i><kbd class="kbd" aria-hidden="true">Q</kbd>
           </button>
         </div>
-        <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast">
-          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
+        <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast (L)">
+          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
         </button>
       </div>
       <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
@@ -247,7 +247,7 @@ Result card after answering a Morphology question (check_photo or match_beetle).
   {% endif %}
 
   <form method="post" action="{% url 'morph_game_next' %}" data-mg="next" class="mg-actions">{% csrf_token %}
-    <button type="submit" class="btn-primary mg-tap" data-testid="mg-next">Next</button>
+    <button type="submit" class="btn-primary mg-tap" data-testid="mg-next">Next<kbd class="kbd" aria-hidden="true">Enter</kbd></button>
   </form>
   <p class="mg-hint mg-kbd-hint">Press Enter or Space for the next specimen.</p>
 </div>

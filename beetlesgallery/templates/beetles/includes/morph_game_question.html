@@ -27,7 +27,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
       on the beetle
       {% if q.terms %}
       <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
-        title="What do these morphology terms mean?" aria-label="Morphology term meanings"
+        title="What do these morphology terms mean? (I)" aria-label="Morphology term meanings"
         aria-haspopup="dialog" aria-controls="mg-term-dialog">
         <i class="fi fi-rr-info" aria-hidden="true"></i>
       </button>
@@ -45,7 +45,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
       {% if q.sex %}<span>({{ q.sex }})</span>{% endif %}
       {% if q.terms %}
       <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
-        title="What do these morphology terms mean?" aria-label="Morphology term meanings"
+        title="What do these morphology terms mean? (I)" aria-label="Morphology term meanings"
         aria-haspopup="dialog" aria-controls="mg-term-dialog">
         <i class="fi fi-rr-info" aria-hidden="true"></i>
       </button>
@@ -82,19 +82,19 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
         <button type="button" class="mg-tool-btn hit-area" data-mg-report-open
           data-row-id="{{ q.id }}" data-slot="0" data-answered="0"
           data-testid="mg-report-photo-btn"
-          title="Flag bad photo or box" aria-label="Flag photo">
-          <i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flag</span>
+          title="Flag bad photo or box (R)" aria-label="Flag photo">
+          <i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flag</span><kbd class="kbd" aria-hidden="true">R</kbd>
         </button>
         {% endif %}
         <button type="button" class="mg-tool-btn mg-tool-icon-only hit-area" data-mg="zoom-open"
           data-zoom-src="{{ large_url|default:small_url }}"
           data-zoom-label="{{ part_label|capfirst }}{% if view_label %} &middot; {{ view_label }}{% endif %}"
-          title="Inspect specimen" aria-label="Inspect specimen">
-          <i class="fi fi-rr-expand" aria-hidden="true"></i>
+          title="Inspect specimen (Q)" aria-label="Inspect specimen">
+          <i class="fi fi-rr-expand" aria-hidden="true"></i><kbd class="kbd" aria-hidden="true">Q</kbd>
         </button>
       </div>
-      <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast">
-        <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
+      <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast (L)">
+        <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
       </button>
     </div>
 
@@ -119,11 +119,13 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
       <label class="mg-option">
         <input type="radio" name="pick" value="{% if opt.value %}{{ opt.value }}{% else %}opt:{{ opt.index|default:forloop.counter0 }}{% endif %}">
         <span>{% if opt.label %}{{ opt.label }}{% else %}{{ opt }}{% endif %}</span>
+        <kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd>
       </label>
       {% endfor %}
       <label class="mg-option">
         <input type="radio" name="pick" value="none" data-testid="mg-opt-none">
         <span>None of these / doesn&rsquo;t match (flag)</span>
+        <kbd class="kbd" aria-hidden="true">{{ q.options|length|add:1 }}</kbd>
       </label>
       <div class="mg-else" data-mg="else" hidden>
         <label class="mg-sr" for="mg-text">What do you see instead?</label>
@@ -135,9 +137,9 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
 
   <p class="mg-error" role="alert" hidden></p>
   <div class="mg-actions">
-    <button type="submit" class="btn-main mg-tap" data-testid="mg-answer" disabled>Answer</button>
-    <button type="submit" name="pick" value="not_visible" class="btn-secondary mg-tap" data-testid="mg-not-visible">Not visible in this photo</button>
-    <button type="submit" name="pick" value="skip" class="btn-secondary mg-tap" data-testid="mg-skip">Skip</button>
+    <button type="submit" class="btn-main mg-tap" data-testid="mg-answer" disabled>Answer<kbd class="kbd" aria-hidden="true">Enter</kbd></button>
+    <button type="submit" name="pick" value="not_visible" class="btn-secondary mg-tap" data-testid="mg-not-visible">Not visible in this photo<kbd class="kbd" aria-hidden="true">N</kbd></button>
+    <button type="submit" name="pick" value="skip" class="btn-secondary mg-tap" data-testid="mg-skip">Skip<kbd class="kbd" aria-hidden="true">X</kbd></button>
   </div>
   <p class="mg-hint">{% if q.needs_pin %}Not visible and Skip cost nothing. Tap the pin again to remove it, or tap elsewhere to move it. Scroll or pinch to zoom.{% else %}Not visible and Skip cost nothing.{% endif %}</p>
 </form>
@@ -174,8 +176,8 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
   </div>
 
   <div class="mg-match-toolbar">
-    <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast">
-      <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
+    <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast (L)">
+      <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
     </button>
     <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
       <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
@@ -192,20 +194,23 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
       <input type="radio" name="pick" value="slot:{{ p.slot }}">
       <span class="mg-match-frame">
         <img src="{{ p_small }}" data-large="{{ p_large }}" alt="Candidate beetle {{ forloop.counter }}" draggable="false" data-mg="photo-img">
-        {% if p_view %}<span class="mg-view-pill">{{ p_view }}</span>{% endif %}
+        <span class="mg-tile-badges">
+          <kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd>
+          {% if p_view %}<span class="mg-view-pill">{{ p_view }}</span>{% endif %}
+        </span>
         <span class="mg-match-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
         {% if areas.game_flag %}
         <button type="button" class="mg-tile-flag hit-area" data-mg-report-open
           data-row-id="{{ q.id }}" data-slot="{{ p.slot }}" data-answered="0"
           data-testid="mg-report-tile-btn"
-          title="Flag bad photo or box" aria-label="Flag candidate {{ forloop.counter }} photo">
+          title="Flag bad photo or box (R)" aria-label="Flag candidate {{ forloop.counter }} photo">
           <i class="fi fi-rr-flag" aria-hidden="true"></i>
         </button>
         {% endif %}
         <button type="button" class="mg-tile-zoom hit-area" data-mg="zoom-open"
           data-zoom-src="{{ p_large|default:p_small }}"
           data-zoom-label="Candidate {{ forloop.counter }}{% if p_view %} &middot; {{ p_view }}{% endif %}"
-          title="Inspect specimen" aria-label="Inspect candidate {{ forloop.counter }}">
+          title="Inspect specimen (Q)" aria-label="Inspect candidate {{ forloop.counter }}">
           <i class="fi fi-rr-expand" aria-hidden="true"></i>
         </button>
       </span>
@@ -216,8 +221,8 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
 
   <p class="mg-error" role="alert" hidden></p>
   <div class="mg-actions">
-    <button type="submit" class="btn-main mg-tap" data-testid="mg-answer" disabled>Answer</button>
-    <button type="submit" name="pick" value="skip" class="btn-secondary mg-tap" data-testid="mg-skip">Skip</button>
+    <button type="submit" class="btn-main mg-tap" data-testid="mg-answer" disabled>Answer<kbd class="kbd" aria-hidden="true">Enter</kbd></button>
+    <button type="submit" name="pick" value="skip" class="btn-secondary mg-tap" data-testid="mg-skip">Skip<kbd class="kbd" aria-hidden="true">X</kbd></button>
   </div>
   <p class="mg-hint">Skipping costs nothing.</p>
 </form>
