@@ -530,11 +530,12 @@
   }
 
   function isNavigableUrl(href) {
-    if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:") || href.startsWith("javascript:")) {
+    if (!href || href.startsWith("#")) {
       return null;
     }
     try {
       const url = new URL(href, window.location.href);
+      if (url.protocol !== "http:" && url.protocol !== "https:") return null;
       if (url.origin !== window.location.origin) return null;
       if (url.href === window.location.href) return null;
       if (url.pathname === window.location.pathname && url.search === window.location.search && url.hash) return null;
@@ -834,9 +835,10 @@
 
   function isNavigableFormTarget(rawUrl) {
     if (!rawUrl) return true;
-    if (rawUrl.startsWith("#") || rawUrl.startsWith("javascript:")) return false;
+    if (rawUrl.startsWith("#")) return false;
     try {
       const parsed = new URL(rawUrl, window.location.href);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
       if (parsed.origin !== window.location.origin) return false;
       if (SKIP_NAV.test(parsed.pathname + parsed.search)) return false;
       return true;
