@@ -43,7 +43,7 @@ One number, one colour (#site-meaning-85): the accuracy is coloured only by its 
   <p class="{% if compact %}mt-1{% else %}mt-2{% endif %} text-xs text-gray-500">
     {% if me and me.percentile is not None %}{% if standing.average is not None %}<span data-testid="accuracy-average">Average {% widthratio standing.average 1 100 %}%</span>{% endif %}
     {% elif me %}Not enough players yet to compare.
-    {% elif standing.empty %}<span data-testid="accuracy-empty">No answers at this rank yet.</span>
+    {% elif standing.empty %}<span data-testid="accuracy-empty">No checked answers at this rank yet.</span>
     {% else %}{{ standing.needed }} more answers on checked beetles to see where you stand.{% endif %}
   </p>
 </div>

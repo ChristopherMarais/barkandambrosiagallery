@@ -13,12 +13,27 @@
     #game-home .gh-play-col { grid-column: span 7; display: flex; flex-direction: column; justify-content: center; }
     #game-home .gh-stats-col { grid-column: span 5; display: flex; flex-direction: column; gap: 0.75rem; justify-content: center; }
     #game-home .gh-play-btn { flex: 1 1 auto; height: 100%; min-height: 5rem; font-size: 1.5rem; }
+    #game-home .gh-pills { grid-template-columns: auto minmax(0, 1fr); }
     #game-home .gh-checked .checked-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
     #game-home .gh-checked .checked-list > * { margin: 0; }
-    #game-home .gh-community { display: grid; grid-template-columns: 20rem minmax(0, 1fr); gap: 1rem; align-items: start; }
+    #game-home .gh-community { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; align-items: start; }
+    #game-home .gh-community > :first-child { grid-column: span 1; }
+    #game-home .gh-community > :last-child { grid-column: span 2; }
     #game-home .gh-community > * { margin-top: 0; margin-bottom: 0; }
     #game-home .gh-community [data-testid="share-qr-toggle"] > summary,
     #game-home .gh-community [data-testid="discussions-link"] { margin-top: 0; min-height: 2.875rem; padding-top: 0.625rem; padding-bottom: 0.625rem; box-sizing: border-box; }
+  }
+  #game-home .play-cta {
+    background-color: #374151;
+    border-color: #374151;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(17, 24, 39, 0.14);
+  }
+  #game-home .play-cta:hover {
+    background-color: #1f2937;
+    border-color: #1f2937;
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(17, 24, 39, 0.18);
   }
   #game-info-dialog,
   #last-session-losses-dialog {
@@ -75,11 +90,11 @@
       <dl class="game-info-list">
         <div>
           <dt>Play &amp; game modes</dt>
-          <dd>Click <strong>Play</strong> to start a session across Similarity, Odd One Out, Find Them All, Naming, and literature questions. Switch modes anytime from the bar inside Play.</dd>
+          <dd>Click <strong>Play</strong> to start a session across Orientation, Similarity, Odd One Out, Find Them All, Naming,{% if source_card %} Morphology, and Fact Check{% else %} and Morphology{% endif %}. Switch modes anytime from the bar inside Play.</dd>
         </div>
         <div>
           <dt>Answer only as far as you&rsquo;re sure</dt>
-          <dd>Wrong guesses cost more than stopping at a broader rank, and skipping costs little or nothing. There is no timer &mdash; keys and references are welcome.</dd>
+          <dd>Wrong guesses cost more than stopping at a broader rank, and skipping costs little or nothing. There is no timer. Keys and references are welcome.</dd>
         </div>
         <div>
           <dt>Levels, unlocks &amp; badges</dt>
@@ -100,8 +115,13 @@
   {% if last_session %}
   {# Recap of a sitting left without seeing its summary #}
   {% with r=last_session %}
-  <section class="mb-5 p-4 border border-gray-200 rounded-2xl text-center" data-testid="last-session">
-    <h2 class="text-lg font-semibold text-gray-900">Your last session</h2>
+  <section class="relative mb-5 p-4 border border-gray-200 rounded-2xl text-center" data-testid="last-session">
+    <button type="button" data-last-session-dismiss data-testid="last-session-dismiss"
+      class="absolute top-3 right-3 inline-flex h-8 w-8 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-800 hit-area"
+      aria-label="Dismiss last session summary" title="Dismiss">
+      <i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i>
+    </button>
+    <h2 class="text-lg font-semibold text-gray-900 px-6">Your last session</h2>
     <p class="mt-1 text-sm text-gray-500">{{ r.labelled|digit_groups }} beetle{{ r.labelled|pluralize }} labelled. Level {{ r.level }}, {{ r.level_name }}. {{ r.today }} of {{ r.goal }} beetles today.</p>
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
       <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900" data-testid="last-session-points">{% if r.points > 0 %}+{% endif %}{{ r.points|digit_groups }}</div><div class="text-xs text-gray-500">points &middot; <a href="{% url 'game_how' %}#scoring" class="underline hover:text-gray-800">why?</a></div></div>
@@ -130,7 +150,7 @@
       {% if r.losses.answers %}
       {% include "beetles/includes/game_losses.html" with losses=r.losses period="this session" embedded=True %}
       {% else %}
-      <p class="text-sm text-gray-600">No checked beetles in this session &mdash; point losses only appear for known (validated) beetles.</p>
+      <p class="text-sm text-gray-600">No checked beetles in this session. Point losses only appear for known (validated) beetles.</p>
       {% endif %}
     </div>
     <div class="game-info-foot">
@@ -145,7 +165,7 @@
   <div class="gh-hero mb-6">
     <div class="gh-play-col mb-4 lg:mb-0">
       <a href="{% url 'game_play' 'mixed' %}" data-testid="play"
-        class="btn-main gh-play-btn flex w-full py-5 text-2xl rounded-2xl">
+        class="btn-main gh-play-btn play-cta flex w-full py-5 text-2xl rounded-2xl">
         <i class="fi fi-rr-play"></i> Play
       </a>
     </div>
@@ -169,14 +189,14 @@
         </div>
       </a>
 
-      <div class="grid grid-cols-2 gap-3">
+      <div class="gh-pills grid grid-cols-1 sm:grid-cols-2 gap-3">
         <a href="{% url 'game_history' %}?day=streak" class="p-3 bg-gray-50 border border-gray-100 rounded-2xl flex items-center gap-2 text-sm hover:border-gray-300 hover:bg-gray-100" data-testid="streak-card">
-          {% include "beetles/includes/game_streak.html" with days=rewards.streak alive=rewards.goal_met %}
+          {% if rewards.streak %}{% include "beetles/includes/game_streak.html" with days=rewards.streak alive=rewards.goal_met %}{% else %}{% include "beetles/includes/game_streak.html" with days=rewards.streak alive=True %}{% endif %}
         </a>
-        <a href="{% url 'game_history' %}?day=today" class="p-3 bg-gray-50 border border-gray-100 rounded-2xl flex items-center gap-2 hover:border-gray-300 hover:bg-gray-100" title="Your daily goal adapts to how much you play, like a step goal: it rises when you beat it and eases when you don't (never below {{ goal_floor }})." data-testid="daily-goal">
-          <i class="fi fi-rr-bullseye-arrow {% if rewards.goal_met %}text-green-600{% else %}text-gray-400{% endif %}"></i>
+        <a href="{% url 'game_history' %}?day=today" class="p-3 bg-gray-50 border border-gray-100 rounded-2xl flex items-center gap-2 text-sm hover:border-gray-300 hover:bg-gray-100" title="Your daily goal adapts to how much you play, like a step goal: it rises when you beat it and eases when you don't (never below {{ goal_floor }})." data-testid="daily-goal">
+          <i class="fi fi-rr-bullseye-arrow shrink-0 {% if rewards.goal_met %}text-green-600{% else %}text-gray-400{% endif %}"></i>
           {# "79 beetles today · goal 20", not "79/20 today" (reads like a fraction over 100%, #gh-today) #}
-          <span class="min-w-0 text-sm font-semibold text-gray-900 leading-snug">{{ rewards.today }} beetle{{ rewards.today|pluralize }} today &middot; goal {{ rewards.goal }}{% if rewards.goal_met %} <i class="fi fi-rr-check text-green-600"></i>{% endif %}</span>
+          <span class="min-w-0 font-semibold text-gray-900 leading-snug whitespace-nowrap">{{ rewards.today }} beetle{{ rewards.today|pluralize }} today &middot; goal {{ rewards.goal }}{% if rewards.goal_met %} <i class="fi fi-rr-check text-green-600"></i>{% endif %}</span>
         </a>
       </div>
     </div>
@@ -229,18 +249,22 @@
   (function () {
     const dlg = document.getElementById("game-info-dialog");
     const lossDlg = document.getElementById("last-session-losses-dialog");
-    if (dlg || lossDlg) {
-      document.addEventListener("click", (e) => {
-        if (dlg) {
-          if (e.target.closest("[data-game-info-open]")) { if (!dlg.open) dlg.showModal(); return; }
-          if (e.target.closest("[data-game-info-close]") || (e.target === dlg && dlg.open)) { dlg.close(); return; }
-        }
-        if (lossDlg) {
-          if (e.target.closest("[data-last-session-losses-open]")) { if (!lossDlg.open) lossDlg.showModal(); return; }
-          if (e.target.closest("[data-last-session-losses-close]") || (e.target === lossDlg && lossDlg.open)) { lossDlg.close(); }
-        }
-      });
-    }
+    document.addEventListener("click", (e) => {
+      const dismissLast = e.target.closest("[data-last-session-dismiss]");
+      if (dismissLast) {
+        const banner = dismissLast.closest("section");
+        if (banner) banner.remove();
+        return;
+      }
+      if (dlg) {
+        if (e.target.closest("[data-game-info-open]")) { if (!dlg.open) dlg.showModal(); return; }
+        if (e.target.closest("[data-game-info-close]") || (e.target === dlg && dlg.open)) { dlg.close(); return; }
+      }
+      if (lossDlg) {
+        if (e.target.closest("[data-last-session-losses-open]")) { if (!lossDlg.open) lossDlg.showModal(); return; }
+        if (e.target.closest("[data-last-session-losses-close]") || (e.target === lossDlg && lossDlg.open)) { lossDlg.close(); }
+      }
+    });
     const box = document.getElementById("share-qr");
     if (!window.QRCode || !box) { if (box) box.closest("[data-testid='share-qr']").classList.add("hidden"); return; }
     new QRCode(box, { text: box.dataset.url, width: 248, height: 248, colorDark: "#111827", colorLight: "#ffffff",

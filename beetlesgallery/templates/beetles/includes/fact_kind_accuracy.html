@@ -16,10 +16,10 @@
         <td class="py-2 pl-3 pr-2 text-gray-900">{{ row.label }}</td>
         <td class="py-2 px-2 text-right tabular-nums text-gray-700">{{ row.sources_checked|digit_groups }}</td>
         <td class="py-2 px-2 text-right tabular-nums">
-          {% if row.reading_n %}{% widthratio row.reading_accuracy 1 100 %}% <span class="text-xs text-gray-500">of {{ row.reading_n|digit_groups }}</span>{% else %}<span class="text-gray-500">-</span>{% endif %}
+          {% if row.reading_n %}{% widthratio row.reading_accuracy 1 100 %}% <span class="text-xs text-gray-500">of {{ row.reading_n|digit_groups }}</span>{% else %}<span class="text-gray-500">&mdash;</span>{% endif %}
         </td>
         <td class="py-2 pl-2 pr-3 text-right tabular-nums">
-          {% if row.recall_n %}{% widthratio row.recall_accuracy 1 100 %}% <span class="text-xs text-gray-500">of {{ row.recall_n|digit_groups }}</span>{% else %}<span class="text-gray-500">-</span>{% endif %}
+          {% if row.recall_n %}{% widthratio row.recall_accuracy 1 100 %}% <span class="text-xs text-gray-500">of {{ row.recall_n|digit_groups }}</span>{% else %}<span class="text-gray-500">&mdash;</span>{% endif %}
         </td>
       </tr>
       {% endif %}

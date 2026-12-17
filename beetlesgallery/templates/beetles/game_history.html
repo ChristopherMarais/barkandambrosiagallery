@@ -73,15 +73,18 @@
     <div class="border-t border-gray-200 pt-3">
       <div class="card-label mb-2">Time period</div>
       <nav class="hidden sm:flex tab-segmented-group w-full" aria-label="Day" data-testid="day-filter">
-        {% for c in day_chips %}<a href="{{ c.url }}" {% if c.active %}aria-current="true" {% endif %}class="tab-segment whitespace-nowrap {% if c.active %}tab-segment-active{% else %}tab-segment-inactive{% endif %}">{{ c.label }}</a>{% endfor %}
+        {% for c in day_chips %}<a href="{{ c.url }}" {% if c.active %}aria-current="page" {% endif %}class="tab-segment px-2 whitespace-nowrap {% if c.active %}tab-segment-active{% else %}tab-segment-inactive{% endif %}">{{ c.label }}</a>{% endfor %}
       </nav>
     </div>
+    <p class="border-t border-gray-200 pt-3 text-xs text-gray-500" data-testid="history-modes-note">
+      Sessions list Naming, Similarity, Odd One Out, and Find Them All rounds. View Orientation, Morphology, and Fact Check progress under <a href="{% url 'game_leaderboard' %}" class="underline hover:text-gray-900">Statistics</a>.
+    </p>
   </div>
   {% if heading %}
   <div class="mb-4" data-testid="history-summary">
     <h2 class="text-lg font-semibold text-gray-900">{{ heading }}</h2>
-    <p class="text-sm text-gray-600 tabular-nums">{{ summary.beetles|digit_groups }} round{{ summary.beetles|pluralize }} &middot; {% if summary.points and summary.points > 0 %}+{% endif %}{{ summary.points|default:0|floatformat:0 }} pts</p>
-    {% if summary.game %}<p class="text-xs text-gray-500 tabular-nums" data-testid="game-summary">{{ game_label }} all time: {% if summary.game.accuracy is not None %}{% widthratio summary.game.accuracy 1 100 %}% accuracy{% else %}no accuracy yet{% endif %} &middot; {{ summary.game.points|digit_groups }} pts</p>{% endif %}
+    <p class="text-sm text-gray-600 tabular-nums">{{ summary.beetles|digit_groups }} round{{ summary.beetles|pluralize }} &middot; {% with pts=summary.points|default:0|floatformat:0 %}{% if summary.points and summary.points > 0 %}+{% endif %}{{ pts }} {% if pts == "1" or pts == "-1" %}pt{% else %}pts{% endif %}{% endwith %}</p>
+    {% if summary.game %}<p class="text-xs text-gray-500 tabular-nums" data-testid="game-summary">{{ game_label }} all time: {% if summary.game.accuracy is not None %}{% widthratio summary.game.accuracy 1 100 %}% accuracy{% else %}no accuracy yet{% endif %} &middot; {{ summary.game.points|digit_groups }} {% if summary.game.points == 1 or summary.game.points == -1 %}pt{% else %}pts{% endif %}</p>{% endif %}
   </div>
   {% endif %}
   </div>
@@ -98,7 +101,7 @@
           <span class="block text-xs text-gray-500">{{ r.finished_at|date:"H:i" }}</span>
         </span>
         {# green for a gain, red for a loss, matching the round review's ticks (#his-points) #}
-        <span class="text-sm font-semibold tabular-nums {% if r.points and r.points < 0 %}text-red-700{% elif r.points and r.points > 0 %}text-green-700{% else %}text-gray-900{% endif %}">{% if r.points and r.points > 0 %}+{% endif %}{{ r.points|default:0|floatformat:0 }} pts</span>
+        <span class="text-sm font-semibold tabular-nums {% if r.points and r.points < 0 %}text-red-700{% elif r.points and r.points > 0 %}text-green-700{% else %}text-gray-900{% endif %}">{% with pts=r.points|default:0|floatformat:0 %}{% if r.points and r.points > 0 %}+{% endif %}{{ pts }} {% if pts == "1" or pts == "-1" %}pt{% else %}pts{% endif %}{% endwith %}</span>
         <i class="fi fi-rr-angle-small-right text-gray-400"></i>
       </a>
       {% if r.review_rows %}
@@ -134,7 +137,7 @@
   {% else %}
   <div class="his-side">
   <p class="text-sm text-gray-500 mb-3">Beetles curators reviewed after you answered them: what you said, what they are, and the points that moved.</p>
-  {% if new_gain > 0 %}<p class="mb-3 text-sm font-semibold text-gray-900" data-testid="new-later-points">+{{ new_gain|floatformat:1 }} pts came in later</p>{% endif %}
+  {% if new_gain > 0 %}<p class="mb-3 text-sm font-semibold text-gray-900" data-testid="new-later-points">+{{ new_gain|floatformat:1 }} {% if new_gain == 1 %}pt{% else %}pts{% endif %} came in later</p>{% endif %}
   </div>
   <div class="his-main">
   {% if checked.paginator.count %}

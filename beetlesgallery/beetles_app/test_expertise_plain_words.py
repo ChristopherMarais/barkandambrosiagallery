@@ -80,7 +80,7 @@ class RuleBoxTests(PlainWordsCase):
         # Find Them All counts as naming since #543
         self.assertIn("Naming expert: names a taxon’s beetles in Naming and Find Them All.", box)
         self.assertIn("Distinction expert: tells them apart in Similarity and Odd One Out.", box)
-        self.assertIn("Either one, in a taxon: at least 90% correct over 10 or more checked answers, covering 75% of "
+        self.assertIn("Naming or Distinction expert, in a taxon: at least 90% correct over 10 or more checked answers, covering 75% of "
                       "its members (a tribe’s genera, a genus’s species) with at least 5 answers each.", box)
 
     @override_settings(GAME_TRUST_MIN_ACCURACY=0.85, GAME_TRUST_MIN_JUDGED=20, GAME_TRUST_CHILDREN_SHARE=0.6,

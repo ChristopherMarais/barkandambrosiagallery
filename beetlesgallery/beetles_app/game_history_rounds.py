@@ -27,7 +27,7 @@ def _row(answer):
     held = answer.score_hold and not skipped
     basis = "skip" if skipped else "held" if held else BASIS.get(row.basis if row else None, "pending")
     earned = game_answer_review._earned(row)
-    amount = f"{game_answer_review._signed(earned)} pts"
+    amount = f"{game_answer_review._signed(earned)} {'pt' if abs(earned) == 1 else 'pts'}"
     if skipped:
         headline = "Reported · no points" if answer.skipped and answer.score_hold else f"Skipped · {amount}"
         verdict = None
