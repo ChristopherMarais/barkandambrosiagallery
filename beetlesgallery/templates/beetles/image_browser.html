@@ -453,11 +453,24 @@
       });
   }
 
+  function stripPartialParam(rawUrl) {
+      const parsed = new URL(rawUrl, window.location.href);
+      parsed.searchParams.delete('partial');
+      return parsed;
+  }
+
+  function buildPartialFetchUrl(rawUrl) {
+      const parsed = stripPartialParam(rawUrl);
+      parsed.searchParams.set('partial', '1');
+      return parsed.pathname + parsed.search;
+  }
+
   function ensureFilterOptionsLoaded() {
       if (filtersLoaded) return Promise.resolve();
       if (filtersPromise) return filtersPromise;
       filtersLoading = true;
-      const url = FILTERS_URL + window.location.search;
+      const cleanLoc = stripPartialParam(window.location.href);
+      const url = FILTERS_URL + cleanLoc.search;
       filtersPromise = fetch(url, {
           credentials: 'same-origin',
           headers: { 'Accept': 'application/json' }
@@ -979,7 +992,7 @@
     if (!container || container.getAttribute('data-shell-pending') !== '1') return;
 
     if (window.setTabLoading) window.setTabLoading(true);
-    fetch(window.location.href, {
+    fetch(buildPartialFetchUrl(window.location.href), {
       credentials: 'same-origin',
       headers: { 'X-Requested-With': 'XMLHttpRequest' }
     })
@@ -1033,7 +1046,7 @@
 
   function goToPage(pageNum) {
     if (!pageNum) return;
-    const url = new URL(window.location.href);
+    const url = stripPartialParam(window.location.href);
     url.searchParams.set('page', pageNum);
     const targetUrl = url.toString();
 
@@ -1043,7 +1056,8 @@
       container.style.pointerEvents = 'none';
     }
 
-    fetch(targetUrl, {
+    fetch(buildPartialFetchUrl(targetUrl), {
+      credentials: 'same-origin',
       headers: { 'X-Requested-With': 'XMLHttpRequest' }
     })
     .then(res => {
@@ -1084,15 +1098,18 @@
   window.addEventListener('popstate', (e) => {
     const rawUrl = (e.state && e.state.url) ? e.state.url : window.location.href;
     let parsedUrl;
-    try { parsedUrl = new URL(rawUrl, window.location.href); } catch (_) { window.location.reload(); return; }
+    try { parsedUrl = stripPartialParam(rawUrl); } catch (_) { window.location.reload(); return; }
     if (parsedUrl.origin !== window.location.origin) { window.location.reload(); return; }
-    const targetUrl = parsedUrl.pathname + parsedUrl.search + parsedUrl.hash;
+    const targetUrl = buildPartialFetchUrl(parsedUrl.toString());
     if (window.showPageLoading) window.showPageLoading(false);
     const container = document.getElementById('gallery-results-container');
     if (container) {
       container.style.pointerEvents = 'none';
     }
-    fetch(targetUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    fetch(targetUrl, {
+      credentials: 'same-origin',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    })
     .then(res => {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.text();
@@ -1116,6 +1133,23 @@
       }
     })
     .catch(() => window.location.reload());
+  });
+
+  // Restore clean UI state and verify stylesheets when returning via browser bfcache
+  window.addEventListener('pageshow', (e) => {
+    if (window.hidePageLoading) window.hidePageLoading();
+    if (window.setTabLoading) window.setTabLoading(false);
+    const container = document.getElementById('gallery-results-container');
+    if (container) {
+      container.style.pointerEvents = 'auto';
+      if (e.persisted && window.progressiveImages) window.progressiveImages(container);
+    }
+    if (e.persisted) {
+      const hasStyles = Array.from(document.styleSheets || []).some(sheet => {
+        try { return Boolean(sheet.href && sheet.href.indexOf('style') !== -1); } catch (_) { return false; }
+      });
+      if (!hasStyles) window.location.reload();
+    }
   });
 
 </script>

@@ -1922,8 +1922,17 @@ def search_all(query, limit=40, flagged_only=False):
     """
     Unified full-text search across Taxon ranks/names/authority, Synonyms (names & authority), and all loaded
     knowledge-graph text tables (facts including live accepted edits, descriptions, identification keys,
-    conflicts, and publication sources/DOIs). Supports ``flagged_only=True`` (and typing "flagged" in the query)
-    to narrow results to taxa with active flagged facts.
+    conflicts, and publication sources/DOIs). Uses the precomputed versioned search index for fast responses,
+    falling back cleanly to live DB queries for ``flagged_only`` or if the index is unavailable.
+    """
+    from . import taxonomy_cache
+    return taxonomy_cache.search_all_fast(query, limit=limit, flagged_only=flagged_only)
+
+
+def _search_all_db(query, limit=40, flagged_only=False):
+    """
+    Live database fallback for unified full-text search (used for ``flagged_only=True`` or if the
+    precomputed index is unavailable).
     Returns up to ``limit`` ranked dicts:
       {"rank", "name", "species_id", "subfamily", "tribe", "genus", "match_reason", "snippet"}.
     """

@@ -1,0 +1,1741 @@
+"""
+Versioned server-side cache, precomputation, and fast search index for the Taxonomy Browser.
+
+Maintains three lightweight version stamps in Django cache:
+  - taxonomy:ver:media  (ImageAsset / Beetles changes, bulk validation)
+  - taxonomy:ver:facts  (KnowledgeRelease, KnowledgeEdit, KnowledgeVote, MorphPartConsensus, Fact Check signals)
+  - taxonomy:ver:taxa   (Taxon / Synonym changes, draft publishes, taxonomy imports)
+
+All cached payloads use 24-hour TTLs under versioned keys, so updates take effect immediately
+without 10-minute cold rebuilds. Only user-agnostic data is ever cached; HTML templates are always
+rendered per request so CSRF tokens, user permissions, and per-user vote markers stay strictly isolated.
+"""
+import copy
+import hashlib
+import logging
+import pickle
+import threading
+import time
+import uuid
+import zlib
+from collections import defaultdict
+from types import SimpleNamespace
+
+from django.conf import settings
+from django.core.cache import cache
+from django.db import transaction
+from django.db.models import Case, IntegerField, Value, When
+from django.db.models.signals import post_delete, post_save
+from django.http import Http404
+from django.urls import reverse
+from django.utils.http import urlencode
+
+logger = logging.getLogger(__name__)
+
+VER_MEDIA_KEY = "taxonomy:ver:media"
+VER_FACTS_KEY = "taxonomy:ver:facts"
+VER_TAXA_KEY = "taxonomy:ver:taxa"
+
+LEGACY_TREE_KEY = "taxonomy:browser_payload:v2"
+LEGACY_OVERVIEW_KEY = "taxonomy:overview:v1"
+
+WARM_DEBOUNCE_KEY = "taxonomy:warm:queued"
+WARM_DEBOUNCE_SECONDS = 30
+
+CACHE_TTL = 86400
+SEARCH_QUERY_TTL = 300
+MAX_SUBJECTS_PER_TERM = 40
+
+_local_lock = threading.Lock()
+_local_tree = None       # (ver_tag, (tree_json, species_map_json))
+_local_overview = None   # (ver_tag, subfamilies_list)
+_local_search = None     # (ver_tag, index_dict)
+
+_signals_registered = False
+
+
+class CachedFact:
+    """Lightweight picklable projection of a KnowledgeFact or shared trait item for read-only panels."""
+
+    __slots__ = (
+        "pk",
+        "fact_id",
+        "subject",
+        "section",
+        "predicate",
+        "target",
+        "label",
+        "group",
+        "region",
+        "aspect",
+        "sex",
+        "works",
+        "against",
+        "disputed",
+        "by_people",
+        "level",
+        "in_release",
+        "edited",
+        "corrected_at",
+        "name",
+        "author",
+        "agree",
+        "question",
+        "mine",
+        "game_signal",
+        "primary_source_url",
+        "primary_source_label",
+        "from_species",
+        "n",
+        "of",
+        "link",
+    )
+
+    def __init__(self, **kwargs):
+        for slot in self.__slots__:
+            setattr(self, slot, kwargs.get(slot))
+
+    def __getstate__(self):
+        return tuple(getattr(self, slot) for slot in self.__slots__)
+
+    def __setstate__(self, state):
+        for slot, val in zip(self.__slots__, state):
+            setattr(self, slot, val)
+
+    def clone(self):
+        obj = CachedFact.__new__(CachedFact)
+        for slot in self.__slots__:
+            setattr(obj, slot, getattr(self, slot))
+        return obj
+
+
+# --- Version stamps & local cache management ---------------------------------------------------------
+
+def _new_token():
+    return uuid.uuid4().hex[:12]
+
+
+def get_versions():
+    """Fetch (media_ver, facts_ver, taxa_ver) in one cache round-trip, initializing missing stamps."""
+    keys = (VER_MEDIA_KEY, VER_FACTS_KEY, VER_TAXA_KEY)
+    try:
+        found = cache.get_many(keys) or {}
+    except Exception:
+        found = {}
+
+    out = []
+    for key in keys:
+        val = found.get(key)
+        if val is None:
+            fresh = _new_token()
+            try:
+                if cache.add(key, fresh, None):
+                    val = fresh
+                else:
+                    val = cache.get(key) or fresh
+            except Exception:
+                val = fresh
+        out.append(str(val))
+    return out[0], out[1], out[2]
+
+
+def get_media_version():
+    return get_versions()[0]
+
+
+def get_facts_version():
+    return get_versions()[1]
+
+
+def get_taxa_version():
+    return get_versions()[2]
+
+
+def clear_local_cache(*, tree=True, overview=True, search=True):
+    """Drop per-worker process-local caches."""
+    global _local_tree, _local_overview, _local_search
+    with _local_lock:
+        if tree:
+            _local_tree = None
+        if overview:
+            _local_overview = None
+        if search:
+            _local_search = None
+
+
+def _set_version(key):
+    token = _new_token()
+    try:
+        cache.set(key, token, None)
+    except Exception:
+        pass
+    return token
+
+
+def _delete_legacy_keys():
+    try:
+        cache.delete_many([LEGACY_TREE_KEY, LEGACY_OVERVIEW_KEY])
+    except Exception:
+        pass
+
+
+def bump_media_version(*, warm=True):
+    """Invalidate cached species images, overview thumbnails, tree counts, and taxon panels."""
+    token = _set_version(VER_MEDIA_KEY)
+    _delete_legacy_keys()
+    clear_local_cache(tree=True, overview=True, search=False)
+    if warm:
+        schedule_warm()
+    return token
+
+
+def bump_facts_version(*, warm=True):
+    """Invalidate cached taxon fact panels and the taxonomy search index."""
+    token = _set_version(VER_FACTS_KEY)
+    clear_local_cache(tree=False, overview=False, search=True)
+    if warm:
+        schedule_warm()
+    return token
+
+
+def bump_taxa_version(*, warm=True):
+    """Invalidate cached taxonomy tree, overview, synonyms, taxon panels, and search index."""
+    token = _set_version(VER_TAXA_KEY)
+    _delete_legacy_keys()
+    clear_local_cache(tree=True, overview=True, search=True)
+    if warm:
+        schedule_warm()
+    return token
+
+
+def invalidate_taxonomy_browser(*, warm=True):
+    """Combined invalidation for taxonomy and media changes (called by clear_taxonomy_browser_cache)."""
+    _set_version(VER_MEDIA_KEY)
+    _set_version(VER_TAXA_KEY)
+    _delete_legacy_keys()
+    clear_local_cache(tree=True, overview=True, search=True)
+    if warm:
+        schedule_warm()
+
+
+def _warm_enabled():
+    default_on = getattr(settings, "GAME_RECOMPUTE_IN_BACKGROUND", False)
+    return bool(getattr(settings, "TAXONOMY_WARM_IN_BACKGROUND", default_on))
+
+
+def schedule_warm():
+    """Queue a debounced Celery background warming task after commit when background tasks are enabled."""
+    if not _warm_enabled():
+        return False
+    try:
+        if not cache.add(WARM_DEBOUNCE_KEY, 1, WARM_DEBOUNCE_SECONDS):
+            return False
+    except Exception:
+        return False
+
+    def _dispatch():
+        try:
+            from .tasks import warm_taxonomy_browser_cache_task
+            warm_taxonomy_browser_cache_task.apply_async(countdown=2, retry=False)
+        except Exception:
+            logger.warning("Could not queue warm_taxonomy_browser_cache_task", exc_info=True)
+            try:
+                cache.delete(WARM_DEBOUNCE_KEY)
+            except Exception:
+                pass
+
+    try:
+        transaction.on_commit(_dispatch)
+    except Exception:
+        _dispatch()
+    return True
+
+
+# --- Tree & Overview (24h versioned cache + per-worker process-local RAM cache) ----------------------
+
+def get_tree_payload():
+    """Return cached (tree_json, species_map_json) strings with process-local and 24h versioned Redis cache."""
+    global _local_tree
+    media_ver, _, taxa_ver = get_versions()
+    ver_tag = f"{taxa_ver}:{media_ver}"
+    cache_key = f"taxonomy:tree_payload:{ver_tag}"
+
+    with _local_lock:
+        if _local_tree is not None and _local_tree[0] == ver_tag:
+            try:
+                if cache.get(LEGACY_TREE_KEY) is not None:
+                    return _local_tree[1]
+            except Exception:
+                return _local_tree[1]
+
+    payload = None
+    try:
+        payload = cache.get(cache_key)
+    except Exception:
+        payload = None
+
+    if payload is None:
+        from .views import _build_taxonomy_browser_payload
+        payload = _build_taxonomy_browser_payload()
+        try:
+            cache.set(cache_key, payload, CACHE_TTL)
+        except Exception:
+            pass
+
+    try:
+        cache.set(LEGACY_TREE_KEY, ver_tag, CACHE_TTL)
+    except Exception:
+        pass
+
+    with _local_lock:
+        _local_tree = (ver_tag, payload)
+    return payload
+
+
+def get_overview():
+    """Return cached subfamily overview cards list with process-local and 24h versioned Redis cache."""
+    global _local_overview
+    media_ver, _, taxa_ver = get_versions()
+    ver_tag = f"{taxa_ver}:{media_ver}"
+    cache_key = f"taxonomy:overview:{ver_tag}"
+
+    with _local_lock:
+        if _local_overview is not None and _local_overview[0] == ver_tag:
+            try:
+                if cache.get(LEGACY_OVERVIEW_KEY) is not None:
+                    return _local_overview[1]
+            except Exception:
+                return _local_overview[1]
+
+    subfamilies = None
+    try:
+        subfamilies = cache.get(cache_key)
+    except Exception:
+        subfamilies = None
+
+    if subfamilies is None:
+        from . import knowledge
+        subfamilies = knowledge.subfamilies_overview()
+        try:
+            cache.set(cache_key, subfamilies, CACHE_TTL)
+        except Exception:
+            pass
+
+    try:
+        cache.set(LEGACY_OVERVIEW_KEY, ver_tag, CACHE_TTL)
+    except Exception:
+        pass
+
+    with _local_lock:
+        _local_overview = (ver_tag, subfamilies)
+    return subfamilies
+
+
+# --- Species images (per-species cached + single-query batch warmer) ---------------------------------
+
+def _detail_url_template():
+    sentinel = uuid.UUID(int=0)
+    return reverse("beetle_detail", kwargs={"beetle_id": sentinel}).replace(str(sentinel), "{}")
+
+
+def _thumb_storage_url(storage, name):
+    return storage.url(name) if name else None
+
+
+def _build_species_images_from_rows(rows):
+    """Convert ordered photo_priority_qs value tuples into deduped image dicts grouped by species_id."""
+    from . import image_previews
+    from .models import ImageAsset
+
+    storage = ImageAsset._meta.get_field("thumb_small").storage
+    detail_tpl = _detail_url_template()
+    by_species = defaultdict(list)
+    seen_per_species = defaultdict(set)
+
+    for sp_id, beetle_id, asset_id, thumb_name, image_file, sha256 in rows:
+        if not asset_id or asset_id in seen_per_species[sp_id]:
+            continue
+        seen_per_species[sp_id].add(asset_id)
+        thumb_url = _thumb_storage_url(storage, thumb_name)
+        preview = image_previews.preview_url_for(asset_id, image_file, sha256) if image_file else ""
+        full_url = preview or thumb_url
+        by_species[sp_id].append({
+            "beetle_id": str(beetle_id),
+            "thumb_url": thumb_url,
+            "full_url": full_url,
+            "detail_url": detail_tpl.format(beetle_id),
+        })
+    return by_species
+
+
+def _species_images_base_qs(species_id=None):
+    from . import knowledge
+    from .models import Beetles
+
+    qs = Beetles.objects.filter(is_deleted=False, image_asset__isnull=False)
+    if species_id is not None:
+        qs = qs.filter(depicts_valid_name_id=species_id)
+    else:
+        qs = qs.exclude(depicts_valid_name_id__isnull=True).exclude(depicts_valid_name_id="")
+    return knowledge.photo_priority_qs(qs).annotate(
+        pref_no_thumb=Case(
+            When(image_asset__thumb_small__gt="", then=Value(0)),
+            default=Value(1),
+            output_field=IntegerField(),
+        )
+    )
+
+
+def get_species_images(species_id):
+    """Return ordered, deduped specimen images for one species, cached for 24h under media_ver."""
+    from . import knowledge
+
+    media_ver = get_media_version()
+    cache_key = f"taxonomy:sp_img:{media_ver}:{species_id}"
+    try:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return cached
+    except Exception:
+        pass
+
+    rows = (
+        _species_images_base_qs(species_id=species_id)
+        .order_by("pref_no_thumb", *knowledge.PHOTO_PRIORITY_ORDER)
+        .values_list(
+            "depicts_valid_name_id",
+            "id",
+            "image_asset_id",
+            "image_asset__thumb_small",
+            "image_asset__image_file",
+            "image_asset__image_sha256",
+        )
+    )
+    by_species = _build_species_images_from_rows(rows)
+    images = by_species.get(species_id, [])
+    try:
+        cache.set(cache_key, images, CACHE_TTL)
+    except Exception:
+        pass
+    return images
+
+
+def warm_species_images(chunk_size=500):
+    """Precompute and bulk-cache image lists for all species with live images in one SQL query."""
+    from . import knowledge
+
+    media_ver = get_media_version()
+    rows = (
+        _species_images_base_qs(species_id=None)
+        .order_by("depicts_valid_name_id", "pref_no_thumb", *knowledge.PHOTO_PRIORITY_ORDER)
+        .values_list(
+            "depicts_valid_name_id",
+            "id",
+            "image_asset_id",
+            "image_asset__thumb_small",
+            "image_asset__image_file",
+            "image_asset__image_sha256",
+        )
+    )
+    by_species = _build_species_images_from_rows(rows)
+    if not by_species:
+        return 0
+
+    batch = {}
+    for sp_id, imgs in by_species.items():
+        batch[f"taxonomy:sp_img:{media_ver}:{sp_id}"] = imgs
+        if len(batch) >= chunk_size:
+            try:
+                cache.set_many(batch, CACHE_TTL)
+            except Exception:
+                pass
+            batch = {}
+    if batch:
+        try:
+            cache.set_many(batch, CACHE_TTL)
+        except Exception:
+            pass
+    return len(by_species)
+
+
+# --- Described names / synonyms (24h versioned cache) ------------------------------------------------
+
+def get_described_names(species_id):
+    """Return formatted synonym records for one species, cached for 24h under taxa_ver."""
+    from .models import Synonym
+
+    taxa_ver = get_taxa_version()
+    cache_key = f"taxonomy:sp_syn:{taxa_ver}:{species_id}"
+    try:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return cached
+    except Exception:
+        pass
+
+    synonyms = Synonym.objects.filter(taxon__valid_species_id=species_id).values(
+        "name_id",
+        "described_scientific_name",
+        "described_scientific_name_authority",
+        "genus",
+        "species",
+        "subspecies",
+        "authority",
+        "year",
+    )
+    names = list(synonyms)
+    for name in names:
+        authority = name["described_scientific_name_authority"] or name["authority"] or ""
+        year = name["year"] or ""
+        name["authority_line"] = authority if year and year in authority else ", ".join(filter(None, [authority, year]))
+
+    try:
+        cache.set(cache_key, names, CACHE_TTL)
+    except Exception:
+        pass
+    return names
+
+
+# --- User-agnostic taxon panel data (species & group panels) -----------------------------------------
+
+def _freeze_fact(fact, cache_map):
+    """Convert a KnowledgeFact or shared-trait SimpleNamespace into a picklable CachedFact (mine=None)."""
+    if isinstance(fact, CachedFact):
+        return fact
+    fid = getattr(fact, "fact_id", None) or getattr(fact, "pk", None)
+    if fid is not None and fid in cache_map:
+        return cache_map[fid]
+    frozen = CachedFact(
+        pk=fid,
+        fact_id=fid,
+        subject=getattr(fact, "subject", ""),
+        section=getattr(fact, "section", ""),
+        predicate=getattr(fact, "predicate", ""),
+        target=getattr(fact, "target", ""),
+        label=getattr(fact, "label", ""),
+        group=getattr(fact, "group", ""),
+        region=getattr(fact, "region", ""),
+        aspect=getattr(fact, "aspect", ""),
+        sex=getattr(fact, "sex", ""),
+        works=getattr(fact, "works", 0),
+        against=getattr(fact, "against", 0),
+        disputed=bool(getattr(fact, "disputed", False)),
+        by_people=bool(getattr(fact, "by_people", False)),
+        level=getattr(fact, "level", ""),
+        in_release=bool(getattr(fact, "in_release", True)),
+        edited=bool(getattr(fact, "edited", None)),
+        corrected_at=getattr(fact, "corrected_at", None),
+        name=getattr(fact, "name", ""),
+        author=getattr(fact, "author", ""),
+        agree=getattr(fact, "agree", 0),
+        question=getattr(fact, "question", 0),
+        mine=None,
+        game_signal=getattr(fact, "game_signal", None),
+        primary_source_url=getattr(fact, "primary_source_url", ""),
+        primary_source_label=getattr(fact, "primary_source_label", ""),
+        from_species=bool(getattr(fact, "from_species", False)),
+        n=getattr(fact, "n", 0),
+        of=getattr(fact, "of", 0),
+        link=getattr(fact, "link", ""),
+    )
+    if fid is not None:
+        cache_map[fid] = frozen
+    return frozen
+
+
+def _freeze_sections(sec):
+    """Convert knowledge.sections(..., user=None, editing=False) into a lightweight picklable dict."""
+    if not sec:
+        return {}
+    fmap = {}
+
+    def ff(fact):
+        return _freeze_fact(fact, fmap) if fact is not None else None
+
+    rel = sec.get("release")
+    frozen_rel = (
+        SimpleNamespace(
+            pk=rel.pk,
+            version=rel.version,
+            facts=rel.facts,
+            sources=rel.sources,
+            loaded_at=rel.loaded_at,
+        )
+        if rel is not None
+        else None
+    )
+    op = sec.get("opened")
+    frozen_open = SimpleNamespace(pk=op.pk, subject=op.subject) if op is not None else None
+    frozen_keys = [
+        SimpleNamespace(
+            url=k.url,
+            title=k.title,
+            citation=k.citation,
+            year=k.year,
+            complete=k.complete,
+        )
+        for k in sec.get("keys", ())
+    ]
+    frozen_lists = [
+        {**item, "facts": [ff(f) for f in item["facts"]]}
+        for item in sec.get("lists", ())
+    ]
+    frozen_places = [
+        (
+            continent,
+            [
+                {
+                    **row,
+                    "fact": ff(row["fact"]),
+                    "parts": [ff(p) for p in row["parts"]],
+                }
+                for row in countries
+            ],
+        )
+        for continent, countries in sec.get("places", ())
+    ]
+    frozen_size = [ff(f) for f in sec.get("size", ())]
+    frozen_traits = [
+        (part, [(aspect, [ff(f) for f in facts]) for aspect, facts in characters])
+        for part, characters in sec.get("traits", ())
+    ]
+    frozen_dna = [ff(f) for f in sec.get("dna", ())]
+    frozen_conflicts = [
+        {
+            **conflict,
+            "sides": [
+                {**side, "facts": [ff(f) for f in side.get("facts") or ()]}
+                if "facts" in side
+                else dict(side)
+                for side in conflict["sides"]
+            ],
+        }
+        for conflict in sec.get("conflicts", ())
+    ]
+
+    return {
+        **sec,
+        "release": frozen_rel,
+        "opened": frozen_open,
+        "keys": frozen_keys,
+        "lists": frozen_lists,
+        "places": frozen_places,
+        "size": frozen_size,
+        "traits": frozen_traits,
+        "dna": frozen_dna,
+        "conflicts": frozen_conflicts,
+        "editing": False,
+        "editable_sections": set(),
+        "can_add_any": False,
+    }
+
+
+def _collect_voted_fact_ids(panel_data):
+    """Return the set of fact PKs in ``panel_data`` that have at least one active vote."""
+    ids = set()
+
+    def consider(fact):
+        if fact is None:
+            return
+        fid = getattr(fact, "pk", None)
+        if fid and ((getattr(fact, "agree", 0) or 0) + (getattr(fact, "question", 0) or 0)) > 0:
+            ids.add(fid)
+
+    for item in panel_data.get("lists", ()):
+        for f in item.get("facts", ()):
+            consider(f)
+    for _continent, countries in panel_data.get("places", ()):
+        for row in countries:
+            consider(row.get("fact"))
+            for p in row.get("parts", ()):
+                consider(p)
+    for f in panel_data.get("size", ()):
+        consider(f)
+    for _part, characters in panel_data.get("traits", ()):
+        for _aspect, facts in characters:
+            for f in facts:
+                consider(f)
+    for f in panel_data.get("dna", ()):
+        consider(f)
+    for conflict in panel_data.get("conflicts", ()):
+        for side in conflict.get("sides", ()):
+            for f in side.get("facts") or ():
+                consider(f)
+    return ids
+
+
+def overlay_user_votes(panel_data, user, subject):
+    """
+    Return a shallow copy of cached panel data with per-user ``fact.mine`` overlaid without mutating
+    cached objects. Performs 0 DB queries when no votes exist on rendered facts or user is anonymous,
+    and queries ``knowledge_vote`` directly by ``fact_id`` (no join to ``knowledge_fact``).
+    """
+    out = dict(panel_data)
+    if not out.get("release"):
+        return out
+    if not user or not getattr(user, "is_authenticated", False):
+        return out
+
+    voted_fact_ids = _collect_voted_fact_ids(out)
+    if not voted_fact_ids:
+        return out
+
+    from .knowledge_models import KnowledgeVote
+
+    user_votes = list(
+        KnowledgeVote.objects.filter(user=user, fact_id__in=voted_fact_ids).values_list(
+            "fact_id", "agrees", "updated_at"
+        )
+    )
+    if not user_votes:
+        return out
+
+    vote_by_fact = {fid: (agrees, updated_at) for fid, agrees, updated_at in user_votes}
+    clones = {}
+
+    def apply_mine(fact):
+        if fact is None:
+            return None
+        fid = fact.pk
+        if fid is None or fid not in vote_by_fact:
+            return fact
+        if fid not in clones:
+            cloned = fact.clone() if isinstance(fact, CachedFact) else copy.copy(fact)
+            agrees, updated_at = vote_by_fact[fid]
+            corrected_at = getattr(cloned, "corrected_at", None)
+            if corrected_at is None or (updated_at is not None and updated_at >= corrected_at):
+                cloned.mine = agrees
+            else:
+                cloned.mine = None
+            clones[fid] = cloned
+        return clones[fid]
+
+    out["lists"] = [
+        {**item, "facts": [apply_mine(f) for f in item["facts"]]}
+        for item in out.get("lists", ())
+    ]
+    out["places"] = [
+        (
+            continent,
+            [
+                {
+                    **row,
+                    "fact": apply_mine(row["fact"]),
+                    "parts": [apply_mine(p) for p in row["parts"]],
+                }
+                for row in countries
+            ],
+        )
+        for continent, countries in out.get("places", ())
+    ]
+    out["size"] = [apply_mine(f) for f in out.get("size", ())]
+    out["traits"] = [
+        (part, [(aspect, [apply_mine(f) for f in facts]) for aspect, facts in characters])
+        for part, characters in out.get("traits", ())
+    ]
+    out["dna"] = [apply_mine(f) for f in out.get("dna", ())]
+    out["conflicts"] = [
+        {
+            **conflict,
+            "sides": [
+                {**side, "facts": [apply_mine(f) for f in side.get("facts") or ()]}
+                if "facts" in side
+                else dict(side)
+                for side in conflict["sides"]
+            ],
+        }
+        for conflict in out.get("conflicts", ())
+    ]
+    return out
+
+
+def get_species_panel_data(species_id):
+    """
+    Compute or load user-agnostic read-only data for a species page / taxonomy browser panel.
+    Keyed by (taxa_ver, media_ver, facts_ver, species_id) for 24h. Raises Http404 if unknown.
+    """
+    from . import knowledge, morph_game
+    from .models import Taxon
+
+    media_ver, facts_ver, taxa_ver = get_versions()
+    cache_key = f"taxonomy:sp_panel:{taxa_ver}:{media_ver}:{facts_ver}:{species_id}"
+    try:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return cached
+    except Exception:
+        pass
+
+    taxon = Taxon.objects.filter(valid_species_id=species_id).first()
+    if taxon is None:
+        raise Http404("No such species")
+
+    sec = _freeze_sections(
+        knowledge.sections(knowledge.species_subject(species_id), None, False, species=taxon)
+    )
+    images, n_images = knowledge.images(species_id)
+    lead = images[0] if images else None
+    lead_beetle_id = lead["beetle_id"] if lead else ""
+    lead_bbox = lead.get("bbox") if lead else None
+    morph_pins = morph_game.species_pins(species_id, lead_beetle_id) if lead_beetle_id and lead_bbox else []
+    names_params = (("genus", taxon.genus), ("species", taxon.species), ("subspecies", taxon.subspecies))
+    synonyms = [
+        SimpleNamespace(
+            described_scientific_name=d_name,
+            described_scientific_name_authority=d_auth,
+        )
+        for d_name, d_auth in taxon.synonyms.order_by("year", "described_scientific_name").values_list(
+            "described_scientific_name",
+            "described_scientific_name_authority",
+        )
+    ]
+    above = [(rank, getattr(taxon, rank)) for rank in ("subfamily", "tribe", "genus") if getattr(taxon, rank)]
+    before, after = knowledge.beside("species", "", taxon)
+    frozen_taxon = SimpleNamespace(
+        pk=taxon.pk,
+        valid_species_id=taxon.valid_species_id,
+        scientific_name=taxon.scientific_name,
+        scientific_name_authority=taxon.scientific_name_authority,
+        subfamily=taxon.subfamily,
+        tribe=taxon.tribe,
+        genus=taxon.genus,
+        species=taxon.species,
+        subspecies=taxon.subspecies,
+    )
+    data = {
+        "taxon": frozen_taxon,
+        "title": taxon.scientific_name,
+        "authority": taxon.scientific_name_authority,
+        "csv_args": species_id,
+        "editing": False,
+        **sec,
+        "images": images,
+        "n_images": n_images,
+        "lead_bbox": lead_bbox,
+        "morph_pins": morph_pins,
+        "all_images": urlencode([(rank, name) for rank, name in names_params if name]),
+        "tree": urlencode({"species": species_id}),
+        "names": synonyms,
+        "above": above,
+        "before": before,
+        "after": after,
+    }
+    try:
+        cache.set(cache_key, data, CACHE_TTL)
+    except Exception:
+        pass
+    return data
+
+
+def get_group_panel_data(rank, name):
+    """
+    Compute or load user-agnostic read-only data for a subfamily / tribe / subtribe / genus panel.
+    Keyed by (taxa_ver, media_ver, facts_ver, rank, canonical_lower_name) for 24h. Raises Http404 if unknown.
+    """
+    from . import knowledge, knowledge_people as people
+    from .models import Taxon
+
+    if rank not in people.RANKS:
+        raise Http404("No such group")
+
+    media_ver, facts_ver, taxa_ver = get_versions()
+    norm_name = (name or "").strip().casefold()
+    cache_key = f"taxonomy:grp_panel:{taxa_ver}:{media_ver}:{facts_ver}:{rank}:{norm_name}"
+    try:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return cached
+    except Exception:
+        pass
+
+    matched = Taxon.objects.filter(**{f"{rank}__iexact": name}).first()
+    if matched is None:
+        raise Http404("No such group")
+    canonical_name = getattr(matched, rank)
+    qs = Taxon.objects.filter(**{rank: canonical_name})
+    first = qs.first()
+    children = knowledge.children(rank, canonical_name)
+    glance_species = qs.count()
+    if rank == "subfamily":
+        genera_count = qs.filter(genus__gt="").values("genus").distinct().count()
+        glance_counts = [("Tribes", len(children)), ("Genera", genera_count), ("Species", glance_species)]
+    elif rank in ("tribe", "subtribe"):
+        glance_counts = [("Genera", len(children)), ("Species", glance_species)]
+    else:
+        glance_counts = [("Species", len(children))]
+
+    sec = _freeze_sections(knowledge.sections(f"{rank}:{canonical_name}", None, False))
+    above = [
+        (r, getattr(first, r))
+        for r in ("subfamily", "tribe", "genus")
+        if first and people.RANKS.index(r) < people.RANKS.index(rank) and getattr(first, r)
+    ]
+    before, after = knowledge.beside(rank, canonical_name, first)
+    data = {
+        "rank": rank,
+        "title": canonical_name,
+        "children": children,
+        "below": knowledge.BELOW[rank],
+        "below_title": {"species": "Species", "genus": "Genera", "tribe": "Tribes"}[knowledge.BELOW[rank]],
+        "glance_species": glance_species,
+        "glance_counts": glance_counts,
+        "editing": False,
+        **sec,
+        "images": [card for card in children if card["thumb"] or card["full"]][:4],
+        "before": before,
+        "after": after,
+        "all_images": urlencode({rank: canonical_name}),
+        "above": above,
+        "tree": urlencode([*above, (rank, canonical_name)]),
+    }
+    try:
+        cache.set(cache_key, data, CACHE_TTL)
+    except Exception:
+        pass
+    return data
+
+
+# --- Precomputed compact Taxonomy Search Index -------------------------------------------------------
+
+def _build_search_index():
+    """
+    Build a compact in-memory search index across Taxon, Synonym, and active KG text tables in at most
+    10 bulk SQL queries (3 when no KG release is loaded).
+    """
+    from . import knowledge
+    from .knowledge_edits import LIVE
+    from .knowledge_models import (
+        KnowledgeConflict,
+        KnowledgeDescription,
+        KnowledgeEdit,
+        KnowledgeEvidence,
+        KnowledgeFact,
+        KnowledgeKey,
+        KnowledgeRelease,
+        KnowledgeSource,
+    )
+    from .knowledge_words import PARTS, SENTENCES, sentence
+    from .models import Synonym, Taxon
+
+    subjects = []       # idx -> (rank, name, sid, sf, tr, gn)
+    subj_to_idx = {}
+
+    def register_subject(subj_key, rank, name, sid, sf, tr, gn):
+        idx = subj_to_idx.get(subj_key)
+        if idx is None:
+            idx = len(subjects)
+            subj_to_idx[subj_key] = idx
+            subjects.append((rank, name, sid, sf, tr, gn))
+        return idx
+
+    # 1. Taxon rows (1 query)
+    higher_seen = {}
+    species_entries = []
+    taxon_rows = Taxon.objects.values_list(
+        "valid_species_id",
+        "scientific_name",
+        "subfamily",
+        "tribe",
+        "subtribe",
+        "genus",
+        "species",
+        "subspecies",
+        "original_genus",
+        "scientific_name_authority",
+        "authority",
+        "authority_year",
+    )
+    for sid, sci, sf, tr, subtr, gn, sp_ep, subsp, orig, sci_auth, auth, auth_yr in taxon_rows:
+        sf = sf or ""
+        tr = tr or ""
+        subtr = subtr or ""
+        gn = gn or ""
+        sp_ep = sp_ep or ""
+        subsp = subsp or ""
+        orig = orig or ""
+        if sf and ("subfamily", sf) not in higher_seen:
+            higher_seen[("subfamily", sf)] = (sf, "", "")
+            register_subject(f"subfamily:{sf}", "subfamily", sf, "", sf, "", "")
+        if tr and ("tribe", tr) not in higher_seen:
+            higher_seen[("tribe", tr)] = (sf, tr, "")
+            register_subject(f"tribe:{tr}", "tribe", tr, "", sf, tr, "")
+        if subtr:
+            register_subject(f"subtribe:{subtr}", "subtribe", subtr, "", sf, tr, "")
+        if gn and ("genus", gn) not in higher_seen:
+            higher_seen[("genus", gn)] = (sf, tr, gn)
+            register_subject(f"genus:{gn}", "genus", gn, "", sf, tr, gn)
+        if not sci:
+            continue
+        if sid:
+            register_subject(f"species:{sid}", "species", sci, sid, sf, tr, gn)
+        auth_line = knowledge._format_authority(sci_auth, auth, auth_yr)
+        sci_low = sci.lower()
+        name_hay = " ".join(p for p in (sci, sp_ep, subsp) if p).lower()
+        subtr_low = subtr.lower()
+        orig_low = orig.lower()
+        auth_low = auth_line.lower()
+        sid_low = (sid or "").lower()
+        all_hay = " ".join(
+            p for p in (sci, sp_ep, subsp, subtr, orig, auth_line, sid) if p
+        ).lower()
+        species_entries.append((
+            sid or "",
+            sci,
+            sf,
+            tr,
+            subtr,
+            gn,
+            orig,
+            auth_line,
+            sci_low,
+            name_hay,
+            subtr_low,
+            orig_low,
+            auth_low,
+            sid_low,
+            all_hay,
+        ))
+
+    rank_order = {"subfamily": 0, "tribe": 1, "genus": 2}
+    higher_entries = []
+    for (rank, name), (sf, tr, gn) in higher_seen.items():
+        crumbs = " › ".join(p for p in (sf, tr) if p and p != name)
+        path_parts = (sf,) if rank == "subfamily" else ((sf, tr) if rank == "tribe" else (sf, tr, gn))
+        higher_entries.append((
+            rank_order[rank],
+            rank,
+            name,
+            sf,
+            tr,
+            gn,
+            crumbs or rank.capitalize(),
+            name.lower(),
+            " ".join(p for p in path_parts if p).lower(),
+        ))
+
+    # 2. Synonym rows (1 query)
+    synonym_entries = []
+    syn_rows = (
+        Synonym.objects.filter(taxon__isnull=False)
+        .order_by("described_scientific_name")
+        .values_list(
+            "described_scientific_name",
+            "described_scientific_name_authority",
+            "authority",
+            "year",
+            "genus",
+            "species",
+            "subspecies",
+            "name_id",
+            "taxon__valid_species_id",
+            "taxon__scientific_name",
+            "taxon__subfamily",
+            "taxon__tribe",
+            "taxon__genus",
+        )
+    )
+    for syn_name, syn_sci_auth, syn_auth, syn_year, s_gn, s_sp, s_subsp, s_nid, sid, sci, sf, tr, gn in syn_rows:
+        if not sci:
+            continue
+        syn_name = syn_name or ""
+        auth_line = knowledge._format_authority(syn_sci_auth, syn_auth, syn_year)
+        all_hay = " ".join(
+            p for p in (syn_name, syn_sci_auth, syn_auth, syn_year, s_gn, s_sp, s_subsp, s_nid) if p
+        ).lower()
+        synonym_entries.append((
+            syn_name,
+            auth_line,
+            sid or "",
+            sci,
+            sf or "",
+            tr or "",
+            gn or "",
+            syn_name.lower(),
+            auth_line.lower(),
+            all_hay,
+        ))
+
+    fact_terms = []
+    descriptions = []
+    keys = []
+    conflicts = []
+    sources = []
+
+    # 3. KG text tables (at most 8 queries when a release is loaded)
+    has_release = KnowledgeRelease.objects.exists()
+    if has_release:
+        Kind = KnowledgeEdit.Kind
+        Status = KnowledgeEdit.Status
+
+        # 4. Live accepted edits (1 query)
+        removed_fact_ids = set()
+        edits_by_fact = defaultdict(list)
+        for fact_id, kind, status, after, name, adds_source in (
+            KnowledgeEdit.objects.filter(status__in=LIVE)
+            .order_by("decided_at", "id")
+            .values_list("fact_id", "kind", "status", "after", "name", "adds_source")
+        ):
+            if not fact_id:
+                continue
+            if kind == Kind.REMOVE and status == Status.ACCEPTED:
+                removed_fact_ids.add(fact_id)
+            else:
+                edits_by_fact[fact_id].append((kind, status, after or {}, name or "", bool(adds_source)))
+
+        # 5. Active facts grouped into distinct terms -> top subjects (1 query)
+        term_map = {}
+        fact_rows = KnowledgeFact.objects.filter(in_release=True).values_list(
+            "fact_id",
+            "subject",
+            "section",
+            "predicate",
+            "target",
+            "label",
+            "group",
+            "region",
+            "aspect",
+            "sex",
+            "statement",
+            "works",
+            "by_people",
+        )
+        for fid, subj, section, predicate, target, label, group, region, aspect, sex, stmt, works, by_people in fact_rows:
+            if fid in removed_fact_ids:
+                continue
+            s_idx = subj_to_idx.get(subj)
+            if s_idx is None:
+                continue
+            if fid in edits_by_fact:
+                parts = {
+                    "target": target,
+                    "label": label,
+                    "group": group,
+                    "region": region,
+                    "aspect": aspect,
+                    "sex": sex,
+                }
+                for kind, status, after, edit_name, adds_source in edits_by_fact[fid]:
+                    accepted = status == Status.ACCEPTED
+                    if kind == Kind.CORRECT and accepted:
+                        for part, value in after.items():
+                            if part in PARTS:
+                                parts[part] = value
+                        if predicate in SENTENCES:
+                            stmt = sentence(edit_name, predicate, parts)
+                    if adds_source and not (kind == Kind.ADD and by_people):
+                        works += 1
+                target = parts["target"]
+                label = parts["label"]
+                group = parts["group"]
+                region = parts["region"]
+                aspect = parts["aspect"]
+                sex = parts["sex"]
+
+            # Keep compact deduplicated extra words from statement (excluding subject name) so custom phrasing matches
+            subj_name_low = subjects[s_idx][1].lower()
+            base_hay = " ".join(p for p in (label, group, aspect, region, sex, target) if p).lower()
+            stmt_low = (stmt or "").lower()
+            extra = ""
+            if stmt_low:
+                if subj_name_low and stmt_low.startswith(subj_name_low):
+                    stmt_tail = stmt_low[len(subj_name_low):].strip()
+                else:
+                    stmt_tail = stmt_low
+                if stmt_tail and stmt_tail not in base_hay:
+                    extra = stmt_tail
+
+            term_key = (section, label, group, aspect, region, sex, target, extra)
+            entry = term_map.get(term_key)
+            if entry is None:
+                reason = knowledge._FACT_REASON.get(section, "Fact")
+                snippet = knowledge._fact_snippet(section, label, group, aspect, region, stmt)
+                hay_low = f"{base_hay} {extra}".strip() if extra else base_hay
+                term_map[term_key] = [works, label, reason, snippet, hay_low, {s_idx: works}]
+            else:
+                if works > entry[0]:
+                    entry[0] = works
+                prev_w = entry[5].get(s_idx)
+                if prev_w is None or works > prev_w:
+                    entry[5][s_idx] = works
+
+        for max_w, label, reason, snippet, hay_low, subj_weights in sorted(
+            term_map.values(), key=lambda e: (-e[0], e[1])
+        ):
+            top_subjs = tuple(
+                s_idx for s_idx, _ in sorted(subj_weights.items(), key=lambda kv: (-kv[1], kv[0]))[:MAX_SUBJECTS_PER_TERM]
+            )
+            fact_terms.append((reason, snippet, hay_low, top_subjs))
+
+        # 6. Descriptions grouped by (citation, year) (1 query)
+        desc_groups = {}
+        for subj, citation, year in (
+            KnowledgeDescription.objects.order_by("-original", "-year")
+            .values_list("subject", "citation", "year")
+        ):
+            s_idx = subj_to_idx.get(subj)
+            if s_idx is None:
+                continue
+            key = (citation or "", year)
+            bucket = desc_groups.get(key)
+            if bucket is None:
+                desc_groups[key] = [s_idx]
+            elif len(bucket) < MAX_SUBJECTS_PER_TERM and s_idx not in bucket:
+                bucket.append(s_idx)
+        for (citation, year), s_list in desc_groups.items():
+            snip = knowledge._clip(citation or str(year or ""))
+            descriptions.append((
+                f"Described in: {snip}",
+                citation.lower(),
+                str(year) if year is not None else "",
+                tuple(s_list),
+            ))
+
+        # 7. Identification keys grouped by (title, citation, year) (1 query)
+        key_groups = {}
+        for subj, title, citation, year in (
+            KnowledgeKey.objects.order_by("-complete", "-year", "title")
+            .values_list("subject", "title", "citation", "year")
+        ):
+            s_idx = subj_to_idx.get(subj)
+            if s_idx is None:
+                continue
+            k = (title or "", citation or "", year)
+            bucket = key_groups.get(k)
+            if bucket is None:
+                key_groups[k] = [s_idx]
+            elif len(bucket) < MAX_SUBJECTS_PER_TERM and s_idx not in bucket:
+                bucket.append(s_idx)
+        for (title, citation, year), s_list in key_groups.items():
+            text_low = " ".join(p for p in (title, citation) if p).lower()
+            keys.append((
+                title,
+                citation,
+                year,
+                title.lower(),
+                text_low,
+                str(year) if year is not None else "",
+                tuple(s_list),
+            ))
+
+        # 8. Conflicts grouped by (topic, side_a, side_b) (1 query)
+        conflict_groups = {}
+        for subj, topic, side_a, side_b in KnowledgeConflict.objects.values_list("subject", "topic", "side_a", "side_b"):
+            s_idx = subj_to_idx.get(subj)
+            if s_idx is None:
+                continue
+            k = (topic or "", side_a or "", side_b or "")
+            bucket = conflict_groups.get(k)
+            if bucket is None:
+                conflict_groups[k] = [s_idx]
+            elif len(bucket) < MAX_SUBJECTS_PER_TERM and s_idx not in bucket:
+                bucket.append(s_idx)
+        for (topic, side_a, side_b), s_list in conflict_groups.items():
+            sides = " vs ".join(p for p in (side_a, side_b) if p)
+            text = f"{topic}: {sides}" if (topic and sides) else (topic or sides)
+            hay_low = " ".join(p for p in (topic, side_a, side_b) if p).lower()
+            conflicts.append((knowledge._clip(text), hay_low, tuple(s_list)))
+
+        # 9 & 10. Publications (KnowledgeSource + active KnowledgeEvidence) (2 queries)
+        src_meta = {
+            src_id: (cit or "", doi or "", yr)
+            for src_id, cit, doi, yr in KnowledgeSource.objects.values_list("source_id", "citation", "doi", "year")
+        }
+        src_subjs = defaultdict(list)
+        if src_meta:
+            for fid, subj, src_id in KnowledgeEvidence.objects.filter(fact__in_release=True).values_list(
+                "fact_id", "fact__subject", "source_id"
+            ):
+                if fid in removed_fact_ids or src_id not in src_meta:
+                    continue
+                s_idx = subj_to_idx.get(subj)
+                if s_idx is None:
+                    continue
+                bucket = src_subjs[src_id]
+                if len(bucket) < MAX_SUBJECTS_PER_TERM and s_idx not in bucket:
+                    bucket.append(s_idx)
+            for src_id, s_list in src_subjs.items():
+                cit, doi, yr = src_meta[src_id]
+                text_low = " ".join(p for p in (cit, doi) if p).lower()
+                sources.append((
+                    cit,
+                    doi,
+                    yr,
+                    doi.lower(),
+                    text_low,
+                    str(yr) if yr is not None else "",
+                    tuple(s_list),
+                ))
+
+    return {
+        "subjects": tuple(subjects),
+        "higher": tuple(higher_entries),
+        "species": tuple(species_entries),
+        "synonyms": tuple(synonym_entries),
+        "has_release": has_release,
+        "fact_terms": tuple(fact_terms),
+        "descriptions": tuple(descriptions),
+        "keys": tuple(keys),
+        "conflicts": tuple(conflicts),
+        "sources": tuple(sources),
+    }
+
+
+def get_search_index():
+    """Return the precomputed search index from process-local RAM or compressed 24h Redis cache."""
+    global _local_search
+    _, facts_ver, taxa_ver = get_versions()
+    ver_tag = f"{taxa_ver}:{facts_ver}"
+    cache_key = f"taxonomy:search_idx:{ver_tag}"
+
+    with _local_lock:
+        if _local_search is not None and _local_search[0] == ver_tag:
+            return _local_search[1]
+
+    index = None
+    try:
+        blob = cache.get(cache_key)
+        if blob is not None:
+            index = pickle.loads(zlib.decompress(blob))
+    except Exception:
+        index = None
+
+    if index is None:
+        index = _build_search_index()
+        try:
+            blob = zlib.compress(pickle.dumps(index, protocol=pickle.HIGHEST_PROTOCOL), level=1)
+            cache.set(cache_key, blob, CACHE_TTL)
+        except Exception:
+            pass
+
+    with _local_lock:
+        _local_search = (ver_tag, index)
+    return index
+
+
+def _tokens_match_text_and_year(tokens_low, text_low, year_str):
+    for tok in tokens_low:
+        if tok in text_low:
+            continue
+        if year_str and len(tok) == 4 and tok == year_str:
+            continue
+        return False
+    return True
+
+
+def _query_search_index(index, query, limit=40):
+    """Execute a fast in-memory full-text query over the precomputed index."""
+    from . import knowledge
+
+    q_low = query.lower()
+    tokens = knowledge._search_tokens(query)
+    tokens_low = [t.lower() for t in tokens]
+    results = []
+    seen = set()
+
+    def make_item(rank, name, species_id, subfamily, tribe, genus, match_reason, snippet):
+        if not name:
+            return None
+        return {
+            "rank": rank,
+            "name": name,
+            "species_id": species_id or "",
+            "subfamily": subfamily or "",
+            "tribe": tribe or "",
+            "genus": genus or "",
+            "match_reason": match_reason,
+            "snippet": snippet,
+        }
+
+    def add_item(item):
+        if not item:
+            return False
+        key = (item["rank"], item["species_id"] if item["rank"] == "species" else item["name"])
+        if key in seen:
+            return False
+        seen.add(key)
+        results.append(item)
+        return True
+
+    # 1. Higher taxa
+    higher_matches = []
+    for r_ord, rank, name, sf, tr, gn, crumbs, name_low, path_low in index["higher"]:
+        if all(t in path_low for t in tokens_low) and any(t in name_low for t in tokens_low):
+            higher_matches.append((name_low != q_low, not name_low.startswith(q_low), r_ord, name, rank, sf, tr, gn, crumbs))
+    higher_matches.sort(key=lambda row: row[:4])
+    for _, _, _, name, rank, sf, tr, gn, crumbs in higher_matches:
+        add_item(make_item(rank, name, "", sf, tr, gn, rank.capitalize(), crumbs))
+        if len(results) >= limit:
+            return results[:limit]
+
+    # 2. Species
+    matched_species = []
+    for row in index["species"]:
+        if all(t in row[14] for t in tokens_low):
+            matched_species.append(row)
+
+    matched_species.sort(
+        key=lambda r: (
+            not all(t in r[8] for t in tokens_low),
+            not r[8].startswith(q_low),
+            f" {q_low}" not in r[8],
+            r[8],
+        )
+    )
+    direct_species = []
+    authority_bucket = []
+    for sid, sci, sf, tr, subtr, gn, orig, auth_line, _sci_low, name_hay, subtr_low, orig_low, auth_low, sid_low, _all_hay in matched_species[:120]:
+        if all(t in name_hay for t in tokens_low):
+            direct_species.append(make_item("species", sci, sid, sf, tr, gn, "Species", " › ".join(p for p in (sf, tr, gn) if p)))
+        elif sid_low and sid_low == q_low:
+            direct_species.append(make_item("species", sci, sid, sf, tr, gn, "Accepted ID", f"ID: {sid}"))
+        elif subtr_low and all(t in subtr_low for t in tokens_low):
+            direct_species.append(make_item("species", sci, sid, sf, tr, gn, "Subtribe", f"Subtribe: {subtr}"))
+        elif orig_low and all(t in orig_low for t in tokens_low):
+            direct_species.append(make_item("species", sci, sid, sf, tr, gn, "Original genus", f"Original genus: {orig}"))
+        elif auth_low and all(t in auth_low for t in tokens_low):
+            authority_bucket.append(make_item("species", sci, sid, sf, tr, gn, "Authority", f"Authority: {auth_line}"))
+        elif auth_low and any(t in auth_low for t in tokens_low):
+            direct_species.append(make_item("species", sci, sid, sf, tr, gn, "Authority", f"Authority: {auth_line}"))
+        elif orig_low and any(t in orig_low for t in tokens_low):
+            direct_species.append(make_item("species", sci, sid, sf, tr, gn, "Original genus", f"Original genus: {orig}"))
+        elif subtr_low and any(t in subtr_low for t in tokens_low):
+            direct_species.append(make_item("species", sci, sid, sf, tr, gn, "Subtribe", f"Subtribe: {subtr}"))
+        else:
+            direct_species.append(make_item("species", sci, sid, sf, tr, gn, "Species", " › ".join(p for p in (sf, tr, gn) if p)))
+
+    for item in direct_species:
+        add_item(item)
+        if len(results) >= limit:
+            return results[:limit]
+
+    # 3. Synonyms
+    syn_bucket = []
+    for syn_name, auth_line, sid, sci, sf, tr, gn, syn_name_low, auth_low, all_hay in index["synonyms"]:
+        if not all(t in all_hay for t in tokens_low):
+            continue
+        only_auth = bool(auth_low) and not any(t in syn_name_low for t in tokens_low) and all(t in auth_low for t in tokens_low)
+        reason = "Synonym authority" if only_auth else "Synonym"
+        snippet = f"Described as {syn_name}" + (f" ({auth_line})" if auth_line else "")
+        syn_bucket.append(make_item("species", sci, sid, sf, tr, gn, reason, knowledge._clip(snippet, 110)))
+        if len(syn_bucket) >= 60:
+            break
+
+    # 4. Knowledge graph buckets
+    fact_bucket = []
+    desc_bucket = []
+    key_bucket = []
+    conflict_bucket = []
+    pub_bucket = []
+
+    if index["has_release"]:
+        subjects = index["subjects"]
+
+        def resolve_idx(s_idx, reason, snippet):
+            r_rank, r_name, r_sid, r_sf, r_tr, r_gn = subjects[s_idx]
+            return make_item(r_rank, r_name, r_sid, r_sf, r_tr, r_gn, reason, snippet)
+
+        for reason, snippet, hay_low, subj_indices in index["fact_terms"]:
+            if all(t in hay_low for t in tokens_low):
+                for s_idx in subj_indices:
+                    item = resolve_idx(s_idx, reason, snippet)
+                    if item:
+                        fact_bucket.append(item)
+                    if len(fact_bucket) >= 80:
+                        break
+            elif len(tokens_low) > 1:
+                missing = [t for t in tokens_low if t not in hay_low]
+                if len(missing) < len(tokens_low):
+                    for s_idx in subj_indices:
+                        subj_low = subjects[s_idx][1].lower()
+                        if all(t in subj_low for t in missing):
+                            item = resolve_idx(s_idx, reason, snippet)
+                            if item:
+                                fact_bucket.append(item)
+                            if len(fact_bucket) >= 80:
+                                break
+            if len(fact_bucket) >= 80:
+                break
+
+        for snippet, cit_low, year_str, subj_indices in index["descriptions"]:
+            if not _tokens_match_text_and_year(tokens_low, cit_low, year_str):
+                continue
+            for s_idx in subj_indices:
+                item = resolve_idx(s_idx, "Description", snippet)
+                if item:
+                    desc_bucket.append(item)
+                if len(desc_bucket) >= 40:
+                    break
+            if len(desc_bucket) >= 40:
+                break
+
+        for title, citation, year, title_low, text_low, year_str, subj_indices in index["keys"]:
+            if not _tokens_match_text_and_year(tokens_low, text_low, year_str):
+                continue
+            if title and citation and not all(t in title_low for t in tokens_low):
+                text = f"{title} ({citation})"
+            else:
+                text = title or citation or str(year or "")
+            snip = f"Key: {knowledge._clip(text)}"
+            for s_idx in subj_indices:
+                item = resolve_idx(s_idx, "Key", snip)
+                if item:
+                    key_bucket.append(item)
+                if len(key_bucket) >= 40:
+                    break
+            if len(key_bucket) >= 40:
+                break
+
+        for snippet, hay_low, subj_indices in index["conflicts"]:
+            if not all(t in hay_low for t in tokens_low):
+                continue
+            for s_idx in subj_indices:
+                item = resolve_idx(s_idx, "Sources differ", snippet)
+                if item:
+                    conflict_bucket.append(item)
+                if len(conflict_bucket) >= 30:
+                    break
+            if len(conflict_bucket) >= 30:
+                break
+
+        for cit, doi, yr, doi_low, text_low, year_str, subj_indices in index["sources"]:
+            if not _tokens_match_text_and_year(tokens_low, text_low, year_str):
+                continue
+            if doi and any(t in doi_low for t in tokens_low) and doi not in cit:
+                text = f"{cit} ({doi})" if cit else doi
+            else:
+                text = cit or doi or str(yr or "")
+            snip = f"Publication: {knowledge._clip(text)}"
+            for s_idx in subj_indices:
+                item = resolve_idx(s_idx, "Publication", snip)
+                if item:
+                    pub_bucket.append(item)
+                if len(pub_bucket) >= 80:
+                    break
+            if len(pub_bucket) >= 80:
+                break
+
+    # Balanced merge across secondary buckets (matches knowledge.search_all)
+    active_buckets = [
+        b for b in (authority_bucket, syn_bucket, fact_bucket, desc_bucket, key_bucket, conflict_bucket, pub_bucket) if b
+    ]
+    if active_buckets and len(results) < limit:
+        remaining = limit - len(results)
+        share = max(4, remaining // len(active_buckets))
+        leftovers = []
+        for bucket in active_buckets:
+            added = 0
+            for idx, item in enumerate(bucket):
+                if added >= share or len(results) >= limit:
+                    leftovers.extend(bucket[idx:])
+                    break
+                if add_item(item):
+                    added += 1
+        for item in leftovers:
+            if len(results) >= limit:
+                break
+            add_item(item)
+
+    return results[:limit]
+
+
+def search_all_fast(query, limit=40, flagged_only=False):
+    """
+    Search across taxa, synonyms, and active KG tables using the precomputed search index.
+    Falls back to the live DB search when ``flagged_only=True`` (or query asks for flagged taxa)
+    or if the index cannot be built.
+    """
+    from . import knowledge
+
+    cleaned = " ".join((query or "").split())
+    if flagged_only or cleaned.lower() == "flagged":
+        return knowledge._search_all_db(query, limit=limit, flagged_only=flagged_only)
+    if cleaned:
+        raw_tokens = knowledge._search_tokens(cleaned)
+        if len(raw_tokens) > 1 and any(t.lower() == "flagged" for t in raw_tokens):
+            return knowledge._search_all_db(query, limit=limit, flagged_only=flagged_only)
+    if len(cleaned) < 2:
+        return []
+
+    _, facts_ver, taxa_ver = get_versions()
+    digest = hashlib.sha256(f"{cleaned.lower()}|{limit}".encode("utf-8")).hexdigest()[:16]
+    q_cache_key = f"taxonomy:search_q:{taxa_ver}:{facts_ver}:{digest}"
+    try:
+        cached = cache.get(q_cache_key)
+        if cached is not None:
+            return cached
+    except Exception:
+        pass
+
+    try:
+        index = get_search_index()
+        results = _query_search_index(index, cleaned, limit=limit)
+    except Exception:
+        logger.warning("Precomputed taxonomy search index failed; falling back to DB search", exc_info=True)
+        return knowledge._search_all_db(query, limit=limit, flagged_only=flagged_only)
+
+    try:
+        cache.set(q_cache_key, results, SEARCH_QUERY_TTL)
+    except Exception:
+        pass
+    return results
+
+
+def taxonomy_search_fast(field, query):
+    """Serve /taxonomy/search/?field=(original_genus|described_name)&query=... from the precomputed index."""
+    index = get_search_index()
+    q_low = (query or "").strip().lower()
+    species_ids = set()
+    matches = []
+
+    if field == "original_genus":
+        for row in index["species"]:
+            orig_low = row[11]
+            if orig_low and q_low in orig_low:
+                if row[0]:
+                    species_ids.add(row[0])
+                if row[6]:
+                    matches.append(row[6].capitalize())
+    elif field == "described_name":
+        for syn_name, _auth, sid, _sci, _sf, _tr, _gn, syn_name_low, _auth_low, _all_hay in index["synonyms"]:
+            if syn_name_low and q_low in syn_name_low:
+                if sid:
+                    species_ids.add(sid)
+                matches.append(syn_name)
+    else:
+        raise ValueError(f"Unsupported taxonomy search field: {field}")
+
+    return {
+        "species_ids": sorted(species_ids),
+        "matches": sorted(set(matches))[:20],
+    }
+
+
+# --- Background & CLI warmer -------------------------------------------------------------------------
+
+def warm_all(*, include_panels=True, include_images=True, include_search=True):
+    """
+    Precompute and cache the finite Taxonomy Browser payloads in Redis:
+    overview cards, tree JSON, batch species images, all Subfamily/Tribe/Genus panels, and search index.
+    """
+    from .models import Taxon
+
+    t0 = time.monotonic()
+    subfamilies = get_overview()
+    get_tree_payload()
+
+    n_sp_images = warm_species_images() if include_images else 0
+
+    n_groups = 0
+    if include_panels:
+        group_keys = set()
+        for sf, tr, gn in Taxon.objects.values_list("subfamily", "tribe", "genus").distinct():
+            if sf and sf.strip():
+                group_keys.add(("subfamily", sf.strip()))
+            if tr and tr.strip():
+                group_keys.add(("tribe", tr.strip()))
+            if gn and gn.strip():
+                group_keys.add(("genus", gn.strip()))
+        for rank, name in sorted(group_keys):
+            try:
+                get_group_panel_data(rank, name)
+                n_groups += 1
+            except Http404:
+                continue
+
+    n_search_species = 0
+    if include_search:
+        idx = get_search_index()
+        n_search_species = len(idx.get("species", ()))
+
+    elapsed_ms = round((time.monotonic() - t0) * 1000)
+    return {
+        "subfamilies": len(subfamilies),
+        "groups": n_groups,
+        "species_with_images": n_sp_images,
+        "search_species": n_search_species,
+        "elapsed_ms": elapsed_ms,
+    }
+
+
+# --- Event-driven invalidation signals ---------------------------------------------------------------
+
+def _on_synonym_changed(sender, **kwargs):
+    bump_taxa_version(warm=False)
+    try:
+        transaction.on_commit(bump_taxa_version)
+    except Exception:
+        pass
+
+
+def _on_facts_changed(sender, **kwargs):
+    bump_facts_version(warm=False)
+    try:
+        transaction.on_commit(bump_facts_version)
+    except Exception:
+        pass
+
+
+def _on_fact_game_answer_changed(sender, instance=None, **kwargs):
+    # Unanswered pending cards never alter proven-reader signals on taxonomy pages.
+    if instance is not None and not getattr(instance, "choice", ""):
+        return
+    _on_facts_changed(sender, **kwargs)
+
+
+def register_signals():
+    """Register post_save/post_delete invalidation hooks once during BeetlesAppConfig.ready()."""
+    global _signals_registered
+    if _signals_registered:
+        return
+    _signals_registered = True
+
+    from .fact_game_models import FactGameAnswer, FactGameReader
+    from .knowledge_models import (
+        KnowledgeConflict,
+        KnowledgeDescription,
+        KnowledgeEdit,
+        KnowledgeEvidence,
+        KnowledgeFact,
+        KnowledgeKey,
+        KnowledgeOpenGroup,
+        KnowledgeRelease,
+        KnowledgeSource,
+        KnowledgeTaxon,
+        KnowledgeVote,
+    )
+    from .models import Synonym
+    from .morph_game_models import MorphPartConsensus
+
+    post_save.connect(_on_synonym_changed, sender=Synonym, dispatch_uid="taxonomy_cache_synonym_save")
+    post_delete.connect(_on_synonym_changed, sender=Synonym, dispatch_uid="taxonomy_cache_synonym_delete")
+
+    fact_models = (
+        KnowledgeRelease,
+        KnowledgeTaxon,
+        KnowledgeFact,
+        KnowledgeEdit,
+        KnowledgeVote,
+        KnowledgeOpenGroup,
+        KnowledgeDescription,
+        KnowledgeKey,
+        KnowledgeConflict,
+        KnowledgeSource,
+        KnowledgeEvidence,
+        MorphPartConsensus,
+        FactGameReader,
+    )
+    for model in fact_models:
+        label = model.__name__.lower()
+        post_save.connect(_on_facts_changed, sender=model, dispatch_uid=f"taxonomy_cache_{label}_save")
+        post_delete.connect(_on_facts_changed, sender=model, dispatch_uid=f"taxonomy_cache_{label}_delete")
+
+    post_save.connect(
+        _on_fact_game_answer_changed,
+        sender=FactGameAnswer,
+        dispatch_uid="taxonomy_cache_factgameanswer_save",
+    )
+    post_delete.connect(
+        _on_fact_game_answer_changed,
+        sender=FactGameAnswer,
+        dispatch_uid="taxonomy_cache_factgameanswer_delete",
+    )

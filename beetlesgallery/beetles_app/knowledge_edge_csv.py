@@ -1306,6 +1306,9 @@ def load(path, version, *, mode="merge", is_gzip=None, say=lambda text: None, ma
             release = KnowledgeRelease.objects.create(
                 version=version, facts=release_facts, sources=release_sources,
             )
+            from . import taxonomy_cache
+            taxonomy_cache.bump_facts_version(warm=False)
+            transaction.on_commit(taxonomy_cache.bump_facts_version)
 
         with connection.cursor() as cursor:
             cursor.execute(f"ANALYZE {fact_table}, {evidence_table}")

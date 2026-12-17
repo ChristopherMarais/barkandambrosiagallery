@@ -102,6 +102,9 @@ def flag_fact(fact, user, reason="", text=""):
     KnowledgeVote.objects.update_or_create(
         fact=fact, user=user, defaults={"agrees": False, "reason": reason}
     )
+    from . import taxonomy_cache
+    taxonomy_cache.bump_facts_version(warm=False)
+    transaction.on_commit(taxonomy_cache.bump_facts_version)
 
 
 @transaction.atomic
@@ -115,6 +118,9 @@ def vote(fact, user, says, reason="", text="", *, require_open=False):
     if says == "":
         _check_active(fact)
         KnowledgeVote.objects.filter(fact=fact, user=user).delete()
+        from . import taxonomy_cache
+        taxonomy_cache.bump_facts_version(warm=False)
+        transaction.on_commit(taxonomy_cache.bump_facts_version)
         return
     _check_open(fact)
     if says != "agree":
@@ -124,6 +130,9 @@ def vote(fact, user, says, reason="", text="", *, require_open=False):
     KnowledgeVote.objects.update_or_create(
         fact=fact, user=user, defaults={"agrees": True, "reason": ""}
     )
+    from . import taxonomy_cache
+    taxonomy_cache.bump_facts_version(warm=False)
+    transaction.on_commit(taxonomy_cache.bump_facts_version)
 
 
 def _save_comment(fact, user, text):

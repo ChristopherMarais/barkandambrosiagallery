@@ -509,7 +509,6 @@
 
         {# Default overview shown until a taxon is chosen: starts with skeleton cards and fills progressively from /taxonomy/overview/ #}
         <div id="species-detail-placeholder" class="overflow-y-auto p-6 flex-1" data-testid="subfamilies-overview" aria-busy="true">
-          <p id="overview-intro" class="text-sm text-gray-600 mb-4">Choose a subfamily below or a taxon in the tree: its images and {% if facts_loaded %}facts{% else %}names{% endif %} appear here.</p>
           <div id="subfamilies-grid-wrap" data-testid="subfamilies-skeleton">
             <div class="kg-subfamily-grid" aria-hidden="true">
               <div class="kg-subfamily-card kg-subfamily-card--skel"><span class="kg-subfamily-thumb"><span class="bag-skel" style="width:100%;height:100%;border-radius:0;"></span></span><span class="kg-subfamily-meta"><span class="bag-skel" style="height:0.95rem;width:62%;margin-bottom:0.25rem;"></span><span class="bag-skel" style="height:0.7rem;width:85%;"></span></span></div>
@@ -552,6 +551,90 @@
   const SEARCH_ALL_URL = "{% url 'taxonomy_search_all' %}";
   const LOCK_URL       = "{% url 'taxon_edit_lock' %}";
   const UNLOCK_URL     = "{% url 'taxon_edit_unlock' %}";
+
+  // ---------- Bounded read-only client cache (max 80 entries; disabled in EDIT_MODE) ----------
+  var MAX_CLIENT_CACHE = 80;
+  var clientCacheEntries = new Map();
+  var clientCacheInflight = new Map();
+  var clientWarmedThumbs = new Set();
+
+  function clientCacheEnabled() {
+    return !EDIT_MODE;
+  }
+
+  function clientCacheGet(key) {
+    if (!clientCacheEnabled() || !clientCacheEntries.has(key)) return undefined;
+    var val = clientCacheEntries.get(key);
+    clientCacheEntries.delete(key);
+    clientCacheEntries.set(key, val);
+    return val;
+  }
+
+  function clientCacheSet(key, val) {
+    if (!clientCacheEnabled()) return;
+    if (clientCacheEntries.has(key)) {
+      clientCacheEntries.delete(key);
+    } else if (clientCacheEntries.size >= MAX_CLIENT_CACHE) {
+      var oldest = clientCacheEntries.keys().next().value;
+      if (oldest !== undefined) clientCacheEntries.delete(oldest);
+    }
+    clientCacheEntries.set(key, val);
+  }
+
+  function clientCacheClear() {
+    clientCacheEntries.clear();
+    clientCacheInflight.clear();
+  }
+
+  function clientFetchPanel(url) {
+    var key = "panel:" + url;
+    var hit = clientCacheGet(key);
+    if (typeof hit === "string") return Promise.resolve(hit);
+    if (clientCacheEnabled() && clientCacheInflight.has(key)) return clientCacheInflight.get(key);
+    var p = fetch(url, { credentials: "same-origin" })
+      .then(function (res) {
+        if (res.redirected || !res.ok) throw new Error(res.status);
+        return res.text();
+      })
+      .then(function (html) {
+        clientCacheSet(key, html);
+        return html;
+      })
+      .finally(function () {
+        clientCacheInflight.delete(key);
+      });
+    if (clientCacheEnabled()) clientCacheInflight.set(key, p);
+    return p;
+  }
+
+  function clientFetchJson(url) {
+    var key = "json:" + url;
+    var hit = clientCacheGet(key);
+    if (hit !== undefined) return Promise.resolve(hit);
+    if (clientCacheEnabled() && clientCacheInflight.has(key)) return clientCacheInflight.get(key);
+    var p = fetch(url, { credentials: "same-origin", headers: { "Accept": "application/json" } })
+      .then(function (res) {
+        if (res.redirected || !res.ok) throw new Error(res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        clientCacheSet(key, data);
+        return data;
+      })
+      .finally(function () {
+        clientCacheInflight.delete(key);
+      });
+    if (clientCacheEnabled()) clientCacheInflight.set(key, p);
+    return p;
+  }
+
+  window.taxonomyClientCache = {
+    getPanel: function (url) { return clientCacheGet("panel:" + url); },
+    fetchPanel: clientFetchPanel,
+    getJson: function (url) { return clientCacheGet("json:" + url); },
+    fetchJson: clientFetchJson,
+    clear: clientCacheClear
+  };
 
   // ---------- DOM refs ----------
   const browserSection = document.getElementById("taxonomy-browser-root");
@@ -709,15 +792,100 @@
   detailPanel.addEventListener("click", handleTaxonCardClick);
   detailPlaceholder.addEventListener("click", handleTaxonCardClick);
 
+  // ---------- History & URL navigation state (desktop + mobile + bfcache) ----------
+  var _historyMode = "push";
+
+  function withHistoryMode(mode, fn) {
+    var prev = _historyMode;
+    _historyMode = mode;
+    try {
+      return fn();
+    } finally {
+      _historyMode = prev;
+    }
+  }
+
+  function parseTaxonFromSearch(search) {
+    var params = new URLSearchParams(search || "");
+    var sp = params.get("species");
+    if (sp) return { rank: "species", target: sp };
+    var deepRank = null, deepName = null;
+    ["subfamily", "tribe", "genus"].forEach(function (level) {
+      var val = params.get(level);
+      if (val) { deepRank = level; deepName = val; }
+    });
+    if (deepRank && deepName) return { rank: deepRank, target: deepName };
+    return null;
+  }
+
+  function buildTaxonBrowserUrl(rank, target) {
+    var url = new URL(window.location.pathname, window.location.origin);
+    url.searchParams.delete("panel");
+    url.searchParams.delete("partial");
+    if (EDIT_MODE && flaggedOnly) {
+      url.searchParams.set("flagged", "1");
+    }
+    if (rank === "species" && target) {
+      url.searchParams.set("species", target);
+    } else if (rank && target) {
+      var found = treeLoaded ? findTaxonPath(TREE, rank, target, []) : null;
+      if (found) {
+        found.ancestors.forEach(function (anc) {
+          if (anc && anc.level && anc.name) url.searchParams.set(anc.level, anc.name);
+        });
+      } else {
+        var cur = new URLSearchParams(window.location.search);
+        ["subfamily", "tribe", "genus"].forEach(function (level) {
+          if (level === rank) return;
+          var existing = cur.get(level);
+          if (existing) url.searchParams.set(level, existing);
+        });
+      }
+      url.searchParams.set(rank, target);
+    }
+    return url.pathname + url.search;
+  }
+
+  function syncTaxonHistory(rank, target) {
+    if (_historyMode === "none") return;
+    var url = buildTaxonBrowserUrl(rank, target);
+    var navState = { taxNav: true, rank: rank || null, target: target || null };
+    var currentPath = window.location.pathname + window.location.search;
+    if (_historyMode === "replace") {
+      history.replaceState(navState, "", url);
+    } else if (url !== currentPath) {
+      history.pushState(navState, "", url);
+    }
+  }
+
+  function parseMobileTarget(speciesOrGroup) {
+    if (!speciesOrGroup) return { rank: null, target: null };
+    var sep = String(speciesOrGroup).indexOf(":");
+    if (sep > 0) {
+      return { rank: speciesOrGroup.slice(0, sep), target: speciesOrGroup.slice(sep + 1) };
+    }
+    return { rank: "species", target: String(speciesOrGroup) };
+  }
+
   // ---------- phone: the species page over the tree (#618 tax-mobile, tax-mobile-back) ----------
   function openMobileSpecies(speciesId) {
     var alreadyOpen = detailSection.classList.contains("mobile-species-open");
     detailSection.classList.add("mobile-species-open");
-    var state = { taxSpecies: speciesId };
-    if (alreadyOpen || (history.state && history.state.taxSpecies)) {
-      history.replaceState(state, "");
+    if (_historyMode === "none") return;
+    var parsed = parseMobileTarget(speciesId);
+    var url = buildTaxonBrowserUrl(parsed.rank, parsed.target);
+    var state = { taxSpecies: speciesId, taxNav: true, rank: parsed.rank, target: parsed.target };
+    if (_historyMode === "replace") {
+      history.replaceState(state, "", url);
+    } else if (alreadyOpen || (history.state && history.state.taxSpecies)) {
+      if (url !== (window.location.pathname + window.location.search)) {
+        history.pushState(state, "", url);
+      } else {
+        history.replaceState(state, "", url);
+      }
     } else {
       history.pushState(state, "");
+      if (url) history.replaceState(state, "", url);
     }
   }
 
@@ -728,6 +896,24 @@
       active.scrollIntoView({ block: "center" });
       active.focus({ preventScroll: true });
     }
+  }
+
+  function showOverview() {
+    closeSuggestions();
+    speciesDetailSeq++;
+    activeSpeciesId = null;
+    if (activeLockSubject) releaseLock(activeLockSubject, false);
+    markShown(null, null);
+    rootEl.querySelectorAll(".tree-species-btn--active").forEach(function (el) {
+      el.classList.remove("tree-species-btn--active");
+    });
+    if (detailSection.classList.contains("mobile-species-open")) {
+      closeMobileSpecies();
+    }
+    detailPanel.classList.add("hidden");
+    detailPlaceholder.classList.remove("hidden");
+    syncTaxonHistory(null, null);
+    if (window.progressiveImages) window.progressiveImages(detailPlaceholder);
   }
 
   // ---------- helpers ----------
@@ -916,6 +1102,8 @@
     if (isEditing()) acquireLock("species:" + node.species_id);
     if (window.matchMedia("(max-width: 899px)").matches) {
       openMobileSpecies(node.species_id);
+    } else {
+      syncTaxonHistory("species", node.species_id);
     }
 
     function fieldRow(label, value, italic) {
@@ -980,90 +1168,105 @@
 
     loadTaxonFacts(document.getElementById("facts-section"), speciesPageUrl(node.species_id));
 
-    // Fetch synonyms via AJAX
-    fetch("/taxonomy/described-names/?species_id=" + encodeURIComponent(node.species_id))
-      .then(function (res) { return res.json(); })
-      .then(function (data) {
-        if (seq !== speciesDetailSeq) return;
-        var container = document.getElementById("synonyms-section");
-        if (!container) return;
+    function renderSynonymsData(data) {
+      if (seq !== speciesDetailSeq) return;
+      var container = document.getElementById("synonyms-section");
+      if (!container) return;
 
-        var names = data.names || [];
-        if (names.length === 0) {
-          container.innerHTML =
-            '<summary><span class="kg-collapsible-title">Described names / synonyms <span class="kg-collapsible-count">0 names</span></span>' + CHEVRON_SVG + '</summary>' +
-            '<div class="kg-collapsible-body"><p style="font-size:0.85rem; color:#6b7280; font-style:italic; margin:0;">None recorded</p></div>';
-          return;
-        }
-
-        var shown = names.slice(0, 5).map(function (n) { return synonymLine(n, false); }).join("");
-        var rest = names.slice(5).map(function (n) { return synonymLine(n, true); }).join("");
-        var nameCountLabel = names.length + (names.length === 1 ? " name" : " names");
+      var names = (data && data.names) || [];
+      if (names.length === 0) {
         container.innerHTML =
-          '<summary><span class="kg-collapsible-title">Described names / synonyms <span class="kg-collapsible-count">' + nameCountLabel + '</span></span>' + CHEVRON_SVG + '</summary>' +
-          '<div class="kg-collapsible-body">' +
-            '<ul style="list-style:none; margin:0; padding:0;">' + shown + rest + '</ul>' +
-            (rest ? '<button type="button" class="show-all-synonyms hit-area" style="margin-top:8px; border:0; background:none; padding:0; ' +
-              'font-size:0.8rem; color:#6b7280; text-decoration:underline; cursor:pointer;">Show all ' + names.length + '</button>' : '') +
-          '</div>';
-      })
-      .catch(function () {
-        if (seq !== speciesDetailSeq) return;
-        var container = document.getElementById("synonyms-section");
-        if (container) {
-          container.innerHTML =
-            '<summary><span class="kg-collapsible-title">Described names / synonyms</span>' + CHEVRON_SVG + '</summary>' +
-            '<div class="kg-collapsible-body"><p style="font-size:0.85rem; color:#ef4444; font-style:italic; margin:0;">Failed to load synonyms</p></div>';
-        }
-      });
+          '<summary><span class="kg-collapsible-title">Described names / synonyms <span class="kg-collapsible-count">0 names</span></span>' + CHEVRON_SVG + '</summary>' +
+          '<div class="kg-collapsible-body"><p style="font-size:0.85rem; color:#6b7280; font-style:italic; margin:0;">None recorded</p></div>';
+        return;
+      }
 
-    // Fetch images via AJAX (ordered by representative-image priority)
-    fetch("/taxonomy/species-images/?species_id=" + encodeURIComponent(node.species_id))
-      .then(function (res) { return res.json(); })
-      .then(function (data) {
-        if (seq !== speciesDetailSeq) return;
-        var container = document.getElementById("images-section");
-        if (!container) return;
+      var shown = names.slice(0, 5).map(function (n) { return synonymLine(n, false); }).join("");
+      var rest = names.slice(5).map(function (n) { return synonymLine(n, true); }).join("");
+      var nameCountLabel = names.length + (names.length === 1 ? " name" : " names");
+      container.innerHTML =
+        '<summary><span class="kg-collapsible-title">Described names / synonyms <span class="kg-collapsible-count">' + nameCountLabel + '</span></span>' + CHEVRON_SVG + '</summary>' +
+        '<div class="kg-collapsible-body">' +
+          '<ul style="list-style:none; margin:0; padding:0;">' + shown + rest + '</ul>' +
+          (rest ? '<button type="button" class="show-all-synonyms hit-area" style="margin-top:8px; border:0; background:none; padding:0; ' +
+            'font-size:0.8rem; color:#6b7280; text-decoration:underline; cursor:pointer;">Show all ' + names.length + '</button>' : '') +
+        '</div>';
+    }
 
-        var images = data.images || [];
-        if (images.length === 0) {
-          container.innerHTML = '<p style="font-size:0.85rem; color:#6b7280; margin:0;">No images yet.</p>';
-          return;
-        }
+    function renderImagesData(data) {
+      if (seq !== speciesDetailSeq) return;
+      var container = document.getElementById("images-section");
+      if (!container) return;
 
-        var thumbsHtml = images.map(function (img, i) {
-          var thumbSrc = img.thumb_url || "";
-          var fullSrc = img.full_url || "";
-          var initialSrc = thumbSrc || fullSrc;
-          var upgradeAttrs = (thumbSrc && fullSrc && fullSrc !== thumbSrc)
-            ? ' data-full-src="' + escapeHtml(fullSrc) + '" data-thumb'
-            : '';
-          return '<a href="' + escapeHtml(img.detail_url) + '" class="species-thumb-link" data-thumb-index="' + i + '"' + (i >= 12 ? ' hidden' : '') + ' target="_blank" rel="noopener">' +
-            (initialSrc
-              ? '<img src="' + escapeHtml(initialSrc) + '"' + upgradeAttrs + ' alt="Beetle ' + escapeHtml(img.beetle_id) + '" class="species-thumb-img" loading="lazy" decoding="async" />'
-              : '<div class="species-thumb-placeholder">No image</div>'
-            ) +
-          '</a>';
-        }).join("");
+      var images = (data && data.images) || [];
+      if (images.length === 0) {
+        container.innerHTML = '<p style="font-size:0.85rem; color:#6b7280; margin:0;">No images yet.</p>';
+        return;
+      }
 
-        container.innerHTML =
-          '<div class="species-images-header">' +
-            '<h3>Images <span style="font-weight:400; color:#6b7280;">(' + images.length + ')</span></h3>' +
-            (images.length > 12 ? '<button type="button" class="kg-all show-less-images hidden" data-testid="show-less-images">Show less</button>' : '') +
-          '</div>' +
-          '<div class="species-thumb-grid">' + thumbsHtml + '</div>' +
-          (images.length > 12 ? '<button type="button" class="kg-all show-all-images" data-testid="show-all-images">Show all ' + groupDigits(images.length) + '</button>' : '');
-        if (window.progressiveImages) window.progressiveImages(container);
-      })
-      .catch(function () {
-        if (seq !== speciesDetailSeq) return;
-        var container = document.getElementById("images-section");
-        if (container) {
-          container.innerHTML =
-            '<div class="species-images-header"><h3>Images</h3></div>' +
-            '<p style="font-size:0.85rem; color:#ef4444; font-style:italic;">Failed to load images</p>';
-        }
-      });
+      var thumbsHtml = images.map(function (img, i) {
+        var thumbSrc = img.thumb_url || "";
+        var fullSrc = img.full_url || "";
+        var initialSrc = thumbSrc || fullSrc;
+        var upgradeAttrs = (thumbSrc && fullSrc && fullSrc !== thumbSrc)
+          ? ' data-full-src="' + escapeHtml(fullSrc) + '" data-thumb'
+          : '';
+        var loadAttrs = i < 4 ? ' loading="eager" fetchpriority="high"' : ' loading="lazy"';
+        return '<a href="' + escapeHtml(img.detail_url) + '" class="species-thumb-link" data-thumb-index="' + i + '"' + (i >= 12 ? ' hidden' : '') + ' target="_blank" rel="noopener">' +
+          (initialSrc
+            ? '<img src="' + escapeHtml(initialSrc) + '"' + upgradeAttrs + ' alt="Beetle ' + escapeHtml(img.beetle_id) + '" class="species-thumb-img"' + loadAttrs + ' decoding="async" />'
+            : '<div class="species-thumb-placeholder">No image</div>'
+          ) +
+        '</a>';
+      }).join("");
+
+      container.innerHTML =
+        '<div class="species-images-header">' +
+          '<h3>Images <span style="font-weight:400; color:#6b7280;">(' + images.length + ')</span></h3>' +
+          (images.length > 12 ? '<button type="button" class="kg-all show-less-images hidden" data-testid="show-less-images">Show less</button>' : '') +
+        '</div>' +
+        '<div class="species-thumb-grid">' + thumbsHtml + '</div>' +
+        (images.length > 12 ? '<button type="button" class="kg-all show-all-images" data-testid="show-all-images">Show all ' + groupDigits(images.length) + '</button>' : '');
+      if (window.progressiveImages) window.progressiveImages(container);
+    }
+
+    // Fetch synonyms via AJAX (or instant client cache hit in read-only mode)
+    var synUrl = "/taxonomy/described-names/?species_id=" + encodeURIComponent(node.species_id);
+    var cachedSyn = window.taxonomyClientCache.getJson(synUrl);
+    if (cachedSyn !== undefined) {
+      renderSynonymsData(cachedSyn);
+    } else {
+      window.taxonomyClientCache.fetchJson(synUrl)
+        .then(renderSynonymsData)
+        .catch(function () {
+          if (seq !== speciesDetailSeq) return;
+          var container = document.getElementById("synonyms-section");
+          if (container) {
+            container.innerHTML =
+              '<summary><span class="kg-collapsible-title">Described names / synonyms</span>' + CHEVRON_SVG + '</summary>' +
+              '<div class="kg-collapsible-body"><p style="font-size:0.85rem; color:#ef4444; font-style:italic; margin:0;">Failed to load synonyms</p></div>';
+          }
+        });
+    }
+
+    // Fetch images via AJAX (ordered by representative-image priority; instant on client cache hit)
+    var imgUrl = "/taxonomy/species-images/?species_id=" + encodeURIComponent(node.species_id);
+    var cachedImgs = window.taxonomyClientCache.getJson(imgUrl);
+    if (cachedImgs !== undefined) {
+      renderImagesData(cachedImgs);
+    } else {
+      window.taxonomyClientCache.fetchJson(imgUrl)
+        .then(renderImagesData)
+        .catch(function () {
+          if (seq !== speciesDetailSeq) return;
+          var container = document.getElementById("images-section");
+          if (container) {
+            container.innerHTML =
+              '<div class="species-images-header"><h3>Images</h3></div>' +
+              '<p style="font-size:0.85rem; color:#ef4444; font-style:italic;">Failed to load images</p>';
+          }
+        });
+    }
   }
 
   function isPhone() { return window.matchMedia("(max-width: 899px)").matches; }
@@ -1089,7 +1292,11 @@
     detailPanel.classList.remove("hidden");
     detailPanel.innerHTML = '<div><div class="inline-flex items-center gap-2 py-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div></div>';
     detailPanel.scrollTop = 0;
-    if (isPhone()) openMobileSpecies(node.level + ":" + node.name);
+    if (isPhone()) {
+      openMobileSpecies(node.level + ":" + node.name);
+    } else {
+      syncTaxonHistory(node.level, node.name);
+    }
     loadTaxonFacts(detailPanel.firstElementChild, "/taxonomy/" + node.level + "/" + encodeURIComponent(node.name) + "/");
   }
 
@@ -1371,6 +1578,8 @@
     if (syncUrl !== false) {
       try {
         var url = new URL(window.location.href);
+        url.searchParams.delete("panel");
+        url.searchParams.delete("partial");
         if (flaggedOnly) url.searchParams.set("flagged", "1"); else url.searchParams.delete("flagged");
         history.replaceState(history.state, "", url.pathname + url.search + url.hash);
       } catch (_) {}
@@ -1559,7 +1768,9 @@
     if (shownTaxon === focusId) {
       return highlightTaxonInTree("species", focusId);
     }
-    return openTaxonInBrowser("species", focusId);
+    return withHistoryMode("replace", function () {
+      return openTaxonInBrowser("species", focusId);
+    });
   }
 
   function focusBranchFromUrl() {
@@ -1583,7 +1794,9 @@
     row.scrollIntoView({ block: "center" });
     var targetKey = target.taxNode.level + ":" + target.taxNode.name;
     if (shownTaxon === targetKey) return;
-    if (!isPhone() && hasPanel(target.taxNode)) showGroupDetail(target.taxNode, target);
+    withHistoryMode("replace", function () {
+      if (!isPhone() && hasPanel(target.taxNode)) showGroupDetail(target.taxNode, target);
+    });
   }
 
   // Kick off deep-link right panel immediately in parallel with tree + overview data
@@ -1601,7 +1814,9 @@
     var params = new URLSearchParams(window.location.search);
     var focusSpecies = params.get("species");
     if (focusSpecies) {
-      showSpeciesDetail({ species_id: focusSpecies, name: "", scientific_name: "" });
+      withHistoryMode("replace", function () {
+        showSpeciesDetail({ species_id: focusSpecies, name: "", scientific_name: "" });
+      });
       return;
     }
     var deepRank = null, deepName = null;
@@ -1610,8 +1825,15 @@
       if (val) { deepRank = level; deepName = val; }
     });
     if (deepRank && deepName && !isPhone() && deepName.indexOf("Unknown ") !== 0) {
-      showGroupDetail({ level: deepRank, name: deepName }, null);
+      withHistoryMode("replace", function () {
+        showGroupDetail({ level: deepRank, name: deepName }, null);
+      });
+      return;
     }
+    try {
+      var cleanUrl = buildTaxonBrowserUrl(null, null);
+      history.replaceState({ taxNav: true, rank: null, target: null }, "", cleanUrl);
+    } catch (_) {}
   })();
 
   function loadOverviewData() {
@@ -1623,13 +1845,6 @@
         return res.json();
       })
       .then(function (data) {
-        if (data && typeof data.facts_loaded === "boolean") {
-          var introEl = document.getElementById("overview-intro");
-          if (introEl) {
-            introEl.textContent = "Choose a subfamily below or a taxon in the tree: its images and " +
-              (data.facts_loaded ? "facts" : "names") + " appear here.";
-          }
-        }
         if (flaggedCountEl && data && data.flagged_count > 0) {
           flaggedCountEl.textContent = groupDigits(data.flagged_count);
           flaggedCountEl.classList.remove("hidden");
@@ -1884,15 +2099,175 @@
   document.getElementById("expand-all-btn").addEventListener("click", function () { setAllBranches(true); });
   document.getElementById("collapse-all-btn").addEventListener("click", function () { setAllBranches(false); });
 
-  // ---------- mobile back bar ----------
+  // ---------- Gentle hover / focus prefetching (read-only mode only, 120ms debounce) ----------
+  var prefetchTimer = null;
+  var prefetchTargetEl = null;
+
+  function canPrefetch() {
+    if (EDIT_MODE) return false;
+    var conn = navigator.connection;
+    if (conn && conn.saveData) return false;
+    return true;
+  }
+
+  function warmThumbnailUrls(images) {
+    if (!Array.isArray(images)) return;
+    images.slice(0, 4).forEach(function (img) {
+      var raw = (img && (img.thumb_url || img.full_url)) || "";
+      var safe = safeMediaUrl(raw);
+      if (!safe || clientWarmedThumbs.has(safe)) return;
+      if (clientWarmedThumbs.size >= 160) clientWarmedThumbs.clear();
+      clientWarmedThumbs.add(safe);
+      var pre = new Image();
+      pre.decoding = "async";
+      pre.src = safe;
+    });
+  }
+
+  function prefetchTaxon(rank, target) {
+    if (!canPrefetch() || !rank || !target) return;
+    if (rank === "species") {
+      var panelUrl = speciesPageUrl(target) + "?panel=1";
+      var imgUrl = "/taxonomy/species-images/?species_id=" + encodeURIComponent(target);
+      var synUrl = "/taxonomy/described-names/?species_id=" + encodeURIComponent(target);
+      window.taxonomyClientCache.fetchPanel(panelUrl).catch(function () {});
+      window.taxonomyClientCache.fetchJson(synUrl).catch(function () {});
+      window.taxonomyClientCache.fetchJson(imgUrl)
+        .then(function (data) { if (data && data.images) warmThumbnailUrls(data.images); })
+        .catch(function () {});
+    } else if (String(target).indexOf("Unknown ") !== 0) {
+      var grpUrl = "/taxonomy/" + rank + "/" + encodeURIComponent(target) + "/?panel=1";
+      window.taxonomyClientCache.fetchPanel(grpUrl).catch(function () {});
+    }
+  }
+
+  function resolvePrefetchTarget(el) {
+    if (!el || !el.closest) return null;
+    var spBtn = el.closest(".tree-species-btn");
+    if (spBtn && spBtn.dataset.speciesId) {
+      return { el: spBtn, rank: "species", target: spBtn.dataset.speciesId };
+    }
+    var toggle = el.closest(".tree-toggle");
+    if (toggle) {
+      var li = toggle.closest("li.tree-branch");
+      if (li && li.taxNode && hasPanel(li.taxNode)) {
+        return { el: toggle, rank: li.taxNode.level, target: li.taxNode.name };
+      }
+    }
+    var card = el.closest("[data-taxon-rank]");
+    if (card) {
+      var r = card.dataset.taxonRank;
+      var t = r === "species" ? card.dataset.speciesId : card.dataset.taxonName;
+      if (r && t) return { el: card, rank: r, target: t };
+    }
+    return null;
+  }
+
+  function schedulePrefetchFromEvent(e) {
+    if (!canPrefetch()) return;
+    var info = resolvePrefetchTarget(e.target);
+    if (!info) return;
+    if (prefetchTargetEl === info.el) return;
+    clearTimeout(prefetchTimer);
+    prefetchTargetEl = info.el;
+    prefetchTimer = setTimeout(function () {
+      prefetchTimer = null;
+      prefetchTaxon(info.rank, info.target);
+    }, 120);
+  }
+
+  function cancelPrefetchFromEvent(e) {
+    if (!prefetchTargetEl) return;
+    var info = resolvePrefetchTarget(e.target);
+    if (info && info.el === prefetchTargetEl) {
+      clearTimeout(prefetchTimer);
+      prefetchTimer = null;
+      prefetchTargetEl = null;
+    }
+  }
+
+  if (!EDIT_MODE) {
+    [rootEl, detailPanel, detailPlaceholder].forEach(function (container) {
+      if (!container) return;
+      container.addEventListener("pointerenter", schedulePrefetchFromEvent, true);
+      container.addEventListener("pointerleave", cancelPrefetchFromEvent, true);
+      container.addEventListener("focusin", schedulePrefetchFromEvent);
+      container.addEventListener("focusout", cancelPrefetchFromEvent);
+    });
+  }
+
+  // ---------- mobile back bar, desktop/mobile popstate, and bfcache pageshow ----------
   var mobileBack = document.getElementById("mobile-species-back");
   if (mobileBack) {
     mobileBack.addEventListener("click", function () {
       if (history.state && history.state.taxSpecies) { history.back(); } else { closeMobileSpecies(); }
     });
   }
-  window.addEventListener("popstate", function () {
-    if (detailSection.classList.contains("mobile-species-open")) closeMobileSpecies();
+
+  function restoreTaxonFromLocation(state) {
+    var params = new URLSearchParams(window.location.search);
+    if (EDIT_MODE) {
+      var wantFlagged = params.get("flagged") === "1" || params.get("flagged") === "true";
+      if (wantFlagged !== flaggedOnly) {
+        setFlaggedFilter(wantFlagged, false);
+      }
+    }
+    var target = parseTaxonFromSearch(window.location.search);
+    if (!target && state && state.taxNav && state.rank && state.target) {
+      target = { rank: state.rank, target: state.target };
+    }
+    if (!target) {
+      if (detailSection.classList.contains("mobile-species-open")) closeMobileSpecies();
+      withHistoryMode("none", showOverview);
+      return;
+    }
+    withHistoryMode("none", function () {
+      if (treeLoaded) {
+        if (!openTaxonInBrowser(target.rank, target.target)) {
+          if (target.rank === "species") {
+            showSpeciesDetail({ species_id: target.target, name: "", scientific_name: "" });
+          } else {
+            showGroupDetail({ level: target.rank, name: target.target }, null);
+          }
+        }
+      } else {
+        pendingTreeFocus = target;
+        if (target.rank === "species") {
+          showSpeciesDetail({ species_id: target.target, name: "", scientific_name: "" });
+        } else {
+          showGroupDetail({ level: target.rank, name: target.target }, null);
+        }
+      }
+    });
+  }
+
+  window.addEventListener("popstate", function (e) {
+    restoreTaxonFromLocation(e.state);
+  });
+
+  window.addEventListener("pageshow", function (e) {
+    startupPendingFetches = 0;
+    if (window.setTabLoading) window.setTabLoading(false);
+    if (window.hidePageLoading) window.hidePageLoading();
+    if (window.progressiveImages) {
+      window.progressiveImages(detailPanel);
+      window.progressiveImages(detailPlaceholder);
+    }
+    if (e.persisted) {
+      var hasStyles = Array.from(document.styleSheets || []).some(function (sheet) {
+        try { return Boolean(sheet.href && sheet.href.indexOf("style") !== -1); } catch (_) { return false; }
+      });
+      if (!hasStyles) {
+        window.location.reload();
+        return;
+      }
+      closeSuggestions();
+      var locTarget = parseTaxonFromSearch(window.location.search);
+      var locKey = locTarget ? (locTarget.rank === "species" ? locTarget.target : (locTarget.rank + ":" + locTarget.target)) : null;
+      if (locKey !== shownTaxon) {
+        restoreTaxonFromLocation(history.state);
+      }
+    }
   });
 
   // ---------- copy accepted name ID ----------
