@@ -274,7 +274,7 @@ class GenusTests(UnanimousFamilyCase):
         # Simulate an already-loaded DB with old 80% ("most") and partial-coverage ("of < total_species") rows
         row = KnowledgeTaxon.objects.get(pk="genus:Testus")
         row.glance["shared"] = {
-            "hosts": {"of": 3, "all": [["family", "Pinaceae", 3]], "most": [["genus", "Pinus", 2]]},
+            "hosts": {"of": 3, "all": [["family", "Fagaceae", 3]], "most": [["genus", "Quercus", 2]]},
             "fungi": {"of": 4, "all": [], "most": [["genus", "Ophiostoma", 3]]},
             "places": {"of": 3, "all": [["country", "Mexico", 3]], "most": []},
             "traits": [
@@ -289,7 +289,8 @@ class GenusTests(UnanimousFamilyCase):
             self.assertNotContains(page, 'data-testid="shared-section-fungi"')
             self.assertNotContains(page, 'data-testid="shared-section-places"')
             self.assertNotContains(page, 'data-testid="shared-trait-pill"')
-            self.assertNotContains(page, "Pinaceae")
+            self.assertNotContains(page, "Fagaceae")
+            self.assertNotContains(page, "Quercus")
             self.assertNotContains(page, "Ophiostoma")
             self.assertNotContains(page, "Mexico")
             self.assertNotContains(page, "black")
@@ -316,7 +317,9 @@ class PartialCoverageAndNoDownwardInheritanceTests(FamilyCase):
         for page in (self.genus(), self.genus(panel=1)):
             self.assertNotContains(page, 'data-testid="shared-section-hosts"')
             self.assertNotContains(page, 'data-testid="shared-trait-pill"')
-            self.assertNotContains(page, "Pinaceae")
+            # Only direct genus fact g1 (Pinus L.) appears; zero species-derived rows
+            self.assertEqual(page.context["lists"][0]["shared"], [])
+            self.assertEqual([f.pk for f in page.context["lists"][0]["facts"]], ["g1"])
             for phrase in CLUTTER_PHRASES:
                 self.assertNotContains(page, phrase)
 
