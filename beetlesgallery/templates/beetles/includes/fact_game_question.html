@@ -13,81 +13,86 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
   <p class="fg-says" data-testid="fg-says"><span class="card-label">From your earlier reading</span><strong>{{ q.says.what }} = {% if q.says.italic %}<i>{{ q.says.value }}</i>{% else %}{{ q.says.value }}{% endif %}</strong></p>
   <fieldset class="fg-options">
     <legend class="fg-legend">Does the source state this? Answer from memory.</legend>
-    <label class="fg-option"><input type="radio" name="pick" value="yes"><span>Yes, this holds</span></label>
-    <label class="fg-option"><input type="radio" name="pick" value="no"><span>No, that is not right</span></label>
+    <label class="fg-option"><input type="radio" name="pick" value="yes"><span>Yes, this holds</span><kbd class="kbd" aria-hidden="true">1</kbd></label>
+    <label class="fg-option"><input type="radio" name="pick" value="no"><span>No, that is not right</span><kbd class="kbd" aria-hidden="true">2</kbd></label>
   </fieldset>
   <p class="fg-error" role="alert" hidden></p>
   <div class="fg-actions">
-    <button type="submit" class="btn-main fg-tap" data-testid="fg-answer" disabled>Answer</button>
-    <button type="submit" name="pick" value="skip" class="btn-secondary fg-tap" data-testid="fg-skip">Skip</button>
+    <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Answer</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
+    <button type="submit" name="pick" value="skip" class="btn-secondary fg-tap" data-testid="fg-skip"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
   </div>
   <p class="fg-hint">Memory checks earn bonus points when right and cost nothing if missed.</p>
-  <p class="fg-hint fg-kbd-hint">Keys: 1&ndash;2 or Y/N to pick, Enter to submit, S to skip.</p>
 </form>
 {% elif q.style == "mcq" %}
 <form class="fg-card" method="post" action="{% url 'fact_game_answer' %}" data-fg="answer" data-fg-style="mcq" data-testid="fg-question">{% csrf_token %}
   <input type="hidden" name="id" value="{{ q.id }}">
   <input type="hidden" name="seconds" value="">
   {% if note %}<p class="fg-note" role="status">{{ note }}</p>{% endif %}
-  {% if q.revisited %}<p class="fg-note" role="status" data-testid="fg-revisited">No other sources left right now &mdash; showing a source you skipped earlier.</p>{% endif %}
-  <div class="fg-source">
-    <div class="card-label">The source</div>
-    <p class="fg-citation">{{ q.citation }}</p>
-    {% if q.where %}<p class="fg-where">Where: {{ q.where }}</p>{% endif %}
-    <a class="btn-secondary fg-tap" href="{{ q.link }}" target="_blank" rel="noopener noreferrer" data-testid="fg-open"><i class="fi fi-rr-arrow-up-right-from-square" aria-hidden="true"></i>Open the source</a>
-  </div>
-  <fieldset class="fg-options" data-testid="fg-mcq-options">
-    <legend class="fg-legend">Which of these does the source state?</legend>
-    {% for opt in q.options %}
-    <label class="fg-option" data-testid="fg-opt-{{ opt.index }}"><input type="radio" name="pick" value="opt:{{ opt.index }}"><span><i>{{ opt.species }}</i>{% if opt.sex %} ({{ opt.sex }}){% endif %} {{ opt.relation }} {% if opt.italic %}<i>{{ opt.value }}</i>{% else %}{{ opt.value }}{% endif %}</span></label>
-    {% endfor %}
-    <label class="fg-option fg-option-none" data-testid="fg-opt-none"><input type="radio" name="pick" value="none"><span>None of the above are in the source</span></label>
-    <div class="fg-else" data-fg="else" hidden>
-      <label class="fg-sr" for="fg-text">What does it say instead?</label>
-      <input type="text" id="fg-text" name="text" maxlength="300" autocomplete="off" placeholder="What does it say instead? (optional)">
-      <p class="fg-hint">Choosing this on one of our facts flags the fact and source for editor review.</p>
+  {% if q.revisited %}<p class="fg-note" role="status" data-testid="fg-revisited">No other sources left right now: showing a source you skipped earlier.</p>{% endif %}
+  <div class="fg-play-grid">
+    <div class="fg-source">
+      <div class="card-label">The source</div>
+      <p class="fg-citation">{{ q.citation }}</p>
+      {% if q.where %}<p class="fg-where">Where: {{ q.where }}</p>{% endif %}
+      <a class="btn-secondary fg-tap fg-open-btn" href="{{ q.link }}" target="_blank" rel="noopener noreferrer" data-testid="fg-open"><i class="fi fi-rr-arrow-up-right-from-square" aria-hidden="true"></i><span>Open the source</span><kbd class="kbd" aria-hidden="true">O</kbd></a>
     </div>
-    <label class="fg-option fg-option-skip" data-testid="fg-opt-skip"><input type="radio" name="pick" value="skip"><span>Skip</span></label>
-  </fieldset>
-  <p class="fg-error" role="alert" hidden></p>
-  <div class="fg-actions">
-    <button type="submit" class="btn-main fg-tap" data-testid="fg-answer" disabled>Answer</button>
+    <div class="fg-play-main">
+      <fieldset class="fg-options" data-testid="fg-mcq-options">
+        <legend class="fg-legend">Which of these does the source state?</legend>
+        {% for opt in q.options %}
+        <label class="fg-option" data-testid="fg-opt-{{ opt.index }}"><input type="radio" name="pick" value="opt:{{ opt.index }}"><span><i>{{ opt.species }}</i>{% if opt.sex %} ({{ opt.sex }}){% endif %} {{ opt.relation }} {% if opt.italic %}<i>{{ opt.value }}</i>{% else %}{{ opt.value }}{% endif %}</span><kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd></label>
+        {% endfor %}
+        <label class="fg-option fg-option-none" data-testid="fg-opt-none"><input type="radio" name="pick" value="none"><span>None of the above are in the source</span><kbd class="kbd" aria-hidden="true">{{ q.options|length|add:1 }}</kbd></label>
+        <div class="fg-else" data-fg="else" hidden>
+          <label class="fg-sr" for="fg-text">What does it say instead?</label>
+          <input type="text" id="fg-text" name="text" maxlength="300" autocomplete="off" placeholder="What does it say instead? (optional)">
+          <p class="fg-hint">Choosing this on one of our facts flags the fact and source for editor review.</p>
+        </div>
+      </fieldset>
+      <p class="fg-error" role="alert" hidden></p>
+      <div class="fg-actions">
+        <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Answer</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
+        <button type="submit" name="pick" value="skip" class="btn-secondary fg-tap" data-testid="fg-skip"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
+      </div>
+    </div>
   </div>
-  <p class="fg-hint fg-kbd-hint">Keys: 1&ndash;4 to pick, 5 or N for none, S to skip, Enter to submit.</p>
 </form>
 {% else %}
 <form class="fg-card" method="post" action="{% url 'fact_game_answer' %}" data-fg="answer" data-fg-style="verify" data-testid="fg-question">{% csrf_token %}
   <input type="hidden" name="id" value="{{ q.id }}">
   <input type="hidden" name="seconds" value="">
   {% if note %}<p class="fg-note" role="status">{{ note }}</p>{% endif %}
-  {% if q.revisited %}<p class="fg-note" role="status" data-testid="fg-revisited">No other sources left right now &mdash; showing a source you skipped earlier.</p>{% endif %}
+  {% if q.revisited %}<p class="fg-note" role="status" data-testid="fg-revisited">No other sources left right now: showing a source you skipped earlier.</p>{% endif %}
   <div class="card-label">{{ q.kind }}</div>
   <h2 class="fg-ask"><i>{{ q.name }}</i></h2>
-  <div class="fg-source">
-    <div class="card-label">The source</div>
-    <p class="fg-citation">{{ q.citation }}</p>
-    {% if q.where %}<p class="fg-where">Where: {{ q.where }}</p>{% endif %}
-    <a class="btn-secondary fg-tap" href="{{ q.link }}" target="_blank" rel="noopener noreferrer" data-testid="fg-open"><i class="fi fi-rr-arrow-up-right-from-square" aria-hidden="true"></i>Open the source</a>
-  </div>
-  <p class="fg-says" data-testid="fg-says"><span class="card-label">We have</span><strong>{{ q.says.what }} = {% if q.says.italic %}<i>{{ q.says.value }}</i>{% else %}{{ q.says.value }}{% endif %}</strong></p>
-  <fieldset class="fg-options">
-    <legend class="fg-legend">What does the source say?</legend>
-    <label class="fg-option"><input type="radio" name="pick" value="yes"><span>Yes, it says this</span></label>
-    <label class="fg-option"><input type="radio" name="pick" value="no"><span>No, it says something else</span></label>
-    <div class="fg-else" data-fg="else" hidden>
-      <label class="fg-sr" for="fg-text">What does it say instead?</label>
-      <input type="text" id="fg-text" name="text" maxlength="300" autocomplete="off" placeholder="What does it say instead? (optional)">
+  <div class="fg-play-grid">
+    <div class="fg-source">
+      <div class="card-label">The source</div>
+      <p class="fg-citation">{{ q.citation }}</p>
+      {% if q.where %}<p class="fg-where">Where: {{ q.where }}</p>{% endif %}
+      <a class="btn-secondary fg-tap fg-open-btn" href="{{ q.link }}" target="_blank" rel="noopener noreferrer" data-testid="fg-open"><i class="fi fi-rr-arrow-up-right-from-square" aria-hidden="true"></i><span>Open the source</span><kbd class="kbd" aria-hidden="true">O</kbd></a>
     </div>
-    <label class="fg-option"><input type="radio" name="pick" value="absent"><span>It does not mention this</span></label>
-  </fieldset>
-  <p class="fg-hint">If you answer &ldquo;No&rdquo; or &ldquo;It does not mention this&rdquo; about one of our facts, your answer and your note go to the editors and show beside the fact on its species page.</p>
-  <p class="fg-error" role="alert" hidden></p>
-  <div class="fg-actions">
-    <button type="submit" class="btn-main fg-tap" data-testid="fg-answer" disabled>Answer</button>
-    <button type="submit" name="pick" value="skip" class="btn-secondary fg-tap" data-testid="fg-skip">Skip</button>
+    <div class="fg-play-main">
+      <p class="fg-says" data-testid="fg-says"><span class="card-label">We have</span><strong>{{ q.says.what }} = {% if q.says.italic %}<i>{{ q.says.value }}</i>{% else %}{{ q.says.value }}{% endif %}</strong></p>
+      <fieldset class="fg-options">
+        <legend class="fg-legend">What does the source say?</legend>
+        <label class="fg-option"><input type="radio" name="pick" value="yes"><span>Yes, it says this</span><kbd class="kbd" aria-hidden="true">1</kbd></label>
+        <label class="fg-option"><input type="radio" name="pick" value="no"><span>No, it says something else</span><kbd class="kbd" aria-hidden="true">2</kbd></label>
+        <div class="fg-else" data-fg="else" hidden>
+          <label class="fg-sr" for="fg-text">What does it say instead?</label>
+          <input type="text" id="fg-text" name="text" maxlength="300" autocomplete="off" placeholder="What does it say instead? (optional)">
+        </div>
+        <label class="fg-option"><input type="radio" name="pick" value="absent"><span>It does not mention this</span><kbd class="kbd" aria-hidden="true">3</kbd></label>
+      </fieldset>
+      <p class="fg-hint">If you answer &ldquo;No&rdquo; or &ldquo;It does not mention this&rdquo; about one of our facts, your answer and your note go to the editors and show beside the fact on its species page.</p>
+      <p class="fg-error" role="alert" hidden></p>
+      <div class="fg-actions">
+        <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Answer</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
+        <button type="submit" name="pick" value="skip" class="btn-secondary fg-tap" data-testid="fg-skip"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
+      </div>
+      <p class="fg-hint">Skipping costs nothing.</p>
+    </div>
   </div>
-  <p class="fg-hint">Skipping costs nothing.</p>
-  <p class="fg-hint fg-kbd-hint">Keys: 1&ndash;3 or Y/N/M to pick, Enter to submit, S to skip.</p>
 </form>
 {% endif %}
 {% else %}

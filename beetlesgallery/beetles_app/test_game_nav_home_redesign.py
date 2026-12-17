@@ -86,10 +86,12 @@ class PlayNavAndHomeRedesignTests(ReadingCase):
         for label in ("All modes", "Similarity", "Odd One Out", "Find Them All", "Naming", "Fact Check"):
             self.assertIn(label, source)
 
-        # When no groups are open, Fact Check disappears from Play toolbar and mode bar hides
+        # When no groups are open, Fact Check disappears from Play toolbar; Fact Check page keeps mode switcher so players can leave
         KnowledgeOpenGroup.objects.all().delete()
         play_closed = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         self.assertNotIn('data-testid="play-mode-source"', play_closed)
         source_closed = self.client.get(reverse("fact_game")).content.decode()
-        self.assertNotIn('data-testid="fg-mode-bar"', source_closed)
+        self.assertIn('data-testid="fg-mode-bar"', source_closed)
+        self.assertNotIn('data-testid="fg-focus-btn"', source_closed)
+        self.assertIn("There is nothing to read yet", source_closed)
 

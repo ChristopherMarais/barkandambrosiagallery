@@ -6,12 +6,16 @@ The server builds and remembers each statement (a FactGameAnswer row). Its card 
 texts to show, nothing else: not the fact, and not whether it is a fact of ours, a settled one or one we made up.
 Everything that changes something is a POST from a signed-in player.
 """
+from datetime import timedelta
+
 from django.http import JsonResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
+from django.urls import NoReverseMatch, reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import fact_game, game, game_levels, game_rewards, morph_game
+from . import fact_game, game, game_levels, game_rewards, game_scale, morph_game
 from .areas import GAME_FLAG, GAME_PLAY, area_required
 from .fact_game_models import FactGameAnswer
 from .fact_game_rules import JUDGED, SECTIONS
@@ -22,11 +26,47 @@ FOCUS = "fact_game_focus"   # in the session: the kind of fact this player wants
 GROUP = "fact_game_group"   # in the session (Level 3+): beetle group to focus on, "" for any
 GONE = "That one was updated in the meantime. Here is another."
 
+_SAFE_REFUSED = {
+    "Please pick one of the answers.": "Please pick one of the answers.",
+    "Please answer Yes, No, or Skip.": "Please answer Yes, No, or Skip.",
+    "Please answer first.": "Please answer first.",
+    "There is no fact to flag here.": "There is no fact to flag here.",
+    "You already flagged this fact.": "You already flagged this fact.",
+    "Your flags are not sent just now. You can still question the fact on its species page.": (
+        "Your flags are not sent just now. You can still question the fact on its species page."
+    ),
+    "Please say why you are flagging this fact.": "Please say why you are flagging this fact.",
+    "Please explain it in a note.": "Please explain it in a note.",
+    "Please pick a reason to flag this fact.": "Please pick a reason to flag this fact.",
+    "The comment is empty.": "The comment is empty.",
+    "That is a lot of comments in one hour. Please try again later.": "That is a lot of comments in one hour. Please try again later.",
+    "This fact is no longer shown.": "This fact is no longer shown.",
+    "This fact is not open for votes and comments.": "This fact is not open for votes and comments.",
+}
+
+
+def _safe_refused(exc, default="Unable to process your request."):
+    """Return only a hardcoded user-facing string for known Refused validation messages."""
+    raw = str(exc)
+    if raw in _SAFE_REFUSED:
+        return _SAFE_REFUSED[raw]
+    if raw.startswith("Please keep it under"):
+        return "Please keep your comment shorter."
+    return default
+
+
+def _fact_check_locked(info):
+    """Defensive server-side perk gate: activates automatically once game_levels.FACT_CHECK is defined."""
+    fact_perk = getattr(game_levels, "FACT_CHECK", None)
+    return bool(fact_perk is not None and fact_perk not in info["perks"])
+
 
 def _sync_group_preference(user, raw, info):
     """Sync a Fact Check taxon selection with the player's GamePreference focus when that rank is unlocked."""
+    has_any_focus_perk = any(perk in info["perks"] for perk in game_levels.FOCUS_PERK.values())
     if not raw:
-        GamePreference.objects.filter(player=user).update(focus_rank="", focus_value="")
+        if has_any_focus_perk:
+            GamePreference.objects.filter(player=user).update(focus_rank="", focus_value="")
         return ""
     rank, _, value = raw.partition(":")
     if rank not in game_levels.FOCUS_PERK or not value:
@@ -72,11 +112,14 @@ def _reading(request):
     return render_to_string("beetles/includes/fact_game_reading.html", fact_game.reading(request.user), request)
 
 
-def _question(request, note=""):
+def _question(request, note="", info=None, focus=None, group=None, unlocks=None, index=None):
     """The card with the statement this player answers next, or the one that says there is none."""
-    info = game_levels.for_player(request.user)
-    focus, group = _focus(request, info=info)
-    unlocks = fact_game.unlocks_for(request.user, info=info)
+    if info is None:
+        info = game_levels.for_player(request.user)
+    if focus is None or group is None:
+        focus, group = _focus(request, info=info)
+    if unlocks is None:
+        unlocks = fact_game.unlocks_for(request.user, info=info)
     effective_focus = focus if focus in unlocks["unlocked_sections"] else ""
     effective_group = group if unlocks["can_pick_group"] else ""
     row = fact_game.next_question(
@@ -85,6 +128,8 @@ def _question(request, note=""):
         group=effective_group,
         enforce_unlocks=True,
         info=info,
+        unlocks=unlocks,
+        index=index,
     )
     group_label = ""
     if row is None and effective_group:
@@ -98,15 +143,35 @@ def _result(request, row):
     return render_to_string("beetles/includes/fact_game_result.html", fact_game.look(row), request)
 
 
+def _orient_url():
+    """Defensively resolve Orientation mode URL when present (activates automatically with Orientation)."""
+    try:
+        url = reverse("orient_game")
+    except NoReverseMatch:
+        return ""
+    try:
+        from . import orient_game
+
+        if hasattr(orient_game, "available") and not orient_game.available():
+            return ""
+    except ImportError:
+        pass
+    return url
+
+
 @area_required(GAME_PLAY)
 def page(request):
     info = game_levels.for_player(request.user)
+    if _fact_check_locked(info):
+        return redirect("game_unlocks")
     unlocks = fact_game.unlocks_for(request.user, info=info)
     focus, group = _focus(request, info=info)
     if focus not in unlocks["unlocked_sections"]:
         focus = ""
     if not unlocks["can_pick_group"]:
         group = ""
+    index = fact_game._Index()
+    is_available = bool(index)
     groups = list(fact_game.open_groups_for_picker()) if unlocks["can_pick_group"] else []
     if group and group not in {s for s, _ in groups}:
         label = fact_game.group_label(group)
@@ -123,8 +188,22 @@ def page(request):
          "level": game_levels.game_level(g)}
         for g in game_levels.GAMES
     ]
+    prog = game_rewards.progress(request.user)
+    initial_card = (
+        _question(request, info=info, focus=focus, group=group, unlocks=unlocks, index=index)
+        if is_available
+        else ""
+    )
     context = {
-        "available": fact_game.available(),
+        "available": is_available,
+        "initial_card": initial_card,
+        "level_pct": round(info["progress"] * 100),
+        "today_done": prog["today"],
+        "today_goal": prog["goal"],
+        "goal_met": prog["goal_met"],
+        "streak": prog["streak"],
+        "streak_step": game_scale.streak_step(prog["streak"]),
+        "orient_url": _orient_url(),
         "morph_on": morph_game.available(),
         "focus": focus,
         "group": group,
@@ -144,37 +223,69 @@ def page(request):
 @area_required(GAME_PLAY, on_denied="json")
 @require_POST
 def next_question(request):
-    return JsonResponse({"card": _question(request)})
+    info = game_levels.for_player(request.user)
+    if _fact_check_locked(info):
+        return JsonResponse({"error": "Fact Check is not unlocked yet."}, status=403)
+    return JsonResponse({"card": _question(request, info=info)})
 
 
 @area_required(GAME_PLAY, on_denied="json")
 @require_POST
 def answer(request):
     """One answer to one statement. Sent a second time, it gives the first result again and scores nothing."""
+    info = game_levels.for_player(request.user)
+    if _fact_check_locked(info):
+        return JsonResponse({"error": "Fact Check is not unlocked yet."}, status=403)
     sent = request.POST.get("id", "")
     pick = request.POST.get("pick", "")
     Choice = FactGameAnswer.Choice
     is_skip = pick in (Choice.SKIP, Choice.NO_ACCESS, "")
     before = None if is_skip else game_rewards.progress(request.user)
-    had_badges = None if is_skip else game_rewards.earned_badges(request.user)
+    had_fact_badges = None if is_skip else game_rewards._fact_badges(request.user)
     try:
         if not sent.isdigit() or len(sent) > 15:
             raise fact_game.Gone()
         row, fresh = fact_game.answer(request.user, int(sent), pick, request.POST.get("text", ""),
                                       request.POST.get("seconds"))
     except fact_game.Gone:
-        return JsonResponse({"card": _question(request, GONE)})
+        return JsonResponse({"card": _question(request, GONE, info=info)})
     except Refused as e:
-        return JsonResponse({"error": str(e)}, status=400)
+        return JsonResponse({"error": _safe_refused(e, "Please pick one of the answers.")}, status=400)
     # A skipped statement shows nothing about itself: straight on to the next one
-    card = _result(request, row) if row.choice in JUDGED else _question(request)
+    card = _result(request, row) if row.choice in JUDGED else _question(request, info=info)
     events = []
+    progress_payload = None
     if fresh and row.choice in JUDGED and before is not None:
-        events = game_rewards.play_events(request.user, before)
+        now = game_rewards.progress(request.user)
+        progress_payload = {
+            "today": now["today"],
+            "goal": now["goal"],
+            "goal_met": now["goal_met"],
+            "level_pct": round(now["level_progress"] * 100),
+            "streak": now["streak"],
+            "streak_step": game_scale.streak_step(now["streak"]),
+        }
+        events = game_rewards.play_events(request.user, before, now=now)
         seen_badges = {e.get("title") for e in events if e.get("kind") == "badge"}
-        now_badges = game_rewards.earned_badges(request.user)
+        gained_badges = game_rewards._fact_badges(request.user) - (had_fact_badges or set())
+        today_date = timezone.localdate()
+        needs_full_badges = (
+            (now["goal_met"] and not before["goal_met"])
+            or (before["today"] < 200 <= now["today"])
+            or (before["next"] is not None and now["next"] is None)
+            or (today_date.month == 2 and today_date.day == 29 and before["today"] == 0)
+        )
+        if needs_full_badges and row.answered_at is not None:
+            had_ts = game_rewards.earned_badges(request.user, before=row.answered_at)
+            have_ts = game_rewards.earned_badges(request.user, before=row.answered_at + timedelta(microseconds=1))
+            gained_badges |= {
+                k for k in (have_ts - had_ts)
+                if game_rewards.BADGES.get(k, (None, None, None, False))[3]
+            }
+            if before["next"] is not None and now["next"] is None:
+                gained_badges.add("king")
         for key, (name, how, icon, _) in game_rewards.BADGES.items():
-            if key in now_badges and key not in had_badges and name not in seen_badges:
+            if key in gained_badges and name not in seen_badges:
                 tier = game_rewards.badge_tier(key)
                 events.append({
                     "kind": "badge",
@@ -184,17 +295,23 @@ def answer(request):
                     "tier": tier,
                     "colour": game_rewards.BADGE_HEX[tier],
                 })
-    return JsonResponse({"card": card, "reading": _reading(request), "events": events})
+    payload = {"card": card, "reading": _reading(request), "events": events}
+    if progress_payload is not None:
+        payload["progress"] = progress_payload
+    return JsonResponse(payload)
 
 
 @area_required(GAME_FLAG, on_denied="json")
 @require_POST
 def flag(request):
     """"Flag this fact" on a result card: a "Question this" vote on the fact's page, with why."""
+    info = game_levels.for_player(request.user)
+    if _fact_check_locked(info):
+        return JsonResponse({"error": "Fact Check is not unlocked yet."}, status=403)
     sent = request.POST.get("id", "")
     try:
         row = fact_game.flag(request.user, int(sent) if sent.isdigit() and len(sent) <= 15 else 0,
                              request.POST.get("reason", ""), request.POST.get("text", ""))
     except Refused as e:
-        return JsonResponse({"error": str(e)}, status=400)
+        return JsonResponse({"error": _safe_refused(e, "Unable to submit flag.")}, status=400)
     return JsonResponse({"flag": render_to_string("beetles/includes/fact_game_flagged.html", {"species": fact_game.species_link(row)}, request)})

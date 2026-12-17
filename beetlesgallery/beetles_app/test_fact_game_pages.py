@@ -205,6 +205,109 @@ class PickingTests(ReadingCase):
         cache.clear()
         self.assertTrue(fact_game.available())
 
+    def test_open_groups_for_picker_caches_and_invalidates_when_open_groups_change(self):
+        cache.clear()
+        first = fact_game.open_groups_for_picker()
+        self.assertEqual(first, [("genus:Testus", "Testus (genus)")])
+        # Mutating the returned list must not corrupt the cached value
+        first.append(("genus:Fake", "Fake (genus)"))
+        with self.assertNumQueries(1):   # only the open-group pk lookup for cache key
+            second = fact_game.open_groups_for_picker()
+        self.assertEqual(second, [("genus:Testus", "Testus (genus)")])
+        # Adding a new open group immediately invalidates the cache key
+        KnowledgeOpenGroup.objects.create(subject="genus:Otherus")
+        third = fact_game.open_groups_for_picker()
+        self.assertEqual(third, [("genus:Otherus", "Otherus (genus)"), ("genus:Testus", "Testus (genus)")])
+        # Deleting all open groups returns an empty list
+        KnowledgeOpenGroup.objects.all().delete()
+        self.assertEqual(fact_game.open_groups_for_picker(), [])
+
+    def test_adjacency_index_caches_and_invalidates_on_edits(self):
+        cache.clear()
+        fact_game.scores._new_release()
+        index = fact_game._Index()
+        adj1 = fact_game._Adjacency(index)
+        self.assertFalse(adj1.from_cache)
+        self.assertIn("species:T-1", adj1.species_names)
+        self.assertIn("species:T-2", adj1.genus_to_species.get("testus", ()))
+        self.assertIn("species:T-1", adj1.higher_to_daughters.get("genus:testus", ()))
+        self.assertTrue(adj1.target_groups)
+        self.assertTrue(adj1.targets_by_section)
+
+        # Second build hits per-worker local cache with zero DB queries
+        with self.assertNumQueries(0):
+            adj2 = fact_game._Adjacency(index)
+        self.assertTrue(adj2.from_cache)
+        self.assertTrue(adj2.from_local)
+        self.assertEqual(adj2.species_names, adj1.species_names)
+
+        # Subsequent next_question() calls reuse the cached adjacency without re-scanning Taxon or distinct KnowledgeFact targets
+        with draws(REAL), mock.patch.object(fact_game._Index, "somewhere", return_value=("species:T-1", "hosts")):
+            fact_game.next_question(self.carla)
+            FactGameAnswer.objects.filter(player__in=[self.carla, self.anna], choice="").delete()
+            with CaptureQueriesContext(connection) as queries:
+                row = fact_game.next_question(self.anna)
+            self.assertIsNotNone(row)
+        sqls = [q["sql"].lower() for q in queries]
+        self.assertFalse(any(re.search(r'from\s+"?taxon"?\b', s) for s in sqls), sqls)
+        self.assertFalse(
+            any(re.search(r'from\s+"?knowledge_fact"?\b', s) and "distinct" in s and "knowledge_evidence" not in s for s in sqls),
+            sqls,
+        )
+
+        # Source-only confirmation (Kind.SOURCE) does NOT churn the adjacency cache
+        self.settle("h2", "https://doi.org/10.1234/schedl")
+        adj_settled = fact_game._Adjacency(index)
+        self.assertTrue(adj_settled.from_cache)
+
+        # Live ADD edit bumps FACTS_EDITED and invalidates the cached adjacency
+        self.add("Fagus sylvatica L.", source="https://doi.org/10.1234/wood", subject="species:T-1")
+        adj3 = fact_game._Adjacency(index)
+        self.assertFalse(adj3.from_cache)
+
+    def test_stale_legacy_pending_row_is_replaced_while_pending_recall_stays(self):
+        # Legacy pre-MCQ pending reading row (lacks "options") must never be reused
+        legacy = self.hand(self.anna, fact_id="h1", source=WOOD)
+        self.assertFalse((legacy.shown or {}).get("options"))
+        # Pending recall row (source_shown=False, lacks "options") must be preserved
+        recall = FactGameAnswer.objects.create(
+            player=self.ben,
+            question="recall-q-1",
+            round=2,
+            source_shown=False,
+            kind="settled",
+            fact_id="h2",
+            subject="species:T-1",
+            section="hosts",
+            predicate="has_host",
+            source_id=SCHEDL,
+            shown={"name": "Testus unus", "statement": {"label": "Picea abies (L.) H.Karst.", "text": "Picea abies"},
+                   "citation": "Schedl (1975)", "where": "", "link": "https://example.org/schedl",
+                   "source_kind": "paper", "aspect": "", "sex": ""},
+        )
+        with draws(REAL):
+            fresh = fact_game.next_question(self.anna)
+        self.assertIsNotNone(fresh)
+        self.assertNotEqual(fresh.pk, legacy.pk)
+        self.assertFalse(FactGameAnswer.objects.filter(pk=legacy.pk).exists())
+        self.assertEqual(fresh.shown.get("style"), "mcq")
+        self.assertTrue(fresh.shown.get("options"))
+
+        kept = fact_game.next_question(self.ben)
+        self.assertIsNotNone(kept)
+        self.assertEqual(kept.pk, recall.pk)
+        self.assertFalse(kept.source_shown)
+
+        # HTTP GET /game/source/ also replaces any stale legacy pending row immediately with an MCQ card
+        FactGameAnswer.objects.filter(player=self.anna).delete()
+        legacy_http = self.hand(self.anna, fact_id="h1", source=WOOD)
+        self.client.force_login(self.anna)
+        page = self.client.get(reverse("fact_game"))
+        self.assertFalse(FactGameAnswer.objects.filter(pk=legacy_http.pk).exists())
+        self.assertContains(page, 'data-fg-style="mcq"')
+        self.assertContains(page, 'data-testid="fg-skip"')
+        self.assertNotContains(page, '<h2 class="fg-ask">')
+
 
 class NothingLoadedTests(PageBehaviourCase):
     """Production today: no release, no open group. The game is not there, and nothing else changes."""
@@ -259,23 +362,34 @@ class PageTests(ReadingCase):
         self.assertContains(page, '<h1 class="page-title">Fact Check</h1>', html=True)
         for part in (
             "css/fact_game.css", "js/fact_game.js", 'id="fg-card"', 'id="fg-toasts"',
+            'data-testid="fg-header"', 'data-testid="fg-exit"', f'href="{reverse("game_home")}"',
+            'data-testid="fg-level-bar"', 'data-testid="fg-goal-chip"', "0 today &middot; goal 20",
+            'data-testid="fg-history-btn"', 'data-testid="fg-history-dialog"',
+            'data-fg-preloaded="1"', 'data-testid="fg-question"',
             'data-testid="fg-focus-btn"', 'data-testid="fg-focus-dialog"',
             'data-testid="fg-info-btn"', 'data-testid="fg-info-dialog"',
             "Read about", "Host plants", "Distribution", "Size",
         ):
             self.assertContains(page, part)
+        # Full-viewport play shell suppresses site notice and section tab strips
+        self.assertNotContains(page, 'data-testid="section-tabs-bar"')
+        self.assertNotContains(page, 'data-testid="mobile-section-tabs"')
         self.assertNotContains(page, 'data-testid="fg-submode-bar"')   # single unified Fact Check game
         self.assertNotContains(page, 'class="fg-focus"')    # inline filter bar moved into Focus dialog
-        self.assertNotContains(page, "&larr;")              # Play section tabs sit above: no redundant back link
+        self.assertNotContains(page, "&larr;")              # Exit pill replaces back link
         self.assertNotContains(page, "Your reading")        # nothing answered yet
-        self.assertFalse(FactGameAnswer.objects.exists())   # looking at the page hands out nothing
+        # First statement is preloaded directly on GET with zero extra round-trip, and reloading reuses it
+        self.assertEqual(FactGameAnswer.objects.filter(player=self.anna, choice="").count(), 1)
+        page_again = self.client.get(reverse("fact_game"))
+        self.assertContains(page_again, 'data-fg-preloaded="1"')
+        self.assertEqual(FactGameAnswer.objects.filter(player=self.anna, choice="").count(), 1)
 
     def test_the_game_play_toolbar_and_how_to_play_show_it_when_there_is_something_to_read(self):
         self.assertNotContains(self.client.get(reverse("game_home")), 'data-testid="source-game-tile"')
         self.assertContains(self.client.get(reverse("game_play", args=["mixed"])), 'data-testid="play-mode-source"')
         how = self.client.get(reverse("game_how"))
-        for part in ('id="source"', 'href="#source"', '<option value="source">', "Reading earns 15 points", "costs 35 points",
-                     "80% of your latest 20 checks", "you get 5 more", "earns 10 points", "Source points count towards your overall score"):
+        for part in ('id="source"', 'href="#source"', '<option value="source">', "Reading earns 45 points", "costs 45 points",
+                     "80% of your latest 20 checks", "you get 15 more", "earns 12 points", "Source points count towards your overall score"):
             self.assertContains(how, part)
         KnowledgeOpenGroup.objects.all().delete()
         self.assertNotContains(self.client.get(reverse("game_play", args=["mixed"])), "play-mode-source")
@@ -297,13 +411,14 @@ class PageTests(ReadingCase):
             for part in (row.shown["link"], 'target="_blank" rel="noopener noreferrer"',
                          "Which of these does the source state?",
                          "None of the above are in the source",
-                         'data-testid="fg-opt-skip"',
+                         'data-testid="fg-skip"',
                          "flags the fact and source for editor review"):
                 self.assertIn(part, card)
-            # Minimalist card: no redundant species/fact-kind heading and no separate Skip or no-access buttons
+            # Minimalist card: no redundant species/fact-kind heading, Skip is a dedicated button beside Answer
             self.assertNotIn('<h2 class="fg-ask">', card)
             self.assertNotIn('data-testid="fg-no-access"', card)
-            self.assertNotIn('data-testid="fg-skip"', card)
+            self.assertNotIn('data-testid="fg-opt-skip"', card)
+            self.assertNotIn("&mdash;", card)
             for secret in (row.source_id, row.question, "candidate_index", "kind", "check", '"gen"'):
                 self.assertNotIn(secret, card)
             if row.fact_id:
@@ -313,13 +428,14 @@ class PageTests(ReadingCase):
         self.assertEqual(kinds, ["real", "made", "settled"])
         self.assertEqual(shapes[0], shapes[1])
         self.assertEqual(shapes[0], shapes[2])
-        self.assertEqual(sum('type="radio"' in tag for tag in shapes[0]), 6)   # 4 facts + None of the above + Skip
+        self.assertEqual(sum('type="radio"' in tag for tag in shapes[0]), 5)   # 4 facts + None of the above
+        self.assertEqual(sum("<button " in tag for tag in shapes[0]), 2)       # Answer + Skip
 
     def test_an_answer_gets_its_result_once(self):
         row = self.hand(self.anna, fact_id="h2", source=SCHEDL)
         first = self.send("yes", row)
         card = first.json()["card"]
-        for part in ("Thank you. This fact is not settled yet.", "+15 points", "you get 5 more", "Your answer", "Host plant = <i>Picea abies",
+        for part in ("Thank you. This fact is not settled yet.", "+45 pts", "you get 15 more pts", "Your answer", "Host plant = <i>Picea abies",
                      "No other reader has answered this one yet.", reverse("species_page", args=["T-1"]) + "#kg-hosts", "Flag this fact"):
             self.assertIn(part, card)
         self.assertNotIn("went to the editors", card)
@@ -332,7 +448,7 @@ class PageTests(ReadingCase):
 
     def test_a_denial_of_a_fact_of_ours_says_where_it_went(self):
         card = self.card("no", "Abies alba", fact_id="h2", source=SCHEDL)
-        for part in ("Thank you. This fact is not settled yet.", "+15 points", "Your answer and your note went to the editors"):
+        for part in ("Thank you. This fact is not settled yet.", "+45 pts", "Your answer and your note went to the editors"):
             self.assertIn(part, card)
         self.assertNotIn("Flag this fact", card)   # it is flagged
         self.assertEqual((KnowledgeVote.objects.get().reason, KnowledgeComment.objects.get().text), ("other", "The source says: Abies alba"))
@@ -341,14 +457,14 @@ class PageTests(ReadingCase):
     def test_what_the_result_of_a_check_says(self):
         self.settle()
         for pick, which, said in (
-                ("no", {"kind": "made", "says": ALBA}, ("Right. This was a check: we made this statement up.", "+15 points")),
-                ("yes", {"kind": "made", "says": ALBA}, ("This was a check: we made this statement up.", "−35 points", "add the fact on the species page")),
-                ("yes", {"kind": "settled", "fact_id": "h2", "source": SCHEDL}, ("Right. This was a check: this fact is settled.", "+15 points")),
+                ("no", {"kind": "made", "says": ALBA}, ("Right. This was a check: we made this statement up.", "+45 pts")),
+                ("yes", {"kind": "made", "says": ALBA}, ("This was a check: we made this statement up.", "−45 pts", "add the fact on the species page")),
+                ("yes", {"kind": "settled", "fact_id": "h2", "source": SCHEDL}, ("Right. This was a check: this fact is settled.", "+45 pts")),
                 ("absent", {"kind": "settled", "fact_id": "h2", "source": SCHEDL},
-                 ("this fact is settled, an editor checked it.", "−35 points", "Still sure? Flag this fact for the editors",
+                 ("this fact is settled, an editor checked it.", "−45 pts", "Still sure? Flag this fact for the editors",
                   '<details class="fg-flag" open', 'value="not_in_source" checked')),
-                ("yes", {"kind": "sure"}, ("Right. This was a check: we are fairly sure of this fact.", "+15 points")),
-                ("no", {"kind": "sure"}, ("we are fairly sure the source says this", "it costs nothing", "0 points", "Your answer went to the editors"))):
+                ("yes", {"kind": "sure"}, ("Right. This was a check: we are fairly sure of this fact.", "+45 pts")),
+                ("no", {"kind": "sure"}, ("we are fairly sure the source says this", "it costs nothing", "0 pts", "Your answer went to the editors"))):
             with self.subTest(pick=pick, which=which):
                 FactGameAnswer.objects.all().delete()
                 card = self.card(pick, **which)
@@ -363,9 +479,9 @@ class PageTests(ReadingCase):
         for right in (True, False, False, False, False):
             self.check(self.anna, right)
         card = self.card("no", "Abies alba", fact_id="h2", source=SCHEDL)
-        for part in ("0 points", "This answer earns nothing just now", "80%", "Your answer is kept here. It was not sent to the editors"):
+        for part in ("0 pts", "This answer earns nothing just now", "80%", "Your answer is kept here. It was not sent to the editors"):
             self.assertIn(part, card)
-        for part in ("went to the editors", "Flag this fact", "you get 5 more"):
+        for part in ("went to the editors", "Flag this fact", "you get 15 more"):
             self.assertNotIn(part, card)
         self.assertFalse(KnowledgeVote.objects.exists())
         page = self.client.get(reverse("fact_game")).content.decode()
@@ -427,9 +543,9 @@ class PageTests(ReadingCase):
         page = self.client.get(reverse("fact_game")).content.decode()
         for part in ("Your reading", '<dd><span class="digit-group">2</span></dd>',
                      '<dd><span class="digit-group">0</span> of <span class="digit-group">1</span></dd>',
-                     "<dd>−15</dd>", "Not a proven reader yet", "you have 1",
-                     "<strong>+20 pts</strong> &middot; settled", "first +15 pts: an editor updated the fact", "<strong>−35 pts</strong> &middot; check",
-                     "no points", "Skipped", "Host plant = <i>Pinus radiata"):
+                     "<dd>+15</dd>", "Not a proven reader yet", "you have 1",
+                     "<strong>+60 pts</strong> &middot; settled", "first +45 pts: an editor updated the fact", "<strong>−45 pts</strong> &middot; check",
+                     "no points", "Skipped", "Host plant: <i>Pinus radiata"):
             self.assertIn(part, page)
         self.assertEqual(scored(FactGameAnswer.objects.get(player=self.anna, kind="made", choice="yes")), COST)
 
@@ -486,19 +602,156 @@ class PageTests(ReadingCase):
 
         js = (Path(settings.BASE_DIR) / "beetlesgallery/static/js/fact_game.js").read_text(encoding="utf-8")
         css = (Path(settings.BASE_DIR) / "beetlesgallery/static/css/fact_game.css").read_text(encoding="utf-8")
+        tpl = (Path(settings.BASE_DIR) / "beetlesgallery/templates/beetles/fact_game.html").read_text(encoding="utf-8")
+        q_tpl = (Path(settings.BASE_DIR) / "beetlesgallery/templates/beetles/includes/fact_game_question.html").read_text(encoding="utf-8")
+        r_tpl = (Path(settings.BASE_DIR) / "beetlesgallery/templates/beetles/includes/fact_game_result.html").read_text(encoding="utf-8")
         self.assertIn('card.setAttribute("aria-busy", "true")', js)
         self.assertIn('data-testid", "fg-retry"', js)
         self.assertIn("showEvents(body.events)", js)
-        self.assertIn('event.key === "Enter" || event.key === " "', js)
+        self.assertIn('root.classList.toggle("has-kbd"', js)
+        self.assertIn('up: ["ArrowUp", "w"]', js)
+        self.assertIn('down: ["ArrowDown", "s"]', js)
+        self.assertIn('next: ["Enter", " "]', js)
+        self.assertIn('skip: ["Backspace", "Delete", "End", "x"]', js)
+        self.assertIn('open: ["o"]', js)
+        self.assertIn("event.repeat", js)
+        self.assertIn("function stepPick(", js)
+        self.assertIn('event.key === "Escape"', js)
+        self.assertIn('data-home-url', js)
+        self.assertIn('data-fg-preloaded', js)
+        self.assertIn("function prefetchNext()", js)
+        self.assertIn("function consumeNext(", js)
+        self.assertIn("function clearPrefetch()", js)
+        self.assertIn("AbortController", js)
+        self.assertIn("function postNextOnly(signal)", js)
+        self.assertIn("resetActiveFocus = function ()", js)
+        self.assertIn("MASH_GUARD_MS", js)
+        self.assertIn("scrollIntoView", js)
+        self.assertIn("setTabLoading", js)
+        self.assertIn('" Level " + r.level', js)
+        self.assertNotIn('" L" +', js)
         self.assertIn('document.querySelector("dialog[open]")', js)
-        self.assertIn('"opt:"', js)
-        self.assertIn('"none"', js)
-        self.assertIn('selectPick(answerForm, "skip")', js)
+        self.assertIn("querySelector(\"[data-testid='fg-skip']\")", js)
+        self.assertIn("querySelector(\"[data-testid='fg-open']\")", js)
         self.assertIn("flex-wrap: wrap", css)
         self.assertIn("#fg-card[aria-busy=\"true\"]", css)
         self.assertIn(".fg-totals-4", css)
-        self.assertIn(".fg-option-skip", css)
+        self.assertIn(".fg-option-none", css)
         self.assertIn(".fg-focus-btn", css)
+        self.assertIn("#fact-game.fg-page", css)
+        self.assertIn("#fact-game.has-kbd .kbd", css)
+        self.assertIn("@media (pointer: coarse) { #fact-game.has-kbd .kbd { display: none; } }", css)
+        self.assertIn("position: fixed", css)
+        self.assertIn("z-index: 60", css)
+        self.assertIn(".fg-header", css)
+        self.assertIn(".fg-exit", css)
+        self.assertIn(".fg-play-grid", css)
+        self.assertIn("@media (min-width: 64rem)", css)
+        self.assertIn("env(safe-area-inset-bottom", css)
+        self.assertIn("scrollbar-width: none", css)
+        self.assertIn("#374151", css)
+        self.assertIn("#f59e0b", css)
+        for cls in (".fg-passed", ".fg-recall_right", ".fg-matched", ".fg-failed", ".fg-recall_wrong", ".fg-wrong_opt", ".fg-missed"):
+            self.assertIn(cls, css)
+        for src in (tpl, q_tpl, r_tpl):
+            self.assertNotIn("&mdash;", src)
+            self.assertNotIn("\u2014", src)
+            self.assertNotIn("fg-kbd-hint", src)
+        for cap in ('<kbd class="kbd" aria-hidden="true">Esc</kbd>', "Keyboard shortcuts", "1 to 5", "fg-history-dialog"):
+            self.assertIn(cap, tpl)
+        for cap in ('<kbd class="kbd" aria-hidden="true">O</kbd>', '<kbd class="kbd" aria-hidden="true">Enter</kbd>', '<kbd class="kbd" aria-hidden="true">X</kbd>'):
+            self.assertIn(cap, q_tpl)
+        self.assertIn('<kbd class="kbd" aria-hidden="true">Enter</kbd>', r_tpl)
+        self.assertIn('class="fg-play-grid"', r_tpl)
+        for blk in ("{% block site_notice %}{% endblock %}", "{% block mobile_header_tabs %}{% endblock %}",
+                    "{% block section_tabs %}{% endblock %}"):
+            self.assertIn(blk, tpl)
+
+    def test_mode_bar_places_morphology_before_fact_check_and_answer_returns_progress(self):
+        with (
+            mock.patch("beetlesgallery.beetles_app.morph_game.available", return_value=True),
+            mock.patch("beetlesgallery.beetles_app.fact_game_views._orient_url", return_value="/game/orientation/"),
+        ):
+            html = self.client.get(reverse("fact_game")).content.decode()
+        bar_start = html.index('data-testid="fg-mode-bar"')
+        bar_end = html.index("</nav>", bar_start)
+        bar = html[bar_start:bar_end]
+        self.assertLess(bar.index(">Orientation<"), bar.index("Similarity"))
+        self.assertLess(bar.index(">Morphology<"), bar.index(">Fact Check<"))
+
+        row = FactGameAnswer.objects.filter(player=self.anna, choice="").first()
+        self.assertIsNotNone(row)
+        cand = row.shown.get("candidate_index")
+        pick = f"opt:{cand}" if row.shown.get("style") == "mcq" and cand is not None else "none"
+        resp = self.client.post(reverse("fact_game_answer"), {"id": row.pk, "pick": pick}).json()
+        self.assertIn("progress", resp)
+        self.assertEqual(set(resp["progress"]), {"today", "goal", "goal_met", "level_pct", "streak", "streak_step"})
+
+    def test_routine_next_does_not_wipe_game_preference_and_level_gate_blocks_when_defined(self):
+        from beetlesgallery.beetles_app import game_levels
+        from beetlesgallery.beetles_app.models import GamePreference
+
+        # Level 1 player with saved GamePreference focus: routine POST /game/source/next/ must never wipe it
+        GamePreference.objects.update_or_create(
+            player=self.anna, defaults={"granted_perks": [], "focus_rank": "genus", "focus_value": "Testus"},
+        )
+        self.assertEqual(self.client.post(reverse("fact_game_next")).status_code, 200)
+        self.assertEqual(self.client.post(reverse("fact_game_next"), {"group": ""}).status_code, 200)
+        pref = GamePreference.objects.get(player=self.anna)
+        self.assertEqual((pref.focus_rank, pref.focus_value), ("genus", "Testus"))
+
+        # Defensive server-side level gate activates automatically if game_levels.FACT_CHECK is defined
+        with mock.patch.object(game_levels, "FACT_CHECK", "fact_check", create=True):
+            self.assertRedirects(self.client.get(reverse("fact_game")), reverse("game_unlocks"), fetch_redirect_response=False)
+            for ep in ("fact_game_next", "fact_game_answer", "fact_game_flag"):
+                r = self.client.post(reverse(ep))
+                self.assertEqual(r.status_code, 403)
+
+    def test_daily_goal_hit_never_reemits_already_earned_non_timestamped_badges(self):
+        from beetlesgallery.beetles_app.models import PlayerSkill
+
+        # Anna already holds Naming expert ("expert" badge, before=None only) BEFORE playing Fact Check
+        PlayerSkill.objects.create(player=self.anna, rank="genus", branch="Testus", judged=20, correct=19, proven=True)
+        for fid, src in (("h1", WOOD), ("h2", SCHEDL), ("p1", WOOD)):
+            self.ask(self.anna, "yes", fact_id=fid, source=src)
+        r4 = self.hand(self.anna, fact_id="z1", source=WOOD)
+        resp4 = self.client.post(reverse("fact_game_answer"), {"id": r4.pk, "pick": "yes"}).json()
+        badge_titles = [e["title"] for e in resp4["events"] if e["kind"] == "badge"]
+        self.assertIn("goal", [e["kind"] for e in resp4["events"]])
+        self.assertNotIn("Trusted expert", badge_titles)
+        self.assertNotIn("Royalty", badge_titles)
+
+    def test_signed_points_groups_thousands_and_higher_taxon_species_link_uses_group_page(self):
+        from beetlesgallery.beetles_app.templatetags.fact_game_tags import signed_points
+
+        self.assertEqual(signed_points(1200), "+1\u202f200")
+        self.assertEqual(signed_points(-1250), "\u22121\u202f250")
+        self.assertEqual(signed_points(45), "+45")
+        self.assertEqual(signed_points(0), "0")
+
+        row = self.hand(self.anna, fact_id="h1", source=WOOD)
+        self.assertEqual(fact_game.species_link(row), reverse("species_page", args=["T-1"]) + "#kg-hosts")
+        self.assertEqual(
+            fact_game.species_link(row, subject="genus:Testus", section="places"),
+            reverse("group_page", kwargs={"rank": "genus", "name": "Testus"}) + "#kg-places",
+        )
+
+    def test_answer_denial_respects_game_flag_area_and_double_flag_is_refused(self):
+        from beetlesgallery.beetles_app.models import AreaGrant
+
+        AreaGrant.objects.create(user=self.anna, area="game_flag", allowed=False)
+        denied = self.ask(self.anna, "absent", fact_id="h2", source=SCHEDL)
+        self.assertEqual(denied.flag, "")
+        self.assertFalse(KnowledgeVote.objects.exists())
+
+        # Re-allow game_flag: first manual flag succeeds, second returns 400
+        AreaGrant.objects.filter(user=self.anna, area="game_flag").delete()
+        row = self.ask(self.anna, "yes", fact_id="h1", source=WOOD)
+        first = self.client.post(reverse("fact_game_flag"), {"id": row.pk, "reason": "doubtful"})
+        self.assertEqual(first.status_code, 200)
+        second = self.client.post(reverse("fact_game_flag"), {"id": row.pk, "reason": "doubtful"})
+        self.assertEqual(second.status_code, 400)
+        self.assertIn("already flagged", second.json()["error"])
 
 
 class FlagTests(ReadingCase):

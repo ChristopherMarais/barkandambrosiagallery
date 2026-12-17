@@ -8,7 +8,7 @@ from beetlesgallery.beetles_app import fact_game_rules as rules
 from beetlesgallery.beetles_app.fact_game_rules import MADE, REAL, SETTLED, SURE, Stated, grain, judge, mm, name_keys, scientific
 
 K = 0.7 / 0.3   # what a wrong claim costs for each point it earns when right (game_scoring.wrong_cost)
-WORK, BONUS, COST = 15, 5, -35.0
+WORK, BONUS, COST = 45, 15, -45.0
 ANSWERS = ("yes", "no", "absent")
 OPEN, HIGH, EDITED = Stated(0.6), Stated(0.8), Stated(0.6, editor=True)
 AGREE, DENY = [True] * 3, [False] * 3   # three proven readers
@@ -181,10 +181,14 @@ class CheckTests(SimpleTestCase):
         self.assertEqual((out_real.check, out_real.right, out_real.proof), ("", False, None))
         self.assertEqual(paid("wrong_opt", REAL, OPEN), 0.0)
         self.assertEqual(paid("wrong_opt", REAL, EDITED), 0.0)
-        # MADE that later became a fact (editor added picked option): no longer a check -> penalty refunded to 0.0
+        # MADE that later became a fact (release or editor added picked option): evaluated like YES for retro-credit
+        out_open = judge("wrong_opt", MADE, OPEN)
+        self.assertEqual((out_open.check, out_open.right, out_open.proof), ("", None, None))
+        self.assertEqual(paid("wrong_opt", MADE, OPEN), WORK)
         out_added = judge("wrong_opt", MADE, EDITED)
-        self.assertEqual((out_added.check, out_added.right, out_added.proof), ("", False, None))
-        self.assertEqual(paid("wrong_opt", MADE, EDITED), 0.0)
+        self.assertEqual((out_added.check, out_added.right, out_added.proof), ("", True, None))
+        self.assertEqual(paid("wrong_opt", MADE, EDITED), WORK + BONUS)
+        self.assertEqual(paid("wrong_opt", MADE, EDITED, reliable=False), 0.0)
 
 
 class ReliableTests(SimpleTestCase):

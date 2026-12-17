@@ -19,7 +19,7 @@ the points they have now. The first points are shown beside them when an update 
 <ul class="fg-last" data-testid="fg-last">
   {% for one in last %}
   <li>
-    <span class="fg-what"><i>{{ one.name }}</i> &middot; {{ one.says.what }} = {% if one.says.italic %}<i>{{ one.says.value }}</i>{% else %}{{ one.says.value }}{% endif %}<br><span class="fg-said">{{ one.said }}{% if one.held %} &middot; flag not sent{% endif %}</span></span>
+    <span class="fg-what"><i>{{ one.name }}</i> &middot; {{ one.says.what }}: {% if one.says.italic %}<i>{{ one.says.value }}</i>{% else %}{{ one.says.value }}{% endif %}<br><span class="fg-said">{{ one.said }}{% if one.held %} &middot; flag not sent{% endif %}</span></span>
     {% if one.judged %}
     <span class="fg-state"><strong>{{ one.points|signed_points }} pts</strong> &middot; {% if one.state == "check" %}check{% else %}{{ one.state }}{% endif %}{% if one.first is not None %}<br><span class="fg-first">first {{ one.first|signed_points }} pts: {{ one.why }}</span>{% endif %}</span>
     {% else %}
@@ -28,4 +28,6 @@ the points they have now. The first points are shown beside them when an update 
   </li>
   {% endfor %}
 </ul>
+{% else %}
+<p class="fg-hint" data-testid="fg-reading-empty">No sources checked yet. Your stats and recent answers appear here after your first answer.</p>
 {% endif %}

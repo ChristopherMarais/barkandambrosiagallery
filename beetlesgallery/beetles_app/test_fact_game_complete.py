@@ -77,14 +77,14 @@ class RecallTests(ReadingCase):
             r = self.client.post(reverse("fact_game_answer"), {"id": rec.pk, "pick": bad})
             self.assertEqual(r.status_code, 400)
 
-        # Correct recall earns recall_points_worth (+10) and never sets proof or creates a flag
+        # Correct recall earns recall_points_worth (+12) and never sets proof or creates a flag
         ans = self.client.post(reverse("fact_game_answer"), {"id": rec.pk, "pick": "yes"}).json()
         rec.refresh_from_db()
         self.assertTrue(rec.right)
         self.assertIsNone(rec.proof)
         self.assertEqual(rec.flag, "")
         self.assertEqual(rec.points, fact_game_scores.recall_points_worth())
-        self.assertEqual(rec.points, 10.0)
+        self.assertEqual(rec.points, 12.0)
         self.assertIn("Memory check", ans["card"])
         self.assertIn("You remembered this fact", ans["card"])
         self.assertFalse(KnowledgeVote.objects.exists())
@@ -131,7 +131,7 @@ class RecallTests(ReadingCase):
         self.assertTrue(rec.right)
         self.assertFalse(rec.paid)
         self.assertEqual(rec.points, 0.0)
-        self.assertIn("0 points", resp["card"])
+        self.assertIn("0 pts", resp["card"])
         self.assertIn('data-testid="fg-unpaid"', resp["card"])
 
     def test_direct_post_mode_recall_is_blocked_and_follows_server_cadence(self):
@@ -162,7 +162,7 @@ class UnifiedScoringAndBoardTests(ReadingCase):
         self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
         self.ask(self.anna, "no", kind="made", says=ALBA)
         score_before = PlayerScore.objects.get(player=self.anna)
-        self.assertEqual(score_before.score, 30.0)
+        self.assertEqual(score_before.score, 90.0)
         self.assertEqual(score_before.rating, 0.0)
         self.assertEqual(score_before.viewed, 0)
         self.assertEqual(score_before.judged, 0)

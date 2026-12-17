@@ -7,12 +7,102 @@
     if (!root || !card) {
         return;
     }
+    // Computer with fine pointer + hover: show inline .kbd key caps (hidden on touch screens via CSS too)
+    var HAS_KEYBOARD = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    root.classList.toggle("has-kbd", Boolean(HAS_KEYBOARD));
     var stateForm = document.getElementById("fg-state-form");
+    var stage = document.getElementById("fg-stage");
     var reading = document.getElementById("fg-reading");
     var toasts = document.getElementById("fg-toasts");
+    var goalChip = document.getElementById("fg-goal-chip");
+    var goalFlame = document.getElementById("fg-goal-flame");
+    var goalText = document.getElementById("fg-goal-text");
+    var goalCheck = document.getElementById("fg-goal-check");
+    var levelBar = document.getElementById("fg-level-bar");
+    var nextUrl = root.getAttribute("data-next") || (stateForm ? stateForm.action : "");
+    var MASH_GUARD_MS = 400;
+    var STREAK_STEPS = [[100, "excellent"], [30, "great"], [14, "good"], [7, "decent"], [3, "fair"]];
     var shownAt = Date.now();
+    var readyAt = performance.now() + MASH_GUARD_MS;
     var pressed = null;   // the button that sent a form, where the browser does not say (event.submitter)
     var busy = false;
+    var prefetchGen = 0;
+    var prefetchedBody = null;
+    var prefetchedPromise = null;
+    var prefetchController = null;
+    var resetActiveFocus = null;
+
+    // Ensure the active "Fact Check" mode tab is visible on desktop and mobile without scrollbars
+    var activeMode = root.querySelector(".fg-mode-active");
+    if (activeMode && typeof activeMode.scrollIntoView === "function") {
+        activeMode.scrollIntoView({ inline: "center", block: "nearest" });
+    }
+
+    function streakStep(days) {
+        var n = days || 0;
+        for (var i = 0; i < STREAK_STEPS.length; i++) {
+            if (n >= STREAK_STEPS[i][0]) {
+                return STREAK_STEPS[i][1];
+            }
+        }
+        return "none";
+    }
+
+    function clearPrefetch() {
+        prefetchGen += 1;
+        if (prefetchController) {
+            try { prefetchController.abort(); } catch (e) { /* ignore */ }
+            prefetchController = null;
+        }
+        prefetchedBody = null;
+        prefetchedPromise = null;
+    }
+
+    function updateProgressBar(prog) {
+        if (!prog) {
+            return;
+        }
+        if (goalText && prog.today !== undefined && prog.goal !== undefined) {
+            goalText.textContent = String(prog.today) + " today \u00b7 goal " + String(prog.goal);
+        }
+        if (goalChip && prog.goal_met !== undefined) {
+            var lit = Boolean(prog.goal_met);
+            var wasLit = goalChip.classList.contains("lit");
+            var streak = prog.streak !== undefined ? prog.streak : Number(goalChip.getAttribute("data-streak") || 0);
+            var step = prog.streak_step || streakStep(streak);
+            goalChip.setAttribute("data-streak", String(streak));
+            if (lit && !wasLit) {
+                goalChip.classList.remove("pop");
+                void goalChip.offsetWidth;
+                goalChip.classList.add("pop");
+            }
+            goalChip.classList.toggle("lit", lit);
+            Array.prototype.slice.call(goalChip.classList).forEach(function (cls) {
+                if (cls.indexOf("scale-") === 0) {
+                    goalChip.classList.remove(cls);
+                }
+            });
+            if (lit) {
+                goalChip.classList.add("scale-chip-" + step);
+                if (step === "excellent") {
+                    goalChip.classList.add("scale-glow");
+                }
+            }
+            if (goalFlame) {
+                goalFlame.className = "fi fi-rr-flame fg-goal-flame scale-" + step;
+            }
+            if (goalCheck) {
+                goalCheck.hidden = !lit;
+            }
+            if (prog.today !== undefined && prog.goal !== undefined) {
+                goalChip.title = String(streak) + "-day streak. " + String(prog.today) + " of " + String(prog.goal) + " beetles today." + (lit ? " Today's goal done!" : "");
+            }
+        }
+        if (levelBar && typeof prog.level_pct === "number") {
+            var pct = Math.max(0, Math.min(100, prog.level_pct));
+            levelBar.style.width = pct + "%";
+        }
+    }
 
     function csrfToken() {
         var inp = stateForm ? stateForm.querySelector("input[name='csrfmiddlewaretoken']") : null;
@@ -35,18 +125,49 @@
         return inp ? inp.value : "";
     }
 
-    function post(form, extra) {
+    function post(form, extra, signal) {
         var data = new FormData(form);
         Object.keys(extra || {}).forEach(function (name) {
             data.set(name, extra[name]);
         });
-        return fetch(form.action, { method: "POST", body: data, credentials: "same-origin" }).then(function (response) {
+        var opts = { method: "POST", body: data, credentials: "same-origin" };
+        if (signal) {
+            opts.signal = signal;
+        }
+        return fetch(form.action, opts).then(function (response) {
             return response.json().then(function (body) {
                 body.ok = response.ok;
                 body.status = response.status;
                 return body;
             });
         });
+    }
+
+    function postNextOnly(signal) {
+        // Routine next/prefetch sends ONLY CSRF (never focus/group) so GamePreference is never overwritten
+        var data = new FormData();
+        data.set("csrfmiddlewaretoken", csrfToken());
+        var opts = { method: "POST", body: data, credentials: "same-origin" };
+        if (signal) {
+            opts.signal = signal;
+        }
+        return fetch(nextUrl, opts).then(function (response) {
+            return response.json().then(function (body) {
+                body.ok = response.ok;
+                body.status = response.status;
+                return body;
+            });
+        });
+    }
+
+    function setFormSpin(form, on) {
+        if (!form || !form.querySelector) {
+            return;
+        }
+        var spin = form.querySelector("[data-fg-spin]");
+        if (spin) {
+            spin.hidden = !on;
+        }
     }
 
     function showToast(ev, delay) {
@@ -119,20 +240,138 @@
         });
     }
 
+    function prefetchNext() {
+        if (!nextUrl) {
+            return;
+        }
+        clearPrefetch();
+        var gen = prefetchGen;
+        var ctrl = typeof AbortController === "function" ? new AbortController() : null;
+        prefetchController = ctrl;
+        prefetchedPromise = postNextOnly(ctrl ? ctrl.signal : null).then(function (body) {
+            if (gen === prefetchGen && body && body.ok && body.card !== undefined) {
+                prefetchedBody = body;
+                return body;
+            }
+            return null;
+        }).catch(function () {
+            return null;
+        }).then(function (result) {
+            if (gen === prefetchGen) {
+                prefetchedPromise = null;
+                prefetchController = null;
+            }
+            return result;
+        });
+    }
+
     function show(body) {
         if (body.card !== undefined) {
             card.innerHTML = body.card;
             shownAt = Date.now();
-            if (card.getBoundingClientRect().top < 0) {
+            readyAt = performance.now() + MASH_GUARD_MS;
+            if (stage && stage.scrollTop > 0) {
+                stage.scrollTop = 0;
+            } else if (card.getBoundingClientRect().top < 0) {
                 card.scrollIntoView({ block: "start" });
+            }
+            if (card.querySelector("[data-fg='next']")) {
+                prefetchNext();
             }
         }
         if (body.reading !== undefined && reading) {
             reading.innerHTML = body.reading;
         }
+        if (body.progress) {
+            updateProgressBar(body.progress);
+        }
         if (body.events && body.events.length) {
             showEvents(body.events);
         }
+    }
+
+    function consumeNext(form) {
+        if (busy) {
+            return;
+        }
+        if (prefetchedBody) {
+            var ready = prefetchedBody;
+            clearPrefetch();
+            show(ready);
+            return;
+        }
+        if (prefetchedPromise) {
+            var pending = prefetchedPromise;
+            var gen = prefetchGen;
+            busy = true;
+            setFormSpin(form, true);
+            if (window.setTabLoading) {
+                window.setTabLoading(true);
+            }
+            card.setAttribute("aria-busy", "true");
+            if (form && form.setAttribute) {
+                form.setAttribute("aria-busy", "true");
+            }
+            pending.then(function (result) {
+                busy = false;
+                setFormSpin(form, false);
+                if (window.setTabLoading) {
+                    window.setTabLoading(false);
+                }
+                card.removeAttribute("aria-busy");
+                if (form && form.removeAttribute) {
+                    form.removeAttribute("aria-busy");
+                }
+                if (gen !== prefetchGen) {
+                    return;
+                }
+                if (result && result.ok) {
+                    clearPrefetch();
+                    show(result);
+                } else {
+                    sendNextOnly(form);
+                }
+            });
+            return;
+        }
+        sendNextOnly(form);
+    }
+
+    function sendNextOnly(form) {
+        if (busy || !nextUrl) {
+            return;
+        }
+        busy = true;
+        setFormSpin(form, true);
+        if (window.setTabLoading) {
+            window.setTabLoading(true);
+        }
+        card.setAttribute("aria-busy", "true");
+        if (form && form.setAttribute) {
+            form.setAttribute("aria-busy", "true");
+        }
+        function retry() {
+            sendNextOnly(form);
+        }
+        postNextOnly(null).then(function (body) {
+            if (body.ok) {
+                show(body);
+            } else {
+                fail(form, body.error, body.status >= 500 ? retry : null);
+            }
+        }).catch(function () {
+            fail(form, "", retry);
+        }).then(function () {
+            busy = false;
+            setFormSpin(form, false);
+            if (window.setTabLoading) {
+                window.setTabLoading(false);
+            }
+            card.removeAttribute("aria-busy");
+            if (form && form.removeAttribute) {
+                form.removeAttribute("aria-busy");
+            }
+        });
     }
 
     function makeRetryButton(retryFn) {
@@ -187,6 +426,7 @@
             return;
         }
         busy = true;
+        setFormSpin(form, true);
         if (window.setTabLoading) {
             window.setTabLoading(true);
         }
@@ -207,6 +447,7 @@
             fail(form, "", retry);
         }).then(function () {
             busy = false;
+            setFormSpin(form, false);
             if (window.setTabLoading) {
                 window.setTabLoading(false);
             }
@@ -217,13 +458,40 @@
         });
     }
 
-    function selectPick(form, value) {
-        var radio = form.querySelector("input[name='pick'][value='" + value + "']");
+    var KEYS = {
+        up: ["ArrowUp", "w"],
+        down: ["ArrowDown", "s"],
+        next: ["Enter", " "],
+        skip: ["Backspace", "Delete", "End", "x"],
+        open: ["o"],
+    };
+
+    function isKey(name, key) {
+        return KEYS[name].indexOf(key) !== -1;
+    }
+
+    function selectRadio(radio) {
         if (!radio) {
             return;
         }
         radio.checked = true;
         radio.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    function stepPick(form, delta) {
+        var radios = form.querySelectorAll("input[name='pick']");
+        if (!radios.length) {
+            return;
+        }
+        var idx = -1;
+        for (var i = 0; i < radios.length; i++) {
+            if (radios[i].checked) {
+                idx = i;
+                break;
+            }
+        }
+        var nextIdx = idx === -1 ? (delta > 0 ? 0 : radios.length - 1) : (idx + delta + radios.length) % radios.length;
+        selectRadio(radios[nextIdx]);
     }
 
     function isTyping(target) {
@@ -294,7 +562,7 @@
             }
         }
         var summary = parts.join(" \u00b7 ");
-        lbl.textContent = summary ? "Focus \u00b7 " + summary : "Focus";
+        lbl.textContent = summary || "Focus";
         btn.classList.toggle("fg-focus-btn-active", Boolean(summary));
     }
 
@@ -306,7 +574,7 @@
             var unlocked = modeBtn.getAttribute("data-unlocked") === "1";
             var lockMsg = modeBtn.getAttribute("data-lock") || "";
             if (!unlocked) {
-                showToast({ kind: "lock", title: "Locked", text: lockMsg, icon: "fi-rr-lock" }, 0);
+                showToast({ kind: "lock", title: "Locked", text: lockMsg, icon: "fi-rr-lock", colour: "#f59e0b" }, 0);
                 return;
             }
             var playUrl = root.getAttribute("data-play-url") || "";
@@ -331,6 +599,10 @@
         var clearBtn = event.target.closest ? event.target.closest("[data-fg='clear-focus']") : null;
         if (clearBtn) {
             event.preventDefault();
+            if (typeof resetActiveFocus === "function") {
+                resetActiveFocus();
+                return;
+            }
             var topicSel = document.getElementById("fg-focus");
             if (topicSel) {
                 topicSel.value = "";
@@ -342,6 +614,7 @@
             setState("focus", "");
             setState("group", "");
             updateFocusButton("", "");
+            clearPrefetch();
             if (stateForm) {
                 send(stateForm, { focus: "", group: "" }, show);
             }
@@ -380,7 +653,10 @@
             } else if (!form.querySelector("input[name='pick']:checked")) {
                 return;
             }
+            clearPrefetch();
             send(form, extra, show);
+        } else if (kind === "next") {
+            consumeNext(form);
         } else if (kind === "flag") {
             send(form, {}, function (body) {
                 var box = form.closest("[data-fg='flag-box']");
@@ -389,82 +665,123 @@
                 }
             });
         } else {
+            clearPrefetch();
             send(form, {}, show);
         }
         pressed = null;
     });
 
     document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") {
+            var openDialog = document.querySelector("dialog[open]");
+            if (openDialog) {
+                event.preventDefault();
+                if (typeof openDialog.close === "function") {
+                    openDialog.close();
+                } else {
+                    openDialog.removeAttribute("open");
+                }
+                return;
+            }
+            if (!event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target)) {
+                var homeUrl = root.getAttribute("data-home-url") || "";
+                if (homeUrl) {
+                    event.preventDefault();
+                    goSameOrigin(homeUrl);
+                }
+            }
+            return;
+        }
         if (document.querySelector("dialog[open]")) {
             return;
         }
-        if (busy || event.ctrlKey || event.metaKey || event.altKey) {
+        if (busy || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) {
             return;
         }
         var target = event.target;
+        if (isTyping(target) || (target && target.tagName === "OPTION")) {
+            return;
+        }
+        if (event.key === "Backspace" && (event.shiftKey || (target && target.tagName === "SELECT"))) {
+            return;
+        }
+        var key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
         var answerForm = card.querySelector("form[data-fg='answer']");
         if (answerForm) {
-            if (isTyping(target)) {
+            if (/^[1-5]$/.test(key)) {
+                var radios = answerForm.querySelectorAll("input[name='pick']");
+                var pickIdx = Number(key) - 1;
+                if (pickIdx >= 0 && pickIdx < radios.length) {
+                    event.preventDefault();
+                    selectRadio(radios[pickIdx]);
+                }
                 return;
             }
-            var key = event.key.toLowerCase();
-            var style = answerForm.getAttribute("data-fg-style") || "";
-            if (style === "mcq") {
-                if (key === "1" || key === "2" || key === "3" || key === "4") {
+            if (isKey("up", key)) {
+                event.preventDefault();
+                stepPick(answerForm, -1);
+                return;
+            }
+            if (isKey("down", key)) {
+                event.preventDefault();
+                stepPick(answerForm, 1);
+                return;
+            }
+            if (isKey("open", key)) {
+                var openLink = answerForm.querySelector("[data-testid='fg-open']");
+                if (openLink) {
                     event.preventDefault();
-                    selectPick(answerForm, "opt:" + String(Number(key) - 1));
-                } else if (key === "5" || key === "n") {
-                    event.preventDefault();
-                    selectPick(answerForm, "none");
-                } else if (key === "s") {
-                    var mcqSkipRadio = answerForm.querySelector("input[name='pick'][value='skip']");
-                    if (mcqSkipRadio) {
-                        event.preventDefault();
-                        selectPick(answerForm, "skip");
-                        send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)), pick: "skip" }, show);
-                    }
-                } else if (event.key === "Enter") {
-                    if ((!isInteractive(target) || (target.tagName === "INPUT" && target.type === "radio")) &&
-                            answerForm.querySelector("input[name='pick']:checked")) {
-                        event.preventDefault();
-                        send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)) }, show);
+                    if (!event.repeat) {
+                        openLink.click();
                     }
                 }
                 return;
             }
-            if (key === "1" || key === "y") {
-                event.preventDefault();
-                selectPick(answerForm, "yes");
-            } else if (key === "2" || key === "n") {
-                event.preventDefault();
-                selectPick(answerForm, "no");
-            } else if (key === "3" || key === "m") {
-                event.preventDefault();
-                selectPick(answerForm, "absent");
-            } else if (key === "s") {
+            if (isKey("skip", key)) {
                 var skipBtn = answerForm.querySelector("[data-testid='fg-skip']");
                 if (skipBtn) {
                     event.preventDefault();
+                    if (event.repeat || performance.now() < readyAt) {
+                        return;
+                    }
                     pressed = skipBtn;
+                    clearPrefetch();
                     send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)), pick: "skip" }, show);
                     pressed = null;
                 }
-            } else if (event.key === "Enter") {
+                return;
+            }
+            if (isKey("next", key)) {
                 if ((!isInteractive(target) || (target.tagName === "INPUT" && target.type === "radio")) &&
                         answerForm.querySelector("input[name='pick']:checked")) {
                     event.preventDefault();
+                    if (event.repeat || performance.now() < readyAt) {
+                        return;
+                    }
+                    clearPrefetch();
                     send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)) }, show);
                 }
             }
             return;
         }
-        var nextBtn = card.querySelector("[data-testid='fg-next']");
-        if (nextBtn && (event.key === "Enter" || event.key === " ") && !isInteractive(target)) {
-            event.preventDefault();
-            var nextForm = nextBtn.form || card.querySelector("form[data-fg='next']");
-            if (nextForm) {
-                send(nextForm, {}, show);
+        if (isKey("open", key)) {
+            var resOpen = card.querySelector("[data-testid='fg-open']");
+            if (resOpen) {
+                event.preventDefault();
+                if (!event.repeat) {
+                    resOpen.click();
+                }
             }
+            return;
+        }
+        var nextBtn = card.querySelector("[data-testid='fg-next']");
+        if (nextBtn && isKey("next", key) && !isInteractive(target)) {
+            event.preventDefault();
+            if (event.repeat || performance.now() < readyAt) {
+                return;
+            }
+            var nextForm = nextBtn.form || card.querySelector("form[data-fg='next']");
+            consumeNext(nextForm);
         }
     });
 
@@ -560,12 +877,12 @@
                     lock.className = "fi fi-rr-lock";
                     lock.setAttribute("aria-hidden", "true");
                     btn.appendChild(lock);
-                    btn.appendChild(document.createTextNode(" L" + r.level));
-                    btn.title = "Unlocks at level " + r.level;
+                    btn.appendChild(document.createTextNode(" Level " + r.level));
+                    btn.title = "Unlocks at Level " + r.level;
                 }
                 btn.addEventListener("click", function () {
                     if (!r.unlocked) {
-                        showFocusError("Focus on a " + r.rank + " unlocks at level " + r.level + ".");
+                        showFocusError("Focus on a " + r.rank + " unlocks at Level " + r.level + ".");
                         return;
                     }
                     chosenRank = r.rank;
@@ -581,6 +898,7 @@
             setState("group", groupVal);
             updateFocusButton(topicVal, groupVal);
             closeFocusDialog();
+            clearPrefetch();
             if (stateForm) {
                 send(stateForm, { focus: topicVal, group: groupVal }, show);
             }
@@ -659,7 +977,8 @@
             commitFocus(topicVal, groupVal);
         });
 
-        clearBtn.addEventListener("click", function () {
+        resetActiveFocus = function () {
+            activeFocus = null;
             if (topicSelect) {
                 topicSelect.value = "";
             }
@@ -671,7 +990,9 @@
                 return;
             }
             commitFocus("", "");
-        });
+        };
+
+        clearBtn.addEventListener("click", resetActiveFocus);
 
         if (closeBtn) {
             closeBtn.addEventListener("click", closeFocusDialog);
@@ -683,8 +1004,11 @@
         });
     }
 
-    // The first statement: the one this player was handed before, or a new one
-    if (stateForm) {
-        send(stateForm, {}, show);
+    // The first statement: already server-rendered on GET, or fetched if not preloaded
+    if (card.getAttribute("data-fg-preloaded") === "1" && card.querySelector(".fg-card")) {
+        shownAt = Date.now();
+        readyAt = performance.now() + MASH_GUARD_MS;
+    } else if (nextUrl) {
+        sendNextOnly(stateForm);
     }
 })();

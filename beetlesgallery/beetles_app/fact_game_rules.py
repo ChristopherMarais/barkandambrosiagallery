@@ -141,13 +141,19 @@ def judge(choice, kind, stated, readers=(), gone=""):
             check = FAIRLY
     if choice not in JUDGED:
         return Outcome(says, confidence, settled, check, None, None)
-    agrees = False if choice == WRONG_OPT else (choice == YES) == says
+    made_picked_stated = kind == MADE and choice == WRONG_OPT and stated is not None
+    agrees = (says if made_picked_stated else False) if choice == WRONG_OPT else (choice == YES) == says
     proof = None
     if kind == MADE and stated is None:
         proof = choice not in (YES, WRONG_OPT)
     elif kind in (SETTLED, SURE) and firm(stated):
         proof = choice == YES
-    right = False if choice == WRONG_OPT else (agrees if check or settled else None)
+    if made_picked_stated:
+        right = agrees if settled else None
+    elif choice == WRONG_OPT:
+        right = False
+    else:
+        right = agrees if check or settled else None
     return Outcome(says, confidence, settled, check, right, proof)
 
 
@@ -158,18 +164,20 @@ def points(choice, outcome, paid, work, bonus, wrong_cost):
     ``paid``         whether the reader's checks were good enough when they answered (reliable)
     ``work``         the flat points for reading a source and answering
     ``bonus``        what is added when the statement was settled the way the reader answered
-    ``wrong_cost``   what a wrong claim costs for each point it earns when right (game_scoring.wrong_cost)
+    ``wrong_cost``   what a wrong claim costs for each point it earns when right (capped at 1.0x work so a missed
+                     certain check stays firmly negative-EV against random guessing without wiping out hours of reading)
 
     A check answered right earns the work points; missed, it costs where we are certain and earns nothing where we are
-    only fairly sure. Picking a distractor on an unsettled statement (WRONG_OPT) earns nothing and costs nothing.
+    only fairly sure. Picking a distractor on an unsettled statement (WRONG_OPT) earns nothing and costs nothing,
+    except when a MADE decoy pick is later confirmed in the pages (earning work + bonus when settled).
     Anything else earns the work points whatever the answer, and the bonus once it is settled that way. An answer given
     while the reader's checks were bad earns nothing, but a missed check still costs.
     """
     if choice not in JUDGED:
         return 0.0
     if outcome.check and not outcome.right:
-        return -round(wrong_cost * work, 2) if outcome.check == CERTAIN else 0.0
-    if choice == WRONG_OPT:
+        return -round(min(wrong_cost, 1.0) * work, 2) if outcome.check == CERTAIN else 0.0
+    if choice == WRONG_OPT and outcome.right is False:
         return 0.0
     if not paid:
         return 0.0
