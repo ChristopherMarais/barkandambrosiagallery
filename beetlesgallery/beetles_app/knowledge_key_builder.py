@@ -106,10 +106,8 @@ _NUM_INTERVAL_RE = re.compile(
     re.IGNORECASE,
 )
 _COMPARISON_RE = re.compile(r"^(.+?)\s*(<=|>=|<|>|=)\s*(.+)$")
-_EXPLICIT_NOT_RE = re.compile(r"^not\s+(.+)$", re.IGNORECASE)
-_PREFIX_NEG_RE = re.compile(r"^(?:non[-\s]+|without\s+|lacking\s+|no\s+)(.+)$", re.IGNORECASE)
-_LEADING_ARTICLE_RE = re.compile(r"^(?:a|an|any)\s+", re.IGNORECASE)
-_LABEL_SPLIT_RE = re.compile(r"\s*,\s*or\s+|\s+or\s+|\s*,\s*", re.IGNORECASE)
+_NEG_PREFIXES = ("non-", "non ", "without ", "lacking ", "no ")
+_ARTICLE_PREFIXES = ("a ", "an ", "any ")
 _IGNORED_STATES = frozenset({"", "-", "n/a", "na", "none recorded", "unknown", "uncertain", "unspecified"})
 
 
@@ -200,6 +198,51 @@ def norm_state(value):
     return low
 
 
+def _strip_not_prefix(st):
+    """If normalized lowercase ``st`` starts with ``'not '``, return the remainder else ``''``."""
+    if st.startswith("not "):
+        return st[4:].strip()
+    return ""
+
+
+def _strip_neg_prefix(st):
+    """If normalized lowercase ``st`` starts with a negation prefix, return the remainder else ``''``."""
+    for prefix in _NEG_PREFIXES:
+        if st.startswith(prefix):
+            rem = st[len(prefix):]
+            if prefix.startswith("non"):
+                rem = rem.lstrip("- ")
+            return rem.strip()
+    return ""
+
+
+def _strip_leading_article(st):
+    """Strip a single leading English indefinite article from a normalized lowercase term."""
+    for art in _ARTICLE_PREFIXES:
+        if st.startswith(art):
+            return st[len(art):].strip()
+    return st
+
+
+def _split_lead_label_parts(label):
+    """Split a formatted categorical lead label on commas and ``' or '`` in strictly linear time."""
+    cleaned = norm_text(label).lower()
+    if not cleaned:
+        return []
+    parts = []
+    for chunk in cleaned.split(","):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        if chunk.startswith("or "):
+            chunk = chunk[3:].strip()
+        for sub in chunk.split(" or "):
+            st = norm_state(sub)
+            if st:
+                parts.append(st)
+    return parts
+
+
 def parse_negated_state(state, positive_terms=None):
     """
     Detect whether a categorical state string is a logical negation of a positive base state.
@@ -213,17 +256,17 @@ def parse_negated_state(state, positive_terms=None):
     st = norm_state(state)
     if not st:
         return False, ""
-    m_not = _EXPLICIT_NOT_RE.match(st)
-    if m_not:
-        base = norm_state(m_not.group(1))
-        if base and not _EXPLICIT_NOT_RE.match(base):
+    not_rem = _strip_not_prefix(st)
+    if not_rem:
+        base = norm_state(not_rem)
+        if base and not _strip_not_prefix(base):
             return True, base
     if positive_terms:
-        m_pref = _PREFIX_NEG_RE.match(st)
-        if m_pref:
-            raw_base = norm_state(m_pref.group(1))
+        pref_rem = _strip_neg_prefix(st)
+        if pref_rem:
+            raw_base = norm_state(pref_rem)
             if raw_base:
-                trimmed = norm_state(_LEADING_ARTICLE_RE.sub("", raw_base))
+                trimmed = norm_state(_strip_leading_article(raw_base))
                 for cand in (raw_base, trimmed, f"with {raw_base}", f"with {trimmed}"):
                     if cand and cand in positive_terms:
                         return True, cand
@@ -240,7 +283,7 @@ def classify_character_states(raw_clean, raw_doubted=None):
         all_raw.update(raw_doubted.keys())
     candidate_positives = {
         st for st in all_raw
-        if st and not _EXPLICIT_NOT_RE.match(st) and not _PREFIX_NEG_RE.match(st)
+        if st and not _strip_not_prefix(st) and not _strip_neg_prefix(st)
     }
 
     def _partition(raw_map):
@@ -273,7 +316,7 @@ def lead_has_negation_tautology(label, states=(), exclude_states=()):
         is_neg, base = parse_negated_state(st, positive_terms=pos_set)
         if is_neg and base in pos_set:
             return True
-    parts = [norm_state(p) for p in _LABEL_SPLIT_RE.split(norm_text(label)) if norm_state(p)]
+    parts = _split_lead_label_parts(label)
     if len(parts) >= 2:
         part_set = set(parts)
         part_pos = set()
