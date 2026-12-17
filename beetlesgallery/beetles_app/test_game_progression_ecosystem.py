@@ -4,6 +4,7 @@ dynamic check-rate reduction for proven experts, and specimen/trait difficulty
 ecosystem across Classic, Orientation, Morphology Map, Morphology Picker, and Fact Check.
 """
 import re
+from html.parser import HTMLParser
 from pathlib import Path
 from unittest import mock
 
@@ -89,9 +90,29 @@ class DynamicCheckRatioPureTests(SimpleTestCase):
                 self.assertNotIn("\u2014", chunk, perk_key)
                 self.assertNotIn(" - ", chunk, perk_key)
                 self.assertNotIn("\u2013", chunk, perk_key)
+        class _ProseExtractor(HTMLParser):
+            def __init__(self):
+                super().__init__(convert_charrefs=False)
+                self._skip = 0
+                self.parts = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag.lower() in ("style", "script"):
+                    self._skip += 1
+
+            def handle_endtag(self, tag):
+                if tag.lower() in ("style", "script") and self._skip > 0:
+                    self._skip -= 1
+
+            def handle_data(self, data):
+                if self._skip == 0:
+                    self.parts.append(data)
+
         for rel in ("game_unlocks.html", "includes/game_split.html", "game_home.html"):
             src = (TEMPLATES / rel).read_text(encoding="utf-8")
-            prose = re.sub(r"<(?:style|script)[^>]*>.*?</(?:style|script)>", "", src, flags=re.S | re.I)
+            parser = _ProseExtractor()
+            parser.feed(src)
+            prose = "".join(parser.parts)
             self.assertIsNone(re.search(r"[\u2014]|\s[\u2013]\s|\s-\s", prose), rel)
 
     def test_developmental_stage_transitions_cover_all_levels(self):

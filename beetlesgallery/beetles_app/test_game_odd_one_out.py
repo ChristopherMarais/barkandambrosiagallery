@@ -294,4 +294,4 @@ class PageTests(OddCase):
         self.client.force_login(self.user)
         page = self.client.get(reverse("game_how")).content.decode()
         self.assertIn('data-testid="how-odd"', page)
-        self.assertIn("Odd One Out, and choosing your game, unlock at level 2", page)
+        self.assertRegex(page, r"Odd One Out,(?: Fact Check,)? and choosing your game unlock at level 2")
