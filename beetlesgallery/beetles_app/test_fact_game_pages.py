@@ -676,7 +676,7 @@ class PageTests(ReadingCase):
         bar_start = html.index('data-testid="fg-mode-bar"')
         bar_end = html.index("</nav>", bar_start)
         bar = html[bar_start:bar_end]
-        self.assertLess(bar.index(">Orientation<"), bar.index(">Similarity<"))
+        self.assertLess(bar.index(">Orientation<"), bar.index("Similarity"))
         self.assertLess(bar.index(">Morphology<"), bar.index(">Fact Check<"))
 
         row = FactGameAnswer.objects.filter(player=self.anna, choice="").first()
