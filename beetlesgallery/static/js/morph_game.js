@@ -1293,7 +1293,7 @@
         });
     }
 
-    function post(form, extra, signal) {
+    function post(form, extra, signal, silent) {
         var data = new FormData(form);
         Object.keys(extra || {}).forEach(function (name) {
             data.set(name, extra[name]);
@@ -1302,11 +1302,15 @@
         if (!actionUrl) {
             return Promise.reject(new Error("Invalid form action URL"));
         }
+        var headers = { "X-Requested-With": "XMLHttpRequest" };
+        if (silent) {
+            headers["X-Background-Prefetch"] = "1";
+        }
         var fetchOpts = {
             method: "POST",
             body: data,
             credentials: "same-origin",
-            headers: { "X-Requested-With": "XMLHttpRequest" },
+            headers: headers,
         };
         if (signal) {
             fetchOpts.signal = signal;
@@ -1328,7 +1332,7 @@
         var gen = prefetchGen;
         var ctrl = typeof AbortController === "function" ? new AbortController() : null;
         prefetchAbort = ctrl;
-        prefetchedPromise = post(filterForm, {}, ctrl ? ctrl.signal : null).then(function (body) {
+        prefetchedPromise = post(filterForm, {}, ctrl ? ctrl.signal : null, true).then(function (body) {
             if (gen === prefetchGen && body && body.ok && body.card !== undefined) {
                 prefetchedBody = body;
                 warmCardImages(body.card);

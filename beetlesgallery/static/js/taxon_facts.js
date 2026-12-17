@@ -824,6 +824,7 @@
         hidden.value = btn.value;
       }
       pageForm.dataset.kgConfirmed = "1";
+      if (window.showPageLoading) window.showPageLoading(false);
       HTMLFormElement.prototype.submit.call(pageForm);
     });
   });

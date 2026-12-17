@@ -897,7 +897,7 @@
       }
 
       function tick() {
-        fetch(statusUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' })
+        fetch(statusUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Silent-Loading': '1' }, cache: 'no-store' })
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (data) {
             if (!data) {

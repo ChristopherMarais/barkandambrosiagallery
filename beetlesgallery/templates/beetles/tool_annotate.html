@@ -1533,7 +1533,7 @@ async function classifyCurrentImage() {
 async function acquireLock(imageId, applyUi = true) {
     try {
         const res = await fetch(`/api/v1/image-assets/${imageId}/heartbeat/`, {
-            method: 'POST', headers: { 'X-CSRFToken': csrftoken }
+            method: 'POST', headers: { 'X-CSRFToken': csrftoken, 'X-Silent-Loading': '1' }
         });
         if (res.status === 409) {
             const data = await res.json();

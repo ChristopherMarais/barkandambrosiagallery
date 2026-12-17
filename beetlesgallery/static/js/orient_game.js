@@ -372,13 +372,17 @@
     if (nextBtn) nextBtn.focus();
   }
 
-  async function postJson(url, body) {
+  async function postJson(url, body, silent) {
+    const headers = {
+      "Content-Type": "application/json",
+      "X-CSRFToken": csrfToken(),
+    };
+    if (silent) {
+      headers["X-Background-Prefetch"] = "1";
+    }
     const res = await fetch(url, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-CSRFToken": csrfToken(),
-      },
+      headers,
       body: JSON.stringify(body || {}),
     });
     const data = await res.json().catch(() => ({}));
@@ -395,7 +399,7 @@
     invalidatePrefetch();
     if (!NEXT_URL) return;
     const gen = prefetchGen;
-    prefetchPromise = postJson(NEXT_URL, {})
+    prefetchPromise = postJson(NEXT_URL, {}, true)
       .then((res) => {
         if (gen !== prefetchGen) return null;
         if (res.ok && res.data && res.data.card) {
