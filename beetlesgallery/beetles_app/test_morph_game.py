@@ -21,7 +21,7 @@ from unittest import mock
 from PIL import Image
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -583,6 +583,7 @@ class MorphEngineAndSecurityTests(MorphGameBase):
         morph_game.clear_cache()
         self.assertTrue(morph_game.available())
 
+    @override_settings(GAME_MORPH_PIN_REVIEW_SHARE=0.0)
     def test_check_photo_zero_anticheat_leakage_and_mcq_decoy_exclusion(self):
         data = self._seed_four_species()
         # Give M-1 a second state ("punctate") for pronotum.sculpture so it MUST NOT appear as a decoy for M-1!
@@ -699,6 +700,7 @@ class MorphEngineAndSecurityTests(MorphGameBase):
         self.assertIsNotNone(row3)
         self.assertEqual(row3.subject, "species:M-4")
 
+    @override_settings(GAME_MORPH_PIN_REVIEW_SHARE=0.0)
     def test_answer_validation_idempotency_mismatch_flag_and_post_flag(self):
         data = self._seed_four_species()
         KnowledgeOpenGroup.objects.create(subject="genus:Testus", opened_by=self.curator)
@@ -1658,6 +1660,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         self.assertEqual(res_card_no_flag.status_code, 200)
         self.assertNotIn('data-testid="mg-report-photo-btn"', res_card_no_flag.json()["card"])
 
+    @override_settings(GAME_MORPH_PIN_REVIEW_SHARE=0.0)
     def test_single_step_pin_submission_and_no_step2_or_binary_verify(self):
         _, _, beetle = self._make_species_with_specimen("PIN-1", "Pinnus alpha", validated=True)
         self._add_trait(
@@ -1748,6 +1751,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         self.assertEqual(nv_ans.choice, MorphGameAnswer.Choice.NOT_VISIBLE)
         self.assertEqual(nv_ans.points, 0.0)
 
+    @override_settings(GAME_MORPH_PIN_REVIEW_SHARE=0.0)
     def test_on_demand_term_definitions_modal_and_zero_inline_definitions(self):
         self._seed_four_species()
         self.client.force_login(self.player)
@@ -1821,6 +1825,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
             self.assertNotIn("\u2014", entry["definition"])
             self.assertNotIn(" \u2013 ", entry["definition"])
 
+    @override_settings(GAME_MORPH_PIN_REVIEW_SHARE=0.0)
     def test_unsettled_open_pins_on_sure_facts_never_grant_proven_status(self):
         """Regression test (C1): 5 random pins on unsettled SURE photos must never grant proof or proven=True."""
         for idx in range(5):
@@ -1966,7 +1971,10 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         # Stats partial inside #mg-history-dialog uses Verified checks + pts labels
         row = MorphGameAnswer.objects.filter(player=self.player, choice="").latest("pk")
         if row.format == MorphGameAnswer.Format.CHECK_PHOTO:
-            morph_game.answer(self.player, row.pk, "pin", pin_x=0.5, pin_y=0.5)
+            if row.shown.get("mode") == "pin_review":
+                morph_game.answer(self.player, row.pk, "pin_slot:0")
+            else:
+                morph_game.answer(self.player, row.pk, "pin", pin_x=0.5, pin_y=0.5)
         else:
             morph_game.answer(self.player, row.pk, "slot:0")
         res_stats = self.client.get(reverse("morph_game"))
@@ -2038,9 +2046,14 @@ class MorphSplitOrientationAndNegationTests(MorphGameBase):
         pending_loc = MorphGameAnswer.objects.filter(
             player=self.player, choice="", format=MorphGameAnswer.Format.CHECK_PHOTO,
         ).latest("pk")
+        loc_payload = (
+            {"id": str(pending_loc.pk), "pick": "pin_slot:0"}
+            if pending_loc.shown.get("mode") == "pin_review"
+            else {"id": str(pending_loc.pk), "pick": "pin", "pin_x": "0.5", "pin_y": "0.4"}
+        )
         res_loc_ans = self.client.post(
             reverse("morph_game_answer"),
-            {"id": str(pending_loc.pk), "pick": "pin", "pin_x": "0.5", "pin_y": "0.4"},
+            loc_payload,
         )
         self.assertEqual(res_loc_ans.status_code, 200)
         loc_res_html = res_loc_ans.json()["card"]

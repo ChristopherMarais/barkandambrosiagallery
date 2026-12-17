@@ -505,7 +505,11 @@ class PageTests(ReadingCase):
         for right in (True, False, False, False, False):
             self.check(self.anna, right)
         card = self.card("no", "Abies alba", fact_id="h2", source=SCHEDL)
-        for part in ("0 pts", "This answer earns nothing just now", "80%", "Your answer is kept here. It was not sent to the editors"):
+        for part in (
+            "0 pts",
+            "Your answer is saved. You will receive points once it is reviewed or when other players agree with your choice.",
+            "Your answer is saved and will be shared with editors once confirmed by review or other players.",
+        ):
             self.assertIn(part, card)
         for part in ("went to the editors", "Flag this fact", "you get 15 more"):
             self.assertNotIn(part, card)

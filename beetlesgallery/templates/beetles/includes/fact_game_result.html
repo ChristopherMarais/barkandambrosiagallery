@@ -47,11 +47,11 @@ what other readers answered (numbers only), and where the answer went. Only ever
             {% else %}Thank you. This fact is not settled yet.{% endif %}</span>
           <strong class="fg-points" data-testid="fg-points">{{ row.points|signed_points }} pts</strong>
         </p>
-        {% if not row.paid and verdict != "failed" and verdict != "recall_wrong" and verdict != "wrong_opt" %}<p class="fg-sure" data-testid="fg-unpaid">This answer earns nothing just now: too many of your latest checks were wrong. Once {{ needs }} of them are right again, your answers earn pts as before.</p>{% endif %}
+        {% if not row.paid and verdict != "failed" and verdict != "recall_wrong" and verdict != "wrong_opt" %}<p class="fg-sure" data-testid="fg-unpaid">Your answer is saved. You will receive points once it is reviewed or when other players agree with your choice.</p>{% endif %}
         {% if not is_recall %}
         {% if row.paid and verdict == "open" %}<p class="fg-sure">These pts are for the reading. If it is settled the way you answered, you get {{ bonus }} more pts.</p>{% endif %}
         {% if sent %}<p class="fg-sure" data-testid="fg-sent">Your answer{% if row.text %} and your note{% endif %} went to the editors, and show beside the fact on its species page.</p>
-        {% elif held %}<p class="fg-sure" data-testid="fg-held">Your answer is kept here. It was not sent to the editors, because too many of your latest checks were wrong.</p>{% endif %}
+        {% elif held %}<p class="fg-sure" data-testid="fg-held">Your answer is saved and will be shared with editors once confirmed by review or other players.</p>{% endif %}
         {% if is_wrong_opt and picked_text %}
         <p class="fg-hint" data-testid="fg-wrong-opt-hint">If the source really states {% if picked_opt %}<i>{{ picked_opt.species }}</i>{% if picked_opt.sex %} ({{ picked_opt.sex }}){% endif %} {{ picked_opt.relation }} {% if picked_opt.italic %}<i>{{ picked_opt.value }}</i>{% else %}{{ picked_opt.value }}{% endif %}{% else %}{{ picked_text }}{% endif %}, you can <a href="{{ picked_species }}" target="_blank" rel="noopener" class="fg-link">add it on the species page</a>.{% if verdict == "failed" and made %} When an editor accepts it, you get these pts back.{% endif %}</p>
         {% elif verdict == "failed" and made %}

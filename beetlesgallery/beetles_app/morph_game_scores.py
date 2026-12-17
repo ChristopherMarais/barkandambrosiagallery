@@ -98,6 +98,14 @@ def is_pin_only(row):
     return shown.get("mode") == "pin" or (row.picked or "").strip().lower() == "pin"
 
 
+def is_pin_review(row):
+    """Whether a check_photo answer row is a Morphology Map peer-review point-selection round."""
+    if row.format != MorphGameAnswer.Format.CHECK_PHOTO:
+        return False
+    shown = row.shown if isinstance(row.shown, dict) else {}
+    return shown.get("mode") == "pin_review"
+
+
 def _parse_picked_slots_str(raw):
     """Parse a comma-separated or single slot string like '0', 'slot:0', '0,2' into sorted unique ints."""
     text = str(raw or "").strip().lower()
@@ -249,8 +257,8 @@ def row_proof(row):
         return None
     if row.choice == rules.MISMATCH and row.kind == rules.SETTLED:
         return False
-    if is_pin_only(row):
-        # Unsettled open anatomy pins never grant proof=True (prevents farming proven=True on SURE facts)
+    if is_pin_only(row) or is_pin_review(row):
+        # Unsettled open anatomy pins and open pin reviews never grant proof=True
         return None
     if row.kind in (rules.SETTLED, rules.SURE):
         if row.choice == rules.MATCH:
@@ -322,6 +330,33 @@ def score_answer(row, consensus=None, *, consensus_map=None):
             )
         return rules.score_match_beetle(row.choice, row.kind, paid=row.paid, match_pts=match_points())
     shown = row.shown if isinstance(row.shown, dict) else {}
+    if is_pin_review(row):
+        if row.choice == rules.SKIP:
+            return rules.ScoreOutcome(None, None, 0.0, None)
+        review_pins = shown.get("review_pins") or []
+        chosen_slot = shown.get("chosen_slot")
+        if chosen_slot is None:
+            picked_str = (row.picked or "").strip().lower()
+            if picked_str.startswith("pin_slot:"):
+                tok = picked_str[9:].strip()
+                if tok.isdigit():
+                    chosen_slot = int(tok)
+            elif picked_str.isdigit():
+                chosen_slot = int(picked_str)
+        return rules.score_pin_review(
+            chosen_slot,
+            review_pins,
+            row.body_part,
+            state,
+            body_region=row.body_region,
+            pin_check=bool(row.pin_check),
+            paid=row.paid,
+            work_pts=work_points(),
+            open_pin_pts=open_pin_points(),
+            consensus_bonus_pts=consensus_bonus(),
+            not_visible_pts=not_visible_points(),
+            is_not_visible=(row.choice == rules.NOT_VISIBLE),
+        )
     pin_only = is_pin_only(row)
     is_mcq = shown.get("mode") == "mcq" and not bool(shown.get("needs_pin", True))
     radius = rules.pin_radius(row.body_part, row.body_region)
@@ -474,7 +509,7 @@ def recompute_consensus(beetle_id, body_part, *, subject="", body_region="", res
                 paid=True,
             )
             .order_by("answered_at", "pk")
-            .values("player_id", "answered_at", "pk", "choice", "pin_x", "pin_y", "subject", "body_region")
+            .values("player_id", "answered_at", "pk", "choice", "pin_x", "pin_y", "subject", "body_region", "shown")
         )
         picker_nv_rows = list(
             MorphGameAnswer.objects.filter(
@@ -502,9 +537,15 @@ def recompute_consensus(beetle_id, body_part, *, subject="", body_region="", res
             inferred_region = inferred_region or r.get("body_region", "")
             if ev_kind == "check":
                 inferred_subject = inferred_subject or r["subject"]
+                row_shown = r.get("shown") if isinstance(r.get("shown"), dict) else {}
                 if r["choice"] == rules.NOT_VISIBLE:
                     by_player[r["player_id"]] = ("not_visible", None, None)
                 elif r["pin_x"] is not None and r["pin_y"] is not None and rules.in_roi_bounds(r["pin_x"], r["pin_y"]):
+                    # Guard: pin_review answers contribute to spatial consensus ONLY when the reviewer
+                    # picked a real player/consensus pin (never a synthetic random bootstrap point).
+                    if row_shown.get("mode") == "pin_review":
+                        if row_shown.get("chosen_source") not in ("player", "consensus"):
+                            continue
                     by_player[r["player_id"]] = ("pin", float(r["pin_x"]), float(r["pin_y"]))
             else:
                 if not inferred_subject and isinstance(r.get("shown"), dict):
