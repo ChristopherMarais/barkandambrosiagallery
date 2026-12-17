@@ -28,6 +28,7 @@ from .knowledge_people import add_votes, editable_sections, opened
 from .knowledge_shared import KINDS, TRAIT, place_steps, steps
 from .knowledge_words import ADDABLE
 from .models import Beetles, ImageAsset, Synonym, Taxon
+from .morph_glossary import MORPH_ATTRIBUTE_TERMS, MORPH_BODY_TERMS, build_morph_glossary  # noqa: F401 (re-exported)
 
 S = KnowledgeFact.Section
 BELOW = {"subfamily": "tribe", "tribe": "genus", "subtribe": "genus", "genus": "species"}
@@ -51,67 +52,6 @@ _DOI_PREFIX_RE = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*|doi\.org/)
 _DOI_URL_RE = re.compile(r"^https?://(?:dx\.)?doi\.org/(.+)$", re.IGNORECASE)
 _DASH_RE = re.compile(r"[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]")
 _SIZE_FALLBACK_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)(?:\s*[–—-]\s*(\d+(?:\.\d+)?))?\s*mm\s*$", re.IGNORECASE)
-
-# Concise entomology glossary for bark & ambrosia beetle morphology (Morphology info dialog)
-MORPH_BODY_TERMS = (
-    ("Body", "Overall silhouette, colour, proportions, and general habitus of the adult beetle."),
-    ("Head", "Anterior capsule bearing the eyes, antennae, frons, epistoma, and mouthparts; often partly concealed beneath the pronotum in dorsal view."),
-    ("Frons", "Front face of the head between the eyes and above the mouthparts; frequently shows diagnostic sculpture, punctures, impressions, or sex-specific setae."),
-    ("Epistoma", "Lower anterior margin of the head directly above the mandibles; may be smooth, notched, emarginate, or bear a median tooth or brush of setae."),
-    ("Eye", "Compound eye on the side of the head; may be entire, emarginate (notched), or completely divided into upper and lower halves."),
-    ("Antenna", "Segmented feeler made of the basal scape, middle funicle (counted by segment number), and expanded apical club (often marked with sutures)."),
-    ("Pronotum", "Dorsal shield covering the thorax; typically divided into a roughened anterior slope (often with asperities), a raised summit, and a smoother or punctate disc."),
-    ("Scutellum", "Small triangular or rounded plate at the dorsal midline where the bases of the elytra meet the pronotum."),
-    ("Elytra", "Hardened forewings covering the abdomen, divided into an upper disc with longitudinal puncture rows (striae), raised intervals (interstriae), and the central seam (suture)."),
-    ("Elytral declivity", "Posterior sloping face of the elytra; its steepness (slope), curvature, impressed relief, and armature (spines, teeth, granules, or tubercles) are key identification features."),
-    ("Abdomen / sternites", "Ventral abdominal segments beneath the elytra; their slope, profile, and sculpture help separate genera and species."),
-    ("Legs / protibiae", "Walking and boring limbs; the fore-tibiae (protibiae) commonly bear socketed teeth or denticles along the outer margin."),
-)
-
-MORPH_ATTRIBUTE_TERMS = (
-    ("Shape", "Overall outline or profile of a structure (such as cylindrical, stout, elongate, ovate, or convex)."),
-    ("Colour", "Cuticular pigmentation of the body or a specific structure, ranging from yellowish-brown to dark brown or black."),
-    ("Sculpture / surface", "Micro-texture of the exoskeleton such as smooth, shining, reticulate, shagreened, rugose, or striate."),
-    ("Punctation", "Size, depth, shape, and spacing of small pits (punctures) on the head, pronotum, or elytra."),
-    ("Vestiture", "Surface covering of fine hairs (setae), bristles, or flattened scales, including their length, density, and arrangement."),
-    ("Armature", "Raised projections such as tiny denticles, granules, tubercles, or larger spines along margins, pronotum, or declivity."),
-    ("Slope & curvature", "Angle and contour of a surface (such as flat, convex, concave, steep, or gradually descending), especially on the frons and elytral declivity."),
-)
-
-_MORPH_EXTRA_TERMS = (
-    ("thorax", "Thorax", "Middle body region bearing the pronotum dorsally and the legs and wings laterally and ventrally."),
-    ("prothorax", "Prothorax", "First thoracic segment, covered dorsally by the pronotum and bearing the forelegs."),
-    ("wings", "Wings", "Membranous hindwings folded beneath the elytra and used for dispersal flight."),
-    ("genitalia", "Genitalia", "Internal reproductive structures (such as the male aedeagus) sometimes used to separate closely related species."),
-    ("scape", "Antennal scape", "Elongated basal segment of the antenna connecting the head to the funicle."),
-    ("funicle", "Antennal funicle", "Middle chain of small segments between the scape and the club; its segment count is often diagnostic."),
-    ("club", "Antennal club", "Expanded apical segments of the antenna, commonly bearing transverse, procurved, or recurved sutures."),
-    ("suture", "Suture", "Line where two plates meet — either the seam between the closed elytra or a groove across the antennal club."),
-    ("stria", "Striae", "Longitudinal rows of punctures or grooves running down the length of each elytron."),
-    ("interstria", "Interstriae", "Longitudinal raised intervals lying between adjacent striae on the elytra, numbered outward from the suture."),
-    ("asperit", "Asperities", "Coarse, backward-pointing rasp-like bumps on the anterior slope of the pronotum used for gripping tunnel walls."),
-    ("summit", "Pronotal summit", "Highest dorsal point of the pronotum separating the anterior slope from the posterior disc."),
-    ("disc", "Disc", "Central dorsal surface of the pronotum or elytra ahead of the posterior declivity."),
-    ("setae", "Setae", "Fine hair-like or bristle-like outgrowths on the cuticle; their shape and length form the vestiture."),
-    ("scale", "Scales", "Flattened, broadened setae forming dense or patchy vestiture on the pronotum or elytra."),
-    ("tubercle", "Tubercles", "Small rounded or conical bumps, frequently arranged in rows along elytral interstriae or the declivity."),
-    ("spine", "Spines", "Pointed, prominent projections, often paired along the margins of the elytral declivity."),
-    ("denticle", "Denticles", "Minute tooth-like projections along the outer margin of the protibiae, epistoma, or declivity."),
-    ("granule", "Granules", "Very small grain-like bumps roughening a cuticular surface."),
-    ("relief", "Relief", "Vertical contour of a surface — whether elevated, flat, grooved, or impressed (sulcate or concave)."),
-    ("ratio", "Ratio / proportions", "Relative length-to-width or part-to-part proportions used to quantify body or structure shape."),
-    ("comparison", "Morphological comparison", "Relative comparison of one structure's size, width, or prominence against another part."),
-)
-
-_MORPH_LOOKUP = []
-for _term, _defn in MORPH_BODY_TERMS + MORPH_ATTRIBUTE_TERMS:
-    for _tok in re.split(r"[/&]", _term):
-        _clean_tok = _tok.strip().lower()
-        if _clean_tok:
-            _MORPH_LOOKUP.append((_clean_tok, _term, _defn))
-for _needle, _term, _defn in _MORPH_EXTRA_TERMS:
-    _MORPH_LOOKUP.append((_needle, _term, _defn))
-_MORPH_LOOKUP.sort(key=lambda item: -len(item[0]))
 
 
 def placeholder(rank, name, above):
@@ -387,23 +327,7 @@ def size_medians(size_facts, taxon=None, rank=None, member_subjects=None):
 
 def morph_glossary(traits_list):
     """Build glossary data for the Morphology info dialog, including definitions matched to this taxon's shown terms."""
-    shown = []
-    seen = set()
-    for part, characters in traits_list or ():
-        candidates = [part] + [aspect for aspect, _ in characters]
-        for text in candidates:
-            low = (text or "").lower()
-            if not low:
-                continue
-            for needle, term, defn in _MORPH_LOOKUP:
-                if needle in low and term not in seen:
-                    seen.add(term)
-                    shown.append((term, defn))
-    return {
-        "shown": shown,
-        "body": MORPH_BODY_TERMS,
-        "attributes": MORPH_ATTRIBUTE_TERMS,
-    }
+    return build_morph_glossary(traits_list)
 
 
 def _fill_missing_works(facts):

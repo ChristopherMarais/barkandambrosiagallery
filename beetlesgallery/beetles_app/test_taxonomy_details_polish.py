@@ -16,6 +16,7 @@ Uses tiny synthetic fixtures only (never real knowledge-graph data).
 import re
 from html.parser import HTMLParser
 from pathlib import Path
+from types import SimpleNamespace
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -23,7 +24,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from beetlesgallery.beetles_app import areas, knowledge
+from beetlesgallery.beetles_app import areas, knowledge, morph_glossary
 from beetlesgallery.beetles_app.models import (
     AreaGrant,
     KnowledgeDescription,
@@ -327,6 +328,7 @@ class MorphologyGlossaryDialogTests(KnowledgeCase):
             self.assertEqual(btn["attrs"].get("title"), "Morphology terms guide")
             self.assertEqual(btn["attrs"].get("aria-controls"), "kg-morph-glossary-dialog")
             self.assertIn("hit-area", btn["attrs"].get("class", ""))
+            self.assertIn("text-gray-700", btn["attrs"].get("class", ""))
             self.assertEqual(len(btn["children"]), 1)
             self.assertIn("fi-rr-info", btn["children"][0][1].get("class", ""))
 
@@ -337,10 +339,25 @@ class MorphologyGlossaryDialogTests(KnowledgeCase):
             self.assertEqual(dlg["attrs"].get("id"), "kg-morph-glossary-dialog")
             self.assertEqual(dlg["attrs"].get("role"), "dialog")
             self.assertEqual(dlg["attrs"].get("aria-modal"), "true")
+            self.assertEqual(dlg["attrs"].get("data-glossary-url"), reverse("morphology_glossary"))
 
-            # Includes context-aware shown terms, body parts, common attributes, and 1-sentence dashed chips note
+            # Includes filter input, context-aware shown terms (including character-state pills like Tuberculate),
+            # body parts, trait attributes, lazy-loaded full glossary, and authoritative sources; no dashed-chip note
+            self.assertIn("data-kg-morph-search", html)
             self.assertIn('data-testid="morph-glossary-shown"', html)
-            self.assertIn('data-testid="morph-dashed-note"', html)
+            self.assertIn('data-testid="morph-glossary-all-wrap"', html)
+            self.assertIn('data-testid="morph-glossary-sources"', html)
+            self.assertNotIn('data-testid="morph-dashed-note"', html)
+            self.assertNotIn("Dashed chips", html)
+
+            shown_block = html[
+                html.index('data-testid="morph-glossary-shown"'):html.index(
+                    "</dl>", html.index('data-testid="morph-glossary-shown"')
+                )
+            ]
+            for shown_term in ("Tuberculate", "Flat", "Convex", "Frons", "Elytral declivity", "Interstriae"):
+                self.assertIn(f"<dt>{shown_term}</dt>", shown_block)
+
             for term in (
                 "Frons",
                 "Epistoma",
@@ -356,15 +373,207 @@ class MorphologyGlossaryDialogTests(KnowledgeCase):
                 "Vestiture",
                 "Armature",
                 "Slope &amp; curvature",
-                "Dashed chips",
+                "Harris, R. A. (1979)",
+                "Torre-Bueno Glossary of Entomology",
             ):
                 self.assertIn(term, html)
 
         js = (STATIC / "js" / "taxon_facts.js").read_text(encoding="utf-8")
         self.assertIn('"[data-kg-morph-info]"', js)
+        self.assertIn('"[data-kg-morph-search]"', js)
+        self.assertIn('"[data-kg-morph-all-wrap]"', js)
         self.assertIn("e.preventDefault();", js)
         self.assertIn("e.stopPropagation();", js)
         self.assertIn('getElementById("kg-morph-glossary-dialog")', js)
+
+    def test_morphology_info_icon_css_is_dark_grey_and_upright(self):
+        css = (STATIC / "css" / "taxon_facts.css").read_text(encoding="utf-8")
+        self.assertIn(".kg i:not(.fi) { font-style: italic; }", css)
+        self.assertNotIn("\n.kg i { font-style: italic; }", css)
+        info_rule = re.search(r"\.kg-section-info-btn\s*\{([^}]*)\}", css)
+        self.assertIsNotNone(info_rule)
+        self.assertIn("color: #374151;", info_rule.group(1))
+        info_icon_rule = re.search(r"\.kg-section-info-btn i\s*\{([^}]*)\}", css)
+        self.assertIsNotNone(info_icon_rule)
+        self.assertIn("color: #374151;", info_icon_rule.group(1))
+        self.assertIn("font-style: normal;", info_icon_rule.group(1))
+        dlg_icon_rule = re.search(r"\.kg-dialog-icon\s*\{([^}]*)\}", css)
+        self.assertIsNotNone(dlg_icon_rule)
+        self.assertIn("color: #374151;", dlg_icon_rule.group(1))
+        self.assertIn("font-style: normal;", dlg_icon_rule.group(1))
+
+
+class MorphologyGlossaryModuleAndEndpointTests(KnowledgeCase):
+    """Comprehensive morphology glossary matching (character states + specialized parts) and JSON endpoint."""
+
+    def test_character_states_and_inflections_match_in_shown_before_parts(self):
+        traits_list = [
+            (
+                "elytral declivity",
+                [
+                    (
+                        "sculpture",
+                        [
+                            SimpleNamespace(label="tuberculate"),
+                            SimpleNamespace(label="finely reticulate"),
+                            SimpleNamespace(label="not carinate"),
+                            SimpleNamespace(label="subretuse"),
+                            SimpleNamespace(label="shagreened"),
+                            SimpleNamespace(label="alutaceous"),
+                        ],
+                    ),
+                    (
+                        "vestiture",
+                        [
+                            SimpleNamespace(label="glabrous"),
+                            SimpleNamespace(label="subtuberculate"),
+                            SimpleNamespace(label="sclerotised"),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                "antennal club",
+                [
+                    (
+                        "suture",
+                        [
+                            SimpleNamespace(label="procurved"),
+                            SimpleNamespace(label="emarginate"),
+                            SimpleNamespace(label="serrated"),
+                            SimpleNamespace(label="plano-convex"),
+                        ],
+                    ),
+                ],
+            ),
+        ]
+        result = morph_glossary.build_morph_glossary(traits_list)
+        shown_map = dict(result["shown"])
+        shown_terms = [term for term, _ in result["shown"]]
+
+        for expected in (
+            "Tuberculate",
+            "Reticulate",
+            "Carinate",
+            "Retuse",
+            "Shagreened",
+            "Alutaceous",
+            "Glabrous",
+            "Sclerotized",
+            "Procurved",
+            "Emarginate",
+            "Serrate",
+            "Planoconvex",
+            "Elytral declivity",
+            "Antennal club",
+        ):
+            self.assertIn(expected, shown_map)
+            self.assertTrue(shown_map[expected].endswith("."))
+
+        # Character-state definitions appear prominently ahead of body parts and generic attributes
+        self.assertLess(shown_terms.index("Tuberculate"), shown_terms.index("Elytral declivity"))
+        self.assertLess(shown_terms.index("Reticulate"), shown_terms.index("Antennal club"))
+        self.assertLess(shown_terms.index("Carinate"), shown_terms.index("Sculpture / surface"))
+
+    def test_specialized_anatomical_structures_match_accurately(self):
+        parts = [
+            ("abdominal ventrite", "Abdominal ventrite"),
+            ("mycangium", "Mycangium"),
+            ("procoxa", "Procoxa"),
+            ("hypomeron", "Hypomeron"),
+            ("aedeagus", "Aedeagus"),
+            ("antennal scrobe", "Antennal scrobe"),
+            ("pronotal anterior slope", "Pronotal anterior slope"),
+            ("elytral epipleuron", "Elytral epipleuron"),
+            ("elytral humeral angle", "Elytral humeral angle"),
+            ("prosternal process", "Prosternal process"),
+            ("spiculum gastrale", "Spiculum gastrale"),
+            ("penis apodeme", "Penis apodeme"),
+            ("spermatheca", "Spermatheca"),
+            ("proventriculus", "Proventriculus"),
+            ("stridulatory organ", "Stridulatory organ"),
+            ("pygidium", "Pygidium"),
+            ("pregula", "Pregula"),
+        ]
+        traits_list = [(raw, [("shape", [SimpleNamespace(label="cylindrical")])]) for raw, _ in parts]
+        shown_map = dict(morph_glossary.build_morph_glossary(traits_list)["shown"])
+        for _, expected in parts:
+            self.assertIn(expected, shown_map)
+            self.assertGreater(len(shown_map[expected]), 15)
+
+    def test_no_false_positive_substring_matches_and_negations_resolve_cleanly(self):
+        traits_list = [
+            (
+                "body",
+                [
+                    (
+                        "colour",
+                        [
+                            SimpleNamespace(label="reddish-brown"),
+                            SimpleNamespace(label="evident"),
+                            SimpleNamespace(label="escalate"),
+                            SimpleNamespace(label="subequal"),
+                            SimpleNamespace(label="not reticulate"),
+                        ],
+                    ),
+                ],
+            ),
+        ]
+        shown_terms = [term for term, _ in morph_glossary.build_morph_glossary(traits_list)["shown"]]
+        self.assertEqual(shown_terms, ["Reticulate", "Body", "Colour"])
+
+    def test_morphology_glossary_json_endpoint_requires_auth_and_returns_full_glossary(self):
+        url = reverse("morphology_glossary")
+        self.client.logout()
+        anon = self.client.get(url)
+        self.assertEqual(anon.status_code, 302)
+
+        self.client.force_login(self.user)
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("private", resp.headers.get("Cache-Control", ""))
+        self.assertIn("Cookie", resp.headers.get("Vary", ""))
+
+        data = resp.json()
+        self.assertGreaterEqual(data["count"], 250)
+        self.assertEqual(len(data["terms"]), data["count"])
+        term_map = {item["term"]: item for item in data["terms"]}
+        for expected in (
+            "Alutaceous",
+            "Asperate",
+            "Carinate",
+            "Emarginate",
+            "Mycangium",
+            "Hypomeron",
+            "Procoxa",
+            "Reticulate",
+            "Shagreened",
+            "Tuberculate",
+            "Uncus",
+        ):
+            self.assertIn(expected, term_map)
+            self.assertTrue(term_map[expected]["definition"].endswith("."))
+        self.assertGreaterEqual(len(data["sources"]), 4)
+        self.assertTrue(any("Harris" in s["citation"] for s in data["sources"]))
+        self.assertTrue(any("Torre-Bueno" in s["citation"] for s in data["sources"]))
+
+    def test_morphology_glossary_uses_no_em_dashes_or_spaced_en_dashes(self):
+        payload = morph_glossary.full_glossary_payload()
+        for entry in payload["terms"]:
+            for field in ("term", "definition"):
+                val = entry[field]
+                self.assertNotIn("\u2014", val, f"Em-dash in {entry['term']} ({field})")
+                self.assertNotIn(" \u2013 ", val, f"Spaced en-dash in {entry['term']} ({field})")
+        for src in payload["sources"]:
+            cit = src["citation"]
+            self.assertNotIn("\u2014", cit, f"Em-dash in source: {cit}")
+            self.assertNotIn(" \u2013 ", cit, f"Spaced en-dash in source: {cit}")
+        tpl = (
+            Path(settings.BASE_DIR) / "beetlesgallery" / "templates" / "beetles" / "includes" / "taxon_facts.html"
+        ).read_text(encoding="utf-8")
+        dlg_src = tpl[tpl.index('id="kg-morph-glossary-dialog"'):tpl.index("</dialog>", tpl.index('id="kg-morph-glossary-dialog"'))]
+        for forbidden in ("\u2014", "&mdash;", " \u2013 ", " &ndash; "):
+            self.assertNotIn(forbidden, dlg_src)
 
 
 class MedianSizeTests(KnowledgeCase):

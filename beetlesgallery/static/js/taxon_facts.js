@@ -216,6 +216,171 @@
       });
   }
 
+  var morphGlossaryCache = null, morphGlossaryPromise = null;
+
+  function renderFullMorphGlossary(dlg, payload) {
+    if (!dlg || !payload || !Array.isArray(payload.terms)) return;
+    var list = dlg.querySelector("[data-kg-morph-all-list]");
+    var status = dlg.querySelector("[data-kg-morph-all-status]");
+    if (!list || list.dataset.kgLoaded === "1") return;
+    var frag = document.createDocumentFragment();
+    payload.terms.forEach(function (item) {
+      if (!item || !item.term) return;
+      var row = document.createElement("div");
+      var dt = document.createElement("dt");
+      dt.textContent = item.term;
+      var dd = document.createElement("dd");
+      dd.textContent = item.definition || "";
+      row.appendChild(dt);
+      row.appendChild(dd);
+      frag.appendChild(row);
+    });
+    list.replaceChildren(frag);
+    list.dataset.kgLoaded = "1";
+    list.hidden = false;
+    if (status) status.hidden = true;
+  }
+
+  function filterMorphGlossary(dlg) {
+    if (!dlg) return;
+    var input = dlg.querySelector("[data-kg-morph-search]");
+    var empty = dlg.querySelector("[data-kg-morph-empty]");
+    var allWrap = dlg.querySelector("[data-kg-morph-all-wrap]");
+    var allList = dlg.querySelector("[data-kg-morph-all-list]");
+    var query = input ? input.value.trim().toLowerCase() : "";
+    var words = query ? query.split(/\s+/).filter(Boolean) : [];
+    var totalShown = 0;
+    var seenTerms = Object.create(null);
+
+    dlg.querySelectorAll("[data-kg-morph-group]").forEach(function (group) {
+      var groupShown = 0;
+      group.querySelectorAll("dl > div").forEach(function (row) {
+        var dt = row.querySelector("dt");
+        var termKey = dt ? dt.textContent.trim().toLowerCase() : "";
+        var hay = row.textContent.toLowerCase();
+        var match = !words.length || words.every(function (w) { return hay.indexOf(w) !== -1; });
+        row.hidden = !match;
+        if (match) {
+          groupShown++;
+          totalShown++;
+          if (words.length && termKey) seenTerms[termKey] = true;
+        }
+      });
+      group.hidden = words.length > 0 && groupShown === 0;
+    });
+
+    if (allWrap && allList) {
+      var allShown = 0;
+      var allLoaded = allList.dataset.kgLoaded === "1";
+      if (allLoaded) {
+        allList.querySelectorAll(":scope > div").forEach(function (row) {
+          var dt = row.querySelector("dt");
+          var termKey = dt ? dt.textContent.trim().toLowerCase() : "";
+          var hay = row.textContent.toLowerCase();
+          var dup = words.length > 0 && termKey && seenTerms[termKey];
+          var match = !words.length || (!dup && words.every(function (w) { return hay.indexOf(w) !== -1; }));
+          row.hidden = !match;
+          if (match) {
+            allShown++;
+            totalShown++;
+          }
+        });
+      }
+      if (words.length > 0) {
+        if (allLoaded) {
+          allWrap.hidden = allShown === 0;
+          if (allShown > 0 && !allWrap.open) {
+            allWrap.dataset.autoOpened = "1";
+            allWrap.open = true;
+          }
+        } else {
+          allWrap.hidden = false;
+        }
+      } else {
+        allWrap.hidden = false;
+        if (allWrap.dataset.autoOpened === "1") {
+          allWrap.open = false;
+          delete allWrap.dataset.autoOpened;
+        }
+      }
+    }
+
+    if (empty) {
+      var stillLoading = Boolean(allWrap && allList && allList.dataset.kgLoaded !== "1" && words.length > 0 && morphGlossaryPromise);
+      empty.hidden = !words.length || totalShown > 0 || stillLoading;
+    }
+  }
+
+  function ensureFullMorphGlossary(dlg) {
+    if (!dlg) return;
+    var list = dlg.querySelector("[data-kg-morph-all-list]");
+    var status = dlg.querySelector("[data-kg-morph-all-status]");
+    if (!list || list.dataset.kgLoaded === "1") {
+      filterMorphGlossary(dlg);
+      return;
+    }
+    if (morphGlossaryCache) {
+      renderFullMorphGlossary(dlg, morphGlossaryCache);
+      filterMorphGlossary(dlg);
+      return;
+    }
+    if (status) {
+      status.hidden = false;
+      status.innerHTML = '<span class="inline-flex items-center gap-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-xs" aria-hidden="true"></span><span>Loading</span></span>';
+    }
+    var url = dlg.dataset.glossaryUrl || "/taxonomy/morphology-glossary/";
+    if (!morphGlossaryPromise) {
+      morphGlossaryPromise = fetch(url)
+        .then(function (res) {
+          if (res.redirected || !res.ok) throw new Error(res.status);
+          return res.json();
+        })
+        .then(function (data) {
+          morphGlossaryCache = data;
+          morphGlossaryPromise = null;
+          return data;
+        })
+        .catch(function (err) {
+          morphGlossaryPromise = null;
+          throw err;
+        });
+    }
+    morphGlossaryPromise.then(function (data) {
+      if (!dlg.isConnected) return;
+      renderFullMorphGlossary(dlg, data);
+      filterMorphGlossary(dlg);
+    }).catch(function () {
+      if (!dlg.isConnected) return;
+      var st = dlg.querySelector("[data-kg-morph-all-status]");
+      if (st) {
+        st.hidden = false;
+        st.textContent = "The full glossary could not be loaded.";
+      }
+      filterMorphGlossary(dlg);
+    });
+    filterMorphGlossary(dlg);
+  }
+
+  document.addEventListener("input", function (e) {
+    var morphSearch = e.target.closest("[data-kg-morph-search]");
+    if (!morphSearch) return;
+    var dlg = morphSearch.closest("#kg-morph-glossary-dialog");
+    if (!dlg) return;
+    if (morphSearch.value.trim()) ensureFullMorphGlossary(dlg);
+    else filterMorphGlossary(dlg);
+  });
+
+  // <details> toggle does not bubble, so listen in capture phase to lazy-load the full glossary on open
+  document.addEventListener("toggle", function (e) {
+    var wrap = e.target;
+    if (!wrap || !wrap.matches || !wrap.matches("[data-kg-morph-all-wrap]")) return;
+    if (wrap.open) {
+      ensureFullMorphGlossary(wrap.closest("#kg-morph-glossary-dialog"));
+    } else {
+      delete wrap.dataset.autoOpened;
+    }
+  }, true);
+
   document.addEventListener("click", function (e) {
     // Open / close Morphology terms guide modal without toggling its enclosing <details> summary
     var morphOpen = e.target.closest("[data-kg-morph-info]");
@@ -223,7 +388,11 @@
       e.preventDefault();
       e.stopPropagation();
       var morphDlg = document.getElementById("kg-morph-glossary-dialog");
-      if (morphDlg && typeof morphDlg.showModal === "function" && !morphDlg.open) morphDlg.showModal();
+      if (morphDlg && typeof morphDlg.showModal === "function" && !morphDlg.open) {
+        morphDlg.showModal();
+        var body = morphDlg.querySelector(".kg-info-body");
+        if (body) body.scrollTop = 0;
+      }
       return;
     }
     var morphClose = e.target.closest("[data-kg-morph-close]");

@@ -79,6 +79,7 @@ urlpatterns = [
     path('taxonomy/species/<str:species_id>/', knowledge_views.species_page, name='species_page'),
     path('taxonomy/species/<str:species_id>/facts.csv', knowledge_views.species_csv, name='species_csv'),
     path('taxonomy/find/', knowledge_views.taxon_find, name='taxon_find'),
+    path('taxonomy/morphology-glossary/', knowledge_views.morphology_glossary, name='morphology_glossary'),
     path('taxonomy/edits/', knowledge_edit_views.changes, name='fact_changes'),
     path('taxonomy/edits/add/', knowledge_edit_views.fact_add, name='fact_add'),
     path('taxonomy/edits/decide/', knowledge_edit_views.decide, name='fact_decide'),

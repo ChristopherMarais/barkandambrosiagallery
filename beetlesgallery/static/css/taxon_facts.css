@@ -10,7 +10,7 @@
 .kg-inline-edit-link:hover { color: #111827; }
 .kg-note { font-size: 0.8125rem; color: #6b7280; margin: 0.5rem 0; }
 .kg-note a, .kg-more-images { color: #374151; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
-.kg i { font-style: italic; }
+.kg i:not(.fi) { font-style: italic; }
 
 /* Getting around: where this is, a search box, and the taxa before and after */
 .kg-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; margin-bottom: 0.5rem; }
@@ -171,7 +171,7 @@ button.kg-row:hover { background: #f3f4f6; }
 #fact-dialog::backdrop { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); }
 .kg-dialog-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.875rem 1.25rem; background: #f9fafb; border-bottom: 1px solid #e5e7eb; }
 .kg-dialog-title { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 1rem; font-weight: 700; color: #111827; margin: 0; }
-.kg-dialog-icon { display: inline-flex; align-items: center; justify-content: center; font-size: 0.95rem; line-height: 1; color: #6b7280; }
+.kg-dialog-icon { display: inline-flex; align-items: center; justify-content: center; font-size: 0.95rem; line-height: 1; color: #374151; font-style: normal; }
 .kg-dialog-inner { padding: 1.25rem; overflow-y: auto; flex: 1 1 auto; min-height: 0; background: #fff; }
 .kg-dialog-foot { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; padding: 0.75rem 1.25rem; background: #f9fafb; border-top: 1px solid #e5e7eb; }
 .kg-close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 0.375rem; color: #9ca3af; background: transparent; transition: color 0.15s, background-color 0.15s; cursor: pointer; }
@@ -480,19 +480,37 @@ button.kg-row:hover { background: #f3f4f6; }
 .kg-info-foot { display: flex; justify-content: flex-end; padding: 0.75rem 1.25rem; border-top: 1px solid #e5e7eb; background: #f9fafb; }
 
 /* Inline section info icon button (e.g. Morphology terms guide inside <summary>) */
-.kg-section-info-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.65rem; height: 1.65rem; padding: 0; border-radius: 0.375rem; border: 1px solid #d1d5db; background: #fff; color: #4b5563; font-size: 0.8rem; line-height: 1; transition: background-color 0.15s, color 0.15s, border-color 0.15s; cursor: pointer; }
-.kg-section-info-btn i { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.kg-section-info-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.65rem; height: 1.65rem; padding: 0; border-radius: 0.375rem; border: 1px solid #d1d5db; background: #fff; color: #374151; font-size: 0.8rem; line-height: 1; transition: background-color 0.15s, color 0.15s, border-color 0.15s; cursor: pointer; }
+.kg-section-info-btn i { display: inline-flex; align-items: center; justify-content: center; line-height: 1; color: #374151; font-style: normal; }
 .kg-section-info-btn:hover,
 .kg-section-info-btn:focus-visible { background: #f3f4f6; border-color: #9ca3af; color: #111827; }
+.kg-section-info-btn:hover i,
+.kg-section-info-btn:focus-visible i { color: #111827; }
 
 /* Morphology terms guide dialog (standardized site modal chrome) */
 #kg-morph-glossary-dialog { width: min(38rem, calc(100vw - 1.5rem)); max-height: min(86vh, 44rem); padding: 0; border: 0; border-radius: 0.75rem; background: #fff; overflow: hidden; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); }
 #kg-morph-glossary-dialog[open] { display: flex; flex-direction: column; }
 #kg-morph-glossary-dialog::backdrop { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); }
 #kg-morph-glossary-dialog .kg-info-title { display: inline-flex; align-items: center; gap: 0.5rem; }
-.kg-morph-subhead { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; margin: 1.15rem 0 0.55rem; }
-.kg-morph-subhead:first-child { margin-top: 0; }
-.kg-morph-dashed-note { margin: 1.15rem 0 0; padding: 0.65rem 0.8rem; border-radius: 0.5rem; background: #f9fafb; border: 1px dashed #9ca3af; font-size: 0.8125rem; line-height: 1.5; color: #4b5563; }
+.kg-morph-search-wrap { position: sticky; top: -1.15rem; z-index: 2; margin: -1.15rem -1.25rem 0.9rem; padding: 0.85rem 1.25rem 0.75rem; background: #fff; border-bottom: 1px solid #f3f4f6; }
+.kg-morph-search { min-height: 2.25rem; }
+.kg-morph-group { margin-top: 1.15rem; }
+.kg-morph-group:first-of-type { margin-top: 0; }
+.kg-morph-group[hidden] { display: none; }
+.kg-morph-subhead { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; margin: 0 0 0.55rem; }
+.kg-info-list > div[hidden] { display: none; }
+.kg-morph-all { margin-top: 1.15rem; border: 1px solid #e5e7eb; border-radius: 0.5rem; background: #fff; }
+.kg-morph-all[hidden] { display: none; }
+.kg-morph-all-summary { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.55rem 0.8rem; cursor: pointer; list-style: none; font-size: 0.85rem; font-weight: 600; color: #111827; user-select: none; }
+.kg-morph-all-summary::-webkit-details-marker { display: none; }
+.kg-morph-all-summary:hover { background: #f9fafb; border-radius: 0.5rem; }
+.kg-morph-all[open] > .kg-morph-all-summary { border-bottom: 1px solid #f3f4f6; border-radius: 0.5rem 0.5rem 0 0; }
+.kg-morph-all[open] > .kg-morph-all-summary .kg-collapsible-chevron { transform: rotate(180deg); }
+.kg-morph-all-body { padding: 0.7rem 0.8rem; }
+.kg-morph-sources { margin-top: 1.25rem; padding-top: 0.9rem; border-top: 1px solid #e5e7eb; }
+.kg-morph-sources-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.78rem; line-height: 1.45; color: #4b5563; }
+.kg-morph-sources-list a { color: #374151; text-decoration: underline; text-underline-offset: 2px; }
+.kg-morph-sources-list a:hover { color: #111827; }
 
 /* Median size summary box inside Size section */
 .kg-size-medians { display: flex; flex-direction: column; gap: 0.3rem; padding: 0.55rem 0.75rem; margin-bottom: 0.55rem; border-radius: 0.5rem; background: #f9fafb; border: 1px solid #e5e7eb; }

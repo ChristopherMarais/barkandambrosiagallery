@@ -306,6 +306,8 @@ morph_game_seed_next,GET,sign in,no access,no access,no access,no access,no acce
 morph_game_seed_next,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
 morph_game_seed_save,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
 morph_game_seed_save,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
+morphology_glossary,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+morphology_glossary,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 my_account,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 my_account,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 password_reset,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
