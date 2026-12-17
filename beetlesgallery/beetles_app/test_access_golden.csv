@@ -215,6 +215,8 @@ group_open,GET,sign in,no access,no access,no access,no access,no access,no acce
 group_open,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to group_page,no access,no access,to group_page
 group_page,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 group_page,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+group_publications,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+group_publications,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 group_shared,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
 group_shared,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 image_browser,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
@@ -378,6 +380,8 @@ species_images,GET,bad request,bad request,bad request,bad request,bad request,b
 species_images,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 species_page,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 species_page,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+species_publications,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+species_publications,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 start_batch_download,GET,sign in,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser
 start_batch_download,POST,sign in,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser
 stream_updates,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page

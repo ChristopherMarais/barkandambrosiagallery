@@ -331,6 +331,187 @@
   }
 
   var morphGlossaryCache = null, morphGlossaryPromise = null;
+  var pubsReqSeq = 0, pubsSearchTimer = null;
+  var pubsState = { dlg: null, url: "", page: 1, totalPages: 1, query: "" };
+
+  function formatCount(n) {
+    return typeof window.digitGroupsText === "function" ? window.digitGroupsText(n) : String(n);
+  }
+
+  function safeHttpUrl(raw) {
+    var text = typeof raw === "string" ? raw.trim() : "";
+    if (!/^https?:\/\//i.test(text)) return "";
+    try {
+      var parsed = new URL(text);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") return parsed.href;
+    } catch (err) {
+      return "";
+    }
+    return "";
+  }
+
+  function renderPublicationsPayload(dlg, data) {
+    var listEl = dlg.querySelector("[data-kg-pubs-list]");
+    var loadingEl = dlg.querySelector("[data-kg-pubs-loading]");
+    var emptyEl = dlg.querySelector("[data-kg-pubs-empty]");
+    var errorEl = dlg.querySelector("[data-kg-pubs-error]");
+    var summaryEl = dlg.querySelector("[data-kg-pubs-summary]");
+    var statusEl = dlg.querySelector("[data-kg-pubs-status]");
+    var prevBtn = dlg.querySelector("[data-kg-pubs-prev]");
+    var nextBtn = dlg.querySelector("[data-kg-pubs-next]");
+    var bodyEl = dlg.querySelector("[data-kg-pubs-body]");
+
+    var total = Number(data.total || 0);
+    var filteredTotal = Number(data.filtered_total || 0);
+    var page = Number(data.page || 1);
+    var totalPages = Number(data.total_pages || 1);
+    var start = Number(data.start || 0);
+    var end = Number(data.end || 0);
+    var query = String(data.query || "");
+    var items = Array.isArray(data.items) ? data.items : [];
+
+    pubsState.page = page;
+    pubsState.totalPages = totalPages;
+    pubsState.query = query;
+
+    if (loadingEl) loadingEl.hidden = true;
+    if (errorEl) errorEl.hidden = true;
+    if (bodyEl) bodyEl.removeAttribute("aria-busy");
+
+    if (summaryEl) {
+      var noun = total === 1 ? " publication" : " publications";
+      if (query) {
+        summaryEl.textContent = formatCount(filteredTotal) + " of " + formatCount(total) + noun;
+      } else {
+        summaryEl.textContent = formatCount(total) + noun;
+      }
+    }
+
+    if (listEl) {
+      if (!items.length) {
+        listEl.replaceChildren();
+        listEl.hidden = true;
+        if (emptyEl) emptyEl.hidden = false;
+      } else {
+        var frag = document.createDocumentFragment();
+        items.forEach(function (item) {
+          var li = document.createElement("li");
+          var href = safeHttpUrl(item && item.link);
+          var citation = (item && item.citation) ? String(item.citation) : href;
+          if (href) {
+            var a = document.createElement("a");
+            a.href = href;
+            a.target = "_blank";
+            a.rel = "noopener";
+            a.appendChild(document.createTextNode(citation + " "));
+            var ext = document.createElement("i");
+            ext.className = "fi fi-rr-arrow-up-right-from-square kg-pubs-ext-icon";
+            ext.setAttribute("aria-hidden", "true");
+            a.appendChild(ext);
+            li.appendChild(a);
+          } else {
+            var span = document.createElement("span");
+            span.textContent = citation;
+            li.appendChild(span);
+          }
+          var factsCount = Number((item && item.facts) || 0);
+          if (factsCount > 0) {
+            var meta = document.createElement("small");
+            meta.textContent = formatCount(factsCount) + (factsCount === 1 ? " fact" : " facts");
+            li.appendChild(meta);
+          }
+          frag.appendChild(li);
+        });
+        listEl.replaceChildren(frag);
+        listEl.hidden = false;
+        if (emptyEl) emptyEl.hidden = true;
+      }
+    }
+
+    if (statusEl) {
+      if (filteredTotal > 0) {
+        statusEl.textContent = "Showing " + formatCount(start) + " to " + formatCount(end) + " of " + formatCount(filteredTotal);
+      } else {
+        statusEl.textContent = query ? "0 matching" : "0 publications";
+      }
+    }
+    if (prevBtn) prevBtn.disabled = page <= 1;
+    if (nextBtn) nextBtn.disabled = page >= totalPages;
+
+    if (bodyEl) {
+      var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (typeof bodyEl.scrollTo === "function") {
+        bodyEl.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+      } else {
+        bodyEl.scrollTop = 0;
+      }
+    }
+  }
+
+  function fetchPublicationsPage(dlg, url, page, query) {
+    if (!dlg || !url) return;
+    var seq = ++pubsReqSeq;
+    var cleanQuery = (query || "").trim();
+    pubsState = { dlg: dlg, url: url, page: page, totalPages: pubsState.totalPages || 1, query: cleanQuery };
+
+    var listEl = dlg.querySelector("[data-kg-pubs-list]");
+    var loadingEl = dlg.querySelector("[data-kg-pubs-loading]");
+    var emptyEl = dlg.querySelector("[data-kg-pubs-empty]");
+    var errorEl = dlg.querySelector("[data-kg-pubs-error]");
+    var prevBtn = dlg.querySelector("[data-kg-pubs-prev]");
+    var nextBtn = dlg.querySelector("[data-kg-pubs-next]");
+    var bodyEl = dlg.querySelector("[data-kg-pubs-body]");
+
+    if (loadingEl) loadingEl.hidden = false;
+    if (emptyEl) emptyEl.hidden = true;
+    if (errorEl) errorEl.hidden = true;
+    if (listEl) listEl.hidden = true;
+    if (bodyEl) bodyEl.setAttribute("aria-busy", "true");
+    if (prevBtn) prevBtn.disabled = true;
+    if (nextBtn) nextBtn.disabled = true;
+
+    var sep = url.indexOf("?") === -1 ? "?" : "&";
+    var fullUrl = url + sep + "page=" + encodeURIComponent(String(page)) + "&page_size=20";
+    if (cleanQuery) fullUrl += "&q=" + encodeURIComponent(cleanQuery);
+
+    beginTabLoad();
+    fetch(fullUrl, {
+      credentials: "same-origin",
+      headers: { "Accept": "application/json", "X-Requested-With": "XMLHttpRequest" }
+    })
+      .then(function (res) {
+        if (res.redirected || !res.ok) throw new Error(String(res.status));
+        return res.json();
+      })
+      .then(function (data) {
+        if (seq !== pubsReqSeq || !dlg.isConnected) return;
+        renderPublicationsPayload(dlg, data || {});
+      })
+      .catch(function () {
+        if (seq !== pubsReqSeq || !dlg.isConnected) return;
+        if (loadingEl) loadingEl.hidden = true;
+        if (listEl) listEl.hidden = true;
+        if (emptyEl) emptyEl.hidden = true;
+        if (errorEl) errorEl.hidden = false;
+        if (bodyEl) bodyEl.removeAttribute("aria-busy");
+        if (prevBtn) prevBtn.disabled = true;
+        if (nextBtn) nextBtn.disabled = true;
+      })
+      .finally(endTabLoad);
+  }
+
+  function closePublicationsDialog(dlg) {
+    clearTimeout(pubsSearchTimer);
+    pubsReqSeq++;
+    if (dlg && dlg.open) dlg.close();
+  }
+
+  document.addEventListener("close", function (e) {
+    if (e.target && e.target.id === "kg-publications-dialog") {
+      clearTimeout(pubsSearchTimer);
+      pubsReqSeq++;
+    }
+  }, true);
 
   function renderFullMorphGlossary(dlg, payload) {
     if (!dlg || !payload || !Array.isArray(payload.terms)) return;
@@ -476,12 +657,38 @@
   }
 
   document.addEventListener("input", function (e) {
+    var pubsSearch = e.target.closest("[data-kg-pubs-search]");
+    if (pubsSearch) {
+      var pubsDlg = pubsSearch.closest("#kg-publications-dialog");
+      if (!pubsDlg) return;
+      var url = pubsState.url || pubsDlg.getAttribute("data-pubs-url") || "";
+      var q = pubsSearch.value.trim();
+      clearTimeout(pubsSearchTimer);
+      var delay = q ? 200 : 0;
+      pubsSearchTimer = setTimeout(function () {
+        fetchPublicationsPage(pubsDlg, url, 1, q);
+      }, delay);
+      return;
+    }
     var morphSearch = e.target.closest("[data-kg-morph-search]");
     if (!morphSearch) return;
     var dlg = morphSearch.closest("#kg-morph-glossary-dialog");
     if (!dlg) return;
     if (morphSearch.value.trim()) ensureFullMorphGlossary(dlg);
     else filterMorphGlossary(dlg);
+  });
+
+  document.addEventListener("search", function (e) {
+    var pubsSearch = e.target && e.target.closest ? e.target.closest("[data-kg-pubs-search]") : null;
+    if (!pubsSearch) return;
+    var pubsDlg = pubsSearch.closest("#kg-publications-dialog");
+    if (!pubsDlg) return;
+    var q = pubsSearch.value.trim();
+    if (q !== pubsState.query) {
+      clearTimeout(pubsSearchTimer);
+      var url = pubsState.url || pubsDlg.getAttribute("data-pubs-url") || "";
+      fetchPublicationsPage(pubsDlg, url, 1, q);
+    }
   });
 
   // <details> toggle does not bubble, so listen in capture phase to lazy-load the full glossary on open
@@ -505,6 +712,19 @@
   }, true);
 
   document.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && e.target && e.target.closest) {
+      var pubsInput = e.target.closest("[data-kg-pubs-search]");
+      if (pubsInput) {
+        e.preventDefault();
+        var pubsDlg = pubsInput.closest("#kg-publications-dialog");
+        if (pubsDlg) {
+          clearTimeout(pubsSearchTimer);
+          var url = pubsState.url || pubsDlg.getAttribute("data-pubs-url") || "";
+          fetchPublicationsPage(pubsDlg, url, 1, pubsInput.value.trim());
+        }
+        return;
+      }
+    }
     var tab = e.target && e.target.closest ? e.target.closest("[data-kg-tab]") : null;
     if (!tab) return;
     var tablist = tab.closest('[role="tablist"]');
@@ -529,6 +749,55 @@
   });
 
   document.addEventListener("click", function (e) {
+    // Open / close / paginate lazy-loaded Publications modal
+    var pubsOpen = e.target.closest("[data-kg-pubs-open]");
+    if (pubsOpen) {
+      e.preventDefault();
+      var scope = pubsOpen.closest(".kg") || document;
+      var pubsDlg = scope.querySelector("#kg-publications-dialog") || document.getElementById("kg-publications-dialog");
+      if (!pubsDlg) return;
+      var pubsUrl = pubsOpen.getAttribute("data-pubs-url") || pubsDlg.getAttribute("data-pubs-url") || "";
+      var pubsInput = pubsDlg.querySelector("[data-kg-pubs-search]");
+      if (pubsInput) pubsInput.value = "";
+      clearTimeout(pubsSearchTimer);
+      pubsState = { dlg: pubsDlg, url: pubsUrl, page: 1, totalPages: 1, query: "" };
+      if (!pubsDlg.open && typeof pubsDlg.showModal === "function") pubsDlg.showModal();
+      fetchPublicationsPage(pubsDlg, pubsUrl, 1, "");
+      return;
+    }
+    var pubsPrev = e.target.closest("[data-kg-pubs-prev]");
+    if (pubsPrev) {
+      var prevDlg = pubsPrev.closest("#kg-publications-dialog");
+      if (prevDlg && pubsState.page > 1) {
+        fetchPublicationsPage(prevDlg, pubsState.url || prevDlg.getAttribute("data-pubs-url") || "", pubsState.page - 1, pubsState.query);
+      }
+      return;
+    }
+    var pubsNext = e.target.closest("[data-kg-pubs-next]");
+    if (pubsNext) {
+      var nextDlg = pubsNext.closest("#kg-publications-dialog");
+      if (nextDlg && pubsState.page < pubsState.totalPages) {
+        fetchPublicationsPage(nextDlg, pubsState.url || nextDlg.getAttribute("data-pubs-url") || "", pubsState.page + 1, pubsState.query);
+      }
+      return;
+    }
+    var pubsRetry = e.target.closest("[data-kg-pubs-retry]");
+    if (pubsRetry) {
+      var retryDlg = pubsRetry.closest("#kg-publications-dialog");
+      if (retryDlg) {
+        fetchPublicationsPage(retryDlg, pubsState.url || retryDlg.getAttribute("data-pubs-url") || "", pubsState.page || 1, pubsState.query);
+      }
+      return;
+    }
+    var pubsClose = e.target.closest("[data-kg-pubs-close]");
+    if (pubsClose) {
+      closePublicationsDialog(pubsClose.closest("dialog"));
+      return;
+    }
+    if (e.target && e.target.id === "kg-publications-dialog" && e.target.open) {
+      closePublicationsDialog(e.target);
+      return;
+    }
     // Open / close Morphology terms guide modal without toggling its enclosing <details> summary
     var morphOpen = e.target.closest("[data-kg-morph-info]");
     if (morphOpen) {
