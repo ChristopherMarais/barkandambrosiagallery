@@ -83,7 +83,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
             </div>
             <div>
                 <dt>Box colours &amp; confidence vibrancy</dt>
-                <dd>Detected boxes are coloured by taxonomic group and modulated by prediction confidence: brighter, more vibrant borders indicate higher confidence, while faded borders reflect lower confidence. Use the confidence slider to filter detections live.</dd>
+                <dd>Detected boxes are coloured by taxonomic group and modulated by prediction confidence: brighter, more vibrant borders indicate higher confidence, while faded borders reflect lower confidence. Two-stage models provide separate Detection and Classification sliders to filter box and taxonomic confidence independently, while one-stage detectors use a single Confidence slider.</dd>
             </div>
             <div>
                 <dt>Confidence and uncertain species (?)</dt>
@@ -254,13 +254,20 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
         <div id="confidenceBar" class="hidden bg-white px-4 py-3 rounded-xl border border-gray-200 shadow-xs" data-testid="confidence-bar">
             {# On phones the slider gets a row of its own, so it is wide enough for a thumb #}
             <div class="flex flex-wrap sm:flex-nowrap items-center gap-x-3">
-                <label for="confRange" class="shrink-0 text-xs font-bold text-gray-500 uppercase tracking-wide">Confidence</label>
+                <label for="confRange" id="confLabel" class="shrink-0 text-xs font-bold text-gray-500 uppercase tracking-wide whitespace-nowrap">Confidence</label>
                 <input type="range" id="confRange" min="{{ lowest_threshold|stringformat:'s' }}" max="0.99" step="0.01" value="{{ keep_threshold|stringformat:'s' }}"
                     aria-describedby="confCount" data-testid="confidence-slider"
                     class="order-last sm:order-none w-full sm:w-auto sm:flex-1 min-w-0 h-8 cursor-pointer accent-gray-600 rounded-sm">
                 <span id="confValue" class="ml-auto sm:ml-0 w-10 shrink-0 text-right text-sm font-mono tabular-nums text-gray-700" aria-hidden="true">{% widthratio keep_threshold 1 100 %}%</span>
             </div>
-            <p id="confCount" class="text-xs text-gray-600" role="status" aria-live="polite" data-testid="confidence-count"></p>
+            <div id="clsConfRow" class="hidden mt-2 flex flex-wrap sm:flex-nowrap items-center gap-x-3" data-testid="classification-confidence-row">
+                <label for="clsConfRange" class="shrink-0 w-32 text-xs font-bold text-gray-500 uppercase tracking-wide whitespace-nowrap">Classification</label>
+                <input type="range" id="clsConfRange" min="0" max="0.99" step="0.01" value="0"
+                    aria-describedby="confCount" data-testid="classification-slider"
+                    class="order-last sm:order-none w-full sm:w-auto sm:flex-1 min-w-0 h-8 cursor-pointer accent-gray-600 rounded-sm">
+                <span id="clsConfValue" class="ml-auto sm:ml-0 w-10 shrink-0 text-right text-sm font-mono tabular-nums text-gray-700" aria-hidden="true">0%</span>
+            </div>
+            <p id="confCount" class="mt-1 text-xs text-gray-600" role="status" aria-live="polite" data-testid="confidence-count"></p>
             <p id="keepHint" class="hidden mt-0.5 text-xs text-gray-500" data-testid="keep-hint">Boxes under {% widthratio keep_threshold 1 100 %}% are not kept in the gallery.</p>
         </div>
 
@@ -373,8 +380,12 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Elements ---
     const ui = {
         fileInput: document.getElementById('fileInput'),
+        confLabel: document.getElementById('confLabel'),
         confRange: document.getElementById('confRange'),
         confValue: document.getElementById('confValue'),
+        clsConfRow: document.getElementById('clsConfRow'),
+        clsConfRange: document.getElementById('clsConfRange'),
+        clsConfValue: document.getElementById('clsConfValue'),
         previewImage: document.getElementById('previewImage'),
         imageWrapper: document.getElementById('imageWrapper'),
         placeholder: document.getElementById('placeholderState'),
@@ -440,6 +451,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- State ---
     let state = {
         detections: [],   // every box IBBI-AI found (down to the lowest threshold), surest first
+        hasSeparateClassification: false, // two-stage pipeline models filter detection and classification separately
         kept: false,   // the photo, or its records, kept IBBI-AI's boxes (only those at keepThreshold or more)
         keepThreshold: {{ keep_threshold|stringformat:'s' }},
         classNames: [],
@@ -554,15 +566,53 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- The confidence slider: filters the boxes, the list and the chart in the browser, never asks IBBI-AI again ---
     const boxScore = det => det.score ?? det.confidence ?? 0;
     const threshold = () => parseFloat(ui.confRange.value);
-    const isShown = i => boxScore(state.detections[i]) >= threshold();
+    const clsThreshold = () => (state.hasSeparateClassification && ui.clsConfRange ? parseFloat(ui.clsConfRange.value) || 0 : 0);
+
+    function isShown(i) {
+        const det = state.detections[i];
+        if (!det || !(boxScore(state.detections[i]) >= threshold())) return false;
+        const clsMin = clsThreshold();
+        if (clsMin > 0) {
+            if (isUnrecognised(det)) return false;
+            if ((Number(confidenceOf(det)) || 0) < clsMin) return false;
+        }
+        return true;
+    }
+
+    function syncConfidenceSliders(hasSeparate) {
+        state.hasSeparateClassification = !!hasSeparate;
+        if (ui.confLabel) {
+            ui.confLabel.textContent = state.hasSeparateClassification ? 'Detection' : 'Confidence';
+            ui.confLabel.classList.toggle('w-32', state.hasSeparateClassification);
+        }
+        if (ui.clsConfRow) {
+            ui.clsConfRow.classList.toggle('hidden', !state.hasSeparateClassification);
+        }
+        if (ui.clsConfRange) {
+            ui.clsConfRange.value = '0';
+        }
+        if (ui.clsConfValue) {
+            ui.clsConfValue.textContent = '0%';
+        }
+    }
 
     function applyThreshold() {
         const pct = Math.round(threshold() * 100);
         ui.confValue.textContent = `${pct}%`;
         ui.confRange.setAttribute('aria-valuetext', `${pct}%`);
+        const clsPct = Math.round(clsThreshold() * 100);
+        if (ui.clsConfValue) ui.clsConfValue.textContent = `${clsPct}%`;
+        if (ui.clsConfRange) ui.clsConfRange.setAttribute('aria-valuetext', `${clsPct}%`);
         const total = state.detections.length;
         const shown = state.detections.filter((_, i) => isShown(i)).length;
-        ui.confCount.textContent = `${shown} of ${total} ${total === 1 ? 'beetle' : 'beetles'} above ${pct}%`;
+        const noun = total === 1 ? 'beetle' : 'beetles';
+        if (!state.hasSeparateClassification) {
+            ui.confCount.textContent = `${shown} of ${total} ${noun} above ${pct}%`;
+        } else if (clsPct === 0) {
+            ui.confCount.textContent = `${shown} of ${total} ${noun} above ${pct}% detection`;
+        } else {
+            ui.confCount.textContent = `${shown} of ${total} ${noun} above ${pct}% detection, ${clsPct}% classification`;
+        }
         ui.tagsContainer.querySelectorAll('[data-index]').forEach(tag => {
             tag.classList.toggle('hidden', !isShown(Number(tag.dataset.index)));
         });
@@ -583,12 +633,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (index !== -1) { updateChartData(index); return; }
         ui.ranksPanel.classList.add('hidden');
         renderFlag(null);
-        ui.chartLabel.textContent = state.detections.length ? 'Move the slider left to see boxes' : 'No beetles found';
+        const emptyHint = state.hasSeparateClassification ? 'Move the sliders left to see boxes' : 'Move the slider left to see boxes';
+        ui.chartLabel.textContent = state.detections.length ? emptyHint : 'No beetles found';
         ui.chartLabel.className = 'text-xs font-medium text-gray-500 bg-gray-100 px-2 py-1 rounded-sm';
         ui.chartLabel.style.backgroundColor = '';
     }
 
     ui.confRange.addEventListener('input', applyThreshold);
+    if (ui.clsConfRange) ui.clsConfRange.addEventListener('input', applyThreshold);
 
     // A name that is in our species list links to what we know about it; the server says where (taxon_links.py).
     // In a new tab, because the result lives only in this page. Only the site's own addresses become links.
@@ -1165,6 +1217,7 @@ document.addEventListener('DOMContentLoaded', () => {
         state.selectedIndex = -1;
         state.hoveredIndex = -1;
         state.flagged = new Map();
+        syncConfidenceSliders(false);
         renderFlag(null);
         ui.analysisDetails.classList.add('hidden');
         ui.confidenceBar.classList.add('hidden');
@@ -1725,6 +1778,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 state.flagged = new Map();
                 state.selectedIndex = -1;
                 state.hoveredIndex = -1;
+                const isPipeline = data.model_kind === 'pipeline'
+                    || state.detections.some(d => d && d.levels && typeof d.levels === 'object');
+                syncConfidenceSliders(isPipeline);
 
                 ui.analysisDetails.classList.remove('hidden');
                 initChart();

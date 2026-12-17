@@ -2008,6 +2008,16 @@ def tool_classify(request):
                     "message": "Processing failed. Please try again later."
                 }, status=500)
             data["keep_threshold"] = classify_assist.KEEP_THRESHOLD   # what was kept, whatever the slider says
+            resolved_key = ibbi_models.resolve(data.get("model_used") or architecture)
+            data["model_kind"] = (
+                ibbi_models.MODELS[resolved_key]["kind"]
+                if resolved_key
+                else (
+                    "pipeline"
+                    if any(isinstance(d, dict) and isinstance(d.get("levels"), dict) for d in (data.get("detections") or []))
+                    else "detector"
+                )
+            )
             # Only users allowed to flag images get roi_id for kept boxes on the AI page
             if example_asset is not None or not has_area(request.user, FLAG_IMAGES):
                 for det in data.get("detections") or []:
