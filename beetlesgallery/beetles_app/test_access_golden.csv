@@ -97,6 +97,8 @@ bulk_validate_filters,GET,sign in,no access,no access,no access,no access,no acc
 bulk_validate_filters,POST,sign in,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,wrong method
 bulk_validate_image_detail,GET,sign in,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,no access,no access,no access,page
 bulk_validate_image_detail,POST,sign in,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,wrong method
+bulk_validate_roi_orientation,GET,sign in,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,wrong method
+bulk_validate_roi_orientation,POST,sign in,no access,no access,no access,no access,no access,no access,no access,bad request,no access,no access,no access,no access,no access,no access,no access,bad request
 changes_csv,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,page
 changes_csv,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,wrong method
 comment_hide,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method

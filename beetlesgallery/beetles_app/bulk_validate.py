@@ -7,6 +7,7 @@ same user).
 from collections import defaultdict
 from datetime import timedelta
 import hashlib
+import json
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from django.contrib import messages
@@ -22,11 +23,30 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import patch_vary_headers
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_POST
 
-from . import identification, predictions, taxon_links
+from . import (
+    game,
+    game_levels,
+    identification,
+    orient_game,
+    orient_game_rules,
+    orient_game_scores,
+    predictions,
+    taxon_links,
+)
 from .areas import BOXES, BULK_VALIDATE, area_required, has_area
-from .models import IMAGE_VALIDATED, Beetles, ImageAsset, ImageLock, ModelPrediction, record_roi_history
+from .models import (
+    IMAGE_VALIDATED,
+    Beetles,
+    GameAnswer,
+    ImageAsset,
+    ImageLock,
+    LabelReview,
+    ModelPrediction,
+    OrientReview,
+    record_roi_history,
+)
 
 PER_PAGE = 48
 MAX_AT_ONCE = 500
@@ -215,6 +235,98 @@ def _min_roi_best_ai_conf_subquery():
     )
 
 
+def _settled_species_proposals_for_unvalidated(roi_ids=None):
+    """
+    Return ``{roi_id: consensus_entry}`` for unvalidated boxed ROIs without a ``taxon`` that have
+    a non-dismissed trusted game species proposal (``trusted_rank == 'species'`` and resolved ``taxon``).
+    Short-circuits in one lightweight query when no unnamed unvalidated ROIs have game answers.
+    """
+    ans_qs = GameAnswer.objects.filter(
+        is_check=False,
+        skipped=False,
+        roi__is_deleted=False,
+        roi__bbox_x__isnull=False,
+        roi__taxon__isnull=True,
+        roi__image_asset__is_deleted=False,
+        roi__image_asset__is_validated=False,
+    ).exclude(mode__in=["odd", "select"])
+    if roi_ids is not None:
+        ids = list(roi_ids)
+        if not ids:
+            return {}
+        ans_qs = ans_qs.filter(roi_id__in=ids)
+    candidate_ids = list(ans_qs.values_list("roi_id", flat=True).distinct())
+    if not candidate_ids:
+        return {}
+
+    latest_decision = {}
+    for rid, dec in LabelReview.objects.filter(roi_id__in=candidate_ids).values_list("roi_id", "decision"):
+        latest_decision.setdefault(rid, dec)  # Meta.ordering = ["-reviewed_at"]
+    active_ids = [rid for rid in candidate_ids if latest_decision.get(rid) != LabelReview.Decision.DISMISSED]
+    if not active_ids:
+        return {}
+
+    out = {}
+    for entry in game.consensus(roi_ids=active_ids, voters=game_levels.suggestion_voters()):
+        if entry.get("trusted_rank") == "species" and entry.get("taxon") is not None:
+            out[entry["roi"].id] = entry
+    return out
+
+
+def _eligible_unvalidated_images():
+    """
+    Base queryset of unvalidated images ready for Multi-validate:
+    - Has at least one active boxed ROI (``is_deleted=False``, ``bbox_x__isnull=False``), AND
+    - EVERY active boxed ROI on the image has BOTH:
+      1. A species label (``taxon_id``) OR an AI prediction (``ModelPrediction``) OR a trusted game species proposal.
+      2. A valid propagatable orientation (``canonical_orientation(aspect)``) OR a settled Orientation game proposal.
+    Uses constant O(1) batched queries regardless of how many images are listed.
+    """
+    boxed_rois = Beetles.objects.filter(is_deleted=False, bbox_x__isnull=False)
+
+    distinct_aspects = list(
+        boxed_rois.filter(
+            image_asset__is_deleted=False,
+            image_asset__is_validated=False,
+        )
+        .exclude(Q(aspect__isnull=True) | Q(aspect=""))
+        .values_list("aspect", flat=True)
+        .distinct()
+    )
+    valid_aspect_values = [
+        raw for raw in distinct_aspects
+        if orient_game_rules.is_propagatable(orient_game_rules.canonical_orientation(raw))
+    ]
+    settled_orient_props = orient_game_scores.orient_proposals(include_reviewed=False, only_settled=True)
+    settled_orient_ids = list(settled_orient_props.keys())
+    if not valid_aspect_values and not settled_orient_ids:
+        return ImageAsset.objects.none()
+
+    species_props = _settled_species_proposals_for_unvalidated()
+    species_prop_ids = list(species_props.keys())
+
+    images = ImageAsset.objects.filter(is_deleted=False, is_validated=False).filter(
+        Exists(boxed_rois.filter(image_asset=OuterRef("pk")))
+    )
+
+    missing_species = boxed_rois.filter(
+        image_asset=OuterRef("pk"),
+        taxon__isnull=True,
+    ).exclude(Exists(ModelPrediction.objects.filter(roi_id=OuterRef("pk"))))
+    if species_prop_ids:
+        missing_species = missing_species.exclude(pk__in=species_prop_ids)
+    images = images.exclude(Exists(missing_species))
+
+    has_orient_q = Q()
+    if valid_aspect_values:
+        has_orient_q |= Q(aspect__in=valid_aspect_values)
+    if settled_orient_ids:
+        has_orient_q |= Q(pk__in=settled_orient_ids)
+    missing_orient = boxed_rois.filter(image_asset=OuterRef("pk")).exclude(has_orient_q)
+    images = images.exclude(Exists(missing_orient))
+    return images
+
+
 def unvalidated_images(
     q="",
     source="",
@@ -232,14 +344,13 @@ def unvalidated_images(
     now=None,
 ):
     """
-    Unvalidated images that have at least one box (only those can be validated). Supports backwards-compatible
-    params (``q``, ``source``, ``named_only``, ``types_only``, ``photographer``), ROI-oriented facets,
-    annotation lock status, AI-uploaded filter, overlap & low-AI-confidence review filters, and sorting.
+    Unvalidated images ready for Multi-validate (every boxed ROI has both a species label/suggestion and an
+    orientation value/suggestion). Supports backwards-compatible params (``q``, ``source``, ``named_only``,
+    ``types_only``, ``photographer``), ROI-oriented facets, annotation lock status, AI-uploaded filter,
+    overlap & low-AI-confidence review filters, and sorting.
     """
     rois = Beetles.objects.filter(is_deleted=False)
-    images = ImageAsset.objects.filter(is_deleted=False, is_validated=False).filter(
-        Exists(rois.filter(image_asset=OuterRef("pk"), bbox_x__isnull=False))
-    )
+    images = _eligible_unvalidated_images()
     if q:
         matched_rois = rois.filter(image_asset=OuterRef("pk")).filter(
             Q(taxon__scientific_name__icontains=q)
@@ -360,12 +471,10 @@ def unvalidated_images(
 
 def _build_filter_groups(active_facets):
     """
-    Build collapsible filter drawer options across all currently unvalidated images with boxes in one SQL
+    Build collapsible filter drawer options across all currently eligible Multi-validate images in one SQL
     aggregate query (plus photographer autocomplete suggestions).
     """
-    base_pool = ImageAsset.objects.filter(is_deleted=False, is_validated=False).filter(
-        Exists(Beetles.objects.filter(is_deleted=False, image_asset=OuterRef("pk"), bbox_x__isnull=False))
-    )
+    base_pool = _eligible_unvalidated_images()
     pool_rois = Beetles.objects.filter(is_deleted=False, image_asset__in=base_pool)
 
     aggregates = {}
@@ -619,11 +728,12 @@ def _distinct_clean(values):
     return seen
 
 
-def annotate_caption(image, ai_max_conf=DEFAULT_AI_MAX_CONF):
+def annotate_caption(image, ai_max_conf=DEFAULT_AI_MAX_CONF, orient_proposals=None, species_proposals=None):
     """
     Attach card display metadata from prefetched ``image.active_rois`` (zero extra queries):
-    species summary, box/unnamed counts, per-card pairwise box overlap percentage, lowest AI prediction
-    confidence, structured specimen/country/aspect/type-status/ID-tier summaries, and thumbnail aspect ratio.
+    species summary, species suggestion summary for unnamed ROIs, box/unnamed counts, orientation labels &
+    proposal badges, per-card pairwise box overlap percentage, lowest AI prediction confidence,
+    structured specimen/country/aspect/type-status/ID-tier summaries, and thumbnail aspect ratio.
     """
     boxes = [roi for roi in image.active_rois if roi.bbox_x is not None]
     taxon_names = sorted({roi.taxon.scientific_name for roi in boxes if roi.taxon_id and roi.taxon.scientific_name})
@@ -638,6 +748,57 @@ def annotate_caption(image, ai_max_conf=DEFAULT_AI_MAX_CONF):
     image.unnamed_count = sum(1 for roi in boxes if not roi.taxon_id)
     image.caption_name = taxon_names[0] if len(taxon_names) == 1 else None
     image.species_summary = ", ".join(all_names) if all_names else "Unnamed"
+
+    # Species suggestion summary for ROIs that rely on AI predictions or trusted game proposals instead of roi.taxon
+    suggested_species = []
+    suggestion_sources = []
+    for roi in boxes:
+        if roi.taxon_id:
+            continue
+        ai_name = (getattr(roi, "top_ai_species_name", None) or "").strip()
+        ai_id = (getattr(roi, "top_ai_species_id", None) or "").strip()
+        game_entry = (species_proposals or {}).get(roi.id)
+        if ai_name or ai_id:
+            label = ai_name or ai_id
+            if label not in suggested_species:
+                suggested_species.append(label)
+            if "AI suggestion" not in suggestion_sources:
+                suggestion_sources.append("AI suggestion")
+        elif game_entry and game_entry.get("taxon") is not None:
+            label = game_entry["taxon"].scientific_name or game_entry["taxon"].valid_species_id
+            if label and label not in suggested_species:
+                suggested_species.append(label)
+            if "Player suggestion" not in suggestion_sources:
+                suggestion_sources.append("Player suggestion")
+    image.species_suggestion_summary = ", ".join(suggested_species)
+    image.species_suggestion_source = " / ".join(suggestion_sources)
+
+    # Orientation summary & proposal badges across boxed ROIs
+    orientation_items = []
+    seen_orient = set()
+    has_orient_proposal = False
+    for roi in boxes:
+        canon = orient_game_rules.canonical_orientation(roi.aspect)
+        if canon and orient_game_rules.is_propagatable(canon):
+            label = orient_game_rules.orientation_label(canon)
+            badge = ""
+        elif orient_proposals and roi.id in orient_proposals:
+            prop = orient_proposals[roi.id]
+            label = prop["label"]
+            badge = "Expert-backed" if prop.get("proven") else "Player suggestion"
+            has_orient_proposal = True
+        else:
+            continue
+        key = (label, badge)
+        if key not in seen_orient:
+            seen_orient.add(key)
+            orientation_items.append({"label": label, "badge": badge})
+    image.orientation_items = orientation_items
+    image.orientation_summary = ", ".join(
+        f"{item['label']} ({item['badge']})" if item["badge"] else item["label"]
+        for item in orientation_items
+    )
+    image.has_orient_proposal = has_orient_proposal
 
     box_coords = [
         (roi.bbox_x, roi.bbox_y, roi.bbox_width, roi.bbox_height)
@@ -737,6 +898,9 @@ def bulk_validate_image_detail(request, image_id):
     display_url = image.display_url or thumb_url
     annotate_base = reverse("tool_annotate")
     suggestions_by_roi = predictions.suggestions_for(rois)
+    orient_props_by_roi = orient_game_scores.orient_proposals(
+        roi_ids=[r.id for r in rois], include_reviewed=False, only_settled=True,
+    )
 
     roi_items = []
     for roi in rois:
@@ -795,10 +959,25 @@ def bulk_validate_image_detail(request, image_id):
             }
             for pred in roi.sorted_predictions
         ]
+        aspect_canon = orient_game_rules.canonical_orientation(roi.aspect)
+        aspect_label = orient_game_rules.orientation_label(aspect_canon or (roi.aspect or ""))
+        prop_entry = orient_props_by_roi.get(roi.id)
+        orient_prop_payload = (
+            {
+                "aspect": prop_entry["aspect"],
+                "label": prop_entry["label"],
+                "support": prop_entry["support"],
+                "answers": prop_entry["answers"],
+                "proven": prop_entry["proven"],
+            }
+            if prop_entry
+            else None
+        )
         roi_items.append({
             "id": str(roi.pk),
             "detail_url": reverse("beetle_detail", args=[roi.pk]),
             "annotate_url": f"{annotate_base}?image={image.pk}&roi={roi.pk}",
+            "orient_update_url": reverse("bulk_validate_roi_orientation", args=[roi.pk]),
             "scientific_name": (taxon.scientific_name or "") if taxon else "",
             "valid_species_id": valid_species_id,
             "subfamily": (taxon.subfamily or "") if taxon else "",
@@ -815,6 +994,9 @@ def bulk_validate_image_detail(request, image_id):
             "depicts_name_verbatim": roi.depicts_name_verbatim or "",
             "alias_id": roi.alias_id or "",
             "aspect": roi.aspect or "",
+            "aspect_canonical": aspect_canon,
+            "aspect_label": aspect_label,
+            "orient_proposal": orient_prop_payload,
             "collection_country": roi.collection_country or "",
             "collection_stateProvince": roi.collection_stateProvince or "",
             "specimen_sex": roi.specimen_sex or "",
@@ -856,6 +1038,108 @@ def bulk_validate_image_detail(request, image_id):
         "can_annotate": has_area(request.user, BOXES),
         "annotate_url": f"{annotate_base}?image={image.pk}",
         "rois": roi_items,
+    })
+
+
+def _orient_payload(request):
+    if request.content_type and "application/json" in request.content_type:
+        try:
+            data = json.loads(request.body.decode("utf-8") or "{}")
+            return data if isinstance(data, dict) else {}
+        except (ValueError, UnicodeDecodeError):
+            return {}
+    return request.POST
+
+
+@area_required(BULK_VALIDATE, on_denied="json")
+@require_POST
+def bulk_validate_roi_orientation(request, roi_id):
+    """Inline orientation annotation or orientation proposal decision from the Multi-validate Details popup."""
+    data = _orient_payload(request)
+    has_decision = "decision" in data and str(data.get("decision") or "").strip() != ""
+    has_aspect = "aspect" in data
+    if not has_decision and not has_aspect:
+        return JsonResponse({"error": "Provide an orientation or proposal decision."}, status=400)
+
+    now = timezone.now()
+    with transaction.atomic():
+        roi = Beetles.objects.select_for_update().filter(pk=roi_id, is_deleted=False).first()
+        if roi is None:
+            return JsonResponse({"error": "Unknown ROI."}, status=404)
+
+        lock = active_locks_qs(now).filter(image_asset_id=roi.image_asset_id).select_related("locked_by").first()
+        if lock and lock.locked_by_id != request.user.id:
+            who = lock.locked_by.username if lock.locked_by else "another user"
+            return JsonResponse({"error": f"{who} is editing this image in Annotate."}, status=409)
+
+        if has_decision:
+            decision = str(data.get("decision") or "").strip().lower()
+            if decision not in ("accept", "dismiss"):
+                return JsonResponse({"error": "decision must be accept or dismiss."}, status=400)
+            found = orient_game_scores.orient_proposals(roi_ids=[roi.id], include_reviewed=True, only_settled=False)
+            entry = found.get(roi.id)
+            if entry is None:
+                return JsonResponse({"error": "There is no orientation proposal for this ROI."}, status=404)
+            if decision == "accept":
+                roi.aspect = entry["aspect"]
+                roi.last_updated_by = request.user
+                roi._change_reason = "Orientation accepted in Multi-validate"
+                roi.save(update_fields=["aspect", "last_updated_by", "last_updated_at"])
+                OrientReview.objects.create(
+                    roi=roi,
+                    decision=OrientReview.Decision.ACCEPTED,
+                    aspect=entry["aspect"],
+                    answers=entry["answers"],
+                    support=entry["support"],
+                    reviewed_by=request.user,
+                )
+            else:
+                OrientReview.objects.create(
+                    roi=roi,
+                    decision=OrientReview.Decision.DISMISSED,
+                    aspect=entry["aspect"],
+                    answers=entry["answers"],
+                    support=entry["support"],
+                    reviewed_by=request.user,
+                )
+        else:
+            raw_aspect = str(data.get("aspect") or "").strip().lower()
+            if raw_aspect == "":
+                new_aspect = ""
+            else:
+                norm = orient_game_rules.normalize_choice(raw_aspect)
+                if not norm or norm == orient_game_rules.SKIP:
+                    return JsonResponse({"error": "Please choose a valid orientation."}, status=400)
+                new_aspect = norm
+            roi.aspect = new_aspect
+            roi.last_updated_by = request.user
+            roi._change_reason = "Orientation updated in Multi-validate"
+            roi.save(update_fields=["aspect", "last_updated_by", "last_updated_at"])
+
+        orient_game_scores.settle_roi(roi.id)
+    orient_game.clear_cache()
+    bump_bulk_validate_cache()
+
+    refreshed_props = orient_game_scores.orient_proposals(roi_ids=[roi.id], include_reviewed=False, only_settled=True)
+    prop_entry = refreshed_props.get(roi.id)
+    canon = orient_game_rules.canonical_orientation(roi.aspect)
+    return JsonResponse({
+        "ok": True,
+        "roi_id": str(roi.id),
+        "aspect": roi.aspect or "",
+        "aspect_canonical": canon,
+        "aspect_label": orient_game_rules.orientation_label(canon or (roi.aspect or "")),
+        "orient_proposal": (
+            {
+                "aspect": prop_entry["aspect"],
+                "label": prop_entry["label"],
+                "support": prop_entry["support"],
+                "answers": prop_entry["answers"],
+                "proven": prop_entry["proven"],
+            }
+            if prop_entry
+            else None
+        ),
     })
 
 
@@ -906,7 +1190,44 @@ def bulk_validate(request):
                         roi_updates["bbox_validated_by"] = request.user
                         roi_updates["last_updated_by"] = request.user
                         img_updates["last_updated_by"] = request.user
-                    changed_roi_ids = list(boxed_rois.filter(bbox_is_validated=False).values_list("id", flat=True))
+
+                    # Apply settled orientation proposals onto any boxed ROI lacking a canonical aspect
+                    boxed_roi_rows = list(boxed_rois.only("id", "aspect", "bbox_is_validated"))
+                    missing_aspect_ids = [
+                        r.id for r in boxed_roi_rows
+                        if not orient_game_rules.is_propagatable(orient_game_rules.canonical_orientation(r.aspect))
+                    ]
+                    applied_orient_roi_ids = []
+                    if missing_aspect_ids:
+                        orient_props = orient_game_scores.orient_proposals(
+                            roi_ids=missing_aspect_ids,
+                            include_reviewed=False,
+                            only_settled=True,
+                        )
+                        for rid in missing_aspect_ids:
+                            prop = orient_props.get(rid)
+                            if not prop:
+                                continue
+                            aspect_update = {"aspect": prop["aspect"], "last_updated_at": now}
+                            if request.user:
+                                aspect_update["last_updated_by"] = request.user
+                            Beetles.objects.filter(pk=rid).update(**aspect_update)
+                            OrientReview.objects.create(
+                                roi_id=rid,
+                                decision=OrientReview.Decision.ACCEPTED,
+                                aspect=prop["aspect"],
+                                answers=prop["answers"],
+                                support=prop["support"],
+                                reviewed_by=request.user,
+                            )
+                            applied_orient_roi_ids.append(rid)
+
+                    changed_roi_ids = list(
+                        dict.fromkeys(
+                            [r.id for r in boxed_roi_rows if not r.bbox_is_validated]
+                            + applied_orient_roi_ids
+                        )
+                    )
                     boxed_rois.filter(bbox_is_validated=False).update(**roi_updates)
                     identification.vouch(list(boxed_rois), request.user)
                     record_roi_history(changed_roi_ids, request.user, IMAGE_VALIDATED)
@@ -917,6 +1238,10 @@ def bulk_validate(request):
                         update=True,
                         default_user=request.user,
                     )
+                    for rid in applied_orient_roi_ids:
+                        orient_game_scores.settle_roi(rid)
+                    if applied_orient_roi_ids:
+                        orient_game.clear_cache()
                     done = len(updated_images)
         if done:
             from .views import clear_taxonomy_browser_cache
@@ -1076,18 +1401,56 @@ def bulk_validate(request):
 
     page = paginator.get_page(request.GET.get("page"))
     if paginator.count:
+        top_pred_qs = ModelPrediction.objects.filter(roi_id=OuterRef("pk")).order_by("-confidence", "-created_at")
         roi_qs = (
             Beetles.objects.filter(is_deleted=False)
             .select_related("taxon")
-            .annotate(best_ai_conf=Max("predictions__confidence"))
+            .annotate(
+                best_ai_conf=Max("predictions__confidence"),
+                top_ai_species_name=Subquery(top_pred_qs.values("taxon__scientific_name")[:1]),
+                top_ai_species_id=Subquery(top_pred_qs.values("valid_species_id")[:1]),
+            )
             .order_by("bbox_y", "bbox_x")
         )
         page.object_list = list(
             page.object_list.prefetch_related(Prefetch("specimens", queryset=roi_qs, to_attr="active_rois"))
         )
         _attach_lock_info(page.object_list, request.user, now)
+        missing_aspect_roi_ids = [
+            roi.id
+            for image in page.object_list
+            for roi in image.active_rois
+            if roi.bbox_x is not None
+            and not orient_game_rules.is_propagatable(orient_game_rules.canonical_orientation(roi.aspect))
+        ]
+        page_orient_props = (
+            orient_game_scores.orient_proposals(
+                roi_ids=missing_aspect_roi_ids, include_reviewed=False, only_settled=True,
+            )
+            if missing_aspect_roi_ids
+            else {}
+        )
+        unnamed_no_ai_roi_ids = [
+            roi.id
+            for image in page.object_list
+            for roi in image.active_rois
+            if roi.bbox_x is not None
+            and not roi.taxon_id
+            and not getattr(roi, "top_ai_species_name", None)
+            and not getattr(roi, "top_ai_species_id", None)
+        ]
+        page_species_props = (
+            _settled_species_proposals_for_unvalidated(roi_ids=unnamed_no_ai_roi_ids)
+            if unnamed_no_ai_roi_ids
+            else {}
+        )
         for image in page.object_list:
-            annotate_caption(image, ai_max_conf=ai_max_conf)
+            annotate_caption(
+                image,
+                ai_max_conf=ai_max_conf,
+                orient_proposals=page_orient_props,
+                species_proposals=page_species_props,
+            )
     else:
         page.object_list = []
 

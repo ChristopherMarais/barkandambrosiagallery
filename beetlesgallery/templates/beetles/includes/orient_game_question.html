@@ -49,20 +49,27 @@
         type="button"
         role="radio"
         aria-checked="false"
-        class="og-choice-btn"
+        class="og-choice-btn{% if c.key == 'tilted' %} og-choice-tilted{% endif %}"
         data-choice="{{ c.key }}"
-        data-shortcut="{{ c.shortcut }}"
+        data-shortcut="{{ c.shortcut }}"{% if c.key == 'dorsal' or c.key == 'lateral' or c.key == 'ventral' or c.key == 'frontal' or c.key == 'posterior' %}
+        data-cardinal="1"{% endif %}
         data-testid="og-choice-{{ c.key }}"
       >
         <span class="og-choice-text">
-          <span class="og-choice-label">{{ c.label }}</span>
+          <span class="og-choice-label-row">
+            <span class="og-choice-label">{{ c.label }}</span>
+            {% if c.key == 'tilted' %}<span class="og-tilted-tag">2 or 3 views</span>{% endif %}
+          </span>
           {% if c.hint %}<span class="og-choice-hint">{{ c.hint }}</span>{% endif %}
         </span>
+        {% if c.key == 'dorsal' or c.key == 'lateral' or c.key == 'ventral' or c.key == 'frontal' or c.key == 'posterior' %}
+        <span class="og-choice-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
+        {% endif %}
       </button>
       {% endfor %}
     </div>
 
-    <p class="og-submit-hint" data-og-submit-hint>Choose a view angle</p>
+    <p class="og-submit-hint" data-og-submit-hint data-testid="og-submit-hint">Choose a view angle</p>
     <div class="og-panel-foot og-actions-bar">
       <button type="button" class="btn-secondary og-skip-btn" data-choice="skip" data-testid="og-skip-btn" title="Skip (X)">
         <span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd>

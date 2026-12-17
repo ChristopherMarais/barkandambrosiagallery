@@ -107,4 +107,6 @@ def revert(roi, user):
         roi.aspect = before
     orient_game_scores.settle_roi(roi_id)
     orient_game.clear_cache()
+    from . import bulk_validate
+    bulk_validate.bump_bulk_validate_cache()
     return before

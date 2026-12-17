@@ -2077,9 +2077,13 @@ _ORIENTATION_ONLY_FIELDS = frozenset({"aspect", "last_updated_at", "last_updated
 @receiver([post_save, post_delete], sender=Beetles)
 @receiver([post_save, post_delete], sender=ImageAsset)
 def _forget_cached_taxonomy_counts(sender, **kwargs):
-    # Orientation-only aspect saves never alter taxonomy/image counts: avoid wiping sitewide taxonomy cache.
+    # Orientation-only aspect saves never alter taxonomy/image counts: avoid wiping sitewide taxonomy cache,
+    # while refreshing Multi-validate's orientation gating/filter cache.
     update_fields = kwargs.get("update_fields")
     if sender is Beetles and update_fields and set(update_fields).issubset(_ORIENTATION_ONLY_FIELDS):
+        from . import bulk_validate
+        bulk_validate.bump_bulk_validate_cache()
+        transaction.on_commit(bulk_validate.bump_bulk_validate_cache)
         return
     from .views import clear_taxonomy_browser_cache
     clear_taxonomy_browser_cache()

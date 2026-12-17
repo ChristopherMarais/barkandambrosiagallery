@@ -76,6 +76,7 @@ PARAMS = {
     "image_preview": lambda f, who: {"asset_id": f["image"]},
     "image_card_preview": lambda f, who: {"asset_id": f["image"]},
     "bulk_validate_image_detail": lambda f, who: {"image_id": f["image"]},
+    "bulk_validate_roi_orientation": lambda f, who: {"roi_id": f["beetle"]},
     "facts_upload": lambda f, who: {"upload_id": f["facts_upload"]},
     "knowledge_load_start": lambda f, who: {"job_id": f["knowledge_load_job"]},
     "knowledge_load_discard": lambda f, who: {"job_id": f["knowledge_load_job"]},
