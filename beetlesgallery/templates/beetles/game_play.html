@@ -627,6 +627,10 @@
     #recap > div { max-width: 40rem; }
     #recap-stats:not(.hidden) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
+  /* Keep the status band a fixed minimum height so hiding the spinner never shifts the recap buttons upward. */
+  #recap-status { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 3rem; margin: 0.35rem 0 1.25rem; }
+  #recap-status > p { margin: 0; }
+  #recap-saving.hidden { display: none; }
   #recap-losses-dialog {
     width: min(36rem, calc(100vw - 1.5rem));
     max-height: min(85vh, 42rem);
@@ -928,15 +932,17 @@
   <div class="max-w-md mx-auto px-4 sm:px-6 pt-6 sm:pt-10 text-center" style="padding-bottom: max(1.5rem, env(safe-area-inset-bottom))">
     <div class="inline-flex p-3 sm:p-4 bg-gray-100 rounded-full mb-3 sm:mb-4"><i class="fi fi-rr-trophy text-3xl text-gray-700"></i></div>
     <h2 class="text-2xl font-bold text-gray-900" id="recap-title">Nice session!</h2>
-    <p class="mt-1 text-gray-500" id="recap-line" aria-live="polite"></p>
-    <p id="recap-saving" class="hidden mt-4 text-center text-gray-500" role="status" data-testid="recap-saving"><span class="loading-spinner loading-spinner-md" aria-hidden="true"></span><span class="sr-only">Saving</span></p>
-    <div class="grid grid-cols-2 gap-2 my-5 sm:my-6" id="recap-stats">
+    <div id="recap-status" data-testid="recap-status">
+      <p id="recap-saving" class="hidden inline-flex items-center shrink-0 text-gray-500" role="status" data-testid="recap-saving"><span class="loading-spinner loading-spinner-md" aria-hidden="true"></span><span class="sr-only">Saving</span></p>
+      <p class="text-gray-500" id="recap-line" aria-live="polite"></p>
+    </div>
+    <div class="hidden grid grid-cols-2 gap-2 mb-5" id="recap-stats">
       <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900" id="recap-points">0</div><div class="text-xs text-gray-500">points &middot; <a href="{% url 'game_how' %}#scoring" class="underline hover:text-gray-800" data-testid="recap-why">why?</a></div></div>
       <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900" id="recap-right">&mdash;</div><div class="text-xs text-gray-500">known beetles correct</div></div>
       <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900" id="recap-challenge">&mdash;</div><div class="text-xs text-gray-500">challenge</div></div>
       <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900" id="recap-streak">0</div><div class="text-xs text-gray-500">day streak</div></div>
     </div>
-    <div id="recap-badges" class="mb-6 space-y-2"></div>
+    <div id="recap-badges" class="hidden mb-6 space-y-2"></div>
     <div class="flex flex-col gap-3">
       <button type="button" id="recap-more" class="btn-main px-6 py-3.5 text-base">Keep playing</button>
       <button type="button" id="recap-learn" aria-haspopup="dialog" aria-controls="recap-losses-dialog" class="inline-flex items-center justify-center gap-2 px-6 py-3.5 text-base font-medium text-gray-700 border border-gray-300 rounded-xl hover:bg-gray-50 disabled:opacity-50" data-testid="recap-learn" disabled><i class="fi fi-rr-bulb" aria-hidden="true"></i> Where I lost points</button>
@@ -3113,6 +3119,7 @@
     $("recap-line").textContent = line;
     $("recap-stats").classList.toggle("hidden", !stats);
     $("recap-badges").innerHTML = "";
+    $("recap-badges").classList.add("hidden");
     recapLosses = null;
     if ($("recap-learn")) $("recap-learn").disabled = true;
   }
@@ -3128,6 +3135,7 @@
     $("recap-challenge").textContent = r.challenge + "/100";
     $("recap-challenge").className = "text-2xl font-bold scale-" + r.challenge_tier;
     const holder = $("recap-badges");
+    holder.classList.toggle("hidden", !r.badges.length);
     r.badges.forEach((b) => {
       const row = document.createElement("div");
       row.className = "flex items-center gap-3 p-3 border border-gray-300 rounded-2xl text-left";
