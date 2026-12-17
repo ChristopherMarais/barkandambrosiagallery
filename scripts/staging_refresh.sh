@@ -26,4 +26,5 @@ $STAGING exec -T redis redis-cli FLUSHALL > /dev/null
 $STAGING run --rm --no-deps -T web pixi run migrate
 $STAGING run --rm --no-deps -T web pixi run python manage.py staging_prepare
 $STAGING up -d --no-deps web worker
+$STAGING exec -T web pixi run python manage.py warm_taxonomy_cache --async || true
 echo "Staging has a fresh copy of production's data from $(date -u +%Y-%m-%d\ %H:%M) UTC"

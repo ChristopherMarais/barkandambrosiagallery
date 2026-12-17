@@ -105,7 +105,17 @@ def load_knowledge_release_task(job_id):
 
 
 @shared_task(ignore_result=True)
-def warm_taxonomy_browser_cache_task():
+def warm_taxonomy_browser_cache_task(include_previews=True):
     """Precompute and cache finite Taxonomy Browser payloads in Redis (heavy queue)."""
     from beetlesgallery.beetles_app import taxonomy_cache
-    return taxonomy_cache.warm_all()
+    summary = taxonomy_cache.warm_all()
+    if include_previews:
+        taxonomy_cache.schedule_preview_warm()
+    return summary
+
+
+@shared_task(ignore_result=True)
+def warm_taxonomy_previews_task(max_species_thumbs=12, limit=0):
+    """Pre-build missing Taxonomy Browser 320px card and 720px lead previews on disk (heavy queue)."""
+    from beetlesgallery.beetles_app import taxonomy_cache
+    return taxonomy_cache.warm_taxonomy_previews(max_species_thumbs=max_species_thumbs, limit=limit)

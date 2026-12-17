@@ -735,10 +735,17 @@ def _thumb(name):
 
 
 def _full(file, sha256, asset_id=None):
-    """Web-sized (~720px WebP) preview for Taxonomy Browser cards and species pages."""
+    """Web-sized (~720px WebP) preview for standalone species lead photos."""
     if not file or not asset_id:
         return ""
     return image_previews.preview_url_for(asset_id, file, sha256)
+
+
+def _card(file, sha256, asset_id=None):
+    """Lightweight (~320px WebP) card preview for compact Taxonomy Browser cards."""
+    if not file or not asset_id:
+        return ""
+    return image_previews.card_preview_url_for(asset_id, file, sha256)
 
 
 PHOTO_PRIORITY_ORDER = ("pref_validated", "pref_not_single", "pref_is_label", "pref_not_dorsal", "beetles", "id")
@@ -850,14 +857,14 @@ def _thumbs(rank, name):
         key = first = f"taxon__{below}"
     order = (first, "pref_no_thumb", *PHOTO_PRIORITY_ORDER)
     return {
-        one: (_thumb(thumb), _full(file, sha256, asset_id))
+        one: (_thumb(thumb), _card(file, sha256, asset_id))
         for one, asset_id, thumb, file, sha256 in found.order_by(*order).distinct(first)
         .values_list(key, "image_asset_id", "image_asset__thumb_small", "image_asset__image_file", "image_asset__image_sha256")
     }
 
 
 def subfamily_thumbs():
-    """{subfamily: (its best photo small, and whole)} using the representative-photo priority."""
+    """{subfamily: (its best photo small, and card preview)} using the representative-photo priority."""
     found = photo_priority_qs(
         Beetles.objects.filter(
             Q(image_asset__thumb_small__gt="") | Q(image_asset__image_file__gt=""),
@@ -873,7 +880,7 @@ def subfamily_thumbs():
     )
     order = ("taxon__subfamily", "pref_no_thumb", *PHOTO_PRIORITY_ORDER)
     return {
-        sf: (_thumb(thumb), _full(file, sha256, asset_id))
+        sf: (_thumb(thumb), _card(file, sha256, asset_id))
         for sf, asset_id, thumb, file, sha256 in found.order_by(*order).distinct("taxon__subfamily").values_list(
             "taxon__subfamily", "image_asset_id", "image_asset__thumb_small", "image_asset__image_file", "image_asset__image_sha256"
         )

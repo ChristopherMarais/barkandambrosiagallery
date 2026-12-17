@@ -128,6 +128,7 @@ urlpatterns = [
     path('beetles/<uuid:beetle_id>/', beetles_views.beetle_detail, name='beetle_detail'),
     path('beetles/<uuid:beetle_id>/report/', roi_reports.report_roi, name='report_roi'),
     path('images/<uuid:asset_id>/preview/', beetles_views.image_preview_serve, name='image_preview'),
+    path('images/<uuid:asset_id>/card/', beetles_views.image_card_preview_serve, name='image_card_preview'),
 
     # --- Tools ---
     path('upload/', beetles_views.upload_file, name='upload'),

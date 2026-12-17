@@ -300,12 +300,12 @@ class QualityTiersAcrossViewsTests(MediaTempMixin, PageBehaviourCase):
 
         overview = self.client.get(reverse("taxonomy_overview")).json()["subfamilies"]
         tierinae = next(sf for sf in overview if sf["name"] == "Tierinae")
-        self.assertEqual(tierinae["full"], self.asset.preview_url)
+        self.assertEqual(tierinae["full"], self.asset.card_preview_url)
         self.assertNotIn("/media/originals/", tierinae["full"])
 
         for rank, name in (("subfamily", "Tierinae"), ("tribe", "Tierini"), ("genus", "Tierus")):
             panel = self.client.get(reverse("group_page", args=[rank, name]), {"panel": "1"}).content.decode()
-            self.assertIn(f'data-full-src="{self.asset.preview_url}"', panel)
+            self.assertIn(f'data-full-src="{self.asset.card_preview_url}"', panel)
             self.assertNotIn("/media/originals/", panel)
 
         sp_page = self.client.get(reverse("species_page", args=["TIER-1"])).content.decode()
@@ -313,7 +313,7 @@ class QualityTiersAcrossViewsTests(MediaTempMixin, PageBehaviourCase):
         self.assertNotIn("/media/originals/", sp_page)
 
         sp_imgs = self.client.get(reverse("species_images"), {"species_id": "TIER-1"}).json()["images"]
-        self.assertEqual(sp_imgs[0]["full_url"], self.asset.preview_url)
+        self.assertEqual(sp_imgs[0]["full_url"], self.asset.card_preview_url)
         self.assertNotIn("originals/", sp_imgs[0]["full_url"])
 
         photos, _ = knowledge.images("TIER-1")

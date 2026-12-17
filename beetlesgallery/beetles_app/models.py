@@ -184,10 +184,17 @@ class ImageAsset(models.Model):
 
     @property
     def preview_url(self):
-        """Lower-resolution (~720px WebP) preview endpoint URL for browsers and public views."""
+        """Lower-resolution (~720px WebP) preview URL for browsers and public views."""
         from . import image_previews
 
         return image_previews.preview_url(self)
+
+    @property
+    def card_preview_url(self):
+        """Lightweight (~320px WebP) card preview URL for compact Taxonomy Browser cards."""
+        from . import image_previews
+
+        return image_previews.card_preview_url(self)
 
 class Beetles(models.Model):
     """
@@ -453,6 +460,13 @@ class Beetles(models.Model):
         """Delegates web-preview URL generation to the linked ImageAsset."""
         if self.image_asset:
             return self.image_asset.preview_url
+        return ""
+
+    @property
+    def card_preview_url(self):
+        """Delegates compact card-preview URL generation to the linked ImageAsset."""
+        if self.image_asset:
+            return self.image_asset.card_preview_url
         return ""
 
     @property
