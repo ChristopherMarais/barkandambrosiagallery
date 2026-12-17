@@ -52,6 +52,7 @@ Choice = MorphGameAnswer.Choice
 Flag = MorphGameAnswer.Flag
 
 AVAILABLE_CACHE_KEY = "morph_game:available:v2"
+AVAILABLE_LOCATE_CACHE_KEY = "morph_game:available_locate:v1"
 AVAILABLE_TTL = 300
 ELIGIBLE_POOL_CACHE_KEY = "morph_game:eligible:v2"
 ELIGIBLE_POOL_TTL = 300
@@ -86,12 +87,12 @@ def clear_not_visible_cache():
 
 def clear_pool_cache():
     """Forget cached eligible ROI pool (and availability)."""
-    cache.delete_many([ELIGIBLE_POOL_CACHE_KEY, AVAILABLE_CACHE_KEY])
+    cache.delete_many([ELIGIBLE_POOL_CACHE_KEY, AVAILABLE_CACHE_KEY, AVAILABLE_LOCATE_CACHE_KEY])
 
 
 def clear_cache():
     """Forget all cached morphology eligibility, not-visible, and availability lookups."""
-    cache.delete_many([AVAILABLE_CACHE_KEY, ELIGIBLE_POOL_CACHE_KEY, NOT_VISIBLE_CACHE_KEY])
+    cache.delete_many([AVAILABLE_CACHE_KEY, AVAILABLE_LOCATE_CACHE_KEY, ELIGIBLE_POOL_CACHE_KEY, NOT_VISIBLE_CACHE_KEY])
 
 
 @receiver((post_save, post_delete), sender=Beetles, dispatch_uid="morph_pool_beetle_changed")
@@ -412,19 +413,22 @@ def prepare_row_crops_later(row):
     game_crops.precut_later()
 
 
-def available():
+def available(submode=""):
     """
     Fast cached check (300s TTL): True iff at least one species has BOTH an externally visible,
     non-negated morphology character-state fact and a high-quality eligible specimen photo whose
     known orientation does not hide that body part.
+    When ``submode="locate"`` (Morphology Map), additionally requires ``rules.is_pinnable_part()``.
     """
-    cached = cache.get(AVAILABLE_CACHE_KEY)
+    sub = rules.canonical_submode(submode)
+    cache_key = AVAILABLE_LOCATE_CACHE_KEY if sub == "locate" else AVAILABLE_CACHE_KEY
+    cached = cache.get(cache_key)
     if cached is not None:
         return bool(cached)
     pool = _eligible_pool()
     species_ids = list(pool.keys())
     if not species_ids:
-        cache.set(AVAILABLE_CACHE_KEY, False, AVAILABLE_TTL)
+        cache.set(cache_key, False, AVAILABLE_TTL)
         return False
     subjects = [f"species:{sid}" for sid in species_ids]
     found = False
@@ -450,12 +454,14 @@ def available():
             sp_id = subj.partition(":")[2]
             bp = _fact_body_part_fields(grp, tgt, reg)
             br = rules.canonical_part(reg)
+            if sub == "locate" and not rules.is_pinnable_part(bp, br, asp):
+                continue
             if any(not rules.aspect_hides_part(entry[2], bp, br) for entry in pool.get(sp_id, ())):
                 found = True
                 break
         if found:
             break
-    cache.set(AVAILABLE_CACHE_KEY, found, AVAILABLE_TTL)
+    cache.set(cache_key, found, AVAILABLE_TTL)
     return found
 
 
@@ -483,13 +489,13 @@ def _crop_url(row_id, slot, size, crop_v=""):
 
 
 def _fact_body_part_fields(group, target, region):
-    """Canonical lowercase body part name derived from raw KnowledgeFact fields."""
+    """Canonical lowercase body part name derived from raw KnowledgeFact fields ('' when blank)."""
     part = rules.canonical_part(group)
     if part:
         return part
     if target and "." in target:
         return rules.canonical_part(target.split(".", 1)[0].replace("_", " "))
-    return rules.canonical_part(region) or "body"
+    return rules.canonical_part(region)
 
 
 def _fact_body_part(fact):
@@ -563,7 +569,7 @@ def _distractor_state_label(positive_label, other_facts, relation, aspect=""):
 
 
 def _make_check_photo(player, facts, photos_by_sp, taxa_by_sp, cons_by_key, answered_keys, skipped_keys, allow_skipped=False):
-    """Build and persist one ``check_photo`` (Morpho Locate) MorphGameAnswer row, or return None if none fits."""
+    """Build and persist one ``check_photo`` (Morphology Map) MorphGameAnswer row, or return None if none fits."""
     # Precompute all known states per (subject, character) so we NEVER put a species' own state as a decoy
     states_by_sp_char = defaultdict(set)
     other_states_by_char = defaultdict(Counter)
@@ -585,6 +591,8 @@ def _make_check_photo(player, facts, photos_by_sp, taxa_by_sp, cons_by_key, answ
             continue
         body_part = _fact_body_part(fact)
         body_region = rules.canonical_part(fact.region)
+        if not rules.is_pinnable_part(body_part, body_region, fact.aspect):
+            continue
         nv_ids = {
             bid for (bid, bp), c in cons_by_key.items()
             if bp == body_part and c.settled and c.not_visible
@@ -752,6 +760,8 @@ def _make_match_beetle(
             continue
         body_part = _fact_body_part(fact)
         body_region = rules.canonical_part(fact.region)
+        if not rules.is_pinnable_part(body_part, body_region, fact.aspect):
+            continue
         nv_ids = {
             bid for (bid, bp), c in cons_by_key.items()
             if bp == body_part and c.settled and c.not_visible
@@ -937,7 +947,7 @@ def next_question(player, submode="", region="", group=None, info=None):
     Return the next MorphGameAnswer for ``player`` (resuming a matching unanswered row, or creating a new one).
     Returns None when no matching morphology question can be formed.
 
-    - ``submode``: ``""`` (mix ~60% Morpho Locate / ~40% Morpho Pair), ``"locate"`` (Morpho Locate),
+    - ``submode``: ``""`` (mix ~60% Morphology Map / ~40% Morpho Pair), ``"locate"`` (Morphology Map),
       ``"pair"`` or ``"match"`` (Morpho Pair).
     - ``region``: optional ``BODY_GROUPS`` key (``"body"``, ``"head"``, ``"thorax"``, ``"elytra"``, ``"legs"``).
     - ``group``: ``None`` follows ``GamePreference`` focus (via ``fact_game.player_focus_group``); ``""`` searches all taxa.
@@ -978,6 +988,9 @@ def next_question(player, submode="", region="", group=None, info=None):
             MorphGameAnswer.objects.filter(pk=row.pk, choice="").delete()
             continue
         if row.format == Format.CHECK_PHOTO:
+            if not rules.is_pinnable_part(row.body_part, row.body_region, shown.get("character_label", "")):
+                MorphGameAnswer.objects.filter(pk=row.pk, choice="").delete()
+                continue
             if rules.aspect_hides_part(shown.get("aspect", ""), row.body_part, row.body_region):
                 MorphGameAnswer.objects.filter(pk=row.pk, choice="").delete()
                 continue
@@ -1499,7 +1512,7 @@ def answer(player, row_id, pick, pin_x=None, pin_y=None, text="", seconds=None):
                 .count()
             )
             if nv_players >= max_nv:
-                cache.delete(AVAILABLE_CACHE_KEY)
+                cache.delete_many([AVAILABLE_CACHE_KEY, AVAILABLE_LOCATE_CACHE_KEY])
     return row, True
 
 
@@ -1630,31 +1643,31 @@ def look(row):
             picked_label = "Not visible in this photo"
             if row.right is True:
                 verdict = "right"
-                verdict_text = "Right. Consensus agrees this part is not visible from this angle."
+                verdict_text = "Right. Consensus agrees it is not visible."
             elif row.right is False:
                 verdict = "open"
-                verdict_text = "Marked as not visible (costs nothing). This part is visible in the reference."
+                verdict_text = "Marked not visible. Consensus shows it here."
             else:
                 verdict = "open"
-                verdict_text = "Thank you. Marked as not visible (costs nothing)."
+                verdict_text = "Marked not visible."
         elif row.pin_check and row.pin_hit is False:
             picked_label = f"Pinned {body_part_display}" if is_pin_only else (row.picked or recorded_state)
             verdict = "wrong"
-            verdict_text = f"Your pin missed the {body_part_display}. Check the consensus target ring."
+            verdict_text = "Pin missed."
         elif row.choice == Choice.MATCH:
             if is_pin_only:
                 picked_label = f"Pinned {body_part_display}"
                 if row.pin_hit is True:
                     verdict = "right"
-                    verdict_text = f"Right. Pin on target for the {body_part_display}."
+                    verdict_text = "Right. Pin on target."
                 else:
                     verdict = "open"
-                    verdict_text = f"Pin recorded for {rules.indefinite_article(body_part_display)} {body_part_display}."
+                    verdict_text = "Pin recorded."
             else:
                 picked_label = row.picked or recorded_state
                 verdict = "right"
                 if row.pin_hit is True:
-                    verdict_text = f"Right. Pin on target for the {body_part_display} and trait matched."
+                    verdict_text = "Right. Pin on target and trait matched."
                 else:
                     verdict_text = "Right. Matches the recorded morphological state."
         elif row.choice == Choice.MISMATCH:
@@ -1717,7 +1730,7 @@ def look(row):
         "sent": row.flag == Flag.SENT,
         "held": row.flag == Flag.HELD,
         "paid": row.paid,
-        "bonus": round(scores.consensus_bonus()),
+        "bonus": rules.scale_part_points(scores.consensus_bonus(), radius),
         "needs": f"{share:.0%}",
         "can_flag": bool(has_fact and row.paid and row.flag != Flag.SENT),
         "reasons": KnowledgeVote.Reason.choices,
@@ -1731,7 +1744,7 @@ def _stat_line(row):
     char_label = shown.get("character_label", "")
     recorded = shown.get("recorded_state", "")
     sex = shown.get("sex", "")
-    moved = row.choice in rules.JUDGED and row.points_first is not None and round(row.points_first) != round(row.points)
+    moved = row.choice in rules.JUDGED and row.points_first is not None and round(row.points_first, 2) != round(row.points, 2)
     if row.choice == Choice.SKIP:
         verdict = "skipped"
     elif row.choice == Choice.NOT_VISIBLE:

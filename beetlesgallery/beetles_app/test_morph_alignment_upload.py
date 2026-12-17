@@ -459,8 +459,8 @@ class MorphAlignmentUploadTests(PageBehaviourCase):
             choice=MorphGameAnswer.Choice.MATCH,
             picked="pin",
             paid=True,
-            points_first=10.0,
-            points=10.0,
+            points_first=2.0,
+            points=2.0,
             answered_at=timezone.now(),
         )
         # Seed morph_game caches to verify clear_cache() evicts them
@@ -477,12 +477,12 @@ class MorphAlignmentUploadTests(PageBehaviourCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json()["rescored_answers"], 1)
 
-        # Player answer now gets pin_hit=True and retroactive +8 bonus (10 + 8 = 18.0)
+        # Player answer now gets pin_hit=True and retroactive +2.0 bonus (2.0 + 2.0 = 4.0 on large pronotum)
         ans.refresh_from_db()
         self.assertTrue(ans.pin_hit)
-        self.assertEqual(ans.points, 18.0)
-        self.assertEqual(MorphGamePlayer.objects.get(pk=player.pk).points, 18.0)
-        self.assertEqual(PlayerScore.objects.get(player=player).score, 18.0)
+        self.assertEqual(ans.points, 4.0)
+        self.assertEqual(MorphGamePlayer.objects.get(pk=player.pk).points, 4.0)
+        self.assertEqual(PlayerScore.objects.get(player=player).score, 4.0)
 
         # Morphology caches cleared
         self.assertIsNone(cache.get(morph_game.AVAILABLE_CACHE_KEY))

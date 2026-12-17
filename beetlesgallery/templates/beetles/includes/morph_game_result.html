@@ -1,6 +1,6 @@
 {% load fact_game_tags %}
 {% comment %}
-Result card after answering a Morphology question (Morpho Locate or Morpho Pair).
+Result card after answering a Morphology question (Morphology Map or Morpho Pair).
 {% endcomment %}
 {% with part_label=body_part_display|default:body_part small_url=photo.small|default:crop_small large_url=photo.large|default:crop_large match_list=match_photos|default:photos %}
 <div class="mg-card" data-testid="mg-result">
@@ -8,7 +8,7 @@ Result card after answering a Morphology question (Morpho Locate or Morpho Pair)
 
   <div class="mg-play-grid {% if format == 'match_beetle' or match_list %}mg-play-grid--match{% else %}mg-play-grid--locate{% endif %}">
     <div class="mg-area-prompt">
-      <div class="card-label">{% if mode_label %}{{ mode_label }}{% elif format == 'match_beetle' or match_list %}Morpho Pair{% else %}Morpho Locate{% endif %}</div>
+      <div class="card-label">{% if mode_label %}{{ mode_label }}{% elif format == 'match_beetle' or match_list %}Morpho Pair{% else %}Morphology Map{% endif %}</div>
       <p class="mg-verdict {% if verdict == 'right' or verdict == 'not_visible_agreed' %}mg-verdict-right{% elif verdict == 'wrong' or verdict == 'pin_missed' %}mg-verdict-wrong{% else %}mg-verdict-open{% endif %}" data-testid="mg-verdict">
         <i class="fi {% if verdict == 'wrong' or verdict == 'pin_missed' %}fi-rr-cross-small{% else %}fi-rr-check{% endif %}" aria-hidden="true"></i>
         <span>
@@ -206,29 +206,20 @@ Result card after answering a Morphology question (Morpho Locate or Morpho Pair)
 
     <div class="mg-play-side mg-area-side">
       {% if format != "match_beetle" and not match_list %}
-        {% if is_pin_only %}
-          {% if part_label or picked_label %}
+        {% if not is_pin_only %}
+          {% if recorded_state or picked_label %}
           <dl class="mg-summary-box" data-testid="mg-result-summary">
-            {% if part_label %}
-            <div class="mg-summary-row"><dt>Body part</dt><dd>{{ part_label|capfirst }}</dd></div>
+            {% if character_label %}
+            <div class="mg-summary-row"><dt>Character</dt><dd>{{ part_label|capfirst }}{% if character_label != part_label %} &middot; {{ character_label }}{% endif %}</dd></div>
+            {% endif %}
+            {% if recorded_state %}
+            <div class="mg-summary-row"><dt>Recorded state</dt><dd data-testid="mg-recorded-state">{{ recorded_state }}</dd></div>
             {% endif %}
             {% if picked_label %}
             <div class="mg-summary-row"><dt>Your answer</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
             {% endif %}
           </dl>
           {% endif %}
-        {% elif recorded_state or picked_label %}
-        <dl class="mg-summary-box" data-testid="mg-result-summary">
-          {% if character_label %}
-          <div class="mg-summary-row"><dt>Character</dt><dd>{{ part_label|capfirst }}{% if character_label != part_label %} &middot; {{ character_label }}{% endif %}</dd></div>
-          {% endif %}
-          {% if recorded_state %}
-          <div class="mg-summary-row"><dt>Recorded state</dt><dd data-testid="mg-recorded-state">{{ recorded_state }}</dd></div>
-          {% endif %}
-          {% if picked_label %}
-          <div class="mg-summary-row"><dt>Your answer</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
-          {% endif %}
-        </dl>
         {% endif %}
 
         {% if sent %}
@@ -265,7 +256,6 @@ Result card after answering a Morphology question (Morpho Locate or Morpho Pair)
         <form method="post" action="{% url 'morph_game_next' %}" data-mg="next" class="mg-actions">{% csrf_token %}
           <button type="submit" class="btn-primary mg-tap" data-testid="mg-next">Next<kbd class="kbd" aria-hidden="true">Enter</kbd></button>
         </form>
-        <p class="mg-hint mg-kbd-hint">Press Enter or Space for the next specimen.</p>
       </div>
     </div>
   </div>

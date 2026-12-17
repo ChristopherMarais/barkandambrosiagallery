@@ -19,8 +19,8 @@
   {% include "beetles/includes/game_split_card.html" with key="classify" icon="fi-rr-search-alt" s=games.classify title="" %}
   {% if morph_locate_card and link %}
   <div class="relative p-3 bg-gray-50 border border-gray-100 rounded-2xl hover:border-gray-300 hover:bg-gray-100" data-testid="game-card-morph-locate">
-    {% if morph_locate_card.locked %}<a href="{% url 'game_unlocks' %}" class="absolute inset-0 rounded-2xl" aria-label="Morpho Locate: unlocks at level {{ morph_locate_card.unlock_level }}"></a>{% else %}<a href="{{ morph_locate_card.url }}" class="absolute inset-0 rounded-2xl" aria-label="Play Morpho Locate"></a>{% endif %}
-    <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi fi-rr-marker flex" aria-hidden="true"></i>Morpho Locate</div>
+    {% if morph_locate_card.locked %}<a href="{% url 'game_unlocks' %}" class="absolute inset-0 rounded-2xl" aria-label="Morphology Map: unlocks at level {{ morph_locate_card.unlock_level }}"></a>{% else %}<a href="{{ morph_locate_card.url }}" class="absolute inset-0 rounded-2xl" aria-label="Play Morphology Map"></a>{% endif %}
+    <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi fi-rr-marker flex" aria-hidden="true"></i>Morphology Map</div>
     {% if morph_locate_card.locked %}
     <div class="mt-1 flex items-center gap-1 text-sm font-semibold text-gray-500" data-testid="game-card-locked"><i class="fi fi-rr-lock flex" aria-hidden="true"></i>Locked</div>
     <div class="text-xs text-gray-500">Unlocks at level {{ morph_locate_card.unlock_level }}</div>

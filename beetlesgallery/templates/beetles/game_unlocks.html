@@ -46,7 +46,7 @@
         <div class="text-xs text-gray-700" data-testid="level-1-starter-orient"><i class="fi fi-rr-unlock"></i> Orientation</div>
         <div class="text-xs text-gray-700" data-testid="level-1-starter-pair"><i class="fi fi-rr-unlock"></i> Similarity</div>
         {% endif %}
-        {% for perk in row.perks %}<div class="text-xs {% if row.level <= info.level %}text-gray-700{% endif %}"><i class="fi {% if row.level <= info.level %}fi-rr-unlock{% else %}fi-rr-lock{% endif %}"></i> {{ perk.title }}</div>{% endfor %}
+        {% for perk in row.perks %}<div class="text-xs {% if row.level <= info.level %}text-gray-700{% endif %}"><i class="fi {% if row.level <= info.level %}fi-rr-unlock{% else %}fi-rr-lock{% endif %}"></i> {{ perk.title }}{% if perk.key == "morphology" %} (Morphology Map, Morpho Pair){% endif %}</div>{% endfor %}
       </div>
       <div class="text-xs text-right tabular-nums whitespace-nowrap">{{ row.points|digit_groups }} pts{% if row.rating %}<br>{% widthratio row.rating 1 100 %}% reliability{% endif %}</div>
     </li>
