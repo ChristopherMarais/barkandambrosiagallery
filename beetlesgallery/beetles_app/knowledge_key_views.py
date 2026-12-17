@@ -65,6 +65,16 @@ def key_page(request):
 
     scopes = builder.available_scopes()
     initial_candidates_csv = ",".join(candidate_subjects) if candidate_subjects else ""
+    initial_step_payload = None
+    if initial_view == "step" and not candidate_subjects:
+        initial_step_payload = builder.peek_cached_initial_step(
+            scope=scope,
+            sex=sex,
+            source_mode=source_mode,
+            include_unrecorded=include_unrecorded,
+        )
+        if initial_step_payload is None:
+            builder.schedule_key_warm()
 
     return render(
         request,
@@ -77,6 +87,7 @@ def key_page(request):
             "initial_include_unrecorded": include_unrecorded,
             "initial_view": initial_view,
             "initial_candidates_csv": initial_candidates_csv,
+            "initial_step_payload": initial_step_payload,
             "glossary_sources": morph_glossary.MORPH_GLOSSARY_SOURCES,
             "max_tree_species": builder.MAX_TREE_SPECIES,
         },

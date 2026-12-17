@@ -109,3 +109,10 @@ def warm_taxonomy_browser_cache_task():
     """Precompute and cache finite Taxonomy Browser payloads in Redis (heavy queue)."""
     from beetlesgallery.beetles_app import taxonomy_cache
     return taxonomy_cache.warm_all()
+
+
+@shared_task(ignore_result=True)
+def warm_taxonomy_key_cache_task():
+    """Precompute and cache Identification Key matrices and initial couplets in Redis (heavy queue)."""
+    from beetlesgallery.beetles_app import knowledge_key_builder
+    return knowledge_key_builder.warm_key_cache()

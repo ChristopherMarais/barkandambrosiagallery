@@ -2,7 +2,7 @@
 {% load static beetle_tags %}
 
 {% block title %}Identification key | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
-{% block meta_description %}Superuser preview of the text-only global bifurcating identification key built from morphology, size, and published key couplets.{% endblock %}
+{% block meta_description %}Global bifurcating identification key built from morphology, size measurements, and published key couplets.{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/taxonomy_key.css' %}">
@@ -13,7 +13,7 @@
   <div class="page-title-row">
     <div class="tk-title-group">
       <h1 class="page-title">Identification key</h1>
-      <span class="tk-preview-badge" data-testid="tk-preview-badge">Superuser preview &middot; Phase 1</span>
+      <span class="tk-preview-badge" data-testid="tk-preview-badge">In development</span>
     </div>
     {% include "beetles/includes/info_button.html" with dialog_id="tk-info-dialog" btn_id="tk-info-btn" testid="tk-info-btn" label="How the identification key works" %}
   </div>
@@ -237,6 +237,9 @@
       <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
     </div>
   </dialog>
+  {% if initial_step_payload %}
+  {{ initial_step_payload|json_script:"tk-initial-step" }}
+  {% endif %}
 </section>
 {% endblock %}
 

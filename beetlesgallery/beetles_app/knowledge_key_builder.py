@@ -13,23 +13,32 @@ Design invariants:
     ignored whenever clean non-doubted alternatives exist.
   * Polymorphic / overlapping taxa stay in both branches rather than being
     falsely discarded.
-  * Fast compact scope matrices are cached in a small process-local LRU slot and
-    Django's cache, keyed on release/edit stamps and scope options.
+  * Fast compact scope matrices, available scopes, initial step payloads, and
+    bracketed trees are cached in a small process-local LRU slot and Django's
+    cache under a selective key-only version token (taxonomy_key:ver), so
+    unrelated fact edits (hosts, places, fungi, enemies, DNA, votes, comments)
+    never invalidate the identification key.
 """
 from bisect import bisect_right
 from collections import Counter, OrderedDict, defaultdict
+import copy
 from dataclasses import dataclass, field
 import hashlib
+import logging
 import math
 import re
-from threading import Lock
+import threading
+import time
+import uuid
 
+from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Count, Max
+from django.db import transaction
+from django.db.models.signals import post_delete, post_save
 from django.urls import reverse
 from django.utils.http import urlencode
 
-from . import fact_game_scores, knowledge, knowledge_edits, morph_game_rules, morph_glossary
+from . import knowledge, knowledge_edits, morph_game_rules, morph_glossary
 from .knowledge_load import link as safe_link
 from .knowledge_models import (
     KnowledgeEdit,
@@ -41,6 +50,8 @@ from .knowledge_models import (
 )
 from .knowledge_shared import is_placeholder_name
 from .models import Taxon
+
+logger = logging.getLogger(__name__)
 
 INCLUDED_SECTIONS = (KnowledgeFact.Section.TRAITS, KnowledgeFact.Section.SIZE)
 INCLUDED_PREDICATES = (
@@ -60,12 +71,18 @@ MAX_CANDIDATES_SHOWN = 200
 MAX_TERMINAL_DETAILS = 20
 MAX_PUBLISHED_KEYS = 15
 
-CACHE_TTL_SECONDS = 3600
-LOCAL_CACHE_MAXSIZE = 16
+KEY_VERSION_KEY = "taxonomy_key:ver"
+WARM_DEBOUNCE_KEY = "taxonomy_key:warm:queued"
+WARM_DEBOUNCE_SECONDS = 30
+
+CACHE_TTL_SECONDS = 86400
+LOCAL_CACHE_MAXSIZE = 32
 CHUNK_SIZE = 1000
 
-_LOCAL_LOCK = Lock()
+_LOCAL_LOCK = threading.Lock()
 _LOCAL_CACHE: OrderedDict = OrderedDict()
+_WARM_STATE = threading.local()
+_signals_registered = False
 
 _DASH_NORM_RE = re.compile(r"[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]")
 _COMMA_DEC_RE = re.compile(r"(\d),(\d)")
@@ -454,28 +471,214 @@ def normalize_candidate_subjects(candidate_subjects):
     return frozenset(normalized)
 
 
-def clear_key_cache():
-    """Clear process-local scope matrix cache (used by tests and maintenance)."""
+def _new_token():
+    return uuid.uuid4().hex[:12]
+
+
+def _cache_get(cache_key):
+    try:
+        return cache.get(cache_key)
+    except Exception:
+        return None
+
+
+def _cache_set(cache_key, value, ttl=CACHE_TTL_SECONDS):
+    try:
+        cache.set(cache_key, value, ttl)
+    except Exception:
+        pass
+
+
+def get_key_version():
+    """Return the selective key-only cache version stamp with 0 DB queries on warm cache hits."""
+    try:
+        val = cache.get(KEY_VERSION_KEY)
+    except Exception:
+        val = None
+    if val is None:
+        fresh = _new_token()
+        try:
+            if cache.add(KEY_VERSION_KEY, fresh, None):
+                val = fresh
+            else:
+                val = cache.get(KEY_VERSION_KEY) or fresh
+        except Exception:
+            val = fresh
+    return str(val)
+
+
+def clear_local_cache():
+    """Drop per-worker process-local RAM cache only (leaving shared Django cache intact)."""
     with _LOCAL_LOCK:
         _LOCAL_CACHE.clear()
 
 
-def _cache_stamp():
-    """Freshness stamp combining release/edit cache markers with live DB release/edit checkpoints."""
-    stamps = cache.get_many([fact_game_scores.RELEASE_SEEN, fact_game_scores.FACTS_EDITED])
-    latest_release = KnowledgeRelease.objects.values_list("pk", flat=True).first()
-    edit_meta = KnowledgeEdit.objects.filter(
-        status__in=knowledge_edits.LIVE,
-        predicate__in=INCLUDED_PREDICATES,
-    ).aggregate(n=Count("pk"), m=Max("decided_at"))
-    parts = [
-        str(stamps.get(fact_game_scores.RELEASE_SEEN) or ""),
-        str(stamps.get(fact_game_scores.FACTS_EDITED) or ""),
-        str(latest_release or ""),
-        str(edit_meta.get("n") or 0),
-        str(edit_meta.get("m") or ""),
-    ]
-    return "|".join(parts)
+def _is_warming():
+    return bool(getattr(_WARM_STATE, "active", False))
+
+
+def _warm_enabled():
+    default_on = getattr(settings, "GAME_RECOMPUTE_IN_BACKGROUND", False)
+    return bool(getattr(settings, "TAXONOMY_WARM_IN_BACKGROUND", default_on))
+
+
+def schedule_key_warm():
+    """Queue a debounced Celery background warming task after commit when background tasks are enabled."""
+    if _is_warming() or not _warm_enabled():
+        return False
+    try:
+        if not cache.add(WARM_DEBOUNCE_KEY, 1, WARM_DEBOUNCE_SECONDS):
+            return False
+    except Exception:
+        return False
+
+    def _dispatch():
+        try:
+            from .tasks import warm_taxonomy_key_cache_task
+            warm_taxonomy_key_cache_task.apply_async(countdown=2, retry=False)
+        except Exception:
+            logger.warning("Could not queue warm_taxonomy_key_cache_task", exc_info=True)
+            try:
+                cache.delete(WARM_DEBOUNCE_KEY)
+            except Exception:
+                pass
+
+    try:
+        transaction.on_commit(_dispatch)
+    except Exception:
+        _dispatch()
+    return True
+
+
+def bump_key_version(*, warm=True):
+    """Advance the key-only cache version stamp, drop local RAM cache, and optionally queue warming."""
+    token = _new_token()
+    _cache_set(KEY_VERSION_KEY, token, None)
+    clear_local_cache()
+    if warm:
+        schedule_key_warm()
+    return token
+
+
+def clear_key_cache():
+    """Invalidate both process-local and versioned Django caches for the identification key."""
+    return bump_key_version(warm=False)
+
+
+def is_key_relevant_fact(instance):
+    """Return True when a KnowledgeFact affects the identification key (traits or size only)."""
+    if instance is None:
+        return False
+    return (
+        getattr(instance, "section", None) in INCLUDED_SECTIONS
+        or getattr(instance, "predicate", None) in INCLUDED_PREDICATES
+    )
+
+
+def is_key_relevant_edit(instance, *, created=False, deleted=False):
+    """Return True when a KnowledgeEdit affects live key traits, measurements, or comparisons."""
+    if instance is None:
+        return False
+    pred = getattr(instance, "predicate", "") or ""
+    relevant = pred in INCLUDED_PREDICATES
+    if not relevant:
+        fact_id = getattr(instance, "fact_id", None)
+        if fact_id:
+            cached_fact = instance._state.fields_cache.get("fact") if hasattr(instance, "_state") else None
+            if cached_fact is not None:
+                relevant = is_key_relevant_fact(cached_fact)
+            else:
+                row = KnowledgeFact.objects.filter(pk=fact_id).values_list("section", "predicate").first()
+                if row is not None:
+                    relevant = row[0] in INCLUDED_SECTIONS or row[1] in INCLUDED_PREDICATES
+    if not relevant:
+        return False
+    status = getattr(instance, "status", "")
+    if deleted or created:
+        return status in knowledge_edits.LIVE
+    return status in knowledge_edits.LIVE or status == KnowledgeEdit.Status.UNDONE
+
+
+def is_key_relevant_evidence(instance):
+    """Return True when a KnowledgeEvidence row marks published key couplet provenance."""
+    if instance is None:
+        return False
+    return "couplet" in (getattr(instance, "where", "") or "").lower()
+
+
+def _schedule_bump():
+    bump_key_version(warm=False)
+    try:
+        transaction.on_commit(bump_key_version)
+    except Exception:
+        pass
+
+
+def _on_key_model_changed(sender, **kwargs):
+    _schedule_bump()
+
+
+def _on_fact_changed(sender, instance=None, **kwargs):
+    if is_key_relevant_fact(instance):
+        _schedule_bump()
+
+
+def _on_edit_saved(sender, instance=None, created=False, **kwargs):
+    if is_key_relevant_edit(instance, created=created, deleted=False):
+        _schedule_bump()
+
+
+def _on_edit_deleted(sender, instance=None, **kwargs):
+    if is_key_relevant_edit(instance, created=False, deleted=True):
+        _schedule_bump()
+
+
+def _on_evidence_changed(sender, instance=None, **kwargs):
+    if is_key_relevant_evidence(instance):
+        _schedule_bump()
+
+
+def register_signals():
+    """Register selective key-only invalidation signals once during BeetlesAppConfig.ready()."""
+    global _signals_registered
+    if _signals_registered:
+        return
+    _signals_registered = True
+
+    for model in (KnowledgeRelease, Taxon, KnowledgeKey):
+        label = model.__name__.lower()
+        post_save.connect(_on_key_model_changed, sender=model, dispatch_uid=f"taxonomy_key_{label}_save")
+        post_delete.connect(_on_key_model_changed, sender=model, dispatch_uid=f"taxonomy_key_{label}_delete")
+
+    post_save.connect(_on_fact_changed, sender=KnowledgeFact, dispatch_uid="taxonomy_key_knowledgefact_save")
+    post_delete.connect(_on_fact_changed, sender=KnowledgeFact, dispatch_uid="taxonomy_key_knowledgefact_delete")
+
+    post_save.connect(_on_edit_saved, sender=KnowledgeEdit, dispatch_uid="taxonomy_key_knowledgeedit_save")
+    post_delete.connect(_on_edit_deleted, sender=KnowledgeEdit, dispatch_uid="taxonomy_key_knowledgeedit_delete")
+
+    post_save.connect(_on_evidence_changed, sender=KnowledgeEvidence, dispatch_uid="taxonomy_key_knowledgeevidence_save")
+    post_delete.connect(_on_evidence_changed, sender=KnowledgeEvidence, dispatch_uid="taxonomy_key_knowledgeevidence_delete")
+
+
+def _matrix_cache_key(ver, norm_scope, sex, source_mode):
+    raw_tag = f"v2|{norm_scope.lower()}|{sex}|{source_mode}"
+    digest = hashlib.sha256(raw_tag.encode("utf-8")).hexdigest()[:24]
+    return f"taxonomy_key:matrix:{ver}:{digest}"
+
+
+def _init_step_cache_key(ver, norm_scope, sex, source_mode, include_unrecorded):
+    raw_tag = f"v2|{norm_scope.lower()}|{sex}|{source_mode}|{int(bool(include_unrecorded))}"
+    digest = hashlib.sha256(raw_tag.encode("utf-8")).hexdigest()[:24]
+    return f"taxonomy_key:init_step:{ver}:{digest}"
+
+
+def _tree_cache_key(ver, norm_scope, sex, source_mode, include_unrecorded, max_species, max_depth):
+    raw_tag = (
+        f"v2|{norm_scope.lower()}|{sex}|{source_mode}|"
+        f"{int(bool(include_unrecorded))}|{int(max_species)}|{int(max_depth)}"
+    )
+    digest = hashlib.sha256(raw_tag.encode("utf-8")).hexdigest()[:24]
+    return f"taxonomy_key:tree:{ver}:{digest}"
 
 
 def _local_get(cache_key):
@@ -535,10 +738,13 @@ def _scope_species_rows(scope):
     return norm_scope, scope_label, rows
 
 
-def _iter_live_facts(subjects, sex, is_global=False):
+def _iter_live_facts(subjects, sex, is_global=False, fact_ids=None):
     """
     Yield live fact tuples with accepted KnowledgeEdit changes overlaid, never
     hydrating unedited rows into full ORM objects.
+
+    When ``fact_ids`` is given (used by ``source_mode="keys_only"``), queries
+    only those primary keys directly rather than scanning every trait row.
 
     Each yielded tuple is:
       ``(fact_id, subject, section, predicate, target, label, group, region, aspect, sex, level, works, disputed, by_people)``
@@ -560,6 +766,59 @@ def _iter_live_facts(subjects, sex, is_global=False):
         "by_people",
     )
     sex_filter = ["", sex] if sex else None
+
+    if fact_ids is not None:
+        id_list = list(fact_ids)
+        if not id_list:
+            return
+        for start in range(0, len(id_list), CHUNK_SIZE):
+            chunk = id_list[start : start + CHUNK_SIZE]
+            edited_ids = set(
+                KnowledgeEdit.objects.filter(
+                    status__in=knowledge_edits.LIVE,
+                    fact_id__in=chunk,
+                ).values_list("fact_id", flat=True)
+            )
+            base_qs = KnowledgeFact.objects.filter(
+                pk__in=chunk,
+                subject__startswith="species:",
+                section__in=INCLUDED_SECTIONS,
+                predicate__in=INCLUDED_PREDICATES,
+                in_release=True,
+            )
+            if sex_filter is not None:
+                base_qs = base_qs.filter(sex__in=sex_filter)
+            unedited_qs = base_qs.exclude(pk__in=edited_ids) if edited_ids else base_qs
+            yield from unedited_qs.values_list(*fields).iterator(chunk_size=2000)
+
+            if edited_ids:
+                edited_qs = KnowledgeFact.objects.filter(
+                    pk__in=edited_ids,
+                    subject__startswith="species:",
+                    section__in=INCLUDED_SECTIONS,
+                    predicate__in=INCLUDED_PREDICATES,
+                    in_release=True,
+                )
+                for fact in knowledge_edits.put_on(edited_qs, fact_id__in=edited_ids):
+                    if sex_filter is not None and (fact.sex or "") not in sex_filter:
+                        continue
+                    yield (
+                        fact.fact_id,
+                        fact.subject,
+                        fact.section,
+                        fact.predicate,
+                        fact.target,
+                        fact.label,
+                        fact.group,
+                        fact.region,
+                        fact.aspect,
+                        fact.sex,
+                        fact.level,
+                        fact.works,
+                        fact.disputed,
+                        fact.by_people or bool(fact.edited),
+                    )
+        return
 
     if is_global:
         edited_ids = set(
@@ -659,49 +918,75 @@ def _iter_live_facts(subjects, sex, is_global=False):
                 )
 
 
-def _key_couplet_fact_ids(subjects, is_global=False):
+def _global_key_couplet_fact_ids(ver=None):
+    """Cached global set of species trait/size fact_ids backed by published key couplets."""
+    ver = ver or get_key_version()
+    cache_key = f"taxonomy_key:couplet_facts:{ver}"
+    local_hit = _local_get(cache_key)
+    if local_hit is not None:
+        return local_hit
+    remote_hit = _cache_get(cache_key)
+    if remote_hit is not None:
+        _local_set(cache_key, remote_hit)
+        return remote_hit
+    fact_ids = frozenset(
+        KnowledgeEvidence.objects.filter(
+            supports=True,
+            fact__subject__startswith="species:",
+            fact__section__in=INCLUDED_SECTIONS,
+            fact__predicate__in=INCLUDED_PREDICATES,
+            fact__in_release=True,
+        )
+        .exclude(where="")
+        .filter(where__icontains="couplet")
+        .values_list("fact_id", flat=True)
+        .distinct()
+    )
+    _cache_set(cache_key, fact_ids, CACHE_TTL_SECONDS)
+    _local_set(cache_key, fact_ids)
+    return fact_ids
+
+
+def _key_couplet_fact_ids(subjects, is_global=False, ver=None):
     """Set of fact_ids supported by at least one published identification key couplet."""
-    if is_global:
-        return set(
-            KnowledgeEvidence.objects.filter(
-                supports=True,
-                where__icontains="couplet",
-                fact__subject__startswith="species:",
-                fact__section__in=INCLUDED_SECTIONS,
-                fact__predicate__in=INCLUDED_PREDICATES,
-                fact__in_release=True,
-            ).values_list("fact_id", flat=True)
+    ver = ver or get_key_version()
+    cache_key = f"taxonomy_key:couplet_facts:{ver}"
+    cached = _local_get(cache_key)
+    if cached is not None:
+        return cached
+    remote = _cache_get(cache_key)
+    if remote is not None:
+        _local_set(cache_key, remote)
+        return remote
+    if is_global or len(subjects) > 200:
+        return _global_key_couplet_fact_ids(ver=ver)
+    return frozenset(
+        KnowledgeEvidence.objects.filter(
+            supports=True,
+            fact__subject__in=list(subjects),
+            fact__section__in=INCLUDED_SECTIONS,
+            fact__predicate__in=INCLUDED_PREDICATES,
+            fact__in_release=True,
         )
-    out = set()
-    subject_list = list(subjects)
-    for start in range(0, len(subject_list), CHUNK_SIZE):
-        chunk = subject_list[start : start + CHUNK_SIZE]
-        out.update(
-            KnowledgeEvidence.objects.filter(
-                supports=True,
-                where__icontains="couplet",
-                fact__subject__in=chunk,
-                fact__section__in=INCLUDED_SECTIONS,
-                fact__predicate__in=INCLUDED_PREDICATES,
-                fact__in_release=True,
-            ).values_list("fact_id", flat=True)
-        )
-    return out
+        .exclude(where="")
+        .filter(where__icontains="couplet")
+        .values_list("fact_id", flat=True)
+        .distinct()
+    )
 
 
-def _scope_published_keys(subjects):
+def _scope_published_keys(subjects, is_global=False):
     """
     Aggregate published KnowledgeKey records across ``subjects``.
     Returns ``(per_subject_count, top_keys_list, total_distinct_keys)``.
     """
     per_subject = Counter()
     by_key = {}
-    subject_list = list(subjects)
-    for start in range(0, len(subject_list), CHUNK_SIZE):
-        chunk = subject_list[start : start + CHUNK_SIZE]
-        for subj, title, year, citation, url, complete in KnowledgeKey.objects.filter(subject__in=chunk).values_list(
-            "subject", "title", "year", "citation", "url", "complete"
-        ):
+
+    def _consume_rows(rows):
+        for subj, title, year, citation, url, complete in rows:
+            if subj not in subjects:
+                continue
             per_subject[subj] += 1
             clean_title = norm_text(title) or norm_text(citation)[:120] or "Published key"
             clean_url = safe_link((url or "").strip())
@@ -719,6 +1004,22 @@ def _scope_published_keys(subjects):
                 by_key[dedup] = entry
             entry["complete"] = entry["complete"] or bool(complete)
             entry["species_subjects"].add(subj)
+
+    if is_global:
+        _consume_rows(
+            KnowledgeKey.objects.filter(subject__startswith="species:").values_list(
+                "subject", "title", "year", "citation", "url", "complete"
+            )
+        )
+    else:
+        subject_list = list(subjects)
+        for start in range(0, len(subject_list), CHUNK_SIZE):
+            chunk = subject_list[start : start + CHUNK_SIZE]
+            _consume_rows(
+                KnowledgeKey.objects.filter(subject__in=chunk).values_list(
+                    "subject", "title", "year", "citation", "url", "complete"
+                )
+            )
 
     ranked = sorted(
         by_key.values(),
@@ -747,15 +1048,14 @@ def build_scope_matrix(scope="", sex="", source_mode="all"):
     source_mode = normalize_source_mode(source_mode)
     is_global = not bool(rank)
 
-    stamp = _cache_stamp()
-    raw_tag = f"v1|{stamp}|{norm_scope.lower()}|{sex}|{source_mode}"
-    cache_key = "taxonomy_key:matrix:" + hashlib.sha256(raw_tag.encode("utf-8")).hexdigest()[:24]
+    ver = get_key_version()
+    cache_key = _matrix_cache_key(ver, norm_scope, sex, source_mode)
 
     local_hit = _local_get(cache_key)
     if local_hit is not None:
         return local_hit
 
-    remote_hit = cache.get(cache_key)
+    remote_hit = _cache_get(cache_key)
     if remote_hit is not None:
         _local_set(cache_key, remote_hit)
         return remote_hit
@@ -789,12 +1089,13 @@ def build_scope_matrix(scope="", sex="", source_mode="all"):
             total_published_keys=0,
             release_version=release_obj,
         )
-        cache.set(cache_key, empty, CACHE_TTL_SECONDS)
+        _cache_set(cache_key, empty, CACHE_TTL_SECONDS)
         _local_set(cache_key, empty)
+        schedule_key_warm()
         return empty
 
     allowed_subjects = set(subject_to_taxon.keys())
-    key_fact_ids = _key_couplet_fact_ids(allowed_subjects, is_global=is_global)
+    key_fact_ids = _key_couplet_fact_ids(allowed_subjects, is_global=is_global, ver=ver)
 
     # First pass: collect raw character entries per species subject
     species_subjects_seen = set()
@@ -807,7 +1108,8 @@ def build_scope_matrix(scope="", sex="", source_mode="all"):
     char_key_subjects = defaultdict(set)
     char_conf = defaultdict(lambda: [0, 0, 0])  # [high, med, low]
 
-    for row in _iter_live_facts(allowed_subjects, sex=sex, is_global=is_global):
+    fact_id_filter = key_fact_ids if source_mode == "keys_only" else None
+    for row in _iter_live_facts(allowed_subjects, sex=sex, is_global=is_global, fact_ids=fact_id_filter):
         (
             fact_id,
             subject,
@@ -881,7 +1183,7 @@ def build_scope_matrix(scope="", sex="", source_mode="all"):
     )
     subj_to_idx = {subj: idx for idx, subj in enumerate(sorted_subjects)}
 
-    per_subject_keys, top_keys, total_keys = _scope_published_keys(allowed_subjects)
+    per_subject_keys, top_keys, total_keys = _scope_published_keys(allowed_subjects, is_global=is_global)
 
     species_list = [
         SpeciesRecord(
@@ -1006,22 +1308,23 @@ def build_scope_matrix(scope="", sex="", source_mode="all"):
         total_published_keys=total_keys,
         release_version=release_obj,
     )
-    cache.set(cache_key, matrix, CACHE_TTL_SECONDS)
+    _cache_set(cache_key, matrix, CACHE_TTL_SECONDS)
     _local_set(cache_key, matrix)
+    schedule_key_warm()
     return matrix
 
 
 def available_scopes():
     """
     Return grouped scope options (subfamilies, tribes, genera) that have trait/size data,
-    plus global trait-covered species count. Cached by release/edit stamp.
+    plus global trait-covered species count. Cached under ``taxonomy_key:scopes:{key_ver}``.
     """
-    stamp = _cache_stamp()
-    cache_key = "taxonomy_key:scopes:" + hashlib.sha256(f"v1|{stamp}".encode("utf-8")).hexdigest()[:24]
+    ver = get_key_version()
+    cache_key = f"taxonomy_key:scopes:{ver}"
     cached = _local_get(cache_key)
     if cached is not None:
         return cached
-    remote = cache.get(cache_key)
+    remote = _cache_get(cache_key)
     if remote is not None:
         _local_set(cache_key, remote)
         return remote
@@ -1061,7 +1364,7 @@ def available_scopes():
         "tribes": [{"value": f"tribe:{k}", "label": k, "count": v} for k, v in sorted(tribes.items())],
         "genera": [{"value": f"genus:{k}", "label": k, "count": v} for k, v in sorted(genera.items())],
     }
-    cache.set(cache_key, payload, CACHE_TTL_SECONDS)
+    _cache_set(cache_key, payload, CACHE_TTL_SECONDS)
     _local_set(cache_key, payload)
     return payload
 
@@ -1088,6 +1391,7 @@ def _categorical_split(
     allowed_states=None,
     strict_shrink=False,
     include_unrecorded=False,
+    is_full_pool=False,
 ):
     """Evaluate the best binary partition for a categorical character over ``candidates``."""
     state_map = char_obj.states
@@ -1098,12 +1402,17 @@ def _categorical_split(
         state_map = merged
 
     active = {}
-    for st, idxs in state_map.items():
-        if allowed_states is not None and st not in allowed_states:
-            continue
-        hit = idxs & candidates
-        if hit:
-            active[st] = hit
+    if is_full_pool and allowed_states is None:
+        for st, idxs in state_map.items():
+            if idxs:
+                active[st] = idxs
+    else:
+        for st, idxs in state_map.items():
+            if allowed_states is not None and st not in allowed_states:
+                continue
+            hit = idxs if is_full_pool else (idxs & candidates)
+            if hit:
+                active[st] = hit
     if len(active) < 2:
         return None
 
@@ -1111,83 +1420,34 @@ def _categorical_split(
     n_states = len(ordered_states)
     n_cand = len(candidates)
 
-    key_w = 1.30 if (char_obj.key_species and not char_obj.key_species.isdisjoint(candidates)) else 1.0
+    if is_full_pool:
+        key_w = 1.30 if char_obj.key_species else 1.0
+        known_n = len(char_obj.known_species) + (len(char_obj.doubted_species) if use_doubted else 0)
+    else:
+        key_w = 1.30 if (char_obj.key_species and not char_obj.key_species.isdisjoint(candidates)) else 1.0
+        known_pool = (char_obj.known_species | char_obj.doubted_species) if use_doubted else char_obj.known_species
+        known_n = len(known_pool & candidates)
     conf_w = 0.55 if use_doubted else char_obj.conf_weight
     vis_w = char_obj.visibility_weight
-
-    known_pool = (char_obj.known_species | char_obj.doubted_species) if use_doubted else char_obj.known_species
-    unknown_n = n_cand - len(known_pool & candidates)
-
-    proposals = []  # list of (tuple_a, tuple_b)
-    if n_states == 2:
-        proposals.append(((ordered_states[0],), (ordered_states[1],)))
-    elif n_states <= 6:
-        # Exhaustive exact search over all 2^(k-1) - 1 bipartitions (at most 31)
-        for mask in range(1, 1 << (n_states - 1)):
-            a_st = [ordered_states[0]]
-            b_st = []
-            for bit in range(n_states - 1):
-                if (mask >> bit) & 1:
-                    a_st.append(ordered_states[bit + 1])
-                else:
-                    b_st.append(ordered_states[bit + 1])
-            if b_st:
-                proposals.append((tuple(a_st), tuple(b_st)))
-    else:
-        # 1-vs-rest for the most frequent states
-        for i in range(min(n_states, 12)):
-            st_i = ordered_states[i]
-            rest = tuple(s for s in ordered_states if s != st_i)
-            proposals.append(((st_i,), rest))
-
-        # Greedy balanced, overlap-minimizing 2-way partition
-        grp_a = [ordered_states[0]]
-        set_a = set(active[ordered_states[0]])
-        grp_b = [ordered_states[1]]
-        set_b = set(active[ordered_states[1]])
-        for st in ordered_states[2:]:
-            sp = active[st]
-            # Evaluate putting st in A vs B
-            new_a = set_a | sp
-            oa_1 = len(new_a - set_b)
-            ob_1 = len(set_b - new_a)
-            both_1 = len(new_a & set_b)
-            sc_1 = _score_partition(oa_1, ob_1, both_1, n_cand, 1.0, 1.0, 1.0)
-
-            new_b = set_b | sp
-            oa_2 = len(set_a - new_b)
-            ob_2 = len(new_b - set_a)
-            both_2 = len(set_a & new_b)
-            sc_2 = _score_partition(oa_2, ob_2, both_2, n_cand, 1.0, 1.0, 1.0)
-
-            if sc_1 > sc_2 or (sc_1 == sc_2 and len(new_a) <= len(new_b)):
-                grp_a.append(st)
-                set_a = new_a
-            else:
-                grp_b.append(st)
-                set_b = new_b
-        proposals.append((tuple(grp_a), tuple(grp_b)))
+    unknown_n = n_cand - known_n
 
     best = None
     seen_parts = set()
-    for a_states, b_states in proposals:
+
+    def _consider(a_states, b_states, set_a, set_b, only_a, only_b, both):
+        nonlocal best
         key_pair = (frozenset(a_states), frozenset(b_states))
         if key_pair in seen_parts or (key_pair[1], key_pair[0]) in seen_parts:
-            continue
+            return
         seen_parts.add(key_pair)
 
-        set_a = set().union(*(active[s] for s in a_states))
-        set_b = set().union(*(active[s] for s in b_states))
-        both = set_a & set_b
-        only_a = set_a - both
-        only_b = set_b - both
         if not only_a or not only_b:
-            continue
+            return
         if strict_shrink:
             next_a_n = len(set_a) + (unknown_n if include_unrecorded else 0)
             next_b_n = len(set_b) + (unknown_n if include_unrecorded else 0)
             if next_a_n >= n_cand or next_b_n >= n_cand:
-                continue
+                return
 
         score = _score_partition(len(only_a), len(only_b), len(both), n_cand, vis_w, key_w, conf_w)
         # Mild readability tie-breaker favoring partitions with concise state lists
@@ -1241,6 +1501,96 @@ def _categorical_split(
                     "only_count": len(only_b),
                 },
             }
+
+    if n_states == 2:
+        st_a = (ordered_states[0],)
+        st_b = (ordered_states[1],)
+        set_a = set(active[st_a[0]])
+        set_b = set(active[st_b[0]])
+        both = set_a & set_b
+        _consider(st_a, st_b, set_a, set_b, set_a - both, set_b - both, both)
+    elif n_states <= 6:
+        # Exhaustive exact search over all 2^(k-1) - 1 bipartitions (at most 31)
+        for mask in range(1, 1 << (n_states - 1)):
+            a_st = [ordered_states[0]]
+            b_st = []
+            for bit in range(n_states - 1):
+                if (mask >> bit) & 1:
+                    a_st.append(ordered_states[bit + 1])
+                else:
+                    b_st.append(ordered_states[bit + 1])
+            if not b_st:
+                continue
+            set_a = set().union(*(active[s] for s in a_st))
+            set_b = set().union(*(active[s] for s in b_st))
+            both = set_a & set_b
+            _consider(tuple(a_st), tuple(b_st), set_a, set_b, set_a - both, set_b - both, both)
+    else:
+        # Precompute species appearing in >= 2 states once so 1-vs-rest splits are O(|state|)
+        seen_once = set()
+        in_multi = set()
+        for sp_set in active.values():
+            in_multi.update(seen_once & sp_set)
+            seen_once.update(sp_set)
+
+        for i in range(min(n_states, 12)):
+            st_i = ordered_states[i]
+            rest = tuple(s for s in ordered_states if s != st_i)
+            set_a = set(active[st_i])
+            both = set_a & in_multi
+            only_a = set_a - in_multi
+            only_b = seen_once - set_a
+            set_b = only_b | both
+            _consider((st_i,), rest, set_a, set_b, only_a, only_b, both)
+
+        # Greedy balanced, overlap-minimizing 2-way partition using O(|sp|) incremental counts
+        grp_a = [ordered_states[0]]
+        set_a = set(active[ordered_states[0]])
+        grp_b = [ordered_states[1]]
+        set_b = set(active[ordered_states[1]])
+        cur_both = len(set_a & set_b)
+        cur_oa = len(set_a) - cur_both
+        cur_ob = len(set_b) - cur_both
+        for st in ordered_states[2:]:
+            sp = active[st]
+            n_new = 0
+            n_in_a_only = 0
+            n_in_b_only = 0
+            for x in sp:
+                in_a = x in set_a
+                in_b = x in set_b
+                if in_a:
+                    if not in_b:
+                        n_in_a_only += 1
+                elif in_b:
+                    n_in_b_only += 1
+                else:
+                    n_new += 1
+
+            oa_1 = cur_oa + n_new
+            ob_1 = cur_ob - n_in_b_only
+            both_1 = cur_both + n_in_b_only
+            sc_1 = _score_partition(oa_1, ob_1, both_1, n_cand, 1.0, 1.0, 1.0)
+
+            oa_2 = cur_oa - n_in_a_only
+            ob_2 = cur_ob + n_new
+            both_2 = cur_both + n_in_a_only
+            sc_2 = _score_partition(oa_2, ob_2, both_2, n_cand, 1.0, 1.0, 1.0)
+
+            new_a_len = len(set_a) + n_new + n_in_b_only
+            new_b_len = len(set_b) + n_new + n_in_a_only
+            if sc_1 > sc_2 or (sc_1 == sc_2 and new_a_len <= new_b_len):
+                grp_a.append(st)
+                set_a.update(sp)
+                cur_oa, cur_ob, cur_both = oa_1, ob_1, both_1
+            else:
+                grp_b.append(st)
+                set_b.update(sp)
+                cur_oa, cur_ob, cur_both = oa_2, ob_2, both_2
+
+        both = set_a & set_b
+        _consider(tuple(grp_a), tuple(grp_b), set_a, set_b, set_a - both, set_b - both, both)
+
     return best
 
 
@@ -1251,20 +1601,29 @@ def _numeric_split(
     bounds=None,
     strict_shrink=False,
     include_unrecorded=False,
+    is_full_pool=False,
 ):
     """Evaluate the best binary threshold split for a numeric character over ``candidates``."""
     iv_map = char_obj.intervals
     if use_doubted and char_obj.doubted_intervals:
         iv_map = {**char_obj.doubted_intervals, **char_obj.intervals}
 
-    records = [(sp, iv_map[sp][0], iv_map[sp][1]) for sp in candidates if sp in iv_map]
+    if is_full_pool:
+        records = [(sp, lo, hi) for sp, (lo, hi) in iv_map.items()]
+    elif len(iv_map) < len(candidates):
+        records = [(sp, lo, hi) for sp, (lo, hi) in iv_map.items() if sp in candidates]
+    else:
+        records = [(sp, iv_map[sp][0], iv_map[sp][1]) for sp in candidates if sp in iv_map]
     n_known = len(records)
     if n_known < 2:
         return None
 
     n_cand = len(candidates)
     unknown_n = n_cand - n_known
-    key_w = 1.30 if (char_obj.key_species and not char_obj.key_species.isdisjoint(candidates)) else 1.0
+    if is_full_pool:
+        key_w = 1.30 if char_obj.key_species else 1.0
+    else:
+        key_w = 1.30 if (char_obj.key_species and not char_obj.key_species.isdisjoint(candidates)) else 1.0
     conf_w = 0.55 if use_doubted else char_obj.conf_weight
     vis_w = char_obj.visibility_weight
 
@@ -1405,22 +1764,55 @@ def rank_splits(
     character can separate ``candidate_indices``.
     """
     candidates = set(candidate_indices)
-    if len(candidates) < 2:
+    if len(candidates) < 2 or limit <= 0:
         return []
     skipped = set(skipped_chars or ())
     allowed_states_by_char = allowed_states_by_char or {}
     bounds_by_char = bounds_by_char or {}
 
     char_indices = list(_relevant_char_indices(matrix, candidates))
+    n_cand = len(candidates)
+    is_full_pool = n_cand == matrix.n_species
+
+    def sort_key(r):
+        return (-round(r["score"], 9), -r["known_exclusive"], r["both_count"], r["char_id"])
 
     def collect(use_doubted):
         scored = []
-        for c_idx in char_indices:
+        if len(char_indices) > limit:
+            if use_doubted:
+                ordered_indices = sorted(
+                    char_indices,
+                    key=lambda idx: -(len(matrix.characters[idx].known_species) + len(matrix.characters[idx].doubted_species)),
+                )
+            else:
+                ordered_indices = sorted(
+                    char_indices,
+                    key=lambda idx: -len(matrix.characters[idx].known_species),
+                )
+        else:
+            ordered_indices = char_indices
+
+        cutoff = 0.0
+        for c_idx in ordered_indices:
             char_obj = matrix.characters[c_idx]
             if char_obj.char_id in skipped:
                 continue
             if use_doubted and not char_obj.doubted_species:
                 continue
+            if cutoff > 0.0:
+                known_bound = (
+                    len(char_obj.known_species) + len(char_obj.doubted_species)
+                    if use_doubted
+                    else len(char_obj.known_species)
+                )
+                if known_bound > n_cand:
+                    known_bound = n_cand
+                max_key_w = 1.30 if char_obj.key_species else 1.0
+                max_conf_w = 0.55 if use_doubted else char_obj.conf_weight
+                max_score = (known_bound / max(1, n_cand)) * char_obj.visibility_weight * max_key_w * max_conf_w
+                if max_score + 1e-8 < cutoff:
+                    continue
             if char_obj.kind == "categorical":
                 res = _categorical_split(
                     char_obj,
@@ -1429,6 +1821,7 @@ def rank_splits(
                     allowed_states=allowed_states_by_char.get(char_obj.char_id),
                     strict_shrink=strict_shrink,
                     include_unrecorded=include_unrecorded,
+                    is_full_pool=is_full_pool,
                 )
             else:
                 res = _numeric_split(
@@ -1438,10 +1831,16 @@ def rank_splits(
                     bounds=bounds_by_char.get(char_obj.char_id),
                     strict_shrink=strict_shrink,
                     include_unrecorded=include_unrecorded,
+                    is_full_pool=is_full_pool,
                 )
             if res is not None:
                 scored.append(res)
-        scored.sort(key=lambda r: (-round(r["score"], 9), -r["known_exclusive"], r["both_count"], r["char_id"]))
+                if len(scored) >= limit:
+                    scored.sort(key=sort_key)
+                    if len(scored) > limit:
+                        del scored[limit:]
+                    cutoff = scored[limit - 1]["score"]
+        scored.sort(key=sort_key)
         return scored[:limit]
 
     clean_top = collect(use_doubted=False)
@@ -1695,6 +2094,26 @@ def _apply_step(matrix, candidates, step, include_unrecorded, exhausted_chars, a
     return None
 
 
+def peek_cached_initial_step(scope="", sex="", source_mode="all", include_unrecorded=False):
+    """
+    Non-blocking cache peek for a root ``evaluate_step()`` payload.
+    Returns a cached payload dict (0 DB queries) when warm, or ``None`` when cold.
+    """
+    norm_scope, _, _ = normalize_scope(scope)
+    sex = normalize_sex(sex)
+    source_mode = normalize_source_mode(source_mode)
+    ver = get_key_version()
+    cache_key = _init_step_cache_key(ver, norm_scope, sex, source_mode, bool(include_unrecorded))
+    local_hit = _local_get(cache_key)
+    if local_hit is not None:
+        return copy.deepcopy(local_hit)
+    remote_hit = _cache_get(cache_key)
+    if remote_hit is not None:
+        _local_set(cache_key, remote_hit)
+        return copy.deepcopy(remote_hit)
+    return None
+
+
 def evaluate_step(
     scope="",
     sex="",
@@ -1712,7 +2131,26 @@ def evaluate_step(
     ``candidate_subjects`` (optional iterable of ``species:<id>`` or ``<id>``) restricts the
     initial candidate pool cleanly, enabling hybrid AI-to-Key handoff in Phase 4.
     """
-    matrix = build_scope_matrix(scope=scope, sex=sex, source_mode=source_mode)
+    norm_scope, _, _ = normalize_scope(scope)
+    sex = normalize_sex(sex)
+    source_mode = normalize_source_mode(source_mode)
+    include_unrec = bool(include_unrecorded)
+    pref = str(preferred_char or "")
+    is_root_cacheable = not path and not skipped and not pref and candidate_subjects is None
+
+    init_cache_key = None
+    if is_root_cacheable:
+        ver = get_key_version()
+        init_cache_key = _init_step_cache_key(ver, norm_scope, sex, source_mode, include_unrec)
+        local_hit = _local_get(init_cache_key)
+        if local_hit is not None:
+            return copy.deepcopy(local_hit)
+        remote_hit = _cache_get(init_cache_key)
+        if remote_hit is not None:
+            _local_set(init_cache_key, remote_hit)
+            return copy.deepcopy(remote_hit)
+
+    matrix = build_scope_matrix(scope=norm_scope, sex=sex, source_mode=source_mode)
     subject_filter = normalize_candidate_subjects(candidate_subjects)
     if subject_filter is not None:
         candidates = {i for i, rec in enumerate(matrix.species) if rec.subject in subject_filter}
@@ -1732,7 +2170,7 @@ def evaluate_step(
             matrix,
             candidates,
             raw_step,
-            include_unrecorded=bool(include_unrecorded),
+            include_unrecorded=include_unrec,
             exhausted_chars=exhausted_chars,
             allowed_states=allowed_states,
             numeric_bounds=numeric_bounds,
@@ -1749,7 +2187,7 @@ def evaluate_step(
         matrix,
         candidates,
         skipped_chars=excluded,
-        include_unrecorded=bool(include_unrecorded),
+        include_unrecorded=include_unrec,
         allowed_states_by_char=allowed_states,
         bounds_by_char=numeric_bounds,
         limit=4,
@@ -1757,7 +2195,6 @@ def evaluate_step(
 
     active_split = None
     alternatives = []
-    pref = str(preferred_char or "")
     if pref and pref in matrix.char_by_id and pref not in excluded and len(candidates) >= 2:
         pref_char_obj = matrix.char_by_id[pref]
         if pref_char_obj.kind == "categorical":
@@ -1766,13 +2203,13 @@ def evaluate_step(
                 candidates,
                 use_doubted=False,
                 allowed_states=allowed_states.get(pref),
-                include_unrecorded=bool(include_unrecorded),
+                include_unrecorded=include_unrec,
             ) or _categorical_split(
                 pref_char_obj,
                 candidates,
                 use_doubted=True,
                 allowed_states=allowed_states.get(pref),
-                include_unrecorded=bool(include_unrecorded),
+                include_unrecorded=include_unrec,
             )
         else:
             active_split = _numeric_split(
@@ -1780,13 +2217,13 @@ def evaluate_step(
                 candidates,
                 use_doubted=False,
                 bounds=numeric_bounds.get(pref),
-                include_unrecorded=bool(include_unrecorded),
+                include_unrecorded=include_unrec,
             ) or _numeric_split(
                 pref_char_obj,
                 candidates,
                 use_doubted=True,
                 bounds=numeric_bounds.get(pref),
-                include_unrecorded=bool(include_unrecorded),
+                include_unrecorded=include_unrec,
             )
 
     if active_split is not None:
@@ -1818,12 +2255,12 @@ def evaluate_step(
         "release_version": matrix.release_version,
     }
 
-    return {
+    payload = {
         "scope": matrix.scope,
         "scope_label": matrix.scope_label,
         "sex": matrix.sex,
         "source_mode": matrix.source_mode,
-        "include_unrecorded": bool(include_unrecorded),
+        "include_unrecorded": include_unrec,
         "path": applied_path,
         "skipped": user_skipped,
         "remaining_count": remaining_count,
@@ -1846,6 +2283,11 @@ def evaluate_step(
         "terminal_details": terminal_details,
         "diagnostics": diagnostics,
     }
+    if init_cache_key is not None:
+        _cache_set(init_cache_key, payload, CACHE_TTL_SECONDS)
+        _local_set(init_cache_key, payload)
+        return copy.deepcopy(payload)
+    return payload
 
 
 # --- Full bracketed bifurcating tree generator -----------------------------------------------------------
@@ -1865,7 +2307,20 @@ def build_tree(
     ``candidate_subjects`` for Phase 4 AI handoff) up to ``max_species``.
     Returns numbered couplets, coverage/separability diagnostics, and plain-text export.
     """
-    matrix = build_scope_matrix(scope=scope, sex=sex, source_mode=source_mode)
+    norm_scope, _, _ = normalize_scope(scope)
+    sex = normalize_sex(sex)
+    source_mode = normalize_source_mode(source_mode)
+    include_unrec = bool(include_unrecorded)
+
+    tree_cache_key = None
+    if candidate_subjects is None:
+        ver = get_key_version()
+        tree_cache_key = _tree_cache_key(ver, norm_scope, sex, source_mode, include_unrec, max_species, max_depth)
+        cached_tree = _cache_get(tree_cache_key)
+        if cached_tree is not None:
+            return cached_tree
+
+    matrix = build_scope_matrix(scope=norm_scope, sex=sex, source_mode=source_mode)
     subject_filter = normalize_candidate_subjects(candidate_subjects)
     if subject_filter is not None:
         initial_candidates = {i for i, rec in enumerate(matrix.species) if rec.subject in subject_filter}
@@ -1888,12 +2343,12 @@ def build_tree(
     }
 
     if pool_count == 0:
-        return {
+        empty_payload = {
             "scope": matrix.scope,
             "scope_label": matrix.scope_label,
             "sex": matrix.sex,
             "source_mode": matrix.source_mode,
-            "include_unrecorded": bool(include_unrecorded),
+            "include_unrecorded": include_unrec,
             "too_large": False,
             "empty": True,
             "couplets": [],
@@ -1906,14 +2361,17 @@ def build_tree(
                 "max_depth_reached": 0,
             },
         }
+        if tree_cache_key is not None:
+            _cache_set(tree_cache_key, empty_payload, CACHE_TTL_SECONDS)
+        return empty_payload
 
     if pool_count > max_species:
-        return {
+        too_large_payload = {
             "scope": matrix.scope,
             "scope_label": matrix.scope_label,
             "sex": matrix.sex,
             "source_mode": matrix.source_mode,
-            "include_unrecorded": bool(include_unrecorded),
+            "include_unrecorded": include_unrec,
             "too_large": True,
             "empty": False,
             "message": (
@@ -1931,6 +2389,9 @@ def build_tree(
                 "max_depth_reached": 0,
             },
         }
+        if tree_cache_key is not None:
+            _cache_set(tree_cache_key, too_large_payload, CACHE_TTL_SECONDS)
+        return too_large_payload
 
     couplets = []
     unique_species_ids = set()
@@ -2064,12 +2525,12 @@ def build_tree(
                     dest = f"Unresolved group ({len(lead['cluster'])} species): {names}{extra}"
                 plain_lines.append(f"{lead['code']}. {c['char_label']}: {lead['label']} -> {dest}")
 
-    return {
+    payload = {
         "scope": matrix.scope,
         "scope_label": matrix.scope_label,
         "sex": matrix.sex,
         "source_mode": matrix.source_mode,
-        "include_unrecorded": bool(include_unrecorded),
+        "include_unrecorded": include_unrec,
         "too_large": False,
         "empty": False,
         "single_species": single_species,
@@ -2084,6 +2545,48 @@ def build_tree(
             "max_depth_reached": max_depth_reached,
         },
     }
+    if tree_cache_key is not None:
+        _cache_set(tree_cache_key, payload, CACHE_TTL_SECONDS)
+    return payload
+
+
+def warm_key_cache(*, include_subfamilies=True, include_keys_only=True):
+    """
+    Precompute and cache hot Identification Key payloads in Redis and local RAM:
+      * available_scopes()
+      * Global ScopeMatrix + root evaluate_step() for source_mode="all" and "keys_only"
+      * Per-subfamily ScopeMatrix + root evaluate_step() for every subfamily with trait data
+    """
+    t0 = time.monotonic()
+    prev_warming = getattr(_WARM_STATE, "active", False)
+    _WARM_STATE.active = True
+    try:
+        scopes = available_scopes()
+        modes = ("all", "keys_only") if include_keys_only else ("all",)
+        for mode in modes:
+            build_scope_matrix(scope="", sex="", source_mode=mode)
+            evaluate_step(scope="", sex="", source_mode=mode, include_unrecorded=False)
+
+        subfamilies_warmed = 0
+        if include_subfamilies:
+            for item in scopes.get("subfamilies", ()):
+                sf_scope = item.get("value") or ""
+                if not sf_scope:
+                    continue
+                build_scope_matrix(scope=sf_scope, sex="", source_mode="all")
+                evaluate_step(scope=sf_scope, sex="", source_mode="all", include_unrecorded=False)
+                subfamilies_warmed += 1
+
+        elapsed_ms = round((time.monotonic() - t0) * 1000)
+        return {
+            "version": get_key_version(),
+            "global_species": scopes.get("global_count", 0),
+            "subfamilies_warmed": subfamilies_warmed,
+            "modes_warmed": len(modes),
+            "elapsed_ms": elapsed_ms,
+        }
+    finally:
+        _WARM_STATE.active = prev_warming
 
 
 step = evaluate_step

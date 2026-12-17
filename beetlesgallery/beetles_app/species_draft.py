@@ -1082,10 +1082,12 @@ def publish_draft(user, note: str) -> SpeciesVersionLog:
         )
         session.delete()
 
+    from . import knowledge_key_builder
     from .context_processors import clear_species_ref_cache
     from .views import clear_taxonomy_browser_cache
 
     clear_taxonomy_browser_cache()
     clear_species_ref_cache()
+    knowledge_key_builder.bump_key_version()
 
     return version_log

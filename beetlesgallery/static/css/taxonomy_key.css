@@ -944,3 +944,9 @@
   color: var(--color-gray-500);
   margin: 0;
 }
+
+/* Ensure Tailwind @layer utilities .hidden and [hidden] always override unlayered .tk-* display rules. */
+.tk-page .hidden,
+.tk-page [hidden] {
+  display: none !important;
+}

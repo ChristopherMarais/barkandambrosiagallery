@@ -342,6 +342,7 @@ CELERY_TASK_ROUTES = {
     "beetlesgallery.beetles_app.tasks.warm_game_batches_task": {"queue": HEAVY_QUEUE},
     "beetlesgallery.beetles_app.tasks.load_knowledge_release_task": {"queue": HEAVY_QUEUE},
     "beetlesgallery.beetles_app.tasks.warm_taxonomy_browser_cache_task": {"queue": HEAVY_QUEUE},
+    "beetlesgallery.beetles_app.tasks.warm_taxonomy_key_cache_task": {"queue": HEAVY_QUEUE},
 }
 
 # --- Logging ---
