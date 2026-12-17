@@ -312,3 +312,10 @@ def active_session_info(context):
     """Return the signed-in user's UserActiveSession row for the Profile active-device card."""
     from ..auth_sessions import get_user_active_session
     return get_user_active_session(_user(context))
+
+
+@register.simple_tag
+def roi_report_reasons():
+    """Canonical (key, label, hint) tuples for the shared ROI / image flag modal."""
+    from ..roi_reports import ROI_REPORT_REASONS_WITH_NAME
+    return ROI_REPORT_REASONS_WITH_NAME

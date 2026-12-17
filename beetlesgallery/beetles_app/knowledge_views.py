@@ -28,7 +28,7 @@ from django.utils.text import slugify
 from django.views.decorators.http import require_GET, require_POST
 
 from . import knowledge, knowledge_edits as edits, knowledge_people as people, morph_game, morph_glossary, taxonomy_cache
-from .areas import FACTS, FACTS_COMMENT, FACTS_VOTE, TAXONOMY_BROWSE, TAXONOMY_DOWNLOAD, area_required
+from .areas import FACTS, FACTS_COMMENT, FACTS_VOTE, TAXONOMY_BROWSE, TAXONOMY_DOWNLOAD, TAXONOMY_EDIT_AREAS, area_required
 from .knowledge_models import (KnowledgeComment, KnowledgeConflict, KnowledgeEvidence, KnowledgeFact, KnowledgeOpenGroup,
                                KnowledgeTaxon, KnowledgeVote, TaxonEditLock)
 from .knowledge_sheet import cell
@@ -37,6 +37,8 @@ from .models import Taxon
 from .site_sections import TAB_CURRENT_KEY, TAB_URLS_KEY
 
 SOURCES_SHOWN, SOURCES_SENT = 10, 50   # in a fact's pop-up; the rest is fetched when somebody asks for all of them
+PUBLICATIONS_PAGE_SIZE, PUBLICATIONS_MAX_PAGE_SIZE = 20, 50
+_PUB_TOKEN_STRIP = ",;()[]\"'"
 CSV_COLUMNS = ["fact_id", "taxon_id", "taxon", "section", "group", "what", "how", "sex", "statement", "support",
                "independent_works", "records_against", "sources_disagree", "people_agree", "people_question", "people_changed",
                "sources", "links", "release"]
@@ -141,6 +143,97 @@ def morphology_glossary(request):
     response["Cache-Control"] = "private, max-age=3600"
     patch_vary_headers(response, ("Cookie",))
     return response
+
+
+def _publication_query_tokens(query):
+    tokens = []
+    for raw in query.split():
+        cleaned = raw.strip(_PUB_TOKEN_STRIP)
+        tok = (cleaned or raw).casefold()
+        if tok:
+            tokens.append(tok)
+    return tokens
+
+
+def _publications_response(request, scope_kind, identifier):
+    """Paginated, searchable JSON listing of all deduplicated publications for a species or higher taxon."""
+    try:
+        page_size = int(request.GET.get("page_size", PUBLICATIONS_PAGE_SIZE))
+    except (TypeError, ValueError):
+        page_size = PUBLICATIONS_PAGE_SIZE
+    page_size = max(1, min(PUBLICATIONS_MAX_PAGE_SIZE, page_size))
+
+    query = " ".join((request.GET.get("q") or "").split())
+    data = taxonomy_cache.get_taxon_publications(scope_kind, identifier)
+    all_items = data["items"]
+    total = len(all_items)
+
+    if query:
+        tokens = _publication_query_tokens(query)
+        filtered = []
+        for item in all_items:
+            hay = " ".join(
+                part
+                for part in (
+                    item.get("citation") or "",
+                    item.get("doi") or "",
+                    str(item["published"]) if item.get("published") is not None else "",
+                    item.get("link") or "",
+                )
+                if part
+            ).casefold()
+            if all(tok in hay for tok in tokens):
+                filtered.append(item)
+    else:
+        filtered = all_items
+
+    filtered_total = len(filtered)
+    total_pages = max(1, (filtered_total + page_size - 1) // page_size) if filtered_total else 1
+    try:
+        page = int(request.GET.get("page", 1))
+    except (TypeError, ValueError):
+        page = 1
+    page = max(1, min(total_pages, page))
+
+    if filtered_total:
+        offset = (page - 1) * page_size
+        page_items = filtered[offset : offset + page_size]
+        start = offset + 1
+        end = offset + len(page_items)
+    else:
+        page_items = []
+        start = 0
+        end = 0
+
+    response = JsonResponse({
+        "title": data["title"],
+        "total": total,
+        "filtered_total": filtered_total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
+        "start": start,
+        "end": end,
+        "query": query,
+        "items": page_items,
+    })
+    response["Cache-Control"] = "private, max-age=60"
+    patch_vary_headers(response, ("Cookie",))
+    return response
+
+
+@area_required((TAXONOMY_BROWSE, *TAXONOMY_EDIT_AREAS))
+@require_GET
+def species_publications(request, species_id):
+    """Paginated, searchable publications list for one species."""
+    return _publications_response(request, "species", species_id)
+
+
+@area_required((TAXONOMY_BROWSE, *TAXONOMY_EDIT_AREAS))
+@require_GET
+def group_publications(request, rank, name):
+    """Paginated, searchable publications list for one higher taxon (genus, subtribe, tribe, subfamily)."""
+    return _publications_response(request, rank, name)
 
 
 @area_required(TAXONOMY_BROWSE)

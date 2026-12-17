@@ -11,12 +11,17 @@
 <link rel="stylesheet" href="{% static 'css/morph_game.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_mode_picker.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_exit_modal.css' %}">
+{% if areas.game_flag %}<link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">{% endif %}
+<link rel="stylesheet" href="{% static 'css/flag_fact_modal.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_popups.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_shortcuts.css' %}">
 {% endblock %}
 
 {% block content %}
 <div class="mg-page" id="morph-game"
   data-home-url="{% url 'game_home' %}"
   data-next="{% url 'morph_game_next' %}"
+  data-report-image-url="{% url 'morph_game_report_image' %}"
   data-taxa-url="{% url 'game_taxa' %}"
   data-prefs-url="{% url 'game_prefs' %}"
   data-play-url="{% url 'game_play' 'mixed' %}"
@@ -41,11 +46,12 @@
         <i class="fi fi-rr-check mg-goal-check"{% if not goal_met %} hidden{% endif %} aria-hidden="true"></i>
       </span>
       <button type="button" id="mg-history-btn" data-testid="mg-history-btn"
-        class="mg-icon-btn hit-area" aria-haspopup="dialog" aria-controls="mg-history-dialog"
+        class="btn-secondary btn-info-icon h-9 w-9 p-0 justify-center hit-area" aria-haspopup="dialog" aria-controls="mg-history-dialog"
         title="Your morphology stats and history" aria-label="Your morphology stats and history">
-        <i class="fi fi-rr-stats" aria-hidden="true"></i>
+        <i class="fi fi-rr-stats text-base" aria-hidden="true"></i>
       </button>
       {% include "beetles/includes/info_button.html" with dialog_id="mg-info-dialog" btn_id="mg-info-btn" testid="mg-info-btn" label="How Morphology works" %}
+      {% include "beetles/includes/game_shortcuts_button.html" %}
     </div>
   </header>
 
@@ -67,7 +73,7 @@
     {% endif %}
   </div>
 
-  <div id="mg-toasts" class="mg-toasts" aria-live="polite" aria-atomic="false"></div>
+  <div id="mg-toasts" class="gp-popups" aria-live="polite" aria-atomic="false"></div>
 
   <div class="mg-stage" id="mg-stage" data-testid="mg-stage">
     {% if available %}
@@ -85,10 +91,10 @@
           aria-pressed="{% if not submode %}true{% else %}false{% endif %}">All</button>
         <button type="button" data-mg-submode="locate" data-testid="mg-submode-locate"
           class="mg-submode-btn{% if submode == 'locate' %} mg-submode-active{% endif %}"
-          aria-pressed="{% if submode == 'locate' %}true{% else %}false{% endif %}">Morpho Locate</button>
+          aria-pressed="{% if submode == 'locate' %}true{% else %}false{% endif %}">Morphology Map</button>
         <button type="button" data-mg-submode="match" data-testid="mg-submode-match"
           class="mg-submode-btn{% if submode == 'match' %} mg-submode-active{% endif %}"
-          aria-pressed="{% if submode == 'match' %}true{% else %}false{% endif %}">Morpho Pair</button>
+          aria-pressed="{% if submode == 'match' %}true{% else %}false{% endif %}">Morphology Picker</button>
       </div>
     </div>
     {% endif %}
@@ -144,113 +150,7 @@
     </div>
   </dialog>
 
-  <dialog id="mg-lightbox" class="mg-dialog mg-lightbox" data-testid="mg-lightbox" aria-labelledby="mg-lightbox-title">
-    <div class="mg-dialog-head">
-      <h2 id="mg-lightbox-title">Inspect specimen</h2>
-      <button type="button" id="mg-lightbox-close" class="mg-dialog-close hit-area" aria-label="Close">
-        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
-      </button>
-    </div>
-    <div class="mg-lightbox-body" data-mg="lightbox-wrap">
-      <button type="button" id="mg-lightbox-reset" class="mg-reset-zoom hit-area" data-mg="reset-zoom" hidden>
-        <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
-      </button>
-      <div id="mg-lightbox-viewport" class="mg-lightbox-viewport">
-        <div id="mg-lightbox-canvas" class="mg-lightbox-canvas">
-          <img id="mg-lightbox-img" class="mg-lightbox-img" src="" alt="Full specimen crop" draggable="false">
-        </div>
-      </div>
-      <div class="mg-photo-tools mg-lightbox-tools">
-        <div class="mg-photo-tools-group">
-          {% if areas.game_flag %}
-          <button type="button" id="mg-lightbox-flag" class="mg-tool-btn hit-area" data-testid="mg-lightbox-flag"
-            title="Flag photo (R)" aria-label="Flag photo" hidden>
-            <i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flag</span><kbd class="kbd" aria-hidden="true">R</kbd>
-          </button>
-          {% endif %}
-        </div>
-        <button type="button" id="mg-lightbox-light-toggle" class="mg-tool-btn hit-area" data-mg="light-toggle"
-          aria-expanded="false" title="Adjust brightness and contrast (L)">
-          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
-        </button>
-      </div>
-      <div id="mg-lightbox-light-panel" class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
-        <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
-        <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
-        <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
-      </div>
-    </div>
-    <div class="mg-dialog-foot">
-      <span class="mg-hint" style="margin:0 auto 0 0;">Scroll, pinch, or click to zoom; drag to pan.</span>
-      <button type="button" id="mg-lightbox-close-btn" class="btn-secondary">Close</button>
-    </div>
-  </dialog>
-
-  {% if areas.game_flag %}
-  <dialog id="mg-report-dialog" class="mg-dialog" data-testid="mg-report-dialog"
-    data-report-image-url="{% url 'morph_game_report_image' %}"
-    aria-labelledby="mg-report-title">
-    <form id="mg-report-form" method="post" action="{% url 'morph_game_report_image' %}" class="mg-dialog-form">{% csrf_token %}
-      <input type="hidden" name="id" id="mg-report-row-id" value="">
-      <input type="hidden" name="slot" id="mg-report-slot" value="0">
-      <div class="mg-dialog-head">
-        <h2 id="mg-report-title">Flag photo</h2>
-        <button type="button" id="mg-report-close" class="mg-dialog-close hit-area" aria-label="Close">
-          <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
-        </button>
-      </div>
-      <div class="mg-dialog-body">
-        <p class="mg-hint" style="margin-top:0">Flagged photos leave the game and go to curators for review.</p>
-        <fieldset class="mg-options">
-          <legend class="mg-sr">Why are you flagging this photo?</legend>
-          {% for value, label, hint in review_report_reasons %}
-          <label class="mg-option mg-report-option" data-review-only hidden>
-            <input type="radio" name="reason" value="{{ value }}" disabled>
-            <span class="mg-report-option-copy">
-              <span class="mg-report-option-label">{{ label }}</span>
-              {% if hint %}<span class="mg-report-option-hint">{{ hint }}</span>{% endif %}
-            </span>
-          </label>
-          {% endfor %}
-          {% for value, label, hint in report_reasons %}
-          <label class="mg-option mg-report-option">
-            <input type="radio" name="reason" value="{{ value }}"{% if forloop.first %} checked{% endif %}>
-            <span class="mg-report-option-copy">
-              <span class="mg-report-option-label">{{ label }}</span>
-              {% if hint %}<span class="mg-report-option-hint">{{ hint }}</span>{% endif %}
-            </span>
-          </label>
-          {% endfor %}
-        </fieldset>
-        <div class="mg-field-group">
-          <label class="mg-field-label" for="mg-report-note">Note (optional)</label>
-          <textarea id="mg-report-note" name="note" rows="2" maxlength="{{ report_note_max|default:1000 }}"
-            class="mg-dialog-textarea" placeholder="Add any helpful details for curators"></textarea>
-        </div>
-        <p id="mg-report-error" class="mg-error" role="alert" hidden></p>
-      </div>
-      <div class="mg-dialog-foot">
-        <button type="button" id="mg-report-cancel" class="btn-secondary mg-tap">Cancel</button>
-        <button type="submit" id="mg-report-submit" class="btn-primary mg-tap" data-testid="mg-report-submit">Flag photo</button>
-      </div>
-    </form>
-  </dialog>
-  {% endif %}
-
-  <dialog id="mg-term-dialog" class="mg-dialog" data-testid="mg-term-dialog" aria-labelledby="mg-term-title">
-    <div class="mg-dialog-head">
-      <h2 id="mg-term-title">Morphology terms</h2>
-      <button type="button" id="mg-term-close" class="mg-dialog-close hit-area" aria-label="Close">
-        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
-      </button>
-    </div>
-    <div class="mg-dialog-body">
-      <dl id="mg-term-list" class="mg-term-list" data-testid="mg-term-list"></dl>
-    </div>
-    <div class="mg-dialog-foot">
-      <button type="button" id="mg-term-close-btn" class="btn-secondary mg-tap">Close</button>
-    </div>
-  </dialog>
+  {% include "beetles/includes/morph_game_dialogs.html" %}
   {% endif %}
 
   <dialog id="mg-history-dialog" class="mg-dialog mg-history-dialog" data-testid="mg-history-dialog" aria-labelledby="mg-history-title">
@@ -278,16 +178,16 @@
     <div class="page-info-body">
       <dl class="page-info-list">
         <div>
-          <dt>Morpho Locate</dt>
-          <dd>Tap the requested body part directly on the specimen photo to place a pin. Tap the pin again to remove it, or tap elsewhere to move it. Open pins earn +10 pts upfront plus +8 pts once consensus settles; verified gold pin checks earn +15 pts (or -15 pts on a miss).</dd>
+          <dt>Morphology Map</dt>
+          <dd>Tap the requested body part directly on the specimen photo to place a pin. Tap the pin again to remove it, or tap elsewhere to move it. Points scale by part size (large, medium, fine): open pins earn +{{ morph_pts.open_large|default:"2" }} to +{{ morph_pts.open_fine|default:"4.5" }} pts upfront plus +{{ morph_pts.bonus_large|default:"2" }} to +{{ morph_pts.bonus_fine|default:"4.5" }} pts once consensus settles; verified gold pin checks earn +{{ morph_pts.check_large|default:"3.5" }} to +{{ morph_pts.check_fine|default:"7.5" }} pts (or lose the same amount on a miss).</dd>
         </div>
         <div>
-          <dt>Morpho Pair</dt>
-          <dd>Compare four specimen photos and choose the beetle that displays the target morphological trait (+20 pts right, -10 pts wrong).</dd>
+          <dt>Morphology Picker</dt>
+          <dd>Compare a grid of specimen photos (4, 6, or 9 beetles as you progress) and select every beetle that matches the morphological description. Mark a photo Not visible if the feature is hidden from that camera angle, or choose None of the visible beetles match.</dd>
         </div>
         <div>
           <dt>Not visible &amp; Skip</dt>
-          <dd>If a structure is hidden from that camera angle or unclear, select <strong>Not visible in this photo</strong> or <strong>Skip</strong> (neither costs points).</dd>
+          <dd>If a structure is hidden from that camera angle or unclear, select <strong>Not visible in this photo</strong> (+{{ morph_pts.not_visible|default:"0.5" }} pts on open or agreed photos, 0 pts if the part is visible in the reference) or <strong>Skip</strong> (0 pts).</dd>
         </div>
         <div>
           <dt>Focus &amp; lighting</dt>
@@ -295,7 +195,7 @@
         </div>
         <div data-testid="mg-info-shortcuts">
           <dt>Keyboard shortcuts</dt>
-          <dd>On desktop, use arrow keys, <strong>W A S D</strong>, or <strong>1</strong> to <strong>4</strong> to pick choices, <strong>Enter</strong> or <strong>Space</strong> to submit or continue, <strong>N</strong> for Not visible, <strong>X</strong> to skip, <strong>Q</strong> to inspect, <strong>L</strong> for lighting, <strong>R</strong> to flag, <strong>I</strong> for morphology terms, and <strong>Esc</strong> to close.</dd>
+          <dd>On desktop, use arrow keys, <strong>W A S D</strong>, or <strong>1</strong> to <strong>9</strong> to pick choices, <strong>0</strong> for None of the visible beetles match, <strong>Enter</strong> or <strong>Space</strong> to Submit or continue to Next, <strong>N</strong> for Not visible, <strong>X</strong> (or <strong>Backspace</strong>, <strong>Delete</strong>, <strong>End</strong>) to Skip, <strong>B</strong> (or <strong>Z</strong>, tap <strong>Ctrl</strong>) for Back, <strong>Q</strong> (or <strong>V</strong>, <strong>Home</strong>) to inspect, <strong>L</strong> (or <strong>E</strong>, <strong>PageUp</strong>) for Lighting, <strong>R</strong> (or <strong>PageDown</strong>) to Flag, <strong>I</strong> for morphology terms, <strong>?</strong> for Keyboard shortcuts, and <strong>Esc</strong> to close or exit.</dd>
         </div>
       </dl>
     </div>
@@ -305,12 +205,23 @@
     </div>
   </dialog>
 
+  {% if areas.game_flag %}{% include "beetles/includes/flag_roi_modal.html" %}{% endif %}
+  {% if areas.game_flag %}{% include "beetles/includes/flag_fact_modal.html" %}{% endif %}
+  {% include "beetles/includes/game_shortcuts_modal.html" %}
   {% include "beetles/includes/game_exit_modal.html" %}
 </div>
 {% endblock %}
 
 {% block extra_js %}
+<script>window.BEETLE_LOGO_URL = "{% static 'img/IMG_5557.PNG' %}";</script>
+<script src="{% static 'js/beetle_confetti.js' %}"></script>
+<script src="{% static 'js/game_confetti.js' %}"></script>
 <script src="{% static 'js/game_exit_modal.js' %}"></script>
+{% if areas.game_flag %}<script src="{% static 'js/flag_roi_modal.js' %}"></script>{% endif %}
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
+{% if areas.game_flag %}<script src="{% static 'js/flag_fact_modal.js' %}"></script>{% endif %}
+<script src="{% static 'js/game_popups.js' %}"></script>
+<script src="{% static 'js/morph_pin_overlay.js' %}"></script>
+<script src="{% static 'js/game_shortcuts.js' %}"></script>
 <script src="{% static 'js/morph_game.js' %}"></script>
 {% endblock %}

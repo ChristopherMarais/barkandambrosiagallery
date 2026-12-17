@@ -3,7 +3,7 @@
 The result card of Fact Check (fact_game.look): what the statement was (a fact of ours, or a check), the points,
 what other readers answered (numbers only), and where the answer went. Only ever shown after the answer.
 {% endcomment %}
-<div class="fg-card" data-testid="fg-result">
+<div class="fg-card" data-testid="fg-result" data-fg-row-id="{{ row.pk }}">
   {% if not is_recall and question.link %}<div class="fg-play-grid">
     <div class="fg-source">
       <div class="card-label">The source</div>
@@ -61,26 +61,32 @@ what other readers answered (numbers only), and where the answer went. Only ever
       <p class="fg-hint">{% if readers %}The numbers: what {{ readers }} other reader{{ readers|pluralize }} answered.{% else %}No other reader has answered this one yet.{% endif %}</p>
       {% endif %}
       {% endif %}
-      <p><a href="{{ species }}" target="_blank" rel="noopener" class="fg-link fg-tap" data-testid="fg-species">See the facts on the species page</a></p>
       {% if can_flag and areas.game_flag %}
-      <details class="fg-flag"{% if denied %} open{% endif %} data-testid="fg-flag">
-        <summary class="fg-tap"><i class="fi fi-rr-flag" aria-hidden="true"></i>{% if denied and verdict == "failed" %}Still sure? Flag this fact for the editors{% else %}Flag this fact{% endif %}</summary>
-        <div data-fg="flag-box">
-        <form method="post" action="{% url 'fact_game_flag' %}" data-fg="flag">{% csrf_token %}
-          <input type="hidden" name="id" value="{{ row.pk }}">
-          <fieldset class="fg-options">
-            <legend class="fg-sr">Why?</legend>
-            {% for value, label in reasons %}
-            <label class="fg-option"><input type="radio" name="reason" value="{{ value }}"{% if value == reason %} checked{% endif %} required><span>{{ label }}</span></label>
-            {% endfor %}
-          </fieldset>
-          <label class="fg-sr" for="fg-flag-text">Comment</label>
-          <textarea id="fg-flag-text" name="text" rows="2" maxlength="2000" placeholder="Comment (optional)">{{ row.text }}</textarea>
-          <p class="fg-error" role="alert" hidden></p>
-          <button type="submit" class="btn-secondary fg-tap" data-testid="fg-flag-send">Send flag</button>
-        </form>
-        </div>
-      </details>
+      <div class="fg-flag-row" data-fg="flag-box">
+        <button
+          type="button"
+          class="btn-secondary fg-tap fg-flag-btn"
+          data-flag-fact-open
+          data-flag-url="{% url 'fact_game_flag' %}"
+          data-flag-row-id="{{ row.pk }}"
+          data-flag-fact="{{ flag_fact_text }}"
+          data-flag-reason="{{ reason }}"
+          data-flag-note="{{ row.text }}"
+          aria-haspopup="dialog"
+          aria-controls="flag-fact-dialog"
+          data-testid="fg-flag"
+        >
+          <i class="fi fi-rr-flag" aria-hidden="true"></i>
+          <span data-flag-fact-label>{% if denied and verdict == "failed" %}Still sure? Flag this fact for review{% else %}Flag this fact for review{% endif %}</span>
+        </button>
+      </div>
+      {% elif sent and areas.game_flag %}
+      <div class="fg-flag-row" data-fg="flag-box">
+        <span class="ffm-flagged-pill" data-testid="fg-flagged-pill">
+          <i class="fi fi-rr-flag" aria-hidden="true"></i>
+          <span>Flagged for review</span>
+        </span>
+      </div>
       {% endif %}
       <form method="post" action="{% url 'fact_game_next' %}" data-fg="next" class="fg-actions">{% csrf_token %}
         <button type="submit" class="btn-primary fg-tap" data-testid="fg-next"><span>Next</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>

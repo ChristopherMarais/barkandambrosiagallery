@@ -3,12 +3,18 @@ only when the game has questions (fact_game.available), so nothing changes there
 opened."""
 from django import template
 
-from beetlesgallery.beetles_app import fact_game, fact_game_scores, game_rewards
+from beetlesgallery.beetles_app import fact_game, fact_game_scores, game_rewards, knowledge_people
 from beetlesgallery.beetles_app.game_scoring import wrong_cost
 from beetlesgallery.beetles_app.fact_game_models import FactGameReader
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
 register = template.Library()
+
+
+@register.simple_tag
+def fact_flag_reasons():
+    """{% fact_flag_reasons as flag_reasons %}: canonical (value, label, hint) tuples from knowledge_people.REASONS."""
+    return knowledge_people.REASONS
 
 
 @register.simple_tag
@@ -43,12 +49,14 @@ def source_game_numbers():
 
 @register.filter
 def signed_points(value):
-    """1200.0 -> "+1\u202f200", -45.0 -> "−45", 0 -> "0": points formatted with thin-space digit groups."""
+    """1200.0 -> "+1\u202f200", -45.0 -> "−45", 3.5 -> "+3.5", 0 -> "0": points formatted with thin-space digit groups."""
     try:
-        whole = round(float(value))
+        num = round(float(value), 2)
     except (TypeError, ValueError):
         return ""
-    if whole == 0:
+    if abs(num) < 1e-9:
         return "0"
-    grouped = digit_groups_text(abs(whole))
-    return f"+{grouped}" if whole > 0 else f"−{grouped}"
+    whole_str, frac_str = f"{abs(num):.2f}".split(".")
+    frac_str = frac_str.rstrip("0")
+    formatted = digit_groups_text(int(whole_str)) + (f".{frac_str}" if frac_str else "")
+    return f"+{formatted}" if num > 0 else f"−{formatted}"

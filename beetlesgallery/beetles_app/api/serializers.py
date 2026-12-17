@@ -1,5 +1,10 @@
 from rest_framework import serializers
-from beetlesgallery.beetles_app.models import ImageAsset, Beetles
+from beetlesgallery.beetles_app.models import (
+    ImageAsset,
+    Beetles,
+    featured_species_status_for_image,
+    live_featured_asset_id_for_species,
+)
 
 
 class ImageAssetSerializer(serializers.ModelSerializer):
@@ -11,6 +16,12 @@ class ImageAssetSerializer(serializers.ModelSerializer):
         model = ImageAsset
         fields = '__all__'
         read_only_fields = ['added_by']   # who added the photo is provenance, not something to edit
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if self.context.get("include_featured_species"):
+            data["featured_species"] = featured_species_status_for_image(instance.id)
+        return data
 
 
 class SpeciesSerializer(serializers.Serializer):
@@ -57,9 +68,39 @@ class BeetlesSerializer(serializers.ModelSerializer):
     bbox_created_by_username = serializers.CharField(source='bbox_created_by.username', read_only=True)
     bbox_validated_by_username = serializers.CharField(source='bbox_validated_by.username', read_only=True)
 
+    # Taxonomy Browser manual representative-photo state for this ROI's depicted species
+    is_featured_for_species = serializers.SerializerMethodField()
+    other_featured_exists = serializers.SerializerMethodField()
+
     class Meta:
         model = Beetles
         fields = '__all__'
+
+    def _featured_holder(self, obj):
+        sid = (obj.depicts_valid_name_id or '').strip()
+        if not sid:
+            return None
+        preloaded = self.context.get('featured_holders')
+        if preloaded is not None:
+            return preloaded.get(sid)
+        cache_map = getattr(self, '_featured_holder_cache', None)
+        if cache_map is None:
+            cache_map = self._featured_holder_cache = {}
+        if sid not in cache_map:
+            cache_map[sid] = live_featured_asset_id_for_species(sid)
+        return cache_map[sid]
+
+    def get_is_featured_for_species(self, obj):
+        if not obj.image_asset_id:
+            return False
+        holder = self._featured_holder(obj)
+        return holder == obj.image_asset_id
+
+    def get_other_featured_exists(self, obj):
+        if not obj.image_asset_id:
+            return False
+        holder = self._featured_holder(obj)
+        return holder is not None and holder != obj.image_asset_id
 
     def get_subfamily(self, obj):
         """Look up subfamily natively from Postgres Taxon relationship"""

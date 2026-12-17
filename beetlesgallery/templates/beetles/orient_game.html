@@ -11,6 +11,9 @@
 <link rel="stylesheet" href="{% static 'css/orient_game.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_mode_picker.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_exit_modal.css' %}">
+<link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_popups.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_shortcuts.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -27,9 +30,10 @@
   data-orient-in-mixed="{% if orient_in_mixed %}1{% else %}0{% endif %}"
 >
   <header class="og-header">
-    <a href="{% url 'game_home' %}" id="og-exit" class="og-exit hit-area" aria-label="Exit to Play home" data-testid="og-exit">
+    <a href="{% url 'game_home' %}" id="og-exit" class="og-exit hit-area" aria-label="Exit the game" data-testid="og-exit">
       <i class="fi fi-rr-cross-small" aria-hidden="true"></i>
       <span class="sr-only">Exit</span>
+      <kbd class="kbd" aria-hidden="true">Esc</kbd>
     </a>
     <div class="og-title-wrap">
       <h1 class="page-title">Orientation</h1>
@@ -37,18 +41,19 @@
     <div class="og-header-right">
       <span
         id="og-chip"
-        class="og-chip{% if chip.goal_met %} is-lit{% endif %}"
-        title="Today's beetles and your daily goal"
+        class="og-chip{% if chip.goal_met %} is-lit scale-chip-{{ chip.streak_step|default:'none' }}{% if chip.streak_step == 'excellent' %} scale-glow{% endif %}{% endif %}"
+        title="{{ chip.streak|default:0 }}-day streak. {{ chip.today }} of {{ chip.goal }} today.{% if chip.goal_met %} Today's goal done!{% endif %}"
         data-testid="og-chip"
       >
-        <i class="fi fi-rr-bullseye" aria-hidden="true"></i>
+        <i class="fi fi-rr-flame scale-{{ chip.streak_step|default:'none' }}" id="og-chip-flame" aria-hidden="true"></i>
         <span id="og-chip-text">{{ chip.today }} today &middot; goal {{ chip.goal }}</span>
         <i class="fi fi-rr-check og-chip-check" id="og-chip-check" aria-hidden="true"{% if not chip.goal_met %} hidden{% endif %}></i>
-        <span id="og-streak" class="og-streak{% if chip.streak_step %} scale-{{ chip.streak_step }}{% endif %}"{% if not chip.streak %} hidden{% endif %} title="Day streak">
-          <i class="fi fi-rr-fire-flame-curved" aria-hidden="true"></i><span id="og-streak-n">{{ chip.streak }}</span>
+        <span id="og-streak" class="og-streak{% if chip.streak_step %} scale-{{ chip.streak_step }}{% endif %}" hidden title="Day streak">
+          <i class="fi fi-rr-flame" aria-hidden="true"></i><span id="og-streak-n">{{ chip.streak }}</span>
         </span>
       </span>
       {% include "beetles/includes/info_button.html" with btn_id="og-info-btn" testid="og-info-btn" dialog_id="og-info-dialog" label="How Orientation works" %}
+      {% include "beetles/includes/game_shortcuts_button.html" %}
     </div>
   </header>
 
@@ -60,19 +65,20 @@
     {% include "beetles/includes/game_mode_picker.html" with current_mode="orient" %}
   </div>
 
-  <div id="og-toasts" class="og-toasts" aria-live="polite" aria-atomic="false"></div>
+  <div id="og-toasts" class="gp-popups" aria-live="polite" aria-atomic="false"></div>
 
   <main class="og-main">
     {% if available %}
     <div id="og-card" data-og-preloaded="1" aria-live="polite">
       {% include "beetles/includes/orient_game_question.html" %}
     </div>
+    <div id="og-review" data-testid="og-review" aria-live="polite" hidden></div>
     {% else %}
     <div class="og-empty" data-testid="og-unavailable">
       <div class="og-empty-icon"><i class="fi fi-rr-camera-viewfinder" aria-hidden="true"></i></div>
       <h2>No specimen photos available yet</h2>
       <p>Orientation questions appear here once specimen bounding boxes are added to the gallery.</p>
-      <a href="{% url 'game_home' %}" class="btn-primary">Return to Play home</a>
+      <a href="{% url 'game_home' %}" class="btn-primary">Exit</a>
     </div>
     {% endif %}
   </main>
@@ -88,15 +94,15 @@
       <dl class="page-info-list">
         <div>
           <dt>Goal</dt>
-          <dd>Classify the camera angle of each beetle photo with one tap (or keys 1 to 8). Every vote helps label unlabeled specimen photos for curators and morphology work.</dd>
+          <dd>Select the camera angle of each beetle photo (or press keys 1 to 8), then click <strong>Submit</strong> (or press <strong>Enter</strong>). Every vote helps label unlabeled specimen photos for curators and morphology work.</dd>
         </div>
         <div>
           <dt>View angles</dt>
           <dd>
             <ul class="og-angle-list">
-              {% for key, label, hint in orientations %}
+              {% for key, label, hint in orientations %}{% if hint %}
               <li><strong>{{ label }}:</strong> <span>{{ hint }}</span></li>
-              {% endfor %}
+              {% endif %}{% endfor %}
             </ul>
           </dd>
         </div>
@@ -112,14 +118,16 @@
           <dt>Keyboard shortcuts</dt>
           <dd>
             <ul class="og-angle-list">
-              <li><strong>1 to 8:</strong> <span>Choose an orientation immediately</span></li>
-              <li><strong>Arrows or WASD:</strong> <span>Highlight an orientation, then press Enter or Space</span></li>
-              <li><strong>Enter or Space:</strong> <span>Submit highlighted choice or continue to the next photo</span></li>
+              <li><strong>1 to 8:</strong> <span>Select an orientation</span></li>
+              <li><strong>Arrows or WASD:</strong> <span>Move between orientations</span></li>
+              <li><strong>Enter or Space:</strong> <span>Submit selected choice or continue to Next</span></li>
               <li><strong>X, Backspace, Delete, or End:</strong> <span>Skip the current photo</span></li>
-              <li><strong>Q, V, or Home:</strong> <span>Inspect larger photo</span></li>
-              <li><strong>E, L, or PageUp:</strong> <span>Toggle lighting controls</span></li>
-              <li><strong>R or PageDown:</strong> <span>Flag a bad photo or box</span></li>
-              <li><strong>Esc:</strong> <span>Close open overlay or exit to Play home</span></li>
+              <li><strong>B, Z, or tap Ctrl:</strong> <span>Back (review previous answered photos; use Left and Right arrows to step, Enter or Esc to return)</span></li>
+              <li><strong>Q, V, or Home:</strong> <span>Inspect specimen photo</span></li>
+              <li><strong>L, E, or PageUp:</strong> <span>Toggle Lighting controls</span></li>
+              <li><strong>R or PageDown:</strong> <span>Flag photo</span></li>
+              <li><strong>Esc:</strong> <span>Close open panel or dialog, or open Exit summary</span></li>
+              <li><strong>?:</strong> <span>Open Keyboard shortcuts</span></li>
             </ul>
           </dd>
         </div>
@@ -130,32 +138,7 @@
     </div>
   </dialog>
 
-  <dialog id="og-report-dialog" class="og-dialog" data-testid="og-report-dialog" aria-labelledby="og-report-title">
-    <div class="og-dialog-head">
-      <h2 id="og-report-title">Flag this photo</h2>
-      <button type="button" class="og-dialog-close hit-area" data-og-report-close aria-label="Close">
-        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
-      </button>
-    </div>
-    <form id="og-report-form" class="og-dialog-body">
-      {% csrf_token %}
-      {% for key, label, hint in report_reasons %}
-      <label class="og-report-opt">
-        <input type="radio" name="reason" value="{{ key }}"{% if forloop.first %} checked{% endif %}>
-        <span>
-          <strong>{{ label }}</strong>
-          <small>{{ hint }}</small>
-        </span>
-      </label>
-      {% endfor %}
-      <textarea name="note" rows="2" maxlength="1000" class="og-report-note" placeholder="Optional note for curators"></textarea>
-      <p id="og-report-error" class="og-error" role="alert" hidden></p>
-    </form>
-    <div class="og-dialog-foot">
-      <button type="button" class="btn-secondary" data-og-report-close>Cancel</button>
-      <button type="submit" form="og-report-form" class="btn-primary" id="og-report-submit">Flag photo</button>
-    </div>
-  </dialog>
+  {% include "beetles/includes/flag_roi_modal.html" %}
 
   <dialog id="og-lightbox" class="og-dialog og-lightbox" data-testid="og-lightbox" aria-labelledby="og-lightbox-title">
     <div class="og-dialog-head">
@@ -177,12 +160,32 @@
     </div>
   </dialog>
 
+  <dialog id="og-previous-dialog" class="og-dialog og-previous-dialog" data-testid="og-previous-dialog" aria-labelledby="og-previous-title">
+    <div class="og-dialog-head">
+      <h2 id="og-previous-title">Previous round</h2>
+      <button type="button" class="og-dialog-close hit-area" data-og-previous-close aria-label="Close">
+        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div id="og-previous-body" class="og-dialog-body og-previous-body" data-testid="og-previous-body"></div>
+    <div class="og-dialog-foot">
+      <button type="button" class="btn-primary" data-og-previous-close>Back to game</button>
+    </div>
+  </dialog>
+
+  {% include "beetles/includes/game_shortcuts_modal.html" %}
   {% include "beetles/includes/game_exit_modal.html" %}
 </div>
 {% endblock %}
 
 {% block extra_js %}
+<script>window.BEETLE_LOGO_URL = "{% static 'img/IMG_5557.PNG' %}";</script>
+<script src="{% static 'js/beetle_confetti.js' %}"></script>
+<script src="{% static 'js/game_confetti.js' %}"></script>
 <script src="{% static 'js/game_exit_modal.js' %}"></script>
+<script src="{% static 'js/flag_roi_modal.js' %}"></script>
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
+<script src="{% static 'js/game_popups.js' %}"></script>
+<script src="{% static 'js/game_shortcuts.js' %}"></script>
 <script src="{% static 'js/orient_game.js' %}"></script>
 {% endblock %}

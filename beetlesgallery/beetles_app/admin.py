@@ -9,7 +9,7 @@ from .models import (
     PlayerSkill, SpeciesDiscovery, RetroCredit, AnswerPoints, NegativeLabel, PlayerScore, GamePreference, LabelReview, RoiDifficulty, GameReport, ModelPrediction, PathogenInteraction, AccessRequest, InteractionProposal, AreaGrant, AccessChange, AccessDefault, SiteNotice, GameTuning, PredictionUpload, RoiName,
     KnowledgeRelease, KnowledgeTaxon, KnowledgeSource, KnowledgeFact, KnowledgeEvidence, KnowledgeKey,
     KnowledgeDescription, KnowledgeConflict, KnowledgeOpenGroup, KnowledgeVote, KnowledgeComment, KnowledgeEdit, KnowledgeUpload, KnowledgeLoadJob, TaxonEditLock,
-    UserActiveSession,
+    SpeciesFeaturedImage, UserActiveSession,
 )
 from simple_history.admin import SimpleHistoryAdmin
 
@@ -1275,6 +1275,15 @@ class OrientReviewAdmin(KnowledgeAdmin):
     list_display = ("roi", "decision", "aspect", "answers", "support", "reviewed_by", "reviewed_at")
     list_filter = ("decision", "aspect")
     search_fields = ("=roi__id", "=reviewed_by__username")
+
+
+@admin.register(SpeciesFeaturedImage)
+class SpeciesFeaturedImageAdmin(admin.ModelAdmin):
+    list_display = ("valid_species_id", "image_asset", "beetle", "chosen_by", "updated_at")
+    search_fields = ("=valid_species_id", "=image_asset__id", "=beetle__id", "chosen_by__username")
+    raw_id_fields = ("image_asset", "beetle", "chosen_by")
+    readonly_fields = ("updated_at",)
+    ordering = ("valid_species_id",)
 
 
 @admin.register(UserActiveSession)

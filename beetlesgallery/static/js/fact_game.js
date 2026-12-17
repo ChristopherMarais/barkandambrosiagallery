@@ -2,11 +2,559 @@
 // asks for the next one, posts the answer, and shows the card that comes back. A card is HTML the server rendered.
 (function () {
     "use strict";
+
+    var KEYS = {
+        up: ["ArrowUp", "w"],
+        down: ["ArrowDown", "s"],
+        left: ["ArrowLeft", "a"],
+        right: ["ArrowRight", "d"],
+        next: ["Enter", " "],
+        skip: ["Backspace", "Delete", "End", "x"],
+        back: ["b", "z"],
+        report: ["PageDown", "r"],
+        open: ["o"],
+    };
+
+    function isKey(name, key) {
+        return KEYS[name].indexOf(key) !== -1;
+    }
+
+    function selectRadio(radio) {
+        if (!radio) {
+            return;
+        }
+        radio.checked = true;
+        radio.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    function stepPick(form, delta) {
+        var radios = form.querySelectorAll("input[name='pick']");
+        if (!radios.length) {
+            return;
+        }
+        var idx = -1;
+        for (var i = 0; i < radios.length; i++) {
+            if (radios[i].checked) {
+                idx = i;
+                break;
+            }
+        }
+        var nextIdx = idx === -1 ? (delta > 0 ? 0 : radios.length - 1) : (idx + delta + radios.length) % radios.length;
+        selectRadio(radios[nextIdx]);
+    }
+
+    function isTyping(target) {
+        if (!target) {
+            return false;
+        }
+        if (target.isContentEditable) {
+            return true;
+        }
+        var tag = target.tagName;
+        if (tag === "TEXTAREA" || tag === "SELECT") {
+            return true;
+        }
+        if (tag === "INPUT") {
+            var type = (target.type || "text").toLowerCase();
+            return type !== "radio" && type !== "checkbox" && type !== "button" && type !== "submit";
+        }
+        return false;
+    }
+
+    function isInteractive(target) {
+        if (!target) {
+            return false;
+        }
+        if (target.isContentEditable) {
+            return true;
+        }
+        var tag = target.tagName;
+        return tag === "A" || tag === "BUTTON" || tag === "SUMMARY" || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+    }
+
+    function readCsrf(scope) {
+        var inp = scope && scope.querySelector ? scope.querySelector("input[name='csrfmiddlewaretoken']") : null;
+        if (inp && inp.value) return inp.value;
+        var meta = document.querySelector("meta[name='csrf-token']");
+        return meta ? meta.getAttribute("content") || "" : "";
+    }
+
+    var SOURCE_REMINDER = "Open the source first before choosing an answer.";
+
+    function needsSourceOpen(form) {
+        if (!form || !form.querySelector) {
+            return false;
+        }
+        var inp = form.querySelector("input[name='source_opened'][data-fg-source-opened]");
+        return Boolean(inp && inp.value !== "1");
+    }
+
+    function markSourceOpened(form) {
+        if (!form || !form.querySelector) {
+            return;
+        }
+        var inp = form.querySelector("input[name='source_opened'][data-fg-source-opened]");
+        if (inp) {
+            inp.value = "1";
+        }
+        var opts = form.querySelector(".fg-options");
+        if (opts) {
+            opts.removeAttribute("data-fg-source-locked");
+        }
+        var rem = form.querySelector("[data-fg='source-reminder']");
+        if (rem) {
+            rem.textContent = "";
+            rem.hidden = true;
+        }
+        var openBtn = form.querySelector("[data-testid='fg-open']");
+        if (openBtn) {
+            openBtn.classList.remove("fg-open-pulse");
+            openBtn.classList.add("fg-open-done");
+            var openLbl = openBtn.querySelector("[data-fg-open-label]");
+            if (openLbl) {
+                openLbl.textContent = "Source opened";
+            }
+        }
+    }
+
+    function remindOpenSource(form, onFallbackError) {
+        if (!form || !form.querySelector) {
+            return;
+        }
+        form.querySelectorAll("input[name='pick']").forEach(function (radio) {
+            radio.checked = false;
+        });
+        var answerBtn = form.querySelector("[data-testid='fg-answer']");
+        if (answerBtn) {
+            answerBtn.disabled = true;
+        }
+        var elseBox = form.querySelector("[data-fg='else']");
+        if (elseBox) {
+            elseBox.hidden = true;
+        }
+        var rem = form.querySelector("[data-fg='source-reminder']");
+        if (rem) {
+            rem.textContent = SOURCE_REMINDER;
+            rem.hidden = false;
+        } else if (typeof onFallbackError === "function") {
+            onFallbackError(form, SOURCE_REMINDER);
+        }
+        var openBtn = form.querySelector("[data-testid='fg-open']");
+        if (openBtn) {
+            if (openBtn._fgPulseTimer) {
+                clearTimeout(openBtn._fgPulseTimer);
+            }
+            openBtn.classList.remove("fg-open-pulse");
+            void openBtn.offsetWidth;
+            openBtn.classList.add("fg-open-pulse");
+            openBtn._fgPulseTimer = setTimeout(function () {
+                openBtn.classList.remove("fg-open-pulse");
+                openBtn._fgPulseTimer = null;
+            }, 1400);
+            if (typeof openBtn.scrollIntoView === "function") {
+                var rect = openBtn.getBoundingClientRect();
+                if (rect.top < 0 || rect.bottom > window.innerHeight) {
+                    openBtn.scrollIntoView({ block: "nearest", behavior: "smooth" });
+                }
+            }
+        }
+    }
+
+    function openPreviousDialogWith(html) {
+        var prevDlg = document.getElementById("fg-previous-dialog");
+        var prevBody = document.getElementById("fg-previous-body");
+        if (!prevDlg || !prevBody || !html) {
+            return false;
+        }
+        prevBody.innerHTML = html;
+        prevBody.querySelectorAll("form[data-fg='next']").forEach(function (el) {
+            el.remove();
+        });
+        if (typeof prevDlg.showModal === "function") {
+            if (!prevDlg.open) prevDlg.showModal();
+        } else {
+            prevDlg.setAttribute("open", "");
+        }
+        return true;
+    }
+
+    function closePreviousDialog() {
+        var prevDlg = document.getElementById("fg-previous-dialog");
+        if (!prevDlg) {
+            return false;
+        }
+        var wasOpen = Boolean(prevDlg.open);
+        if (typeof prevDlg.close === "function" && prevDlg.open) prevDlg.close();
+        else prevDlg.removeAttribute("open");
+        return wasOpen;
+    }
+
+    function createEmbeddedHost(opts) {
+        opts = opts || {};
+        var hostEl = opts.hostEl;
+        var cardEl = opts.cardEl || hostEl;
+        if (!hostEl || !cardEl) {
+            return null;
+        }
+
+        var MASH_MS = 400;
+        var shownAt = Date.now();
+        var readyAt = performance.now() + MASH_MS;
+        var busy = false;
+        var lastResultHtml = "";
+        var prevDialog = document.getElementById("fg-previous-dialog");
+
+        if (prevDialog && !prevDialog._fgBound) {
+            prevDialog._fgBound = true;
+            var pClose = document.getElementById("fg-previous-close");
+            var pDone = document.getElementById("fg-previous-done");
+            if (pClose) pClose.addEventListener("click", closePreviousDialog);
+            if (pDone) pDone.addEventListener("click", closePreviousDialog);
+            prevDialog.addEventListener("click", function (ev) { if (ev.target === prevDialog) closePreviousDialog(); });
+        }
+
+        function setSpin(form, on) {
+            if (!form || !form.querySelector) return;
+            var spin = form.querySelector("[data-fg-spin]");
+            if (spin) spin.hidden = !on;
+        }
+
+        function syncBackButton() {
+            var backBtn = cardEl.querySelector("[data-testid='fg-back']");
+            if (!backBtn) return;
+            var hasBack = Boolean(lastResultHtml || (typeof opts.canBack === "function" && opts.canBack()));
+            backBtn.setAttribute("aria-disabled", hasBack ? "false" : "true");
+        }
+
+        function triggerBack() {
+            if (typeof opts.onBack === "function" && opts.onBack()) return true;
+            return openPreviousDialogWith(lastResultHtml);
+        }
+
+        function mountHtml(html) {
+            cardEl.innerHTML = html || "";
+            if (cardEl.querySelector("[data-testid='fg-nothing-left']")) {
+                return false;
+            }
+            shownAt = Date.now();
+            readyAt = performance.now() + MASH_MS;
+            syncBackButton();
+            if (hostEl.scrollTop > 0) hostEl.scrollTop = 0;
+            var nextBtn = cardEl.querySelector("[data-testid='fg-next']");
+            if (nextBtn) nextBtn.focus();
+            return true;
+        }
+
+        function submitAnswerForm(form, extra) {
+            if (busy || !form) return;
+            if (performance.now() < readyAt) return;
+            var fd = new FormData(form);
+            Object.keys(extra || {}).forEach(function (k) { fd.set(k, extra[k]); });
+            fd.set("seconds", String(Math.max(0, Math.round((Date.now() - shownAt) / 1000))));
+            var pickVal = String(fd.get("pick") || "");
+            var targetUrl = form.getAttribute("action") || opts.answerUrl || "";
+            if (!targetUrl) return;
+            busy = true;
+            setSpin(form, true);
+            cardEl.setAttribute("aria-busy", "true");
+            fetch(targetUrl, {
+                method: "POST",
+                body: fd,
+                credentials: "same-origin",
+                headers: { "X-CSRFToken": readCsrf(form) },
+            }).then(function (resp) {
+                return resp.json().catch(function () { return {}; }).then(function (payload) { return { ok: resp.ok, payload: payload }; });
+            }).then(function (res) {
+                if (!res.ok) {
+                    if (res.payload && res.payload.requires_source) {
+                        remindOpenSource(form);
+                        return;
+                    }
+                    var errEl = form.querySelector(".fg-error");
+                    if (errEl) {
+                        errEl.textContent = (res.payload && res.payload.error) || "Could not submit.";
+                        errEl.hidden = false;
+                    }
+                    return;
+                }
+                var payload = res.payload || {};
+                var skipped = pickVal === "skip" || pickVal === "no_access";
+                if (!skipped && payload.card) {
+                    lastResultHtml = payload.card;
+                }
+                if (typeof opts.onAnswered === "function") {
+                    opts.onAnswered(payload, { skipped: skipped, pick: pickVal });
+                }
+                if (skipped) {
+                    if (typeof opts.onNext === "function") opts.onNext();
+                    return;
+                }
+                if (payload.card) {
+                    mountHtml(payload.card);
+                } else if (typeof opts.onNext === "function") {
+                    opts.onNext();
+                }
+            }).catch(function () {
+                var errEl = form.querySelector(".fg-error");
+                if (errEl) {
+                    errEl.textContent = "Could not reach the server. Please try again.";
+                    errEl.hidden = false;
+                }
+            }).then(function () {
+                busy = false;
+                setSpin(form, false);
+                cardEl.removeAttribute("aria-busy");
+            });
+        }
+
+        hostEl.addEventListener("click", function (ev) {
+            if (!opts.isActive || !opts.isActive()) return;
+            var openLink = ev.target.closest ? ev.target.closest("[data-testid='fg-open']") : null;
+            if (openLink) {
+                var openForm = openLink.closest("form[data-fg='answer']");
+                if (openForm) markSourceOpened(openForm);
+                return;
+            }
+            var optHit = ev.target.closest ? ev.target.closest(".fg-option, input[name='pick']") : null;
+            if (optHit) {
+                var optForm = optHit.closest("form[data-fg='answer']");
+                if (optForm && needsSourceOpen(optForm)) {
+                    ev.preventDefault();
+                    remindOpenSource(optForm);
+                    return;
+                }
+            }
+            var backBtn = ev.target.closest ? ev.target.closest("[data-fg='back']") : null;
+            if (backBtn) {
+                ev.preventDefault();
+                if (backBtn.getAttribute("aria-disabled") !== "true") triggerBack();
+                return;
+            }
+            var pickBtn = ev.target.closest ? ev.target.closest("button[data-pick]") : null;
+            if (pickBtn) {
+                ev.preventDefault();
+                var form = pickBtn.closest("form[data-fg='answer']");
+                if (form) submitAnswerForm(form, { pick: pickBtn.getAttribute("data-pick") });
+                return;
+            }
+            if (ev.target.closest && ev.target.closest("[data-fg='clear-focus']")) {
+                ev.preventDefault();
+                if (typeof opts.onNext === "function") opts.onNext();
+            }
+        });
+
+        hostEl.addEventListener("change", function (ev) {
+            if (!opts.isActive || !opts.isActive()) return;
+            var target = ev.target;
+            if (target && target.name === "pick" && target.form) {
+                if (needsSourceOpen(target.form)) {
+                    target.checked = false;
+                    remindOpenSource(target.form);
+                    return;
+                }
+                var answer = target.form.querySelector("[data-testid='fg-answer']");
+                if (answer) answer.disabled = false;
+                var other = target.form.querySelector("[data-fg='else']");
+                if (other) other.hidden = target.value !== "no" && target.value !== "none";
+            }
+        });
+
+        hostEl.addEventListener("submit", function (ev) {
+            if (!opts.isActive || !opts.isActive()) return;
+            var form = ev.target;
+            var kind = form && form.getAttribute ? form.getAttribute("data-fg") : "";
+            if (!kind) return;
+            ev.preventDefault();
+            if (kind === "answer") {
+                if (needsSourceOpen(form)) {
+                    remindOpenSource(form);
+                    return;
+                }
+                if (!form.querySelector("input[name='pick']:checked")) return;
+                submitAnswerForm(form, {});
+            } else if (kind === "next") {
+                if (performance.now() < readyAt) return;
+                if (typeof opts.onNext === "function") opts.onNext();
+            } else if (kind === "flag") {
+                var flagUrl = form.getAttribute("action") || "";
+                if (!flagUrl) return;
+                fetch(flagUrl, {
+                    method: "POST",
+                    body: new FormData(form),
+                    credentials: "same-origin",
+                    headers: { "X-CSRFToken": readCsrf(form) },
+                }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, body: b }; }); })
+                  .then(function (res) {
+                      if (!res.ok) return;
+                      var box = form.closest("[data-fg='flag-box']");
+                      if (box && typeof res.body.flag === "string") box.innerHTML = res.body.flag;
+                  });
+            }
+        });
+
+        function handleEscape() {
+            if (window.FlagFactModal && window.FlagFactModal.isOpen()) {
+                window.FlagFactModal.close();
+                return true;
+            }
+            if (prevDialog && prevDialog.open) {
+                closePreviousDialog();
+                return true;
+            }
+            return false;
+        }
+
+        function handleKeydown(event) {
+            if (event.key === "Escape") {
+                if (handleEscape()) {
+                    event.preventDefault();
+                    return true;
+                }
+                return false;
+            }
+            if (window.FlagFactModal && window.FlagFactModal.isOpen()) {
+                return true;
+            }
+            var target = event.target;
+            var key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+            if (prevDialog && prevDialog.open) {
+                if (isKey("back", key) || isKey("next", key)) {
+                    event.preventDefault();
+                    if (!event.repeat) closePreviousDialog();
+                }
+                return true;
+            }
+            if (busy) return true;
+            if (isKey("back", key)) {
+                if (triggerBack()) event.preventDefault();
+                return true;
+            }
+            var answerForm = cardEl.querySelector("form[data-fg='answer']");
+            if (answerForm) {
+                if (/^[1-9]$/.test(key)) {
+                    var radios = answerForm.querySelectorAll("input[name='pick']");
+                    var pickIdx = Number(key) - 1;
+                    if (pickIdx >= 0 && pickIdx < radios.length) {
+                        event.preventDefault();
+                        if (needsSourceOpen(answerForm)) {
+                            remindOpenSource(answerForm);
+                            return true;
+                        }
+                        selectRadio(radios[pickIdx]);
+                    }
+                    return true;
+                }
+                if (isKey("up", key) || isKey("left", key)) {
+                    event.preventDefault();
+                    if (needsSourceOpen(answerForm)) {
+                        remindOpenSource(answerForm);
+                        return true;
+                    }
+                    stepPick(answerForm, -1);
+                    return true;
+                }
+                if (isKey("down", key) || isKey("right", key)) {
+                    event.preventDefault();
+                    if (needsSourceOpen(answerForm)) {
+                        remindOpenSource(answerForm);
+                        return true;
+                    }
+                    stepPick(answerForm, 1);
+                    return true;
+                }
+                if (isKey("open", key)) {
+                    var openLink = answerForm.querySelector("[data-testid='fg-open']");
+                    if (openLink) {
+                        event.preventDefault();
+                        if (!event.repeat) {
+                            markSourceOpened(answerForm);
+                            openLink.click();
+                        }
+                    }
+                    return true;
+                }
+                if (isKey("skip", key)) {
+                    var skipBtn = answerForm.querySelector("[data-testid='fg-skip']");
+                    if (skipBtn) {
+                        event.preventDefault();
+                        if (!event.repeat && performance.now() >= readyAt) submitAnswerForm(answerForm, { pick: "skip" });
+                    }
+                    return true;
+                }
+                if (isKey("next", key)) {
+                    if (!isInteractive(target) || (target.tagName === "INPUT" && target.type === "radio")) {
+                        if (needsSourceOpen(answerForm)) {
+                            event.preventDefault();
+                            if (!event.repeat) remindOpenSource(answerForm);
+                            return true;
+                        }
+                        if (answerForm.querySelector("input[name='pick']:checked")) {
+                            event.preventDefault();
+                            if (!event.repeat && performance.now() >= readyAt) submitAnswerForm(answerForm, {});
+                        }
+                    }
+                    return true;
+                }
+                return false;
+            }
+            if (isKey("open", key)) {
+                var resOpen = cardEl.querySelector("[data-testid='fg-open']");
+                if (resOpen) {
+                    event.preventDefault();
+                    if (!event.repeat) resOpen.click();
+                }
+                return true;
+            }
+            if (isKey("report", key)) {
+                var flagBtn = cardEl.querySelector("[data-flag-fact-open]:not(:disabled)");
+                if (flagBtn) {
+                    event.preventDefault();
+                    if (!event.repeat) flagBtn.click();
+                } else {
+                    var flagDetails = cardEl.querySelector("[data-testid='fg-flag']");
+                    if (flagDetails) {
+                        event.preventDefault();
+                        if (!event.repeat) {
+                            flagDetails.open = !flagDetails.open;
+                            if (flagDetails.open) flagDetails.scrollIntoView({ block: "nearest" });
+                        }
+                    }
+                }
+                return true;
+            }
+            var nextBtn = cardEl.querySelector("[data-testid='fg-next']");
+            if (nextBtn && isKey("next", key) && !isInteractive(target)) {
+                event.preventDefault();
+                if (!event.repeat && performance.now() >= readyAt && typeof opts.onNext === "function") opts.onNext();
+                return true;
+            }
+            return false;
+        }
+
+        return {
+            mountHtml: mountHtml,
+            handleKeydown: handleKeydown,
+            handleEscape: handleEscape,
+            openPrevious: function () { return openPreviousDialogWith(lastResultHtml); },
+            closePrevious: closePreviousDialog,
+            hasPrevious: function () { return Boolean(lastResultHtml); },
+            syncBackButton: syncBackButton,
+        };
+    }
+
+    window.FactGameCard = {
+        createHost: createEmbeddedHost,
+        openPrevious: openPreviousDialogWith,
+        closePrevious: closePreviousDialog,
+    };
+
     var root = document.getElementById("fact-game");
     var card = document.getElementById("fg-card");
     if (!root || !card) {
         return;
     }
+    var prevDialog = document.getElementById("fg-previous-dialog");
+    var lastResultHtml = "";
     // Computer with fine pointer + hover: show inline .kbd key caps (hidden on touch screens via CSS too)
     var HAS_KEYBOARD = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
     root.classList.toggle("has-kbd", Boolean(HAS_KEYBOARD));
@@ -21,6 +569,7 @@
     var levelBar = document.getElementById("fg-level-bar");
     var nextUrl = root.getAttribute("data-next") || (stateForm ? stateForm.action : "");
     var MASH_GUARD_MS = 400;
+    var MAX_SESSION_HISTORY = 25;
     var STREAK_STEPS = [[100, "excellent"], [30, "great"], [14, "good"], [7, "decent"], [3, "fair"]];
     var shownAt = Date.now();
     var readyAt = performance.now() + MASH_GUARD_MS;
@@ -31,6 +580,18 @@
     var prefetchedPromise = null;
     var prefetchController = null;
     var resetActiveFocus = null;
+    var sessionHistory = [];
+    var flaggedRowIds = {};
+    var previousIndex = -1;
+    var backBtn = document.getElementById("fg-back-btn");
+    var previousDialog = document.getElementById("fg-previous-dialog");
+    var previousBody = document.getElementById("fg-previous-body");
+    var previousPager = document.getElementById("fg-previous-pager");
+    var previousOlder = document.getElementById("fg-previous-older");
+    var previousNewer = document.getElementById("fg-previous-newer");
+    var previousPos = document.getElementById("fg-previous-pos");
+    var previousClose = document.getElementById("fg-previous-close");
+    var previousDone = document.getElementById("fg-previous-done");
 
     function streakStep(days) {
         var n = days || 0;
@@ -139,9 +700,13 @@
 
     function postNextOnly(signal) {
         // Routine next/prefetch sends ONLY CSRF (never focus/group) so GamePreference is never overwritten
+        var silent = Boolean(arguments[1]);
         var data = new FormData();
         data.set("csrfmiddlewaretoken", csrfToken());
         var opts = { method: "POST", body: data, credentials: "same-origin" };
+        if (silent) {
+            opts.headers = { "X-Background-Prefetch": "1" };
+        }
         if (signal) {
             opts.signal = signal;
         }
@@ -165,73 +730,24 @@
     }
 
     function showToast(ev, delay) {
-        if (!toasts || !ev || !ev.title) {
+        if (!ev || !window.GamePopups) {
             return;
         }
-        var box = document.createElement("div");
-        box.className = "fg-toast fg-toast-" + String(ev.kind || "notice").replace(/[^a-z0-9_-]/gi, "");
-        box.setAttribute("role", "status");
-        if (ev.colour && /^#[0-9a-fA-F]{3,8}$/.test(ev.colour)) {
-            box.style.borderLeftColor = ev.colour;
-        }
-        if (ev.icon && /^fi-[a-z0-9-]+$/i.test(ev.icon)) {
-            var icon = document.createElement("i");
-            icon.className = "fi " + ev.icon + " fg-toast-icon";
-            icon.setAttribute("aria-hidden", "true");
-            if (ev.colour && /^#[0-9a-fA-F]{3,8}$/.test(ev.colour)) {
-                icon.style.color = ev.colour;
-            }
-            box.appendChild(icon);
-        }
-        var body = document.createElement("div");
-        body.className = "fg-toast-body";
-        var title = document.createElement("div");
-        title.className = "fg-toast-title";
-        title.textContent = ev.title;
-        body.appendChild(title);
-        if (ev.text) {
-            var text = document.createElement("div");
-            text.className = "fg-toast-text";
-            text.textContent = ev.text;
-            body.appendChild(text);
-        }
-        box.appendChild(body);
-        var close = document.createElement("button");
-        close.type = "button";
-        close.className = "fg-toast-close";
-        close.setAttribute("aria-label", "Dismiss");
-        close.textContent = "\u00d7";
-        var dismissed = false;
-        function dismiss() {
-            if (dismissed) {
-                return;
-            }
-            dismissed = true;
-            box.classList.remove("fg-toast-in");
-            setTimeout(function () {
-                if (box.parentNode) {
-                    box.parentNode.removeChild(box);
-                }
-            }, 260);
-        }
-        close.addEventListener("click", dismiss);
-        box.appendChild(close);
-        setTimeout(function () {
-            toasts.appendChild(box);
-            requestAnimationFrame(function () {
-                box.classList.add("fg-toast-in");
-            });
-            setTimeout(dismiss, 4500);
-        }, delay || 0);
+        window.GamePopups.show(ev, { container: toasts, delay: delay || 0 });
     }
 
     function showEvents(events) {
         if (!Array.isArray(events) || !events.length) {
             return;
         }
-        events.forEach(function (ev, idx) {
-            showToast(ev, idx * 140);
-        });
+        if (window.GamePopups) {
+            window.GamePopups.showAll(events, { container: toasts });
+        }
+        if (window.GameConfetti) {
+            events.forEach(function (ev) {
+                window.GameConfetti.forEvent(ev);
+            });
+        }
     }
 
     function prefetchNext() {
@@ -242,7 +758,7 @@
         var gen = prefetchGen;
         var ctrl = typeof AbortController === "function" ? new AbortController() : null;
         prefetchController = ctrl;
-        prefetchedPromise = postNextOnly(ctrl ? ctrl.signal : null).then(function (body) {
+        prefetchedPromise = postNextOnly(ctrl ? ctrl.signal : null, true).then(function (body) {
             if (gen === prefetchGen && body && body.ok && body.card !== undefined) {
                 prefetchedBody = body;
                 return body;
@@ -259,11 +775,124 @@
         });
     }
 
+    function applyFlaggedStateIn(container) {
+        if (!container || !container.querySelectorAll) {
+            return;
+        }
+        container.querySelectorAll("[data-flag-fact-open]").forEach(function (btn) {
+            var rid = String(btn.getAttribute("data-flag-row-id") || "");
+            if (rid && flaggedRowIds[rid]) {
+                btn.disabled = true;
+                btn.setAttribute("data-flag-done", "1");
+                btn.classList.add("ffm-flagged-btn");
+                var lbl = btn.querySelector("[data-flag-fact-label]");
+                if (lbl) {
+                    lbl.textContent = "Flagged for review";
+                }
+            }
+        });
+    }
+
+    function syncBackButton() {
+        var hasHistory = sessionHistory.length > 0 || Boolean(lastResultHtml);
+        if (backBtn) {
+            backBtn.disabled = !hasHistory;
+        }
+        var cardBackBtn = card.querySelector("[data-testid='fg-back']");
+        if (cardBackBtn) {
+            cardBackBtn.setAttribute("aria-disabled", hasHistory ? "false" : "true");
+        }
+    }
+
+    function recordSessionResult(html) {
+        var resultEl = card.querySelector("[data-testid='fg-result']");
+        if (!resultEl || !html) {
+            return;
+        }
+        var rowId = String(resultEl.getAttribute("data-fg-row-id") || "");
+        if (!rowId) {
+            return;
+        }
+        var existingIdx = -1;
+        for (var i = 0; i < sessionHistory.length; i++) {
+            if (sessionHistory[i].rowId === rowId) {
+                existingIdx = i;
+                break;
+            }
+        }
+        if (existingIdx !== -1) {
+            sessionHistory[existingIdx].html = html;
+        } else {
+            sessionHistory.push({ rowId: rowId, html: html });
+            if (sessionHistory.length > MAX_SESSION_HISTORY) {
+                sessionHistory.shift();
+            }
+        }
+        syncBackButton();
+    }
+
+    function renderPreviousCard(idx) {
+        if (!previousBody || !sessionHistory.length) {
+            return;
+        }
+        var clamped = Math.max(0, Math.min(sessionHistory.length - 1, idx));
+        previousIndex = clamped;
+        var entry = sessionHistory[clamped];
+        previousBody.innerHTML = entry.html;
+        // Read-only review: strip the live Next submit form while keeping Open source and Flag fact live
+        previousBody.querySelectorAll("form[data-fg='next']").forEach(function (nextForm) {
+            if (nextForm.parentNode) {
+                nextForm.parentNode.removeChild(nextForm);
+            }
+        });
+        applyFlaggedStateIn(previousBody);
+        if (previousPager) {
+            previousPager.hidden = sessionHistory.length <= 1;
+        }
+        if (previousPos) {
+            previousPos.textContent = String(clamped + 1) + " of " + String(sessionHistory.length);
+        }
+        if (previousOlder) {
+            previousOlder.disabled = clamped <= 0;
+        }
+        if (previousNewer) {
+            previousNewer.disabled = clamped >= sessionHistory.length - 1;
+        }
+    }
+
+    function openPreviousDialog() {
+        if (!previousDialog || !sessionHistory.length) {
+            return;
+        }
+        var targetIdx = sessionHistory.length - 1;
+        var currentRes = card.querySelector("[data-testid='fg-result']");
+        if (currentRes && sessionHistory.length > 1) {
+            var curId = String(currentRes.getAttribute("data-fg-row-id") || "");
+            if (curId && sessionHistory[targetIdx].rowId === curId) {
+                targetIdx = sessionHistory.length - 2;
+            }
+        }
+        renderPreviousCard(targetIdx);
+        if (typeof previousDialog.showModal === "function") {
+            if (!previousDialog.open) {
+                previousDialog.showModal();
+            }
+        } else {
+            previousDialog.setAttribute("open", "");
+        }
+    }
+
     function show(body) {
         if (body.card !== undefined) {
             card.innerHTML = body.card;
+            applyFlaggedStateIn(card);
+            recordSessionResult(body.card);
             shownAt = Date.now();
             readyAt = performance.now() + MASH_GUARD_MS;
+            if (card.querySelector("[data-testid='fg-result']")) {
+                lastResultHtml = body.card;
+            }
+            syncBackButton();
             if (stage && stage.scrollTop > 0) {
                 stage.scrollTop = 0;
             } else if (card.getBoundingClientRect().top < 0) {
@@ -275,9 +904,17 @@
         }
         if (body.reading !== undefined && reading) {
             reading.innerHTML = body.reading;
+            applyFlaggedStateIn(reading);
         }
         if (body.progress) {
             updateProgressBar(body.progress);
+        }
+        if (window.GameConfetti) {
+            if (body.celebrate) {
+                window.GameConfetti.burst(body.celebrate);
+            } else if (typeof body.points === "number" && body.points > 0) {
+                window.GameConfetti.celebrateForPoints({ points: body.points });
+            }
         }
         if (body.events && body.events.length) {
             showEvents(body.events);
@@ -434,6 +1071,8 @@
         post(form, extra).then(function (body) {
             if (body.ok) {
                 done(body);
+            } else if (body.requires_source) {
+                remindOpenSource(form);
             } else {
                 fail(form, body.error, body.status >= 500 ? retry : null);
             }
@@ -450,71 +1089,6 @@
                 form.removeAttribute("aria-busy");
             }
         });
-    }
-
-    var KEYS = {
-        up: ["ArrowUp", "w"],
-        down: ["ArrowDown", "s"],
-        next: ["Enter", " "],
-        skip: ["Backspace", "Delete", "End", "x"],
-        open: ["o"],
-    };
-
-    function isKey(name, key) {
-        return KEYS[name].indexOf(key) !== -1;
-    }
-
-    function selectRadio(radio) {
-        if (!radio) {
-            return;
-        }
-        radio.checked = true;
-        radio.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-
-    function stepPick(form, delta) {
-        var radios = form.querySelectorAll("input[name='pick']");
-        if (!radios.length) {
-            return;
-        }
-        var idx = -1;
-        for (var i = 0; i < radios.length; i++) {
-            if (radios[i].checked) {
-                idx = i;
-                break;
-            }
-        }
-        var nextIdx = idx === -1 ? (delta > 0 ? 0 : radios.length - 1) : (idx + delta + radios.length) % radios.length;
-        selectRadio(radios[nextIdx]);
-    }
-
-    function isTyping(target) {
-        if (!target) {
-            return false;
-        }
-        if (target.isContentEditable) {
-            return true;
-        }
-        var tag = target.tagName;
-        if (tag === "TEXTAREA" || tag === "SELECT") {
-            return true;
-        }
-        if (tag === "INPUT") {
-            var type = (target.type || "text").toLowerCase();
-            return type !== "radio" && type !== "checkbox" && type !== "button" && type !== "submit";
-        }
-        return false;
-    }
-
-    function isInteractive(target) {
-        if (!target) {
-            return false;
-        }
-        if (target.isContentEditable) {
-            return true;
-        }
-        var tag = target.tagName;
-        return tag === "A" || tag === "BUTTON" || tag === "SUMMARY" || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
     }
 
     function goSameOrigin(targetUrl) {
@@ -561,6 +1135,23 @@
     }
 
     root.addEventListener("click", function (event) {
+        var openLink = event.target.closest ? event.target.closest("[data-testid='fg-open']") : null;
+        if (openLink) {
+            var openForm = openLink.closest("form[data-fg='answer']");
+            if (openForm) {
+                markSourceOpened(openForm);
+            }
+            return;
+        }
+        var optHit = event.target.closest ? event.target.closest(".fg-option, input[name='pick']") : null;
+        if (optHit) {
+            var optForm = optHit.closest("form[data-fg='answer']");
+            if (optForm && needsSourceOpen(optForm)) {
+                event.preventDefault();
+                remindOpenSource(optForm);
+                return;
+            }
+        }
         var clearBtn = event.target.closest ? event.target.closest("[data-fg='clear-focus']") : null;
         if (clearBtn) {
             event.preventDefault();
@@ -585,6 +1176,30 @@
             }
             return;
         }
+        var cardBack = event.target.closest ? event.target.closest("[data-fg='back']") : null;
+        if (cardBack) {
+            event.preventDefault();
+            if (cardBack.getAttribute("aria-disabled") !== "true") {
+                if (sessionHistory.length > 0) {
+                    openPreviousDialog();
+                } else if (lastResultHtml) {
+                    openPreviousDialogWith(lastResultHtml);
+                }
+            }
+            return;
+        }
+        var pickBtn = event.target.closest ? event.target.closest("button[data-pick]") : null;
+        if (pickBtn) {
+            event.preventDefault();
+            var pickForm = pickBtn.closest("form[data-fg='answer']");
+            if (pickForm && performance.now() >= readyAt) {
+                pressed = pickBtn;
+                clearPrefetch();
+                send(pickForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)), pick: pickBtn.getAttribute("data-pick") }, show);
+                pressed = null;
+            }
+            return;
+        }
         var button = event.target.closest ? event.target.closest("button[type='submit']") : null;
         pressed = button || null;
     });
@@ -592,6 +1207,11 @@
     root.addEventListener("change", function (event) {
         var target = event.target;
         if (target.name === "pick" && target.form) {
+            if (needsSourceOpen(target.form)) {
+                target.checked = false;
+                remindOpenSource(target.form);
+                return;
+            }
             var answer = target.form.querySelector("[data-testid='fg-answer']");
             if (answer) {
                 answer.disabled = false;
@@ -613,6 +1233,12 @@
         if (kind === "answer") {
             var extra = { seconds: String(Math.round((Date.now() - shownAt) / 1000)) };
             var by = event.submitter || pressed;
+            var isSkipSubmit = Boolean(by && by.name === "pick" && (by.value === "skip" || by.value === "no_access"));
+            if (!isSkipSubmit && needsSourceOpen(form)) {
+                remindOpenSource(form);
+                pressed = null;
+                return;
+            }
             if (by && by.name) {
                 extra[by.name] = by.value;   // Skip
             } else if (!form.querySelector("input[name='pick']:checked")) {
@@ -622,19 +1248,33 @@
             send(form, extra, show);
         } else if (kind === "next") {
             consumeNext(form);
-        } else if (kind === "flag") {
-            send(form, {}, function (body) {
-                var box = form.closest("[data-fg='flag-box']");
-                if (box) {
-                    box.innerHTML = body.flag;
-                }
-            });
         } else {
             clearPrefetch();
             send(form, {}, show);
         }
         pressed = null;
     });
+
+    // Lone Ctrl tap toggles Back (previous round), matching game_play.html
+    var ctrlAlone = false;
+    document.addEventListener("keydown", function (event) {
+        ctrlAlone = event.key === "Control" && !event.repeat ? true : (event.key === "Control" && ctrlAlone);
+    }, true);
+    document.addEventListener("keyup", function (event) {
+        if (event.key !== "Control" || !ctrlAlone) return;
+        ctrlAlone = false;
+        if (isTyping(event.target)) return;
+        if (prevDialog && prevDialog.open) {
+            closePreviousDialog();
+            return;
+        }
+        if (document.querySelector("dialog[open]")) return;
+        var modePicker = document.getElementById("game-mode-picker");
+        if (modePicker && modePicker.open) return;
+        if (sessionHistory.length > 0) openPreviousDialog();
+        else if (lastResultHtml) openPreviousDialogWith(lastResultHtml);
+    });
+    window.addEventListener("blur", function () { ctrlAlone = false; });
 
     document.addEventListener("keydown", function (event) {
         if (event.key === "Escape") {
@@ -651,12 +1291,31 @@
             if (!event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target)) {
                 event.preventDefault();
                 if (window.GameExitModal && typeof window.GameExitModal.open === "function") {
-                    window.GameExitModal.open({});
+                    window.GameExitModal.open({
+                        onConfetti: function () {
+                            if (window.GameConfetti) {
+                                window.GameConfetti.burst();
+                            }
+                        },
+                    });
                 } else {
                     var homeUrl = root.getAttribute("data-home-url") || "";
                     if (homeUrl) {
                         goSameOrigin(homeUrl);
                     }
+                }
+            }
+            return;
+        }
+        if (window.FlagFactModal && window.FlagFactModal.isOpen()) {
+            return;
+        }
+        if (previousDialog && previousDialog.open) {
+            if (!event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target)) {
+                var pkey = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+                if (isKey("back", pkey) || isKey("next", pkey)) {
+                    event.preventDefault();
+                    if (!event.repeat) closePreviousDialog();
                 }
             }
             return;
@@ -679,24 +1338,48 @@
             return;
         }
         var key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+        if (isKey("back", key)) {
+            if (sessionHistory.length > 0) {
+                event.preventDefault();
+                if (!event.repeat) {
+                    openPreviousDialog();
+                }
+            } else if (lastResultHtml) {
+                event.preventDefault();
+                if (!event.repeat) openPreviousDialogWith(lastResultHtml);
+            }
+            return;
+        }
         var answerForm = card.querySelector("form[data-fg='answer']");
         if (answerForm) {
-            if (/^[1-5]$/.test(key)) {
+            if (/^[1-9]$/.test(key)) {
                 var radios = answerForm.querySelectorAll("input[name='pick']");
                 var pickIdx = Number(key) - 1;
                 if (pickIdx >= 0 && pickIdx < radios.length) {
                     event.preventDefault();
+                    if (needsSourceOpen(answerForm)) {
+                        remindOpenSource(answerForm);
+                        return;
+                    }
                     selectRadio(radios[pickIdx]);
                 }
                 return;
             }
-            if (isKey("up", key)) {
+            if (isKey("up", key) || isKey("left", key)) {
                 event.preventDefault();
+                if (needsSourceOpen(answerForm)) {
+                    remindOpenSource(answerForm);
+                    return;
+                }
                 stepPick(answerForm, -1);
                 return;
             }
-            if (isKey("down", key)) {
+            if (isKey("down", key) || isKey("right", key)) {
                 event.preventDefault();
+                if (needsSourceOpen(answerForm)) {
+                    remindOpenSource(answerForm);
+                    return;
+                }
                 stepPick(answerForm, 1);
                 return;
             }
@@ -705,6 +1388,7 @@
                 if (openLink) {
                     event.preventDefault();
                     if (!event.repeat) {
+                        markSourceOpened(answerForm);
                         openLink.click();
                     }
                 }
@@ -725,14 +1409,22 @@
                 return;
             }
             if (isKey("next", key)) {
-                if ((!isInteractive(target) || (target.tagName === "INPUT" && target.type === "radio")) &&
-                        answerForm.querySelector("input[name='pick']:checked")) {
-                    event.preventDefault();
-                    if (event.repeat || performance.now() < readyAt) {
+                if (!isInteractive(target) || (target.tagName === "INPUT" && target.type === "radio")) {
+                    if (needsSourceOpen(answerForm)) {
+                        event.preventDefault();
+                        if (!event.repeat) {
+                            remindOpenSource(answerForm);
+                        }
                         return;
                     }
-                    clearPrefetch();
-                    send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)) }, show);
+                    if (answerForm.querySelector("input[name='pick']:checked")) {
+                        event.preventDefault();
+                        if (event.repeat || performance.now() < readyAt) {
+                            return;
+                        }
+                        clearPrefetch();
+                        send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)) }, show);
+                    }
                 }
             }
             return;
@@ -743,6 +1435,25 @@
                 event.preventDefault();
                 if (!event.repeat) {
                     resOpen.click();
+                }
+            }
+            return;
+        }
+        if (isKey("report", key)) {
+            var flagBtn = card.querySelector("[data-flag-fact-open]:not(:disabled)");
+            if (flagBtn) {
+                event.preventDefault();
+                if (!event.repeat) {
+                    flagBtn.click();
+                }
+            } else {
+                var flagDetails = card.querySelector("[data-testid='fg-flag']");
+                if (flagDetails && flagDetails.tagName === "DETAILS") {
+                    event.preventDefault();
+                    if (!event.repeat) {
+                        flagDetails.open = !flagDetails.open;
+                        if (flagDetails.open) flagDetails.scrollIntoView({ block: "nearest" });
+                    }
                 }
             }
             return;
@@ -976,6 +1687,49 @@
             }
         });
     }
+
+    // Session Back review modal & cross-view flag sync
+    if (backBtn && previousDialog) {
+        backBtn.addEventListener("click", function () {
+            openPreviousDialog();
+        });
+        if (previousClose) {
+            previousClose.addEventListener("click", closePreviousDialog);
+        }
+        if (previousDone) {
+            previousDone.addEventListener("click", closePreviousDialog);
+        }
+        if (previousOlder) {
+            previousOlder.addEventListener("click", function () {
+                if (previousIndex > 0) {
+                    renderPreviousCard(previousIndex - 1);
+                }
+            });
+        }
+        if (previousNewer) {
+            previousNewer.addEventListener("click", function () {
+                if (previousIndex < sessionHistory.length - 1) {
+                    renderPreviousCard(previousIndex + 1);
+                }
+            });
+        }
+        previousDialog.addEventListener("click", function (event) {
+            if (event.target === previousDialog) {
+                closePreviousDialog();
+            }
+        });
+    }
+
+    document.addEventListener("flagfact:submitted", function (event) {
+        var detail = event && event.detail ? event.detail : null;
+        if (!detail || !detail.rowId) {
+            return;
+        }
+        flaggedRowIds[String(detail.rowId)] = true;
+        applyFlaggedStateIn(card);
+        applyFlaggedStateIn(reading);
+        applyFlaggedStateIn(previousBody);
+    });
 
     // The first statement: already server-rendered on GET, or fetched if not preloaded
     if (card.getAttribute("data-fg-preloaded") === "1" && card.querySelector(".fg-card")) {

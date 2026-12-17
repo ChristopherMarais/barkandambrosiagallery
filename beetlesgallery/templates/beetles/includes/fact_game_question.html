@@ -17,16 +17,18 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
     <label class="fg-option"><input type="radio" name="pick" value="no"><span>No, that is not right</span><kbd class="kbd" aria-hidden="true">2</kbd></label>
   </fieldset>
   <p class="fg-error" role="alert" hidden></p>
-  <div class="fg-actions">
-    <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Answer</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
-    <button type="submit" name="pick" value="skip" class="btn-secondary fg-tap" data-testid="fg-skip"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
+  <div class="fg-actions fg-actions-bar">
+    <button type="button" data-pick="skip" class="btn-secondary fg-tap" data-testid="fg-skip" title="Skip (X)"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
+    <button type="button" data-fg="back" class="btn-secondary fg-tap fg-back-btn" data-testid="fg-back" aria-disabled="true" title="Previous round (B)"><span>Back</span><kbd class="kbd" aria-hidden="true">B</kbd></button>
+    <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Submit</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
   </div>
   <p class="fg-hint">Memory checks earn bonus points when right and cost nothing if missed.</p>
 </form>
 {% elif q.style == "mcq" %}
-<form class="fg-card" method="post" action="{% url 'fact_game_answer' %}" data-fg="answer" data-fg-style="mcq" data-testid="fg-question">{% csrf_token %}
+<form class="fg-card" method="post" action="{% url 'fact_game_answer' %}" data-fg="answer" data-fg-style="mcq" data-fg-needs-source="1" data-testid="fg-question">{% csrf_token %}
   <input type="hidden" name="id" value="{{ q.id }}">
   <input type="hidden" name="seconds" value="">
+  <input type="hidden" name="source_opened" value="0" data-fg-source-opened>
   {% if note %}<p class="fg-note" role="status">{{ note }}</p>{% endif %}
   {% if q.revisited %}<p class="fg-note" role="status" data-testid="fg-revisited">No other sources left right now: showing a source you skipped earlier.</p>{% endif %}
   <div class="fg-play-grid">
@@ -34,10 +36,11 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
       <div class="card-label">The source</div>
       <p class="fg-citation">{{ q.citation }}</p>
       {% if q.where %}<p class="fg-where">Where: {{ q.where }}</p>{% endif %}
-      <a class="btn-secondary fg-tap fg-open-btn" href="{{ q.link }}" target="_blank" rel="noopener noreferrer" data-testid="fg-open"><i class="fi fi-rr-arrow-up-right-from-square" aria-hidden="true"></i><span>Open the source</span><kbd class="kbd" aria-hidden="true">O</kbd></a>
+      <a class="btn-secondary fg-tap fg-open-btn" href="{{ q.link }}" target="_blank" rel="noopener noreferrer" data-testid="fg-open"><i class="fi fi-rr-arrow-up-right-from-square" aria-hidden="true"></i><span data-fg-open-label>Open the source</span><kbd class="kbd" aria-hidden="true">O</kbd></a>
     </div>
     <div class="fg-play-main">
-      <fieldset class="fg-options" data-testid="fg-mcq-options">
+      <p class="fg-source-reminder" role="alert" data-fg="source-reminder" data-testid="fg-source-reminder" hidden></p>
+      <fieldset class="fg-options" data-testid="fg-mcq-options" data-fg-source-locked="1">
         <legend class="fg-legend">Which of these does the source state?</legend>
         {% for opt in q.options %}
         <label class="fg-option" data-testid="fg-opt-{{ opt.index }}"><input type="radio" name="pick" value="opt:{{ opt.index }}"><span><i>{{ opt.species }}</i>{% if opt.sex %} ({{ opt.sex }}){% endif %} {{ opt.relation }} {% if opt.italic %}<i>{{ opt.value }}</i>{% else %}{{ opt.value }}{% endif %}</span><kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd></label>
@@ -50,17 +53,19 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
         </div>
       </fieldset>
       <p class="fg-error" role="alert" hidden></p>
-      <div class="fg-actions">
-        <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Answer</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
-        <button type="submit" name="pick" value="skip" class="btn-secondary fg-tap" data-testid="fg-skip"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
+      <div class="fg-actions fg-actions-bar">
+        <button type="button" data-pick="skip" class="btn-secondary fg-tap" data-testid="fg-skip" title="Skip (X)"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
+        <button type="button" data-fg="back" class="btn-secondary fg-tap fg-back-btn" data-testid="fg-back" aria-disabled="true" title="Previous round (B)"><span>Back</span><kbd class="kbd" aria-hidden="true">B</kbd></button>
+        <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Submit</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
       </div>
     </div>
   </div>
 </form>
 {% else %}
-<form class="fg-card" method="post" action="{% url 'fact_game_answer' %}" data-fg="answer" data-fg-style="verify" data-testid="fg-question">{% csrf_token %}
+<form class="fg-card" method="post" action="{% url 'fact_game_answer' %}" data-fg="answer" data-fg-style="verify" data-fg-needs-source="1" data-testid="fg-question">{% csrf_token %}
   <input type="hidden" name="id" value="{{ q.id }}">
   <input type="hidden" name="seconds" value="">
+  <input type="hidden" name="source_opened" value="0" data-fg-source-opened>
   {% if note %}<p class="fg-note" role="status">{{ note }}</p>{% endif %}
   {% if q.revisited %}<p class="fg-note" role="status" data-testid="fg-revisited">No other sources left right now: showing a source you skipped earlier.</p>{% endif %}
   <div class="card-label">{{ q.kind }}</div>
@@ -70,11 +75,12 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
       <div class="card-label">The source</div>
       <p class="fg-citation">{{ q.citation }}</p>
       {% if q.where %}<p class="fg-where">Where: {{ q.where }}</p>{% endif %}
-      <a class="btn-secondary fg-tap fg-open-btn" href="{{ q.link }}" target="_blank" rel="noopener noreferrer" data-testid="fg-open"><i class="fi fi-rr-arrow-up-right-from-square" aria-hidden="true"></i><span>Open the source</span><kbd class="kbd" aria-hidden="true">O</kbd></a>
+      <a class="btn-secondary fg-tap fg-open-btn" href="{{ q.link }}" target="_blank" rel="noopener noreferrer" data-testid="fg-open"><i class="fi fi-rr-arrow-up-right-from-square" aria-hidden="true"></i><span data-fg-open-label>Open the source</span><kbd class="kbd" aria-hidden="true">O</kbd></a>
     </div>
     <div class="fg-play-main">
       <p class="fg-says" data-testid="fg-says"><span class="card-label">We have</span><strong>{{ q.says.what }} = {% if q.says.italic %}<i>{{ q.says.value }}</i>{% else %}{{ q.says.value }}{% endif %}</strong></p>
-      <fieldset class="fg-options">
+      <p class="fg-source-reminder" role="alert" data-fg="source-reminder" data-testid="fg-source-reminder" hidden></p>
+      <fieldset class="fg-options" data-fg-source-locked="1">
         <legend class="fg-legend">What does the source say?</legend>
         <label class="fg-option"><input type="radio" name="pick" value="yes"><span>Yes, it says this</span><kbd class="kbd" aria-hidden="true">1</kbd></label>
         <label class="fg-option"><input type="radio" name="pick" value="no"><span>No, it says something else</span><kbd class="kbd" aria-hidden="true">2</kbd></label>
@@ -86,9 +92,10 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
       </fieldset>
       <p class="fg-hint">If you answer &ldquo;No&rdquo; or &ldquo;It does not mention this&rdquo; about one of our facts, your answer and your note go to the editors and show beside the fact on its species page.</p>
       <p class="fg-error" role="alert" hidden></p>
-      <div class="fg-actions">
-        <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Answer</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
-        <button type="submit" name="pick" value="skip" class="btn-secondary fg-tap" data-testid="fg-skip"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
+      <div class="fg-actions fg-actions-bar">
+        <button type="button" data-pick="skip" class="btn-secondary fg-tap" data-testid="fg-skip" title="Skip (X)"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
+        <button type="button" data-fg="back" class="btn-secondary fg-tap fg-back-btn" data-testid="fg-back" aria-disabled="true" title="Previous round (B)"><span>Back</span><kbd class="kbd" aria-hidden="true">B</kbd></button>
+        <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Submit</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
       </div>
       <p class="fg-hint">Skipping costs nothing.</p>
     </div>

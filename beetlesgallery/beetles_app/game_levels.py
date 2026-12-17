@@ -7,10 +7,10 @@ player has played and how far their answers can be trusted. Reliability can go d
 levels are kept only while the answers stay good.
 
     level  name                         points  reliability  unlocks
-    1      Egg                               0       -       Similarity
-    2      Larva                            50       -       Odd One Out, and choosing your game
-    3      Pupa                            150      35%      Find Them All; focus on one subfamily; more photos of each beetle
-    4      Teneral                     400      50%      Naming; focus on one tribe; lighting
+    1      Egg                               0       -       Orientation, Similarity, Morphology Map
+    2      Larva                            50       -       Odd One Out, Fact Check, and choosing your game
+    3      Pupa                            150      35%      Find Them All, Morphology Picker; focus on one subfamily; more photos of each beetle
+    4      Teneral                         400      50%      Naming; focus on one tribe; lighting
     5      Tunnel master                   800      60%      focus on one genus
     6      Gallery engineer               1500      70%      your labels go to curators as suggestions
     7      Fungus farmer                  3000      75%
@@ -27,6 +27,13 @@ the database (game_trust.auto_apply_expert_labels), still marked unvalidated so 
 else's labels skip review: a *Distinction expert*, who tells a taxon's beetles apart as reliably, unlocks nothing.
 """
 from .game import game_setting
+from .game_difficulty import dynamic_check_ratio  # noqa: F401
+from .morph_game_rules import CHECK_PHOTO as _MORPH_LOCATE_FMT
+from .morph_game_rules import MATCH_BEETLE as _MORPH_PAIR_FMT
+from .morph_game_rules import MODE_LABELS as _MORPH_MODE_LABELS
+
+MORPH_LOCATE_NAME = _MORPH_MODE_LABELS[_MORPH_LOCATE_FMT]
+MORPH_PAIR_NAME = _MORPH_MODE_LABELS[_MORPH_PAIR_FMT]
 
 PROPOSALS = "proposals"
 CHOOSE_GAME = "choose_game"
@@ -36,17 +43,19 @@ IDENTIFY = "identification"
 SPECIMEN_PHOTOS = "specimen_photos"
 LIGHT = "light"
 MORPHOLOGY = "morphology"
+MORPH_PAIR = MORPHOLOGY
+MORPH_LOCATE = None
 FACT_CHECK = "fact_check"
 PERKS = {
     ODD_ONE_OUT: ("Odd One Out", "A new game: find the beetle that doesn't belong with the rest."),
+    FACT_CHECK: ("Fact Check", "Read scientific publications and verify literature facts."),
     CHOOSE_GAME: ("Choose your game", "Play one game, or All modes: every game you have, mixed."),
     SELECT_ALL: ("Find Them All", "A new game: select every beetle of one group in a grid."),
+    MORPHOLOGY: (MORPH_PAIR_NAME, "Compare beetle photos side by side to match morphological traits."),
     IDENTIFY: ("Naming", "Name beetles: subfamily, tribe, genus and species."),
     "focus_subfamily": ("Focus on a subfamily", "Choose one subfamily and the game shows you only its beetles."),
     "focus_tribe": ("Focus on a tribe", "Narrow your focus to a single tribe."),
     "focus_genus": ("Focus on a genus", "Narrow your focus to a single genus."),
-    MORPHOLOGY: ("Morphology", "Connect morphological trait descriptions to beetle photos."),
-    FACT_CHECK: ("Fact Check", "Read scientific publications and verify literature facts."),
     SPECIMEN_PHOTOS: (
         "More photos of each beetle",
         "When the same beetle was photographed more than once, see its other photos too (only photos of that one beetle).",
@@ -59,17 +68,17 @@ PERKS = {
     ),
 }
 
-# (points, reliability, name, perks). The games open one by one, easiest first: Orientation & Similarity from the
-# start, then Odd One Out, Find Them All, Naming, Morphology, and Fact Check.
+# (points, reliability, name, perks). Games open easiest first: Orientation, Similarity, and Morphology Map at
+# Level 1; Odd One Out and Fact Check at Level 2; Find Them All and Morphology Picker at Level 3; Naming at Level 4.
 LEVELS = [
     (0, 0.0, "Egg", []),
-    (50, 0.0, "Larva", [ODD_ONE_OUT, CHOOSE_GAME]),
-    (150, 0.35, "Pupa", [SELECT_ALL, "focus_subfamily", SPECIMEN_PHOTOS]),
+    (50, 0.0, "Larva", [ODD_ONE_OUT, FACT_CHECK, CHOOSE_GAME]),
+    (150, 0.35, "Pupa", [SELECT_ALL, MORPH_PAIR, "focus_subfamily", SPECIMEN_PHOTOS]),
     (400, 0.5, "Teneral", [IDENTIFY, "focus_tribe", LIGHT]),
     # After the teneral adult, a bark beetle's life: it bores in, carves its galleries, farms its fungus, guards its
     # brood and founds a colony. (Not "Taxonomist": that word is kept for real taxonomists' identifications.)
-    (800, 0.6, "Tunnel master", ["focus_genus", MORPHOLOGY]),
-    (1500, 0.7, "Gallery engineer", [PROPOSALS, FACT_CHECK]),
+    (800, 0.6, "Tunnel master", ["focus_genus"]),
+    (1500, 0.7, "Gallery engineer", [PROPOSALS]),
     (3000, 0.75, "Fungus farmer", []),
     (6000, 0.8, "Brood guardian", []),
     (10000, 0.85, "Colony founder", []),
@@ -79,6 +88,18 @@ FOCUS_PERK = {"subfamily": "focus_subfamily", "tribe": "focus_tribe", "genus": "
 # One icon per level (Flaticon uicons, regular rounded), from egg to crown
 LEVEL_ICONS = ["fi-rr-egg", "fi-rr-worm", "fi-rr-hourglass", "fi-rr-bug", "fi-rr-pickaxe", "fi-rr-route",
                "fi-rr-mushroom", "fi-rr-shield", "fi-rr-house-tree", "fi-rr-crown"]
+# Developmental transition phrases keyed by target 1-based level (2 through 10) for the Play home level card
+LEVEL_TRANSITIONS = {
+    2: "to hatch",
+    3: "to pupate",
+    4: "to eclose",
+    5: "to bore in",
+    6: "to carve a gallery",
+    7: "to farm fungus",
+    8: "to guard the brood",
+    9: "to found a colony",
+    10: "until crowned the king",
+}
 
 
 def level_icon(level):
@@ -87,6 +108,19 @@ def level_icon(level):
         return LEVEL_ICONS[max(1, min(int(level), len(LEVEL_ICONS))) - 1]
     except (TypeError, ValueError):
         return LEVEL_ICONS[0]
+
+
+def level_transition(target_level):
+    """Developmental transition phrase for reaching 1-based ``target_level`` (e.g. 'to hatch', 'to pupate')."""
+    try:
+        lvl = int(target_level)
+    except (TypeError, ValueError):
+        return ""
+    if lvl in LEVEL_TRANSITIONS:
+        return LEVEL_TRANSITIONS[lvl]
+    if 1 <= lvl <= len(LEVELS):
+        return f"to {LEVELS[lvl - 1][2]}"
+    return ""
 
 
 def level_index(score, rating):
@@ -124,12 +158,12 @@ GAME_NAMES = {"pair": "Similarity", "odd": "Odd One Out", "select": "Find Them A
 ALL_GAME_MODES = (
     ("orient", "Orientation", 1, None, "fi-rr-camera-viewfinder"),
     ("pair", "Similarity", 1, None, "fi-rr-copy-alt"),
+    ("morph_locate", MORPH_LOCATE_NAME, 1, None, "fi-rr-marker"),
     ("odd", "Odd One Out", 2, ODD_ONE_OUT, "fi-rr-apps"),
+    ("source", "Fact Check", 2, FACT_CHECK, "fi-rr-book-alt"),
     ("select", "Find Them All", 3, SELECT_ALL, "fi-rr-list-check"),
+    ("morph_pair", MORPH_PAIR_NAME, 3, MORPH_PAIR, "fi-rr-images"),
     ("classify", "Naming", 4, IDENTIFY, "fi-rr-search-alt"),
-    ("morph_locate", "Morpho Locate", 5, MORPHOLOGY, "fi-rr-marker"),
-    ("morph_pair", "Morpho Pair", 5, MORPHOLOGY, "fi-rr-images"),
-    ("source", "Fact Check", 6, FACT_CHECK, "fi-rr-book-alt"),
 )
 ALL_GAME_MODE_KEYS = tuple(m[0] for m in ALL_GAME_MODES)
 ALL_GAME_MODE_MAP = {m[0]: m for m in ALL_GAME_MODES}
@@ -144,31 +178,41 @@ def mode_unlocked(key, perks):
     return perk is None or perk in perks
 
 
-def unlocked_game_modes(player, info=None, available_extra=None):
-    """Ordered list of unlocked and currently available mode keys from ALL_GAME_MODE_KEYS."""
+def _extra_availability(available_extra=None):
+    """Resolve (orient_ok, morph_locate_ok, morph_pair_ok, fact_ok) from override or live availability."""
     from . import fact_game, morph_game, orient_game
 
+    if available_extra is not None:
+        avail = set(available_extra)
+        return (
+            "orient" in avail,
+            bool({"morph", "morph_locate"} & avail),
+            bool({"morph", "morph_pair"} & avail),
+            bool({"fact", "source"} & avail),
+        )
+    morph_ok = morph_game.available()
+    return (
+        orient_game.available(),
+        morph_ok,
+        morph_ok,
+        fact_game.available(),
+    )
+
+
+def unlocked_game_modes(player, info=None, available_extra=None):
+    """Ordered list of unlocked and currently available mode keys from ALL_GAME_MODE_KEYS."""
     info = for_player(player) if info is None else info
     perks = info["perks"]
-    avail = set(available_extra) if available_extra is not None else None
-    orient_ok = ("orient" in avail) if avail is not None else orient_game.available()
-    morph_ok = (
-        bool({"morph", "morph_locate", "morph_pair"} & avail)
-        if avail is not None
-        else morph_game.available()
-    )
-    fact_ok = (
-        bool({"fact", "source"} & avail)
-        if avail is not None
-        else fact_game.available()
-    )
+    orient_ok, morph_locate_ok, morph_pair_ok, fact_ok = _extra_availability(available_extra)
     out = []
     for key, _name, _lvl, perk, _icon in ALL_GAME_MODES:
         if perk is not None and perk not in perks:
             continue
         if key == "orient" and not orient_ok:
             continue
-        if key in ("morph_locate", "morph_pair") and not morph_ok:
+        if key == "morph_locate" and not morph_locate_ok:
+            continue
+        if key == "morph_pair" and not morph_pair_ok:
             continue
         if key == "source" and not fact_ok:
             continue
@@ -239,8 +283,18 @@ def proposal_level():
     return next(i for i, (_, _, _, perks) in enumerate(LEVELS) if PROPOSALS in perks) + 1
 
 
+def morph_locate_level():
+    """1-based level that opens Morphology Map (available from Level 1)."""
+    return 1
+
+
+def morph_pair_level():
+    """1-based level that unlocks Morphology Picker."""
+    return perk_level(MORPH_PAIR)
+
+
 def morph_level():
-    """1-based level that unlocks Morphology."""
+    """1-based level that unlocks Morphology Picker (backward-compatible alias)."""
     return perk_level(MORPHOLOGY)
 
 
@@ -249,43 +303,64 @@ def fact_check_level():
     return perk_level(FACT_CHECK)
 
 
-FACT_MIN_SESSION_ANSWERS = 5
+FACT_MIN_SESSION_ANSWERS = 0
+FACT_SKIP_COOLDOWN_STREAK = 3
+
+# Easy visual modes ease down gracefully as players advance toward Naming and Morphology Picker experts
+_ORIENT_WEIGHTS = {1: 0.35, 2: 0.20, 3: 0.10}
+_MORPH_LOCATE_WEIGHTS = {1: 0.20, 2: 0.15, 3: 0.12, 4: 0.10, 5: 0.08, 6: 0.07}
 
 
-def all_mode_shares(player, info=None, available_extra=None, session_answered=0, skipped_fact=False, selected_modes=None):
+def _fact_skip_multiplier(skipped_fact, fact_skips):
+    """
+    Weight multiplier for Fact Check after consecutive skips in the current sitting:
+    skipping 1 or 2 paywalled papers eases Fact Check temporarily rather than zeroing it out;
+    3+ consecutive Fact Check skips cool it down for the sitting.
+    """
+    if fact_skips is not None:
+        skips = max(0, int(fact_skips))
+    elif isinstance(skipped_fact, bool):
+        skips = 1 if skipped_fact else 0
+    else:
+        skips = max(0, int(skipped_fact or 0))
+    if skips <= 0:
+        return 1.0
+    if skips == 1:
+        return 0.5
+    if skips < FACT_SKIP_COOLDOWN_STREAK:
+        return 0.35
+    return 0.0
+
+
+def all_mode_shares(
+    player,
+    info=None,
+    available_extra=None,
+    session_answered=0,
+    skipped_fact=False,
+    selected_modes=None,
+    fact_skips=None,
+):
     """
     Dynamic normalized {mode: share} weights across all unlocked games in the player's shuffle:
-    - When no custom ``selected_modes`` subset is active (default = all unlocked):
-      - orient: beginner-only (L1 ~0.45, L2 ~0.25, L3 ~0.12; 0.0 at L4+ or once proven in Orientation or Naming)
-      - pair / odd / select / classify: level-driven classic shares (pair_share + GAME_ODD_SHARE / GAME_SELECT_SHARE)
-      - morph: L5+ when available (~0.18 at L5 scaling gently to ~0.25 with level; eases down if check accuracy < 55%)
-      - fact: L6+ when available, strictly 0.0 until session_answered >= FACT_MIN_SESSION_ANSWERS (5) or when
-        skipped_fact=True in this sitting; ~0.06 at L6 scaling gently to ~0.10 once warmed up.
-    - When the player explicitly picks a ``selected_modes`` subset, weights are strictly restricted to those
-      checked unlocked modes.
-    ``available_extra`` (optional iterable of {"orient", "morph", "morph_locate", "morph_pair", "fact", "source"})
-    overrides live availability checks.
+    - Default (all unlocked modes):
+      - orient: beginner-only (L1 ~0.35, L2 ~0.20, L3 ~0.10; 0.0 at L4+ or once proven in Orientation or Naming)
+      - morph_locate: open at L1 (~0.20 at L1, tapering to ~0.15 at L2, ~0.10 at L4, ~0.06 at L7+)
+      - fact: unlocked at L2 with zero cold-start gate (~0.16 at L2 scaling gently to ~0.22 at L10);
+        a single skip halves weight temporarily and only 3+ consecutive skips cool it down
+      - morph_pair: unlocked at L3 (~0.14 at L3 growing to ~0.20 at L7+; eases down 30% if check accuracy < 55%)
+      - pair / odd / select / classify: level-driven classic shares filling the remaining budget
+    - Custom ``selected_modes`` subset: strictly restricted to checked unlocked modes.
+    ``available_extra`` overrides live availability checks.
     """
-    from . import fact_game, morph_game, orient_game
+    from . import orient_game
     from .models import GamePreference
     from .morph_game_models import MorphGamePlayer
 
     info = for_player(player) if info is None else info
     level = info["level"]
     perks = info["perks"]
-    avail = set(available_extra) if available_extra is not None else None
-
-    orient_ok = ("orient" in avail) if avail is not None else orient_game.available()
-    morph_ok = (
-        bool({"morph", "morph_locate", "morph_pair"} & avail)
-        if avail is not None
-        else morph_game.available()
-    )
-    fact_ok = (
-        bool({"fact", "source"} & avail)
-        if avail is not None
-        else fact_game.available()
-    )
+    orient_ok, morph_locate_ok, morph_pair_ok, fact_ok = _extra_availability(available_extra)
 
     explicit = None
     if selected_modes is not None:
@@ -303,56 +378,61 @@ def all_mode_shares(player, info=None, available_extra=None, session_answered=0,
             elif CHOOSE_GAME in perks and raw_pm in GAMES:
                 explicit = {raw_pm}
 
+    def _morph_pair_weight():
+        t = max(0.0, min(1.0, (level - morph_pair_level()) / max(1, 7 - morph_pair_level())))
+        w = 0.14 + 0.06 * t
+        mp = MorphGamePlayer.objects.filter(pk=player.pk).values_list("checks_right", "checks").first()
+        if mp and mp[1] >= 5 and (mp[0] / mp[1]) < 0.55:
+            w *= 0.7
+        return w
+
+    fact_mult = _fact_skip_multiplier(skipped_fact, fact_skips)
+    fact_t = max(0.0, min(1.0, (level - fact_check_level()) / max(1, len(LEVELS) - fact_check_level())))
+    locate_w = _MORPH_LOCATE_WEIGHTS.get(level, 0.06)
+
     weights = {}
     if explicit is None:
         classic_shares = game_shares(level, games(perks))
         if orient_ok and orient_game.is_beginner_for_orientation(player, info=info):
-            orient_w = {1: 0.45, 2: 0.25, 3: 0.12}.get(level, 0.0)
+            orient_w = _ORIENT_WEIGHTS.get(level, 0.0)
             if orient_w > 0:
                 weights["orient"] = orient_w
 
-        if morph_ok and MORPHOLOGY in perks:
-            t = max(0.0, min(1.0, (level - morph_level()) / max(1, len(LEVELS) - morph_level())))
-            morph_w = 0.18 + 0.07 * t
-            mp = MorphGamePlayer.objects.filter(pk=player.pk).values_list("checks_right", "checks").first()
-            if mp and mp[1] >= 5 and (mp[0] / mp[1]) < 0.55:
-                morph_w *= 0.7
-            weights["morph"] = morph_w
+        if morph_locate_ok:
+            weights["morph_locate"] = locate_w
+
+        if morph_pair_ok and MORPH_PAIR in perks:
+            weights["morph_pair"] = _morph_pair_weight()
 
         if (
             fact_ok
             and FACT_CHECK in perks
             and int(session_answered or 0) >= FACT_MIN_SESSION_ANSWERS
-            and not skipped_fact
+            and fact_mult > 0
         ):
-            t = max(0.0, min(1.0, (level - fact_check_level()) / max(1, len(LEVELS) - fact_check_level())))
-            weights["fact"] = 0.06 + 0.04 * t
+            weights["fact"] = (0.16 + 0.06 * fact_t) * fact_mult
     else:
         classic_keys = [g for g in games(perks) if g in explicit]
         classic_shares = game_shares(level, classic_keys) if classic_keys else {}
 
         if "orient" in explicit and orient_ok:
             if orient_game.is_beginner_for_orientation(player, info=info):
-                orient_w = {1: 0.45, 2: 0.25, 3: 0.12}.get(level, 0.20)
+                orient_w = _ORIENT_WEIGHTS.get(level, 0.20)
             else:
                 orient_w = 0.20
             weights["orient"] = orient_w
 
-        want_locate = "morph_locate" in explicit
-        want_pair = "morph_pair" in explicit
-        if morph_ok and MORPHOLOGY in perks and (want_locate or want_pair):
-            t = max(0.0, min(1.0, (level - morph_level()) / max(1, len(LEVELS) - morph_level())))
-            morph_w = 0.18 + 0.07 * t
-            if not (want_locate and want_pair) and classic_shares:
-                morph_w *= 0.65
-            mp = MorphGamePlayer.objects.filter(pk=player.pk).values_list("checks_right", "checks").first()
-            if mp and mp[1] >= 5 and (mp[0] / mp[1]) < 0.55:
-                morph_w *= 0.7
-            weights["morph"] = morph_w
+        if "morph_locate" in explicit and morph_locate_ok:
+            weights["morph_locate"] = max(locate_w, 0.14)
 
-        if "source" in explicit and fact_ok and FACT_CHECK in perks and not skipped_fact:
-            t = max(0.0, min(1.0, (level - fact_check_level()) / max(1, len(LEVELS) - fact_check_level())))
-            weights["fact"] = 0.14 + 0.06 * t
+        if "morph_pair" in explicit and morph_pair_ok and MORPH_PAIR in perks:
+            weights["morph_pair"] = _morph_pair_weight()
+
+        if "source" in explicit and fact_ok and FACT_CHECK in perks:
+            only_fact = not classic_shares and not weights
+            mult = 1.0 if only_fact else fact_mult
+            if mult > 0:
+                weights["fact"] = (0.18 + 0.06 * fact_t) * mult
 
     if classic_shares:
         classic_budget = max(0.15, 1.0 - sum(weights.values()))
@@ -384,6 +464,7 @@ def describe(score, rating):
             "points_needed": max(0, int(need_points) - shown_score),
             "rating_needed": need_rating, "rating_short": rating < need_rating,
             "perks": [PERKS[p][0] for p in next_perks],
+            "transition": level_transition(index + 2),
         }
         info["progress"] = max(0.0, min(1.0, (score - points) / span))
     return info

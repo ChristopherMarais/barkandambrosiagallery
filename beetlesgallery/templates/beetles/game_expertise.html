@@ -6,17 +6,20 @@
 <style>
   /* Three markers per taxon on the site's one scale (game_scale.py, game_trust.expertise_bands, #572): an empty
      grey marker for too few answers yet, red under 50%, then orange, yellow and green up to what an expert needs, and
-     deep green for an expert. The round dot is naming (Naming): it glows for a Naming expert, like the top level. The
-     triangle is telling apart (Distinction, #539) and the rounded tile is literature (Fact Check): plain deep
-     green for an expert, never glowing. The colours are the .scale-fill-* shades of input.css. Each marker carries its
-     own status class (includes/expertise_marks.html): never style one by a class on an ancestor, or every taxon inside
-     an expert one would look expert too. */
+     deep green with a crisp outer border for an expert. The round dot is naming (Naming), the soft-cornered triangle
+     is telling apart (Distinction, #539), and the rounded square is literature (Fact Check). All three share the same
+     crisp offset dark-green expert border with no glow. The colours are the .scale-fill-* shades of input.css. Each
+     marker carries its own status class (includes/expertise_marks.html): never style one by a class on an ancestor,
+     or every taxon inside an expert one would look expert too. */
   .tree-dot, .tree-tri, .tree-lit { display: inline-block; flex-shrink: 0; }
   .tree-dot { width: 0.75rem; height: 0.75rem; border-radius: 9999px; }
-  /* A triangle cut from the box; clip-path also cuts an outline, so the empty one is a white triangle on a grey one. */
-  .tree-tri { position: relative; width: 0.8125rem; height: 0.75rem; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-  .tree-tri.mark-unknown { background: #9ca3af; box-shadow: none; }
-  .tree-tri.mark-unknown::after { content: ""; position: absolute; inset: 0; background: #fff; clip-path: polygon(50% 26%, 81% 88%, 19% 88%); }
+  /* Soft-cornered equilateral triangle matching .tree-lit's rounded corners and offset expert border. */
+  .tree-tri { position: relative; width: 0.875rem; height: 0.75rem; }
+  .tree-tri::before {
+    content: ""; position: absolute; inset: 0; background: var(--tri-fill, currentColor);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 12'%3E%3Cpath d='M8.30 0.75 L13.50 9.75 A1.50 1.50 0 0 1 12.20 12.00 L1.80 12.00 A1.50 1.50 0 0 1 0.50 9.75 L5.70 0.75 A1.50 1.50 0 0 1 8.30 0.75Z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 12'%3E%3Cpath d='M8.30 0.75 L13.50 9.75 A1.50 1.50 0 0 1 12.20 12.00 L1.80 12.00 A1.50 1.50 0 0 1 0.50 9.75 L5.70 0.75 A1.50 1.50 0 0 1 8.30 0.75Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
   .tree-lit { width: 0.75rem; height: 0.75rem; border-radius: 0.125rem; }
   .mark-unknown { background: #fff; box-shadow: inset 0 0 0 2px #9ca3af; }
   .mark-fair { background: #ef4444; }
@@ -24,13 +27,25 @@
   .mark-good { background: #facc15; }
   .mark-great { background: #22c55e; }
   .mark-expert { background: #15803d; }
-  .tree-dot.mark-expert { box-shadow: 0 0 0 1px #166534, 0 0 10px rgba(34,197,94,.9); animation: expert-glow 2.4s ease-in-out infinite; }
-  @keyframes expert-glow { 50% { box-shadow: 0 0 0 1px #166534, 0 0 18px rgba(34,197,94,1); } }
-  @media (prefers-reduced-motion: reduce) { .tree-dot.mark-expert { animation: none; } }
-  .tree-tri.mark-expert { background: #15803d; filter: drop-shadow(0 0 1px #052e16); }
-  .tree-lit.mark-expert { background: #15803d; outline: 1.5px solid #14532d; outline-offset: 1px; }
   /* the shapes in the key: neutral grey, no rating */
   .mark-shape { background: #6b7280; }
+  .tree-dot.mark-expert { background: #15803d; outline: 1.5px solid #14532d; outline-offset: 1px; }
+  .tree-lit.mark-expert { background: #15803d; outline: 1.5px solid #14532d; outline-offset: 1px; }
+  .tree-tri[class*="mark-"] { background: transparent; box-shadow: none; }
+  .tree-tri.mark-shape { --tri-fill: #6b7280; }
+  .tree-tri.mark-fair { --tri-fill: #ef4444; }
+  .tree-tri.mark-decent { --tri-fill: #f97316; }
+  .tree-tri.mark-good { --tri-fill: #facc15; }
+  .tree-tri.mark-great { --tri-fill: #22c55e; }
+  .tree-tri.mark-unknown::before {
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 12'%3E%3Cpath d='M7.43 1.25 L12.63 10.25 A0.50 0.50 0 0 1 12.20 11.00 L1.80 11.00 A0.50 0.50 0 0 1 1.37 10.25 L6.57 1.25 A0.50 0.50 0 0 1 7.43 1.25Z' fill='%23fff' stroke='%239ca3af' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    -webkit-mask: none; mask: none;
+  }
+  .tree-tri.mark-expert { --tri-fill: #15803d; }
+  .tree-tri.mark-expert::after {
+    content: ""; position: absolute; inset: -0.1875rem; pointer-events: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-3 -3 20 18'%3E%3Cpath d='M9.81 -0.12 L15.01 8.88 A3.25 3.25 0 0 1 12.20 13.75 L1.80 13.75 A3.25 3.25 0 0 1 -1.01 8.88 L4.19 -0.12 A3.25 3.25 0 0 1 9.81 -0.12Z' fill='none' stroke='%2314532d' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
   details > summary { list-style: none; cursor: pointer; }
   details > summary::-webkit-details-marker { display: none; }
 </style>
@@ -65,7 +80,7 @@
     <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1" data-testid="expertise-key">
       <span class="flex items-center gap-1"><span class="tree-dot mark-unknown"></span><span class="tree-tri mark-unknown"></span><span class="tree-lit mark-unknown"></span>Not yet: fewer than {{ tree.min_shown }} answers</span>
       {% for status, word, range in tree.legend %}<span class="flex items-center gap-1" data-testid="legend-{{ status }}"><span class="tree-dot mark-{{ status }}"></span><span class="tree-tri mark-{{ status }}"></span><span class="tree-lit mark-{{ status }}"></span>{{ word }} <span class="text-gray-500">{{ range }}</span></span>{% endfor %}
-      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-100 border border-green-200 font-semibold text-green-900" data-testid="legend-expert"><span class="tree-dot mark-expert"></span><span class="tree-tri mark-expert"></span><span class="tree-lit mark-expert"></span>Expert</span>
+      <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-green-100 border border-green-200 font-semibold text-green-900" data-testid="legend-expert"><span class="tree-dot mark-expert"></span><span class="tree-tri mark-expert"></span><span class="tree-lit mark-expert"></span>Expert</span>
     </div>
   </div>
 

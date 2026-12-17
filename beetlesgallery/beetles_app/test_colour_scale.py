@@ -148,12 +148,14 @@ class LevelPopTests(SimpleTestCase):
         self.assertEqual((event["badge"], event["colour"]), ("level-5", "#f59e0b"))   # amber (#606)
         self.assertTrue(event["icon"].startswith("fi-rr-"))
 
-    def test_the_pop_up_sits_in_the_middle_and_throws_the_levels_colour(self):
-        self.assertIn('if (event.kind === "level") { levelPop(event); return; }', PLAY)
-        rule = re.search(r"\.level-pop \{([^}]*)\}", PLAY).group(1)
-        for part in ("position: fixed", "inset: 0", "align-items: center", "justify-content: center"):
+    def test_the_pop_up_sits_at_top_centre_and_throws_the_levels_colour(self):
+        popups_css = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "css" / "game_popups.css").read_text(encoding="utf-8")
+        popups_js = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "js" / "game_popups.js").read_text(encoding="utf-8")
+        self.assertIn("window.GamePopups.show(event", PLAY)
+        rule = re.search(r"\.gp-popups \{([^}]*)\}", popups_css).group(1)
+        for part in ("position: fixed", "left: 50%", "transform: translateX(-50%)", "width: min(26rem, calc(100vw - 2rem))"):
             self.assertIn(part, rule)
-        self.assertIn("max-width: min(22rem, 92vw)", PLAY)   # readable on a phone
+        self.assertIn('box.style.setProperty("--gp-accent", colour)', popups_js)
         self.assertIn('window.beetleConfetti($("confetti"), "level", 1, event.colour)', PLAY)
         self.assertIn('if (accent) list.push(["accent"', CONFETTI)
 

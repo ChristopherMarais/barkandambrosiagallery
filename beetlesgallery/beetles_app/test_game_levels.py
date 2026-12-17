@@ -27,10 +27,10 @@ class LevelTests(ScoringCase):
 
     def test_perks_build_up(self):
         self.assertEqual(levels.describe(0, 0)["perks"], set())
-        # level 2: Odd One Out, and choosing your game
-        self.assertEqual(levels.describe(60, 0)["perks"], {"odd_one_out", "choose_game"})
-        self.assertEqual(levels.describe(200, 0.4)["perks"],   # level 3: Select all
-                         {"odd_one_out", "choose_game", "select_all", "focus_subfamily", "specimen_photos"})
+        # level 2: Odd One Out, Fact Check, and choosing your game
+        self.assertEqual(levels.describe(60, 0)["perks"], {"odd_one_out", "fact_check", "choose_game"})
+        self.assertEqual(levels.describe(200, 0.4)["perks"],   # level 3: Find Them All and Morpho Pair
+                         {"odd_one_out", "fact_check", "choose_game", "select_all", "morphology", "focus_subfamily", "specimen_photos"})
         self.assertIn("identification", levels.describe(450, 0.55)["perks"])   # level 4
         self.assertTrue(levels.describe(1600, 0.75)["proposals"])
         self.assertFalse(levels.describe(1600, 0.65)["proposals"])   # reliability matters for it
@@ -280,14 +280,17 @@ class LevelIconTests(SimpleTestCase):
         self.assertIn("fi-rr-worm", html)
         self.assertIn("Lv 2</span>", html)
 
-    def test_an_identification_expert_is_a_glowing_deep_green_dot_like_the_top_level(self):
+    def test_an_identification_expert_is_a_deep_green_dot_with_crisp_expert_border(self):
         import re
         from pathlib import Path
         from django.conf import settings
         css = (Path(settings.BASE_DIR) / "beetlesgallery/templates/beetles/game_expertise.html").read_text()
         rule = re.search(r"\.tree-dot\.mark-expert \{([^}]*)\}", css).group(1)
         self.assertIn("#15803d", re.search(r"\.mark-expert \{([^}]*)\}", css).group(1))   # deep green, as level 10
-        self.assertIn("box-shadow", rule)     # glowing
+        self.assertIn("outline: 1.5px solid #14532d", rule)
+        self.assertIn("outline-offset: 1px", rule)
+        self.assertNotIn("box-shadow", rule)
+        self.assertNotIn("expert-glow", css)
 
 
 class RarityColourTests(SimpleTestCase):

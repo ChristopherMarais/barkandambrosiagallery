@@ -13,10 +13,10 @@
     <button type="button" class="og-zoom-reset hit-area" data-og-zoom-reset hidden aria-label="Reset zoom">
       <i class="fi fi-rr-zoom-out" aria-hidden="true"></i><span>Reset zoom</span>
     </button>
-    <button type="button" class="og-expand-btn hit-area" data-og-expand aria-label="Inspect larger photo" title="Inspect larger photo (Q)">
+    <button type="button" class="og-expand-btn hit-area" data-og-expand aria-label="Inspect specimen" title="Inspect specimen (Q)">
       <i class="fi fi-rr-expand" aria-hidden="true"></i>
     </button>
-    <button type="button" class="og-flag-btn hit-area" data-og-flag-open data-testid="og-flag-btn" aria-label="Flag photo" title="Flag a bad photo or box (R)">
+    <button type="button" class="og-flag-btn hit-area" data-og-flag-open data-testid="og-flag-btn" aria-label="Flag photo" title="Flag photo (R)">
       <i class="fi fi-rr-flag" aria-hidden="true"></i>
     </button>
     <button type="button" class="og-light-btn hit-area" data-og-light-toggle aria-expanded="false" aria-controls="og-light-panel" title="Adjust photo brightness and contrast (L)">
@@ -65,9 +65,13 @@
       {% endif %}
     </dl>
 
-    <div class="og-panel-foot">
+    <div class="og-panel-foot og-panel-foot-result">
+      <button type="button" class="btn-secondary og-back-btn" data-og-back data-testid="og-back-btn" disabled aria-disabled="true" title="Review previous photo (B)">
+        <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
+        <span>Back</span>
+      </button>
       <button type="button" class="btn-primary og-next-btn" data-og-next data-testid="og-next-btn" autofocus>
-        <span>Next</span>
+        <span>Next</span><kbd class="kbd" aria-hidden="true">Enter</kbd>
       </button>
     </div>
   </div>

@@ -24,5 +24,6 @@ $STAGING run --rm --no-deps -T web pixi run migrate
 $STAGING run --rm --no-deps -T web pixi run import-interactions
 $STAGING run --rm --no-deps -T web pixi run python manage.py staging_prepare
 $STAGING up -d --no-deps web worker
+$STAGING exec -T web pixi run python manage.py warm_taxonomy_cache --async || true
 docker image prune -f > /dev/null
 echo "Staging is on $(git rev-parse --short HEAD)"

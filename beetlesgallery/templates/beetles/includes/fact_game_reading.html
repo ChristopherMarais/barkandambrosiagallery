@@ -19,7 +19,36 @@ the points they have now. The first points are shown beside them when an update 
 <ul class="fg-last" data-testid="fg-last">
   {% for one in last %}
   <li>
-    <span class="fg-what"><i>{{ one.name }}</i> &middot; {{ one.says.what }}: {% if one.says.italic %}<i>{{ one.says.value }}</i>{% else %}{{ one.says.value }}{% endif %}<br><span class="fg-said">{{ one.said }}{% if one.held %} &middot; flag not sent{% endif %}</span></span>
+    <div class="fg-last-main">
+      <span class="fg-what"><i>{{ one.name }}</i> &middot; {{ one.says.what }}: {% if one.says.italic %}<i>{{ one.says.value }}</i>{% else %}{{ one.says.value }}{% endif %}<br><span class="fg-said">{{ one.said }}{% if one.held %} &middot; flag not sent{% endif %}</span></span>
+      {% if one.can_flag and areas.game_flag %}
+      <div class="fg-last-actions">
+        <button
+          type="button"
+          class="btn-secondary fg-reading-flag-btn hit-area"
+          data-flag-fact-open
+          data-flag-url="{% url 'fact_game_flag' %}"
+          data-flag-row-id="{{ one.id }}"
+          data-flag-fact="{{ one.fact_summary }}"
+          data-flag-reason="{{ one.default_reason }}"
+          data-flag-note="{{ one.draft_note }}"
+          aria-haspopup="dialog"
+          aria-controls="flag-fact-dialog"
+          data-testid="fg-reading-flag"
+        >
+          <i class="fi fi-rr-flag" aria-hidden="true"></i>
+          <span data-flag-fact-label>Flag this fact for review</span>
+        </button>
+      </div>
+      {% elif one.flagged and areas.game_flag %}
+      <div class="fg-last-actions">
+        <span class="ffm-flagged-pill fg-reading-flagged-pill" data-testid="fg-reading-flagged">
+          <i class="fi fi-rr-flag" aria-hidden="true"></i>
+          <span>Flagged for review</span>
+        </span>
+      </div>
+      {% endif %}
+    </div>
     {% if one.judged %}
     <span class="fg-state"><strong>{{ one.points|signed_points }} pts</strong> &middot; {% if one.state == "check" %}check{% else %}{{ one.state }}{% endif %}{% if one.first is not None %}<br><span class="fg-first">first {{ one.first|signed_points }} pts: {{ one.why }}</span>{% endif %}</span>
     {% else %}

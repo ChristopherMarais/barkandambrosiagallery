@@ -12,7 +12,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from beetlesgallery.beetles_app import fact_game
+from beetlesgallery.beetles_app import fact_game, game_levels
 from beetlesgallery.beetles_app.models import FactGameAnswer, FactGameReader, KnowledgeComment, KnowledgeFact, KnowledgeOpenGroup, KnowledgeVote
 from beetlesgallery.beetles_app.test_fact_game import ALBA, COST, SCHEDL, WOOD, WORK, ReadingCase, scored
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
@@ -21,7 +21,7 @@ from beetlesgallery.beetles_app.testing import PageBehaviourCase
 # database, h6 no web address, o1 to o3 a species of a genus that is not open
 ASKABLE = {"h1", "h2", "p1", "z1", "s1", "s2", "s3", "s4", "q1", "q2", "q3", "y1", "y2", "t1", "t2", "t3", "r1", "r2", "x1", "x2"}
 PAGES = ("fact_game", "fact_game_next", "fact_game_answer", "fact_game_flag")
-REAL, MADE, KNOWN = 0.99, 0.0, 0.2   # what random.random() gives, for a new reader: no check; a made-up one; a fact we know
+REAL, MADE, KNOWN = 0.99, 0.0, 0.45   # what random.random() gives, for a new reader (60% checks): no check; made-up; known
 
 
 def draws(value):
@@ -127,13 +127,13 @@ class PickingTests(ReadingCase):
             FactGameAnswer.objects.filter(player=self.anna, choice="").delete()
             with draws(draw):
                 return fact_game.next_question(self.anna).kind
-        self.assertEqual([kind_at(draw) for draw in (0.14, 0.16, 0.29, 0.31)], ["made", "sure", "sure", "real"])   # a new reader: 30%
+        self.assertEqual([kind_at(draw) for draw in (0.29, 0.31, 0.59, 0.61)], ["made", "sure", "sure", "real"])   # calibrating reader: 60%
         for _ in range(10):
             self.check(self.anna)
-        self.assertEqual([kind_at(draw) for draw in (0.07, 0.08, 0.14, 0.16)], ["made", "sure", "sure", "real"])   # ten checks on: 15%
+        self.assertEqual([kind_at(draw) for draw in (0.04, 0.06, 0.09, 0.11)], ["made", "sure", "sure", "real"])   # proven reader: 10% (90% open work)
         for _ in range(5):
             self.check(self.anna, False)
-        self.assertEqual([kind_at(draw) for draw in (0.14, 0.16, 0.29, 0.31)], ["made", "sure", "sure", "real"])   # checks going badly: 30%
+        self.assertEqual([kind_at(draw) for draw in (0.29, 0.31, 0.59, 0.61)], ["made", "sure", "sure", "real"])   # checks going badly: recalibrate at 60%
 
     def test_what_another_reader_answered_and_is_not_settled_comes_first(self):
         self.ask(self.ben, "absent", fact_id="t2", source=SCHEDL)
@@ -453,15 +453,17 @@ class PageTests(ReadingCase):
         self.assertEqual(shapes[0], shapes[1])
         self.assertEqual(shapes[0], shapes[2])
         self.assertEqual(sum('type="radio"' in tag for tag in shapes[0]), 5)   # 4 facts + None of the above
-        self.assertEqual(sum("<button " in tag for tag in shapes[0]), 2)       # Answer + Skip
+        self.assertEqual(sum("<button " in tag for tag in shapes[0]), 3)       # Skip + Back + Submit
 
     def test_an_answer_gets_its_result_once(self):
         row = self.hand(self.anna, fact_id="h2", source=SCHEDL)
         first = self.send("yes", row)
         card = first.json()["card"]
         for part in ("Thank you. This fact is not settled yet.", "+45 pts", "you get 15 more pts", "Your answer", "Host plant = <i>Picea abies",
-                     "No other reader has answered this one yet.", reverse("species_page", args=["T-1"]) + "#kg-hosts", "Flag this fact"):
+                     "No other reader has answered this one yet.", "Flag this fact for review"):
             self.assertIn(part, card)
+        self.assertNotIn("See the facts on the species page", card)
+        self.assertNotIn('data-testid="fg-species"', card)
         self.assertNotIn("went to the editors", card)
         self.assertIn("Source points", first.json()["reading"])
         again = self.send("absent", row).json()   # a second answer changes nothing and shows the first result
@@ -485,8 +487,8 @@ class PageTests(ReadingCase):
                 ("yes", {"kind": "made", "says": ALBA}, ("This was a check: we made this statement up.", "−45 pts", "add the fact on the species page")),
                 ("yes", {"kind": "settled", "fact_id": "h2", "source": SCHEDL}, ("Right. This was a check: this fact is settled.", "+45 pts")),
                 ("absent", {"kind": "settled", "fact_id": "h2", "source": SCHEDL},
-                 ("this fact is settled, an editor checked it.", "−45 pts", "Still sure? Flag this fact for the editors",
-                  '<details class="fg-flag" open', 'value="not_in_source" checked')),
+                 ("this fact is settled, an editor checked it.", "−45 pts", "Still sure? Flag this fact for review",
+                  'data-testid="fg-flag"', "data-flag-fact-open", 'data-flag-reason="not_in_source"')),
                 ("yes", {"kind": "sure"}, ("Right. This was a check: we are fairly sure of this fact.", "+45 pts")),
                 ("no", {"kind": "sure"}, ("we are fairly sure the source says this", "it costs nothing", "0 pts", "Your answer went to the editors"))):
             with self.subTest(pick=pick, which=which):
@@ -626,6 +628,7 @@ class PageTests(ReadingCase):
 
         js = (Path(settings.BASE_DIR) / "beetlesgallery/static/js/fact_game.js").read_text(encoding="utf-8")
         css = (Path(settings.BASE_DIR) / "beetlesgallery/static/css/fact_game.css").read_text(encoding="utf-8")
+        popups_css = (Path(settings.BASE_DIR) / "beetlesgallery/static/css/game_popups.css").read_text(encoding="utf-8")
         tpl = (Path(settings.BASE_DIR) / "beetlesgallery/templates/beetles/fact_game.html").read_text(encoding="utf-8")
         q_tpl = (Path(settings.BASE_DIR) / "beetlesgallery/templates/beetles/includes/fact_game_question.html").read_text(encoding="utf-8")
         r_tpl = (Path(settings.BASE_DIR) / "beetlesgallery/templates/beetles/includes/fact_game_result.html").read_text(encoding="utf-8")
@@ -674,7 +677,10 @@ class PageTests(ReadingCase):
         self.assertIn("env(safe-area-inset-bottom", css)
         self.assertIn("scrollbar-width: none", css)
         self.assertIn("#374151", css)
-        self.assertIn("#f59e0b", css)
+        self.assertIn("#4b5563", popups_css)
+        self.assertIn("#f59e0b", popups_css)
+        self.assertIn("css/game_popups.css", tpl)
+        self.assertIn("js/game_popups.js", tpl)
         for cls in (".fg-passed", ".fg-recall_right", ".fg-matched", ".fg-failed", ".fg-recall_wrong", ".fg-wrong_opt", ".fg-missed"):
             self.assertIn(cls, css)
         for src in (tpl, q_tpl, r_tpl):
@@ -701,8 +707,9 @@ class PageTests(ReadingCase):
         bar_end = html.index("</ul>", bar_start)
         bar = html[bar_start:bar_end]
         self.assertLess(bar.index(">Orientation<"), bar.index("Similarity"))
-        self.assertLess(bar.index(">Morpho Locate<"), bar.index(">Morpho Pair<"))
-        self.assertLess(bar.index(">Morpho Pair<"), bar.index(">Fact Check<"))
+        self.assertLess(bar.index("Similarity"), bar.index(f">{game_levels.MORPH_LOCATE_NAME}<"))
+        self.assertLess(bar.index(f">{game_levels.MORPH_LOCATE_NAME}<"), bar.index(">Fact Check<"))
+        self.assertLess(bar.index(">Fact Check<"), bar.index(f">{game_levels.MORPH_PAIR_NAME}<"))
 
         row = FactGameAnswer.objects.filter(player=self.anna, choice="").first()
         self.assertIsNotNone(row)

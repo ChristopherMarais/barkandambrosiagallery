@@ -1,0 +1,54 @@
+{% load fact_game_tags %}
+{% comment %}Canonical Flag fact for review modal shared across Fact Check, Morphology, and Mixed mode.{% endcomment %}
+{% fact_flag_reasons as flag_reasons %}
+<dialog id="flag-fact-dialog" class="ffm-dialog" data-testid="flag-fact-dialog" aria-labelledby="flag-fact-title">
+  <form id="flag-fact-form" method="post" action="" class="ffm-form" novalidate>{% csrf_token %}
+    <input type="hidden" name="id" id="flag-fact-row-id" value="">
+    <div class="ffm-head">
+      <h2 id="flag-fact-title" class="ffm-title">
+        <i class="fi fi-rr-flag" aria-hidden="true"></i>
+        <span>Flag fact for review</span>
+      </h2>
+      <button type="button" class="ffm-close hit-area" data-flag-fact-close aria-label="Close">
+        <i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="ffm-body">
+      <p id="flag-fact-context" class="ffm-context" data-testid="flag-fact-context" hidden></p>
+      <fieldset class="ffm-options" data-testid="flag-fact-reasons">
+        <legend class="ffm-legend">Why should reviewers check this fact?</legend>
+        {% for value, label, hint in flag_reasons %}
+        <label class="ffm-option">
+          <input type="radio" name="reason" value="{{ value }}" required>
+          <span class="ffm-option-copy">
+            <strong class="ffm-option-label">{{ label }}</strong>
+            <small class="ffm-option-hint">{{ hint }}</small>
+          </span>
+        </label>
+        {% endfor %}
+      </fieldset>
+      <div class="ffm-field">
+        <label for="flag-fact-note" class="ffm-label">
+          Note or better source <small>(optional; required for &ldquo;Other&rdquo;)</small>
+        </label>
+        <textarea
+          id="flag-fact-note"
+          name="text"
+          rows="3"
+          maxlength="2000"
+          class="ffm-textarea"
+          placeholder="Add a short note, page number, or better citation for reviewers"
+        ></textarea>
+      </div>
+      <p id="flag-fact-error" class="ffm-error" role="alert" data-testid="flag-fact-error" hidden></p>
+      <div id="flag-fact-done" class="ffm-done" role="status" data-testid="flag-fact-done" hidden></div>
+    </div>
+    <div class="ffm-foot">
+      <button type="button" class="btn-secondary ffm-tap" data-flag-fact-close data-testid="flag-fact-cancel">Cancel</button>
+      <button type="submit" id="flag-fact-submit" class="btn-primary ffm-tap" data-testid="flag-fact-submit">
+        <span data-flag-fact-submit-label>Submit flag</span>
+        <span class="loading-spinner loading-spinner-sm loading-spinner-current" data-flag-fact-spin hidden aria-hidden="true"></span>
+      </button>
+    </div>
+  </form>
+</dialog>

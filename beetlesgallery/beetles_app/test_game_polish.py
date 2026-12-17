@@ -106,7 +106,9 @@ class ToggleTests(ScoringCase):
         self.assertIn(">Naming<", page)
         self.assertIn(">Similarity<", page)
         self.assertNotIn(">Ties<", page)
-        self.assertIn('data-reason="bad_image" role="menuitem">Bad photo<', page)
+        self.assertIn('id="flag-roi-dialog"', page)
+        self.assertIn('data-reason="bad_image"', page)
+        self.assertIn("<strong>Bad photo</strong>", page)
 
 
 class BackgroundTests(ScoringCase):

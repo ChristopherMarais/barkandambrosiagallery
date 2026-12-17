@@ -122,7 +122,7 @@ class SelectedModesAndMixTests(GameCase):
 
     def test_morph_submode_and_only_extras_start_payload(self):
         self._grant_all()
-        # Only Morpho Locate selected -> morph_submode == "locate"
+        # Only Morphology Map selected -> morph_submode == "locate"
         res_loc = self.post("game_prefs", {"selected_modes": ["orient", "morph_locate"]})
         self.assertEqual(res_loc.status_code, 200)
         with mock.patch.object(orient_game, "available", return_value=True), \
@@ -139,7 +139,7 @@ class SelectedModesAndMixTests(GameCase):
         self.assertTrue(am["morph_in_mixed"])
         self.assertFalse(am["fact_in_mixed"])
 
-        # Only Morpho Pair + Fact Check -> morph_submode == "match", fact_min_session == 0
+        # Only Morphology Picker + Fact Check -> morph_submode == "match", fact_min_session == 0
         self.post("game_prefs", {"selected_modes": ["morph_pair", "source"]})
         with mock.patch.object(morph_game, "available", return_value=True), \
                 mock.patch.object(fact_game, "available", return_value=True):
@@ -193,7 +193,12 @@ class SharedDropdownAndUnifiedExitModalTests(GameCase):
                     # Shared multi-select Game Selection dropdown in easiest -> hardest order
                     self.assertIn('data-testid="game-mode-picker"', html)
                     self.assertIn('data-testid="gmp-select-all"', html)
-                    self.assertIn('data-testid="gmp-apply"', html)
+                    self.assertIn('data-testid="gmp-apply">Apply</button>', html)
+                    self.assertNotIn("Apply mix", html)
+                    self.assertNotIn('class="gmp-only-pill"', html)
+                    picker_start = html.index('data-testid="game-mode-picker"')
+                    picker_end = html.index("</details>", picker_start)
+                    self.assertNotIn("Play only", html[picker_start:picker_end])
                     markers = [f'data-testid="gmp-item-{k}"' for k in game_levels.ALL_GAME_MODE_KEYS]
                     positions = [html.index(m) for m in markers]
                     self.assertEqual(positions, sorted(positions))
@@ -216,7 +221,7 @@ class SharedDropdownAndUnifiedExitModalTests(GameCase):
         start = html.index('data-testid="game-mode-picker"')
         end = html.index("</details>", start)
         picker_html = html[start:end]
-        for lvl in (2, 3, 4, 5, 6):
+        for lvl in (2, 3, 4):
             self.assertIn(f"Level {lvl}", picker_html)
             self.assertNotRegex(picker_html, rf"\bL{lvl}\b")
         self.assertIn("fi-rr-lock", picker_html)
@@ -233,17 +238,19 @@ class SharedDropdownAndUnifiedExitModalTests(GameCase):
 
 class OrientationCleanButtonsAndBadBoxTests(GameCase):
     def test_orientation_templates_have_zero_inline_kbd_pills_and_consistent_shortcuts(self):
-        for rel in (
-            "orient_game.html",
-            "includes/orient_game_question.html",
-            "includes/orient_game_result.html",
-        ):
-            src = (TEMPLATES / rel).read_text(encoding="utf-8")
-            self.assertNotIn('<kbd class="kbd"', src, rel)
+        q_src = (TEMPLATES / "includes/orient_game_question.html").read_text(encoding="utf-8")
+        choices_block = q_src[q_src.index('data-testid="og-choices"'):q_src.index("data-og-submit-hint")]
+        self.assertNotIn('<kbd class="kbd"', choices_block)
+        self.assertIn('data-testid="og-submit"', q_src)
+        self.assertIn(">Submit</span>", q_src)
 
         play_src = (TEMPLATES / "game_play.html").read_text(encoding="utf-8")
         orient_block = play_src[play_src.index('id="orient-panel"'):play_src.index('id="rank-lock"')]
         self.assertNotIn('<kbd class="kbd"', orient_block)
+
+        og_css = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "css" / "orient_game.css").read_text(encoding="utf-8")
+        self.assertIn("@media (pointer: coarse)", og_css)
+        self.assertIn("#og-shell.has-kbd .kbd", og_css)
 
         og_js = (JS_DIR / "orient_game.js").read_text(encoding="utf-8")
         for expected in (
@@ -253,10 +260,11 @@ class OrientationCleanButtonsAndBadBoxTests(GameCase):
             'right: ["ArrowRight", "d"]',
             'next: ["Enter", " "]',
             'skip: ["Backspace", "Delete", "End", "x"]',
+            'back: ["b", "z"]',
             'photo: ["Home", "q", "v"]',
             'light: ["PageUp", "e", "l"]',
             'report: ["PageDown", "r"]',
-            "window.GameExitModal.open({})",
+            "window.GameExitModal.open(",
         ):
             self.assertIn(expected, og_js)
 
@@ -274,6 +282,21 @@ class OrientationCleanButtonsAndBadBoxTests(GameCase):
         orient_html = self.client.get(reverse("orient_game")).content.decode()
         self.assertIn("<strong>Bad box</strong>", orient_html)
         self.assertNotIn("Box doesn't fit", orient_html)
+
+    def test_game_picker_and_zero_loss_copy_clean(self):
+        picker_js = (JS_DIR / "game_mode_picker.js").read_text(encoding="utf-8")
+        self.assertNotIn("Play only", picker_js)
+        self.assertIn("showLoading(details);", picker_js)
+        self.assertIn("hideLoading(details);", picker_js)
+        input_css = (Path(__file__).resolve().parent.parent / "static" / "css" / "input.css").read_text(encoding="utf-8")
+        idx = input_css.index("#nav-loading-indicator {")
+        self.assertIn("z-index: 94;", input_css[idx:idx + 140])
+        exit_js = (JS_DIR / "game_exit_modal.js").read_text(encoding="utf-8")
+        self.assertIn("No points were lost, well done!", exit_js)
+        self.assertNotIn("No checked beetles in this session", exit_js)
+        game_home_tpl = (Path(__file__).resolve().parent.parent / "templates" / "beetles" / "game_home.html").read_text(encoding="utf-8")
+        self.assertIn("No points were lost, well done!", game_home_tpl)
+        self.assertNotIn("No checked beetles in this session", game_home_tpl)
 
 
 class FactCheckWithoutOpenGroupsAndEightHomeCardsTests(GameCase):
@@ -322,12 +345,12 @@ class FactCheckWithoutOpenGroupsAndEightHomeCardsTests(GameCase):
         expected_cards = [
             'data-testid="game-card-orientation"',
             'data-testid="game-card-pair"',
-            'data-testid="game-card-odd"',
-            'data-testid="game-card-select"',
-            'data-testid="game-card-classify"',
             'data-testid="game-card-morph-locate"',
-            'data-testid="game-card-morph-pair"',
+            'data-testid="game-card-odd"',
             'data-testid="game-card-source"',
+            'data-testid="game-card-select"',
+            'data-testid="game-card-morph-pair"',
+            'data-testid="game-card-classify"',
         ]
         positions = [home.index(c) for c in expected_cards]
         self.assertEqual(positions, sorted(positions))

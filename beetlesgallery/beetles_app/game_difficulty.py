@@ -7,6 +7,7 @@ percentile among all playable beetles: 0 the easiest, 1 the hardest, 0.5 while i
 one grouped query (difficulty to 0.001, validated and not), kept for a few minutes.
 """
 import math
+import random
 from datetime import timedelta
 
 from django.core.cache import cache
@@ -183,3 +184,183 @@ def right_chart(table=None):
 def distributions():
     table = histogram()
     return {"beetles": beetle_chart(table), "ratings": rating_chart(), "points": points_chart(), "right": right_chart(table)}
+
+
+# ---------------------------------------------------------------------------
+# Unified cross-game check ratio & specimen difficulty scaling ecosystem
+# ---------------------------------------------------------------------------
+DEFAULT_CALIBRATION_CHECKS = 20
+DEFAULT_CHECK_RATIO_NEW = 0.6
+DEFAULT_CHECK_RATIO_KNOWN = 0.2
+DEFAULT_CHECK_RATIO_EXPERT = 0.1
+DEFAULT_LOW_ACCURACY_FLOOR = 0.65
+
+
+def dynamic_check_ratio(
+    checks_done,
+    accuracy=None,
+    is_proven=False,
+    is_expert=False,
+    *,
+    is_reliable=True,
+    calibration_checks=None,
+    new_ratio=None,
+    known_ratio=None,
+    expert_ratio=None,
+    low_accuracy_floor=DEFAULT_LOW_ACCURACY_FLOOR,
+):
+    """
+    Unified check-item share (testable known data vs real open scientific work) across all games:
+      - Calibrating / beginner (checks_done < calibration_checks) or low reliability:
+        GAME_CHECK_RATIO_NEW (default 0.60) so newcomers learn quickly and calibrate reliability.
+      - Calibrated / reliable (checks_done >= calibration_checks, not yet proven/expert):
+        GAME_CHECK_RATIO_KNOWN (default 0.20, giving 80% real open work).
+      - Proven / expert (is_proven or is_expert, while staying reliable):
+        GAME_CHECK_RATIO_EXPERT (default 0.10, giving 90% real open work and 10% spot-checks).
+    """
+    cal_n = (
+        int(game.game_setting("GAME_CALIBRATION_CHECKS", DEFAULT_CALIBRATION_CHECKS))
+        if calibration_checks is None
+        else int(calibration_checks)
+    )
+    r_new = (
+        float(game.game_setting("GAME_CHECK_RATIO_NEW", DEFAULT_CHECK_RATIO_NEW))
+        if new_ratio is None
+        else float(new_ratio)
+    )
+    r_known = (
+        float(game.game_setting("GAME_CHECK_RATIO_KNOWN", DEFAULT_CHECK_RATIO_KNOWN))
+        if known_ratio is None
+        else float(known_ratio)
+    )
+    r_expert = (
+        float(game.game_setting("GAME_CHECK_RATIO_EXPERT", DEFAULT_CHECK_RATIO_EXPERT))
+        if expert_ratio is None
+        else float(expert_ratio)
+    )
+
+    checks = max(0, int(checks_done or 0))
+    low_acc = (not is_reliable) or (
+        accuracy is not None and checks >= 5 and float(accuracy) < float(low_accuracy_floor)
+    )
+    if low_acc:
+        return max(0.0, min(1.0, r_new))
+    if is_proven or is_expert:
+        return max(0.0, min(1.0, r_expert))
+    if checks < cal_n:
+        return max(0.0, min(1.0, r_new))
+    return max(0.0, min(1.0, r_known))
+
+
+def ecosystem_target_difficulty(
+    player,
+    *,
+    mode=None,
+    level=None,
+    is_proven=False,
+    checks_done=0,
+    accuracy=None,
+):
+    """
+    Target specimen/question difficulty (0.0 easy to 1.0 hard) shared across every game mode.
+
+    Blends the player's classic target_difficulty (rating + finished batches) with their unified
+    cross-game level so progress in any mode smoothly scales specimen difficulty everywhere, then
+    adjusts for proven expertise (+0.15) and mode-specific check accuracy (easing down if struggling
+    or pushing up if excelling).
+    """
+    from . import game_levels
+
+    start = float(game.game_setting("GAME_DIFFICULTY_START", 0.15))
+    top = float(game.game_setting("GAME_DIFFICULTY_MAX", 0.9))
+    floor = game.DIFFICULTY_FLOOR
+
+    classic_mode = mode if mode in game.BUILDERS else None
+    classic_target = float(game.target_difficulty(player, mode=classic_mode))
+
+    if level is None:
+        level = int(game_levels.for_player(player).get("level", 1))
+    else:
+        level = max(1, int(level))
+    span = max(1, len(game_levels.LEVELS) - 1)
+    level_frac = max(0.0, min(1.0, (level - 1) / span))
+    level_baseline = start + (top - start) * 0.65 * level_frac
+
+    target = max(classic_target, level_baseline)
+    if is_proven:
+        target = min(top, target + 0.15)
+
+    checks = max(0, int(checks_done or 0))
+    if accuracy is not None and checks >= 5:
+        ease_below = float(game.game_setting("GAME_DIFFICULTY_EASE_BELOW", 0.6))
+        push_above = float(game.game_setting("GAME_DIFFICULTY_PUSH_ABOVE", 0.85))
+        if float(accuracy) < ease_below:
+            target = max(min(target, floor), target - float(game.game_setting("GAME_DIFFICULTY_EASE", 0.15)))
+        elif float(accuracy) > push_above:
+            target = min(top, target + float(game.game_setting("GAME_DIFFICULTY_PUSH", 0.05)))
+
+    return max(floor, min(top, target))
+
+
+def roi_difficulties(roi_ids):
+    """Bulk lookup {roi_id: float difficulty} from RoiDifficulty, defaulting unknown ROIs to UNKNOWN_DIFFICULTY."""
+    ids = [i for i in dict.fromkeys(roi_ids) if i is not None]
+    if not ids:
+        return {}
+    return game._difficulties(ids)
+
+
+def difficulty_weight(item_difficulty, target, sigma=0.22, floor=0.01):
+    """Gaussian proximity weight favoring items whose difficulty sits close to ``target``."""
+    d = game.UNKNOWN_DIFFICULTY if item_difficulty is None else float(item_difficulty)
+    return math.exp(-((d - float(target)) / float(sigma)) ** 2) + float(floor)
+
+
+def pick_by_difficulty(candidates, target, *, roi_id_fn=None, difficulty_fn=None, diff_map=None, sigma=0.22):
+    """
+    Pick one item from ``candidates`` weighted toward ``target`` difficulty (0 easy to 1 hard).
+    Works cleanly on empty or tiny pools without failing when RoiDifficulty rows are absent.
+    """
+    items = list(candidates)
+    if not items:
+        return None
+    if len(items) == 1:
+        return items[0]
+    if diff_map is None and roi_id_fn is not None:
+        diff_map = roi_difficulties([roi_id_fn(item) for item in items])
+    weights = []
+    for item in items:
+        if difficulty_fn is not None:
+            val = difficulty_fn(item, diff_map)
+        elif roi_id_fn is not None and diff_map is not None:
+            val = diff_map.get(roi_id_fn(item), game.UNKNOWN_DIFFICULTY)
+        else:
+            val = game.UNKNOWN_DIFFICULTY
+        weights.append(difficulty_weight(val, target, sigma=sigma))
+    return random.choices(items, weights=weights, k=1)[0]
+
+
+def order_by_difficulty(candidates, target, *, roi_id_fn=None, difficulty_fn=None, diff_map=None, sigma=0.22):
+    """
+    Return all items from ``candidates`` ordered by weighted sampling without replacement around ``target``
+    difficulty, so callers can iterate through candidates with natural fallback.
+    """
+    pool = list(candidates)
+    if len(pool) <= 1:
+        return pool
+    if diff_map is None and roi_id_fn is not None:
+        diff_map = roi_difficulties([roi_id_fn(item) for item in pool])
+    scored = []
+    for item in pool:
+        if difficulty_fn is not None:
+            val = difficulty_fn(item, diff_map)
+        elif roi_id_fn is not None and diff_map is not None:
+            val = diff_map.get(roi_id_fn(item), game.UNKNOWN_DIFFICULTY)
+        else:
+            val = game.UNKNOWN_DIFFICULTY
+        scored.append((item, difficulty_weight(val, target, sigma=sigma)))
+    ordered = []
+    while scored:
+        pick_idx = random.choices(range(len(scored)), weights=[w for _, w in scored], k=1)[0]
+        ordered.append(scored.pop(pick_idx)[0])
+    return ordered

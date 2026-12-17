@@ -259,7 +259,8 @@ GAME_DISPLAY_NAME = "Beetle Detective"
 GAME_DISCUSSIONS_URL = "https://github.com/ChristopherMarais/barkandambrosiagallery/discussions/categories/beetle-id-game"
 GAME_CALIBRATION_CHECKS = 20          # scored answers before a player counts as calibrated
 GAME_CHECK_RATIO_NEW = 0.6            # share of validated (scored) items while calibrating
-GAME_CHECK_RATIO_KNOWN = 0.2          # ... and afterwards
+GAME_CHECK_RATIO_KNOWN = 0.2          # ... once calibrated
+GAME_CHECK_RATIO_EXPERT = 0.1         # ... and for proven experts (90% real open work)
 GAME_MIN_JUDGED_FOR_ACCURACY = 10     # judged ranks needed before an accuracy is shown
 GAME_REPORT_MIN_JUDGED = 5            # scored answers before a group shows on a player's report
 GAME_RESUME_HOURS = 12                # an unfinished round is picked up again within this time
@@ -342,6 +343,8 @@ CELERY_TASK_ROUTES = {
     "beetlesgallery.beetles_app.tasks.warm_game_batches_task": {"queue": HEAVY_QUEUE},
     "beetlesgallery.beetles_app.tasks.load_knowledge_release_task": {"queue": HEAVY_QUEUE},
     "beetlesgallery.beetles_app.tasks.warm_taxonomy_browser_cache_task": {"queue": HEAVY_QUEUE},
+    "beetlesgallery.beetles_app.tasks.warm_taxonomy_previews_task": {"queue": HEAVY_QUEUE},
+    "beetlesgallery.beetles_app.tasks.warm_taxonomy_key_cache_task": {"queue": HEAVY_QUEUE},
 }
 
 # --- Logging ---

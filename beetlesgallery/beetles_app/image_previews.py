@@ -1,11 +1,15 @@
 """
-Web-sized image previews (~720px WebP) and original-image access gating.
+Web-sized image previews (~720px WebP and ~320px card WebP) and original-image access gating.
 
 Browsers and public views (Image Browser, Taxonomy Browser, and specimen/AI/game
-views for accounts without original-image access) serve a cached ~720px WebP
-preview under MEDIA_ROOT/previews/ instead of the archival original. High-resolution
-originals under /media/originals/ and /media/display/ remain restricted to signed-in
-accounts with download or curator image-work access.
+views for accounts without original-image access) serve cached WebP previews under
+MEDIA_ROOT/previews/ instead of the archival original:
+  - ~720px WebP for specimen/hero/lead photos and Image Browser cards
+  - ~320px WebP for compact Taxonomy Browser cards and species thumbnail grids
+Once a preview file exists on disk, URL builders point directly to /media/previews/...
+so static media serving answers with 1-year immutable caching and zero database queries.
+High-resolution originals under /media/originals/ and /media/display/ remain restricted
+to signed-in accounts with download or curator image-work access.
 """
 import hashlib
 import logging
@@ -23,6 +27,7 @@ from .areas import ANNOTATE, BOXES, BULK_VALIDATE, DOWNLOAD, VALIDATE, has_area
 logger = logging.getLogger(__name__)
 
 PREVIEW_MAX_SIDE = 720
+CARD_PREVIEW_MAX_SIDE = 320
 PREVIEW_WEBP_QUALITY = 78
 PREVIEW_JPEG_QUALITY = 82
 VERSION = 1
@@ -44,6 +49,15 @@ def file_format():
     return ("WEBP", "webp", "image/webp") if _webp() else ("JPEG", "jpg", "image/jpeg")
 
 
+def _preview_key_for(asset_id, file_name, sha256=""):
+    """Deterministic lowercase 64-char hex digest from valid image_sha256 or validated UUID + filename."""
+    sha = (sha256 or "").strip().lower()
+    if _HEX64.match(sha):
+        return sha
+    uid = uuid.UUID(str(asset_id))
+    return hashlib.sha256(f"{uid}|{file_name or ''}".encode("utf-8")).hexdigest()
+
+
 def preview_key(asset):
     """
     A strictly lowercase 64-char hex digest for this asset's preview file.
@@ -53,37 +67,59 @@ def preview_key(asset):
     sha = (getattr(asset, "image_sha256", None) or "").strip().lower()
     if _HEX64.match(sha):
         return sha
-    uid = uuid.UUID(str(asset.id))
     file_field = getattr(asset, "image_file", None)
     file_name = (getattr(file_field, "name", None) or "") if file_field else ""
-    return hashlib.sha256(f"{uid}|{file_name}".encode("utf-8")).hexdigest()
+    return _preview_key_for(asset.id, file_name, sha)
 
 
-def preview_name(asset):
-    """Relative path under MEDIA_ROOT: previews/{a}/{b}/{key}_{PREVIEW_MAX_SIDE}_v{VERSION}.{ext}."""
+def _preview_name_for(asset_id, file_name, sha256="", max_side=PREVIEW_MAX_SIDE):
+    """Deterministic relative path under MEDIA_ROOT: previews/{a}/{b}/{key}_{max_side}_v{VERSION}.{ext}."""
+    if not asset_id:
+        return None
+    try:
+        size = int(max_side)
+        if size <= 0:
+            return None
+        key = _preview_key_for(asset_id, file_name, sha256)
+    except (ValueError, TypeError):
+        return None
+    ext = file_format()[1]
+    return f"previews/{key[:2]}/{key[2:4]}/{key}_{size}_v{VERSION}.{ext}"
+
+
+def preview_name(asset, max_side=PREVIEW_MAX_SIDE):
+    """Relative path under MEDIA_ROOT: previews/{a}/{b}/{key}_{max_side}_v{VERSION}.{ext}."""
     if asset is None or not getattr(asset, "id", None):
         return None
     try:
+        size = int(max_side)
+        if size <= 0:
+            return None
         key = preview_key(asset)
     except (ValueError, TypeError):
         return None
     ext = file_format()[1]
-    return f"previews/{key[:2]}/{key[2:4]}/{key}_{PREVIEW_MAX_SIDE}_v{VERSION}.{ext}"
+    return f"previews/{key[:2]}/{key[2:4]}/{key}_{size}_v{VERSION}.{ext}"
 
 
-def preview_path(asset):
+def _safe_preview_abs_path(rel_name):
+    """Resolve ``rel_name`` strictly inside MEDIA_ROOT/previews/, rejecting any path traversal."""
+    if not rel_name:
+        return None
+    folder = os.path.normpath(os.path.join(settings.MEDIA_ROOT, "previews"))
+    path = os.path.normpath(os.path.join(settings.MEDIA_ROOT, rel_name))
+    if not path.startswith(folder + os.sep):
+        return None
+    return Path(path)
+
+
+def preview_path(asset, max_side=PREVIEW_MAX_SIDE):
     """
     Absolute Path for this asset's cached preview, verified to remain strictly inside
     MEDIA_ROOT/previews/ (defending against any path traversal).
     """
-    name = preview_name(asset)
-    if name is None:
-        return None
-    folder = os.path.normpath(os.path.join(settings.MEDIA_ROOT, "previews"))
-    path = os.path.normpath(os.path.join(settings.MEDIA_ROOT, name))
-    if not path.startswith(folder + os.sep):
-        return None
-    return Path(path)
+    name = preview_name(asset, max_side=max_side)
+    return _safe_preview_abs_path(name)
 
 
 def _to_rgb(im):
@@ -134,13 +170,15 @@ def _source(asset):
     return asset.image_file.open("rb")
 
 
-def ensure_preview(asset):
+def ensure_preview(asset, max_side=PREVIEW_MAX_SIDE):
     """
-    Return ``(Path, content_type)`` for this asset's web preview, generating and
-    atomically caching it under MEDIA_ROOT/previews/ on first request. Returns
-    ``(None, None)`` if the asset has no readable source image.
+    Return ``(Path, content_type)`` for this asset's web preview at ``max_side`` px,
+    generating and atomically caching it under MEDIA_ROOT/previews/ on first request.
+    When generating a smaller derivative (e.g. 320px card preview) and the 720px preview
+    already exists on disk, downscales from the 720px preview instead of reopening the
+    original file. Returns ``(None, None)`` if the asset has no readable source image.
     """
-    path = preview_path(asset)
+    path = preview_path(asset, max_side=max_side)
     if path is None:
         return None, None
     fmt, _ext, content_type = file_format()
@@ -148,12 +186,34 @@ def ensure_preview(asset):
         return path, content_type
     if asset is None or not getattr(asset, "image_file", None):
         return None, None
-    try:
-        with _source(asset) as fh:
-            image = render_preview(fh, PREVIEW_MAX_SIDE)
-    except Exception:
-        logger.warning("Could not build web preview for image %s", getattr(asset, "id", None), exc_info=True)
-        return None, None
+
+    image = None
+    if max_side < PREVIEW_MAX_SIDE:
+        larger_path = preview_path(asset, max_side=PREVIEW_MAX_SIDE)
+        if larger_path is not None and larger_path.is_file():
+            try:
+                with open(larger_path, "rb") as fh:
+                    image = render_preview(fh, max_side)
+            except Exception:
+                logger.warning(
+                    "Could not downscale %spx preview for image %s; falling back to source",
+                    PREVIEW_MAX_SIDE,
+                    getattr(asset, "id", None),
+                    exc_info=True,
+                )
+
+    if image is None:
+        try:
+            with _source(asset) as fh:
+                image = render_preview(fh, max_side)
+        except Exception:
+            logger.warning(
+                "Could not build %spx web preview for image %s",
+                max_side,
+                getattr(asset, "id", None),
+                exc_info=True,
+            )
+            return None, None
 
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".", suffix=".part")
@@ -171,31 +231,89 @@ def ensure_preview(asset):
     return path, content_type
 
 
-def preview_url_for(asset_id, file_name, sha256=""):
-    """Build the cache-busted preview endpoint URL without needing a full model instance."""
+def direct_preview_url_if_exists(asset_id, file_name, sha256="", max_side=PREVIEW_MAX_SIDE):
+    """
+    Return ``/media/previews/...`` when the cached preview file is already on disk
+    (served directly with 1-year immutable Cache-Control and zero DB queries), else ``""``.
+    """
+    if not asset_id or not file_name:
+        return ""
+    rel_name = _preview_name_for(asset_id, file_name, sha256, max_side=max_side)
+    abs_path = _safe_preview_abs_path(rel_name)
+    if abs_path is not None and os.path.isfile(abs_path):
+        return f"{settings.MEDIA_URL.rstrip('/')}/{rel_name}"
+    return ""
+
+
+def _version_key_for(uid, file_name, sha256=""):
+    sha = (sha256 or "").strip().lower()
+    if _HEX64.match(sha):
+        return f"{sha[:12]}v{VERSION}"
+    digest = hashlib.sha256(f"{uid}|{file_name}|{VERSION}".encode("utf-8")).hexdigest()[:12]
+    return f"{digest}v{VERSION}"
+
+
+def preview_url_for(asset_id, file_name, sha256="", prefer_direct=True):
+    """
+    Build the ~720px preview URL without needing a full model instance: direct
+    ``/media/previews/...`` when already cached on disk (and ``prefer_direct=True``),
+    otherwise the on-demand ``/images/<uuid>/preview/?v=...`` endpoint.
+    """
     if not asset_id or not file_name:
         return ""
     try:
         uid = uuid.UUID(str(asset_id))
     except (ValueError, TypeError):
         return ""
-    sha = (sha256 or "").strip().lower()
-    if _HEX64.match(sha):
-        version_key = f"{sha[:12]}v{VERSION}"
-    else:
-        digest = hashlib.sha256(f"{uid}|{file_name}|{VERSION}".encode("utf-8")).hexdigest()[:12]
-        version_key = f"{digest}v{VERSION}"
+    if prefer_direct:
+        direct = direct_preview_url_if_exists(uid, file_name, sha256, max_side=PREVIEW_MAX_SIDE)
+        if direct:
+            return direct
+    version_key = _version_key_for(uid, file_name, sha256)
     return f"{reverse('image_preview', args=[uid])}?v={version_key}"
 
 
-def preview_url(asset):
-    """Return /images/<asset.id>/preview/?v=<short_key>, or '' if the asset has no image_file."""
+def preview_url(asset, prefer_direct=True):
+    """Return the ~720px preview URL for ``asset``, or '' if it has no image_file."""
     if asset is None or not getattr(asset, "image_file", None):
         return ""
     return preview_url_for(
         asset.id,
         asset.image_file.name,
         getattr(asset, "image_sha256", "") or "",
+        prefer_direct=prefer_direct,
+    )
+
+
+def card_preview_url_for(asset_id, file_name, sha256="", prefer_direct=True):
+    """
+    Build the lightweight ~320px card preview URL without needing a full model instance:
+    direct ``/media/previews/...`` when already cached on disk (and ``prefer_direct=True``),
+    otherwise the on-demand ``/images/<uuid>/card/?v=...`` endpoint.
+    """
+    if not asset_id or not file_name:
+        return ""
+    try:
+        uid = uuid.UUID(str(asset_id))
+    except (ValueError, TypeError):
+        return ""
+    if prefer_direct:
+        direct = direct_preview_url_if_exists(uid, file_name, sha256, max_side=CARD_PREVIEW_MAX_SIDE)
+        if direct:
+            return direct
+    version_key = _version_key_for(uid, file_name, sha256)
+    return f"{reverse('image_card_preview', args=[uid])}?v={version_key}"
+
+
+def card_preview_url(asset, prefer_direct=True):
+    """Return the ~320px card preview URL for ``asset``, or '' if it has no image_file."""
+    if asset is None or not getattr(asset, "image_file", None):
+        return ""
+    return card_preview_url_for(
+        asset.id,
+        asset.image_file.name,
+        getattr(asset, "image_sha256", "") or "",
+        prefer_direct=prefer_direct,
     )
 
 

@@ -411,6 +411,19 @@ def serialize_change(change: SpeciesDraftChange) -> dict:
     }
 
 
+def _empty_review() -> dict:
+    return {
+        "changes_count": 0,
+        "species_changes_count": 0,
+        "synonym_changes_count": 0,
+        "total_rois_affected": 0,
+        "total_facts_affected": 0,
+        "will_export_valid_species": False,
+        "will_export_described_names": False,
+        "items": [],
+    }
+
+
 def review_draft(session=None) -> dict:
     """Build structured diffs and live blast-radius counts for the active draft session."""
     if session is None:
@@ -419,16 +432,7 @@ def review_draft(session=None) -> dict:
         ).first()
 
     if session is None:
-        return {
-            "changes_count": 0,
-            "species_changes_count": 0,
-            "synonym_changes_count": 0,
-            "total_rois_affected": 0,
-            "total_facts_affected": 0,
-            "will_export_valid_species": False,
-            "will_export_described_names": False,
-            "items": [],
-        }
+        return _empty_review()
 
     changes = list(session.changes.all().order_by("created_at", "id"))
     species_ids = sorted({_species_id_for_change(c) for c in changes if _species_id_for_change(c)})
@@ -528,7 +532,7 @@ def get_status(user, species_id: str = "") -> dict:
         is_mine = False
         is_expired = False
         changes = []
-        review = review_draft(None)
+        review = _empty_review()
     else:
         locked_by = shown_name(session.editor.username)
         is_mine = session.editor_id == user.pk
@@ -1082,10 +1086,12 @@ def publish_draft(user, note: str) -> SpeciesVersionLog:
         )
         session.delete()
 
+    from . import knowledge_key_builder
     from .context_processors import clear_species_ref_cache
     from .views import clear_taxonomy_browser_cache
 
     clear_taxonomy_browser_cache()
     clear_species_ref_cache()
+    knowledge_key_builder.bump_key_version()
 
     return version_log

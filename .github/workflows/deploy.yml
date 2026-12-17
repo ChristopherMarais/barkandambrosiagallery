@@ -142,5 +142,8 @@ jobs:
             fi
             echo "Deployed $RELEASE_TAG: the site answers 200"
 
+            # 6b. Queue non-blocking Taxonomy Browser cache and preview warming on the worker
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T web pixi run python manage.py warm_taxonomy_cache --async || true
+
             # 7. Cleanup
             docker image prune -f

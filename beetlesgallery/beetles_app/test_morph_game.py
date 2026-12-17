@@ -100,11 +100,12 @@ class MorphRulesTests(SimpleTestCase):
         self.assertEqual(rules.canonical_submode("CHECK_PHOTO"), "locate")
         self.assertEqual(rules.canonical_submode("match"), "match")
         self.assertEqual(rules.canonical_submode("pair"), "match")
+        self.assertEqual(rules.canonical_submode("picker"), "match")
         self.assertEqual(rules.canonical_submode("match_beetle"), "match")
         self.assertEqual(rules.canonical_submode(""), "")
         self.assertEqual(rules.canonical_submode("other"), "")
-        self.assertEqual(rules.MODE_LABELS[rules.CHECK_PHOTO], "Morpho Locate")
-        self.assertEqual(rules.MODE_LABELS[rules.MATCH_BEETLE], "Morpho Pair")
+        self.assertEqual(rules.MODE_LABELS[rules.CHECK_PHOTO], "Morphology Map")
+        self.assertEqual(rules.MODE_LABELS[rules.MATCH_BEETLE], "Morphology Picker")
 
     def test_aspect_hides_part_and_compatibility_across_orientations(self):
         # Ventral hides strictly dorsal/upper-surface structures (including elytral suture, not gular/antennal sutures)
@@ -298,7 +299,8 @@ class MorphRulesTests(SimpleTestCase):
     def test_part_scaled_tolerance_radii(self):
         self.assertEqual(rules.pin_radius("pronotum", "thorax"), 0.18)
         self.assertEqual(rules.pin_radius("elytra", "elytra"), 0.18)
-        self.assertEqual(rules.pin_radius("body", "body"), 0.18)
+        self.assertEqual(rules.pin_radius("thorax", "thorax"), 0.18)
+        self.assertEqual(rules.pin_radius("abdomen", "abdomen"), 0.18)
         self.assertEqual(rules.pin_radius("elytral declivity", "elytra"), 0.14)
         self.assertEqual(rules.pin_radius("frons", "head"), 0.14)
         self.assertEqual(rules.pin_radius("legs", "legs"), 0.14)
@@ -369,53 +371,55 @@ class MorphRulesTests(SimpleTestCase):
         o_skip = rules.score_check_photo("skip", "real", pin_check=False, consensus=gold, radius=0.14)
         self.assertEqual((o_skip.right, o_skip.points, o_skip.pin_hit), (None, 0.0, None))
 
-        # Not visible: unsettled -> 0; consensus agrees -> +8; visible gold -> 0 & pin_hit=False (no harsh penalty)
+        # Not visible: unsettled or agreed -> flat +0.5; visible gold -> 0 & pin_hit=False (anti-farm)
         o_nv_open = rules.score_check_photo("not_visible", "real", pin_check=False, consensus=None, radius=0.14)
-        self.assertEqual((o_nv_open.points, o_nv_open.right), (0.0, None))
+        self.assertEqual((o_nv_open.points, o_nv_open.right, o_nv_open.proof), (rules.NOT_VISIBLE_POINTS, None, None))
+        o_nv_unpaid = rules.score_check_photo("not_visible", "real", pin_check=False, consensus=None, radius=0.14, paid=False)
+        self.assertEqual((o_nv_unpaid.points, o_nv_unpaid.right), (0.0, None))
         o_nv_hit = rules.score_check_photo("not_visible", "real", pin_check=False, consensus=nv_gold, radius=0.14)
-        self.assertEqual((o_nv_hit.points, o_nv_hit.right), (8.0, True))
+        self.assertEqual((o_nv_hit.points, o_nv_hit.right), (rules.NOT_VISIBLE_POINTS, True))
         o_nv_gold = rules.score_check_photo("not_visible", "settled", pin_check=True, consensus=gold, radius=0.14)
-        self.assertEqual((o_nv_gold.points, o_nv_gold.pin_hit), (0.0, False))
+        self.assertEqual((o_nv_gold.points, o_nv_gold.pin_hit, o_nv_gold.proof), (0.0, False, False))
 
-        # Hidden pin check: hit earns +15 with proof=True; miss costs -15 (-1.0 * work) with proof=False
+        # Hidden pin check (medium radius 0.14 -> 1.0x): hit earns +5 with proof=True; miss costs -5 with proof=False
         o_hit = rules.score_check_photo(
             "match", "settled", pin_check=True, pin_only=True, pin_x=0.52, pin_y=0.48, consensus=gold, radius=0.14,
         )
-        self.assertEqual((o_hit.right, o_hit.pin_hit, o_hit.proof, o_hit.points), (True, True, True, 15.0))
+        self.assertEqual((o_hit.right, o_hit.pin_hit, o_hit.proof, o_hit.points), (True, True, True, 5.0))
         o_miss = rules.score_check_photo(
             "match", "settled", pin_check=True, pin_only=True, pin_x=0.90, pin_y=0.90, consensus=gold, radius=0.14,
         )
-        self.assertEqual((o_miss.right, o_miss.pin_hit, o_miss.proof, o_miss.points), (False, False, False, -15.0))
+        self.assertEqual((o_miss.right, o_miss.pin_hit, o_miss.proof, o_miss.points), (False, False, False, -5.0))
 
-        # Open pin-only annotation on unsettled SURE photo: pays +10 upfront, NEVER grants right=True or proof=True
+        # Open pin-only annotation on unsettled SURE photo (medium -> +3.0 upfront), NEVER grants right=True or proof=True
         o_open_sure = rules.score_check_photo(
             "match", "sure", pin_check=False, pin_only=True, pin_x=0.51, pin_y=0.49, consensus=None, radius=0.14,
         )
-        self.assertEqual((o_open_sure.right, o_open_sure.pin_hit, o_open_sure.proof, o_open_sure.points), (None, None, None, 10.0))
+        self.assertEqual((o_open_sure.right, o_open_sure.pin_hit, o_open_sure.proof, o_open_sure.points), (None, None, None, 3.0))
 
-        # Open pin-only that later settles in agreement gets retroactive +8 bonus (18.0 total), still proof=None
+        # Open pin-only that later settles in agreement gets retroactive +3 bonus (6.0 total on medium), still proof=None
         o_retro_pin = rules.score_check_photo(
             "match", "real", pin_check=False, pin_only=True, pin_x=0.51, pin_y=0.49, consensus=gold, radius=0.14,
         )
-        self.assertEqual((o_retro_pin.right, o_retro_pin.pin_hit, o_retro_pin.proof, o_retro_pin.points), (None, True, None, 18.0))
+        self.assertEqual((o_retro_pin.right, o_retro_pin.pin_hit, o_retro_pin.proof, o_retro_pin.points), (None, True, None, 6.0))
 
-        # Honest mismatch on real/sure earns work points (open pin +10; trait verify +15); on settled earns 0
+        # Honest mismatch on real/sure earns work points (medium open pin +3); on settled earns 0
         o_mis_real = rules.score_check_photo("mismatch", "real", pin_check=False, pin_only=True, pin_x=0.5, pin_y=0.5, consensus=None, radius=0.14)
-        self.assertEqual((o_mis_real.right, o_mis_real.points), (None, 10.0))
+        self.assertEqual((o_mis_real.right, o_mis_real.points), (None, 3.0))
         o_mis_set = rules.score_check_photo("mismatch", "settled", pin_check=True, pin_x=0.5, pin_y=0.5, consensus=gold, radius=0.14)
         self.assertEqual((o_mis_set.right, o_mis_set.points), (False, 0.0))
 
-        # Spotlight MCQ wrong_opt: unsettled REAL earns 0; checked SETTLED/SURE costs -10 with proof=False
+        # Legacy check_photo wrong_opt: unsettled REAL earns 0; checked SETTLED/SURE costs -5 with proof=False
         o_wrong_real = rules.score_check_photo("wrong_opt", "real", pin_check=False, consensus=None, radius=0.14)
         self.assertEqual((o_wrong_real.right, o_wrong_real.points, o_wrong_real.proof), (False, 0.0, None))
         o_wrong_sure = rules.score_check_photo("wrong_opt", "sure", pin_check=False, consensus=gold, radius=0.14)
-        self.assertEqual((o_wrong_sure.right, o_wrong_sure.points, o_wrong_sure.proof), (False, -10.0, False))
+        self.assertEqual((o_wrong_sure.right, o_wrong_sure.points, o_wrong_sure.proof), (False, -5.0, False))
 
-        # Unpaid (reliability guard) zeroes positive work/bonus but keeps check miss penalty (-15.0)
+        # Unpaid (reliability guard) zeroes positive work/bonus but keeps check miss penalty (-5.0 on medium)
         o_unpaid = rules.score_check_photo("match", "real", pin_check=False, pin_only=True, pin_x=0.5, pin_y=0.5, consensus=gold, radius=0.14, paid=False)
         self.assertEqual(o_unpaid.points, 0.0)
         o_unpaid_miss = rules.score_check_photo("match", "settled", pin_check=True, pin_only=True, pin_x=0.9, pin_y=0.9, consensus=gold, radius=0.14, paid=False)
-        self.assertEqual(o_unpaid_miss.points, -15.0)
+        self.assertEqual(o_unpaid_miss.points, -5.0)
 
     def test_score_match_beetle(self):
         self.assertEqual(rules.score_match_beetle("match", "real").points, 20.0)
@@ -713,7 +717,7 @@ class MorphEngineAndSecurityTests(MorphGameBase):
         ans, fresh = morph_game.answer(self.player, row.pk, "none", pin_x=0.5, pin_y=0.4, text="Looks different")
         self.assertTrue(fresh)
         self.assertEqual(ans.choice, MorphGameAnswer.Choice.MISMATCH)
-        self.assertEqual(ans.points, 10.0)
+        self.assertEqual(ans.points, 2.0)  # pronotum is a large part (0.7x -> +2.0 open pin)
         self.assertEqual(ans.flag, MorphGameAnswer.Flag.SENT)
         self.assertTrue(KnowledgeVote.objects.filter(fact_id=row.fact_id, user=self.player, agrees=False).exists())
 
@@ -741,7 +745,7 @@ class MorphEngineAndSecurityTests(MorphGameBase):
         row_closed = morph_game.next_question(self.player, submode="locate", region="head")
         ans_closed, fresh_closed = morph_game.answer(self.player, row_closed.pk, "none", pin_x=0.5, pin_y=0.2)
         self.assertTrue(fresh_closed)
-        self.assertEqual(ans_closed.points, 10.0)
+        self.assertEqual(ans_closed.points, 3.0)  # frons is a medium part (1.0x -> +3.0 open pin)
         self.assertEqual(ans_closed.flag, "")
 
         # Post-answer flag works on an answered row when group is open
@@ -848,14 +852,14 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         r3 = self._create_pending_check_row(p3, beetle, fact)
 
         a1, _ = morph_game.answer(p1, r1.pk, "pin", pin_x=0.50, pin_y=0.35)
-        self.assertEqual(a1.points, 10.0)
+        self.assertEqual(a1.points, 2.0)
         self.assertFalse(MorphPartConsensus.objects.get(beetle_id=str(beetle.id), body_part="pronotum").settled)
 
         a2, _ = morph_game.answer(p2, r2.pk, "pin", pin_x=0.52, pin_y=0.36)
-        self.assertEqual(a2.points, 10.0)
+        self.assertEqual(a2.points, 2.0)
         self.assertFalse(MorphPartConsensus.objects.get(beetle_id=str(beetle.id), body_part="pronotum").settled)
 
-        # Third tight pin settles geometric-median consensus and retroactively awards +8 to all three (18.0 total)!
+        # Third tight pin settles geometric-median consensus and retroactively awards +2.0 to all three (4.0 total on pronotum)!
         a3, _ = morph_game.answer(p3, r3.pk, "pin", pin_x=0.49, pin_y=0.34)
         cons = MorphPartConsensus.objects.get(beetle_id=str(beetle.id), body_part="pronotum")
         self.assertTrue(cons.settled)
@@ -867,9 +871,9 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         for row in (a1, a2, a3):
             row.refresh_from_db()
             self.assertTrue(row.pin_hit)
-            self.assertEqual(row.points, 18.0)
-        self.assertEqual(a1.points_first, 10.0)
-        self.assertEqual(a2.points_first, 10.0)
+            self.assertEqual(row.points, 4.0)
+        self.assertEqual(a1.points_first, 2.0)
+        self.assertEqual(a2.points_first, 2.0)
 
     def test_three_proven_players_settle_not_visible_consensus(self):
         data = self._seed_four_species()
@@ -887,7 +891,7 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         self.assertEqual(cons.n_not_visible, 3)
         for r in rows:
             r.refresh_from_db()
-            self.assertEqual(r.points, 8.0)
+            self.assertEqual(r.points, rules.NOT_VISIBLE_POINTS)
             self.assertTrue(r.right)
 
     def test_curator_verified_consensus_rescores_existing_answers_and_takes_priority(self):
@@ -917,13 +921,13 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         )
         scores.rescore_part(str(beetle.id), "pronotum", consensus_row=cons)
 
-        # Existing near pin receives retroactive +8 bonus (18.0); distant pin marked pin_hit=False (keeps 10.0)
+        # Existing near pin receives retroactive +2.0 bonus (4.0 on large pronotum); distant pin marked pin_hit=False (keeps 2.0)
         r_near.refresh_from_db()
         r_far.refresh_from_db()
         self.assertTrue(r_near.pin_hit)
-        self.assertEqual(r_near.points, 18.0)
+        self.assertEqual(r_near.points, 4.0)
         self.assertFalse(r_far.pin_hit)
-        self.assertEqual(r_far.points, 10.0)
+        self.assertEqual(r_far.points, 2.0)
 
         # Recomputing consensus from player pins never overwrites curator-verified coordinates
         scores.recompute_consensus(str(beetle.id), "pronotum", subject="species:M-1", body_region="thorax")
@@ -1054,8 +1058,8 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
 
         morph_game.answer(self.player, row.pk, "yes", pin_x=0.5, pin_y=0.4)
 
-        # PlayerScore.score combines Fact Check + Morphology (+10)
-        expected_total = fact_pts + 10.0
+        # PlayerScore.score combines Fact Check + Morphology (+2.0 for large pronotum open pin)
+        expected_total = fact_pts + 2.0
         ps = PlayerScore.objects.get(player=self.player)
         self.assertEqual(ps.score, expected_total)
 
@@ -1089,7 +1093,7 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         pure_row = self._create_pending_check_row(self.other, beetle, fact)
         morph_game.answer(self.other, pure_row.pk, "yes", pin_x=0.5, pin_y=0.4)
         call_command("recompute_game_scores", player=self.other.username, stdout=io.StringIO())
-        self.assertEqual(PlayerScore.objects.get(player=self.other).score, 10.0)
+        self.assertEqual(PlayerScore.objects.get(player=self.other).score, 2.0)
         self.assertFalse(PlayerSkill.objects.filter(player=self.other).exists())
         self.assertFalse(FactGameReader.objects.filter(player=self.other).exists())
         self.assertFalse(PlayerFactSkill.objects.filter(player=self.other).exists())
@@ -1165,7 +1169,7 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
     def test_game_home_shows_morphology_card_only_when_available(self):
         GamePreference.objects.filter(player=self.player).update(kept_perks=[], granted_perks=[])
         self.client.force_login(self.player)
-        # Unavailable initially -> morph_card is None and Morpho Locate / Morpho Pair cards are hidden
+        # Unavailable initially -> morph_card is None and Morphology Map / Morpho Pair cards are hidden
         res_off = self.client.get(reverse("game_home"))
         self.assertEqual(res_off.status_code, 200)
         self.assertIsNone(res_off.context["morph_card"])
@@ -1189,10 +1193,14 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
                 "checks": 4,
                 "accuracy": 0.75,
                 "points": 55,
-                "locked": True,
-                "unlock_level": 5,
+                "locked": False,
+                "unlock_level": 1,
             },
         )
+        self.assertFalse(res_on.context["morph_locate_card"]["locked"])
+        self.assertEqual(res_on.context["morph_locate_card"]["unlock_level"], 1)
+        self.assertTrue(res_on.context["morph_pair_card"]["locked"])
+        self.assertEqual(res_on.context["morph_pair_card"]["unlock_level"], 3)
         self.assertContains(res_on, 'data-testid="game-card-morph-locate"')
         self.assertContains(res_on, 'data-testid="game-card-morph-pair"')
 
@@ -1560,7 +1568,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         # Main page renders the standardized Flag photo dialog
         res_page = self.client.get(reverse("morph_game"))
         self.assertEqual(res_page.status_code, 200)
-        self.assertContains(res_page, 'data-testid="mg-report-dialog"')
+        self.assertContains(res_page, 'data-testid="flag-roi-dialog"')
         self.assertContains(res_page, reverse("morph_game_report_image"))
         self.assertContains(res_page, "data-review-only")
 
@@ -1644,7 +1652,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
 
         res_page_no_flag = self.client.get(reverse("morph_game"))
         self.assertEqual(res_page_no_flag.status_code, 200)
-        self.assertNotContains(res_page_no_flag, 'data-testid="mg-report-dialog"')
+        self.assertNotContains(res_page_no_flag, 'data-testid="flag-roi-dialog"')
 
         res_card_no_flag = self.client.post(reverse("morph_game_next"), {"submode": "locate", "region": "thorax"})
         self.assertEqual(res_card_no_flag.status_code, 200)
@@ -1689,7 +1697,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         self.assertIsNone(pending.right)
         self.assertAlmostEqual(pending.pin_x, 0.52, places=4)
         self.assertAlmostEqual(pending.pin_y, 0.68, places=4)
-        self.assertEqual(pending.points, 10.0)
+        self.assertEqual(pending.points, 3.0)  # elytral declivity is a medium part (1.0x -> +3.0 open pin)
         cons = MorphPartConsensus.objects.get(beetle_id=str(beetle.id), body_part="elytral declivity")
         self.assertEqual(cons.n_pins, 1)
 
@@ -1716,22 +1724,22 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         self.assertTrue(row_check.shown["needs_pin"])
         self.assertEqual(row_check.shown["mode"], "pin")
 
-        # Direct pin submission with empty pick="" also works and scores gold pin miss accurately (-15.0)
+        # Direct pin submission with empty pick="" also works and scores gold pin miss accurately (-5.0 on medium declivity)
         miss_row, fresh = morph_game.answer(self.other, row_check.pk, "", pin_x=0.05, pin_y=0.05)
         self.assertTrue(fresh)
         self.assertEqual(miss_row.choice, MorphGameAnswer.Choice.MATCH)
         self.assertFalse(miss_row.pin_hit)
-        self.assertEqual(miss_row.points, -15.0)
+        self.assertEqual(miss_row.points, -5.0)
         # MorphGamePlayer.points is clamped to >= 0.0 matching PlayerScore
         self.assertEqual(MorphGamePlayer.objects.get(pk=self.other.pk).points, 0.0)
 
-        # Gold pin check hit earns +15.0 with right=True, pin_hit=True
+        # Gold pin check hit earns +5.0 with right=True, pin_hit=True on medium declivity
         u_hit = User.objects.create_user("morph_hit_user", password="pw")
         row_hit = morph_game.next_question(u_hit, submode="locate", region="elytra")
         hit_ans, _ = morph_game.answer(u_hit, row_hit.pk, "pin", pin_x=0.51, pin_y=0.69)
         self.assertTrue(hit_ans.right)
         self.assertTrue(hit_ans.pin_hit)
-        self.assertEqual(hit_ans.points, 15.0)
+        self.assertEqual(hit_ans.points, 5.0)
 
         # Not visible in this photo still works cleanly on pin-only questions
         u3 = User.objects.create_user("morph_nv_user", password="pw")
@@ -1835,7 +1843,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
             self.assertTrue(fresh)
             self.assertEqual(ans.choice, MorphGameAnswer.Choice.MATCH)
             self.assertIsNone(ans.right)
-            self.assertEqual(ans.points, 10.0)
+            self.assertEqual(ans.points, 2.0)  # pronotum is a large part (0.7x -> +2.0 open pin)
             self.assertIsNone(scores.row_proof(ans))
 
         mp = MorphGamePlayer.objects.get(pk=self.player.pk)
@@ -1844,7 +1852,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         self.assertEqual(mp.checks, 0)
         self.assertEqual(mp.checks_right, 0)
         self.assertFalse(mp.proven)
-        self.assertEqual(mp.points, 50.0)
+        self.assertEqual(mp.points, 10.0)
 
     def test_focus_group_not_truncated_and_rank_gate_enforced(self):
         """Regression tests (C3 + M4): rank unlock gate is enforced on POST, and focused taxa are never truncated."""
@@ -1880,24 +1888,41 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         self.assertTrue(GamePreference.objects.filter(player=self.player, focus_rank="genus", focus_value="Alterus").exists())
 
     def test_defensive_morphology_level_gate_when_perk_present(self):
-        """When game_levels.MORPHOLOGY perk exists and is unearned, GET redirects to game_unlocks and POST returns 403."""
+        """Morpho Locate is open from Level 1; Morpho Pair (Level 3) redirects GET to game_unlocks and returns 403 on POST."""
         self._seed_four_species()
         GamePreference.objects.filter(player=self.player).update(kept_perks=[], granted_perks=[])
         self.client.force_login(self.player)
 
-        with mock.patch.object(game_levels, "MORPHOLOGY", "morphology", create=True):
-            res_get = self.client.get(reverse("morph_game"))
-            self.assertEqual(res_get.status_code, 302)
-            self.assertEqual(res_get["Location"], reverse("game_unlocks"))
+        with mock.patch.object(game_levels, "MORPH_PAIR", "morphology", create=True):
+            # Morpho Locate is available at Level 1 (both /game/morphology/ and /game/morphology/locate/)
+            res_base = self.client.get(reverse("morph_game"))
+            self.assertEqual(res_base.status_code, 200)
+            self.assertEqual(res_base.context["submode"], "locate")
+            res_loc_post = self.client.post(reverse("morph_game_next"), {"submode": "locate"})
+            self.assertEqual(res_loc_post.status_code, 200)
 
+            # Morpho Pair is gated behind Level 3 perk
+            res_pair_get = self.client.get(reverse("morph_pair_game"))
+            self.assertEqual(res_pair_get.status_code, 302)
+            self.assertEqual(res_pair_get["Location"], reverse("game_unlocks"))
+
+            res_pair_q = self.client.get(f"{reverse('morph_game')}?submode=pair")
+            self.assertEqual(res_pair_q.status_code, 302)
+            self.assertEqual(res_pair_q["Location"], reverse("game_unlocks"))
+
+            res_pair_next = self.client.post(reverse("morph_game_next"), {"submode": "match"})
+            self.assertEqual(res_pair_next.status_code, 403)
+
+            # A pre-existing MATCH_BEETLE row cannot be answered, flagged, or reported while locked
+            pair_row = morph_game.next_question(self.player, submode="match")
+            self.assertIsNotNone(pair_row)
             for url_name, payload in (
-                ("morph_game_next", {"submode": "locate"}),
-                ("morph_game_answer", {"id": "1", "pick": "skip"}),
-                ("morph_game_flag", {"id": "1", "reason": "doubtful"}),
-                ("morph_game_report_image", {"id": "1", "slot": "0", "reason": "bad_image"}),
+                ("morph_game_answer", {"id": str(pair_row.pk), "pick": "skip"}),
+                ("morph_game_flag", {"id": str(pair_row.pk), "reason": "doubtful"}),
+                ("morph_game_report_image", {"id": str(pair_row.pk), "slot": "0", "reason": "bad_image"}),
             ):
                 res_post = self.client.post(reverse(url_name), payload)
-                self.assertEqual(res_post.status_code, 403, f"Expected 403 on {url_name} while locked")
+                self.assertEqual(res_post.status_code, 403, f"Expected 403 on {url_name} while Morpho Pair is locked")
 
     def test_trait_title_avoids_double_colons(self):
         cleaned = morph_game._trait_title(
@@ -1932,11 +1957,11 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         self.assertIn('data-testid="game-mode-picker"', html)
         idx_orient = html.index('data-testid="gmp-item-orient"')
         idx_locate = html.index('data-testid="gmp-item-morph_locate"')
-        idx_pair = html.index('data-testid="gmp-item-morph_pair"')
         idx_fact = html.index('data-testid="gmp-item-source"')
+        idx_pair = html.index('data-testid="gmp-item-morph_pair"')
         self.assertLess(idx_orient, idx_locate)
-        self.assertLess(idx_locate, idx_pair)
-        self.assertLess(idx_pair, idx_fact)
+        self.assertLess(idx_locate, idx_fact)
+        self.assertLess(idx_fact, idx_pair)
 
         # Stats partial inside #mg-history-dialog uses Verified checks + pts labels
         row = MorphGameAnswer.objects.filter(player=self.player, choice="").latest("pk")
@@ -1977,37 +2002,39 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
 
 
 # ---------------------------------------------------------------------------
-# Split Modes (Morpho Locate / Morpho Pair), Orientation Filtering & Smart Negation
+# Split Modes (Morphology Map / Morpho Pair), Orientation Filtering & Smart Negation
 # ---------------------------------------------------------------------------
 class MorphSplitOrientationAndNegationTests(MorphGameBase):
     def test_dedicated_locate_and_pair_routes_gating_labels_and_zero_orientation_pills(self):
         self._seed_four_species()
 
-        # Level 5 gating redirects unearned players to game_unlocks on both dedicated routes
+        # Level 1 player can open Morpho Locate directly, while Morpho Pair redirects to game_unlocks until Level 3
         GamePreference.objects.filter(player=self.player).update(kept_perks=[], granted_perks=[])
         self.client.force_login(self.player)
-        with mock.patch.object(game_levels, "MORPHOLOGY", "morphology", create=True):
-            for route_name in ("morph_locate_game", "morph_pair_game"):
-                res_locked = self.client.get(reverse(route_name))
-                self.assertEqual(res_locked.status_code, 302, route_name)
-                self.assertEqual(res_locked["Location"], reverse("game_unlocks"))
+        with mock.patch.object(game_levels, "MORPH_PAIR", "morphology", create=True):
+            res_locate_l1 = self.client.get(reverse("morph_locate_game"))
+            self.assertEqual(res_locate_l1.status_code, 200)
+            res_pair_locked = self.client.get(reverse("morph_pair_game"))
+            self.assertEqual(res_pair_locked.status_code, 302)
+            self.assertEqual(res_pair_locked["Location"], reverse("game_unlocks"))
 
-        # Unlock Morphology and verify /game/morphology/locate/ serves Morpho Locate with zero orientation pills
+        # Unlock Morphology and verify /game/morphology/locate/ serves Morphology Map with zero orientation pills
         GamePreference.objects.filter(player=self.player).update(kept_perks=["morphology"])
         res_loc = self.client.get(reverse("morph_locate_game"))
         self.assertEqual(res_loc.status_code, 200)
-        self.assertEqual(res_loc.context["page_title"], "Morpho Locate")
+        self.assertEqual(res_loc.context["page_title"], "Morphology Map")
         self.assertEqual(res_loc.context["active_submode"], "locate")
         self.assertEqual(res_loc.context["submode"], "locate")
         loc_html = res_loc.content.decode("utf-8")
         loc_card = res_loc.context["initial_card"]
         self.assertIn('data-testid="mg-locate-card"', loc_card)
-        self.assertIn("Morpho Locate", loc_card)
+        self.assertIn("Morphology Map", loc_card)
+        self.assertNotIn("Morpho Locate", loc_html)
         self.assertNotIn("mg-view-pill", loc_html)
         self.assertNotIn("Locate &amp; Check", loc_card)
         self.assertNotIn("Match the Beetle", loc_card)
 
-        # Answering Morpho Locate renders Morpho Locate result card with zero orientation pills
+        # Answering Morphology Map renders Morphology Map result card with zero orientation pills
         pending_loc = MorphGameAnswer.objects.filter(
             player=self.player, choice="", format=MorphGameAnswer.Format.CHECK_PHOTO,
         ).latest("pk")
@@ -2017,25 +2044,26 @@ class MorphSplitOrientationAndNegationTests(MorphGameBase):
         )
         self.assertEqual(res_loc_ans.status_code, 200)
         loc_res_html = res_loc_ans.json()["card"]
-        self.assertIn("Morpho Locate", loc_res_html)
+        self.assertIn("Morphology Map", loc_res_html)
+        self.assertNotIn("Morpho Locate", loc_res_html)
         self.assertNotIn("mg-view-pill", loc_res_html)
 
-        # Dedicated /game/morphology/pair/ serves Morpho Pair with clean tile numbers and zero orientation pills
+        # Dedicated /game/morphology/pair/ serves Morphology Picker with clean tile numbers and zero orientation pills
         res_pair = self.client.get(reverse("morph_pair_game"))
         self.assertEqual(res_pair.status_code, 200)
-        self.assertEqual(res_pair.context["page_title"], "Morpho Pair")
+        self.assertEqual(res_pair.context["page_title"], "Morphology Picker")
         self.assertEqual(res_pair.context["active_submode"], "pair")
         self.assertEqual(res_pair.context["submode"], "match")
         pair_html = res_pair.content.decode("utf-8")
         pair_card = res_pair.context["initial_card"]
         self.assertIn('data-testid="mg-match-card"', pair_card)
-        self.assertIn("Morpho Pair", pair_card)
+        self.assertIn("Morphology Picker", pair_card)
         self.assertNotIn("mg-view-pill", pair_html)
         self.assertNotIn("Match the Beetle", pair_card)
         for digit in ("1", "2", "3", "4"):
             self.assertIn(f'<kbd class="kbd" aria-hidden="true">{digit}</kbd>', pair_card)
 
-        # Answering Morpho Pair renders Morpho Pair result card with zero orientation pills
+        # Answering Morphology Picker renders Morphology Picker result card with zero orientation pills
         pending_pair = MorphGameAnswer.objects.filter(
             player=self.player, choice="", format=MorphGameAnswer.Format.MATCH_BEETLE,
         ).latest("pk")
@@ -2045,20 +2073,20 @@ class MorphSplitOrientationAndNegationTests(MorphGameBase):
         )
         self.assertEqual(res_pair_ans.status_code, 200)
         pair_res_html = res_pair_ans.json()["card"]
-        self.assertIn("Morpho Pair", pair_res_html)
+        self.assertIn("Morphology Picker", pair_res_html)
         self.assertNotIn("mg-view-pill", pair_res_html)
 
         # Backward-compatible /game/morphology/?submode=pair|locate|match and POST submode=pair
         res_q_pair = self.client.get(reverse("morph_game"), {"submode": "pair"})
         self.assertEqual(res_q_pair.status_code, 200)
         self.assertEqual(res_q_pair.context["active_submode"], "pair")
-        self.assertEqual(res_q_pair.context["page_title"], "Morpho Pair")
+        self.assertEqual(res_q_pair.context["page_title"], "Morphology Picker")
         self.assertIn('data-testid="mg-match-card"', res_q_pair.content.decode("utf-8"))
 
         res_q_loc = self.client.get(reverse("morph_game"), {"submode": "locate"})
         self.assertEqual(res_q_loc.status_code, 200)
         self.assertEqual(res_q_loc.context["active_submode"], "locate")
-        self.assertEqual(res_q_loc.context["page_title"], "Morpho Locate")
+        self.assertEqual(res_q_loc.context["page_title"], "Morphology Map")
         self.assertIn('data-testid="mg-locate-card"', res_q_loc.content.decode("utf-8"))
 
         res_post_pair = self.client.post(reverse("morph_game_next"), {"submode": "pair", "region": "thorax"})

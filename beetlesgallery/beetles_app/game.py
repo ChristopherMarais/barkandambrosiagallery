@@ -523,14 +523,31 @@ def check_ratio(player, mode):
     Share of check items for this player's next round.
 
     New players get more checks until their reliability can be estimated, then fewer
-    so most of their effort goes into new labels.
+    so most of their effort goes into new labels, and proven Naming/Distinction experts
+    (or high-reliability veterans) step down further so ~90% of their effort goes into
+    open specimens.
     """
+    from . import game_difficulty, game_trust
+    from .models import PlayerScore, PlayerSkill
+
     scored = GameAnswer.objects.filter(
         player=player, mode=mode, is_check=True, skipped=False, is_retry=False
     ).count()
-    if scored < game_setting("GAME_CALIBRATION_CHECKS", 20):
-        return game_setting("GAME_CHECK_RATIO_NEW", 0.6)
-    return game_setting("GAME_CHECK_RATIO_KNOWN", 0.2)
+    cal_checks = int(game_setting("GAME_CALIBRATION_CHECKS", 20))
+    rating = PlayerScore.objects.filter(player=player).values_list("rating", flat=True).first()
+    is_proven_skill = PlayerSkill.objects.filter(player=player, proven=True).exists()
+    expert_min_checks = int(game_setting("GAME_EXPERT_CHECK_MIN", 50))
+    expert_min_rating = float(game_setting("GAME_EXPERT_CHECK_RATING", 0.75))
+    is_expert = is_proven_skill or (scored >= expert_min_checks and (rating or 0.0) >= expert_min_rating)
+    if not is_expert and mode in ("pair", "odd") and scored >= cal_checks and (rating or 0.0) >= 0.6:
+        is_expert = bool(game_trust.distinction_experts(player))
+    return game_difficulty.dynamic_check_ratio(
+        scored,
+        accuracy=None,
+        is_proven=is_proven_skill,
+        is_expert=is_expert,
+        calibration_checks=cal_checks,
+    )
 
 
 def _split_round(player, mode, size):

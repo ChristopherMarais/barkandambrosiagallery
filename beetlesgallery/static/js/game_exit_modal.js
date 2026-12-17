@@ -118,7 +118,11 @@
     if (!bodyEl) return;
     bodyEl.replaceChildren();
     if (!losses || !losses.answers) {
-      bodyEl.appendChild(el("p", "gem-sub", "No checked beetles in this session. Point losses only appear for known (validated) beetles."));
+      var noneLost = el("p", "gem-loss-ok");
+      var icNone = el("i", "fi fi-rr-check");
+      icNone.setAttribute("aria-hidden", "true");
+      noneLost.append(icNone, document.createTextNode("No points were lost, well done!"));
+      bodyEl.appendChild(noneLost);
       return;
     }
     bodyEl.appendChild(el(
@@ -292,8 +296,12 @@
           row.append(ic, txt);
           badgesEl.appendChild(row);
         });
-        if (list.length && typeof activeOpts.onConfetti === "function") {
-          activeOpts.onConfetti();
+        if (list.length) {
+          if (typeof activeOpts.onConfetti === "function") {
+            activeOpts.onConfetti();
+          } else if (window.GameConfetti && typeof window.GameConfetti.burst === "function") {
+            window.GameConfetti.burst();
+          }
         }
       }
     }
@@ -431,7 +439,13 @@
       trigger.addEventListener("click", function (event) {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
-        open({});
+        open({
+          onConfetti: function () {
+            if (window.GameConfetti && typeof window.GameConfetti.burst === "function") {
+              window.GameConfetti.burst();
+            }
+          },
+        });
       });
     });
 

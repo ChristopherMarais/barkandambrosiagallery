@@ -36,7 +36,10 @@ from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_R
                     BROWSE_IMAGES, BULK_FACTS, FACTS, FLAG_IMAGES, LOAD_DATA, MY_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE,
                     TAXONOMY_EDIT_AREAS, UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
 from .csv_columns import modern_columns
-from .models import Beetles, UploadBatch, DownloadJob, UpdateBatch, ImageAsset, KnowledgeEdit, KnowledgeRelease
+from .models import (
+    Beetles, UploadBatch, DownloadJob, UpdateBatch, ImageAsset, ImageLock,
+    KnowledgeEdit, KnowledgeRelease, SpeciesFeaturedImage, live_featured_asset_id_for_species,
+)
 from .schema import REQUIRED_COLS, MAX_ROWS
 from .forms import TailwindUserCreationForm, PasswordChangeFormStyled, ValidSpeciesUploadForm, DescribedNamesUploadForm
 from .predictions import import_predictions, suggestions_for
@@ -1097,13 +1100,11 @@ def beetle_detail(request, beetle_id):
     )
 
 
-@require_GET
-def image_preview_serve(request, asset_id):
-    """Serve a cached ~720px WebP web preview for an ImageAsset (publicly cacheable)."""
+def _serve_asset_preview(request, asset_id, max_side):
     asset = ImageAsset.objects.filter(pk=asset_id, is_deleted=False).first()
     if asset is None or not asset.image_file:
         raise Http404("Image not found.")
-    path, content_type = image_previews.ensure_preview(asset)
+    path, content_type = image_previews.ensure_preview(asset, max_side=max_side)
     if path is not None:
         response = FileResponse(open(path, "rb"), content_type=content_type)
         response["Cache-Control"] = MEDIA_IMAGE_CACHE
@@ -1118,6 +1119,18 @@ def image_preview_serve(request, asset_id):
         except OSError:
             logger.warning("Could not open fallback thumbnail for image %s", asset.id, exc_info=True)
     raise Http404("Preview not available.")
+
+
+@require_GET
+def image_preview_serve(request, asset_id):
+    """Serve a cached ~720px WebP web preview for an ImageAsset (publicly cacheable)."""
+    return _serve_asset_preview(request, asset_id, image_previews.PREVIEW_MAX_SIDE)
+
+
+@require_GET
+def image_card_preview_serve(request, asset_id):
+    """Serve a cached ~320px WebP card preview for an ImageAsset (publicly cacheable)."""
+    return _serve_asset_preview(request, asset_id, image_previews.CARD_PREVIEW_MAX_SIDE)
 
 
 @never_cache
@@ -1860,20 +1873,48 @@ def _gallery_example_title(asset, explicit=""):
     return "Several beetles" if count > 1 else "Gallery example"
 
 
+def _classifier_gallery_example_ids():
+    """Allowlisted ImageAsset UUIDs that may be classified via POST example_asset (read-only, never saved)."""
+    return {uuid.UUID(ex["asset"]) for ex in CLASSIFIER_GALLERY_EXAMPLES}
+
+
+def _asset_image_size(asset, image_bytes):
+    """Pixel dimensions of the image sent to IBBI-AI, so previews at another scale map boxes cleanly."""
+    if asset.image_width and asset.image_height:
+        return asset.image_width, asset.image_height
+    try:
+        import io
+        from PIL import Image
+
+        with Image.open(io.BytesIO(image_bytes)) as im:
+            return im.size
+    except Exception:
+        return None, None
+
+
 def _classifier_examples(user=None):
-    """The examples with the address of their photo: the built-in files, then the gallery photos that are there."""
+    """The examples with lightweight button thumbnails and full display addresses: built-in files, then gallery photos."""
     from django.templatetags.static import static
 
-    examples = [{**ex, "src": static(f"img/classifier_examples/{ex['file']}")} for ex in CLASSIFIER_EXAMPLES]
+    examples = [
+        {
+            **ex,
+            "src": static(f"img/classifier_examples/{ex['file']}"),
+            "thumb": static(f"img/classifier_examples/thumbs/{os.path.splitext(ex['file'])[0]}.webp"),
+        }
+        for ex in CLASSIFIER_EXAMPLES
+    ]
     for ex in CLASSIFIER_GALLERY_EXAMPLES:
         asset = _gallery_photo(ex["asset"])
         if asset is None:
             continue
         src = image_previews.best_url_for(asset, user)
+        thumb = asset.thumb_small.url if asset.thumb_small else image_previews.preview_url(asset)
         examples.append({
             **ex,
             "title": _gallery_example_title(asset, ex.get("title", "")),
             "src": src,
+            "thumb": thumb,
             "file": os.path.basename(src.split("?")[0]) or "example.jpg",
             "credit": asset.photographer or asset.image_institution or "",
             "licence": "",
@@ -1887,64 +1928,96 @@ def tool_classify(request):
     """
     The AI page (IBBI-AI). GET shows it, with a gallery photo ready when ?asset=<image id> names one (the specimen
     page's "Generate AI recommendation"). POST classifies the uploaded image, or with ``asset`` that gallery photo as
-    stored here, never an upload, so a record only gets the AI's names for its own photo. Answers in JSON, with what
+    stored here (never an upload, so a record only gets the AI's names for its own photo), or with ``example_asset``
+    an allowlisted gallery example as stored here (full quality, never kept or saved). Answers in JSON, with what
     was kept in "saved".
     """
     from . import classify_assist
 
     # A POST names the gallery photo in its form: the page posts to its own address, which keeps ?asset= even after
     # the visitor has picked another image instead.
-    asset = _gallery_photo(request.POST.get("asset") if request.method == "POST" else request.GET.get("asset"))
-    if request.method == 'POST' and (asset is not None or request.FILES.get('image')):
-        architecture = ibbi_models.resolve(request.POST.get('architecture')) or ibbi_models.DEFAULT
-        # Every box down to the lowest threshold: the page's slider filters them without asking again
-        threshold = classify_assist.LOWEST_THRESHOLD
-        try:
-            if asset is not None:
-                with asset.image_file.open('rb') as fh:
-                    image_bytes = fh.read()
-                data = classify_assist.call_classifier(image_bytes, os.path.basename(asset.image_file.name),
-                                                       'image/jpeg', architecture, threshold)
-                data["saved"], data["attached"] = _keep_ai_suggestions(request, asset, data)
-            else:
-                image_file = request.FILES['image']
-                image_bytes = image_file.read()
-                # An image that may be kept is made ready while IBBI-AI answers: keeping it adds little to the wait
-                ahead = _prepare_to_keep(request, image_bytes)
-                data = classify_assist.call_classifier(image_bytes, image_file.name, image_file.content_type,
-                                                       architecture, threshold)
-                data["saved"] = _keep_classifier_image(request, image_bytes, image_file.name, data, ahead)
-        except classify_assist.ClassifyTimeout:
-            # The one hint worth giving: the model is starting up. A fixed text, so nothing of the error leaks.
-            logger.warning("AI classification service timed out")
-            # "waking" lets the page try again by itself.
-            return JsonResponse({"status": "error", "message": classify_assist.TIMEOUT_MESSAGE, "waking": True},
-                                status=502)
-        except classify_assist.ClassifyError as exc:
-            logger.warning("AI classification service error: %s", exc, exc_info=True)
-            return JsonResponse({
-                "status": "error",
-                "message": "Classification service is temporarily unavailable. Please try again later."
-            }, status=502)
-        except Exception:
-            # Details go to the server log, not to the browser.
-            logger.exception("AI classification request failed")
-            return JsonResponse({
-                "status": "error", 
-                "message": "Processing failed. Please try again later."
-            }, status=500)
-        data["keep_threshold"] = classify_assist.KEEP_THRESHOLD   # what was kept, whatever the slider says
-        # Only users allowed to flag images get roi_id for kept boxes on the AI page
-        if not has_area(request.user, FLAG_IMAGES):
-            for det in data.get("detections") or []:
-                det.pop("roi_id", None)
-        from . import taxon_links
-        taxon_links.add_links(data)   # each name that is in our species list leads to it; never fails the answer
-        return JsonResponse(data)
-    if request.method == 'POST' and request.POST.get("asset"):
-        return JsonResponse({"status": "error", "message": "That photo is not in the gallery."}, status=404)
+    if request.method == 'POST':
+        raw_asset = (request.POST.get("asset") or "").strip()
+        raw_example_asset = (request.POST.get("example_asset") or "").strip()
+        asset = _gallery_photo(raw_asset) if raw_asset else None
+        example_asset = None
+
+        if raw_asset and asset is None:
+            return JsonResponse({"status": "error", "message": "That photo is not in the gallery."}, status=404)
+
+        if not raw_asset and raw_example_asset:
+            try:
+                wanted_example = uuid.UUID(raw_example_asset)
+            except (ValueError, TypeError, AttributeError):
+                return JsonResponse({"status": "error", "message": "That example photo is not available."}, status=400)
+            if wanted_example not in _classifier_gallery_example_ids():
+                return JsonResponse({"status": "error", "message": "That example photo is not available."}, status=400)
+            example_asset = _gallery_photo(wanted_example)
+            if example_asset is None:
+                return JsonResponse({"status": "error", "message": "That example photo is not in the gallery."}, status=404)
+
+        if asset is not None or example_asset is not None or request.FILES.get('image'):
+            architecture = ibbi_models.resolve(request.POST.get('architecture')) or ibbi_models.DEFAULT
+            # Every box down to the lowest threshold: the page's slider filters them without asking again
+            threshold = classify_assist.LOWEST_THRESHOLD
+            try:
+                if asset is not None:
+                    with asset.image_file.open('rb') as fh:
+                        image_bytes = fh.read()
+                    data = classify_assist.call_classifier(image_bytes, os.path.basename(asset.image_file.name),
+                                                           'image/jpeg', architecture, threshold)
+                    data["saved"], data["attached"] = _keep_ai_suggestions(request, asset, data)
+                    w, h = _asset_image_size(asset, image_bytes)
+                    if w and h:
+                        data["image_width"], data["image_height"] = w, h
+                elif example_asset is not None:
+                    with example_asset.image_file.open('rb') as fh:
+                        image_bytes = fh.read()
+                    data = classify_assist.call_classifier(image_bytes, os.path.basename(example_asset.image_file.name),
+                                                           'image/jpeg', architecture, threshold)
+                    # Gallery examples are never kept or saved back onto gallery records.
+                    data["saved"] = classify_assist.OPTED_OUT
+                    w, h = _asset_image_size(example_asset, image_bytes)
+                    if w and h:
+                        data["image_width"], data["image_height"] = w, h
+                else:
+                    image_file = request.FILES['image']
+                    image_bytes = image_file.read()
+                    # An image that may be kept is made ready while IBBI-AI answers: keeping it adds little to the wait
+                    ahead = _prepare_to_keep(request, image_bytes)
+                    data = classify_assist.call_classifier(image_bytes, image_file.name, image_file.content_type,
+                                                           architecture, threshold)
+                    data["saved"] = _keep_classifier_image(request, image_bytes, image_file.name, data, ahead)
+            except classify_assist.ClassifyTimeout:
+                # The one hint worth giving: the model is starting up. A fixed text, so nothing of the error leaks.
+                logger.warning("AI classification service timed out")
+                # "waking" lets the page try again by itself.
+                return JsonResponse({"status": "error", "message": classify_assist.TIMEOUT_MESSAGE, "waking": True},
+                                    status=502)
+            except classify_assist.ClassifyError as exc:
+                logger.warning("AI classification service error: %s", exc, exc_info=True)
+                return JsonResponse({
+                    "status": "error",
+                    "message": "Classification service is temporarily unavailable. Please try again later."
+                }, status=502)
+            except Exception:
+                # Details go to the server log, not to the browser.
+                logger.exception("AI classification request failed")
+                return JsonResponse({
+                    "status": "error",
+                    "message": "Processing failed. Please try again later."
+                }, status=500)
+            data["keep_threshold"] = classify_assist.KEEP_THRESHOLD   # what was kept, whatever the slider says
+            # Only users allowed to flag images get roi_id for kept boxes on the AI page
+            if example_asset is not None or not has_area(request.user, FLAG_IMAGES):
+                for det in data.get("detections") or []:
+                    det.pop("roi_id", None)
+            from . import taxon_links
+            taxon_links.add_links(data)   # each name that is in our species list leads to it; never fails the answer
+            return JsonResponse(data)
 
     # GET request: Render the page
+    asset = _gallery_photo(request.GET.get("asset")) if request.method != 'POST' else None
     gallery_photo = None
     if asset is not None:
         # its thumbnail and size too, so the page shows the small one at once, at its full size, until the photo is in (#607)
@@ -1954,7 +2027,11 @@ def tool_classify(request):
     from . import ibbi_species
 
     return render(request, 'beetles/tool_classify.html', {
-        'examples': _classifier_examples(request.user), 'ibbi_docs_url': ibbi_models.IBBI_DOCS_URL, 'gallery_photo': gallery_photo,
+        'examples': _classifier_examples(request.user),
+        'ibbi_docs_url': ibbi_models.IBBI_DOCS_URL,
+        'ibbi_benchmark_url': ibbi_models.IBBI_BENCHMARK_URL,
+        'ibbi_models_url': ibbi_models.IBBI_MODELS_URL,
+        'gallery_photo': gallery_photo,
         'keep_threshold': classify_assist.KEEP_THRESHOLD, 'lowest_threshold': classify_assist.LOWEST_THRESHOLD,
         # what each model can name ("See which" under the model picker)
         'model_taxa': ibbi_species.page_data(), 'model_summary': ibbi_species.summary(ibbi_models.DEFAULT),
@@ -2214,7 +2291,7 @@ def taxonomy_overview(request):
     subfamilies = _get_taxonomy_overview()
     can_edit_tax = any(has_area(request.user, a) for a in TAXONOMY_EDIT_AREAS)
     include_edit = request.GET.get("edit") == "1" and can_edit_tax
-    flagged_count = len(knowledge.flagged_subjects()) if include_edit else 0
+    flagged_count = len(taxonomy_cache.get_flagged_subjects()) if include_edit else 0
     response = JsonResponse({
         "subfamilies": subfamilies,
         "facts_loaded": knowledge.release() is not None,
@@ -2233,7 +2310,7 @@ def taxonomy_tree_data(request):
     tree_json, species_map_json = _get_taxonomy_browser_payload()
     can_edit_tax = any(has_area(request.user, a) for a in TAXONOMY_EDIT_AREAS)
     include_edit = request.GET.get("edit") == "1" and can_edit_tax
-    flagged_json = json.dumps(sorted(knowledge.flagged_subjects()), ensure_ascii=False) if include_edit else "[]"
+    flagged_json = json.dumps(taxonomy_cache.get_flagged_subjects(), ensure_ascii=False) if include_edit else "[]"
     # Splice the pre-serialized cached JSON fragments directly to avoid re-parsing/re-dumping megabytes per request.
     body = f'{{"tree":{tree_json},"species_map":{species_map_json},"flagged_subjects":{flagged_json}}}'
     response = HttpResponse(body, content_type="application/json; charset=utf-8")
@@ -2376,6 +2453,158 @@ def tool_annotate(request):
         'can_validate': has_area(request.user, VALIDATE),
         'can_ai_recommend': has_area(request.user, AI_RECOMMEND),
         'filter_groups': filter_context
+    })
+
+
+def _parse_bool_flag(raw):
+    if isinstance(raw, bool):
+        return raw
+    if raw is None:
+        return None
+    text = str(raw).strip().lower()
+    if text in ("true", "1", "yes", "on"):
+        return True
+    if text in ("false", "0", "no", "off"):
+        return False
+    return None
+
+
+@area_required(ANNOTATE, on_denied="json")
+def toggle_species_featured_photo(request):
+    """
+    Set or clear a manual representative Taxonomy Browser photo for a species.
+    POST /tools/annotate/featured-species-photo/
+    Accepts JSON or form POST: image_asset_id (or beetle_id), valid_species_id, featured (true/false).
+    """
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+
+    if request.content_type and "application/json" in request.content_type.lower():
+        try:
+            data = json.loads((request.body or b"{}").decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return JsonResponse({"ok": False, "error": "Invalid JSON payload."}, status=400)
+        if not isinstance(data, dict):
+            return JsonResponse({"ok": False, "error": "Expected a JSON object."}, status=400)
+    else:
+        data = request.POST
+
+    image_asset_id = str(data.get("image_asset_id") or "").strip()
+    beetle_id = str(data.get("beetle_id") or "").strip()
+    valid_species_id = str(data.get("valid_species_id") or "").strip()
+    featured = _parse_bool_flag(data.get("featured"))
+
+    if not image_asset_id and not beetle_id:
+        return JsonResponse({"ok": False, "error": "image_asset_id or beetle_id is required."}, status=400)
+    if not valid_species_id:
+        return JsonResponse(
+            {"ok": False, "error": "Select and save a species before setting a taxonomy photo."},
+            status=400,
+        )
+    if featured is None:
+        return JsonResponse({"ok": False, "error": "featured must be true or false."}, status=400)
+
+    req_beetle = None
+    asset = None
+    if beetle_id:
+        try:
+            parsed_beetle_id = uuid.UUID(beetle_id)
+        except ValueError:
+            return JsonResponse({"ok": False, "error": "Invalid beetle_id."}, status=400)
+        req_beetle = (
+            Beetles.objects.select_related("image_asset")
+            .filter(id=parsed_beetle_id, is_deleted=False, image_asset__is_deleted=False)
+            .first()
+        )
+        if req_beetle is None or req_beetle.image_asset is None:
+            return JsonResponse({"ok": False, "error": "ROI or image not found."}, status=404)
+        asset = req_beetle.image_asset
+        if image_asset_id:
+            try:
+                parsed_asset_id = uuid.UUID(image_asset_id)
+            except ValueError:
+                return JsonResponse({"ok": False, "error": "Invalid image_asset_id."}, status=400)
+            if asset.id != parsed_asset_id:
+                return JsonResponse({"ok": False, "error": "ROI does not belong to this image."}, status=400)
+    else:
+        try:
+            parsed_asset_id = uuid.UUID(image_asset_id)
+        except ValueError:
+            return JsonResponse({"ok": False, "error": "Invalid image_asset_id."}, status=400)
+        asset = ImageAsset.objects.filter(id=parsed_asset_id, is_deleted=False).first()
+        if asset is None:
+            return JsonResponse({"ok": False, "error": "Image not found."}, status=404)
+
+    lock = ImageLock.objects.filter(image_asset=asset).select_related("locked_by").first()
+    if lock and lock.locked_by_id != request.user.id and not lock.is_expired():
+        return JsonResponse(
+            {"ok": False, "error": f"Being edited by {lock.locked_by.username}."},
+            status=409,
+        )
+
+    if req_beetle is not None and (req_beetle.depicts_valid_name_id or "").strip() == valid_species_id:
+        matching_beetle = req_beetle
+    else:
+        matching_beetle = (
+            Beetles.objects.filter(
+                image_asset=asset,
+                is_deleted=False,
+                depicts_valid_name_id=valid_species_id,
+            )
+            .order_by("-bbox_is_validated", "id")
+            .first()
+        )
+    if matching_beetle is None:
+        return JsonResponse(
+            {
+                "ok": False,
+                "error": "This image does not have a saved ROI for that species. Save the species assignment first.",
+            },
+            status=400,
+        )
+
+    replaced_previous = False
+    with transaction.atomic():
+        existing = (
+            SpeciesFeaturedImage.objects.select_for_update()
+            .filter(valid_species_id=valid_species_id)
+            .first()
+        )
+        if featured:
+            if existing is not None and existing.image_asset_id != asset.id:
+                replaced_previous = Beetles.objects.filter(
+                    image_asset_id=existing.image_asset_id,
+                    image_asset__is_deleted=False,
+                    is_deleted=False,
+                    depicts_valid_name_id=valid_species_id,
+                ).exists()
+            SpeciesFeaturedImage.objects.update_or_create(
+                valid_species_id=valid_species_id,
+                defaults={
+                    "image_asset": asset,
+                    "beetle": matching_beetle,
+                    "chosen_by": request.user,
+                },
+            )
+        else:
+            if existing is not None and existing.image_asset_id == asset.id:
+                existing.delete()
+
+    taxonomy_cache.bump_media_version()
+
+    other_featured_exists = False
+    if not featured:
+        other_holder = live_featured_asset_id_for_species(valid_species_id)
+        other_featured_exists = other_holder is not None and other_holder != asset.id
+
+    return JsonResponse({
+        "ok": True,
+        "featured": featured,
+        "valid_species_id": valid_species_id,
+        "replaced_previous": replaced_previous,
+        "other_featured_exists": other_featured_exists,
+        "image_asset_id": str(asset.id),
+        "beetle_id": str(matching_beetle.id),
     })
 
 

@@ -308,7 +308,7 @@ in Naming and Similarity, over the player's last {{ v.GAME_DIFFICULTY_RECENT }} 
   share correct &lt; {{ v.GAME_DIFFICULTY_EASE_BELOW|floatformat:"-2" }}   target − {{ v.GAME_DIFFICULTY_EASE|floatformat:"-2" }}   (never below 0.05)
   share correct &gt; {{ v.GAME_DIFFICULTY_PUSH_ABOVE|floatformat:"-2" }}   target + {{ v.GAME_DIFFICULTY_PUSH|floatformat:"-2" }}   (never above max)
 start = {{ v.GAME_DIFFICULTY_START|floatformat:"-3" }}   per_batch = {{ v.GAME_DIFFICULTY_PER_ROUND|floatformat:"-3" }}   skill_weight = {{ v.GAME_DIFFICULTY_SKILL_WEIGHT|floatformat:"-2" }}   max = {{ v.GAME_DIFFICULTY_MAX|floatformat:"-2" }}</pre>
-      <p class="text-sm mt-2">The rating moves slowly; the recent answers react within a few batches, so a player who struggles gets a breather and one who is doing well keeps being stretched.</p>
+      <p class="text-sm mt-2">The rating moves slowly; the recent answers react within a few batches, so a player who struggles gets a breather and one who is doing well keeps being stretched. Across every game mode (Naming, Similarity, Orientation, Morphology, and Fact Check), known calibration checks step down from {% widthratio v.GAME_CHECK_RATIO_NEW 1 100 %}% while calibrating to {% widthratio v.GAME_CHECK_RATIO_KNOWN 1 100 %}% once reliable, and to {% widthratio v.GAME_CHECK_RATIO_EXPERT 1 100 %}% for proven experts so most of their effort goes into open scientific data.</p>
     </div>
     <div class="pt-2">
       <h3 class="font-semibold text-gray-900 mb-1">What they are worth (Naming and Similarity)</h3>

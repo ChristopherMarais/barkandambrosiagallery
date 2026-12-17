@@ -20,6 +20,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import (
     fact_game,
+    game_answer_review,
     game_crops,
     game_levels,
     game_rewards,
@@ -52,7 +53,7 @@ def _payload(request):
 def _chip(player, state=None):
     state = game_rewards.progress(player) if state is None else state
     streak = state["streak"]
-    streak_step = game_scale.value_step(min(1.0, streak / 7.0)) if streak else ""
+    streak_step = game_scale.streak_step(streak)
     return {
         "today": state["today"],
         "goal": state["goal"],
@@ -121,7 +122,7 @@ def page(request):
         }
         for g in game_levels.GAMES
     ]
-    morph_unlocked = game_levels.MORPHOLOGY in info["perks"]
+    morph_pair_unlocked = game_levels.MORPH_PAIR in info["perks"]
     source_unlocked = game_levels.FACT_CHECK in info["perks"]
     orient_pts = orient_game_scores.point_values()
 
@@ -135,8 +136,10 @@ def page(request):
         "choose_game": choose_game,
         "choose_game_level": game_levels.perk_level(game_levels.CHOOSE_GAME),
         "morph_on": morph_game.available(),
-        "morph_locked": not morph_unlocked,
-        "morph_unlock_level": game_levels.morph_level(),
+        "morph_locked": not morph_pair_unlocked,
+        "morph_locate_locked": False,
+        "morph_pair_locked": not morph_pair_unlocked,
+        "morph_unlock_level": game_levels.morph_pair_level(),
         "source_on": fact_game.available(),
         "source_locked": not source_unlocked,
         "source_unlock_level": game_levels.fact_check_level(),
@@ -187,12 +190,15 @@ def answer(request):
         return JsonResponse({"error": "Please choose a valid orientation."}, status=400)
 
     if row.choice == rules.SKIP:
+        skipped_card, skipped_res = _result_card(request, row)
         next_row = orient_game.next_question(request.user)
         html, q = _question_card(request, next_row)
         return JsonResponse({
             "card": html,
             "q": q,
             "skipped": True,
+            "skipped_card": skipped_card,
+            "result": skipped_res,
             "chip": _chip(request.user),
             "events": [],
         })
@@ -205,9 +211,19 @@ def answer(request):
         )
         events += game_views._late_level_events(request.user, before, events, after["level"], now=after)
     html, res = _result_card(request, row)
+    celebrate = (
+        game_answer_review.celebrate_points(
+            res["points"],
+            verified=row.kind == OrientGameAnswer.Kind.CHECK and row.correct is True,
+            complete=True,
+        )
+        if fresh
+        else None
+    )
     return JsonResponse({
         "card": html,
         "result": res,
+        "celebrate": celebrate,
         "chip": _chip(request.user, state=after),
         "events": events,
     })

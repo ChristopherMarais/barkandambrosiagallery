@@ -27,7 +27,7 @@ from .knowledge_models import (KnowledgeConflict, KnowledgeDescription, Knowledg
 from .knowledge_people import add_votes, editable_sections, opened
 from .knowledge_shared import KINDS, TRAIT, is_placeholder_name, place_steps, steps
 from .knowledge_words import ADDABLE
-from .models import Beetles, ImageAsset, Synonym, Taxon
+from .models import Beetles, ImageAsset, SpeciesFeaturedImage, Synonym, Taxon
 from .morph_glossary import MORPH_ATTRIBUTE_TERMS, MORPH_BODY_TERMS, build_morph_glossary  # noqa: F401 (re-exported)
 
 S = KnowledgeFact.Section
@@ -653,19 +653,29 @@ def conflicts(subject, facts, removed=frozenset(), *, member_species=None, user=
     return direct + kept_agg
 
 
-def works_about(subject):
-    """(the publications behind most of this taxon's facts, how many there are in all). Databases are not listed.
-    Duplicate sources (same normalized DOI, or same normalized citation & compatible year) are merged with distinct
-    fact counts and best links."""
-    ev_rows = list(
-        KnowledgeEvidence.objects.filter(
-            fact__subject=subject,
+def all_works_for_subjects(subjects):
+    """All deduplicated publications behind facts for one or more subjects, sorted by distinct
+    fact count (desc), newest year (desc), and citation (asc). Databases are not listed.
+    Duplicate sources (same normalized DOI, or same normalized citation & compatible year)
+    are merged with distinct fact counts and best safe http(s) links."""
+    subj_list = [s for s in subjects if s]
+    if not subj_list:
+        return []
+    if len(subj_list) == 1:
+        ev_qs = KnowledgeEvidence.objects.filter(
+            fact__subject=subj_list[0],
             fact__in_release=True,
             source__kind__in=("paper", "abstract"),
-        ).values_list("fact_id", "source_id")
-    )
+        )
+    else:
+        ev_qs = KnowledgeEvidence.objects.filter(
+            fact__subject__in=subj_list,
+            fact__in_release=True,
+            source__kind__in=("paper", "abstract"),
+        )
+    ev_rows = list(ev_qs.values_list("fact_id", "source_id"))
     if not ev_rows:
-        return [], 0
+        return []
     facts_by_source = defaultdict(set)
     for fact_id, source_id in ev_rows:
         facts_by_source[source_id].add(fact_id)
@@ -697,6 +707,23 @@ def works_about(subject):
             "facts": len(g["fact_ids"]),
         })
     results.sort(key=lambda r: (-r["facts"], -(r["published"] if r["published"] is not None else -10**9), r["citation"]))
+    return results
+
+
+def all_works_about(subject):
+    """All deduplicated publications behind one taxon's facts (uncapped)."""
+    return all_works_for_subjects((subject,))
+
+
+def works_count(subject):
+    """Exact deduplicated publication count for one taxon subject without retaining the citation list."""
+    return len(all_works_about(subject))
+
+
+def works_about(subject):
+    """(the publications behind most of this taxon's facts up to WORKS_LISTED, how many there are in all).
+    Databases are not listed. Kept for backwards compatibility; use all_works_about(subject) for all works."""
+    results = all_works_about(subject)
     return results[:WORKS_LISTED], len(results)
 
 
@@ -735,23 +762,56 @@ def _thumb(name):
 
 
 def _full(file, sha256, asset_id=None):
-    """Web-sized (~720px WebP) preview for Taxonomy Browser cards and species pages."""
+    """Web-sized (~720px WebP) preview for standalone species lead photos."""
     if not file or not asset_id:
         return ""
     return image_previews.preview_url_for(asset_id, file, sha256)
 
 
-PHOTO_PRIORITY_ORDER = ("pref_validated", "pref_not_single", "pref_is_label", "pref_not_dorsal", "beetles", "id")
+def _card(file, sha256, asset_id=None):
+    """Lightweight (~320px WebP) card preview for compact Taxonomy Browser cards."""
+    if not file or not asset_id:
+        return ""
+    return image_previews.card_preview_url_for(asset_id, file, sha256)
+
+
+PHOTO_PRIORITY_ORDER = (
+    "pref_featured",
+    "pref_validated",
+    "pref_not_single",
+    "pref_is_label",
+    "pref_not_dorsal",
+    "beetles",
+    "id",
+)
+PHOTO_THUMB_PRIORITY_ORDER = (
+    "pref_featured",
+    "pref_no_thumb",
+    "pref_validated",
+    "pref_not_single",
+    "pref_is_label",
+    "pref_not_dorsal",
+    "beetles",
+    "id",
+)
 
 
 def photo_priority_qs(qs):
     """
     Annotate a Beetles queryset with representative example-image priority fields (0 N+1 queries):
+      0. Manually chosen featured photo for this species (SpeciesFeaturedImage)
       1. Validated (image_asset__is_validated=True)
       2. Single beetle (beetles == 1 AND image_asset__image_has_multiple_individuals != True)
       3. Not a label (aspect does not contain "label", case-insensitive)
       4. Dorsal / top-down view (aspect contains "dorsal", case-insensitive)
     """
+    featured_match = Exists(
+        SpeciesFeaturedImage.objects.filter(
+            valid_species_id=OuterRef("depicts_valid_name_id"),
+            image_asset_id=OuterRef("image_asset_id"),
+            image_asset__is_deleted=False,
+        )
+    )
     beetle_count = Coalesce(
         Subquery(
             Beetles.objects.filter(image_asset_id=OuterRef("image_asset_id"), is_deleted=False)
@@ -764,6 +824,11 @@ def photo_priority_qs(qs):
     )
     return qs.annotate(
         beetles=beetle_count,
+        pref_featured=Case(
+            When(featured_match, then=Value(0)),
+            default=Value(1),
+            output_field=IntegerField(),
+        ),
         pref_validated=Case(
             When(image_asset__is_validated=True, then=Value(0)),
             default=Value(1),
@@ -799,7 +864,7 @@ def images(species_id):
             output_field=IntegerField(),
         )
     )
-    rows = qs.order_by("pref_no_thumb", *PHOTO_PRIORITY_ORDER).values_list(
+    rows = qs.order_by(*PHOTO_THUMB_PRIORITY_ORDER).values_list(
         "image_asset_id", "id", "image_asset__thumb_small", "image_asset__image_file", "image_asset__image_sha256",
         "bbox_x", "bbox_y", "bbox_width", "bbox_height",
     )
@@ -848,16 +913,16 @@ def _thumbs(rank, name):
         key, first = "taxon__valid_species_id", "taxon_id"
     else:
         key = first = f"taxon__{below}"
-    order = (first, "pref_no_thumb", *PHOTO_PRIORITY_ORDER)
+    order = (first, *PHOTO_THUMB_PRIORITY_ORDER)
     return {
-        one: (_thumb(thumb), _full(file, sha256, asset_id))
+        one: (_thumb(thumb), _card(file, sha256, asset_id))
         for one, asset_id, thumb, file, sha256 in found.order_by(*order).distinct(first)
         .values_list(key, "image_asset_id", "image_asset__thumb_small", "image_asset__image_file", "image_asset__image_sha256")
     }
 
 
 def subfamily_thumbs():
-    """{subfamily: (its best photo small, and whole)} using the representative-photo priority."""
+    """{subfamily: (its best photo small, and card preview)} using the representative-photo priority."""
     found = photo_priority_qs(
         Beetles.objects.filter(
             Q(image_asset__thumb_small__gt="") | Q(image_asset__image_file__gt=""),
@@ -871,9 +936,9 @@ def subfamily_thumbs():
             output_field=IntegerField(),
         )
     )
-    order = ("taxon__subfamily", "pref_no_thumb", *PHOTO_PRIORITY_ORDER)
+    order = ("taxon__subfamily", *PHOTO_THUMB_PRIORITY_ORDER)
     return {
-        sf: (_thumb(thumb), _full(file, sha256, asset_id))
+        sf: (_thumb(thumb), _card(file, sha256, asset_id))
         for sf, asset_id, thumb, file, sha256 in found.order_by(*order).distinct("taxon__subfamily").values_list(
             "taxon__subfamily", "image_asset_id", "image_asset__thumb_small", "image_asset__image_file", "image_asset__image_sha256"
         )
@@ -1656,7 +1721,13 @@ def sections(subject, user, editing=False, species=None):
     keys = list(KnowledgeKey.objects.filter(subject=subject).order_by("-complete", "-year", "title"))
     described = descriptions_about(subject)
     differ = conflicts(subject, facts, removed, member_species=member_sp, user=user)
-    works, n_works = works_about(subject)
+    n_works = works_count(subject)
+    if rank == "species" and name:
+        publications_url = reverse("species_publications", args=[name])
+    elif rank in RANKS and name:
+        publications_url = reverse("group_publications", args=[rank, name])
+    else:
+        publications_url = ""
     from_group = []
     of_genus = {}
     dna = sorted(sorted_in[S.DNA], key=lambda f: (["has_sequences", "has_genome_assembly"].index(f.predicate)
@@ -1682,8 +1753,8 @@ def sections(subject, user, editing=False, species=None):
         ("differ", "Sources differ", len(differ)),
         ("keys", "Keys", len(keys)),
         ("described", "Descriptions", len(described)),
-        ("works", "Publications", n_works),
         ("dna", "Genetic resources", len(dna)),
+        ("works", "Publications", n_works),
     ]
     gaps = [title for key, title, has in (
         ("hosts", "host plants", sorted_in[S.HOSTS] or shared_lists_by_section[S.HOSTS]),
@@ -1711,7 +1782,7 @@ def sections(subject, user, editing=False, species=None):
         "n_traits": len(sorted_in[S.TRAITS]), "n_traits_total": len(sorted_in[S.TRAITS]) + len(shared_trait_items),
         "morph_glossary": glossary, "hints": list(of_genus.values()),
         "dna": dna, "keys": keys, "described": described,
-        "works": works, "n_works": n_works, "conflicts": differ, "gaps": gaps, "shown": SHOWN,
+        "n_works": n_works, "publications_url": publications_url, "conflicts": differ, "gaps": gaps, "shown": SHOWN,
         "n_voted": n_voted, "opened": opened(subject), "editing": editing, "n_waiting": waiting(subject),
         "editable_sections": allowed_edit_sections, "can_add_any": can_add_any,
     }

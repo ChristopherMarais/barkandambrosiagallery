@@ -15,7 +15,7 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import fact_game, game, game_levels, game_rewards, game_scale, morph_game
+from . import fact_game, game, game_answer_review, game_levels, game_rewards, game_scale, morph_game
 from .areas import GAME_FLAG, GAME_PLAY, area_required
 from .fact_game_models import FactGameAnswer
 from .fact_game_rules import JUDGED, SECTIONS
@@ -25,6 +25,7 @@ from .models import GamePreference, Taxon
 FOCUS = "fact_game_focus"   # in the session: the kind of fact this player wants to read about, "" for any
 GROUP = "fact_game_group"   # in the session (Level 3+): beetle group to focus on, "" for any
 GONE = "That one was updated in the meantime. Here is another."
+SOURCE_OPEN_REQUIRED = "Open the source first before choosing an answer."
 
 _SAFE_REFUSED = {
     "Please pick one of the answers.": "Please pick one of the answers.",
@@ -239,7 +240,21 @@ def answer(request):
     sent = request.POST.get("id", "")
     pick = request.POST.get("pick", "")
     Choice = FactGameAnswer.Choice
-    is_skip = pick in (Choice.SKIP, Choice.NO_ACCESS, "")
+    actual_skip = pick in (Choice.SKIP, Choice.NO_ACCESS)
+    is_skip = actual_skip or pick == ""
+    source_opened = request.POST.get("source_opened")
+    if not actual_skip and source_opened is not None and source_opened.strip() != "1":
+        if sent.isdigit() and len(sent) <= 15:
+            pending_row = (
+                FactGameAnswer.objects.filter(pk=int(sent), player=request.user)
+                .only("pk", "source_shown", "choice")
+                .first()
+            )
+            if pending_row is not None and pending_row.source_shown and not pending_row.choice:
+                return JsonResponse(
+                    {"ok": False, "error": SOURCE_OPEN_REQUIRED, "requires_source": True},
+                    status=400,
+                )
     before = None if is_skip else game_rewards.progress(request.user)
     had_fact_badges = None if is_skip else game_rewards._fact_badges(request.user)
     try:
@@ -255,6 +270,8 @@ def answer(request):
     card = _result(request, row) if row.choice in JUDGED else _question(request, info=info)
     events = []
     progress_payload = None
+    points_val = round(float(row.points or 0.0), 2) if row.choice in JUDGED else None
+    celebrate = None
     if fresh and row.choice in JUDGED and before is not None:
         now = game_rewards.progress(request.user)
         progress_payload = {
@@ -295,7 +312,14 @@ def answer(request):
                     "tier": tier,
                     "colour": game_rewards.BADGE_HEX[tier],
                 })
-    payload = {"card": card, "reading": _reading(request), "events": events}
+        celebrate = game_answer_review.celebrate_points(
+            points_val,
+            verified=bool(row.right is True or row.proof is True),
+            complete=True,
+        )
+    payload = {"card": card, "reading": _reading(request), "events": events, "celebrate": celebrate}
+    if points_val is not None:
+        payload["points"] = points_val
     if progress_payload is not None:
         payload["progress"] = progress_payload
     return JsonResponse(payload)
@@ -314,4 +338,11 @@ def flag(request):
                              request.POST.get("reason", ""), request.POST.get("text", ""))
     except Refused as e:
         return JsonResponse({"error": _safe_refused(e, "Unable to submit flag.")}, status=400)
-    return JsonResponse({"flag": render_to_string("beetles/includes/fact_game_flagged.html", {"species": fact_game.species_link(row)}, request)})
+    return JsonResponse({
+        "ok": True,
+        "flag": render_to_string(
+            "beetles/includes/fact_game_flagged.html",
+            {"species": fact_game.species_link(row)},
+            request,
+        ),
+    })

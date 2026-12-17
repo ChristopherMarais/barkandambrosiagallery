@@ -15,9 +15,9 @@ ORIENTATIONS = (
     ("ventral", "Ventral", "Underside / belly view"),
     ("frontal", "Frontal", "Head-on / face view"),
     ("posterior", "Posterior", "Rear / declivity view"),
-    ("oblique", "Oblique", "Angled 3/4 view"),
-    ("label", "Specimen label", "Pinned paper label, not a beetle"),
-    ("unclear", "Unclear", "Too blurry, partial, or cannot tell"),
+    ("oblique", "Oblique", "Any tilted or angled 3/4 view (between top, side, underside, front, or rear)"),
+    ("label", "Not a beetle", ""),
+    ("unclear", "Unclear", ""),
 )
 
 ORIENTATION_KEYS = tuple(key for key, _, _ in ORIENTATIONS)

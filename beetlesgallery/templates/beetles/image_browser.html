@@ -465,15 +465,17 @@
       return parsed.pathname + parsed.search;
   }
 
-  function ensureFilterOptionsLoaded() {
+  function ensureFilterOptionsLoaded(silent) {
       if (filtersLoaded) return Promise.resolve();
       if (filtersPromise) return filtersPromise;
       filtersLoading = true;
       const cleanLoc = stripPartialParam(window.location.href);
       const url = FILTERS_URL + cleanLoc.search;
+      const headers = { 'Accept': 'application/json' };
+      if (silent) headers['X-Background-Prefetch'] = '1';
       filtersPromise = fetch(url, {
           credentials: 'same-origin',
-          headers: { 'Accept': 'application/json' }
+          headers: headers
       })
       .then(res => {
           if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -979,7 +981,7 @@
 
   function scheduleIdleFilterPreload() {
     if (filtersLoaded || filtersLoading) return;
-    const trigger = () => { if (!filtersLoaded && !filtersLoading) ensureFilterOptionsLoaded(); };
+    const trigger = () => { if (!filtersLoaded && !filtersLoading) ensureFilterOptionsLoaded(true); };
     if (typeof window.requestIdleCallback === 'function') {
       window.requestIdleCallback(trigger, { timeout: 1200 });
     } else {

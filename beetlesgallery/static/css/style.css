@@ -1083,6 +1083,9 @@
   .cursor-default {
     cursor: default;
   }
+  .cursor-not-allowed {
+    cursor: not-allowed;
+  }
   .cursor-pointer {
     cursor: pointer;
   }
@@ -1097,9 +1100,6 @@
   }
   .scroll-mt-16 {
     scroll-margin-top: calc(var(--spacing) * 16);
-  }
-  .scroll-mt-24 {
-    scroll-margin-top: calc(var(--spacing) * 24);
   }
   .list-outside {
     list-style-position: outside;
@@ -1343,10 +1343,6 @@
     border-top-left-radius: 0.25rem;
     border-top-right-radius: 0.25rem;
   }
-  .rounded-t-2xl {
-    border-top-left-radius: var(--radius-2xl);
-    border-top-right-radius: var(--radius-2xl);
-  }
   .rounded-t-sm {
     border-top-left-radius: var(--radius-sm);
     border-top-right-radius: var(--radius-sm);
@@ -1580,6 +1576,12 @@
     background-color: color-mix(in srgb, #f0fdf4 40%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-green-50) 40%, transparent);
+    }
+  }
+  .bg-green-50\/70 {
+    background-color: color-mix(in srgb, #f0fdf4 70%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-green-50) 70%, transparent);
     }
   }
   .bg-green-100 {
@@ -2457,9 +2459,6 @@
   .disabled\:hover\:bg-transparent:disabled:hover {
     background-color: transparent;
   }
-  .has-checked\:border-gray-600:has(:checked) {
-    border-color: var(--color-gray-600);
-  }
   .has-checked\:border-gray-700:has(:checked) {
     border-color: var(--color-gray-700);
   }
@@ -2536,9 +2535,6 @@
     .sm\:max-w-2xl {
       max-width: var(--container-2xl);
     }
-    .sm\:max-w-md {
-      max-width: var(--container-md);
-    }
     .sm\:min-w-0 {
       min-width: 0px;
     }
@@ -2580,9 +2576,6 @@
     }
     .sm\:gap-y-1\.5 {
       row-gap: calc(var(--spacing) * 1.5);
-    }
-    .sm\:rounded-2xl {
-      border-radius: var(--radius-2xl);
     }
     .sm\:p-0 {
       padding: 0px;
@@ -3162,7 +3155,7 @@
   #nav-loading-indicator {
     position: fixed;
     inset: 0;
-    z-index: 60;
+    z-index: 94;
     display: flex;
     align-items: center;
     justify-content: center;

@@ -188,4 +188,4 @@ class PageTests(SelectCase):
             self.assertIn(marker, page)
         how = self.client.get(reverse("game_how")).content.decode()
         self.assertIn('data-testid="how-select"', how)
-        self.assertIn("Find Them All at level 3", how)
+        self.assertRegex(how, r"Find Them All(?: and [^,]+)? at level 3")

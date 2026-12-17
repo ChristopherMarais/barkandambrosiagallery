@@ -1,8 +1,8 @@
 """
 Views and JSON/export endpoints for the Morphology game (docs/morph_game.md):
 - /game/morphology/                     Main Morphology page (honors ?submode=locate|match|pair)
-- /game/morphology/locate/              Dedicated Morpho Locate page (check_photo)
-- /game/morphology/pair/                Dedicated Morpho Pair page (match_beetle)
+- /game/morphology/locate/              Dedicated Morphology Map page (check_photo)
+- /game/morphology/pair/                Dedicated Morphology Picker page (match_beetle)
 - /game/morphology/next/                POST: next question card HTML
 - /game/morphology/answer/              POST: submit answer + pin, return result card + updated stats + events
 - /game/morphology/flag/                POST: post-answer flag on the underlying KG morphology fact
@@ -22,8 +22,20 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from . import fact_game, game, game_crops, game_feedback, game_levels, game_rewards, game_scale, game_views, morph_game
+from . import (
+    fact_game,
+    game,
+    game_answer_review,
+    game_crops,
+    game_feedback,
+    game_levels,
+    game_rewards,
+    game_scale,
+    game_views,
+    morph_game,
+)
 from . import morph_game_rules as rules
+from . import morph_game_scores as morph_scores
 from .areas import GAME_FLAG, GAME_PLAY, TAXONOMY_DOWNLOAD, area_required, has_area
 from .knowledge_people import Refused
 from .knowledge_sheet import cell
@@ -38,6 +50,7 @@ GROUP_KEY = "morph_game_group"
 GONE = "That specimen question is no longer active. Here is another."
 
 _BODY_GROUP_LABELS = dict(rules.BODY_GROUPS)
+_MAP_BODY_GROUP_LABELS = dict(rules.MAP_BODY_GROUPS)
 
 # Explicit allowlist of safe, static user-actionable Refused validation messages (never reflects raw exceptions)
 _SAFE_REFUSED_MESSAGES = frozenset({
@@ -50,6 +63,7 @@ _SAFE_REFUSED_MESSAGES = frozenset({
     "Please mark the body part, or pick Not visible or Skip.",
     "Please pick Yes, No, Not visible, or Skip.",
     "Please choose one of the beetle photos.",
+    "Please select matching beetles or choose None of the visible beetles match.",
     "Unsupported question format.",
     "Please answer first.",
     "There is no fact to flag here.",
@@ -57,14 +71,58 @@ _SAFE_REFUSED_MESSAGES = frozenset({
 })
 
 
+_SAFE_FLAG_ERRORS = {
+    "Please answer first.": "Please answer first.",
+    "There is no fact to flag here.": "There is no fact to flag here.",
+    "Your flags are not sent just now. You can still question the fact on its species page.": (
+        "Your flags are not sent just now. You can still question the fact on its species page."
+    ),
+    "Please say why you are flagging this fact.": "Please say why you are flagging this fact.",
+    "Please explain it in a note.": "Please explain it in a note.",
+    "Please pick a reason to flag this fact.": "Please pick a reason to flag this fact.",
+    "The comment is empty.": "The comment is empty.",
+    "That is a lot of comments in one hour. Please try again later.": "That is a lot of comments in one hour. Please try again later.",
+    "This fact is no longer shown.": "This fact is no longer shown.",
+    "This fact is not open for votes and comments.": "This fact is not open for votes and comments.",
+}
+
+
+def _safe_flag_error(exc):
+    raw = str(exc)
+    if raw in _SAFE_FLAG_ERRORS:
+        return _SAFE_FLAG_ERRORS[raw]
+    if raw.startswith("Please keep it under"):
+        return "Please keep your comment shorter."
+    return "Unable to submit flag."
+
+
 def _safe_refused_message(exc, fallback="Request could not be processed."):
     return fallback
 
 
-def _morph_locked(info):
-    """Whether Morphology is gated behind an unearned level perk (activates once MORPHOLOGY perk exists)."""
-    morph_perk = getattr(game_levels, "MORPHOLOGY", None)
+def _morph_pair_locked(info):
+    """Whether Morphology Picker is gated behind its level perk (Level 3; Morphology Map is open from Level 1)."""
+    morph_perk = getattr(game_levels, "MORPH_PAIR", getattr(game_levels, "MORPHOLOGY", None))
     return bool(morph_perk and morph_perk not in info["perks"])
+
+
+def _morph_locked(info):
+    """Backward-compatible alias for Morphology Picker gating."""
+    return _morph_pair_locked(info)
+
+
+def _row_is_locked_pair(user, raw_id, info):
+    """True when ``raw_id`` refers to a MATCH_BEETLE row belonging to ``user`` while Morphology Picker is locked."""
+    if not _morph_pair_locked(info):
+        return False
+    clean_id = str(raw_id or "").strip()
+    if not clean_id.isdigit() or len(clean_id) > 15:
+        return False
+    return MorphGameAnswer.objects.filter(
+        pk=int(clean_id),
+        player=user,
+        format=MorphGameAnswer.Format.MATCH_BEETLE,
+    ).exists()
 
 
 def _progress_payload(prog):
@@ -166,9 +224,12 @@ def _filters(request, info=None, forced_submode=None):
     else:
         submode = rules.canonical_submode(request.session.get(SUBMODE_KEY, ""))
 
+    valid_regions = _MAP_BODY_GROUP_LABELS if submode == "locate" else _BODY_GROUP_LABELS
     if "region" in request.POST:
         raw_reg = request.POST["region"].strip().lower()
-        request.session[REGION_KEY] = raw_reg if raw_reg in _BODY_GROUP_LABELS else ""
+        request.session[REGION_KEY] = raw_reg if raw_reg in valid_regions else ""
+    elif request.session.get(REGION_KEY, "") not in valid_regions:
+        request.session[REGION_KEY] = ""
     if "group" in request.POST:
         raw_grp = _sync_group_preference(request.user, request.POST["group"].strip()[:120], info)
         request.session[GROUP_KEY] = raw_grp
@@ -246,11 +307,16 @@ def _serve_crop(roi, size):
 def _render_page(request, *, forced_submode=None):
     """Shared renderer for /game/morphology/, /game/morphology/locate/, and /game/morphology/pair/."""
     info = game_levels.for_player(request.user)
-    if _morph_locked(info):
+    pair_locked = _morph_pair_locked(info)
+    if forced_submode is not None and rules.canonical_submode(forced_submode) == "match" and pair_locked:
         return redirect("game_unlocks")
     submode, region, group = _filters(request, info=info, forced_submode=forced_submode)
+    if submode == "match" and pair_locked:
+        return redirect("game_unlocks")
+    if pair_locked and submode == "":
+        submode = "locate"
     active_submode = _active_submode(submode)
-    is_available = morph_game.available()
+    is_available = morph_game.available(submode="locate") if submode == "locate" else morph_game.available()
     active_rank, _, active_value = group.partition(":") if group else ("", "", "")
     available_games = set(game_levels.games(info["perks"]))
     choose_game = game_levels.CHOOSE_GAME in info["perks"]
@@ -277,11 +343,29 @@ def _render_page(request, *, forced_submode=None):
         initial_card = ""
         focus_label = _focus_label(region, group)
     orient_url, orient_on = _orient_nav_context()
+    pts = morph_scores.point_values()
+    morph_pts = {
+        "open_large": f"{rules.scale_part_points(pts['open_pin'], rules.RADIUS_LARGE):g}",
+        "open_med": f"{rules.scale_part_points(pts['open_pin'], rules.RADIUS_MEDIUM):g}",
+        "open_fine": f"{rules.scale_part_points(pts['open_pin'], rules.RADIUS_FINE):g}",
+        "check_large": f"{rules.scale_part_points(pts['work'], rules.RADIUS_LARGE):g}",
+        "check_med": f"{rules.scale_part_points(pts['work'], rules.RADIUS_MEDIUM):g}",
+        "check_fine": f"{rules.scale_part_points(pts['work'], rules.RADIUS_FINE):g}",
+        "bonus_large": f"{rules.scale_part_points(pts['consensus_bonus'], rules.RADIUS_LARGE):g}",
+        "bonus_med": f"{rules.scale_part_points(pts['consensus_bonus'], rules.RADIUS_MEDIUM):g}",
+        "bonus_fine": f"{rules.scale_part_points(pts['consensus_bonus'], rules.RADIUS_FINE):g}",
+        "not_visible": f"{pts['not_visible']:g}",
+        "match": f"{pts['match']:g}",
+        "match_wrong": f"{round(0.5 * pts['match'], 2):g}",
+    }
     context = {
         "page_title": _page_title(submode),
         "active_submode": active_submode,
-        "locked_submode": active_submode if forced_submode is not None else "",
+        "locked_submode": active_submode if (forced_submode is not None or pair_locked) else "",
+        "morph_pair_locked": pair_locked,
+        "morph_pair_unlock_level": game_levels.morph_pair_level(),
         "available": is_available,
+        "morph_pts": morph_pts,
         "initial_card": initial_card,
         "level_pct": prog_payload["level_pct"],
         "today_done": prog_payload["today"],
@@ -298,7 +382,7 @@ def _render_page(request, *, forced_submode=None):
             else None
         ),
         "focus_ranks": focus_ranks,
-        "body_groups": rules.BODY_GROUPS,
+        "body_groups": rules.MAP_BODY_GROUPS if submode == "locate" else rules.BODY_GROUPS,
         "focus_label": focus_label,
         "focus_summary": "" if focus_label == "Focus" else focus_label,
         "orient_url": orient_url,
@@ -308,14 +392,8 @@ def _render_page(request, *, forced_submode=None):
         "choose_game_level": game_levels.perk_level(game_levels.CHOOSE_GAME),
         "source_on": fact_game.available(),
         "can_flag_photo": has_area(request.user, GAME_FLAG),
-        "report_reasons": [
-            (value, label, game_views.FEED_REPORT_HINTS.get(value, ""))
-            for value, label in game_views.FEED_REPORT_REASONS
-        ],
-        "review_report_reasons": [
-            (value, label, game_views.FEED_REPORT_HINTS.get(value, ""))
-            for value, label in game_views.REVIEW_REPORT_REASONS
-        ],
+        "report_reasons": morph_game.IMAGE_REPORT_REASONS,
+        "review_report_reasons": morph_game.IMAGE_REVIEW_REPORT_REASONS,
         "report_note_max": game_views.REPORT_NOTE_MAX,
         **morph_game.player_stats(request.user),
     }
@@ -330,13 +408,13 @@ def page(request):
 
 @area_required(GAME_PLAY)
 def locate_page(request):
-    """Dedicated Morpho Locate game page (check_photo)."""
+    """Dedicated Morphology Map game page (check_photo)."""
     return _render_page(request, forced_submode="locate")
 
 
 @area_required(GAME_PLAY)
 def pair_page(request):
-    """Dedicated Morpho Pair game page (match_beetle)."""
+    """Dedicated Morphology Picker game page (match_beetle)."""
     return _render_page(request, forced_submode="pair")
 
 
@@ -344,9 +422,23 @@ def pair_page(request):
 @require_POST
 def next_question(request):
     info = game_levels.for_player(request.user)
-    if _morph_locked(info):
-        return JsonResponse({"error": "Morphology is not unlocked yet."}, status=403)
-    card, label = _question_html(request, info=info)
+    pair_locked = _morph_pair_locked(info)
+    if "submode" in request.POST:
+        req_submode = rules.canonical_submode(request.POST["submode"])
+        if req_submode == "match" and pair_locked:
+            return JsonResponse(
+                {"error": f"{game_levels.MORPH_PAIR_NAME} unlocks at level {game_levels.morph_pair_level()}."},
+                status=403,
+            )
+    submode, region, group = _filters(request, info=info)
+    if submode == "match" and pair_locked:
+        return JsonResponse(
+            {"error": f"{game_levels.MORPH_PAIR_NAME} unlocks at level {game_levels.morph_pair_level()}."},
+            status=403,
+        )
+    if pair_locked and submode == "":
+        submode = "locate"
+    card, label = _question_html(request, info=info, submode=submode, region=region, group=group)
     return JsonResponse({"card": card, "focus_label": label})
 
 
@@ -355,10 +447,15 @@ def next_question(request):
 def answer(request):
     """Record one Morphology answer and return the result card (or next question after Skip)."""
     info = game_levels.for_player(request.user)
-    if _morph_locked(info):
-        return JsonResponse({"error": "Morphology is not unlocked yet."}, status=403)
     sent = request.POST.get("id", "")
+    if _row_is_locked_pair(request.user, sent, info):
+        return JsonResponse(
+            {"error": f"{game_levels.MORPH_PAIR_NAME} unlocks at level {game_levels.morph_pair_level()}."},
+            status=403,
+        )
     pick = request.POST.get("pick", "")
+    pick_slots = request.POST.getlist("pick_slots")
+    not_visible_slots = request.POST.getlist("not_visible_slots")
     is_skip = pick.strip().lower() == MorphGameAnswer.Choice.SKIP
     before = game_rewards.progress(request.user) if not is_skip else None
     try:
@@ -372,9 +469,14 @@ def answer(request):
             pin_y=request.POST.get("pin_y"),
             text=request.POST.get("text", ""),
             seconds=request.POST.get("seconds"),
+            pick_slots=pick_slots or None,
+            not_visible_slots=not_visible_slots or None,
         )
     except morph_game.Gone:
-        card, label = _question_html(request, GONE, info=info)
+        submode, region, group = _filters(request, info=info)
+        if _morph_pair_locked(info) and submode != "locate":
+            submode = "locate"
+        card, label = _question_html(request, GONE, info=info, submode=submode, region=region, group=group)
         return JsonResponse({"card": card, "focus_label": label})
     except Refused as exc:
         return JsonResponse({"error": _safe_refused_message(exc)}, status=400)
@@ -382,17 +484,31 @@ def answer(request):
     if row.choice in rules.JUDGED:
         card = _result_html(request, row)
     else:
-        card, _ = _question_html(request, info=info)
+        submode, region, group = _filters(request, info=info)
+        if _morph_pair_locked(info) and submode != "locate":
+            submode = "locate"
+        card, _ = _question_html(request, info=info, submode=submode, region=region, group=group)
 
     events = []
     progress_payload = None
+    points_val = None
+    celebrate = None
     if row.choice in rules.JUDGED:
         now = game_rewards.progress(request.user)
         progress_payload = _progress_payload(now)
-        if fresh and before is not None:
-            events = game_rewards.play_events(request.user, before, now=now)
+        points_val = round(float(row.points or 0.0), 2)
+        if fresh:
+            if before is not None:
+                events = game_rewards.play_events(request.user, before, now=now)
+            celebrate = game_answer_review.celebrate_points(
+                points_val,
+                verified=bool(row.right is True or row.pin_hit is True),
+                complete=True,
+            )
 
-    payload = {"card": card, "stats": _stats_html(request), "events": events}
+    payload = {"card": card, "stats": _stats_html(request), "events": events, "celebrate": celebrate}
+    if points_val is not None:
+        payload["points"] = points_val
     if progress_payload is not None:
         payload["progress"] = progress_payload
     return JsonResponse(payload)
@@ -403,9 +519,12 @@ def answer(request):
 def flag(request):
     """Post-answer flag on the question's morphology KnowledgeFact."""
     info = game_levels.for_player(request.user)
-    if _morph_locked(info):
-        return JsonResponse({"error": "Morphology is not unlocked yet."}, status=403)
     sent = request.POST.get("id", "")
+    if _row_is_locked_pair(request.user, sent, info):
+        return JsonResponse(
+            {"error": f"{game_levels.MORPH_PAIR_NAME} unlocks at level {game_levels.morph_pair_level()}."},
+            status=403,
+        )
     try:
         row = morph_game.flag(
             request.user,
@@ -413,20 +532,20 @@ def flag(request):
             request.POST.get("reason", ""),
             request.POST.get("text", ""),
         )
-    except Refused:
+    except Refused as exc:
         logger.warning(
             "Morph flag refused for user=%s, id=%r",
             getattr(request.user, "pk", None),
             sent,
             exc_info=True,
         )
-        return JsonResponse({"error": "Unable to submit flag."}, status=400)
+        return JsonResponse({"error": _safe_flag_error(exc)}, status=400)
     html = render_to_string(
         "beetles/includes/fact_game_flagged.html",
         {"species": morph_game.species_link(row)},
         request,
     )
-    return JsonResponse({"flag": html})
+    return JsonResponse({"ok": True, "flag": html})
 
 
 @area_required(GAME_FLAG, on_denied="json")
@@ -438,8 +557,6 @@ def report_image(request):
     Unanswered questions auto-skip cleanly and return a fresh question card; answered questions stay on screen.
     """
     info = game_levels.for_player(request.user)
-    if _morph_locked(info):
-        return JsonResponse({"error": "Morphology is not unlocked yet."}, status=403)
     if (request.content_type or "").startswith("application/json"):
         try:
             data = json.loads(request.body.decode("utf-8") or "{}")
@@ -451,6 +568,11 @@ def report_image(request):
         data = request.POST
 
     raw_id = str(data.get("id", "")).strip()
+    if _row_is_locked_pair(request.user, raw_id, info):
+        return JsonResponse(
+            {"error": f"{game_levels.MORPH_PAIR_NAME} unlocks at level {game_levels.morph_pair_level()}."},
+            status=403,
+        )
     if not raw_id.isdigit() or len(raw_id) > 15:
         return JsonResponse({"error": "Unknown question."}, status=404)
     row = MorphGameAnswer.objects.filter(pk=int(raw_id), player=request.user).first()
@@ -481,8 +603,8 @@ def report_image(request):
         return JsonResponse({"error": "Unknown beetle."}, status=404)
 
     reason = str(data.get("reason") or "").strip()
-    feed_reasons = dict(game_views.FEED_REPORT_REASONS)
-    review_reasons = dict(game_views.REVIEW_REPORT_REASONS)
+    feed_reasons = {k for k, _lbl, _hint in morph_game.IMAGE_REPORT_REASONS}
+    review_reasons = {k for k, _lbl, _hint in morph_game.IMAGE_REVIEW_REPORT_REASONS}
     if reason not in feed_reasons and reason not in review_reasons:
         return JsonResponse({"error": "Please choose a reason."}, status=400)
     if reason in review_reasons and row.choice not in rules.JUDGED:
@@ -510,7 +632,10 @@ def report_image(request):
             answered_at=timezone.now(),
         )
         if updated:
-            card, focus_label = _question_html(request, info=info)
+            submode, region, group = _filters(request, info=info)
+            if _morph_pair_locked(info) and submode != "locate":
+                submode = "locate"
+            card, focus_label = _question_html(request, info=info, submode=submode, region=region, group=group)
             prog = game_rewards.progress(request.user)
             return JsonResponse({
                 "ok": True,

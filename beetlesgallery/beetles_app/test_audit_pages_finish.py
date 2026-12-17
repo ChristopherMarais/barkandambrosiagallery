@@ -82,8 +82,9 @@ class DetailHeaderAndToolbarTests(PageBehaviourCase):
         elements = Outline(page).elements
         self.assertNotIn("roi-toolbar", elements["report-roi-btn"]["inside"])
         self.assertIn("roi-photo", elements["report-roi-btn"]["inside"])
-        # its behaviour is kept: the menu, the post and hiding with the box
-        self.assertEqual(elements["report-roi-menu"]["data-url"], reverse("report_roi", args=[self.roi.id]))
+        # its behaviour is kept: canonical flag modal, the post and hiding with the box
+        self.assertEqual(elements["report-roi-btn"]["data-url"], reverse("report_roi", args=[self.roi.id]))
+        self.assertIn("flag-roi-dialog", elements)
         self.assertIn("flag.addEventListener('click'", page)
         self.assertIn('#roi-photo[data-box="hidden"]) #report-roi-wrap { display: none; }', page)
 

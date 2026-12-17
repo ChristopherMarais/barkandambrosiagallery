@@ -81,6 +81,7 @@ urlpatterns = [
     path('taxonomy/unlock/', knowledge_edit_views.taxon_edit_unlock, name='taxon_edit_unlock'),
     # Species, genus, tribe and subfamily pages: images, names and what the literature says (knowledge_views.py)
     path('taxonomy/species/<str:species_id>/', knowledge_views.species_page, name='species_page'),
+    path('taxonomy/species/<str:species_id>/publications/', knowledge_views.species_publications, name='species_publications'),
     path('taxonomy/species/<str:species_id>/facts.csv', knowledge_views.species_csv, name='species_csv'),
     path('taxonomy/find/', knowledge_views.taxon_find, name='taxon_find'),
     path('taxonomy/morphology-glossary/', knowledge_views.morphology_glossary, name='morphology_glossary'),
@@ -103,6 +104,7 @@ urlpatterns = [
     path('taxonomy/facts/<path:fact_id>/comment/', knowledge_views.fact_comment, name='fact_comment'),
     path('taxonomy/facts/<path:fact_id>/', knowledge_views.fact_card, name='fact_card'),   # path: some ids have a slash
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/$', knowledge_views.group_page, name='group_page'),
+    re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/publications/$', knowledge_views.group_publications, name='group_publications'),
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/shared/$', knowledge_views.group_shared, name='group_shared'),
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/facts\.csv$', knowledge_views.group_csv, name='group_csv'),
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/open/$', knowledge_views.group_open, name='group_open'),
@@ -128,6 +130,7 @@ urlpatterns = [
     path('beetles/<uuid:beetle_id>/', beetles_views.beetle_detail, name='beetle_detail'),
     path('beetles/<uuid:beetle_id>/report/', roi_reports.report_roi, name='report_roi'),
     path('images/<uuid:asset_id>/preview/', beetles_views.image_preview_serve, name='image_preview'),
+    path('images/<uuid:asset_id>/card/', beetles_views.image_card_preview_serve, name='image_card_preview'),
 
     # --- Tools ---
     path('upload/', beetles_views.upload_file, name='upload'),
@@ -149,6 +152,7 @@ urlpatterns = [
     path('tools/key/step/', knowledge_key_views.key_step, name='ai_key_step'),
     path('tools/key/tree/', knowledge_key_views.key_tree, name='ai_key_tree'),
     path('tools/annotate/', beetles_views.tool_annotate, name='tool_annotate'),
+    path('tools/annotate/featured-species-photo/', beetles_views.toggle_species_featured_photo, name='toggle_species_featured_photo'),
     path('tools/predictions/', beetles_views.upload_predictions, name='upload_predictions'),
     path('tools/predictions/<uuid:job_id>/', beetles_views.upload_predictions_status, name='upload_predictions_status'),
     path('tools/bulk-validate/', bulk_validate.bulk_validate, name='bulk_validate'),

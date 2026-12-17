@@ -24,12 +24,12 @@ class GamePageSiteChangesTests(SimpleTestCase):
         self.assertIn("if (e.data && e.data.prefs) renderPrefs(e.data.prefs);", start)
         self.assertLess(start.index("renderPrefs(e.data.prefs)"), start.index("showError(e.message)"))
 
-    def test_level_pop_falls_back_to_level_one(self):
-        self.assertIn('event.badge || "level-1"', js_function("levelPop"))
-        self.assertNotIn("scale-chip-none", js_function("levelPop"))
-
-    def test_badge_pop_card_in_its_colours(self):
-        badge = js_function("badgePop")
-        self.assertIn('"scale-card-" + event.tier', badge)
-        self.assertIn('event.colour || "#6b7280"', badge)   # a tier without a class still gets its colour
-        self.assertIn('card.className = "level-pop-card" + (cardClass ? " " + cardClass : "");', js_function("showPop"))
+    def test_level_and_badge_popups_share_unified_accent_and_icon_fallbacks(self):
+        popups_js = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "js" / "game_popups.js").read_text(encoding="utf-8")
+        popups_css = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "css" / "game_popups.css").read_text(encoding="utf-8")
+        self.assertIn("window.GamePopups.show(event", js_function("toast"))
+        self.assertIn('level: "fi-rr-egg"', popups_js)
+        self.assertIn('badge: "fi-rr-medal"', popups_js)
+        self.assertIn('box.style.setProperty("--gp-accent", colour)', popups_js)
+        self.assertIn("border-left: 4px solid var(--gp-accent, #9ca3af);", popups_css)
+        self.assertIn("background: #4b5563;", popups_css)

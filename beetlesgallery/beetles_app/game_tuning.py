@@ -194,6 +194,35 @@ GROUPS = [
            "Naming and Similarity: a gain is multiplied by 1 + spread × (2p − 1), where p is how hard the "
            "beetle is among all beetles (0 easiest, 1 hardest), and a loss by 1 − spread × (2p − 1). So the hardest "
            "pay up to this share more and cost this share less when missed. 0 turns it off.", 0, 0.95, 0.05),
+        _t("GAME_CHECK_RATIO_NEW", "Check share while calibrating", 0.6,
+           "Share of known check items across games while a player is calibrating reliability or recovering from "
+           "low check accuracy.", 0.05, 0.95, 0.05),
+        _t("GAME_CHECK_RATIO_KNOWN", "Check share once calibrated", 0.2,
+           "Share of known check items once calibrated and reliable, leaving most answers for open scientific work.",
+           0.05, 0.9, 0.05),
+        _t("GAME_CHECK_RATIO_EXPERT", "Check share for proven experts", 0.1,
+           "Share of known spot-check items for proven experts so about 90% of their effort goes to open work.",
+           0.01, 0.5, 0.01),
+    ]),
+    ("Morphology: Morphology Map and Morphology Picker", [
+        _t("GAME_POINTS_MORPH_OPEN_PIN", "Morphology Map: open pin (medium part)", 3.0,
+           "Base upfront points for an open anatomy pin on a medium part (scaled 0.7x for large parts, 1.5x for fine parts, rounded to 0.5).",
+           0, 50, 0.5),
+        _t("GAME_POINTS_MORPH_CHECK", "Morphology Map: verified pin check (medium part)", 5.0,
+           "Base points for hitting a settled gold or consensus pin check on a medium part (scaled by part size; missing costs the same amount).",
+           0, 50, 0.5),
+        _t("GAME_POINTS_MORPH_BONUS", "Morphology Map: consensus bonus (medium part)", 3.0,
+           "Base retroactive bonus added when an unsettled pin settles in agreement (scaled by part size).",
+           0, 50, 0.5),
+        _t("GAME_POINTS_MORPH_NOT_VISIBLE", "Morphology Map: not visible (open or agreed)", 0.5,
+           "Flat small positive reward for marking an open or agreed body part as not visible in this photo. Never paid when the part is settled as visible.",
+           0, 5, 0.25),
+        _t("GAME_POINTS_MORPH_WRONG", "Morphology Map: wrong legacy trait option", 5.0,
+           "Penalty magnitude for a wrong trait option on legacy Morphology Map trait checks.",
+           0, 50, 0.5),
+        _t("GAME_POINTS_MORPH_MATCH", "Morphology Picker: correct beetle", 20.0,
+           "Points for pairing the matching beetle in Morphology Picker or spotlight multiple choice (a wrong pick costs half).",
+           0, 50, 0.5),
     ]),
 ]
 TUNABLES = {t["key"]: dict(t, group=g) for g, items in GROUPS for t in items}
@@ -297,6 +326,7 @@ def _grid_worth(weight, pair, rank, size, ladder=True):
 def examples():
     """[(game, what, points)] for typical answers, so the effect of a change is easy to see."""
     from .game_scoring import pair_points, select_points, wrong_cost
+    from .morph_game_rules import RADIUS_FINE, RADIUS_LARGE, RADIUS_MEDIUM, scale_part_points
 
     v, rank, pair, w = numbers()
     k, cap = wrong_cost(), v["GAME_POINTS_CONSENSUS_CAP"]
@@ -334,6 +364,27 @@ def examples():
         ("Any game", "Skip (Naming, Similarity)", -v["GAME_POINTS_UNSURE"]),
         ("Any game", "Skip (Odd One Out, Find Them All)", v["GAME_POINTS_ODD_SKIP"]),
         ("Any game", "Taking part (added to every real answer)", v["GAME_POINTS_PARTICIPATION"]),
+        ("Morphology Map", "Open pin, large easy part (e.g. pronotum)",
+         scale_part_points(v["GAME_POINTS_MORPH_OPEN_PIN"], RADIUS_LARGE)),
+        ("Morphology Map", "Open pin, medium part (e.g. head, declivity)",
+         scale_part_points(v["GAME_POINTS_MORPH_OPEN_PIN"], RADIUS_MEDIUM)),
+        ("Morphology Map", "Open pin, fine hard part (e.g. scutellum, antenna)",
+         scale_part_points(v["GAME_POINTS_MORPH_OPEN_PIN"], RADIUS_FINE)),
+        ("Morphology Map", "Verified pin check on target, large part",
+         scale_part_points(v["GAME_POINTS_MORPH_CHECK"], RADIUS_LARGE)),
+        ("Morphology Map", "Verified pin check on target, medium part",
+         scale_part_points(v["GAME_POINTS_MORPH_CHECK"], RADIUS_MEDIUM)),
+        ("Morphology Map", "Verified pin check on target, fine part",
+         scale_part_points(v["GAME_POINTS_MORPH_CHECK"], RADIUS_FINE)),
+        ("Morphology Map", "Verified pin check missed, medium part",
+         -scale_part_points(v["GAME_POINTS_MORPH_CHECK"], RADIUS_MEDIUM)),
+        ("Morphology Map", "Open pin plus consensus bonus, medium part",
+         scale_part_points(v["GAME_POINTS_MORPH_OPEN_PIN"], RADIUS_MEDIUM)
+         + scale_part_points(v["GAME_POINTS_MORPH_BONUS"], RADIUS_MEDIUM)),
+        ("Morphology Map", "Not visible in this photo (open or agreed)", v["GAME_POINTS_MORPH_NOT_VISIBLE"]),
+        ("Morphology Map", "Not visible in this photo (part visible in reference)", 0.0),
+        ("Morphology Picker", "Correct beetle", v["GAME_POINTS_MORPH_MATCH"]),
+        ("Morphology Picker", "Wrong beetle", -0.5 * v["GAME_POINTS_MORPH_MATCH"]),
     ]
     return [(game, what, round(p, 2)) for game, what, p in rows]
 
@@ -527,6 +578,9 @@ def checks():
                       for truth in range(len(RANKS)) for d in range(truth))
     sizes = [int(s) for s in GRID_SIZES]
     from .game_grid_ladder import ODD_SHAPES
+    from .morph_game_rules import RADIUS_LARGE, scale_part_points
+
+    large_open = scale_part_points(v["GAME_POINTS_MORPH_OPEN_PIN"], RADIUS_LARGE)
 
     guesses, taps = {shape: odd_guess(*shape) for shape in ODD_SHAPES}, {n: select_tap_all(n) for n in sizes}
     factor = [v["GAME_GRID_SIZE_FACTOR"][s] for s in GRID_SIZES]
@@ -593,6 +647,11 @@ def checks():
          "Naming experts' labels reach curators as trusted: below 85% that trust is not earned."),
         ("The AI's bar is at least a Naming expert's", v["GAME_REF_MODEL_MIN_PRECISION"] >= v["GAME_TRUST_MIN_ACCURACY"],
          "The AI counts fully only when it is at least as accurate as a person must be to count fully."),
+        ("Morphology Map: 'Not visible' earns far less than pinning",
+         0 <= v["GAME_POINTS_MORPH_NOT_VISIBLE"] < large_open,
+         f"Calling an open photo not visible earns +{v['GAME_POINTS_MORPH_NOT_VISIBLE']:g}, against "
+         f"+{large_open:g} for the easiest large-part open pin (and 0 on settled visible checks), so honest "
+         "reports earn a small reward without encouraging farming."),
         *difficulty_checks(v, rank, pair, w),
     ]
 

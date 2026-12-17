@@ -37,7 +37,8 @@ class PressedTests(SimpleTestCase):
     def test_busy_buttons_stay_tappable_so_a_tap_is_never_silent(self):
         self.assertNotIn('id="back" disabled', PAGE)
         self.assertIn('id="back" aria-disabled="true"', PAGE)
-        self.assertIn('setOff($("back"), busy || !(previous || previousUrl));', PAGE)
+        self.assertIn('setOff($("back"), busy || !hasMixedPrevious());', PAGE)
+        self.assertIn("previous || previousUrl", PAGE)
         self.assertIn('setOff($("skip"), busy);', PAGE)
         self.assertIn("function setOff(btn, off)", PAGE)
 

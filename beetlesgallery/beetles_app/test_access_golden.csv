@@ -215,10 +215,14 @@ group_open,GET,sign in,no access,no access,no access,no access,no access,no acce
 group_open,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to group_page,no access,no access,to group_page
 group_page,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 group_page,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+group_publications,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+group_publications,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 group_shared,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
 group_shared,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 image_browser,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 image_browser,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+image_card_preview,GET,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+image_card_preview,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 image_preview,GET,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
 image_preview,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 imageasset-classify,DELETE,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
@@ -298,10 +302,10 @@ login,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,
 login,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 logout,GET,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 logout,POST,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser
-morph_game,GET,sign in,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks
-morph_game,POST,sign in,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks
+morph_game,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+morph_game,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 morph_game_answer,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
-morph_game_answer,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access
+morph_game_answer,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 morph_game_crop,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
 morph_game_crop,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 morph_game_export_csv,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
@@ -309,13 +313,13 @@ morph_game_export_csv,POST,sign in,wrong method,wrong method,wrong method,wrong 
 morph_game_export_json,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 morph_game_export_json,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 morph_game_flag,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
-morph_game_flag,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access
+morph_game_flag,POST,sign in,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
 morph_game_next,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
-morph_game_next,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access
+morph_game_next,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 morph_game_report_image,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
-morph_game_report_image,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access
-morph_locate_game,GET,sign in,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks
-morph_locate_game,POST,sign in,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks
+morph_game_report_image,POST,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+morph_locate_game,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+morph_locate_game,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 morph_pair_game,GET,sign in,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks
 morph_pair_game,POST,sign in,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks
 morphology_glossary,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
@@ -378,6 +382,8 @@ species_images,GET,bad request,bad request,bad request,bad request,bad request,b
 species_images,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 species_page,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 species_page,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+species_publications,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+species_publications,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 start_batch_download,GET,sign in,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser
 start_batch_download,POST,sign in,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser,to beetles_image_browser
 stream_updates,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
@@ -408,6 +414,8 @@ taxonomy_tree_data,GET,sign in,page,page,page,page,page,page,page,page,page,page
 taxonomy_tree_data,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 team,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 team,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+toggle_species_featured_photo,GET,sign in,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+toggle_species_featured_photo,POST,sign in,no access,no access,bad request,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
 tool_annotate,GET,sign in,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
 tool_annotate,POST,sign in,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
 tool_classify,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page

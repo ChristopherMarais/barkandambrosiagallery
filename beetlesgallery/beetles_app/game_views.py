@@ -31,7 +31,7 @@ from . import fact_game, game, game_board, game_checked, game_discoveries, game_
 from . import game_answer_review, game_applied, game_crops, game_history_rounds, image_previews
 from . import game_grid_ladder, game_grow, game_warm
 from . import game_taxa as taxa_tree
-from . import orient_applied, orient_game, orient_game_rules, orient_game_scores
+from . import orient_applied, orient_game, orient_game_rules, orient_game_scores, roi_reports
 from .areas import (
     ANNOTATE, BOXES, GAME_ADMIN, GAME_EXPERTISE, GAME_FLAG, GAME_HISTORY, GAME_PLAY, GAME_STATISTICS,
     GAME_UNLOCKS, VALIDATE, area_required, has_area,
@@ -64,16 +64,11 @@ RUNGS = [
 MAX_RESPONSE_MS = 60 * 60 * 1000
 DISCUSSIONS_URL = "https://github.com/ChristopherMarais/barkandambrosiagallery/discussions/categories/beetle-id-game"
 
-# Reporting a photo from the feed, before answering (a wrong name is reported from the round review instead)
-FEED_REPORT_REASONS = [("bad_box", "Bad box"), ("bad_image", "Bad photo"), ("other", "Something else")]
-# A short line under a reason in that menu (#360): a photo must show a good part of the beetle (#498)
-FEED_REPORT_HINTS = {"bad_box": "Misses the beetle or frames the label",
-                     "bad_image": "Blurry, dark, too little of the beetle, or not a beetle",
-                     "wrong_label": "Say what it is in the note",
-                     "other": "Photos of different beetles, or anything else"}
-# Once the beetle is answered its names are on screen (the review after the answer, and Back): then the menu also
-# offers a wrong name, first. Never before answering, so the menu gives nothing away.
-REVIEW_REPORT_REASONS = [("wrong_label", "The name looks wrong")]
+# Canonical ROI / image report reasons imported from roi_reports.py (single source of truth).
+# Blind gameplay only offers photo-only reasons; post-answer review also enables "Wrong name".
+FEED_REPORT_REASONS = [(key, label) for key, label, _hint in roi_reports.ROI_REPORT_REASONS_PHOTO_ONLY]
+FEED_REPORT_HINTS = dict(roi_reports.ROI_REPORT_HINTS)
+REVIEW_REPORT_REASONS = [(roi_reports.ROI_REPORT_REASON_WRONG_NAME[0], roi_reports.ROI_REPORT_REASON_WRONG_NAME[1])]
 REPORT_NOTE_MAX = 1000   # as on the round review (GameReport.note)
 
 
@@ -170,21 +165,22 @@ def mode_picker_context(player, current_mode="mixed", *, orient_on=None, morph_o
     }
 
 
-def _morph_home_cards(player, morph_locked):
+def _morph_home_cards(player, morph_pair_locked):
     """Return (morph_card, morph_locate_card, morph_pair_card) for Game Home."""
     from . import morph_game_rules
     from .morph_game_models import MorphGameAnswer
 
     p = MorphGamePlayer.objects.filter(pk=player.pk).first()
-    unlock_level = game_levels.morph_level()
+    locate_unlock_level = game_levels.morph_locate_level()
+    pair_unlock_level = game_levels.morph_pair_level()
     morph_card = {
         "answers": p.answers if p else 0,
         "pins": p.pins if p else 0,
         "checks": p.checks if p else 0,
         "accuracy": (p.checks_right / p.checks) if (p and p.checks) else None,
         "points": round(p.points) if p else 0,
-        "locked": morph_locked,
-        "unlock_level": unlock_level,
+        "locked": False,
+        "unlock_level": locate_unlock_level,
     }
     by_fmt = {}
     for row in (
@@ -233,18 +229,20 @@ def _morph_home_cards(player, morph_locked):
         "checks": loc_checks,
         "accuracy": loc_acc,
         "points": loc_pts,
-        "locked": morph_locked,
-        "unlock_level": unlock_level,
+        "locked": False,
+        "unlock_level": locate_unlock_level,
         "url": mode_url("morph_locate"),
+        "name": game_levels.MORPH_LOCATE_NAME,
     }
     morph_pair_card = {
         "answers": pair_answers,
         "checks": pair_checks,
         "accuracy": pair_acc,
         "points": pair_pts,
-        "locked": morph_locked,
-        "unlock_level": unlock_level,
+        "locked": morph_pair_locked,
+        "unlock_level": pair_unlock_level,
         "url": mode_url("morph_pair"),
+        "name": game_levels.MORPH_PAIR_NAME,
     }
     return morph_card, morph_locate_card, morph_pair_card
 
@@ -283,10 +281,10 @@ def game_home(request):
             "locked": False,
             "unlock_level": 1,
         }
-    morph_locked = game_levels.MORPHOLOGY not in rewards["perks"]
+    morph_pair_locked = game_levels.MORPH_PAIR not in rewards["perks"]
     morph_card = morph_locate_card = morph_pair_card = None
     if morph_game.available():
-        morph_card, morph_locate_card, morph_pair_card = _morph_home_cards(request.user, morph_locked)
+        morph_card, morph_locate_card, morph_pair_card = _morph_home_cards(request.user, morph_pair_locked)
     source_locked = game_levels.FACT_CHECK not in rewards["perks"]
     source_card = None
     if fact_game.available():
@@ -661,6 +659,9 @@ def game_unlocks(request):
         "source_locked": game_levels.FACT_CHECK not in info["perks"],
         "source_unlock_level": game_levels.fact_check_level(),
         "morph_on": morph_game.available(),
+        "morph_locate_name": game_levels.MORPH_LOCATE_NAME,
+        "morph_pair_name": game_levels.MORPH_PAIR_NAME,
+        "morph_pair_level": game_levels.morph_pair_level(),
         "fact_unlocks": fact_unlocks,
         "fact_focus": saved_fact_focus,
         "badges": badges,
@@ -707,6 +708,10 @@ def game_how(request):
         "rank_steps": game_levels.rank_steps(), "ranks_all_level": game_levels.RANKS_ALL_FROM_LEVEL,
         "odd_level": game_levels.game_level("odd"), "identify_level": game_levels.game_level("classify"),
         "select_level": game_levels.game_level("select"),
+        "morph_locate_name": game_levels.MORPH_LOCATE_NAME,
+        "morph_pair_name": game_levels.MORPH_PAIR_NAME,
+        "morph_pair_level": game_levels.morph_pair_level(),
+        "fact_check_level": game_levels.fact_check_level(),
         "odd_skip": game.game_setting("GAME_POINTS_ODD_SKIP", 0.0),
         "difficulty_spread": round(game_scoring.difficulty_spread() * 100),
         "recall_days": _weight_label(game.game_setting("GAME_EXPERTISE_RECALL_DAYS", 30)),
@@ -727,9 +732,9 @@ def game_play(request, mode):
         "discussions": discussions_url(),
         # short, one line each, for the little report menu in the full-image view. No "Wrong name" here: that is
         # for after answering (the round review), so the menu never hints at the answer.
-        "report_reasons": [(value, label, FEED_REPORT_HINTS.get(value, "")) for value, label in FEED_REPORT_REASONS],
+        "report_reasons": roi_reports.ROI_REPORT_REASONS_PHOTO_ONLY,
         # ...but once a beetle is answered its names show, and a wrong one can be flagged too (hidden until then)
-        "review_report_reasons": [(value, label, FEED_REPORT_HINTS.get(value, "")) for value, label in REVIEW_REPORT_REASONS],
+        "review_report_reasons": (roi_reports.ROI_REPORT_REASON_WRONG_NAME,),
         "report_note_max": REPORT_NOTE_MAX,
         "mode": mode,
         "mode_label": GAME_NAMES[mode],
@@ -809,7 +814,7 @@ def game_round_review(request, round_id):
         "feedback": feedback,
         "feedback_json": feedback["items"],
         "is_self": rnd.player == request.user,
-        "reasons": GameReport.Reason.choices,
+        "reasons": roi_reports.REASONS,
         # curators who may validate can open a verified beetle in the annotator, to un-validate or correct it (#380)
         "can_revoke": has_area(request.user, BOXES) and has_area(request.user, VALIDATE),
     })
@@ -1399,7 +1404,6 @@ def _prefs(player):
     selected_modes = game_levels.selected_modes_for(player, info=info, available_extra=avail_extra)
     selected_set = set(selected_modes)
     all_selected = bool(unlocked_modes) and selected_set == set(unlocked_modes)
-    explicit_custom = bool(pref and isinstance(pref.selected_modes, list) and pref.selected_modes)
 
     want_locate = "morph_locate" in selected_set
     want_pair = "morph_pair" in selected_set
@@ -1408,6 +1412,9 @@ def _prefs(player):
     warm_shares = game_levels.all_mode_shares(
         player, info=info, available_extra=avail_extra, session_answered=game_levels.FACT_MIN_SESSION_ANSWERS,
     )
+    morph_locate_w = warm_shares.get("morph_locate", 0.0)
+    morph_pair_w = warm_shares.get("morph_pair", 0.0)
+    morph_total_w = morph_locate_w + morph_pair_w
     picker = mode_picker_context(
         player, current_mode="mixed", orient_on=orient_on, morph_on=morph_on, source_on=fact_on, info=info,
     )
@@ -1424,20 +1431,25 @@ def _prefs(player):
         "choose_game": game_levels.CHOOSE_GAME in info["perks"],
         "light": game_levels.LIGHT in info["perks"],
         "choose_game_level": game_levels.perk_level(game_levels.CHOOSE_GAME),
-        "morph_unlocked": game_levels.MORPHOLOGY in info["perks"],
+        "morph_unlocked": game_levels.MORPH_PAIR in info["perks"],
+        "morph_locate_unlocked": True,
+        "morph_pair_unlocked": game_levels.MORPH_PAIR in info["perks"],
         "source_unlocked": game_levels.FACT_CHECK in info["perks"],
         "all_modes": {
             "orient_on": orient_on,
             "orient_in_mixed": "orient" in warm_shares,
             "orient_weight": round(warm_shares.get("orient", 0.0), 3),
-            "morph_in_mixed": "morph" in warm_shares,
-            "morph_locate_in_mixed": "morph" in warm_shares and want_locate,
-            "morph_pair_in_mixed": "morph" in warm_shares and want_pair,
+            "morph_in_mixed": morph_total_w > 0,
+            "morph_locate_in_mixed": morph_locate_w > 0,
+            "morph_locate_weight": round(morph_locate_w, 3),
+            "morph_pair_in_mixed": morph_pair_w > 0,
+            "morph_pair_weight": round(morph_pair_w, 3),
             "morph_submode": morph_submode,
-            "morph_weight": round(warm_shares.get("morph", 0.0), 3),
+            "morph_weight": round(morph_total_w, 3),
             "fact_in_mixed": "fact" in warm_shares,
             "fact_weight": round(warm_shares.get("fact", 0.0), 3),
-            "fact_min_session": 0 if explicit_custom and "source" in selected_set else game_levels.FACT_MIN_SESSION_ANSWERS,
+            "fact_min_session": game_levels.FACT_MIN_SESSION_ANSWERS,
+            "fact_skip_cooldown": game_levels.FACT_SKIP_COOLDOWN_STREAK,
             "classic_count": sum(1 for k in selected_modes if k in game.BUILDERS),
             "orient_url": reverse("orient_game"),
             "morph_locate_url": mode_url("morph_locate"),
@@ -1465,7 +1477,7 @@ def _prefs(player):
 @_timed
 def game_prefs(request):
     """
-    Change the active game mix (selected_modes or legacy play_mode) or the focus from the feed. Each only if unlocked.
+    Change the active game modes (selected_modes or legacy play_mode) or the focus from the feed. Each only if unlocked.
     Body: {"selected_modes": [...]} and/or {"play_mode": ...} and/or {"focus_rank": ..., "focus_value": ...}.
     """
     from .models import GamePreference

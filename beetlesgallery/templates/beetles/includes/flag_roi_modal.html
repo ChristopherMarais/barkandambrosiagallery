@@ -1,0 +1,57 @@
+{% load beetle_tags %}
+{% roi_report_reasons as flag_roi_reasons %}
+{# Canonical reusable ROI / image flag modal shared across specimen detail, Classifier, and all games. #}
+<dialog
+  id="flag-roi-dialog"
+  class="flag-roi-dialog"
+  data-testid="flag-roi-dialog"
+  aria-labelledby="flag-roi-title"
+>
+  <form id="flag-roi-form" class="flag-roi-form" novalidate>
+    <div class="flag-roi-head">
+      <h2 id="flag-roi-title" class="flag-roi-title">
+        <i class="fi fi-rr-flag" aria-hidden="true"></i>
+        <span id="flag-roi-title-text">Flag photo for curators</span>
+      </h2>
+      <button type="button" class="flag-roi-close hit-area" data-flag-roi-close aria-label="Close">
+        <i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="flag-roi-body">
+      <fieldset class="flag-roi-options">
+        <legend class="sr-only">Choose a reason</legend>
+        {% for key, label, hint in flag_roi_reasons %}
+        <label class="flag-roi-option" data-reason="{{ key }}"{% if key == 'wrong_label' %} data-review-only{% endif %}>
+          <input
+            type="radio"
+            name="reason"
+            value="{{ key }}"
+            {% if key == 'bad_box' %}checked{% endif %}
+          >
+          <span class="flag-roi-option-copy">
+            <strong>{{ label }}</strong>
+            {% if hint %}<small>{{ hint }}</small>{% endif %}
+          </span>
+        </label>
+        {% endfor %}
+      </fieldset>
+      <div class="flag-roi-field">
+        <label class="flag-roi-field-label" for="flag-roi-note">Note (optional)</label>
+        <textarea
+          id="flag-roi-note"
+          name="note"
+          rows="2"
+          maxlength="500"
+          class="flag-roi-note"
+          placeholder="Add a short note for curators"
+          data-testid="flag-roi-note"
+        ></textarea>
+      </div>
+      <p id="flag-roi-error" class="flag-roi-error" role="alert" hidden></p>
+    </div>
+    <div class="flag-roi-foot">
+      <button type="button" class="btn-secondary" data-flag-roi-close data-testid="flag-roi-cancel">Cancel</button>
+      <button type="submit" id="flag-roi-submit" class="btn-primary" data-testid="flag-roi-submit">Submit flag</button>
+    </div>
+  </form>
+</dialog>

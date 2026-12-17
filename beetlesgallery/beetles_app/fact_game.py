@@ -48,10 +48,9 @@ KIND_LEVELS = {"hosts": 1, "places": 1, "size": 2, "fungi": 3, "organisms": 3}
 GROUP_FOCUS_LEVEL = 3
 HARDER_LEVEL = 4
 RECALL_SHARE = 0.25   # chance a due recall check is mixed into Fact Check
-# The share of statements that are checks: for a reader with fewer than NEW_READER checks behind them (or whose latest
-# checks went badly), and for everybody else. Half of the checks are made up, half are facts we know
-CHECKS_NEW, CHECKS_KNOWN = 0.30, 0.15
-NEW_READER = 10
+# Fallback check shares (dynamic_check_ratio in game_difficulty.py reads GAME_CHECK_RATIO_NEW/KNOWN/EXPERT)
+CHECKS_NEW, CHECKS_KNOWN, CHECKS_EXPERT = 0.60, 0.20, 0.10
+NEW_READER = 20
 INDEX_SECONDS = 600   # how long the list of open species with facts is kept
 ADJACENCY_SECONDS = 86400   # 24h TTL for cached KG adjacency graph (also kept process-local per worker)
 MAX_MAKE_ATTEMPTS = 16      # cap total _make() attempts per next_question() call
@@ -556,6 +555,12 @@ class _Asked:
         checks = [row[7] for row in rows if row[7] is not None]
         last, share, grace = scores.guard()
         self.checks, self.reliable = len(checks), rules.reliable(checks[-last:], grace, share)
+        self.checks_right = sum(1 for c in checks if c)
+        self.accuracy = (self.checks_right / self.checks) if self.checks else None
+        self.proven = bool(
+            FactGameReader.objects.filter(pk=player.pk, proven=True).exists()
+            or PlayerFactSkill.objects.filter(player=player, proven=True).exists()
+        )
         cutoff = timezone.now() - timedelta(days=recall_delay_days())
         recalled_q = {row[1] for row in rows if row[8] >= 2}
         self.has_due_recall = any(
@@ -2101,7 +2106,14 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
         if recalled is not None or mode == "recall":
             return recalled
 
-    share = CHECKS_NEW if asked.checks < NEW_READER or not asked.reliable else CHECKS_KNOWN
+    from . import game_difficulty
+
+    share = game_difficulty.dynamic_check_ratio(
+        asked.checks,
+        asked.accuracy,
+        is_proven=asked.proven,
+        is_reliable=asked.reliable,
+    )
     draw = random.random()
     want = REAL if draw >= share else MADE if draw < share / 2 else KNOWN
     if unlocks is not None:
@@ -2112,6 +2124,9 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
         from . import game_levels
 
         level = game_levels.for_player(player)["level"]
+    if asked.proven and asked.reliable:
+        harder = True
+        level = max(level, HARDER_LEVEL)
 
     adj = _Adjacency(index)
     budget = {"left": MAX_MAKE_ATTEMPTS}
@@ -2502,6 +2517,12 @@ def look(row):
                 fallback_aspect=shown.get("aspect", ""),
                 fallback_sex=shown.get("sex", ""),
             )
+    if is_mcq and record_opt:
+        sex_part = f" ({record_opt['sex']})" if record_opt.get("sex") else ""
+        flag_fact_text = f"{record_opt['species']}{sex_part} {record_opt['relation']} {record_opt['value']}".strip()
+    else:
+        q_name = row.shown.get("name", "")
+        flag_fact_text = f"{q_name} \u00b7 {says['what']}: {says['value']}" if q_name else f"{says['what']}: {says['value']}"
     return {
         "row": row, "question": question(row), "says": says, "verdict": verdict, "settled": outcome.settled,
         "denied": denied, "is_recall": not row.source_shown, "is_mcq": is_mcq, "mcq_options": mcq_options,
@@ -2512,12 +2533,14 @@ def look(row):
         "counts": [(label, said.get(value, 0), value == row.choice) for value, label in Choice.choices[:3]], "readers": len(others),
         "species": species_link(row), "sent": row.flag == Flag.SENT, "held": row.flag == Flag.HELD,
         "can_flag": row.source_shown and has_fact and row.paid and row.flag != Flag.SENT,
+        "flag_fact_text": flag_fact_text,
+        "flag_reasons": knowledge_people.REASONS,
         "reasons": KnowledgeVote.Reason.choices,
         "reason": KnowledgeVote.Reason.NOT_IN_SOURCE if denied else "", "needs": f"{share:.0%}",
     }
 
 
-def _line(row):
+def _line(row, live_fact_ids=None):
     """One answer in "Your reading"."""
     judged = row.choice in JUDGED
     moved = judged and row.points_first is not None and round(row.points_first) != round(row.points)
@@ -2533,9 +2556,30 @@ def _line(row):
         said_text = "None of the above are in the source"
     else:
         said_text = dict(Choice.choices).get(row.choice, row.choice)
-    return {"name": row.shown.get("name", ""), "says": statement(row), "said": said_text,
-            "judged": judged, "state": state, "right": row.right, "paid": row.paid, "held": row.flag == Flag.HELD, "points": row.points,
-            "first": row.points_first if moved else None, "why": dict(FactGameAnswer.Why.choices).get(row.why, "") if moved else ""}
+    name = row.shown.get("name", "")
+    says = statement(row)
+    fact_summary = f"{name} \u00b7 {says['what']}: {says['value']}" if name else f"{says['what']}: {says['value']}"
+    has_live_fact = bool(row.fact_id and row.kind != MADE and (live_fact_ids is None or row.fact_id in live_fact_ids))
+    can_flag = bool(judged and row.source_shown and has_live_fact and row.paid and row.flag != Flag.SENT)
+    return {
+        "id": row.pk,
+        "name": name,
+        "says": says,
+        "said": said_text,
+        "judged": judged,
+        "state": state,
+        "right": row.right,
+        "paid": row.paid,
+        "held": row.flag == Flag.HELD,
+        "flagged": row.flag == Flag.SENT,
+        "can_flag": can_flag,
+        "fact_summary": fact_summary,
+        "default_reason": KnowledgeVote.Reason.NOT_IN_SOURCE if row.choice in (NO, ABSENT) else "",
+        "draft_note": row.text or "",
+        "points": row.points,
+        "first": row.points_first if moved else None,
+        "why": dict(FactGameAnswer.Why.choices).get(row.why, "") if moved else "",
+    }
 
 
 def accuracy_by_kind(player, since=None):
@@ -2704,11 +2748,18 @@ def reading(player, last=10):
         total=Count("id"),
         right=Count("id", filter=Q(right=True)),
     )
+    last_rows = list(answered.order_by("-answered_at", "-pk")[:last])
+    cand_fact_ids = [r.fact_id for r in last_rows if r.fact_id and r.kind != MADE and r.source_shown]
+    live_fact_ids = (
+        set(KnowledgeFact.objects.filter(pk__in=cand_fact_ids, in_release=True).values_list("pk", flat=True))
+        if cand_fact_ids
+        else set()
+    )
     return {
         "reader": reader, "answers": answer_count, "least": least, "recent": len(recent),
         "recent_right": sum(recent), "reliable": rules.reliable(recent, grace, share), "needs": f"{share:.0%}",
         "recall_total": recall_agg["total"] or 0, "recall_right": recall_agg["right"] or 0,
         "by_kind": accuracy_by_kind(player),
         "lit_experts": literature_experts(player),
-        "last": [_line(row) for row in answered.order_by("-answered_at", "-pk")[:last]],
+        "last": [_line(row, live_fact_ids=live_fact_ids) for row in last_rows],
     }

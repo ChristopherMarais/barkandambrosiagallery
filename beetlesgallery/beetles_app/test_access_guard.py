@@ -43,6 +43,7 @@ ALWAYS_OPEN = {
     "species_images",
     "taxonomy_search",
     "image_preview",
+    "image_card_preview",
     "^media/(?P<path>.*)$",
 }
 

@@ -78,6 +78,42 @@ body.consent-showing #og-shell {
   line-height: 1;
 }
 
+/* Desktop-only keyboard shortcut caps matching game_play.html (never shown on touch devices) */
+#og-shell .kbd {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3rem;
+  margin-left: 0;
+  border: 1px solid currentColor;
+  border-radius: 0.3rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1;
+  opacity: 0.55;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+#og-shell.has-kbd .kbd {
+  display: inline-flex;
+}
+
+@media (pointer: coarse) {
+  #og-shell.has-kbd .kbd {
+    display: none;
+  }
+}
+
+@media (pointer: fine) {
+  #og-shell.has-kbd .og-exit {
+    gap: 0.375rem;
+    padding: 0 0.625rem 0 0.375rem;
+  }
+}
+
 .og-title-wrap {
   flex: 1 1 0;
   min-width: 0;
@@ -121,8 +157,16 @@ body.consent-showing #og-shell {
 }
 
 .og-chip.is-lit {
-  background: #dcfce7;
-  color: #166534;
+  box-shadow: 0 0 10px rgba(107, 114, 128, 0.35);
+}
+
+.og-chip.is-lit #og-chip-flame {
+  color: inherit !important;
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.8));
+}
+
+.og-chip.is-lit.scale-glow {
+  box-shadow: 0 0 0 1px #166534, 0 0 12px rgba(34, 197, 94, 0.85);
 }
 
 .og-chip-check[hidden],
@@ -174,11 +218,17 @@ body.consent-showing #og-shell {
   position: relative;
 }
 
-#og-card {
+#og-card,
+#og-review {
   flex: 1 1 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+#og-card[hidden],
+#og-review[hidden] {
+  display: none;
 }
 
 #og-card[aria-busy="true"] {
@@ -478,8 +528,13 @@ body.consent-showing #og-shell {
 
 .og-choice-btn:focus-visible,
 .og-exit:focus-visible,
+.og-back-btn:focus-visible,
 .og-skip-btn:focus-visible,
-.og-next-btn:focus-visible {
+.og-submit-btn:focus-visible,
+.og-next-btn:focus-visible,
+.og-review-prev:focus-visible,
+.og-review-next:focus-visible,
+.og-review-return:focus-visible {
   outline: 2px solid #4b5563;
   outline-offset: 2px;
 }
@@ -493,6 +548,22 @@ body.consent-showing #og-shell {
 .og-choice-btn[data-choice="unclear"],
 .og-choice-btn[data-choice="label"] {
   background: #f9fafb;
+}
+
+.og-choice-btn.is-selected,
+.og-choice-btn.is-selected:hover {
+  background: #4b5563;
+  border-color: #4b5563;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.og-choice-btn.is-selected .og-choice-label {
+  color: #ffffff;
+}
+
+.og-choice-btn.is-selected .og-choice-hint {
+  color: #e5e7eb;
 }
 
 .og-choice-text {
@@ -511,12 +582,24 @@ body.consent-showing #og-shell {
 
 .og-choice-hint {
   font-size: 0.72rem;
-  line-height: 1.2;
+  line-height: 1.25;
   color: #6b7280;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.og-submit-hint {
+  margin: auto 0 0;
+  padding-top: 0.625rem;
+  text-align: center;
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+
+.og-submit-hint.is-hidden {
+  visibility: hidden;
 }
 
 .og-panel-foot {
@@ -524,29 +607,199 @@ body.consent-showing #og-shell {
   bottom: 0;
   z-index: 2;
   margin-top: auto;
-  padding: 0.75rem 0 calc(0.75rem + env(safe-area-inset-bottom));
+  padding: 0.5rem 0 calc(0.75rem + env(safe-area-inset-bottom));
   background: #ffffff;
   display: flex;
   gap: 0.5rem;
 }
 
-.og-skip-btn {
+.og-submit-hint + .og-panel-foot {
+  margin-top: 0;
+}
+
+.og-actions-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr 2fr;
+  gap: 0.5rem;
+}
+
+.og-panel-foot-result {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+}
+
+.og-panel-foot-review {
+  flex-direction: column;
+}
+
+.og-skip-btn,
+.og-back-btn,
+.og-submit-btn,
+.og-review-prev,
+.og-review-next {
   width: 100%;
-  min-height: 2.875rem;
+  min-height: 3rem;
+  border-radius: 0.75rem;
+  font-size: 1rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
+  padding: 0 0.75rem;
 }
 
-.og-next-btn {
+.og-submit-btn {
+  font-weight: 600;
+}
+
+.og-submit-btn:disabled {
+  background: #e5e7eb;
+  border-color: #e5e7eb;
+  color: #6b7280;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.og-panel-foot-result .og-back-btn {
+  min-height: 3rem;
+}
+
+.og-back-btn > i,
+.og-review-prev > i,
+.og-review-next > i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.875rem;
+  line-height: 1;
+}
+
+.og-back-btn:disabled,
+.og-back-btn[aria-disabled="true"],
+.og-review-prev:disabled,
+.og-review-prev[aria-disabled="true"],
+.og-review-next:disabled,
+.og-review-next[aria-disabled="true"] {
+  color: #9ca3af;
+  border-color: #e5e7eb;
+  background: #ffffff;
+  opacity: 0.7;
+  cursor: default;
+}
+
+.og-next-btn,
+.og-review-return {
   width: 100%;
   min-height: 3rem;
   border-radius: 0.75rem;
+  font-size: 1rem;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+}
+
+/* Read-only session review banner and stepper */
+.og-review-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.625rem;
+  background: #f9fafb;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #4b5563;
+}
+
+.og-review-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.og-review-badge > i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.875rem;
+  line-height: 1;
+  color: #6b7280;
+}
+
+.og-review-pos {
+  flex: none;
+  padding: 0.1rem 0.5rem;
+  border-radius: 9999px;
+  background: #e5e7eb;
+  color: #374151;
+  font-variant-numeric: tabular-nums;
+}
+
+.og-review-pos[hidden] {
+  display: none;
+}
+
+.og-review-nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.og-review-nav[hidden] {
+  display: none;
+}
+
+.og-flagged-note {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #fde68a;
+  border-radius: 0.5rem;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.og-flagged-note > i {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.og-previous-dialog {
+  width: min(46rem, calc(100vw - 1.5rem));
+  max-height: min(88vh, 46rem);
+}
+
+.og-previous-body {
+  padding: 0;
+}
+
+.og-previous-body .og-stage {
+  min-height: 0;
+}
+
+.og-previous-body .og-photo-area {
+  min-height: 14rem;
+  max-height: 22rem;
+}
+
+.og-previous-body .og-panel {
+  max-height: none;
+  border-left: 0;
+  padding: 1rem 1.25rem;
 }
 
 /* Result feedback panel */
@@ -675,63 +928,23 @@ body.consent-showing #og-shell {
   color: #4b5563;
 }
 
-/* Live reward toasts */
-.og-toasts {
-  position: fixed;
-  top: 4rem;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 95;
+.og-empty-actions {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
-  width: min(26rem, calc(100vw - 2rem));
-  pointer-events: none;
 }
 
-.og-toast {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.625rem;
-  width: 100%;
-  padding: 0.75rem 0.875rem;
-  border: 1px solid #4b5563;
-  border-radius: 0.75rem;
-  background: #374151;
-  color: #f9fafb;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
-  pointer-events: auto;
-  opacity: 0;
-  transform: translateY(-6px);
-  transition: opacity 0.2s ease, transform 0.2s ease;
+.og-empty-back {
+  width: auto;
+  min-height: 2.5rem;
+  padding: 0 1rem;
 }
 
-.og-toast.is-reward {
-  border-left: 4px solid #16a34a;
+.og-empty-back[hidden] {
+  display: none;
 }
-
-.og-toast.is-shown {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.og-toast-body {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.og-toast-title {
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.og-toast-text {
-  margin-top: 0.125rem;
-  font-size: 0.8125rem;
-  color: #d1d5db;
-}
-
 /* Standardized modal dialogs (Report & Lightbox) */
 .og-dialog {
   width: min(28rem, calc(100vw - 1.5rem));
@@ -966,7 +1179,6 @@ body.consent-showing #og-shell {
 @media (prefers-reduced-motion: reduce) {
   .og-level-fill,
   .og-photo-img,
-  .og-toast,
   .og-choice-btn {
     transition: none;
   }

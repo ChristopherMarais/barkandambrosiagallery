@@ -206,7 +206,7 @@ class TreeTests(ExpertCase):
 
 
 class MarkerStyleTests(SimpleTestCase):
-    """The tree's CSS: a dot and a triangle, styled by classes on themselves; only the Naming expert glows."""
+    """The tree's CSS: circle, soft-cornered triangle and rounded square, styled by classes on themselves with a shared expert border and no glow."""
 
     @classmethod
     def setUpClass(cls):
@@ -220,24 +220,37 @@ class MarkerStyleTests(SimpleTestCase):
     def rule(self, selector):
         return next(body for s, body in self.rules if s == selector)
 
-    def test_a_round_dot_and_a_triangle(self):
+    def test_a_round_dot_and_a_soft_cornered_triangle(self):
         self.assertIn("border-radius: 9999px", self.rule(".tree-dot"))
-        self.assertIn("clip-path: polygon(50% 0, 100% 100%, 0 100%)", self.rule(".tree-tri"))
+        self.assertIn("border-radius: 0.125rem", self.rule(".tree-lit"))
+        self.assertNotIn("clip-path", self.rule(".tree-tri"))
+        self.assertIn("data:image/svg+xml", self.rule(".tree-tri::before"))
+        self.assertIn("A1.50 1.50", self.rule(".tree-tri::before"))
 
     def test_no_marker_is_styled_by_an_ancestors_class(self):
         self.assertNotIn(".st-", self.style)
         for selector, _ in self.rules:
             self.assertNotRegex(selector, r"[\w\])-]\s+\.tree-(dot|tri|lit|square)")   # a descendant combinator
 
-    def test_only_the_identification_expert_glows(self):
+    def test_all_three_expert_markers_share_the_crisp_border_without_glow(self):
         animated = [s for s, body in self.rules if re.search(r"animation\s*:(?!\s*none)", body)]
-        self.assertEqual(animated, [".tree-dot.mark-expert"])
-        self.assertIn("box-shadow", self.rule(".tree-dot.mark-expert"))
-        for selector in (".tree-tri.mark-expert", ".tree-lit.mark-expert"):
+        self.assertEqual(animated, [])
+        self.assertNotIn("expert-glow", self.style)
+        for selector in (".tree-dot.mark-expert", ".tree-lit.mark-expert"):
             rule = self.rule(selector)
             self.assertIn("#15803d", rule)   # deep green, the top of the scale (#572)
+            self.assertIn("outline: 1.5px solid #14532d", rule)
+            self.assertIn("outline-offset: 1px", rule)
             self.assertNotIn("box-shadow", rule)
             self.assertNotIn("animation", rule)
+        tri_rule = self.rule(".tree-tri.mark-expert")
+        self.assertIn("#15803d", tri_rule)
+        self.assertNotIn("box-shadow", tri_rule)
+        self.assertNotIn("animation", tri_rule)
+        tri_border = self.rule(".tree-tri.mark-expert::after")
+        self.assertIn("%2314532d", tri_border)
+        self.assertIn("stroke-width='1.5'", tri_border)
+        self.assertIn("stroke-linejoin='round'", tri_border)
 
 
 class WordingTests(ExpertCase):
@@ -288,7 +301,7 @@ class PhotoGuidanceTests(ExpertCase):
         self.assertIn("A clear photo of a good part of the beetle from an unusual side (from below, say) isn’t "
                       "bad: name it as far as you can", how)
 
-    def test_the_report_menu_counts_too_little_of_the_beetle_as_a_bad_photo(self):
+    def test_the_report_menu_uses_canonical_bad_photo_hint(self):
         self.assertEqual(game_views.FEED_REPORT_HINTS["bad_image"],
-                         "Blurry, dark, too little of the beetle, or not a beetle")
-        self.assertIn("Blurry, dark, too little of the beetle, or not a beetle", self.page("game_play", "mixed"))
+                         "Too blurry, dark, or broken to inspect")
+        self.assertIn("Too blurry, dark, or broken to inspect", self.page("game_play", "mixed"))

@@ -333,17 +333,17 @@ class ProgressiveTaxonImagesTests(PageBehaviourCase):
         overview = self.client.get(reverse("taxonomy_overview")).json()["subfamilies"]
         sharp = next(sf for sf in overview if sf["name"] == "Sharpinae")
         self.assertEqual(sharp["thumb"], "/media/thumbnails/ab/cd/sharp_96.webp")
-        self.assertEqual(sharp["full"], self.asset.preview_url)
+        self.assertEqual(sharp["full"], self.asset.card_preview_url)
         self.assertNotIn("/media/originals/", sharp["full"])
 
         for rank, name in (("subfamily", "Sharpinae"), ("tribe", "Sharpini"), ("genus", "Sharpus")):
             panel = self.client.get(reverse("group_page", args=[rank, name]), {"panel": "1"}).content.decode()
             self.assertIn('src="/media/thumbnails/ab/cd/sharp_96.webp"', panel)
-            self.assertIn(f'data-full-src="{self.asset.preview_url}"', panel)
+            self.assertIn(f'data-full-src="{self.asset.card_preview_url}"', panel)
             self.assertNotIn("/media/originals/", panel)
 
     def test_species_images_endpoint_returns_both_thumb_url_and_full_url(self):
-        # Second image with only image_file (no thumb_small) should still return full_url (web preview)
+        # Second image with only image_file (no thumb_small) should still return full_url (card preview)
         full_only = make_image(
             thumb_small="",
             image_file="originals/ef/01/fullonly.jpg",
@@ -356,9 +356,9 @@ class ProgressiveTaxonImagesTests(PageBehaviourCase):
         imgs = res.json()["images"]
         self.assertEqual(len(imgs), 2)
         self.assertEqual(imgs[0]["thumb_url"], "/media/thumbnails/ab/cd/sharp_96.webp")
-        self.assertEqual(imgs[0]["full_url"], self.asset.preview_url)
+        self.assertEqual(imgs[0]["full_url"], self.asset.card_preview_url)
         self.assertIsNone(imgs[1]["thumb_url"])
-        self.assertEqual(imgs[1]["full_url"], full_only.preview_url)
+        self.assertEqual(imgs[1]["full_url"], full_only.card_preview_url)
 
     def test_progressive_image_script_is_viewport_aware_and_concurrency_capped(self):
         script = (STATIC_JS / "progressive_image.js").read_text(encoding="utf-8")
