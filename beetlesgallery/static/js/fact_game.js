@@ -702,9 +702,13 @@
 
     function postNextOnly(signal) {
         // Routine next/prefetch sends ONLY CSRF (never focus/group) so GamePreference is never overwritten
+        var silent = Boolean(arguments[1]);
         var data = new FormData();
         data.set("csrfmiddlewaretoken", csrfToken());
         var opts = { method: "POST", body: data, credentials: "same-origin" };
+        if (silent) {
+            opts.headers = { "X-Background-Prefetch": "1" };
+        }
         if (signal) {
             opts.signal = signal;
         }
@@ -756,7 +760,7 @@
         var gen = prefetchGen;
         var ctrl = typeof AbortController === "function" ? new AbortController() : null;
         prefetchController = ctrl;
-        prefetchedPromise = postNextOnly(ctrl ? ctrl.signal : null).then(function (body) {
+        prefetchedPromise = postNextOnly(ctrl ? ctrl.signal : null, true).then(function (body) {
             if (gen === prefetchGen && body && body.ok && body.card !== undefined) {
                 prefetchedBody = body;
                 return body;

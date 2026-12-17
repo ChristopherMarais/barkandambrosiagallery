@@ -306,7 +306,7 @@
       let failures = 0;
       async function tick() {
         try {
-          const res = await fetch(statusUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
+          const res = await fetch(statusUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Silent-Loading': '1' }, cache: 'no-store' });
           if (!res.ok) throw new Error('HTTP ' + res.status);
           const data = await res.json();
           failures = 0;

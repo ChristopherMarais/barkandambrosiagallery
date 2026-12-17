@@ -1,8 +1,11 @@
 {% extends "admin/base_site.html" %}
 {% load i18n static %}
 
-{# Same timezone cookie as base.html so admin pages also show local time #}
-{% block extrahead %}{{ block.super }}<script src="{% static 'js/timezone_cookie.js' %}"></script>
+{# Same favicon, spinning tab loader, and timezone cookie as base.html so admin pages match the main site #}
+{% block extrahead %}{{ block.super }}
+<link id="site-favicon" rel="icon" type="image/png" href="{% static 'img/IMG_5557.PNG' %}" />
+<script src="{% static 'js/page_tabs.js' %}"></script>
+<script src="{% static 'js/timezone_cookie.js' %}"></script>
 <style>
   /* The house style is grey/white/black, colour only where it carries meaning (blue = IBBI-AI, purple = players'
      consensus, #618 adm-theme). Django's admin theme defaults to blue and yellow, which reads as IBBI-AI in this

@@ -251,15 +251,15 @@
     }
   </style>
 
-  {# Not deferred: pages' inline scripts call digitGroupsText() while the page is still parsing (deferring it froze the image browser behind its loading overlay). #}
+  {# Not deferred: pages' inline scripts call digitGroupsText(), setTabLoading(), and startup fetch() while the page is still parsing. #}
   <script src="{% static 'js/digit_groups.js' %}"></script>
+  <script src="{% static 'js/page_tabs.js' %}"></script>
   <script src="{% static 'js/progressive_image.js' %}" defer></script>
   <script src="{% static 'js/footer_basehtml.js' %}" defer></script>
   <script src="{% static 'js/copy_id.js' %}" defer></script>
   <script src="{% static 'js/drop_zone.js' %}" defer></script>
   <script src="{% static 'js/jump_to.js' %}" defer></script>
   <script src="{% static 'js/tables.js' %}" defer></script>
-  <script src="{% static 'js/page_tabs.js' %}" defer></script>
   {% if ga_measurement_id %}{# Google Analytics: only on the live site (GA_MEASUREMENT_ID); see docs/analytics.md #}
   <script src="{% static 'js/analytics.js' %}" defer data-ga-id="{{ ga_measurement_id }}" data-ga-page="{{ ga_page }}"></script>
   {% endif %}

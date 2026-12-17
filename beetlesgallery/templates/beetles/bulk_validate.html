@@ -955,7 +955,7 @@
       }
     }
 
-    function ensureFilterOptionsLoaded() {
+    function ensureFilterOptionsLoaded(silent) {
       if (filtersLoaded) return Promise.resolve();
       if (filtersPromise) return filtersPromise;
       filtersLoading = true;
@@ -967,9 +967,11 @@
       currentSp.forEach((val, key) => urlObj.searchParams.append(key, val));
       if (CACHE_VER) urlObj.searchParams.set('v', CACHE_VER);
 
+      const headers = { Accept: 'application/json' };
+      if (silent) headers['X-Background-Prefetch'] = '1';
       filtersPromise = fetch(urlObj.pathname + urlObj.search, {
         credentials: 'same-origin',
-        headers: { Accept: 'application/json' },
+        headers: headers,
       })
         .then((res) => {
           if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -993,7 +995,7 @@
     function scheduleIdleFilterPreload() {
       if (filtersLoaded || filtersLoading) return;
       const trigger = () => {
-        if (!filtersLoaded && !filtersLoading) ensureFilterOptionsLoaded();
+        if (!filtersLoaded && !filtersLoading) ensureFilterOptionsLoaded(true);
       };
       if (typeof window.requestIdleCallback === 'function') {
         window.requestIdleCallback(trigger, { timeout: 1200 });
@@ -1276,7 +1278,7 @@
       const partialUrl = toPartialFetchUrl(cleanUrl);
       const promise = fetch(partialUrl, {
         credentials: 'same-origin',
-        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Background-Prefetch': '1' },
       })
         .then((res) => {
           if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -1936,7 +1938,7 @@
       selectRoi(selectedIdx);
     }
 
-    function fetchDetailJson(rawUrl) {
+    function fetchDetailJson(rawUrl, silent) {
       const safeUrl = normalizeDetailUrl(rawUrl);
       if (!safeUrl) return Promise.reject(new Error('Invalid detail URL'));
       if (detailCache.has(safeUrl)) {
@@ -1945,7 +1947,9 @@
         return Promise.resolve(cached);
       }
       if (detailInflight.has(safeUrl)) return detailInflight.get(safeUrl);
-      const promise = fetch(safeUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+      const headers = { Accept: 'application/json' };
+      if (silent) headers['X-Background-Prefetch'] = '1';
+      const promise = fetch(safeUrl, { headers: headers, credentials: 'same-origin' })
         .then((res) => {
           if (!res.ok) throw new Error('HTTP ' + res.status);
           return res.json();
@@ -1965,7 +1969,7 @@
       if (isSaveDataEnabled()) return;
       const safeUrl = normalizeDetailUrl(rawUrl);
       if (!safeUrl || detailCache.has(safeUrl) || detailInflight.has(safeUrl)) return;
-      fetchDetailJson(safeUrl).catch(() => {});
+      fetchDetailJson(safeUrl, true).catch(() => {});
     }
 
     function openDetailModal(url, triggerBtn) {

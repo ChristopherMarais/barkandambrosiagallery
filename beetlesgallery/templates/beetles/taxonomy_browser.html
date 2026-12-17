@@ -586,12 +586,14 @@
     clientCacheInflight.clear();
   }
 
-  function clientFetchPanel(url) {
+  function clientFetchPanel(url, opts) {
     var key = "panel:" + url;
     var hit = clientCacheGet(key);
     if (typeof hit === "string") return Promise.resolve(hit);
     if (clientCacheEnabled() && clientCacheInflight.has(key)) return clientCacheInflight.get(key);
-    var p = fetch(url, { credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" } })
+    var headers = { "X-Requested-With": "XMLHttpRequest" };
+    if (opts && opts.silent) headers["X-Background-Prefetch"] = "1";
+    var p = fetch(url, { credentials: "same-origin", headers: headers })
       .then(function (res) {
         if (res.redirected || !res.ok) throw new Error(res.status);
         return res.text();
@@ -607,12 +609,14 @@
     return p;
   }
 
-  function clientFetchJson(url) {
+  function clientFetchJson(url, opts) {
     var key = "json:" + url;
     var hit = clientCacheGet(key);
     if (hit !== undefined) return Promise.resolve(hit);
     if (clientCacheEnabled() && clientCacheInflight.has(key)) return clientCacheInflight.get(key);
-    var p = fetch(url, { credentials: "same-origin", headers: { "Accept": "application/json" } })
+    var headers = { "Accept": "application/json" };
+    if (opts && opts.silent) headers["X-Background-Prefetch"] = "1";
+    var p = fetch(url, { credentials: "same-origin", headers: headers })
       .then(function (res) {
         if (res.redirected || !res.ok) throw new Error(res.status);
         return res.json();
@@ -726,7 +730,7 @@
       method: "POST",
       body: fd,
       credentials: "same-origin",
-      headers: { "X-CSRFToken": csrf, "X-Requested-With": "XMLHttpRequest", "Accept": "application/json" }
+      headers: { "X-CSRFToken": csrf, "X-Requested-With": "XMLHttpRequest", "Accept": "application/json", "X-Silent-Loading": "1" }
     }).catch(function () {});
   }
 
@@ -767,7 +771,7 @@
               method: "POST",
               body: hb,
               credentials: "same-origin",
-              headers: { "X-CSRFToken": token, "X-Requested-With": "XMLHttpRequest", "Accept": "application/json" }
+              headers: { "X-CSRFToken": token, "X-Requested-With": "XMLHttpRequest", "Accept": "application/json", "X-Silent-Loading": "1" }
             }).catch(function () {});
           }, 60000);
         } else if (result.status === 409) {
@@ -2149,14 +2153,14 @@
       var panelUrl = speciesPageUrl(target) + "?panel=1";
       var imgUrl = "/taxonomy/species-images/?species_id=" + encodeURIComponent(target);
       var synUrl = "/taxonomy/described-names/?species_id=" + encodeURIComponent(target);
-      window.taxonomyClientCache.fetchPanel(panelUrl).catch(function () {});
-      window.taxonomyClientCache.fetchJson(synUrl).catch(function () {});
-      window.taxonomyClientCache.fetchJson(imgUrl)
+      window.taxonomyClientCache.fetchPanel(panelUrl, { silent: true }).catch(function () {});
+      window.taxonomyClientCache.fetchJson(synUrl, { silent: true }).catch(function () {});
+      window.taxonomyClientCache.fetchJson(imgUrl, { silent: true })
         .then(function (data) { if (data && data.images) warmThumbnailUrls(data.images); })
         .catch(function () {});
     } else if (String(target).indexOf("Unknown ") !== 0) {
       var grpUrl = "/taxonomy/" + rank + "/" + encodeURIComponent(target) + "/?panel=1";
-      window.taxonomyClientCache.fetchPanel(grpUrl).catch(function () {});
+      window.taxonomyClientCache.fetchPanel(grpUrl, { silent: true }).catch(function () {});
     }
   }
 
