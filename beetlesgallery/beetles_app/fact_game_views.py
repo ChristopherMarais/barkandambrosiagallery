@@ -15,7 +15,7 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import fact_game, game, game_levels, game_rewards, game_scale, morph_game
+from . import fact_game, game, game_answer_review, game_levels, game_rewards, game_scale, morph_game
 from .areas import GAME_FLAG, GAME_PLAY, area_required
 from .fact_game_models import FactGameAnswer
 from .fact_game_rules import JUDGED, SECTIONS
@@ -255,6 +255,8 @@ def answer(request):
     card = _result(request, row) if row.choice in JUDGED else _question(request, info=info)
     events = []
     progress_payload = None
+    points_val = round(float(row.points or 0.0), 2) if row.choice in JUDGED else None
+    celebrate = None
     if fresh and row.choice in JUDGED and before is not None:
         now = game_rewards.progress(request.user)
         progress_payload = {
@@ -295,7 +297,14 @@ def answer(request):
                     "tier": tier,
                     "colour": game_rewards.BADGE_HEX[tier],
                 })
-    payload = {"card": card, "reading": _reading(request), "events": events}
+        celebrate = game_answer_review.celebrate_points(
+            points_val,
+            verified=bool(row.right is True or row.proof is True),
+            complete=True,
+        )
+    payload = {"card": card, "reading": _reading(request), "events": events, "celebrate": celebrate}
+    if points_val is not None:
+        payload["points"] = points_val
     if progress_payload is not None:
         payload["progress"] = progress_payload
     return JsonResponse(payload)

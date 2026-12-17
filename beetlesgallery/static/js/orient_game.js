@@ -426,8 +426,21 @@
         return;
       }
       if (res.data.chip) updateChip(res.data.chip);
+      if (window.GameConfetti) {
+        if (res.data.celebrate) {
+          window.GameConfetti.burst(res.data.celebrate);
+        } else if (!res.data.skipped && res.data.result && Number(res.data.result.points) > 0) {
+          window.GameConfetti.celebrateForPoints({
+            points: res.data.result.points,
+            verified: res.data.result.kind === "check" && res.data.result.verdict === "right",
+          });
+        }
+      }
       if (Array.isArray(res.data.events)) {
-        res.data.events.forEach(showToast);
+        res.data.events.forEach((ev) => {
+          showToast(ev);
+          if (window.GameConfetti) window.GameConfetti.forEvent(ev);
+        });
       }
       if (res.data.card) {
         const keepLight = !res.data.skipped;
@@ -665,7 +678,9 @@
       if (infoDlg && infoDlg.open) return;
       e.preventDefault();
       if (window.GameExitModal && typeof window.GameExitModal.open === "function") {
-        window.GameExitModal.open({});
+        window.GameExitModal.open({
+          onConfetti: () => window.GameConfetti && window.GameConfetti.burst(),
+        });
       } else {
         window.location.href = HOME_URL;
       }

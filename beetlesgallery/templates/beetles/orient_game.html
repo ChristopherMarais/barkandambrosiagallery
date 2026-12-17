@@ -182,6 +182,9 @@
 {% endblock %}
 
 {% block extra_js %}
+<script>window.BEETLE_LOGO_URL = "{% static 'img/IMG_5557.PNG' %}";</script>
+<script src="{% static 'js/beetle_confetti.js' %}"></script>
+<script src="{% static 'js/game_confetti.js' %}"></script>
 <script src="{% static 'js/game_exit_modal.js' %}"></script>
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
 <script src="{% static 'js/orient_game.js' %}"></script>

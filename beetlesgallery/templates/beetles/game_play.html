@@ -223,6 +223,7 @@
   .cell:is(.ring-open, .ring-unknown).by-ai { --ring: #2563eb; }
   .cell:is(.ring-open, .ring-unknown).by-players { --ring: #9333ea; }
   .cell.ring-partly { --ring: #f97316; }
+  #game[data-mode="classify"] .cell.ring-partly { --ring: hsl(142, 26%, 47%); }
   :is(#photos, #previous-photos) .cell:is(.ring-missed, .ring-avoided, .ring-unknown)::after { border-style: dashed; border-width: 3px; opacity: 0.7; }
   :is(#photos, #previous-photos) .cell.ring-avoided::after { opacity: 0.4; }
   #photos .cell.key-cursor { --cursor: inset 0 0 0 2px #9ca3af; }
@@ -378,6 +379,7 @@
   .rv-verdict { flex: none; width: 0.625rem; height: 0.625rem; border-radius: 9999px; background: #9ca3af; }
   .rv-verdict.wrong { background: #ef4444; }
   .rv-verdict.partly { background: #f97316; }
+  #game[data-mode="classify"] .rv-verdict.partly { background: hsl(142, 26%, 47%); }
   .rv-verdict.right { background: #22c55e; }
   .rv-verdict.pending { background: #6b7280; }   /* checking: the dot pulses until the review is in (round 5) */
   .rv-yes { color: #16a34a; }
@@ -948,7 +950,7 @@
 <!-- When you leave: unified Session summary modal -->
 {% include "beetles/includes/game_exit_modal.html" %}
 
-<canvas id="confetti" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:95"></canvas>
+<canvas id="confetti" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:120"></canvas>
 
 <!-- Full image viewer -->
 <div id="lightbox" class="hidden fixed inset-0 z-100 bg-black/90 flex flex-col items-center justify-center p-3" role="dialog" aria-label="Whole image">
@@ -990,6 +992,7 @@
 {% block extra_js %}
 <script>window.BEETLE_LOGO_URL = "{% static 'img/IMG_5557.PNG' %}";</script>
 <script src="{% static 'js/beetle_confetti.js' %}"></script>
+<script src="{% static 'js/game_confetti.js' %}"></script>
 <script src="{% static 'js/long_press.js' %}"></script>
 <script src="{% static 'js/game_exit_modal.js' %}"></script>
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
@@ -1639,6 +1642,7 @@
   // The size (0.2 to 1) comes from the answer's points (game_answer_review.confetti_size).
   function confetti(kind, size, colour) {
     if (reduceMotion || !window.beetleConfetti) return;
+    if (window.GameConfetti && window.GameConfetti.prepareCanvas) window.GameConfetti.prepareCanvas($("confetti"));
     window.beetleConfetti($("confetti"), kind || "validated", size, null, colour);
   }
 
@@ -1949,6 +1953,7 @@
     document.body.appendChild(pop);
     requestAnimationFrame(() => pop.classList.add("shown"));
     setTimeout(() => { pop.classList.remove("shown"); setTimeout(() => pop.remove(), 400); }, POP_MS);
+    if (window.GameConfetti && window.GameConfetti.prepareCanvas) window.GameConfetti.prepareCanvas($("confetti"));
     if (!reduceMotion && window.beetleConfetti) window.beetleConfetti($("confetti"), "level", 1, event.colour);
   }
   function levelPop(event) {
@@ -2146,6 +2151,17 @@
     }
     noteAnswerForBreak();
     bumpCombo(!skipping);
+    if (!skipping) {
+      if (data.celebrate) {
+        confetti(data.celebrate.kind, data.celebrate.size, data.celebrate.colour);
+      } else if (data.result && Number(data.result.points) > 0 && window.GameConfetti) {
+        window.GameConfetti.celebrateForPoints({
+          points: data.result.points,
+          verified: data.result.kind === "check" && data.result.verdict === "right",
+          canvas: $("confetti"),
+        });
+      }
+    }
     (data.events || []).forEach((ev) => { recordSessionEvent(ev); toast(ev); });
     if (skipping || !data.result) {
       await advanceMixed();
@@ -2248,6 +2264,11 @@
           sessionLabelled += 1;
           updateSessionCountMetric();
           saveSessionStats();
+          if (payload.celebrate) {
+            confetti(payload.celebrate.kind, payload.celebrate.size, payload.celebrate.colour);
+          } else if (Number(payload.points) > 0 && window.GameConfetti) {
+            window.GameConfetti.celebrateForPoints({ points: payload.points, canvas: $("confetti") });
+          }
         }
         (payload.events || []).forEach((e) => { recordSessionEvent(e); toast(e); });
         if (skipped) {
@@ -2983,11 +3004,63 @@
     return i;
   }
 
+  // Naming (classify) depth-based saturation gradient:
+  // Correct (no wrong ranks, full or partial): green only, muted grey-green at subfamily up to vibrant green at species.
+  // Incorrect (at least one wrong rank): red only, vibrant red at subfamily down to muted grey-reddish when only species is wrong.
+  const NAMING_GREEN_BY_DEPTH = [
+    "hsl(142, 13%, 51%)",   // 0: subfamily (most grey-green)
+    "hsl(142, 26%, 47%)",   // 1: tribe (muted grey-green)
+    "hsl(142, 46%, 43%)",   // 2: genus (medium-vibrant green)
+    "hsl(142, 76%, 38%)",   // 3: species (most vibrant green)
+  ];
+  const NAMING_RED_BY_DEPTH = [
+    "hsl(0, 82%, 52%)",     // 0: wrong at subfamily (fully vibrant red)
+    "hsl(0, 56%, 50%)",     // 1: wrong at tribe (strong red)
+    "hsl(0, 32%, 51%)",     // 2: wrong at genus (muted red)
+    "hsl(0, 16%, 53%)",     // 3: wrong only at species (most grey-reddish)
+  ];
+  function namingVerdictColor(review) {
+    if (!review || review.skipped || review.held) return null;
+    if (review.mode !== "classify" && !review.classify) return null;
+    const ranks = (review.classify && Array.isArray(review.classify.ranks) && review.classify.ranks)
+      || (Array.isArray(review.ranks) && review.ranks)
+      || null;
+    if (!ranks || !ranks.length) return null;
+    let shallowestWrong = -1;
+    let deepestRight = -1;
+    ranks.forEach((entry, i) => {
+      if (!entry) return;
+      const idx = entry.rank ? RANKS.indexOf(entry.rank) : i;
+      if (idx < 0 || idx >= RANKS.length) return;
+      const st = entry.state !== undefined ? entry.state : entry.status;
+      const isWrong = st === "wrong" || st === "after" || entry.correct === false || entry.wrong === true;
+      const isRight = st === "right" || entry.correct === true || entry.right === true;
+      if (isWrong) {
+        if (shallowestWrong === -1 || idx < shallowestWrong) shallowestWrong = idx;
+      } else if (isRight) {
+        if (idx > deepestRight) deepestRight = idx;
+      }
+    });
+    if (shallowestWrong >= 0) return NAMING_RED_BY_DEPTH[shallowestWrong];
+    if (deepestRight >= 0) return NAMING_GREEN_BY_DEPTH[deepestRight];
+    if (review.verdict === "wrong") return NAMING_RED_BY_DEPTH[0];
+    if (review.verdict === "right") return NAMING_GREEN_BY_DEPTH[3];
+    if (review.verdict === "partly") return NAMING_GREEN_BY_DEPTH[1];
+    return null;
+  }
+  window.namingVerdictColor = namingVerdictColor;
+
   function renderReview(r, holder) {
     // a small dot before the headline, on the site's scale from red (not correct) to green (correct); grey while
     // nobody knows yet (#569)
     const verdict = r.skipped || r.held ? null : r.verdict;
     const dot = node("span", "rv-verdict " + (verdict || "none"));
+    const namingColor = namingVerdictColor(r);
+    if (namingColor) {
+      dot.classList.remove("partly", "right", "wrong", "none");
+      dot.classList.add(namingColor.startsWith("hsl(0,") ? "wrong" : "right");
+      dot.style.backgroundColor = namingColor;
+    }
     dot.setAttribute("aria-hidden", "true");
     const head = node("p", "rv-head", dot, node("span", "", r.headline));
     // Under the headline at most one short line of what matters (#569): the names are on the photos, the points on
@@ -3068,6 +3141,15 @@
   function markTiles(cells, review) {
     const g = review.grid;
     if (!g) {
+      const namingColor = namingVerdictColor(review);
+      if (namingColor) {
+        const cls = namingColor.startsWith("hsl(0,") ? "ring-wrong" : "ring-right";
+        cells.forEach((cellEl) => {
+          cellEl.classList.add(cls);
+          cellEl.style.setProperty("--ring", namingColor);
+        });
+        return;
+      }
       const ring = review.skipped || review.held ? null : VERDICT_RING[review.verdict] || "ring-open";
       if (ring) cells.forEach((cellEl) => cellEl.classList.add(ring));
       return;
@@ -3425,7 +3507,7 @@
     recapSeen = true;
     window.GameExitModal.open({
       round: (upcoming && upcoming.round) || roundId,
-      onConfetti: () => confetti(),
+      onConfetti: () => (window.GameConfetti ? window.GameConfetti.burst({ canvas: $("confetti") }) : confetti()),
       onExit: () => {
         resetSessionStats();
       },

@@ -256,7 +256,7 @@ class OrientationCleanButtonsAndBadBoxTests(GameCase):
             'photo: ["Home", "q", "v"]',
             'light: ["PageUp", "e", "l"]',
             'report: ["PageDown", "r"]',
-            "window.GameExitModal.open({})",
+            "window.GameExitModal.open(",
         ):
             self.assertIn(expected, og_js)
 

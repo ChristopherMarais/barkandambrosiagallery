@@ -292,8 +292,12 @@
           row.append(ic, txt);
           badgesEl.appendChild(row);
         });
-        if (list.length && typeof activeOpts.onConfetti === "function") {
-          activeOpts.onConfetti();
+        if (list.length) {
+          if (typeof activeOpts.onConfetti === "function") {
+            activeOpts.onConfetti();
+          } else if (window.GameConfetti && typeof window.GameConfetti.burst === "function") {
+            window.GameConfetti.burst();
+          }
         }
       }
     }
@@ -431,7 +435,13 @@
       trigger.addEventListener("click", function (event) {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
-        open({});
+        open({
+          onConfetti: function () {
+            if (window.GameConfetti && typeof window.GameConfetti.burst === "function") {
+              window.GameConfetti.burst();
+            }
+          },
+        });
       });
     });
 

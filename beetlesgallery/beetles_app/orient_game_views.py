@@ -20,6 +20,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import (
     fact_game,
+    game_answer_review,
     game_crops,
     game_levels,
     game_rewards,
@@ -205,9 +206,19 @@ def answer(request):
         )
         events += game_views._late_level_events(request.user, before, events, after["level"], now=after)
     html, res = _result_card(request, row)
+    celebrate = (
+        game_answer_review.celebrate_points(
+            res["points"],
+            verified=row.kind == OrientGameAnswer.Kind.CHECK and row.correct is True,
+            complete=True,
+        )
+        if fresh
+        else None
+    )
     return JsonResponse({
         "card": html,
         "result": res,
+        "celebrate": celebrate,
         "chip": _chip(request.user, state=after),
         "events": events,
     })

@@ -1290,6 +1290,9 @@
         }
         events.forEach(function (ev, idx) {
             showToast(ev, idx * 140);
+            if (window.GameConfetti) {
+                window.GameConfetti.forEvent(ev);
+            }
         });
     }
 
@@ -1376,6 +1379,13 @@
         }
         if (body.progress) {
             updateProgressBar(body.progress);
+        }
+        if (window.GameConfetti) {
+            if (body.celebrate) {
+                window.GameConfetti.burst(body.celebrate);
+            } else if (typeof body.points === "number" && body.points > 0) {
+                window.GameConfetti.celebrateForPoints({ points: body.points });
+            }
         }
         if (body.events && body.events.length) {
             showEvents(body.events);
@@ -1909,15 +1919,26 @@
                 return;
             }
             if (!isTyping(event.target)) {
-                var exitBtn = document.getElementById("mg-exit");
-                if (exitBtn) {
+                if (window.GameExitModal && typeof window.GameExitModal.open === "function") {
                     event.preventDefault();
-                    exitBtn.click();
+                    window.GameExitModal.open({
+                        onConfetti: function () {
+                            if (window.GameConfetti) {
+                                window.GameConfetti.burst();
+                            }
+                        },
+                    });
                 } else {
-                    var homeUrl = root.getAttribute("data-home-url") || "";
-                    if (homeUrl) {
+                    var exitBtn = document.getElementById("mg-exit");
+                    if (exitBtn) {
                         event.preventDefault();
-                        goSameOrigin(homeUrl);
+                        exitBtn.click();
+                    } else {
+                        var homeUrl = root.getAttribute("data-home-url") || "";
+                        if (homeUrl) {
+                            event.preventDefault();
+                            goSameOrigin(homeUrl);
+                        }
                     }
                 }
             }
