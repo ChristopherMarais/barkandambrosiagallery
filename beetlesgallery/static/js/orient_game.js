@@ -1075,7 +1075,6 @@
     const modePicker = document.getElementById("game-mode-picker");
     if (modePicker && modePicker.open) return;
     if (canStepBack()) openReview(reviewableLength() - 1);
-    else if (lastResultHtml) openPreviousDialog();
   });
   window.addEventListener("blur", () => { ctrlAlone = false; });
 

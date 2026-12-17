@@ -1634,7 +1634,11 @@
                     return true;
                 }
                 if (isKey("next", key)) {
-                    if (!isInteractive(target) || (target.tagName === "INPUT" && (target.type === "radio" || target.type === "checkbox"))) {
+                    var isCheckboxTarget = target && target.tagName === "INPUT" && target.type === "checkbox";
+                    var canSubmitHere = !isInteractive(target)
+                        || (target.tagName === "INPUT" && target.type === "radio")
+                        || (isCheckboxTarget && key === "Enter");
+                    if (canSubmitHere) {
                         event.preventDefault();
                         if (!event.repeat && Date.now() >= readyAt) {
                             var subBtn = answerForm.querySelector("[data-testid='mg-answer']");

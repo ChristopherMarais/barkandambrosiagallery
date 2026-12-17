@@ -569,7 +569,6 @@
     var levelBar = document.getElementById("fg-level-bar");
     var nextUrl = root.getAttribute("data-next") || (stateForm ? stateForm.action : "");
     var MASH_GUARD_MS = 400;
-    var SOURCE_REMINDER = "Open the source first before choosing an answer.";
     var MAX_SESSION_HISTORY = 25;
     var STREAK_STEPS = [[100, "excellent"], [30, "great"], [14, "good"], [7, "decent"], [3, "fair"]];
     var shownAt = Date.now();
@@ -581,7 +580,6 @@
     var prefetchedPromise = null;
     var prefetchController = null;
     var resetActiveFocus = null;
-    var sourcePulseTimer = null;
     var sessionHistory = [];
     var flaggedRowIds = {};
     var previousIndex = -1;
@@ -777,85 +775,6 @@
         });
     }
 
-    function needsSourceOpen(form) {
-        if (!form || !form.querySelector) {
-            return false;
-        }
-        var inp = form.querySelector("input[name='source_opened'][data-fg-source-opened]");
-        return Boolean(inp && inp.value !== "1");
-    }
-
-    function markSourceOpened(form) {
-        if (!form || !form.querySelector) {
-            return;
-        }
-        var inp = form.querySelector("input[name='source_opened'][data-fg-source-opened]");
-        if (inp) {
-            inp.value = "1";
-        }
-        var opts = form.querySelector(".fg-options");
-        if (opts) {
-            opts.removeAttribute("data-fg-source-locked");
-        }
-        var rem = form.querySelector("[data-fg='source-reminder']");
-        if (rem) {
-            rem.textContent = "";
-            rem.hidden = true;
-        }
-        var openBtn = form.querySelector("[data-testid='fg-open']");
-        if (openBtn) {
-            openBtn.classList.remove("fg-open-pulse");
-            openBtn.classList.add("fg-open-done");
-            var openLbl = openBtn.querySelector("[data-fg-open-label]");
-            if (openLbl) {
-                openLbl.textContent = "Source opened";
-            }
-        }
-    }
-
-    function remindOpenSource(form) {
-        if (!form || !form.querySelector) {
-            return;
-        }
-        form.querySelectorAll("input[name='pick']").forEach(function (radio) {
-            radio.checked = false;
-        });
-        var answerBtn = form.querySelector("[data-testid='fg-answer']");
-        if (answerBtn) {
-            answerBtn.disabled = true;
-        }
-        var elseBox = form.querySelector("[data-fg='else']");
-        if (elseBox) {
-            elseBox.hidden = true;
-        }
-        var rem = form.querySelector("[data-fg='source-reminder']");
-        if (rem) {
-            rem.textContent = SOURCE_REMINDER;
-            rem.hidden = false;
-        } else {
-            fail(form, SOURCE_REMINDER, null);
-        }
-        var openBtn = form.querySelector("[data-testid='fg-open']");
-        if (openBtn) {
-            if (sourcePulseTimer) {
-                clearTimeout(sourcePulseTimer);
-            }
-            openBtn.classList.remove("fg-open-pulse");
-            void openBtn.offsetWidth;
-            openBtn.classList.add("fg-open-pulse");
-            sourcePulseTimer = setTimeout(function () {
-                openBtn.classList.remove("fg-open-pulse");
-                sourcePulseTimer = null;
-            }, 1400);
-            if (typeof openBtn.scrollIntoView === "function") {
-                var rect = openBtn.getBoundingClientRect();
-                if (rect.top < 0 || rect.bottom > window.innerHeight) {
-                    openBtn.scrollIntoView({ block: "nearest", behavior: "smooth" });
-                }
-            }
-        }
-    }
-
     function applyFlaggedStateIn(container) {
         if (!container || !container.querySelectorAll) {
             return;
@@ -938,19 +857,6 @@
         }
         if (previousNewer) {
             previousNewer.disabled = clamped >= sessionHistory.length - 1;
-        }
-    }
-
-    function closePreviousDialog() {
-        if (!previousDialog) {
-            return;
-        }
-        if (typeof previousDialog.close === "function") {
-            if (previousDialog.open) {
-                previousDialog.close();
-            }
-        } else {
-            previousDialog.removeAttribute("open");
         }
     }
 
@@ -1534,12 +1440,20 @@
             return;
         }
         if (isKey("report", key)) {
-            var flagDetails = card.querySelector("[data-testid='fg-flag']");
-            if (flagDetails) {
+            var flagBtn = card.querySelector("[data-flag-fact-open]:not(:disabled)");
+            if (flagBtn) {
                 event.preventDefault();
                 if (!event.repeat) {
-                    flagDetails.open = !flagDetails.open;
-                    if (flagDetails.open) flagDetails.scrollIntoView({ block: "nearest" });
+                    flagBtn.click();
+                }
+            } else {
+                var flagDetails = card.querySelector("[data-testid='fg-flag']");
+                if (flagDetails && flagDetails.tagName === "DETAILS") {
+                    event.preventDefault();
+                    if (!event.repeat) {
+                        flagDetails.open = !flagDetails.open;
+                        if (flagDetails.open) flagDetails.scrollIntoView({ block: "nearest" });
+                    }
                 }
             }
             return;
