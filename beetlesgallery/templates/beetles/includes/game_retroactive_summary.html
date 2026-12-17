@@ -35,8 +35,8 @@
     <ul class="border border-gray-200 rounded-lg divide-y divide-gray-100 bg-white">
       {% for s in retro_summary.sources %}
       <li class="px-3.5 py-2.5 flex items-center justify-between gap-3" data-testid="retro-source-{{ s.key }}">
-        <div class="flex items-start gap-2.5 min-w-0">
-          <i class="fi {{ s.icon }} text-gray-500 mt-0.5 shrink-0" aria-hidden="true"></i>
+        <div class="flex items-center gap-2.5 min-w-0">
+          <i class="fi {{ s.icon }} text-gray-500 shrink-0" aria-hidden="true"></i>
           <div class="min-w-0">
             <div class="text-sm font-medium text-gray-900">{{ s.label }}</div>
             <div class="text-xs text-gray-500">{{ s.detail }}</div>

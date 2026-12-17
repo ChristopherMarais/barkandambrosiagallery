@@ -178,7 +178,7 @@
 
     <div class="bg-gray-50 border-t border-gray-200 px-5 py-3 flex items-center justify-between gap-2 shrink-0">
       {% if show_play_links and m.unlocked %}
-      <a href="{{ m.play_url }}" class="btn-primary" data-testid="mode-modal-play-{{ m.key }}"><i class="fi fi-rr-play text-xs" aria-hidden="true"></i> Play {{ m.name }}</a>
+      <a href="{{ m.play_url }}" class="btn-primary" data-testid="mode-modal-play-{{ m.key }}"><i class="fi fi-rr-gamepad text-xs" aria-hidden="true"></i> Play {{ m.name }}</a>
       {% elif show_play_links %}
       <a href="{% url 'game_unlocks' %}" class="text-xs text-gray-600 underline hover:text-gray-900 hit-area">Unlocks at Level {{ m.level }}</a>
       {% else %}
