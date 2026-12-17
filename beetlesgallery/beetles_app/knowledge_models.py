@@ -67,11 +67,11 @@ class KnowledgeFact(models.Model):
     class Section(models.TextChoices):
         HOSTS = "hosts", "Host plants"
         FUNGI = "fungi", "Fungi"
-        ORGANISMS = "organisms", "Enemies and other organisms"
+        ORGANISMS = "organisms", "Pathogens, parasites and predators"
         PLACES = "places", "Distribution"
         SIZE = "size", "Size"
         TRAITS = "traits", "Morphology"
-        DNA = "dna", "DNA records"
+        DNA = "dna", "Genetic resources"
 
     fact_id = models.CharField(max_length=80, primary_key=True, help_text="Stays the same from one release to the next.")
     subject = models.CharField(max_length=120)

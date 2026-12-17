@@ -783,7 +783,7 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
             choice="yes",
             points=15.0,
             points_first=15.0,
-            answered_at=timezone.now() - timedelta(minutes=5),
+            answered_at=timezone.now(),
         )
 
         morph_game.answer(self.player, row.pk, "yes", pin_x=0.5, pin_y=0.4)

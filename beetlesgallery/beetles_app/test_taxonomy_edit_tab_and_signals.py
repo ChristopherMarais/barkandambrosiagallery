@@ -649,6 +649,10 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         self.assertNotIn('class="kg-collapsible-chevron" fill="none"', browser_html)
         self.assertIn('data-testid="taxonomy-info-dialog"', browser_html)
         self.assertIn("Flag a fact", browser_html)
+        self.assertIn("genetic resources", browser_html)
+        self.assertNotIn("DNA records", browser_html)
+        self.assertIn("pathogens, parasites and predators, associated organisms", browser_html)
+        self.assertNotIn("enemies &amp; other organisms", browser_html)
         # Taxonomy details starts closed like all other sub-menus (only At a glance opens by default)
         self.assertIn(
             'id="taxonomy-details-section" data-testid="taxonomy-details-collapsible">',
@@ -658,14 +662,18 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
             'data-testid="taxonomy-details-collapsible" open',
             browser_html,
         )
-        # Fallback shell order before facts load keeps taxonomy-details before synonyms before facts-section
+        self.assertNotIn(
+            'data-testid="synonyms-collapsible" open',
+            browser_html,
+        )
+        # Initial shell order places facts-section BEFORE taxonomy-details BEFORE synonyms so At a glance is always on top
+        self.assertLess(
+            browser_html.index('id="facts-section"'),
+            browser_html.index('id="taxonomy-details-section"'),
+        )
         self.assertLess(
             browser_html.index('id="taxonomy-details-section"'),
             browser_html.index('id="synonyms-section"'),
-        )
-        self.assertLess(
-            browser_html.index('id="synonyms-section"'),
-            browser_html.index('id="facts-section"'),
         )
 
         for panel_url in (
@@ -680,18 +688,27 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
             self.assertNotIn('data-testid="changes-link"', panel_html)
             self.assertNotIn('data-testid="facts-csv"', panel_html)
             self.assertNotIn('class="kg-jump"', panel_html)
+            self.assertNotIn("DNA records", panel_html)
             self.assertIn("fi-rr-angle-small-down", panel_html)
             self.assertNotIn('class="kg-collapsible-chevron" fill="none"', panel_html)
             self.assertNotIn("M3 2.5v11", panel_html)
         species_panel = self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"}).content.decode()
         self.assertIn("fi-rr-flag", species_panel)
+        self.assertIn("Genetic resources", species_panel)
 
-        # Taxonomy details and Described names / synonyms move below At a glance once species facts load
+        # Taxonomy details and Described names / synonyms move below At a glance (or top of .kg when no glance)
+        # and are rescued AFTER element (never before element) across reloads
         js = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "js" / "taxon_facts.js").read_text(encoding="utf-8")
         self.assertIn('document.getElementById("taxonomy-details-section")', js)
         self.assertIn('document.getElementById("synonyms-section")', js)
+        self.assertIn('element.insertAdjacentElement("afterend", taxDet)', js)
+        self.assertNotIn("insertBefore(taxDet, element)", js)
+        self.assertNotIn("insertBefore(syn, element)", js)
         self.assertIn('glance.insertAdjacentElement("afterend", rescued.taxDet)', js)
         self.assertIn('rescued.taxDet.insertAdjacentElement("afterend", rescued.syn)', js)
+        self.assertIn('var kgRoot = element.querySelector(".kg")', js)
+        self.assertIn("kgRoot.prepend(rescued.syn)", js)
+        self.assertIn("kgRoot.prepend(rescued.taxDet)", js)
 
     def test_edit_mode_pen_icons_and_standardized_direct_edit_modal(self):
         # Read-only panel shows flag buttons and never edit pen buttons

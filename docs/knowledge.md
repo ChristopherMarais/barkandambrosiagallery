@@ -1,7 +1,7 @@
 # What the literature says: the facts on the species pages
 
 Every species, genus, tribe and subfamily has a page with its images, its names and what publications say about it:
-host plants, fungi, enemies, distribution, size, morphology, identification keys and DNA records. Each fact opens with
+host plants, fungi, pathogens, parasites and predators, associated organisms, distribution, size, morphology, identification keys and genetic resources. Each fact opens with
 its sources. The taxonomy browser is where a taxon is read: pick a species, or a subfamily, tribe or genus (its name on
 a wide screen, its "i" button on a phone), and its images and facts show beside the tree.
 
@@ -10,7 +10,7 @@ the site's own database. No graph database is needed.
 
 ## At a glance
 
-Each page starts with the best photo, a short box (length, looks, main host plants, fungi and enemies, where it lives)
+Each page starts with the best photo, a short box (length, looks, main host plants, fungi, and pathogens, parasites and predators, where it lives)
 and a map. The full lists come below it, with a bar that stays in view to jump between them. A genus shows a card for
 each species, which can be filtered by name, host genus or country; tribes and subfamilies do the same for what is in
 them. The search box and the previous/next links go from one page to another.
@@ -62,7 +62,7 @@ Worked out by the site (`knowledge_shared.py`), never stored as facts, so it can
   It is said as exactly as they agree: a host species, else its genus, else its family; a country, else a continent.
   A line opens the species behind it.
 * **Down.** On a character a species has no record of, its page shows what its genus shares, with a dashed line. Where a
-  species has no hosts, fungi, enemies or places, there is one line about its genus.
+  species has no hosts, fungi, pathogens, parasites and predators, or places, there is one line about its genus.
 * What sources say about a group as a whole is **not** passed on to its species. Tested on v2.29 against species that do
   have a record, such a statement held for fewer than two in three species of a genus, and what a genus shares for nine in
   ten. The release's own view `morphology_inherited` does pass them on.
@@ -114,7 +114,7 @@ a fact or comment on it; they no longer suggest updates on the pages.
 
 * Plants, fungi, countries and body parts are matched to the names the release uses, so "picea abies" becomes the plant
   that is already listed, and a new country shows on the map. Countries and body parts must be in the lists.
-* DNA records, pest lists and interceptions can only be removed, not corrected.
+* Genetic resources, pest lists and interceptions can only be removed, not corrected.
 * `/taxonomy/edits/` lists every update with who made it and why, for everyone with an account. An update can still
   wait for an editor, who accepts or declines it there (many at once if they like; declining needs a reason, which the
   writer sees), but no page makes a waiting update now.

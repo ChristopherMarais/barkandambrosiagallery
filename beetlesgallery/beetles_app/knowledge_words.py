@@ -19,7 +19,7 @@ SEXES = ("", "female", "male")
 MEASURES = ("body length", "body width")
 LARGEST_MM = 100
 
-# How a fact of each kind reads. The kinds that are not here (DNA records, pest lists...) can be removed, not corrected.
+# How a fact of each kind reads. The kinds that are not here (genetic resources, pest lists...) can be removed, not corrected.
 SENTENCES = {
     "has_host": "{name} has the host plant {label}",
     "recorded_on_plant": "{name} was recorded on the plant {label}",
@@ -39,8 +39,8 @@ ADDABLE = [
     Addable("not_a_host", S.HOSTS, "Plant that is not a host", ()),
     Addable("has_fungal_associate", S.FUNGI, "Fungus", (
         "ambrosia fungus (larval food)", "mycangial symbiont", "vectored plant pathogen", "gut associate", "isolated from the beetle")),
-    Addable("has_natural_enemy", S.ORGANISMS, "Enemy", ("parasitoid", "predator", "parasite", "pathogen")),
-    Addable("has_associated_organism", S.ORGANISMS, "Other organism", (
+    Addable("has_natural_enemy", S.ORGANISMS, "Pathogen, parasite or predator", ("parasitoid", "predator", "parasite", "pathogen")),
+    Addable("has_associated_organism", S.ORGANISMS, "Associated organism", (
         "phoretic (carried)", "gut associate", "endosymbiont", "isolated from the beetle")),
     Addable("occurs_in", S.PLACES, "Country or state", ("native", "introduced", "type locality")),
     Addable("has_measurement", S.SIZE, "Size", MEASURES),

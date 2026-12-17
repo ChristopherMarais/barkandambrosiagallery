@@ -365,7 +365,7 @@
         </div>
         <div>
           <dt>What can be recorded</dt>
-          <dd>Host plants, fungal associates, enemies &amp; other organisms, distribution, size, morphology, identification keys, descriptions, publications, and DNA records. Only categories with recorded data are shown for each taxon.</dd>
+          <dd>Host plants, fungal associates, pathogens, parasites and predators, associated organisms, distribution, size, morphology, identification keys, descriptions, publications, and genetic resources. Only categories with recorded data are shown for each taxon.</dd>
         </div>
         {% if edit_mode %}
         <div>
@@ -962,6 +962,9 @@
         '<div class="species-images-header"><h3>Images</h3></div>' +
         '<div class="inline-flex items-center gap-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>' +
       '</div>' +
+      '<div id="facts-section">' +
+        '<div class="inline-flex items-center gap-2 py-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>' +
+      '</div>' +
       '<details class="kg-collapsible" id="taxonomy-details-section" data-testid="taxonomy-details-collapsible">' +
         '<summary><span class="kg-collapsible-title">Taxonomy details</span>' + CHEVRON_SVG + '</summary>' +
         '<div class="kg-collapsible-body" id="taxonomy-details-body">' +
@@ -973,8 +976,7 @@
         '<div class="kg-collapsible-body">' +
           '<div class="inline-flex items-center gap-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>' +
         '</div>' +
-      '</details>' +
-      '<div id="facts-section"></div>';
+      '</details>';
 
     loadTaxonFacts(document.getElementById("facts-section"), speciesPageUrl(node.species_id));
 

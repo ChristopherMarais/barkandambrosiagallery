@@ -576,12 +576,16 @@
     beginTabLoad();
     function rescuePanelCollapsibles() {
       var taxDet = document.getElementById("taxonomy-details-section");
-      if (taxDet && element.contains(taxDet) && element.parentNode) {
-        element.parentNode.insertBefore(taxDet, element);
-      }
       var syn = document.getElementById("synonyms-section");
+      if (taxDet && element.contains(taxDet) && element.parentNode) {
+        element.insertAdjacentElement("afterend", taxDet);
+      }
       if (syn && element.contains(syn) && element.parentNode) {
-        element.parentNode.insertBefore(syn, element);
+        if (taxDet && taxDet.parentNode === element.parentNode) {
+          taxDet.insertAdjacentElement("afterend", syn);
+        } else {
+          element.insertAdjacentElement("afterend", syn);
+        }
       }
       return { taxDet: taxDet, syn: syn };
     }
@@ -597,6 +601,12 @@
             if (rescued.syn) rescued.taxDet.insertAdjacentElement("afterend", rescued.syn);
           } else if (rescued.syn) {
             glance.insertAdjacentElement("afterend", rescued.syn);
+          }
+        } else if (rescued.taxDet || rescued.syn) {
+          var kgRoot = element.querySelector(".kg");
+          if (kgRoot) {
+            if (rescued.syn) kgRoot.prepend(rescued.syn);
+            if (rescued.taxDet) kgRoot.prepend(rescued.taxDet);
           }
         }
         window.highlightFlaggedSections(element);

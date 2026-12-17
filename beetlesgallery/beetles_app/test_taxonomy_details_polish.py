@@ -155,12 +155,14 @@ class SourceCountsAcrossSectionsTests(KnowledgeCase):
             self.assertIn("shining", traits_block)
             self.assertIn('· <span class="digit-group">2</span> sources', traits_block)
 
-            # 1-source subdivision pill (Chiapas) and DNA record (COI) also display "1 source"
+            # 1-source subdivision pill (Chiapas) and genetic resource record (COI) also display "1 source"
             places_block = html[html.index('id="kg-places"'):html.index("</details>", html.index('id="kg-places"'))]
             self.assertIn("Chiapas", places_block)
             self.assertIn('· <span class="digit-group">1</span> source', places_block)
 
             dna_block = html[html.index('id="kg-dna"'):html.index("</details>", html.index('id="kg-dna"'))]
+            self.assertIn("Genetic resources", dna_block)
+            self.assertNotIn("DNA records", dna_block)
             self.assertIn("COI", dna_block)
             self.assertIn('· <span class="digit-group">1</span> source', dna_block)
 
@@ -676,13 +678,13 @@ class ConflictsEveryTaxonLevelTests(KnowledgeCase):
 
 
 class GlanceOnlyOpenAndTaxonomyDetailsPlacementTests(KnowledgeCase):
-    """At a glance is the only collapsible open by default; Taxonomy details sits below it and starts closed."""
+    """At a glance is always above Taxonomy details and is the only collapsible open by default; DNA -> Genetic resources."""
 
     def setUp(self):
         super().setUp()
         self.load(small_release())
 
-    def test_only_at_a_glance_is_open_and_taxonomy_details_moves_below_it(self):
+    def test_only_at_a_glance_is_open_and_taxonomy_details_always_sits_below_it(self):
         browser_html = self.client.get(reverse("taxonomy_browser")).content.decode()
         self.assertIn(
             '<details class="kg-collapsible" id="taxonomy-details-section" data-testid="taxonomy-details-collapsible">',
@@ -690,6 +692,16 @@ class GlanceOnlyOpenAndTaxonomyDetailsPlacementTests(KnowledgeCase):
         )
         self.assertNotIn('data-testid="taxonomy-details-collapsible" open', browser_html)
         self.assertNotIn('data-testid="synonyms-collapsible" open', browser_html)
+
+        # Initial DOM shell order places #facts-section BEFORE #taxonomy-details-section BEFORE #synonyms-section
+        self.assertLess(
+            browser_html.index('id="facts-section"'),
+            browser_html.index('id="taxonomy-details-section"'),
+        )
+        self.assertLess(
+            browser_html.index('id="taxonomy-details-section"'),
+            browser_html.index('id="synonyms-section"'),
+        )
 
         # In the species facts panel, only At a glance starts open; all other <details> start closed
         panel_html = self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"}).content.decode()
@@ -699,9 +711,162 @@ class GlanceOnlyOpenAndTaxonomyDetailsPlacementTests(KnowledgeCase):
         self.assertEqual(len(open_details), 1)
         self.assertIn('data-testid="glance-collapsible"', open_details[0])
 
-        # loadTaxonFacts rescues both #taxonomy-details-section and #synonyms-section and places them after glance
+        # loadTaxonFacts rescues both collapsibles AFTER element (never before), places them after glance when present,
+        # and prepends them to .kg when glance is absent
         js = (STATIC / "js" / "taxon_facts.js").read_text(encoding="utf-8")
         self.assertIn('document.getElementById("taxonomy-details-section")', js)
         self.assertIn('document.getElementById("synonyms-section")', js)
+        self.assertIn('element.insertAdjacentElement("afterend", taxDet)', js)
+        self.assertNotIn("insertBefore(taxDet, element)", js)
+        self.assertNotIn("insertBefore(syn, element)", js)
         self.assertIn('glance.insertAdjacentElement("afterend", rescued.taxDet)', js)
         self.assertIn('rescued.taxDet.insertAdjacentElement("afterend", rescued.syn)', js)
+        self.assertIn('var kgRoot = element.querySelector(".kg")', js)
+        self.assertIn("kgRoot.prepend(rescued.syn)", js)
+        self.assertIn("kgRoot.prepend(rescued.taxDet)", js)
+
+    def test_genetic_resources_label_replaces_dna_records_across_ui_and_permissions(self):
+        # Model choice keeps DB value "dna" while displaying "Genetic resources"
+        self.assertEqual(KnowledgeFact.Section.DNA.value, "dna")
+        self.assertEqual(KnowledgeFact.Section.DNA.label, "Genetic resources")
+
+        # Permission switch label and description
+        self.assertEqual(areas.LABELS[areas.FACTS_DNA], "Edit genetic resources")
+        dna_switch = next(s for s in areas.SWITCHES if s.key == areas.FACTS_DNA)
+        self.assertIn("GenBank/NCBI", dna_switch.description)
+
+        # Species panel, fact card, and Taxonomy browser info modal use "Genetic resources" (never "DNA records")
+        panel = self.page("T-1", panel=1)
+        panel_html = panel.content.decode()
+        self.assertIn("Genetic resources", panel_html)
+        self.assertNotIn("DNA records", panel_html)
+        self.assertIn(("dna", "Genetic resources", 1), panel.context["jump"])
+
+        # Species without DNA facts reports "Genetic resources" in gaps
+        no_dna_page = self.page("T-2", panel=1)
+        self.assertIn("Genetic resources", no_dna_page.context["gaps"])
+        self.assertNotIn("DNA records", no_dna_page.context["gaps"])
+
+        # Fact card header uses get_section_display() -> "Genetic resources"
+        card_html = self.client.get(reverse("fact_card", args=["dna:species:T-1:marker:COI"])).content.decode()
+        self.assertIn("Genetic resources", card_html)
+        self.assertNotIn("DNA records", card_html)
+
+        # Search match reason for genetic resources fact
+        search_res = self.client.get(reverse("taxonomy_search_all"), {"q": "COI"}).json()["results"]
+        self.assertTrue(
+            any(r["species_id"] == "T-1" and r["match_reason"] == "Genetic resource" for r in search_res)
+        )
+
+        # Taxonomy browser How it works dialog
+        browser_html = self.client.get(reverse("taxonomy_browser")).content.decode()
+        self.assertIn("genetic resources", browser_html)
+        self.assertNotIn("DNA records", browser_html)
+        self.assertIn("pathogens, parasites and predators, associated organisms", browser_html)
+        self.assertNotIn("enemies &amp; other organisms", browser_html)
+
+    def test_organisms_split_into_pathogens_parasites_predators_and_associated_organisms(self):
+        # Model choice keeps DB value "organisms" with updated display label
+        self.assertEqual(KnowledgeFact.Section.ORGANISMS.value, "organisms")
+        self.assertEqual(KnowledgeFact.Section.ORGANISMS.label, "Pathogens, parasites and predators")
+        self.assertEqual(areas.LABELS[areas.FACTS_ORGANISMS], "Edit pathogens, parasites and associates")
+        self.assertEqual(dict(knowledge.SHARED)["enemies"], "Pathogens, parasites and predators")
+
+        # Species without organism facts reports both split labels in gaps
+        empty_page = self.page("T-2", panel=1)
+        self.assertIn("Pathogens, parasites and predators", empty_page.context["gaps"])
+        self.assertIn("Associated organisms", empty_page.context["gaps"])
+        self.assertNotIn("enemies and other organisms", empty_page.context["gaps"])
+
+        # Add one natural enemy, one associated organism, and one not_associated_with under S.ORGANISMS
+        KnowledgeFact.objects.create(
+            fact_id="org-enemy-1",
+            subject="species:T-1",
+            section=KnowledgeFact.Section.ORGANISMS,
+            predicate="has_natural_enemy",
+            target="gbif:301",
+            label="Predatorius alpha (L.)",
+            group="predatory beetles",
+            aspect="predator",
+            works=2,
+            in_release=True,
+        )
+        KnowledgeFact.objects.create(
+            fact_id="org-assoc-1",
+            subject="species:T-1",
+            section=KnowledgeFact.Section.ORGANISMS,
+            predicate="has_associated_organism",
+            target="gbif:302",
+            label="Phoreticus beta (F.)",
+            group="mites",
+            aspect="phoretic (carried)",
+            works=1,
+            in_release=True,
+        )
+        KnowledgeFact.objects.create(
+            fact_id="org-not-1",
+            subject="species:T-1",
+            section=KnowledgeFact.Section.ORGANISMS,
+            predicate="not_associated_with",
+            target="gbif:303",
+            label="Symbiontus gamma",
+            group="bacteria",
+            aspect="not associated",
+            works=1,
+            in_release=True,
+        )
+        kt = KnowledgeTaxon.objects.get(pk="species:T-1")
+        kt.glance["enemies"] = {"n": 1, "top": [["Predatorius alpha", "org-enemy-1"]], "kinds": ["predatory beetles"]}
+        kt.save(update_fields=["glance"])
+
+        page = self.page("T-1", panel=1)
+        html = page.content.decode()
+        self.assertNotIn("Enemies and other organisms", html)
+        self.assertNotIn("Enemies and others", html)
+
+        # Glance row uses "Pathogens, parasites and predators"
+        glance_block = html[html.index('data-testid="glance-collapsible"'):html.index("</details>", html.index('data-testid="glance-collapsible"'))]
+        self.assertIn("Pathogens, parasites and predators", glance_block)
+        self.assertNotIn(">Enemies<", glance_block)
+
+        # Dropdown 1: #kg-organisms contains only has_natural_enemy
+        org_start = html.index('id="kg-organisms"')
+        org_block = html[org_start:html.index("</details>", org_start)]
+        self.assertIn("Pathogens, parasites and predators", org_block)
+        self.assertIn("Predatorius alpha", org_block)
+        self.assertNotIn("Phoreticus beta", org_block)
+        self.assertNotIn("Symbiontus gamma", org_block)
+
+        # Dropdown 2: #kg-associates contains has_associated_organism and not_associated_with
+        assoc_start = html.index('id="kg-associates"')
+        assoc_block = html[assoc_start:html.index("</details>", assoc_start)]
+        self.assertIn("Associated organisms", assoc_block)
+        self.assertIn("Phoreticus beta", assoc_block)
+        self.assertIn("Symbiontus gamma", assoc_block)
+        self.assertNotIn("Predatorius alpha", assoc_block)
+
+        # Jump list contains both split entries
+        self.assertIn(("organisms", "Pathogens, parasites and predators", 1), page.context["jump"])
+        self.assertIn(("associates", "Associated organisms", 2), page.context["jump"])
+
+        # Fact card labels reflect the split cleanly
+        enemy_card = self.client.get(reverse("fact_card", args=["org-enemy-1"])).content.decode()
+        self.assertIn("Pathogens, parasites and predators", enemy_card)
+        assoc_card = self.client.get(reverse("fact_card", args=["org-assoc-1"])).content.decode()
+        self.assertIn("Associated organisms", assoc_card)
+
+        # Editors with FACTS_ORGANISMS get + Add and direct edit icons on BOTH dropdowns
+        org_editor = User.objects.create_user("org_split_editor", password="pw")
+        AreaGrant.objects.create(user=org_editor, area=areas.FACTS_ORGANISMS)
+        self.client.force_login(org_editor)
+        edit_html = self.page("T-1", panel=1, edit=1).content.decode()
+        edit_org_start = edit_html.index('id="kg-organisms"')
+        edit_org_block = edit_html[edit_org_start:edit_html.index("</details>", edit_org_start)]
+        self.assertIn("predicate=has_natural_enemy", edit_org_block)
+        self.assertIn('data-fact-edit="org-enemy-1"', edit_org_block)
+
+        edit_assoc_start = edit_html.index('id="kg-associates"')
+        edit_assoc_block = edit_html[edit_assoc_start:edit_html.index("</details>", edit_assoc_start)]
+        self.assertIn("predicate=has_associated_organism", edit_assoc_block)
+        self.assertIn('data-fact-edit="org-assoc-1"', edit_assoc_block)
+        self.assertIn('data-fact-edit="org-not-1"', edit_assoc_block)
