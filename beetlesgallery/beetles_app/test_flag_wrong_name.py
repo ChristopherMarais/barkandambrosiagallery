@@ -77,19 +77,19 @@ class NoteTests(FeedCase):
 
 
 class MenuTests(FeedCase):
-    def test_the_menu_has_a_note_and_a_hidden_wrong_name(self):
+    def test_the_modal_has_a_note_and_review_only_wrong_name(self):
         page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
-        start = page.index('<div id="report-menu"')
-        menu = page[start:page.index("</button>", page.index('data-reason="other"', start))]
-        self.assertIn('id="report-note"', menu)
-        self.assertIn(f'maxlength="{REPORT_NOTE_MAX}"', menu)
-        self.assertIn('placeholder="Note, e.g. this one is Platypodinae"', menu)
-        self.assertIn('class="report-reason hidden block', menu)
-        self.assertIn('data-reason="wrong_label" data-review-only', menu)
-        self.assertIn("Photos of different beetles, or anything else", menu)   # under "Something else"
-        # shown only for an answered beetle, and the note goes with whichever reason is tapped
-        self.assertIn('querySelectorAll("[data-review-only]").forEach((b) => b.classList.toggle("hidden", !target.review));', page)
-        self.assertEqual(page.count("reason: btn.dataset.reason, note });"), 2)
+        start = page.index('id="flag-roi-dialog"')
+        modal = page[start:page.index("</dialog>", start)]
+        self.assertIn('id="flag-roi-note"', modal)
+        self.assertIn('maxlength="500"', modal)
+        self.assertIn('placeholder="Add a short note for curators"', modal)
+        self.assertIn('data-reason="wrong_label"', modal)
+        self.assertIn("data-review-only", modal)
+        self.assertIn("Any other issue with this photo", modal)
+        # shown only for an answered beetle, never during blind play
+        self.assertIn("includeWrongName: true", page)
+        self.assertIn("includeWrongName: false", page)
 
 
 @override_settings(GAME_POINTS_PARTICIPATION=0.0)

@@ -31,7 +31,7 @@ from . import fact_game, game, game_board, game_checked, game_discoveries, game_
 from . import game_answer_review, game_applied, game_crops, game_history_rounds, image_previews
 from . import game_grid_ladder, game_grow, game_warm
 from . import game_taxa as taxa_tree
-from . import orient_applied, orient_game, orient_game_rules, orient_game_scores
+from . import orient_applied, orient_game, orient_game_rules, orient_game_scores, roi_reports
 from .areas import (
     ANNOTATE, BOXES, GAME_ADMIN, GAME_EXPERTISE, GAME_FLAG, GAME_HISTORY, GAME_PLAY, GAME_STATISTICS,
     GAME_UNLOCKS, VALIDATE, area_required, has_area,
@@ -64,16 +64,11 @@ RUNGS = [
 MAX_RESPONSE_MS = 60 * 60 * 1000
 DISCUSSIONS_URL = "https://github.com/ChristopherMarais/barkandambrosiagallery/discussions/categories/beetle-id-game"
 
-# Reporting a photo from the feed, before answering (a wrong name is reported from the round review instead)
-FEED_REPORT_REASONS = [("bad_box", "Bad box"), ("bad_image", "Bad photo"), ("other", "Something else")]
-# A short line under a reason in that menu (#360): a photo must show a good part of the beetle (#498)
-FEED_REPORT_HINTS = {"bad_box": "Misses the beetle or frames the label",
-                     "bad_image": "Blurry, dark, too little of the beetle, or not a beetle",
-                     "wrong_label": "Say what it is in the note",
-                     "other": "Photos of different beetles, or anything else"}
-# Once the beetle is answered its names are on screen (the review after the answer, and Back): then the menu also
-# offers a wrong name, first. Never before answering, so the menu gives nothing away.
-REVIEW_REPORT_REASONS = [("wrong_label", "The name looks wrong")]
+# Canonical ROI / image report reasons imported from roi_reports.py (single source of truth).
+# Blind gameplay only offers photo-only reasons; post-answer review also enables "Wrong name".
+FEED_REPORT_REASONS = [(key, label) for key, label, _hint in roi_reports.ROI_REPORT_REASONS_PHOTO_ONLY]
+FEED_REPORT_HINTS = dict(roi_reports.ROI_REPORT_HINTS)
+REVIEW_REPORT_REASONS = [(roi_reports.ROI_REPORT_REASON_WRONG_NAME[0], roi_reports.ROI_REPORT_REASON_WRONG_NAME[1])]
 REPORT_NOTE_MAX = 1000   # as on the round review (GameReport.note)
 
 
@@ -727,9 +722,9 @@ def game_play(request, mode):
         "discussions": discussions_url(),
         # short, one line each, for the little report menu in the full-image view. No "Wrong name" here: that is
         # for after answering (the round review), so the menu never hints at the answer.
-        "report_reasons": [(value, label, FEED_REPORT_HINTS.get(value, "")) for value, label in FEED_REPORT_REASONS],
+        "report_reasons": roi_reports.ROI_REPORT_REASONS_PHOTO_ONLY,
         # ...but once a beetle is answered its names show, and a wrong one can be flagged too (hidden until then)
-        "review_report_reasons": [(value, label, FEED_REPORT_HINTS.get(value, "")) for value, label in REVIEW_REPORT_REASONS],
+        "review_report_reasons": (roi_reports.ROI_REPORT_REASON_WRONG_NAME,),
         "report_note_max": REPORT_NOTE_MAX,
         "mode": mode,
         "mode_label": GAME_NAMES[mode],
@@ -809,7 +804,7 @@ def game_round_review(request, round_id):
         "feedback": feedback,
         "feedback_json": feedback["items"],
         "is_self": rnd.player == request.user,
-        "reasons": GameReport.Reason.choices,
+        "reasons": roi_reports.REASONS,
         # curators who may validate can open a verified beetle in the annotator, to un-validate or correct it (#380)
         "can_revoke": has_area(request.user, BOXES) and has_area(request.user, VALIDATE),
     })

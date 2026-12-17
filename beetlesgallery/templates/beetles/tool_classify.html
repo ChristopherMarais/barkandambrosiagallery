@@ -2,6 +2,10 @@
 {% load static ibbi_tags %}
 {% block title %}IBBI-AI | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
+{% block extra_css %}
+{% if areas.flag_images %}<link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">{% endif %}
+{% endblock %}
+
 {% block content %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
 
@@ -270,22 +274,14 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
             <div id="ranksPanel" class="hidden mt-4 border-t border-gray-100 pt-3" data-testid="ranks-panel"></div>
 
             {% if areas.flag_images %}
-            {# Flag a wrong box or name on a kept photo; posts to report_roi (GameReport) for curators #}
+            {# Flag a wrong box or name on a kept photo; opens canonical FlagRoiModal and posts to report_roi #}
             <div id="aiFlag" class="hidden mt-3" data-testid="ai-flag" data-flag-url="{% url 'report_roi' '00000000-0000-0000-0000-000000000000' %}">
                 <div class="flex flex-wrap items-center gap-3">
-                    <button type="button" id="aiFlagBtn" class="btn-secondary text-xs" aria-expanded="false" aria-controls="aiFlagPanel" data-testid="ai-flag-btn">
+                    <button type="button" id="aiFlagBtn" class="btn-secondary text-xs" aria-haspopup="dialog" aria-controls="flag-roi-dialog" data-testid="ai-flag-btn">
                         <i class="fi fi-rr-flag cls-icon" aria-hidden="true"></i>
                         <span>Flag wrong box or name</span>
                     </button>
                     <span id="aiFlagStatus" class="hidden text-xs text-gray-600" role="status" aria-live="polite" data-testid="ai-flag-status"></span>
-                </div>
-                <div id="aiFlagPanel" class="hidden mt-2 p-3 rounded-lg border border-gray-200 bg-gray-50 space-y-2" data-testid="ai-flag-panel">
-                    <input type="text" id="aiFlagNote" maxlength="300" placeholder="Optional note (e.g. correct species)" aria-label="Optional note"
-                        class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-xs text-gray-700 focus:border-gray-500" data-testid="ai-flag-note">
-                    <div class="flex flex-wrap gap-2">
-                        <button type="button" class="ai-flag-reason btn-secondary text-xs" data-reason="wrong_label" data-testid="ai-flag-wrong-name">Wrong name</button>
-                        <button type="button" class="ai-flag-reason btn-secondary text-xs" data-reason="bad_box" data-testid="ai-flag-bad-box">Bad box</button>
-                    </div>
                 </div>
             </div>
             {% endif %}
@@ -351,6 +347,9 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
     <p id="taxaNote" class="px-5 pt-2 pb-5 border-t border-gray-100 text-xs text-gray-500"></p>
   </div>
 </div>
+{% if areas.flag_images %}
+{% include "beetles/includes/flag_roi_modal.html" %}
+{% endif %}
 <style>
   .taxa-tree details > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 0.375rem; padding: 0.125rem 0; }
   .taxa-tree details > summary::-webkit-details-marker { display: none; }
@@ -409,8 +408,6 @@ document.addEventListener('DOMContentLoaded', () => {
         ranksPanel: document.getElementById('ranksPanel'),
         aiFlag: document.getElementById('aiFlag'),
         aiFlagBtn: document.getElementById('aiFlagBtn'),
-        aiFlagPanel: document.getElementById('aiFlagPanel'),
-        aiFlagNote: document.getElementById('aiFlagNote'),
         aiFlagStatus: document.getElementById('aiFlagStatus'),
         serverNote: document.getElementById('serverNote'),
         modelSelect: document.getElementById('modelSelect'),
@@ -602,57 +599,33 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const inItalics = rank => rank === 'genus' || rank === 'species';
 
-    // Flag a kept box (signed-in users only): posts to report_roi (GameReport) for curators
+    // Flag a kept box (signed-in users only): opens canonical FlagRoiModal and posts to report_roi
     function renderFlag(det) {
         if (!ui.aiFlag) return;
         const roiId = det && det.roi_id;
         ui.aiFlag.classList.toggle('hidden', !roiId);
         if (!roiId) return;
-        ui.aiFlagPanel.classList.add('hidden');
-        ui.aiFlagBtn.setAttribute('aria-expanded', 'false');
-        ui.aiFlagNote.value = '';
         const msg = state.flagged.get(roiId) || '';
         ui.aiFlagStatus.textContent = msg;
         ui.aiFlagStatus.classList.toggle('hidden', !msg);
     }
 
-    if (ui.aiFlagBtn && ui.aiFlagPanel) {
+    if (ui.aiFlagBtn) {
         ui.aiFlagBtn.addEventListener('click', () => {
-            const open = ui.aiFlagPanel.classList.toggle('hidden') === false;
-            ui.aiFlagBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-            if (open) ui.aiFlagNote.focus();
-        });
-        ui.aiFlagPanel.querySelectorAll('.ai-flag-reason').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                const det = state.detections[state.selectedIndex];
-                if (!det || !det.roi_id) return;
-                const roiId = det.roi_id;
-                const url = ui.aiFlag.dataset.flagUrl.replace('00000000-0000-0000-0000-000000000000', roiId);
-                const csrf = ui.form.querySelector('input[name="csrfmiddlewaretoken"]')?.value || '';
-                const buttons = ui.aiFlagPanel.querySelectorAll('.ai-flag-reason');
-                buttons.forEach(b => { b.disabled = true; });
-                try {
-                    const res = await fetch(url, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest' },
-                        body: JSON.stringify({ reason: btn.dataset.reason, note: ui.aiFlagNote.value.trim() }),
-                    });
-                    const payload = res.ok ? await res.json() : null;
-                    const msg = payload ? (payload.already ? 'Already flagged.' : 'Flagged for curators.') : 'Could not send flag. Please try again.';
-                    if (payload) {
-                        state.flagged.set(roiId, msg);
-                        ui.aiFlagPanel.classList.add('hidden');
-                        ui.aiFlagBtn.setAttribute('aria-expanded', 'false');
-                        ui.aiFlagNote.value = '';
-                    }
+            const det = state.detections[state.selectedIndex];
+            if (!det || !det.roi_id || !window.FlagRoiModal) return;
+            const roiId = det.roi_id;
+            const url = ui.aiFlag.dataset.flagUrl.replace('00000000-0000-0000-0000-000000000000', roiId);
+            window.FlagRoiModal.open({
+                url,
+                contentType: 'json',
+                includeWrongName: true,
+                onSuccess: (payload) => {
+                    const msg = payload && payload.already ? 'Already flagged.' : 'Flagged for curators.';
+                    state.flagged.set(roiId, msg);
                     ui.aiFlagStatus.textContent = msg;
                     ui.aiFlagStatus.classList.remove('hidden');
-                } catch (err) {
-                    ui.aiFlagStatus.textContent = 'Could not send flag. Please try again.';
-                    ui.aiFlagStatus.classList.remove('hidden');
-                } finally {
-                    buttons.forEach(b => { b.disabled = false; });
-                }
+                },
             });
         });
     }
@@ -1892,4 +1865,8 @@ document.addEventListener('DOMContentLoaded', () => {
     ui.modelSelect.addEventListener('change', warmUp);
 });
 </script>
+{% endblock %}
+
+{% block extra_js %}
+{% if areas.flag_images %}<script src="{% static 'js/flag_roi_modal.js' %}"></script>{% endif %}
 {% endblock %}

@@ -4,6 +4,7 @@
 {% block title %}{{ ref_species.scientificName|default:"Specimen" }} | Bark & Ambrosia Beetle Gallery{% endblock %}
 
 {% block extra_css %}
+{% if beetle.bbox_x is not None and areas.flag_images %}<link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">{% endif %}
 <style>
   /* Keep the Images tab strip deselected on specimen detail pages until a tab is clicked. */
   .section-tabs-bar .tab-segmented-group:not(:has(.tab-segment-active)) .tab-slider { opacity: 0 !important; }
@@ -21,11 +22,9 @@
   .roi-flag-btn i::before, .pv-btn i::before, .pv-pill i::before { display: block; line-height: 1; }
   .roi-flag-btn:hover { border-color: #6b7280; color: #111827; }
   #report-roi-btn { opacity: 0; }
-  #roi-photo:hover #report-roi-btn, #roi-photo:focus-within #report-roi-btn, #report-roi-btn[aria-expanded="true"] { opacity: 1; }
+  #roi-photo:hover #report-roi-btn, #roi-photo:focus-within #report-roi-btn { opacity: 1; }
   @media (hover: none) { #report-roi-btn { opacity: 1; } }
   #report-roi-btn:disabled, #pv-flag-btn:disabled { cursor: default; opacity: 0.5; }
-  .roi-flag-menu { position: absolute; top: calc(100% + 0.25rem); right: 0; z-index: 30; }
-  .roi-flag-menu.open-right { right: auto; left: 0; }
 
   /* Zoom on the page (owner, replacing the round lens): the mouse wheel over the photo zooms in where the pointer is,
      a drag moves the zoomed photo, "Reset zoom" goes back (photo_viewer.js). The boxes zoom with it; the flag, which
@@ -87,8 +86,6 @@
   #pv-light-panel label + label { margin-top: 0.5rem; }
   #pv-light-panel label span { flex: 0 0 4.5rem; }
   #pv-light-panel input[type=range] { flex: 1 1 auto; accent-color: #4b5563; }
-  #pv-flag-wrap { position: relative; }
-  #pv-flag-menu { position: absolute; bottom: calc(100% + 0.5rem); right: 0; z-index: 3; }
   #pv-flag-status { min-height: 1.25rem; color: #e5e7eb; font-size: 0.875rem; text-align: center; }
 
   /* Every beetle's box on the photo (#536): a white line with a darker outline; this page's beetle the other way
@@ -228,13 +225,7 @@
                  only with the boxes (see the CSS). {% endcomment %}
               <div id="report-roi-wrap" data-testid="roi-flag-anchor"
                    style="left: clamp(0px, calc(({{ beetle.bbox_x|stringformat:'f' }} + {{ beetle.bbox_width|stringformat:'f' }}) * 100% - 1.25rem), calc(100% - 2.5rem)); top: clamp(0px, calc({{ beetle.bbox_y|stringformat:'f' }} * 100% - 1.25rem), calc(100% - 2.5rem));">
-                <button type="button" id="report-roi-btn" class="roi-flag-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Flag this" title="Flag this" data-testid="report-roi"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>
-                <div id="report-roi-menu" class="roi-flag-menu hidden scroll-mt-24 p-2 bg-white rounded-xl shadow-xl text-sm text-gray-800 whitespace-nowrap" role="menu" aria-label="Flag this" data-url="{% url 'report_roi' beetle.id %}">
-                  <div class="px-2 py-1 text-xs font-semibold text-gray-500">Flag this</div>
-                  {% for value, label in report_reasons %}
-                  <button type="button" class="report-roi-reason block w-full text-left px-2 py-2 rounded-lg hover:bg-gray-100" data-reason="{{ value }}" role="menuitem">{{ label }}</button>
-                  {% endfor %}
-                </div>
+                <button type="button" id="report-roi-btn" class="roi-flag-btn" aria-haspopup="dialog" aria-controls="flag-roi-dialog" aria-label="Flag this" title="Flag this" data-testid="report-roi" data-url="{% url 'report_roi' beetle.id %}"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>
               </div>
             {% endif %}
           </div>
@@ -586,15 +577,7 @@
     <button type="button" id="pv-zoom-in" class="pv-btn" aria-label="Zoom in" title="Zoom in (+)"><i class="fi fi-rr-zoom-in" aria-hidden="true"></i></button>
     <button type="button" id="pv-light-btn" class="pv-pill" aria-expanded="false" aria-controls="pv-light-panel" title="Make the photo brighter or sharper"><i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span></button>
     {% if beetle.bbox_x is not None and areas.flag_images %}
-    <div id="pv-flag-wrap">
-      <button type="button" id="pv-flag-btn" class="pv-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Flag this" title="Flag this" data-testid="photo-viewer-flag"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>
-      <div id="pv-flag-menu" class="hidden p-2 bg-white rounded-xl shadow-xl text-sm text-gray-800 whitespace-nowrap" role="menu" aria-label="Flag this">
-        <div class="px-2 py-1 text-xs font-semibold text-gray-500">Flag this</div>
-        {% for value, label in report_reasons %}
-        <button type="button" class="report-roi-reason block w-full text-left px-2 py-2 rounded-lg hover:bg-gray-100" data-reason="{{ value }}" role="menuitem">{{ label }}</button>
-        {% endfor %}
-      </div>
-    </div>
+    <button type="button" id="pv-flag-btn" class="pv-btn" aria-haspopup="dialog" aria-controls="flag-roi-dialog" aria-label="Flag this" title="Flag this" data-testid="photo-viewer-flag" data-url="{% url 'report_roi' beetle.id %}"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>
     {% endif %}
   </div>
   {% if beetle.bbox_x is not None and areas.flag_images %}<p id="pv-flag-status" role="status"></p>{% endif %}
@@ -604,6 +587,10 @@
     <button type="button" id="pv-light-reset" class="btn-secondary mt-3 w-full">Reset</button>
   </div>
 </div>
+{% endif %}
+
+{% if beetle.bbox_x is not None and areas.flag_images %}
+{% include "beetles/includes/flag_roi_modal.html" %}
 {% endif %}
 
 <script>
@@ -649,31 +636,10 @@
     const boxes = document.getElementById('roi-boxes');
     const toggle = document.getElementById('roi-boxes-btn');
     const flag = document.getElementById('report-roi-btn');
-    const menu = document.getElementById('report-roi-menu');
     const status = document.getElementById('report-roi-status');
     const viewerFlag = document.getElementById('pv-flag-btn');
-    const viewerMenu = document.getElementById('pv-flag-menu');
     const viewerStatus = document.getElementById('pv-flag-status');
     if (!photo || !boxes) return;   // no photo, or no box on it
-
-    const menuOpen = () => !!menu && !menu.classList.contains('hidden');
-    const viewerMenuOpen = () => !!viewerMenu && !viewerMenu.classList.contains('hidden');
-    function setMenu(open) {
-      if (!menu) return;   // this beetle has no box to flag
-      menu.classList.toggle('hidden', !open);
-      flag.setAttribute('aria-expanded', String(open));
-      if (open) {
-        // it opens under the flag, towards the middle of the photo: rightwards from a box on the photo's left half
-        const p = photo.getBoundingClientRect(), f = flag.getBoundingClientRect();
-        menu.classList.toggle('open-right', f.left + f.width / 2 - p.left < p.width / 2);
-        menu.scrollIntoView({ block: 'nearest' });
-      }
-    }
-    function setViewerMenu(open) {
-      if (!viewerMenu) return;
-      viewerMenu.classList.toggle('hidden', !open);
-      viewerFlag.setAttribute('aria-expanded', String(open));
-    }
 
     function toggleBoxes() {
       const show = photo.dataset.box === 'hidden';
@@ -682,11 +648,10 @@
       toggle.title = label;
       toggle.setAttribute('aria-label', label);
       toggle.setAttribute('aria-pressed', String(show));
-      setMenu(false);
     }
     frame.addEventListener('click', (e) => {
       if (e.target.closest('.roi-box')) return;   // on a box: another beetle's opens its page, this one's does nothing
-      if (!menuOpen()) toggleBoxes();   // while the flag's menu is open, a click on the photo only closes the menu
+      toggleBoxes();
     });
     if (toggle) {
       toggle.addEventListener('click', (e) => {
@@ -696,47 +661,35 @@
     }
 
     if (!flag) return;
-    const csrf = document.querySelector('meta[name="csrf-token"]').content;
+    function openDetailFlag() {
+      if (!window.FlagRoiModal) return;
+      window.FlagRoiModal.open({
+        url: flag.dataset.url,
+        contentType: 'json',
+        includeWrongName: true,
+        onSuccess: (data) => {
+          const msg = data && data.already ? 'Already flagged.' : 'Flagged for curators.';
+          [status, viewerStatus].forEach((line) => { if (line) line.textContent = msg; });
+          flag.disabled = true;
+          if (viewerFlag) viewerFlag.disabled = true;
+        },
+      });
+    }
     flag.addEventListener('click', (e) => {
       e.stopPropagation();
-      setMenu(!menuOpen());
+      openDetailFlag();
     });
     if (viewerFlag) {
       viewerFlag.addEventListener('click', (e) => {
         e.stopPropagation();
-        setViewerMenu(!viewerMenuOpen());
+        openDetailFlag();
       });
     }
-    document.addEventListener('click', () => { setMenu(false); setViewerMenu(false); });
-    // Esc closes an open menu first, and only that: the whole-photo view stays open (photo_viewer.js listens later)
-    document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
-      if (viewerMenuOpen()) { setViewerMenu(false); viewerFlag.focus(); e.stopImmediatePropagation(); }
-      else if (menuOpen()) { setMenu(false); flag.focus(); e.stopImmediatePropagation(); }
-    });
-    document.querySelectorAll('.report-roi-reason').forEach((choice) => choice.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const inViewer = !!choice.closest('#photo-viewer');
-      setMenu(false);
-      setViewerMenu(false);
-      (inViewer ? viewerFlag : flag).focus();
-      const say = (text) => [status, viewerStatus].forEach((line) => { if (line) line.textContent = text; });
-      try {
-        const res = await fetch(menu.dataset.url, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
-                                                   body: JSON.stringify({reason: choice.dataset.reason})});
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.status) throw new Error(data.error || 'Could not send.');
-        say(data.already ? 'Already flagged. Thanks!' : 'Thanks! Sent to the curators to check.');
-        flag.disabled = true;
-        if (viewerFlag) viewerFlag.disabled = true;
-      } catch (err) {
-        say(err.message);
-      }
-    }));
   })();
 </script>
 {% endblock %}
 
 {% block extra_js %}
 <script src="{% static 'js/photo_viewer.js' %}" defer></script>
+{% if beetle.bbox_x is not None and areas.flag_images %}<script src="{% static 'js/flag_roi_modal.js' %}"></script>{% endif %}
 {% endblock %}

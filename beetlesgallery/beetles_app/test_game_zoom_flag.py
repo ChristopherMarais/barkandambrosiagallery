@@ -101,10 +101,10 @@ class FlagTests(ZoomFlagCase):
         photo = page[page.index('<div id="lb-photo"'):page.index('id="lb-light"')]
         self.assertLess(photo.index('id="lb-frame"'), photo.index('id="report-cog"'))   # beside the zoom, not in it
         self.assertIn('id="report-cog" class="report-chip"', photo)
-        # one menu of reasons for every Flag, opened next to the Flag tapped (test_flag_menu_exit)
-        menu = page[page.index('<div id="report-menu"'):]
+        # one canonical modal of reasons for every Flag (test_flag_menu_exit)
+        modal = page[page.index('id="flag-roi-dialog"'):]
         for value, label in FEED_REPORT_REASONS:
-            self.assertIn(f'data-reason="{value}"', menu)
+            self.assertIn(f'data-reason="{value}"', modal)
         self.assertIn("#report-cog { left: 0.5rem; bottom: 0.5rem; }", page)
         self.assertIn('data-report-url="' + reverse("game_report_item") + '"', page)   # the same endpoint
 

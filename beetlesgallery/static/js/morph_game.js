@@ -59,13 +59,6 @@
     var lightboxFlagBtn = document.getElementById("mg-lightbox-flag");
     var lightboxLightPanel = document.getElementById("mg-lightbox-light-panel");
     var lightboxLightToggle = document.getElementById("mg-lightbox-light-toggle");
-    var reportDialog = document.getElementById("mg-report-dialog");
-    var reportForm = document.getElementById("mg-report-form");
-    var reportRowInput = document.getElementById("mg-report-row-id");
-    var reportSlotInput = document.getElementById("mg-report-slot");
-    var reportNoteInput = document.getElementById("mg-report-note");
-    var reportErr = document.getElementById("mg-report-error");
-    var reportSubmitBtn = document.getElementById("mg-report-submit");
     var termDialog = document.getElementById("mg-term-dialog");
     var termList = document.getElementById("mg-term-list");
 
@@ -88,8 +81,6 @@
     var readyAt = Date.now() + MASH_GUARD_MS;
     var pressed = null;
     var busy = false;
-    var reportBusy = false;
-    var activeReportTrigger = null;
     var activeLightboxSlot = null;
     var brightness = 100;
     var contrast = 100;
@@ -1024,27 +1015,12 @@
         });
     }
 
-    function showReportError(msg) {
-        if (!reportErr) {
-            return;
-        }
-        reportErr.textContent = msg || "";
-        reportErr.hidden = !msg;
-    }
-
-    function closeReportDialog() {
-        if (!reportDialog) {
-            return;
-        }
-        if (typeof reportDialog.close === "function" && reportDialog.open) {
-            reportDialog.close();
-        } else {
-            reportDialog.removeAttribute("open");
-        }
+    function flagModalOpen() {
+        return Boolean(window.FlagRoiModal && window.FlagRoiModal.isOpen());
     }
 
     function openReportDialog(trigger) {
-        if (!reportDialog || !reportForm || !trigger) {
+        if (!trigger || !window.FlagRoiModal) {
             return;
         }
         var rowId = trigger.getAttribute("data-row-id") || "";
@@ -1057,44 +1033,37 @@
         }
         var slot = trigger.getAttribute("data-slot") || "0";
         var answered = trigger.getAttribute("data-answered") === "1";
+        var actionUrl = safeSameOriginUrl(root.getAttribute("data-report-image-url") || "");
+        if (!actionUrl) {
+            return;
+        }
 
-        activeReportTrigger = trigger;
-        if (reportRowInput) {
-            reportRowInput.value = rowId;
-        }
-        if (reportSlotInput) {
-            reportSlotInput.value = slot;
-        }
-        if (reportNoteInput) {
-            reportNoteInput.value = "";
-        }
-        showReportError("");
-
-        reportForm.querySelectorAll("[data-review-only]").forEach(function (opt) {
-            opt.hidden = !answered;
-            var radio = opt.querySelector("input[type='radio']");
-            if (radio) {
-                radio.disabled = !answered;
-                if (!answered) {
-                    radio.checked = false;
+        window.FlagRoiModal.open({
+            url: actionUrl,
+            payload: { id: rowId, slot: slot },
+            contentType: "form",
+            includeWrongName: answered,
+            onSuccess: function (body) {
+                if (body && body.advance) {
+                    clearPrefetch();
+                    show(body);
+                    showToast({
+                        kind: "notice",
+                        title: "Photo flagged",
+                        text: "Sent to curators for review. Loaded a new specimen.",
+                        icon: "fi-rr-flag",
+                    }, 0);
+                } else {
+                    markTriggerFlagged(trigger, body && body.slot !== undefined ? body.slot : slot);
+                    showToast({
+                        kind: "notice",
+                        title: "Photo flagged",
+                        text: "Sent to curators for review.",
+                        icon: "fi-rr-flag",
+                    }, 0);
                 }
-            }
+            },
         });
-
-        var defaultRadio = reportForm.querySelector(
-            "label:not([data-review-only]) input[name='reason']:not(:disabled)"
-        ) || reportForm.querySelector("input[name='reason']:not(:disabled)");
-        if (defaultRadio) {
-            defaultRadio.checked = true;
-        }
-
-        if (typeof reportDialog.showModal === "function") {
-            if (!reportDialog.open) {
-                reportDialog.showModal();
-            }
-        } else {
-            reportDialog.setAttribute("open", "");
-        }
     }
 
     function markTriggerFlagged(trigger, slot) {
@@ -1118,108 +1087,6 @@
             if (label) {
                 label.textContent = "Flagged";
             }
-        });
-    }
-
-    if (reportDialog) {
-        var reportCloseBtn = document.getElementById("mg-report-close");
-        var reportCancelBtn = document.getElementById("mg-report-cancel");
-        if (reportCloseBtn) {
-            reportCloseBtn.addEventListener("click", closeReportDialog);
-        }
-        if (reportCancelBtn) {
-            reportCancelBtn.addEventListener("click", closeReportDialog);
-        }
-        reportDialog.addEventListener("click", function (event) {
-            if (event.target === reportDialog) {
-                closeReportDialog();
-            }
-        });
-    }
-
-    if (reportForm) {
-        reportForm.addEventListener("submit", function (event) {
-            event.preventDefault();
-            if (busy || reportBusy) {
-                return;
-            }
-            var actionUrl = safeSameOriginUrl(
-                reportForm.getAttribute("action")
-                || (reportDialog && reportDialog.getAttribute("data-report-image-url"))
-                || root.getAttribute("data-report-image-url")
-                || ""
-            );
-            if (!actionUrl) {
-                showReportError("Unable to submit photo flag right now.");
-                return;
-            }
-            var chosen = reportForm.querySelector("input[name='reason']:checked:not(:disabled)");
-            if (!chosen) {
-                showReportError("Please choose a reason.");
-                return;
-            }
-
-            reportBusy = true;
-            showReportError("");
-            if (reportSubmitBtn) {
-                reportSubmitBtn.disabled = true;
-                setButtonBusy(reportSubmitBtn, true);
-            }
-            if (window.setTabLoading) {
-                window.setTabLoading(true);
-            }
-            var data = new FormData(reportForm);
-            if (!data.get("csrfmiddlewaretoken")) {
-                data.set("csrfmiddlewaretoken", csrfToken());
-            }
-            var sentSlot = reportSlotInput ? reportSlotInput.value : "0";
-            var triggerRef = activeReportTrigger;
-
-            fetch(actionUrl, {
-                method: "POST",
-                body: data,
-                credentials: "same-origin",
-                headers: { "X-Requested-With": "XMLHttpRequest" },
-            }).then(function (response) {
-                return response.json().then(function (body) {
-                    return { ok: response.ok, body: body || {} };
-                });
-            }).then(function (res) {
-                if (!res.ok) {
-                    showReportError(res.body.error || "Could not submit photo flag.");
-                    return;
-                }
-                closeReportDialog();
-                if (res.body.advance) {
-                    clearPrefetch();
-                    show(res.body);
-                    showToast({
-                        kind: "notice",
-                        title: "Photo flagged",
-                        text: "Sent to curators for review. Loaded a new specimen.",
-                        icon: "fi-rr-flag",
-                    }, 0);
-                } else {
-                    markTriggerFlagged(triggerRef, res.body.slot !== undefined ? res.body.slot : sentSlot);
-                    showToast({
-                        kind: "notice",
-                        title: "Photo flagged",
-                        text: "Sent to curators for review.",
-                        icon: "fi-rr-flag",
-                    }, 0);
-                }
-            }).catch(function () {
-                showReportError("Could not reach the server. Please try again.");
-            }).then(function () {
-                reportBusy = false;
-                if (window.setTabLoading) {
-                    window.setTabLoading(false);
-                }
-                if (reportSubmitBtn) {
-                    setButtonBusy(reportSubmitBtn, false);
-                    reportSubmitBtn.disabled = false;
-                }
-            });
         });
     }
 
@@ -1870,9 +1737,9 @@
         var infoDlg = document.getElementById("mg-info-dialog");
 
         if (event.key === "Escape") {
-            if (reportDialog && reportDialog.open) {
+            if (flagModalOpen()) {
                 event.preventDefault();
-                closeReportDialog();
+                window.FlagRoiModal.close();
                 return;
             }
             if (termDialog && termDialog.open) {
@@ -1971,7 +1838,7 @@
         if (
             (focusDlg && focusDlg.open)
             || (infoDlg && infoDlg.open)
-            || (reportDialog && reportDialog.open)
+            || flagModalOpen()
             || (historyDialog && historyDialog.open)
         ) {
             return;

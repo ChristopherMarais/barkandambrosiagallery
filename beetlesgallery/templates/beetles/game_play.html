@@ -10,6 +10,7 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/game_mode_picker.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_exit_modal.css' %}">
+<link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">
 <style>
   /* The game is one fixed screen: header, photos, answer panel. Nothing moves between beetles, so the buttons are
      always exactly where your thumb left them. */
@@ -280,10 +281,8 @@
   .rank-row.cursor { box-shadow: 0 0 0 2px #9ca3af; }
   /* The whole photo: zoom like the crops, and lighting */
   #lb-zoom { transform-origin: 0 0; }
-  /* The Flag sits at the photo's bottom left, as on the photos in play. Its reasons (#report-menu, one menu for every
-     Flag) open right next to whichever Flag was tapped, over the whole photo too, and always inside the screen. */
+  /* The Flag sits at the photo's bottom left, as on the photos in play, and opens the canonical flag modal. */
   #report-cog { left: 0.5rem; bottom: 0.5rem; }
-  #report-menu { left: 0; top: 0; z-index: 110; max-height: calc(100vh - 1rem); overflow-y: auto; }
   #lightbox #light-panel { position: fixed; left: auto; right: 0.75rem; bottom: 4rem; z-index: 101; }
   /* Swipes (#603): the review card and Back's card take a sideways finger (the panel still scrolls up and down) */
   #game[data-phase="review"] :is(#photos, #panel), #previous { touch-action: pan-y; }
@@ -971,18 +970,8 @@
   <button type="button" id="lb-next" class="lb-nav hidden" aria-label="Next photo of this beetle"><i class="fi fi-rr-angle-right"></i></button>
   <div id="lb-count" class="hidden" data-testid="gallery-count"></div>
 </div>
-<!-- The reasons for a Flag: opened right next to the Flag tapped (on a photo in play, or on the whole photo) -->
-<div id="report-menu" class="hidden fixed p-2 bg-white rounded-xl shadow-xl text-sm text-gray-800 whitespace-nowrap" role="menu" aria-label="Flag this photo" data-testid="report-menu">
-  <div class="px-2 py-1 text-xs font-semibold text-gray-500">Flag this photo</div>
-  <!-- an optional note, sent with the reason tapped (e.g. what the beetle really is) -->
-  <input type="text" id="report-note" class="block w-full my-1 px-2 py-1 border border-gray-300 rounded-lg text-sm" maxlength="{{ report_note_max }}" placeholder="Note, e.g. this one is Platypodinae" aria-label="Note (optional)" autocomplete="off" data-testid="report-note">
-  {% for value, label, hint in review_report_reasons %}
-  <button type="button" class="report-reason hidden block w-full text-left px-2 py-2 rounded-lg hover:bg-gray-100" data-reason="{{ value }}" data-review-only role="menuitem">{{ label }}{% if hint %}<span class="block text-xs text-gray-500">{{ hint }}</span>{% endif %}</button>
-  {% endfor %}
-  {% for value, label, hint in report_reasons %}
-  <button type="button" class="report-reason block w-full text-left px-2 py-2 rounded-lg hover:bg-gray-100" data-reason="{{ value }}" role="menuitem">{{ label }}{% if hint %}<span class="block text-xs text-gray-500">{{ hint }}</span>{% endif %}</button>
-  {% endfor %}
-</div>
+<!-- Canonical reusable ROI / image flag modal -->
+{% include "beetles/includes/flag_roi_modal.html" %}
 
 {% include "beetles/includes/game_tour.html" %}
 {% endblock %}
@@ -992,6 +981,7 @@
 <script src="{% static 'js/beetle_confetti.js' %}"></script>
 <script src="{% static 'js/long_press.js' %}"></script>
 <script src="{% static 'js/game_exit_modal.js' %}"></script>
+<script src="{% static 'js/flag_roi_modal.js' %}"></script>
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
 <script>
 (function () {
@@ -1279,7 +1269,7 @@
       fingers.add(e.pointerId);
       if (fingers.size > 1) { start = null; return; }   // two fingers: a pinch
       const edge = e.clientX < SWIPE_EDGE || e.clientX > innerWidth - SWIPE_EDGE;
-      const busyHere = e.target.closest && e.target.closest("input, select, #light-panel, #report-menu");
+      const busyHere = e.target.closest && e.target.closest("input, select, #light-panel, #flag-roi-dialog");
       start = edge || busyHere || !when(e) ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
     }, true);
     const end = (e) => {
@@ -1487,99 +1477,71 @@
   $("lb-prev").addEventListener("click", (e) => { e.stopPropagation(); stepGallery(-1); });
   $("lb-next").addEventListener("click", (e) => { e.stopPropagation(); stepGallery(1); });
   document.addEventListener("keydown", (e) => {
-    if ($("lightbox").classList.contains("hidden") || gallery.length < 2 || e.target === $("report-note")) return;
+    if ($("lightbox").classList.contains("hidden") || gallery.length < 2 || flagModalOpen()) return;
     if (e.key === "ArrowLeft") stepGallery(-1);
     if (e.key === "ArrowRight") stepGallery(1);
   });
   $("lightbox").addEventListener("click", () => $("lightbox").classList.add("hidden"));
-  // ---------- the Flag's reasons: one menu, opened right next to the Flag tapped (owner: no whole photo first) ----------
-  // ``reportTarget``: the photo being flagged, {image, photo, review}: which photo of the item (A = 0, B = 1, or the
-  // tile), which of the beetle's photos (0 = the one in play), and for an answered beetle its {round, index}, else null
-  let reportTarget = null;
-  let reportAnchor = null;   // the Flag the menu is open at
+  // ---------- Flag photo modal: one canonical <dialog> for every Flag (photos in play, grid tiles, lightbox, review) ----------
   function reviewWhere() { return phase === "review" || phase === "next" ? (previous && previous.where) || null : null; }
+  function flagModalOpen() { return Boolean(window.FlagRoiModal && window.FlagRoiModal.isOpen()); }
   function closeReportMenu() {
-    $("report-menu").classList.add("hidden");
-    if (reportAnchor) reportAnchor.classList.remove("menu-open");
-    reportAnchor = null;
+    if (window.FlagRoiModal) window.FlagRoiModal.close();
   }
-  // Next to the Flag: above it, else below; its left edge on the Flag's, moved in so it stays inside the screen
-  function placeReportMenu() {
-    const menu = $("report-menu");
-    if (!reportAnchor || menu.classList.contains("hidden")) return;
-    const a = reportAnchor.getBoundingClientRect(), gap = 6, edge = 8;
-    const w = menu.offsetWidth, h = menu.offsetHeight;
-    let top = a.top - gap - h;
-    if (top < edge) top = a.bottom + gap;
-    top = Math.max(edge, Math.min(top, window.innerHeight - h - edge));
-    const left = Math.max(edge, Math.min(a.left, window.innerWidth - w - edge));
-    menu.style.left = Math.round(left) + "px";
-    menu.style.top = Math.round(top) + "px";
-  }
-  // ``toggle``: a second tap on the same Flag (or a second R) closes the menu again
   function openReportMenu(anchor, target, toggle) {
-    if (toggle && reportAnchor === anchor && !$("report-menu").classList.contains("hidden")) { closeReportMenu(); return; }
-    closeReportMenu();
-    // a note half typed stays for the same photo; another photo starts with an empty one
-    const key = (t) => t && [t.image, t.photo, t.review ? t.review.round + "/" + t.review.index : (item && item.index)].join(" ");
-    if (key(target) !== key(reportTarget)) $("report-note").value = "";
-    reportTarget = target;
-    reportAnchor = anchor;
-    anchor.classList.add("menu-open");
-    // a wrong name only once the beetle is answered: its names are on screen then, never before (it would give it away)
-    $("report-menu").querySelectorAll("[data-review-only]").forEach((b) => b.classList.toggle("hidden", !target.review));
-    $("report-menu").classList.remove("hidden");
-    placeReportMenu();
+    if (!window.FlagRoiModal || !target) return;
+    if (toggle && flagModalOpen()) { closeReportMenu(); return; }
+    if (MODE === "orient" && orientRowId && prefs && prefs.all_modes && prefs.all_modes.orient_report_url) {
+      window.FlagRoiModal.open({
+        url: prefs.all_modes.orient_report_url,
+        payload: { id: orientRowId },
+        contentType: "json",
+        includeWrongName: false,
+        onSuccess: () => {
+          $("lightbox").classList.add("hidden");
+          toast({ kind: "report", title: "Thanks!", text: "Sent to the curators to check." });
+          if (phase === "answer") advanceMixed();
+        },
+      });
+      return;
+    }
+    if (target.review) {
+      window.FlagRoiModal.open({
+        url: root.dataset.reportUrl,
+        payload: { round: target.review.round, index: target.review.index, image: target.image, photo: target.photo },
+        contentType: "json",
+        includeWrongName: true,
+        onSuccess: () => {
+          $("lightbox").classList.add("hidden");
+          toast({ kind: "report", title: "Thanks!", text: "Sent to the curators to check." });
+        },
+      });
+      return;
+    }
+    // photo > 0: one of the beetle's other photos (the server finds it the same way it listed them)
+    window.FlagRoiModal.open({
+      url: root.dataset.reportUrl,
+      payload: { round: roundId, index: item.index, image: target.image, photo: target.photo },
+      contentType: "json",
+      includeWrongName: false,
+      onSuccess: (data) => {
+        $("lightbox").classList.add("hidden");
+        if (data.flagged && !data.end) {
+          // a grid carries on without that photo, until half of them are flagged (#489)
+          flagTile(target.image);
+          toast({ kind: "report", title: "Thanks!", text: "Sent to the curators. Carry on with the rest." });
+          return;
+        }
+        toast({ kind: "report", title: "Thanks!", text: "Sent to the curators to check." });
+        send(Object.assign({ skipped: true, reported: true }, data.flagged ? { flagged: data.flagged } : {}));   // on to the next beetle, no points lost
+      },
+    });
   }
   // the whole photo's own Flag: the photo open there, whichever of the beetle's photos it is
   function openLightboxReport(toggle) {
     openReportMenu($("report-cog"), { image: lightboxImage, photo: galleryAt, review: lightboxReview }, toggle);
   }
   $("report-cog").addEventListener("click", (e) => { e.stopPropagation(); openLightboxReport(true); });
-  $("report-menu").addEventListener("click", (e) => e.stopPropagation());
-  // a tap anywhere else closes it (the Flag it is open at toggles it itself)
-  document.addEventListener("pointerdown", (e) => {
-    if ($("report-menu").classList.contains("hidden")) return;
-    if ($("report-menu").contains(e.target) || (reportAnchor && reportAnchor.contains(e.target))) return;
-    closeReportMenu();
-  }, true);
-  window.addEventListener("resize", placeReportMenu);
-  window.addEventListener("scroll", placeReportMenu, true);
-  document.querySelectorAll(".report-reason").forEach((btn) => btn.addEventListener("click", async () => {
-    const t = reportTarget;
-    if (!t) return;
-    const note = $("report-note").value.trim();   // optional, kept with the report for the curators
-    closeReportMenu();
-    $("report-note").value = "";
-    try {
-      if (MODE === "orient" && orientRowId && prefs && prefs.all_modes && prefs.all_modes.orient_report_url) {
-        await api(prefs.all_modes.orient_report_url, { id: orientRowId, reason: btn.dataset.reason, note: note });
-        $("lightbox").classList.add("hidden");
-        toast({ kind: "report", title: "Thanks!", text: "Sent to the curators to check." });
-        if (phase === "answer") advanceMixed();
-        return;
-      }
-      if (t.review) {
-        await api(root.dataset.reportUrl, { round: t.review.round, index: t.review.index, image: t.image, photo: t.photo, reason: btn.dataset.reason, note });
-        $("lightbox").classList.add("hidden");
-        toast({ kind: "report", title: "Thanks!", text: "Sent to the curators to check." });
-        return;
-      }
-      // photo > 0: one of the beetle's other photos (the server finds it the same way it listed them)
-      const data = await api(root.dataset.reportUrl, { round: roundId, index: item.index, image: t.image, photo: t.photo, reason: btn.dataset.reason, note });
-      $("lightbox").classList.add("hidden");
-      if (data.flagged && !data.end) {
-        // a grid carries on without that photo, until half of them are flagged (#489)
-        flagTile(t.image);
-        toast({ kind: "report", title: "Thanks!", text: "Sent to the curators. Carry on with the rest." });
-        return;
-      }
-      toast({ kind: "report", title: "Thanks!", text: "Sent to the curators to check." });
-      send(Object.assign({ skipped: true, reported: true }, data.flagged ? { flagged: data.flagged } : {}));   // on to the next beetle, no points lost
-    } catch (err) {
-      toast({ kind: "report", title: "Couldn't send", text: err.message });
-    }
-  }));
 
   // Load the coming crops while this beetle is answered: the next beetle's (small ones first), and the small ones of
   // the beetle after it; on the last beetle of a batch, the next batch's first (#542). Decoded off the main thread.
@@ -3918,8 +3880,8 @@
 
   // Close whatever sits on top of the game. True if something was open.
   function closeOverlays() {
-    const open = [["report-menu"], ["lightbox"], ["focus-sheet"], ["help-sheet"], ["previous"]].filter(([id]) => $(id) && !$(id).classList.contains("hidden"));
-    closeReportMenu();
+    const open = [["lightbox"], ["focus-sheet"], ["help-sheet"], ["previous"]].filter(([id]) => $(id) && !$(id).classList.contains("hidden"));
+    if (flagModalOpen()) { open.push(["flag-roi-dialog"]); closeReportMenu(); }
     hidePrevious();
     if (finding) { open.push(["finder"]); closeFinder(); }
     $("lightbox").classList.add("hidden");
@@ -3995,7 +3957,7 @@
   document.addEventListener("keyup", (e) => {
     if (e.key !== "Control" || !ctrlAlone) return;
     ctrlAlone = false;
-    if (isTyping(e.target) || recapIsOpen() || !$("lightbox").classList.contains("hidden")) return;
+    if (isTyping(e.target) || recapIsOpen() || flagModalOpen() || !$("lightbox").classList.contains("hidden")) return;
     if (!$("previous").classList.contains("hidden")) { hidePrevious(); return; }
     if (document.querySelector("[data-overlay-open]") || $("stage").classList.contains("hidden")) return;
     if ($("focus-sheet") && $("focus-sheet").classList.contains("flex")) return;
@@ -4005,7 +3967,7 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (lossesModalOpen()) { closeLossesModal(); return; }
-      if (!$("report-menu").classList.contains("hidden")) { closeReportMenu(); return; }   // the Flag's reasons first
+      if (flagModalOpen()) { closeReportMenu(); return; }   // the Flag modal first
       if (recapIsOpen()) return;
       if (!$("light-panel").classList.contains("hidden")) { toggleLight(false); return; }
       if (!$("progress-pop").classList.contains("hidden")) { toggleProgress(false); return; }
@@ -4037,7 +3999,7 @@
       else if (is("photo", key)) { $("lightbox").classList.add("hidden"); toggleLight(false); }
       return;
     }
-    if (document.querySelector("[data-overlay-open]")) return;
+    if (flagModalOpen() || document.querySelector("[data-overlay-open]")) return;
     if ($("stage").classList.contains("hidden") || ($("focus-sheet") && $("focus-sheet").classList.contains("flex"))) return;
     // a focused list keeps its letters (search) and its own arrows
     const onList = t && t.tagName === "SELECT";

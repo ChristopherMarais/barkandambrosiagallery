@@ -123,11 +123,13 @@ class AiPageTemplateA3Tests(SimpleTestCase):
         self.assertNotIn("<span>${det.label}</span>", TEMPLATE)
         self.assertIn("labelSpan.textContent = displayLabel(det);", TEMPLATE)
 
-    def test_flag_controls_are_guarded_by_authentication_and_offer_both_reasons(self):
+    def test_flag_controls_are_guarded_by_authentication_and_use_canonical_modal(self):
         self.assertIn('data-testid="ai-flag"', TEMPLATE)
-        self.assertIn('data-reason="wrong_label"', TEMPLATE)
-        self.assertIn('data-reason="bad_box"', TEMPLATE)
-        self.assertIn('data-testid="ai-flag-note"', TEMPLATE)
+        self.assertIn('data-testid="ai-flag-btn"', TEMPLATE)
+        self.assertIn('aria-controls="flag-roi-dialog"', TEMPLATE)
+        self.assertIn('beetles/includes/flag_roi_modal.html', TEMPLATE)
+        self.assertIn('window.FlagRoiModal.open', TEMPLATE)
+        self.assertIn('includeWrongName: true', TEMPLATE)
 
     def test_examples_block_sits_outside_options_disclosure(self):
         self.assertLess(TEMPLATE.index("</details>"), TEMPLATE.index('data-testid="classify-examples"'))
