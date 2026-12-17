@@ -1,0 +1,458 @@
+/* Unified cross-game Session summary exit modal and sessionStorage sitting tracker.
+   Shared by game_play.html, orient_game.html, morph_game.html, and fact_game.html. */
+(function () {
+  "use strict";
+
+  var SESSION_KEY = "bag:game-session-since";
+  var MAX_SESSION_AGE_MS = 12 * 60 * 60 * 1000;
+  var switchingMode = false;
+
+  function readSessionSince() {
+    var now = Date.now();
+    try {
+      var raw = window.sessionStorage.getItem(SESSION_KEY);
+      var parsed = raw ? parseInt(raw, 10) : NaN;
+      if (isFinite(parsed) && parsed > 0 && parsed <= now + 60000 && now - parsed < MAX_SESSION_AGE_MS) {
+        return parsed;
+      }
+      window.sessionStorage.setItem(SESSION_KEY, String(now));
+    } catch (_err) {
+      /* sessionStorage unavailable */
+    }
+    return now;
+  }
+
+  var currentSince = readSessionSince();
+
+  function restartSession() {
+    currentSince = Date.now();
+    try {
+      window.sessionStorage.setItem(SESSION_KEY, String(currentSince));
+    } catch (_err) {
+      /* ignore */
+    }
+    return currentSince;
+  }
+
+  function resetSession() {
+    currentSince = Date.now();
+    try {
+      window.sessionStorage.removeItem(SESSION_KEY);
+    } catch (_err) {
+      /* ignore */
+    }
+  }
+
+  window.GameSession = {
+    since: function () { return currentSince; },
+    restart: restartSession,
+    reset: resetSession,
+    markModeSwitch: function () { switchingMode = true; },
+    isSwitchingMode: function () { return switchingMode; },
+  };
+
+  function csrfToken() {
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta && meta.content) return meta.content;
+    var inp = document.querySelector('input[name="csrfmiddlewaretoken"]');
+    if (inp && inp.value) return inp.value;
+    var match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : "";
+  }
+
+  function formatNum(value) {
+    if (typeof window.digitGroupsText === "function") {
+      return window.digitGroupsText(value);
+    }
+    return String(value);
+  }
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function postExit(exitUrl, payload) {
+    return fetch(exitUrl, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": csrfToken(),
+      },
+      body: JSON.stringify(payload),
+    }).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (data) {
+        if (!res.ok) throw new Error("exit_failed");
+        return data;
+      });
+    });
+  }
+
+  function renderLossesTable(headers, rows) {
+    var table = el("table", "gem-loss-table");
+    var thead = document.createElement("thead");
+    var hrow = document.createElement("tr");
+    headers.forEach(function (h) {
+      var th = el("th", "", h.text);
+      if (h.title) th.title = h.title;
+      hrow.appendChild(th);
+    });
+    thead.appendChild(hrow);
+    table.appendChild(thead);
+    var tbody = document.createElement("tbody");
+    rows.forEach(function (cells) {
+      var tr = document.createElement("tr");
+      cells.forEach(function (c) { tr.appendChild(el("td", c.cls || "", c.text)); });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    return table;
+  }
+
+  function renderLossesModal(bodyEl, losses) {
+    if (!bodyEl) return;
+    bodyEl.replaceChildren();
+    if (!losses || !losses.answers) {
+      bodyEl.appendChild(el("p", "gem-sub", "No checked beetles in this session. Point losses only appear for known (validated) beetles."));
+      return;
+    }
+    bodyEl.appendChild(el(
+      "p",
+      "gem-sub",
+      formatNum(losses.answers) + " checked beetle" + (losses.answers === 1 ? "" : "s") + " \u00b7 this session"
+    ));
+    if (!losses.lost) {
+      var ok = el("p", "gem-loss-ok");
+      var ic = el("i", "fi fi-rr-check");
+      ic.setAttribute("aria-hidden", "true");
+      ok.append(ic, document.createTextNode("Nothing lost: every checked beetle was fully correct."));
+      bodyEl.appendChild(ok);
+      return;
+    }
+    if (losses.ranks && losses.ranks.length) {
+      bodyEl.appendChild(renderLossesTable([
+        { text: "Naming" },
+        { text: "Correct" },
+        { text: "Wrong" },
+        { text: "Stopped", title: "Left blank though the beetle has one" },
+        { text: "Lost (pts)" },
+      ], losses.ranks.map(function (r) {
+        return [
+          { text: r.label },
+          { text: formatNum(r.right) },
+          { text: formatNum(r.wrong), cls: r.wrong ? "gem-loss-bad" : "gem-loss-muted" },
+          { text: formatNum(r.stopped), cls: r.stopped ? "gem-loss-warn" : "gem-loss-muted" },
+          { text: r.lost ? "\u2212" + formatNum(r.lost) : "0", cls: r.lost ? "gem-loss-bad" : "gem-loss-muted" },
+        ];
+      })));
+    }
+    if (losses.odd && losses.odd.length) {
+      bodyEl.appendChild(renderLossesTable([
+        { text: "Odd One Out" },
+        { text: "Correct" },
+        { text: "Wrong" },
+        { text: "Lost (pts)" },
+      ], losses.odd.map(function (r) {
+        return [
+          { text: r.label },
+          { text: formatNum(r.right) },
+          { text: formatNum(r.wrong), cls: r.wrong ? "gem-loss-bad" : "gem-loss-muted" },
+          { text: r.lost ? "\u2212" + formatNum(r.lost) : "0", cls: r.lost ? "gem-loss-bad" : "gem-loss-muted" },
+        ];
+      })));
+    }
+    if (losses.select && losses.select.length) {
+      bodyEl.appendChild(renderLossesTable([
+        { text: "Find Them All" },
+        { text: "Correct" },
+        { text: "Wrong" },
+        { text: "Missed", title: "In the group, but not tapped" },
+        { text: "Lost (pts)" },
+      ], losses.select.map(function (r) {
+        return [
+          { text: r.label },
+          { text: formatNum(r.right) },
+          { text: formatNum(r.wrong), cls: r.wrong ? "gem-loss-bad" : "gem-loss-muted" },
+          { text: formatNum(r.missed), cls: r.missed ? "gem-loss-warn" : "gem-loss-muted" },
+          { text: r.lost ? "\u2212" + formatNum(r.lost) : "0", cls: r.lost ? "gem-loss-bad" : "gem-loss-muted" },
+        ];
+      })));
+    }
+    if (losses.pair && losses.pair.length) {
+      var ul = el("ul", "gem-loss-list");
+      losses.pair.forEach(function (r) {
+        var li = document.createElement("li");
+        var desc = r.kind === "too_close" ? "called them closer relatives than they are"
+          : r.kind === "cautious" ? "played it safe (true, but not as close as they are)"
+          : "related beetles called strangers, or the other way round";
+        li.appendChild(el("span", "", "Similarity: " + desc + " \u00d7" + formatNum(r.count)));
+        li.appendChild(el("span", "gem-loss-bad", "\u2212" + formatNum(r.lost) + " pts"));
+        ul.appendChild(li);
+      });
+      bodyEl.appendChild(ul);
+    }
+    if (losses.tip) {
+      var tip = el("p", "gem-loss-tip");
+      var bulb = el("i", "fi fi-rr-bulb");
+      bulb.setAttribute("aria-hidden", "true");
+      tip.append(bulb, document.createTextNode(" " + losses.tip));
+      bodyEl.appendChild(tip);
+    }
+  }
+
+  function init() {
+    var dlg = document.getElementById("recap");
+    if (!dlg) return;
+
+    var exitUrl = dlg.getAttribute("data-exit-url") || "";
+    var homeUrl = dlg.getAttribute("data-home-url") || "/game/";
+    var titleEl = document.getElementById("recap-title");
+    var savingEl = document.getElementById("recap-saving");
+    var lineEl = document.getElementById("recap-line");
+    var statsEl = document.getElementById("recap-stats");
+    var ptsEl = document.getElementById("recap-points");
+    var ptsLabelEl = document.getElementById("recap-points-label");
+    var rightEl = document.getElementById("recap-right");
+    var streakEl = document.getElementById("recap-streak");
+    var badgesEl = document.getElementById("recap-badges");
+    var learnBtn = document.getElementById("recap-learn");
+    var homeLink = document.getElementById("recap-home");
+    var lossDlg = document.getElementById("recap-losses-dialog");
+    var lossBody = document.getElementById("recap-losses-body");
+
+    var leaving = null;
+    var recapLosses = null;
+    var lastHadActivity = false;
+    var activeOpts = {};
+    var recapOpened = false;
+
+    function setSaving(on) {
+      if (savingEl) savingEl.classList.toggle("hidden", !on);
+    }
+
+    function resetModalView(lineText) {
+      if (titleEl) titleEl.textContent = "Session summary";
+      if (lineEl) lineEl.textContent = lineText || "";
+      if (statsEl) statsEl.classList.add("hidden");
+      if (badgesEl) {
+        badgesEl.replaceChildren();
+        badgesEl.classList.add("hidden");
+      }
+      recapLosses = null;
+      if (learnBtn) {
+        learnBtn.classList.add("hidden");
+        learnBtn.disabled = true;
+      }
+    }
+
+    function fillRecap(r) {
+      var labelled = Number(r.labelled) || 0;
+      var noun = labelled === 1 ? "answer" : "answers";
+      if (lineEl) {
+        lineEl.textContent =
+          formatNum(labelled) + " " + noun + " recorded. Level " + r.level + ", " + r.level_name +
+          ". " + formatNum(r.today) + " of " + formatNum(r.goal) + " today.";
+      }
+      if (statsEl) statsEl.classList.remove("hidden");
+      var pts = Number(r.points) || 0;
+      if (ptsEl) ptsEl.textContent = (pts > 0 ? "+" : "") + formatNum(pts);
+      if (ptsLabelEl) ptsLabelEl.textContent = Math.abs(pts) === 1 ? "pt" : "pts";
+      if (rightEl) {
+        rightEl.textContent = r.scored ? formatNum(r.right) + "/" + formatNum(r.scored) : "-";
+        rightEl.className = r.accuracy_tier ? "scale-" + r.accuracy_tier : "";
+      }
+      if (streakEl) streakEl.textContent = String(r.streak || 0);
+
+      recapLosses = r.losses || { answers: 0 };
+      if (learnBtn && labelled > 0) {
+        learnBtn.classList.remove("hidden");
+        learnBtn.disabled = false;
+      }
+
+      if (badgesEl) {
+        badgesEl.replaceChildren();
+        var list = Array.isArray(r.badges) ? r.badges : [];
+        badgesEl.classList.toggle("hidden", !list.length);
+        list.forEach(function (b) {
+          var row = el("div", "gem-badge");
+          var ic = el("i", "fi " + b.icon + " scale-" + (b.tier || "none"));
+          ic.setAttribute("aria-hidden", "true");
+          var txt = document.createElement("div");
+          txt.append(el("strong", "", "New badge: " + b.name), el("small", "", b.how || ""));
+          row.append(ic, txt);
+          badgesEl.appendChild(row);
+        });
+        if (list.length && typeof activeOpts.onConfetti === "function") {
+          activeOpts.onConfetti();
+        }
+      }
+    }
+
+    function openDialog(d) {
+      if (!d) return;
+      if (typeof d.showModal === "function") {
+        if (!d.open) d.showModal();
+      } else {
+        d.setAttribute("open", "");
+      }
+    }
+
+    function closeDialog(d) {
+      if (!d) return;
+      if (typeof d.close === "function") {
+        if (d.open) d.close();
+      } else {
+        d.removeAttribute("open");
+      }
+    }
+
+    function isOpen() {
+      return Boolean(dlg.open);
+    }
+
+    function lossesOpen() {
+      return Boolean(lossDlg && lossDlg.open);
+    }
+
+    function closeLosses() {
+      closeDialog(lossDlg);
+    }
+
+    function stay() {
+      closeLosses();
+      closeDialog(dlg);
+      var hadActivity = lastHadActivity;
+      var pending = leaving;
+      var onStay = activeOpts.onStay;
+      Promise.resolve(pending).then(function () {
+        recapOpened = false;
+        if (hadActivity) {
+          restartSession();
+        }
+        if (typeof onStay === "function") {
+          onStay({ hadActivity: hadActivity });
+        }
+      });
+    }
+
+    function open(opts) {
+      if (leaving || isOpen()) return;
+      activeOpts = opts || {};
+      recapOpened = true;
+      lastHadActivity = false;
+      resetModalView("Adding up your session\u2026");
+      setSaving(true);
+      openDialog(dlg);
+
+      var payload = { since: window.GameSession.since() };
+      if (activeOpts.round) payload.round = activeOpts.round;
+      leaving = postExit(exitUrl, payload)
+        .catch(function () { return postExit(exitUrl, payload); })
+        .catch(function () { return null; });
+
+      leaving.then(function (data) {
+        leaving = null;
+        setSaving(false);
+        if (!isOpen()) return;
+        if (data && data.recap && data.recap.labelled > 0) {
+          lastHadActivity = true;
+          fillRecap(data.recap);
+        } else if (data) {
+          resetModalView("No answers recorded in this session yet.");
+        } else {
+          resetModalView("Your answers are saved. Your score is on Play home.");
+        }
+      });
+    }
+
+    dlg.addEventListener("click", function (event) {
+      if (event.target === dlg || event.target.closest("[data-gem-stay]")) {
+        event.preventDefault();
+        stay();
+      }
+    });
+
+    if (learnBtn && lossDlg) {
+      learnBtn.addEventListener("click", function () {
+        renderLossesModal(lossBody, recapLosses);
+        openDialog(lossDlg);
+      });
+      lossDlg.addEventListener("click", function (event) {
+        if (event.target === lossDlg || event.target.closest("[data-recap-losses-close]")) {
+          event.preventDefault();
+          closeLosses();
+        }
+      });
+    }
+
+    if (homeLink) {
+      homeLink.addEventListener("click", function () {
+        resetSession();
+        window.GameSession.markModeSwitch();
+        if (typeof activeOpts.onExit === "function") {
+          activeOpts.onExit();
+        }
+        if (typeof window.showPageLoading === "function") {
+          window.showPageLoading(true);
+        }
+      });
+    }
+
+    // Capture-phase Escape: close Losses dialog first, then Session summary modal before underlying page handlers
+    document.addEventListener("keydown", function (event) {
+      if (event.key !== "Escape") return;
+      if (lossesOpen()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeLosses();
+        return;
+      }
+      if (isOpen()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        stay();
+      }
+    }, true);
+
+    // Auto-wire standard Exit links on pages that don't register custom options (Morphology, Fact Check, Orientation)
+    ["mg-exit", "fg-exit", "og-exit"].forEach(function (id) {
+      var trigger = document.getElementById(id);
+      if (!trigger) return;
+      trigger.addEventListener("click", function (event) {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        open({});
+      });
+    });
+
+    // Unified goodbye beacon on unexpected page leave for Morphology and Fact Check (game_play manages its own round beacon)
+    if (!document.getElementById("game")) {
+      window.addEventListener("pagehide", function () {
+        if (recapOpened || window.GameSession.isSwitchingMode() || !exitUrl || !navigator.sendBeacon) return;
+        var fd = new FormData();
+        fd.append("csrfmiddlewaretoken", csrfToken());
+        fd.append("since", String(window.GameSession.since()));
+        fd.append("beacon", "1");
+        navigator.sendBeacon(exitUrl, fd);
+      });
+    }
+
+    window.GameExitModal = {
+      open: open,
+      stay: stay,
+      isOpen: isOpen,
+      lossesOpen: lossesOpen,
+      closeLosses: closeLosses,
+      homeUrl: homeUrl,
+    };
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();

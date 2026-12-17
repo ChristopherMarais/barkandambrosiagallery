@@ -26,15 +26,23 @@ class RecapTests(GameCase):
 
     def test_a_badge_counts_as_new_only_if_it_came_in_the_session(self):
         before, now = {"first", "ten"}, {"first", "ten", "hundred"}
-        with mock.patch.object(game_rewards, "earned_badges", side_effect=lambda player, before=None: (
-                now if before is None else {"first", "ten"} if before else set())):
-            recap = game_rewards.recap(self.user, timezone.now())
+        since = timezone.now()
+
+        def fake_earned(player, before=None):
+            return now if (before is None or before > since) else {"first", "ten"}
+
+        with mock.patch.object(game_rewards, "earned_badges", side_effect=fake_earned):
+            recap = game_rewards.recap(self.user, since)
         self.assertEqual([b["key"] for b in recap["badges"]], sorted(now - before, key=list(game_rewards.BADGES).index))
 
     def test_the_page_adds_up_and_asks_again_once_if_it_fails(self):
+        from pathlib import Path
+        from django.conf import settings
+
         page = self.page()
-        start = page.index('$("exit").addEventListener("click"')
-        handler = page[start:page.index('$("recap-more")', start)]
-        self.assertIn('"Adding up your session…"', handler)
-        self.assertNotIn("Saving your answers", handler)
-        self.assertIn(".catch(() => api(root.dataset.exitUrl, goodbye)).catch(() => null)", handler)
+        self.assertIn("js/game_exit_modal.js", page)
+        self.assertIn("window.GameExitModal.open(", page)
+        modal_js = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "js" / "game_exit_modal.js").read_text(encoding="utf-8")
+        self.assertIn("Adding up your session", modal_js)
+        self.assertNotIn("Saving your answers", modal_js)
+        self.assertIn(".catch(function () { return postExit(exitUrl, payload); })", modal_js)

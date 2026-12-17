@@ -163,7 +163,7 @@ class FocusInFeedTests(MixedFeedCase):
     def test_the_play_screen_has_the_toggle_and_the_focus_button(self):
         self.client.force_login(self.user)
         page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
-        for marker in ('data-play="both"', 'data-play="classify"', 'data-play="pair"', 'id="focus-btn"', 'id="focus-sheet"'):
+        for marker in ('data-testid="game-mode-picker"', 'data-gmp-mode="classify"', 'data-gmp-mode="pair"', 'id="focus-btn"', 'id="focus-sheet"'):
             self.assertIn(marker, page)
 
 

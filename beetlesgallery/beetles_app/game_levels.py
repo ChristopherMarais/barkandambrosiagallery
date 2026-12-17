@@ -115,10 +115,93 @@ def pair_share(level):
     return start + (end - start) * (level - 1) / (len(LEVELS) - 1)
 
 
-# The games, in the order they open, and the unlock each needs (Similarity needs none)
+# The classic image games, in the order they open, and the unlock each needs (Similarity needs none)
 GAMES = ("pair", "odd", "select", "classify")
 GAME_PERK = {"odd": ODD_ONE_OUT, "select": SELECT_ALL, "classify": IDENTIFY}
 GAME_NAMES = {"pair": "Similarity", "odd": "Odd One Out", "select": "Find Them All", "classify": "Naming"}
+
+# All 8 distinct playable game modes, ordered easiest -> hardest: (key, name, level, perk_or_none, icon)
+ALL_GAME_MODES = (
+    ("orient", "Orientation", 1, None, "fi-rr-camera-viewfinder"),
+    ("pair", "Similarity", 1, None, "fi-rr-copy-alt"),
+    ("odd", "Odd One Out", 2, ODD_ONE_OUT, "fi-rr-apps"),
+    ("select", "Find Them All", 3, SELECT_ALL, "fi-rr-list-check"),
+    ("classify", "Naming", 4, IDENTIFY, "fi-rr-search-alt"),
+    ("morph_locate", "Morpho Locate", 5, MORPHOLOGY, "fi-rr-marker"),
+    ("morph_pair", "Morpho Pair", 5, MORPHOLOGY, "fi-rr-images"),
+    ("source", "Fact Check", 6, FACT_CHECK, "fi-rr-book-alt"),
+)
+ALL_GAME_MODE_KEYS = tuple(m[0] for m in ALL_GAME_MODES)
+ALL_GAME_MODE_MAP = {m[0]: m for m in ALL_GAME_MODES}
+
+
+def mode_unlocked(key, perks):
+    """Whether one of ALL_GAME_MODES is unlocked for a player with ``perks``."""
+    spec = ALL_GAME_MODE_MAP.get(key)
+    if spec is None:
+        return False
+    perk = spec[3]
+    return perk is None or perk in perks
+
+
+def unlocked_game_modes(player, info=None, available_extra=None):
+    """Ordered list of unlocked and currently available mode keys from ALL_GAME_MODE_KEYS."""
+    from . import fact_game, morph_game, orient_game
+
+    info = for_player(player) if info is None else info
+    perks = info["perks"]
+    avail = set(available_extra) if available_extra is not None else None
+    orient_ok = ("orient" in avail) if avail is not None else orient_game.available()
+    morph_ok = (
+        bool({"morph", "morph_locate", "morph_pair"} & avail)
+        if avail is not None
+        else morph_game.available()
+    )
+    fact_ok = (
+        bool({"fact", "source"} & avail)
+        if avail is not None
+        else fact_game.available()
+    )
+    out = []
+    for key, _name, _lvl, perk, _icon in ALL_GAME_MODES:
+        if perk is not None and perk not in perks:
+            continue
+        if key == "orient" and not orient_ok:
+            continue
+        if key in ("morph_locate", "morph_pair") and not morph_ok:
+            continue
+        if key == "source" and not fact_ok:
+            continue
+        out.append(key)
+    return out
+
+
+def selected_modes_for(player, info=None, available_extra=None):
+    """
+    Effective ordered list of mode keys included in this player's shuffle.
+    Empty ``GamePreference.selected_modes`` defaults to all unlocked available modes
+    (while honoring a legacy single classic ``play_mode`` selection).
+    """
+    from .models import GamePreference
+
+    info = for_player(player) if info is None else info
+    unlocked = unlocked_game_modes(player, info=info, available_extra=available_extra)
+    unlocked_set = set(unlocked)
+    pref = (
+        GamePreference.objects.filter(player=player)
+        .only("play_mode", "selected_modes")
+        .first()
+    )
+    if pref is None:
+        return unlocked
+    raw_selected = pref.selected_modes if isinstance(pref.selected_modes, list) else []
+    if raw_selected:
+        chosen = [k for k in ALL_GAME_MODE_KEYS if k in raw_selected and k in unlocked_set]
+        if chosen:
+            return chosen
+    if CHOOSE_GAME in info["perks"] and pref.play_mode in GAMES and pref.play_mode in unlocked_set:
+        return [pref.play_mode]
+    return unlocked
 
 
 def games(perks):
@@ -169,17 +252,22 @@ def fact_check_level():
 FACT_MIN_SESSION_ANSWERS = 5
 
 
-def all_mode_shares(player, info=None, available_extra=None, session_answered=0, skipped_fact=False):
+def all_mode_shares(player, info=None, available_extra=None, session_answered=0, skipped_fact=False, selected_modes=None):
     """
-    Dynamic normalized {mode: share} weights across all unlocked games in "All modes":
-    - orient: beginner-only (L1 ~0.45, L2 ~0.25, L3 ~0.12; 0.0 at L4+ or once proven in Orientation or Naming)
-    - pair / odd / select / classify: level-driven classic shares (pair_share + GAME_ODD_SHARE / GAME_SELECT_SHARE)
-    - morph: L5+ when available (~0.18 at L5 scaling gently to ~0.25 with level; eases down if check accuracy < 55%)
-    - fact: L6+ when available, strictly 0.0 until session_answered >= FACT_MIN_SESSION_ANSWERS (5) or when
-      skipped_fact=True in this sitting; ~0.06 at L6 scaling gently to ~0.10 once warmed up.
-    ``available_extra`` (optional iterable of {"orient", "morph", "fact"}) overrides live availability checks.
+    Dynamic normalized {mode: share} weights across all unlocked games in the player's shuffle:
+    - When no custom ``selected_modes`` subset is active (default = all unlocked):
+      - orient: beginner-only (L1 ~0.45, L2 ~0.25, L3 ~0.12; 0.0 at L4+ or once proven in Orientation or Naming)
+      - pair / odd / select / classify: level-driven classic shares (pair_share + GAME_ODD_SHARE / GAME_SELECT_SHARE)
+      - morph: L5+ when available (~0.18 at L5 scaling gently to ~0.25 with level; eases down if check accuracy < 55%)
+      - fact: L6+ when available, strictly 0.0 until session_answered >= FACT_MIN_SESSION_ANSWERS (5) or when
+        skipped_fact=True in this sitting; ~0.06 at L6 scaling gently to ~0.10 once warmed up.
+    - When the player explicitly picks a ``selected_modes`` subset, weights are strictly restricted to those
+      checked unlocked modes.
+    ``available_extra`` (optional iterable of {"orient", "morph", "morph_locate", "morph_pair", "fact", "source"})
+    overrides live availability checks.
     """
     from . import fact_game, morph_game, orient_game
+    from .models import GamePreference
     from .morph_game_models import MorphGamePlayer
 
     info = for_player(player) if info is None else info
@@ -187,37 +275,89 @@ def all_mode_shares(player, info=None, available_extra=None, session_answered=0,
     perks = info["perks"]
     avail = set(available_extra) if available_extra is not None else None
 
-    classic_shares = game_shares(level, games(perks))
-    weights = {}
-
     orient_ok = ("orient" in avail) if avail is not None else orient_game.available()
-    if orient_ok and orient_game.is_beginner_for_orientation(player, info=info):
-        orient_w = {1: 0.45, 2: 0.25, 3: 0.12}.get(level, 0.0)
-        if orient_w > 0:
+    morph_ok = (
+        bool({"morph", "morph_locate", "morph_pair"} & avail)
+        if avail is not None
+        else morph_game.available()
+    )
+    fact_ok = (
+        bool({"fact", "source"} & avail)
+        if avail is not None
+        else fact_game.available()
+    )
+
+    explicit = None
+    if selected_modes is not None:
+        cleaned = {k for k in selected_modes if k in ALL_GAME_MODE_MAP}
+        if cleaned:
+            explicit = cleaned
+    else:
+        pref_row = GamePreference.objects.filter(player=player).values_list("selected_modes", "play_mode").first()
+        if pref_row:
+            raw_sel, raw_pm = pref_row
+            if isinstance(raw_sel, list) and raw_sel:
+                cleaned = {k for k in raw_sel if k in ALL_GAME_MODE_MAP}
+                if cleaned:
+                    explicit = cleaned
+            elif CHOOSE_GAME in perks and raw_pm in GAMES:
+                explicit = {raw_pm}
+
+    weights = {}
+    if explicit is None:
+        classic_shares = game_shares(level, games(perks))
+        if orient_ok and orient_game.is_beginner_for_orientation(player, info=info):
+            orient_w = {1: 0.45, 2: 0.25, 3: 0.12}.get(level, 0.0)
+            if orient_w > 0:
+                weights["orient"] = orient_w
+
+        if morph_ok and MORPHOLOGY in perks:
+            t = max(0.0, min(1.0, (level - morph_level()) / max(1, len(LEVELS) - morph_level())))
+            morph_w = 0.18 + 0.07 * t
+            mp = MorphGamePlayer.objects.filter(pk=player.pk).values_list("checks_right", "checks").first()
+            if mp and mp[1] >= 5 and (mp[0] / mp[1]) < 0.55:
+                morph_w *= 0.7
+            weights["morph"] = morph_w
+
+        if (
+            fact_ok
+            and FACT_CHECK in perks
+            and int(session_answered or 0) >= FACT_MIN_SESSION_ANSWERS
+            and not skipped_fact
+        ):
+            t = max(0.0, min(1.0, (level - fact_check_level()) / max(1, len(LEVELS) - fact_check_level())))
+            weights["fact"] = 0.06 + 0.04 * t
+    else:
+        classic_keys = [g for g in games(perks) if g in explicit]
+        classic_shares = game_shares(level, classic_keys) if classic_keys else {}
+
+        if "orient" in explicit and orient_ok:
+            if orient_game.is_beginner_for_orientation(player, info=info):
+                orient_w = {1: 0.45, 2: 0.25, 3: 0.12}.get(level, 0.20)
+            else:
+                orient_w = 0.20
             weights["orient"] = orient_w
 
-    morph_ok = ("morph" in avail) if avail is not None else morph_game.available()
-    if morph_ok and MORPHOLOGY in perks:
-        t = max(0.0, min(1.0, (level - morph_level()) / max(1, len(LEVELS) - morph_level())))
-        morph_w = 0.18 + 0.07 * t
-        mp = MorphGamePlayer.objects.filter(pk=player.pk).values_list("checks_right", "checks").first()
-        if mp and mp[1] >= 5 and (mp[0] / mp[1]) < 0.55:
-            morph_w *= 0.7
-        weights["morph"] = morph_w
+        want_locate = "morph_locate" in explicit
+        want_pair = "morph_pair" in explicit
+        if morph_ok and MORPHOLOGY in perks and (want_locate or want_pair):
+            t = max(0.0, min(1.0, (level - morph_level()) / max(1, len(LEVELS) - morph_level())))
+            morph_w = 0.18 + 0.07 * t
+            if not (want_locate and want_pair) and classic_shares:
+                morph_w *= 0.65
+            mp = MorphGamePlayer.objects.filter(pk=player.pk).values_list("checks_right", "checks").first()
+            if mp and mp[1] >= 5 and (mp[0] / mp[1]) < 0.55:
+                morph_w *= 0.7
+            weights["morph"] = morph_w
 
-    fact_ok = ("fact" in avail) if avail is not None else fact_game.available()
-    if (
-        fact_ok
-        and FACT_CHECK in perks
-        and int(session_answered or 0) >= FACT_MIN_SESSION_ANSWERS
-        and not skipped_fact
-    ):
-        t = max(0.0, min(1.0, (level - fact_check_level()) / max(1, len(LEVELS) - fact_check_level())))
-        weights["fact"] = 0.06 + 0.04 * t
+        if "source" in explicit and fact_ok and FACT_CHECK in perks and not skipped_fact:
+            t = max(0.0, min(1.0, (level - fact_check_level()) / max(1, len(LEVELS) - fact_check_level())))
+            weights["fact"] = 0.14 + 0.06 * t
 
-    classic_budget = max(0.15, 1.0 - sum(weights.values()))
-    for g, share in classic_shares.items():
-        weights[g] = classic_budget * share
+    if classic_shares:
+        classic_budget = max(0.15, 1.0 - sum(weights.values()))
+        for g, share in classic_shares.items():
+            weights[g] = classic_budget * share
 
     total = sum(weights.values())
     if total <= 0:

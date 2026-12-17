@@ -171,15 +171,26 @@ class PickingTests(ReadingCase):
         self.assertTrue(revisited.shown.get("revisited"))
 
     def test_species_of_a_group_that_is_not_open_are_never_asked_about(self):
-        KnowledgeOpenGroup.objects.all().delete()
+        # With open groups explicitly configured, only species inside those open groups are eligible
         waiting = self.hand(self.anna)
-        self.assertFalse(fact_game.available())
-        self.assertIsNone(fact_game.next_question(self.anna))
+        KnowledgeOpenGroup.objects.all().delete()
         KnowledgeOpenGroup.objects.create(subject="genus:Otherus")
         with draws(REAL):
             rows = self.everything(self.anna)
         self.assertEqual({row.subject for row in rows}, {"species:O-1"})
         self.assertFalse(FactGameAnswer.objects.filter(pk=waiting.pk).exists())   # one about a group closed since is dropped
+
+        # When no open groups are configured at all, loaded readable KG facts still make Fact Check available
+        KnowledgeOpenGroup.objects.all().delete()
+        cache.clear()
+        self.assertTrue(fact_game.available())
+        self.assertIsNotNone(fact_game.next_question(self.anna))
+
+        # When zero readable KG facts exist, Fact Check is unavailable
+        KnowledgeFact.objects.all().delete()
+        cache.clear()
+        self.assertFalse(fact_game.available())
+        self.assertIsNone(fact_game.next_question(self.anna))
 
     def test_the_next_statement_takes_a_handful_of_queries(self):
         self.ask(self.ben, "yes")
@@ -193,7 +204,9 @@ class PickingTests(ReadingCase):
 
     def test_knowing_that_there_is_nothing_costs_one_query(self):
         KnowledgeOpenGroup.objects.all().delete()
-        with self.assertNumQueries(1):
+        KnowledgeFact.objects.all().delete()
+        cache.clear()
+        with self.assertNumQueries(2):
             self.assertFalse(fact_game.available())
 
     def test_the_list_of_open_species_is_kept_and_follows_the_open_groups(self):
@@ -395,13 +408,15 @@ class PageTests(ReadingCase):
 
     def test_the_game_play_toolbar_and_how_to_play_show_it_when_there_is_something_to_read(self):
         self.assertNotContains(self.client.get(reverse("game_home")), 'data-testid="source-game-tile"')
-        self.assertContains(self.client.get(reverse("game_play", args=["mixed"])), 'data-testid="play-mode-source"')
+        self.assertContains(self.client.get(reverse("game_play", args=["mixed"])), 'data-testid="gmp-item-source"')
         how = self.client.get(reverse("game_how"))
         for part in ('id="source"', 'href="#source"', '<option value="source">', "Reading earns 45 points", "costs 45 points",
                      "80% of your latest 20 checks", "you get 15 more", "earns 12 points", "Source points count towards your overall score"):
             self.assertContains(how, part)
         KnowledgeOpenGroup.objects.all().delete()
-        self.assertNotContains(self.client.get(reverse("game_play", args=["mixed"])), "play-mode-source")
+        KnowledgeFact.objects.all().delete()
+        cache.clear()
+        self.assertNotContains(self.client.get(reverse("game_play", args=["mixed"])), 'data-testid="gmp-item-source"')
         self.assertNotContains(self.client.get(reverse("game_how")), 'id="source"')
 
     def test_a_statement_does_not_give_itself_away(self):
@@ -682,11 +697,12 @@ class PageTests(ReadingCase):
             mock.patch("beetlesgallery.beetles_app.fact_game_views._orient_url", return_value="/game/orientation/"),
         ):
             html = self.client.get(reverse("fact_game")).content.decode()
-        bar_start = html.index('data-testid="fg-mode-bar"')
-        bar_end = html.index("</nav>", bar_start)
+        bar_start = html.index('data-testid="gmp-list"')
+        bar_end = html.index("</ul>", bar_start)
         bar = html[bar_start:bar_end]
         self.assertLess(bar.index(">Orientation<"), bar.index("Similarity"))
-        self.assertLess(bar.index(">Morphology<"), bar.index(">Fact Check<"))
+        self.assertLess(bar.index(">Morpho Locate<"), bar.index(">Morpho Pair<"))
+        self.assertLess(bar.index(">Morpho Pair<"), bar.index(">Fact Check<"))
 
         row = FactGameAnswer.objects.filter(player=self.anna, choice="").first()
         self.assertIsNotNone(row)

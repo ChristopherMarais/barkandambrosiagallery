@@ -1,0 +1,283 @@
+/* Shared multi-select Game Selection dropdown across all 4 game shells.
+   Minimalist neutral-grey styling matching docs/design_theme.md and the Filters menu. */
+
+.gmp {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.gmp-trigger {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.5rem;
+  max-width: 100%;
+  padding: 0 0.75rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.5rem;
+  background: #ffffff;
+  color: #111827;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  white-space: nowrap;
+}
+
+.gmp-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.gmp-trigger:hover {
+  border-color: #6b7280;
+  background: #f9fafb;
+}
+
+.gmp[open] > .gmp-trigger {
+  border-color: #4b5563;
+  background: #f9fafb;
+}
+
+.gmp-trigger-icon {
+  flex: none;
+  font-size: 0.875rem;
+  color: #4b5563;
+}
+
+.gmp-trigger-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gmp-chev {
+  flex: none;
+  font-size: 0.875rem;
+  color: #6b7280;
+  transition: transform 0.15s ease;
+}
+
+.gmp[open] .gmp-chev {
+  transform: rotate(180deg);
+}
+
+.gmp-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 0.375rem);
+  z-index: 85;
+  width: min(20.5rem, calc(100vw - 1rem));
+  max-height: min(30rem, calc(100dvh - 8rem));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #d1d5db;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  box-shadow: 0 12px 30px rgba(17, 24, 39, 0.14);
+  overflow: hidden;
+}
+
+.gmp-menu-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.625rem 0.875rem;
+  background: #f9fafb;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.gmp-menu-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #4b5563;
+}
+
+.gmp-select-all {
+  border: 0;
+  background: transparent;
+  padding: 0.2rem 0.4rem;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #374151;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.gmp-select-all:hover {
+  color: #111827;
+  background: #e5e7eb;
+}
+
+.gmp-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.375rem;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.gmp-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 0.5rem;
+  min-height: 2.5rem;
+}
+
+.gmp-row:not(.is-locked):hover {
+  background: #f3f4f6;
+}
+
+.gmp-row.is-current:not(.is-locked) {
+  background: #f3f4f6;
+}
+
+.gmp-check-wrap {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.5rem;
+  cursor: pointer;
+}
+
+.gmp-check {
+  width: 1rem;
+  height: 1rem;
+  accent-color: #4b5563;
+  cursor: pointer;
+}
+
+.gmp-only-btn,
+.gmp-locked-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0.375rem 0.5rem 0.375rem 0.125rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  text-align: left;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.gmp-only-btn {
+  color: #111827;
+  cursor: pointer;
+}
+
+.gmp-row-icon {
+  flex: none;
+  font-size: 0.875rem;
+  color: #4b5563;
+}
+
+.gmp-row-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gmp-only-pill {
+  flex: none;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #6b7280;
+  padding: 0.15rem 0.45rem;
+  border-radius: 9999px;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  opacity: 0.85;
+}
+
+.gmp-only-btn:hover .gmp-only-pill,
+.gmp-only-btn:focus-visible .gmp-only-pill {
+  opacity: 1;
+  color: #111827;
+  border-color: #6b7280;
+}
+
+.gmp-lock-slot {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.5rem;
+  color: #9ca3af;
+  font-size: 0.8125rem;
+}
+
+.gmp-locked-btn {
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.gmp-level-pill {
+  flex: none;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #6b7280;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  border-radius: 9999px;
+  padding: 0.125rem 0.5rem;
+  white-space: nowrap;
+}
+
+.gmp-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  background: #f9fafb;
+  border-top: 1px solid #e5e7eb;
+}
+
+.gmp-hint {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #6b7280;
+}
+
+.gmp-hint[hidden] {
+  display: none;
+}
+
+.gmp-apply {
+  width: 100%;
+  min-height: 2.375rem;
+  padding: 0.45rem 0.875rem;
+  font-size: 0.875rem;
+  border-radius: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gmp-chev {
+    transition: none;
+  }
+}

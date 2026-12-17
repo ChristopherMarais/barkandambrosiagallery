@@ -74,7 +74,8 @@ class DesktopLayoutTests(SimpleTestCase):
         self.assertIn("#previous:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1fr) var(--side);", self.lg)
         self.assertIn("#previous #previous-side { max-height: none;", self.lg)
         self.assertIn('id="previous-side" class="p-4 space-y-3 overflow-y-auto max-h-[60%]"', PAGE)
-        self.assertIn("#recap-stats:not(.hidden) { grid-template-columns: repeat(4, minmax(0, 1fr)); }", self.lg)
+        exit_css = (Path(__file__).resolve().parent.parent / "static" / "css" / "game_exit_modal.css").read_text(encoding="utf-8")
+        self.assertIn("grid-template-columns: repeat(3, minmax(0, 1fr));", exit_css)
 
 
 class PhoneLayoutUntouchedTests(SimpleTestCase):
@@ -96,7 +97,7 @@ class PhoneLayoutUntouchedTests(SimpleTestCase):
     def test_the_new_rules_only_apply_from_lg(self):
         outside = STYLE.replace(block(STYLE, LG), "")
         outside = re.sub(r"/\*.*?\*/", "", outside, flags=re.S)
-        for new in ("--side", "data-stack", "#previous-side", "flex-direction: row", "#recap-stats"):
+        for new in ("--side", "data-stack", "#previous-side", "flex-direction: row"):
             self.assertNotIn(new, outside)
 
 

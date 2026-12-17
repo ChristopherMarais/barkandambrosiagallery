@@ -184,7 +184,7 @@ class AnswerTests(SelectCase):
 class PageTests(SelectCase):
     def test_the_play_page_and_how_it_works_have_it(self):
         page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
-        for marker in ('data-play="select"', 'data-testid="select-panel"', 'id="select-prompt"'):
+        for marker in ('data-gmp-mode="select"', 'data-testid="select-panel"', 'id="select-prompt"'):
             self.assertIn(marker, page)
         how = self.client.get(reverse("game_how")).content.decode()
         self.assertIn('data-testid="how-select"', how)

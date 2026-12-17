@@ -1,0 +1,304 @@
+/* Shared compact Session summary exit modal across all 4 game shells.
+   Follows docs/design_theme.md standardized modal chrome and preserves zero upward layout shift. */
+
+.gem-dialog {
+  width: min(28rem, calc(100vw - 1.5rem));
+  max-height: min(88vh, 42rem);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  color: #111827;
+  box-shadow: 0 20px 50px rgba(17, 24, 39, 0.25);
+  overflow: hidden;
+}
+
+.gem-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.gem-dialog::backdrop {
+  background: rgba(17, 24, 39, 0.5);
+  backdrop-filter: blur(2px);
+}
+
+.gem-losses-dialog {
+  width: min(34rem, calc(100vw - 1.5rem));
+}
+
+.gem-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.875rem 1.25rem;
+  background: #f9fafb;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.gem-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #111827;
+}
+
+.gem-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: #6b7280;
+}
+
+.gem-close:hover {
+  background: #e5e7eb;
+  color: #111827;
+}
+
+.gem-body {
+  padding: 1.125rem 1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* Reserved height prevents action buttons from shifting upward when /game/api/exit/ resolves */
+#recap-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  margin: 0;
+}
+
+#recap-status > p {
+  margin: 0;
+}
+
+#recap-saving.hidden {
+  display: none;
+}
+
+.gem-sub {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: #4b5563;
+}
+
+.gem-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.gem-grid.hidden {
+  display: none;
+}
+
+.gem-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem 0.5rem;
+  border-radius: 0.75rem;
+  background: #f3f4f6;
+  text-align: center;
+}
+
+.gem-stat strong {
+  font-size: 1.375rem;
+  font-weight: 700;
+  color: #111827;
+  font-variant-numeric: tabular-nums;
+}
+
+.gem-stat span {
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+
+.gem-badges {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.gem-badges.hidden {
+  display: none;
+}
+
+.gem-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.75rem;
+  background: #ffffff;
+}
+
+.gem-badge i {
+  flex: none;
+  font-size: 1.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.gem-badge strong {
+  display: block;
+  font-size: 0.875rem;
+  color: #111827;
+}
+
+.gem-badge small {
+  display: block;
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+
+.gem-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  background: #f9fafb;
+  border-top: 1px solid #e5e7eb;
+}
+
+.gem-learn-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+}
+
+.gem-learn-btn.hidden {
+  display: none;
+}
+
+.gem-foot-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.gem-losses-foot {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.gem-report-link {
+  font-size: 0.875rem;
+  color: #4b5563;
+  text-decoration: underline;
+}
+
+.gem-report-link:hover {
+  color: #111827;
+}
+
+.gem-loss-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.gem-loss-table + .gem-loss-table {
+  margin-top: 0.75rem;
+}
+
+.gem-loss-table th {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #6b7280;
+  font-weight: 600;
+  padding: 0 0.375rem 0.35rem;
+  text-align: right;
+}
+
+.gem-loss-table th:first-child,
+.gem-loss-table td:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.gem-loss-table th:last-child,
+.gem-loss-table td:last-child {
+  padding-right: 0;
+}
+
+.gem-loss-table td {
+  padding: 0.375rem;
+  border-top: 1px solid #f3f4f6;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #374151;
+}
+
+.gem-loss-table td:first-child {
+  color: #111827;
+}
+
+.gem-loss-bad {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.gem-loss-warn {
+  color: #b45309;
+}
+
+.gem-loss-muted {
+  color: #6b7280;
+}
+
+.gem-loss-ok {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 0.875rem;
+  color: #15803d;
+}
+
+.gem-loss-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.875rem;
+}
+
+.gem-loss-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.gem-loss-tip {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  color: #4b5563;
+}

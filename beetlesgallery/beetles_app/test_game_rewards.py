@@ -198,6 +198,64 @@ class RecapTests(RewardsCase):
         recap = rewards.recap(self.user, timezone.now() - timedelta(hours=1))
         self.assertEqual([b["key"] for b in recap["badges"]], ["ten"])
 
+    def test_recap_never_reemits_already_owned_non_timestamped_badges(self):
+        from beetlesgallery.beetles_app.fact_game_models import FactGameReader
+        from beetlesgallery.beetles_app.models import PlayerScore, PlayerSkill
+        from beetlesgallery.beetles_app.morph_game_models import MorphGamePlayer
+        from beetlesgallery.beetles_app.orient_game_models import OrientGameAnswer, OrientGamePlayer
+
+        # Existing player already owns non-timestamped badges: Trusted expert, King, proven readers/orient/morph
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 30000.0, "rating": 0.95})
+        PlayerSkill.objects.create(player=self.user, rank="genus", branch="xyleborini", proven=True, correct=20, judged=20)
+        FactGameReader.objects.create(player=self.user, points=500.0, answers=30, checks=20, checks_right=19, proven=True)
+        MorphGamePlayer.objects.create(player=self.user, points=500.0, answers=30, checks=20, checks_right=19, proven=True)
+        OrientGamePlayer.objects.create(player=self.user, points=100.0, answers=1, checks=1, checks_right=1, proven=True)
+        # Also already answered Similarity + Naming days ago (non-timestamped splitter/lumpsplit badges)
+        self.answers(5, days_ago=4, mode="classify", check=True, right=True)
+        self.answers(5, days_ago=4, mode="pair", check=True, right=True)
+
+        # In this sitting, the player only answers 1 Orientation photo (earning orient1)
+        since = timezone.now() - timedelta(minutes=5)
+        roi = self.roi(self.t_affinis, validated=True)
+        OrientGameAnswer.objects.create(
+            player=self.user, roi=roi, choice="dorsal", expected="dorsal", is_check=True, correct=True, points=5.0,
+        )
+        recap = rewards.recap(self.user, since)
+        keys = [b["key"] for b in recap["badges"]]
+        self.assertIn("orient1", keys)
+        for stale in ("expert", "king", "splitter", "lumpsplit", "orient_proven", "morph_proven", "source_proven"):
+            self.assertNotIn(stale, keys)
+
+    def test_all_badge_and_mode_icons_are_valid_flaticon_uicons_2_2_0(self):
+        from pathlib import Path
+        from django.conf import settings
+        from beetlesgallery.beetles_app import game_levels
+        from beetlesgallery.beetles_app.test_icon_names import NOT_IN_THE_FONT
+
+        missing_in_uicons = set(NOT_IN_THE_FONT) | {"fi-rr-compass"}
+        for key, (_name, _how, icon, _tier) in rewards.BADGES.items():
+            with self.subTest(badge=key, icon=icon):
+                self.assertTrue(icon.startswith("fi-rr-"))
+                self.assertNotIn(icon, missing_in_uicons)
+        for idx, icon in enumerate(game_levels.LEVEL_ICONS, start=1):
+            with self.subTest(level=idx, icon=icon):
+                self.assertTrue(icon.startswith("fi-rr-"))
+                self.assertNotIn(icon, missing_in_uicons)
+        for mode in game_levels.ALL_GAME_MODES:
+            with self.subTest(mode=mode["key"], icon=mode["icon"]):
+                self.assertTrue(mode["icon"].startswith("fi-rr-"))
+                self.assertNotIn(mode["icon"], missing_in_uicons)
+
+        templates = Path(settings.BASE_DIR) / "beetlesgallery" / "templates" / "beetles"
+        for rel in (
+            "orient_game.html",
+            "game_play.html",
+            "includes/game_split.html",
+            "includes/game_mode_picker.html",
+        ):
+            src = (templates / rel).read_text(encoding="utf-8")
+            self.assertNotIn("fi-rr-compass", src, rel)
+
 
 class FeedAndHomeTests(RewardsCase):
     # the clock is fixed at midday (local): "Night owl"/"Early bird" are for specific hours, so the

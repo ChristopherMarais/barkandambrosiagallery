@@ -1618,6 +1618,11 @@ class GamePreference(models.Model):
     focus_rank = models.CharField(max_length=10, choices=FocusRank.choices, blank=True, default="")
     focus_value = models.CharField(max_length=100, blank=True, default="")
     play_mode = models.CharField(max_length=10, choices=PlayMode.choices, default=PlayMode.BOTH)
+    selected_modes = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Unlocked game modes included in the player's shuffle (empty means all unlocked modes).",
+    )
     granted_perks = models.JSONField(
         default=list, blank=True,
         help_text="Unlocks a superuser granted whatever the player's level (game_levels.PERKS keys, or \"all\"). "
@@ -1834,7 +1839,7 @@ class GameReport(models.Model):
 
     class Reason(models.TextChoices):
         WRONG_LABEL = "wrong_label", "The name looks wrong"
-        BAD_BOX = "bad_box", "The box doesn't fit the beetle"
+        BAD_BOX = "bad_box", "Bad box"
         BAD_IMAGE = "bad_image", "Photo problem (blurry, not a beetle, ...)"
         OTHER = "other", "Something else"
 

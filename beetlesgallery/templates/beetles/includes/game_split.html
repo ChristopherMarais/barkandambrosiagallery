@@ -1,9 +1,9 @@
-{% load beetle_tags %}{# Each game side by side, ordered easiest to hardest: accuracy and points. Needs ``games`` from game_board.mode_stats; ``link`` makes each card open Play for that game (the game home, #574). #}
-<div class="grid grid-cols-2 {% if orient_card and morph_card and source_card %}sm:grid-cols-3 lg:grid-cols-4{% elif orient_card or source_card or morph_card %}sm:grid-cols-3{% else %}sm:grid-cols-4{% endif %} gap-3" data-testid="game-split">
+{% load beetle_tags %}{# All 8 games ordered easiest to hardest: accuracy/pins and points. Needs ``games`` from game_board.mode_stats; ``link`` makes each card open Play for that game (the game home, #574). #}
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-3" data-testid="game-split">
   {% if orient_card and link %}
   <div class="relative p-3 bg-gray-50 border border-gray-100 rounded-2xl hover:border-gray-300 hover:bg-gray-100" data-testid="game-card-orientation">
     <a href="{% url 'orient_game' %}" class="absolute inset-0 rounded-2xl" aria-label="Play Orientation"></a>
-    <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi fi-rr-compass flex"></i>Orientation</div>
+    <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi fi-rr-camera-viewfinder flex" aria-hidden="true"></i>Orientation</div>
     {% if not orient_card.answers %}
     <div class="mt-1 text-sm font-semibold text-gray-500" data-testid="game-card-unplayed">Not played yet</div>
     <span class="inline-block text-xs text-gray-700 underline">Play</span>
@@ -17,28 +17,44 @@
   {% include "beetles/includes/game_split_card.html" with key="odd" icon="fi-rr-apps" s=games.odd title="" %}
   {% include "beetles/includes/game_split_card.html" with key="select" icon="fi-rr-list-check" s=games.select title="Perfect grids" %}
   {% include "beetles/includes/game_split_card.html" with key="classify" icon="fi-rr-search-alt" s=games.classify title="" %}
-  {% if morph_card and link %}
-  <div class="relative p-3 bg-gray-50 border border-gray-100 rounded-2xl hover:border-gray-300 hover:bg-gray-100" data-testid="game-card-morphology">
-    {% if morph_card.locked %}<a href="{% url 'game_unlocks' %}" class="absolute inset-0 rounded-2xl" aria-label="Morphology: unlocks at level {{ morph_card.unlock_level }}"></a>{% else %}<a href="{% url 'morph_game' %}" class="absolute inset-0 rounded-2xl" aria-label="Play Morphology"></a>{% endif %}
-    <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi fi-rr-marker flex"></i>Morphology</div>
-    {% if morph_card.locked %}
-    <div class="mt-1 flex items-center gap-1 text-sm font-semibold text-gray-500" data-testid="game-card-locked"><i class="fi fi-rr-lock flex"></i>Locked</div>
-    <div class="text-xs text-gray-500">Unlocks at level {{ morph_card.unlock_level }}</div>
-    {% elif not morph_card.answers %}
+  {% if morph_locate_card and link %}
+  <div class="relative p-3 bg-gray-50 border border-gray-100 rounded-2xl hover:border-gray-300 hover:bg-gray-100" data-testid="game-card-morph-locate">
+    {% if morph_locate_card.locked %}<a href="{% url 'game_unlocks' %}" class="absolute inset-0 rounded-2xl" aria-label="Morpho Locate: unlocks at level {{ morph_locate_card.unlock_level }}"></a>{% else %}<a href="{{ morph_locate_card.url }}" class="absolute inset-0 rounded-2xl" aria-label="Play Morpho Locate"></a>{% endif %}
+    <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi fi-rr-marker flex" aria-hidden="true"></i>Morpho Locate</div>
+    {% if morph_locate_card.locked %}
+    <div class="mt-1 flex items-center gap-1 text-sm font-semibold text-gray-500" data-testid="game-card-locked"><i class="fi fi-rr-lock flex" aria-hidden="true"></i>Locked</div>
+    <div class="text-xs text-gray-500">Unlocks at level {{ morph_locate_card.unlock_level }}</div>
+    {% elif not morph_locate_card.answers %}
     <div class="mt-1 text-sm font-semibold text-gray-500" data-testid="game-card-unplayed">Not played yet</div>
     <span class="inline-block text-xs text-gray-700 underline">Play</span>
     {% else %}
-    <div class="mt-1 text-lg font-bold text-gray-900 tabular-nums">{% if morph_card.accuracy is not None %}{% widthratio morph_card.accuracy 1 100 %}% <span class="text-xs font-normal text-gray-500">accuracy</span>{% else %}{{ morph_card.answers|digit_groups }} <span class="text-xs font-normal text-gray-500">checked</span>{% endif %}</div>
-    <div class="text-xs text-gray-500 tabular-nums">{{ morph_card.points|digit_groups }} pts</div>
+    <div class="mt-1 text-lg font-bold text-gray-900 tabular-nums">{% if morph_locate_card.accuracy is not None %}{% widthratio morph_locate_card.accuracy 1 100 %}% <span class="text-xs font-normal text-gray-500">accuracy</span>{% elif morph_locate_card.pins %}{{ morph_locate_card.pins|digit_groups }} <span class="text-xs font-normal text-gray-500">pins</span>{% else %}{{ morph_locate_card.answers|digit_groups }} <span class="text-xs font-normal text-gray-500">checked</span>{% endif %}</div>
+    <div class="text-xs text-gray-500 tabular-nums">{{ morph_locate_card.points|digit_groups }} pts</div>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if morph_pair_card and link %}
+  <div class="relative p-3 bg-gray-50 border border-gray-100 rounded-2xl hover:border-gray-300 hover:bg-gray-100" data-testid="game-card-morph-pair">
+    {% if morph_pair_card.locked %}<a href="{% url 'game_unlocks' %}" class="absolute inset-0 rounded-2xl" aria-label="Morpho Pair: unlocks at level {{ morph_pair_card.unlock_level }}"></a>{% else %}<a href="{{ morph_pair_card.url }}" class="absolute inset-0 rounded-2xl" aria-label="Play Morpho Pair"></a>{% endif %}
+    <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi fi-rr-images flex" aria-hidden="true"></i>Morpho Pair</div>
+    {% if morph_pair_card.locked %}
+    <div class="mt-1 flex items-center gap-1 text-sm font-semibold text-gray-500" data-testid="game-card-locked"><i class="fi fi-rr-lock flex" aria-hidden="true"></i>Locked</div>
+    <div class="text-xs text-gray-500">Unlocks at level {{ morph_pair_card.unlock_level }}</div>
+    {% elif not morph_pair_card.answers %}
+    <div class="mt-1 text-sm font-semibold text-gray-500" data-testid="game-card-unplayed">Not played yet</div>
+    <span class="inline-block text-xs text-gray-700 underline">Play</span>
+    {% else %}
+    <div class="mt-1 text-lg font-bold text-gray-900 tabular-nums">{% if morph_pair_card.accuracy is not None %}{% widthratio morph_pair_card.accuracy 1 100 %}% <span class="text-xs font-normal text-gray-500">accuracy</span>{% else %}{{ morph_pair_card.answers|digit_groups }} <span class="text-xs font-normal text-gray-500">checked</span>{% endif %}</div>
+    <div class="text-xs text-gray-500 tabular-nums">{{ morph_pair_card.points|digit_groups }} pts</div>
     {% endif %}
   </div>
   {% endif %}
   {% if source_card and link %}
   <div class="relative p-3 bg-gray-50 border border-gray-100 rounded-2xl hover:border-gray-300 hover:bg-gray-100" data-testid="game-card-source">
     {% if source_card.locked %}<a href="{% url 'game_unlocks' %}" class="absolute inset-0 rounded-2xl" aria-label="Fact Check: unlocks at level {{ source_card.unlock_level }}"></a>{% else %}<a href="{% url 'fact_game' %}" class="absolute inset-0 rounded-2xl" aria-label="Play Fact Check"></a>{% endif %}
-    <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi fi-rr-book-alt flex"></i>Fact Check</div>
+    <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi fi-rr-book-alt flex" aria-hidden="true"></i>Fact Check</div>
     {% if source_card.locked %}
-    <div class="mt-1 flex items-center gap-1 text-sm font-semibold text-gray-500" data-testid="game-card-locked"><i class="fi fi-rr-lock flex"></i>Locked</div>
+    <div class="mt-1 flex items-center gap-1 text-sm font-semibold text-gray-500" data-testid="game-card-locked"><i class="fi fi-rr-lock flex" aria-hidden="true"></i>Locked</div>
     <div class="text-xs text-gray-500">Unlocks at level {{ source_card.unlock_level }}</div>
     {% elif not source_card.answers %}
     <div class="mt-1 text-sm font-semibold text-gray-500" data-testid="game-card-unplayed">Not played yet</div>

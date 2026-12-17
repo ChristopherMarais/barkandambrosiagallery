@@ -131,10 +131,34 @@ class _Index:
         groups = sorted(KnowledgeOpenGroup.objects.values_list("pk", flat=True))
         self.groups = tuple(groups)
         self.sections, self._sets = {}, {}
-        if not groups:
-            return   # nothing is open: nothing is asked, and nothing was looked up
-        stamp = "|".join([str(cache.get(scores.RELEASE_SEEN)), *groups])
-        key = "fact_game:index:v2:" + hashlib.sha1(stamp.encode()).hexdigest()[:20]
+        stamps = cache.get_many([scores.RELEASE_SEEN, scores.FACTS_EDITED])
+        if groups:
+            stamp = "|".join([str(stamps.get(scores.RELEASE_SEEN)), str(stamps.get(scores.FACTS_EDITED)), *groups])
+            key = "fact_game:index:v3:" + hashlib.sha1(stamp.encode()).hexdigest()[:20]
+            found = cache.get(key)
+            if found is None:
+                found = defaultdict(list)
+                pairs = KnowledgeEvidence.objects.filter(
+                    _READABLE_URL_Q,
+                    supports=True,
+                    source__kind__in=rules.READABLE,
+                    fact__in_release=True,
+                    fact__predicate__in=rules.PREDICATES,
+                    fact__subject__in=_open_species(groups),
+                ).values_list("fact__subject", "fact__section").distinct()
+                for subject, section in pairs:
+                    found[section].append(subject)
+                found = {section: tuple(sorted(subjects)) for section, subjects in found.items() if section in rules.SECTIONS}
+                cache.set(key, found, INDEX_SECONDS)
+            self.sections = found
+            return
+
+        # No explicit KnowledgeOpenGroup rows: when readable KG release facts are loaded, treat all loaded
+        # species with readable-source facts as eligible so Fact Check is immediately available after KG upload.
+        if not KnowledgeFact.objects.filter(in_release=True, predicate__in=rules.PREDICATES).exists():
+            return
+        stamp = "|".join([str(stamps.get(scores.RELEASE_SEEN)), str(stamps.get(scores.FACTS_EDITED)), "__all__"])
+        key = "fact_game:index:v3:" + hashlib.sha1(stamp.encode()).hexdigest()[:20]
         found = cache.get(key)
         if found is None:
             found = defaultdict(list)
@@ -144,7 +168,7 @@ class _Index:
                 source__kind__in=rules.READABLE,
                 fact__in_release=True,
                 fact__predicate__in=rules.PREDICATES,
-                fact__subject__in=_open_species(groups),
+                fact__subject__startswith="species:",
             ).values_list("fact__subject", "fact__section").distinct()
             for subject, section in pairs:
                 found[section].append(subject)
@@ -210,18 +234,24 @@ class _Adjacency:
         self.targets_by_section = {}
         self.from_cache = False
         self.from_local = False
-        if not groups:
+        has_open_or_loaded = bool(groups) or (
+            bool(index)
+            if index is not None
+            else KnowledgeFact.objects.filter(in_release=True, predicate__in=rules.PREDICATES).exists()
+        )
+        if not has_open_or_loaded:
             return
+        group_keys = groups if groups else ("__all__",)
         stamps = cache.get_many([scores.RELEASE_SEEN, scores.FACTS_EDITED])
         stamp = "|".join([
             str(stamps.get(scores.RELEASE_SEEN)),
             str(stamps.get(scores.FACTS_EDITED)),
-            *groups,
+            *group_keys,
         ])
-        key = "fact_game:adjacency:v2:" + hashlib.sha1(stamp.encode()).hexdigest()[:20]
+        key = "fact_game:adjacency:v3:" + hashlib.sha1(stamp.encode()).hexdigest()[:20]
         ver_key = key + ":v"
         lock_key = key + ":lock"
-        stale_key = "fact_game:adjacency:stale:v2:" + hashlib.sha1("|".join(groups).encode()).hexdigest()[:20]
+        stale_key = "fact_game:adjacency:stale:v3:" + hashlib.sha1("|".join(group_keys).encode()).hexdigest()[:20]
 
         ver = cache.get(ver_key)
         local_tag, local_payload = _ADJACENCY_LOCAL

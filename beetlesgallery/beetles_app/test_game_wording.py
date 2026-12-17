@@ -51,9 +51,10 @@ class NamesTests(PlayPageCase):
     def test_the_toolbar_names_fit_a_phone(self):
         page = self.play_page()
         bar = page[page.index('id="toolbar"'):page.index('id="focus-btn"')]
-        self.assertIn('data-play="odd" data-short="Odd one" data-long="Odd One Out"', bar)
-        self.assertIn('data-play="classify" data-short="Name" data-long="Naming"', bar)
-        self.assertIn(">Naming</button>", bar)
+        self.assertIn('data-testid="game-mode-picker"', bar)
+        self.assertIn('data-gmp-mode="odd"', bar)
+        self.assertIn('data-gmp-mode="classify"', bar)
+        self.assertIn(">Naming</span>", bar)
         self.assertIn("New game: Naming.", page)
 
     def test_the_experts_are_naming_and_distinction_experts(self):
@@ -134,8 +135,7 @@ class PhotoRuleTests(PlayPageCase):
 class RecapTests(PlayPageCase):
     def test_the_recap_leads_to_the_games_home(self):
         page = self.play_page()
-        self.assertIn(f'<a href="{reverse("game_home")}" class="px-6 py-3.5 text-base font-medium text-gray-700 border '
-                      f'border-gray-300 rounded-xl" data-testid="recap-home">Exit</a>', page)
+        self.assertIn(f'<a href="{reverse("game_home")}" id="recap-home" class="btn-primary" data-testid="recap-home">Exit</a>', page)
         self.assertNotIn("See my stats and the leaderboard", page)
 
 

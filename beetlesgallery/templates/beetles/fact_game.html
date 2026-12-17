@@ -7,7 +7,11 @@
 {% block mobile_header_tabs %}{% endblock %}
 {% block section_tabs %}{% endblock %}
 
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/fact_game.css' %}">{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/fact_game.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_mode_picker.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_exit_modal.css' %}">
+{% endblock %}
 
 {% block content %}
 {% source_game_numbers as n %}
@@ -47,23 +51,9 @@
     <div id="fg-level-bar" class="fg-level-fill" data-testid="fg-level-bar" style="width:{{ level_pct }}%"></div>
   </div>
 
-  {# In-game mode bar + Focus button matching game_play.html (always visible so players can switch modes) #}
+  {# In-game mode picker + Focus button matching game_play.html (always visible so players can switch modes) #}
   <div class="fg-toolbar" data-testid="fg-toolbar">
-    <nav class="fg-modes" aria-label="Game modes" data-testid="fg-mode-bar">
-      <button type="button" data-fg-mode="both" data-unlocked="{% if choose_game %}1{% else %}0{% endif %}" data-lock="Choosing your game unlocks at Level {{ choose_game_level }}." class="fg-mode-all{% if not choose_game %} fg-mode-locked{% endif %}">
-        {% if choose_game %}<i class="fi fi-rr-shuffle" aria-hidden="true"></i>{% else %}<i class="fi fi-rr-lock" aria-hidden="true"></i>{% endif %}All modes
-      </button>
-      <div class="fg-mode-group">
-        {% if orient_url %}<a href="{{ orient_url }}" data-testid="fg-mode-orient" class="fg-mode-btn">Orientation</a>{% endif %}
-        {% for m in play_modes %}
-        <button type="button" data-fg-mode="{{ m.key }}" data-unlocked="{% if m.unlocked %}1{% else %}0{% endif %}" data-choose="{% if choose_game %}1{% else %}0{% endif %}" data-lock="{% if not m.unlocked %}{{ m.name }} unlocks at Level {{ m.level }}.{% endif %}" class="fg-mode-btn{% if not m.unlocked %} fg-mode-locked{% endif %}">
-          {% if not m.unlocked %}<i class="fi fi-rr-lock" aria-hidden="true"></i>{% endif %}{{ m.name }}
-        </button>
-        {% endfor %}
-        {% if morph_on %}<a href="{% url 'morph_game' %}" data-testid="fg-mode-morph" class="fg-mode-btn">Morphology</a>{% endif %}
-        <span class="fg-mode-btn fg-mode-active" aria-current="page">Fact Check</span>
-      </div>
-    </nav>
+    {% include "beetles/includes/game_mode_picker.html" with current_mode="source" %}
     {% if available %}
     <button type="button" id="fg-focus-btn" data-testid="fg-focus-btn" class="fg-focus-btn{% if focus_summary %} fg-focus-btn-active{% endif %}" aria-haspopup="dialog" aria-controls="fg-focus-dialog" title="Focus on a fact type or beetle group">
       <i class="fi fi-rr-bullseye" aria-hidden="true"></i>
@@ -190,7 +180,13 @@
     </div>
   </dialog>
   {% endif %}
+
+  {% include "beetles/includes/game_exit_modal.html" %}
 </div>
 {% endblock %}
 
-{% block extra_js %}{% if available %}<script src="{% static 'js/fact_game.js' %}"></script>{% endif %}{% endblock %}
+{% block extra_js %}
+<script src="{% static 'js/game_exit_modal.js' %}"></script>
+<script src="{% static 'js/game_mode_picker.js' %}"></script>
+{% if available %}<script src="{% static 'js/fact_game.js' %}"></script>{% endif %}
+{% endblock %}

@@ -4,10 +4,6 @@
   const shell = document.getElementById("og-shell");
   if (!shell) return;
 
-  // Desktop keyboard hint pills (matching game_play.html HAS_KEYBOARD / .has-kbd)
-  const HAS_KEYBOARD = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-  shell.classList.toggle("has-kbd", HAS_KEYBOARD);
-
   const card = document.getElementById("og-card");
   const chipEl = document.getElementById("og-chip");
   const chipText = document.getElementById("og-chip-text");
@@ -16,7 +12,6 @@
   const streakNum = document.getElementById("og-streak-n");
   const levelBar = document.getElementById("og-level-bar");
   const toastsEl = document.getElementById("og-toasts");
-  const exitLink = document.getElementById("og-exit");
   const reportDlg = document.getElementById("og-report-dialog");
   const reportForm = document.getElementById("og-report-form");
   const reportErr = document.getElementById("og-report-error");
@@ -26,24 +21,17 @@
   const lightboxImg = document.getElementById("og-lightbox-img");
   const lightboxReset = lightboxDlg ? lightboxDlg.querySelector("[data-og-lb-reset]") : null;
   const infoDlg = document.getElementById("og-info-dialog");
-  const recapDlg = document.getElementById("og-recap-dialog");
 
   const NEXT_URL = shell.dataset.nextUrl;
   const ANSWER_URL = shell.dataset.answerUrl;
   const REPORT_URL = shell.dataset.reportUrl;
-  const PREFS_URL = shell.dataset.prefsUrl;
-  const PLAY_URL = shell.dataset.playUrl;
   const HOME_URL = shell.dataset.homeUrl;
-  const EXIT_URL = shell.dataset.exitUrl;
 
   const MASH_GUARD_MS = 400;
   const MAX_DECODED = 16;
 
   let busy = false;
   let shownAt = Date.now();
-  const openedAt = Date.now();
-  let sessionAnswered = 0;
-  let recapShown = false;
   let readyAt = 0;
   let prefetched = null;
   let prefetchPromise = null;
@@ -435,9 +423,6 @@
         showInlineError((res.data && res.data.error) || "Could not record your answer. Please try again.");
         return;
       }
-      if (choice !== "skip" && choice !== "unclear") {
-        sessionAnswered += 1;
-      }
       if (res.data.chip) updateChip(res.data.chip);
       if (Array.isArray(res.data.events)) {
         res.data.events.forEach(showToast);
@@ -493,96 +478,6 @@
       card.removeAttribute("aria-busy");
     }
   }
-
-  function showRecap(recap) {
-    if (!recapDlg) {
-      window.location.href = HOME_URL;
-      return;
-    }
-    recapShown = true;
-    const sub = document.getElementById("og-recap-sub");
-    const ptsEl = document.getElementById("og-recap-pts");
-    const ptsLabel = document.getElementById("og-recap-pts-label");
-    const accEl = document.getElementById("og-recap-acc");
-    const stEl = document.getElementById("og-recap-streak");
-    const badgesEl = document.getElementById("og-recap-badges");
-    const labelled = Number(recap.labelled) || 0;
-    const noun = labelled === 1 ? "specimen" : "specimens";
-    if (sub) {
-      sub.textContent = `${labelled} ${noun} classified. Level ${recap.level}, ${recap.level_name}. ${recap.today} of ${recap.goal} today.`;
-    }
-    const pts = Number(recap.points) || 0;
-    if (ptsEl) ptsEl.textContent = (pts > 0 ? "+" : "") + String(pts);
-    if (ptsLabel) ptsLabel.textContent = Math.abs(pts) === 1 ? "pt" : "pts";
-    if (accEl) accEl.textContent = recap.scored ? `${recap.right}/${recap.scored}` : "-";
-    if (stEl) stEl.textContent = String(recap.streak || 0);
-    if (badgesEl) {
-      badgesEl.innerHTML = "";
-      const list = Array.isArray(recap.badges) ? recap.badges : [];
-      badgesEl.hidden = !list.length;
-      list.forEach((b) => {
-        const row = document.createElement("div");
-        row.className = "og-recap-badge";
-        const ic = document.createElement("i");
-        ic.className = `fi ${b.icon} scale-${b.tier}`;
-        ic.setAttribute("aria-hidden", "true");
-        const txt = document.createElement("div");
-        const name = document.createElement("strong");
-        name.textContent = `New badge: ${b.name}`;
-        const how = document.createElement("small");
-        how.textContent = b.how || "";
-        txt.append(name, how);
-        row.append(ic, txt);
-        badgesEl.appendChild(row);
-      });
-    }
-    if (!recapDlg.open) recapDlg.showModal();
-  }
-
-  async function handleExit() {
-    if (!sessionAnswered || !EXIT_URL || !recapDlg) {
-      window.location.href = HOME_URL;
-      return;
-    }
-    setLoadingState(true);
-    try {
-      const res = await postJson(EXIT_URL, { since: openedAt });
-      if (res.ok && res.data && res.data.recap && res.data.recap.labelled) {
-        showRecap(res.data.recap);
-        return;
-      }
-    } catch (_err) {
-      /* fall through to Play home */
-    } finally {
-      setLoadingState(false);
-    }
-    window.location.href = HOME_URL;
-  }
-
-  if (exitLink) {
-    exitLink.addEventListener("click", (e) => {
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      e.preventDefault();
-      handleExit();
-    });
-  }
-
-  if (recapDlg) {
-    recapDlg.addEventListener("click", (e) => {
-      if (e.target === recapDlg || e.target.closest("[data-og-recap-stay]")) {
-        recapDlg.close();
-      }
-    });
-  }
-
-  window.addEventListener("pagehide", () => {
-    if (!sessionAnswered || recapShown || !EXIT_URL || !navigator.sendBeacon) return;
-    const fd = new FormData();
-    fd.append("csrfmiddlewaretoken", csrfToken());
-    fd.append("since", String(openedAt));
-    fd.append("beacon", "1");
-    navigator.sendBeacon(EXIT_URL, fd);
-  });
 
   // Click delegation inside the stage card
   if (card) {
@@ -678,40 +573,6 @@
     });
   }
 
-  // Mode switcher buttons (switch to image modes or All modes cleanly via game_prefs)
-  shell.addEventListener("click", async (e) => {
-    const lockedExtra = e.target.closest("[data-og-locked-mode]");
-    if (lockedExtra) {
-      const msg = lockedExtra.dataset.lock || "That mode is locked.";
-      showToast({ title: "Locked mode", text: msg, kind: "info" });
-      return;
-    }
-    const modeBtn = e.target.closest("[data-og-mode]");
-    if (!modeBtn) return;
-    const targetMode = modeBtn.dataset.ogMode;
-    const unlocked = modeBtn.dataset.unlocked === "1";
-    const lockMsg = modeBtn.dataset.lock || "";
-    if (!unlocked) {
-      if (lockMsg) showToast({ title: "Locked mode", text: lockMsg, kind: "info" });
-      return;
-    }
-    const choose = modeBtn.dataset.choose !== "0";
-    if (targetMode === "both" && !choose) {
-      window.location.href = PLAY_URL;
-      return;
-    }
-    if (targetMode !== "pair" && targetMode !== "both" && !choose) {
-      showToast({ title: "Locked mode", text: "Choosing your game unlocks at level 2.", kind: "info" });
-      return;
-    }
-    try {
-      await postJson(PREFS_URL, { play_mode: targetMode });
-    } catch (_err) {
-      /* navigate anyway */
-    }
-    window.location.href = PLAY_URL;
-  });
-
   function choiceButtons() {
     return card ? Array.from(card.querySelectorAll(".og-choice-btn")) : [];
   }
@@ -801,12 +662,18 @@
       }
       if (infoDlg && infoDlg.open) return;
       e.preventDefault();
-      handleExit();
+      if (window.GameExitModal && typeof window.GameExitModal.open === "function") {
+        window.GameExitModal.open({});
+      } else {
+        window.location.href = HOME_URL;
+      }
       return;
     }
 
     if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     if (isTyping(e.target)) return;
+    const modePicker = document.getElementById("game-mode-picker");
+    if (modePicker && modePicker.open) return;
 
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
 
@@ -841,6 +708,10 @@
 
     const action = Object.keys(KEYS).find((name) => isKey(name, key));
     if (!action) return;
+
+    if (phase === "question" && action === "next" && choiceCursor < 0) {
+      return;
+    }
 
     e.preventDefault();
 
@@ -886,12 +757,6 @@
       }
     }
   });
-
-  // Scroll active tab into view on narrow screens
-  const activeTab = shell.querySelector('.og-modes [aria-current="page"]');
-  if (activeTab && typeof activeTab.scrollIntoView === "function") {
-    activeTab.scrollIntoView({ inline: "center", block: "nearest" });
-  }
 
   // Initial zoom binding and high-res upgrade for server-rendered card
   bindStageZoom();

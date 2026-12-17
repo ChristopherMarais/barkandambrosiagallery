@@ -965,13 +965,16 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
     def test_game_home_shows_morphology_card_only_when_available(self):
         GamePreference.objects.filter(player=self.player).update(kept_perks=[], granted_perks=[])
         self.client.force_login(self.player)
-        # Unavailable initially -> morph_card is None and game-card-morphology is hidden
+        # Unavailable initially -> morph_card is None and Morpho Locate / Morpho Pair cards are hidden
         res_off = self.client.get(reverse("game_home"))
         self.assertEqual(res_off.status_code, 200)
         self.assertIsNone(res_off.context["morph_card"])
-        self.assertNotContains(res_off, 'data-testid="game-card-morphology"')
+        self.assertIsNone(res_off.context["morph_locate_card"])
+        self.assertIsNone(res_off.context["morph_pair_card"])
+        self.assertNotContains(res_off, 'data-testid="game-card-morph-locate"')
+        self.assertNotContains(res_off, 'data-testid="game-card-morph-pair"')
 
-        # Once a species has a visible morphology trait + validated photo, card appears with player stats
+        # Once a species has a visible morphology trait + validated photo, cards appear with player stats
         self._seed_four_species()
         MorphGamePlayer.objects.create(
             player=self.player, answers=6, pins=4, checks=4, checks_right=3, points=54.6, proven=False,
@@ -990,7 +993,8 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
                 "unlock_level": 5,
             },
         )
-        self.assertContains(res_on, 'data-testid="game-card-morphology"')
+        self.assertContains(res_on, 'data-testid="game-card-morph-locate"')
+        self.assertContains(res_on, 'data-testid="game-card-morph-pair"')
 
 
 # ---------------------------------------------------------------------------
@@ -1709,11 +1713,14 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         html = res_full.content.decode("utf-8")
         self.assertNotIn("Seed pins", html)
         self.assertNotIn("mg-seed-link", html)
-        idx_orient = html.index('data-testid="mg-mode-orient"')
-        idx_morph = html.index(">Morphology</span>")
-        idx_fact = html.index('data-testid="mg-mode-source"')
-        self.assertLess(idx_orient, idx_morph)
-        self.assertLess(idx_morph, idx_fact)
+        self.assertIn('data-testid="game-mode-picker"', html)
+        idx_orient = html.index('data-testid="gmp-item-orient"')
+        idx_locate = html.index('data-testid="gmp-item-morph_locate"')
+        idx_pair = html.index('data-testid="gmp-item-morph_pair"')
+        idx_fact = html.index('data-testid="gmp-item-source"')
+        self.assertLess(idx_orient, idx_locate)
+        self.assertLess(idx_locate, idx_pair)
+        self.assertLess(idx_pair, idx_fact)
 
         # Stats partial inside #mg-history-dialog uses Verified checks + pts labels
         row = MorphGameAnswer.objects.filter(player=self.player, choice="").latest("pk")
