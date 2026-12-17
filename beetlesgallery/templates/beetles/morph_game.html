@@ -158,6 +158,7 @@
       <div id="mg-lightbox-viewport" class="mg-lightbox-viewport">
         <div id="mg-lightbox-canvas" class="mg-lightbox-canvas">
           <img id="mg-lightbox-img" class="mg-lightbox-img" src="" alt="Full specimen crop" draggable="false">
+          <div id="mg-lightbox-overlay" class="mg-pin-overlay" data-mg="lightbox-overlay" hidden></div>
         </div>
       </div>
       <div class="mg-photo-tools mg-lightbox-tools">
@@ -312,5 +313,6 @@
 {% block extra_js %}
 <script src="{% static 'js/game_exit_modal.js' %}"></script>
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
+<script src="{% static 'js/morph_pin_overlay.js' %}"></script>
 <script src="{% static 'js/morph_game.js' %}"></script>
 {% endblock %}

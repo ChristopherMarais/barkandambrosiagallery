@@ -269,6 +269,12 @@ body.consent-showing #morph-game.mg-page { bottom: var(--consent-h, 0px); }
 .mg-photo-wrap[data-needs-pin="1"] .mg-photo-viewport.dragging .mg-photo-canvas { cursor: grabbing; }
 .mg-photo-img { display: block; max-width: 100%; max-height: 24rem; width: auto; height: auto; border-radius: 0.5rem; filter: var(--mg-photo-filter, none); -webkit-user-drag: none; }
 .mg-pin-overlay { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.mg-pin-overlay[hidden] { display: none; }
+.mg-overlay-layer { position: absolute; inset: 0; pointer-events: none; }
+.mg-overlay-layer[hidden] { display: none; }
+.mg-overlay-layer--mask { z-index: 1; }
+.mg-overlay-layer--heatmap { z-index: 1; }
+.mg-overlay-layer--community { z-index: 2; }
 
 /* Corner controls inside photo stage */
 .mg-photo-top-right { position: absolute; right: 0.5rem; top: 0.5rem; z-index: 5; display: inline-flex; align-items: center; gap: 0.375rem; pointer-events: none; }
@@ -332,8 +338,8 @@ body.consent-showing #morph-game.mg-page { bottom: var(--consent-h, 0px); }
 .mg-pin { position: absolute; transform: translate(-50%, -50%); pointer-events: none; z-index: 3; }
 .mg-pin[hidden] { display: none; }
 
-/* Neutral-grey user crosshair pin (stays crisp at any zoom level via --mg-zoom) */
-.mg-pin-user { width: 1.5rem; height: 1.5rem; border-radius: 9999px; border: 2px solid #374151; background: rgba(255, 255, 255, 0.35); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 2px 6px rgba(0, 0, 0, 0.28); transform: translate(-50%, -50%) scale(calc(1 / var(--mg-zoom, 1))); }
+/* Neutral-grey user crosshair pin (stays crisp at any zoom level via --mg-zoom, sits above community & target) */
+.mg-pin-user { width: 1.5rem; height: 1.5rem; border-radius: 9999px; border: 2px solid #374151; background: rgba(255, 255, 255, 0.35); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 2px 6px rgba(0, 0, 0, 0.28); z-index: 5; transform: translate(-50%, -50%) scale(calc(1 / var(--mg-zoom, 1))); }
 .mg-pin-user::before { content: ""; position: absolute; left: 50%; top: 50%; width: 0.375rem; height: 0.375rem; transform: translate(-50%, -50%); border-radius: 9999px; background: #374151; }
 .mg-pin-user::after { content: ""; position: absolute; inset: -0.35rem; border-radius: 9999px; border: 1px solid rgba(55, 65, 81, 0.35); }
 
@@ -353,6 +359,51 @@ body.consent-showing #morph-game.mg-page { bottom: var(--consent-h, 0px); }
 .mg-pin-tag { position: absolute; left: 50%; top: calc(100% + 0.25rem); transform: translateX(-50%); padding: 0.1rem 0.45rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.95); border: 1px solid #d1d5db; color: #111827; font-size: 0.6875rem; font-weight: 600; line-height: 1.25; white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
 .mg-pin-tag--target { border-color: #86efac; color: #166534; }
 .mg-pin-tag--miss { border-color: #fca5a5; color: #991b1b; }
+
+/* Community pins & map-style zoom-aware cluster badges (player purple per docs/design_theme.md) */
+.mg-community-pin {
+    position: absolute;
+    transform: translate(-50%, -50%) scale(calc(1 / var(--mg-zoom, 1)));
+    pointer-events: auto;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+}
+.mg-community-dot {
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 9999px;
+    background: rgba(147, 51, 234, 0.72);
+    border: 1.5px solid rgba(255, 255, 255, 0.94);
+    box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.22), 0 1px 3px rgba(0, 0, 0, 0.22);
+    transition: background-color 0.12s ease;
+}
+.mg-community-dot:hover {
+    background: rgba(126, 34, 206, 0.92);
+}
+.mg-community-cluster {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 0.275rem;
+    border-radius: 9999px;
+    background: rgba(147, 51, 234, 0.84);
+    border: 1.5px solid rgba(255, 255, 255, 0.96);
+    box-shadow: 0 0 0 4px rgba(168, 85, 247, 0.26), 0 1px 4px rgba(0, 0, 0, 0.26);
+    color: #fff;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    transition: background-color 0.12s ease;
+}
+.mg-community-cluster:hover {
+    background: rgba(126, 34, 206, 0.95);
+}
+.mg-community-cluster--sm { min-width: 1.375rem; height: 1.375rem; font-size: 0.6875rem; }
+.mg-community-cluster--md { min-width: 1.625rem; height: 1.625rem; font-size: 0.75rem; }
+.mg-community-cluster--lg { min-width: 1.875rem; height: 1.875rem; font-size: 0.75rem; }
 
 /* Spotlight MCQ options */
 .mg-step2 { margin-top: 0; }
@@ -435,6 +486,7 @@ body.consent-showing #morph-game.mg-page { bottom: var(--consent-h, 0px); }
 .mg-legend-dot--hit { background: #16a34a; }
 .mg-legend-dot--miss { background: #dc2626; }
 .mg-legend-dot--target { border: 2px solid #16a34a; background: rgba(22, 163, 74, 0.2); }
+.mg-legend-dot--community { background: rgba(147, 51, 234, 0.8); box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.25); }
 
 .mg-summary-box { display: grid; gap: 0.375rem; padding: 0.75rem; margin: 0 0 0.75rem; border: 1px solid #e5e7eb; border-radius: 0.75rem; background: #f9fafb; font-size: 0.875rem; color: #374151; }
 .mg-summary-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 0.75rem; }
@@ -541,7 +593,7 @@ body.consent-showing #morph-game.mg-page { bottom: var(--consent-h, 0px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .mg-toast, .mg-level-fill, .mg-photo-canvas, .mg-lightbox-img, #mg-card[aria-busy="true"], .mg-card[aria-busy="true"] { transition: none; }
+    .mg-toast, .mg-level-fill, .mg-photo-canvas, .mg-lightbox-img, .mg-community-dot, .mg-community-cluster, #mg-card[aria-busy="true"], .mg-card[aria-busy="true"] { transition: none; }
 }
 
 @media (min-width: 40rem) {

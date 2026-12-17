@@ -8,6 +8,7 @@ Morphology game engine (docs/morph_game.md):
 """
 import hashlib
 import logging
+import math
 import random
 import uuid
 from collections import Counter, defaultdict
@@ -66,6 +67,8 @@ CHECK_PHOTO_SHARE = 0.60     # Mix ratio when submode == ""
 LONGEST = 3600               # Max seconds recorded on an answer
 LONGEST_NOTE = 300           # Max note length on mismatch/flag
 MAX_MCQ_OPTIONS = 4          # 1 recorded state + up to 3 contrasting states
+COMMUNITY_PIN_RAW_LIMIT = 300
+COMMUNITY_PIN_GRIDS = (40, 24, 16)
 
 
 class Gone(Exception):
@@ -1526,12 +1529,92 @@ def species_link(row):
     return (reverse("species_page", args=[sp_id]) + "#kg-traits") if sp_id else ""
 
 
+def _bin_community_pins(points, raw_limit=COMMUNITY_PIN_RAW_LIMIT, grids=COMMUNITY_PIN_GRIDS):
+    """
+    Serialize validated ``(x, y)`` ROI coordinates as compact ``[{"x", "y", "n"}, ...]`` entries
+    with total pin count. Keeps raw rounded points up to ``raw_limit``; above that, pre-aggregates
+    onto a fine ROI grid (starting at 40x40) so HTML/JSON payloads stay tiny while preserving total ``n``.
+    """
+    total = len(points)
+    if total == 0:
+        return [], 0
+    if total <= raw_limit:
+        out = [{"x": round(px, 3), "y": round(py, 3), "n": 1} for px, py in points]
+        out.sort(key=lambda item: (item["x"], item["y"]))
+        return out, total
+
+    span = rules.PIN_ROI_MAX - rules.PIN_ROI_MIN
+    candidate_grids = list(grids)
+    fallback_grid = max(1, math.isqrt(raw_limit))
+    if not candidate_grids or candidate_grids[-1] > fallback_grid:
+        candidate_grids.append(fallback_grid)
+
+    bins = {}
+    for grid in candidate_grids:
+        bins = {}
+        for px, py in points:
+            gx = min(grid - 1, max(0, int((px - rules.PIN_ROI_MIN) / span * grid)))
+            gy = min(grid - 1, max(0, int((py - rules.PIN_ROI_MIN) / span * grid)))
+            cell = bins.get((gx, gy))
+            if cell is None:
+                bins[(gx, gy)] = [px, py, 1]
+            else:
+                cell[0] += px
+                cell[1] += py
+                cell[2] += 1
+        if len(bins) <= raw_limit:
+            break
+
+    out = [
+        {"x": round(sx / count, 3), "y": round(sy / count, 3), "n": count}
+        for sx, sy, count in bins.values()
+    ]
+    out.sort(key=lambda item: (-item["n"], item["x"], item["y"]))
+    return out, total
+
+
+def _community_pins(row):
+    """
+    Other players' recorded ROI pins for the same ``(beetle_id, body_part)`` on a Locate review card.
+    Uses the ``(beetle_id, body_part)`` index, excludes the current player's own pins, keeps the
+    latest valid in-ROI pin per distinct player, and pre-aggregates if >300 pins exist.
+    """
+    if (
+        row.format != Format.CHECK_PHOTO
+        or row.choice == Choice.SKIP
+        or not row.beetle_id
+        or not row.body_part
+    ):
+        return [], 0
+
+    qs = MorphGameAnswer.objects.filter(
+        format=Format.CHECK_PHOTO,
+        beetle_id=row.beetle_id,
+        body_part=row.body_part,
+        choice__in=rules.PINNED_CHOICES,
+        pin_x__isnull=False,
+        pin_y__isnull=False,
+    ).exclude(pk=row.pk)
+    if row.player_id is not None:
+        qs = qs.exclude(player_id=row.player_id)
+
+    by_player = {}
+    for player_id, raw_x, raw_y in qs.order_by("answered_at", "pk").values_list("player_id", "pin_x", "pin_y"):
+        px = float(raw_x)
+        py = float(raw_y)
+        if not (math.isfinite(px) and math.isfinite(py) and rules.in_roi_bounds(px, py)):
+            continue
+        by_player[player_id] = (px, py)
+
+    return _bin_community_pins(list(by_player.values()))
+
+
 def look(row):
     """
     Build the result-card context for an answered MorphGameAnswer.
     Includes all shared-contract fields: verdict, verdict_text, points, species_name, species_url,
-    recorded_state, picked_label, user_pin, consensus_pin, pin_hit, photos/match_photos, photo,
-    sent, can_flag, reasons, reason.
+    recorded_state, picked_label, user_pin, consensus_pin, community_pins, community_pin_count,
+    pin_hit, photos/match_photos, photo, sent, can_flag, reasons, reason.
     """
     shown = row.shown or {}
     sp_id = shown.get("species_id") or row.subject.partition(":")[2]
@@ -1568,6 +1651,7 @@ def look(row):
             }
 
     user_pin = {"x": row.pin_x, "y": row.pin_y} if row.pin_x is not None and row.pin_y is not None else None
+    community_pins, community_pin_count = _community_pins(row)
     match_photos = []
     photo = {"small": "", "large": "", "view": "", "ar": None}
     picked_label = row.picked
@@ -1707,6 +1791,8 @@ def look(row):
         "user_pin": user_pin,
         "consensus_pin": consensus_pin,
         "consensus_not_visible": consensus_not_visible,
+        "community_pins": community_pins,
+        "community_pin_count": community_pin_count,
         "pin_hit": row.pin_hit,
         "radius": radius,
         "photo": photo,
