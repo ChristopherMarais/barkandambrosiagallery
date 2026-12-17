@@ -155,12 +155,14 @@ class SourceCountsAcrossSectionsTests(KnowledgeCase):
             self.assertIn("shining", traits_block)
             self.assertIn('· <span class="digit-group">2</span> sources', traits_block)
 
-            # 1-source subdivision pill (Chiapas) and DNA record (COI) also display "1 source"
+            # 1-source subdivision pill (Chiapas) and genetic resource record (COI) also display "1 source"
             places_block = html[html.index('id="kg-places"'):html.index("</details>", html.index('id="kg-places"'))]
             self.assertIn("Chiapas", places_block)
             self.assertIn('· <span class="digit-group">1</span> source', places_block)
 
             dna_block = html[html.index('id="kg-dna"'):html.index("</details>", html.index('id="kg-dna"'))]
+            self.assertIn("Genetic resources", dna_block)
+            self.assertNotIn("DNA records", dna_block)
             self.assertIn("COI", dna_block)
             self.assertIn('· <span class="digit-group">1</span> source', dna_block)
 
@@ -676,13 +678,13 @@ class ConflictsEveryTaxonLevelTests(KnowledgeCase):
 
 
 class GlanceOnlyOpenAndTaxonomyDetailsPlacementTests(KnowledgeCase):
-    """At a glance is the only collapsible open by default; Taxonomy details sits below it and starts closed."""
+    """At a glance is always above Taxonomy details and is the only collapsible open by default; DNA -> Genetic resources."""
 
     def setUp(self):
         super().setUp()
         self.load(small_release())
 
-    def test_only_at_a_glance_is_open_and_taxonomy_details_moves_below_it(self):
+    def test_only_at_a_glance_is_open_and_taxonomy_details_always_sits_below_it(self):
         browser_html = self.client.get(reverse("taxonomy_browser")).content.decode()
         self.assertIn(
             '<details class="kg-collapsible" id="taxonomy-details-section" data-testid="taxonomy-details-collapsible">',
@@ -690,6 +692,16 @@ class GlanceOnlyOpenAndTaxonomyDetailsPlacementTests(KnowledgeCase):
         )
         self.assertNotIn('data-testid="taxonomy-details-collapsible" open', browser_html)
         self.assertNotIn('data-testid="synonyms-collapsible" open', browser_html)
+
+        # Initial DOM shell order places #facts-section BEFORE #taxonomy-details-section BEFORE #synonyms-section
+        self.assertLess(
+            browser_html.index('id="facts-section"'),
+            browser_html.index('id="taxonomy-details-section"'),
+        )
+        self.assertLess(
+            browser_html.index('id="taxonomy-details-section"'),
+            browser_html.index('id="synonyms-section"'),
+        )
 
         # In the species facts panel, only At a glance starts open; all other <details> start closed
         panel_html = self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"}).content.decode()
@@ -699,9 +711,54 @@ class GlanceOnlyOpenAndTaxonomyDetailsPlacementTests(KnowledgeCase):
         self.assertEqual(len(open_details), 1)
         self.assertIn('data-testid="glance-collapsible"', open_details[0])
 
-        # loadTaxonFacts rescues both #taxonomy-details-section and #synonyms-section and places them after glance
+        # loadTaxonFacts rescues both collapsibles AFTER element (never before), places them after glance when present,
+        # and prepends them to .kg when glance is absent
         js = (STATIC / "js" / "taxon_facts.js").read_text(encoding="utf-8")
         self.assertIn('document.getElementById("taxonomy-details-section")', js)
         self.assertIn('document.getElementById("synonyms-section")', js)
+        self.assertIn('element.insertAdjacentElement("afterend", taxDet)', js)
+        self.assertNotIn("insertBefore(taxDet, element)", js)
+        self.assertNotIn("insertBefore(syn, element)", js)
         self.assertIn('glance.insertAdjacentElement("afterend", rescued.taxDet)', js)
         self.assertIn('rescued.taxDet.insertAdjacentElement("afterend", rescued.syn)', js)
+        self.assertIn('var kgRoot = element.querySelector(".kg")', js)
+        self.assertIn("kgRoot.prepend(rescued.syn)", js)
+        self.assertIn("kgRoot.prepend(rescued.taxDet)", js)
+
+    def test_genetic_resources_label_replaces_dna_records_across_ui_and_permissions(self):
+        # Model choice keeps DB value "dna" while displaying "Genetic resources"
+        self.assertEqual(KnowledgeFact.Section.DNA.value, "dna")
+        self.assertEqual(KnowledgeFact.Section.DNA.label, "Genetic resources")
+
+        # Permission switch label and description
+        self.assertEqual(areas.LABELS[areas.FACTS_DNA], "Edit genetic resources")
+        dna_switch = next(s for s in areas.SWITCHES if s.key == areas.FACTS_DNA)
+        self.assertIn("GenBank/NCBI", dna_switch.description)
+
+        # Species panel, fact card, and Taxonomy browser info modal use "Genetic resources" (never "DNA records")
+        panel = self.page("T-1", panel=1)
+        panel_html = panel.content.decode()
+        self.assertIn("Genetic resources", panel_html)
+        self.assertNotIn("DNA records", panel_html)
+        self.assertIn(("dna", "Genetic resources", 1), panel.context["jump"])
+
+        # Species without DNA facts reports "Genetic resources" in gaps
+        no_dna_page = self.page("T-2", panel=1)
+        self.assertIn("Genetic resources", no_dna_page.context["gaps"])
+        self.assertNotIn("DNA records", no_dna_page.context["gaps"])
+
+        # Fact card header uses get_section_display() -> "Genetic resources"
+        card_html = self.client.get(reverse("fact_card", args=["dna:species:T-1:marker:COI"])).content.decode()
+        self.assertIn("Genetic resources", card_html)
+        self.assertNotIn("DNA records", card_html)
+
+        # Search match reason for genetic resources fact
+        search_res = self.client.get(reverse("taxonomy_search_all"), {"q": "COI"}).json()["results"]
+        self.assertTrue(
+            any(r["species_id"] == "T-1" and r["match_reason"] == "Genetic resource" for r in search_res)
+        )
+
+        # Taxonomy browser How it works dialog
+        browser_html = self.client.get(reverse("taxonomy_browser")).content.decode()
+        self.assertIn("genetic resources", browser_html)
+        self.assertNotIn("DNA records", browser_html)

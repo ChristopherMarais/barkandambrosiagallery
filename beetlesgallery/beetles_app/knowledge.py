@@ -1379,7 +1379,7 @@ def sections(subject, user, editing=False, species=None):
         ("keys", "Keys", len(keys)),
         ("described", "Descriptions", len(described)),
         ("works", "Publications", n_works),
-        ("dna", "DNA", len(dna)),
+        ("dna", "Genetic resources", len(dna)),
     ]
     gaps = [title for key, title, has in (
         ("hosts", "host plants", sorted_in[S.HOSTS] or shared_lists_by_section[S.HOSTS] or S.HOSTS in of_genus),
@@ -1389,7 +1389,7 @@ def sections(subject, user, editing=False, species=None):
         ("size", "size", sorted_in[S.SIZE] or size_meds),
         ("traits", "morphology", sorted_in[S.TRAITS] or shared_trait_items or from_group),
         ("keys", "identification keys", keys),
-        ("dna", "DNA records", sorted_in[S.DNA])) if not has]
+        ("dna", "Genetic resources", sorted_in[S.DNA])) if not has]
     allowed_edit_sections = editable_sections(user) if editing else set()
     can_add_any = bool(allowed_edit_sections & {one.section for one in ADDABLE})
     facts_by_id = {f.pk: f for f in facts}
@@ -1513,7 +1513,7 @@ _FACT_REASON = {
     S.PLACES: "Distribution",
     S.SIZE: "Size",
     S.TRAITS: "Morphology",
-    S.DNA: "DNA",
+    S.DNA: "Genetic resource",
 }
 
 

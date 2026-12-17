@@ -1,7 +1,7 @@
 # What the literature says: the facts on the species pages
 
 Every species, genus, tribe and subfamily has a page with its images, its names and what publications say about it:
-host plants, fungi, enemies, distribution, size, morphology, identification keys and DNA records. Each fact opens with
+host plants, fungi, enemies, distribution, size, morphology, identification keys and genetic resources. Each fact opens with
 its sources. The taxonomy browser is where a taxon is read: pick a species, or a subfamily, tribe or genus (its name on
 a wide screen, its "i" button on a phone), and its images and facts show beside the tree.
 
@@ -114,7 +114,7 @@ a fact or comment on it; they no longer suggest updates on the pages.
 
 * Plants, fungi, countries and body parts are matched to the names the release uses, so "picea abies" becomes the plant
   that is already listed, and a new country shows on the map. Countries and body parts must be in the lists.
-* DNA records, pest lists and interceptions can only be removed, not corrected.
+* Genetic resources, pest lists and interceptions can only be removed, not corrected.
 * `/taxonomy/edits/` lists every update with who made it and why, for everyone with an account. An update can still
   wait for an editor, who accepts or declines it there (many at once if they like; declining needs a reason, which the
   writer sees), but no page makes a waiting update now.

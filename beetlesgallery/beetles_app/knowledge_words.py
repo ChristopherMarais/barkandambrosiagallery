@@ -19,7 +19,7 @@ SEXES = ("", "female", "male")
 MEASURES = ("body length", "body width")
 LARGEST_MM = 100
 
-# How a fact of each kind reads. The kinds that are not here (DNA records, pest lists...) can be removed, not corrected.
+# How a fact of each kind reads. The kinds that are not here (genetic resources, pest lists...) can be removed, not corrected.
 SENTENCES = {
     "has_host": "{name} has the host plant {label}",
     "recorded_on_plant": "{name} was recorded on the plant {label}",

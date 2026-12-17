@@ -150,7 +150,7 @@ SWITCHES = (
            "taxonomy", "edit", TICKED, EDITING),
     Switch(FACTS_TRAITS, "Edit morphology", "Add, correct, and remove morphological character facts.",
            "taxonomy", "edit", TICKED, EDITING),
-    Switch(FACTS_DNA, "Edit DNA records", "Remove or add sources to DNA record facts.",
+    Switch(FACTS_DNA, "Edit genetic resources", "Remove or add sources to genetic resource facts (GenBank/NCBI links).",
            "taxonomy", "edit", TICKED, EDITING),
     Switch(BULK_FACTS, "Bulk update facts", "Update many facts on the species pages at once, from a CSV. They are on the pages without another editor's review.",
            "taxonomy", "data", TICKED, EDITING),
