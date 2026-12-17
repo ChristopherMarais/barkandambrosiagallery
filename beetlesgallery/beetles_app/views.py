@@ -2214,7 +2214,7 @@ def taxonomy_overview(request):
     subfamilies = _get_taxonomy_overview()
     can_edit_tax = any(has_area(request.user, a) for a in TAXONOMY_EDIT_AREAS)
     include_edit = request.GET.get("edit") == "1" and can_edit_tax
-    flagged_count = len(knowledge.flagged_subjects()) if include_edit else 0
+    flagged_count = len(taxonomy_cache.get_flagged_subjects()) if include_edit else 0
     response = JsonResponse({
         "subfamilies": subfamilies,
         "facts_loaded": knowledge.release() is not None,
@@ -2233,7 +2233,7 @@ def taxonomy_tree_data(request):
     tree_json, species_map_json = _get_taxonomy_browser_payload()
     can_edit_tax = any(has_area(request.user, a) for a in TAXONOMY_EDIT_AREAS)
     include_edit = request.GET.get("edit") == "1" and can_edit_tax
-    flagged_json = json.dumps(sorted(knowledge.flagged_subjects()), ensure_ascii=False) if include_edit else "[]"
+    flagged_json = json.dumps(taxonomy_cache.get_flagged_subjects(), ensure_ascii=False) if include_edit else "[]"
     # Splice the pre-serialized cached JSON fragments directly to avoid re-parsing/re-dumping megabytes per request.
     body = f'{{"tree":{tree_json},"species_map":{species_map_json},"flagged_subjects":{flagged_json}}}'
     response = HttpResponse(body, content_type="application/json; charset=utf-8")

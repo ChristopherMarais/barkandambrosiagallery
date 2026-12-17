@@ -765,15 +765,28 @@
         dot.addEventListener("focus", function () { showTooltip(dot); });
       });
 
-      document.addEventListener("click", function (ev) {
+      function cleanupLeadListeners() {
+        document.removeEventListener("click", onDocClick);
+        document.removeEventListener("keydown", onDocKeydown);
+        window.removeEventListener("resize", onWinResize);
+      }
+      function onDocClick(ev) {
+        if (!wrap.isConnected) { cleanupLeadListeners(); return; }
         if (!wrap.contains(ev.target)) hideTooltip();
-      });
-      document.addEventListener("keydown", function (ev) {
+      }
+      function onDocKeydown(ev) {
+        if (!wrap.isConnected) { cleanupLeadListeners(); return; }
         if (ev.key === "Escape") hideTooltip();
-      });
+      }
+      function onWinResize() {
+        if (!wrap.isConnected) { cleanupLeadListeners(); return; }
+        positionLayerAndDots();
+      }
+      document.addEventListener("click", onDocClick);
+      document.addEventListener("keydown", onDocKeydown);
 
       img.addEventListener("load", positionLayerAndDots);
-      window.addEventListener("resize", positionLayerAndDots);
+      window.addEventListener("resize", onWinResize);
       positionLayerAndDots();
     });
   }
