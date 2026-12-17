@@ -224,6 +224,7 @@ class PickingTests(ReadingCase):
 
     def test_adjacency_index_caches_and_invalidates_on_edits(self):
         cache.clear()
+        fact_game.scores._new_release()
         index = fact_game._Index()
         adj1 = fact_game._Adjacency(index)
         self.assertFalse(adj1.from_cache)
@@ -627,6 +628,8 @@ class PageTests(ReadingCase):
         self.assertIn("MASH_GUARD_MS", js)
         self.assertIn("scrollIntoView", js)
         self.assertIn("setTabLoading", js)
+        self.assertIn('" Level " + r.level', js)
+        self.assertNotIn('" L" +', js)
         self.assertIn('document.querySelector("dialog[open]")', js)
         self.assertIn("querySelector(\"[data-testid='fg-skip']\")", js)
         self.assertIn("querySelector(\"[data-testid='fg-open']\")", js)
@@ -743,7 +746,7 @@ class PageTests(ReadingCase):
 
         # Re-allow game_flag: first manual flag succeeds, second returns 400
         AreaGrant.objects.filter(user=self.anna, area="game_flag").delete()
-        row = self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
+        row = self.ask(self.anna, "yes", fact_id="h1", source=WOOD)
         first = self.client.post(reverse("fact_game_flag"), {"id": row.pk, "reason": "doubtful"})
         self.assertEqual(first.status_code, 200)
         second = self.client.post(reverse("fact_game_flag"), {"id": row.pk, "reason": "doubtful"})

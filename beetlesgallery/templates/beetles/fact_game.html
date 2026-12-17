@@ -50,13 +50,13 @@
   {# In-game mode bar + Focus button matching game_play.html (always visible so players can switch modes) #}
   <div class="fg-toolbar" data-testid="fg-toolbar">
     <nav class="fg-modes" aria-label="Game modes" data-testid="fg-mode-bar">
-      <button type="button" data-fg-mode="both" data-unlocked="{% if choose_game %}1{% else %}0{% endif %}" data-lock="Choosing your game unlocks at level {{ choose_game_level }}." class="fg-mode-all{% if not choose_game %} fg-mode-locked{% endif %}">
+      <button type="button" data-fg-mode="both" data-unlocked="{% if choose_game %}1{% else %}0{% endif %}" data-lock="Choosing your game unlocks at Level {{ choose_game_level }}." class="fg-mode-all{% if not choose_game %} fg-mode-locked{% endif %}">
         {% if choose_game %}<i class="fi fi-rr-shuffle" aria-hidden="true"></i>{% else %}<i class="fi fi-rr-lock" aria-hidden="true"></i>{% endif %}All modes
       </button>
       <div class="fg-mode-group">
         {% if orient_url %}<a href="{{ orient_url }}" data-testid="fg-mode-orient" class="fg-mode-btn">Orientation</a>{% endif %}
         {% for m in play_modes %}
-        <button type="button" data-fg-mode="{{ m.key }}" data-unlocked="{% if m.unlocked %}1{% else %}0{% endif %}" data-choose="{% if choose_game %}1{% else %}0{% endif %}" data-lock="{% if not m.unlocked %}{{ m.name }} unlocks at level {{ m.level }}.{% endif %}" class="fg-mode-btn{% if not m.unlocked %} fg-mode-locked{% endif %}">
+        <button type="button" data-fg-mode="{{ m.key }}" data-unlocked="{% if m.unlocked %}1{% else %}0{% endif %}" data-choose="{% if choose_game %}1{% else %}0{% endif %}" data-lock="{% if not m.unlocked %}{{ m.name }} unlocks at Level {{ m.level }}.{% endif %}" class="fg-mode-btn{% if not m.unlocked %} fg-mode-locked{% endif %}">
           {% if not m.unlocked %}<i class="fi fi-rr-lock" aria-hidden="true"></i>{% endif %}{{ m.name }}
         </button>
         {% endfor %}

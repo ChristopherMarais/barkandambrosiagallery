@@ -189,7 +189,7 @@ body.consent-showing #fact-game.fg-page { bottom: var(--consent-h, 0px); }
 .fg-dialog-label { font-size: 0.8125rem; font-weight: 600; color: #374151; }
 .fg-dialog-hint { margin: 0; }
 .fg-rank-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
-.fg-rank-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0 0.5rem; border: 1px solid #d1d5db; border-radius: 0.5rem; background: #fff; color: #1f2937; font-size: 0.875rem; font-weight: 600; text-transform: capitalize; cursor: pointer; }
+.fg-rank-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-height: 2.75rem; padding: 0 0.5rem; border: 1px solid #d1d5db; border-radius: 0.5rem; background: #fff; color: #1f2937; font-size: 0.875rem; font-weight: 600; text-transform: capitalize; cursor: pointer; }
 .fg-rank-btn:hover:not(.fg-rank-locked):not(.fg-rank-active) { background: #f9fafb; }
 .fg-rank-btn.fg-rank-active { background: #4b5563; border-color: #4b5563; color: #fff; }
 .fg-rank-btn.fg-rank-locked { border-color: #e5e7eb; color: #9ca3af; cursor: not-allowed; }

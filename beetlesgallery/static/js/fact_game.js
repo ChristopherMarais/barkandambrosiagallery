@@ -877,12 +877,12 @@
                     lock.className = "fi fi-rr-lock";
                     lock.setAttribute("aria-hidden", "true");
                     btn.appendChild(lock);
-                    btn.appendChild(document.createTextNode(" L" + r.level));
-                    btn.title = "Unlocks at level " + r.level;
+                    btn.appendChild(document.createTextNode(" Level " + r.level));
+                    btn.title = "Unlocks at Level " + r.level;
                 }
                 btn.addEventListener("click", function () {
                     if (!r.unlocked) {
-                        showFocusError("Focus on a " + r.rank + " unlocks at level " + r.level + ".");
+                        showFocusError("Focus on a " + r.rank + " unlocks at Level " + r.level + ".");
                         return;
                     }
                     chosenRank = r.rank;
