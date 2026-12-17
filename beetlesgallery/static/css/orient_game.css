@@ -78,6 +78,42 @@ body.consent-showing #og-shell {
   line-height: 1;
 }
 
+/* Desktop-only keyboard shortcut caps matching game_play.html (never shown on touch devices) */
+#og-shell .kbd {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3rem;
+  margin-left: 0;
+  border: 1px solid currentColor;
+  border-radius: 0.3rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1;
+  opacity: 0.55;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+#og-shell.has-kbd .kbd {
+  display: inline-flex;
+}
+
+@media (pointer: coarse) {
+  #og-shell.has-kbd .kbd {
+    display: none;
+  }
+}
+
+@media (pointer: fine) {
+  #og-shell.has-kbd .og-exit {
+    gap: 0.375rem;
+    padding: 0 0.625rem 0 0.375rem;
+  }
+}
+
 .og-title-wrap {
   flex: 1 1 0;
   min-width: 0;
@@ -121,8 +157,16 @@ body.consent-showing #og-shell {
 }
 
 .og-chip.is-lit {
-  background: #dcfce7;
-  color: #166534;
+  box-shadow: 0 0 10px rgba(107, 114, 128, 0.35);
+}
+
+.og-chip.is-lit #og-chip-flame {
+  color: inherit !important;
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.8));
+}
+
+.og-chip.is-lit.scale-glow {
+  box-shadow: 0 0 0 1px #166534, 0 0 12px rgba(34, 197, 94, 0.85);
 }
 
 .og-chip-check[hidden],
@@ -479,6 +523,8 @@ body.consent-showing #og-shell {
 .og-choice-btn:focus-visible,
 .og-exit:focus-visible,
 .og-skip-btn:focus-visible,
+.og-back-btn:focus-visible,
+.og-submit-btn:focus-visible,
 .og-next-btn:focus-visible {
   outline: 2px solid #4b5563;
   outline-offset: 2px;
@@ -493,6 +539,22 @@ body.consent-showing #og-shell {
 .og-choice-btn[data-choice="unclear"],
 .og-choice-btn[data-choice="label"] {
   background: #f9fafb;
+}
+
+.og-choice-btn.is-selected,
+.og-choice-btn.is-selected:hover {
+  background: #4b5563;
+  border-color: #4b5563;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.og-choice-btn.is-selected .og-choice-label {
+  color: #ffffff;
+}
+
+.og-choice-btn.is-selected .og-choice-hint {
+  color: #e5e7eb;
 }
 
 .og-choice-text {
@@ -519,34 +581,105 @@ body.consent-showing #og-shell {
   overflow: hidden;
 }
 
+.og-submit-hint {
+  margin: auto 0 0;
+  padding-top: 0.625rem;
+  text-align: center;
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+
+.og-submit-hint.is-hidden {
+  visibility: hidden;
+}
+
 .og-panel-foot {
   position: sticky;
   bottom: 0;
   z-index: 2;
   margin-top: auto;
-  padding: 0.75rem 0 calc(0.75rem + env(safe-area-inset-bottom));
+  padding: 0.5rem 0 calc(0.75rem + env(safe-area-inset-bottom));
   background: #ffffff;
   display: flex;
   gap: 0.5rem;
 }
 
-.og-skip-btn {
+.og-submit-hint + .og-panel-foot {
+  margin-top: 0;
+}
+
+.og-actions-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr 2fr;
+  gap: 0.5rem;
+}
+
+.og-skip-btn,
+.og-back-btn,
+.og-submit-btn {
   width: 100%;
-  min-height: 2.875rem;
+  min-height: 3rem;
+  border-radius: 0.75rem;
+  font-size: 1rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
+  padding: 0 0.75rem;
+}
+
+.og-back-btn[aria-disabled="true"] {
+  color: #d1d5db;
+  border-color: #e5e7eb;
+  cursor: default;
+}
+
+.og-submit-btn {
+  font-weight: 600;
+}
+
+.og-submit-btn:disabled {
+  background: #e5e7eb;
+  border-color: #e5e7eb;
+  color: #6b7280;
+  opacity: 1;
+  cursor: not-allowed;
 }
 
 .og-next-btn {
   width: 100%;
   min-height: 3rem;
   border-radius: 0.75rem;
+  font-size: 1rem;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+}
+
+.og-previous-dialog {
+  width: min(46rem, calc(100vw - 1.5rem));
+  max-height: min(88vh, 46rem);
+}
+
+.og-previous-body {
+  padding: 0;
+}
+
+.og-previous-body .og-stage {
+  min-height: 0;
+}
+
+.og-previous-body .og-photo-area {
+  min-height: 14rem;
+  max-height: 22rem;
+}
+
+.og-previous-body .og-panel {
+  max-height: none;
+  border-left: 0;
+  padding: 1rem 1.25rem;
 }
 
 /* Result feedback panel */

@@ -8,8 +8,11 @@
 {% block section_tabs %}{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/morph_game.css' %}">
+<link rel="stylesheet" href="{% static 'css/fact_game.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_mode_picker.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_exit_modal.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_shortcuts.css' %}">
 <style>
   /* The game is one fixed screen: header, photos, answer panel. Nothing moves between beetles, so the buttons are
      always exactly where your thumb left them. */
@@ -113,30 +116,9 @@
   .orient-opt.selected { background: #4b5563; border-color: #4b5563; color: #fff; }
   .orient-opt.selected small { color: #e5e7eb; }
   .orient-opt small { display: block; font-size: 0.7rem; font-weight: 400; color: #6b7280; line-height: 1.2; }
-  #mixed-extra { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 1rem; background: #f9fafb; }
+  /* Mixed extra host uses morph_game.css (.mg-stage / .mg-card-host) and fact_game.css (.fg-stage / .fg-stage-inner) directly */
+  #mixed-extra { flex: 1 1 0; min-width: 0; min-height: 0; }
   #mixed-extra.hidden { display: none; }
-  #mixed-extra-inner { max-width: 44rem; margin: 0 auto; }
-  #mixed-extra .mg-card, #mixed-extra .fg-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 0.875rem; padding: 1.125rem; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
-  #mixed-extra .mg-photo-wrap { position: relative; margin: 0.75rem 0; background: #f3f4f6; border-radius: 0.75rem; overflow: hidden; display: flex; align-items: center; justify-content: center; min-height: 12rem; max-height: 52vh; }
-  #mixed-extra .mg-photo-img { max-width: 100%; max-height: 50vh; display: block; object-fit: contain; cursor: crosshair; }
-  #mixed-extra .mg-pin-overlay { position: absolute; inset: 0; pointer-events: none; }
-  #mixed-extra .mg-pin { position: absolute; width: 1.125rem; height: 1.125rem; border-radius: 9999px; transform: translate(-50%, -50%); border: 2px solid #fff; background: #16a34a; box-shadow: 0 1px 4px rgba(0,0,0,0.35); }
-  #mixed-extra .mg-match-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 0.75rem 0; border: 0; padding: 0; }
-  #mixed-extra .mg-match-tile { position: relative; display: block; border: 2px solid #e5e7eb; border-radius: 0.75rem; overflow: hidden; cursor: pointer; background: #f3f4f6; }
-  #mixed-extra .mg-match-tile:has(input:checked) { border-color: #374151; }
-  #mixed-extra .mg-match-tile input { position: absolute; opacity: 0; pointer-events: none; }
-  #mixed-extra .mg-match-frame img { width: 100%; height: 11rem; object-fit: contain; display: block; }
-  #mixed-extra .mg-options, #mixed-extra .fg-options { border: 0; padding: 0; margin: 0.75rem 0; display: flex; flex-direction: column; gap: 0.45rem; }
-  #mixed-extra .mg-option, #mixed-extra .fg-option { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.625rem 0.75rem; border: 1px solid #d1d5db; border-radius: 0.625rem; background: #fff; cursor: pointer; font-size: 0.9rem; }
-  #mixed-extra .mg-option:has(input:checked), #mixed-extra .fg-option:has(input:checked) { border-color: #4b5563; background: #f9fafb; }
-  #mixed-extra .mg-actions, #mixed-extra .fg-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.875rem; }
-  #mixed-extra .mg-hint, #mixed-extra .fg-hint { margin-top: 0.5rem; font-size: 0.75rem; color: #6b7280; }
-  #mixed-extra .fg-source { margin: 0.625rem 0; padding: 0.75rem; border: 1px solid #e5e7eb; border-radius: 0.625rem; background: #f9fafb; font-size: 0.875rem; }
-  #mixed-extra .fg-says { margin: 0.5rem 0; font-size: 0.9375rem; }
-  #mixed-extra .mg-step-pill { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 9999px; background: #e5e7eb; font-size: 0.75rem; font-weight: 700; margin-right: 0.25rem; }
-  #mixed-extra .mg-error, #mixed-extra .fg-error { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: #fef2f2; color: #991b1b; font-size: 0.8125rem; }
-  #mixed-extra .mg-else input, #mixed-extra .fg-else input { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid #d1d5db; border-radius: 0.5rem; font-size: 0.875rem; }
-  #mixed-extra .mg-match-check, #mixed-extra .mg-match-toolbar, #mixed-extra .mg-photo-tools, #mixed-extra .mg-light-panel, #mixed-extra .mg-reset-zoom, #mixed-extra .mg-tile-zoom, #mixed-extra .mg-kbd-hint, #mixed-extra .fg-kbd-hint { display: none; }
   #ladder { position: relative; display: flex; flex-direction: column; gap: 0.25rem; touch-action: none; user-select: none; -webkit-user-select: none; }
   .rung { position: relative; display: flex; align-items: center; height: 2.5rem; padding: 0 0.875rem 0 2.75rem; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff;
           font-size: 0.9375rem; font-weight: 500; color: #111827; text-align: left; width: 100%; }
@@ -543,7 +525,7 @@
   .rv-badge.down { background: #dc2626; color: #fff; }
   .rv-badge.flat { background: rgba(255,255,255,.95); border: 1px solid #d1d5db; color: #374151; }
   /* After Submit the answer is locked in; a slim bar shows while the game waits (sending, or the next photos) */
-  #game.answer-locked #panel:not(.reviewing) :is(#ranks, #ladder) { opacity: 0.55; pointer-events: none; }
+  #game.answer-locked #panel:not(.reviewing) :is(#ranks, #ladder, #orient-panel) { opacity: 0.55; pointer-events: none; }
   /* Faded only while waiting: on the review the photos are what the player studies next to the names */
   #game.answer-locked:not([data-phase="review"]) #photos:not(.revealing):not(.laying) .cell:not(.picked):not(.tapped) canvas { opacity: 0.6; }
   /* the review tile by tile (#602): each tile's marks and names come in with a quick pop */
@@ -738,7 +720,8 @@
       <i class="fi fi-rr-stats text-lg"></i>
       <span id="progress-dot" class="hidden" aria-hidden="true" data-testid="progress-dot"></span>
     </button>
-    <button type="button" id="open-help" class="icon-btn" aria-label="How to play" title="How to play" data-testid="open-help"><i class="fi fi-rr-interrogation text-lg"></i></button>
+    <button type="button" id="open-help" class="icon-btn" aria-label="How to play" title="How to play" data-testid="open-help"><i class="fi fi-rr-info text-lg"></i></button>
+    {% include "beetles/includes/game_shortcuts_button.html" %}
   </header>
   <div id="progress-pop" class="hidden absolute right-2 top-14 z-10 flex flex-col gap-2.5 p-3 rounded-xl border border-gray-200 bg-white shadow-lg" role="group" aria-label="Session stats, unlocks and badges" data-testid="progress-pop">
     <div class="pp-level-box">
@@ -810,7 +793,7 @@
         <p id="select-prompt" class="text-base font-semibold text-gray-900"></p>
       </div>
       <div id="photos"></div>
-      <button type="button" id="light-btn" class="hidden" aria-expanded="false" aria-controls="light-panel" title="Make the photo brighter or sharper (E)"><i class="fi fi-rr-brightness"></i><span>Lighting</span></button>
+      <button type="button" id="light-btn" class="hidden" aria-expanded="false" aria-controls="light-panel" title="Adjust photo brightness and contrast (L)"><i class="fi fi-rr-brightness"></i><span>Lighting</span></button>
       <div id="light-panel" class="hidden" role="group" aria-label="Photo brightness and contrast">
         <label><span>Brightness</span><input type="range" id="light-brightness" min="50" max="250" step="5" value="100" aria-label="Brightness"></label>
         <label><span>Contrast</span><input type="range" id="light-contrast" min="50" max="200" step="5" value="100" aria-label="Contrast"></label>
@@ -879,7 +862,7 @@
     <div class="flex flex-col gap-3 max-w-sm mx-auto">
       <a id="review-link" href="#" class="btn-primary px-6 py-3.5 text-base rounded-xl"><i class="fi fi-rr-list-check"></i> See the answers</a>
       {% if orient_on %}<a href="{% url 'orient_game' %}" id="caughtup-orient" class="btn-secondary px-6 py-3.5 text-base rounded-xl"><i class="fi fi-rr-camera-viewfinder"></i> Try Orientation</a>{% endif %}
-      <a href="{% url 'game_home' %}" class="px-6 py-3.5 text-base font-medium text-gray-700 border border-gray-300 rounded-xl">Back to the game home</a>
+      <a href="{% url 'game_home' %}" class="px-6 py-3.5 text-base font-medium text-gray-700 border border-gray-300 rounded-xl">Exit</a>
     </div>
   </div>
 
@@ -892,14 +875,16 @@
         <h2 class="font-semibold text-gray-900">How to play</h2>
       </div>
       <div class="p-5 text-gray-700 space-y-4 overflow-y-auto">
-        <p class="hidden" data-help-mode="orient">Classify the camera angle of the beetle photo with one tap (or keys 1 to 8).</p>
+        <p class="hidden" data-help-mode="orient">Select the camera angle of the beetle photo (or press keys 1 to 8), then <strong>Submit</strong>.</p>
         <p class="hidden" data-help-mode="classify">Name it as far as you're sure: subfamily, tribe, genus, species.</p>
         <p class="hidden" data-help-mode="pair">How related are <strong>A</strong> and <strong>B</strong>? Pick the lowest line you're sure of.</p>
         <p class="hidden" data-help-mode="odd">All but one share a name (bigger grids hide up to four). Select the ones that don't, at least as many as the question says, then <strong>Submit</strong>. The grid grows as you get better. A photo's corner button shows it whole, with its Flag.</p>
         <p class="hidden" data-help-mode="select">Select every beetle of the group shown in the prompt, then <strong>Submit</strong>. A wrong tap loses points, a missed one doesn't. The grid grows as you get better. A photo's corner button (or press-and-hold on touch) shows it whole, with its Flag.</p>
+        <p class="hidden" data-help-mode="morph">Locate the requested body part on the specimen photo or choose the beetle showing the target trait, then <strong>Submit</strong>.</p>
+        <p class="hidden" data-help-mode="fact">Open the source publication, pick the statement it supports, then <strong>Submit</strong>.</p>
         <ul class="list-disc pl-5 space-y-2 text-sm" data-testid="help-rules">
           <li>Answer only as far as you're sure: a wrong guess costs more than stopping early.</li>
-          <li>Unsure? <strong>Skip</strong> <span data-help-mode="classify pair">costs very little</span><span class="hidden" data-help-mode="odd select">costs nothing</span><span class="hidden" data-help-mode="orient">costs nothing</span>. Flagging a bad photo costs nothing.</li>
+          <li>Unsure? <strong>Skip</strong> <span data-help-mode="classify pair">costs very little</span><span class="hidden" data-help-mode="odd select">costs nothing</span><span class="hidden" data-help-mode="orient morph fact">costs nothing</span>. Flagging a bad photo costs nothing.</li>
           <li>A photo must show a good part of the beetle.</li>
           <li>No timer: keys and references are welcome.</li>
           <li>On beetles nobody has checked yet, you earn points when strong players agree with you. Once a curator checks one, it is scored again.</li>
@@ -947,6 +932,19 @@
 
 <!-- When you leave: unified Session summary modal -->
 {% include "beetles/includes/game_exit_modal.html" %}
+{% include "beetles/includes/game_shortcuts_modal.html" %}
+{% include "beetles/includes/morph_game_dialogs.html" %}
+
+<dialog id="fg-previous-dialog" class="fg-dialog fg-previous-dialog" data-testid="fg-previous-dialog" aria-labelledby="fg-previous-title">
+  <div class="fg-dialog-head">
+    <h2 id="fg-previous-title">Previous round</h2>
+    <button type="button" id="fg-previous-close" class="fg-dialog-close hit-area" aria-label="Close"><i class="fi fi-rr-cross text-xs" aria-hidden="true"></i></button>
+  </div>
+  <div id="fg-previous-body" class="fg-dialog-body fg-previous-body" data-testid="fg-previous-body"></div>
+  <div class="fg-dialog-foot">
+    <button type="button" id="fg-previous-done" class="btn-primary fg-tap">Back to game</button>
+  </div>
+</dialog>
 
 <canvas id="confetti" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:95"></canvas>
 
@@ -993,6 +991,9 @@
 <script src="{% static 'js/long_press.js' %}"></script>
 <script src="{% static 'js/game_exit_modal.js' %}"></script>
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
+<script src="{% static 'js/game_shortcuts.js' %}"></script>
+<script src="{% static 'js/morph_game.js' %}"></script>
+<script src="{% static 'js/fact_game.js' %}"></script>
 <script>
 (function () {
   const root = document.getElementById("game");
@@ -1010,6 +1011,7 @@
   // A computer with a mouse and keyboard: show the keyboard shortcuts (phones and tablets never see them)
   const HAS_KEYBOARD = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   root.classList.toggle("has-kbd", HAS_KEYBOARD);
+  if (document.body) document.body.classList.toggle("has-kbd", HAS_KEYBOARD);
 
   let roundId = null;
   let item = null;
@@ -2036,7 +2038,17 @@
     const isExtra = mode === "morph" || mode === "fact";
     $("photo-area").classList.toggle("hidden", isExtra);
     $("panel").classList.toggle("hidden", isExtra);
-    if ($("mixed-extra")) $("mixed-extra").classList.toggle("hidden", !isExtra);
+    const extraEl = $("mixed-extra");
+    const extraInner = $("mixed-extra-inner");
+    if (extraEl) {
+      extraEl.classList.toggle("hidden", !isExtra);
+      extraEl.classList.toggle("mg-stage", mode === "morph");
+      extraEl.classList.toggle("fg-stage", mode === "fact");
+    }
+    if (extraInner) {
+      extraInner.classList.toggle("mg-card-host", mode === "morph");
+      extraInner.classList.toggle("fg-stage-inner", mode === "fact");
+    }
     $("ranks").classList.toggle("hidden", mode !== "classify");
     $("ladder").classList.toggle("hidden", mode !== "pair");
     if ($("orient-panel")) $("orient-panel").classList.toggle("hidden", mode !== "orient");
@@ -2045,6 +2057,22 @@
     $("skip-text").textContent = "Skip";
     $("game-title").textContent = GAME_NAMES[mode] || "Beetle Detective";
     document.querySelectorAll("#help-sheet [data-help-mode]").forEach((el) => el.classList.toggle("hidden", !el.dataset.helpMode.split(" ").includes(mode)));
+  }
+
+  function updateChipFromProgress(prog) {
+    if (!prog) return;
+    if (prog.today !== undefined && prog.goal !== undefined) {
+      goalMet = !!prog.goal_met;
+      updateChip({
+        today: prog.today,
+        goal: prog.goal,
+        streak: prog.streak || 0,
+        goal_met: !!prog.goal_met,
+      });
+    }
+    if (typeof prog.level_pct === "number" && $("level-bar")) {
+      $("level-bar").style.width = Math.max(0, Math.min(100, prog.level_pct)) + "%";
+    }
   }
 
   // ---------- smart dynamic All modes shuffle (Orientation L1-L3, Morphology L5+, Fact Check L6+) ----------
@@ -2170,106 +2198,83 @@
     setPhase("review");
   }
 
+  let lastMixedReviewKind = "";
+  function hasMixedPrevious() {
+    return !!(previous || previousUrl || (mixedMorphHost && mixedMorphHost.hasPrevious()) || (mixedFactHost && mixedFactHost.hasPrevious()));
+  }
+  function openMixedPrevious() {
+    if (lastMixedReviewKind === "morph" && mixedMorphHost && mixedMorphHost.hasPrevious()) return mixedMorphHost.openPrevious();
+    if (lastMixedReviewKind === "fact" && mixedFactHost && mixedFactHost.hasPrevious()) return mixedFactHost.openPrevious();
+    if (previous || previousUrl) { showPrevious(); return true; }
+    if (mixedMorphHost && mixedMorphHost.hasPrevious()) return mixedMorphHost.openPrevious();
+    if (mixedFactHost && mixedFactHost.hasPrevious()) return mixedFactHost.openPrevious();
+    return false;
+  }
+  function onMixedExtraAnswered(kind, payload, info) {
+    const skipped = !!(info && info.skipped);
+    if (kind === "fact" && skipped) skippedFactInSession = true;
+    if (!skipped) {
+      answered += 1;
+      mixedSessionAnswered += 1;
+      sessionLabelled += 1;
+      updateSessionCountMetric();
+      saveSessionStats();
+      if (payload && payload.card) lastMixedReviewKind = kind;
+    }
+    if (payload && payload.chip) {
+      goalMet = !!payload.chip.goal_met;
+      updateChip(payload.chip);
+    } else if (payload && payload.progress) {
+      updateChipFromProgress(payload.progress);
+    }
+    noteAnswerForBreak();
+    bumpCombo(!skipped);
+    updateBack();
+    ((payload && payload.events) || []).forEach((ev) => { recordSessionEvent(ev); toast(ev); });
+  }
+  const mixedMorphHost = (window.MorphGameCard && $("mixed-extra") && $("mixed-extra-inner"))
+    ? window.MorphGameCard.createHost({
+        hostEl: $("mixed-extra"),
+        cardEl: $("mixed-extra-inner"),
+        isActive: () => MODE === "morph",
+        canBack: () => hasMixedPrevious(),
+        onBack: () => openMixedPrevious(),
+        onAnswered: (payload, info) => onMixedExtraAnswered("morph", payload, info),
+        onNext: () => advanceMixed(),
+        onToast: (ev) => toast(ev),
+      })
+    : null;
+  const mixedFactHost = (window.FactGameCard && $("mixed-extra") && $("mixed-extra-inner"))
+    ? window.FactGameCard.createHost({
+        hostEl: $("mixed-extra"),
+        cardEl: $("mixed-extra-inner"),
+        isActive: () => MODE === "fact",
+        canBack: () => hasMixedPrevious(),
+        onBack: () => openMixedPrevious(),
+        onAnswered: (payload, info) => onMixedExtraAnswered("fact", payload, info),
+        onNext: () => advanceMixed(),
+      })
+    : null;
+
   function wireExtraCard(kind, html) {
     const inner = $("mixed-extra-inner");
     if (!inner) return false;
-    inner.innerHTML = html || "";
-    if (inner.querySelector('[data-testid="mg-nothing-left"], [data-testid="fg-nothing-left"]')) {
+    let mounted = false;
+    if (kind === "morph" && mixedMorphHost) {
+      mounted = mixedMorphHost.mountHtml(html);
+    } else if (kind === "fact" && mixedFactHost) {
+      mounted = mixedFactHost.mountHtml(html);
+    } else {
+      inner.innerHTML = html || "";
+      mounted = !inner.querySelector('[data-testid="mg-nothing-left"], [data-testid="fg-nothing-left"]');
+    }
+    if (!mounted) {
       extraExhausted[kind] = true;
       return false;
     }
-    const form = inner.querySelector("form");
-    if (form) {
-      const answerBtn = form.querySelector('[data-testid="mg-answer"], [data-testid="fg-answer"]');
-      const needsPinWrap = form.querySelector('[data-mg="photo-wrap"]');
-      const needsPin = needsPinWrap && needsPinWrap.dataset.needsPin === "1";
-      const pinX = form.querySelector('[data-mg="pin-x"]');
-      const pinY = form.querySelector('[data-mg="pin-y"]');
-      const userPin = form.querySelector('[data-mg="user-pin"]');
-      const step2 = form.querySelector('[data-mg="step2"]');
-      const step2Wait = form.querySelector('[data-mg="step2-wait"]');
-      const syncBtn = () => {
-        if (!answerBtn) return;
-        const checked = !!form.querySelector('input[name="pick"]:checked');
-        const pinReady = !needsPin || (pinX && pinX.value && pinY && pinY.value);
-        answerBtn.disabled = !(checked && pinReady);
-      };
-      if (needsPinWrap && needsPin) {
-        const imgEl = needsPinWrap.querySelector('[data-mg="photo-img"]');
-        if (imgEl) {
-          imgEl.addEventListener("click", (ev) => {
-            const rect = imgEl.getBoundingClientRect();
-            if (!rect.width || !rect.height) return;
-            const nx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
-            const ny = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
-            if (pinX) pinX.value = nx.toFixed(4);
-            if (pinY) pinY.value = ny.toFixed(4);
-            if (userPin) {
-              userPin.style.left = (nx * 100) + "%";
-              userPin.style.top = (ny * 100) + "%";
-              userPin.hidden = false;
-            }
-            if (step2) step2.hidden = false;
-            if (step2Wait) step2Wait.hidden = true;
-            syncBtn();
-          });
-        }
-      }
-      form.addEventListener("change", () => {
-        const picked = form.querySelector('input[name="pick"]:checked');
-        const elseBox = form.querySelector('[data-fg="else"], [data-mg="else"]');
-        if (elseBox && picked) {
-          elseBox.hidden = !["no", "none"].includes(picked.value);
-        }
-        syncBtn();
-      });
-      let clickedPick = "";
-      form.querySelectorAll('button[name="pick"]').forEach((b) => b.addEventListener("click", () => { clickedPick = b.value; }));
-      form.addEventListener("submit", async (ev) => {
-        ev.preventDefault();
-        const fd = new FormData(form);
-        if (clickedPick) fd.set("pick", clickedPick);
-        fd.set("seconds", String(Math.max(0, Math.round((Date.now() - shownAt) / 1000))));
-        const pickVal = String(fd.get("pick") || "");
-        clickedPick = "";
-        const targetUrl = kind === "morph" ? prefs.all_modes.morph_answer_url : prefs.all_modes.fact_answer_url;
-        const resp = await fetch(targetUrl, { method: "POST", headers: { "X-CSRFToken": csrf }, body: fd });
-        const payload = await resp.json().catch(() => ({}));
-        if (!resp.ok) {
-          const errEl = form.querySelector(".mg-error, .fg-error");
-          if (errEl) { errEl.textContent = payload.error || "Could not submit."; errEl.hidden = false; }
-          return;
-        }
-        const skipped = pickVal === "skip" || pickVal === "no_access" || pickVal === "not_visible";
-        if (kind === "fact" && skipped) skippedFactInSession = true;
-        if (!skipped) {
-          answered += 1;
-          mixedSessionAnswered += 1;
-          sessionLabelled += 1;
-          updateSessionCountMetric();
-          saveSessionStats();
-        }
-        (payload.events || []).forEach((e) => { recordSessionEvent(e); toast(e); });
-        if (skipped) {
-          await advanceMixed();
-          return;
-        }
-        if (payload.card) {
-          inner.innerHTML = payload.card;
-          const nextBtn = inner.querySelector('[data-mg="next"], [data-fg="next"]');
-          if (nextBtn) {
-            nextBtn.addEventListener("click", (e) => { e.preventDefault(); advanceMixed(); });
-            nextBtn.focus();
-          } else {
-            const btn = node("button", "btn-primary mt-4 w-full h-12 rounded-xl", "Next");
-            btn.type = "button";
-            btn.addEventListener("click", () => advanceMixed());
-            inner.append(btn);
-          }
-        } else {
-          await advanceMixed();
-        }
-      });
+    if (kind === "morph") {
+      if (inner.querySelector('[data-testid="mg-locate-card"]')) $("game-title").textContent = "Morpho Locate";
+      else if (inner.querySelector('[data-testid="mg-match-card"]')) $("game-title").textContent = "Morpho Pair";
     }
     return true;
   }
@@ -3334,10 +3339,16 @@
   // ---------- Back: your last beetle's review ----------
   let previous = null;                                  // the last answer's review, from memory...
   let previousUrl = root.dataset.lastReviewUrl || "";   // ...or, after a reload, where to fetch it
-  function rememberPrevious(review) { previous = review; previousUrl = ""; }
-  function updateBack() { setOff($("back"), busy || !(previous || previousUrl)); }
+  function rememberPrevious(review) { previous = review; previousUrl = ""; lastMixedReviewKind = "classic"; }
+  function updateBack() { setOff($("back"), busy || !hasMixedPrevious()); }
   async function showPrevious() {
-    if (busy) return false;   // never over a review in progress
+    if (busy && MODE !== "morph" && MODE !== "fact") return false;   // never over a review in progress
+    if (lastMixedReviewKind === "morph" && mixedMorphHost && mixedMorphHost.hasPrevious()) {
+      return mixedMorphHost.openPrevious();
+    }
+    if (lastMixedReviewKind === "fact" && mixedFactHost && mixedFactHost.hasPrevious()) {
+      return mixedFactHost.openPrevious();
+    }
     if (!previous && previousUrl) {
       try {
         previous = (await api(previousUrl)).review;
@@ -3346,9 +3357,13 @@
       }
       previousUrl = "";
       updateBack();
-      if (busy) return false;
+      if (busy && MODE !== "morph" && MODE !== "fact") return false;
     }
-    if (!previous) return false;
+    if (!previous) {
+      if (mixedMorphHost && mixedMorphHost.hasPrevious()) return mixedMorphHost.openPrevious();
+      if (mixedFactHost && mixedFactHost.hasPrevious()) return mixedFactHost.openPrevious();
+      return false;
+    }
     const box = $("previous-photos"), n = previous.images.length;
     box.style.setProperty("--cols", n > 2 ? Math.ceil(Math.sqrt(n)) : n);
     box.dataset.size = String(n);
@@ -3536,7 +3551,6 @@
   orientButtons.forEach((b) => b.addEventListener("click", () => {
     if (MODE !== "orient" || busy) return;
     setOrientChoice(b.dataset.orient);
-    submitOrient(b.dataset.orient);
   }));
   if ($("open-help")) {
     $("open-help").addEventListener("click", () => { toggleProgress(false); $("help-sheet").classList.remove("hidden"); $("help-sheet").classList.add("flex"); });
@@ -3874,7 +3888,7 @@
   function submitHint() {
     if (MODE === "classify") return "Pick a subfamily first";
     if (MODE === "pair") return "Choose how closely related they are";
-    if (MODE === "orient") return "Tap a view angle (or press 1 to 8)";
+    if (MODE === "orient") return "Choose a view angle";
     if (MODE === "odd") return "Pick at least " + (oddWant > 1 ? oddWant : "one");
     if (MODE === "select") return "Select at least one";
     return "";
@@ -3919,6 +3933,8 @@
   // Close whatever sits on top of the game. True if something was open.
   function closeOverlays() {
     const open = [["report-menu"], ["lightbox"], ["focus-sheet"], ["help-sheet"], ["previous"]].filter(([id]) => $(id) && !$(id).classList.contains("hidden"));
+    if (mixedMorphHost && mixedMorphHost.handleEscape()) open.push(["mixed-morph"]);
+    if (mixedFactHost && mixedFactHost.handleEscape()) open.push(["mixed-fact"]);
     closeReportMenu();
     hidePrevious();
     if (finding) { open.push(["finder"]); closeFinder(); }
@@ -3965,7 +3981,15 @@
   // away from the form fields: in a search box and on a list it still deletes a letter. Tab is never the game's: it
   // always moves between the buttons (owner), so Back is a tap of Ctrl (owner's choice), or B or Z. Ctrl counts only
   // when it is let go with no other key pressed meanwhile, so Ctrl+C and the other shortcuts are untouched.
-  function isTyping(el) { return el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable); }
+  function isTyping(el) {
+    if (!el) return false;
+    if (el.isContentEditable || el.tagName === "TEXTAREA") return true;
+    if (el.tagName === "INPUT") {
+      const type = (el.type || "text").toLowerCase();
+      return type !== "radio" && type !== "checkbox" && type !== "button" && type !== "submit";
+    }
+    return false;
+  }
   let cursorRank = 0;
   function openRows() { return RANKS.filter((r) => selects[r] && !selects[r].disabled && !$("pick-" + r).closest(".rank-row").classList.contains("locked")); }
   function showCursor() {
@@ -3996,14 +4020,21 @@
     if (e.key !== "Control" || !ctrlAlone) return;
     ctrlAlone = false;
     if (isTyping(e.target) || recapIsOpen() || !$("lightbox").classList.contains("hidden")) return;
+    const mgPrev = $("mg-previous-dialog");
+    if (mgPrev && mgPrev.open) { if (mixedMorphHost) mixedMorphHost.closePrevious(); return; }
+    const fgPrev = $("fg-previous-dialog");
+    if (fgPrev && fgPrev.open) { if (mixedFactHost) mixedFactHost.closePrevious(); return; }
     if (!$("previous").classList.contains("hidden")) { hidePrevious(); return; }
-    if (document.querySelector("[data-overlay-open]") || $("stage").classList.contains("hidden")) return;
+    if (document.querySelector("dialog[open]") || document.querySelector("[data-overlay-open]") || $("stage").classList.contains("hidden")) return;
     if ($("focus-sheet") && $("focus-sheet").classList.contains("flex")) return;
+    if (MODE === "morph" || MODE === "fact") { openMixedPrevious(); return; }
     if (!$("back").disabled) showPrevious();
   });
   window.addEventListener("blur", () => { ctrlAlone = false; });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      if (mixedMorphHost && mixedMorphHost.handleEscape()) return;
+      if (mixedFactHost && mixedFactHost.handleEscape()) return;
       if (lossesModalOpen()) { closeLossesModal(); return; }
       if (!$("report-menu").classList.contains("hidden")) { closeReportMenu(); return; }   // the Flag's reasons first
       if (recapIsOpen()) return;
@@ -4030,6 +4061,14 @@
       if (is("back", key) || is("next", key)) { e.preventDefault(); if (!e.repeat) hidePrevious(); }
       return;
     }
+    if ($("mg-previous-dialog") && $("mg-previous-dialog").open && mixedMorphHost) {
+      mixedMorphHost.handleKeydown(e);
+      return;
+    }
+    if ($("fg-previous-dialog") && $("fg-previous-dialog").open && mixedFactHost) {
+      mixedFactHost.handleKeydown(e);
+      return;
+    }
     if (!$("lightbox").classList.contains("hidden")) {
       if (key === "a" || key === "d") stepGallery(key === "a" ? -1 : 1);
       else if (is("light", key) && !$("lb-light").classList.contains("hidden")) toggleLight();
@@ -4039,17 +4078,46 @@
     }
     if (document.querySelector("[data-overlay-open]")) return;
     if ($("stage").classList.contains("hidden") || ($("focus-sheet") && $("focus-sheet").classList.contains("flex"))) return;
+    if ($("help-sheet") && !$("help-sheet").classList.contains("hidden")) return;
+    const shortcutsDlg = $("game-shortcuts-dialog");
+    if (shortcutsDlg && shortcutsDlg.open) return;
+    if (MODE === "morph" && mixedMorphHost) {
+      mixedMorphHost.handleKeydown(e);
+      return;
+    }
+    if (MODE === "fact" && mixedFactHost) {
+      mixedFactHost.handleKeydown(e);
+      return;
+    }
+    if (document.querySelector("dialog[open]")) return;
     // a focused list keeps its letters (search) and its own arrows
     const onList = t && t.tagName === "SELECT";
     if (onList && (/^[a-z]$/.test(key) || key.startsWith("Arrow") || key === " ")) return;
-    // Direct 1-8 shortcuts for inline Orientation in All modes
-    if (MODE === "orient" && !busy && e.key >= "1" && e.key <= "8") {
-      const ob = orientButtons[Number(e.key) - 1];
-      if (ob) {
-        e.preventDefault();
-        if (!e.repeat) { setOrientChoice(ob.dataset.orient); submitOrient(ob.dataset.orient); }
+    // Direct 1-9 option/tile selection (selects without auto-submitting; Enter submits)
+    if (!busy && e.key >= "1" && e.key <= "9") {
+      const idx = Number(e.key) - 1;
+      if (MODE === "orient") {
+        const ob = orientButtons[idx];
+        if (ob) {
+          e.preventDefault();
+          if (!e.repeat) setOrientChoice(ob.dataset.orient);
+        }
+        return;
       }
-      return;
+      if (MODE === "pair") {
+        if (idx < rungs.length && !rungs[idx].classList.contains("locked")) {
+          e.preventDefault();
+          if (!e.repeat) setRung(idx);
+        }
+        return;
+      }
+      if (MODE === "odd" || MODE === "select") {
+        if (item && idx < item.images.length && !flagged.has(idx)) {
+          e.preventDefault();
+          if (!e.repeat) (MODE === "odd" ? pickTile : toggleTile)(idx);
+        }
+        return;
+      }
     }
     const pressed = Object.keys(KEYS).find((name) => is(name, key));
     if (!pressed) return;

@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="{% static 'css/fact_game.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_mode_picker.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_exit_modal.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_shortcuts.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -44,6 +45,7 @@
       </button>
       {% endif %}
       {% include "beetles/includes/info_button.html" with dialog_id="fg-info-dialog" btn_id="fg-info-btn" testid="fg-info-btn" label="How Fact Check works" %}
+      {% include "beetles/includes/game_shortcuts_button.html" %}
     </div>
   </header>
 
@@ -125,7 +127,7 @@
         </div>
         <div>
           <dt>Keyboard shortcuts</dt>
-          <dd>Use <strong>1 to 5</strong> or <strong>Up/Down</strong> (<strong>W/S</strong>) to pick an option, <strong>Enter</strong> or <strong>Space</strong> to submit or continue, <strong>O</strong> to open the source, <strong>X</strong> (or <strong>Backspace</strong>/<strong>Delete</strong>/<strong>End</strong>) to skip, and <strong>Esc</strong> to close or exit.</dd>
+          <dd>Use <strong>1 to 5</strong> or <strong>Arrows</strong> (<strong>W A S D</strong>) to pick an option, <strong>Enter</strong> or <strong>Space</strong> to Submit or continue to Next, <strong>O</strong> to open the source, <strong>X</strong> (or <strong>Backspace</strong>, <strong>Delete</strong>, <strong>End</strong>) to Skip, <strong>B</strong> (or <strong>Z</strong>, tap <strong>Ctrl</strong>) for Back, <strong>R</strong> (or <strong>PageDown</strong>) to flag a result, <strong>?</strong> for Keyboard shortcuts, and <strong>Esc</strong> to close or exit.</dd>
         </div>
       </dl>
     </div>
@@ -181,6 +183,18 @@
   </dialog>
   {% endif %}
 
+  <dialog id="fg-previous-dialog" class="fg-dialog fg-previous-dialog" data-testid="fg-previous-dialog" aria-labelledby="fg-previous-title">
+    <div class="fg-dialog-head">
+      <h2 id="fg-previous-title">Previous round</h2>
+      <button type="button" id="fg-previous-close" class="fg-dialog-close hit-area" aria-label="Close"><i class="fi fi-rr-cross text-xs" aria-hidden="true"></i></button>
+    </div>
+    <div id="fg-previous-body" class="fg-dialog-body fg-previous-body" data-testid="fg-previous-body"></div>
+    <div class="fg-dialog-foot">
+      <button type="button" id="fg-previous-done" class="btn-primary fg-tap">Back to game</button>
+    </div>
+  </dialog>
+
+  {% include "beetles/includes/game_shortcuts_modal.html" %}
   {% include "beetles/includes/game_exit_modal.html" %}
 </div>
 {% endblock %}
@@ -188,5 +202,6 @@
 {% block extra_js %}
 <script src="{% static 'js/game_exit_modal.js' %}"></script>
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
+<script src="{% static 'js/game_shortcuts.js' %}"></script>
 {% if available %}<script src="{% static 'js/fact_game.js' %}"></script>{% endif %}
 {% endblock %}

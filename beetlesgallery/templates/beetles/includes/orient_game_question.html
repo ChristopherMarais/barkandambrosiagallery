@@ -14,10 +14,10 @@
     <button type="button" class="og-zoom-reset hit-area" data-og-zoom-reset hidden aria-label="Reset zoom">
       <i class="fi fi-rr-zoom-out" aria-hidden="true"></i><span>Reset zoom</span>
     </button>
-    <button type="button" class="og-expand-btn hit-area" data-og-expand aria-label="Inspect larger photo" title="Inspect larger photo (Q)">
+    <button type="button" class="og-expand-btn hit-area" data-og-expand aria-label="Inspect specimen" title="Inspect specimen (Q)">
       <i class="fi fi-rr-expand" aria-hidden="true"></i>
     </button>
-    <button type="button" class="og-flag-btn hit-area" data-og-flag-open data-testid="og-flag-btn" aria-label="Flag photo" title="Flag a bad photo or box (R)">
+    <button type="button" class="og-flag-btn hit-area" data-og-flag-open data-testid="og-flag-btn" aria-label="Flag photo" title="Flag photo (R)">
       <i class="fi fi-rr-flag" aria-hidden="true"></i>
     </button>
     <button type="button" class="og-light-btn hit-area" data-og-light-toggle aria-expanded="false" aria-controls="og-light-panel" title="Adjust photo brightness and contrast (L)">
@@ -38,15 +38,17 @@
     </div>
   </div>
 
-  <div class="og-panel">
+  <form class="og-panel" data-og-form="answer" novalidate>
     {% if note %}<p class="og-note" role="status">{{ note }}</p>{% endif %}
     <p class="og-error" data-og-error role="alert" hidden></p>
     <p class="og-prompt">Which view is shown?</p>
 
-    <div class="og-choices" role="group" aria-label="Orientation choices" data-testid="og-choices">
+    <div class="og-choices" role="radiogroup" aria-label="Orientation choices" data-testid="og-choices">
       {% for c in q.choices %}
       <button
         type="button"
+        role="radio"
+        aria-checked="false"
         class="og-choice-btn"
         data-choice="{{ c.key }}"
         data-shortcut="{{ c.shortcut }}"
@@ -60,18 +62,25 @@
       {% endfor %}
     </div>
 
-    <div class="og-panel-foot">
-      <button type="button" class="btn-secondary og-skip-btn" data-choice="skip" data-testid="og-skip-btn" title="Skip photo (X)">
-        <span>Skip</span>
+    <p class="og-submit-hint" data-og-submit-hint>Choose a view angle</p>
+    <div class="og-panel-foot og-actions-bar">
+      <button type="button" class="btn-secondary og-skip-btn" data-choice="skip" data-testid="og-skip-btn" title="Skip (X)">
+        <span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd>
+      </button>
+      <button type="button" class="btn-secondary og-back-btn" data-og-back data-testid="og-back-btn" aria-disabled="true" title="Previous round (B)">
+        <span>Back</span><kbd class="kbd" aria-hidden="true">B</kbd>
+      </button>
+      <button type="submit" class="btn-primary og-submit-btn" data-og-submit data-testid="og-submit" disabled>
+        <span>Submit</span><kbd class="kbd" aria-hidden="true">Enter</kbd>
       </button>
     </div>
-  </div>
+  </form>
 </div>
 {% else %}
 <div class="og-empty" data-testid="og-caught-up">
   <div class="og-empty-icon"><i class="fi fi-rr-trophy" aria-hidden="true"></i></div>
   <h2>You&rsquo;re all caught up</h2>
   <p>You have classified every available specimen photo. New photos appear here as specimens are added.</p>
-  <a href="{% url 'game_home' %}" class="btn-primary">Return to Play home</a>
+  <a href="{% url 'game_home' %}" class="btn-primary">Exit</a>
 </div>
 {% endif %}

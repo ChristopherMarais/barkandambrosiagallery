@@ -382,9 +382,9 @@ class UnifiedFactCheckGameplayTests(ReadingCase):
         self.assertEqual(kinds, ["real", "made", "settled"])
         self.assertEqual(shapes[0], shapes[1])
         self.assertEqual(shapes[0], shapes[2])
-        # 4 shuffled facts + None of the above = 5 radios, and 2 action buttons (Answer + Skip)
+        # 4 shuffled facts + None of the above = 5 radios, and 3 action buttons (Skip + Back + Submit)
         self.assertEqual(sum('type="radio"' in tag for tag in shapes[0]), 5)
-        self.assertEqual(sum("<button " in tag for tag in shapes[0]), 2)
+        self.assertEqual(sum("<button " in tag for tag in shapes[0]), 3)
 
     def test_answering_candidate_confirms_saves_full_sentence_and_emits_events(self):
         row = self._make_mcq(self.anna, draw=REAL, focus="hosts")

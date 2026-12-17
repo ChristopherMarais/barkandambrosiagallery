@@ -233,17 +233,19 @@ class SharedDropdownAndUnifiedExitModalTests(GameCase):
 
 class OrientationCleanButtonsAndBadBoxTests(GameCase):
     def test_orientation_templates_have_zero_inline_kbd_pills_and_consistent_shortcuts(self):
-        for rel in (
-            "orient_game.html",
-            "includes/orient_game_question.html",
-            "includes/orient_game_result.html",
-        ):
-            src = (TEMPLATES / rel).read_text(encoding="utf-8")
-            self.assertNotIn('<kbd class="kbd"', src, rel)
+        q_src = (TEMPLATES / "includes/orient_game_question.html").read_text(encoding="utf-8")
+        choices_block = q_src[q_src.index('data-testid="og-choices"'):q_src.index("data-og-submit-hint")]
+        self.assertNotIn('<kbd class="kbd"', choices_block)
+        self.assertIn('data-testid="og-submit"', q_src)
+        self.assertIn(">Submit</span>", q_src)
 
         play_src = (TEMPLATES / "game_play.html").read_text(encoding="utf-8")
         orient_block = play_src[play_src.index('id="orient-panel"'):play_src.index('id="rank-lock"')]
         self.assertNotIn('<kbd class="kbd"', orient_block)
+
+        og_css = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "css" / "orient_game.css").read_text(encoding="utf-8")
+        self.assertIn("@media (pointer: coarse)", og_css)
+        self.assertIn("#og-shell.has-kbd .kbd", og_css)
 
         og_js = (JS_DIR / "orient_game.js").read_text(encoding="utf-8")
         for expected in (
@@ -253,6 +255,7 @@ class OrientationCleanButtonsAndBadBoxTests(GameCase):
             'right: ["ArrowRight", "d"]',
             'next: ["Enter", " "]',
             'skip: ["Backspace", "Delete", "End", "x"]',
+            'back: ["b", "z"]',
             'photo: ["Home", "q", "v"]',
             'light: ["PageUp", "e", "l"]',
             'report: ["PageDown", "r"]',
