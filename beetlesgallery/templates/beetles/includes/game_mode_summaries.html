@@ -1,0 +1,192 @@
+{% load beetle_tags %}{# Per-mode summary grid, Points-by-mode comparison bar, and per-mode detail modals (game_mode_stats.mode_summaries). #}
+{% if mode_stats and mode_stats.modes %}
+<div class="mb-4" data-testid="stats-game-modes">
+  <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+    <h3 class="text-sm font-semibold text-gray-900">Game modes</h3>
+    {% if mode_stats.top_earning_mode %}
+    <span class="text-xs text-gray-500 tabular-nums" data-testid="top-earning-mode">
+      Most points: <strong class="font-semibold text-gray-900">{{ mode_stats.top_earning_mode.name }}</strong> (+{{ mode_stats.top_earning_mode.net_points|digit_groups }} pt{{ mode_stats.top_earning_mode.net_points|pluralize }})
+    </span>
+    {% endif %}
+  </div>
+
+  {% if mode_stats.points_ranked %}
+  <div class="mb-3 p-3 bg-gray-50 border border-gray-200 rounded-xl" data-testid="points-by-mode">
+    <div class="card-label mb-2">Points by game mode</div>
+    <div class="space-y-1.5">
+      {% for m in mode_stats.points_ranked %}
+      <div class="flex items-center gap-2 text-xs">
+        <span class="inline-flex items-center gap-1.5 w-32 sm:w-36 shrink-0 text-gray-700 truncate">
+          <i class="fi {{ m.icon }} text-gray-500 shrink-0" aria-hidden="true"></i>
+          <span class="truncate">{{ m.name }}</span>
+        </span>
+        <div class="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
+          <div class="h-full rounded-full {% if forloop.first %}bg-gray-800{% else %}bg-gray-500{% endif %}" style="width: {{ m.bar_width_pct }}%"></div>
+        </div>
+        <span class="tabular-nums text-gray-700 whitespace-nowrap text-right w-24 shrink-0">+{{ m.net_points|digit_groups }} pt{{ m.net_points|pluralize }} <span class="text-gray-500">({{ m.share_pct }}%)</span></span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+    {% for m in mode_stats.modes %}
+    <button type="button"
+      class="group border border-gray-200 bg-white hover:bg-gray-50 hover:border-gray-300 rounded-xl p-3 text-left transition flex flex-col justify-between gap-1.5"
+      data-testid="mode-summary-btn-{{ m.key }}"
+      data-mode-modal-open="mode-summary-modal-{{ m.key }}"
+      aria-haspopup="dialog"
+      aria-controls="mode-summary-modal-{{ m.key }}">
+      <span class="flex items-center justify-between gap-1.5 w-full">
+        <span class="inline-flex items-center gap-1.5 min-w-0 text-xs font-semibold text-gray-700">
+          <i class="fi {{ m.icon }} text-gray-500 shrink-0" aria-hidden="true"></i>
+          <span class="truncate">{{ m.name }}</span>
+        </span>
+        {% if not m.unlocked %}
+        <i class="fi fi-rr-lock text-xs text-gray-400 shrink-0" aria-hidden="true" title="Unlocks at Level {{ m.level }}"></i>
+        {% else %}
+        <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0 group-hover:text-gray-700" aria-hidden="true"></i>
+        {% endif %}
+      </span>
+      <span class="block text-base font-semibold tabular-nums text-gray-900">
+        {% if m.net_points > 0 %}+{{ m.net_points|digit_groups }}{% elif m.net_points < 0 %}&minus;{{ m.abs_net_points|digit_groups }}{% else %}0{% endif %}
+        <span class="text-xs font-normal text-gray-500">pt{{ m.abs_net_points|pluralize }}</span>
+      </span>
+      <span class="block text-xs text-gray-500 truncate tabular-nums">{{ m.metric_label }}</span>
+    </button>
+    {% endfor %}
+  </div>
+
+  {% for m in mode_stats.modes %}
+  <dialog id="mode-summary-modal-{{ m.key }}" class="mode-summary-dialog" data-testid="mode-summary-modal-{{ m.key }}" aria-labelledby="mode-modal-title-{{ m.key }}">
+    <div class="bg-gray-50 border-b border-gray-200 px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
+      <h3 id="mode-modal-title-{{ m.key }}" class="text-base font-bold text-gray-900 flex items-center gap-2 min-w-0">
+        <i class="fi {{ m.icon }} text-gray-600 shrink-0" aria-hidden="true"></i>
+        <span class="truncate">{{ m.name }}</span>
+        {% if not m.unlocked %}
+        <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-200 text-gray-700 shrink-0">Level {{ m.level }}</span>
+        {% endif %}
+      </h3>
+      <button type="button"
+        class="inline-flex items-center justify-center w-8 h-8 rounded-md text-gray-500 hover:bg-gray-200 hover:text-gray-700 hit-area shrink-0"
+        data-mode-modal-close
+        aria-label="Close {{ m.name }} summary">
+        <i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="p-5 overflow-y-auto flex-1 min-h-0 space-y-4 text-left bg-white">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        {% for h in m.highlights %}
+        <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+          <div class="card-label">{{ h.label }}</div>
+          <div class="mt-1 text-lg font-semibold tabular-nums {{ h.value_class|default:'text-gray-900' }}">{{ h.value }}</div>
+          {% if h.sub %}<div class="text-xs text-gray-500">{{ h.sub }}</div>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+
+      {% if m.bars %}
+      <div data-testid="mode-modal-bars-{{ m.key }}">
+        <h4 class="card-label mb-2">{{ m.bars_heading }}</h4>
+        <div class="space-y-2">
+          {% for bar in m.bars %}
+          <div>
+            <div class="flex items-baseline justify-between gap-2 text-xs mb-1">
+              <span class="font-medium text-gray-800">{{ bar.label }}</span>
+              <span class="text-gray-500 tabular-nums">{{ bar.detail }}</span>
+            </div>
+            <div class="h-2 bg-gray-200 rounded-full overflow-hidden">
+              <div class="h-full rounded-full {{ bar.scale_class }}" style="width: {{ bar.pct }}%"></div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% elif not m.played %}
+      <p class="text-sm text-gray-500 p-3 bg-gray-50 border border-gray-200 rounded-lg">
+        You have not played {{ m.name }} yet.{% if not m.unlocked %} Unlocks at Level {{ m.level }}.{% endif %}
+      </p>
+      {% endif %}
+
+      {% if m.key == "source" and m.has_by_kind %}
+      <div>
+        <h4 class="card-label mb-2">Accuracy by fact type</h4>
+        {% if m.lit_experts %}
+        <p class="text-xs text-gray-600 mb-2">Literature expert in: {% for e in m.lit_experts %}<strong class="{% if e.rank == 'genus' %}italic{% endif %}">{{ e.branch }}</strong> ({{ e.rank }}){% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+        {% endif %}
+        {% if m.complete_experts %}
+        <p class="text-xs text-gray-600 mb-2">Complete expert in: {% for e in m.complete_experts %}<strong class="{% if e.rank == 'genus' %}italic{% endif %}">{{ e.branch }}</strong> ({{ e.rank }}){% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+        {% endif %}
+        {% include "beetles/includes/fact_kind_accuracy.html" with by_kind=m.by_kind %}
+      </div>
+      {% endif %}
+
+      {% if m.monthly|length > 1 %}
+      <div data-testid="mode-modal-monthly-{{ m.key }}">
+        <h4 class="card-label mb-2">Last six months</h4>
+        <div class="border border-gray-200 rounded-lg overflow-hidden">
+          <table class="w-full text-xs">
+            <thead class="bg-gray-50 text-gray-500 uppercase tracking-wider">
+              <tr>
+                <th class="py-1.5 pl-3 pr-2 text-left">Month</th>
+                <th class="py-1.5 px-2 text-right">Played</th>
+                <th class="py-1.5 pl-2 pr-3 text-left w-1/2">Accuracy</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for mo in m.monthly %}
+              <tr class="border-t border-gray-100">
+                <td class="py-1.5 pl-3 pr-2 text-gray-900 whitespace-nowrap">{{ mo.label }}</td>
+                <td class="py-1.5 px-2 text-right tabular-nums text-gray-700">{{ mo.played|digit_groups }}</td>
+                <td class="py-1.5 pl-2 pr-3">
+                  {% if mo.accuracy is not None %}
+                  <div class="flex items-center gap-2">
+                    <div class="flex-1 h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                      <div class="h-full rounded-full {{ mo.scale_class }}" style="width: {{ mo.pct }}%"></div>
+                    </div>
+                    <span class="text-gray-600 tabular-nums w-8 text-right">{{ mo.pct }}%</span>
+                  </div>
+                  {% else %}<span class="text-gray-500">&mdash;</span>{% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+
+      {% if m.loss_rows %}
+      <div data-testid="mode-modal-losses-{{ m.key }}">
+        <h4 class="card-label mb-2">Where you lost points (last 30 days)</h4>
+        <ul class="border border-gray-200 rounded-lg divide-y divide-gray-100 text-xs">
+          {% for lr in m.loss_rows %}
+          <li class="px-3 py-2 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-medium text-gray-900">{{ lr.label }}</div>
+              <div class="text-gray-500">{{ lr.detail }}</div>
+            </div>
+            <span class="tabular-nums font-semibold shrink-0 {% if lr.lost %}text-red-700{% else %}text-gray-500{% endif %}">{% if lr.lost %}&minus;{{ lr.lost|digit_groups }} pt{{ lr.lost|pluralize }}{% else %}0 pts{% endif %}</span>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="bg-gray-50 border-t border-gray-200 px-5 py-3 flex items-center justify-between gap-2 shrink-0">
+      {% if show_play_links and m.unlocked %}
+      <a href="{{ m.play_url }}" class="btn-primary" data-testid="mode-modal-play-{{ m.key }}"><i class="fi fi-rr-play text-xs" aria-hidden="true"></i> Play {{ m.name }}</a>
+      {% elif show_play_links %}
+      <a href="{% url 'game_unlocks' %}" class="text-xs text-gray-600 underline hover:text-gray-900 hit-area">Unlocks at Level {{ m.level }}</a>
+      {% else %}
+      <span></span>
+      {% endif %}
+      <button type="button" class="btn-secondary" data-mode-modal-close>Close</button>
+    </div>
+  </dialog>
+  {% endfor %}
+</div>
+{% endif %}

@@ -27,7 +27,7 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from . import fact_game, game, game_board, game_checked, game_discoveries, game_feedback, game_queue, game_levels, game_rewards, game_scoring, game_tips, game_trust, morph_game
+from . import fact_game, game, game_board, game_checked, game_discoveries, game_feedback, game_mode_stats, game_queue, game_levels, game_rewards, game_scoring, game_tips, game_trust, morph_game
 from . import game_answer_review, game_applied, game_crops, game_history_rounds, image_previews
 from . import game_grid_ladder, game_grow, game_warm
 from . import game_taxa as taxa_tree
@@ -584,8 +584,16 @@ def game_leaderboard(request):
             row["headline_accuracy"] = row.get(headline_key)
             row["headline_label"] = headline_label
             row["headline_title"] = headline_title
-    since = timezone.now() - timedelta(days=30)
-    recent = GameAnswer.objects.filter(player=request.user, answered_at__gte=since).select_related("points")
+    report = game_trust.player_report(request.user)
+    fact_summary = fact_game.reading_summary(request.user)
+    losses = game_mode_stats.all_mode_losses(request.user, days=30)
+    mode_stats = game_mode_stats.mode_summaries(
+        request.user,
+        fact_summary=fact_summary,
+        report=report,
+        losses=losses,
+    )
+    retro_summary = game_mode_stats.retroactive_summary(request.user)
     return render(request, "beetles/game_leaderboard.html", {
         "rows": rows,
         "tab": tab, "tabs": game_board.TABS,
@@ -593,10 +601,12 @@ def game_leaderboard(request):
         "resets_at": game_board.period_end(period),
         "last_week": game_board.last_week_top(),
         "branch_rank": branch_rank, "branch_value": branch_value,
-        "report": game_trust.player_report(request.user),
-        "losses": game_feedback.loss_summary(recent),
+        "report": report,
+        "losses": losses,
         "rank_standing": game_board.rank_standing(request.user),
-        "fact_summary": fact_game.reading_summary(request.user),
+        "fact_summary": fact_summary,
+        "mode_stats": mode_stats,
+        "retro_summary": retro_summary,
     })
 
 
@@ -777,14 +787,24 @@ def _onboarding(request):
 
 
 def _render_report(request, player):
-    since = timezone.now() - timedelta(days=30)
-    recent = GameAnswer.objects.filter(player=player, answered_at__gte=since).select_related("points")
+    report = game_trust.player_report(player)
+    fact_summary = fact_game.reading_summary(player)
+    losses = game_mode_stats.all_mode_losses(player, days=30)
+    mode_stats = game_mode_stats.mode_summaries(
+        player,
+        fact_summary=fact_summary,
+        report=report,
+        losses=losses,
+    )
+    retro_summary = game_mode_stats.retroactive_summary(player)
     return render(request, "beetles/game_report.html", {
         "player": player,
         "is_self": player == request.user,
-        "report": game_trust.player_report(player),
-        "losses": game_feedback.loss_summary(recent),
-        "fact_summary": fact_game.reading_summary(player),
+        "report": report,
+        "losses": losses,
+        "fact_summary": fact_summary,
+        "mode_stats": mode_stats,
+        "retro_summary": retro_summary,
     })
 
 

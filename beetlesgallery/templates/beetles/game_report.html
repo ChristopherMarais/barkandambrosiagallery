@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% load beetle_tags %}
+{% load static %}
 {% block title %}{% if is_self %}My performance{% else %}{{ player.username }} performance{% endif %} | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block mobile_header_tabs %}{% with section_tab_current="statistics" %}{% section_tabs as mobile_tabs %}{% if mobile_tabs|length > 1 %}
@@ -28,8 +29,8 @@
   <!-- Headline numbers -->
   <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
     <div class="p-4 bg-gray-50 border border-gray-200 rounded-lg">
-      <div class="card-label">Labelled</div>
-      <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ report.summary.labelled }}</div>
+      <div class="card-label">Labelled beetles</div>
+      <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ report.summary.labelled|digit_groups }}</div>
     </div>
     <div class="p-4 bg-gray-50 border border-gray-200 rounded-lg">
       <div class="card-label">Accuracy</div>
@@ -46,6 +47,8 @@
       <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ report.proven|length }}</div>
     </div>
   </div>
+
+  {% include "beetles/includes/game_mode_summaries.html" with mode_stats=mode_stats show_play_links=is_self %}
 
   <!-- Challenge level -->
   <div class="mb-8">
@@ -125,6 +128,8 @@
 
   {% if losses.answers %}<div class="mb-8">{% include "beetles/includes/game_losses.html" with losses=losses period="last 30 days" %}</div>{% endif %}
 
+  {% include "beetles/includes/game_retroactive_summary.html" with retro_summary=retro_summary expanded=True show_history_link=is_self %}
+
   <!-- By rank -->
   <div class="mb-8">
     <h2 class="text-lg font-semibold text-gray-900 mb-3">Accuracy by rank</h2>
@@ -197,7 +202,7 @@
         <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider">
           <tr>
             <th class="py-2 pl-4 pr-2 text-left">Month</th>
-            <th class="py-2 px-2 text-right">Labelled</th>
+            <th class="py-2 px-2 text-right">Labelled beetles</th>
             <th class="py-2 pl-2 pr-4 text-left w-1/2">Accuracy</th>
           </tr>
         </thead>
@@ -225,4 +230,8 @@
   </div>
   {% endif %}
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/game_mode_modals.js' %}"></script>
 {% endblock %}

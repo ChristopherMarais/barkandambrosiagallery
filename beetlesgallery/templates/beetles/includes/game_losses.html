@@ -1,18 +1,62 @@
-{% load beetle_tags %}{# Where points were lost on validated beetles. Needs ``losses`` from game_feedback.loss_summary; optional ``period`` and ``embedded`` (inside a modal). #}
+{% load beetle_tags %}{# Where points were lost on validated items. Needs ``losses`` from game_feedback.loss_summary or game_mode_stats.all_mode_losses; optional ``period`` and ``embedded`` (inside a modal). #}
 {% if losses.answers %}
 {% if embedded %}
 <div data-testid="losses">
-  <p class="text-xs text-gray-500 mb-3">{{ losses.answers|digit_groups }} checked beetle{{ losses.answers|pluralize }}{% if period %} &middot; {{ period }}{% endif %}</p>
+  <p class="text-xs text-gray-500 mb-3">{% if losses.has_non_beetle %}{{ losses.answers|digit_groups }} checked item{{ losses.answers|pluralize }}{% else %}{{ losses.answers|digit_groups }} checked beetle{{ losses.answers|pluralize }}{% endif %}{% if period %} &middot; {{ period }}{% endif %}</p>
 {% else %}
 <section class="p-4 bg-white border border-gray-200 rounded-2xl" data-testid="losses">
   <div class="flex items-baseline justify-between gap-2 mb-2">
     <h2 class="text-base font-semibold text-gray-900">Where you lost points</h2>
-    <span class="text-xs text-gray-500">{{ losses.answers|digit_groups }} checked beetle{{ losses.answers|pluralize }}{% if period %} &middot; {{ period }}{% endif %}</span>
+    <span class="text-xs text-gray-500">{% if losses.has_non_beetle %}{{ losses.answers|digit_groups }} checked item{{ losses.answers|pluralize }}{% else %}{{ losses.answers|digit_groups }} checked beetle{{ losses.answers|pluralize }}{% endif %}{% if period %} &middot; {{ period }}{% endif %}</span>
   </div>
 {% endif %}
   {% if not losses.lost %}
-  <p class="text-sm text-green-700"><i class="fi fi-rr-check"></i> Nothing lost: every checked beetle was fully correct.</p>
+  <p class="text-sm text-green-700"><i class="fi fi-rr-check"></i> {% if losses.has_non_beetle %}Nothing lost: every checked item was fully correct.{% else %}Nothing lost: every checked beetle was fully correct.{% endif %}</p>
   {% else %}
+  {% if losses.worst_mode %}
+  <div class="mb-3 px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-xs sm:text-sm text-red-900 flex items-center justify-between gap-2" data-testid="losses-worst-mode">
+    <span class="inline-flex items-center gap-1.5 min-w-0">
+      <i class="fi {{ losses.worst_mode.icon }} text-red-700 shrink-0" aria-hidden="true"></i>
+      <span class="truncate">Most points lost in: <strong>{{ losses.worst_mode.name }}</strong></span>
+    </span>
+    <span class="tabular-nums font-semibold text-red-700 shrink-0">&minus;{{ losses.worst_mode.lost|digit_groups }} pt{{ losses.worst_mode.lost|pluralize }}</span>
+  </div>
+  {% endif %}
+  {% if losses.by_mode %}
+  <div class="mb-4" data-testid="losses-by-mode">
+    <table class="w-full text-sm">
+      <thead class="text-[11px] uppercase tracking-wider text-gray-500">
+        <tr>
+          <th class="text-left font-semibold pb-1">Game mode</th>
+          <th class="text-right font-semibold pb-1 px-2">Validated</th>
+          <th class="text-right font-semibold pb-1 px-2">Wrong</th>
+          <th class="text-left font-semibold pb-1 px-2 hidden sm:table-cell w-1/4">Share</th>
+          <th class="text-right font-semibold pb-1">Lost (pts)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in losses.by_mode %}
+        <tr class="border-t border-gray-100">
+          <td class="py-1.5 text-gray-900"><span class="inline-flex items-center gap-1.5"><i class="fi {{ m.icon }} text-gray-500 text-xs shrink-0" aria-hidden="true"></i><span>{{ m.name }}</span></span></td>
+          <td class="py-1.5 px-2 text-right tabular-nums text-gray-700">{{ m.checked|digit_groups }}</td>
+          <td class="py-1.5 px-2 text-right tabular-nums {% if m.wrong %}text-red-700{% else %}text-gray-500{% endif %}">{{ m.wrong|digit_groups }}</td>
+          <td class="py-1.5 px-2 hidden sm:table-cell">
+            {% if m.lost %}
+            <div class="flex items-center gap-1.5">
+              <div class="flex-1 h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                <div class="h-full rounded-full bg-red-500" style="width: {{ m.share_pct }}%"></div>
+              </div>
+              <span class="text-xs text-gray-500 tabular-nums w-8 text-right">{{ m.share_pct }}%</span>
+            </div>
+            {% else %}<span class="text-gray-500">&mdash;</span>{% endif %}
+          </td>
+          <td class="py-1.5 text-right tabular-nums font-semibold {% if m.lost %}text-red-700{% else %}text-gray-500{% endif %}">{% if m.lost %}&minus;{{ m.lost|digit_groups }}{% else %}0{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
   {% if losses.ranks %}
   <table class="w-full text-sm">
     <thead class="text-[11px] uppercase tracking-wider text-gray-500">
