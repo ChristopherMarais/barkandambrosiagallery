@@ -769,7 +769,7 @@ class GlanceOnlyOpenAndTaxonomyDetailsPlacementTests(KnowledgeCase):
         # Model choice keeps DB value "organisms" with updated display label
         self.assertEqual(KnowledgeFact.Section.ORGANISMS.value, "organisms")
         self.assertEqual(KnowledgeFact.Section.ORGANISMS.label, "Pathogens, parasites and predators")
-        self.assertEqual(areas.LABELS[areas.FACTS_ORGANISMS], "Edit pathogens, parasites & associates")
+        self.assertEqual(areas.LABELS[areas.FACTS_ORGANISMS], "Edit pathogens, parasites and associates")
         self.assertEqual(dict(knowledge.SHARED)["enemies"], "Pathogens, parasites and predators")
 
         # Species without organism facts reports both split labels in gaps
