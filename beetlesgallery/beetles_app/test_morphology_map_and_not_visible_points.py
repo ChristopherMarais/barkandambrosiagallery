@@ -352,10 +352,11 @@ class MorphologyMapRenderedPagesTests(MorphGameBase):
         self.assertIn('aria-label="Play Morphology Map"', home_html)
         self.assertNotIn("Morpho Locate", home_html)
 
-        # 2. Game Home (locked Morphology for Level 1 player)
+        # 2. Game Home (Level 1 player: Morphology Map is open from Level 1, Morphology Picker unlocks at Level 3)
         GamePreference.objects.filter(player=self.player).update(kept_perks=[], granted_perks=[])
         locked_home_html = self.client.get(reverse("game_home")).content.decode("utf-8")
-        self.assertIn('aria-label="Morphology Map: unlocks at level 5"', locked_home_html)
+        self.assertIn('aria-label="Play Morphology Map"', locked_home_html)
+        self.assertIn('aria-label="Morphology Picker: unlocks at level 3"', locked_home_html)
         self.assertIn(">Morphology Map<", locked_home_html)
         self.assertNotIn("Morpho Locate", locked_home_html)
 

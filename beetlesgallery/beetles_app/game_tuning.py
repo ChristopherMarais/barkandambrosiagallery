@@ -204,7 +204,7 @@ GROUPS = [
            "Share of known spot-check items for proven experts so about 90% of their effort goes to open work.",
            0.01, 0.5, 0.01),
     ]),
-    ("Morphology: Morphology Map and Morpho Pair", [
+    ("Morphology: Morphology Map and Morphology Picker", [
         _t("GAME_POINTS_MORPH_OPEN_PIN", "Morphology Map: open pin (medium part)", 3.0,
            "Base upfront points for an open anatomy pin on a medium part (scaled 0.7x for large parts, 1.5x for fine parts, rounded to 0.5).",
            0, 50, 0.5),
@@ -220,8 +220,8 @@ GROUPS = [
         _t("GAME_POINTS_MORPH_WRONG", "Morphology Map: wrong legacy trait option", 5.0,
            "Penalty magnitude for a wrong trait option on legacy Morphology Map trait checks.",
            0, 50, 0.5),
-        _t("GAME_POINTS_MORPH_MATCH", "Morpho Pair: correct beetle", 20.0,
-           "Points for pairing the matching beetle in Morpho Pair or spotlight multiple choice (a wrong pick costs half).",
+        _t("GAME_POINTS_MORPH_MATCH", "Morphology Picker: correct beetle", 20.0,
+           "Points for pairing the matching beetle in Morphology Picker or spotlight multiple choice (a wrong pick costs half).",
            0, 50, 0.5),
     ]),
 ]
@@ -383,8 +383,8 @@ def examples():
          + scale_part_points(v["GAME_POINTS_MORPH_BONUS"], RADIUS_MEDIUM)),
         ("Morphology Map", "Not visible in this photo (open or agreed)", v["GAME_POINTS_MORPH_NOT_VISIBLE"]),
         ("Morphology Map", "Not visible in this photo (part visible in reference)", 0.0),
-        ("Morpho Pair", "Correct beetle", v["GAME_POINTS_MORPH_MATCH"]),
-        ("Morpho Pair", "Wrong beetle", -0.5 * v["GAME_POINTS_MORPH_MATCH"]),
+        ("Morphology Picker", "Correct beetle", v["GAME_POINTS_MORPH_MATCH"]),
+        ("Morphology Picker", "Wrong beetle", -0.5 * v["GAME_POINTS_MORPH_MATCH"]),
     ]
     return [(game, what, round(p, 2)) for game, what, p in rows]
 

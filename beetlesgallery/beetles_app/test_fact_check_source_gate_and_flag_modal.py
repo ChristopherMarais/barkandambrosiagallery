@@ -339,7 +339,10 @@ class MorphologyAndTaxonomyFlagUnificationTests(MorphGameBase):
         html = resp.content.decode("utf-8")
         self.assertIn('id="flag-fact-dialog"', html)
         self.assertIn("flag_fact_modal.js", html)
-        self.assertIn("Open the source first before choosing an answer.", html)
+        self.assertIn("js/fact_game.js", html)
+        self.assertIn("window.FactGameCard.createHost(", html)
+        fg_js = (STATIC_JS / "fact_game.js").read_text(encoding="utf-8")
+        self.assertIn("Open the source first before choosing an answer.", fg_js)
 
 
 class StaticJsAndCopyGuardsTests(SimpleTestCase):

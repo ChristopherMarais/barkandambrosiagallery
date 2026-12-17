@@ -7,9 +7,9 @@ player has played and how far their answers can be trusted. Reliability can go d
 levels are kept only while the answers stay good.
 
     level  name                         points  reliability  unlocks
-    1      Egg                               0       -       Orientation, Similarity, Morpho Locate
+    1      Egg                               0       -       Orientation, Similarity, Morphology Map
     2      Larva                            50       -       Odd One Out, Fact Check, and choosing your game
-    3      Pupa                            150      35%      Find Them All, Morpho Pair; focus on one subfamily; more photos of each beetle
+    3      Pupa                            150      35%      Find Them All, Morphology Picker; focus on one subfamily; more photos of each beetle
     4      Teneral                         400      50%      Naming; focus on one tribe; lighting
     5      Tunnel master                   800      60%      focus on one genus
     6      Gallery engineer               1500      70%      your labels go to curators as suggestions
@@ -68,8 +68,8 @@ PERKS = {
     ),
 }
 
-# (points, reliability, name, perks). Games open easiest first: Orientation, Similarity, and Morpho Locate at
-# Level 1; Odd One Out and Fact Check at Level 2; Find Them All and Morpho Pair at Level 3; Naming at Level 4.
+# (points, reliability, name, perks). Games open easiest first: Orientation, Similarity, and Morphology Map at
+# Level 1; Odd One Out and Fact Check at Level 2; Find Them All and Morphology Picker at Level 3; Naming at Level 4.
 LEVELS = [
     (0, 0.0, "Egg", []),
     (50, 0.0, "Larva", [ODD_ONE_OUT, FACT_CHECK, CHOOSE_GAME]),
@@ -284,17 +284,17 @@ def proposal_level():
 
 
 def morph_locate_level():
-    """1-based level that opens Morpho Locate (available from Level 1)."""
+    """1-based level that opens Morphology Map (available from Level 1)."""
     return 1
 
 
 def morph_pair_level():
-    """1-based level that unlocks Morpho Pair."""
+    """1-based level that unlocks Morphology Picker."""
     return perk_level(MORPH_PAIR)
 
 
 def morph_level():
-    """1-based level that unlocks Morpho Pair (backward-compatible alias)."""
+    """1-based level that unlocks Morphology Picker (backward-compatible alias)."""
     return perk_level(MORPHOLOGY)
 
 
@@ -306,7 +306,7 @@ def fact_check_level():
 FACT_MIN_SESSION_ANSWERS = 0
 FACT_SKIP_COOLDOWN_STREAK = 3
 
-# Easy visual modes ease down gracefully as players advance toward Naming and Morpho Pair experts
+# Easy visual modes ease down gracefully as players advance toward Naming and Morphology Picker experts
 _ORIENT_WEIGHTS = {1: 0.35, 2: 0.20, 3: 0.10}
 _MORPH_LOCATE_WEIGHTS = {1: 0.20, 2: 0.15, 3: 0.12, 4: 0.10, 5: 0.08, 6: 0.07}
 

@@ -172,7 +172,7 @@ class MorphologyPickerUIAndTemplateTests(MorphGameBase):
         self.assertIn('value="none_match"', card_html)
         self.assertIn("None of the visible beetles match", card_html)
         self.assertIn('data-testid="mg-answer"', card_html)
-        self.assertIn(">Submit<kbd", card_html)
+        self.assertIn("<span>Submit</span><kbd", card_html)
         self.assertIn("mg-match-grid--4", card_html)
 
         # No prose em-dashes or spaced en-dashes in rendered page

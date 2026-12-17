@@ -457,16 +457,21 @@ class MorphMapCommunityPinsTests(PageBehaviourCase):
 
         root = Path(__file__).resolve().parents[1]
         morph_tpl = (root / "templates" / "beetles" / "morph_game.html").read_text(encoding="utf-8")
+        morph_dialogs = (root / "templates" / "beetles" / "includes" / "morph_game_dialogs.html").read_text(encoding="utf-8")
         mixed_tpl = (root / "templates" / "beetles" / "game_play.html").read_text(encoding="utf-8")
         overlay_js = (root / "static" / "js" / "morph_pin_overlay.js").read_text(encoding="utf-8")
         morph_js = (root / "static" / "js" / "morph_game.js").read_text(encoding="utf-8")
         morph_css = (root / "static" / "css" / "morph_game.css").read_text(encoding="utf-8")
 
         self.assertIn("js/morph_pin_overlay.js", morph_tpl)
-        self.assertIn('id="mg-lightbox-overlay"', morph_tpl)
+        self.assertIn('include "beetles/includes/morph_game_dialogs.html"', morph_tpl)
+        self.assertIn('id="mg-lightbox-overlay"', morph_dialogs)
         self.assertIn("js/morph_pin_overlay.js", mixed_tpl)
-        self.assertIn("MorphPinOverlay.positionOverlayPins", mixed_tpl)
-        self.assertIn(".mg-community-cluster", mixed_tpl)
+        self.assertIn('include "beetles/includes/morph_game_dialogs.html"', mixed_tpl)
+        self.assertIn("css/morph_game.css", mixed_tpl)
+        self.assertIn("js/morph_game.js", mixed_tpl)
+        self.assertIn("window.MorphGameCard.createHost(", mixed_tpl)
+        self.assertIn("MorphPinOverlay.positionOverlayPins", morph_js)
 
         self.assertIn("clusterCommunityPins", overlay_js)
         self.assertIn("renderCommunityPins", overlay_js)

@@ -49,7 +49,7 @@ def wrong_points():
 
 
 def match_points():
-    """Points for correctly matching the beetle in Morpho Pair or spotlight MCQ."""
+    """Points for correctly matching the beetle in Morphology Picker or spotlight MCQ."""
     return float(game_setting("GAME_POINTS_MORPH_MATCH", rules.MATCH_POINTS))
 
 
@@ -442,7 +442,7 @@ def rescore_part(beetle_id, body_part, *, consensus_row=None, sync_players=True)
 def recompute_consensus(beetle_id, body_part, *, subject="", body_region="", rescore_answers=True):
     """
     Recompute spatial consensus for one ``(beetle_id, body_part)`` from distinct reliable players' answers
-    (including Morpho Locate pins/not-visible calls and Morphology Picker per-tile not-visible calls).
+    (including Morphology Map pins/not-visible calls and Morphology Picker per-tile not-visible calls).
 
     - Never overwrites a ``curator_verified=True`` pin's coordinates or ``not_visible`` call (still refreshes counts).
     - Promotes ``settled=True`` automatically when enough ``proven`` players cluster tightly within ``pin_radius``

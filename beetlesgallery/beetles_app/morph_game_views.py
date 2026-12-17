@@ -101,18 +101,18 @@ def _safe_refused_message(exc, fallback="Request could not be processed."):
 
 
 def _morph_pair_locked(info):
-    """Whether Morpho Pair is gated behind its level perk (Level 3; Morpho Locate is open from Level 1)."""
+    """Whether Morphology Picker is gated behind its level perk (Level 3; Morphology Map is open from Level 1)."""
     morph_perk = getattr(game_levels, "MORPH_PAIR", getattr(game_levels, "MORPHOLOGY", None))
     return bool(morph_perk and morph_perk not in info["perks"])
 
 
 def _morph_locked(info):
-    """Backward-compatible alias for Morpho Pair gating."""
+    """Backward-compatible alias for Morphology Picker gating."""
     return _morph_pair_locked(info)
 
 
 def _row_is_locked_pair(user, raw_id, info):
-    """True when ``raw_id`` refers to a MATCH_BEETLE row belonging to ``user`` while Morpho Pair is locked."""
+    """True when ``raw_id`` refers to a MATCH_BEETLE row belonging to ``user`` while Morphology Picker is locked."""
     if not _morph_pair_locked(info):
         return False
     clean_id = str(raw_id or "").strip()

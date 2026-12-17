@@ -1101,9 +1101,6 @@
   .scroll-mt-16 {
     scroll-margin-top: calc(var(--spacing) * 16);
   }
-  .scroll-mt-24 {
-    scroll-margin-top: calc(var(--spacing) * 24);
-  }
   .list-outside {
     list-style-position: outside;
   }
@@ -1345,10 +1342,6 @@
   .rounded-t {
     border-top-left-radius: 0.25rem;
     border-top-right-radius: 0.25rem;
-  }
-  .rounded-t-2xl {
-    border-top-left-radius: var(--radius-2xl);
-    border-top-right-radius: var(--radius-2xl);
   }
   .rounded-t-sm {
     border-top-left-radius: var(--radius-sm);
@@ -2466,9 +2459,6 @@
   .disabled\:hover\:bg-transparent:disabled:hover {
     background-color: transparent;
   }
-  .has-checked\:border-gray-600:has(:checked) {
-    border-color: var(--color-gray-600);
-  }
   .has-checked\:border-gray-700:has(:checked) {
     border-color: var(--color-gray-700);
   }
@@ -2545,9 +2535,6 @@
     .sm\:max-w-2xl {
       max-width: var(--container-2xl);
     }
-    .sm\:max-w-md {
-      max-width: var(--container-md);
-    }
     .sm\:min-w-0 {
       min-width: 0px;
     }
@@ -2589,9 +2576,6 @@
     }
     .sm\:gap-y-1\.5 {
       row-gap: calc(var(--spacing) * 1.5);
-    }
-    .sm\:rounded-2xl {
-      border-radius: var(--radius-2xl);
     }
     .sm\:p-0 {
       padding: 0px;

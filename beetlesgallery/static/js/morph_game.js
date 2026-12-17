@@ -2675,7 +2675,7 @@
         }
     });
 
-    // Selection changes (Morpho Locate radios + Morphology Picker checkboxes & None of the visible beetles match)
+    // Selection changes (Morphology Map radios + Morphology Picker checkboxes & None of the visible beetles match)
     root.addEventListener("change", function (event) {
         var target = event.target;
         if (!target || !target.form) {
