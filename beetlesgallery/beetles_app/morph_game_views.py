@@ -369,7 +369,7 @@ def flag(request):
             sent,
             exc_info=True,
         )
-        return JsonResponse({"error": _safe_refused_message(exc, fallback="Unable to submit flag.")}, status=400)
+        return JsonResponse({"error": "Unable to submit flag."}, status=400)
     html = render_to_string(
         "beetles/includes/fact_game_flagged.html",
         {"species": morph_game.species_link(row)},
