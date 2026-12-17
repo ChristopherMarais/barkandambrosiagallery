@@ -36,7 +36,7 @@ MORPH_ATTRIBUTE_TERMS = (
     ("Vestiture", "Surface covering of fine hairs (setae), bristles, or flattened scales, including their length, density, and arrangement."),
     ("Armature", "Raised projections such as tiny denticles, granules, tubercles, or larger spines along margins, pronotum, or declivity."),
     ("Slope & curvature", "Angle and contour of a surface (such as flat, convex, concave, steep, or gradually descending), especially on the frons and elytral declivity."),
-    ("Relief", "Vertical contour of a surface — whether elevated, flat, grooved, or impressed (sulcate or concave)."),
+    ("Relief", "Vertical contour of a surface, such as elevated, flat, grooved, or impressed (sulcate or concave)."),
     ("Ratio / proportions", "Relative length-to-width or part-to-part proportions used to quantify body or structure shape."),
 )
 
@@ -100,7 +100,7 @@ MORPH_PART_TERMS = (
     ("Elytral humeral angle", "Anterior outer shoulder corner of each elytron near its base.", ("humeral angle", "humeral angles", "humerus", "humeri", "humeral")),
     ("Striae", "Longitudinal rows of punctures or grooves running lengthwise along each elytron.", ("stria", "strial", "elytral stria", "elytral striae")),
     ("Interstriae", "Longitudinal intervals lying between adjacent striae on the elytra, numbered outward from the suture.", ("interstria", "interstrial", "elytral interstria", "elytral interstriae", "interstice", "interstices")),
-    ("Suture", "Seam where two cuticular plates meet — either the midline join of the closed elytra or a sensory groove across the antennal club.", ("sutures", "club suture", "antennal suture")),
+    ("Suture", "Seam where two cuticular plates meet: either the midline join of the closed elytra or a sensory groove across the antennal club.", ("sutures", "club suture", "antennal suture")),
     # Legs
     ("Coxa", "Basal segment of a leg articulating inside a socket on the underside of the thorax.", ("coxae", "coxal")),
     ("Procoxa", "Basal segment (coxa) of the foreleg on the underside of the prothorax.", ("procoxae", "procoxal", "forecoxa")),
@@ -411,15 +411,15 @@ MORPH_GLOSSARY_SOURCES = (
         "url": "",
     },
     {
-        "citation": "Hulcr, J., Atkinson, T. H. et al. — Bark Beetle Genera of the United States (illustrated glossary).",
+        "citation": "Hulcr, J., Atkinson, T. H. et al. Bark Beetle Genera of the United States (illustrated glossary).",
         "url": "https://idtools.org/tools/1025/index.php?page=105",
     },
     {
-        "citation": "Atkinson, T. H. — Bark and Ambrosia Beetles of the World.",
+        "citation": "Atkinson, T. H. Bark and Ambrosia Beetles of the World.",
         "url": "https://www.barkbeetles.info",
     },
     {
-        "citation": "Coleoptera Anatomy Ontology (COLAO) — OBO Foundry.",
+        "citation": "Coleoptera Anatomy Ontology (COLAO), OBO Foundry.",
         "url": "https://obofoundry.org/ontology/colao",
     },
 )

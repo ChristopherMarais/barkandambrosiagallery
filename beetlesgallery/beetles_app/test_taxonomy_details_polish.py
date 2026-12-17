@@ -557,6 +557,24 @@ class MorphologyGlossaryModuleAndEndpointTests(KnowledgeCase):
         self.assertTrue(any("Harris" in s["citation"] for s in data["sources"]))
         self.assertTrue(any("Torre-Bueno" in s["citation"] for s in data["sources"]))
 
+    def test_morphology_glossary_uses_no_em_dashes_or_spaced_en_dashes(self):
+        payload = morph_glossary.full_glossary_payload()
+        for entry in payload["terms"]:
+            for field in ("term", "definition"):
+                val = entry[field]
+                self.assertNotIn("\u2014", val, f"Em-dash in {entry['term']} ({field})")
+                self.assertNotIn(" \u2013 ", val, f"Spaced en-dash in {entry['term']} ({field})")
+        for src in payload["sources"]:
+            cit = src["citation"]
+            self.assertNotIn("\u2014", cit, f"Em-dash in source: {cit}")
+            self.assertNotIn(" \u2013 ", cit, f"Spaced en-dash in source: {cit}")
+        tpl = (
+            Path(settings.BASE_DIR) / "beetlesgallery" / "templates" / "beetles" / "includes" / "taxon_facts.html"
+        ).read_text(encoding="utf-8")
+        dlg_src = tpl[tpl.index('id="kg-morph-glossary-dialog"'):tpl.index("</dialog>", tpl.index('id="kg-morph-glossary-dialog"'))]
+        for forbidden in ("\u2014", "&mdash;", " \u2013 ", " &ndash; "):
+            self.assertNotIn(forbidden, dlg_src)
+
 
 class MedianSizeTests(KnowledgeCase):
     """Requirement 6: Median size measurement computed and displayed in the Size section."""
