@@ -56,7 +56,9 @@
     if (meta && meta.content) return meta.content;
     var inp = document.querySelector('input[name="csrfmiddlewaretoken"]');
     if (inp && inp.value) return inp.value;
-    var match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    var staging = document.cookie.match(/(?:^|;\s*)staging_csrftoken=([^;]+)/);
+    if (staging) return decodeURIComponent(staging[1]);
+    var match = document.cookie.match(/(?:^|;\s*)(?:staging_)?csrftoken=([^;]+)/);
     return match ? decodeURIComponent(match[1]) : "";
   }
 

@@ -45,7 +45,9 @@
   function csrfToken() {
     const meta = document.querySelector('meta[name="csrf-token"]');
     if (meta && meta.content) return meta.content;
-    const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    const staging = document.cookie.match(/(?:^|;\s*)staging_csrftoken=([^;]+)/);
+    if (staging) return decodeURIComponent(staging[1]);
+    const match = document.cookie.match(/(?:^|;\s*)(?:staging_)?csrftoken=([^;]+)/);
     return match ? decodeURIComponent(match[1]) : "";
   }
 

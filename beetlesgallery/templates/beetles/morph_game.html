@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static beetle_tags %}
-{% block title %}Morphology | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+{% block title %}{{ page_title|default:"Morphology" }} | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {# Full-viewport game shell: site notice and section tabs stay on the game home instead (matches game_play.html) #}
 {% block site_notice %}{% endblock %}
@@ -29,7 +29,7 @@
       <i class="fi fi-rr-cross-small" aria-hidden="true"></i><span class="sr-only">Exit</span><kbd class="kbd" aria-hidden="true">Esc</kbd>
     </a>
     <div class="mg-header-center">
-      <h1 class="page-title">Morphology</h1>
+      <h1 class="page-title">{{ page_title|default:"Morphology" }}</h1>
     </div>
     <div class="mg-header-right">
       <span id="mg-goal-chip"
@@ -77,6 +77,7 @@
       <input type="hidden" name="group" id="mg-input-group" value="{{ group|default:'' }}">
     </form>
 
+    {% if not locked_submode %}
     <div class="mg-submode-row">
       <div class="mg-submode-bar" role="group" aria-label="Morphology mode" data-testid="mg-submode-bar">
         <button type="button" data-mg-submode="" data-testid="mg-submode-all"
@@ -84,12 +85,13 @@
           aria-pressed="{% if not submode %}true{% else %}false{% endif %}">All</button>
         <button type="button" data-mg-submode="locate" data-testid="mg-submode-locate"
           class="mg-submode-btn{% if submode == 'locate' %} mg-submode-active{% endif %}"
-          aria-pressed="{% if submode == 'locate' %}true{% else %}false{% endif %}">Locate &amp; Check</button>
+          aria-pressed="{% if submode == 'locate' %}true{% else %}false{% endif %}">Morpho Locate</button>
         <button type="button" data-mg-submode="match" data-testid="mg-submode-match"
           class="mg-submode-btn{% if submode == 'match' %} mg-submode-active{% endif %}"
-          aria-pressed="{% if submode == 'match' %}true{% else %}false{% endif %}">Match the Beetle</button>
+          aria-pressed="{% if submode == 'match' %}true{% else %}false{% endif %}">Morpho Pair</button>
       </div>
     </div>
+    {% endif %}
 
     <div id="mg-card" class="mg-card-host" aria-live="polite"{% if initial_card %} data-mg-preloaded="1"{% endif %}>
       {% if initial_card %}{{ initial_card|safe }}{% else %}<div class="mg-wait"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>{% endif %}
@@ -276,11 +278,11 @@
     <div class="page-info-body">
       <dl class="page-info-list">
         <div>
-          <dt>Locate &amp; Check</dt>
+          <dt>Morpho Locate</dt>
           <dd>Tap the requested body part directly on the specimen photo to place a pin. Tap the pin again to remove it, or tap elsewhere to move it. Open pins earn +10 pts upfront plus +8 pts once consensus settles; verified gold pin checks earn +15 pts (or -15 pts on a miss).</dd>
         </div>
         <div>
-          <dt>Match the Beetle</dt>
+          <dt>Morpho Pair</dt>
           <dd>Compare four specimen photos and choose the beetle that displays the target morphological trait (+20 pts right, -10 pts wrong).</dd>
         </div>
         <div>

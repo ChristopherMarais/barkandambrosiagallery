@@ -75,7 +75,7 @@
   </div>
   <div id="recap-losses-body" class="gem-body" data-testid="recap-losses-body"></div>
   <div class="gem-foot gem-losses-foot">
-    <a href="{% url 'game_report' %}" class="gem-report-link" data-testid="recap-losses-full-report">Full performance report</a>
+    {% if areas.game_statistics %}<a href="{% url 'game_report' %}" class="gem-report-link" data-testid="recap-losses-full-report">Full performance report</a>{% endif %}
     <button type="button" class="btn-secondary" data-recap-losses-close>Close</button>
   </div>
 </dialog>
