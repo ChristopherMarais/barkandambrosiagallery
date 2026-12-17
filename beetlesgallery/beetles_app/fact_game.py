@@ -1204,7 +1204,7 @@ def _build_distractors(
         for s2 in other_src_subjects[:12]:
             s2_name = species_names[s2]
             for s3, sec3, pred3, lbl3, tgt3, grp3, _reg3, asp3, sex3 in src_fact_sample[:30]:
-                if s3 == s2 or sec3 not in allowed_set:
+                if s3 == s2 or sec3 not in allowed_set or (sec3 == section and lbl3 == like.label):
                     continue
                 g3 = rules.grain(sec3, lbl3, tgt3, asp3)
                 if not g3:
