@@ -1,13 +1,43 @@
-{% comment %}Correcting one fact, adding a source to it, or removing it: part of its pop-up (fact_card.html).{% endcomment %}
+{% comment %}Correcting one fact, adding a source to it, or deleting it: part of its pop-up (fact_card.html).{% endcomment %}
 <div class="kg-edit" data-testid="edit-fact">
-  <form method="post" action="{% url 'fact_edit' fact.fact_id %}" class="kg-form" data-kg-form data-kg-confirm="Are you sure you want to save this fact update?">{% csrf_token %}<input type="hidden" name="seen" value="{{ code }}">
-    <fieldset class="kg-what-to-do"><legend class="sr-only">What do you want to do?</legend>
-      {% if boxes %}<label><input type="radio" name="kind" value="correct"{% if not edit_draft or edit_draft.kind == "correct" %} checked{% endif %}> Correct it</label>{% endif %}
-      <label><input type="radio" name="kind" value="source"{% if edit_draft.kind == "source" or not boxes and not edit_draft %} checked{% endif %}> Add a source</label>
-      <label><input type="radio" name="kind" value="remove"{% if edit_draft.kind == "remove" %} checked{% endif %}> Remove it</label>
-    </fieldset>
-    {% include "beetles/includes/fact_boxes.html" with draft=edit_draft %}
-    <p class="kg-note"><span class="kg-for-correct">Leave the source empty when one that is listed here says so. </span><span class="kg-for-source">The citation is only needed when the source is not in our list yet. </span>Your name is shown beside the update.</p>
-    <div class="kg-form-end"><button class="btn-primary">Save</button></div>
+  <form method="post" action="{% url 'fact_edit' fact.fact_id %}" class="kg-form kg-edit-form" data-kg-form data-kg-edit-form data-kg-kind="{{ edit_kind|default:'correct' }}" data-kg-confirm="Are you sure you want to save this fact update?" data-kg-confirm-delete="Are you sure you want to delete this fact from the taxon page?">{% csrf_token %}<input type="hidden" name="seen" value="{{ code }}">
+    <div class="kg-edit-tabs" role="tablist" aria-label="Edit fact action" data-testid="edit-fact-tabs">
+      {% if boxes %}
+      <label class="kg-edit-tab{% if edit_kind == 'correct' %} is-active{% endif %}" role="tab" aria-selected="{% if edit_kind == 'correct' %}true{% else %}false{% endif %}" tabindex="{% if edit_kind == 'correct' %}0{% else %}-1{% endif %}" data-kg-tab="correct" data-testid="edit-tab-correct">
+        <input type="radio" name="kind" value="correct" class="sr-only" tabindex="-1"{% if edit_kind == "correct" %} checked{% endif %}>
+        <span>Correct</span>
+      </label>
+      {% endif %}
+      <label class="kg-edit-tab{% if edit_kind == 'source' %} is-active{% endif %}" role="tab" aria-selected="{% if edit_kind == 'source' %}true{% else %}false{% endif %}" tabindex="{% if edit_kind == 'source' %}0{% else %}-1{% endif %}" data-kg-tab="source" data-testid="edit-tab-source">
+        <input type="radio" name="kind" value="source" class="sr-only" tabindex="-1"{% if edit_kind == "source" %} checked{% endif %}>
+        <span>Add source</span>
+      </label>
+      <label class="kg-edit-tab kg-edit-tab--danger{% if edit_kind == 'remove' %} is-active{% endif %}" role="tab" aria-selected="{% if edit_kind == 'remove' %}true{% else %}false{% endif %}" tabindex="{% if edit_kind == 'remove' %}0{% else %}-1{% endif %}" data-kg-tab="remove" data-testid="edit-tab-delete">
+        <input type="radio" name="kind" value="remove" class="sr-only" tabindex="-1"{% if edit_kind == "remove" %} checked{% endif %}>
+        <span>Delete</span>
+      </label>
+    </div>
+
+    <div class="kg-edit-panel" role="tabpanel">
+      {% if boxes %}<p class="kg-tab-help kg-for-correct">Edit the fields below. Only add a source if a new publication supports this change.</p>{% endif %}
+      <p class="kg-tab-help kg-for-source-only">Attach another published source that supports this fact.</p>
+      <div class="kg-danger-callout kg-for-remove" data-testid="delete-fact-warning">
+        <i class="fi fi-rr-triangle-warning" aria-hidden="true"></i>
+        <span>Deleting removes this fact from the taxon page. You can undo it later from Updates.</span>
+      </div>
+
+      {% include "beetles/includes/fact_boxes.html" with draft=edit_draft collapsible_source=True source_open=source_open dynamic_note=True initial_kind=edit_kind %}
+
+      <div class="kg-edit-foot">
+        <p class="kg-note kg-edit-foot-note">Your username is shown beside the update.</p>
+        <div class="kg-form-end">
+          <button type="submit" class="btn-primary kg-edit-submit" data-kg-edit-submit data-testid="edit-fact-submit">
+            {% if boxes %}<span class="kg-for-correct">Save correction</span>{% endif %}
+            <span class="kg-for-source-only">Add source</span>
+            <span class="kg-for-remove">Delete fact</span>
+          </button>
+        </div>
+      </div>
+    </div>
   </form>
 </div>

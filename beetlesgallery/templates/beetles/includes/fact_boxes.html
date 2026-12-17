@@ -1,12 +1,35 @@
 {% comment %}The boxes of a form about a fact (knowledge_words.boxes): what it says, then its source. draft: what was typed.{% endcomment %}
+{% if boxes %}
+<div class="kg-fields kg-for-correct">
 {% for box in boxes %}
-<label class="kg-field kg-for-correct"><span>{{ box.title }}</span>
-  {% if box.choices %}<select name="{{ box.name }}"><option value="">Not given</option>{% for one in box.choices %}<option{% if box.value == one %} selected{% endif %}>{{ one }}</option>{% endfor %}</select>
+<label class="kg-field"><span class="kg-field-label">{{ box.title }}</span>
+  {% if box.choices %}<select name="{{ box.name }}" class="select-chevron"><option value="">Not given</option>{% for one in box.choices %}<option{% if box.value == one %} selected{% endif %}>{{ one }}</option>{% endfor %}</select>
   {% else %}<input name="{{ box.name }}" value="{{ box.value }}" maxlength="200" autocomplete="off"{% if box.suggestions %} list="kg-{{ box.name }}"{% if box.name == "aspect" %} placeholder="such as {{ box.suggestions.0 }}"{% endif %}{% endif %}>
   {% if box.suggestions %}<datalist id="kg-{{ box.name }}">{% for one in box.suggestions %}<option value="{{ one }}"></option>{% endfor %}</datalist>{% endif %}{% endif %}
 </label>
 {% endfor %}
-<label class="kg-field kg-for-source"><span>Source</span><input name="source" value="{{ draft.source }}" maxlength="1000" autocomplete="off" placeholder="DOI or web address"></label>
-<label class="kg-field kg-for-source"><span>Citation</span><input name="citation" value="{{ draft.citation }}" maxlength="1500" autocomplete="off" placeholder="Authors, year, title, journal"></label>
-<label class="kg-field kg-for-source"><span>Page</span><input name="where" value="{{ draft.where }}" maxlength="120" autocomplete="off" placeholder="p. 12"></label>
-<label class="kg-field"><span>{{ note_title|default:"Why" }}</span><textarea name="note" rows="2" maxlength="2000">{{ draft.note }}</textarea></label>
+</div>
+{% endif %}
+{% if collapsible_source %}
+<details class="kg-source-optional kg-for-source" data-testid="supporting-source-details"{% if source_open %} open{% endif %}>
+  <summary class="kg-source-optional-summary"><span>Supporting source (optional)</span><i class="fi fi-rr-angle-small-down kg-collapsible-chevron" aria-hidden="true"></i></summary>
+  <div class="kg-fields kg-source-optional-body">
+    <label class="kg-field"><span class="kg-field-label">DOI or URL</span><input name="source" value="{{ draft.source }}" maxlength="1000" autocomplete="off" placeholder="DOI or web address"></label>
+    <label class="kg-field"><span class="kg-field-label">Citation</span><input name="citation" value="{{ draft.citation }}" maxlength="1500" autocomplete="off" placeholder="Authors, year, title, journal"><small class="kg-field-hint">Only needed if this source is not in our list yet</small></label>
+    <label class="kg-field"><span class="kg-field-label">Page</span><input name="where" value="{{ draft.where }}" maxlength="120" autocomplete="off" placeholder="p. 12"></label>
+  </div>
+</details>
+{% else %}
+<div class="kg-fields kg-for-source" data-testid="required-source-fields">
+  <label class="kg-field"><span class="kg-field-label">DOI or URL</span><input name="source" value="{{ draft.source }}" maxlength="1000" autocomplete="off" placeholder="DOI or web address"></label>
+  <label class="kg-field"><span class="kg-field-label">Citation</span><input name="citation" value="{{ draft.citation }}" maxlength="1500" autocomplete="off" placeholder="Authors, year, title, journal"><small class="kg-field-hint">Only needed if this source is not in our list yet</small></label>
+  <label class="kg-field"><span class="kg-field-label">Page</span><input name="where" value="{{ draft.where }}" maxlength="120" autocomplete="off" placeholder="p. 12"></label>
+</div>
+{% endif %}
+<div class="kg-fields kg-field-note-wrap">
+{% if dynamic_note %}
+<label class="kg-field kg-field-note"><span class="kg-field-label">{% if boxes %}<span class="kg-for-correct">Reason for correction</span>{% endif %}<span class="kg-for-source-only">Note (optional)</span><span class="kg-for-remove">Reason for deleting</span></span><textarea name="note" rows="2" maxlength="2000" data-kg-note-input data-placeholder-correct="Explain what changed and why" data-placeholder-source="Add any helpful context (optional)" data-placeholder-remove="Explain why this fact should be deleted" placeholder="{% if initial_kind == 'remove' %}Explain why this fact should be deleted{% elif initial_kind == 'source' %}Add any helpful context (optional){% else %}Explain what changed and why{% endif %}">{{ draft.note }}</textarea></label>
+{% else %}
+<label class="kg-field kg-field-note"><span class="kg-field-label">{{ note_title|default:"Why" }}</span><textarea name="note" rows="2" maxlength="2000"{% if note_placeholder %} placeholder="{{ note_placeholder }}"{% endif %}>{{ draft.note }}</textarea></label>
+{% endif %}
+</div>

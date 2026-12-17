@@ -32,13 +32,20 @@
   function getCsrfToken() {
     var input = document.querySelector('#taxonomy-csrf-holder input[name="csrfmiddlewaretoken"]') ||
       document.querySelector('input[name="csrfmiddlewaretoken"]');
-    if (input && input.value) return input.value;
-    var match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    if (input && input.value && input.value !== "NOTPROVIDED") return input.value;
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta && meta.content && meta.content !== "NOTPROVIDED") return meta.content;
+    var staging = document.cookie.match(/(?:^|;\s*)staging_csrftoken=([^;]+)/);
+    if (staging) return decodeURIComponent(staging[1]);
+    var match = document.cookie.match(/(?:^|;\s*)(?:staging_)?csrftoken=([^;]+)/);
     return match ? decodeURIComponent(match[1]) : "";
   }
 
   function apiGet(url) {
-    return fetch(url, { credentials: "same-origin", headers: { "Accept": "application/json" } })
+    return fetch(url, {
+      credentials: "same-origin",
+      headers: { "Accept": "application/json", "X-Requested-With": "XMLHttpRequest" }
+    })
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (data) {
           return { ok: res.ok, status: res.status, data: data };
@@ -53,6 +60,7 @@
       headers: {
         "Content-Type": "application/json",
         "Accept": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
         "X-CSRFToken": getCsrfToken()
       },
       body: JSON.stringify(bodyObj || {})

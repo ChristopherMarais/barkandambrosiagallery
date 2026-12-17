@@ -750,7 +750,9 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         self.assertIn('data-testid="edit-fact"', edit_card)
         self.assertIn('<div class="kg-edit" data-testid="edit-fact">', edit_card)
         self.assertNotIn('<details class="kg-edit"', edit_card)
-        self.assertNotIn("<summary", edit_card)
+        self.assertNotIn("<summary>Edit</summary>", edit_card)
+        self.assertIn('data-testid="edit-fact-tabs"', edit_card)
+        self.assertIn('data-testid="supporting-source-details"', edit_card)
         self.assertNotIn('data-testid="flag-review"', edit_card)
         self.assertNotIn('data-testid="flag-fact-btn"', edit_card)
         self.assertIn('data-testid="said"', edit_card)  # Editors still see why users flagged the fact

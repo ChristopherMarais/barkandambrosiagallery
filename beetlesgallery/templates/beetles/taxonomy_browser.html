@@ -370,7 +370,7 @@
         {% if edit_mode %}
         <div>
           <dt>Editing mode</dt>
-          <dd>Click the <strong>edit icon</strong> (<i class="fi fi-rr-edit text-xs text-gray-600 leading-none" aria-hidden="true"></i>) beside any fact to correct it, add a source, or remove it. Selecting a taxon locks it while you edit or add facts so two editors do not overwrite each other. Switch to the <strong>Taxonomy browser</strong> tab for read-only browsing.</dd>
+          <dd>Click the <strong>edit icon</strong> (<i class="fi fi-rr-edit text-xs text-gray-600 leading-none" aria-hidden="true"></i>) beside any fact to correct it, add a source, or delete it. Selecting a taxon locks it while you edit or add facts so two editors do not overwrite each other. Switch to the <strong>Taxonomy browser</strong> tab for read-only browsing.</dd>
         </div>
         {% else %}
         <div>
@@ -657,8 +657,12 @@
   function getCsrfToken() {
     var input = document.querySelector('#taxonomy-csrf-holder input[name="csrfmiddlewaretoken"]') ||
       document.querySelector('input[name="csrfmiddlewaretoken"]');
-    if (input && input.value) return input.value;
-    var m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    if (input && input.value && input.value !== "NOTPROVIDED") return input.value;
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta && meta.content && meta.content !== "NOTPROVIDED") return meta.content;
+    var staging = document.cookie.match(/(?:^|;\s*)staging_csrftoken=([^;]+)/);
+    if (staging) return decodeURIComponent(staging[1]);
+    var m = document.cookie.match(/(?:^|;\s*)(?:staging_)?csrftoken=([^;]+)/);
     return m ? decodeURIComponent(m[1]) : "";
   }
 
@@ -718,7 +722,12 @@
       navigator.sendBeacon(UNLOCK_URL, fd);
       return;
     }
-    fetch(UNLOCK_URL, { method: "POST", body: fd, credentials: "same-origin", headers: { "X-CSRFToken": csrf } }).catch(function () {});
+    fetch(UNLOCK_URL, {
+      method: "POST",
+      body: fd,
+      credentials: "same-origin",
+      headers: { "X-CSRFToken": csrf, "X-Requested-With": "XMLHttpRequest", "Accept": "application/json" }
+    }).catch(function () {});
   }
 
   function acquireLock(subject) {
@@ -731,7 +740,12 @@
     fd.append("subject", subject);
     var csrf = getCsrfToken();
     if (csrf) fd.append("csrfmiddlewaretoken", csrf);
-    fetch(LOCK_URL, { method: "POST", body: fd, credentials: "same-origin", headers: { "X-CSRFToken": csrf } })
+    fetch(LOCK_URL, {
+      method: "POST",
+      body: fd,
+      credentials: "same-origin",
+      headers: { "X-CSRFToken": csrf, "X-Requested-With": "XMLHttpRequest", "Accept": "application/json" }
+    })
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (data) { return { status: res.status, data: data }; });
       })
@@ -749,7 +763,12 @@
             hb.append("subject", subject);
             var token = getCsrfToken();
             if (token) hb.append("csrfmiddlewaretoken", token);
-            fetch(LOCK_URL, { method: "POST", body: hb, credentials: "same-origin", headers: { "X-CSRFToken": token } }).catch(function () {});
+            fetch(LOCK_URL, {
+              method: "POST",
+              body: hb,
+              credentials: "same-origin",
+              headers: { "X-CSRFToken": token, "X-Requested-With": "XMLHttpRequest", "Accept": "application/json" }
+            }).catch(function () {});
           }, 60000);
         } else if (result.status === 409) {
           activeLockSubject = null;
