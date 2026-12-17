@@ -121,9 +121,43 @@
   #mixed-extra-inner { max-width: 44rem; margin: 0 auto; }
   #mixed-extra .mg-card, #mixed-extra .fg-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 0.875rem; padding: 1.125rem; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
   #mixed-extra .mg-photo-wrap { position: relative; margin: 0.75rem 0; background: #f3f4f6; border-radius: 0.75rem; overflow: hidden; display: flex; align-items: center; justify-content: center; min-height: 12rem; max-height: 52vh; }
-  #mixed-extra .mg-photo-img { max-width: 100%; max-height: 50vh; display: block; object-fit: contain; cursor: crosshair; }
-  #mixed-extra .mg-pin-overlay { position: absolute; inset: 0; pointer-events: none; }
-  #mixed-extra .mg-pin { position: absolute; width: 1.125rem; height: 1.125rem; border-radius: 9999px; transform: translate(-50%, -50%); border: 2px solid #fff; background: #16a34a; box-shadow: 0 1px 4px rgba(0,0,0,0.35); }
+  #mixed-extra .mg-photo-viewport { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+  #mixed-extra .mg-photo-canvas { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
+  #mixed-extra .mg-photo-img { max-width: 100%; max-height: 50vh; display: block; object-fit: contain; }
+  #mixed-extra .mg-photo-wrap[data-needs-pin="1"] .mg-photo-img { cursor: crosshair; }
+  #mixed-extra .mg-pin-overlay { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+  #mixed-extra .mg-pin-overlay[hidden], #mixed-extra .mg-overlay-layer[hidden] { display: none; }
+  #mixed-extra .mg-overlay-layer { position: absolute; inset: 0; pointer-events: none; }
+  #mixed-extra .mg-overlay-layer--mask, #mixed-extra .mg-overlay-layer--heatmap { z-index: 1; }
+  #mixed-extra .mg-overlay-layer--community { z-index: 2; }
+  #mixed-extra .mg-pin { position: absolute; transform: translate(-50%, -50%); pointer-events: none; z-index: 3; }
+  #mixed-extra .mg-pin[hidden] { display: none; }
+  #mixed-extra .mg-pin-user { width: 1.5rem; height: 1.5rem; border-radius: 9999px; border: 2px solid #374151; background: rgba(255, 255, 255, 0.35); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 2px 6px rgba(0, 0, 0, 0.28); z-index: 5; }
+  #mixed-extra .mg-pin-user::before { content: ""; position: absolute; left: 50%; top: 50%; width: 0.375rem; height: 0.375rem; transform: translate(-50%, -50%); border-radius: 9999px; background: #374151; }
+  #mixed-extra .mg-pin-hit { border-color: #16a34a; background: rgba(22, 163, 74, 0.18); }
+  #mixed-extra .mg-pin-hit::before { background: #16a34a; }
+  #mixed-extra .mg-pin-miss { border-color: #dc2626; background: rgba(220, 38, 38, 0.16); }
+  #mixed-extra .mg-pin-miss::before { background: #dc2626; }
+  #mixed-extra .mg-pin-spotlight { width: 14%; height: auto; aspect-ratio: 1; min-width: 2.25rem; max-width: 5.5rem; border-radius: 9999px; border: 2px dashed rgba(55, 65, 81, 0.78); background: rgba(255, 255, 255, 0.15); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85); }
+  #mixed-extra .mg-pin-target-ring { border-radius: 9999px; border: 2px solid #16a34a; background: rgba(22, 163, 74, 0.14); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9); min-width: 2rem; min-height: 2rem; }
+  #mixed-extra .mg-pin-target-dot { width: 0.625rem; height: 0.625rem; border-radius: 9999px; background: #16a34a; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); z-index: 4; }
+  #mixed-extra .mg-pin-tag { position: absolute; left: 50%; top: calc(100% + 0.25rem); transform: translateX(-50%); padding: 0.1rem 0.45rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.95); border: 1px solid #d1d5db; color: #111827; font-size: 0.6875rem; font-weight: 600; line-height: 1.25; white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+  #mixed-extra .mg-pin-tag--target { border-color: #86efac; color: #166534; }
+  #mixed-extra .mg-pin-tag--miss { border-color: #fca5a5; color: #991b1b; }
+  #mixed-extra .mg-community-pin { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; user-select: none; -webkit-user-select: none; cursor: default; }
+  #mixed-extra .mg-community-dot { width: 0.625rem; height: 0.625rem; border-radius: 9999px; background: rgba(147, 51, 234, 0.72); border: 1.5px solid rgba(255, 255, 255, 0.94); box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.22), 0 1px 3px rgba(0, 0, 0, 0.22); }
+  #mixed-extra .mg-community-cluster { display: inline-flex; align-items: center; justify-content: center; padding: 0 0.275rem; border-radius: 9999px; background: rgba(147, 51, 234, 0.84); border: 1.5px solid rgba(255, 255, 255, 0.96); box-shadow: 0 0 0 4px rgba(168, 85, 247, 0.26), 0 1px 4px rgba(0, 0, 0, 0.26); color: #fff; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #mixed-extra .mg-community-cluster--sm { min-width: 1.375rem; height: 1.375rem; font-size: 0.6875rem; }
+  #mixed-extra .mg-community-cluster--md { min-width: 1.625rem; height: 1.625rem; font-size: 0.75rem; }
+  #mixed-extra .mg-community-cluster--lg { min-width: 1.875rem; height: 1.875rem; font-size: 0.75rem; }
+  #mixed-extra .mg-pin-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0.5rem 0 0; font-size: 0.75rem; color: #4b5563; }
+  #mixed-extra .mg-legend-item { display: inline-flex; align-items: center; gap: 0.35rem; }
+  #mixed-extra .mg-legend-dot { width: 0.625rem; height: 0.625rem; border-radius: 9999px; display: inline-block; }
+  #mixed-extra .mg-legend-dot--user { background: #374151; }
+  #mixed-extra .mg-legend-dot--hit { background: #16a34a; }
+  #mixed-extra .mg-legend-dot--miss { background: #dc2626; }
+  #mixed-extra .mg-legend-dot--target { border: 2px solid #16a34a; background: rgba(22, 163, 74, 0.2); }
+  #mixed-extra .mg-legend-dot--community { background: rgba(147, 51, 234, 0.8); box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.25); }
   #mixed-extra .mg-match-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 0.75rem 0; border: 0; padding: 0; }
   #mixed-extra .mg-match-tile { position: relative; display: block; border: 2px solid #e5e7eb; border-radius: 0.75rem; overflow: hidden; cursor: pointer; background: #f3f4f6; }
   #mixed-extra .mg-match-tile:has(input:checked) { border-color: #374151; }
@@ -988,6 +1022,7 @@
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
 {% if areas.game_flag %}<script src="{% static 'js/flag_fact_modal.js' %}"></script>{% endif %}
 <script src="{% static 'js/game_popups.js' %}"></script>
+<script src="{% static 'js/morph_pin_overlay.js' %}"></script>
 <script>
 (function () {
   const root = document.getElementById("game");
@@ -2098,6 +2133,9 @@
       extraExhausted[kind] = true;
       return false;
     }
+    if (window.MorphPinOverlay && typeof window.MorphPinOverlay.positionOverlayPins === "function") {
+      window.MorphPinOverlay.positionOverlayPins(inner);
+    }
     const form = inner.querySelector("form");
     if (form) {
       const answerBtn = form.querySelector('[data-testid="mg-answer"], [data-testid="fg-answer"]');
@@ -2148,7 +2186,8 @@
       const syncBtn = () => {
         if (!answerBtn) return;
         if (needsSource()) { answerBtn.disabled = true; return; }
-        const checked = !!form.querySelector('input[name="pick"]:checked');
+        const radios = form.querySelectorAll('input[type="radio"][name="pick"]');
+        const checked = radios.length === 0 ? true : !!form.querySelector('input[type="radio"][name="pick"]:checked');
         const pinReady = !needsPin || (pinX && pinX.value && pinY && pinY.value);
         answerBtn.disabled = !(checked && pinReady);
       };
@@ -2158,13 +2197,20 @@
           imgEl.addEventListener("click", (ev) => {
             const rect = imgEl.getBoundingClientRect();
             if (!rect.width || !rect.height) return;
-            const nx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
-            const ny = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
-            if (pinX) pinX.value = nx.toFixed(4);
-            if (pinY) pinY.value = ny.toFixed(4);
+            const cx = (ev.clientX - rect.left) / rect.width;
+            const cy = (ev.clientY - rect.top) / rect.height;
+            if (cx < -0.05 || cx > 1.05 || cy < -0.05 || cy > 1.05) return;
+            const roi = window.MorphPinOverlay
+              ? window.MorphPinOverlay.cropToRoi(cx, cy, needsPinWrap)
+              : { x: Math.max(0, Math.min(1, cx)), y: Math.max(0, Math.min(1, cy)) };
+            const snapped = window.MorphPinOverlay
+              ? window.MorphPinOverlay.roiToCrop(roi.x, roi.y, needsPinWrap)
+              : { cx: roi.x, cy: roi.y };
+            if (pinX) pinX.value = roi.x.toFixed(5);
+            if (pinY) pinY.value = roi.y.toFixed(5);
             if (userPin) {
-              userPin.style.left = (nx * 100) + "%";
-              userPin.style.top = (ny * 100) + "%";
+              userPin.style.left = Math.max(0, Math.min(100, snapped.cx * 100)).toFixed(3) + "%";
+              userPin.style.top = Math.max(0, Math.min(100, snapped.cy * 100)).toFixed(3) + "%";
               userPin.hidden = false;
             }
             if (step2) step2.hidden = false;
@@ -2226,6 +2272,9 @@
         }
         if (payload.card) {
           inner.innerHTML = payload.card;
+          if (window.MorphPinOverlay && typeof window.MorphPinOverlay.positionOverlayPins === "function") {
+            window.MorphPinOverlay.positionOverlayPins(inner);
+          }
           const nextBtn = inner.querySelector('[data-mg="next"], [data-fg="next"]');
           if (nextBtn) {
             nextBtn.addEventListener("click", (e) => { e.preventDefault(); advanceMixed(); });

@@ -1,4 +1,4 @@
-{% load fact_game_tags %}
+{% load beetle_tags fact_game_tags %}
 {% comment %}
 Result card after answering a Morphology question (Morphology Map or Morpho Pair).
 {% endcomment %}
@@ -127,6 +127,7 @@ Result card after answering a Morphology question (Morphology Map or Morpho Pair
       </div>
       {% elif small_url or large_url %}
       <div class="mg-photo-wrap" data-mg="photo-wrap" data-crop-pad="0.25" data-needs-pin="0">
+        {% if community_pins %}<div hidden data-mg-community-pins-json>{{ community_pins|json_script:"mg-community-pins" }}</div>{% endif %}
         <div class="mg-photo-top-right">
           <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" hidden>
             <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
@@ -145,6 +146,11 @@ Result card after answering a Morphology question (Morphology Map or Morpho Pair
               {% if photo.ar %}style="aspect-ratio:{{ photo.ar }};"{% endif %}
               alt="{{ species_name|default:'Beetle specimen' }}" draggable="false" data-mg="photo-img">
             <div class="mg-pin-overlay" data-mg="pin-overlay">
+              <div class="mg-overlay-layer mg-overlay-layer--mask" data-mg-layer="validated-mask" hidden></div>
+              <div class="mg-overlay-layer mg-overlay-layer--heatmap" data-mg-layer="xai-heatmap" hidden></div>
+              <div class="mg-overlay-layer mg-overlay-layer--community" data-mg-layer="community-pins"
+                data-community-pin-count="{{ community_pin_count|default:0 }}"
+                {% if not community_pins %}hidden{% endif %}></div>
               {% if consensus_pin and not consensus_pin.not_visible and consensus_pin.x is not None %}
               <span class="mg-pin mg-pin-target-ring" data-mg="result-ring"
                 data-roi-x="{{ consensus_pin.x }}" data-roi-y="{{ consensus_pin.y }}"
@@ -185,8 +191,8 @@ Result card after answering a Morphology question (Morphology Map or Morpho Pair
         </div>
       </div>
 
-      {% if user_pin or consensus_pin %}
-      <div class="mg-pin-legend">
+      {% if user_pin or consensus_pin or community_pin_count %}
+      <div class="mg-pin-legend" data-testid="mg-pin-legend">
         {% if user_pin and user_pin.x is not None %}
         <span class="mg-legend-item">
           <span class="mg-legend-dot {% if pin_hit is True %}mg-legend-dot--hit{% elif pin_hit is False %}mg-legend-dot--miss{% else %}mg-legend-dot--user{% endif %}"></span>
@@ -197,6 +203,12 @@ Result card after answering a Morphology question (Morphology Map or Morpho Pair
         <span class="mg-legend-item">
           <span class="mg-legend-dot mg-legend-dot--target"></span>
           <span>{% if consensus_pin.curator_verified %}Curator gold target{% else %}Consensus target{% endif %}</span>
+        </span>
+        {% endif %}
+        {% if community_pin_count %}
+        <span class="mg-legend-item" data-testid="mg-legend-community">
+          <span class="mg-legend-dot mg-legend-dot--community"></span>
+          <span>Other {% if community_pin_count == 1 %}player{% else %}players{% endif %} ({{ community_pin_count|digit_groups_text }})</span>
         </span>
         {% endif %}
       </div>
