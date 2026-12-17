@@ -326,10 +326,13 @@ class QualityTiersAcrossViewsTests(MediaTempMixin, PageBehaviourCase):
         AreaGrant.objects.create(user=validator, area=areas.BULK_VALIDATE)
         self.client.force_login(validator)
 
-        html = self.client.get(reverse("bulk_validate")).content.decode()
+        shell_html = self.client.get(reverse("bulk_validate")).content.decode()
+        self.assertIn("js/progressive_image.js", shell_html)
+        self.assertIn("window.progressiveImages", shell_html)
+
+        html = self.client.get(reverse("bulk_validate"), {"partial": "1"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest").content.decode()
         self.assertIn(f'src="{self.asset.thumb_small.url}"', html)
         self.assertIn(f'data-full-src="{self.asset.display_url}" data-thumb', html)
-        self.assertIn("js/progressive_image.js", html)
 
         # And the BULK_VALIDATE curator can actually load the high-res display_url (200 OK, private)
         res = self.client.get(self.asset.display_url)

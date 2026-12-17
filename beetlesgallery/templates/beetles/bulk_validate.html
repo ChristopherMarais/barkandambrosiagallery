@@ -6,6 +6,19 @@
 {% block content %}
 <style>
 {% include "beetles/includes/roi_box_css.html" %}
+  @keyframes bag-skel-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.48; }
+  }
+  .bag-skel {
+    display: block;
+    background: #e5e7eb;
+    border-radius: 0.375rem;
+    animation: bag-skel-pulse 1.5s ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bag-skel { animation: none; }
+  }
   /* Match beetles-page ROI box colors with sharp square corners (only specimen detail uses rounded corners). */
   .bv-img-frame .roi-box,
   .bv-modal-roi-box {
@@ -319,7 +332,11 @@
   }
 </style>
 
-<section id="bulk">
+<section id="bulk"
+         data-base-url="{% url 'bulk_validate' %}"
+         data-filters-url="{% url 'bulk_validate_filters' %}"
+         data-shell-mode="{% if shell_mode %}1{% else %}0{% endif %}"
+         data-cache-ver="{{ bulk_cache_ver }}">
   <div class="page-title-row mb-5">
     <h1 class="page-title">Multi-validate</h1>
     {% include "beetles/includes/info_button.html" with dialog_id="bulk-info-dialog" testid="bulk-info-btn" label="How Multi-validate works" %}
@@ -380,77 +397,15 @@
         </div>
 
         <button type="button" id="toggle-filters-btn" class="btn-secondary" aria-expanded="false" aria-controls="bulk-filters-panel">
-          <span>Filters{% if active_filter_count %} &middot; {{ active_filter_count }}{% endif %}</span>
+          <span id="bv-filters-btn-label">Filters{% if active_filter_count %} &middot; {{ active_filter_count }}{% endif %}</span>
           <i id="chevron-icon" class="fi fi-rr-angle-small-down text-sm transition-transform duration-200" aria-hidden="true"></i>
         </button>
       </div>
 
       {# 3. Active filter pills #}
-      {% if has_active_filters %}
-      <div class="flex flex-wrap items-center gap-2 px-1" data-testid="bulk-active-filters">
-        {% if q %}
-          <a href="?{% remove_filter 'q' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-            Text: {{ q }}<span class="ml-1 text-gray-600">&times;</span>
-          </a>
-        {% endif %}
-
-        {% for pill in active_pills %}
-          <a href="?{% remove_filter pill.param pill.value %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-            {{ pill.label }}<span class="ml-1 text-gray-600">&times;</span>
-          </a>
-        {% endfor %}
-
-        {% if photographer %}
-          <a href="?{% remove_filter 'photographer' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-            Photographer: {{ photographer }}<span class="ml-1 text-gray-600">&times;</span>
-          </a>
-        {% endif %}
-
-        {% if source %}
-          <a href="?{% remove_filter 'source' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-            ID tier: {{ source_label }}<span class="ml-1 text-gray-600">&times;</span>
-          </a>
-        {% endif %}
-
-        {% if lock_status %}
-          <a href="?{% remove_filter 'lock_status' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-            Open in Annotate: {{ lock_status_label }}<span class="ml-1 text-gray-600">&times;</span>
-          </a>
-        {% endif %}
-
-        {% if types_only %}
-          <a href="?{% remove_filter 'types' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-            Type specimens only<span class="ml-1 text-gray-600">&times;</span>
-          </a>
-        {% endif %}
-
-        {% if named_only %}
-          <a href="?{% remove_filter 'named' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-            Has species name<span class="ml-1 text-gray-600">&times;</span>
-          </a>
-        {% endif %}
-
-        {% if from_ai %}
-          <a href="?{% remove_filter 'from_ai' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-            Added via AI identification<span class="ml-1 text-gray-600">&times;</span>
-          </a>
-        {% endif %}
-
-        {% if overlapping_rois %}
-          <a href="?{% remove_filter 'overlapping_rois' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-            Heavily overlapping ROIs<span class="ml-1 text-gray-600">&times;</span>
-          </a>
-        {% endif %}
-
-        {% if low_ai_confidence %}
-          <a href="?{% remove_filter 'low_ai_confidence' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-            Low AI confidence (&lt; {{ ai_max_conf_pct }}%)<span class="ml-1 text-gray-600">&times;</span>
-          </a>
-        {% endif %}
-
-        <a href="{% url 'bulk_validate' %}{% if sort != 'newest' %}?sort={{ sort }}{% endif %}" class="text-xs text-gray-500 hover:underline hover:text-gray-900 flex items-center self-center ml-2 font-medium">&times; Clear all</a>
+      <div id="bulk-active-filters-wrap">
+        {% include "beetles/includes/_bulk_validate_active_pills.html" %}
       </div>
-      {% endif %}
     </div>
 
     {# 4. Collapsible Filters Drawer: tick any combination and click Apply filters once #}
@@ -537,7 +492,7 @@
           </div>
 
           {% for f in filters_list %}
-          <div class="space-y-1 group-filter relative self-start" data-param="{{ f.param }}">
+          <div class="space-y-1 group-filter relative self-start" data-param="{{ f.param }}" data-dynamic="{% if f.dynamic %}1{% else %}0{% endif %}">
             <label class="block text-xs font-semibold text-gray-600 mb-1 ml-1">{{ f.label }}</label>
 
             <select name="{{ f.param }}" multiple class="hidden">
@@ -590,120 +545,44 @@
 
   <form method="post" id="bulk-form" data-testid="bulk-form" class="pb-4">
     {% csrf_token %}
-    <input type="hidden" name="next" value="{{ request.get_full_path }}">
-    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <span class="text-sm text-gray-600"><span data-testid="bulk-total">{{ total|digit_groups }}</span> unvalidated image{{ total|pluralize }} with boxes</span>
-      <label class="flex items-center gap-2 whitespace-nowrap text-sm text-gray-700 cursor-pointer">
-        <input type="checkbox" id="select-page" class="h-4 w-4 rounded-sm border-gray-300"> Select this page
-      </label>
-    </div>
+    <input type="hidden" name="next" id="bulk-next-input" value="{{ clean_full_path }}">
 
-    {% if page.object_list %}
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {% for image in page.object_list %}
-      {# Selectable cards use label for whole-card toggle with top-left checkbox; locked cards are disabled divs. #}
-      {% if image.is_locked %}
-      <div class="bv-card-locked flex flex-col rounded-xl border-2 border-gray-200 bg-gray-50 overflow-hidden shadow-xs" data-testid="bulk-image" data-locked="true">
-      {% else %}
-      <label class="flex flex-col cursor-pointer rounded-xl border-2 border-gray-200 bg-white overflow-hidden shadow-xs transition has-checked:border-gray-700" data-testid="bulk-image">
-      {% endif %}
-
-        {# Large 4:3 thumbnail stage on top with top-left selection checkbox, lock badge, and bbox overlays. #}
-        <div class="bv-thumb-stage relative aspect-4/3 overflow-hidden bg-gray-50 border-b border-gray-100">
-          <div class="bv-pick-badge">
-            <input type="checkbox" name="image" value="{{ image.pk }}" class="bulk-pick h-4 w-4 rounded-sm border-gray-300" {% if image.is_locked %}disabled aria-label="Locked in Annotate"{% else %}aria-label="Select image for validation"{% endif %}>
-          </div>
-
-          {% if image.is_locked %}
-          <span class="bv-lock-badge" data-testid="bulk-lock-badge" title="{{ image.lock_label }}">
-            <i class="fi fi-rr-lock text-[11px] leading-none shrink-0" aria-hidden="true"></i>
-            <span>{{ image.lock_label }}</span>
-          </span>
-          {% endif %}
-
-          {% if image.thumb_small %}
-          <div class="bv-img-frame{% if image.is_portrait %} bv-img-portrait{% endif %}"{% if image.thumb_aspect %} data-has-aspect="1" style="aspect-ratio: {{ image.thumb_aspect }};"{% endif %}>
-            <img src="{{ image.thumb_small.url }}"{% if image.display_url %} data-full-src="{{ image.display_url }}" data-thumb{% endif %} alt="" {% thumb_size image %} class="bv-img" loading="lazy" decoding="async">
-            {% for roi in image.active_rois %}{% if roi.bbox_x is not None %}
-            <span class="roi-box" title="{{ roi.taxon.scientific_name|default:'No name' }}"
-              style="left: {{ roi.bbox_x|percent }}%; top: {{ roi.bbox_y|percent }}%; width: {{ roi.bbox_width|percent }}%; height: {{ roi.bbox_height|percent }}%;"></span>
-            {% endif %}{% endfor %}
-          </div>
-          {% else %}
-          <div class="flex items-center justify-center w-full h-full text-xs text-gray-500">No preview</div>
-          {% endif %}
-        </div>
-
-        {# Image Browser-style titled metadata rows below the large photo. #}
-        <div class="p-3 flex flex-col flex-1 min-w-0">
-          <h3 class="bv-species wrap-break-word font-bold text-sm text-gray-900 leading-snug mb-2" data-testid="bulk-rois">
-            {% if image.species_summary != "Unnamed" %}<i>{{ image.species_summary }}</i>{% else %}<span class="font-medium text-gray-600">Unnamed</span>{% endif %}
-          </h3>
-
-          <dl class="bv-dl" data-testid="bulk-caption">
-            <dt>ROIs</dt>
-            <dd>{{ image.box_count }} box{{ image.box_count|pluralize:"es" }}{% if image.unnamed_count %} ({{ image.unnamed_count }} unnamed){% else %}, all named{% endif %}</dd>
-
-            {% if image.min_ai_conf_pct is not None %}
-            <dt>AI confidence</dt>
-            <dd data-testid="bulk-ai-conf" class="{% if image.is_low_ai_conf %}font-semibold text-amber-700{% endif %}">{{ image.min_ai_conf_pct }}%{% if image.ai_pred_count > 1 %} (lowest of {{ image.ai_pred_count }}){% endif %}</dd>
-            {% endif %}
-
-            {% if image.max_box_overlap_pct is not None %}
-            <dt>Box overlap</dt>
-            <dd data-testid="bulk-box-overlap" class="{% if image.has_heavy_overlap %}font-semibold text-amber-700{% endif %}">{{ image.max_box_overlap_pct }}% overlap</dd>
-            {% endif %}
-
-            {% if image.specimen_summary %}
-            <dt>Specimen ID</dt>
-            <dd class="wrap-break-word">{{ image.specimen_summary }}</dd>
-            {% endif %}
-
-            {% if image.type_status_summary %}
-            <dt>Type status</dt>
-            <dd class="font-medium">{{ image.type_status_summary }}</dd>
-            {% endif %}
-
-            {% if image.image_institution %}
-            <dt>Institution</dt>
-            <dd class="truncate" title="{{ image.image_institution }}">{{ image.image_institution }}</dd>
-            {% endif %}
-
-            {% if image.photographer %}
-            <dt>Photographer</dt>
-            <dd class="truncate" title="{{ image.photographer }}">{{ image.photographer }}</dd>
-            {% endif %}
-
-            {% if image.country_summary %}
-            <dt>Country</dt>
-            <dd class="truncate" title="{{ image.country_summary }}">{{ image.country_summary }}</dd>
-            {% endif %}
-
-            {% if image.has_label_source %}
-            <dt>ID tier</dt>
-            <dd>{{ image.label_source_summary }}</dd>
-            {% endif %}
-          </dl>
-
-          {# Card action footer: inline Details popup and Edit link to Annotate. #}
-          <div class="mt-auto pt-2 border-t border-gray-100 flex items-center justify-between gap-2 text-xs" style="margin-top: 0.75rem;">
-            <button type="button" class="bv-details-btn font-medium text-gray-700 underline hover:text-gray-900 hit-area"
-                    data-testid="bulk-details-btn" data-detail-url="{% url 'bulk_validate_image_detail' image.pk %}">Details</button>
-            {% if areas.boxes %}<a href="{% url 'tool_annotate' %}?image={{ image.pk }}" target="_blank" rel="noopener" class="shrink-0 font-medium text-gray-700 underline hover:text-gray-900 hit-area" onclick="event.stopPropagation();">Edit</a>{% endif %}
-          </div>
-        </div>
-
-      {% if image.is_locked %}
+    {% if shell_mode %}
+    <div id="bulk-results-container" class="transition-opacity duration-150" data-shell-pending="1" data-clean-url="{{ clean_full_path }}" data-active-filter-count="{{ active_filter_count|default:0 }}" aria-busy="true">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <span class="text-sm text-gray-600 inline-flex items-center gap-2" role="status" aria-live="polite">
+          <span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>
+          <span>Loading</span>
+        </span>
+        <label class="flex items-center gap-2 whitespace-nowrap text-sm text-gray-500">
+          <input type="checkbox" id="select-page" class="h-4 w-4 rounded-sm border-gray-300" disabled> Select this page
+        </label>
       </div>
-      {% else %}
-      </label>
-      {% endif %}
-      {% endfor %}
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="bulk-skeleton" aria-hidden="true">
+        {% for _ in "123456" %}
+        <div class="flex flex-col rounded-xl border-2 border-gray-200 bg-white overflow-hidden shadow-xs">
+          <div class="relative aspect-4/3 overflow-hidden bg-gray-50 border-b border-gray-100">
+            <span class="bag-skel w-full h-full" style="border-radius:0;"></span>
+          </div>
+          <div class="p-3 flex flex-col gap-2">
+            <span class="bag-skel h-4" style="width:65%;"></span>
+            <span class="bag-skel h-3" style="width:45%;"></span>
+            <span class="bag-skel h-3" style="width:55%;"></span>
+            <span class="bag-skel h-3" style="width:38%;"></span>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <noscript>
+        <div class="mt-6 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
+          JavaScript is disabled. <a href="{{ ssr_fallback_url }}" class="underline font-medium text-gray-900">Load Multi-validate without JavaScript</a>.
+        </div>
+      </noscript>
     </div>
     {% else %}
-    <div class="rounded-xl border border-gray-200 bg-gray-50 p-4" data-testid="bulk-empty">
-      {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="Nothing to validate here." compact=True %}
-    </div>
+      {% include "beetles/includes/bulk_validate_results.html" %}
     {% endif %}
 
     {# Sticky bottom bar (bulk-sticky, #618): stays in view while scrolling, instead of a top bar that scrolls away. #}
@@ -715,7 +594,9 @@
   </form>
 
   <div id="bulk-pager-wrap">
-    {% include "beetles/includes/pager.html" with page=page param="page" anchor="bulk" %}
+    {% if not shell_mode %}
+      {% include "beetles/includes/pager.html" with page=page param="page" anchor="bulk" %}
+    {% endif %}
   </div>
 
   {# Full ROI details popup modal (keeps page scroll and checkbox selections intact). #}
@@ -737,6 +618,28 @@
 
 <script>
   (function () {
+    const rootSection = document.getElementById('bulk');
+    const BASE_URL = (rootSection && rootSection.getAttribute('data-base-url')) || '/tools/bulk-validate/';
+    const FILTERS_URL = (rootSection && rootSection.getAttribute('data-filters-url')) || '/tools/bulk-validate/filters/';
+    const SHELL_MODE = !!(rootSection && rootSection.getAttribute('data-shell-mode') === '1');
+    const CACHE_VER = (rootSection && rootSection.getAttribute('data-cache-ver')) || '';
+
+    const PAGE_CACHE_MAX = 6;
+    const PAGE_CACHE_TTL_MS = 30000;
+    const DETAIL_CACHE_MAX = 40;
+
+    const pageCache = new Map();
+    const pageInflight = new Map();
+    const detailCache = new Map();
+    const detailInflight = new Map();
+
+    let filtersLoaded = !SHELL_MODE;
+    let filtersLoading = false;
+    let filtersPromise = null;
+    let activeResultsController = null;
+    let resultsRequestSeq = 0;
+    let nextPagePrefetchTimer = null;
+
     function fmtCount(n) {
       return window.digitGroupsText ? window.digitGroupsText(n) : String(n);
     }
@@ -745,40 +648,387 @@
       if (window.showPageLoading) window.showPageLoading(true);
     }
 
-    // --- 1. Unified Filters drawer, Sort bar, and loading feedback ---
+    function isSaveDataEnabled() {
+      return !!(navigator.connection && navigator.connection.saveData);
+    }
+
+    function setBoundedMap(map, key, value, maxSize) {
+      if (map.has(key)) map.delete(key);
+      map.set(key, value);
+      while (map.size > maxSize) {
+        const oldestKey = map.keys().next().value;
+        map.delete(oldestKey);
+      }
+    }
+
+    function toCleanSameOriginUrl(rawHref) {
+      if (!rawHref) return null;
+      let parsed;
+      try {
+        parsed = new URL(rawHref, window.location.href);
+      } catch (_) {
+        return null;
+      }
+      if (parsed.origin !== window.location.origin) return null;
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      if (parsed.pathname !== BASE_URL) return null;
+      parsed.searchParams.delete('partial');
+      parsed.hash = '';
+      return parsed.pathname + (parsed.search ? parsed.search : '');
+    }
+
+    function toPartialFetchUrl(cleanPathAndQuery) {
+      const parsed = new URL(cleanPathAndQuery, window.location.origin);
+      parsed.searchParams.set('partial', '1');
+      parsed.hash = '';
+      return parsed.pathname + parsed.search;
+    }
+
+    function normalizeDetailUrl(rawUrl) {
+      if (typeof rawUrl !== 'string' || !rawUrl) return null;
+      let parsed;
+      try {
+        parsed = new URL(rawUrl, window.location.origin);
+      } catch (_) {
+        return null;
+      }
+      if (parsed.origin !== window.location.origin) return null;
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      if (!parsed.pathname.startsWith(BASE_URL) || !parsed.pathname.endsWith('/details/')) return null;
+      return parsed.pathname;
+    }
+
+    // --- 1. Unified Filters drawer, Sort bar, and AJAX navigation helpers ---
     const filterForm = document.getElementById('bulk-filter-form');
     const sortSelect = document.getElementById('bv-sort');
     const lowAiCb = document.getElementById('bv-low-ai-cb');
     const aiMaxConfSel = document.getElementById('bv-ai-max-conf');
+    const photographerInput = document.getElementById('bv-photographer');
+    const filtersBtnLabel = document.getElementById('bv-filters-btn-label');
+    const activeFiltersWrap = document.getElementById('bulk-active-filters-wrap');
+    const pagerWrap = document.getElementById('bulk-pager-wrap');
+    const nextUrlInput = document.getElementById('bulk-next-input');
+    const toggleBtn = document.getElementById('toggle-filters-btn');
+    const filtersDiv = document.getElementById('bulk-filters-panel');
+    const chevron = document.getElementById('chevron-icon');
+
+    function setFiltersDrawerOpen(open) {
+      if (!filtersDiv || !toggleBtn) return;
+      filtersDiv.classList.toggle('hidden', !open);
+      toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (chevron) chevron.style.transform = open ? 'rotate(180deg)' : '';
+      if (open) ensureFilterOptionsLoaded();
+    }
+
+    function closeAllDropdowns() {
+      document.querySelectorAll('.filter-dropdown').forEach((d) => d.classList.add('hidden'));
+      document.querySelectorAll('.group-filter').forEach((g) => g.classList.remove('z-50'));
+    }
+
+    function updateFiltersBadge(countVal) {
+      if (!filtersBtnLabel) return;
+      const count = parseInt(countVal || '0', 10) || 0;
+      filtersBtnLabel.textContent = count > 0 ? ('Filters \u00b7 ' + fmtCount(count)) : 'Filters';
+    }
+
+    function buildFilterFormCleanUrl() {
+      if (!filterForm) return BASE_URL;
+      const fd = new FormData(filterForm);
+      const params = new URLSearchParams();
+      fd.forEach((rawVal, key) => {
+        if (key === 'partial' || key === 'ssr' || key === 'page') return;
+        const val = String(rawVal).trim();
+        if (!val) return;
+        if (key === 'sort' && val === 'newest') return;
+        params.append(key, val);
+      });
+      const qs = params.toString();
+      return qs ? (BASE_URL + '?' + qs) : BASE_URL;
+    }
+
+    function syncRenderedOptionState(div, selected) {
+      const icon = div.querySelector('.check-icon');
+      const checkContainer = icon ? icon.parentElement : null;
+      if (selected) {
+        div.classList.add('bg-gray-100', 'text-gray-900', 'font-semibold');
+        div.classList.remove('text-gray-700', 'hover:bg-gray-100');
+        if (icon) icon.classList.remove('hidden');
+        if (checkContainer) {
+          checkContainer.classList.add('bg-gray-600', 'border-gray-600', 'text-white');
+          checkContainer.classList.remove('border-gray-300', 'bg-white');
+        }
+      } else {
+        div.classList.remove('bg-gray-100', 'text-gray-900', 'font-semibold');
+        div.classList.add('text-gray-700', 'hover:bg-gray-100');
+        if (icon) icon.classList.add('hidden');
+        if (checkContainer) {
+          checkContainer.classList.remove('bg-gray-600', 'border-gray-600', 'text-white');
+          checkContainer.classList.add('border-gray-300', 'bg-white');
+        }
+      }
+    }
+
+    function syncFilterFormFromUrl(cleanUrl) {
+      if (!filterForm) return;
+      let parsed;
+      try {
+        parsed = new URL(cleanUrl, window.location.origin);
+      } catch (_) {
+        return;
+      }
+      const sp = parsed.searchParams;
+      const qInput = filterForm.querySelector('input[name="q"]');
+      if (qInput) qInput.value = sp.get('q') || '';
+
+      if (sortSelect) {
+        const targetSort = sp.get('sort') || 'newest';
+        const hasSort = Array.from(sortSelect.options).some((o) => o.value === targetSort);
+        sortSelect.value = hasSort ? targetSort : 'newest';
+      }
+
+      ['overlapping_rois', 'low_ai_confidence', 'from_ai', 'named', 'types'].forEach((name) => {
+        const cb = filterForm.querySelector('input[name="' + name + '"]');
+        if (cb) cb.checked = sp.get(name) === '1';
+      });
+
+      if (lowAiCb && aiMaxConfSel) {
+        aiMaxConfSel.disabled = !lowAiCb.checked;
+        const targetConf = sp.get('ai_max_conf') || '0.70';
+        const hasConf = Array.from(aiMaxConfSel.options).some((o) => o.value === targetConf);
+        aiMaxConfSel.value = hasConf ? targetConf : '0.70';
+      }
+
+      const lockSel = filterForm.querySelector('select[name="lock_status"]');
+      if (lockSel) lockSel.value = sp.get('lock_status') || '';
+
+      const sourceSel = filterForm.querySelector('select[name="source"]');
+      if (sourceSel) sourceSel.value = sp.get('source') || '';
+
+      if (photographerInput) photographerInput.value = sp.get('photographer') || '';
+
+      filterForm.querySelectorAll('.group-filter').forEach((container) => {
+        const param = container.getAttribute('data-param');
+        const select = container.querySelector('select');
+        if (!param || !select) return;
+        const wanted = new Set(sp.getAll(param).map((v) => v.trim()).filter(Boolean));
+        const existing = new Set(Array.from(select.options, (o) => o.value));
+        wanted.forEach((val) => {
+          if (!existing.has(val)) {
+            const opt = document.createElement('option');
+            opt.value = val;
+            opt.textContent = val;
+            select.appendChild(opt);
+          }
+        });
+        for (let i = 0; i < select.options.length; i++) {
+          select.options[i].selected = wanted.has(select.options[i].value);
+        }
+        container.querySelectorAll('.filter-option').forEach((div) => {
+          syncRenderedOptionState(div, wanted.has(div.getAttribute('data-value')));
+        });
+        updateButtonLabel(container);
+      });
+    }
 
     if (lowAiCb && aiMaxConfSel) {
       lowAiCb.addEventListener('change', () => {
         aiMaxConfSel.disabled = !lowAiCb.checked;
       });
     }
+    if (photographerInput) {
+      photographerInput.addEventListener('focus', () => {
+        ensureFilterOptionsLoaded();
+      });
+    }
     if (filterForm) {
-      filterForm.addEventListener('submit', () => {
-        showLoadingOverlay();
+      filterForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        closeAllDropdowns();
+        setFiltersDrawerOpen(false);
+        const cleanUrl = buildFilterFormCleanUrl();
+        loadResults(cleanUrl, { pushState: true, scrollToTop: false });
       });
     }
     if (sortSelect && filterForm) {
       sortSelect.addEventListener('change', () => {
-        showLoadingOverlay();
-        filterForm.submit();
+        const cleanUrl = buildFilterFormCleanUrl();
+        loadResults(cleanUrl, { pushState: true, scrollToTop: false });
       });
     }
-    document.querySelectorAll('#bulk-pager-wrap a[href], [data-testid="bulk-active-filters"] a[href]').forEach((link) => {
-      link.addEventListener('click', (e) => {
-        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        showLoadingOverlay();
-      });
-    });
 
-    // --- 2. Multi-select filter dropdowns (matching Image Browser with dark-grey ticks) ---
+    if (activeFiltersWrap) {
+      activeFiltersWrap.addEventListener('click', (e) => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+        if (!link) return;
+        const cleanUrl = toCleanSameOriginUrl(link.getAttribute('href'));
+        if (!cleanUrl) return;
+        e.preventDefault();
+        syncFilterFormFromUrl(cleanUrl);
+        loadResults(cleanUrl, { pushState: true, scrollToTop: false });
+      });
+    }
+
+    if (pagerWrap) {
+      pagerWrap.addEventListener('click', (e) => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+        if (!link) return;
+        const cleanUrl = toCleanSameOriginUrl(link.getAttribute('href'));
+        if (!cleanUrl) return;
+        e.preventDefault();
+        loadResults(cleanUrl, { pushState: true, scrollToTop: true });
+      });
+      const onPagerHover = (e) => {
+        const link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+        if (!link) return;
+        const cleanUrl = toCleanSameOriginUrl(link.getAttribute('href'));
+        if (cleanUrl) prefetchPage(cleanUrl);
+      };
+      pagerWrap.addEventListener('mouseover', onPagerHover);
+      pagerWrap.addEventListener('focusin', onPagerHover);
+    }
+
+    // --- 2. Lazy filter hydration and multi-select filter dropdowns ---
+    function applyHydratedFilterGroups(groups, photographerOptions) {
+      if (Array.isArray(groups)) {
+        const byParam = {};
+        groups.forEach((group) => {
+          (group.filters || []).forEach((f) => { byParam[f.param] = f; });
+        });
+
+        document.querySelectorAll('.group-filter[data-dynamic="1"]').forEach((container) => {
+          const param = container.getAttribute('data-param');
+          const cfg = byParam[param];
+          const select = container.querySelector('select');
+          if (!select) return;
+
+          const currentSelected = new Set();
+          for (let i = 0; i < select.options.length; i++) {
+            if (select.options[i].selected) currentSelected.add(select.options[i].value);
+          }
+
+          const options = (cfg && Array.isArray(cfg.options)) ? cfg.options.slice() : [];
+          currentSelected.forEach((val) => {
+            if (!options.includes(val)) options.push(val);
+          });
+
+          const frag = document.createDocumentFragment();
+          options.forEach((val) => {
+            const opt = document.createElement('option');
+            opt.value = val;
+            opt.textContent = val;
+            if (currentSelected.has(val)) opt.selected = true;
+            frag.appendChild(opt);
+          });
+          select.replaceChildren(frag);
+          container.setAttribute('data-dynamic', '0');
+
+          const list = container.querySelector('.dropdown-options-list');
+          if (list) {
+            list.dataset.rendered = 'false';
+            list.querySelectorAll('.filter-option, .filter-loading-row').forEach((node) => node.remove());
+            const dropdown = container.querySelector('.filter-dropdown');
+            if (dropdown && !dropdown.classList.contains('hidden')) {
+              ensureDropdownOptionsRendered(container);
+              const searchInput = dropdown.querySelector('input[type="text"]');
+              if (searchInput && searchInput.value.trim()) {
+                window.bvFilterDropdownOptions(searchInput);
+              }
+            }
+          }
+          updateButtonLabel(container);
+        });
+      }
+
+      if (Array.isArray(photographerOptions)) {
+        const datalist = document.getElementById('bv-photographer-list');
+        if (datalist) {
+          const frag = document.createDocumentFragment();
+          photographerOptions.forEach((name) => {
+            const opt = document.createElement('option');
+            opt.value = String(name);
+            frag.appendChild(opt);
+          });
+          datalist.replaceChildren(frag);
+        }
+      }
+    }
+
+    function ensureFilterOptionsLoaded() {
+      if (filtersLoaded) return Promise.resolve();
+      if (filtersPromise) return filtersPromise;
+      filtersLoading = true;
+      const urlObj = new URL(FILTERS_URL, window.location.origin);
+      const currentSp = new URLSearchParams(window.location.search);
+      currentSp.delete('partial');
+      currentSp.delete('ssr');
+      currentSp.delete('page');
+      currentSp.forEach((val, key) => urlObj.searchParams.append(key, val));
+      if (CACHE_VER) urlObj.searchParams.set('v', CACHE_VER);
+
+      filtersPromise = fetch(urlObj.pathname + urlObj.search, {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      })
+        .then((res) => {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        })
+        .then((data) => {
+          filtersLoaded = true;
+          filtersLoading = false;
+          applyHydratedFilterGroups(data && data.filter_groups, data && data.photographer_options);
+        })
+        .catch(() => {
+          filtersLoading = false;
+          filtersPromise = null;
+          document.querySelectorAll('.dropdown-options-list .filter-loading-row').forEach((row) => {
+            row.textContent = 'Could not load options. Reopen to retry.';
+          });
+        });
+      return filtersPromise;
+    }
+
+    function scheduleIdleFilterPreload() {
+      if (filtersLoaded || filtersLoading) return;
+      const trigger = () => {
+        if (!filtersLoaded && !filtersLoading) ensureFilterOptionsLoaded();
+      };
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(trigger, { timeout: 1200 });
+      } else {
+        setTimeout(trigger, 350);
+      }
+    }
+
     function ensureDropdownOptionsRendered(container) {
       const list = container.querySelector('.dropdown-options-list');
-      if (!list || list.dataset.rendered === 'true') return;
+      if (!list) return;
+
+      const isDynamicPending = container.getAttribute('data-dynamic') === '1' && !filtersLoaded;
+      if (isDynamicPending) {
+        ensureFilterOptionsLoaded();
+        if (!list.querySelector('.filter-loading-row')) {
+          const row = document.createElement('div');
+          row.className = 'filter-loading-row flex items-center justify-center gap-2 px-2 py-4 text-xs text-gray-600';
+          const spinner = document.createElement('span');
+          spinner.className = 'loading-spinner loading-spinner-sm';
+          spinner.setAttribute('aria-hidden', 'true');
+          const label = document.createElement('span');
+          label.textContent = 'Loading';
+          row.appendChild(spinner);
+          row.appendChild(label);
+          const noResults = list.querySelector('.no-results');
+          if (noResults) list.insertBefore(row, noResults);
+          else list.appendChild(row);
+        }
+        return;
+      }
+
+      if (list.dataset.rendered === 'true') return;
       list.dataset.rendered = 'true';
+      list.querySelectorAll('.filter-loading-row').forEach((node) => node.remove());
 
       const select = container.querySelector('select');
       if (!select) return;
@@ -848,23 +1098,9 @@
       const value = div.getAttribute('data-value');
       const container = div.closest('.group-filter');
       const hiddenSelect = container.querySelector('select');
-      const icon = div.querySelector('.check-icon');
-      const checkContainer = icon.parentElement;
       const isSelected = div.classList.contains('bg-gray-100');
 
-      if (isSelected) {
-        div.classList.remove('bg-gray-100', 'text-gray-900', 'font-semibold');
-        div.classList.add('text-gray-700', 'hover:bg-gray-100');
-        icon.classList.add('hidden');
-        checkContainer.classList.remove('bg-gray-600', 'border-gray-600', 'text-white');
-        checkContainer.classList.add('border-gray-300', 'bg-white');
-      } else {
-        div.classList.add('bg-gray-100', 'text-gray-900', 'font-semibold');
-        div.classList.remove('text-gray-700', 'hover:bg-gray-100');
-        icon.classList.remove('hidden');
-        checkContainer.classList.add('bg-gray-600', 'border-gray-600', 'text-white');
-        checkContainer.classList.remove('border-gray-300', 'bg-white');
-      }
+      syncRenderedOptionState(div, !isSelected);
 
       for (let i = 0; i < hiddenSelect.options.length; i++) {
         if (hiddenSelect.options[i].value === value) {
@@ -902,6 +1138,11 @@
       filterTimers.set(input, setTimeout(() => {
         const filterText = input.value.toLowerCase();
         const container = input.closest('.filter-dropdown');
+        const group = input.closest('.group-filter');
+        if (group && group.getAttribute('data-dynamic') === '1' && !filtersLoaded) {
+          ensureFilterOptionsLoaded();
+          return;
+        }
         const options = container.querySelectorAll('.filter-option');
         let hasVisible = false;
         options.forEach((opt) => {
@@ -932,61 +1173,364 @@
 
     document.addEventListener('click', (e) => {
       if (!e.target.closest('.group-filter')) {
-        document.querySelectorAll('.filter-dropdown').forEach((d) => d.classList.add('hidden'));
-        document.querySelectorAll('.group-filter').forEach((g) => g.classList.remove('z-50'));
+        closeAllDropdowns();
       }
     });
 
-    const toggleBtn = document.getElementById('toggle-filters-btn');
-    const filtersDiv = document.getElementById('bulk-filters-panel');
-    const chevron = document.getElementById('chevron-icon');
     if (toggleBtn && filtersDiv) {
       toggleBtn.addEventListener('click', () => {
         const isHidden = filtersDiv.classList.contains('hidden');
-        filtersDiv.classList.toggle('hidden', !isHidden);
-        toggleBtn.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
-        if (chevron) chevron.style.transform = isHidden ? 'rotate(180deg)' : '';
+        setFiltersDrawerOpen(isHidden);
       });
     }
 
     // --- 3. Fallback aspect-ratio fit for images lacking stored dimensions ---
-    document.querySelectorAll('.bv-img-frame:not([data-has-aspect="1"]) .bv-img').forEach((img) => {
-      function fit() {
-        if (!img.naturalWidth || !img.naturalHeight) return;
-        const frame = img.closest('.bv-img-frame');
-        if (!frame) return;
-        frame.style.aspectRatio = img.naturalWidth + ' / ' + img.naturalHeight;
-        frame.dataset.hasAspect = '1';
-        frame.classList.toggle('bv-img-portrait', img.naturalWidth * 3 < img.naturalHeight * 4);
-      }
-      if (img.complete) fit();
-      else img.addEventListener('load', fit, { once: true });
-    });
+    function fitFallbackAspects(root) {
+      (root || document).querySelectorAll('.bv-img-frame:not([data-has-aspect="1"]) .bv-img').forEach((img) => {
+        function fit() {
+          if (!img.naturalWidth || !img.naturalHeight) return;
+          const frame = img.closest('.bv-img-frame');
+          if (!frame) return;
+          frame.style.aspectRatio = img.naturalWidth + ' / ' + img.naturalHeight;
+          frame.dataset.hasAspect = '1';
+          frame.classList.toggle('bv-img-portrait', img.naturalWidth * 3 < img.naturalHeight * 4);
+        }
+        if (img.complete) fit();
+        else img.addEventListener('load', fit, { once: true });
+      });
+    }
 
-    // --- 4. Selection tracking (excludes locked / disabled cards) ---
+    // --- 4. Selection tracking (delegated across AJAX swaps; excludes locked cards) ---
     const form = document.getElementById('bulk-form');
     const picks = () => Array.from(form.querySelectorAll('.bulk-pick:not(:disabled)'));
     const button = document.getElementById('validate-selected');
-    const all = document.getElementById('select-page');
-    function update() {
+    function updateSelectionUI() {
       const enabled = picks();
       const n = enabled.filter((p) => p.checked).length;
-      document.getElementById('selected-count').textContent = n;
-      button.disabled = n === 0;
-      all.disabled = enabled.length === 0;
-      all.checked = enabled.length > 0 && n === enabled.length;
+      const countEl = document.getElementById('selected-count');
+      if (countEl) countEl.textContent = fmtCount(n);
+      if (button) button.disabled = n === 0;
+      const all = document.getElementById('select-page');
+      if (all) {
+        all.disabled = enabled.length === 0;
+        all.checked = enabled.length > 0 && n === enabled.length;
+      }
     }
-    form.addEventListener('change', (e) => { if (e.target !== all) update(); });
-    all.addEventListener('change', () => { picks().forEach((p) => { p.checked = all.checked; }); update(); });
-    form.addEventListener('submit', (e) => {
-      const n = picks().filter((p) => p.checked).length;
-      if (!confirm('Validate ' + n + ' image' + (n === 1 ? '' : 's') + ' and every boxed ROI on them?')) {
-        e.preventDefault();
+    if (form) {
+      form.addEventListener('change', (e) => {
+        if (!e.target) return;
+        if (e.target.id === 'select-page') {
+          const checked = e.target.checked;
+          picks().forEach((p) => { p.checked = checked; });
+          updateSelectionUI();
+        } else if (e.target.classList.contains('bulk-pick')) {
+          updateSelectionUI();
+        }
+      });
+      form.addEventListener('submit', (e) => {
+        const n = picks().filter((p) => p.checked).length;
+        if (!confirm('Validate ' + n + ' image' + (n === 1 ? '' : 's') + ' and every boxed ROI on them?')) {
+          e.preventDefault();
+        } else {
+          detailCache.clear();
+          detailInflight.clear();
+          pageCache.clear();
+          pageInflight.clear();
+          if (nextUrlInput) {
+            const cleanNext = toCleanSameOriginUrl(window.location.href);
+            if (cleanNext) nextUrlInput.value = cleanNext;
+          }
+          showLoadingOverlay();
+        }
+      });
+    }
+
+    // --- 4b. Fast-shell hydration, AbortController AJAX navigation, and next-page prefetch ---
+    function setResultsLoading(loading) {
+      const container = document.getElementById('bulk-results-container');
+      const inlineSpinner = document.getElementById('bv-results-spinner');
+      if (container) {
+        container.setAttribute('aria-busy', loading ? 'true' : 'false');
+        container.style.opacity = loading ? '0.6' : '1';
+        container.style.pointerEvents = loading ? 'none' : 'auto';
+      }
+      if (inlineSpinner) {
+        inlineSpinner.classList.toggle('hidden', !loading);
+      }
+      if (window.setTabLoading) window.setTabLoading(loading);
+    }
+
+    function cancelNextPagePrefetch() {
+      if (nextPagePrefetchTimer !== null) {
+        clearTimeout(nextPagePrefetchTimer);
+        nextPagePrefetchTimer = null;
+      }
+    }
+
+    function prefetchPage(cleanUrl) {
+      if (!cleanUrl || isSaveDataEnabled()) return;
+      const existing = pageCache.get(cleanUrl);
+      if (existing && (Date.now() - existing.ts) < PAGE_CACHE_TTL_MS) return;
+      if (pageInflight.has(cleanUrl)) return;
+
+      const partialUrl = toPartialFetchUrl(cleanUrl);
+      const promise = fetch(partialUrl, {
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      })
+        .then((res) => {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.text();
+        })
+        .then((html) => {
+          setBoundedMap(pageCache, cleanUrl, { html: html, ts: Date.now() }, PAGE_CACHE_MAX);
+          return html;
+        })
+        .catch(() => null)
+        .finally(() => {
+          pageInflight.delete(cleanUrl);
+        });
+      pageInflight.set(cleanUrl, promise);
+    }
+
+    function scheduleNextPagePrefetch() {
+      cancelNextPagePrefetch();
+      if (isSaveDataEnabled()) return;
+      const container = document.getElementById('bulk-results-container');
+      const rawNext = container && container.getAttribute('data-next-page-url');
+      const cleanNext = toCleanSameOriginUrl(rawNext);
+      if (!cleanNext) return;
+      const run = () => {
+        nextPagePrefetchTimer = null;
+        prefetchPage(cleanNext);
+      };
+      if (typeof window.requestIdleCallback === 'function') {
+        nextPagePrefetchTimer = setTimeout(() => {
+          window.requestIdleCallback(run, { timeout: 2000 });
+        }, 400);
       } else {
-        showLoadingOverlay();
+        nextPagePrefetchTimer = setTimeout(run, 700);
+      }
+    }
+
+    function applyPartialHtml(html, fallbackCleanUrl) {
+      const parser = new DOMParser();
+      const newDoc = parser.parseFromString(html, 'text/html');
+      const newContainer = newDoc.getElementById('bulk-results-container');
+      const liveContainer = document.getElementById('bulk-results-container');
+      if (!newContainer || !liveContainer) return false;
+
+      const pillsTpl = newContainer.querySelector('#bulk-pills-template');
+      if (pillsTpl) {
+        if (activeFiltersWrap) {
+          activeFiltersWrap.replaceChildren(document.importNode(pillsTpl.content, true));
+        }
+        pillsTpl.remove();
+      }
+
+      const pagerTpl = newContainer.querySelector('#bulk-pager-template');
+      if (pagerTpl) {
+        if (pagerWrap) {
+          pagerWrap.replaceChildren(document.importNode(pagerTpl.content, true));
+        }
+        pagerTpl.remove();
+      }
+
+      const frag = document.createDocumentFragment();
+      Array.from(newContainer.childNodes).forEach((node) => {
+        frag.appendChild(document.importNode(node, true));
+      });
+      liveContainer.replaceChildren(frag);
+      liveContainer.removeAttribute('data-shell-pending');
+      liveContainer.setAttribute('aria-busy', 'false');
+      liveContainer.style.opacity = '1';
+      liveContainer.style.pointerEvents = 'auto';
+
+      const cleanUrl = toCleanSameOriginUrl(newContainer.getAttribute('data-clean-url')) || fallbackCleanUrl;
+      liveContainer.setAttribute('data-clean-url', cleanUrl || BASE_URL);
+      liveContainer.setAttribute('data-total', newContainer.getAttribute('data-total') || '0');
+      liveContainer.setAttribute('data-next-page-url', newContainer.getAttribute('data-next-page-url') || '');
+      const filterCount = newContainer.getAttribute('data-active-filter-count') || '0';
+      liveContainer.setAttribute('data-active-filter-count', filterCount);
+      updateFiltersBadge(filterCount);
+
+      if (nextUrlInput && cleanUrl) {
+        nextUrlInput.value = cleanUrl;
+      }
+
+      updateSelectionUI();
+      fitFallbackAspects(liveContainer);
+      if (window.progressiveImages) window.progressiveImages(liveContainer);
+      scheduleIdleFilterPreload();
+      scheduleNextPagePrefetch();
+      return true;
+    }
+
+    function loadResults(rawCleanUrl, opts) {
+      const options = opts || {};
+      const cleanUrl = toCleanSameOriginUrl(rawCleanUrl);
+      if (!cleanUrl) return;
+
+      cancelNextPagePrefetch();
+      if (activeResultsController) {
+        activeResultsController.abort();
+        activeResultsController = null;
+      }
+
+      const seq = ++resultsRequestSeq;
+      const isInitialShell = !!options.isInitialShell;
+      const bypassCache = !!options.bypassCache;
+
+      const finishApply = (html) => {
+        if (seq !== resultsRequestSeq) return;
+        const ok = applyPartialHtml(html, cleanUrl);
+        setResultsLoading(false);
+        if (!ok) {
+          if (isInitialShell) renderInitialRetryBox();
+          else {
+            showLoadingOverlay();
+            window.location.href = cleanUrl;
+          }
+          return;
+        }
+        if (options.pushState) {
+          window.history.pushState({ url: cleanUrl }, '', cleanUrl);
+        }
+        if (options.scrollToTop) {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      };
+
+      if (!bypassCache) {
+        const cached = pageCache.get(cleanUrl);
+        if (cached && (Date.now() - cached.ts) < PAGE_CACHE_TTL_MS) {
+          finishApply(cached.html);
+          return;
+        }
+      }
+
+      if (!isInitialShell) {
+        setResultsLoading(true);
+      } else if (window.setTabLoading) {
+        window.setTabLoading(true);
+      }
+
+      const controller = new AbortController();
+      activeResultsController = controller;
+      const partialUrl = toPartialFetchUrl(cleanUrl);
+
+      const inflight = (!bypassCache && pageInflight.has(cleanUrl)) ? pageInflight.get(cleanUrl) : null;
+      const reqPromise = inflight
+        ? inflight.then((html) => {
+            if (html) return html;
+            return fetch(partialUrl, {
+              credentials: 'same-origin',
+              headers: { 'X-Requested-With': 'XMLHttpRequest' },
+              signal: controller.signal,
+            }).then((res) => {
+              if (!res.ok) throw new Error('HTTP ' + res.status);
+              return res.text();
+            });
+          })
+        : fetch(partialUrl, {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            signal: controller.signal,
+          }).then((res) => {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.text();
+          });
+
+      reqPromise
+        .then((html) => {
+          if (controller.signal.aborted || seq !== resultsRequestSeq) return;
+          activeResultsController = null;
+          setBoundedMap(pageCache, cleanUrl, { html: html, ts: Date.now() }, PAGE_CACHE_MAX);
+          finishApply(html);
+        })
+        .catch((err) => {
+          if ((err && err.name === 'AbortError') || seq !== resultsRequestSeq) return;
+          activeResultsController = null;
+          setResultsLoading(false);
+          if (isInitialShell) {
+            renderInitialRetryBox();
+          } else {
+            showLoadingOverlay();
+            window.location.href = cleanUrl;
+          }
+        });
+    }
+
+    function renderInitialRetryBox() {
+      const liveContainer = document.getElementById('bulk-results-container');
+      if (!liveContainer) return;
+      liveContainer.setAttribute('aria-busy', 'false');
+      liveContainer.style.opacity = '1';
+      liveContainer.style.pointerEvents = 'auto';
+      const box = el('div', {
+        className: 'rounded-lg border border-gray-200 bg-gray-50 p-6 text-sm text-gray-700 flex flex-wrap items-center justify-between gap-3',
+      });
+      box.appendChild(el('span', null, 'Could not load unvalidated images.'));
+      const retryBtn = el('button', { type: 'button', className: 'btn-secondary text-sm', id: 'retry-bulk-results' }, 'Retry');
+      retryBtn.addEventListener('click', () => {
+        liveContainer.setAttribute('data-shell-pending', '1');
+        hydrateInitialResults();
+      });
+      box.appendChild(retryBtn);
+      liveContainer.replaceChildren(box);
+    }
+
+    function hydrateInitialResults() {
+      const container = document.getElementById('bulk-results-container');
+      if (!container || container.getAttribute('data-shell-pending') !== '1') return;
+      const cleanUrl = toCleanSameOriginUrl(window.location.href) || BASE_URL;
+      loadResults(cleanUrl, { pushState: false, scrollToTop: false, isInitialShell: true, bypassCache: true });
+    }
+
+    // Ensure history state holds a clean URL (never partial=1)
+    const initialCleanUrl = toCleanSameOriginUrl(window.location.href);
+    if (initialCleanUrl) {
+      try {
+        window.history.replaceState({ url: initialCleanUrl }, '', initialCleanUrl);
+      } catch (_) {}
+      if (nextUrlInput) nextUrlInput.value = initialCleanUrl;
+    }
+
+    // Handle browser Back / Forward without full reload
+    window.addEventListener('popstate', (e) => {
+      closeModal();
+      const rawUrl = (e.state && e.state.url) ? e.state.url : window.location.href;
+      const cleanUrl = toCleanSameOriginUrl(rawUrl);
+      if (!cleanUrl) {
+        window.location.reload();
+        return;
+      }
+      syncFilterFormFromUrl(cleanUrl);
+      loadResults(cleanUrl, { pushState: false, scrollToTop: false, bypassCache: true });
+    });
+
+    // Recover cleanly from browser bfcache (Back/Forward cache)
+    window.addEventListener('pageshow', (e) => {
+      if (window.hidePageLoading) window.hidePageLoading();
+      setResultsLoading(false);
+      const liveContainer = document.getElementById('bulk-results-container');
+      if (e.persisted) {
+        const cleanUrl = toCleanSameOriginUrl(window.location.href);
+        if (cleanUrl) {
+          syncFilterFormFromUrl(cleanUrl);
+          if (nextUrlInput) nextUrlInput.value = cleanUrl;
+        }
+        updateSelectionUI();
+        if (liveContainer) {
+          if (liveContainer.getAttribute('data-shell-pending') === '1') {
+            hydrateInitialResults();
+          } else {
+            fitFallbackAspects(liveContainer);
+            if (window.progressiveImages) window.progressiveImages(liveContainer);
+          }
+        }
       }
     });
-    update();
 
     // --- 5. Full ROI details popup modal ---
     const modal = document.getElementById('bulk-roi-detail-modal');
@@ -1392,10 +1936,54 @@
       selectRoi(selectedIdx);
     }
 
+    function fetchDetailJson(rawUrl) {
+      const safeUrl = normalizeDetailUrl(rawUrl);
+      if (!safeUrl) return Promise.reject(new Error('Invalid detail URL'));
+      if (detailCache.has(safeUrl)) {
+        const cached = detailCache.get(safeUrl);
+        setBoundedMap(detailCache, safeUrl, cached, DETAIL_CACHE_MAX);
+        return Promise.resolve(cached);
+      }
+      if (detailInflight.has(safeUrl)) return detailInflight.get(safeUrl);
+      const promise = fetch(safeUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+        .then((res) => {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        })
+        .then((data) => {
+          setBoundedMap(detailCache, safeUrl, data, DETAIL_CACHE_MAX);
+          return data;
+        })
+        .finally(() => {
+          detailInflight.delete(safeUrl);
+        });
+      detailInflight.set(safeUrl, promise);
+      return promise;
+    }
+
+    function prefetchDetail(rawUrl) {
+      if (isSaveDataEnabled()) return;
+      const safeUrl = normalizeDetailUrl(rawUrl);
+      if (!safeUrl || detailCache.has(safeUrl) || detailInflight.has(safeUrl)) return;
+      fetchDetailJson(safeUrl).catch(() => {});
+    }
+
     function openDetailModal(url, triggerBtn) {
-      if (!modal || !url) return;
+      const safeUrl = normalizeDetailUrl(url);
+      if (!modal || !safeUrl) return;
       lastTriggerBtn = triggerBtn;
       const token = ++fetchToken;
+      modal.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+      if (modalClose) modalClose.focus();
+
+      if (detailCache.has(safeUrl)) {
+        const cached = detailCache.get(safeUrl);
+        setBoundedMap(detailCache, safeUrl, cached, DETAIL_CACHE_MAX);
+        renderModalData(cached);
+        return;
+      }
+
       modalTitle.textContent = 'Image details';
       modalSubtitle.textContent = '';
       modalBody.textContent = '';
@@ -1403,16 +1991,9 @@
       loadWrap.appendChild(el('span', { className: 'loading-spinner loading-spinner-md', 'aria-hidden': 'true' }));
       loadWrap.appendChild(el('span', { className: 'text-sm font-medium text-gray-700' }, 'Loading'));
       modalBody.appendChild(loadWrap);
-      modal.classList.remove('hidden');
-      document.body.style.overflow = 'hidden';
-      if (modalClose) modalClose.focus();
       if (window.setTabLoading) window.setTabLoading(true);
 
-      fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
-        .then((res) => {
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          return res.json();
-        })
+      fetchDetailJson(safeUrl)
         .then((data) => {
           if (token !== fetchToken) return;
           if (window.setTabLoading) window.setTabLoading(false);
@@ -1427,13 +2008,21 @@
         });
     }
 
-    document.querySelectorAll('.bv-details-btn').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openDetailModal(btn.getAttribute('data-detail-url'), btn);
-      });
+    document.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('.bv-details-btn') : null;
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openDetailModal(btn.getAttribute('data-detail-url'), btn);
     });
+
+    const onDetailHover = (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('.bv-details-btn') : null;
+      if (!btn) return;
+      prefetchDetail(btn.getAttribute('data-detail-url'));
+    };
+    document.addEventListener('mouseover', onDetailHover);
+    document.addEventListener('focusin', onDetailHover);
 
     if (modalClose) modalClose.addEventListener('click', closeModal);
     if (modal) {
@@ -1446,6 +2035,14 @@
         closeModal();
       }
     });
+
+    fitFallbackAspects(document);
+    updateSelectionUI();
+    if (SHELL_MODE) {
+      hydrateInitialResults();
+    } else {
+      scheduleNextPagePrefetch();
+    }
   })();
 </script>
 {% endblock %}

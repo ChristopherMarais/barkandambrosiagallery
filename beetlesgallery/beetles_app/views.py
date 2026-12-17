@@ -2039,7 +2039,9 @@ TAXONOMY_BROWSER_CACHE_TTL = taxonomy_cache.CACHE_TTL
 
 
 def clear_taxonomy_browser_cache():
+    from .bulk_validate import bump_bulk_validate_cache
     taxonomy_cache.invalidate_taxonomy_browser(warm=True)
+    bump_bulk_validate_cache()
 
 
 def _build_taxonomy_browser_payload():

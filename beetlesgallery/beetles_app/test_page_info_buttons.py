@@ -202,8 +202,10 @@ class ComplexPagesInfoButtonsTests(PageBehaviourCase):
 
         # Lock badge uses unified UIcon (fi-rr-lock), not an inline SVG padlock
         bulk_src = (TEMPLATES / "beetles" / "bulk_validate.html").read_text(encoding="utf-8")
-        self.assertIn("fi-rr-lock", bulk_src)
+        bulk_results_src = (TEMPLATES / "beetles" / "includes" / "bulk_validate_results.html").read_text(encoding="utf-8")
+        self.assertIn("fi-rr-lock", bulk_results_src)
         self.assertNotIn("<svg", bulk_src)
+        self.assertNotIn("<svg", bulk_results_src)
 
     def test_image_browser_renders_info_button_and_dialog(self):
         html = self.client.get(reverse("beetles_image_browser")).content.decode("utf-8")
