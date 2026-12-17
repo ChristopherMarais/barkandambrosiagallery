@@ -32,7 +32,7 @@ from django.core.management import CommandError, call_command
 from beetlesgallery.cache_policy import MEDIA_IMAGE_CACHE
 from . import chunked_upload, image_previews, knowledge, knowledge_edits, knowledge_people
 from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_RECOMMEND, ANNOTATE, BOXES,
-                    BROWSE_IMAGES, BULK_FACTS, FACTS, FLAG_IMAGES, LOAD_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE,
+                    BROWSE_IMAGES, BULK_FACTS, FACTS, FLAG_IMAGES, LOAD_DATA, MY_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE,
                     TAXONOMY_EDIT_AREAS, UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
 from .csv_columns import modern_columns
 from .models import Beetles, UploadBatch, DownloadJob, UpdateBatch, ImageAsset, KnowledgeEdit, KnowledgeRelease
@@ -1407,7 +1407,7 @@ def taxonomy_data(request):
     })
 
 
-@login_required
+@area_required(MY_DATA)
 def data_management(request):
     """Account -> My data: personal activity logs (downloads, image uploads, metadata updates)."""
     batches = UploadBatch.objects.filter(uploaded_by=request.user).order_by("-created_at")
@@ -1954,7 +1954,7 @@ def tool_classify_warm(request):
     started = classify_assist.warm_up(request.POST.get("architecture"))
     return JsonResponse({"status": "warming" if started else "already_warming"})
 
-@login_required
+@area_required(MY_DATA, on_denied="json")
 def stream_updates(request):
     """
     Standard AJAX endpoint for status polling.

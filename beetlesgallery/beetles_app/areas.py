@@ -47,9 +47,11 @@ UPLOAD, UPDATE, BULK_VALIDATE, PREDICTIONS, SPECIES = "upload", "update", "bulk_
 TAXONOMY_BROWSE, TAXONOMY_DOWNLOAD, FACTS_VOTE, FACTS_COMMENT = (
     "taxonomy_browse", "taxonomy_download", "facts_vote", "facts_comment",
 )
-AI_IDENTIFY, AI_KEEP_PHOTO = "ai_identify", "ai_keep_photo"
-GAME_PLAY, GAME_FLAG, GAME_ADMIN = "game_play", "game_flag", "game_admin"
-ACCESS_REQUESTS = "access_requests"
+AI_IDENTIFY, AI_KEEP_PHOTO, AI_KEY = "ai_identify", "ai_keep_photo", "ai_key"
+GAME_PLAY, GAME_FLAG, GAME_STATISTICS, GAME_UNLOCKS, GAME_EXPERTISE, GAME_HISTORY, GAME_ADMIN = (
+    "game_play", "game_flag", "game_statistics", "game_unlocks", "game_expertise", "game_history", "game_admin",
+)
+MY_DATA, ACCESS_REQUESTS = "my_data", "access_requests"
 PATHOGENS_VIEW, PATHOGENS_DOWNLOAD, PATHOGENS_PROPOSALS = (
     "pathogens_view", "pathogens_download", "pathogens_proposals",
 )
@@ -79,9 +81,10 @@ SECTION_LABELS = {"images": "Images", "taxonomy": "Taxonomy", "ai": "AI", "game"
 TAB_LABELS = {
     ("images", "browse"): "Image browser", ("images", "annotate"): "Annotate", ("images", "bulk_validate"): "Multi-validate",
     ("images", "data"): "Data", ("taxonomy", "browse"): "Taxonomy browser", ("taxonomy", "edit"): "Edit",
-    ("taxonomy", "data"): "Data", ("ai", "identify"): "Identify", ("ai", "predictions"): "Data",
-    ("game", "play"): "Play", ("game", "settings"): "Settings",
-    ("account", "access_requests"): "Requests", ("account", "site_notice"): "Notice",
+    ("taxonomy", "data"): "Data", ("ai", "identify"): "Identify", ("ai", "key"): "Key", ("ai", "predictions"): "Data",
+    ("game", "play"): "Play", ("game", "statistics"): "Statistics", ("game", "unlocks"): "Unlocks",
+    ("game", "expertise"): "Expertise", ("game", "history"): "History", ("game", "settings"): "Settings",
+    ("account", "data"): "My data", ("account", "access_requests"): "Requests", ("account", "site_notice"): "Notice",
     ("pathogens", "records"): "Records",
 }
 
@@ -162,14 +165,26 @@ SWITCHES = (
            "ai", "identify", VISITORS, PUBLIC),
     Switch(AI_KEEP_PHOTO, "Keep uploaded AI photos", "Save submitted AI photos (unvalidated) when the person allows it.",
            "ai", "identify", VISITORS, PUBLIC),
+    Switch(AI_KEY, "Identification key", "Use the interactive bifurcating identification key.",
+           "ai", "key", TICKED, SITE_TOOLS, site_tool=True),
     Switch(PREDICTIONS, "Model predictions", "Upload AI model predictions for many images.",
            "ai", "predictions", TICKED, SITE_TOOLS, site_tool=True),
-    Switch(GAME_PLAY, "Play the game", "Play Beetle Detective and Fact Check, view reports and leaderboards.",
+    Switch(GAME_PLAY, "Play the game", "Play Beetle Detective, Orientation, Morphology, and Fact Check.",
            "game", "play", ACCOUNTS, READING),
     Switch(GAME_FLAG, "Flag a game item", "Flag a beetle photo, box, or fact while playing.",
            "game", "play", ACCOUNTS, READING),
+    Switch(GAME_STATISTICS, "Game statistics", "View game leaderboards and personal statistics.",
+           "game", "statistics", ACCOUNTS, READING),
+    Switch(GAME_UNLOCKS, "Game unlocks", "View game levels, badges, and mode unlocks.",
+           "game", "unlocks", ACCOUNTS, READING),
+    Switch(GAME_EXPERTISE, "Game expertise", "View taxon expertise progress and badges.",
+           "game", "expertise", ACCOUNTS, READING),
+    Switch(GAME_HISTORY, "Game history", "Review past game sessions and round details.",
+           "game", "history", ACCOUNTS, READING),
     Switch(GAME_ADMIN, "Game settings and scoring", "Manage game settings, scoring, staff unlocks, and exports.",
            "game", "settings", TICKED, SITE_TOOLS, site_tool=True),
+    Switch(MY_DATA, "My data", "View your upload batches, downloads, and account activity.",
+           "account", "data", ACCOUNTS, READING),
     Switch(ACCESS_REQUESTS, "Approve access requests", "Review and approve or deny account and access requests.",
            "account", "access_requests", TICKED, SITE_TOOLS, site_tool=True),
     Switch(NOTICE, "Site notice", "Switch the notice at the top of every page on and off.",
