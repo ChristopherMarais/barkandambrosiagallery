@@ -146,7 +146,7 @@ opens it with its sources. Every category sits inside a consistent collapsible <
       <span class="kg-collapsible-title">
         Morphology
         <span class="kg-collapsible-count">{% if n_traits and n_shared_traits %}{{ n_traits|digit_groups }} trait{{ n_traits|pluralize }} · {{ n_shared_traits|digit_groups }} across species{% elif n_traits %}{{ n_traits|digit_groups }} trait{{ n_traits|pluralize }}{% elif n_shared_traits %}{{ n_shared_traits|digit_groups }} across species{% else %}{{ n_from_group|digit_groups }} from genus{% endif %}</span>
-        <button type="button" class="kg-section-info-btn hit-area" data-kg-morph-info data-testid="morph-info-btn" aria-haspopup="dialog" aria-controls="kg-morph-glossary-dialog" aria-label="Morphology terms guide" title="Morphology terms guide"><i class="fi fi-rr-info" aria-hidden="true"></i></button>
+        <button type="button" class="kg-section-info-btn text-gray-700 hit-area" data-kg-morph-info data-testid="morph-info-btn" aria-haspopup="dialog" aria-controls="kg-morph-glossary-dialog" aria-label="Morphology terms guide" title="Morphology terms guide"><i class="fi fi-rr-info" aria-hidden="true"></i></button>
       </span>
       <span class="kg-collapsible-actions">{% include "beetles/includes/fact_add_button.html" with section="traits" %}<i class="fi fi-rr-angle-small-down kg-collapsible-chevron" aria-hidden="true"></i></span>
     </summary>
@@ -168,33 +168,62 @@ opens it with its sources. Every category sits inside a consistent collapsible <
     </div>
   </details>
   {% if morph_glossary %}
-  <dialog id="kg-morph-glossary-dialog" data-testid="morph-glossary-dialog" role="dialog" aria-modal="true" aria-labelledby="kg-morph-glossary-title">
+  <dialog id="kg-morph-glossary-dialog" data-testid="morph-glossary-dialog" data-glossary-url="{% url 'morphology_glossary' %}" role="dialog" aria-modal="true" aria-labelledby="kg-morph-glossary-title">
     <div class="kg-info-head">
       <h2 id="kg-morph-glossary-title" class="kg-info-title"><i class="fi fi-rr-info kg-dialog-icon" aria-hidden="true"></i><span>Morphology terms guide</span></h2>
       <button type="button" class="kg-close hit-area" data-kg-morph-close aria-label="Close"><i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i></button>
     </div>
     <div class="kg-info-body">
+      <div class="kg-morph-search-wrap">
+        <input type="search" class="kg-input kg-morph-search" data-kg-morph-search placeholder="Filter morphology terms…" aria-label="Filter morphology terms">
+      </div>
       {% if morph_glossary.shown %}
-      <h3 class="kg-morph-subhead">Shown for this taxon</h3>
-      <dl class="kg-info-list" data-testid="morph-glossary-shown">
-        {% for term, defn in morph_glossary.shown %}
-        <div><dt>{{ term }}</dt><dd>{{ defn }}</dd></div>
-        {% endfor %}
-      </dl>
+      <section class="kg-morph-group" data-kg-morph-group>
+        <h3 class="kg-morph-subhead">Shown for this taxon</h3>
+        <dl class="kg-info-list" data-testid="morph-glossary-shown">
+          {% for term, defn in morph_glossary.shown %}
+          <div><dt>{{ term }}</dt><dd>{{ defn }}</dd></div>
+          {% endfor %}
+        </dl>
+      </section>
       {% endif %}
-      <h3 class="kg-morph-subhead">Body regions &amp; parts</h3>
-      <dl class="kg-info-list" data-testid="morph-glossary-body">
-        {% for term, defn in morph_glossary.body %}
-        <div><dt>{{ term }}</dt><dd>{{ defn }}</dd></div>
-        {% endfor %}
-      </dl>
-      <h3 class="kg-morph-subhead">Trait attributes</h3>
-      <dl class="kg-info-list" data-testid="morph-glossary-attributes">
-        {% for term, defn in morph_glossary.attributes %}
-        <div><dt>{{ term }}</dt><dd>{{ defn }}</dd></div>
-        {% endfor %}
-      </dl>
-      <p class="kg-morph-dashed-note" data-testid="morph-dashed-note"><strong>Dashed chips</strong> mark traits not directly recorded for a species that are shared by at least 80% of recorded species in the same genus; individual species may differ.</p>
+      <section class="kg-morph-group" data-kg-morph-group>
+        <h3 class="kg-morph-subhead">Body regions &amp; parts</h3>
+        <dl class="kg-info-list" data-testid="morph-glossary-body">
+          {% for term, defn in morph_glossary.body %}
+          <div><dt>{{ term }}</dt><dd>{{ defn }}</dd></div>
+          {% endfor %}
+        </dl>
+      </section>
+      <section class="kg-morph-group" data-kg-morph-group>
+        <h3 class="kg-morph-subhead">Trait attributes</h3>
+        <dl class="kg-info-list" data-testid="morph-glossary-attributes">
+          {% for term, defn in morph_glossary.attributes %}
+          <div><dt>{{ term }}</dt><dd>{{ defn }}</dd></div>
+          {% endfor %}
+        </dl>
+      </section>
+      <details class="kg-morph-all" data-kg-morph-all-wrap data-testid="morph-glossary-all-wrap">
+        <summary class="kg-morph-all-summary">
+          <span class="kg-collapsible-title">Browse all morphology terms <span class="kg-collapsible-count">{{ morph_glossary.total_terms|digit_groups }}</span></span>
+          <i class="fi fi-rr-angle-small-down kg-collapsible-chevron" aria-hidden="true"></i>
+        </summary>
+        <div class="kg-morph-all-body">
+          <p class="kg-note" data-kg-morph-all-status>Open to load the full glossary.</p>
+          <dl class="kg-info-list" data-kg-morph-all-list data-testid="morph-glossary-all" hidden></dl>
+        </div>
+      </details>
+      <p class="kg-note" data-kg-morph-empty hidden>No matching terms.</p>
+      {% if morph_glossary.sources %}
+      <section class="kg-morph-sources" data-testid="morph-glossary-sources">
+        <h3 class="kg-morph-subhead">Glossary sources</h3>
+        <ul class="kg-morph-sources-list">
+          {% for src in morph_glossary.sources %}
+          <li>{% if src.url %}<a href="{{ src.url }}" target="_blank" rel="noopener">{{ src.citation }} <i class="fi fi-rr-arrow-up-right-from-square text-xs text-gray-500 leading-none" aria-hidden="true"></i></a>{% else %}{{ src.citation }}{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
     </div>
     <div class="kg-info-foot">
       <button type="button" class="btn-secondary" data-kg-morph-close>Close</button>

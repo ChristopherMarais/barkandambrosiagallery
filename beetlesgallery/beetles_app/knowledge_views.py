@@ -22,11 +22,12 @@ from django.http import Http404, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 from django.utils.http import urlencode
 from django.utils.text import slugify
 from django.views.decorators.http import require_GET, require_POST
 
-from . import knowledge, knowledge_edits as edits, knowledge_people as people, morph_game
+from . import knowledge, knowledge_edits as edits, knowledge_people as people, morph_game, morph_glossary
 from .areas import FACTS, FACTS_COMMENT, FACTS_VOTE, TAXONOMY_BROWSE, TAXONOMY_DOWNLOAD, area_required
 from .knowledge_models import (KnowledgeComment, KnowledgeConflict, KnowledgeEvidence, KnowledgeFact, KnowledgeOpenGroup,
                                KnowledgeTaxon, KnowledgeVote, TaxonEditLock)
@@ -116,6 +117,16 @@ def taxonomy_search_all(request):
     flagged_only = raw_flagged in ("1", "true", "yes")
     results = knowledge.search_all(request.GET.get("q", ""), flagged_only=flagged_only)
     return JsonResponse({"results": results})
+
+
+@area_required(TAXONOMY_BROWSE)
+@require_GET
+def morphology_glossary(request):
+    """Complete searchable entomological morphology glossary (terms + authoritative sources), cached per user."""
+    response = JsonResponse(morph_glossary.full_glossary_payload())
+    response["Cache-Control"] = "private, max-age=3600"
+    patch_vary_headers(response, ("Cookie",))
+    return response
 
 
 @area_required(TAXONOMY_BROWSE)
