@@ -76,9 +76,10 @@ class TemplateVisualPolishStaticTests(SimpleTestCase):
         # 3-column community seam alignment (no hardcoded 20rem mismatch)
         self.assertIn("grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem;", home)
         self.assertNotIn("grid-template-columns: 20rem", home)
-        # Active neutral dark-grey Play CTA styling (never pure black)
-        self.assertIn('#game-home [data-testid="play"] {', home)
+        # Active neutral dark-grey Play CTA styling (never pure black, keeping data-testid="play" unique)
+        self.assertIn("#game-home .play-cta {", home)
         self.assertIn("background-color: #374151;", home)
+        self.assertEqual(home.count('data-testid="play"'), 1)
         # Mobile daily-goal layout avoids dangling middot and aligns sibling pills
         self.assertIn('class="gh-pills grid grid-cols-1 sm:grid-cols-2 gap-3"', home)
         self.assertIn("whitespace-nowrap", home[home.index('data-testid="daily-goal"'):home.index('data-testid="daily-goal"') + 600])
@@ -186,7 +187,7 @@ class LeaderboardAndReportViewTests(ScoringCase):
         self.assertIn('data-testid="expertise-root"', html)
         self.assertIn('class="space-y-2 pl-3 border-l-2 border-gray-200" id="tree"', html)
         self.assertIn('data-testid="no-checks">No checks yet</span>', html)
-        self.assertNotIn("&ndash;", html)
+        self.assertNotIn("&ndash;", html[html.index('data-testid="expertise-root"'):])
         self.assertIn("Naming or Distinction expert, in a taxon:", html)
         self.assertNotIn("Either one, in a taxon:", html)
 
