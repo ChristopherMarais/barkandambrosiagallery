@@ -1560,7 +1560,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         # Main page renders the standardized Flag photo dialog
         res_page = self.client.get(reverse("morph_game"))
         self.assertEqual(res_page.status_code, 200)
-        self.assertContains(res_page, 'data-testid="mg-report-dialog"')
+        self.assertContains(res_page, 'data-testid="flag-roi-dialog"')
         self.assertContains(res_page, reverse("morph_game_report_image"))
         self.assertContains(res_page, "data-review-only")
 
@@ -1644,7 +1644,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
 
         res_page_no_flag = self.client.get(reverse("morph_game"))
         self.assertEqual(res_page_no_flag.status_code, 200)
-        self.assertNotContains(res_page_no_flag, 'data-testid="mg-report-dialog"')
+        self.assertNotContains(res_page_no_flag, 'data-testid="flag-roi-dialog"')
 
         res_card_no_flag = self.client.post(reverse("morph_game_next"), {"submode": "locate", "region": "thorax"})
         self.assertEqual(res_card_no_flag.status_code, 200)

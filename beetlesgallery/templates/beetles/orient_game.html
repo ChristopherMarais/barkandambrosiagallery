@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="{% static 'css/orient_game.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_mode_picker.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_exit_modal.css' %}">
+<link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -132,32 +133,7 @@
     </div>
   </dialog>
 
-  <dialog id="og-report-dialog" class="og-dialog" data-testid="og-report-dialog" aria-labelledby="og-report-title">
-    <div class="og-dialog-head">
-      <h2 id="og-report-title">Flag this photo</h2>
-      <button type="button" class="og-dialog-close hit-area" data-og-report-close aria-label="Close">
-        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
-      </button>
-    </div>
-    <form id="og-report-form" class="og-dialog-body">
-      {% csrf_token %}
-      {% for key, label, hint in report_reasons %}
-      <label class="og-report-opt">
-        <input type="radio" name="reason" value="{{ key }}"{% if forloop.first %} checked{% endif %}>
-        <span>
-          <strong>{{ label }}</strong>
-          <small>{{ hint }}</small>
-        </span>
-      </label>
-      {% endfor %}
-      <textarea name="note" rows="2" maxlength="1000" class="og-report-note" placeholder="Optional note for curators"></textarea>
-      <p id="og-report-error" class="og-error" role="alert" hidden></p>
-    </form>
-    <div class="og-dialog-foot">
-      <button type="button" class="btn-secondary" data-og-report-close>Cancel</button>
-      <button type="submit" form="og-report-form" class="btn-primary" id="og-report-submit">Flag photo</button>
-    </div>
-  </dialog>
+  {% include "beetles/includes/flag_roi_modal.html" %}
 
   <dialog id="og-lightbox" class="og-dialog og-lightbox" data-testid="og-lightbox" aria-labelledby="og-lightbox-title">
     <div class="og-dialog-head">
@@ -185,6 +161,7 @@
 
 {% block extra_js %}
 <script src="{% static 'js/game_exit_modal.js' %}"></script>
+<script src="{% static 'js/flag_roi_modal.js' %}"></script>
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
 <script src="{% static 'js/orient_game.js' %}"></script>
 {% endblock %}

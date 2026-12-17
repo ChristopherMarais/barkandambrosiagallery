@@ -308,14 +308,8 @@ def _render_page(request, *, forced_submode=None):
         "choose_game_level": game_levels.perk_level(game_levels.CHOOSE_GAME),
         "source_on": fact_game.available(),
         "can_flag_photo": has_area(request.user, GAME_FLAG),
-        "report_reasons": [
-            (value, label, game_views.FEED_REPORT_HINTS.get(value, ""))
-            for value, label in game_views.FEED_REPORT_REASONS
-        ],
-        "review_report_reasons": [
-            (value, label, game_views.FEED_REPORT_HINTS.get(value, ""))
-            for value, label in game_views.REVIEW_REPORT_REASONS
-        ],
+        "report_reasons": morph_game.IMAGE_REPORT_REASONS,
+        "review_report_reasons": morph_game.IMAGE_REVIEW_REPORT_REASONS,
         "report_note_max": game_views.REPORT_NOTE_MAX,
         **morph_game.player_stats(request.user),
     }
@@ -481,8 +475,8 @@ def report_image(request):
         return JsonResponse({"error": "Unknown beetle."}, status=404)
 
     reason = str(data.get("reason") or "").strip()
-    feed_reasons = dict(game_views.FEED_REPORT_REASONS)
-    review_reasons = dict(game_views.REVIEW_REPORT_REASONS)
+    feed_reasons = {k for k, _lbl, _hint in morph_game.IMAGE_REPORT_REASONS}
+    review_reasons = {k for k, _lbl, _hint in morph_game.IMAGE_REVIEW_REPORT_REASONS}
     if reason not in feed_reasons and reason not in review_reasons:
         return JsonResponse({"error": "Please choose a reason."}, status=400)
     if reason in review_reasons and row.choice not in rules.JUDGED:

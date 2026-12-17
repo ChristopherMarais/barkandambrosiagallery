@@ -21,38 +21,33 @@ class FlagMenuCase(GameCase):
 
 
 class FlagMenuTests(FlagMenuCase):
-    def test_one_menu_of_reasons_outside_the_whole_photo(self):
+    def test_one_canonical_dialog_outside_the_whole_photo(self):
         page = self.page()
-        lightbox = self.between(page, '<div id="lightbox"', '<div id="report-menu"')
-        self.assertNotIn('id="report-menu"', lightbox)   # no longer inside the whole photo
-        menu = self.between(page, '<div id="report-menu"', "</div>\n")
-        self.assertIn('class="hidden fixed ', menu)      # placed on the screen, next to the Flag tapped
-        for value, label in FEED_REPORT_REASONS:
-            self.assertIn(f'data-reason="{value}"', page)
-        self.assertIn("#report-menu { left: 0; top: 0; z-index: 110;", page)   # over the whole photo (z-100) too
+        lightbox = self.between(page, '<div id="lightbox"', 'id="flag-roi-dialog"')
+        self.assertNotIn('id="flag-roi-dialog"', lightbox)   # outside the whole photo, promoted to top layer
+        dialog = self.between(page, '<dialog\n  id="flag-roi-dialog"', "</dialog>")
+        self.assertIn('data-testid="flag-roi-dialog"', dialog)
+        for value, _label in FEED_REPORT_REASONS:
+            self.assertIn(f'data-reason="{value}"', dialog)
         self.assertIn('data-report-url="' + reverse("game_report_item") + '"', page)   # the same endpoint
 
-    def test_a_photos_flag_opens_the_menu_and_not_the_whole_photo(self):
+    def test_a_photos_flag_opens_the_modal_and_not_the_whole_photo(self):
         page = self.page()
         chips = self.between(page, 'report.className = "report-chip";', "cell.appendChild(report);")
         self.assertIn("openReportMenu(report, { image: i, photo: 0, review: reviewWhere() }, true);", chips)
         self.assertNotIn("openLightbox", chips)
 
-    def test_the_menu_stays_inside_the_screen(self):
-        place = self.between(self.page(), "function placeReportMenu()", "\n  }\n")
-        self.assertIn("reportAnchor.getBoundingClientRect()", place)
-        self.assertIn("window.innerHeight - h - edge", place)
-        self.assertIn("window.innerWidth - w - edge", place)
-
-    def test_the_report_is_sent_as_before_for_the_photo_the_menu_was_opened_for(self):
+    def test_the_report_is_sent_as_before_for_the_photo_the_modal_was_opened_for(self):
         page = self.page()
-        send = self.between(page, 'document.querySelectorAll(".report-reason")', "\n  }));")
-        self.assertIn("image: t.image, photo: t.photo, reason: btn.dataset.reason", send)
-        self.assertIn("round: t.review.round, index: t.review.index", send)   # an answered beetle (the review)
-        self.assertIn("flagTile(t.image);", send)                            # a grid carries on without it
+        send = self.between(page, "function openReportMenu(anchor, target, toggle)", "function openLightboxReport")
+        self.assertIn("window.FlagRoiModal.open({", send)
+        self.assertIn("round: target.review.round, index: target.review.index, image: target.image, photo: target.photo", send)
+        self.assertIn("includeWrongName: true", send)
+        self.assertIn("includeWrongName: false", send)
+        self.assertIn("flagTile(target.image);", send)                            # a grid carries on without it
         self.assertIn("send(Object.assign({ skipped: true, reported: true }", send)
 
-    def test_the_whole_photos_flag_and_the_keys_use_the_same_menu(self):
+    def test_the_whole_photos_flag_and_the_keys_use_the_same_modal(self):
         page = self.page()
         self.assertIn('$("report-cog").addEventListener("click", (e) => { e.stopPropagation(); openLightboxReport(true); });', page)
         self.assertIn("{ image: lightboxImage, photo: galleryAt, review: lightboxReview }", page)
@@ -61,18 +56,16 @@ class FlagMenuTests(FlagMenuCase):
         self.assertIn('openReportMenu(chip, { image: at, photo: 0, review: reviewWhere() }, true);', page)
         self.assertIn('if (pressed === "report") openLightboxReport(false);', page)   # its Flag hidden: the whole photo
 
-    def test_esc_or_a_tap_elsewhere_closes_it(self):
+    def test_esc_closes_the_modal_before_exiting(self):
         page = self.page()
-        self.assertIn('if (!$("report-menu").classList.contains("hidden")) { closeReportMenu(); return; }', page)
-        tap = self.between(page, 'document.addEventListener("pointerdown", (e) => {\n    if ($("report-menu")', "}, true);")
-        self.assertIn("closeReportMenu();", tap)
-        self.assertIn('$("report-menu").contains(e.target)', tap)
+        self.assertIn('if (flagModalOpen()) { closeReportMenu(); return; }', page)
+        self.assertIn('static/js/flag_roi_modal.js', page)
 
     def test_every_mode_has_the_flags(self):
         for mode in ("mixed", "classify", "pair", "odd", "select"):
             with self.subTest(mode=mode):
                 page = self.page(mode)
-                self.assertIn('id="report-menu"', page)
+                self.assertIn('id="flag-roi-dialog"', page)
                 self.assertIn("function openReportMenu(anchor, target, toggle)", page)
 
 

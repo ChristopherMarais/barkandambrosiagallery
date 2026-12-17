@@ -73,10 +73,17 @@ class DetailsPhotoControlsTests(PageBehaviourCase):
                          ">Validate</button>", ">Unvalidate</button>"):
                 self.assertNotIn(gone, page)
             content = page[page.index("<main"):]
+            # Exclude the canonical flag modal; the rest of the specimen page has zero inline edit forms or fields.
+            page_without_flag_modal = re.sub(
+                r'<dialog\b[^>]*\bid="flag-roi-dialog"[^>]*>.*?</dialog>',
+                "",
+                content,
+                flags=re.DOTALL,
+            )
             for field in ("<form", "<textarea", "<select"):
-                self.assertNotIn(field, content)
-            # the only inputs are the full-size viewer's lighting sliders (owner, round 7), never edit fields
-            for tag in re.findall(r"<input[^>]*>", content):
+                self.assertNotIn(field, page_without_flag_modal)
+            # the only inputs outside the flag dialog are the full-size viewer's lighting sliders, never edit fields
+            for tag in re.findall(r"<input\b[^>]*>", page_without_flag_modal):
                 self.assertIn('type="range"', tag)
             self.assertNotIn("{#", content)   # a template comment over two lines shows on the page as text
             for shown in ("Specimen ID", "SP-7", "Country", "Peru", "Specimen notes", "Under bark",
@@ -138,16 +145,16 @@ class DetailsPhotoControlsTests(PageBehaviourCase):
         elements = Outline(self.page(self.user, roi)).elements
         for attribute in ("role", "tabindex", "aria-label"):
             self.assertNotIn(attribute, elements["roi-frame"])
-        for absent in ("roi-bbox", "report-roi-btn", "report-roi-menu", "report-roi-status"):
+        for absent in ("roi-bbox", "report-roi-btn", "flag-roi-dialog", "report-roi-status"):
             self.assertNotIn(absent, elements)   # only boxes are flagged here
         self.assertNotIn("data-box", elements["roi-photo"])
 
     # --- the flag -----------------------------------------------------------------------------------------------------
 
-    def test_the_flag_is_an_icon_on_the_box_and_its_menu_is_not_clipped(self):
+    def test_the_flag_is_an_icon_on_the_box_and_uses_the_canonical_modal(self):
         page = self.page(self.user)
         elements = Outline(page).elements
-        flag, menu = elements["report-roi-btn"], elements["report-roi-menu"]
+        flag, dialog = elements["report-roi-btn"], elements["flag-roi-dialog"]
         self.assertEqual((flag["aria-label"], flag["title"]), ("Flag this",) * 2)
         self.assertIn("roi-flag-btn", flag["class"].split())   # a round button (round 7)
         start = page.index('id="report-roi-btn"')
@@ -155,12 +162,12 @@ class DetailsPhotoControlsTests(PageBehaviourCase):
         self.assertIn('class="fi fi-rr-flag"', inside)
         self.assertEqual(re.sub(r"<[^>]+>", "", inside).strip(), "")   # the icon only, no word
         # On the photo at the corner of this beetle's box (the owner reversed detail-toolbar for the flag, round 7),
-        # outside the frame: the frame clips (for the box's shading) where the menu must not be.
+        # outside the frame, opening the shared top-layer <dialog> modal.
         self.assertNotIn("roi-toolbar", flag["inside"])
         self.assertIn("roi-photo", flag["inside"])
-        self.assertIn("roi-photo", menu["inside"])
         self.assertNotIn("roi-frame", flag["inside"])
-        self.assertNotIn("roi-frame", menu["inside"])
+        self.assertEqual(flag["aria-controls"], "flag-roi-dialog")
+        self.assertEqual(dialog["data-testid"], "flag-roi-dialog")
         self.assertIn("overflow-hidden", elements["roi-frame"]["class"].split())
         self.assertNotIn("overflow-hidden", elements["roi-photo"]["class"].split())
         self.assertNotIn("roi-photo", elements["report-roi-status"]["inside"])   # thanks under the photo, always seen
@@ -172,17 +179,17 @@ class DetailsPhotoControlsTests(PageBehaviourCase):
         self.assertIn('.roi-figure:has(#roi-photo[data-box="hidden"]) #report-roi-wrap { display: none; }', page)
         self.assertEqual(Outline(page).elements["roi-photo"]["data-box"], "shown")
         self.assertIn("photo.dataset.box = show ? 'shown' : 'hidden';", page)
-        self.assertIn("if (!menuOpen()) toggleBoxes();", page)   # with the menu open, a click on the photo only closes it
+        self.assertIn("toggleBoxes();", page)
 
     def test_anyone_who_can_open_the_page_can_flag_the_beetle(self):
         member = self.account(DETAILS)
         page = self.page(member)
-        url = Outline(page).elements["report-roi-menu"]["data-url"]
+        url = Outline(page).elements["report-roi-btn"]["data-url"]
         self.assertEqual(url, reverse("report_roi", args=[self.roi.id]))
         for reason in ("wrong_label", "bad_box", "bad_image", "other"):
             self.assertIn(f'data-reason="{reason}"', page)
-        self.assertIn('<meta name="csrf-token" content="', page)   # what the script sends, now the page has no form
-        self.assertIn("data.already ? 'Already flagged. Thanks!' : 'Thanks! Sent to the curators to check.'", page)
+        self.assertIn('<meta name="csrf-token" content="', page)
+        self.assertIn("data && data.already ? 'Already flagged.' : 'Flagged for curators.'", page)
 
         def flag():
             return self.client.post(url, json.dumps({"reason": "bad_box"}), content_type="application/json")

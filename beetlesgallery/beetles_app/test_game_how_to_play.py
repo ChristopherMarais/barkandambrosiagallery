@@ -33,10 +33,11 @@ class GuidanceTests(ScoringCase):
 
     def test_the_report_menu_says_what_each_reason_means(self):
         page = self.page("game_play", "mixed")
-        self.assertIn("Misses the beetle or frames the label", page)
-        self.assertIn("Blurry, dark, too little of the beetle, or not a beetle", page)
-        # a wrong name only once the beetle is answered (hidden until then: test_flag_wrong_name)
-        self.assertIn('class="report-reason hidden block w-full text-left px-2 py-2 rounded-lg hover:bg-gray-100" data-reason="wrong_label" data-review-only', page)
+        self.assertIn("Misses the beetle or frames only empty space", page)
+        self.assertIn("Too blurry, dark, or broken to inspect", page)
+        # a wrong name only once the beetle is answered (toggled dynamically via data-review-only)
+        self.assertIn('data-reason="wrong_label"', page)
+        self.assertIn("data-review-only", page)
         # the reasons the server accepts are unchanged
         self.assertEqual([value for value, _ in game_views.FEED_REPORT_REASONS], ["bad_box", "bad_image", "other"])
 

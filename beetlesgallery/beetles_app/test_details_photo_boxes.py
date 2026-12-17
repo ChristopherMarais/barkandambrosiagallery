@@ -110,7 +110,8 @@ class DetailsPhotoBoxesTests(PageBehaviourCase):
         elements = Outline(page).elements
         self.assertEqual((elements["report-roi-btn"]["aria-label"], elements["report-roi-btn"]["title"]),
                          ("Flag this", "Flag this"))
-        self.assertEqual(elements["report-roi-menu"]["aria-label"], "Flag this")
+        self.assertEqual(elements["report-roi-btn"]["aria-controls"], "flag-roi-dialog")
+        self.assertIn("flag-roi-dialog", elements)
         self.assertNotIn("Flag this photo", page)
 
     def test_a_photo_with_one_beetle_shows_just_its_box(self):

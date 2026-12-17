@@ -2,6 +2,7 @@
 {% load static beetle_tags %}
 
 {% block extra_css %}
+{% if areas.game_flag %}<link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">{% endif %}
 <style>
   .game-crop { display: block; margin: 0 auto; max-width: 100%; width: auto; height: auto; max-height: 30vh; border-radius: 0.5rem; background: #f3f4f6; }
   /* a photo is held to open the whole photo: no long-press menu or text selection on it */
@@ -90,30 +91,9 @@
   </div>
 </div>
 
-<!-- Report sheet -->
-<div id="sheet" class="hidden fixed inset-0 z-100 bg-black/40 flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
-  <form id="sheet-form" class="w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl p-5 space-y-3">
-    <h2 id="sheet-title" class="text-lg font-semibold text-gray-900">Report this image</h2>
-    <p class="text-sm text-gray-500">A curator will take a look. Your answer on it won't count while they check.</p>
-    <div class="space-y-2">
-      {% for value, label in reasons %}
-      <label class="flex items-center gap-3 p-3 border border-gray-200 rounded-xl has-checked:border-gray-600">
-        <input type="radio" name="reason" value="{{ value }}" class="h-4 w-4" required>
-        <span class="text-sm text-gray-800">{{ label }}</span>
-      </label>
-      {% endfor %}
-    </div>
-    <label class="block">
-      <span class="text-xs font-semibold uppercase tracking-wider text-gray-500">Details (optional)</span>
-      <textarea name="note" rows="2" maxlength="1000" class="mt-1 w-full px-3 py-2 text-base border border-gray-200 rounded-xl" placeholder="e.g. I think this is Xylosandrus, not Xyleborus"></textarea>
-    </label>
-    <p id="sheet-error" class="hidden text-sm text-red-700"></p>
-    <div class="flex gap-3 pt-1">
-      <button type="button" id="sheet-cancel" class="px-4 py-3 text-base text-gray-600 border border-gray-200 rounded-xl">Cancel</button>
-      <button type="submit" class="btn-primary flex-1 px-4 py-3 text-base">Send report</button>
-    </div>
-  </form>
-</div>
+{% if areas.game_flag %}
+{% include "beetles/includes/flag_roi_modal.html" %}
+{% endif %}
 
 <!-- Full image viewer -->
 <div id="lightbox" class="hidden fixed inset-0 z-100 bg-black/90 flex items-center justify-center p-3" role="dialog" aria-label="Whole image">
@@ -128,6 +108,7 @@
 
 {% block extra_js %}
 <script src="{% static 'js/long_press.js' %}"></script>
+{% if areas.game_flag %}<script src="{% static 'js/flag_roi_modal.js' %}"></script>{% endif %}
 <script>
 (function () {
   const root = document.getElementById("review");
@@ -483,46 +464,27 @@
   }
   $("lightbox").addEventListener("click", () => $("lightbox").classList.add("hidden"));
 
-  // ---------- report sheet ----------
-  let reporting = null;
+  // ---------- flag photo modal ----------
   function openSheet(index, roi) {
-    reporting = { index, roi };
-    $("sheet-form").reset();
-    $("sheet-error").classList.add("hidden");
-    $("sheet").classList.remove("hidden");
+    if (!window.FlagRoiModal) return;
+    window.FlagRoiModal.open({
+      url: root.dataset.reportUrl,
+      payload: { round: root.dataset.round, index, roi },
+      contentType: "json",
+      includeWrongName: true,
+      onSuccess: (data) => {
+        const item = items.find((it) => it.index === index);
+        if (!item) return;
+        item.sides.forEach((s) => { if (s.roi_id === roi) s.report = { status: data.status, reason: data.reason }; });
+        // held while checked: in Odd One Out only when it is the beetle picked or the odd one
+        const holds = (s) => s.verified && s.roi_id === roi && item.mode !== "select" && (item.mode !== "odd" || s.picked || s.odd);
+        if (item.scored && item.sides.some(holds)) item.held = true;
+        render();
+      },
+    });
   }
-  function closeSheet() { $("sheet").classList.add("hidden"); reporting = null; }
-  $("sheet-cancel").addEventListener("click", closeSheet);
-  $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) closeSheet(); });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { closeSheet(); $("lightbox").classList.add("hidden"); }
-  });
-
-  $("sheet-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const form = new FormData(e.target);
-    try {
-      const res = await fetch(root.dataset.reportUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
-        body: JSON.stringify({
-          round: root.dataset.round, index: reporting.index, roi: reporting.roi,
-          reason: form.get("reason"), note: form.get("note") || "",
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Could not send the report.");
-      const item = items.find((it) => it.index === reporting.index);
-      item.sides.forEach((s) => { if (s.roi_id === reporting.roi) s.report = { status: data.status, reason: data.reason }; });
-      // held while checked: in Odd One Out only when it is the beetle picked or the odd one
-      const holds = (s) => s.verified && s.roi_id === reporting.roi && item.mode !== "select" && (item.mode !== "odd" || s.picked || s.odd);
-      if (item.scored && item.sides.some(holds)) item.held = true;
-      closeSheet();
-      render();
-    } catch (err) {
-      $("sheet-error").textContent = err.message;
-      $("sheet-error").classList.remove("hidden");
-    }
+    if (e.key === "Escape") { $("lightbox").classList.add("hidden"); }
   });
 
   render();

@@ -37,6 +37,7 @@ from django.utils import timezone
 from . import fact_game, game, game_crops, game_levels, knowledge, knowledge_people
 from . import morph_game_rules as rules
 from . import morph_game_scores as scores
+from . import roi_reports
 from .knowledge_edits import put_on
 from .knowledge_load import RANKS
 from .knowledge_models import KnowledgeFact, KnowledgeVote
@@ -66,6 +67,10 @@ CHECK_PHOTO_SHARE = 0.60     # Mix ratio when submode == ""
 LONGEST = 3600               # Max seconds recorded on an answer
 LONGEST_NOTE = 300           # Max note length on mismatch/flag
 MAX_MCQ_OPTIONS = 4          # 1 recorded state + up to 3 contrasting states
+
+# Canonical ROI / image report reasons imported from roi_reports.py
+IMAGE_REPORT_REASONS = roi_reports.ROI_REPORT_REASONS_PHOTO_ONLY
+IMAGE_REVIEW_REPORT_REASONS = (roi_reports.ROI_REPORT_REASON_WRONG_NAME,)
 
 
 class Gone(Exception):

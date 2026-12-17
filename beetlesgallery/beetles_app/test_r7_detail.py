@@ -88,10 +88,13 @@ class R7DetailTests(PageBehaviourCase):
 
     def test_the_overlay_flag_posts_like_the_page_flag(self):
         page = self.page()
-        viewer = page[page.index('id="photo-viewer"'):]
+        elements = Outline(page).elements
+        self.assertEqual(elements["pv-flag-btn"]["aria-controls"], "flag-roi-dialog")
+        self.assertEqual(elements["pv-flag-btn"]["data-url"], reverse("report_roi", args=[self.roi.id]))
+        modal = page[page.index('id="flag-roi-dialog"'):]
         for reason in ("wrong_label", "bad_box", "bad_image", "other"):
-            self.assertIn(f'data-reason="{reason}"', viewer)
-        self.assertIn("document.querySelectorAll('.report-roi-reason')", page)
+            self.assertIn(f'data-reason="{reason}"', modal)
+        self.assertIn("window.FlagRoiModal.open(", page)
         self.assertIn("if (viewerFlag) viewerFlag.disabled = true;", page)
 
     def test_no_overlay_flag_without_a_box(self):

@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from . import game, game_crops, game_feedback, game_levels, orient_game_scores
 from . import orient_game_rules as rules
+from . import roi_reports
 from .knowledge_people import Refused
 from .models import Beetles, OrientGameAnswer, OrientGamePlayer, OrientReview, PlayerSkill
 
@@ -22,12 +23,8 @@ AVAIL_CACHE_KEY = "orient_game:available:v1"
 AVAIL_CACHE_SECONDS = 300
 MAX_RESPONSE_SECONDS = 3600
 
-# Report reasons allowed from the Orientation photo stage (same pre-answer set as game_views)
-REPORT_REASONS = (
-    ("bad_box", "Bad box", "Misses the beetle or frames only empty space"),
-    ("bad_image", "Bad photo", "Too blurry, dark, or broken to inspect"),
-    ("other", "Something else", "Any other issue with this photo"),
-)
+# Report reasons allowed from the Orientation photo stage (canonical blind-play set from roi_reports.py)
+REPORT_REASONS = roi_reports.ROI_REPORT_REASONS_PHOTO_ONLY
 _REPORT_REASON_KEYS = frozenset(k for k, _, _ in REPORT_REASONS)
 
 

@@ -13,10 +13,6 @@
   const streakNum = document.getElementById("og-streak-n");
   const levelBar = document.getElementById("og-level-bar");
   const toastsEl = document.getElementById("og-toasts");
-  const reportDlg = document.getElementById("og-report-dialog");
-  const reportForm = document.getElementById("og-report-form");
-  const reportErr = document.getElementById("og-report-error");
-  const reportSubmit = document.getElementById("og-report-submit");
   const lightboxDlg = document.getElementById("og-lightbox");
   const lightboxFrame = lightboxDlg ? lightboxDlg.querySelector("[data-og-lb-frame]") : null;
   const lightboxImg = document.getElementById("og-lightbox-img");
@@ -851,60 +847,6 @@
       }
     });
   }
-
-  // Flag photo dialog
-  if (reportDlg && reportForm) {
-    reportDlg.addEventListener("click", (e) => {
-      if (e.target === reportDlg || e.target.closest("[data-og-report-close]")) {
-        reportDlg.close();
-      }
-    });
-    reportForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const rowId = currentRowId();
-      if (!rowId) return;
-      const wasReviewing = isReviewing();
-      const fd = new FormData(reportForm);
-      const reason = String(fd.get("reason") || "");
-      const note = String(fd.get("note") || "");
-      setButtonSpinner(reportSubmit, true);
-      if (reportErr) {
-        reportErr.textContent = "";
-        reportErr.hidden = true;
-      }
-      try {
-        const res = await postJson(REPORT_URL, { id: rowId, reason, note });
-        if (!res.ok) {
-          if (reportErr) {
-            reportErr.textContent = (res.data && res.data.error) || "Could not flag this photo.";
-            reportErr.hidden = false;
-          }
-          return;
-        }
-        reportDlg.close();
-        if (wasReviewing || !res.data.card) {
-          const entry = history.find((item) => item.id === String(rowId));
-          if (entry) entry.flagged = true;
-          if (wasReviewing && reviewEl) {
-            const panel = reviewEl.querySelector(".og-panel");
-            if (panel && !panel.querySelector('[data-testid="og-flagged-note"]')) {
-              const bar = panel.querySelector(".og-review-bar");
-              if (bar) bar.after(buildReviewFlagNote());
-              else panel.prepend(buildReviewFlagNote());
-            }
-          }
-          showToast({ title: "Photo flagged", text: "Sent to curators for review.", kind: "info" });
-        } else {
-          invalidatePrefetch();
-          if (res.data.chip) updateChip(res.data.chip);
-          mountCard(res.data.card, { resetLight: true });
-        }
-      } finally {
-        setButtonSpinner(reportSubmit, false);
-      }
-    });
-  }
-
   // Lightbox modal
   if (lightboxDlg && lightboxImg) {
     lightboxDlg.addEventListener("click", (e) => {
@@ -951,13 +893,34 @@
   }
 
   function openReportDialog() {
-    if (!reportDlg || !reportForm) return;
-    reportForm.reset();
-    if (reportErr) {
-      reportErr.textContent = "";
-      reportErr.hidden = true;
-    }
-    if (!reportDlg.open) reportDlg.showModal();
+    const rowId = currentRowId();
+    if (!rowId || !REPORT_URL || !window.FlagRoiModal) return;
+    const wasReviewing = isReviewing();
+    window.FlagRoiModal.open({
+      url: REPORT_URL,
+      payload: { id: rowId },
+      contentType: "form",
+      includeWrongName: false,
+      onSuccess: (data) => {
+        if (wasReviewing || !(data && data.card)) {
+          const entry = history.find((item) => item.id === String(rowId));
+          if (entry) entry.flagged = true;
+          if (wasReviewing && reviewEl) {
+            const panel = reviewEl.querySelector(".og-panel");
+            if (panel && !panel.querySelector('[data-testid="og-flagged-note"]')) {
+              const bar = panel.querySelector(".og-review-bar");
+              if (bar) bar.after(buildReviewFlagNote());
+              else panel.prepend(buildReviewFlagNote());
+            }
+          }
+          showToast({ title: "Photo flagged", text: "Sent to curators for review.", kind: "info" });
+        } else {
+          invalidatePrefetch();
+          if (data && data.chip) updateChip(data.chip);
+          mountCard(data.card, { resetLight: true });
+        }
+      },
+    });
   }
 
   function toggleLightingPanel(forceState) {

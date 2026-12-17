@@ -301,7 +301,7 @@ class PhotoGuidanceTests(ExpertCase):
         self.assertIn("A clear photo of a good part of the beetle from an unusual side (from below, say) isn’t "
                       "bad: name it as far as you can", how)
 
-    def test_the_report_menu_counts_too_little_of_the_beetle_as_a_bad_photo(self):
+    def test_the_report_menu_uses_canonical_bad_photo_hint(self):
         self.assertEqual(game_views.FEED_REPORT_HINTS["bad_image"],
-                         "Blurry, dark, too little of the beetle, or not a beetle")
-        self.assertIn("Blurry, dark, too little of the beetle, or not a beetle", self.page("game_play", "mixed"))
+                         "Too blurry, dark, or broken to inspect")
+        self.assertIn("Too blurry, dark, or broken to inspect", self.page("game_play", "mixed"))
