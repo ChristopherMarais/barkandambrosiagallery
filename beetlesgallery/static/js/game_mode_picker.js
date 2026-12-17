@@ -167,7 +167,7 @@
       postPrefs(prefsUrl, { selected_modes: chosen }).then(function (res) {
         if (applyBtn) applyBtn.disabled = false;
         if (!res.ok) {
-          setHint((res.data && res.data.error) || "Could not update game mix.");
+          setHint((res.data && res.data.error) || "Could not update game modes.");
           return;
         }
         details.open = false;
@@ -215,7 +215,7 @@
           cb.name = "selected_modes";
           cb.value = m.key;
           cb.checked = checkedSet.has(m.key);
-          cb.setAttribute("aria-label", "Include " + m.name + " in mix");
+          cb.setAttribute("aria-label", "Include " + m.name + " in game modes");
           wrap.appendChild(cb);
           var btn = document.createElement("button");
           btn.type = "button";

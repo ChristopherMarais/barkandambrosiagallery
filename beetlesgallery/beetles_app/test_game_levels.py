@@ -280,14 +280,17 @@ class LevelIconTests(SimpleTestCase):
         self.assertIn("fi-rr-worm", html)
         self.assertIn("Lv 2</span>", html)
 
-    def test_an_identification_expert_is_a_glowing_deep_green_dot_like_the_top_level(self):
+    def test_an_identification_expert_is_a_deep_green_dot_with_crisp_expert_border(self):
         import re
         from pathlib import Path
         from django.conf import settings
         css = (Path(settings.BASE_DIR) / "beetlesgallery/templates/beetles/game_expertise.html").read_text()
         rule = re.search(r"\.tree-dot\.mark-expert \{([^}]*)\}", css).group(1)
         self.assertIn("#15803d", re.search(r"\.mark-expert \{([^}]*)\}", css).group(1))   # deep green, as level 10
-        self.assertIn("box-shadow", rule)     # glowing
+        self.assertIn("outline: 1.5px solid #14532d", rule)
+        self.assertIn("outline-offset: 1px", rule)
+        self.assertNotIn("box-shadow", rule)
+        self.assertNotIn("expert-glow", css)
 
 
 class RarityColourTests(SimpleTestCase):
