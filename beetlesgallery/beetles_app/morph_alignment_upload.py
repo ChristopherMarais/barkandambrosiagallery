@@ -478,8 +478,9 @@ def _lookup_trait_regions(subjects, body_parts):
             )
             .exclude(region="")
             .exclude(group="")
-            .values_list("group", "region")
+            .values("group", "region")
             .annotate(n=Count("id"))
+            .values_list("group", "region", "n")
         )
         missing_set = set(missing_parts)
         for grp, reg, count in qs:
