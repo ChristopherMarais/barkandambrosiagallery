@@ -1340,7 +1340,7 @@ def images_data(request):
 def taxonomy_data(request):
     """Taxonomy -> Data: modal hub for bulk facts upload, bulk spreadsheet edits, species tables, and edit history."""
     from django.db.models import Count
-    from . import knowledge_sheet, knowledge_words, morph_game
+    from . import knowledge_sheet, knowledge_words, morph_alignment_upload, morph_game
     from .knowledge_models import KnowledgeLoadJob, KnowledgeUpload
     from .knowledge_people import shown_name
 
@@ -1390,6 +1390,8 @@ def taxonomy_data(request):
     )
     is_facts_editor = has_area(request.user, FACTS)
     knowledge_edits.described(history_edits, request.user, is_facts_editor)
+    morph_upload_max_bytes = morph_alignment_upload.max_upload_bytes()
+    morph_upload_max_mb = max(1, morph_upload_max_bytes // (1024 * 1024))
     return render(request, "beetles/taxonomy_data.html", {
         **_species_tables_context(request.user),
         "latest_release": latest_release,
@@ -1404,6 +1406,9 @@ def taxonomy_data(request):
         "history_counts": history_counts,
         "is_facts_editor": is_facts_editor,
         "morph_export": morph_game.export_summary(request.user),
+        "morph_upload_max_bytes": morph_upload_max_bytes,
+        "morph_upload_max_mb": morph_upload_max_mb,
+        "morph_upload_hint": f".csv, .csv.gz, or .json, up to {morph_upload_max_mb} MB",
     })
 
 
