@@ -21,7 +21,7 @@ from django.utils import timezone
 from beetlesgallery.beetles_app import fact_game
 from beetlesgallery.beetles_app.fact_game_models import FactGameAnswer
 from beetlesgallery.beetles_app.models import GamePreference
-from beetlesgallery.beetles_app.test_fact_game import SCHEDL, WOOD, ReadingCase
+from beetlesgallery.beetles_app.test_fact_game import SCHEDL, ReadingCase
 from beetlesgallery.beetles_app.test_fact_game_pages import REAL, draws
 
 BASE = Path(settings.BASE_DIR) / "beetlesgallery"
