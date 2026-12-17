@@ -25,14 +25,21 @@ NEW = {"source": "https://doi.org/10.1234/ABC.5", "citation": CITATION, "where":
 
 
 def wider_release():
-    """The small release with a second plant and whole countries."""
+    """The small release with a second plant, whole countries, and undisputed high-confidence glance facts."""
     tables = small_release()
+    # f1 is disputed in small_release() for CSV download tests; edit/undo glance tests need an undisputed high-confidence host
+    for row in tables["facts"]:
+        if row["fact_id"] == "f1":
+            row["disputed"] = "False"
     tables["nodes"].append({"node_id": "gbif:3", "node_type": "plant", "props": '{"gbif_family": "Pinaceae"}'})
     tables["country_regions"].append({"country_iso2": "DE", "country": "Germany", "continent": "Europe"})
     tables["facts"] += [
-        fact("s2", "has_host", subject="species:T-2", object="gbif:3", object_label="Picea abies (L.) H.Karst.", n_independent="2"),
-        fact("s3", "occurs_in", subject="species:T-2", object="country:MX", object_label="Mexico", relations="recorded"),
-        fact("s4", "occurs_in", subject="species:T-2", object="country:DE", object_label="Germany", relations="recorded"),
+        fact("s2", "has_host", subject="species:T-2", object="gbif:3", object_label="Picea abies (L.) H.Karst.",
+             n_independent="2", level="high"),
+        fact("s3", "occurs_in", subject="species:T-2", object="country:MX", object_label="Mexico", relations="recorded",
+             level="high"),
+        fact("s4", "occurs_in", subject="species:T-2", object="country:DE", object_label="Germany", relations="recorded",
+             level="high"),
     ]
     tables["evidence"] += [evidence("s2"), evidence("s3"), evidence("s4")]
     return tables

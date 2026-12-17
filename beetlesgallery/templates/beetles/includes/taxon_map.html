@@ -1,0 +1,6 @@
+{% load static %}{% comment %}World distribution map for a species or higher taxon (knowledge.glance).{% endcomment %}{% if glance.countries %}{% static 'img/world.svg' as world %}
+<figure class="kg-map" data-testid="map">
+  <svg viewBox="0 0 1000 453" role="img" aria-label="Map: recorded in {{ glance.n_countries }} countr{{ glance.n_countries|pluralize:"y,ies" }}"><use href="{{ world }}#world"/>{% for c in glance.countries %}<use href="{{ world }}#{{ c.code }}" class="kg-{{ c.look }}"{% if c.fact %} data-fact="{{ c.fact }}"{% endif %}><title>{{ c.name }}{% if c.species %}: {{ c.species }} species{% elif c.look == "introduced" %} (introduced){% elif c.look == "few" %} (few sources){% endif %}</title></use>{% endfor %}</svg>
+  <figcaption>{% if rank %}Darker: more species{% else %}<i class="kg-key kg-recorded"></i> Recorded{% if glance.any_introduced %}<i class="kg-key kg-introduced"></i> Introduced{% endif %}{% if glance.any_few %}<i class="kg-key kg-few"></i> Few sources{% endif %}{% endif %}</figcaption>
+</figure>
+{% endif %}

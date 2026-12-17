@@ -1,8 +1,8 @@
-{% load static beetle_tags %}{% comment %}
-What a taxon is at a glance: structured table/list with linked primary sources and a distribution map (knowledge.glance).
+{% load beetle_tags %}{% comment %}
+What a taxon is at a glance: high-confidence structured summary with linked primary sources (knowledge.glance).
 Higher taxa show compact daughter-taxa cards instead of a separate 4-photo strip; species pages show photos on standalone
 pages while the taxonomy browser renders them.
-{% endcomment %}{% static 'img/world.svg' as world %}
+{% endcomment %}
 <div class="kg-glance{% if not images or panel or rank %} kg-glance-no-photo{% endif %}" data-testid="glance">
   {% if images and not panel and not rank %}
   <div class="kg-photos" data-testid="taxon-images">
@@ -93,7 +93,7 @@ pages while the taxonomy browser renders them.
           <td>
             <div class="kg-glance-item">
               <span>{{ glance.continents|join:", " }}</span>
-              <span class="kg-glance-meta">{% if rank %}<span class="kg-glance-count">{{ glance.n_countries|digit_groups }} countr{{ glance.n_countries|pluralize:"y,ies" }}</span>{% else %}<a class="kg-more" href="#kg-places">{{ glance.n_countries|digit_groups }} countr{{ glance.n_countries|pluralize:"y,ies" }} in all</a>{% endif %}</span>
+              <span class="kg-glance-meta">{% with n_hc=glance.high_conf_countries|default:glance.n_countries %}{% if rank %}<span class="kg-glance-count">{{ n_hc|digit_groups }} countr{{ n_hc|pluralize:"y,ies" }}</span>{% else %}<a class="kg-more" href="#kg-places">{{ n_hc|digit_groups }} countr{{ n_hc|pluralize:"y,ies" }} in all</a>{% endif %}{% endwith %}</span>
             </div>
           </td>
         </tr>
@@ -106,12 +106,6 @@ pages while the taxonomy browser renders them.
         {% endif %}
       </tbody>
     </table>
-    {% endif %}
-    {% if glance.countries %}
-    <figure class="kg-map" data-testid="map">
-      <svg viewBox="0 0 1000 453" role="img" aria-label="Map: recorded in {{ glance.n_countries }} countr{{ glance.n_countries|pluralize:"y,ies" }}"><use href="{{ world }}#world"/>{% for c in glance.countries %}<use href="{{ world }}#{{ c.code }}" class="kg-{{ c.look }}"{% if c.fact %} data-fact="{{ c.fact }}"{% endif %}><title>{{ c.name }}{% if c.species %}: {{ c.species }} species{% elif c.look == "introduced" %} (introduced){% elif c.look == "few" %} (few sources){% endif %}</title></use>{% endfor %}</svg>
-      <figcaption>{% if rank %}Darker: more species{% else %}<i class="kg-key kg-recorded"></i> Recorded{% if glance.any_introduced %}<i class="kg-key kg-introduced"></i> Introduced{% endif %}{% if glance.any_few %}<i class="kg-key kg-few"></i> Few sources{% endif %}{% endif %}</figcaption>
-    </figure>
     {% endif %}
   </div>
 </div>

@@ -289,7 +289,10 @@ class GenusTests(UnanimousFamilyCase):
             self.assertNotContains(page, 'data-testid="shared-section-fungi"')
             self.assertNotContains(page, 'data-testid="shared-section-places"')
             self.assertNotContains(page, 'data-testid="shared-trait-pill"')
-            self.assertNotContains(page, 'id="kg-places"')
+            self.assertEqual(page.context["shared_places"], [])
+            # Distribution still renders when glance.countries holds the group map, with zero stale shared rows
+            self.assertContains(page, 'id="kg-places"')
+            self.assertContains(page, 'data-testid="map"')
             self.assertNotContains(page, 'id="kg-traits"')
             self.assertNotContains(page, "Fagaceae")
             self.assertNotContains(page, "Quercus")
@@ -299,6 +302,12 @@ class GenusTests(UnanimousFamilyCase):
             self.assertNotContains(page, "black")
             self.assertEqual(page.context["shared"]["lists"], [])
             self.assertEqual(page.context["shared"]["parts"], [])
+
+        # Clearing map countries too omits #kg-places completely
+        row.glance.pop("countries", None)
+        row.save(update_fields=["glance"])
+        for page in (self.genus(), self.genus(panel=1)):
+            self.assertNotContains(page, 'id="kg-places"')
 
     def test_unknown_lines_are_not_found(self):
         for query in ({}, {"kind": "nonsense", "level": "x", "value": "y"}, {"kind": "hosts", "level": "family", "value": "Fagaceae"}):

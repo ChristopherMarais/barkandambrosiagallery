@@ -1003,6 +1003,7 @@ class GlanceOnlyOpenAndTaxonomyDetailsPlacementTests(KnowledgeCase):
             label="Predatorius alpha (L.)",
             group="predatory beetles",
             aspect="predator",
+            level="high",
             works=2,
             in_release=True,
         )

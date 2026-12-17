@@ -593,8 +593,10 @@ def _glances(subjects, looks):
 
 
 def _give(glances, fact):
+    curated = bool(fact.by_people or getattr(fact, "corrected_at", None))
+    level = "high" if curated else fact.level
     glances.add((fact.pk, fact.subject, fact.section, fact.predicate, fact.target, fact.label, fact.group, fact.region,
-                 fact.aspect, fact.sex, fact.statement, fact.level, fact.works))
+                 fact.aspect, fact.sex, fact.statement, level, fact.works, fact.against, fact.disputed, fact.in_release))
 
 
 def _give_looks(glances, subjects):
