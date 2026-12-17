@@ -188,6 +188,10 @@
           <dd>Run <strong>Generate (IBBI-AI)</strong> or inspect existing AI predictions inside each ROI card to compare model confidence against the assigned taxonomy before saving.</dd>
         </div>
         <div>
+          <dt>Taxonomy photo</dt>
+          <dd>Use <strong>Set as taxonomy photo</strong> on a saved species assignment to show this image first for that species in the Taxonomy Browser, overriding automatic priority. Click <strong>Clear</strong> to return to automatic selection.</dd>
+        </div>
+        <div>
           <dt>Keyboard shortcuts</dt>
           <dd><strong>W / S</strong> (or <strong>Up / Down</strong>) moves to the previous or next image, <strong>D</strong> switches right-panel tabs, <strong>A</strong> saves the current form, <strong>F</strong> validates the selected ROI, and <strong>Space</strong> validates all ROIs and advances.</dd>
         </div>
@@ -464,7 +468,17 @@
           <div id="classify-status" class="text-[11px] text-gray-600 mt-2 hidden"></div>
         </div>
 
+        <div id="featured-species-card" class="mb-4 rounded-lg border border-gray-200 bg-gray-50 p-3" data-testid="featured-species-card">
+          <div class="text-xs font-bold text-gray-500 uppercase mb-1">Taxonomy browser photo</div>
+          <p class="text-[11px] text-gray-500 mb-2">Choose this image as the lead photo for a species in the Taxonomy Browser, overriding automatic selection.</p>
+          <div id="featured-species-card-body" class="space-y-2 text-xs text-gray-600">
+            <p class="text-[11px] text-gray-500">Select an image with a saved species assignment.</p>
+          </div>
+          <div id="featured-species-card-error" class="hidden mt-2 text-[11px] text-red-700" role="alert"></div>
+        </div>
+
         <form id="form-image-details" class="space-y-4" onsubmit="event.preventDefault(); saveImageDetails();">
+          {% csrf_token %}
           <div>
             <label class="block text-xs font-semibold text-gray-700 mb-2 uppercase">Provenance</label>
             <div class="space-y-3">
@@ -605,18 +619,30 @@ const state = {
   taxonomyList: [],
   taxonomyById: new Map(),
   taxonomyTree: null,
+  featuredSpecies: {},
   selectRequestId: 0
 };
 
 let canvas, ctx, wrapper;
-const csrftoken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+const FEATURED_SPECIES_PHOTO_URL = "{% url 'toggle_species_featured_photo' %}";
+function getCsrfToken() {
+  const input = document.querySelector('input[name="csrfmiddlewaretoken"]');
+  if (input && input.value && input.value !== 'NOTPROVIDED') return input.value;
+  const meta = document.querySelector('meta[name="csrf-token"]');
+  if (meta && meta.content && meta.content !== 'NOTPROVIDED') return meta.content;
+  const staging = document.cookie.match(/(?:^|;\s*)staging_csrftoken=([^;]+)/);
+  if (staging) return decodeURIComponent(staging[1]);
+  const m = document.cookie.match(/(?:^|;\s*)(?:staging_)?csrftoken=([^;]+)/);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+const csrftoken = getCsrfToken();
 // An account that may only edit boxes sees names and details read-only; the API refuses changes to them too.
 const CAN_EDIT_RECORDS = {{ can_edit_records|yesno:"true,false" }};
 if (!CAN_EDIT_RECORDS) {
   document.addEventListener("DOMContentLoaded", () => {
     const style = document.createElement("style");
     // no saving names or details, validating, deleting images or AI recommendations (boxes can still be drawn, moved and removed)
-    style.textContent = "body.boxes-only #image-form-actions, body.boxes-only #classify-btn { display: none !important; }";
+    style.textContent = "body.boxes-only #image-form-actions, body.boxes-only #classify-btn, body.boxes-only .featured-photo-action { display: none !important; }";
     document.head.appendChild(style);
     document.body.classList.add("boxes-only");
     document.querySelectorAll("#form-image-details input, #form-image-details select, #form-image-details textarea").forEach((el) => { el.disabled = true; });
@@ -821,6 +847,7 @@ function buildTaxonomyDataTree() {
         
         state.taxonomyTree[sub][tribe][genus].push(t);
     });
+    if (state.selectedImageId) renderImageFeaturedCard();
 }
 
 function createLazyTreeNode(label, levelClass, forceExpand, onExpand) {
@@ -1387,6 +1414,9 @@ async function selectImage(img) {
     document.getElementById('canvas-subtitle').textContent = 'Select an image to begin';
     document.getElementById('canvas-meta').classList.add('hidden');
     state.selectedImageId = null;
+    state.currentImageDetails = null;
+    state.featuredSpecies = {};
+    renderImageFeaturedCard();
     updateImageListSelection(prevId, null);
     updateMainStatusIndicator();
     return;
@@ -1455,6 +1485,8 @@ async function selectImage(img) {
     populateImageForm();
 
     state.bboxes = beetlesData.results || beetlesData;
+    syncFeaturedSpeciesState(assetData, state.bboxes);
+    renderImageFeaturedCard();
     applyGameProposalsData(proposalsData);
     applyOrientProposalsData(orientData);
 
@@ -1567,6 +1599,8 @@ function setLockState(isLockedByOther, msg = '', shouldRenderAccordions = true) 
         document.getElementById('image-form-actions').classList.remove('hidden');
     }
     if (shouldRenderAccordions && state.bboxes.length > 0) renderRoiAccordions();
+    renderImageFeaturedCard();
+    refreshAllRoiFeaturedSlots();
 }
 
 function switchRightTab(tab) {
@@ -1672,6 +1706,8 @@ async function saveImageDetails() {
         });
         if(res.ok) {
             state.currentImageDetails = await res.json();
+            syncFeaturedSpeciesState(state.currentImageDetails, state.bboxes);
+            renderImageFeaturedCard();
             btn.innerHTML = '<i class="fi fi-rr-check"></i> Saved All!';
             setTimeout(() => { btn.innerHTML = '<i class="fi fi-rr-disk"></i> Save'; btn.disabled = false; }, 2000);
             
@@ -1877,6 +1913,8 @@ async function acceptAiSuggestion(idx, n) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || data.detail || 'Could not use the AI suggestion.');
     state.bboxes[idx] = data;   // the ROI as saved
+    syncFeaturedSpeciesState(null, state.bboxes);
+    renderImageFeaturedCard();
     await loadGameProposals(state.selectedImageId);   // the ticks and buttons follow the new label
     renderRoiAccordions();
     drawCanvas();
@@ -1915,6 +1953,8 @@ async function revertGameLabel(idx) {
     if (!res.ok) throw new Error(data.error || 'Could not revert the label.');
     const fresh = await fetch(`/api/v1/beetles/${b.id}/`, { headers: { 'X-CSRFToken': csrftoken } });
     if (fresh.ok) state.bboxes[idx] = await fresh.json();
+    syncFeaturedSpeciesState(null, state.bboxes);
+    renderImageFeaturedCard();
     await loadGameProposals(state.selectedImageId);
     renderRoiAccordions();
     drawCanvas();
@@ -1985,6 +2025,8 @@ async function reviewGameProposal(idx, decision) {
     if (decision === 'accept') {
       const fresh = await fetch(`/api/v1/beetles/${b.id}/`, { headers: { 'X-CSRFToken': csrftoken } });
       if (fresh.ok) state.bboxes[idx] = await fresh.json();
+      syncFeaturedSpeciesState(null, state.bboxes);
+      renderImageFeaturedCard();
     }
     await loadGameProposals(state.selectedImageId);
     renderRoiAccordions();
@@ -2084,6 +2126,8 @@ async function reviewOrientProposal(idx, decision) {
     if (decision === 'accept') {
       const fresh = await fetch(`/api/v1/beetles/${b.id}/`, { headers: { 'X-CSRFToken': csrftoken } });
       if (fresh.ok) state.bboxes[idx] = await fresh.json();
+      syncFeaturedSpeciesState(null, state.bboxes);
+      renderImageFeaturedCard();
     }
     await loadOrientProposals(state.selectedImageId);
     renderRoiAccordions();
@@ -2174,6 +2218,10 @@ function renderRoiAccordions() {
                 
                 <div id="tax-preview-${i}" class="text-[10px] text-gray-500 mt-1.5 min-h-4 leading-tight">
                   ${currentTaxon ? `<span class="font-semibold text-gray-700">${escHtml(currentTaxon.subfamily || 'Unknown')} &gt; ${escHtml(currentTaxon.tribe || 'Unknown')} &gt; <span class="italic">${escHtml(currentTaxon.genus || '')} ${escHtml(currentTaxon.species || '')}</span></span>` : 'No taxonomy ID linked.'}
+                </div>
+
+                <div id="roi-featured-slot-${i}" class="mt-2" data-testid="roi-featured-photo-control">
+                  ${roiFeaturedPhotoHtml(b, i)}
                 </div>
 
                 <div id="dropdown-tax-${i}" class="hidden absolute top-full left-0 z-50 w-full mt-1 bg-white border border-gray-200 rounded-sm shadow-lg max-h-64 overflow-y-auto">
@@ -2529,10 +2577,15 @@ async function saveRoiMetadata(idx, isValidating = false, isGlobalSave = false) 
         });
         if(res.ok) {
             state.bboxes[idx] = await res.json();
+            syncFeaturedSpeciesState(null, state.bboxes);
+            renderImageFeaturedCard();
+            const hiddenTax = document.getElementById(`hidden-tax-${idx}`);
+            if (hiddenTax) delete hiddenTax.dataset.userChanged;
             
             if (!isGlobalSave) {
                 drawCanvas();
                 updateRoiAccordionInPlace(idx);
+                refreshAllRoiFeaturedSlots();
                 updateMainStatusIndicator();
                 if (!isValidating) {
                     btn.innerHTML = '<i class="fi fi-rr-check"></i>';
@@ -2590,9 +2643,247 @@ async function deleteBoxUi(idx) {
     updateMainStatusIndicator();
     
     state.selectedBoxIndex = -1;
+    syncFeaturedSpeciesState(state.bboxes.length === 0 ? state.currentImageDetails : null, state.bboxes);
+    renderImageFeaturedCard();
     renderRoiAccordions(); 
     drawCanvas(); 
   } catch(e) { console.error('Delete failed', e); }
+}
+
+// ---------------------------------------------------------
+// TAXONOMY BROWSER REPRESENTATIVE SPECIES PHOTO OVERRIDE
+// ---------------------------------------------------------
+function syncFeaturedSpeciesState(assetData, bboxes) {
+  const next = {};
+  if (assetData && assetData.featured_species && typeof assetData.featured_species === 'object') {
+    Object.entries(assetData.featured_species).forEach(([sid, info]) => {
+      if (!sid) return;
+      next[String(sid)] = {
+        is_featured_for_species: !!info.is_featured_for_species,
+        other_featured_exists: !!info.other_featured_exists,
+        scientific_name: info.scientific_name || '',
+      };
+    });
+  }
+  (bboxes || []).forEach(b => {
+    const sid = String(b.depicts_valid_name_id || '').trim();
+    if (!sid) return;
+    const prev = next[sid];
+    const tax = state.taxonomyById.get(sid);
+    const sciName = b.scientific_name || (tax ? `${tax.genus || ''} ${tax.species || ''}`.trim() : '') || (prev ? prev.scientific_name : '');
+    next[sid] = {
+      is_featured_for_species: typeof b.is_featured_for_species === 'boolean' ? b.is_featured_for_species : !!(prev && prev.is_featured_for_species),
+      other_featured_exists: typeof b.other_featured_exists === 'boolean' ? b.other_featured_exists : !!(prev && prev.other_featured_exists),
+      scientific_name: sciName,
+    };
+  });
+  state.featuredSpecies = next;
+  if (state.currentImageDetails) {
+    state.currentImageDetails.featured_species = next;
+  }
+}
+
+function roiFeaturedPhotoHtml(b, idx) {
+  if (!b || b.is_syncing === true || String(b.id || '').startsWith('temp_')) return '';
+  const savedSid = String(b.depicts_valid_name_id || '').trim();
+  const hiddenTax = document.getElementById(`hidden-tax-${idx}`);
+  const draftSid = hiddenTax ? String(hiddenTax.value || '').trim() : savedSid;
+  const hasUnsavedSpecies = Boolean(hiddenTax && hiddenTax.dataset.userChanged === '1' && draftSid !== savedSid);
+
+  if (!savedSid || hasUnsavedSpecies) {
+    if (!CAN_EDIT_RECORDS) return '';
+    const hint = hasUnsavedSpecies ? 'Save ROI to update the taxonomy photo.' : 'Save a species assignment first.';
+    return `
+      <div class="flex flex-wrap items-center gap-2" data-featured-state="disabled">
+        <button type="button" disabled class="btn-secondary featured-photo-action px-2.5 py-1 text-xs gap-1.5 opacity-60 cursor-not-allowed">
+          <i class="fi fi-rr-star" aria-hidden="true"></i> Set as taxonomy photo
+        </button>
+        <span class="text-[11px] text-gray-500">${hint}</span>
+      </div>`;
+  }
+
+  const entry = (state.featuredSpecies && state.featuredSpecies[savedSid]) || {
+    is_featured_for_species: !!b.is_featured_for_species,
+    other_featured_exists: !!b.other_featured_exists,
+  };
+  const lockAttr = state.isLockedByOther ? 'disabled' : '';
+
+  if (entry.is_featured_for_species) {
+    return `
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-green-200 bg-green-50/70 px-2.5 py-1.5" data-featured-state="active">
+        <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-green-800">
+          <i class="fi fi-rr-star" aria-hidden="true"></i> Taxonomy species photo
+        </span>
+        ${CAN_EDIT_RECORDS ? `
+          <button type="button" onclick="toggleSpeciesFeaturedPhotoBtn(this)" ${lockAttr}
+            data-species-id="${escHtml(savedSid)}" data-beetle-id="${escHtml(b.id)}" data-featured="false"
+            data-testid="btn-clear-featured-photo"
+            title="Revert to automatic photo selection for this species"
+            class="btn-secondary featured-photo-action px-2.5 py-1 text-xs">
+            Clear
+          </button>` : ''}
+      </div>`;
+  }
+
+  if (!CAN_EDIT_RECORDS) return '';
+  return `
+    <div class="space-y-1" data-featured-state="inactive">
+      <button type="button" onclick="toggleSpeciesFeaturedPhotoBtn(this)" ${lockAttr}
+        data-species-id="${escHtml(savedSid)}" data-beetle-id="${escHtml(b.id)}" data-featured="true"
+        data-testid="btn-set-featured-photo"
+        class="btn-secondary featured-photo-action px-2.5 py-1 text-xs gap-1.5">
+        <i class="fi fi-rr-star" aria-hidden="true"></i> Set as taxonomy photo
+      </button>
+      ${entry.other_featured_exists ? '<p class="text-[11px] text-gray-500">Replaces the current manual photo for this species.</p>' : ''}
+    </div>`;
+}
+
+function updateRoiFeaturedSlot(idx) {
+  const slot = document.getElementById(`roi-featured-slot-${idx}`);
+  const b = state.bboxes[idx];
+  if (slot && b) slot.innerHTML = roiFeaturedPhotoHtml(b, idx);
+}
+
+function refreshAllRoiFeaturedSlots() {
+  state.bboxes.forEach((_, idx) => updateRoiFeaturedSlot(idx));
+}
+
+function renderImageFeaturedCard() {
+  const body = document.getElementById('featured-species-card-body');
+  const errEl = document.getElementById('featured-species-card-error');
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+  }
+  if (!body) return;
+  if (!state.selectedImageId) {
+    body.innerHTML = '<p class="text-[11px] text-gray-500">Select an image with a saved species assignment.</p>';
+    return;
+  }
+  const speciesIds = Object.keys(state.featuredSpecies || {}).sort();
+  if (speciesIds.length === 0) {
+    body.innerHTML = CAN_EDIT_RECORDS
+      ? `<div class="space-y-1.5">
+           <button type="button" disabled class="btn-secondary featured-photo-action w-full py-1.5 text-xs gap-1.5 opacity-60 cursor-not-allowed">
+             <i class="fi fi-rr-star" aria-hidden="true"></i> Set as taxonomy photo
+           </button>
+           <p class="text-[11px] text-gray-500">Save a species assignment on an ROI first.</p>
+         </div>`
+      : '<p class="text-[11px] text-gray-500">No saved species assignment on this image.</p>';
+    return;
+  }
+
+  const lockAttr = state.isLockedByOther ? 'disabled' : '';
+  body.innerHTML = speciesIds.map(sid => {
+    const entry = state.featuredSpecies[sid];
+    const tax = state.taxonomyById.get(String(sid));
+    const sciName = (tax ? `${tax.genus || ''} ${tax.species || ''}`.trim() : '') || entry.scientific_name || '';
+    const labelHtml = sciName
+      ? `<span class="italic font-medium text-gray-900">${escHtml(sciName)}</span> <span class="text-[11px] text-gray-500">[${escHtml(sid)}]</span>`
+      : `<span class="font-medium text-gray-900">[${escHtml(sid)}]</span>`;
+    if (entry.is_featured_for_species) {
+      return `
+        <div class="rounded-lg border border-green-200 bg-white p-2.5 space-y-1.5" data-featured-species="${escHtml(sid)}" data-featured-state="active">
+          <div class="text-xs leading-snug">${labelHtml}</div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="inline-flex items-center gap-1 text-xs font-semibold text-green-800">
+              <i class="fi fi-rr-star" aria-hidden="true"></i> Taxonomy species photo
+            </span>
+            ${CAN_EDIT_RECORDS ? `
+              <button type="button" onclick="toggleSpeciesFeaturedPhotoBtn(this)" ${lockAttr}
+                data-species-id="${escHtml(sid)}" data-featured="false"
+                title="Revert to automatic photo selection for this species"
+                class="btn-secondary featured-photo-action px-2.5 py-1 text-xs">
+                Clear
+              </button>` : ''}
+          </div>
+        </div>`;
+    }
+    return `
+      <div class="rounded-lg border border-gray-200 bg-white p-2.5 space-y-1.5" data-featured-species="${escHtml(sid)}" data-featured-state="inactive">
+        <div class="text-xs leading-snug">${labelHtml}</div>
+        ${CAN_EDIT_RECORDS ? `
+          <button type="button" onclick="toggleSpeciesFeaturedPhotoBtn(this)" ${lockAttr}
+            data-species-id="${escHtml(sid)}" data-featured="true"
+            class="btn-secondary featured-photo-action w-full py-1.5 text-xs gap-1.5">
+            <i class="fi fi-rr-star" aria-hidden="true"></i> Set as taxonomy photo
+          </button>
+          ${entry.other_featured_exists ? '<p class="text-[11px] text-gray-500">Replaces the current manual photo for this species.</p>' : ''}` : '<p class="text-[11px] text-gray-500">Uses automatic photo selection.</p>'}
+      </div>`;
+  }).join('');
+}
+
+async function toggleSpeciesFeaturedPhotoBtn(btn) {
+  if (!btn || !state.selectedImageId || state.isLockedByOther || !CAN_EDIT_RECORDS) return;
+  const sid = String(btn.dataset.speciesId || '').trim();
+  const featured = btn.dataset.featured === 'true';
+  const beetleId = String(btn.dataset.beetleId || '').trim();
+  if (!sid) return;
+
+  const currentEntry = (state.featuredSpecies || {})[sid];
+  if (featured && currentEntry && currentEntry.other_featured_exists) {
+    if (!confirm('Replace the current manual Taxonomy Browser photo for this species with this image?')) {
+      return;
+    }
+  }
+
+  const errEl = document.getElementById('featured-species-card-error');
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+  }
+
+  const prevHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="loading-spinner loading-spinner-xs" aria-hidden="true"></span> Loading';
+
+  try {
+    const payload = {
+      image_asset_id: state.selectedImageId,
+      valid_species_id: sid,
+      featured: featured,
+    };
+    if (beetleId) payload.beetle_id = beetleId;
+    const res = await fetch(FEATURED_SPECIES_PHOTO_URL, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': getCsrfToken(),
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || 'Could not update the taxonomy photo.');
+    }
+
+    const prev = (state.featuredSpecies || {})[sid] || { scientific_name: '' };
+    state.featuredSpecies[sid] = {
+      ...prev,
+      is_featured_for_species: !!data.featured,
+      other_featured_exists: !!data.other_featured_exists,
+    };
+    state.bboxes.forEach(b => {
+      if (String(b.depicts_valid_name_id || '').trim() === sid) {
+        b.is_featured_for_species = !!data.featured;
+        b.other_featured_exists = !!data.other_featured_exists;
+      }
+    });
+    renderImageFeaturedCard();
+    refreshAllRoiFeaturedSlots();
+  } catch (e) {
+    btn.disabled = false;
+    btn.innerHTML = prevHtml;
+    const msg = (e && e.message) || 'Could not update the taxonomy photo.';
+    if (errEl && state.activeTab === 'image') {
+      errEl.textContent = msg;
+      errEl.classList.remove('hidden');
+    } else {
+      alert(msg);
+    }
+  }
 }
 
 // ---------------------------------------------------------
@@ -2733,11 +3024,14 @@ function filterTaxonomyDropdown(idx, query) {
 }
 
 function selectTaxonomy(idx, id, displayStr) {
-    document.getElementById(`hidden-tax-${idx}`).value = id;
+    const hidden = document.getElementById(`hidden-tax-${idx}`);
+    hidden.value = id;
+    hidden.dataset.userChanged = '1';
     const input = document.getElementById(`search-tax-${idx}`);
     input.value = displayStr;
     input.dataset.currentDisplay = displayStr; // Lock in the new value
     document.getElementById(`dropdown-tax-${idx}`).classList.add('hidden');
+    updateRoiFeaturedSlot(idx);
     
     // Instantly update the text preview below the input
     const preview = document.getElementById(`tax-preview-${idx}`);
@@ -3001,6 +3295,8 @@ async function onMouseUp(e) {
         }
 
         // Render the DOM FIRST to populate inputs with server metadata
+        syncFeaturedSpeciesState(null, state.bboxes);
+        renderImageFeaturedCard();
         renderRoiAccordions();
         selectBox(tempIndex);
 

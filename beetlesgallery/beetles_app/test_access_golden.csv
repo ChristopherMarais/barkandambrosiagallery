@@ -408,6 +408,8 @@ taxonomy_tree_data,GET,sign in,page,page,page,page,page,page,page,page,page,page
 taxonomy_tree_data,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 team,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 team,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+toggle_species_featured_photo,GET,sign in,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+toggle_species_featured_photo,POST,sign in,no access,no access,bad request,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
 tool_annotate,GET,sign in,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
 tool_annotate,POST,sign in,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
 tool_classify,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page

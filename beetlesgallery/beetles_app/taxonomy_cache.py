@@ -401,7 +401,7 @@ def get_species_images(species_id):
 
     rows = (
         _species_images_base_qs(species_id=species_id)
-        .order_by("pref_no_thumb", *knowledge.PHOTO_PRIORITY_ORDER)
+        .order_by(*knowledge.PHOTO_THUMB_PRIORITY_ORDER)
         .values_list(
             "depicts_valid_name_id",
             "id",
@@ -427,7 +427,7 @@ def warm_species_images(chunk_size=500):
     media_ver = get_media_version()
     rows = (
         _species_images_base_qs(species_id=None)
-        .order_by("depicts_valid_name_id", "pref_no_thumb", *knowledge.PHOTO_PRIORITY_ORDER)
+        .order_by("depicts_valid_name_id", *knowledge.PHOTO_THUMB_PRIORITY_ORDER)
         .values_list(
             "depicts_valid_name_id",
             "id",
@@ -1659,6 +1659,14 @@ def warm_all(*, include_panels=True, include_images=True, include_search=True):
 
 # --- Event-driven invalidation signals ---------------------------------------------------------------
 
+def _on_featured_image_changed(sender, **kwargs):
+    bump_media_version(warm=False)
+    try:
+        transaction.on_commit(bump_media_version)
+    except Exception:
+        pass
+
+
 def _on_synonym_changed(sender, **kwargs):
     bump_taxa_version(warm=False)
     try:
@@ -1703,8 +1711,11 @@ def register_signals():
         KnowledgeTaxon,
         KnowledgeVote,
     )
-    from .models import Synonym
+    from .models import SpeciesFeaturedImage, Synonym
     from .morph_game_models import MorphPartConsensus
+
+    post_save.connect(_on_featured_image_changed, sender=SpeciesFeaturedImage, dispatch_uid="taxonomy_cache_featured_save")
+    post_delete.connect(_on_featured_image_changed, sender=SpeciesFeaturedImage, dispatch_uid="taxonomy_cache_featured_delete")
 
     post_save.connect(_on_synonym_changed, sender=Synonym, dispatch_uid="taxonomy_cache_synonym_save")
     post_delete.connect(_on_synonym_changed, sender=Synonym, dispatch_uid="taxonomy_cache_synonym_delete")
