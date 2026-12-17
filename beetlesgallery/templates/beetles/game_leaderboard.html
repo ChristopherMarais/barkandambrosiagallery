@@ -109,15 +109,24 @@
   <h2 class="text-lg font-semibold text-gray-900 mb-3">Leaderboard</h2>
 
   <form method="get" id="board-filter-form" data-taxa-url="{% url 'game_taxa' %}" class="space-y-2 mb-3" role="search">
-    <div class="flex flex-wrap items-center gap-2">
-      <input type="search" name="q" value="{{ q }}" placeholder="Search players&hellip;" aria-label="Search players"
-        class="h-10 px-3 flex-1 min-w-40 border border-gray-300 rounded-lg">
-      <select name="tab" class="select-chevron h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Game scope" data-testid="lb-tabs" onchange="this.form.submit()">
-        {% for key, label in tabs.items %}<option value="{{ key }}" {% if tab == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
-      </select>
-      <select name="sort" class="select-chevron h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Sort by" onchange="this.form.submit()">
-        {% for key, label in sorts.items %}<option value="{{ key }}" {% if sort == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
-      </select>
+    <div class="flex flex-wrap items-end gap-2">
+      <div class="flex-1 min-w-40">
+        <label for="board-search" class="block text-xs font-medium text-gray-500 mb-1">Player</label>
+        <input type="search" id="board-search" name="q" value="{{ q }}" placeholder="Search players&hellip;" aria-label="Search players"
+          class="h-10 w-full px-3 border border-gray-300 rounded-lg">
+      </div>
+      <div>
+        <label for="board-tab" class="block text-xs font-medium text-gray-500 mb-1">Scope</label>
+        <select name="tab" id="board-tab" class="select-chevron h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Game scope" data-testid="lb-tabs" onchange="this.form.submit()">
+          {% for key, label in tabs.items %}<option value="{{ key }}" {% if tab == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="board-sort" class="block text-xs font-medium text-gray-500 mb-1">Sort by</label>
+        <select name="sort" id="board-sort" class="select-chevron h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Sort by" onchange="this.form.submit()">
+          {% for key, label in sorts.items %}<option value="{{ key }}" {% if sort == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
     </div>
     <div class="flex flex-wrap items-end gap-2" data-testid="taxon-filter">
       <div>
@@ -154,13 +163,13 @@
   <!-- Rows of rank - player+level - score - accuracy; every game's numbers open on tap (#618 lb-table, lb-badges, lb-me) -->
   <ol class="border border-gray-200 rounded-lg divide-y divide-gray-100 overflow-hidden" data-testid="board-table">
     {% for row in rows %}
-    <li class="{% if row.player_id == user.id %}bg-gray-100{% endif %}" data-testid="board-row">
+    <li class="{% if row.player_id == user.id %}bg-gray-100{% endif %}" data-testid="board-row"{% if row.player_id == user.id %} data-board-me="1" data-rank="#{{ row.position }}" data-username="{{ row.username|player_name }}" data-score="{{ row.score|digit_groups_text }} pts" data-metric="{% if row.headline_accuracy is not None %}{% widthratio row.headline_accuracy 1 100 %}% {{ row.headline_label }}{% endif %}"{% endif %}>
       <details class="group">
         <summary class="list-none cursor-pointer flex items-center gap-3 px-3 py-2.5 select-none">
           <span class="w-8 text-right text-gray-500 tabular-nums text-sm shrink-0">#{{ row.position }}</span>
           <span class="flex-1 min-w-0">
             <span class="flex items-center gap-1 flex-wrap">
-              <a href="{% url 'game_profile' row.player_id %}" class="font-medium text-gray-900 underline decoration-gray-300 hover:decoration-gray-900">{{ row.username|player_name }}</a>
+              <span class="font-medium text-gray-900">{{ row.username|player_name }}</span>
               {% if row.player_id == user.id %}<span class="text-xs text-gray-500" data-testid="board-row-me">&middot; you</span>{% endif %}
               {% if row.is_expert %}<i class="fi fi-rr-shield-check text-green-600 text-sm" title="Naming expert in a taxon"></i>{% endif %}
               {% if row.lit_experts %}<i class="fi fi-rr-book-alt text-green-700 text-sm" title="Literature expert in {{ row.lit_experts }} group{{ row.lit_experts|pluralize }}"></i>{% elif row.is_proven_reader %}<i class="fi fi-rr-book-alt text-gray-500 text-sm" title="Proven reader"></i>{% endif %}
@@ -188,6 +197,9 @@
           <div><span class="block text-gray-500">Memory recall</span><span class="tabular-nums">{% if row.recall_accuracy is not None %}{% widthratio row.recall_accuracy 1 100 %}% ({{ row.recall_right }}/{{ row.recall }}){% else %}&mdash;{% endif %}</span></div>
           <div><span class="block text-gray-500">Flags updated</span><span class="tabular-nums">{{ row.flags_updated|digit_groups }}</span></div>
           {% if row.by_kind %}<div class="col-span-2 sm:col-span-4 mt-1">{% include "beetles/includes/fact_kind_accuracy.html" with by_kind=row.by_kind %}</div>{% endif %}
+          <div class="col-span-2 sm:col-span-4 pt-1 flex items-center justify-end">
+            <a href="{% url 'game_profile' row.player_id %}" class="inline-flex items-center gap-1 text-xs font-medium text-gray-700 underline hover:text-gray-900 hit-area" data-testid="board-row-profile">View profile <i class="fi fi-rr-angle-small-right" aria-hidden="true"></i></a>
+          </div>
         </div>
         {% else %}
         <div class="px-3 pb-3 pt-1 border-t border-gray-100 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
@@ -199,6 +211,9 @@
           <div class="col-span-2 sm:col-span-4 text-gray-500">Beetles seen: <span class="tabular-nums text-gray-700">{{ row.viewed|digit_groups }}</span>{% if row.sources_checked %} &middot; Sources checked: <span class="tabular-nums text-gray-700">{{ row.sources_checked|digit_groups }}</span>{% endif %}</div>
           {# The numbers above average every rank; rank by rank they differ, and naming differs from telling apart. #}
           {% if row.by_rank %}<div class="col-span-2 sm:col-span-4 mt-1">{% include "beetles/includes/game_rank_accuracy.html" with by_rank=row.by_rank %}</div>{% endif %}
+          <div class="col-span-2 sm:col-span-4 pt-1 flex items-center justify-end">
+            <a href="{% url 'game_profile' row.player_id %}" class="inline-flex items-center gap-1 text-xs font-medium text-gray-700 underline hover:text-gray-900 hit-area" data-testid="board-row-profile">View profile <i class="fi fi-rr-angle-small-right" aria-hidden="true"></i></a>
+          </div>
         </div>
         {% endif %}
       </details>
@@ -270,18 +285,67 @@
 })();
 
 (function () {
-  // "· you" stays pinned at the bottom of the screen once your own row scrolls out of view (#618 lb-me).
+  // Pin the player's own rank, name, and score at the bottom only while the Leaderboard table is
+  // in view and the player's own row has scrolled out of view (#618 lb-me).
+  const board = document.querySelector('[data-testid="board-table"]');
   const me = document.querySelector('[data-testid="board-row-me"]');
-  if (!me || !("IntersectionObserver" in window)) return;
+  if (!board || !me || !("IntersectionObserver" in window)) return;
   const row = me.closest("li");
+  if (!row) return;
+
   const pin = document.createElement("div");
-  pin.className = "hidden fixed inset-x-0 lg:left-20 bottom-0 z-20 px-4 py-2 bg-gray-900 text-white text-sm flex items-center justify-between shadow-lg";
-  pin.innerHTML = '<span>&middot; you</span><span class="tabular-nums"></span>';
-  const scoreText = row.querySelector(".text-right.shrink-0");
-  if (scoreText) pin.querySelector("span.tabular-nums").textContent = scoreText.textContent.trim();
+  pin.dataset.testid = "board-pin-me";
+  pin.className = "hidden fixed inset-x-0 lg:left-20 bottom-0 z-20 px-4 py-2.5 bg-gray-800 text-white text-sm flex items-center justify-between gap-3 shadow-lg";
+
+  const left = document.createElement("span");
+  left.className = "flex items-center gap-2 min-w-0";
+  const rankEl = document.createElement("span");
+  rankEl.className = "tabular-nums text-gray-300 shrink-0";
+  rankEl.textContent = row.dataset.rank || "";
+  const nameEl = document.createElement("span");
+  nameEl.className = "font-semibold truncate";
+  nameEl.textContent = row.dataset.username || "";
+  const youEl = document.createElement("span");
+  youEl.className = "text-xs text-gray-300 shrink-0";
+  youEl.textContent = "\u00b7 you";
+  left.append(rankEl, nameEl, youEl);
+
+  const right = document.createElement("span");
+  right.className = "flex items-center gap-2 shrink-0 tabular-nums";
+  const scoreEl = document.createElement("span");
+  scoreEl.className = "font-semibold";
+  scoreEl.textContent = row.dataset.score || "";
+  right.appendChild(scoreEl);
+  if (row.dataset.metric) {
+    const metricEl = document.createElement("span");
+    metricEl.className = "hidden sm:inline text-xs text-gray-300";
+    metricEl.textContent = "\u00b7 " + row.dataset.metric;
+    right.appendChild(metricEl);
+  }
+
+  pin.append(left, right);
   document.body.appendChild(pin);
-  new IntersectionObserver(([entry]) => { pin.classList.toggle("hidden", entry.isIntersecting); },
-    { rootMargin: "0px 0px -10% 0px" }).observe(row);
+
+  let raf = 0;
+  function updatePin() {
+    raf = 0;
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    const br = board.getBoundingClientRect();
+    const rr = row.getBoundingClientRect();
+    const boardInView = br.top < vh - 64 && br.bottom > 64;
+    const rowInView = rr.bottom > 0 && rr.top < vh;
+    pin.classList.toggle("hidden", !(boardInView && !rowInView));
+  }
+  function scheduleUpdate() {
+    if (!raf) raf = window.requestAnimationFrame(updatePin);
+  }
+
+  const io = new IntersectionObserver(scheduleUpdate, { threshold: [0, 0.05, 1] });
+  io.observe(board);
+  io.observe(row);
+  window.addEventListener("scroll", scheduleUpdate, { passive: true });
+  window.addEventListener("resize", scheduleUpdate, { passive: true });
+  updatePin();
 })();
 </script>
 {% endblock %}

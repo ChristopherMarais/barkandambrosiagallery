@@ -97,7 +97,7 @@ SECTIONS = (
     # Expertise, History, and (for game admins) Settings.
     Section("game", "Play", "fi-rr-gamepad", "Test your eye and help label beetle images.", (
         Tab("play", "Play", "game_home", ("/game/",), GAME_PLAY),
-        Tab("statistics", "Statistics", "game_leaderboard", ("/game/leaderboard/", "/game/report/"), GAME_PLAY),
+        Tab("statistics", "Statistics", "game_leaderboard", ("/game/leaderboard/", "/game/report/", "/game/me/"), GAME_PLAY),
         Tab("unlocks", "Unlocks", "game_unlocks", ("/game/unlocks/",), GAME_PLAY),
         Tab("expertise", "Expertise", "game_expertise", ("/game/expertise/",), GAME_PLAY),
         Tab("history", "History", "game_history", ("/game/history/", "/game/rounds/"), GAME_PLAY),

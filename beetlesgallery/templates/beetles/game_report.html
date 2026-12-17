@@ -2,6 +2,16 @@
 {% load beetle_tags %}
 {% block title %}{% if is_self %}My performance{% else %}{{ player.username }} performance{% endif %} | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
+{% block mobile_header_tabs %}{% with section_tab_current="statistics" %}{% section_tabs as mobile_tabs %}{% if mobile_tabs|length > 1 %}
+<div class="min-w-0 flex-1 overflow-x-auto page-tabs-scroll py-1" style="scrollbar-width: none" data-testid="mobile-section-tabs">
+  {% include "beetles/includes/page_tabs.html" with tabs=mobile_tabs compact=True %}
+</div>
+{% else %}
+<span class="font-medium text-gray-700 text-sm truncate" data-testid="mobile-nav-title">{% nav_section_title %}</span>
+{% endif %}{% endwith %}{% endblock %}
+
+{% block section_tabs %}{% with section_tab_current="statistics" %}{% section_tabs as tabs %}{% if tabs|length > 1 %}<div class="section-tabs-bar hidden lg:block max-w-7xl mx-auto px-6 pt-6 -mb-4" data-testid="section-tabs-bar">{% include "beetles/includes/page_tabs.html" with tabs=tabs %}</div>{% endif %}{% endwith %}{% endblock %}
+
 {% block content %}
 <div class="max-w-3xl">
 
@@ -53,8 +63,8 @@
   <div class="mb-8">
     <h2 class="text-lg font-semibold text-gray-900 mb-1">Expertise</h2>
     <p class="text-xs text-gray-500 mb-3">
-      Naming a taxon's beetles reliably makes you a Naming expert there, trusted to label them without review &mdash;
-      see <a href="{% url 'game_how' %}#labels" class="underline hover:text-gray-900">how expertise works</a> and the
+      Naming a taxon's beetles reliably makes you a Naming expert there, trusted to label them without review.
+      See <a href="{% url 'game_how' %}#labels" class="underline hover:text-gray-900">how expertise works</a> and the
       <a href="{% url 'game_player_expertise' player.id %}" class="underline hover:text-gray-900">expertise tree</a>.
     </p>
 

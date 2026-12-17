@@ -148,6 +148,29 @@
       color: rgb(55 65 81);
     }
 
+    /* Mobile section tab strip: hide raw scrollbars cleanly and fade overflowing edges so
+       users immediately see there are more tabs to swipe. */
+    .page-tabs-scroll {
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      scroll-padding-inline: 1.5rem;
+    }
+    .page-tabs-scroll::-webkit-scrollbar {
+      display: none;
+    }
+    .page-tabs-scroll.is-fade-right:not(.is-fade-left) {
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.25rem), transparent);
+      mask-image: linear-gradient(to right, #000 calc(100% - 2.25rem), transparent);
+    }
+    .page-tabs-scroll.is-fade-left:not(.is-fade-right) {
+      -webkit-mask-image: linear-gradient(to right, transparent, #000 2.25rem);
+      mask-image: linear-gradient(to right, transparent, #000 2.25rem);
+    }
+    .page-tabs-scroll.is-fade-left.is-fade-right {
+      -webkit-mask-image: linear-gradient(to right, transparent, #000 2.25rem, #000 calc(100% - 2.25rem), transparent);
+      mask-image: linear-gradient(to right, transparent, #000 2.25rem, #000 calc(100% - 2.25rem), transparent);
+    }
+
     /* Fallback for missing Tailwind classes */
     #layout-container {
       display: flex;
@@ -484,6 +507,54 @@
           e.target.close();
         }
       });
+    })();
+    (function () {
+      function syncScrollFade(scroller) {
+        if (!scroller) return;
+        var overflow = scroller.scrollWidth - scroller.clientWidth;
+        var hasLeft = overflow > 2 && scroller.scrollLeft > 2;
+        var hasRight = overflow > 2 && scroller.scrollLeft < overflow - 2;
+        scroller.classList.toggle("is-fade-left", hasLeft);
+        scroller.classList.toggle("is-fade-right", hasRight);
+      }
+      function centerActiveTab(scroller) {
+        if (!scroller || scroller.scrollWidth <= scroller.clientWidth + 1) return;
+        var active = scroller.querySelector('.tab-segment[aria-current="page"], .tab-segment.tab-segment-active');
+        if (active && typeof active.scrollIntoView === "function") {
+          active.scrollIntoView({ inline: "center", block: "nearest" });
+        }
+      }
+      function initTabScrollers() {
+        document.querySelectorAll(".page-tabs-scroll").forEach(function (scroller) {
+          if (scroller.dataset.fadeInit !== "1") {
+            scroller.dataset.fadeInit = "1";
+            scroller.addEventListener("scroll", function () { syncScrollFade(scroller); }, { passive: true });
+            if ("ResizeObserver" in window) {
+              new ResizeObserver(function () { syncScrollFade(scroller); }).observe(scroller);
+            }
+          }
+          centerActiveTab(scroller);
+          syncScrollFade(scroller);
+        });
+      }
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", function () {
+          requestAnimationFrame(initTabScrollers);
+        });
+      } else {
+        requestAnimationFrame(initTabScrollers);
+      }
+      window.addEventListener("resize", function () {
+        document.querySelectorAll(".page-tabs-scroll").forEach(syncScrollFade);
+      }, { passive: true });
+      window.addEventListener("pageshow", function () {
+        requestAnimationFrame(initTabScrollers);
+      });
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () {
+          document.querySelectorAll(".page-tabs-scroll").forEach(syncScrollFade);
+        });
+      }
     })();
   </script>
   {% block extra_js %}{% endblock %}
