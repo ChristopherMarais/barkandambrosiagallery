@@ -216,6 +216,7 @@
     var ptsEl = document.getElementById("recap-points");
     var ptsLabelEl = document.getElementById("recap-points-label");
     var rightEl = document.getElementById("recap-right");
+    var challengeEl = document.getElementById("recap-challenge");
     var streakEl = document.getElementById("recap-streak");
     var badgesEl = document.getElementById("recap-badges");
     var learnBtn = document.getElementById("recap-learn");
@@ -263,6 +264,10 @@
       if (rightEl) {
         rightEl.textContent = r.scored ? formatNum(r.right) + "/" + formatNum(r.scored) : "-";
         rightEl.className = r.accuracy_tier ? "scale-" + r.accuracy_tier : "";
+      }
+      if (challengeEl) {
+        challengeEl.textContent = r.challenge != null ? formatNum(r.challenge) + "/100" : "-";
+        challengeEl.className = r.challenge_tier ? "scale-" + r.challenge_tier : "";
       }
       if (streakEl) streakEl.textContent = String(r.streak || 0);
 
