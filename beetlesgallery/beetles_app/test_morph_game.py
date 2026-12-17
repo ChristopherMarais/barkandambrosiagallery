@@ -1639,7 +1639,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
                 {"submode": "locate", "region": "thorax", "group": "genus:Alterus"},
             )
         self.assertEqual(res_ok.status_code, 200)
-        self.assertEqual(res_ok.json()["focus_label"], "Thorax · Alterus")
+        self.assertEqual(res_ok.json()["focus_label"], "Pronotum & thorax · Alterus")
         self.assertEqual(self.client.session.get(morph_game_views.GROUP_KEY), "genus:Alterus")
         self.assertTrue(GamePreference.objects.filter(player=self.player, focus_rank="genus", focus_value="Alterus").exists())
 
