@@ -16,7 +16,7 @@ from urllib.parse import quote
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.http import Http404, HttpResponseBadRequest, JsonResponse, StreamingHttpResponse
 from django.shortcuts import redirect, render
@@ -75,30 +75,35 @@ def taxon_edit_lock(request):
     subject = payload.get("subject", "")
     if not subject or edits.taxon_name(subject) is None:
         return JsonResponse({"ok": False, "error": "Invalid taxon."}, status=400)
-    with transaction.atomic():
-        TaxonEditLock.cleanup_expired_locks()
-        lock = (
-            TaxonEditLock.objects.select_for_update()
-            .select_related("locked_by")
-            .filter(subject=subject)
-            .first()
-        )
-        if lock is None:
-            TaxonEditLock.objects.create(subject=subject, locked_by=request.user)
-            return JsonResponse({"ok": True, "subject": subject, "locked_by": shown_name(request.user.username), "own": True})
-        if lock.is_expired():
-            lock.locked_by = request.user
-            lock.locked_at = timezone.now()
-            lock.save(update_fields=["locked_by", "locked_at", "updated_at"])
-            return JsonResponse({"ok": True, "subject": subject, "locked_by": shown_name(request.user.username), "own": True})
-        if lock.locked_by_id == request.user.pk:
-            lock.save(update_fields=["updated_at"])
-            return JsonResponse({"ok": True, "subject": subject, "locked_by": shown_name(request.user.username), "own": True})
-        holder = shown_name(lock.locked_by.username)
-        return JsonResponse(
-            {"ok": False, "subject": subject, "locked_by": holder, "error": f"Locked for editing by {holder}."},
-            status=409,
-        )
+    for _ in range(2):
+        try:
+            with transaction.atomic():
+                TaxonEditLock.cleanup_expired_locks()
+                lock = (
+                    TaxonEditLock.objects.select_for_update()
+                    .select_related("locked_by")
+                    .filter(subject=subject)
+                    .first()
+                )
+                if lock is None:
+                    TaxonEditLock.objects.create(subject=subject, locked_by=request.user)
+                    return JsonResponse({"ok": True, "subject": subject, "locked_by": shown_name(request.user.username), "own": True})
+                if lock.is_expired():
+                    lock.locked_by = request.user
+                    lock.locked_at = timezone.now()
+                    lock.save(update_fields=["locked_by", "locked_at", "updated_at"])
+                    return JsonResponse({"ok": True, "subject": subject, "locked_by": shown_name(request.user.username), "own": True})
+                if lock.locked_by_id == request.user.pk:
+                    lock.save(update_fields=["updated_at"])
+                    return JsonResponse({"ok": True, "subject": subject, "locked_by": shown_name(request.user.username), "own": True})
+                holder = shown_name(lock.locked_by.username)
+                return JsonResponse(
+                    {"ok": False, "subject": subject, "locked_by": holder, "error": f"Locked for editing by {holder}."},
+                    status=409,
+                )
+        except IntegrityError:
+            continue
+    return JsonResponse({"ok": False, "error": "Could not acquire editing lock. Please try again."}, status=409)
 
 
 @area_required(FACT_EDIT_AREAS, on_denied="json")

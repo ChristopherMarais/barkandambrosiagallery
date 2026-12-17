@@ -214,6 +214,19 @@ def card(request, fact, **more):
     can_see_flags = people.is_editor(request.user) or can_edit_this
     can_edit = mode and can_edit_this and fact.in_release and not fact.removed and not locked_by
     open_flag = bool(request.GET.get("flag") or more.get("draft_reason"))
+    fact_boxes = (
+        boxes(fact.predicate, fact.section, {**edits.parts_of(fact), **draft})
+        if can_edit and fact.predicate in SENTENCES
+        else []
+    )
+    raw_kind = draft.get("kind", "")
+    if fact_boxes:
+        edit_kind = raw_kind if raw_kind in ("correct", "source", "remove") else "correct"
+    else:
+        edit_kind = "remove" if raw_kind == "remove" else "source"
+    source_open = edit_kind == "source" or any(
+        (draft.get(k) or "").strip() for k in ("source", "citation", "where")
+    )
     return render(request, "beetles/includes/fact_card.html", {
         "fact": fact, "others": others_list,
         "shown": SOURCES_SHOWN if every and not request.GET.get("all") else max(n.values(), default=0), "every": every,
@@ -221,8 +234,10 @@ def card(request, fact, **more):
         "by_computer": evidence.filter(by_computer=True).exists(), **said, "editing": mode, "edits": edits.about(fact, request.user, mode),
         "locked_by": locked_by, "can_edit": can_edit, "can_see_flags": can_see_flags, "open_flag": open_flag,
         "code": edits.code_of(fact),
-        "boxes": boxes(fact.predicate, fact.section, {**edits.parts_of(fact), **draft})
-        if can_edit and fact.predicate in SENTENCES else [], **more,
+        "boxes": fact_boxes,
+        "edit_kind": edit_kind,
+        "source_open": source_open,
+        **more,
     }, status=status_code if status_code is not None else (400 if more.get("error") else 200))
 
 

@@ -16,8 +16,8 @@
   {% else %}
   <form method="post" action="{% url 'fact_add' %}" class="kg-form" data-kg-form data-kg-confirm="Are you sure you want to add this fact?">{% csrf_token %}
     <input type="hidden" name="taxon" value="{{ subject }}"><input type="hidden" name="predicate" value="{{ kind.predicate }}">
-    {% include "beetles/includes/fact_boxes.html" with note_title="Note" %}
-    <p class="kg-note">The citation is only needed when the source is not in our list yet. Your name is shown beside the fact.</p>
+    {% include "beetles/includes/fact_boxes.html" with note_title="Note (optional)" note_placeholder="Add any helpful context (optional)" %}
+    <p class="kg-note">Your username is shown beside the fact.</p>
     <div class="kg-form-end"><button type="button" class="btn-secondary" data-kg-load="{% url 'fact_add' %}?taxon={{ subject|urlencode }}">Something else</button>
       <button class="btn-primary">Add</button></div>
   </form>

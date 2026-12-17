@@ -20,6 +20,70 @@
     return Boolean(document.querySelector("[data-kg-edit]"));
   }
 
+  function getCsrfToken(form) {
+    if (form && form.querySelector) {
+      var formInput = form.querySelector('input[name="csrfmiddlewaretoken"]');
+      if (formInput && formInput.value && formInput.value !== "NOTPROVIDED") return formInput.value;
+    }
+    var holderInput = document.querySelector('#taxonomy-csrf-holder input[name="csrfmiddlewaretoken"]') ||
+      document.querySelector('input[name="csrfmiddlewaretoken"]');
+    if (holderInput && holderInput.value && holderInput.value !== "NOTPROVIDED") return holderInput.value;
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta && meta.content && meta.content !== "NOTPROVIDED") return meta.content;
+    var staging = document.cookie.match(/(?:^|;\s*)staging_csrftoken=([^;]+)/);
+    if (staging) return decodeURIComponent(staging[1]);
+    var m = document.cookie.match(/(?:^|;\s*)(?:staging_)?csrftoken=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : "";
+  }
+
+  function encodeFactIdPath(id) {
+    return String(id).split("/").map(encodeURIComponent).join("/");
+  }
+
+  function syncEditTabs(form) {
+    if (!form) return;
+    var checked = form.querySelector('input[name="kind"]:checked');
+    if (!checked) {
+      checked = form.querySelector('input[name="kind"]');
+      if (checked) checked.checked = true;
+    }
+    var kind = checked ? checked.value : "correct";
+    form.setAttribute("data-kg-kind", kind);
+
+    form.querySelectorAll("[data-kg-tab]").forEach(function (tab) {
+      var active = tab.getAttribute("data-kg-tab") === kind;
+      tab.setAttribute("aria-selected", active ? "true" : "false");
+      tab.setAttribute("tabindex", active ? "0" : "-1");
+      tab.classList.toggle("is-active", active);
+    });
+
+    var sourceDetails = form.querySelector("details.kg-source-optional");
+    if (sourceDetails) {
+      if (kind === "source") {
+        sourceDetails.open = true;
+      } else if (kind === "correct") {
+        var hasSourceVal = Array.prototype.some.call(
+          sourceDetails.querySelectorAll('input[name="source"], input[name="citation"], input[name="where"]'),
+          function (inp) { return Boolean((inp.value || "").trim()); }
+        );
+        if (!hasSourceVal && sourceDetails.dataset.kgUserOpened !== "1") {
+          sourceDetails.open = false;
+        }
+      }
+    }
+
+    var noteInput = form.querySelector("[data-kg-note-input]");
+    if (noteInput) {
+      var ph = noteInput.getAttribute("data-placeholder-" + kind);
+      if (ph != null) noteInput.placeholder = ph;
+    }
+  }
+
+  function initEditTabs(root) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll("[data-kg-edit-form]").forEach(syncEditTabs);
+  }
+
   function setDialogHeader(box, title, icon) {
     var heading = box.querySelector("[data-kg-dialog-heading]");
     var iconEl = box.querySelector("[data-kg-dialog-icon]");
@@ -96,12 +160,21 @@
     return box;
   }
 
-  function askConfirm(message, onConfirm) {
+  function askConfirm(message, onConfirm, options) {
+    var opts = options || {};
     var box = confirmDialog();
-    box.querySelector("#kg-confirm-body").textContent = message || "Are you sure you want to save this change?";
+    var titleEl = box.querySelector("#kg-confirm-title");
+    var bodyEl = box.querySelector("#kg-confirm-body");
+    var okBtn = box.querySelector("[data-kg-confirm-ok]");
+    if (titleEl) titleEl.textContent = opts.title || "Confirm fact update";
+    if (bodyEl) bodyEl.textContent = message || "Are you sure you want to save this change?";
+    if (okBtn) {
+      okBtn.textContent = opts.okLabel || "Confirm update";
+      okBtn.classList.toggle("kg-btn-danger", Boolean(opts.danger));
+    }
     pendingConfirm = onConfirm;
     if (!box.open) box.showModal();
-    box.querySelector("[data-kg-confirm-ok]").focus();
+    if (okBtn) okBtn.focus();
   }
 
   // Once the box is closed after a change: the lists behind it as they are now
@@ -113,7 +186,18 @@
 
   function read(res) {
     // A page asking to sign in again would otherwise be shown inside the box
-    if (res.redirected || !(res.ok || res.status === 400 || res.status === 403 || res.status === 409)) throw new Error(res.status);
+    if (res.redirected) throw new Error("redirect");
+    var ct = (res.headers && res.headers.get("content-type")) || "";
+    if (ct.indexOf("application/json") !== -1) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        var err = new Error((data && data.error) || String(res.status));
+        err.serverMessage = data && data.error ? String(data.error) : "";
+        err.csrfFailed = Boolean(data && data.csrf_failed);
+        err.status = res.status;
+        throw err;
+      });
+    }
+    if (!(res.ok || res.status === 400 || res.status === 403 || res.status === 409)) throw new Error(res.status);
     return res.text().then(function (html) {
       // 403: only the short answer made for the box (includes/fact_needs_access.html), never a whole page
       if (res.status === 403 && html.indexOf("data-kg-refused") === -1) throw new Error(403);
@@ -143,6 +227,7 @@
     }
     body.replaceChildren(content);
     body.inert = false;
+    initEditTabs(body);
     body.querySelectorAll(".kg-comment-text a").forEach(function (a) { a.target = "_blank"; a.rel = "noopener nofollow"; });
   }
 
@@ -168,7 +253,7 @@
     var params = [];
     if (every) params.push("all=1");
     if (openFlag) params.push("flag=1");
-    load("/taxonomy/facts/" + encodeURIComponent(id) + "/" + (params.length ? "?" + params.join("&") : ""), id, every);
+    load("/taxonomy/facts/" + encodeFactIdPath(id) + "/" + (params.length ? "?" + params.join("&") : ""), id, every);
   }
 
   // Anything the box can show: a fact (id), or the form for a new one (no id)
@@ -178,16 +263,28 @@
     setDialogHeader(box, isEditMode() ? (id ? "Edit fact" : "Add a fact") : "Fact details", isEditMode() ? "fi-rr-edit" : "fi-rr-document");
     if (!box.open) { body.innerHTML = '<div class="inline-flex items-center gap-2 py-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>'; box.showModal(); }
     beginTabLoad();
-    fetch(inMode(url)).then(read)
+    fetch(inMode(url), {
+      credentials: "same-origin",
+      headers: { "X-Requested-With": "XMLHttpRequest" }
+    }).then(read)
       .then(function (html) {
         if (mine !== latest) return;   // another fact was opened meanwhile
         fill(body, parse(html));
         if (!stay) box.querySelector(".kg-dialog-inner").scrollTop = 0;
       })
-      .catch(function () {
+      .catch(function (err) {
         if (mine !== latest) return;
         body.inert = false;
-        body.innerHTML = '<p class="kg-note">This could not be loaded. Please try again.</p>';
+        var p = document.createElement("p");
+        if (err && err.serverMessage) {
+          p.className = "kg-error";
+          p.setAttribute("role", "alert");
+          p.textContent = err.serverMessage;
+        } else {
+          p.className = "kg-note";
+          p.textContent = "This could not be loaded. Please try again.";
+        }
+        body.replaceChildren(p);
       })
       .finally(endTabLoad);
   }
@@ -195,9 +292,18 @@
   function submitAjaxForm(form, submitter) {
     var body = form.closest(".kg-dialog-body"), mine = ++latest, data = new FormData(form);
     if (submitter && submitter.name) data.append(submitter.name, submitter.value);
+    var csrf = getCsrfToken(form);
+    if (csrf && !data.get("csrfmiddlewaretoken")) data.append("csrfmiddlewaretoken", csrf);
+    var headers = { "X-Requested-With": "XMLHttpRequest" };
+    if (csrf) headers["X-CSRFToken"] = csrf;
     // Until the answer is there: no second click
     body.inert = true;
-    fetch(inMode(form.action), { method: "POST", body: data }).then(read)
+    fetch(inMode(form.action), {
+      method: "POST",
+      credentials: "same-origin",
+      headers: headers,
+      body: data
+    }).then(read)
       .then(function (html) {
         var content = parse(html);   // the page's own tally is brought up to date in any case
         if (mine !== latest) return;
@@ -205,14 +311,15 @@
         var error = body.querySelector(".kg-error, .kg-done, .kg-lock-warning");
         if (error) error.scrollIntoView({ block: "center" });
       })
-      .catch(function () {
+      .catch(function (err) {
         if (mine !== latest) return;
         body.inert = false;
         var note = form.querySelector(".kg-error") || document.createElement("p");
         note.className = "kg-error";
         note.setAttribute("role", "alert");
-        note.textContent = "That was not saved. Please try again, or sign in again.";
+        note.textContent = (err && err.serverMessage) || "That was not saved. Please try again, or sign in again.";
         form.append(note);
+        note.scrollIntoView({ block: "center" });
       });
   }
 
@@ -371,15 +478,48 @@
   });
 
   // <details> toggle does not bubble, so listen in capture phase to lazy-load the full glossary on open
+  // and track manual toggles of Supporting source (optional) on the Correct tab
   document.addEventListener("toggle", function (e) {
     var wrap = e.target;
-    if (!wrap || !wrap.matches || !wrap.matches("[data-kg-morph-all-wrap]")) return;
+    if (!wrap || !wrap.matches) return;
+    if (wrap.matches("details.kg-source-optional")) {
+      var editForm = wrap.closest("[data-kg-edit-form]");
+      if (editForm && editForm.getAttribute("data-kg-kind") === "correct") {
+        wrap.dataset.kgUserOpened = wrap.open ? "1" : "0";
+      }
+      return;
+    }
+    if (!wrap.matches("[data-kg-morph-all-wrap]")) return;
     if (wrap.open) {
       ensureFullMorphGlossary(wrap.closest("#kg-morph-glossary-dialog"));
     } else {
       delete wrap.dataset.autoOpened;
     }
   }, true);
+
+  document.addEventListener("keydown", function (e) {
+    var tab = e.target && e.target.closest ? e.target.closest("[data-kg-tab]") : null;
+    if (!tab) return;
+    var tablist = tab.closest('[role="tablist"]');
+    var form = tab.closest("[data-kg-edit-form]");
+    if (!tablist || !form) return;
+    var tabs = Array.prototype.slice.call(tablist.querySelectorAll("[data-kg-tab]"));
+    var idx = tabs.indexOf(tab);
+    if (idx === -1) return;
+    var nextIdx = -1;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = tabs.length - 1;
+    else if (e.key === "Enter" || e.key === " ") nextIdx = idx;
+    if (nextIdx === -1) return;
+    e.preventDefault();
+    var targetTab = tabs[nextIdx];
+    var radio = targetTab.querySelector('input[name="kind"]');
+    if (radio) radio.checked = true;
+    syncEditTabs(form);
+    targetTab.focus();
+  });
 
   document.addEventListener("click", function (e) {
     // Open / close Morphology terms guide modal without toggling its enclosing <details> summary
@@ -631,6 +771,7 @@
     });
   }
   initLeadMorphPins(document);
+  initEditTabs(document);
 
   // Intercept AJAX forms inside #fact-dialog AND full-page fact-update forms with confirmation modal
   document.addEventListener("submit", function (e) {
@@ -638,9 +779,16 @@
     if (ajaxForm) {
       e.preventDefault();
       var submitter = e.submitter;
-      var confirmMsg = ajaxForm.getAttribute("data-kg-confirm");
+      var kindInput = ajaxForm.querySelector('input[name="kind"]:checked');
+      var isDelete = Boolean(kindInput && kindInput.value === "remove");
+      var confirmMsg = isDelete
+        ? (ajaxForm.getAttribute("data-kg-confirm-delete") || "Are you sure you want to delete this fact from the taxon page?")
+        : ajaxForm.getAttribute("data-kg-confirm");
       if (confirmMsg) {
-        askConfirm(confirmMsg, function () { submitAjaxForm(ajaxForm, submitter); });
+        var confirmOpts = isDelete
+          ? { title: "Confirm fact deletion", okLabel: "Delete fact", danger: true }
+          : { title: "Confirm fact update", okLabel: "Confirm update", danger: false };
+        askConfirm(confirmMsg, function () { submitAjaxForm(ajaxForm, submitter); }, confirmOpts);
       } else {
         submitAjaxForm(ajaxForm, submitter);
       }
@@ -673,8 +821,12 @@
     });
   });
 
-  // The list of changes: tick them all
+  // Sync edit-fact tabs when a radio tab changes, and handle the list of changes tick-all checkbox
   document.addEventListener("change", function (e) {
+    if (e.target && e.target.matches && e.target.matches('[data-kg-edit-form] input[name="kind"]')) {
+      syncEditTabs(e.target.closest("[data-kg-edit-form]"));
+      return;
+    }
     if (!e.target.matches("[data-kg-tick-all]")) return;
     document.querySelectorAll('input[name="edit"][type="checkbox"]').forEach(function (one) { one.checked = e.target.checked; });
   });
@@ -758,7 +910,10 @@
       }
       return { taxDet: taxDet, syn: syn };
     }
-    return fetch(inMode(url + "?panel=1")).then(read)
+    return fetch(inMode(url + "?panel=1"), {
+      credentials: "same-origin",
+      headers: { "X-Requested-With": "XMLHttpRequest" }
+    }).then(read)
       .then(function (html) {
         if (!element.isConnected) return;
         var rescued = rescuePanelCollapsibles();
