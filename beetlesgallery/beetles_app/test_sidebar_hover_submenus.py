@@ -14,7 +14,6 @@ Verifies:
   supports keyboard/hover interaction, and follows site theme rules.
 """
 from html.parser import HTMLParser
-from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -22,7 +21,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.test import SimpleTestCase
 from django.urls import reverse
 
-from beetlesgallery.beetles_app import areas, site_sections
+from beetlesgallery.beetles_app import site_sections
 from beetlesgallery.beetles_app.areas import (
     BOXES, BULK_VALIDATE, GAME_STATISTICS, MY_DATA,
 )
