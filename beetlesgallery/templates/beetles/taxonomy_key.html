@@ -2,7 +2,7 @@
 {% load static beetle_tags %}
 
 {% block title %}Identification key | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
-{% block meta_description %}Superuser preview of the text-only global bifurcating identification key built from morphology, size, and published key couplets.{% endblock %}
+{% block meta_description %}Hybrid matrix and error-tolerant Bayesian identification key built from structured morphology and size records.{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/taxonomy_key.css' %}">
@@ -13,7 +13,7 @@
   <div class="page-title-row">
     <div class="tk-title-group">
       <h1 class="page-title">Identification key</h1>
-      <span class="tk-preview-badge" data-testid="tk-preview-badge">Superuser preview &middot; Phase 1</span>
+      <span class="tk-preview-badge" data-testid="tk-preview-badge">In development</span>
     </div>
     {% include "beetles/includes/info_button.html" with dialog_id="tk-info-dialog" btn_id="tk-info-btn" testid="tk-info-btn" label="How the identification key works" %}
   </div>
@@ -26,28 +26,24 @@
     <div class="page-info-body">
       <dl class="page-info-list">
         <div>
-          <dt>How couplets are selected</dt>
-          <dd>At each step, characters are ranked by species coverage, binary balance, low overlap, external visibility, confidence, and published key couplet provenance. Polymorphic or overlapping species stay in both leads.</dd>
+          <dt>Guided questions</dt>
+          <dd>Each step proposes the binary trait split with the highest expected information gain across the most likely species, combining descriptions, published key records, and accepted edits.</dd>
         </div>
         <div>
-          <dt>Strict match and unrecorded species</dt>
-          <dd>Strict match narrows directly to species with a recorded state or measurement and reports how many candidates lack a record. Tick <strong>Keep unrecorded species in results</strong> to retain unrecorded candidates, or skip to another visible character at any time.</dd>
+          <dt>Matrix trait filter</dt>
+          <dd>Open <strong>Filter by any trait</strong> to pick any visible character or enter a body measurement in any order alongside the guided questions.</dd>
         </div>
         <div>
-          <dt>Phase 1 (current)</dt>
-          <dd>Text-only global bifurcating key built from descriptions, morphology, size measurements, and published key couplets.</dd>
+          <dt>Soft mismatch recovery</dt>
+          <dd>Missing literature records never eliminate a species. If selected traits conflict, the closest candidates remain ranked with differing traits noted and suspected choices highlighted in amber so you can clear them with one click.</dd>
         </div>
         <div>
-          <dt>Phase 2</dt>
-          <dd>Aligned specimen photos and anatomy pins from the Morphology game linked directly to couplets.</dd>
+          <dt>Morphology glossary</dt>
+          <dd>Click the info button beside any trait heading to inspect entomological definitions for that character.</dd>
         </div>
         <div>
-          <dt>Phase 3</dt>
-          <dd>Explainable AI (XAI) visual cues added to morphology traits and identification couplets.</dd>
-        </div>
-        <div>
-          <dt>Phase 4</dt>
-          <dd>AI-assisted hybrid keying, handing off probable confident classifier results from Identify into the Key so users can narrow down to finer taxonomic resolution.</dd>
+          <dt>Roadmap</dt>
+          <dd>Phase 1 (current): text-only hybrid matrix and Bayesian key. Phase 2: aligned specimen photos and anatomy pins. Phase 3: explainable AI visual cues. Phase 4: AI-assisted handoff from Identify into the key.</dd>
         </div>
       </dl>
     </div>
@@ -56,77 +52,92 @@
     </div>
   </dialog>
 
-  <div class="card tk-controls-card" data-testid="tk-controls">
-    <div class="tk-controls-grid">
-      <div class="tk-field">
-        <label for="tk-scope" class="tk-field-label">Taxonomic scope</label>
-        <div class="tk-scope-pair">
-          <div class="tk-scope-search-wrap">
+  <div class="tk-toolbar" data-testid="tk-controls">
+    <div class="tk-toolbar-left">
+      <details id="tk-scope-dropdown" class="tk-popover-details" data-testid="tk-scope-picker">
+        <summary class="tk-toolbar-pill">
+          <span class="tk-pill-prefix">Scope:</span>
+          <span id="tk-scope-label" class="tk-scope-current">{{ initial_scope_label }}</span>
+          <i class="fi fi-rr-angle-small-down tk-chevron" aria-hidden="true"></i>
+        </summary>
+        <div class="tk-popover-panel" data-testid="tk-scope-panel">
+          <div class="tk-search-wrap">
             <i class="fi fi-rr-search" aria-hidden="true"></i>
-            <input type="search" id="tk-scope-search" class="tk-input" placeholder="Filter scopes" aria-label="Filter taxonomic scopes" autocomplete="off">
+            <input type="search" id="tk-scope-search" class="tk-input" placeholder="Search subfamily, tribe, or genus" aria-label="Search taxonomic scopes" autocomplete="off">
           </div>
-          <select id="tk-scope" class="select-chevron tk-select" data-testid="tk-scope-select">
-            <option value=""{% if not initial_scope %} selected{% endif %}>All taxa (Global){% if scopes.global_count %} ({{ scopes.global_count|digit_groups_text }} species){% endif %}</option>
+          <div id="tk-scope-list" class="tk-scope-list" role="listbox" aria-label="Taxonomic scopes">
+            <button type="button" class="tk-scope-opt{% if not initial_scope %} is-selected{% endif %}" data-scope-value="" data-scope-label="All taxa">
+              <span>All taxa</span>
+              {% if scopes.global_count %}<span class="tk-scope-opt-count">{{ scopes.global_count|digit_groups_text }}</span>{% endif %}
+            </button>
             {% if scopes.subfamilies %}
-            <optgroup label="Subfamilies">
+            <div class="tk-scope-group" data-scope-group="Subfamilies">
+              <div class="tk-scope-group-label">Subfamilies</div>
               {% for item in scopes.subfamilies %}
-              <option value="{{ item.value }}"{% if initial_scope == item.value %} selected{% endif %}>{{ item.label }} ({{ item.count|digit_groups_text }})</option>
+              <button type="button" class="tk-scope-opt{% if initial_scope == item.value %} is-selected{% endif %}" data-scope-value="{{ item.value }}" data-scope-label="{{ item.label }}">
+                <span>{{ item.label }}</span>
+                <span class="tk-scope-opt-count">{{ item.count|digit_groups_text }}</span>
+              </button>
               {% endfor %}
-            </optgroup>
+            </div>
             {% endif %}
             {% if scopes.tribes %}
-            <optgroup label="Tribes">
+            <div class="tk-scope-group" data-scope-group="Tribes">
+              <div class="tk-scope-group-label">Tribes</div>
               {% for item in scopes.tribes %}
-              <option value="{{ item.value }}"{% if initial_scope == item.value %} selected{% endif %}>{{ item.label }} ({{ item.count|digit_groups_text }})</option>
+              <button type="button" class="tk-scope-opt{% if initial_scope == item.value %} is-selected{% endif %}" data-scope-value="{{ item.value }}" data-scope-label="{{ item.label }}">
+                <span>{{ item.label }}</span>
+                <span class="tk-scope-opt-count">{{ item.count|digit_groups_text }}</span>
+              </button>
               {% endfor %}
-            </optgroup>
+            </div>
             {% endif %}
             {% if scopes.genera %}
-            <optgroup label="Genera">
+            <div class="tk-scope-group" data-scope-group="Genera">
+              <div class="tk-scope-group-label">Genera</div>
               {% for item in scopes.genera %}
-              <option value="{{ item.value }}"{% if initial_scope == item.value %} selected{% endif %}>{{ item.label }} ({{ item.count|digit_groups_text }})</option>
+              <button type="button" class="tk-scope-opt{% if initial_scope == item.value %} is-selected{% endif %}" data-scope-value="{{ item.value }}" data-scope-label="{{ item.label }}">
+                <span><i>{{ item.label }}</i></span>
+                <span class="tk-scope-opt-count">{{ item.count|digit_groups_text }}</span>
+              </button>
               {% endfor %}
-            </optgroup>
+            </div>
             {% endif %}
-          </select>
+            <p id="tk-scope-empty" class="tk-muted tk-scope-empty hidden">No matching scopes.</p>
+          </div>
         </div>
-      </div>
+      </details>
+      <input type="hidden" id="tk-scope" value="{{ initial_scope }}" data-testid="tk-scope-select">
 
-      <div class="tk-field">
-        <label for="tk-sex" class="tk-field-label">Sex</label>
-        <select id="tk-sex" class="select-chevron tk-select" data-testid="tk-sex-select">
-          <option value=""{% if not initial_sex %} selected{% endif %}>Any</option>
-          <option value="female"{% if initial_sex == "female" %} selected{% endif %}>Female</option>
-          <option value="male"{% if initial_sex == "male" %} selected{% endif %}>Male</option>
-        </select>
-      </div>
-
-      <div class="tk-field">
-        <label for="tk-source-mode" class="tk-field-label">Sources</label>
-        <select id="tk-source-mode" class="select-chevron tk-select" data-testid="tk-source-select">
-          <option value="all"{% if initial_source_mode == "all" %} selected{% endif %}>Descriptions &amp; published keys</option>
-          <option value="keys_only"{% if initial_source_mode == "keys_only" %} selected{% endif %}>Published key couplets only</option>
-        </select>
-      </div>
-
-      <div class="tk-field">
-        <span class="tk-field-label">View</span>
-        <div class="tab-segmented-group tk-view-switch" role="tablist" aria-label="Key view mode" data-testid="tk-view-switch">
-          <button type="button" id="tk-mode-step" role="tab" aria-selected="{% if initial_view == 'step' %}true{% else %}false{% endif %}" class="tab-segment {% if initial_view == 'step' %}tab-segment-active{% else %}tab-segment-inactive{% endif %}" data-testid="tk-mode-step">Step by step</button>
-          <button type="button" id="tk-mode-tree" role="tab" aria-selected="{% if initial_view == 'tree' %}true{% else %}false{% endif %}" class="tab-segment {% if initial_view == 'tree' %}tab-segment-active{% else %}tab-segment-inactive{% endif %}" data-testid="tk-mode-tree">Full tree</button>
+      <details id="tk-options-details" class="tk-popover-details" data-testid="tk-options">
+        <summary class="tk-toolbar-pill">
+          <i class="fi fi-rr-settings-sliders" aria-hidden="true"></i>
+          <span>Options</span>
+          <span id="tk-options-summary" class="tk-options-summary">{% if initial_sex %}{{ initial_sex|capfirst }}{% endif %}</span>
+          <i class="fi fi-rr-angle-small-down tk-chevron" aria-hidden="true"></i>
+        </summary>
+        <div class="tk-popover-panel tk-popover-panel--narrow">
+          <div class="tk-field">
+            <label for="tk-sex" class="tk-field-label">Sex</label>
+            <select id="tk-sex" class="select-chevron tk-select" data-testid="tk-sex-select">
+              <option value=""{% if not initial_sex %} selected{% endif %}>Any</option>
+              <option value="female"{% if initial_sex == "female" %} selected{% endif %}>Female</option>
+              <option value="male"{% if initial_sex == "male" %} selected{% endif %}>Male</option>
+            </select>
+          </div>
         </div>
-      </div>
-    </div>
-
-    <div class="tk-controls-footer">
-      <label class="tk-checkbox-label">
-        <input type="checkbox" id="tk-include-unrecorded" data-testid="tk-include-unrecorded"{% if initial_include_unrecorded %} checked{% endif %}>
-        <span>Keep unrecorded species in results</span>
-      </label>
+      </details>
 
       <div id="tk-loading" class="tk-status-row hidden" role="status" aria-live="polite" data-testid="tk-loading">
         <span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>
         <span>Loading</span>
+      </div>
+    </div>
+
+    <div class="tk-toolbar-right">
+      <div class="tab-segmented-group tk-view-switch" role="tablist" aria-label="Key view mode" data-testid="tk-view-switch">
+        <button type="button" id="tk-mode-step" role="tab" aria-selected="{% if initial_view == 'step' %}true{% else %}false{% endif %}" class="tab-segment {% if initial_view == 'step' %}tab-segment-active{% else %}tab-segment-inactive{% endif %}" data-testid="tk-mode-step">Identify</button>
+        <button type="button" id="tk-mode-tree" role="tab" aria-selected="{% if initial_view == 'tree' %}true{% else %}false{% endif %}" class="tab-segment {% if initial_view == 'tree' %}tab-segment-active{% else %}tab-segment-inactive{% endif %}" data-testid="tk-mode-tree">Full tree</button>
       </div>
     </div>
   </div>
@@ -135,40 +146,56 @@
 
   <div id="tk-step-view" class="tk-workspace{% if initial_view == 'tree' %} hidden{% endif %}" data-testid="tk-step-view">
     <div class="tk-main-col">
-      <nav id="tk-trail" class="tk-trail hidden" aria-label="Decision history" data-testid="tk-trail"></nav>
+      <div id="tk-selected-bar" class="tk-selected-bar hidden" aria-label="Selected traits" data-testid="tk-selected-bar"></div>
 
-      <div id="tk-couplet-card" class="card tk-couplet-card hidden" data-testid="tk-couplet-card"></div>
+      <div id="tk-novelty-alert" class="tk-alert-notice hidden" role="status" data-testid="tk-novelty-alert"></div>
 
       <div id="tk-result-card" class="card tk-result-card hidden" data-testid="tk-result-card"></div>
 
+      <div id="tk-couplet-card" class="card tk-couplet-card hidden" data-testid="tk-couplet-card"></div>
+
+      <details id="tk-matrix-details" class="card tk-matrix-card hidden" data-testid="tk-matrix-panel">
+        <summary class="tk-matrix-summary">
+          <span class="tk-matrix-summary-left">
+            <i class="fi fi-rr-settings-sliders" aria-hidden="true"></i>
+            <span>Filter by any trait</span>
+          </span>
+          <span class="tk-matrix-summary-right">
+            <span id="tk-matrix-count" class="tk-muted"></span>
+            <i class="fi fi-rr-angle-small-down tk-chevron" aria-hidden="true"></i>
+          </span>
+        </summary>
+        <div class="tk-matrix-body">
+          <div class="tk-search-wrap">
+            <i class="fi fi-rr-search" aria-hidden="true"></i>
+            <input type="search" id="tk-matrix-search" class="tk-input" placeholder="Search traits or states" aria-label="Search traits or states" autocomplete="off">
+          </div>
+          <div id="tk-matrix-regions" class="tk-region-tabs" role="tablist" aria-label="Body regions" data-testid="tk-matrix-regions"></div>
+          <div id="tk-matrix-list" class="tk-matrix-list" data-testid="tk-matrix-list"></div>
+        </div>
+      </details>
+
       <div id="tk-empty-wrap" class="card hidden" data-testid="tk-empty-wrap">
-        {% include "beetles/includes/empty_state.html" with icon="fi-rr-book-alt" text="No species with structured trait or size records match this scope and source filter." testid="tk-empty-state" %}
+        {% include "beetles/includes/empty_state.html" with icon="fi-rr-book-alt" text="No species with structured trait or size records match this scope." testid="tk-empty-state" %}
       </div>
     </div>
 
-    <aside class="tk-side-col" aria-label="Candidates and diagnostics">
+    <aside class="tk-side-col" aria-label="Likely species">
       <div class="card tk-side-card" data-testid="tk-candidates-card">
         <div class="tk-side-head">
-          <h2 class="tk-side-title">Remaining candidates</h2>
+          <h2 class="tk-side-title">Likely species</h2>
           <span id="tk-candidates-count" class="tk-count-badge" data-testid="tk-candidates-count">{{ scopes.global_count|digit_groups }} species</span>
         </div>
-        <div class="tk-scope-search-wrap" style="flex: none; width: 100%;">
+        <div class="tk-search-wrap">
           <i class="fi fi-rr-search" aria-hidden="true"></i>
-          <input type="search" id="tk-candidate-search" class="tk-input" placeholder="Filter remaining species" aria-label="Filter remaining species" autocomplete="off">
+          <input type="search" id="tk-candidate-search" class="tk-input" placeholder="Filter species" aria-label="Filter likely species" autocomplete="off">
         </div>
         <ul id="tk-candidate-list" class="tk-candidate-list" data-testid="tk-candidate-list"></ul>
+        <div id="tk-runnerups-wrap" class="tk-runnerups-wrap hidden" data-testid="tk-runnerups-wrap">
+          <p class="card-label tk-runnerups-label">Close matches (1 difference)</p>
+          <ul id="tk-runnerups-list" class="tk-candidate-list tk-candidate-list--compact"></ul>
+        </div>
         <p id="tk-candidate-note" class="tk-muted hidden"></p>
-      </div>
-
-      <div class="card tk-side-card" data-testid="tk-diagnostics-card">
-        <div class="tk-side-head">
-          <h2 class="tk-side-title">Scope diagnostics</h2>
-        </div>
-        <div id="tk-diag-grid" class="tk-diag-grid" data-testid="tk-diag-grid"></div>
-        <div id="tk-scope-keys-wrap" class="hidden">
-          <p class="card-label" style="margin: 0 0 0.45rem;">Contributing published keys</p>
-          <ul id="tk-scope-keys" class="tk-keys-list" data-testid="tk-scope-keys"></ul>
-        </div>
       </div>
     </aside>
   </div>
@@ -176,7 +203,7 @@
   <div id="tk-tree-view" class="tk-tree-panel{% if initial_view != 'tree' %} hidden{% endif %}" data-testid="tk-tree-view">
     <div class="tk-tree-toolbar">
       <div>
-        <h2 id="tk-tree-heading" class="section-heading" style="margin-bottom: 0.15rem;">Full bracketed key</h2>
+        <h2 id="tk-tree-heading" class="section-heading tk-tree-heading">Full bracketed key</h2>
         <p id="tk-tree-subtitle" class="tk-muted"></p>
       </div>
       <div class="tk-action-group">
@@ -187,15 +214,8 @@
       </div>
     </div>
 
-    <div id="tk-tree-stats" class="tk-tree-stats hidden" data-testid="tk-tree-stats"></div>
     <div id="tk-tree-notice" class="tk-alert-notice hidden" data-testid="tk-tree-notice"></div>
     <div id="tk-tree-list" class="tk-tree-list" data-testid="tk-tree-list"></div>
-    <div id="tk-tree-keys-card" class="card tk-side-card hidden" data-testid="tk-tree-keys-card">
-      <div class="tk-side-head">
-        <h3 class="tk-side-title">Contributing published keys</h3>
-      </div>
-      <ul id="tk-tree-keys" class="tk-keys-list"></ul>
-    </div>
   </div>
 
   <dialog id="tk-glossary-dialog" class="page-info-dialog" data-testid="tk-glossary-dialog" aria-labelledby="tk-glossary-title">
@@ -205,7 +225,7 @@
     </div>
     <div class="page-info-body">
       <section class="tk-glossary-section">
-        <h3 id="tk-glossary-couplet-heading" class="tk-glossary-subhead">Terms in this couplet</h3>
+        <h3 id="tk-glossary-couplet-heading" class="tk-glossary-subhead">Terms in this trait</h3>
         <dl id="tk-glossary-matched" class="page-info-list"></dl>
         <p id="tk-glossary-none" class="tk-muted hidden">No specific glossary entries matched this trait. Browse the full morphology glossary below.</p>
       </section>
@@ -237,6 +257,9 @@
       <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
     </div>
   </dialog>
+  {% if initial_step_payload %}
+  {{ initial_step_payload|json_script:"tk-initial-step" }}
+  {% endif %}
 </section>
 {% endblock %}
 

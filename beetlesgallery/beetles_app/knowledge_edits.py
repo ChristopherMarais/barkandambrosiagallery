@@ -482,9 +482,12 @@ def refresh(edits):
         _later(sorted(names), sorted(looks))
     from .fact_game_scores import facts_changed   # Fact Check judges its answers about these taxa again
     facts_changed(names)
-    from . import taxonomy_cache
+    from . import knowledge_key_builder, taxonomy_cache
     taxonomy_cache.bump_facts_version(warm=False)
     transaction.on_commit(taxonomy_cache.bump_facts_version)
+    if any(knowledge_key_builder.is_key_relevant_edit(e) for e in edits):
+        knowledge_key_builder.bump_key_version(warm=False)
+        transaction.on_commit(knowledge_key_builder.bump_key_version)
 
 
 def _later(subjects, looks):

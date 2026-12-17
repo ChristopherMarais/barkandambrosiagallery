@@ -119,3 +119,10 @@ def warm_taxonomy_previews_task(max_species_thumbs=12, limit=0):
     """Pre-build missing Taxonomy Browser 320px card and 720px lead previews on disk (heavy queue)."""
     from beetlesgallery.beetles_app import taxonomy_cache
     return taxonomy_cache.warm_taxonomy_previews(max_species_thumbs=max_species_thumbs, limit=limit)
+
+
+@shared_task(ignore_result=True)
+def warm_taxonomy_key_cache_task():
+    """Precompute and cache Identification Key matrices and initial couplets in Redis (heavy queue)."""
+    from beetlesgallery.beetles_app import knowledge_key_builder
+    return knowledge_key_builder.warm_key_cache()
