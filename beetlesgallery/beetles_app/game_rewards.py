@@ -19,6 +19,7 @@ from .models import GameAnswer
 
 SOURCE_BEETLE_WEIGHT = 5   # G5: 1 checked source in Fact Check counts as 5 beetles toward daily goal & streak
 MORPH_BEETLE_WEIGHT = 1    # 1 judged Morphology answer counts as 1 beetle toward daily goal & streak
+ORIENT_BEETLE_WEIGHT = 1   # 1 judged Orientation answer counts as 1 beetle toward daily goal & streak
 
 def daily_goal():
     """The lowest a daily goal can be (GAME_DAILY_GOAL, 20): every new player starts there."""
@@ -90,6 +91,22 @@ def _morph_day_counts(player, since=None, before=None):
     return {r["day"]: r["n"] * MORPH_BEETLE_WEIGHT for r in rows}
 
 
+def _orient_day_counts(player, since=None, before=None):
+    """{day: ORIENT_BEETLE_WEIGHT * propagatable_answers} for classified Orientation answers (excludes Unclear)."""
+    from .orient_game_models import OrientGameAnswer
+    from .orient_game_rules import PROPAGATABLE_ORIENTATIONS
+
+    rows = OrientGameAnswer.objects.filter(
+        player=player, choice__in=PROPAGATABLE_ORIENTATIONS, answered_at__isnull=False
+    )
+    if since is not None:
+        rows = rows.filter(answered_at__date__gte=since)
+    if before is not None:
+        rows = rows.filter(answered_at__lt=before)
+    rows = rows.annotate(day=TruncDate("answered_at", tzinfo=timezone.get_current_timezone())).values("day").annotate(n=Count("id"))
+    return {r["day"]: r["n"] * ORIENT_BEETLE_WEIGHT for r in rows}
+
+
 def _image_day_counts(player, since=None, before=None):
     rows = labelled(player)
     if since is not None:
@@ -105,6 +122,8 @@ def _day_counts(player, since=None, before=None):
     for day, weighted in _source_day_counts(player, since=since, before=before).items():
         out[day] = out.get(day, 0) + weighted
     for day, weighted in _morph_day_counts(player, since=since, before=before).items():
+        out[day] = out.get(day, 0) + weighted
+    for day, weighted in _orient_day_counts(player, since=since, before=before).items():
         out[day] = out.get(day, 0) + weighted
     return out
 
@@ -128,6 +147,8 @@ def active_days(player):
     from .fact_game_rules import JUDGED
     from .morph_game_models import MorphGameAnswer
     from .morph_game_rules import JUDGED as MORPH_JUDGED
+    from .orient_game_models import OrientGameAnswer
+    from .orient_game_rules import PROPAGATABLE_ORIENTATIONS
 
     days = set(
         GameAnswer.objects.filter(player=player, skipped=False)
@@ -144,7 +165,14 @@ def active_days(player):
         .annotate(day=TruncDate("answered_at", tzinfo=timezone.get_current_timezone()))
         .values_list("day", flat=True).distinct()
     )
-    return days | set(source_days) | set(morph_days)
+    orient_days = (
+        OrientGameAnswer.objects.filter(
+            player=player, choice__in=PROPAGATABLE_ORIENTATIONS, answered_at__isnull=False
+        )
+        .annotate(day=TruncDate("answered_at", tzinfo=timezone.get_current_timezone()))
+        .values_list("day", flat=True).distinct()
+    )
+    return days | set(source_days) | set(morph_days) | set(orient_days)
 
 
 def goal_days(player):
@@ -178,11 +206,14 @@ def progress(player):
     image_counts = _image_day_counts(player)
     source_counts = _source_day_counts(player)
     morph_counts = _morph_day_counts(player)
+    orient_counts = _orient_day_counts(player)
     total = sum(image_counts.values())
     counts = dict(image_counts)
     for day, weighted in source_counts.items():
         counts[day] = counts.get(day, 0) + weighted
     for day, weighted in morph_counts.items():
+        counts[day] = counts.get(day, 0) + weighted
+    for day, weighted in orient_counts.items():
         counts[day] = counts.get(day, 0) + weighted
     today = counts.get(today_date, 0)
     since_60 = today_date - timedelta(days=60)
@@ -260,6 +291,13 @@ BADGES = OrderedDict([
     ("weekend", ("Weekend naturalist", "Reach the daily goal on a Saturday and the Sunday after", "fi-rr-calendar-day", True)),
     ("leap", ("Leap beetle", "Play on 29 February", "fi-rr-frog", True)),
     ("fullmoon", ("Full moon", "Play on a night of the full moon", "fi-rr-moon-stars", True)),
+    # Orientation & Morphology badges
+    ("orient1", ("First view", "Classify your first beetle orientation", "fi-rr-compass", True)),
+    ("orient50", ("Sharp angle", "Classify 50 beetle orientations", "fi-rr-compass", True)),
+    ("orient_proven", ("Orientation spotter", "Become a proven Orientation player", "fi-rr-badge-check", False)),
+    ("morph1", ("First trait", "Answer your first Morphology question", "fi-rr-marker", True)),
+    ("morph50", ("Body mapper", "Answer 50 Morphology questions", "fi-rr-marker", True)),
+    ("morph_proven", ("Anatomy spotter", "Become a proven Morphology player", "fi-rr-badge-check", False)),
     # Fact Check & Literature expertise (G5/G6)
     ("source1", ("First source", "Check your first source in Fact Check", "fi-rr-book-alt", True)),
     ("source10", ("Fact checker", "Check 10 sources in Fact Check", "fi-rr-book-open-cover", True)),
@@ -279,6 +317,57 @@ BADGES = OrderedDict([
 ])
 
 
+def _extra_answer_querysets(player, before=None):
+    """Non-skipped answer querysets for Orientation, Morphology, and Fact Check up to ``before``."""
+    from .fact_game_models import FactGameAnswer
+    from .fact_game_rules import JUDGED as FACT_JUDGED
+    from .morph_game_models import MorphGameAnswer
+    from .morph_game_rules import JUDGED as MORPH_JUDGED
+    from .orient_game_models import OrientGameAnswer
+    from .orient_game_rules import PROPAGATABLE_ORIENTATIONS
+
+    o_qs = OrientGameAnswer.objects.filter(
+        player=player, choice__in=PROPAGATABLE_ORIENTATIONS, answered_at__isnull=False
+    )
+    m_qs = MorphGameAnswer.objects.filter(player=player, choice__in=MORPH_JUDGED, answered_at__isnull=False)
+    f_qs = FactGameAnswer.objects.filter(player=player, choice__in=FACT_JUDGED, answered_at__isnull=False)
+    if before is not None:
+        o_qs = o_qs.filter(answered_at__lt=before)
+        m_qs = m_qs.filter(answered_at__lt=before)
+        f_qs = f_qs.filter(answered_at__lt=before)
+    return o_qs, m_qs, f_qs
+
+
+def _orient_badges(player, o_qs, before=None):
+    """Orientation count and proven badges."""
+    from .orient_game_models import OrientGamePlayer
+
+    have = set()
+    n = o_qs.count()
+    if n >= 1:
+        have.add("orient1")
+    if n >= 50:
+        have.add("orient50")
+    if before is None and OrientGamePlayer.objects.filter(pk=player.pk, proven=True).exists():
+        have.add("orient_proven")
+    return have
+
+
+def _morph_badges(player, m_qs, before=None):
+    """Morphology count and proven badges."""
+    from .morph_game_models import MorphGamePlayer
+
+    have = set()
+    n = m_qs.count()
+    if n >= 1:
+        have.add("morph1")
+    if n >= 50:
+        have.add("morph50")
+    if before is None and MorphGamePlayer.objects.filter(pk=player.pk, proven=True).exists():
+        have.add("morph_proven")
+    return have
+
+
 def earned_badges(player, before=None):
     """The set of badge keys the player has earned, counting only answers before ``before`` if given."""
     answers = GameAnswer.objects.filter(player=player)
@@ -286,7 +375,7 @@ def earned_badges(player, before=None):
         answers = answers.filter(answered_at__lt=before)
     done = answers.filter(skipped=False)
     total = done.count()
-    per_day = done.annotate(day=TruncDate("answered_at", tzinfo=timezone.get_current_timezone())).values("day").annotate(n=Count("id"))
+    o_qs, m_qs, f_qs = _extra_answer_querysets(player, before=before)
     # each day is judged against that day's own goal (it adapts, see goal_history)
     counts = _day_counts(player, before=before)
     goals = goal_history(counts, max(counts)) if counts else {}
@@ -304,7 +393,14 @@ def earned_badges(player, before=None):
             have.add(key)
     if goal_days:
         have.add("goal")
-    if done.values("mode").distinct().count() >= 2:
+    distinct_modes = done.values("mode").distinct().count()
+    if distinct_modes < 2:
+        for qs in (o_qs, m_qs, f_qs):
+            if qs.exists():
+                distinct_modes += 1
+                if distinct_modes >= 2:
+                    break
+    if distinct_modes >= 2:
         have.add("both")
     if right_species >= 1:
         have.add("species1")
@@ -312,8 +408,11 @@ def earned_badges(player, before=None):
         have.add("species25")
     if right_species >= 100:
         have.add("species100")
-    have |= _harder_badges(player, answers, done, total, best, per_day)
-    have |= _calendar_badges(done, per_day)
+    extra_qss = (o_qs, m_qs, f_qs)
+    have |= _harder_badges(player, answers, done, total, best, per_day, extra_qss=extra_qss)
+    have |= _calendar_badges(done, per_day, extra_qss=extra_qss)
+    have |= _orient_badges(player, o_qs, before=before)
+    have |= _morph_badges(player, m_qs, before=before)
     have |= _fact_badges(player, before=before)
     if before is None:
         from .game_levels import for_player
@@ -340,7 +439,7 @@ def earned_badges(player, before=None):
     return have
 
 
-def _harder_badges(player, answers, done, total, best, per_day):
+def _harder_badges(player, answers, done, total, best, per_day, extra_qss=()):
     """The harder badges that come from answers (see BADGES)."""
     from django.db.models import Q
     from django.db.models.functions import ExtractHour
@@ -357,7 +456,10 @@ def _harder_badges(player, answers, done, total, best, per_day):
         have.add("marathon")
     if sum(1 for row in per_day if row["n"] >= row["goal"]) >= 7:
         have.add("goal7")
-    hours = set(done.annotate(h=ExtractHour("answered_at", tzinfo=timezone.get_current_timezone())).values_list("h", flat=True).distinct())
+    tz = timezone.get_current_timezone()
+    hours = set()
+    for qs in (done, *extra_qss):
+        hours |= set(qs.annotate(h=ExtractHour("answered_at", tzinfo=tz)).values_list("h", flat=True).distinct())
     if hours & {0, 1, 2, 3}:
         have.add("nightowl")
     if 5 in hours:
@@ -447,7 +549,7 @@ def full_moon_night(when):
     return (local.hour >= 18 or local.hour < 6) and abs(moon_age(when) - SYNODIC_DAYS / 2) <= 1.0
 
 
-def _calendar_badges(done, per_day):
+def _calendar_badges(done, per_day, extra_qss=()):
     """Weekend naturalist, Leap beetle and Full moon (#608), from the days and nights the player played."""
     from django.db.models.functions import ExtractHour
 
@@ -461,8 +563,14 @@ def _calendar_badges(done, per_day):
     zone = timezone.get_current_timezone()
     near_full = [d for d in days if abs(moon_age(datetime(d.year, d.month, d.day, 12, tzinfo=zone)) - SYNODIC_DAYS / 2) <= 2]
     if near_full:   # only then is it worth looking at the hours
-        nights = (done.annotate(day=TruncDate("answered_at", tzinfo=zone), h=ExtractHour("answered_at", tzinfo=zone))
-                  .filter(day__in=near_full).values_list("day", "h").distinct())
+        nights = set()
+        for qs in (done, *extra_qss):
+            nights |= set(
+                qs.annotate(day=TruncDate("answered_at", tzinfo=zone), h=ExtractHour("answered_at", tzinfo=zone))
+                .filter(day__in=near_full)
+                .values_list("day", "h")
+                .distinct()
+            )
         if any(full_moon_night(datetime(d.year, d.month, d.day, h, 30, tzinfo=zone)) for d, h in nights):
             have.add("fullmoon")
     return have
@@ -536,9 +644,10 @@ def _best_streak(days):
 # Badges are the one exception to "blue is IBBI-AI, purple the players" (#608): the hardest are blue, and the strange
 # or secret ones purple. Royalty stays with the top level's colour.
 BADGE_TIERS = {
-    "fair": ("first", "ten", "goal", "both", "streak3", "source1", "recall1"),
-    "decent": ("hundred", "streak7", "species1", "comeback", "source10", "source_flag1"),
+    "fair": ("first", "ten", "goal", "both", "streak3", "orient1", "morph1", "source1", "recall1"),
+    "decent": ("hundred", "streak7", "species1", "comeback", "orient50", "morph50", "source10", "source_flag1"),
     "good": ("thousand", "streak30", "goal7", "species25", "fivehundred", "genera10", "similar50", "weekend",
+             "orient_proven", "morph_proven",
              "source50", "fact_all_kinds", "fact_hosts25", "fact_places25", "recall25"),
     "great": ("expert", "species100", "platypod", "ahead", "curator", "marathon", "streak100", "discovery3",
               "genera50", "fullhouse", "imposters", "splitter", "fungus",
@@ -571,7 +680,7 @@ def badge_cards(player):
 MILESTONES = (10, 25, 50, 100, 250, 500, 1000)
 
 
-def play_events(player, before, badges=True, now=None):
+def play_events(player, before, badges=True, now=None, answered_at=None, source="image"):
     """
     What to celebrate after an answer, given ``before`` (the dict progress() returned before it) .
     Returns a list of {"kind", "title", "text"} for the feed to show as a toast. With ``badges``, also one event for
@@ -580,9 +689,9 @@ def play_events(player, before, badges=True, now=None):
     now = progress(player) if now is None else now
     events = []
     if now["level"] > before["level"]:
-        from .game_levels import GAME_PERK, PERKS, PROPOSALS, level_icon
+        from .game_levels import FACT_CHECK, GAME_PERK, MORPHOLOGY, PERKS, PROPOSALS, level_icon
         gained = [p for p in now["perks"] if p not in before["perks"]]
-        games = set(GAME_PERK.values())   # a game's name keeps its capitals ("Odd One Out")
+        games = set(GAME_PERK.values()) | {MORPHOLOGY, FACT_CHECK}   # a game's name keeps its capitals ("Odd One Out")
         unlocked = " Unlocked: " + ", ".join(PERKS[p][0] if p in games else PERKS[p][0].lower() for p in gained) + "." if gained else ""
         # the pop-up and its confetti take the new level's colour on the scale
         events.append({"kind": "level", "title": f"Level {now['level']}", "text": f"You are now a {now['level_name']}.{unlocked}",
@@ -606,7 +715,7 @@ def play_events(player, before, badges=True, now=None):
         if before["total"] < milestone <= now["total"]:
             events.append({"kind": "milestone", "title": f"{milestone:,} beetles", "text": "That's a lot of beetles."})
     if badges:
-        for key in new_badges(player, before, now):
+        for key in new_badges(player, before, now, answered_at=answered_at, source=source):
             name, how, icon, _ = BADGES[key]
             tier = badge_tier(key)
             events.append({"kind": "badge", "title": name, "text": how, "icon": icon, "tier": tier,
@@ -618,23 +727,51 @@ COUNT_BADGES = (1, 10, 100, 500, 1000, 10000)   # the totals at which a count ba
 HOUR_BADGES = {"nightowl": (0, 1, 2, 3), "earlybird": (5,)}
 
 
-def new_badges(player, before, now):
+def _latest_answer_stamp(player, source="image"):
+    """Return (answered_at, mode_or_none) for the player's latest non-skipped answer across games."""
+    if source == "image":
+        latest = GameAnswer.objects.filter(player=player).order_by("-answered_at", "-id").first()
+        if latest is not None:
+            if latest.skipped:
+                return None, None
+            return latest.answered_at, latest.mode
+    o_qs, m_qs, f_qs = _extra_answer_querysets(player)
+    candidates = []
+    if source != "image":
+        img = GameAnswer.objects.filter(player=player, skipped=False).order_by("-answered_at", "-id").values_list("answered_at", "mode").first()
+        if img and img[0]:
+            candidates.append((img[0], img[1]))
+    for tag, qs in (("orient", o_qs), ("morph", m_qs), ("fact", f_qs)):
+        if source in (tag, "any") or (source == "image" and not candidates):
+            ts = qs.order_by("-answered_at", "-id").values_list("answered_at", flat=True).first()
+            if ts:
+                candidates.append((ts, tag))
+    if not candidates:
+        return None, None
+    return max(candidates, key=lambda pair: pair[0])
+
+
+def new_badges(player, before, now, answered_at=None, source="image"):
     """
     The badges the player's latest answer earned, of those shown during play (BADGES: accuracy waits for the recap),
-    in BADGES' order. ``before`` and ``now`` are progress() around the answer. This runs on every answer, so it first
-    asks a few cheap questions (a total passed, the goal reached, a new game, the hour, the date) and only works the
-    badges out, before and after the answer, when one of them says a badge may have come.
+    in BADGES' order. ``before`` and ``now`` are progress() around the answer. Works across all four answer tables
+    (GameAnswer, OrientGameAnswer, MorphGameAnswer, FactGameAnswer).
     """
-    latest = GameAnswer.objects.filter(player=player).order_by("-answered_at", "-id").first()
-    if latest is None or latest.skipped or not _badge_moment(player, before, now, latest):
+    mode = None
+    when = answered_at
+    if when is None:
+        when, mode = _latest_answer_stamp(player, source=source)
+    else:
+        mode = source
+    if when is None or not _badge_moment(player, before, now, when, source=source, mode=mode):
         return []
-    had = earned_badges(player, before=latest.answered_at)
-    have = earned_badges(player, before=latest.answered_at + timedelta(microseconds=1))
+    had = earned_badges(player, before=when)
+    have = earned_badges(player, before=when + timedelta(microseconds=1))
     return [key for key, (_, _, _, during_play) in BADGES.items() if during_play and key in have - had]
 
 
-def _badge_moment(player, before, now, latest):
-    """Whether the latest answer may have earned a badge shown during play (new_badges): a few cheap checks."""
+def _badge_moment(player, before, now, when, source="image", mode=None):
+    """Whether the latest answer at ``when`` may have earned a badge shown during play: a few cheap checks."""
     from django.db.models.functions import ExtractHour
 
     if any(before["total"] < n <= now["total"] for n in COUNT_BADGES):
@@ -643,17 +780,34 @@ def _badge_moment(player, before, now, latest):
         return True
     if before.get("today", 0) < 200 <= now["today"]:   # Marathon
         return True
-    earlier = GameAnswer.objects.filter(player=player, skipped=False, answered_at__lt=latest.answered_at)
-    if not earlier.filter(mode=latest.mode).exists():   # a new game: All-rounder
-        return True
+    earlier_img = GameAnswer.objects.filter(player=player, skipped=False, answered_at__lt=when)
+    o_earlier, m_earlier, f_earlier = _extra_answer_querysets(player, before=when)
+    if source == "image" and mode:
+        if not earlier_img.filter(mode=mode).exists():   # a new game: All-rounder
+            return True
+    elif mode == "orient":
+        if o_earlier.count() in (0, 49):   # orient1, orient50, or first Orientation for All-rounder
+            return True
+    elif mode == "morph":
+        if m_earlier.count() in (0, 49):   # morph1, morph50, or first Morphology for All-rounder
+            return True
+    elif mode == "fact":
+        if f_earlier.filter(source_shown=True).count() in (0, 9, 49, 249):
+            return True
+        if f_earlier.count() == 0:
+            return True
     zone = timezone.get_current_timezone()
-    local = timezone.localtime(latest.answered_at)
+    local = timezone.localtime(when)
+    all_earlier = (earlier_img, o_earlier, m_earlier, f_earlier)
     for hours in HOUR_BADGES.values():
         if local.hour in hours:
-            return not earlier.annotate(h=ExtractHour("answered_at", tzinfo=zone)).filter(h__in=hours).exists()
+            return not any(
+                qs.annotate(h=ExtractHour("answered_at", tzinfo=zone)).filter(h__in=hours).exists()
+                for qs in all_earlier
+            )
     if (local.month, local.day) == (2, 29):
-        return not earlier.filter(answered_at__month=2, answered_at__day=29).exists()
-    if full_moon_night(latest.answered_at):
+        return not any(qs.filter(answered_at__month=2, answered_at__day=29).exists() for qs in all_earlier)
+    if full_moon_night(when):
         from django.core.cache import cache   # worked out once a night, not on every answer of it
         return cache.add(f"game:fullmoon-checked:{player.pk}:{local.date()}", 1, 60 * 60 * 24)
     return False
@@ -661,12 +815,30 @@ def _badge_moment(player, before, now, latest):
 
 def recap(player, since, until=None):
     """
-    What to show when they leave: this sitting's numbers, the streak, any badge they earned, and (only now)
-    how many of the beetles we know the answer to they got right. ``until`` ends a sitting that a later one followed.
+    What to show when they leave: this sitting's numbers across all four games (image games, Orientation,
+    Morphology, Fact Check), the streak, any badge they earned, and (only now) how many checked items they got right.
+    ``until`` ends a sitting that a later one followed.
     """
+    from django.db.models import Sum
+
+    from .fact_game_models import FactGameAnswer
+    from .fact_game_rules import JUDGED as FACT_JUDGED
+    from .models import AnswerPoints
+    from .morph_game_models import MorphGameAnswer
+    from .morph_game_rules import JUDGED as MORPH_JUDGED
+    from .orient_game_models import OrientGameAnswer
+    from .orient_game_rules import PROPAGATABLE_ORIENTATIONS, SKIP as ORIENT_SKIP
+
     sitting = GameAnswer.objects.filter(player=player, answered_at__gte=since)
+    o_sit = OrientGameAnswer.objects.filter(player=player, answered_at__gte=since)
+    m_sit = MorphGameAnswer.objects.filter(player=player, answered_at__gte=since)
+    f_sit = FactGameAnswer.objects.filter(player=player, answered_at__gte=since)
     if until is not None:
         sitting = sitting.filter(answered_at__lt=until)
+        o_sit = o_sit.filter(answered_at__lt=until)
+        m_sit = m_sit.filter(answered_at__lt=until)
+        f_sit = f_sit.filter(answered_at__lt=until)
+
     done = sitting.filter(skipped=False)
     judged_any = (
         Q(correct_subfamily__isnull=False) | Q(correct_tribe__isnull=False)
@@ -679,11 +851,27 @@ def recap(player, since, until=None):
         | (~Q(ref_genus="") & Q(genus=""))
         | (~Q(ref_species="") & (Q(species="") | Q(genus="")))
     )
-    right = (
+    img_right = (
         scored.exclude(correct_subfamily=False).exclude(correct_tribe=False)
         .exclude(correct_genus=False).exclude(correct_species=False)
         .exclude(partial_classify).count()
     )
+
+    o_done = o_sit.filter(choice__in=PROPAGATABLE_ORIENTATIONS)
+    o_scored = o_done.filter(correct__isnull=False)
+    o_right = o_scored.filter(correct=True).count()
+    o_skipped = o_sit.filter(choice=ORIENT_SKIP).count()
+
+    m_done = m_sit.filter(choice__in=MORPH_JUDGED)
+    m_scored = m_done.filter(right__isnull=False)
+    m_right = m_scored.filter(right=True).count()
+    m_skipped = m_sit.filter(choice=MorphGameAnswer.Choice.SKIP).count()
+
+    f_done = f_sit.filter(choice__in=FACT_JUDGED)
+    f_scored = f_done.filter(Q(proof__isnull=False) | Q(right__isnull=False))
+    f_right = f_done.filter(Q(proof=True) | Q(source_shown=False, right=True)).count()
+    f_skipped = f_sit.filter(choice__in=(FactGameAnswer.Choice.SKIP, FactGameAnswer.Choice.NO_ACCESS)).count()
+
     # the badges worked out twice, now and before the sitting (inside the loop it was twice per badge: seconds)
     have, had = earned_badges(player), earned_badges(player, before=since)
     new = [
@@ -691,19 +879,26 @@ def recap(player, since, until=None):
         for key in BADGES if key in have and key not in had
     ]
     state = progress(player)
-    from django.db.models import Sum
-    from .models import AnswerPoints
-    points = AnswerPoints.objects.filter(answer__in=sitting).aggregate(s=Sum("points"))["s"] or 0.0
+    points = (
+        (AnswerPoints.objects.filter(answer__in=sitting).aggregate(s=Sum("points"))["s"] or 0.0)
+        + (o_sit.aggregate(s=Sum("points"))["s"] or 0.0)
+        + (m_sit.aggregate(s=Sum("points"))["s"] or 0.0)
+        + (f_sit.aggregate(s=Sum("points"))["s"] or 0.0)
+    )
+    total_scored = scored.count() + o_scored.count() + m_scored.count() + f_scored.count()
+    total_right = img_right + o_right + m_right + f_right
+    total_labelled = done.count() + o_done.count() + m_done.count() + f_done.count()
+    total_skipped = sitting.filter(skipped=True).count() + o_skipped + m_skipped + f_skipped
     from . import game, game_feedback
-    accuracy = right / scored.count() if scored.exists() else None
+    accuracy = total_right / total_scored if total_scored else None
     challenge = game.target_difficulty(player)
     losses = game_feedback.loss_summary(sitting.select_related("points"))
     return {
         "accuracy": accuracy, "accuracy_tier": value_step(accuracy),
         "challenge": round(challenge * 100), "challenge_tier": value_step(challenge),
         "points": round(points, 1),
-        "labelled": done.count(), "skipped": sitting.filter(skipped=True).count(),
-        "scored": scored.count(), "right": right,
+        "labelled": total_labelled, "skipped": total_skipped,
+        "scored": total_scored, "right": total_right,
         "streak": state["streak"], "level": state["level"], "level_name": state["level_name"],
         "today": state["today"], "goal": state["goal"], "badges": new,
         "losses": losses,

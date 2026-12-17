@@ -92,8 +92,11 @@ PARAMS = {
     "game_resolve_reports": lambda f, who: {"roi_id": f["beetle"]},
     "game_proposal_review": lambda f, who: {"roi_id": f["beetle"]},
     "game_applied_revert": lambda f, who: {"roi_id": f["beetle"]},
+    "game_review_orient_proposal": lambda f, who: {"roi_id": f["beetle"]},
+    "game_revert_orient_applied": lambda f, who: {"roi_id": f["beetle"]},
     "game_export": lambda f, who: {"kind": "labels"},
     "morph_game_crop": lambda f, who: {"row_id": 999999, "slot": 0, "size": "small"},
+    "orient_game_crop": lambda f, who: {"row_id": 999999, "size": "small"},
     "species-detail": lambda f, who: {"pk": f["taxon"]},
     **{f"imageasset-{part}": (lambda f, who: {"pk": f["image"]})
        for part in ("detail", "classify", "download", "heartbeat", "lock", "unlock", "unvalidate", "validate")},
@@ -103,6 +106,7 @@ PARAMS = {
 # What a GET needs after the "?" to get past "which one?"
 QUERY = {
     "fact_add": lambda f: f"taxon=species:{f['species']}",
+    "game_orient_proposals": lambda f: f"image_asset={f['image']}",
     "game_proposals": lambda f: f"image_asset={f['image']}",
 }
 

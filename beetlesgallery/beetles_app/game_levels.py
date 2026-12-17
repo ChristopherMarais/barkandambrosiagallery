@@ -35,6 +35,8 @@ SELECT_ALL = "select_all"
 IDENTIFY = "identification"
 SPECIMEN_PHOTOS = "specimen_photos"
 LIGHT = "light"
+MORPHOLOGY = "morphology"
+FACT_CHECK = "fact_check"
 PERKS = {
     ODD_ONE_OUT: ("Odd One Out", "A new game: find the beetle that doesn't belong with the rest."),
     CHOOSE_GAME: ("Choose your game", "Play one game, or All modes: every game you have, mixed."),
@@ -43,6 +45,8 @@ PERKS = {
     "focus_subfamily": ("Focus on a subfamily", "Choose one subfamily and the game shows you only its beetles."),
     "focus_tribe": ("Focus on a tribe", "Narrow your focus to a single tribe."),
     "focus_genus": ("Focus on a genus", "Narrow your focus to a single genus."),
+    MORPHOLOGY: ("Morphology", "Connect morphological trait descriptions to beetle photos."),
+    FACT_CHECK: ("Fact Check", "Read scientific publications and verify literature facts."),
     SPECIMEN_PHOTOS: (
         "More photos of each beetle",
         "When the same beetle was photographed more than once, see its other photos too (only photos of that one beetle).",
@@ -55,8 +59,8 @@ PERKS = {
     ),
 }
 
-# (points, reliability, name, perks). The games open one by one, easiest first: Similarity from the start, then Odd One
-# Out, Select all and Identification (#369, #370). Players who had Identification before it moved up keep it (kept_perks).
+# (points, reliability, name, perks). The games open one by one, easiest first: Orientation & Similarity from the
+# start, then Odd One Out, Find Them All, Naming, Morphology, and Fact Check.
 LEVELS = [
     (0, 0.0, "Egg", []),
     (50, 0.0, "Larva", [ODD_ONE_OUT, CHOOSE_GAME]),
@@ -64,8 +68,8 @@ LEVELS = [
     (400, 0.5, "Teneral", [IDENTIFY, "focus_tribe", LIGHT]),
     # After the teneral adult, a bark beetle's life: it bores in, carves its galleries, farms its fungus, guards its
     # brood and founds a colony. (Not "Taxonomist": that word is kept for real taxonomists' identifications.)
-    (800, 0.6, "Tunnel master", ["focus_genus"]),
-    (1500, 0.7, "Gallery engineer", [PROPOSALS]),
+    (800, 0.6, "Tunnel master", ["focus_genus", MORPHOLOGY]),
+    (1500, 0.7, "Gallery engineer", [PROPOSALS, FACT_CHECK]),
     (3000, 0.75, "Fungus farmer", []),
     (6000, 0.8, "Brood guardian", []),
     (10000, 0.85, "Colony founder", []),
@@ -152,11 +156,81 @@ def proposal_level():
     return next(i for i, (_, _, _, perks) in enumerate(LEVELS) if PROPOSALS in perks) + 1
 
 
+def morph_level():
+    """1-based level that unlocks Morphology."""
+    return perk_level(MORPHOLOGY)
+
+
+def fact_check_level():
+    """1-based level that unlocks Fact Check."""
+    return perk_level(FACT_CHECK)
+
+
+FACT_MIN_SESSION_ANSWERS = 5
+
+
+def all_mode_shares(player, info=None, available_extra=None, session_answered=0, skipped_fact=False):
+    """
+    Dynamic normalized {mode: share} weights across all unlocked games in "All modes":
+    - orient: beginner-only (L1 ~0.45, L2 ~0.25, L3 ~0.12; 0.0 at L4+ or once proven in Orientation or Naming)
+    - pair / odd / select / classify: level-driven classic shares (pair_share + GAME_ODD_SHARE / GAME_SELECT_SHARE)
+    - morph: L5+ when available (~0.18 at L5 scaling gently to ~0.25 with level; eases down if check accuracy < 55%)
+    - fact: L6+ when available, strictly 0.0 until session_answered >= FACT_MIN_SESSION_ANSWERS (5) or when
+      skipped_fact=True in this sitting; ~0.06 at L6 scaling gently to ~0.10 once warmed up.
+    ``available_extra`` (optional iterable of {"orient", "morph", "fact"}) overrides live availability checks.
+    """
+    from . import fact_game, morph_game, orient_game
+    from .morph_game_models import MorphGamePlayer
+
+    info = for_player(player) if info is None else info
+    level = info["level"]
+    perks = info["perks"]
+    avail = set(available_extra) if available_extra is not None else None
+
+    classic_shares = game_shares(level, games(perks))
+    weights = {}
+
+    orient_ok = ("orient" in avail) if avail is not None else orient_game.available()
+    if orient_ok and orient_game.is_beginner_for_orientation(player, info=info):
+        orient_w = {1: 0.45, 2: 0.25, 3: 0.12}.get(level, 0.0)
+        if orient_w > 0:
+            weights["orient"] = orient_w
+
+    morph_ok = ("morph" in avail) if avail is not None else morph_game.available()
+    if morph_ok and MORPHOLOGY in perks:
+        t = max(0.0, min(1.0, (level - morph_level()) / max(1, len(LEVELS) - morph_level())))
+        morph_w = 0.18 + 0.07 * t
+        mp = MorphGamePlayer.objects.filter(pk=player.pk).values_list("checks_right", "checks").first()
+        if mp and mp[1] >= 5 and (mp[0] / mp[1]) < 0.55:
+            morph_w *= 0.7
+        weights["morph"] = morph_w
+
+    fact_ok = ("fact" in avail) if avail is not None else fact_game.available()
+    if (
+        fact_ok
+        and FACT_CHECK in perks
+        and int(session_answered or 0) >= FACT_MIN_SESSION_ANSWERS
+        and not skipped_fact
+    ):
+        t = max(0.0, min(1.0, (level - fact_check_level()) / max(1, len(LEVELS) - fact_check_level())))
+        weights["fact"] = 0.06 + 0.04 * t
+
+    classic_budget = max(0.15, 1.0 - sum(weights.values()))
+    for g, share in classic_shares.items():
+        weights[g] = classic_budget * share
+
+    total = sum(weights.values())
+    if total <= 0:
+        return {}
+    return {k: v / total for k, v in weights.items() if v > 0}
+
+
 def describe(score, rating):
     """Everything the game home, the feed and the unlocks page show about a player's level."""
     index = level_index(score, rating)
     points, reliability, name, _ = LEVELS[index]
     nxt = LEVELS[index + 1] if index + 1 < len(LEVELS) else None
+    shown_score = round(score)
     info = {
         "level": index + 1, "name": name, "score": score, "rating": rating,
         "perks": unlocked_perks(index), "proposals": PROPOSALS in unlocked_perks(index),
@@ -167,7 +241,7 @@ def describe(score, rating):
         span = max(1.0, need_points - points)
         info["next"] = {
             "level": index + 2, "name": next_name, "points": need_points,
-            "points_needed": max(0, round(need_points - score)),
+            "points_needed": max(0, int(need_points) - shown_score),
             "rating_needed": need_rating, "rating_short": rating < need_rating,
             "perks": [PERKS[p][0] for p in next_perks],
         }
@@ -193,20 +267,59 @@ def granted(player_or_id):
     return _granted_from(_preference_perks(player_or_id)[0])
 
 
+def level_ratings_for(player_ids):
+    """{player_id: best extra reliability (Wilson lower bound)} across Fact Check, Morphology, and Orientation."""
+    from .fact_game_models import FactGameReader
+    from .game_scoring import wilson
+    from .morph_game_models import MorphGamePlayer
+    from .orient_game_models import OrientGamePlayer
+
+    ids = list(player_ids)
+    if not ids:
+        return {}
+    best = {}
+    for model in (FactGameReader, MorphGamePlayer, OrientGamePlayer):
+        for pid, right, checks in model.objects.filter(pk__in=ids, checks__gt=0).values_list(
+            "player_id", "checks_right", "checks"
+        ):
+            r = wilson(right, checks)
+            if r > best.get(pid, 0.0):
+                best[pid] = r
+    return best
+
+
 def for_player(player):
     """
     describe() for this player, plus any unlocks a superuser granted them, and any they kept from before the levels
     changed (those count as unlocks, but unlike a grant they don't open every rank).
-    Fact-game reading reliability can help raise a player's level, while image-label proposals stay gated by
-    image-only rating (PlayerScore.rating) or an explicit grant.
+    Fact Check, Morphology, and Orientation reliability can help raise a player's level, while image-label proposals
+    stay gated by image-only rating (PlayerScore.rating) or an explicit grant.
     """
-    from .fact_game_models import FactGameReader
+    from django.contrib.auth import get_user_model
+
     from .game_scoring import score_for, wilson
 
     s = score_for(player)
-    reader = FactGameReader.objects.filter(pk=player.pk).first()
-    fact_rating = wilson(reader.checks_right, reader.checks) if reader and reader.checks else 0.0
-    level_rating = max(s.rating, fact_rating)
+    row = (
+        get_user_model()
+        .objects.filter(pk=player.pk)
+        .values_list(
+            "fact_game_reader__checks_right",
+            "fact_game_reader__checks",
+            "morph_game_player__checks_right",
+            "morph_game_player__checks",
+            "orient_game_player__checks_right",
+            "orient_game_player__checks",
+        )
+        .first()
+    )
+    fr_right, fr_checks, mg_right, mg_checks, og_right, og_checks = (
+        row if row else (None, None, None, None, None, None)
+    )
+    fact_rating = wilson(fr_right, fr_checks) if fr_checks else 0.0
+    morph_rating = wilson(mg_right, mg_checks) if mg_checks else 0.0
+    orient_rating = wilson(og_right, og_checks) if og_checks else 0.0
+    level_rating = max(s.rating, fact_rating, morph_rating, orient_rating)
     info = describe(s.score, level_rating)
     info["image_level"] = level_index(s.score, s.rating) + 1
     granted_perks, kept_perks = _preference_perks(player)

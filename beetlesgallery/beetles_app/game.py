@@ -1391,6 +1391,13 @@ def play_mode(player, info=None):
     return pref if pref in available else "both"
 
 
+def mixed_includes_orientation(player, info=None):
+    """Whether Orientation is active in All modes for this player (beginner-only; excluded for experts)."""
+    from . import orient_game
+
+    return orient_game.include_in_all_modes(player, info=info)
+
+
 def build_mixed_items(player, size, fresh_only=False, choice=None):
     """
     One feed of every game the player has, mixed at random. Beginners see mostly Similarity and experts mostly

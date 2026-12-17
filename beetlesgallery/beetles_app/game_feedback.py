@@ -502,7 +502,7 @@ def _refresh(player_ids, roi_ids):
     from django.contrib.auth import get_user_model
     from django.core.cache import cache
 
-    from . import game_scoring, morph_game
+    from . import game_scoring, morph_game, orient_game
     from .game_trust import INDEX_CACHE_KEY, recompute_skills
 
     pids = list(player_ids)
@@ -513,3 +513,4 @@ def _refresh(player_ids, roi_ids):
     game.update_difficulty(roi_ids)
     cache.delete(INDEX_CACHE_KEY)  # testable-branch counts change with the check pool
     morph_game.clear_cache()       # morphology eligibility changes when reports open or close
+    orient_game.clear_cache()      # orientation eligibility changes when reports open or close

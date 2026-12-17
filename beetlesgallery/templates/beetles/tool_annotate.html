@@ -1437,11 +1437,12 @@ async function selectImage(img) {
   }
 
   try {
-    const [lockResult, assetData, beetlesData, proposalsData] = await Promise.all([
+    const [lockResult, assetData, beetlesData, proposalsData, orientData] = await Promise.all([
       acquireLock(wanted, false),
       fetch(`/api/v1/image-assets/${wanted}/`, { headers: { 'X-CSRFToken': csrftoken } }).then(r => r.json()),
       fetch(`/api/v1/beetles/?image_asset=${wanted}&has_bbox=true`, { headers: { 'X-CSRFToken': csrftoken } }).then(r => r.json()),
       fetchGameProposalsData(wanted),
+      fetchOrientProposalsData(wanted),
     ]);
     if (reqId !== state.selectRequestId || state.selectedImageId !== wanted) return;
 
@@ -1455,6 +1456,7 @@ async function selectImage(img) {
 
     state.bboxes = beetlesData.results || beetlesData;
     applyGameProposalsData(proposalsData);
+    applyOrientProposalsData(orientData);
 
     document.getElementById('tab-bbox-count').textContent = digitGroupsText(state.bboxes.length);
 
@@ -1727,6 +1729,23 @@ async function loadGameProposals(imageId) {
   applyGameProposalsData(await fetchGameProposalsData(imageId));
 }
 
+async function fetchOrientProposalsData(imageId) {
+  try {
+    const res = await fetch(`/game/api/orient-proposals/?image_asset=${imageId}`, { headers: { 'X-CSRFToken': csrftoken } });
+    if (res.ok) return await res.json();
+  } catch (e) { /* orientation proposals are optional */ }
+  return null;
+}
+
+function applyOrientProposalsData(data) {
+  state.orientProposals = (data && data.proposals) || {};
+  state.orientApplied = (data && data.applied) || {};
+}
+
+async function loadOrientProposals(imageId) {
+  applyOrientProposalsData(await fetchOrientProposalsData(imageId));
+}
+
 // Open player reports on this ROI. While open, the ROI isn't used to score players.
 function gameReportsHtml(b) {
   const reports = (state.gameReports || {})[b.id];
@@ -1975,6 +1994,105 @@ async function reviewGameProposal(idx, decision) {
   }
 }
 
+function orientAppliedHtml(b, i) {
+  const a = (state.orientApplied || {})[b.id];
+  if (!a) return '';
+  const who = a.automatic ? 'automatically (proven Orientation players agreed)' : `by ${escHtml(a.by)}`;
+  const when = new Date(a.at).toLocaleDateString();
+  const locked = state.isLockedByOther ? 'disabled' : '';
+  const action = a.current
+    ? (CAN_VALIDATE
+      ? `<button type="button" onclick="revertOrientApplied(${i})" ${locked} data-testid="revert-orient-applied"
+           class="btn-secondary mt-2 px-3 py-1.5 text-xs">
+           <i class="fi fi-rr-undo"></i> Revert to the earlier orientation</button>`
+      : '')
+    : `<div class="text-[10px] text-gray-500 mt-1">The orientation has been changed since.</div>`;
+  return `
+    <div class="rounded-lg border border-gray-200 bg-white p-3" data-testid="orient-applied">
+      <div class="flex items-center gap-1 text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-1"><i class="fi fi-rr-compass"></i> Orientation from the game</div>
+      <div class="text-xs text-gray-700"><span class="font-semibold text-gray-900">${escHtml(a.label || a.aspect)}</span> applied ${who} on ${escHtml(when)}.</div>
+      ${action}
+    </div>`;
+}
+
+async function revertOrientApplied(idx) {
+  if (state.isLockedByOther || !CAN_VALIDATE) return;
+  const b = state.bboxes[idx];
+  if (!confirm('Restore the orientation this ROI had before the game set it?')) return;
+  try {
+    const res = await fetch(`/game/api/orient-applied/${b.id}/revert/`, { method: 'POST', headers: { 'X-CSRFToken': csrftoken } });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not revert the orientation.');
+    const fresh = await fetch(`/api/v1/beetles/${b.id}/`, { headers: { 'X-CSRFToken': csrftoken } });
+    if (fresh.ok) state.bboxes[idx] = await fresh.json();
+    await loadOrientProposals(state.selectedImageId);
+    renderRoiAccordions();
+    drawCanvas();
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+function orientProposalHtml(b, i) {
+  const p = (state.orientProposals || {})[b.id];
+  if (!p) return '';
+  const pct = Math.round((p.support || 0) * 100);
+  const badge = p.proven
+    ? `<span class="bg-green-100 text-green-800 border border-green-200 px-2 py-0.5 rounded-sm text-[10px] font-bold tracking-wide uppercase"><i class="fi fi-rr-shield-check"></i> Expert-backed</span>`
+    : `<span class="bg-gray-100 text-gray-600 border border-gray-200 px-2 py-0.5 rounded-sm text-[10px] font-bold tracking-wide uppercase">Player consensus</span>`;
+  const locked = state.isLockedByOther ? 'disabled' : '';
+  const current = String(b.aspect || '').trim().toLowerCase();
+  const same = current && current === String(p.aspect || '').trim().toLowerCase();
+  const actions = CAN_VALIDATE
+    ? `<div class="flex items-center gap-2 mt-3">
+        ${same
+          ? `<span class="text-[10px] text-gray-500">Matches the current orientation.</span>`
+          : `<button type="button" id="btn-orient-accept-${i}" onclick="reviewOrientProposal(${i}, 'accept')" ${locked} data-testid="accept-orient-proposal"
+               class="btn-main px-3 py-1.5 text-xs gap-1.5 rounded-lg">
+               <i class="fi fi-rr-check"></i> Use ${escHtml(p.label)}</button>`}
+        <button type="button" id="btn-orient-dismiss-${i}" onclick="reviewOrientProposal(${i}, 'dismiss')" ${locked} data-testid="dismiss-orient-proposal"
+           title="Hide this suggestion and prevent automatic application."
+           class="btn-secondary px-3 py-1.5 text-xs rounded-lg disabled:opacity-50">Reject</button>
+      </div>`
+    : '';
+  return `
+    <div class="rounded-lg border ${p.proven ? 'border-green-200 bg-green-50/40' : 'border-gray-200 bg-gray-50'} p-3" data-testid="orient-proposal">
+      <div class="flex items-center justify-between gap-2 mb-1.5">
+        <span class="flex items-center gap-1 text-[11px] font-bold text-gray-500 uppercase tracking-wide"><i class="fi fi-rr-compass"></i> Orientation proposal</span>
+        ${badge}
+      </div>
+      <div class="text-xs text-gray-800">
+        <span class="font-semibold text-gray-900">${escHtml(p.label)}</span>
+        <span class="text-gray-500">(${pct}% agreement, ${digitGroupsText(p.answers)} answer${p.answers === 1 ? '' : 's'})</span>
+      </div>
+      ${actions}
+    </div>`;
+}
+
+async function reviewOrientProposal(idx, decision) {
+  if (state.isLockedByOther || !CAN_VALIDATE) return;
+  const b = state.bboxes[idx];
+  const p = (state.orientProposals || {})[b.id];
+  if (decision === 'accept' && !confirm(`Set this ROI's orientation to ${p ? p.label : 'the proposed view'}?`)) return;
+  try {
+    const res = await fetch(`/game/api/orient-proposals/${b.id}/review/`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
+      body: JSON.stringify({ decision })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not save the orientation decision.');
+    if (decision === 'accept') {
+      const fresh = await fetch(`/api/v1/beetles/${b.id}/`, { headers: { 'X-CSRFToken': csrftoken } });
+      if (fresh.ok) state.bboxes[idx] = await fresh.json();
+    }
+    await loadOrientProposals(state.selectedImageId);
+    renderRoiAccordions();
+    drawCanvas();
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
 function renderRoiAccordions() {
   const container = document.getElementById('bbox-list-container');
   const emptyState = document.getElementById('bbox-editor-empty');
@@ -2043,6 +2161,8 @@ function renderRoiAccordions() {
             ${aiSuggestionHtml(b)}
             ${gameAppliedHtml(b, i)}
             ${gameProposalHtml(b, i)}
+            ${orientAppliedHtml(b, i)}
+            ${orientProposalHtml(b, i)}
             <div class="">
               <label class="block text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wide">Taxonomy</label>
               <div class="relative taxonomy-dropdown-container">

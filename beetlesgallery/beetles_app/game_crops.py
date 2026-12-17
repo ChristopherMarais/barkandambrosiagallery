@@ -241,9 +241,11 @@ def cut_ahead(items):
 
 
 def prepare(round_id):
-    """Cut a batch's crops ahead of time (cut_ahead)."""
+    """Cut a batch's crops ahead of time (cut_ahead), or a list of explicit ROI UUIDs."""
     from .models import GameRound
 
+    if isinstance(round_id, (list, tuple)):
+        return cut_ahead([{"a": str(rid)} for rid in round_id if rid])
     rnd = GameRound.objects.filter(id=round_id).first()
     return 0 if rnd is None else cut_ahead(rnd.items)
 
@@ -261,6 +263,23 @@ def prepare_later(rnd):
     transaction.on_commit(queue)
 
 
+def prepare_rois_later(roi_ids):
+    """Queue crop cutting for explicit ROI ids (e.g. Orientation questions) on the Celery worker."""
+    from .tasks import prepare_game_crops_task
+
+    ids = [str(rid) for rid in roi_ids if rid]
+    if not ids:
+        return
+
+    def queue():
+        try:
+            prepare_game_crops_task.apply_async(args=[ids], retry=False)
+        except Exception:
+            logger.info("Crops for %d ROI(s) not queued: they are cut on request", len(ids))
+
+    transaction.on_commit(queue)
+
+
 # Every beetle's small crop, cut before any batch needs it: then no player ever waits for one to be cut, however fast
 # they play or however busy the quick worker is. The sweep runs on the heavy worker (one job at a time, at low CPU
 # priority), a part at a time, so an upload queued meanwhile goes between two parts. Small crops only: they are about
@@ -270,15 +289,16 @@ PRECUT_EVERY = 6 * 60 * 60     # seconds: a sweep at most this often (it only cu
 PRECUT_PART = 100              # crops one part cuts before queueing the next
 
 
-def precut(after=None, part=PRECUT_PART):
+def precut(after=None, part=PRECUT_PART, include_labels=False):
     """
     The heavy worker's part of precut_later: cut the small crop of each playable beetle that has none yet, in id order
     from just after ``after``. After ``part`` crops it queues the rest (from the last beetle it got to) and stops.
     Returns how many it tried to cut. A photo that can't be read is passed over (ensure logs it).
     """
-    from . import game
+    from . import game, orient_game
 
-    rois = game.playable_rois().select_related("image_asset").order_by("pk")
+    base = orient_game.playable_orient_rois() if include_labels else game.playable_rois()
+    rois = base.select_related("image_asset").order_by("pk")
     if after:
         rois = rois.filter(pk__gt=after)
     tried = 0

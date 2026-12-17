@@ -45,6 +45,7 @@ class FastCase(GameCase):
 
     def start(self, mode="classify", **body):
         self.client.force_login(self.user)
+        self.unlock_mode(mode)
         with mock.patch(GROW_TASK) as queued, self.captureOnCommitCallbacks(execute=True):
             res = self.post("game_start", dict(mode=mode, **body))
         self.assertEqual(res.status_code, 200, res.content)

@@ -165,6 +165,7 @@ class SpreadTests(GameCase):
 class PlayPageTests(GameCase):
     def page(self, mode):
         self.client.force_login(self.user)
+        self.unlock_mode(mode)
         return self.client.get(reverse("game_play", args=[mode])).content.decode()
 
     def test_the_games_have_catchy_names(self):
@@ -199,7 +200,7 @@ class PlayPageTests(GameCase):
 
     def test_keyboard_hints_and_back_button_sit_with_the_answer_buttons(self):
         self.client.force_login(self.user)
-        page = self.client.get(reverse("game_play", args=["classify"])).content.decode()
+        page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         actions = page[page.index('<div id="actions">'):]
         actions = actions[:actions.index("</div>")]
         for part in ('id="skip"', 'id="submit"', '<kbd class="kbd">Enter</kbd>'):
@@ -211,7 +212,7 @@ class PlayPageTests(GameCase):
 
     def test_each_rank_list_has_its_own_search(self):
         self.client.force_login(self.user)
-        page = self.client.get(reverse("game_play", args=["classify"])).content.decode()
+        page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         for rank in ("subfamily", "tribe", "genus", "species"):
             self.assertIn(f'data-open-find="{rank}"', page)
             self.assertIn(f'data-find="{rank}"', page)
@@ -278,7 +279,7 @@ class OnboardingTests(GameCase):
 
     def test_box_shows_on_any_photo_and_the_crop_shows_where_it_sits(self):
         self.client.force_login(self.user)
-        page = self.client.get(reverse("game_play", args=["classify"])).content.decode()
+        page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         self.assertIn("#lightbox-box { border-radius: 0.5rem; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.7)", page)   # white with a dark edge
         self.assertIn("const CROP_PAD = 0.25;", page)        # some of the photo around the beetle (#421)
         self.assertNotIn("photo-edge", page)                 # past the photo's edge is plain grey: no label needed

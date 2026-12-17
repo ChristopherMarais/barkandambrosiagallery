@@ -219,6 +219,7 @@ class FeedAndHomeTests(RewardsCase):
     def test_the_start_response_carries_the_chip(self):
         self.roi(self.t_affinis)
         self.client.force_login(self.user)
+        self.unlock_mode("classify")
         data = self.post("game_start", {"mode": "classify"}).json()
         self.assertEqual(data["chip"]["goal"], 20)
 

@@ -15,6 +15,7 @@ from beetlesgallery.beetles_app import chunked_upload
 from beetlesgallery.beetles_app import game_views
 from beetlesgallery.beetles_app import fact_game_views
 from beetlesgallery.beetles_app import morph_game_views
+from beetlesgallery.beetles_app import orient_game_views
 from beetlesgallery.beetles_app import game_tuning_views
 from beetlesgallery.beetles_app import site_notice
 from beetlesgallery.beetles_app import bulk_validate
@@ -156,6 +157,15 @@ urlpatterns = [
     path('game/api/exit/', game_views.game_exit, name='game_exit'),
     path('game/me/', game_views.game_report, name='game_report'),
     path('game/how-it-works/', game_views.game_how, name='game_how'),
+    # Orientation, the beginner-friendly view-angle game (orient_game_views.py)
+    path('game/orientation/', orient_game_views.page, name='orient_game'),
+    path('game/orientation/next/', orient_game_views.next_question, name='orient_game_next'),
+    path('game/orientation/answer/', orient_game_views.answer, name='orient_game_answer'),
+    path('game/orientation/report-image/', orient_game_views.report_image, name='orient_game_report_image'),
+    path('game/orientation/crop/<int:row_id>/<str:size>/', orient_game_views.crop, name='orient_game_crop'),
+    path('game/api/orient-proposals/', orient_game_views.api_orient_proposals, name='game_orient_proposals'),
+    path('game/api/orient-proposals/<uuid:roi_id>/review/', orient_game_views.api_review_orient_proposal, name='game_review_orient_proposal'),
+    path('game/api/orient-applied/<uuid:roi_id>/revert/', orient_game_views.api_revert_orient_applied, name='game_revert_orient_applied'),
     # Fact Check, the reading game on the facts from publications (fact_game_views.py)
     path('game/source/', fact_game_views.page, name='fact_game'),
     path('game/source/next/', fact_game_views.next_question, name='fact_game_next'),

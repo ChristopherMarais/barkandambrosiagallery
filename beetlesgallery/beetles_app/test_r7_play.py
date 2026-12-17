@@ -41,7 +41,7 @@ class KeyTests(SimpleTestCase):   # C3
     def test_the_buttons_show_the_new_keys(self):
         actions = between('<div id="actions">', 'id="submit"')
         self.assertIn('<span id="skip-text">Skip</span><kbd class="kbd" title="Backspace">&#9003;</kbd>', actions)
-        self.assertIn('Back<kbd class="kbd">Ctrl</kbd>', actions)
+        self.assertIn('Back<kbd class="kbd">B</kbd>', actions)
         self.assertNotIn(">Del</kbd>", PAGE)
 
     def test_a_lone_ctrl_tap_is_back_and_shortcuts_are_untouched(self):

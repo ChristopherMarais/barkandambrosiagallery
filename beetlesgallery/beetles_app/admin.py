@@ -1251,6 +1251,32 @@ class MorphGamePlayerAdmin(KnowledgeAdmin):
     search_fields = ("=player__username",)
 
 
+# --- Orientation game (orient_game_models.py): view-angle classification & orientation reviews ---------------------------
+
+from .orient_game_models import OrientGameAnswer, OrientGamePlayer, OrientReview   # noqa: E402
+
+
+@admin.register(OrientGamePlayer)
+class OrientGamePlayerAdmin(KnowledgeAdmin):
+    list_display = ("player", "answers", "checks", "checks_right", "settled_right", "points", "proven", "updated_at")
+    list_filter = ("proven",)
+    search_fields = ("=player__username",)
+
+
+@admin.register(OrientGameAnswer)
+class OrientGameAnswerAdmin(KnowledgeAdmin):
+    list_display = ("player", "beetle", "kind", "expected", "choice", "correct", "points", "answered_at")
+    list_filter = ("kind", "choice", "correct")
+    search_fields = ("=player__username", "=beetle__id")
+
+
+@admin.register(OrientReview)
+class OrientReviewAdmin(KnowledgeAdmin):
+    list_display = ("roi", "decision", "aspect", "answers", "support", "reviewed_by", "reviewed_at")
+    list_filter = ("decision", "aspect")
+    search_fields = ("=roi__id", "=reviewed_by__username")
+
+
 @admin.register(UserActiveSession)
 class UserActiveSessionAdmin(admin.ModelAdmin):
     list_display = ("user", "device_label", "ip_address", "updated_at")

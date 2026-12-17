@@ -1,0 +1,267 @@
+{% extends "base.html" %}
+{% load static beetle_tags %}
+{% block title %}Orientation | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{# Full-viewport immersive game shell: no site notice, mobile section tabs, or game home tab strip #}
+{% block site_notice %}{% endblock %}
+{% block mobile_header_tabs %}{% endblock %}
+{% block section_tabs %}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/orient_game.css' %}">
+{% endblock %}
+
+{% block content %}
+<div
+  id="og-shell"
+  data-testid="orient-game"
+  data-next-url="{% url 'orient_game_next' %}"
+  data-answer-url="{% url 'orient_game_answer' %}"
+  data-report-url="{% url 'orient_game_report_image' %}"
+  data-prefs-url="{% url 'game_prefs' %}"
+  data-play-url="{% url 'game_play' 'mixed' %}"
+  data-home-url="{% url 'game_home' %}"
+  data-exit-url="{% url 'game_exit' %}"
+  data-orient-in-mixed="{% if orient_in_mixed %}1{% else %}0{% endif %}"
+>
+  <header class="og-header">
+    <a href="{% url 'game_home' %}" id="og-exit" class="og-exit hit-area" aria-label="Exit to Play home" data-testid="og-exit">
+      <i class="fi fi-rr-cross-small" aria-hidden="true"></i>
+      <span class="sr-only">Exit</span>
+      <kbd class="kbd" aria-hidden="true">Esc</kbd>
+    </a>
+    <div class="og-title-wrap">
+      <h1 class="page-title">Orientation</h1>
+    </div>
+    <div class="og-header-right">
+      <span
+        id="og-chip"
+        class="og-chip{% if chip.goal_met %} is-lit{% endif %}"
+        title="Today's beetles and your daily goal"
+        data-testid="og-chip"
+      >
+        <i class="fi fi-rr-bullseye" aria-hidden="true"></i>
+        <span id="og-chip-text">{{ chip.today }} today &middot; goal {{ chip.goal }}</span>
+        <i class="fi fi-rr-check og-chip-check" id="og-chip-check" aria-hidden="true"{% if not chip.goal_met %} hidden{% endif %}></i>
+        <span id="og-streak" class="og-streak{% if chip.streak_step %} scale-{{ chip.streak_step }}{% endif %}"{% if not chip.streak %} hidden{% endif %} title="Day streak">
+          <i class="fi fi-rr-fire-flame-curved" aria-hidden="true"></i><span id="og-streak-n">{{ chip.streak }}</span>
+        </span>
+      </span>
+      {% include "beetles/includes/info_button.html" with btn_id="og-info-btn" testid="og-info-btn" dialog_id="og-info-dialog" label="How Orientation works" %}
+    </div>
+  </header>
+
+  <div class="og-level-track" role="progressbar" aria-label="Progress toward next level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{% widthratio chip.level_progress 1 100 %}">
+    <div id="og-level-bar" class="og-level-fill" style="width: {% widthratio chip.level_progress 1 100 %}%"></div>
+  </div>
+
+  <div class="og-toolbar" data-testid="og-toolbar">
+    <nav class="og-modes" aria-label="Game modes" data-testid="og-mode-bar">
+      <button
+        type="button"
+        data-og-mode="both"
+        data-unlocked="1"
+        data-choose="{% if choose_game %}1{% else %}0{% endif %}"
+        class="og-mode-all"
+      >
+        <i class="fi fi-rr-shuffle" aria-hidden="true"></i>All modes
+      </button>
+      <div class="og-mode-group">
+        <span class="og-mode-btn og-mode-active" aria-current="page" data-testid="og-mode-orient">Orientation</span>
+        {% for m in play_modes %}
+        <button
+          type="button"
+          data-og-mode="{{ m.key }}"
+          data-unlocked="{% if m.unlocked %}1{% else %}0{% endif %}"
+          data-choose="{% if choose_game %}1{% else %}0{% endif %}"
+          data-lock="{% if not m.unlocked %}{{ m.name }} unlocks at level {{ m.level }}.{% endif %}"
+          class="og-mode-btn{% if not m.unlocked %} og-mode-locked{% endif %}"
+        >
+          {% if not m.unlocked %}<i class="fi fi-rr-lock" aria-hidden="true"></i>{% endif %}{{ m.name }}
+        </button>
+        {% endfor %}
+        {% if morph_on %}
+          {% if morph_locked %}
+          <button
+            type="button"
+            data-testid="og-mode-morph"
+            data-og-locked-mode="morph"
+            data-lock="Morphology unlocks at level {{ morph_unlock_level }}."
+            class="og-mode-btn og-mode-locked"
+            title="Unlocks at level {{ morph_unlock_level }}"
+          ><i class="fi fi-rr-lock" aria-hidden="true"></i>Morphology</button>
+          {% else %}
+          <a href="{% url 'morph_game' %}" data-testid="og-mode-morph" class="og-mode-btn">Morphology</a>
+          {% endif %}
+        {% endif %}
+        {% if source_on %}
+          {% if source_locked %}
+          <button
+            type="button"
+            data-testid="og-mode-source"
+            data-og-locked-mode="source"
+            data-lock="Fact Check unlocks at level {{ source_unlock_level }}."
+            class="og-mode-btn og-mode-locked"
+            title="Unlocks at level {{ source_unlock_level }}"
+          ><i class="fi fi-rr-lock" aria-hidden="true"></i>Fact Check</button>
+          {% else %}
+          <a href="{% url 'fact_game' %}" data-testid="og-mode-source" class="og-mode-btn">Fact Check</a>
+          {% endif %}
+        {% endif %}
+      </div>
+    </nav>
+  </div>
+
+  <div id="og-toasts" class="og-toasts" aria-live="polite" aria-atomic="false"></div>
+
+  <main class="og-main">
+    {% if available %}
+    <div id="og-card" data-og-preloaded="1" aria-live="polite">
+      {% include "beetles/includes/orient_game_question.html" %}
+    </div>
+    {% else %}
+    <div class="og-empty" data-testid="og-unavailable">
+      <div class="og-empty-icon"><i class="fi fi-rr-compass" aria-hidden="true"></i></div>
+      <h2>No specimen photos available yet</h2>
+      <p>Orientation questions appear here once specimen bounding boxes are added to the gallery.</p>
+      <a href="{% url 'game_home' %}" class="btn-primary">Return to Play home</a>
+    </div>
+    {% endif %}
+  </main>
+
+  <dialog id="og-info-dialog" class="page-info-dialog" data-testid="og-info-dialog" aria-labelledby="og-info-title">
+    <div class="page-info-head">
+      <h2 id="og-info-title" class="page-info-title">How Orientation works</h2>
+      <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close">
+        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="page-info-body">
+      <dl class="page-info-list">
+        <div>
+          <dt>Goal</dt>
+          <dd>Classify the camera angle of each beetle photo with one tap (or keys 1 to 8). Every vote helps label unlabeled specimen photos for curators and morphology work.</dd>
+        </div>
+        <div>
+          <dt>View angles</dt>
+          <dd>
+            <ul class="og-angle-list">
+              {% for key, label, hint in orientations %}
+              <li><strong>{{ label }}:</strong> <span>{{ hint }}</span></li>
+              {% endfor %}
+            </ul>
+          </dd>
+        </div>
+        <div>
+          <dt>Scoring and consensus</dt>
+          <dd>Known checks earn +{{ orient_pts.check_right|floatformat:"-1" }} pts when right ({{ orient_pts.check_wrong|floatformat:"-1" }} pts when missed). Open votes earn +{{ orient_pts.open_vote|floatformat:"-1" }} pt right away, plus a +{{ orient_pts.consensus_bonus|floatformat:"-1" }} pts consensus bonus once players agree on your pick. Choosing Unclear or Skip earns 0 pts and never loses points.</dd>
+        </div>
+        <div>
+          <dt>Beginner starter mode</dt>
+          <dd>Orientation is open from Level 1 and included in All modes for beginners. Once you reach Level {{ beginner_max_level }}, prove reliable in Orientation ({{ proven_min_checks }}+ checks at {{ proven_accuracy_pct }}%+ accuracy), or become a Naming expert in any group, All modes focuses on harder games while Orientation stays available anytime from this tab.</dd>
+        </div>
+        <div>
+          <dt>Keyboard shortcuts</dt>
+          <dd>
+            <ul class="og-angle-list">
+              <li><strong>1 to 8:</strong> <span>Choose an orientation immediately</span></li>
+              <li><strong>Arrows or WASD:</strong> <span>Highlight an orientation, then press Enter or Space</span></li>
+              <li><strong>Enter or Space:</strong> <span>Submit highlighted choice or continue to the next photo</span></li>
+              <li><strong>X, Backspace, Delete, or End:</strong> <span>Skip the current photo</span></li>
+              <li><strong>Q, V, or Home:</strong> <span>Inspect larger photo</span></li>
+              <li><strong>E, L, or PageUp:</strong> <span>Toggle lighting controls</span></li>
+              <li><strong>R or PageDown:</strong> <span>Flag a bad photo or box</span></li>
+              <li><strong>Esc:</strong> <span>Close open overlay or exit to Play home</span></li>
+            </ul>
+          </dd>
+        </div>
+      </dl>
+    </div>
+    <div class="page-info-foot">
+      <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
+    </div>
+  </dialog>
+
+  <dialog id="og-report-dialog" class="og-dialog" data-testid="og-report-dialog" aria-labelledby="og-report-title">
+    <div class="og-dialog-head">
+      <h2 id="og-report-title">Flag this photo</h2>
+      <button type="button" class="og-dialog-close hit-area" data-og-report-close aria-label="Close">
+        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+      </button>
+    </div>
+    <form id="og-report-form" class="og-dialog-body">
+      {% csrf_token %}
+      {% for key, label, hint in report_reasons %}
+      <label class="og-report-opt">
+        <input type="radio" name="reason" value="{{ key }}"{% if forloop.first %} checked{% endif %}>
+        <span>
+          <strong>{{ label }}</strong>
+          <small>{{ hint }}</small>
+        </span>
+      </label>
+      {% endfor %}
+      <textarea name="note" rows="2" maxlength="1000" class="og-report-note" placeholder="Optional note for curators"></textarea>
+      <p id="og-report-error" class="og-error" role="alert" hidden></p>
+    </form>
+    <div class="og-dialog-foot">
+      <button type="button" class="btn-secondary" data-og-report-close>Cancel</button>
+      <button type="submit" form="og-report-form" class="btn-primary" id="og-report-submit">Flag photo</button>
+    </div>
+  </dialog>
+
+  <dialog id="og-lightbox" class="og-dialog og-lightbox" data-testid="og-lightbox" aria-labelledby="og-lightbox-title">
+    <div class="og-dialog-head">
+      <h2 id="og-lightbox-title">Inspect specimen</h2>
+      <div class="og-lightbox-actions">
+        <button type="button" class="og-zoom-reset og-zoom-reset-inline hit-area" data-og-lb-reset hidden aria-label="Reset zoom">
+          <i class="fi fi-rr-zoom-out" aria-hidden="true"></i><span>Reset zoom</span>
+        </button>
+        <button type="button" class="og-dialog-close hit-area" data-og-lightbox-close aria-label="Close">
+          <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+    <div class="og-lightbox-body" data-og-lb-frame>
+      <img id="og-lightbox-img" class="og-lightbox-img" src="" alt="Full specimen crop">
+    </div>
+    <div class="og-dialog-foot">
+      <button type="button" class="btn-secondary" data-og-lightbox-close>Close</button>
+    </div>
+  </dialog>
+
+  <dialog id="og-recap-dialog" class="og-dialog og-recap" data-testid="og-recap-dialog" aria-labelledby="og-recap-title">
+    <div class="og-dialog-head">
+      <h2 id="og-recap-title">Session summary</h2>
+      <button type="button" class="og-dialog-close hit-area" data-og-recap-stay aria-label="Close">
+        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="og-dialog-body">
+      <p id="og-recap-sub" class="og-recap-sub"></p>
+      <div class="og-recap-grid">
+        <div class="og-recap-stat">
+          <strong id="og-recap-pts">0</strong>
+          <span id="og-recap-pts-label">pts</span>
+        </div>
+        <div class="og-recap-stat">
+          <strong id="og-recap-acc">-</strong>
+          <span>known checks right</span>
+        </div>
+        <div class="og-recap-stat">
+          <strong id="og-recap-streak">0</strong>
+          <span>day streak</span>
+        </div>
+      </div>
+      <div id="og-recap-badges" class="og-recap-badges" hidden></div>
+    </div>
+    <div class="og-dialog-foot">
+      <button type="button" class="btn-secondary" data-og-recap-stay>Keep playing</button>
+      <a href="{% url 'game_home' %}" class="btn-primary" id="og-recap-done">Play home</a>
+    </div>
+  </dialog>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/orient_game.js' %}"></script>
+{% endblock %}

@@ -316,6 +316,8 @@ class UnifiedFactCheckGameplayTests(ReadingCase):
 
     def setUp(self):
         super().setUp()
+        for who in (self.anna, self.ben):
+            GamePreference.objects.update_or_create(player=who, defaults={"kept_perks": ["fact_check"]})
         self.client.force_login(self.anna)
 
     def _make_mcq(self, player, draw=REAL, focus="", **kwargs):
@@ -539,6 +541,8 @@ class SkipDeferralFocusAndInfoTests(ReadingCase):
 
     def setUp(self):
         super().setUp()
+        for who in (self.anna, self.ben):
+            GamePreference.objects.update_or_create(player=who, defaults={"kept_perks": ["fact_check"]})
         self.client.force_login(self.anna)
 
     def _confirm_pick(self, row):
@@ -680,6 +684,10 @@ class SkipDeferralFocusAndInfoTests(ReadingCase):
         self.assertNotIn('data-testid="unlocks-fact-focus"', unlocks_closed)
 
     def test_game_home_shows_compact_fact_check_card_in_game_split_when_available(self):
+        from beetlesgallery.beetles_app.models import GamePreference
+
+        # Grant Fact Check (Level 6 unlock) so we exercise the unlocked card states on Game Home
+        GamePreference.objects.update_or_create(player=self.anna, defaults={"granted_perks": ["fact_check"]})
         # Unplayed state: card appears inside game-split with sm:grid-cols-3, links to /game/source/, no source-game-tile
         home = self.client.get(reverse("game_home")).content.decode()
         self.assertIn('data-testid="game-card-source"', home)

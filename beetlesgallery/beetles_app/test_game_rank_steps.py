@@ -76,6 +76,7 @@ class RankStepTests(GameCase):
 
     def test_the_pages_say_so(self):
         self.client.force_login(self.user)
+        self.unlock_mode("classify")
         play = self.client.get(reverse("game_play", args=["classify"]))
         self.assertContains(play, 'data-testid="rank-lock"')
         self.assertContains(self.client.get(reverse("game_unlocks")), "The tribe opens after 5 more beetles.")

@@ -1,0 +1,78 @@
+<div class="og-stage" data-og-phase="result" data-row-id="{{ r.id }}" data-crop-small="{{ r.crop_small }}" data-crop-large="{{ r.crop_large }}">
+  <div class="og-photo-area">
+    <div class="og-photo-frame" data-og-frame{% if r.aspect_ratio %} style="--og-ar: {{ r.aspect_ratio }}"{% endif %}>
+      <img
+        src="{{ r.crop_small }}"
+        data-src-large="{{ r.crop_large }}"
+        alt="Beetle specimen photo"
+        class="og-photo-img"
+        data-og-img
+        decoding="async"
+      >
+    </div>
+    <button type="button" class="og-zoom-reset hit-area" data-og-zoom-reset hidden aria-label="Reset zoom">
+      <i class="fi fi-rr-zoom-out" aria-hidden="true"></i><span>Reset zoom</span>
+    </button>
+    <button type="button" class="og-expand-btn hit-area" data-og-expand aria-label="Inspect larger photo" title="Inspect larger photo (Q)">
+      <i class="fi fi-rr-expand" aria-hidden="true"></i>
+      <kbd class="kbd" aria-hidden="true">Q</kbd>
+    </button>
+    <button type="button" class="og-flag-btn hit-area" data-og-flag-open data-testid="og-flag-btn" aria-label="Flag photo" title="Flag a bad photo or box (R)">
+      <i class="fi fi-rr-flag" aria-hidden="true"></i>
+      <kbd class="kbd" aria-hidden="true">R</kbd>
+    </button>
+    <button type="button" class="og-light-btn hit-area" data-og-light-toggle aria-expanded="false" aria-controls="og-light-panel" title="Adjust photo brightness and contrast (L)">
+      <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
+      <kbd class="kbd" aria-hidden="true">L</kbd>
+    </button>
+    <div id="og-light-panel" class="og-light-panel" data-og-light-panel hidden role="group" aria-label="Photo brightness and contrast">
+      <label class="og-light-row">
+        <span>Brightness</span>
+        <input type="range" data-og-brightness min="50" max="250" step="5" value="100" aria-label="Brightness">
+      </label>
+      <label class="og-light-row">
+        <span>Contrast</span>
+        <input type="range" data-og-contrast min="50" max="200" step="5" value="100" aria-label="Contrast">
+      </label>
+      <div class="og-light-foot">
+        <button type="button" class="og-light-reset" data-og-light-reset>Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="og-panel og-verdict-{{ r.verdict }}" data-testid="og-result-card">
+    <div class="og-result-head">
+      <i class="fi {% if r.verdict == 'right' %}fi-rr-check-circle{% elif r.verdict == 'wrong' %}fi-rr-cross-circle{% else %}fi-rr-info{% endif %} og-verdict-icon" aria-hidden="true"></i>
+      <h2 class="og-result-title" data-testid="og-result-headline">{{ r.headline }}</h2>
+      <span class="og-points-pill{% if r.points > 0 %} is-gain{% elif r.points < 0 %} is-loss{% endif %}" data-testid="og-result-points">{{ r.points_text }}</span>
+    </div>
+
+    <p class="og-result-detail">{{ r.detail }}</p>
+
+    <dl class="og-result-meta">
+      <div class="og-result-row">
+        <dt>Your pick</dt>
+        <dd>{{ r.choice_label }}</dd>
+      </div>
+      {% if r.expected_label %}
+      <div class="og-result-row">
+        <dt>Recorded view</dt>
+        <dd>{{ r.expected_label }}</dd>
+      </div>
+      {% endif %}
+      {% if r.species_name %}
+      <div class="og-result-row">
+        <dt>Species</dt>
+        <dd><em>{{ r.species_name }}</em></dd>
+      </div>
+      {% endif %}
+    </dl>
+
+    <div class="og-panel-foot">
+      <button type="button" class="btn-primary og-next-btn" data-og-next data-testid="og-next-btn" autofocus>
+        <span>Next</span>
+        <kbd class="kbd" aria-hidden="true">Enter</kbd>
+      </button>
+    </div>
+  </div>
+</div>
