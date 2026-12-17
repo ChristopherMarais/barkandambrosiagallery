@@ -75,7 +75,7 @@ class DesktopLayoutTests(SimpleTestCase):
         self.assertIn("#previous #previous-side { max-height: none;", self.lg)
         self.assertIn('id="previous-side" class="p-4 space-y-3 overflow-y-auto max-h-[60%]"', PAGE)
         exit_css = (Path(__file__).resolve().parent.parent / "static" / "css" / "game_exit_modal.css").read_text(encoding="utf-8")
-        self.assertIn("grid-template-columns: repeat(3, minmax(0, 1fr));", exit_css)
+        self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr));", exit_css)
 
 
 class PhoneLayoutUntouchedTests(SimpleTestCase):
