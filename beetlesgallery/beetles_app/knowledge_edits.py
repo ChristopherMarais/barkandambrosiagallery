@@ -19,7 +19,10 @@ from django.utils import timezone
 from .knowledge_glance import LOOKS_ORDER, Glances
 from .knowledge_shared import COLUMNS, KINDS, TRAIT, Shared, is_placeholder_name
 from .knowledge_load import RANKS, SECTIONS
-from .knowledge_models import KnowledgeComment, KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeSource, KnowledgeTaxon, KnowledgeVote
+from .knowledge_models import (
+    KnowledgeComment, KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeSource, KnowledgeTaxon,
+    KnowledgeVote, TaxonEditLock,
+)
 from .knowledge_people import Refused, can_edit_section, is_editor, opened, shown_name
 from .knowledge_words import (BOXES, PARTS, SENTENCES, SEXES, WRITTEN, Known, clean, code, key, read_source, sentence, tidy_text,
                               year_of)
@@ -45,14 +48,20 @@ def code_of(fact):
 
 
 def put_on(facts, keep_removed=False, **which):
-    """The facts as they read now: corrected ones corrected (fact.edited is the last correction), removed ones left out, or
-    with ``keep_removed`` marked (fact.removed). ``which`` picks their edits: subject=..., subject__in=... or fact=..."""
+    """The facts as they read now: corrected ones corrected (fact.edited is the last correction), validated ones marked
+    (fact.validated is the active validation edit), removed ones left out, or with ``keep_removed`` marked
+    (fact.removed). ``which`` picks their edits: subject=..., subject__in=... or fact=..."""
     edits = defaultdict(list)
-    for edit in KnowledgeEdit.objects.filter(status__in=LIVE, **which).order_by("decided_at", "id"):
+    for edit in (
+        KnowledgeEdit.objects.filter(status__in=LIVE, **which)
+        .select_related("decided_by")
+        .order_by("decided_at", "id")
+    ):
         edits[edit.fact_id].append(edit)
     out = []
     for fact in facts:
-        fact.edited = fact.removed = fact.corrected_at = None
+        fact.edited = fact.removed = fact.corrected_at = fact.validated = fact.validated_at = None
+        fact.validated_by_name = ""
         for edit in edits.get(fact.pk, ()):
             accepted = edit.status == Status.ACCEPTED
             if edit.kind == Kind.REMOVE and accepted:
@@ -65,8 +74,13 @@ def put_on(facts, keep_removed=False, **which):
                         setattr(fact, part, value)
                     if fact.predicate in SENTENCES:
                         fact.statement = sentence(edit.name, fact.predicate, parts_of(fact))
+            if edit.kind == Kind.VALIDATE and accepted:
+                fact.validated = edit
+                fact.validated_at = edit.decided_at
+                fact.validated_by_name = shown_name(edit.decided_by.username) if edit.decided_by else ""
             if edit.adds_source and not (edit.kind == Kind.ADD and fact.by_people):
                 fact.works += 1
+        fact.is_validated = bool(fact.validated)
         if keep_removed or not fact.removed:
             out.append(fact)
     return out
@@ -75,15 +89,16 @@ def put_on(facts, keep_removed=False, **which):
 def questioned(**which):
     """The facts on the pages that somebody questions, the most questioned first: for editors. One query, each fact with
     n_question, n_agree, how many give each reason (q_<reason>) and its taxon's name (taxon). As on the pages (put_on and
-    knowledge_people.add_votes), a removed fact is left out and votes from before the last correction do not count.
-    ``which`` picks the facts: subject="species:1733"."""
+    knowledge_people.add_votes), a removed fact is left out and votes from before the last correction or validation do
+    not count. ``which`` picks the facts: subject="species:1733"."""
     mine = KnowledgeEdit.objects.filter(fact=OuterRef("pk"))
     since = Q(corrected__isnull=True) | Q(votes__updated_at__gte=F("corrected"))
     asks = Q(votes__agrees=False) & since
     some = KnowledgeVote.objects.filter(agrees=False).values("fact")   # start from the few votes, not from every fact
     return (KnowledgeFact.objects.filter(~Exists(mine.filter(kind=Kind.REMOVE, status=Status.ACCEPTED)), pk__in=some,
                                          in_release=True, **which)
-            .annotate(corrected=Subquery(mine.filter(kind=Kind.CORRECT, status__in=LIVE).order_by("-decided_at", "-id")
+            .annotate(corrected=Subquery(mine.filter(kind__in=(Kind.CORRECT, Kind.VALIDATE), status__in=LIVE)
+                                         .order_by("-decided_at", "-id")
                                          .values("decided_at")[:1]),
                       taxon=Subquery(KnowledgeTaxon.objects.filter(pk=OuterRef("subject")).values("name")[:1]))
             .annotate(n_question=Count("votes", filter=asks), n_agree=Count("votes", filter=Q(votes__agrees=True) & since),
@@ -155,6 +170,10 @@ class OutOfDate(Refused):
     """The form shows something older than the page."""
 
 
+class Locked(Refused):
+    """Another editor holds the editing lock for this taxon."""
+
+
 IDENTITY = ("label", "group", "region", "target")   # these belong together, like a state and its country
 # The parts that decide which plant, place or character a fact is about
 LINKED = {S.SIZE: ("label", "aspect"), S.TRAITS: ("group", "aspect")}
@@ -201,7 +220,7 @@ def suggest(user, kind, *, fact=None, subject="", seen="", **what):
     subject = fact.subject if fact else subject
     section = fact.section if fact is not None else SECTIONS.get(what.get("predicate", ""))
     editor = can_edit_section(user, section) if section else is_editor(user)
-    if kind not in Kind.values or (fact is None) != (kind == Kind.ADD):
+    if kind not in (Kind.CORRECT, Kind.SOURCE, Kind.REMOVE, Kind.ADD) or (fact is None) != (kind == Kind.ADD):
         raise Refused("Please pick what you want to update.")
     if fact is not None and (not fact.in_release or fact.removed):
         raise Refused("This fact is no longer shown.")
@@ -307,6 +326,11 @@ class _Pages:
             return "The fact is no longer shown."
         if edit.kind != Kind.CORRECT and key_of(fact, **edit.before) != key_of(fact):
             return "The fact was changed in the meantime."
+        if edit.kind == Kind.VALIDATE:
+            if fact.validated:
+                return "This fact is already validated."
+            fact.validated = edit
+            return ""
         if edit.kind == Kind.REMOVE:
             self._count(fact, -1)
             fact.removed = edit
@@ -322,6 +346,13 @@ class _Pages:
         if edit.status != Status.ACCEPTED:
             return "It is not on the pages."
         if fact is None:   # the release dropped it
+            return ""
+        if edit.kind == Kind.VALIDATE:
+            if fact.validated and fact.validated.pk == edit.pk:
+                fact.validated = None
+                fact.validated_at = None
+                fact.validated_by_name = ""
+                fact.is_validated = False
             return ""
         if edit.kind == Kind.ADD:
             self._count(fact, -1)
@@ -456,6 +487,71 @@ def keep(edits, editor):
         edit.check_again = ""
     KnowledgeEdit.objects.bulk_update(edits, ["before", "check_again"], batch_size=CHUNK)
     return refused
+
+
+@transaction.atomic
+def validate_fact(fact, editor, note=""):
+    """Mark a live fact as validated by an editor (idempotent if already validated)."""
+    if fact is None:
+        raise Refused("No fact was specified.")
+    if not can_edit_section(editor, fact.section):
+        raise Refused("You do not have permission to validate facts in this section.")
+    holder = TaxonEditLock.active_holder(fact.subject)
+    if holder and holder.locked_by_id != editor.pk:
+        who = shown_name(holder.locked_by.username)
+        raise Locked(f"This taxon is currently locked for editing by {who}.")
+    live_fact = put_on([KnowledgeFact.objects.get(pk=fact.pk)], keep_removed=True, fact=fact.pk)[0]
+    if not live_fact.in_release or live_fact.removed:
+        raise Refused("This fact is no longer shown.")
+    if live_fact.validated:
+        return live_fact.validated
+    clean_note = str(note or "").replace("\x00", "").replace("\r\n", "\n").strip()
+    if len(clean_note) > LONGEST_NOTE:
+        raise Refused(f"Please keep the explanation under {LONGEST_NOTE} characters.")
+    name = taxon_name(live_fact.subject) or (
+        KnowledgeTaxon.objects.filter(pk=live_fact.subject).values_list("name", flat=True).first()
+        or live_fact.subject.partition(":")[2]
+    )
+    parts = parts_of(live_fact)
+    edit = KnowledgeEdit.objects.create(
+        kind=Kind.VALIDATE,
+        status=Status.WAITING,
+        fact=live_fact,
+        subject=live_fact.subject,
+        name=name,
+        predicate=live_fact.predicate,
+        before=parts,
+        after=parts,
+        note=clean_note,
+        user=editor,
+    )
+    _all_or_refused(accept([edit], editor))
+    return edit
+
+
+@transaction.atomic
+def unvalidate_fact(fact, editor, note=""):
+    """Undo editor validation on a fact. Returns the undone edit, or None if not currently validated."""
+    if fact is None:
+        raise Refused("No fact was specified.")
+    if not can_edit_section(editor, fact.section):
+        raise Refused("You do not have permission to validate facts in this section.")
+    holder = TaxonEditLock.active_holder(fact.subject)
+    if holder and holder.locked_by_id != editor.pk:
+        who = shown_name(holder.locked_by.username)
+        raise Locked(f"This taxon is currently locked for editing by {who}.")
+    active = list(
+        KnowledgeEdit.objects.filter(
+            fact_id=fact.pk,
+            kind=Kind.VALIDATE,
+            status=Status.ACCEPTED,
+        ).order_by("-decided_at", "-id")
+    )
+    if not active:
+        return None
+    clean_note = str(note or "").replace("\x00", "").replace("\r\n", "\n").strip()
+    _all_or_refused(undo(active, editor, note=clean_note))
+    return active[0]
 
 
 @transaction.atomic
@@ -602,7 +698,7 @@ def _glances(subjects, looks):
 
 
 def _give(glances, fact):
-    curated = bool(fact.by_people or getattr(fact, "corrected_at", None))
+    curated = bool(fact.by_people or getattr(fact, "corrected_at", None) or getattr(fact, "validated", None))
     level = "high" if curated else fact.level
     glances.add((fact.pk, fact.subject, fact.section, fact.predicate, fact.target, fact.label, fact.group, fact.region,
                  fact.aspect, fact.sex, fact.statement, level, fact.works, fact.against, fact.disputed, fact.in_release))
@@ -779,11 +875,12 @@ def _move(fact, same):
 
 
 def _move_said(fact, same):
-    """What people said about a fact moves along too, except votes from before a correction."""
+    """What people said about a fact moves along too, except votes from before a correction or validation."""
     votes = KnowledgeVote.objects.filter(fact=fact).exclude(
         user__in=list(KnowledgeVote.objects.filter(fact=same).values_list("user", flat=True)))
-    if since := getattr(fact, "corrected_at", None):
-        votes = votes.filter(updated_at__gte=since)
+    times = [t for t in (getattr(fact, "corrected_at", None), getattr(fact, "validated_at", None)) if t is not None]
+    if times:
+        votes = votes.filter(updated_at__gte=max(times))
     votes.update(fact=same)
     KnowledgeComment.objects.filter(fact=fact).update(fact=same)
 

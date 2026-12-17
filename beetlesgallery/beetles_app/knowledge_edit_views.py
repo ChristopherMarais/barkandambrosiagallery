@@ -21,12 +21,12 @@ from django.db.models import Count
 from django.http import Http404, HttpResponseBadRequest, JsonResponse, StreamingHttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django.utils import timezone
+from django.utils import dateformat, timezone
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_GET, require_POST
 
 from . import knowledge_edits as edits
-from .areas import FACT_EDIT_AREAS, FACTS, LABELS, TAXONOMY_BROWSE, area_required
+from .areas import FACT_EDIT_AREAS, FACTS, LABELS, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, area_required
 from .knowledge_models import KnowledgeComment, KnowledgeEdit, KnowledgeVote, TaxonEditLock
 from .knowledge_people import Refused, SECTION_AREAS, can_edit_section, editable_sections, is_editor, shown_name
 from .knowledge_sheet import cell
@@ -150,6 +150,87 @@ def fact_edit(request, fact_id):
     except Refused as e:
         return card(request, fact, error=str(e), edit_draft=request.POST.dict())
     return card(request, get_fact(fact_id), changed=True, done="Saved.")
+
+
+def _wants_json(request, payload):
+    if payload.get("card"):
+        return False
+    accept = request.headers.get("Accept") or ""
+    ctype = request.content_type or ""
+    return (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or "application/json" in accept
+        or ctype.startswith("application/json")
+    )
+
+
+@area_required(TAXONOMY_EDIT_AREAS, IN_POPUP)
+@require_POST
+def fact_validate(request, fact_id):
+    """An editor validates or unvalidates a fact (accepts action=validate or action=unvalidate)."""
+    fact = get_fact(fact_id)
+    payload = _lock_payload(request)
+    as_json = _wants_json(request, payload)
+    if not can_edit_section(request.user, fact.section):
+        area_key = SECTION_AREAS.get(fact.section, FACTS)
+        area_label = LABELS.get(area_key, area_key)
+        if as_json:
+            return JsonResponse(
+                {"ok": False, "error": f"You do not have permission to validate facts in {area_label}."},
+                status=403,
+            )
+        return _no_store_fragment(render(
+            request, IN_POPUP,
+            {"area": area_label, "can_request": True},
+            status=403,
+        ))
+
+    action = (payload.get("action") or "").lower()
+    note = payload.get("note", "")
+    if action not in ("validate", "unvalidate"):
+        msg = "Please specify action=validate or action=unvalidate."
+        if as_json:
+            return JsonResponse({"ok": False, "error": msg}, status=400)
+        return card(request, fact, error=msg, status_code=400)
+
+    try:
+        if action == "validate":
+            edits.validate_fact(fact, request.user, note=note)
+            done = "Validated."
+        else:
+            edits.unvalidate_fact(fact, request.user, note=note)
+            done = "Validation removed."
+    except edits.Locked as e:
+        if as_json:
+            return JsonResponse({"ok": False, "error": str(e)}, status=409)
+        return card(request, fact, error=str(e), status_code=409)
+    except Refused as e:
+        if as_json:
+            return JsonResponse({"ok": False, "error": str(e)}, status=400)
+        return card(request, fact, error=str(e), status_code=400)
+
+    fresh = get_fact(fact_id)
+    if as_json:
+        val = fresh.validated
+        val_by = fresh.validated_by_name or ""
+        val_at = fresh.validated_at
+        val_at_display = dateformat.format(timezone.localtime(val_at), "j M Y") if val_at else ""
+        title = (
+            f"Validated by {val_by or 'an editor'}" + (f" on {val_at_display}" if val_at_display else "")
+            if val
+            else ""
+        )
+        return JsonResponse({
+            "ok": True,
+            "fact_id": fresh.fact_id,
+            "validated": bool(val),
+            "validated_by": val_by,
+            "validated_at": val_at.isoformat() if val_at else None,
+            "validated_at_display": val_at_display,
+            "title": title,
+            "message": done,
+        })
+    return card(request, fresh, changed=True, done=done)
 
 
 @area_required(FACT_EDIT_AREAS, IN_POPUP)
@@ -345,10 +426,11 @@ def _changes_rows():
     rows = KnowledgeEdit.objects.exclude(status=Status.DRAFT).select_related("fact", "user", "decided_by").order_by("created_at", "id")
     for edit in rows.iterator(chunk_size=500):
         before = edit.before if edit.kind == "correct" else {}
+        after = {} if edit.kind == "validate" else edit.after
         yield writer.writerow([cell(str(one)) for one in [
             _minute(edit.created_at), shown_name(edit.user.username) if edit.user else "", edit.get_kind_display(),
             edit.get_status_display(), edit.fact_id or "", edit.subject, edit.name, edit.predicate, edits.says(edit),
-            *(which.get(part, "") for part in WRITTEN for which in (before, edit.after)),
+            *(which.get(part, "") for part in WRITTEN for which in (before, after)),
             edit.doi, edit.url, edit.citation, edit.where, edit.note, _minute(edit.decided_at),
             shown_name(edit.decided_by.username) if edit.decided_by else "", edit.decision_note]])
 

@@ -61,6 +61,7 @@ PARAMS = {
     "comment_hide": lambda f, who: {"comment_id": f["comment"]},
     "fact_vote": lambda f, who: {"fact_id": f["fact"]},
     "fact_edit": lambda f, who: {"fact_id": f["fact"]},
+    "fact_validate": lambda f, who: {"fact_id": f["fact"]},
     "fact_comment": lambda f, who: {"fact_id": f["fact"]},
     "fact_card": lambda f, who: {"fact_id": f["fact"]},
     "group_page": lambda f, who: {"rank": "genus", "name": f["genus"]},

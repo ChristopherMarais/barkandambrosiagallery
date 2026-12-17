@@ -216,15 +216,17 @@ class KnowledgeComment(models.Model):
 
 class KnowledgeEdit(models.Model):
     """
-    Somebody changes what the pages say: corrects a fact, adds a source, removes a fact, or adds one. It waits until an
-    editor accepts it. The release's own row is never changed: accepted edits are put on top of it when a page is made
-    (knowledge_edits.put_on), so any of them can be undone. An added fact gets a row of its own (by_people).
+    Somebody changes or validates what the pages say: corrects a fact, adds a source, removes a fact, adds one, or
+    validates an existing fact. It waits until an editor accepts it. The release's own row is never changed: accepted
+    edits are put on top of it when a page is made (knowledge_edits.put_on), so any of them can be undone. An added
+    fact gets a row of its own (by_people).
     """
     class Kind(models.TextChoices):
         CORRECT = "correct", "Correction"
         SOURCE = "source", "Another source"
         REMOVE = "remove", "Removal"
         ADD = "add", "New fact"
+        VALIDATE = "validate", "Validation"
 
     class Status(models.TextChoices):
         DRAFT = "draft", "Not applied yet"   # from an upload that its editor is still looking at

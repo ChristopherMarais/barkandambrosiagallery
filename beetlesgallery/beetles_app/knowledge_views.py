@@ -433,7 +433,7 @@ def _csv_rows(subjects, version):
             yield writer.writerow([
                 f.pk, f.subject, names.get(f.subject, ""), labels.get(f.section, f.section), cell(f.group), cell(f.label),
                 cell(f.aspect), f.sex, cell(f.statement), f.level, f.works, f.against, "yes" if f.disputed else "", f.agree, f.question,
-                "added" if f.by_people else "corrected" if f.edited else "",
+                "added" if f.by_people else "corrected" if f.edited else "validated" if f.validated else "",
                 cell(" | ".join(c for c, _ in said)), " | ".join(u for _, u in said if u), version])
 
 

@@ -32,4 +32,4 @@
   {% if questioning|length > 12 %}<li>and {{ questioning|length|add:"-12" }} more flags</li>{% endif %}
 </ul>
 {% endif %}
-{% if can_see_flags and n_before %}<p class="kg-note">{{ n_before }} flag{{ n_before|pluralize }} from before the correction {{ n_before|pluralize:"is,are" }} not counted.</p>{% endif %}
+{% if can_see_flags and n_before %}<p class="kg-note">{{ n_before }} flag{{ n_before|pluralize }} from before the {% if fact.validated_at and not fact.corrected_at %}validation{% elif fact.validated_at and fact.corrected_at and fact.validated_at >= fact.corrected_at %}validation{% else %}correction{% endif %} {{ n_before|pluralize:"is,are" }} not counted.</p>{% endif %}

@@ -106,6 +106,7 @@ urlpatterns = [
     path('taxonomy/facts/comments/<int:comment_id>/hide/', knowledge_views.comment_hide, name='comment_hide'),
     path('taxonomy/facts/<path:fact_id>/vote/', knowledge_views.fact_vote, name='fact_vote'),
     path('taxonomy/facts/<path:fact_id>/edit/', knowledge_edit_views.fact_edit, name='fact_edit'),
+    path('taxonomy/fact/<path:fact_id>/validate/', knowledge_edit_views.fact_validate, name='fact_validate'),
     path('taxonomy/facts/<path:fact_id>/comment/', knowledge_views.fact_comment, name='fact_comment'),
     path('taxonomy/facts/<path:fact_id>/', knowledge_views.fact_card, name='fact_card'),   # path: some ids have a slash
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/$', knowledge_views.group_page, name='group_page'),

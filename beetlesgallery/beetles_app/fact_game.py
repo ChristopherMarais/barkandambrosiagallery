@@ -574,7 +574,7 @@ class _Asked:
 
 def _base(fact):
     """How sure the release and the editors are of a fact, before anybody read the source."""
-    if fact.by_people or fact.corrected_at:
+    if fact.by_people or fact.corrected_at or fact.validated:
         return 1.0
     return rules.release_confidence(fact.level, fact.disputed, fact.against)
 
@@ -673,8 +673,8 @@ class _Taxon:
         return found
 
     def by_editor(self, fact, evidence):
-        """An editor's accepted update made this fact what it is, or gave it this source: it is settled."""
-        if fact.by_people or fact.corrected_at or evidence.edit_id:
+        """An editor's accepted update made this fact what it is, validated it, or gave it this source: it is validated."""
+        if fact.by_people or fact.corrected_at or fact.validated or evidence.edit_id:
             return True
         if self._named is None:   # the sources that updates name for a fact the release has with that source already
             named = KnowledgeEdit.objects.filter(status__in=LIVE, subject=self.subject).exclude(kind=KnowledgeEdit.Kind.REMOVE)
@@ -1774,7 +1774,7 @@ def _from_pool(player, asked, index, focus, allowed=None, group_subjects=None, s
 
 
 def _from_settled(player, asked, index, focus, allowed=None, group_subjects=None, style="mcq", level=None, adj=None, budget=None):
-    """A settled fact, for a check: one that an editor's update made what it is, or that readers agree on."""
+    """A validated fact, for a check: one that an editor validated or updated, or that readers agree on."""
     Kind = KnowledgeEdit.Kind
     updates = (KnowledgeEdit.objects.filter(status__in=LIVE, fact__isnull=False).exclude(kind=Kind.REMOVE).order_by("-pk")
                .values_list("fact_id", "source_id", "subject", "predicate", "kind")[:POOL])

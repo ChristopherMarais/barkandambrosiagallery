@@ -977,7 +977,7 @@ def _iter_live_facts(subjects, sex, is_global=False, fact_ids=None):
                         fact.level,
                         fact.works,
                         fact.disputed,
-                        fact.by_people or bool(fact.edited),
+                        fact.by_people or bool(fact.edited) or bool(fact.validated),
                     )
         return
 
@@ -1025,7 +1025,7 @@ def _iter_live_facts(subjects, sex, is_global=False, fact_ids=None):
                     fact.level,
                     fact.works,
                     fact.disputed,
-                    fact.by_people or bool(fact.edited),
+                    fact.by_people or bool(fact.edited) or bool(fact.validated),
                 )
         return
 
@@ -1075,7 +1075,7 @@ def _iter_live_facts(subjects, sex, is_global=False, fact_ids=None):
                     fact.level,
                     fact.works,
                     fact.disputed,
-                    fact.by_people or bool(fact.edited),
+                    fact.by_people or bool(fact.edited) or bool(fact.validated),
                 )
 
 
