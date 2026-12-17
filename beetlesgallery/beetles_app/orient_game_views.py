@@ -187,12 +187,15 @@ def answer(request):
         return JsonResponse({"error": "Please choose a valid orientation."}, status=400)
 
     if row.choice == rules.SKIP:
+        skipped_card, skipped_res = _result_card(request, row)
         next_row = orient_game.next_question(request.user)
         html, q = _question_card(request, next_row)
         return JsonResponse({
             "card": html,
             "q": q,
             "skipped": True,
+            "skipped_card": skipped_card,
+            "result": skipped_res,
             "chip": _chip(request.user),
             "events": [],
         })

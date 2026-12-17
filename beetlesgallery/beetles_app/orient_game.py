@@ -369,6 +369,26 @@ def answer(player, row_id, choice, seconds=None):
 def result(row):
     """Post-answer result payload shown to the player (never leaks before answering)."""
     roi = row.beetle
+    if row.choice == rules.SKIP:
+        return {
+            "id": row.pk,
+            "choice": row.choice,
+            "choice_label": "Skipped",
+            "expected": "",
+            "expected_label": "",
+            "kind": row.kind,
+            "correct": None,
+            "verdict": "skip",
+            "headline": "Skipped",
+            "detail": "No points lost.",
+            "points": 0.0,
+            "points_text": "0 pts",
+            "species_name": "",
+            "crop_small": crop_url(row.pk, roi, "small"),
+            "crop_large": crop_url(row.pk, roi, "large"),
+            "aspect_ratio": game_crops.aspect(roi),
+        }
+
     choice_label = rules.orientation_label(row.choice)
     expected_key = row.expected or rules.canonical_orientation(roi.aspect)
     verdict_obj = orient_game_scores._verdicts_for_rois([row.beetle_id]).get(row.beetle_id)
@@ -396,7 +416,7 @@ def result(row):
         else:
             headline = f"Correct: {choice_label}"
             detail = (
-                "Matches the recorded specimen label."
+                "Matches the recorded non-beetle label."
                 if expected_key == "label"
                 else f"Matches the recorded {expected_label.lower()} view."
             )
