@@ -707,6 +707,8 @@ def bulk_validate(request):
                     )
                     done = len(updated_images)
         if done:
+            from .views import clear_taxonomy_browser_cache
+            clear_taxonomy_browser_cache()
             messages.success(request, f"Validated {done} image{'s' if done != 1 else ''} and their boxed ROIs.")
         if skipped_locked:
             messages.warning(

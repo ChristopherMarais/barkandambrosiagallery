@@ -102,3 +102,10 @@ def load_knowledge_release_task(job_id):
     """Load an uploaded bulk-facts CSV/CSV.GZ or knowledge-graph release ZIP in the background (heavy queue)."""
     from beetlesgallery.beetles_app.knowledge_load_web import run_load_job
     run_load_job(job_id)
+
+
+@shared_task(ignore_result=True)
+def warm_taxonomy_browser_cache_task():
+    """Precompute and cache finite Taxonomy Browser payloads in Redis (heavy queue)."""
+    from beetlesgallery.beetles_app import taxonomy_cache
+    return taxonomy_cache.warm_all()

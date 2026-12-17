@@ -67,10 +67,10 @@ def remove_filter(context, field, value=None):
     elif field in query:
         del query[field]
 
-    # Reset pagination
-    if 'page' in query:
-        del query['page']
-        
+    # Reset pagination and strip internal fragment flag
+    query.pop('page', None)
+    query.pop('partial', None)
+
     return query.urlencode()
 
 def _split_number(value, decimals):

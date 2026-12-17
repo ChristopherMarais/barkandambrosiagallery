@@ -352,6 +352,11 @@ def recompute_consensus(beetle_id, body_part, *, subject="", body_region="", res
             if changed_rows:
                 MorphGameAnswer.objects.bulk_update(changed_rows, SCORED_FIELDS, batch_size=500)
 
+        if consensus_row is not None and consensus_row.settled:
+            from . import taxonomy_cache
+            taxonomy_cache.bump_facts_version(warm=False)
+            transaction.on_commit(taxonomy_cache.bump_facts_version)
+
     return consensus_row, changed_players
 
 

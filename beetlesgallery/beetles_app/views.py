@@ -11,6 +11,7 @@ from datetime import date, timedelta
 
 from django.db.models import Q, F
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -30,7 +31,7 @@ from django.core.files.storage import default_storage
 from django.core.management import CommandError, call_command
 
 from beetlesgallery.cache_policy import MEDIA_IMAGE_CACHE
-from . import chunked_upload, image_previews, knowledge, knowledge_edits, knowledge_people
+from . import chunked_upload, image_previews, knowledge, knowledge_edits, knowledge_people, taxonomy_cache
 from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_RECOMMEND, ANNOTATE, BOXES,
                     BROWSE_IMAGES, BULK_FACTS, FACTS, FLAG_IMAGES, LOAD_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE,
                     TAXONOMY_EDIT_AREAS, UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
@@ -653,6 +654,7 @@ def _parse_gallery_params(request):
         for p in params:
             q_copy.pop(p, None)
         q_copy.pop("page", None)
+        q_copy.pop("partial", None)
         return q_copy.urlencode()
 
     clear_size_query = _query_without("size_min", "size_max") if (size_min or size_max) else ""
@@ -786,7 +788,10 @@ def gallery(request):
     res_max = params["res_max"]
     sort = params["sort"]
 
-    is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
+    is_ajax = (
+        request.GET.get("partial") == "1"
+        or request.headers.get("x-requested-with") == "XMLHttpRequest"
+    )
     wants_ssr = request.GET.get("ssr") == "1"
 
     base_context = {
@@ -815,7 +820,9 @@ def gallery(request):
             "total_matches": None,
             "filter_groups": _build_gallery_filter_shells(active_filters),
         })
-        return render(request, "beetles/image_browser.html", base_context)
+        response = render(request, "beetles/image_browser.html", base_context)
+        patch_vary_headers(response, ("X-Requested-With",))
+        return response
 
     # 1. Define exactly what a "Sibling" is (must not be deleted)
     sibling_prefetch = Prefetch(
@@ -965,9 +972,14 @@ def gallery(request):
     }
 
     if is_ajax:
-        return render(request, "beetles/includes/gallery_results.html", context)
+        response = render(request, "beetles/includes/gallery_results.html", context)
+        response["Cache-Control"] = "private, no-store"
+        patch_vary_headers(response, ("X-Requested-With",))
+        return response
 
-    return render(request, "beetles/image_browser.html", context)
+    response = render(request, "beetles/image_browser.html", context)
+    patch_vary_headers(response, ("X-Requested-With",))
+    return response
 
 
 @area_required(DETAILS)
@@ -2016,17 +2028,13 @@ def stream_updates(request):
 
     return JsonResponse(data)
 
-TAXONOMY_BROWSER_CACHE_KEY = "taxonomy:browser_payload:v2"
-TAXONOMY_OVERVIEW_CACHE_KEY = "taxonomy:overview:v1"
-TAXONOMY_BROWSER_CACHE_TTL = 600
+TAXONOMY_BROWSER_CACHE_KEY = taxonomy_cache.LEGACY_TREE_KEY
+TAXONOMY_OVERVIEW_CACHE_KEY = taxonomy_cache.LEGACY_OVERVIEW_KEY
+TAXONOMY_BROWSER_CACHE_TTL = taxonomy_cache.CACHE_TTL
 
 
 def clear_taxonomy_browser_cache():
-    from django.core.cache import cache
-    try:
-        cache.delete_many([TAXONOMY_BROWSER_CACHE_KEY, TAXONOMY_OVERVIEW_CACHE_KEY])
-    except Exception:
-        pass
+    taxonomy_cache.invalidate_taxonomy_browser(warm=True)
 
 
 def _build_taxonomy_browser_payload():
@@ -2162,24 +2170,12 @@ def _build_taxonomy_browser_payload():
 
 def _get_taxonomy_browser_payload():
     """Return cached (tree_json, species_map_json) strings, building on cache miss."""
-    from django.core.cache import cache
-
-    payload = cache.get(TAXONOMY_BROWSER_CACHE_KEY)
-    if payload is None:
-        payload = _build_taxonomy_browser_payload()
-        cache.set(TAXONOMY_BROWSER_CACHE_KEY, payload, TAXONOMY_BROWSER_CACHE_TTL)
-    return payload
+    return taxonomy_cache.get_tree_payload()
 
 
 def _get_taxonomy_overview():
     """Return cached subfamily overview cards list, building on cache miss."""
-    from django.core.cache import cache
-
-    subfamilies = cache.get(TAXONOMY_OVERVIEW_CACHE_KEY)
-    if subfamilies is None:
-        subfamilies = knowledge.subfamilies_overview()
-        cache.set(TAXONOMY_OVERVIEW_CACHE_KEY, subfamilies, TAXONOMY_BROWSER_CACHE_TTL)
-    return subfamilies
+    return taxonomy_cache.get_overview()
 
 
 def _render_taxonomy_browser(request, *, edit_mode=False):
@@ -2256,10 +2252,8 @@ def taxonomy_edit(request):
 
 def described_names_for_species(request):
     """
-    AJAX endpoint: return all described (synonym) names natively from Postgres.
+    AJAX endpoint: return all described (synonym) names for a species from the 24h versioned cache.
     """
-    from beetlesgallery.beetles_app.models import Synonym
-
     if request.method != "GET":
         return HttpResponseNotAllowed(["GET"])
 
@@ -2267,31 +2261,17 @@ def described_names_for_species(request):
     if not species_id:
         return JsonResponse({"error": "species_id is required"}, status=400)
 
-    # O(1) Indexed Foreign Key lookup
-    synonyms = Synonym.objects.filter(taxon__valid_species_id=species_id).values(
-        "name_id", 
-        "described_scientific_name", 
-        "described_scientific_name_authority",
-        "genus", 
-        "species", 
-        "subspecies", 
-        "authority", 
-        "year"
-    )
-    names = list(synonyms)
-    for name in names:
-        # "Ratzeburg, 1837" once: the full authority usually carries its year already
-        authority, year = name["described_scientific_name_authority"] or name["authority"] or "", name["year"] or ""
-        name["authority_line"] = authority if year and year in authority else ", ".join(filter(None, [authority, year]))
-
-    return JsonResponse({"names": names})
+    names = taxonomy_cache.get_described_names(species_id)
+    response = JsonResponse({"names": names})
+    response["Cache-Control"] = "private, max-age=120"
+    return response
 
 
 def species_images(request):
     """
-    AJAX endpoint: return thumbnail URLs for all images tagged to a species.
+    AJAX endpoint: return ordered thumbnail and preview URLs for all images tagged to a species.
     GET /taxonomy/species-images/?species_id=<valid_species_id>
-    Returns: { "images": [ { "beetle_id", "thumb_url", "detail_url" }, … ] }
+    Returns: { "images": [ { "beetle_id", "thumb_url", "full_url", "detail_url" }, ... ] }
     """
     if request.method != "GET":
         return HttpResponseNotAllowed(["GET"])
@@ -2300,49 +2280,16 @@ def species_images(request):
     if not species_id:
         return JsonResponse({"error": "species_id is required"}, status=400)
 
-    # Ordered by representative-image priority (validated -> single beetle -> not label -> dorsal), deduped per ImageAsset
-    from django.db.models import Case, IntegerField, Value, When
-
-    beetles = (
-        knowledge.photo_priority_qs(
-            Beetles.objects.filter(depicts_valid_name_id=species_id, is_deleted=False, image_asset__isnull=False)
-        )
-        .annotate(
-            pref_no_thumb=Case(
-                When(image_asset__thumb_small__gt="", then=Value(0)),
-                default=Value(1),
-                output_field=IntegerField(),
-            )
-        )
-        .select_related("image_asset")
-        .order_by("pref_no_thumb", *knowledge.PHOTO_PRIORITY_ORDER)
-    )
-
-    seen_assets = set()
-    images = []
-    for b in beetles:
-        asset = b.image_asset
-        if not asset or asset.pk in seen_assets:
-            continue
-        seen_assets.add(asset.pk)
-        thumb_url = asset.thumb_small.url if asset.thumb_small else None
-        full_url = asset.preview_url or thumb_url
-        images.append({
-            "beetle_id": str(b.id),
-            "thumb_url": thumb_url,
-            "full_url": full_url,
-            "detail_url": reverse("beetle_detail", kwargs={"beetle_id": b.id}),
-        })
-
-    return JsonResponse({"images": images})
+    images = taxonomy_cache.get_species_images(species_id)
+    response = JsonResponse({"images": images})
+    response["Cache-Control"] = "private, max-age=120"
+    return response
 
 
 def taxonomy_search(request):
     """
-    AJAX endpoint: search by original genus or described scientific name via database ILIKE queries.
+    AJAX endpoint: search by original genus or described scientific name via the precomputed search index.
     """
-    from beetlesgallery.beetles_app.models import Taxon, Synonym
-
     if request.method != "GET":
         return HttpResponseNotAllowed(["GET"])
 
@@ -2351,31 +2298,13 @@ def taxonomy_search(request):
 
     if not field or not query:
         return JsonResponse({"error": "field and query are required"}, status=400)
-
-    species_ids = set()
-    matches = []
-
-    if field == "original_genus":
-        # Native ILIKE substring search on the database index
-        qs = Taxon.objects.filter(original_genus__icontains=query).values_list("valid_species_id", "original_genus")
-        for vid, genus in qs:
-            species_ids.add(vid)
-            if genus:
-                matches.append(genus.capitalize())
-
-    elif field == "described_name":
-        qs = Synonym.objects.filter(described_scientific_name__icontains=query).select_related("taxon")
-        for syn in qs:
-            if syn.taxon:
-                species_ids.add(syn.taxon.valid_species_id)
-            matches.append(syn.described_scientific_name)
-    else:
+    if field not in ("original_genus", "described_name"):
         return JsonResponse({"error": "invalid field"}, status=400)
 
-    return JsonResponse({
-        "species_ids": sorted(species_ids),
-        "matches": sorted(set(matches))[:20] 
-    })
+    payload = taxonomy_cache.taxonomy_search_fast(field, query)
+    response = JsonResponse(payload)
+    response["Cache-Control"] = "private, max-age=120"
+    return response
 
 
 def _build_annotate_filter_context():

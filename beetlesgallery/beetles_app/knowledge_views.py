@@ -27,7 +27,7 @@ from django.utils.http import urlencode
 from django.utils.text import slugify
 from django.views.decorators.http import require_GET, require_POST
 
-from . import knowledge, knowledge_edits as edits, knowledge_people as people, morph_game, morph_glossary
+from . import knowledge, knowledge_edits as edits, knowledge_people as people, morph_game, morph_glossary, taxonomy_cache
 from .areas import FACTS, FACTS_COMMENT, FACTS_VOTE, TAXONOMY_BROWSE, TAXONOMY_DOWNLOAD, area_required
 from .knowledge_models import (KnowledgeComment, KnowledgeConflict, KnowledgeEvidence, KnowledgeFact, KnowledgeOpenGroup,
                                KnowledgeTaxon, KnowledgeVote, TaxonEditLock)
@@ -74,29 +74,43 @@ def tabs_of(url, mode, tree):
             TAB_CURRENT_KEY: "browse"}
 
 
+def _no_store_fragment(response):
+    """Prevent browser HTTP caches from storing bare HTML fragments or reusing them across full-page navigations."""
+    response["Cache-Control"] = "private, no-store"
+    patch_vary_headers(response, ("X-Requested-With",))
+    return response
+
+
 @area_required(TAXONOMY_BROWSE)
 @require_GET
 def species_page(request, species_id):
-    taxon = get_object_or_404(Taxon, valid_species_id=species_id)
     mode = editing(request)   # worked out here, not read back from the sections: without a release there are none
-    context = {"taxon": taxon, "title": taxon.scientific_name, "authority": taxon.scientific_name_authority, "csv_args": species_id,
-               "editing": mode, **knowledge.sections(knowledge.species_subject(species_id), request.user, mode, species=taxon)}
-    images, n_images = knowledge.images(species_id)
-    lead = images[0] if images else None
-    lead_beetle_id = lead["beetle_id"] if lead else ""
-    lead_bbox = lead.get("bbox") if lead else None
-    context["lead_bbox"] = lead_bbox
-    context["morph_pins"] = morph_game.species_pins(species_id, lead_beetle_id) if lead_beetle_id and lead_bbox else []
-    if request.GET.get("panel"):
-        return render(request, "beetles/includes/taxon_facts.html", {**context, "panel": True})
-    context["images"], context["n_images"] = images, n_images
-    names = (("genus", taxon.genus), ("species", taxon.species), ("subspecies", taxon.subspecies))
-    context["all_images"] = urlencode([(rank, name) for rank, name in names if name])
-    context["tree"] = urlencode({"species": species_id})
-    context["names"] = taxon.synonyms.order_by("year", "described_scientific_name")
-    context["above"] = [(rank, getattr(taxon, rank)) for rank in ("subfamily", "tribe", "genus") if getattr(taxon, rank)]
-    context["before"], context["after"] = knowledge.beside("species", "", taxon)
-    return render(request, "beetles/taxon_page.html", {**context, **tabs_of(reverse("species_page", args=[species_id]), mode, context["tree"])})
+    is_panel = bool(request.GET.get("panel"))
+    if not mode:
+        base = taxonomy_cache.get_species_panel_data(species_id)
+        context = taxonomy_cache.overlay_user_votes(base, request.user, knowledge.species_subject(species_id))
+    else:
+        taxon = get_object_or_404(Taxon, valid_species_id=species_id)
+        context = {"taxon": taxon, "title": taxon.scientific_name, "authority": taxon.scientific_name_authority, "csv_args": species_id,
+                   "editing": mode, **knowledge.sections(knowledge.species_subject(species_id), request.user, mode, species=taxon)}
+        images, n_images = knowledge.images(species_id)
+        lead = images[0] if images else None
+        lead_beetle_id = lead["beetle_id"] if lead else ""
+        lead_bbox = lead.get("bbox") if lead else None
+        context["lead_bbox"] = lead_bbox
+        context["morph_pins"] = morph_game.species_pins(species_id, lead_beetle_id) if lead_beetle_id and lead_bbox else []
+        context["images"], context["n_images"] = images, n_images
+        names = (("genus", taxon.genus), ("species", taxon.species), ("subspecies", taxon.subspecies))
+        context["all_images"] = urlencode([(rank, name) for rank, name in names if name])
+        context["tree"] = urlencode({"species": species_id})
+        context["names"] = taxon.synonyms.order_by("year", "described_scientific_name")
+        context["above"] = [(rank, getattr(taxon, rank)) for rank in ("subfamily", "tribe", "genus") if getattr(taxon, rank)]
+        context["before"], context["after"] = knowledge.beside("species", "", taxon)
+    if is_panel:
+        return _no_store_fragment(render(request, "beetles/includes/taxon_facts.html", {**context, "panel": True}))
+    response = render(request, "beetles/taxon_page.html", {**context, **tabs_of(reverse("species_page", args=[species_id]), mode, context["tree"])})
+    patch_vary_headers(response, ("X-Requested-With",))
+    return response
 
 
 @area_required(TAXONOMY_BROWSE)
@@ -105,7 +119,7 @@ def taxon_find(request):
     """The search box on the pages. ?list=1: the suggestions; otherwise straight to the best one."""
     found = knowledge.find(request.GET.get("q", ""))
     if request.GET.get("list"):
-        return render(request, "beetles/includes/taxon_found.html", {"found": found, "q": request.GET.get("q", "")})
+        return _no_store_fragment(render(request, "beetles/includes/taxon_found.html", {"found": found, "q": request.GET.get("q", "")}))
     return redirect(found[0]["link"] if found else "taxonomy_browser")
 
 
@@ -132,32 +146,42 @@ def morphology_glossary(request):
 @area_required(TAXONOMY_BROWSE)
 @require_GET
 def group_page(request, rank, name):
-    name = _group(rank, name)
-    qs = Taxon.objects.filter(**{rank: name})
-    first = qs.first()
     mode = editing(request)
-    children = knowledge.children(rank, name)
-    glance_species = qs.count()
-    if rank == "subfamily":
-        genera_count = qs.filter(genus__gt="").values("genus").distinct().count()
-        glance_counts = [("Tribes", len(children)), ("Genera", genera_count), ("Species", glance_species)]
-    elif rank in ("tribe", "subtribe"):
-        glance_counts = [("Genera", len(children)), ("Species", glance_species)]
+    is_panel = bool(request.GET.get("panel"))
+    if not mode:
+        base = taxonomy_cache.get_group_panel_data(rank, name)
+        name = base["title"]
+        context = taxonomy_cache.overlay_user_votes(base, request.user, f"{rank}:{name}")
     else:
-        glance_counts = [("Species", len(children))]
-    context = {"rank": rank, "title": name, "children": children, "below": knowledge.BELOW[rank],
-               "below_title": {"species": "Species", "genus": "Genera", "tribe": "Tribes"}[knowledge.BELOW[rank]],
-               "glance_species": glance_species, "glance_counts": glance_counts,
-               "editing": mode, **knowledge.sections(f"{rank}:{name}", request.user, mode)}
-    context["images"] = [card for card in context["children"] if card["thumb"] or card["full"]][:4]   # one of each of four of its taxa
-    context["before"], context["after"] = knowledge.beside(rank, name, first)
-    context["all_images"] = urlencode({rank: name})
-    context["above"] = [(r, getattr(first, r)) for r in ("subfamily", "tribe", "genus")
-                        if people.RANKS.index(r) < people.RANKS.index(rank) and getattr(first, r)]
-    context["tree"] = urlencode([*context["above"], (rank, name)])
-    template = "beetles/includes/taxon_group_panel.html" if request.GET.get("panel") else "beetles/taxon_page.html"
-    return render(request, template, {**context, "panel": bool(request.GET.get("panel")),
-                                      **tabs_of(reverse("group_page", args=[rank, name]), mode, context["tree"])})
+        name = _group(rank, name)
+        qs = Taxon.objects.filter(**{rank: name})
+        first = qs.first()
+        children = knowledge.children(rank, name)
+        glance_species = qs.count()
+        if rank == "subfamily":
+            genera_count = qs.filter(genus__gt="").values("genus").distinct().count()
+            glance_counts = [("Tribes", len(children)), ("Genera", genera_count), ("Species", glance_species)]
+        elif rank in ("tribe", "subtribe"):
+            glance_counts = [("Genera", len(children)), ("Species", glance_species)]
+        else:
+            glance_counts = [("Species", len(children))]
+        context = {"rank": rank, "title": name, "children": children, "below": knowledge.BELOW[rank],
+                   "below_title": {"species": "Species", "genus": "Genera", "tribe": "Tribes"}[knowledge.BELOW[rank]],
+                   "glance_species": glance_species, "glance_counts": glance_counts,
+                   "editing": mode, **knowledge.sections(f"{rank}:{name}", request.user, mode)}
+        context["images"] = [card for card in context["children"] if card["thumb"] or card["full"]][:4]   # one of each of four of its taxa
+        context["before"], context["after"] = knowledge.beside(rank, name, first)
+        context["all_images"] = urlencode({rank: name})
+        context["above"] = [(r, getattr(first, r)) for r in ("subfamily", "tribe", "genus")
+                            if people.RANKS.index(r) < people.RANKS.index(rank) and getattr(first, r)]
+        context["tree"] = urlencode([*context["above"], (rank, name)])
+    template = "beetles/includes/taxon_group_panel.html" if is_panel else "beetles/taxon_page.html"
+    response = render(request, template, {**context, "panel": is_panel,
+                                          **tabs_of(reverse("group_page", args=[rank, name]), mode, context["tree"])})
+    if is_panel:
+        return _no_store_fragment(response)
+    patch_vary_headers(response, ("X-Requested-With",))
+    return response
 
 
 @area_required(TAXONOMY_BROWSE)
@@ -214,7 +238,7 @@ def card(request, fact, **more):
     can_see_flags = people.is_editor(request.user) or can_edit_this
     can_edit = mode and can_edit_this and fact.in_release and not fact.removed and not locked_by
     open_flag = bool(request.GET.get("flag") or more.get("draft_reason"))
-    return render(request, "beetles/includes/fact_card.html", {
+    return _no_store_fragment(render(request, "beetles/includes/fact_card.html", {
         "fact": fact, "others": others_list,
         "shown": SOURCES_SHOWN if every and not request.GET.get("all") else max(n.values(), default=0), "every": every,
         "sources": listed[True], "n_sources": n.get(True, 0), "against": listed[False], "n_against": n.get(False, 0),
@@ -223,7 +247,7 @@ def card(request, fact, **more):
         "code": edits.code_of(fact),
         "boxes": boxes(fact.predicate, fact.section, {**edits.parts_of(fact), **draft})
         if can_edit and fact.predicate in SENTENCES else [], **more,
-    }, status=status_code if status_code is not None else (400 if more.get("error") else 200))
+    }, status=status_code if status_code is not None else (400 if more.get("error") else 200)))
 
 
 def _changed(request, fact, change):
@@ -270,6 +294,7 @@ def group_open(request, rank, name):
         KnowledgeOpenGroup.objects.get_or_create(subject=f"{rank}:{name}", defaults={"opened_by": request.user})
     else:
         KnowledgeOpenGroup.objects.filter(subject=f"{rank}:{name}").delete()
+    taxonomy_cache.bump_facts_version()
     if request.POST.get("panel") == "1":
         return JsonResponse({"ok": True})
     return redirect(reverse("group_page", args=[rank, name]) + "?edit=1")   # the box is on the Edit side
@@ -344,11 +369,11 @@ def group_shared(request, rank, name):
     mode = editing(request)
     shared_section = {"hosts": "hosts", "fungi": "fungi", "enemies": "organisms", "places": "places", "traits": "traits"}.get(asked["kind"], "")
     can_edit_shared = mode and shared_section in people.editable_sections(request.user)
-    return render(request, "beetles/includes/fact_sharing.html", {
+    return _no_store_fragment(render(request, "beetles/includes/fact_sharing.html", {
         "rank": rank, "name": name, "about": found["about"], "value": asked["value"], "italic": asked["level"] in ("genus", "species"), "sex": asked["sex"],
         "sources": found["sources"], "n_sources": len(found["sources"]),
         "has": shown_has, "has_items": has_items, "n_has": len(found["has"]), "others": found["others"][:shown], "n_others": len(found["others"]),
-        "editing": mode, "can_edit_shared": can_edit_shared})
+        "editing": mode, "can_edit_shared": can_edit_shared}))
 
 
 @area_required(TAXONOMY_DOWNLOAD)

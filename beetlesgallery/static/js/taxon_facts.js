@@ -107,6 +107,7 @@
   // Once the box is closed after a change: the lists behind it as they are now
   function showAgain() {
     outdated = false;
+    if (window.taxonomyClientCache) window.taxonomyClientCache.clear();
     var panel = document.querySelector("[data-kg-url]");
     if (panel) window.loadTaxonFacts(panel, panel.dataset.kgUrl); else location.reload();
   }
@@ -129,9 +130,15 @@
   function parse(html) {
     var box = document.createElement("template");
     box.innerHTML = html;
-    if (box.content.querySelector("[data-kg-changed]")) outdated = true;
+    if (box.content.querySelector("[data-kg-changed]")) {
+      outdated = true;
+      if (window.taxonomyClientCache) window.taxonomyClientCache.clear();
+    }
     var tally = box.content.querySelector("[data-kg-tally]");
-    if (tally) showVotes(tally.dataset.kgTally, tally.content.firstElementChild);
+    if (tally) {
+      showVotes(tally.dataset.kgTally, tally.content.firstElementChild);
+      if (window.taxonomyClientCache) window.taxonomyClientCache.clear();
+    }
     return box.content;
   }
 
@@ -740,9 +747,12 @@
   };
 
   // For the taxonomy browser: put the facts of a species, or the whole panel of a group, into an element.
+  var panelLoadSeq = 0;
   window.loadTaxonFacts = function (element, url) {
     element.dataset.kgUrl = url;
-    beginTabLoad();
+    var mySeq = ++panelLoadSeq;
+    element.dataset.kgSeq = String(mySeq);
+
     function rescuePanelCollapsibles() {
       var taxDet = document.getElementById("taxonomy-details-section");
       var syn = document.getElementById("synonyms-section");
@@ -758,32 +768,50 @@
       }
       return { taxDet: taxDet, syn: syn };
     }
-    return fetch(inMode(url + "?panel=1")).then(read)
-      .then(function (html) {
-        if (!element.isConnected) return;
-        var rescued = rescuePanelCollapsibles();
-        element.innerHTML = html;
-        var glance = element.querySelector('[data-testid="glance-collapsible"]');
-        if (glance) {
-          if (rescued.taxDet) {
-            glance.insertAdjacentElement("afterend", rescued.taxDet);
-            if (rescued.syn) rescued.taxDet.insertAdjacentElement("afterend", rescued.syn);
-          } else if (rescued.syn) {
-            glance.insertAdjacentElement("afterend", rescued.syn);
-          }
-        } else if (rescued.taxDet || rescued.syn) {
-          var kgRoot = element.querySelector(".kg");
-          if (kgRoot) {
-            if (rescued.syn) kgRoot.prepend(rescued.syn);
-            if (rescued.taxDet) kgRoot.prepend(rescued.taxDet);
-          }
+
+    function applyPanelHtml(html) {
+      if (!element.isConnected || Number(element.dataset.kgSeq) !== mySeq) return;
+      var rescued = rescuePanelCollapsibles();
+      element.innerHTML = html;
+      var glance = element.querySelector('[data-testid="glance-collapsible"]');
+      if (glance) {
+        if (rescued.taxDet) {
+          glance.insertAdjacentElement("afterend", rescued.taxDet);
+          if (rescued.syn) rescued.taxDet.insertAdjacentElement("afterend", rescued.syn);
+        } else if (rescued.syn) {
+          glance.insertAdjacentElement("afterend", rescued.syn);
         }
-        window.highlightFlaggedSections(element);
-        initLeadMorphPins(element);
-        if (window.progressiveImages) window.progressiveImages(element);   // its large photos, sharp
-      })
+      } else if (rescued.taxDet || rescued.syn) {
+        var kgRoot = element.querySelector(".kg");
+        if (kgRoot) {
+          if (rescued.syn) kgRoot.prepend(rescued.syn);
+          if (rescued.taxDet) kgRoot.prepend(rescued.taxDet);
+        }
+      }
+      window.highlightFlaggedSections(element);
+      initLeadMorphPins(element);
+      if (window.progressiveImages) window.progressiveImages(element);   // its large photos, sharp
+    }
+
+    var fetchUrl = inMode(url + "?panel=1");
+    var clientCache = (!isEditMode() && window.taxonomyClientCache) ? window.taxonomyClientCache : null;
+    if (clientCache) {
+      var hit = clientCache.getPanel(fetchUrl);
+      if (typeof hit === "string") {
+        applyPanelHtml(hit);
+        return Promise.resolve();
+      }
+    }
+
+    beginTabLoad();
+    var req = clientCache
+      ? clientCache.fetchPanel(fetchUrl)
+      : fetch(fetchUrl, { credentials: "same-origin" }).then(read);
+
+    return req
+      .then(applyPanelHtml)
       .catch(function () {
-        if (!element.isConnected) return;
+        if (!element.isConnected || Number(element.dataset.kgSeq) !== mySeq) return;
         rescuePanelCollapsibles();
         element.innerHTML = '<p class="kg-note">The facts could not be loaded.</p>';
       })
