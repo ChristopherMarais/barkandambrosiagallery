@@ -1,13 +1,14 @@
 {% load fact_game_tags %}
 {% comment %}
-Result card after answering a Morphology question (check_photo or match_beetle).
+Result card after answering a Morphology question (Morpho Locate or Morpho Pair).
 {% endcomment %}
-{% with part_label=body_part_display|default:body_part small_url=photo.small|default:crop_small large_url=photo.large|default:crop_large view_label=photo.view|default:question.aspect match_list=match_photos|default:photos %}
+{% with part_label=body_part_display|default:body_part small_url=photo.small|default:crop_small large_url=photo.large|default:crop_large match_list=match_photos|default:photos %}
 <div class="mg-card" data-testid="mg-result">
   {% if terms %}<div hidden data-mg-terms-json>{{ terms|json_script:"mg-card-terms" }}</div>{% endif %}
 
   <div class="mg-play-grid {% if format == 'match_beetle' or match_list %}mg-play-grid--match{% else %}mg-play-grid--locate{% endif %}">
     <div class="mg-area-prompt">
+      <div class="card-label">{% if mode_label %}{{ mode_label }}{% elif format == 'match_beetle' or match_list %}Morpho Pair{% else %}Morpho Locate{% endif %}</div>
       <p class="mg-verdict {% if verdict == 'right' or verdict == 'not_visible_agreed' %}mg-verdict-right{% elif verdict == 'wrong' or verdict == 'pin_missed' %}mg-verdict-wrong{% else %}mg-verdict-open{% endif %}" data-testid="mg-verdict">
         <i class="fi {% if verdict == 'wrong' or verdict == 'pin_missed' %}fi-rr-cross-small{% else %}fi-rr-check{% endif %}" aria-hidden="true"></i>
         <span>
@@ -83,7 +84,7 @@ Result card after answering a Morphology question (check_photo or match_beetle).
       {% if format == "match_beetle" or match_list %}
       <div class="mg-match-grid" data-testid="mg-match-results">
         {% for p in match_list %}
-        {% with p_small=p.small|default:p.crop_small p_large=p.large|default:p.crop_large p_view=p.view|default:p.aspect p_state=p.recorded_state|default:p.state %}
+        {% with p_small=p.small|default:p.crop_small p_large=p.large|default:p.crop_large p_state=p.recorded_state|default:p.state %}
         <div class="mg-match-result-tile{% if p.is_target %} is-target{% endif %}{% if p.is_mine or p.is_picked %} is-mine{% endif %}" data-testid="mg-result-slot-{{ p.slot }}">
           <div class="mg-match-frame" data-mg="photo-wrap" data-crop-pad="0.25">
             <div class="mg-photo-canvas mg-match-canvas" data-mg="photo-canvas"{% if p.ar %} style="aspect-ratio:{{ p.ar }};"{% endif %}>
@@ -94,7 +95,6 @@ Result card after answering a Morphology question (check_photo or match_beetle).
               </div>
               {% endif %}
             </div>
-            {% if p_view %}<span class="mg-view-pill">{{ p_view }}</span>{% endif %}
             {% if areas.game_flag %}
             <button type="button" class="mg-tile-flag hit-area" data-mg-report-open
               data-row-id="{{ row.pk|default:answer_id }}" data-slot="{{ p.slot }}" data-answered="1"
@@ -106,7 +106,7 @@ Result card after answering a Morphology question (check_photo or match_beetle).
             <button type="button" class="mg-tile-zoom hit-area" data-mg="zoom-open"
               data-zoom-src="{{ p_large|default:p_small }}"
               data-zoom-slot="{{ p.slot }}"
-              data-zoom-label="{{ p.species_name|default:'Specimen' }}{% if p_view %} &middot; {{ p_view }}{% endif %}"
+              data-zoom-label="{{ p.species_name|default:'Specimen' }}"
               title="Inspect specimen (Q)" aria-label="Inspect specimen">
               <i class="fi fi-rr-expand" aria-hidden="true"></i>
             </button>
@@ -127,7 +127,6 @@ Result card after answering a Morphology question (check_photo or match_beetle).
       </div>
       {% elif small_url or large_url %}
       <div class="mg-photo-wrap" data-mg="photo-wrap" data-crop-pad="0.25" data-needs-pin="0">
-        {% if view_label %}<span class="mg-view-pill">{{ view_label }}</span>{% endif %}
         <div class="mg-photo-top-right">
           <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" hidden>
             <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>

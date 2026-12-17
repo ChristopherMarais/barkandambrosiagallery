@@ -95,6 +95,192 @@ class MorphRulesTests(SimpleTestCase):
         for term in ("frons", "pronotum", "scutellum", "protibia", "head", "body", "legs", "uniseriate"):
             self.assertEqual(rules.indefinite_article(term), "a", term)
 
+    def test_canonical_submode_aliases_and_mode_labels(self):
+        self.assertEqual(rules.canonical_submode("locate"), "locate")
+        self.assertEqual(rules.canonical_submode("CHECK_PHOTO"), "locate")
+        self.assertEqual(rules.canonical_submode("match"), "match")
+        self.assertEqual(rules.canonical_submode("pair"), "match")
+        self.assertEqual(rules.canonical_submode("match_beetle"), "match")
+        self.assertEqual(rules.canonical_submode(""), "")
+        self.assertEqual(rules.canonical_submode("other"), "")
+        self.assertEqual(rules.MODE_LABELS[rules.CHECK_PHOTO], "Morpho Locate")
+        self.assertEqual(rules.MODE_LABELS[rules.MATCH_BEETLE], "Morpho Pair")
+
+    def test_aspect_hides_part_and_compatibility_across_orientations(self):
+        # Ventral hides strictly dorsal/upper-surface structures (including elytral suture, not gular/antennal sutures)
+        for part, reg in (
+            ("pronotum", "thorax"),
+            ("pronotal disc", "thorax"),
+            ("elytra", "elytra"),
+            ("elytron", "elytra"),
+            ("elytral declivity", "elytra"),
+            ("declivity", "elytra"),
+            ("scutellum", "scutellum"),
+            ("interstriae", "elytra"),
+            ("striae", "elytra"),
+            ("dorsum", "body"),
+            ("mesonotum", "thorax"),
+            ("metanotum", "thorax"),
+            ("humeral callus", "elytra"),
+            ("elytral suture", "elytra"),
+            ("suture", "elytra"),
+        ):
+            self.assertTrue(rules.aspect_hides_part("ventral", part, reg), f"ventral should hide {part}")
+            self.assertEqual(rules.aspect_compatibility("ventral", part, reg), "hidden")
+            self.assertEqual(rules.aspect_score("ventral", reg, part), -1)
+        for part, reg in (
+            ("prosternum", "thorax"),
+            ("metaventrite", "thorax"),
+            ("abdominal ventrites", "abdomen"),
+            ("protibia", "legs"),
+            ("gular suture", "head"),
+            ("antennal club suture", "antenna"),
+        ):
+            self.assertFalse(rules.aspect_hides_part("ventral", part, reg), f"ventral should show {part}")
+
+        # Dorsal hides ventral/underside and facial/mouthpart structures, without breaking word boundaries
+        for part, reg in (
+            ("ventrite", "abdomen"),
+            ("sternite", "abdomen"),
+            ("prosternum", "thorax"),
+            ("mesosternum", "thorax"),
+            ("metasternum", "thorax"),
+            ("metaventrite", "thorax"),
+            ("procoxa", "legs"),
+            ("trochanter", "legs"),
+            ("abdomen", "abdomen"),
+            ("frons", "head"),
+            ("epistoma", "head"),
+            ("clypeus", "head"),
+            ("mandible", "head"),
+            ("labrum", "head"),
+            ("maxilla", "head"),
+            ("mentum", "head"),
+            ("submentum", "head"),
+            ("gula", "head"),
+            ("mouthparts", "head"),
+            ("oral cavity", "head"),
+        ):
+            self.assertTrue(rules.aspect_hides_part("dorsal", part, reg), f"dorsal should hide {part}")
+            self.assertEqual(rules.aspect_compatibility("dorsal", part, reg), "hidden")
+        for part, reg in (
+            ("pronotum", "thorax"),
+            ("elytra", "elytra"),
+            ("elytral declivity", "elytra"),
+            ("femoral tooth", "legs"),
+            ("triangular pronotum", "thorax"),
+            ("abdominal tergite", "abdomen"),
+        ):
+            self.assertFalse(rules.aspect_hides_part("dorsal", part, reg), f"dorsal should not hide {part}")
+
+        # Posterior hides anterior/head structures
+        for part, reg in (
+            ("head", "head"),
+            ("frons", "head"),
+            ("eye", "head"),
+            ("antenna", "antenna"),
+            ("antennal club", "antenna"),
+            ("funicle", "antenna"),
+            ("scape", "antenna"),
+            ("epistoma", "head"),
+            ("clypeus", "head"),
+            ("mandible", "head"),
+            ("mouthparts", "head"),
+            ("pronotal anterior margin", "thorax"),
+            ("anterior margin", "thorax"),
+        ):
+            self.assertTrue(rules.aspect_hides_part("posterior", part, reg), f"posterior should hide {part}")
+        self.assertFalse(rules.aspect_hides_part("posterior", "elytral declivity", "elytra"))
+        self.assertEqual(rules.aspect_compatibility("posterior", "elytral declivity", "elytra"), "preferred")
+
+        # Frontal hides posterior/rear/abdominal structures
+        for part, reg in (
+            ("elytral declivity", "elytra"),
+            ("declivity", "elytra"),
+            ("elytral apex", "elytra"),
+            ("abdomen", "abdomen"),
+            ("ventrite", "abdomen"),
+            ("sternite", "abdomen"),
+            ("scutellum", "scutellum"),
+            ("posterior margin", "elytra"),
+        ):
+            self.assertTrue(rules.aspect_hides_part("frontal", part, reg), f"frontal should hide {part}")
+        self.assertFalse(rules.aspect_hides_part("frontal", "frons", "head"))
+        self.assertEqual(rules.aspect_compatibility("frontal", "frons", "head"), "preferred")
+
+        # Oblique (including compound "dorso-lateral" / "3/4") shows dorsal+lateral, hides ventral underside
+        for raw_oblique in ("oblique", "dorso-lateral", "3/4 view"):
+            self.assertFalse(rules.aspect_hides_part(raw_oblique, "pronotum", "thorax"))
+            self.assertFalse(rules.aspect_hides_part(raw_oblique, "elytral declivity", "elytra"))
+            for part, reg in (
+                ("prosternum", "thorax"),
+                ("mesosternum", "thorax"),
+                ("metasternum", "thorax"),
+                ("metaventrite", "thorax"),
+                ("coxa", "legs"),
+                ("ventrite", "abdomen"),
+                ("sternite", "abdomen"),
+                ("gula", "head"),
+                ("mentum", "head"),
+            ):
+                self.assertTrue(rules.aspect_hides_part(raw_oblique, part, reg), f"{raw_oblique} should hide {part}")
+
+        # Lateral profile stays usable across body parts; label hides all; unknown "" is neutral fallback
+        for part, reg in (("pronotum", "thorax"), ("elytral declivity", "elytra"), ("frons", "head"), ("protibia", "legs")):
+            self.assertFalse(rules.aspect_hides_part("lateral", part, reg))
+            self.assertTrue(rules.aspect_hides_part("label", part, reg))
+            self.assertFalse(rules.aspect_hides_part("", part, reg))
+            self.assertEqual(rules.aspect_compatibility("", part, reg), "unknown")
+            self.assertEqual(rules.aspect_score("", reg, part), 0)
+            self.assertGreater(rules.aspect_score("lateral", reg, part), rules.aspect_score("", reg, part))
+
+    def test_parse_negated_state_and_contradicts_positive_state(self):
+        # Leading negation forms + "absent" on presence
+        for raw, expected in (
+            ("not concave", "concave"),
+            ("NOT   Convex ", "convex"),
+            ("non-carinate", "carinate"),
+            ("non-contiguous", "contiguous"),
+            ("without spines", "spines"),
+            ("lacking setae", "setae"),
+            ("no carina", "carina"),
+            ("absent", "present"),
+        ):
+            self.assertEqual(rules.parse_negated_state(raw), expected, raw)
+            self.assertTrue(rules.is_negated_state(raw), raw)
+        self.assertEqual(rules.parse_negated_state("absent", aspect="presence"), "present")
+
+        # Strict word boundaries: ordinary positive words MUST NOT be misparsed as negated
+        for positive in ("notched", "nodule", "nodulose", "normal", "non", "non-", "smooth", "concave", ""):
+            self.assertIsNone(rules.parse_negated_state(positive), positive)
+            self.assertFalse(rules.is_negated_state(positive), positive)
+
+        # contradicts_positive_state priority and safety rules
+        self.assertEqual(rules.contradicts_positive_state("concave", ["not concave"]), "explicit_negation")
+        self.assertEqual(rules.contradicts_positive_state("present", ["absent"]), "explicit_negation")
+        self.assertEqual(rules.contradicts_positive_state("carinate", ["non-carinate"]), "explicit_negation")
+        self.assertEqual(rules.contradicts_positive_state("concave", ["not concave", "flat"]), "explicit_negation")
+        self.assertEqual(rules.contradicts_positive_state("concave", ["flat"]), "contrasting_positive")
+        self.assertEqual(rules.contradicts_positive_state("notched", ["smooth"]), "contrasting_positive")
+        self.assertEqual(rules.contradicts_positive_state("notched", ["not notched"]), "explicit_negation")
+
+        # Unrelated negations ("not convex" for "concave", "not concave" for "flat"/"convex") MUST be rejected
+        self.assertIsNone(rules.contradicts_positive_state("concave", ["not convex"]))
+        self.assertIsNone(rules.contradicts_positive_state("flat", ["not concave"]))
+        self.assertIsNone(rules.contradicts_positive_state("convex", ["not concave"]))
+        # Sharing the target positive state (even alongside a negation) MUST be rejected
+        self.assertIsNone(rules.contradicts_positive_state("concave", ["concave", "not concave"]))
+        # Negated target itself MUST be rejected
+        self.assertIsNone(rules.contradicts_positive_state("not concave", ["flat"]))
+
+        # Spotlight MCQ decoy validation
+        self.assertTrue(rules.is_valid_mcq_decoy("concave", "flat"))
+        self.assertTrue(rules.is_valid_mcq_decoy("concave", "not concave"))
+        self.assertTrue(rules.is_valid_mcq_decoy("present", "absent"))
+        self.assertFalse(rules.is_valid_mcq_decoy("concave", "concave"))
+        self.assertFalse(rules.is_valid_mcq_decoy("concave", "not convex"))
+        self.assertFalse(rules.is_valid_mcq_decoy("flat", "not concave"))
+
     def test_preferred_aspects_and_aspect_scoring(self):
         self.assertEqual(rules.preferred_aspects("head", "frons")[0], "frontal")
         self.assertEqual(rules.preferred_aspects("elytra", "elytral declivity")[0], "posterior")
@@ -537,6 +723,20 @@ class MorphEngineAndSecurityTests(MorphGameBase):
         self.assertEqual(ans2.pk, ans.pk)
 
         # Closed group mismatch does not crash (silently skips vote when group is not open)
+        # Frons is hidden in dorsal views, so give M-1 a frontal specimen photo for region="head"
+        frontal_img = make_image(is_validated=True)
+        make_beetle(
+            image=frontal_img,
+            taxon=data["M-1"]["taxon"],
+            bbox=None,
+            bbox_is_validated=True,
+            aspect="frontal",
+            bbox_x=0.1,
+            bbox_y=0.2,
+            bbox_width=0.5,
+            bbox_height=0.5,
+        )
+        morph_game.clear_cache()
         KnowledgeOpenGroup.objects.all().delete()
         row_closed = morph_game.next_question(self.player, submode="locate", region="head")
         ans_closed, fresh_closed = morph_game.answer(self.player, row_closed.pk, "none", pin_x=0.5, pin_y=0.2)
@@ -1209,28 +1409,44 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
                 bbox_x=0.1, bbox_y=0.1, bbox_width=0.5, bbox_height=0.5,
             )
 
-        # 1. Higher proof count beats better angle, higher resolution, and single-beetle status
-        b_proof3 = add_photo(aspect="ventral", w=400, h=400, multi=True)
+        # 0. A ventral photo hides pronotum and MUST be skipped even with 3 quality proofs
+        b_ventral_proof3 = add_photo(aspect="ventral", w=2000, h=2000, multi=False)
+        ModelPrediction.objects.create(
+            roi=b_ventral_proof3, valid_species_id="RANK-1", confidence=0.95, model_name="ibbi-test", model_version="v1",
+        )
+        self._make_check_answer(self.other, b_ventral_proof3, idx=100, correct=True)
+        self._make_check_answer(self.other, b_ventral_proof3, idx=101, correct=True)
+
+        b_proof1_best_rest = add_photo(aspect="dorsal", w=2000, h=2000, multi=False)
+        morph_game.clear_cache()
+        row0 = morph_game.next_question(self.player, submode="locate", region="thorax")
+        self.assertEqual(row0.beetle_id, str(b_proof1_best_rest.id))
+        row0.delete()
+        b_ventral_proof3.delete()
+
+        # 1. Among angle-compatible views, higher proof count beats better angle, higher resolution, and single-beetle status
+        b_proof3 = add_photo(aspect="lateral", w=400, h=400, multi=True)
         ModelPrediction.objects.create(
             roi=b_proof3, valid_species_id="RANK-1", confidence=0.92, model_name="ibbi-test", model_version="v1",
         )
         self._make_check_answer(self.other, b_proof3, idx=1, correct=True)
         self._make_check_answer(self.other, b_proof3, idx=2, correct=True)
+        morph_game.clear_cache()
 
-        b_proof1_best_rest = add_photo(aspect="dorsal", w=2000, h=2000, multi=False)
         row1 = morph_game.next_question(self.player, submode="locate", region="thorax")
         self.assertEqual(row1.beetle_id, str(b_proof3.id))
         row1.delete()
         b_proof3.delete()
 
-        # 2. Equal proof count -> better angle match (dorsal for pronotum) beats higher resolution
+        # 2. Equal proof count -> better angle match (dorsal for pronotum) beats lateral with higher resolution
         b_dorsal_small = add_photo(aspect="dorsal", w=400, h=400, multi=True)
-        b_ventral_huge = add_photo(aspect="ventral", w=3000, h=3000, multi=False)
+        b_lateral_huge = add_photo(aspect="lateral", w=3000, h=3000, multi=False)
         b_proof1_best_rest.delete()
+        morph_game.clear_cache()
         row2 = morph_game.next_question(self.player, submode="locate", region="thorax")
         self.assertEqual(row2.beetle_id, str(b_dorsal_small.id))
         row2.delete()
-        b_ventral_huge.delete()
+        b_lateral_huge.delete()
 
         # 3. Equal proof count & angle -> higher crop pixel resolution beats single-beetle status
         b_dorsal_sharp_multi = add_photo(aspect="dorsal", w=1600, h=1200, multi=True)
@@ -1748,5 +1964,336 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
             "@media (min-width: 64rem)",
         ):
             self.assertIn(token, css_src)
+        self.assertNotIn(".mg-view-pill", css_src)
         self.assertNotIn("\u2014", html)
         self.assertNotIn("&mdash;", html)
+
+
+# ---------------------------------------------------------------------------
+# Split Modes (Morpho Locate / Morpho Pair), Orientation Filtering & Smart Negation
+# ---------------------------------------------------------------------------
+class MorphSplitOrientationAndNegationTests(MorphGameBase):
+    def test_dedicated_locate_and_pair_routes_gating_labels_and_zero_orientation_pills(self):
+        self._seed_four_species()
+
+        # Level 5 gating redirects unearned players to game_unlocks on both dedicated routes
+        GamePreference.objects.filter(player=self.player).update(kept_perks=[], granted_perks=[])
+        self.client.force_login(self.player)
+        with mock.patch.object(game_levels, "MORPHOLOGY", "morphology", create=True):
+            for route_name in ("morph_locate_game", "morph_pair_game"):
+                res_locked = self.client.get(reverse(route_name))
+                self.assertEqual(res_locked.status_code, 302, route_name)
+                self.assertEqual(res_locked["Location"], reverse("game_unlocks"))
+
+        # Unlock Morphology and verify /game/morphology/locate/ serves Morpho Locate with zero orientation pills
+        GamePreference.objects.filter(player=self.player).update(kept_perks=["morphology"])
+        res_loc = self.client.get(reverse("morph_locate_game"))
+        self.assertEqual(res_loc.status_code, 200)
+        self.assertEqual(res_loc.context["page_title"], "Morpho Locate")
+        self.assertEqual(res_loc.context["active_submode"], "locate")
+        self.assertEqual(res_loc.context["submode"], "locate")
+        loc_html = res_loc.content.decode("utf-8")
+        self.assertIn('data-testid="mg-locate-card"', loc_html)
+        self.assertIn("Morpho Locate", loc_html)
+        self.assertNotIn("mg-view-pill", loc_html)
+        self.assertNotIn("Match the Beetle", loc_html)
+
+        # Answering Morpho Locate renders Morpho Locate result card with zero orientation pills
+        pending_loc = MorphGameAnswer.objects.filter(
+            player=self.player, choice="", format=MorphGameAnswer.Format.CHECK_PHOTO,
+        ).latest("pk")
+        res_loc_ans = self.client.post(
+            reverse("morph_game_answer"),
+            {"id": str(pending_loc.pk), "pick": "pin", "pin_x": "0.5", "pin_y": "0.4"},
+        )
+        self.assertEqual(res_loc_ans.status_code, 200)
+        loc_res_html = res_loc_ans.json()["card"]
+        self.assertIn("Morpho Locate", loc_res_html)
+        self.assertNotIn("mg-view-pill", loc_res_html)
+
+        # Dedicated /game/morphology/pair/ serves Morpho Pair with clean tile numbers and zero orientation pills
+        res_pair = self.client.get(reverse("morph_pair_game"))
+        self.assertEqual(res_pair.status_code, 200)
+        self.assertEqual(res_pair.context["page_title"], "Morpho Pair")
+        self.assertEqual(res_pair.context["active_submode"], "pair")
+        self.assertEqual(res_pair.context["submode"], "match")
+        pair_html = res_pair.content.decode("utf-8")
+        self.assertIn('data-testid="mg-match-card"', pair_html)
+        self.assertIn("Morpho Pair", pair_html)
+        self.assertNotIn("mg-view-pill", pair_html)
+        self.assertNotIn("Match the Beetle", pair_html)
+        for digit in ("1", "2", "3", "4"):
+            self.assertIn(f'<kbd class="kbd" aria-hidden="true">{digit}</kbd>', pair_html)
+
+        # Answering Morpho Pair renders Morpho Pair result card with zero orientation pills
+        pending_pair = MorphGameAnswer.objects.filter(
+            player=self.player, choice="", format=MorphGameAnswer.Format.MATCH_BEETLE,
+        ).latest("pk")
+        res_pair_ans = self.client.post(
+            reverse("morph_game_answer"),
+            {"id": str(pending_pair.pk), "pick": "slot:0"},
+        )
+        self.assertEqual(res_pair_ans.status_code, 200)
+        pair_res_html = res_pair_ans.json()["card"]
+        self.assertIn("Morpho Pair", pair_res_html)
+        self.assertNotIn("mg-view-pill", pair_res_html)
+
+        # Backward-compatible /game/morphology/?submode=pair|locate|match and POST submode=pair
+        res_q_pair = self.client.get(reverse("morph_game"), {"submode": "pair"})
+        self.assertEqual(res_q_pair.status_code, 200)
+        self.assertEqual(res_q_pair.context["active_submode"], "pair")
+        self.assertEqual(res_q_pair.context["page_title"], "Morpho Pair")
+        self.assertIn('data-testid="mg-match-card"', res_q_pair.content.decode("utf-8"))
+
+        res_q_loc = self.client.get(reverse("morph_game"), {"submode": "locate"})
+        self.assertEqual(res_q_loc.status_code, 200)
+        self.assertEqual(res_q_loc.context["active_submode"], "locate")
+        self.assertEqual(res_q_loc.context["page_title"], "Morpho Locate")
+        self.assertIn('data-testid="mg-locate-card"', res_q_loc.content.decode("utf-8"))
+
+        res_post_pair = self.client.post(reverse("morph_game_next"), {"submode": "pair", "region": "thorax"})
+        self.assertEqual(res_post_pair.status_code, 200)
+        self.assertIn('data-testid="mg-match-card"', res_post_pair.json()["card"])
+        self.assertNotIn("mg-view-pill", res_post_pair.json()["card"])
+
+    def test_orientation_filtering_blocks_hidden_views_in_locate_and_pair(self):
+        # 1. Ventral-only photo with dorsal trait (elytral declivity) -> unavailable and not served
+        tx1, _, b_ventral = self._make_species_with_specimen("ORI-1", "Orientus alpha", aspect="ventral")
+        self._add_trait(
+            "ori-decl-1", "ORI-1", target="elytral_declivity.slope", label="steep",
+            group="elytral declivity", region="elytra", aspect="slope",
+        )
+        morph_game.clear_cache()
+        self.assertFalse(morph_game.available())
+        self.assertIsNone(morph_game.next_question(self.player, submode="locate", region="elytra"))
+
+        # Adding a prosternum (ventral) trait IS compatible with the ventral photo, while dorsal photo is skipped!
+        b_dorsal = make_beetle(
+            image=make_image(is_validated=True, image_width=2400, image_height=2400),
+            taxon=tx1, bbox=None, bbox_is_validated=True, aspect="dorsal",
+            bbox_x=0.1, bbox_y=0.1, bbox_width=0.5, bbox_height=0.5,
+        )
+        self._add_trait(
+            "ori-pros-1", "ORI-1", target="prosternum.process", label="broad",
+            group="prosternum", region="thorax", aspect="process",
+        )
+        self._add_trait(
+            "ori-vent-1", "ORI-1", target="abdomen.ventrites", label="punctate",
+            group="ventrites", region="abdomen", aspect="sculpture",
+        )
+        self._add_trait(
+            "ori-frons-1", "ORI-1", target="frons.surface", label="concave",
+            group="frons", region="head", aspect="surface",
+        )
+        morph_game.clear_cache()
+        self.assertTrue(morph_game.available())
+
+        # Elytral declivity skips ventral and picks dorsal
+        row_decl = morph_game.next_question(self.player, submode="locate", region="elytra")
+        self.assertIsNotNone(row_decl)
+        self.assertEqual(row_decl.beetle_id, str(b_dorsal.id))
+        row_decl.delete()
+
+        # Prosternum skips higher-res dorsal and picks ventral
+        row_pros = morph_game.next_question(self.player, submode="locate", region="thorax")
+        self.assertIsNotNone(row_pros)
+        self.assertEqual(row_pros.beetle_id, str(b_ventral.id))
+        row_pros.delete()
+
+        # Ventrites skip dorsal and pick ventral
+        row_vent = morph_game.next_question(self.player, submode="locate", region="legs")
+        self.assertIsNotNone(row_vent)
+        self.assertEqual(row_vent.beetle_id, str(b_ventral.id))
+        row_vent.delete()
+
+        # Frons skips dorsal (and posterior); give a frontal photo and verify it is picked over dorsal
+        b_posterior = make_beetle(
+            image=make_image(is_validated=True, image_width=2400, image_height=2400),
+            taxon=tx1, bbox=None, bbox_is_validated=True, aspect="posterior",
+            bbox_x=0.1, bbox_y=0.1, bbox_width=0.5, bbox_height=0.5,
+        )
+        b_frontal = make_beetle(
+            image=make_image(is_validated=True, image_width=600, image_height=600),
+            taxon=tx1, bbox=None, bbox_is_validated=True, aspect="frontal",
+            bbox_x=0.1, bbox_y=0.1, bbox_width=0.5, bbox_height=0.5,
+        )
+        morph_game.clear_cache()
+        row_frons = morph_game.next_question(self.player, submode="locate", region="head")
+        self.assertIsNotNone(row_frons)
+        self.assertEqual(row_frons.beetle_id, str(b_frontal.id))
+        self.assertNotEqual(row_frons.beetle_id, str(b_dorsal.id))
+        self.assertNotEqual(row_frons.beetle_id, str(b_posterior.id))
+        row_frons.delete()
+
+        # Unknown ("") orientation works as fallback when alone, and ranks below preferred orientation
+        tx_unk, _, b_unk = self._make_species_with_specimen("ORI-UNK", "Orientus unknown", aspect="")
+        self._add_trait(
+            "ori-unk-1", "ORI-UNK", target="pronotum.shape", label="oval",
+            group="pronotum", region="thorax", aspect="shape",
+        )
+        morph_game.clear_cache()
+        row_unk = morph_game.next_question(self.player, submode="locate", region="thorax", group="species:ORI-UNK")
+        self.assertIsNotNone(row_unk)
+        self.assertEqual(row_unk.beetle_id, str(b_unk.id))
+        row_unk.delete()
+
+        b_unk_dorsal = make_beetle(
+            image=make_image(is_validated=True, image_width=400, image_height=400),
+            taxon=tx_unk, bbox=None, bbox_is_validated=True, aspect="dorsal",
+            bbox_x=0.1, bbox_y=0.1, bbox_width=0.5, bbox_height=0.5,
+        )
+        morph_game.clear_cache()
+        row_pref = morph_game.next_question(self.player, submode="locate", region="thorax", group="species:ORI-UNK")
+        self.assertIsNotNone(row_pref)
+        self.assertEqual(row_pref.beetle_id, str(b_unk_dorsal.id))
+        row_pref.delete()
+
+        # 2. Morpho Pair enforces orientation visibility on BOTH target AND all 3 distractors!
+        for idx, (sid, state, orient) in enumerate((
+            ("ORI-2", "gradual", "posterior"),
+            ("ORI-3", "abrupt", "dorsal"),
+            ("ORI-4", "vertical", "ventral"),  # ventral hides elytral declivity!
+        ), start=2):
+            self._make_species_with_specimen(sid, f"Orientus sp{idx}", aspect=orient)
+            self._add_trait(
+                f"ori-decl-{idx}", sid, target="elytral_declivity.slope", label=state,
+                group="elytral declivity", region="elytra", aspect="slope",
+            )
+        morph_game.clear_cache()
+        # Only 3 species have compatible declivity photos (ORI-1, ORI-2, ORI-3); ORI-4 is ventral-only -> cannot form 4-tile pair
+        self.assertIsNone(morph_game.next_question(self.player, submode="pair", region="elytra"))
+
+        # Give ORI-4 a posterior photo -> Morpho Pair now succeeds and ZERO slots use ventral or frontal photos!
+        tx4 = self._make_species_with_specimen("ORI-4B", "Orientus sp4b", aspect="frontal")[0]
+        self._add_trait(
+            "ori-decl-4b", "ORI-4B", target="elytral_declivity.slope", label="oblique",
+            group="elytral declivity", region="elytra", aspect="slope",
+        )
+        make_beetle(
+            image=make_image(is_validated=True),
+            taxon=tx4, bbox=None, bbox_is_validated=True, aspect="posterior",
+            bbox_x=0.1, bbox_y=0.1, bbox_width=0.5, bbox_height=0.5,
+        )
+        morph_game.clear_cache()
+        row_pair = morph_game.next_question(self.player, submode="pair", region="elytra")
+        self.assertIsNotNone(row_pair)
+        self.assertEqual(len(row_pair.shown["slots"]), 4)
+        for slot in row_pair.shown["slots"]:
+            self.assertFalse(
+                rules.aspect_hides_part(slot["aspect"], "elytral declivity", "elytra"),
+                f"Hidden orientation leaked into Morpho Pair slot: {slot}",
+            )
+
+    def test_negated_morphology_never_served_as_target_and_prioritized_only_for_matching_positive(self):
+        # 1. Species with ONLY negated traits are never served (and available() is False)
+        self._make_species_with_specimen("NEG-ONLY", "Negatus only", aspect="frontal")
+        for idx, (lbl, asp) in enumerate((
+            ("not concave", "surface"),
+            ("non-carinate", "sculpture"),
+            ("without spines", "armature"),
+            ("absent", "presence"),
+        ), start=1):
+            self._add_trait(
+                f"neg-only-{idx}", "NEG-ONLY", target=f"frons.c{idx}", label=lbl,
+                group="frons", region="head", aspect=asp,
+            )
+        morph_game.clear_cache()
+        self.assertFalse(morph_game.available())
+        self.assertIsNone(morph_game.next_question(self.player, submode="locate", region="head"))
+        self.assertIsNone(morph_game.next_question(self.player, submode="pair", region="head"))
+
+        # "notched" is NOT negated and IS served normally
+        self._make_species_with_specimen("NOTCH-1", "Notchus validus", aspect="dorsal")
+        self._add_trait(
+            "notch-f1", "NOTCH-1", target="pronotum.margin", label="notched",
+            group="pronotum", region="thorax", aspect="margin",
+        )
+        morph_game.clear_cache()
+        self.assertTrue(morph_game.available())
+        row_notch = morph_game.next_question(self.player, submode="locate", region="thorax")
+        self.assertIsNotNone(row_notch)
+        self.assertEqual(row_notch.shown["recorded_state"], "notched")
+        row_notch.delete()
+
+        # 2. Smart Morpho Pair distractor ranking & unrelated-negation rejection
+        specs = [
+            ("NP-CONC", "Negpair concave", "concave"),
+            ("NP-NOTCONC1", "Negpair notconc1", "not concave"),
+            ("NP-NOTCONC2", "Negpair notconc2", "not concave"),
+            ("NP-FLAT", "Negpair flat", "flat"),
+            ("NP-CONV", "Negpair convex", "convex"),
+            ("NP-SULC", "Negpair sulcate", "sulcate"),
+            ("NP-NOTCONV", "Negpair notconv", "not convex"),
+        ]
+        beetles = {}
+        for idx, (sid, name, state) in enumerate(specs, start=1):
+            _, _, b = self._make_species_with_specimen(sid, name, aspect="frontal")
+            beetles[sid] = b
+            self._add_trait(
+                f"np-f-{idx}", sid, target="frons.surface", label=state,
+                group="frons", region="head", aspect="surface",
+            )
+        morph_game.clear_cache()
+
+        # Asking for "concave": BOTH "not concave" species MUST rank first among the 3 distractors,
+        # and "not convex" (unrelated negation) MUST NEVER be chosen as a distractor!
+        row_conc = morph_game.next_question(self.player, submode="pair", region="head", group="species:NP-CONC")
+        self.assertIsNotNone(row_conc)
+        self.assertEqual(row_conc.shown["recorded_state"], "concave")
+        decoy_sps = {
+            s["species_id"] for idx, s in enumerate(row_conc.shown["slots"])
+            if idx != row_conc.shown["target_slot"]
+        }
+        self.assertEqual(len(decoy_sps), 3)
+        self.assertIn("NP-NOTCONC1", decoy_sps)
+        self.assertIn("NP-NOTCONC2", decoy_sps)
+        self.assertNotIn("NP-NOTCONV", decoy_sps)
+        row_conc.delete()
+
+        # Asking for "flat": neither "not concave" NOR "not convex" may be used as a false distractor!
+        row_flat = morph_game.next_question(self.player, submode="pair", region="head", group="species:NP-FLAT")
+        self.assertIsNotNone(row_flat)
+        self.assertEqual(row_flat.shown["recorded_state"], "flat")
+        flat_decoy_sps = {
+            s["species_id"] for idx, s in enumerate(row_flat.shown["slots"])
+            if idx != row_flat.shown["target_slot"]
+        }
+        self.assertEqual(flat_decoy_sps, {"NP-CONC", "NP-CONV", "NP-SULC"})
+        self.assertNotIn("NP-NOTCONC1", flat_decoy_sps)
+        self.assertNotIn("NP-NOTCONC2", flat_decoy_sps)
+        self.assertNotIn("NP-NOTCONV", flat_decoy_sps)
+        row_flat.delete()
+
+        # Asking for "convex": "not convex" IS prioritized first; "not concave" is NEVER used!
+        row_conv = morph_game.next_question(self.player, submode="pair", region="head", group="species:NP-CONV")
+        self.assertIsNotNone(row_conv)
+        self.assertEqual(row_conv.shown["recorded_state"], "convex")
+        conv_decoy_sps = {
+            s["species_id"] for idx, s in enumerate(row_conv.shown["slots"])
+            if idx != row_conv.shown["target_slot"]
+        }
+        self.assertIn("NP-NOTCONV", conv_decoy_sps)
+        self.assertNotIn("NP-NOTCONC1", conv_decoy_sps)
+        self.assertNotIn("NP-NOTCONC2", conv_decoy_sps)
+        row_conv.delete()
+
+        # 3. Spotlight MCQ on "concave" NEVER offers unrelated negation "not convex" as an ambiguous option
+        MorphPartConsensus.objects.create(
+            beetle_id=str(beetles["NP-CONC"].id),
+            subject="species:NP-CONC",
+            body_part="frons",
+            body_region="head",
+            x=0.5,
+            y=0.4,
+            settled=True,
+            curator_verified=True,
+        )
+        for _ in range(10):
+            with mock.patch("beetlesgallery.beetles_app.morph_game.random.random", return_value=0.95):
+                row_mcq = morph_game.next_question(self.player, submode="locate", region="head", group="species:NP-CONC")
+            self.assertIsNotNone(row_mcq)
+            self.assertEqual(row_mcq.shown["mode"], "mcq")
+            opts_low = [o.lower() for o in row_mcq.shown["options"]]
+            self.assertIn("concave", opts_low)
+            self.assertNotIn("not convex", opts_low)
+            row_mcq.delete()

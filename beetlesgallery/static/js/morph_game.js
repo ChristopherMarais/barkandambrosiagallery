@@ -1,8 +1,8 @@
 // Morphology game frontend (templates/beetles/morph_game.html and includes).
 // Full-viewport play shell: server-preloaded first card, background next-card prefetch (AbortController +
 // monotonic generation + bounded img.decode() cache), single-tap toggleable pin placement (PAD = 0.25),
-// smooth pan & zoom (wheel, pinch, drag, resize re-clamp), lighting controls (card + lightbox), Match the
-// Beetle 2x2 selection, Focus modal synced with /game/api/prefs/ & /game/api/taxa/, Lightbox inspection,
+// smooth pan & zoom (wheel, pinch, drag, resize re-clamp), lighting controls (card + lightbox), Morpho Pair
+// 2x2 selection, Focus modal synced with /game/api/prefs/ & /game/api/taxa/, Lightbox inspection,
 // on-demand morphology term definitions, in-game photo flagging, History stats modal, live goal/level bar,
 // game_play.html keyboard shortcuts + desktop-only .kbd caps, live reward toasts, and fact flag submission.
 (function () {
@@ -68,6 +68,11 @@
     var reportSubmitBtn = document.getElementById("mg-report-submit");
     var termDialog = document.getElementById("mg-term-dialog");
     var termList = document.getElementById("mg-term-list");
+
+    var pathname = (window.location && window.location.pathname) || "";
+    var routeSubmode = /\/morphology\/locate\/?$/i.test(pathname)
+        ? "locate"
+        : (/\/morphology\/pair\/?$/i.test(pathname) ? "match" : "");
 
     var ZOOM_STEP = 2.5;
     var ZOOM_MAX = 5;
@@ -1603,6 +1608,9 @@
         if (subBtn) {
             event.preventDefault();
             var val = subBtn.getAttribute("data-mg-submode") || "";
+            if (val === "pair") {
+                val = "match";
+            }
             if (inputSubmode) {
                 inputSubmode.value = val;
             }
@@ -1615,7 +1623,7 @@
             return;
         }
 
-        // 3. Lightbox zoom trigger (must stop propagation inside Match the Beetle <label>)
+        // 3. Lightbox zoom trigger (must stop propagation inside Morpho Pair <label>)
         var zoomBtn = event.target.closest ? event.target.closest("[data-mg='zoom-open']") : null;
         if (zoomBtn) {
             event.preventDefault();
@@ -1628,7 +1636,7 @@
             return;
         }
 
-        // 3b. Photo flag dialog trigger (must stop propagation inside Match the Beetle <label>)
+        // 3b. Photo flag dialog trigger (must stop propagation inside Morpho Pair <label>)
         var reportBtn = event.target.closest ? event.target.closest("[data-mg-report-open]") : null;
         if (reportBtn) {
             event.preventDefault();
@@ -1675,23 +1683,24 @@
             return;
         }
 
-        // 6. Clear focus from empty card
+        // 6. Clear focus from empty card (keep dedicated Morpho Locate / Morpho Pair route mode intact)
         var clearFocusBtn = event.target.closest ? event.target.closest("[data-mg='clear-focus']") : null;
         if (clearFocusBtn) {
             event.preventDefault();
             if (inputRegion) inputRegion.value = "";
             if (inputGroup) inputGroup.value = "";
-            if (inputSubmode) inputSubmode.value = "";
+            if (inputSubmode) inputSubmode.value = routeSubmode;
             root.querySelectorAll("[data-mg-submode]").forEach(function (btn) {
-                var isAll = (btn.getAttribute("data-mg-submode") || "") === "";
-                btn.classList.toggle("mg-submode-active", isAll);
-                btn.setAttribute("aria-pressed", isAll ? "true" : "false");
+                var btnVal = btn.getAttribute("data-mg-submode") || "";
+                var isSelected = btnVal === routeSubmode || (routeSubmode === "match" && btnVal === "pair");
+                btn.classList.toggle("mg-submode-active", isSelected);
+                btn.setAttribute("aria-pressed", isSelected ? "true" : "false");
             });
             var regionSel = document.getElementById("mg-focus-region");
             if (regionSel) regionSel.value = "";
             resetActiveFocus();
             syncFocusButtonLabel("", "", null);
-            requestNextCard({ submode: "", region: "", group: "" });
+            requestNextCard({ submode: routeSubmode, region: "", group: "" });
             return;
         }
 

@@ -51,9 +51,9 @@ Kind = MorphGameAnswer.Kind
 Choice = MorphGameAnswer.Choice
 Flag = MorphGameAnswer.Flag
 
-AVAILABLE_CACHE_KEY = "morph_game:available:v1"
+AVAILABLE_CACHE_KEY = "morph_game:available:v2"
 AVAILABLE_TTL = 300
-ELIGIBLE_POOL_CACHE_KEY = "morph_game:eligible:v1"
+ELIGIBLE_POOL_CACHE_KEY = "morph_game:eligible:v2"
 ELIGIBLE_POOL_TTL = 300
 NOT_VISIBLE_CACHE_KEY = "morph_game:not_visible:v1"
 NOT_VISIBLE_TTL = 60
@@ -327,20 +327,21 @@ def _visible_trait_facts(subjects=None, regions=None):
 
 def _eligible_pool():
     """
-    Cached (5 min TTL) map of ``species_id -> [(roi_uuid_str, proof_count), ...]`` ordered best-proof first,
-    built once via a lightweight flat values query and dynamically filtered against ``_repeatedly_not_visible_ids()``.
+    Cached (5 min TTL) map of ``species_id -> [(roi_uuid_str, proof_count, canonical_orient), ...]``
+    ordered best-proof first, built once via a lightweight flat values query and dynamically filtered
+    against ``_repeatedly_not_visible_ids()``.
     """
     raw_pool = cache.get(ELIGIBLE_POOL_CACHE_KEY)
     if raw_pool is None:
         by_sp = defaultdict(list)
         rows = (
             _eligible_beetles_qs(annotate_quality=True, exclude_not_visible=False)
-            .values_list("id", "depicts_valid_name_id", "morph_proof_count")
+            .values_list("id", "depicts_valid_name_id", "morph_proof_count", "aspect")
         )
-        for bid, sp_id, proofs in rows:
-            by_sp[sp_id].append((str(bid), int(proofs or 0)))
+        for bid, sp_id, proofs, aspect in rows:
+            by_sp[sp_id].append((str(bid), int(proofs or 0), rules.canonical_orientation(aspect)))
         for entries in by_sp.values():
-            entries.sort(key=lambda pair: (-pair[1], pair[0]))
+            entries.sort(key=lambda entry: (-entry[1], entry[0]))
         raw_pool = dict(by_sp)
         cache.set(ELIGIBLE_POOL_CACHE_KEY, raw_pool, ELIGIBLE_POOL_TTL)
 
@@ -349,7 +350,7 @@ def _eligible_pool():
         return raw_pool
     filtered = {}
     for sp_id, entries in raw_pool.items():
-        kept = [pair for pair in entries if pair[0] not in bad_nv]
+        kept = [entry for entry in entries if entry[0] not in bad_nv]
         if kept:
             filtered[sp_id] = kept
     return filtered
@@ -357,7 +358,41 @@ def _eligible_pool():
 
 def _eligible_roi_set():
     """Live set of eligible Beetles UUID strings (cached pool minus repeatedly-not-visible ROIs)."""
-    return {bid for entries in _eligible_pool().values() for bid, _ in entries}
+    return {entry[0] for entries in _eligible_pool().values() for entry in entries}
+
+
+def _select_diverse_rois(sp_entries, limit, *, needed_parts=None):
+    """
+    Select ROI pool entries ``(bid, proofs, orient)`` for one species, spanning distinct camera
+    orientations so galleries heavy in dorsal photos still hydrate frontal/ventral/posterior views.
+    When ``needed_parts`` is given, filter strictly to orientations that do not hide at least one
+    needed ``(body_part, body_region)`` pair.
+    """
+    entries = list(sp_entries or ())
+    if not entries:
+        return []
+    if needed_parts:
+        entries = [
+            entry for entry in entries
+            if any(not rules.aspect_hides_part(entry[2], bp, reg) for bp, reg in needed_parts)
+        ]
+        if not entries:
+            return []
+    if len(entries) <= limit:
+        return entries
+    picked = []
+    seen_orients = set()
+    remainder = []
+    for entry in entries:
+        orient = entry[2]
+        if orient not in seen_orients:
+            seen_orients.add(orient)
+            picked.append(entry)
+        else:
+            remainder.append(entry)
+    if len(picked) >= limit:
+        return picked
+    return picked + remainder[: limit - len(picked)]
 
 
 def prepare_row_crops_later(row):
@@ -379,13 +414,15 @@ def prepare_row_crops_later(row):
 
 def available():
     """
-    Fast cached check (300s TTL): True iff at least one species has BOTH an externally visible morphology
-    character-state fact and a high-quality eligible specimen photo with a valid bounding box.
+    Fast cached check (300s TTL): True iff at least one species has BOTH an externally visible,
+    non-negated morphology character-state fact and a high-quality eligible specimen photo whose
+    known orientation does not hide that body part.
     """
     cached = cache.get(AVAILABLE_CACHE_KEY)
     if cached is not None:
         return bool(cached)
-    species_ids = list(_eligible_pool().keys())
+    pool = _eligible_pool()
+    species_ids = list(pool.keys())
     if not species_ids:
         cache.set(AVAILABLE_CACHE_KEY, False, AVAILABLE_TTL)
         return False
@@ -401,10 +438,22 @@ def available():
                 subject__in=batch,
             )
             .filter(Q(region__in=rules.VISIBLE_REGIONS) | Q(region=""))
-            .values_list("region", "group", "aspect", "target")[:200]
+            .values_list("subject", "region", "group", "aspect", "target", "label")[:500]
         )
-        if any(rules.is_visible_trait(r, g, a, t) for r, g, a, t in rows):
-            found = True
+        for subj, reg, grp, asp, tgt, lbl in rows:
+            if not lbl or not tgt:
+                continue
+            if rules.is_negated_state(lbl, aspect=asp):
+                continue
+            if not rules.is_visible_trait(reg, grp, asp, tgt):
+                continue
+            sp_id = subj.partition(":")[2]
+            bp = _fact_body_part_fields(grp, tgt, reg)
+            br = rules.canonical_part(reg)
+            if any(not rules.aspect_hides_part(entry[2], bp, br) for entry in pool.get(sp_id, ())):
+                found = True
+                break
+        if found:
             break
     cache.set(AVAILABLE_CACHE_KEY, found, AVAILABLE_TTL)
     return found
@@ -433,14 +482,19 @@ def _crop_url(row_id, slot, size, crop_v=""):
     return f"{url}?v={crop_v}" if crop_v else url
 
 
-def _fact_body_part(fact):
-    """Canonical lowercase body part name for a morphology KnowledgeFact."""
-    part = rules.canonical_part(fact.group)
+def _fact_body_part_fields(group, target, region):
+    """Canonical lowercase body part name derived from raw KnowledgeFact fields."""
+    part = rules.canonical_part(group)
     if part:
         return part
-    if fact.target and "." in fact.target:
-        return rules.canonical_part(fact.target.split(".", 1)[0].replace("_", " "))
-    return rules.canonical_part(fact.region) or "body"
+    if target and "." in target:
+        return rules.canonical_part(target.split(".", 1)[0].replace("_", " "))
+    return rules.canonical_part(region) or "body"
+
+
+def _fact_body_part(fact):
+    """Canonical lowercase body part name for a morphology KnowledgeFact."""
+    return _fact_body_part_fields(fact.group, fact.target, fact.region)
 
 
 def _fact_kind(fact):
@@ -484,25 +538,43 @@ def _photo_quality_key(beetle, region, body_part):
 
 
 def _choose_photo(photos, region, body_part, not_visible_ids):
-    """Choose the highest-quality angle-matched photo for ``(region, body_part)`` among eligible photos."""
-    usable = [b for b in photos if str(b.id) not in not_visible_ids]
+    """Choose the highest-quality angle-compatible photo for ``(region, body_part)`` among eligible photos."""
+    usable = [
+        b for b in photos
+        if str(b.id) not in not_visible_ids
+        and not rules.aspect_hides_part(b.aspect, body_part, region)
+    ]
     if not usable:
         return None
     return max(usable, key=lambda b: _photo_quality_key(b, region, body_part))
 
 
+def _distractor_state_label(positive_label, other_facts, relation, aspect=""):
+    """Pick the clearest recorded state label for a Morpho Pair distractor result tile."""
+    pos = rules.canonical_part(positive_label)
+    if relation == "explicit_negation":
+        for of in other_facts:
+            if rules.parse_negated_state(of.label, aspect=aspect) == pos:
+                return of.label.strip()
+    for of in other_facts:
+        if not rules.is_negated_state(of.label, aspect=aspect):
+            return of.label.strip()
+    return other_facts[0].label.strip() if other_facts else ""
+
+
 def _make_check_photo(player, facts, photos_by_sp, taxa_by_sp, cons_by_key, answered_keys, skipped_keys, allow_skipped=False):
-    """Build and persist one ``check_photo`` MorphGameAnswer row, or return None if none fits."""
+    """Build and persist one ``check_photo`` (Morpho Locate) MorphGameAnswer row, or return None if none fits."""
     # Precompute all known states per (subject, character) so we NEVER put a species' own state as a decoy
     states_by_sp_char = defaultdict(set)
     other_states_by_char = defaultdict(Counter)
     for f in facts:
-        low = f.label.strip().casefold()
-        states_by_sp_char[(f.subject, f.target)].add(low)
-        other_states_by_char[f.target][f.label.strip()] += 1
+        canon = rules.canonical_part(f.label)
+        if canon:
+            states_by_sp_char[(f.subject, f.target)].add(canon)
+            other_states_by_char[f.target][f.label.strip()] += 1
 
-    # Also consult DB for contrasting states of the same character across all species when filtered by focus/region
-    candidates = list(facts)
+    # Never serve a negated morphology state ("not X", "non-X", "absent", etc.) as a positive target
+    candidates = [f for f in facts if not rules.is_negated_state(f.label, aspect=f.aspect)]
     random.shuffle(candidates)
 
     for fact in candidates:
@@ -517,8 +589,12 @@ def _make_check_photo(player, facts, photos_by_sp, taxa_by_sp, cons_by_key, answ
             bid for (bid, bp), c in cons_by_key.items()
             if bp == body_part and c.settled and c.not_visible
         }
-        # Prefer photos that haven't been answered/skipped yet for this fact
-        usable = [b for b in photos if str(b.id) not in nv_ids]
+        # Never show a photo whose known orientation hides the asked body part/region
+        usable = [
+            b for b in photos
+            if str(b.id) not in nv_ids
+            and not rules.aspect_hides_part(b.aspect, body_part, body_region)
+        ]
         if not usable:
             continue
 
@@ -547,7 +623,8 @@ def _make_check_photo(player, facts, photos_by_sp, taxa_by_sp, cons_by_key, answ
             cons is not None and cons.settled and not cons.not_visible and cons.x is not None and cons.y is not None
         )
 
-        # Contrasting states for the same character across other species (excluding ALL states of this species!)
+        # Contrasting states for the same character across other species (excluding ALL states of this species
+        # and excluding ambiguous negations "not Y" of unrelated states Y != X)
         own_states = states_by_sp_char[(fact.subject, fact.target)]
         extra_labels = (
             KnowledgeFact.objects.filter(
@@ -560,13 +637,17 @@ def _make_check_photo(player, facts, photos_by_sp, taxa_by_sp, cons_by_key, answ
             .values_list("label", flat=True)[:200]
         )
         decoy_pool = []
-        seen_low = set(own_states)
+        seen_canon = set(own_states)
+        seen_canon.add(rules.canonical_part(fact.label))
         for lbl in (*other_states_by_char[fact.target].keys(), *extra_labels):
             clean = (lbl or "").strip()
-            low = clean.casefold()
-            if clean and low not in seen_low:
-                seen_low.add(low)
-                decoy_pool.append(clean)
+            canon = rules.canonical_part(clean)
+            if not clean or canon in seen_canon:
+                continue
+            if not rules.is_valid_mcq_decoy(fact.label, clean, aspect=fact.aspect):
+                continue
+            seen_canon.add(canon)
+            decoy_pool.append(clean)
 
         has_mcq = len(decoy_pool) >= 2
         if has_settled_pin and has_mcq and random.random() >= PIN_CHECK_SHARE:
@@ -647,8 +728,9 @@ def _make_match_beetle(
     allow_skipped=False,
 ):
     """
-    Build and persist one ``match_beetle`` MorphGameAnswer row (1 target beetle + 3 distractors that have a
-    different recorded state for the same character and do NOT have the target state), or return None.
+    Build and persist one ``match_beetle`` (Morpho Pair) MorphGameAnswer row (1 positive target beetle
+    + 3 confirmed-false distractors prioritizing explicit ``"not X"`` negations of the target state,
+    then concrete contrasting positive states, and never serving orientation-hidden photos), or return None.
     """
     # Map character -> {species_id: [facts]} across all photo-bearing species
     by_char_sp = defaultdict(lambda: defaultdict(list))
@@ -657,7 +739,8 @@ def _make_match_beetle(
         if sp_id in photos_by_sp and sp_id in taxa_by_sp:
             by_char_sp[f.target][sp_id].append(f)
 
-    candidates = list(facts)
+    # Never serve a negated morphology state as the positive target
+    candidates = [f for f in facts if not rules.is_negated_state(f.label, aspect=f.aspect)]
     random.shuffle(candidates)
     prefer_close = player_level >= 3
 
@@ -683,15 +766,23 @@ def _make_match_beetle(
         if not allow_skipped and q_key in skipped_keys:
             continue
 
-        target_state_low = fact.label.strip().casefold()
-        # Find distractor species that have this character with a DIFFERENT state and NEVER the target state
-        close_pool = []
-        far_pool = []
+        # Find confirmed-false distractor species:
+        # 1. Explicit negation of target state X ("not X", "non-X", "absent" for "present") ranks FIRST.
+        # 2. Concrete contrasting positive states fill remaining slots.
+        # 3. Species sharing X or only carrying unrelated negations ("not Y", Y != X) are rejected.
+        explicit_close_pool = []
+        explicit_far_pool = []
+        contrast_close_pool = []
+        contrast_far_pool = []
         for other_sp, other_facts in by_char_sp.get(fact.target, {}).items():
             if other_sp == sp_id:
                 continue
-            other_states = {of.label.strip().casefold() for of in other_facts}
-            if target_state_low in other_states:
+            relation = rules.contradicts_positive_state(
+                fact.label,
+                [of.label for of in other_facts],
+                aspect=fact.aspect,
+            )
+            if relation is None:
                 continue
             other_photo = _choose_photo(photos_by_sp[other_sp], body_region, body_part, nv_ids)
             if other_photo is None or other_photo.id == target_photo.id:
@@ -699,19 +790,43 @@ def _make_match_beetle(
             other_taxon = taxa_by_sp[other_sp]
             same_genus = bool(target_taxon.genus and other_taxon.genus and target_taxon.genus == other_taxon.genus)
             same_tribe = bool(target_taxon.tribe and other_taxon.tribe and target_taxon.tribe == other_taxon.tribe)
-            entry = (other_photo, other_sp, other_taxon.scientific_name or other_sp, other_facts[0].label.strip())
-            if same_genus or same_tribe:
-                close_pool.append(entry)
+            display_state = _distractor_state_label(fact.label, other_facts, relation, aspect=fact.aspect)
+            entry = (other_photo, other_sp, other_taxon.scientific_name or other_sp, display_state)
+            if relation == "explicit_negation":
+                if same_genus or same_tribe:
+                    explicit_close_pool.append(entry)
+                else:
+                    explicit_far_pool.append(entry)
             else:
-                far_pool.append(entry)
+                if same_genus or same_tribe:
+                    contrast_close_pool.append(entry)
+                else:
+                    contrast_far_pool.append(entry)
 
-        if len(close_pool) + len(far_pool) < 3:
+        total_decoys = (
+            len(explicit_close_pool)
+            + len(explicit_far_pool)
+            + len(contrast_close_pool)
+            + len(contrast_far_pool)
+        )
+        if total_decoys < 3:
             continue
 
-        random.shuffle(close_pool)
-        random.shuffle(far_pool)
-        ordered = (close_pool + far_pool) if prefer_close else (far_pool + close_pool)
-        distractors = ordered[:3]
+        random.shuffle(explicit_close_pool)
+        random.shuffle(explicit_far_pool)
+        random.shuffle(contrast_close_pool)
+        random.shuffle(contrast_far_pool)
+        explicit_ordered = (
+            (explicit_close_pool + explicit_far_pool)
+            if prefer_close
+            else (explicit_far_pool + explicit_close_pool)
+        )
+        contrast_ordered = (
+            (contrast_close_pool + contrast_far_pool)
+            if prefer_close
+            else (contrast_far_pool + contrast_close_pool)
+        )
+        distractors = (explicit_ordered + contrast_ordered)[:3]
         entries = [
             (target_photo, sp_id, target_taxon.scientific_name or sp_id, fact.label.strip(), True),
             *((p, sid, name, st, False) for p, sid, name, st in distractors),
@@ -767,10 +882,10 @@ def _make_match_beetle(
 
 
 def _hydrate_beetles(roi_entries, *, photos_by_sp=None, taxa_by_sp=None):
-    """Hydrate a bounded list of ``(roi_uuid_str, proof_count)`` entries into ``photos_by_sp`` and ``taxa_by_sp``."""
+    """Hydrate a bounded list of ``(roi_uuid_str, proof_count, ...)`` entries into ``photos_by_sp`` and ``taxa_by_sp``."""
     photos_by_sp = defaultdict(list) if photos_by_sp is None else photos_by_sp
     taxa_by_sp = {} if taxa_by_sp is None else taxa_by_sp
-    proof_map = {bid: proofs for bid, proofs in roi_entries}
+    proof_map = {entry[0]: entry[1] for entry in roi_entries}
     if not proof_map:
         return photos_by_sp, taxa_by_sp
     existing_ids = {str(b.id) for items in photos_by_sp.values() for b in items}
@@ -822,13 +937,12 @@ def next_question(player, submode="", region="", group=None, info=None):
     Return the next MorphGameAnswer for ``player`` (resuming a matching unanswered row, or creating a new one).
     Returns None when no matching morphology question can be formed.
 
-    - ``submode``: ``""`` (mix ~60% check_photo / ~40% match_beetle), ``"locate"`` (check_photo), ``"match"`` (match_beetle).
+    - ``submode``: ``""`` (mix ~60% Morpho Locate / ~40% Morpho Pair), ``"locate"`` (Morpho Locate),
+      ``"pair"`` or ``"match"`` (Morpho Pair).
     - ``region``: optional ``BODY_GROUPS`` key (``"body"``, ``"head"``, ``"thorax"``, ``"elytra"``, ``"legs"``).
     - ``group``: ``None`` follows ``GamePreference`` focus (via ``fact_game.player_focus_group``); ``""`` searches all taxa.
     """
-    submode = (submode or "").strip().lower()
-    if submode not in ("", "locate", "match"):
-        submode = ""
+    submode = rules.canonical_submode(submode)
     region = (region or "").strip().lower()
     allowed_regions = rules.group_regions(region) if region else rules.VISIBLE_REGIONS
     if region and not allowed_regions:
@@ -846,7 +960,7 @@ def next_question(player, submode="", region="", group=None, info=None):
 
     # 1. Resume pending unanswered row matching current filters using cached eligible ROI set (zero heavy SQL scan)
     eligible_pool = _eligible_pool()
-    eligible_ids = {bid for entries in eligible_pool.values() for bid, _ in entries}
+    eligible_ids = {entry[0] for entries in eligible_pool.values() for entry in entries}
     pending_qs = MorphGameAnswer.objects.filter(player=player, choice="").order_by("pk")
     for row in pending_qs:
         if want_format and row.format != want_format:
@@ -859,10 +973,23 @@ def next_question(player, submode="", region="", group=None, info=None):
         if row_bids and any(bid not in eligible_ids for bid in row_bids):
             MorphGameAnswer.objects.filter(pk=row.pk, choice="").delete()
             continue
-        if row.format == Format.CHECK_PHOTO and row.beetle_id and row.body_part:
-            if MorphPartConsensus.objects.filter(
-                beetle_id=row.beetle_id, body_part=row.body_part, settled=True, not_visible=True
-            ).exists():
+        shown = row.shown or {}
+        if rules.is_negated_state(shown.get("recorded_state", ""), aspect=shown.get("character_label", "")):
+            MorphGameAnswer.objects.filter(pk=row.pk, choice="").delete()
+            continue
+        if row.format == Format.CHECK_PHOTO:
+            if rules.aspect_hides_part(shown.get("aspect", ""), row.body_part, row.body_region):
+                MorphGameAnswer.objects.filter(pk=row.pk, choice="").delete()
+                continue
+            if row.beetle_id and row.body_part:
+                if MorphPartConsensus.objects.filter(
+                    beetle_id=row.beetle_id, body_part=row.body_part, settled=True, not_visible=True
+                ).exists():
+                    MorphGameAnswer.objects.filter(pk=row.pk, choice="").delete()
+                    continue
+        elif row.format == Format.MATCH_BEETLE:
+            slots = shown.get("slots") or []
+            if any(rules.aspect_hides_part(s.get("aspect", ""), row.body_part, row.body_region) for s in slots):
                 MorphGameAnswer.objects.filter(pk=row.pk, choice="").delete()
                 continue
         return row
@@ -908,17 +1035,20 @@ def next_question(player, submode="", region="", group=None, info=None):
             target_entries = []
             for sid in batch_sp:
                 sp_entries = eligible_pool.get(sid) or ()
-                # Always keep every ROI when a single species is narrow/small; bound huge galleries to top proofs
+                # Always keep every ROI when a single species is narrow/small; otherwise span distinct orientations
                 limit = len(sp_entries) if len(batch_sp) <= 4 else MAX_ROIS_PER_TARGET_SP
-                target_entries.extend(sp_entries[:limit])
+                target_entries.extend(_select_diverse_rois(sp_entries, limit))
 
             photos_by_sp, taxa_by_sp = _hydrate_beetles(target_entries)
             target_sp_ids = [sid for sid in batch_sp if sid in photos_by_sp and sid in taxa_by_sp]
             if not target_sp_ids:
                 continue
             target_subjects = [f"species:{sid}" for sid in target_sp_ids]
-            target_facts = _visible_trait_facts(subjects=target_subjects, regions=allowed_regions if region else None)
-            if not target_facts:
+            raw_target_facts = _visible_trait_facts(subjects=target_subjects, regions=allowed_regions if region else None)
+            positive_target_facts = [
+                f for f in raw_target_facts if not rules.is_negated_state(f.label, aspect=f.aspect)
+            ]
+            if not positive_target_facts:
                 continue
 
             loaded_bids = [str(b.id) for items in photos_by_sp.values() for b in items]
@@ -931,14 +1061,21 @@ def next_question(player, submode="", region="", group=None, info=None):
             for fmt in formats:
                 if fmt == Format.CHECK_PHOTO:
                     row = _make_check_photo(
-                        player, target_facts, photos_by_sp, taxa_by_sp, cons_by_key,
+                        player, raw_target_facts, photos_by_sp, taxa_by_sp, cons_by_key,
                         answered_keys, skipped_keys, allow_skipped=allow_skipped,
                     )
                 else:
                     if all_char_facts is None:
-                        char_ids = {f.target for f in target_facts}
-                        # Discover distractor species sharing these characters from the eligible pool (bounded sample)
-                        distractor_subjs = list(
+                        char_ids = {f.target for f in positive_target_facts}
+                        needed_parts = {
+                            (_fact_body_part(f), rules.canonical_part(f.region))
+                            for f in positive_target_facts
+                        }
+                        target_pos_by_char = defaultdict(set)
+                        for f in positive_target_facts:
+                            target_pos_by_char[f.target].add(rules.canonical_part(f.label))
+                        # Discover distractor species sharing these characters, prioritizing explicit "not X" species
+                        distractor_rows = list(
                             KnowledgeFact.objects.filter(
                                 section=KnowledgeFact.Section.TRAITS,
                                 predicate="has_character_state",
@@ -946,23 +1083,48 @@ def next_question(player, submode="", region="", group=None, info=None):
                                 target__in=list(char_ids),
                                 subject__startswith="species:",
                             )
-                            .values_list("subject", flat=True)
-                            .distinct()[:600]
+                            .values_list("subject", "target", "label", "aspect")[:2000]
                         )
-                        distractor_sp = [
-                            s.partition(":")[2]
-                            for s in distractor_subjs
-                            if s.partition(":")[2] in eligible_pool and s.partition(":")[2] not in photos_by_sp
-                        ]
-                        random.shuffle(distractor_sp)
-                        distractor_sp = distractor_sp[:DISTRACTOR_SPECIES_BATCH]
+                        explicit_neg_sp = set()
+                        other_distractor_sp = set()
+                        sp_has_compat = {}
+                        for subj, tgt, lbl, asp in distractor_rows:
+                            sid = subj.partition(":")[2]
+                            if sid not in eligible_pool or sid in photos_by_sp:
+                                continue
+                            compat = sp_has_compat.get(sid)
+                            if compat is None:
+                                compat = any(
+                                    not rules.aspect_hides_part(entry[2], bp, reg)
+                                    for entry in eligible_pool[sid]
+                                    for bp, reg in needed_parts
+                                )
+                                sp_has_compat[sid] = compat
+                            if not compat:
+                                continue
+                            neg_target = rules.parse_negated_state(lbl, aspect=asp)
+                            if neg_target is not None:
+                                if neg_target in target_pos_by_char.get(tgt, ()):
+                                    explicit_neg_sp.add(sid)
+                            elif rules.canonical_part(lbl):
+                                other_distractor_sp.add(sid)
+                        other_distractor_sp -= explicit_neg_sp
+                        explicit_list = list(explicit_neg_sp)
+                        other_list = list(other_distractor_sp)
+                        random.shuffle(explicit_list)
+                        random.shuffle(other_list)
+                        distractor_sp = (explicit_list + other_list)[:DISTRACTOR_SPECIES_BATCH]
                         distractor_entries = [
-                            pair
+                            entry
                             for sid in distractor_sp
-                            for pair in eligible_pool[sid][:MAX_ROIS_PER_DISTRACTOR_SP]
+                            for entry in _select_diverse_rois(
+                                eligible_pool[sid],
+                                MAX_ROIS_PER_DISTRACTOR_SP,
+                                needed_parts=needed_parts,
+                            )
                         ]
                         _hydrate_beetles(distractor_entries, photos_by_sp=photos_by_sp, taxa_by_sp=taxa_by_sp)
-                        new_bids = [bid for bid, _ in distractor_entries]
+                        new_bids = [entry[0] for entry in distractor_entries]
                         if new_bids:
                             for c in MorphPartConsensus.objects.filter(beetle_id__in=new_bids):
                                 cons_by_key[(c.beetle_id, c.body_part)] = c
@@ -972,7 +1134,7 @@ def next_question(player, submode="", region="", group=None, info=None):
                             if f.target in char_ids
                         ]
                     row = _make_match_beetle(
-                        player, target_facts, all_char_facts, photos_by_sp, taxa_by_sp, cons_by_key,
+                        player, positive_target_facts, all_char_facts, photos_by_sp, taxa_by_sp, cons_by_key,
                         answered_keys, skipped_keys, player_level=info["level"], allow_skipped=allow_skipped,
                     )
                 if row is not None:
@@ -1055,6 +1217,7 @@ def question(row):
         return {
             "id": row.pk,
             "format": Format.MATCH_BEETLE,
+            "mode_label": rules.MODE_LABELS[Format.MATCH_BEETLE],
             "body_part": body_part_display,
             "body_part_display": body_part_display,
             "body_part_key": row.body_part,
@@ -1107,6 +1270,7 @@ def question(row):
         "id": row.pk,
         "format": Format.CHECK_PHOTO,
         "mode": mode,
+        "mode_label": rules.MODE_LABELS[Format.CHECK_PHOTO],
         "is_mcq": is_mcq,
         "body_part": body_part_display,
         "body_part_display": body_part_display,
@@ -1450,7 +1614,7 @@ def look(row):
             })
         if row.choice == Choice.MATCH:
             verdict = "right"
-            verdict_text = "Right. You matched the beetle with this morphological trait."
+            verdict_text = "Right. You paired the beetle with this morphological trait."
         else:
             verdict = "wrong"
             verdict_text = "Not quite. Compare the matching beetle below."
@@ -1523,6 +1687,7 @@ def look(row):
         "answer_id": row.pk,
         "question": question(row),
         "format": row.format,
+        "mode_label": rules.MODE_LABELS.get(row.format, ""),
         "is_pin_only": is_pin_only_row,
         "terms": result_terms,
         "verdict": verdict,
