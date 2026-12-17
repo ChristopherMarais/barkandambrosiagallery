@@ -82,8 +82,8 @@ class SelectedModesAndMixTests(GameCase):
             self._grant_all()
             for key, expected_part in (
                 ("orient", reverse("orient_game")),
-                ("morph_locate", "locate"),
-                ("morph_pair", "match"),
+                ("morph_locate", reverse("morph_locate_game")),
+                ("morph_pair", reverse("morph_pair_game")),
                 ("source", reverse("fact_game")),
             ):
                 with self.subTest(mode=key):
