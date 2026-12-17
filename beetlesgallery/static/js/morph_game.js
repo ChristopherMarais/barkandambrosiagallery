@@ -1,7 +1,8 @@
 // Morphology game frontend (templates/beetles/morph_game.html and includes).
-// Handles tap-to-pin coordinate conversion (PAD = 0.25), smooth zoom/spotlight, progressive crop upgrades,
-// lighting controls, Match the Beetle 2x2 selection, Focus modal synced with /game/api/prefs/ & /game/api/taxa/,
-// Lightbox inspection, live reward toasts, and flag submission.
+// Handles single-tap toggleable pin placement (PAD = 0.25), smooth pan & zoom (wheel, pinch, drag),
+// progressive crop upgrades, lighting controls, Match the Beetle 2x2 selection, Focus modal synced with
+// /game/api/prefs/ & /game/api/taxa/, Lightbox inspection, on-demand morphology term definitions,
+// in-game photo flagging, live reward toasts, and fact flag submission.
 (function () {
     "use strict";
 
@@ -20,8 +21,11 @@
     var focusBtn = document.getElementById("mg-focus-btn");
     var focusLabelEl = document.getElementById("mg-focus-label");
     var lightbox = document.getElementById("mg-lightbox");
+    var lightboxViewport = document.getElementById("mg-lightbox-viewport");
+    var lightboxCanvas = document.getElementById("mg-lightbox-canvas");
     var lightboxImg = document.getElementById("mg-lightbox-img");
     var lightboxTitle = document.getElementById("mg-lightbox-title");
+    var lightboxReset = document.getElementById("mg-lightbox-reset");
     var reportDialog = document.getElementById("mg-report-dialog");
     var reportForm = document.getElementById("mg-report-form");
     var reportRowInput = document.getElementById("mg-report-row-id");
@@ -29,6 +33,16 @@
     var reportNoteInput = document.getElementById("mg-report-note");
     var reportErr = document.getElementById("mg-report-error");
     var reportSubmitBtn = document.getElementById("mg-report-submit");
+    var termDialog = document.getElementById("mg-term-dialog");
+    var termList = document.getElementById("mg-term-list");
+
+    var ZOOM_STEP = 2.5;
+    var ZOOM_MAX = 5;
+    var DRAG_SLOP = 5;
+    var TAP_MS = 300;
+    var PIN_TOGGLE_PX = 24;
+    var zoomEase = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var lightboxZoom = null;
 
     var shownAt = Date.now();
     var pressed = null;
@@ -172,46 +186,336 @@
         if (!submitBtn) {
             return;
         }
-        var hasPick = Boolean(form.querySelector("input[name='pick']:checked"));
         var wrap = form.querySelector("[data-mg='photo-wrap']");
         var needsPin = wrap && wrap.getAttribute("data-needs-pin") === "1";
         var pinX = form.querySelector("[data-mg='pin-x']");
         var pinY = form.querySelector("[data-mg='pin-y']");
         var hasPin = !needsPin || Boolean(pinX && pinX.value !== "" && pinY && pinY.value !== "");
+        var radios = form.querySelectorAll("input[type='radio'][name='pick']");
+        var hasPick = radios.length === 0 ? true : Boolean(form.querySelector("input[type='radio'][name='pick']:checked"));
         submitBtn.disabled = !(hasPick && hasPin);
+    }
+
+    // Smooth pan & zoom matching game_play.html's makeZoomable (wheel 1x-5x, two-finger pinch, drag pan).
+    function makeZoomable(viewport, canvas, opts) {
+        opts = opts || {};
+        var resetBtn = opts.resetBtn || null;
+        var onTap = typeof opts.onTap === "function" ? opts.onTap : null;
+        var clickToToggle = Boolean(opts.clickToToggle);
+
+        var z = 1;
+        var tx = 0;
+        var ty = 0;
+        var lastTap = 0;
+        var drag = null;
+        var pinch = null;
+        var moved = false;
+        var down = null;
+        var geom = null;
+        var raf = 0;
+        var wheelEnd = null;
+        var pointers = new Map();
+
+        function measure() {
+            var vr = viewport.getBoundingClientRect();
+            var cw = canvas.offsetWidth || vr.width;
+            var ch = canvas.offsetHeight || vr.height;
+            var ox = canvas.offsetLeft || 0;
+            var oy = canvas.offsetTop || 0;
+            geom = { left: vr.left, top: vr.top, vw: vr.width, vh: vr.height, cw: cw, ch: ch, ox: ox, oy: oy };
+            return geom;
+        }
+
+        function local(clientX, clientY) {
+            var g = geom || measure();
+            return [clientX - g.left - g.ox, clientY - g.top - g.oy];
+        }
+
+        function render() {
+            raf = 0;
+            canvas.style.transform = z > 1 ? "translate3d(" + tx + "px, " + ty + "px, 0) scale(" + z + ")" : "";
+            canvas.style.setProperty("--mg-zoom", String(z));
+            viewport.classList.toggle("zoomed", z > 1);
+            if (resetBtn) {
+                resetBtn.hidden = !(z > 1);
+            }
+        }
+
+        function update(animate) {
+            var g = geom || measure();
+            if (z <= 1) {
+                z = 1;
+                tx = 0;
+                ty = 0;
+            } else {
+                var sw = g.cw * z;
+                var sh = g.ch * z;
+                if (sw <= g.vw) {
+                    tx = (g.cw - sw) / 2;
+                } else {
+                    tx = Math.min(-g.ox, Math.max(g.vw - g.ox - sw, tx));
+                }
+                if (sh <= g.vh) {
+                    ty = (g.ch - sh) / 2;
+                } else {
+                    ty = Math.min(-g.oy, Math.max(g.vh - g.oy - sh, ty));
+                }
+            }
+            canvas.style.transition = animate && zoomEase ? "transform 0.18s ease-out" : "";
+            if (!raf) {
+                raf = requestAnimationFrame(render);
+            }
+        }
+
+        function moving(on) {
+            canvas.style.willChange = on ? "transform" : "";
+        }
+
+        function zoomAt(nz, cx, cy, animate) {
+            nz = Math.min(ZOOM_MAX, Math.max(1, nz));
+            tx = cx - (cx - tx) * nz / z;
+            ty = cy - (cy - ty) * nz / z;
+            z = nz;
+            if (z === 1) {
+                tx = 0;
+                ty = 0;
+            }
+            update(animate);
+        }
+
+        function startDrag(pt) {
+            drag = { x: pt[0] - tx, y: pt[1] - ty, sx: pt[0], sy: pt[1] };
+        }
+
+        function startPinch() {
+            var pts = Array.from(pointers.values());
+            var a = pts[0];
+            var b = pts[1];
+            var mid = local((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+            pinch = {
+                d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1,
+                z: z,
+                mx: mid[0],
+                my: mid[1],
+                tx: tx,
+                ty: ty,
+            };
+            drag = null;
+        }
+
+        viewport.addEventListener("dragstart", function (e) {
+            e.preventDefault();
+        });
+
+        viewport.addEventListener("wheel", function (e) {
+            e.preventDefault();
+            measure();
+            moving(true);
+            clearTimeout(wheelEnd);
+            wheelEnd = setTimeout(function () {
+                if (!pointers.size) {
+                    moving(false);
+                }
+            }, 200);
+            var dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+            var factor = Math.min(1.25, Math.max(0.8, Math.exp(-dy * 0.002)));
+            var loc = local(e.clientX, e.clientY);
+            zoomAt(z * factor, loc[0], loc[1], false);
+        }, { passive: false });
+
+        viewport.addEventListener("pointerdown", function (e) {
+            if (e.button > 0) {
+                return;
+            }
+            if (e.target && e.target.closest && e.target.closest("button")) {
+                return;
+            }
+            if (!pointers.size) {
+                measure();
+                moved = false;
+                down = [e.clientX, e.clientY];
+            }
+            pointers.set(e.pointerId, [e.clientX, e.clientY]);
+            try {
+                viewport.setPointerCapture(e.pointerId);
+            } catch (err) {
+                // Pointer already released
+            }
+            if (pointers.size === 2) {
+                startPinch();
+                moved = true;
+            } else if (pointers.size === 1 && z > 1) {
+                startDrag([e.clientX, e.clientY]);
+            }
+            if (pinch || drag) {
+                moving(true);
+            }
+        });
+
+        viewport.addEventListener("pointermove", function (e) {
+            if (!pointers.has(e.pointerId)) {
+                return;
+            }
+            pointers.set(e.pointerId, [e.clientX, e.clientY]);
+            if (pinch && pointers.size >= 2) {
+                var pts = Array.from(pointers.values());
+                var a = pts[0];
+                var b = pts[1];
+                var nz = Math.min(ZOOM_MAX, Math.max(1, pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d));
+                var mid = local((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+                z = nz;
+                tx = mid[0] - (pinch.mx - pinch.tx) * nz / pinch.z;
+                ty = mid[1] - (pinch.my - pinch.ty) * nz / pinch.z;
+                if (z === 1) {
+                    tx = 0;
+                    ty = 0;
+                }
+                update(false);
+            } else if (drag) {
+                if (!moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > DRAG_SLOP) {
+                    moved = true;
+                    viewport.classList.add("dragging");
+                }
+                if (moved) {
+                    tx = e.clientX - drag.x;
+                    ty = e.clientY - drag.y;
+                    update(false);
+                }
+            } else if (down && !moved && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > DRAG_SLOP) {
+                moved = true;
+            }
+        });
+
+        function onUp(e) {
+            if (!pointers.delete(e.pointerId)) {
+                return;
+            }
+            if (pinch && pointers.size === 1) {
+                pinch = null;
+                if (z > 1) {
+                    startDrag(Array.from(pointers.values())[0]);
+                }
+            }
+            if (!pointers.size) {
+                drag = null;
+                pinch = null;
+                viewport.classList.remove("dragging");
+                moving(false);
+            }
+        }
+
+        ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (evName) {
+            viewport.addEventListener(evName, onUp);
+        });
+
+        viewport.addEventListener("click", function (e) {
+            if (e.target && e.target.closest && e.target.closest("button")) {
+                return;
+            }
+            e.preventDefault();
+            if (moved) {
+                return;
+            }
+            if (onTap) {
+                onTap(e);
+                return;
+            }
+            if (clickToToggle) {
+                measure();
+                var loc = local(e.clientX, e.clientY);
+                zoomAt(z > 1 ? 1 : ZOOM_STEP, loc[0], loc[1], true);
+                return;
+            }
+            var now = Date.now();
+            if (now - lastTap < TAP_MS) {
+                lastTap = 0;
+                measure();
+                var dblLoc = local(e.clientX, e.clientY);
+                zoomAt(z > 1 ? 1 : ZOOM_STEP, dblLoc[0], dblLoc[1], true);
+                return;
+            }
+            lastTap = now;
+        });
+
+        var api = {
+            zoomed: function () { return z > 1; },
+            reset: function () {
+                z = 1;
+                tx = 0;
+                ty = 0;
+                drag = null;
+                pinch = null;
+                moved = false;
+                if (raf) {
+                    cancelAnimationFrame(raf);
+                    raf = 0;
+                }
+                canvas.style.transition = "";
+                viewport.classList.remove("dragging");
+                render();
+            },
+        };
+        viewport._mgZoom = api;
+        return api;
     }
 
     function resetPinZoom(wrap) {
         if (!wrap) {
             return;
         }
-        var canvas = wrap.querySelector("[data-mg='photo-canvas']");
+        var viewport = wrap.querySelector(".mg-photo-viewport, .mg-lightbox-viewport");
+        if (viewport && viewport._mgZoom) {
+            viewport._mgZoom.reset();
+            return;
+        }
+        var canvas = wrap.querySelector("[data-mg='photo-canvas'], #mg-lightbox-canvas");
         var resetBtn = wrap.querySelector("[data-mg='reset-zoom']");
         if (canvas) {
-            canvas.style.transformOrigin = "50% 50%";
             canvas.style.transform = "";
+            canvas.style.setProperty("--mg-zoom", "1");
         }
         if (resetBtn) {
             resetBtn.hidden = true;
         }
     }
 
-    function placePinOnCanvas(wrap, event) {
+    function handlePinTap(wrap, event) {
         if (!wrap || wrap.getAttribute("data-needs-pin") !== "1") {
             return;
         }
-        var canvas = wrap.querySelector("[data-mg='photo-canvas']");
+        var img = wrap.querySelector("[data-mg='photo-img']") || wrap.querySelector("[data-mg='photo-canvas']");
         var pinEl = wrap.querySelector("[data-mg='user-pin']");
         var form = wrap.closest("form[data-mg='answer']");
-        if (!canvas || !pinEl || !form) {
+        if (!img || !pinEl || !form) {
             return;
         }
-        var rect = canvas.getBoundingClientRect();
+        var pinXInput = form.querySelector("[data-mg='pin-x']");
+        var pinYInput = form.querySelector("[data-mg='pin-y']");
+
+        // Tapping on or near the existing placed pin toggles/removes it
+        if (!pinEl.hidden && pinXInput && pinXInput.value !== "" && pinYInput && pinYInput.value !== "") {
+            var pinRect = pinEl.getBoundingClientRect();
+            var pinCenterX = pinRect.left + pinRect.width / 2;
+            var pinCenterY = pinRect.top + pinRect.height / 2;
+            if (Math.hypot(event.clientX - pinCenterX, event.clientY - pinCenterY) <= PIN_TOGGLE_PX) {
+                pinEl.hidden = true;
+                pinXInput.value = "";
+                pinYInput.value = "";
+                updateAnswerButton(form);
+                return;
+            }
+        }
+
+        // Compute ROI coordinates from the transformed image rect (stays exact at any zoom/pan)
+        var rect = img.getBoundingClientRect();
         if (!rect.width || !rect.height) {
             return;
         }
         var cx = (event.clientX - rect.left) / rect.width;
         var cy = (event.clientY - rect.top) / rect.height;
+        if (cx < -0.05 || cx > 1.05 || cy < -0.05 || cy > 1.05) {
+            return;
+        }
         var roi = cropToRoi(cx, cy, wrap);
         var snapped = roiToCrop(roi.x, roi.y, wrap);
         var pctX = Math.max(0, Math.min(100, snapped.cx * 100));
@@ -221,8 +525,6 @@
         pinEl.style.top = pctY.toFixed(3) + "%";
         pinEl.hidden = false;
 
-        var pinXInput = form.querySelector("[data-mg='pin-x']");
-        var pinYInput = form.querySelector("[data-mg='pin-y']");
         if (pinXInput) {
             pinXInput.value = roi.x.toFixed(5);
         }
@@ -230,30 +532,23 @@
             pinYInput.value = roi.y.toFixed(5);
         }
 
-        // Smooth spotlight zoom around the placed pin
-        canvas.style.transformOrigin = pctX.toFixed(2) + "% " + pctY.toFixed(2) + "%";
-        canvas.style.transform = "scale(1.75)";
-        var resetBtn = wrap.querySelector("[data-mg='reset-zoom']");
-        if (resetBtn) {
-            resetBtn.hidden = false;
-        }
-
-        // Reveal Step 2 and mark Step 1 pinned
-        var step1Pill = form.querySelector("[data-mg='step1-pill']");
-        if (step1Pill) {
-            step1Pill.classList.add("mg-step-pill--done");
-            step1Pill.textContent = "Step 1 pinned";
-        }
-        var step2Wait = form.querySelector("[data-mg='step2-wait']");
-        if (step2Wait) {
-            step2Wait.hidden = true;
-        }
-        var step2 = form.querySelector("[data-mg='step2']");
-        if (step2) {
-            step2.hidden = false;
-        }
-
         updateAnswerButton(form);
+    }
+
+    function initCardZoomables(container) {
+        container.querySelectorAll("[data-mg='photo-wrap']").forEach(function (wrap) {
+            var viewport = wrap.querySelector(".mg-photo-viewport");
+            var canvas = wrap.querySelector("[data-mg='photo-canvas']");
+            if (!viewport || !canvas || viewport._mgZoom) {
+                return;
+            }
+            var resetBtn = wrap.querySelector("[data-mg='reset-zoom']");
+            var needsPin = wrap.getAttribute("data-needs-pin") === "1";
+            makeZoomable(viewport, canvas, {
+                resetBtn: resetBtn,
+                onTap: needsPin ? function (ev) { handlePinTap(wrap, ev); } : null,
+            });
+        });
     }
 
     function openLightbox(src, title) {
@@ -264,7 +559,9 @@
         if (!safe) {
             return;
         }
-        lightboxImg.classList.remove("is-zoomed");
+        if (lightboxZoom) {
+            lightboxZoom.reset();
+        }
         lightboxImg.src = safe;
         if (lightboxTitle) {
             lightboxTitle.textContent = title || "Inspect specimen";
@@ -282,6 +579,9 @@
         if (!lightbox) {
             return;
         }
+        if (lightboxZoom) {
+            lightboxZoom.reset();
+        }
         if (typeof lightbox.close === "function" && lightbox.open) {
             lightbox.close();
         } else {
@@ -292,6 +592,19 @@
     if (lightbox) {
         var lbClose = document.getElementById("mg-lightbox-close");
         var lbCloseBtn = document.getElementById("mg-lightbox-close-btn");
+        if (lightboxViewport && lightboxCanvas) {
+            lightboxZoom = makeZoomable(lightboxViewport, lightboxCanvas, {
+                resetBtn: lightboxReset,
+                clickToToggle: true,
+            });
+        }
+        if (lightboxReset) {
+            lightboxReset.addEventListener("click", function () {
+                if (lightboxZoom) {
+                    lightboxZoom.reset();
+                }
+            });
+        }
         if (lbClose) {
             lbClose.addEventListener("click", closeLightbox);
         }
@@ -303,11 +616,80 @@
                 closeLightbox();
             }
         });
-        if (lightboxImg) {
-            lightboxImg.addEventListener("click", function () {
-                lightboxImg.classList.toggle("is-zoomed");
-            });
+    }
+
+    function readCardTerms() {
+        var scriptEl = card.querySelector("#mg-card-terms") || card.querySelector("[data-mg-terms-json] script");
+        if (!scriptEl || !scriptEl.textContent) {
+            return [];
         }
+        try {
+            var parsed = JSON.parse(scriptEl.textContent);
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (err) {
+            return [];
+        }
+    }
+
+    function closeTermDialog() {
+        if (!termDialog) {
+            return;
+        }
+        if (typeof termDialog.close === "function" && termDialog.open) {
+            termDialog.close();
+        } else {
+            termDialog.removeAttribute("open");
+        }
+    }
+
+    function openTermDialog() {
+        if (!termDialog || !termList) {
+            return;
+        }
+        var terms = readCardTerms();
+        if (!terms.length) {
+            return;
+        }
+        termList.textContent = "";
+        terms.forEach(function (entry) {
+            if (!entry || !entry.term) {
+                return;
+            }
+            var item = document.createElement("div");
+            item.className = "mg-term-item";
+            var dt = document.createElement("dt");
+            dt.className = "mg-term-dt";
+            dt.textContent = entry.term;
+            var dd = document.createElement("dd");
+            dd.className = "mg-term-dd";
+            dd.textContent = entry.definition || "";
+            item.appendChild(dt);
+            item.appendChild(dd);
+            termList.appendChild(item);
+        });
+        if (typeof termDialog.showModal === "function") {
+            if (!termDialog.open) {
+                termDialog.showModal();
+            }
+        } else {
+            termDialog.setAttribute("open", "");
+        }
+    }
+
+    if (termDialog) {
+        var termClose = document.getElementById("mg-term-close");
+        var termCloseBtn = document.getElementById("mg-term-close-btn");
+        if (termClose) {
+            termClose.addEventListener("click", closeTermDialog);
+        }
+        if (termCloseBtn) {
+            termCloseBtn.addEventListener("click", closeTermDialog);
+        }
+        termDialog.addEventListener("click", function (event) {
+            if (event.target === termDialog) {
+                closeTermDialog();
+            }
+        });
     }
 
     function showReportError(msg) {
@@ -576,6 +958,7 @@
             resetPhotoFilter();
             upgradeProgressivePhotos(card);
             positionServerPins(card);
+            initCardZoomables(card);
             if (card.getBoundingClientRect().top < 0) {
                 card.scrollIntoView({ block: "start" });
             }
@@ -821,6 +1204,15 @@
             return;
         }
 
+        // 3c. On-demand morphology term definitions modal trigger
+        var termTrigger = event.target.closest ? event.target.closest("[data-mg-terms-open]") : null;
+        if (termTrigger) {
+            event.preventDefault();
+            event.stopPropagation();
+            openTermDialog();
+            return;
+        }
+
         // 4. Reset pin zoom
         var resetZoomBtn = event.target.closest ? event.target.closest("[data-mg='reset-zoom']") : null;
         if (resetZoomBtn) {
@@ -866,17 +1258,6 @@
             syncFocusButtonLabel("", "", null);
             requestNextCard({ submode: "", region: "", group: "" });
             return;
-        }
-
-        // 7. Tap-to-pin on the specimen photo canvas
-        var canvas = event.target.closest ? event.target.closest("[data-mg='photo-canvas']") : null;
-        if (canvas && !event.target.closest("button")) {
-            var photoWrap = canvas.closest("[data-mg='photo-wrap']");
-            if (photoWrap && photoWrap.getAttribute("data-needs-pin") === "1") {
-                event.preventDefault();
-                placePinOnCanvas(photoWrap, event);
-                return;
-            }
         }
 
         var submitter = event.target.closest ? event.target.closest("button[type='submit']") : null;
@@ -925,14 +1306,16 @@
             if (by && by.name) {
                 extra[by.name] = by.value;
             } else {
-                var chosen = form.querySelector("input[name='pick']:checked");
-                if (!chosen) {
+                var radios = form.querySelectorAll("input[type='radio'][name='pick']");
+                var chosen = form.querySelector("input[type='radio'][name='pick']:checked");
+                if (radios.length > 0 && !chosen) {
                     return;
                 }
                 var wrap = form.querySelector("[data-mg='photo-wrap']");
                 var needsPin = wrap && wrap.getAttribute("data-needs-pin") === "1";
                 var pinX = form.querySelector("[data-mg='pin-x']");
-                if (needsPin && (!pinX || pinX.value === "")) {
+                var pinY = form.querySelector("[data-mg='pin-y']");
+                if (needsPin && (!pinX || pinX.value === "" || !pinY || pinY.value === "")) {
                     return;
                 }
             }
@@ -970,6 +1353,7 @@
             || (infoDlg && infoDlg.open)
             || (lightbox && lightbox.open)
             || (reportDialog && reportDialog.open)
+            || (termDialog && termDialog.open)
         ) {
             return;
         }
@@ -994,7 +1378,7 @@
             } else if (/^[1-9]$/.test(key)) {
                 var step2 = answerForm.querySelector("[data-mg='step2']");
                 if (!step2 || !step2.hidden) {
-                    var radios = answerForm.querySelectorAll("input[name='pick']");
+                    var radios = answerForm.querySelectorAll("input[type='radio'][name='pick']");
                     var idx = parseInt(key, 10) - 1;
                     if (radios[idx]) {
                         event.preventDefault();

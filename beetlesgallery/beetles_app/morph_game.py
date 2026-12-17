@@ -11,6 +11,7 @@ import hashlib
 import random
 import uuid
 from collections import Counter, defaultdict
+from types import SimpleNamespace
 
 from django.core.cache import cache
 from django.db import transaction
@@ -31,7 +32,7 @@ from django.db.models import (
 from django.urls import reverse
 from django.utils import timezone
 
-from . import fact_game, game, game_crops, game_levels, knowledge_people
+from . import fact_game, game, game_crops, game_levels, knowledge, knowledge_people
 from . import morph_game_rules as rules
 from . import morph_game_scores as scores
 from .areas import GAME_ADMIN, has_area
@@ -459,19 +460,6 @@ def _make_check_photo(player, facts, photos_by_sp, taxa_by_sp, cons_by_key, answ
         has_settled_pin = bool(
             cons is not None and cons.settled and not cons.not_visible and cons.x is not None and cons.y is not None
         )
-        if has_settled_pin:
-            if random.random() < PIN_CHECK_SHARE:
-                pin_check = True
-                needs_pin = True
-                spotlight_pin = None
-            else:
-                pin_check = False
-                needs_pin = False
-                spotlight_pin = {"x": cons.x, "y": cons.y}
-        else:
-            pin_check = False
-            needs_pin = True
-            spotlight_pin = None
 
         # Contrasting states for the same character across other species (excluding ALL states of this species!)
         own_states = states_by_sp_char[(fact.subject, fact.target)]
@@ -494,7 +482,12 @@ def _make_check_photo(player, facts, photos_by_sp, taxa_by_sp, cons_by_key, answ
                 seen_low.add(low)
                 decoy_pool.append(clean)
 
-        if len(decoy_pool) >= 2:
+        has_mcq = len(decoy_pool) >= 2
+        if has_settled_pin and has_mcq and random.random() >= PIN_CHECK_SHARE:
+            # Spotlight pin already known AND clean MCQ contrasting choices exist
+            pin_check = False
+            needs_pin = False
+            spotlight_pin = {"x": cons.x, "y": cons.y}
             random.shuffle(decoy_pool)
             decoys = decoy_pool[: MAX_MCQ_OPTIONS - 1]
             options = [fact.label.strip(), *decoys]
@@ -502,9 +495,13 @@ def _make_check_photo(player, facts, photos_by_sp, taxa_by_sp, cons_by_key, answ
             candidate_index = options.index(fact.label.strip())
             mode = "mcq"
         else:
+            # Clean single-step anatomy pinning (hidden check when settled, open pin otherwise; never binary verify)
+            pin_check = has_settled_pin
+            needs_pin = True
+            spotlight_pin = None
             options = []
             candidate_index = None
-            mode = "verify"
+            mode = "pin"
 
         kind = _fact_kind(fact)
         body_part_display = (fact.group or body_part).strip()
@@ -809,6 +806,36 @@ def next_question(player, submode="", region="", group=None):
     return None
 
 
+def _clean_definition(text):
+    """Normalize any em-dash or spaced en-dash in glossary definitions to clean punctuation."""
+    s = str(text or "").strip()
+    s = s.replace(" \u2014 ", ": ").replace("\u2014", ": ")
+    s = s.replace(" \u2013 ", ": ").replace("\u2013", "-")
+    return s
+
+
+def _question_terms(body_part, char_label="", recorded="", options=()):
+    """
+    Return matched entomological glossary definitions for the morphology words shown on a card,
+    reusing ``knowledge.morph_glossary`` (zero duplicate glossary).
+    """
+    state_labels = [str(s).strip() for s in (recorded, *(options or ())) if str(s or "").strip()]
+    fact_objs = [SimpleNamespace(label=s) for s in state_labels]
+    characters = []
+    if char_label:
+        characters.append((str(char_label).strip(), fact_objs))
+    elif fact_objs:
+        characters.append(("", fact_objs))
+    traits_list = [(str(body_part or "").strip(), characters)]
+    glossary = knowledge.morph_glossary(traits_list)
+    shown = glossary.get("shown") or []
+    return [
+        {"term": str(term).strip(), "definition": _clean_definition(defn)}
+        for term, defn in shown
+        if str(term or "").strip() and str(defn or "").strip()
+    ]
+
+
 def _trait_title(body_part_display, char_label, recorded="", sex="", include_state=True):
     sex_note = f" ({sex})" if sex else ""
     if char_label and char_label.lower() != body_part_display.lower():
@@ -846,6 +873,7 @@ def question(row):
             "aspect": "",
             "prompt_state": recorded,
             "trait_title": _trait_title(body_part_display, char_label, recorded, sex, include_state=True),
+            "terms": _question_terms(body_part_display, char_label, recorded=recorded),
             "photos": [
                 {
                     "slot": idx,
@@ -860,16 +888,27 @@ def question(row):
                 for idx, s in enumerate(slots)
             ],
         }
-    mode = shown.get("mode", "verify")
-    is_mcq = mode == "mcq"
+    needs_pin = bool(shown.get("needs_pin", True))
+    raw_options = shown.get("options") or []
+    is_mcq = (shown.get("mode") == "mcq") and not needs_pin and len(raw_options) >= 2
+    mode = "mcq" if is_mcq else "pin"
     radius = shown.get("radius") or rules.pin_radius(row.body_part, row.body_region)
     spot = shown.get("spotlight_pin")
-    spotlight_pin = {"x": spot["x"], "y": spot["y"], "radius": radius} if spot else None
-    trait_title = _trait_title(body_part_display, char_label, recorded, sex, include_state=not is_mcq)
+    spotlight_pin = {"x": spot["x"], "y": spot["y"], "radius": radius} if (spot and is_mcq) else None
     if is_mcq:
+        trait_title = _trait_title(body_part_display, char_label, "", sex, include_state=False)
         statement_prompt = f"Which state matches the {trait_title}?"
+        terms = _question_terms(body_part_display, char_label, options=raw_options)
+        shown_options = [
+            {"index": i, "value": f"opt:{i}", "label": opt}
+            for i, opt in enumerate(raw_options)
+        ]
     else:
-        statement_prompt = f"Does the photo show: {trait_title}?"
+        trait_title = body_part_display
+        statement_prompt = ""
+        # Pin-only Locate questions define only the shown body part so no hidden trait is leaked
+        terms = _question_terms(body_part_display)
+        shown_options = []
     small_url = _crop_url(row.pk, 0, "small", shown.get("crop_v", ""))
     large_url = _crop_url(row.pk, 0, "large", shown.get("crop_v", ""))
     view_label = shown.get("aspect", "")
@@ -880,19 +919,18 @@ def question(row):
         "is_mcq": is_mcq,
         "body_part": body_part_display,
         "body_part_display": body_part_display,
+        "part_article": rules.indefinite_article(body_part_display),
         "body_part_key": row.body_part,
         "body_region": row.body_region,
-        "character_label": char_label,
-        "sex": sex,
+        "character_label": char_label if is_mcq else "",
+        "sex": sex if is_mcq else "",
         "aspect": view_label,
-        "prompt_state": "" if is_mcq else recorded,
+        "prompt_state": "",
         "trait_title": trait_title,
         "statement_prompt": statement_prompt,
-        "options": [
-            {"index": i, "value": f"opt:{i}", "label": opt}
-            for i, opt in enumerate(shown.get("options") or [])
-        ],
-        "needs_pin": bool(shown.get("needs_pin", True)),
+        "terms": terms,
+        "options": shown_options,
+        "needs_pin": not is_mcq,
         "spotlight_pin": spotlight_pin,
         "radius": radius,
         "crop_small": small_url,
@@ -948,7 +986,8 @@ def answer(player, row_id, pick, pin_x=None, pin_y=None, text="", seconds=None):
         raise Gone()
 
     raw_pick = str(pick if pick is not None else "").strip().lower()
-    if not raw_pick:
+    has_pin_coords = pin_x not in (None, "") and pin_y not in (None, "")
+    if not raw_pick and not has_pin_coords:
         raise Refused("Please pick an answer.")
 
     paid = raw_pick == Choice.SKIP or scores.reliable(player, but=row_id)
@@ -1001,9 +1040,10 @@ def answer(player, row_id, pick, pin_x=None, pin_y=None, text="", seconds=None):
                     except ValueError as exc:
                         raise Refused(str(exc)) from exc
 
-                mode = shown.get("mode", "verify")
-                if mode == "mcq":
-                    options = shown.get("options") or []
+                raw_options = shown.get("options") or []
+                is_mcq = (shown.get("mode") == "mcq") and not needs_pin and len(raw_options) >= 2
+                if is_mcq:
+                    options = raw_options
                     if raw_pick in ("none", "mismatch", "no"):
                         choice = Choice.MISMATCH
                         picked = "none"
@@ -1013,6 +1053,15 @@ def answer(player, row_id, pick, pin_x=None, pin_y=None, text="", seconds=None):
                             raise Refused("Please pick one of the trait options.")
                         picked = options[idx]
                         choice = Choice.MATCH if idx == shown.get("candidate_index") else Choice.WRONG_OPT
+                elif shown.get("mode") == "pin" or needs_pin:
+                    if raw_pick in ("", "pin", "match", "yes"):
+                        choice = Choice.MATCH
+                        picked = "pin"
+                    elif raw_pick in ("no", "mismatch", "none"):
+                        choice = Choice.MISMATCH
+                        picked = "none"
+                    else:
+                        raise Refused("Please mark the body part, or pick Not visible or Skip.")
                 else:
                     if raw_pick in ("yes", "match"):
                         choice = Choice.MATCH
@@ -1207,6 +1256,7 @@ def look(row):
             verdict = "wrong"
             verdict_text = "Not quite. Compare the matching beetle below."
     else:
+        is_pin_only = shown.get("mode") == "pin"
         photo = {
             "small": _crop_url(row.pk, 0, "small", shown.get("crop_v", "")),
             "large": _crop_url(row.pk, 0, "large", shown.get("crop_v", "")),
@@ -1223,18 +1273,26 @@ def look(row):
                 verdict_text = "Marked as not visible (costs nothing). This part is visible in the reference."
             else:
                 verdict = "open"
-                verdict_text = "Thank you. Marked as not visible — costs nothing."
+                verdict_text = "Thank you. Marked as not visible (costs nothing)."
         elif row.pin_check and row.pin_hit is False:
-            picked_label = row.picked or recorded_state
+            picked_label = f"Pinned {body_part_display}" if is_pin_only else (row.picked or recorded_state)
             verdict = "wrong"
             verdict_text = f"Your pin missed the {body_part_display}. Check the consensus target ring."
         elif row.choice == Choice.MATCH:
-            picked_label = row.picked or recorded_state
-            verdict = "right"
-            if row.pin_hit is True:
-                verdict_text = f"Right. Pin on target for the {body_part_display} and trait matched."
+            if is_pin_only:
+                picked_label = f"Pinned {body_part_display}"
+                verdict = "right"
+                if row.pin_hit is True:
+                    verdict_text = f"Right. Pin on target for the {body_part_display}."
+                else:
+                    verdict_text = f"Pin recorded for the {body_part_display}."
             else:
-                verdict_text = "Right. Matches the recorded morphological state."
+                picked_label = row.picked or recorded_state
+                verdict = "right"
+                if row.pin_hit is True:
+                    verdict_text = f"Right. Pin on target for the {body_part_display} and trait matched."
+                else:
+                    verdict_text = "Right. Matches the recorded morphological state."
         elif row.choice == Choice.MISMATCH:
             picked_label = "Does not match" if row.picked in ("no", "none", "") else row.picked
             if row.right is False:
@@ -1251,6 +1309,12 @@ def look(row):
             verdict = "open"
             verdict_text = "Skipped."
 
+    is_pin_only_row = bool(row.format == Format.CHECK_PHOTO and shown.get("mode") == "pin")
+    result_terms = (
+        _question_terms(body_part_display)
+        if is_pin_only_row
+        else _question_terms(body_part_display, char_label, recorded=recorded_state)
+    )
     has_fact = bool(row.fact_id) and KnowledgeFact.objects.filter(pk=row.fact_id, in_release=True).exists()
     _, share, _ = scores.guard()
 
@@ -1259,6 +1323,8 @@ def look(row):
         "answer_id": row.pk,
         "question": question(row),
         "format": row.format,
+        "is_pin_only": is_pin_only_row,
+        "terms": result_terms,
         "verdict": verdict,
         "verdict_text": verdict_text,
         "points": row.points,
@@ -1267,6 +1333,7 @@ def look(row):
         "species_url": species_url,
         "body_part": body_part_display,
         "body_part_display": body_part_display,
+        "part_article": rules.indefinite_article(body_part_display),
         "body_part_key": row.body_part,
         "character_label": char_label,
         "trait_title": trait_title,

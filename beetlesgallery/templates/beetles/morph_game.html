@@ -137,11 +137,18 @@
         <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
       </button>
     </div>
-    <div class="mg-lightbox-body">
-      <img id="mg-lightbox-img" class="mg-lightbox-img" src="" alt="Full specimen crop">
+    <div class="mg-lightbox-body" data-mg="lightbox-wrap">
+      <button type="button" id="mg-lightbox-reset" class="mg-reset-zoom hit-area" data-mg="reset-zoom" hidden>
+        <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
+      </button>
+      <div id="mg-lightbox-viewport" class="mg-lightbox-viewport">
+        <div id="mg-lightbox-canvas" class="mg-lightbox-canvas">
+          <img id="mg-lightbox-img" class="mg-lightbox-img" src="" alt="Full specimen crop" draggable="false">
+        </div>
+      </div>
     </div>
     <div class="mg-dialog-foot">
-      <span class="mg-hint" style="margin:0 auto 0 0;">Click image to zoom in or out.</span>
+      <span class="mg-hint" style="margin:0 auto 0 0;">Scroll, pinch, or click to zoom; drag to pan.</span>
       <button type="button" id="mg-lightbox-close-btn" class="btn-secondary">Close</button>
     </div>
   </dialog>
@@ -196,6 +203,21 @@
     </form>
   </dialog>
   {% endif %}
+
+  <dialog id="mg-term-dialog" class="mg-dialog" data-testid="mg-term-dialog" aria-labelledby="mg-term-title">
+    <div class="mg-dialog-head">
+      <h2 id="mg-term-title">Morphology terms</h2>
+      <button type="button" id="mg-term-close" class="mg-dialog-close hit-area" aria-label="Close">
+        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="mg-dialog-body">
+      <dl id="mg-term-list" class="mg-term-list" data-testid="mg-term-list"></dl>
+    </div>
+    <div class="mg-dialog-foot">
+      <button type="button" id="mg-term-close-btn" class="btn-secondary mg-tap">Close</button>
+    </div>
+  </dialog>
   {% else %}
   <p class="mg-none" data-testid="mg-nothing">No morphology questions are available yet. Questions appear here once validated specimen photos and morphological traits are loaded.</p>
   {% endif %}

@@ -4,6 +4,7 @@ Result card after answering a Morphology question (check_photo or match_beetle).
 {% endcomment %}
 {% with part_label=body_part_display|default:body_part small_url=photo.small|default:crop_small large_url=photo.large|default:crop_large view_label=photo.view|default:question.aspect match_list=match_photos|default:photos %}
 <div class="mg-card" data-testid="mg-result">
+  {% if terms %}<div hidden data-mg-terms-json>{{ terms|json_script:"mg-card-terms" }}</div>{% endif %}
   <p class="mg-verdict {% if verdict == 'right' or verdict == 'not_visible_agreed' %}mg-verdict-right{% elif verdict == 'wrong' or verdict == 'pin_missed' %}mg-verdict-wrong{% else %}mg-verdict-open{% endif %}" data-testid="mg-verdict">
     <i class="fi {% if verdict == 'wrong' or verdict == 'pin_missed' %}fi-rr-cross-small{% else %}fi-rr-check{% endif %}" aria-hidden="true"></i>
     <span>
@@ -32,17 +33,44 @@ Result card after answering a Morphology question (check_photo or match_beetle).
       {% else %}
       <strong data-testid="mg-species"><i>{{ species_name }}</i></strong>
       {% endif %}
-      {% if part_label %} &middot; {{ part_label }}{% endif %}
+      {% if part_label and format != "match_beetle" and not match_list %}
+        &middot;
+        {% if terms %}
+        <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
+          aria-haspopup="dialog" aria-controls="mg-term-dialog">{{ part_label }}</button>
+        {% else %}
+        {{ part_label }}
+        {% endif %}
+        {% if terms %}
+        <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
+          title="What do these morphology terms mean?" aria-label="Morphology term meanings"
+          aria-haspopup="dialog" aria-controls="mg-term-dialog">
+          <i class="fi fi-rr-info" aria-hidden="true"></i>
+        </button>
+        {% endif %}
+      {% endif %}
     </span>
   </div>
   {% endif %}
 
   {% if format == "match_beetle" or match_list %}
-    <div class="mg-trait-chip">
-      {% if trait_title %}
-        {{ trait_title }}
-      {% else %}
-        {{ part_label|capfirst }}{% if character_label and character_label != part_label %} &middot; {{ character_label }}{% endif %}: {{ recorded_state }}
+    <div class="mg-trait-chip-row">
+      <div class="mg-trait-chip">
+        {% if terms %}
+        <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
+          aria-haspopup="dialog" aria-controls="mg-term-dialog">{% if trait_title %}{{ trait_title }}{% else %}{{ part_label|capfirst }}{% if character_label and character_label != part_label %} &middot; {{ character_label }}{% endif %}: {{ recorded_state }}{% endif %}</button>
+        {% elif trait_title %}
+          {{ trait_title }}
+        {% else %}
+          {{ part_label|capfirst }}{% if character_label and character_label != part_label %} &middot; {{ character_label }}{% endif %}: {{ recorded_state }}
+        {% endif %}
+      </div>
+      {% if terms %}
+      <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
+        title="What do these morphology terms mean?" aria-label="Morphology term meanings"
+        aria-haspopup="dialog" aria-controls="mg-term-dialog">
+        <i class="fi fi-rr-info" aria-hidden="true"></i>
+      </button>
       {% endif %}
     </div>
     <div class="mg-match-grid" data-testid="mg-match-results">
@@ -92,6 +120,9 @@ Result card after answering a Morphology question (check_photo or match_beetle).
     {% if small_url or large_url %}
     <div class="mg-photo-wrap" data-mg="photo-wrap" data-crop-pad="0.25" data-needs-pin="0">
       {% if view_label %}<span class="mg-view-pill">{{ view_label }}</span>{% endif %}
+      <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" hidden>
+        <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
+      </button>
       <div class="mg-photo-viewport">
         <div class="mg-photo-canvas" data-mg="photo-canvas">
           <img class="mg-photo-img" src="{{ small_url|default:large_url }}" data-large="{{ large_url }}" alt="{{ species_name|default:'Beetle specimen' }}" draggable="false" data-mg="photo-img">
@@ -160,7 +191,18 @@ Result card after answering a Morphology question (check_photo or match_beetle).
     {% endif %}
     {% endif %}
 
-    {% if recorded_state or picked_label %}
+    {% if is_pin_only %}
+      {% if part_label or picked_label %}
+      <dl class="mg-summary-box" data-testid="mg-result-summary">
+        {% if part_label %}
+        <div class="mg-summary-row"><dt>Body part</dt><dd>{{ part_label|capfirst }}</dd></div>
+        {% endif %}
+        {% if picked_label %}
+        <div class="mg-summary-row"><dt>Your answer</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
+        {% endif %}
+      </dl>
+      {% endif %}
+    {% elif recorded_state or picked_label %}
     <dl class="mg-summary-box" data-testid="mg-result-summary">
       {% if character_label %}
       <div class="mg-summary-row"><dt>Character</dt><dd>{{ part_label|capfirst }}{% if character_label != part_label %} &middot; {{ character_label }}{% endif %}</dd></div>

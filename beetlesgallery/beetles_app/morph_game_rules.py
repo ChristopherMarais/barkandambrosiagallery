@@ -136,6 +136,22 @@ def canonical_part(body_part):
     return " ".join(str(body_part or "").strip().lower().split())
 
 
+_AN_PREFIXES = ("hour", "honest", "honor", "honour", "heir")
+_A_PREFIXES = ("uni", "use", "user", "usual", "uter", "euro", "eucal", "euplat", "one", "once")
+
+
+def indefinite_article(phrase):
+    """Return 'an' before a vowel sound and 'a' before a consonant sound (for anatomy prompts)."""
+    word = canonical_part(phrase).split(" ", 1)[0] if phrase else ""
+    if not word:
+        return "a"
+    if any(word.startswith(p) for p in _AN_PREFIXES):
+        return "an"
+    if any(word.startswith(p) for p in _A_PREFIXES):
+        return "a"
+    return "an" if word[0] in "aeiou" else "a"
+
+
 def group_regions(key):
     """Map a BODY_GROUPS key to KnowledgeFact.region values (all visible regions when key is empty)."""
     if not key:

@@ -14,6 +14,7 @@ import csv
 import io
 import json
 import math
+import re
 from datetime import timedelta
 from pathlib import Path
 from unittest import mock
@@ -83,6 +84,15 @@ class MorphRulesTests(SimpleTestCase):
         self.assertEqual(rules.region_to_group("antenna"), "head")
         self.assertEqual(rules.region_to_group("scutellum"), "thorax")
         self.assertEqual(rules.region_to_group("abdomen"), "legs")
+
+    def test_indefinite_article_handles_vowel_and_consonant_anatomy_terms(self):
+        for term in (
+            "elytral declivity", "elytra", "epistoma", "eye",
+            "antenna", "antennal club", "abdomen", "abdominal ventrite",
+        ):
+            self.assertEqual(rules.indefinite_article(term), "an", term)
+        for term in ("frons", "pronotum", "scutellum", "protibia", "head", "body", "legs", "uniseriate"):
+            self.assertEqual(rules.indefinite_article(term), "a", term)
 
     def test_preferred_aspects_and_aspect_scoring(self):
         self.assertEqual(rules.preferred_aspects("head", "frons")[0], "frontal")
@@ -388,17 +398,42 @@ class MorphEngineAndSecurityTests(MorphGameBase):
             self.assertNotIn(str(sp["beetle"].id), serialized)
             self.assertNotIn(sp["taxon"].scientific_name, serialized)
 
-        # MCQ decoys must never include another recorded state of the same species
-        if row.subject == "species:M-1" and q["is_mcq"]:
-            opt_labels = [o["label"].lower() for o in q["options"]]
-            recorded = row.shown["recorded_state"].lower()
-            other_own = "punctate" if recorded == "smooth" else "smooth"
-            self.assertIn(recorded, opt_labels)
-            self.assertNotIn(other_own, opt_labels)
+        # Unsettled Locate card is single-step pin-only (no Step 2 MCQ options or hidden trait leakage)
+        self.assertTrue(q["needs_pin"])
+        self.assertEqual(q["mode"], "pin")
+        self.assertFalse(q["is_mcq"])
+        self.assertEqual(q["options"], [])
+        self.assertEqual(q["statement_prompt"], "")
 
         # Pending resume returns the exact same unanswered row
         row_again = morph_game.next_question(self.player, submode="locate", region="thorax")
         self.assertEqual(row_again.pk, row.pk)
+
+        # Spotlight MCQ on a settled photo excludes the species' own alternate state ("punctate") from decoys
+        row.delete()
+        MorphPartConsensus.objects.create(
+            beetle_id=str(data["M-1"]["beetle"].id),
+            subject="species:M-1",
+            body_part="pronotum",
+            body_region="thorax",
+            x=0.5,
+            y=0.4,
+            settled=True,
+            curator_verified=True,
+        )
+        # Keep only M-1 in focus so we inspect M-1's spotlight MCQ deterministically
+        GamePreference.objects.filter(player=self.player).delete()
+        with mock.patch("beetlesgallery.beetles_app.morph_game.random.random", return_value=0.95):
+            row_mcq = morph_game.next_question(self.player, submode="locate", region="thorax", group="species:M-1")
+        self.assertIsNotNone(row_mcq)
+        q_mcq = morph_game.question(row_mcq)
+        self.assertFalse(q_mcq["needs_pin"])
+        self.assertTrue(q_mcq["is_mcq"])
+        opt_labels = [o["label"].lower() for o in q_mcq["options"]]
+        recorded = row_mcq.shown["recorded_state"].lower()
+        other_own = "punctate" if recorded == "smooth" else "smooth"
+        self.assertIn(recorded, opt_labels)
+        self.assertNotIn(other_own, opt_labels)
 
     def test_match_beetle_distractor_disjointness_and_zero_leakage(self):
         data = self._seed_four_species()
@@ -1342,5 +1377,137 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         res_card_no_flag = self.client.post(reverse("morph_game_next"), {"submode": "locate", "region": "thorax"})
         self.assertEqual(res_card_no_flag.status_code, 200)
         self.assertNotContains(res_card_no_flag, 'data-testid="mg-report-photo-btn"')
+
+    def test_single_step_pin_submission_and_no_step2_or_binary_verify(self):
+        _, _, beetle = self._make_species_with_specimen("PIN-1", "Pinnus alpha", validated=True)
+        self._add_trait(
+            "pin-f1", "PIN-1", target="elytral_declivity.slope", label="steep",
+            group="elytral declivity", region="elytra", aspect="slope",
+        )
+        morph_game.clear_cache()
+        self.client.force_login(self.player)
+
+        res_next = self.client.post(reverse("morph_game_next"), {"submode": "locate", "region": "elytra"})
+        self.assertEqual(res_next.status_code, 200)
+        card = res_next.json()["card"]
+
+        # Clean single-step Locate prompt with indefinite article ("an elytral declivity"), zero Step 2 / binary verify
+        self.assertIn("Tap an", card)
+        self.assertIn('data-testid="mg-pin-prompt"', card)
+        self.assertIn('name="pick" value="pin"', card)
+        self.assertIn('data-testid="mg-not-visible"', card)
+        self.assertIn('data-testid="mg-skip"', card)
+        for forbidden in ("Step 1", "Step 2", "Does the photo show:", "Does this beetle show:", "Yes, matches photo"):
+            self.assertNotIn(forbidden, card)
+
+        # Submitting a pin directly with pick="pin" records Choice.MATCH and updates MorphPartConsensus
+        pending = MorphGameAnswer.objects.filter(player=self.player, choice="").first()
+        self.assertIsNotNone(pending)
+        res_pin = self.client.post(
+            reverse("morph_game_answer"),
+            {"id": str(pending.pk), "pick": "pin", "pin_x": "0.52", "pin_y": "0.68"},
+        )
+        self.assertEqual(res_pin.status_code, 200)
+        result_card = res_pin.json()["card"]
+        self.assertIn('data-testid="mg-result"', result_card)
+        self.assertIn('data-testid="mg-reset-zoom"', result_card)
+
+        pending.refresh_from_db()
+        self.assertEqual(pending.choice, MorphGameAnswer.Choice.MATCH)
+        self.assertAlmostEqual(pending.pin_x, 0.52, places=4)
+        self.assertAlmostEqual(pending.pin_y, 0.68, places=4)
+        self.assertEqual(pending.points, 10.0)
+        cons = MorphPartConsensus.objects.get(beetle_id=str(beetle.id), body_part="elytral declivity")
+        self.assertEqual(cons.n_pins, 1)
+
+        # Even with a settled curator pin and NO contrasting MCQ decoys, never fall back to binary verify!
+        morph_game.save_seed_pins(
+            self.curator,
+            str(beetle.id),
+            [{"body_part": "elytral declivity", "body_region": "elytra", "x": 0.50, "y": 0.70, "not_visible": False}],
+        )
+        with mock.patch("beetlesgallery.beetles_app.morph_game.random.random", return_value=0.95):
+            row_check = morph_game.next_question(self.other, submode="locate", region="elytra")
+        self.assertIsNotNone(row_check)
+        self.assertTrue(row_check.pin_check)
+        self.assertTrue(row_check.shown["needs_pin"])
+        self.assertEqual(row_check.shown["mode"], "pin")
+
+        # Direct pin submission with empty pick="" also works and scores pin miss accurately (-5.0)
+        miss_row, fresh = morph_game.answer(self.other, row_check.pk, "", pin_x=0.05, pin_y=0.05)
+        self.assertTrue(fresh)
+        self.assertEqual(miss_row.choice, MorphGameAnswer.Choice.MATCH)
+        self.assertFalse(miss_row.pin_hit)
+        self.assertEqual(miss_row.points, -5.0)
+
+        # Not visible in this photo still works cleanly on pin-only questions
+        u3 = User.objects.create_user("morph_nv_user", password="pw")
+        row_nv = morph_game.next_question(u3, submode="locate", region="elytra")
+        nv_ans, _ = morph_game.answer(u3, row_nv.pk, "not_visible")
+        self.assertEqual(nv_ans.choice, MorphGameAnswer.Choice.NOT_VISIBLE)
+        self.assertEqual(nv_ans.points, 0.0)
+
+    def test_on_demand_term_definitions_modal_and_zero_inline_definitions(self):
+        self._seed_four_species()
+        self.client.force_login(self.player)
+
+        # Main page includes the standardized hidden-by-default Morphology terms dialog
+        res_page = self.client.get(reverse("morph_game"))
+        self.assertEqual(res_page.status_code, 200)
+        self.assertContains(res_page, 'data-testid="mg-term-dialog"')
+        self.assertContains(res_page, 'data-testid="mg-term-list"')
+
+        def extract_terms_and_visible_html(html):
+            match = re.search(r'<script id="mg-card-terms" type="application/json">(.*?)</script>', html, re.S)
+            self.assertIsNotNone(match, "Expected embedded JSON terms payload on card")
+            terms_data = json.loads(match.group(1))
+            visible_html = re.sub(r"<script\b[^>]*>.*?</script>", "", html, flags=re.S)
+            return terms_data, visible_html
+
+        # Locate question card: clickable term + upright info icon, JSON payload, ZERO inline definition text
+        res_loc = self.client.post(reverse("morph_game_next"), {"submode": "locate", "region": "thorax"})
+        self.assertEqual(res_loc.status_code, 200)
+        loc_html = res_loc.json()["card"]
+        self.assertIn("Tap a", loc_html)
+        self.assertIn('data-testid="mg-term-word"', loc_html)
+        self.assertIn('data-testid="mg-term-info-btn"', loc_html)
+        self.assertIn("data-mg-terms-open", loc_html)
+        loc_terms, loc_visible = extract_terms_and_visible_html(loc_html)
+        self.assertTrue(any(t["term"] == "Pronotum" for t in loc_terms))
+        for entry in loc_terms:
+            self.assertNotIn("\u2014", entry["definition"])
+            self.assertNotIn(" \u2013 ", entry["definition"])
+            self.assertNotIn(entry["definition"], loc_visible)
+
+        # Match the Beetle question card + Result card also expose on-demand terms cleanly
+        res_match = self.client.post(reverse("morph_game_next"), {"submode": "match", "region": "thorax"})
+        self.assertEqual(res_match.status_code, 200)
+        match_html = res_match.json()["card"]
+        self.assertIn('data-testid="mg-term-info-btn"', match_html)
+        match_terms, match_visible = extract_terms_and_visible_html(match_html)
+        self.assertTrue(any(t["term"] == "Pronotum" for t in match_terms))
+        for entry in match_terms:
+            self.assertNotIn("\u2014", entry["definition"])
+            self.assertNotIn(entry["definition"], match_visible)
+
+        pending = MorphGameAnswer.objects.filter(
+            player=self.player, format=MorphGameAnswer.Format.MATCH_BEETLE, choice=""
+        ).first()
+        res_ans = self.client.post(reverse("morph_game_answer"), {"id": str(pending.pk), "pick": "slot:0"})
+        self.assertEqual(res_ans.status_code, 200)
+        ans_html = res_ans.json()["card"]
+        self.assertIn('data-testid="mg-term-info-btn"', ans_html)
+        ans_terms, ans_visible = extract_terms_and_visible_html(ans_html)
+        self.assertTrue(len(ans_terms) >= 1)
+        for entry in ans_terms:
+            self.assertNotIn("\u2014", entry["definition"])
+            self.assertNotIn(entry["definition"], ans_visible)
+
+        # Glossary definitions containing em-dashes in knowledge.py (e.g. suture, relief) are normalized cleanly
+        cleaned_terms = morph_game._question_terms("suture", "relief")
+        self.assertTrue(len(cleaned_terms) >= 2)
+        for entry in cleaned_terms:
+            self.assertNotIn("\u2014", entry["definition"])
+            self.assertNotIn(" \u2013 ", entry["definition"])
 
 

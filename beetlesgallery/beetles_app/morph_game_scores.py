@@ -2,7 +2,9 @@
 Morphology game scoring, spatial consensus recomputation, and unified PlayerScore syncing (docs/morph_game.md).
 
 All totals and consensus states are recomputed deterministically from MorphGameAnswer rows and curator-verified
-MorphPartConsensus rows — never incremented in place — so rescoring is idempotent in any order.
+MorphPartConsensus rows (never incremented in place), so rescoring is idempotent in any order. Because every
+MorphGameAnswer preserves ``pin_x``, ``pin_y``, ``points_first``, and ``points``, future XAI saliency or score
+targets can plug directly into ``rescore()`` alongside community consensus for retroactive scoring.
 """
 from collections import defaultdict
 
@@ -464,6 +466,7 @@ def follow(flipped):
 def rescore(players=None):
     """
     Re-evaluate Morphology answers and refresh MorphGamePlayer + unified PlayerScore (called by recompute_game_scores).
+    Idempotent across curator gold pins, community spatial consensus, and future XAI saliency/score targets.
     Returns how many answer rows changed.
     """
     if players is None:
