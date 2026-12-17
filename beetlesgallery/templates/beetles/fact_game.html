@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="{% static 'css/fact_game.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_mode_picker.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_exit_modal.css' %}">
+<link rel="stylesheet" href="{% static 'css/flag_fact_modal.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -51,10 +52,15 @@
     <div id="fg-level-bar" class="fg-level-fill" data-testid="fg-level-bar" style="width:{{ level_pct }}%"></div>
   </div>
 
-  {# In-game mode picker + Focus button matching game_play.html (always visible so players can switch modes) #}
+  {# In-game mode picker + Back + Focus button matching game_play.html (always visible so players can switch modes) #}
   <div class="fg-toolbar" data-testid="fg-toolbar">
     {% include "beetles/includes/game_mode_picker.html" with current_mode="source" %}
     {% if available %}
+    <button type="button" id="fg-back-btn" data-testid="fg-back" class="fg-back-btn" disabled aria-haspopup="dialog" aria-controls="fg-previous-dialog" title="Review previous answered card (B)">
+      <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
+      <span>Back</span>
+      <kbd class="kbd" aria-hidden="true">B</kbd>
+    </button>
     <button type="button" id="fg-focus-btn" data-testid="fg-focus-btn" class="fg-focus-btn{% if focus_summary %} fg-focus-btn-active{% endif %}" aria-haspopup="dialog" aria-controls="fg-focus-dialog" title="Focus on a fact type or beetle group">
       <i class="fi fi-rr-bullseye" aria-hidden="true"></i>
       <span id="fg-focus-btn-label" class="fg-focus-btn-label">{% if focus_summary %}{{ focus_summary }}{% else %}Focus{% endif %}</span>
@@ -125,7 +131,7 @@
         </div>
         <div>
           <dt>Keyboard shortcuts</dt>
-          <dd>Use <strong>1 to 5</strong> or <strong>Up/Down</strong> (<strong>W/S</strong>) to pick an option, <strong>Enter</strong> or <strong>Space</strong> to submit or continue, <strong>O</strong> to open the source, <strong>X</strong> (or <strong>Backspace</strong>/<strong>Delete</strong>/<strong>End</strong>) to skip, and <strong>Esc</strong> to close or exit.</dd>
+          <dd>Use <strong>O</strong> to open the source, <strong>1 to 5</strong> or <strong>Up/Down</strong> (<strong>W/S</strong>) to pick an option, <strong>Enter</strong> or <strong>Space</strong> to submit or continue, <strong>X</strong> (or <strong>Backspace</strong>/<strong>Delete</strong>/<strong>End</strong>) to skip, <strong>B</strong> to review your previous answer, and <strong>Esc</strong> to close or exit.</dd>
         </div>
       </dl>
     </div>
@@ -179,8 +185,28 @@
       <button type="button" id="fg-focus-apply" data-testid="fg-focus-apply" class="btn-primary fg-tap">Apply focus</button>
     </div>
   </dialog>
+  <dialog id="fg-previous-dialog" class="fg-dialog fg-previous-dialog" data-testid="fg-previous-dialog" aria-labelledby="fg-previous-title">
+    <div class="fg-dialog-head">
+      <h2 id="fg-previous-title">Previous answer</h2>
+      <button type="button" id="fg-previous-close" class="fg-dialog-close hit-area" aria-label="Close"><i class="fi fi-rr-cross text-xs" aria-hidden="true"></i></button>
+    </div>
+    <div id="fg-previous-body" class="fg-dialog-body" data-testid="fg-previous-body"></div>
+    <div class="fg-dialog-foot fg-previous-foot">
+      <div id="fg-previous-pager" class="fg-previous-pager" hidden>
+        <button type="button" id="fg-previous-older" class="btn-secondary fg-tap" data-testid="fg-previous-older" aria-label="Older answer">
+          <i class="fi fi-rr-angle-left" aria-hidden="true"></i><span>Older</span>
+        </button>
+        <span id="fg-previous-pos" class="fg-previous-pos" data-testid="fg-previous-pos"></span>
+        <button type="button" id="fg-previous-newer" class="btn-secondary fg-tap" data-testid="fg-previous-newer" aria-label="Newer answer">
+          <span>Newer</span><i class="fi fi-rr-angle-right" aria-hidden="true"></i>
+        </button>
+      </div>
+      <button type="button" id="fg-previous-done" class="btn-primary fg-tap" data-testid="fg-previous-done">Back to game</button>
+    </div>
+  </dialog>
   {% endif %}
 
+  {% if areas.game_flag %}{% include "beetles/includes/flag_fact_modal.html" %}{% endif %}
   {% include "beetles/includes/game_exit_modal.html" %}
 </div>
 {% endblock %}
@@ -188,5 +214,6 @@
 {% block extra_js %}
 <script src="{% static 'js/game_exit_modal.js' %}"></script>
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
+{% if areas.game_flag %}<script src="{% static 'js/flag_fact_modal.js' %}"></script>{% endif %}
 {% if available %}<script src="{% static 'js/fact_game.js' %}"></script>{% endif %}
 {% endblock %}

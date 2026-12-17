@@ -238,26 +238,31 @@ Result card after answering a Morphology question (Morpho Locate or Morpho Pair)
         {% endif %}
 
         {% if can_flag and areas.game_flag %}
-        <details class="mg-flag" data-testid="mg-flag">
-          <summary class="mg-tap"><i class="fi fi-rr-flag" aria-hidden="true"></i>Flag this fact</summary>
-          <div data-mg="flag-box">
-            <form method="post" action="{% url 'morph_game_flag' %}" data-mg="flag">{% csrf_token %}
-              <input type="hidden" name="id" value="{{ row.pk|default:answer_id }}">
-              {% if reasons %}
-              <fieldset class="mg-options">
-                <legend class="mg-sr">Why?</legend>
-                {% for value, label in reasons %}
-                <label class="mg-option"><input type="radio" name="reason" value="{{ value }}"{% if value == reason or not reason and forloop.first %} checked{% endif %} required><span>{{ label }}</span></label>
-                {% endfor %}
-              </fieldset>
-              {% endif %}
-              <label class="mg-sr" for="mg-flag-text">Comment</label>
-              <textarea id="mg-flag-text" name="text" rows="2" maxlength="2000" placeholder="Comment (optional)">{{ row.text|default:"" }}</textarea>
-              <p class="mg-error" role="alert" hidden></p>
-              <button type="submit" class="btn-secondary mg-tap" data-testid="mg-flag-send">Send flag</button>
-            </form>
-          </div>
-        </details>
+        <div class="mg-flag-row" data-mg="flag-box">
+          <button
+            type="button"
+            class="btn-secondary mg-tap mg-flag-btn"
+            data-flag-fact-open
+            data-flag-url="{% url 'morph_game_flag' %}"
+            data-flag-row-id="{{ row.pk|default:answer_id }}"
+            data-flag-fact="{{ flag_fact_text }}"
+            data-flag-reason="{{ reason }}"
+            data-flag-note="{{ row.text|default:'' }}"
+            aria-haspopup="dialog"
+            aria-controls="flag-fact-dialog"
+            data-testid="mg-flag"
+          >
+            <i class="fi fi-rr-flag" aria-hidden="true"></i>
+            <span data-flag-fact-label>Flag this fact for review</span>
+          </button>
+        </div>
+        {% elif sent and areas.game_flag %}
+        <div class="mg-flag-row" data-mg="flag-box">
+          <span class="ffm-flagged-pill" data-testid="mg-flagged-pill">
+            <i class="fi fi-rr-flag" aria-hidden="true"></i>
+            <span>Flagged for review</span>
+          </span>
+        </div>
         {% endif %}
       {% endif %}
 

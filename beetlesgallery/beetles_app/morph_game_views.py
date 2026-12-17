@@ -57,6 +57,31 @@ _SAFE_REFUSED_MESSAGES = frozenset({
 })
 
 
+_SAFE_FLAG_ERRORS = {
+    "Please answer first.": "Please answer first.",
+    "There is no fact to flag here.": "There is no fact to flag here.",
+    "Your flags are not sent just now. You can still question the fact on its species page.": (
+        "Your flags are not sent just now. You can still question the fact on its species page."
+    ),
+    "Please say why you are flagging this fact.": "Please say why you are flagging this fact.",
+    "Please explain it in a note.": "Please explain it in a note.",
+    "Please pick a reason to flag this fact.": "Please pick a reason to flag this fact.",
+    "The comment is empty.": "The comment is empty.",
+    "That is a lot of comments in one hour. Please try again later.": "That is a lot of comments in one hour. Please try again later.",
+    "This fact is no longer shown.": "This fact is no longer shown.",
+    "This fact is not open for votes and comments.": "This fact is not open for votes and comments.",
+}
+
+
+def _safe_flag_error(exc):
+    raw = str(exc)
+    if raw in _SAFE_FLAG_ERRORS:
+        return _SAFE_FLAG_ERRORS[raw]
+    if raw.startswith("Please keep it under"):
+        return "Please keep your comment shorter."
+    return "Unable to submit flag."
+
+
 def _safe_refused_message(exc, fallback="Request could not be processed."):
     return fallback
 
@@ -407,20 +432,20 @@ def flag(request):
             request.POST.get("reason", ""),
             request.POST.get("text", ""),
         )
-    except Refused:
+    except Refused as exc:
         logger.warning(
             "Morph flag refused for user=%s, id=%r",
             getattr(request.user, "pk", None),
             sent,
             exc_info=True,
         )
-        return JsonResponse({"error": "Unable to submit flag."}, status=400)
+        return JsonResponse({"error": _safe_flag_error(exc)}, status=400)
     html = render_to_string(
         "beetles/includes/fact_game_flagged.html",
         {"species": morph_game.species_link(row)},
         request,
     )
-    return JsonResponse({"flag": html})
+    return JsonResponse({"ok": True, "flag": html})
 
 
 @area_required(GAME_FLAG, on_denied="json")

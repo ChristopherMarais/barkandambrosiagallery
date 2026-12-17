@@ -1836,7 +1836,8 @@
             return;
         }
         if (
-            (focusDlg && focusDlg.open)
+            (window.FlagFactModal && window.FlagFactModal.isOpen())
+            || (focusDlg && focusDlg.open)
             || (infoDlg && infoDlg.open)
             || flagModalOpen()
             || (historyDialog && historyDialog.open)
