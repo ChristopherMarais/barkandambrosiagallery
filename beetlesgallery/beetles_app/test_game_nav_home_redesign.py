@@ -79,15 +79,16 @@ class PlayNavAndHomeRedesignTests(ReadingCase):
     def test_check_the_source_is_integrated_into_in_game_mode_bar(self):
         from django.core.cache import cache
 
+        from beetlesgallery.beetles_app import game_levels
         from beetlesgallery.beetles_app.models import GamePreference, KnowledgeFact
 
-        # Locked at Level 1: Fact Check entry in the mode picker is locked with full word Level 6
+        # Locked at Level 1: Fact Check entry in the mode picker is locked with full word Level 2
         play_locked = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         self.assertIn('data-testid="gmp-item-source"', play_locked)
         self.assertIn('data-gmp-locked="1"', play_locked)
-        self.assertIn("Level 6", play_locked)
+        self.assertIn(f"Level {game_levels.fact_check_level()}", play_locked)
 
-        # Once unlocked (Level 6 / granted), Fact Check is selectable in the mode picker
+        # Once unlocked (Level 2 / granted), Fact Check is selectable in the mode picker
         GamePreference.objects.update_or_create(player=self.anna, defaults={"granted_perks": ["fact_check"]})
         play = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         self.assertIn('data-gmp-only="source"', play)

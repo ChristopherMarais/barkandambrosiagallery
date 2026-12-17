@@ -54,10 +54,15 @@ class HomeWordingTests(GameCase):
         self.assertIn("today &middot; goal", page)
 
     def test_the_next_level_line_names_the_level_not_just_its_number(self):
-        # "Level 2: 50 pts" used to be cryptic (#gh-level-bar); now "50 pts to Larva"
+        # Play home uses concise beetle developmental stage transitions ("50 pts to hatch") without unlock clutter
+        import re
         page = self.home()
-        self.assertIn("pts to " + game_levels.LEVELS[1][2], page)   # Larva
-        self.assertNotIn("Level 2:", page)
+        m = re.search(r'data-testid="level-progress-next"[^>]*>(.*?)</div>', page, re.S)
+        self.assertIsNotNone(m)
+        line = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", m.group(1))).strip()
+        self.assertIn("pts " + game_levels.level_transition(2), line)   # "50 pts to hatch"
+        self.assertNotIn("Level 2:", line)
+        self.assertNotIn(": unlocks", line)
 
     def test_the_more_nav_is_a_two_row_grid_on_a_phone(self):
         # game sub-pages sit in the shared top section tab strip

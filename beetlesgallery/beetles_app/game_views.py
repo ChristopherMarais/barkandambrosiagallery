@@ -170,21 +170,22 @@ def mode_picker_context(player, current_mode="mixed", *, orient_on=None, morph_o
     }
 
 
-def _morph_home_cards(player, morph_locked):
+def _morph_home_cards(player, morph_pair_locked):
     """Return (morph_card, morph_locate_card, morph_pair_card) for Game Home."""
     from . import morph_game_rules
     from .morph_game_models import MorphGameAnswer
 
     p = MorphGamePlayer.objects.filter(pk=player.pk).first()
-    unlock_level = game_levels.morph_level()
+    locate_unlock_level = game_levels.morph_locate_level()
+    pair_unlock_level = game_levels.morph_pair_level()
     morph_card = {
         "answers": p.answers if p else 0,
         "pins": p.pins if p else 0,
         "checks": p.checks if p else 0,
         "accuracy": (p.checks_right / p.checks) if (p and p.checks) else None,
         "points": round(p.points) if p else 0,
-        "locked": morph_locked,
-        "unlock_level": unlock_level,
+        "locked": False,
+        "unlock_level": locate_unlock_level,
     }
     by_fmt = {}
     for row in (
@@ -233,18 +234,20 @@ def _morph_home_cards(player, morph_locked):
         "checks": loc_checks,
         "accuracy": loc_acc,
         "points": loc_pts,
-        "locked": morph_locked,
-        "unlock_level": unlock_level,
+        "locked": False,
+        "unlock_level": locate_unlock_level,
         "url": mode_url("morph_locate"),
+        "name": game_levels.MORPH_LOCATE_NAME,
     }
     morph_pair_card = {
         "answers": pair_answers,
         "checks": pair_checks,
         "accuracy": pair_acc,
         "points": pair_pts,
-        "locked": morph_locked,
-        "unlock_level": unlock_level,
+        "locked": morph_pair_locked,
+        "unlock_level": pair_unlock_level,
         "url": mode_url("morph_pair"),
+        "name": game_levels.MORPH_PAIR_NAME,
     }
     return morph_card, morph_locate_card, morph_pair_card
 
@@ -283,10 +286,10 @@ def game_home(request):
             "locked": False,
             "unlock_level": 1,
         }
-    morph_locked = game_levels.MORPHOLOGY not in rewards["perks"]
+    morph_pair_locked = game_levels.MORPH_PAIR not in rewards["perks"]
     morph_card = morph_locate_card = morph_pair_card = None
     if morph_game.available():
-        morph_card, morph_locate_card, morph_pair_card = _morph_home_cards(request.user, morph_locked)
+        morph_card, morph_locate_card, morph_pair_card = _morph_home_cards(request.user, morph_pair_locked)
     source_locked = game_levels.FACT_CHECK not in rewards["perks"]
     source_card = None
     if fact_game.available():
@@ -661,6 +664,9 @@ def game_unlocks(request):
         "source_locked": game_levels.FACT_CHECK not in info["perks"],
         "source_unlock_level": game_levels.fact_check_level(),
         "morph_on": morph_game.available(),
+        "morph_locate_name": game_levels.MORPH_LOCATE_NAME,
+        "morph_pair_name": game_levels.MORPH_PAIR_NAME,
+        "morph_pair_level": game_levels.morph_pair_level(),
         "fact_unlocks": fact_unlocks,
         "fact_focus": saved_fact_focus,
         "badges": badges,
@@ -707,6 +713,10 @@ def game_how(request):
         "rank_steps": game_levels.rank_steps(), "ranks_all_level": game_levels.RANKS_ALL_FROM_LEVEL,
         "odd_level": game_levels.game_level("odd"), "identify_level": game_levels.game_level("classify"),
         "select_level": game_levels.game_level("select"),
+        "morph_locate_name": game_levels.MORPH_LOCATE_NAME,
+        "morph_pair_name": game_levels.MORPH_PAIR_NAME,
+        "morph_pair_level": game_levels.morph_pair_level(),
+        "fact_check_level": game_levels.fact_check_level(),
         "odd_skip": game.game_setting("GAME_POINTS_ODD_SKIP", 0.0),
         "difficulty_spread": round(game_scoring.difficulty_spread() * 100),
         "recall_days": _weight_label(game.game_setting("GAME_EXPERTISE_RECALL_DAYS", 30)),
@@ -1399,7 +1409,6 @@ def _prefs(player):
     selected_modes = game_levels.selected_modes_for(player, info=info, available_extra=avail_extra)
     selected_set = set(selected_modes)
     all_selected = bool(unlocked_modes) and selected_set == set(unlocked_modes)
-    explicit_custom = bool(pref and isinstance(pref.selected_modes, list) and pref.selected_modes)
 
     want_locate = "morph_locate" in selected_set
     want_pair = "morph_pair" in selected_set
@@ -1408,6 +1417,9 @@ def _prefs(player):
     warm_shares = game_levels.all_mode_shares(
         player, info=info, available_extra=avail_extra, session_answered=game_levels.FACT_MIN_SESSION_ANSWERS,
     )
+    morph_locate_w = warm_shares.get("morph_locate", 0.0)
+    morph_pair_w = warm_shares.get("morph_pair", 0.0)
+    morph_total_w = morph_locate_w + morph_pair_w
     picker = mode_picker_context(
         player, current_mode="mixed", orient_on=orient_on, morph_on=morph_on, source_on=fact_on, info=info,
     )
@@ -1424,20 +1436,25 @@ def _prefs(player):
         "choose_game": game_levels.CHOOSE_GAME in info["perks"],
         "light": game_levels.LIGHT in info["perks"],
         "choose_game_level": game_levels.perk_level(game_levels.CHOOSE_GAME),
-        "morph_unlocked": game_levels.MORPHOLOGY in info["perks"],
+        "morph_unlocked": game_levels.MORPH_PAIR in info["perks"],
+        "morph_locate_unlocked": True,
+        "morph_pair_unlocked": game_levels.MORPH_PAIR in info["perks"],
         "source_unlocked": game_levels.FACT_CHECK in info["perks"],
         "all_modes": {
             "orient_on": orient_on,
             "orient_in_mixed": "orient" in warm_shares,
             "orient_weight": round(warm_shares.get("orient", 0.0), 3),
-            "morph_in_mixed": "morph" in warm_shares,
-            "morph_locate_in_mixed": "morph" in warm_shares and want_locate,
-            "morph_pair_in_mixed": "morph" in warm_shares and want_pair,
+            "morph_in_mixed": morph_total_w > 0,
+            "morph_locate_in_mixed": morph_locate_w > 0,
+            "morph_locate_weight": round(morph_locate_w, 3),
+            "morph_pair_in_mixed": morph_pair_w > 0,
+            "morph_pair_weight": round(morph_pair_w, 3),
             "morph_submode": morph_submode,
-            "morph_weight": round(warm_shares.get("morph", 0.0), 3),
+            "morph_weight": round(morph_total_w, 3),
             "fact_in_mixed": "fact" in warm_shares,
             "fact_weight": round(warm_shares.get("fact", 0.0), 3),
-            "fact_min_session": 0 if explicit_custom and "source" in selected_set else game_levels.FACT_MIN_SESSION_ANSWERS,
+            "fact_min_session": game_levels.FACT_MIN_SESSION_ANSWERS,
+            "fact_skip_cooldown": game_levels.FACT_SKIP_COOLDOWN_STREAK,
             "classic_count": sum(1 for k in selected_modes if k in game.BUILDERS),
             "orient_url": reverse("orient_game"),
             "morph_locate_url": mode_url("morph_locate"),

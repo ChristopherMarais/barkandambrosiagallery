@@ -2047,20 +2047,20 @@
     document.querySelectorAll("#help-sheet [data-help-mode]").forEach((el) => el.classList.toggle("hidden", !el.dataset.helpMode.split(" ").includes(mode)));
   }
 
-  // ---------- smart dynamic All modes shuffle (Orientation L1-L3, Morphology L5+, Fact Check L6+) ----------
+  // ---------- smart dynamic All modes shuffle (Orientation L1-L3, Morpho Locate L1+, Fact Check L2+, Morpho Pair L3+) ----------
   let orientRowId = "";
   let orientChoice = "";
   let orientButtons = [];
   let mixedSessionAnswered = 0;
   let lastMixedKind = "";
-  let skippedFactInSession = false;
-  let extraExhausted = { orient: false, morph: false, fact: false };
+  let consecutiveFactSkips = 0;
+  let extraExhausted = { orient: false, morph: false, morph_locate: false, morph_pair: false, fact: false };
   let heldClassicData = null;
 
   function shouldMixExtras() {
     if (PAGE_MODE !== "mixed" || !prefs || !prefs.all_modes) return false;
     const am = prefs.all_modes;
-    return !!(am.orient_in_mixed || am.morph_in_mixed || am.fact_in_mixed);
+    return !!(am.orient_in_mixed || am.morph_in_mixed || am.morph_locate_in_mixed || am.morph_pair_in_mixed || am.fact_in_mixed);
   }
 
   function rollMixedExtra() {
@@ -2068,16 +2068,32 @@
     const am = prefs.all_modes;
     const classicCount = Number(am.classic_count) || 0;
     const ow = am.orient_in_mixed && !extraExhausted.orient ? (Number(am.orient_weight) || 0) : 0;
-    const mw = am.morph_in_mixed && !extraExhausted.morph ? (Number(am.morph_weight) || 0) : 0;
-    const minSess = typeof am.fact_min_session === "number" ? am.fact_min_session : 5;
-    const otherAvail = classicCount > 0 || ow > 0 || mw > 0;
-    const fw = am.fact_in_mixed && !extraExhausted.fact && mixedSessionAnswered >= minSess && !skippedFactInSession && (!otherAvail || lastMixedKind !== "fact")
-      ? (Number(am.fact_weight) || 0) : 0;
-    const total = ow + mw + fw;
+    const hasSplitMorph = typeof am.morph_locate_weight === "number" || typeof am.morph_pair_weight === "number";
+    const mlw = hasSplitMorph
+      ? (am.morph_locate_in_mixed && !extraExhausted.morph_locate ? (Number(am.morph_locate_weight) || 0) : 0)
+      : 0;
+    const mpw = hasSplitMorph
+      ? (am.morph_pair_in_mixed && !extraExhausted.morph_pair ? (Number(am.morph_pair_weight) || 0) : 0)
+      : 0;
+    const mwLegacy = !hasSplitMorph && am.morph_in_mixed && !extraExhausted.morph ? (Number(am.morph_weight) || 0) : 0;
+    const minSess = typeof am.fact_min_session === "number" ? am.fact_min_session : 0;
+    const skipLimit = typeof am.fact_skip_cooldown === "number" ? am.fact_skip_cooldown : 3;
+    const otherAvail = classicCount > 0 || ow > 0 || mlw > 0 || mpw > 0 || mwLegacy > 0;
+    let factMult = 1;
+    if (otherAvail) {
+      if (consecutiveFactSkips >= skipLimit) factMult = 0;
+      else if (consecutiveFactSkips === 2) factMult = 0.35;
+      else if (consecutiveFactSkips === 1) factMult = 0.5;
+    }
+    const fw = am.fact_in_mixed && !extraExhausted.fact && mixedSessionAnswered >= minSess && factMult > 0 && (!otherAvail || lastMixedKind !== "fact")
+      ? (Number(am.fact_weight) || 0) * factMult : 0;
+    const total = ow + mlw + mpw + mwLegacy + fw;
     if (total <= 0) return "";
     const r = Math.random() * (classicCount === 0 ? total : 1);
     if (r < ow) return "orient";
-    if (r < ow + mw) return "morph";
+    if (r < ow + mlw) return "morph_locate";
+    if (r < ow + mlw + mpw) return "morph_pair";
+    if (r < ow + mlw + mpw + mwLegacy) return "morph";
     if (r < total) return "fact";
     return "";
   }
@@ -2232,7 +2248,8 @@
         fd.set("seconds", String(Math.max(0, Math.round((Date.now() - shownAt) / 1000))));
         const pickVal = String(fd.get("pick") || "");
         clickedPick = "";
-        const targetUrl = kind === "morph" ? prefs.all_modes.morph_answer_url : prefs.all_modes.fact_answer_url;
+        const isMorphKind = kind === "morph" || kind === "morph_locate" || kind === "morph_pair";
+        const targetUrl = isMorphKind ? prefs.all_modes.morph_answer_url : prefs.all_modes.fact_answer_url;
         const resp = await fetch(targetUrl, { method: "POST", headers: { "X-CSRFToken": csrf }, body: fd });
         const payload = await resp.json().catch(() => ({}));
         if (!resp.ok) {
@@ -2241,7 +2258,9 @@
           return;
         }
         const skipped = pickVal === "skip" || pickVal === "no_access" || pickVal === "not_visible";
-        if (kind === "fact" && skipped) skippedFactInSession = true;
+        if (kind === "fact") {
+          consecutiveFactSkips = skipped ? consecutiveFactSkips + 1 : 0;
+        }
         if (!skipped) {
           answered += 1;
           mixedSessionAnswered += 1;
@@ -2277,14 +2296,18 @@
   async function startExtraCard(kind) {
     if (kind === "orient") return startOrientCard();
     if (!prefs || !prefs.all_modes) return false;
-    const url = kind === "morph" ? prefs.all_modes.morph_next_url : prefs.all_modes.fact_next_url;
+    const isMorphKind = kind === "morph" || kind === "morph_locate" || kind === "morph_pair";
+    const url = isMorphKind ? prefs.all_modes.morph_next_url : prefs.all_modes.fact_next_url;
     if (!url) return false;
     try {
       const opts = { method: "POST", headers: { "X-CSRFToken": csrf } };
-      if (kind === "morph" && prefs.all_modes.morph_submode) {
-        const fd = new FormData();
-        fd.append("submode", prefs.all_modes.morph_submode);
-        opts.body = fd;
+      if (isMorphKind) {
+        const submode = kind === "morph_locate" ? "locate" : kind === "morph_pair" ? "match" : (prefs.all_modes.morph_submode || "");
+        if (submode) {
+          const fd = new FormData();
+          fd.append("submode", submode);
+          opts.body = fd;
+        }
       }
       const resp = await fetch(url, opts);
       const data = await resp.json().catch(() => ({}));
@@ -2292,7 +2315,7 @@
         extraExhausted[kind] = true;
         return false;
       }
-      setMode(kind);
+      setMode(isMorphKind ? "morph" : kind);
       lastMixedKind = kind;
       shownAt = Date.now();
       show("stage");

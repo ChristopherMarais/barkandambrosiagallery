@@ -13,7 +13,7 @@ from django.db.models import Count, Exists, OuterRef, Q, Subquery
 from django.urls import reverse
 from django.utils import timezone
 
-from . import game, game_crops, game_feedback, game_levels, orient_game_scores
+from . import game, game_crops, game_difficulty, game_feedback, game_levels, orient_game_scores
 from . import orient_game_rules as rules
 from .knowledge_people import Refused
 from .models import Beetles, OrientGameAnswer, OrientGamePlayer, OrientReview, PlayerSkill
@@ -120,11 +120,12 @@ def _latest_review_decision_subquery():
     )
 
 
-def _pick_gold_check(player, exclude_ids=None):
+def _pick_gold_check(player, exclude_ids=None, target_difficulty=None):
     """
     Pick one unseen ROI with a recognized canonical ``aspect`` for a gold check,
     preferring validated ROIs or ROIs whose *latest* OrientReview is ACCEPTED
-    (reverted/dismissed ROIs are never treated as gold-checked).
+    (reverted/dismissed ROIs are never treated as gold-checked), weighted toward
+    ``target_difficulty`` when provided.
     Returns ``(roi, canonical_aspect)`` or ``None``.
     """
     base = (
@@ -137,21 +138,39 @@ def _pick_gold_check(player, exclude_ids=None):
         Q(bbox_is_validated=True) | Q(latest_orient_decision=OrientReview.Decision.ACCEPTED)
     )
     for qs in (preferred, base):
+        valid = []
         for roi in _sample_from_qs(qs.select_related("image_asset", "taxon"), limit=40):
             canon = rules.canonical_orientation(roi.aspect)
             if canon and rules.is_propagatable(canon):
-                return roi, canon
+                valid.append((roi, canon))
+        if valid:
+            if target_difficulty is not None and len(valid) > 1:
+                return game_difficulty.pick_by_difficulty(
+                    valid,
+                    target_difficulty,
+                    roi_id_fn=lambda item: item[0].id,
+                )
+            return valid[0]
     return None
 
 
-def _pick_unlabeled(player, exclude_ids=None):
+def _pick_unlabeled(player, exclude_ids=None, target_difficulty=None):
     """
     Pick one unseen unlabeled ROI (blank/unrecognized ``aspect`` and no OrientReview),
-    prioritizing ROIs that already have 1-2 propagatable answers so community consensus converges quickly.
+    prioritizing ROIs that already have 1-4 propagatable answers so community consensus converges quickly,
+    and weighting specimen choice toward ``target_difficulty`` (easier photos for beginners, harder
+    RoiDifficulty photos for experienced/proven players).
     Returns ``(roi, kind, expected)`` or ``None``.
     """
     reviewed_sq = OrientReview.objects.filter(roi_id=OuterRef("pk"))
     base = _unseen_filter(player, exclude_ids=exclude_ids).filter(~Exists(reviewed_sq))
+
+    def _choose_roi(rois):
+        if not rois:
+            return None
+        if target_difficulty is not None and len(rois) > 1:
+            return game_difficulty.pick_by_difficulty(rois, target_difficulty, roi_id_fn=lambda r: r.id)
+        return random.choice(rois)
 
     # 1. Prioritize ROIs that already have 1-4 concrete (non-unclear) answers so they reach consensus fast
     in_progress_ids = list(
@@ -174,22 +193,28 @@ def _pick_unlabeled(player, exclude_ids=None):
         }
         unsettled = [rid for rid in in_progress_ids if rid in rois_map and not (verdicts.get(rid) and verdicts[rid].settled)]
         if unsettled:
-            chosen = rois_map[random.choice(unsettled[:10])]
+            chosen = _choose_roi([rois_map[rid] for rid in unsettled[:15]])
             return chosen, OrientGameAnswer.Kind.OPEN, ""
         settled = [rid for rid in in_progress_ids if rid in rois_map and verdicts.get(rid) and verdicts[rid].settled]
         if settled:
-            rid = random.choice(settled[:10])
-            return rois_map[rid], OrientGameAnswer.Kind.SETTLED, verdicts[rid].aspect
+            chosen = _choose_roi([rois_map[rid] for rid in settled[:15]])
+            return chosen, OrientGameAnswer.Kind.SETTLED, verdicts[chosen.id].aspect
 
     # 2. Fresh unlabeled ROIs (blank aspect first, then unrecognized free-text aspect)
     blank_qs = base.filter(Q(aspect__isnull=True) | Q(aspect="")).select_related("image_asset", "taxon")
     sample = _sample_from_qs(blank_qs, limit=25)
     if sample:
-        return sample[0], OrientGameAnswer.Kind.OPEN, ""
+        chosen = _choose_roi(sample)
+        return chosen, OrientGameAnswer.Kind.OPEN, ""
 
-    for roi in _sample_from_qs(base.select_related("image_asset", "taxon"), limit=40):
-        if not rules.canonical_orientation(roi.aspect):
-            return roi, OrientGameAnswer.Kind.OPEN, ""
+    unrecognized = [
+        roi
+        for roi in _sample_from_qs(base.select_related("image_asset", "taxon"), limit=40)
+        if not rules.canonical_orientation(roi.aspect)
+    ]
+    if unrecognized:
+        chosen = _choose_roi(unrecognized)
+        return chosen, OrientGameAnswer.Kind.OPEN, ""
     return None
 
 
@@ -201,11 +226,12 @@ def next_question(player, *, exclude_ids=None):
     Returns None when the player has answered every playable ROI.
     """
     OrientGamePlayer.objects.get_or_create(player=player)
+    info = game_levels.for_player(player)
 
     with transaction.atomic():
         og = (
             OrientGamePlayer.objects.select_for_update()
-            .only("player_id", "checks", "proven")
+            .only("player_id", "checks", "checks_right", "proven")
             .get(pk=player.pk)
         )
         pending = (
@@ -223,21 +249,36 @@ def next_question(player, *, exclude_ids=None):
                 pending.delete()
 
         checks = og.checks
+        accuracy = (og.checks_right / checks) if checks else None
         is_proven = bool(og.proven)
-        check_chance = 0.30 if checks < 10 else (0.15 if is_proven else 0.22)
+        is_reliable = rules.is_reliable(checks, og.checks_right)
+        check_chance = game_difficulty.dynamic_check_ratio(
+            checks,
+            accuracy,
+            is_proven=is_proven,
+            is_reliable=is_reliable,
+        )
+        target_diff = game_difficulty.ecosystem_target_difficulty(
+            player,
+            mode="orient",
+            level=info["level"],
+            is_proven=is_proven,
+            checks_done=checks,
+            accuracy=accuracy,
+        )
 
         extra_exclude = set(exclude_ids or ())
         for _ in range(3):
             want_check = random.random() < check_chance
             picked = None
             if want_check:
-                gold = _pick_gold_check(player, exclude_ids=extra_exclude)
+                gold = _pick_gold_check(player, exclude_ids=extra_exclude, target_difficulty=target_diff)
                 if gold is not None:
                     picked = (gold[0], OrientGameAnswer.Kind.CHECK, gold[1])
             if picked is None:
-                picked = _pick_unlabeled(player, exclude_ids=extra_exclude)
+                picked = _pick_unlabeled(player, exclude_ids=extra_exclude, target_difficulty=target_diff)
             if picked is None and not want_check:
-                gold = _pick_gold_check(player, exclude_ids=extra_exclude)
+                gold = _pick_gold_check(player, exclude_ids=extra_exclude, target_difficulty=target_diff)
                 if gold is not None:
                     picked = (gold[0], OrientGameAnswer.Kind.CHECK, gold[1])
             if picked is None:

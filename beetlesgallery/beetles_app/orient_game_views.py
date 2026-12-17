@@ -121,7 +121,7 @@ def page(request):
         }
         for g in game_levels.GAMES
     ]
-    morph_unlocked = game_levels.MORPHOLOGY in info["perks"]
+    morph_pair_unlocked = game_levels.MORPH_PAIR in info["perks"]
     source_unlocked = game_levels.FACT_CHECK in info["perks"]
     orient_pts = orient_game_scores.point_values()
 
@@ -135,8 +135,10 @@ def page(request):
         "choose_game": choose_game,
         "choose_game_level": game_levels.perk_level(game_levels.CHOOSE_GAME),
         "morph_on": morph_game.available(),
-        "morph_locked": not morph_unlocked,
-        "morph_unlock_level": game_levels.morph_level(),
+        "morph_locked": not morph_pair_unlocked,
+        "morph_locate_locked": False,
+        "morph_pair_locked": not morph_pair_unlocked,
+        "morph_unlock_level": game_levels.morph_pair_level(),
         "source_on": fact_game.available(),
         "source_locked": not source_unlocked,
         "source_unlock_level": game_levels.fact_check_level(),

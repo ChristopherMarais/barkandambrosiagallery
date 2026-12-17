@@ -34,7 +34,7 @@ from django.dispatch import receiver
 from django.urls import reverse
 from django.utils import timezone
 
-from . import fact_game, game, game_crops, game_levels, knowledge, knowledge_people
+from . import fact_game, game, game_crops, game_difficulty, game_levels, knowledge, knowledge_people
 from . import morph_game_rules as rules
 from . import morph_game_scores as scores
 from .knowledge_edits import put_on
@@ -518,14 +518,83 @@ def _crop_pixel_area(beetle):
     return (bw * float(asset.image_width)) * (bh * float(asset.image_height))
 
 
-def _photo_quality_key(beetle, region, body_part):
+def morph_part_difficulty(body_part, body_region=""):
+    """
+    Map an anatomical landmark's pin tolerance radius to a 0..1 difficulty scale:
+      - RADIUS_LARGE (pronotum, elytra, body, thorax, abdomen): 0.15 (beginner-friendly)
+      - RADIUS_MEDIUM (head, frons, declivity, legs): 0.45 (intermediate)
+      - RADIUS_FINE (scutellum, antennal club, striae, teeth, epistoma): 0.80 (fine expert anatomy)
+    """
+    r = rules.pin_radius(body_part, body_region)
+    if r >= rules.RADIUS_LARGE - 1e-6:
+        return 0.15
+    if r >= rules.RADIUS_MEDIUM - 1e-6:
+        return 0.45
+    return 0.80
+
+
+def morph_picker_difficulty_profile(player, info=None):
+    """
+    Unified progression and difficulty profile for Morphology Picker (Morpho Pair) and Locate:
+    returns ``{"level", "proven", "prefer_same_genus", "target_difficulty", "check_ratio", "checks", "accuracy"}``.
+
+    - Beginners / new Picker players see contrasting traits from distinct genera/tribes and easier
+      RoiDifficulty specimens, with a higher check share while calibrating.
+    - Experienced (L5+) or proven Morphology players see closer taxonomic look-alike distractors
+      (same genus / same tribe), finer anatomical parts, and harder RoiDifficulty specimens,
+      while stepping down to GAME_CHECK_RATIO_EXPERT (~10%) checks so ~90% of play is real open work.
+    """
+    if info is None:
+        info = game_levels.for_player(player)
+    level = int(info.get("level", 1))
+    mp = (
+        MorphGamePlayer.objects.filter(pk=player.pk)
+        .only("checks", "checks_right", "proven")
+        .first()
+    )
+    checks_done = int(mp.checks) if mp else 0
+    accuracy = (mp.checks_right / mp.checks) if (mp and mp.checks) else None
+    is_proven = bool(mp and mp.proven)
+    is_reliable = scores.reliable(player)
+    target_diff = game_difficulty.ecosystem_target_difficulty(
+        player,
+        mode="morph_pair",
+        level=level,
+        is_proven=is_proven,
+        checks_done=checks_done,
+        accuracy=accuracy,
+    )
+    check_ratio = game_difficulty.dynamic_check_ratio(
+        checks_done,
+        accuracy,
+        is_proven=is_proven,
+        is_reliable=is_reliable,
+    )
+    prefer_same_genus = bool(
+        (is_proven and is_reliable)
+        or (level >= 5 and is_reliable and (accuracy is None or accuracy >= 0.65))
+        or (target_diff >= 0.55 and is_reliable)
+    )
+    return {
+        "level": level,
+        "proven": is_proven,
+        "prefer_same_genus": prefer_same_genus,
+        "target_difficulty": round(target_diff, 4),
+        "check_ratio": round(check_ratio, 4),
+        "checks": checks_done,
+        "accuracy": accuracy,
+    }
+
+
+def _photo_quality_key(beetle, region, body_part, target_difficulty=None, diff_map=None):
     """
     Quality-first sort key (higher is better):
     1. Higher number of positive quality proofs (curator + high AI confidence + high player accuracy),
     2. Better camera angle match (aspect_score),
-    3. Higher crop pixel resolution (crop_w * crop_h),
-    4. Single-beetle photo (image_has_multiple_individuals=False preferred over None/True),
-    5. Random tie-breaker across equal-quality candidates.
+    3. When RoiDifficulty data is present and ``target_difficulty`` is set, closer match to player's target,
+    4. Higher crop pixel resolution (crop_w * crop_h),
+    5. Single-beetle photo (image_has_multiple_individuals=False preferred over None/True),
+    6. Random tie-breaker across equal-quality candidates.
     """
     proofs = getattr(beetle, "morph_proof_count", None)
     if proofs is None:
@@ -534,10 +603,14 @@ def _photo_quality_key(beetle, region, body_part):
     crop_area = _crop_pixel_area(beetle)
     multi = beetle.image_asset.image_has_multiple_individuals if beetle.image_asset else None
     single = 2 if multi is False else (1 if multi is None else 0)
+    if target_difficulty is not None and diff_map is not None:
+        roi_diff = diff_map.get(beetle.id, game.UNKNOWN_DIFFICULTY)
+        diff_fit = round(-abs(float(roi_diff) - float(target_difficulty)), 4)
+        return (int(proofs), int(a_score), diff_fit, float(crop_area), single, random.random())
     return (int(proofs), int(a_score), float(crop_area), single, random.random())
 
 
-def _choose_photo(photos, region, body_part, not_visible_ids):
+def _choose_photo(photos, region, body_part, not_visible_ids, *, target_difficulty=None, diff_map=None):
     """Choose the highest-quality angle-compatible photo for ``(region, body_part)`` among eligible photos."""
     usable = [
         b for b in photos
@@ -546,7 +619,12 @@ def _choose_photo(photos, region, body_part, not_visible_ids):
     ]
     if not usable:
         return None
-    return max(usable, key=lambda b: _photo_quality_key(b, region, body_part))
+    return max(
+        usable,
+        key=lambda b: _photo_quality_key(
+            b, region, body_part, target_difficulty=target_difficulty, diff_map=diff_map,
+        ),
+    )
 
 
 def _distractor_state_label(positive_label, other_facts, relation, aspect=""):
@@ -562,8 +640,35 @@ def _distractor_state_label(positive_label, other_facts, relation, aspect=""):
     return other_facts[0].label.strip() if other_facts else ""
 
 
-def _make_check_photo(player, facts, photos_by_sp, taxa_by_sp, cons_by_key, answered_keys, skipped_keys, allow_skipped=False):
-    """Build and persist one ``check_photo`` (Morpho Locate) MorphGameAnswer row, or return None if none fits."""
+def _make_check_photo(
+    player,
+    facts,
+    photos_by_sp,
+    taxa_by_sp,
+    cons_by_key,
+    answered_keys,
+    skipped_keys,
+    allow_skipped=False,
+    *,
+    difficulty_profile=None,
+    diff_map=None,
+):
+    """
+    Build and persist one ``check_photo`` (Morpho Locate) MorphGameAnswer row, or return None if none fits.
+    Uses ``dynamic_check_ratio`` to choose between settled pin-checks and open unsettled photo targets,
+    and scales anatomical landmark granularity (RADIUS_LARGE/MEDIUM -> RADIUS_FINE) and specimen
+    ``RoiDifficulty`` with player skill and level.
+    """
+    profile = difficulty_profile if difficulty_profile is not None else morph_picker_difficulty_profile(player)
+    level = int(profile.get("level", 1))
+    is_proven = bool(profile.get("proven", False))
+    target_diff = float(profile.get("target_difficulty", 0.15))
+    check_ratio = float(profile.get("check_ratio", 0.6))
+
+    if diff_map is None:
+        all_ids = [b.id for items in photos_by_sp.values() for b in items]
+        diff_map = game_difficulty.roi_difficulties(all_ids)
+
     # Precompute all known states per (subject, character) so we NEVER put a species' own state as a decoy
     states_by_sp_char = defaultdict(set)
     other_states_by_char = defaultdict(Counter)
@@ -577,6 +682,8 @@ def _make_check_photo(player, facts, photos_by_sp, taxa_by_sp, cons_by_key, answ
     candidates = [f for f in facts if not rules.is_negated_state(f.label, aspect=f.aspect)]
     random.shuffle(candidates)
 
+    settled_entries = []
+    open_entries = []
     for fact in candidates:
         sp_id = fact.subject.partition(":")[2]
         photos = photos_by_sp.get(sp_id)
@@ -600,10 +707,11 @@ def _make_check_photo(player, facts, photos_by_sp, taxa_by_sp, cons_by_key, answ
 
         chosen_photo = None
         chosen_key = None
-        # Order photos by quality proofs, camera angle match, crop resolution, and single-beetle priority
         ordered_photos = sorted(
             usable,
-            key=lambda b: _photo_quality_key(b, body_region, body_part),
+            key=lambda b: _photo_quality_key(
+                b, body_region, body_part, target_difficulty=target_diff, diff_map=diff_map,
+            ),
             reverse=True,
         )
         for photo in ordered_photos:
@@ -622,97 +730,132 @@ def _make_check_photo(player, facts, photos_by_sp, taxa_by_sp, cons_by_key, answ
         has_settled_pin = bool(
             cons is not None and cons.settled and not cons.not_visible and cons.x is not None and cons.y is not None
         )
-
-        # Contrasting states for the same character across other species (excluding ALL states of this species
-        # and excluding ambiguous negations "not Y" of unrelated states Y != X)
-        own_states = states_by_sp_char[(fact.subject, fact.target)]
-        extra_labels = (
-            KnowledgeFact.objects.filter(
-                section=KnowledgeFact.Section.TRAITS,
-                predicate="has_character_state",
-                in_release=True,
-                target=fact.target,
-            )
-            .exclude(subject=fact.subject)
-            .values_list("label", flat=True)[:200]
-        )
-        decoy_pool = []
-        seen_canon = set(own_states)
-        seen_canon.add(rules.canonical_part(fact.label))
-        for lbl in (*other_states_by_char[fact.target].keys(), *extra_labels):
-            clean = (lbl or "").strip()
-            canon = rules.canonical_part(clean)
-            if not clean or canon in seen_canon:
-                continue
-            if not rules.is_valid_mcq_decoy(fact.label, clean, aspect=fact.aspect):
-                continue
-            seen_canon.add(canon)
-            decoy_pool.append(clean)
-
-        has_mcq = len(decoy_pool) >= 2
-        if has_settled_pin and has_mcq and random.random() >= PIN_CHECK_SHARE:
-            # Spotlight pin already known AND clean MCQ contrasting choices exist
-            pin_check = False
-            needs_pin = False
-            spotlight_pin = {"x": cons.x, "y": cons.y}
-            random.shuffle(decoy_pool)
-            decoys = decoy_pool[: MAX_MCQ_OPTIONS - 1]
-            options = [fact.label.strip(), *decoys]
-            random.shuffle(options)
-            candidate_index = options.index(fact.label.strip())
-            mode = "mcq"
-        else:
-            # Clean single-step anatomy pinning (hidden check when settled, open pin otherwise; never binary verify)
-            pin_check = has_settled_pin
-            needs_pin = True
-            spotlight_pin = None
-            options = []
-            candidate_index = None
-            mode = "pin"
-
-        kind = _fact_kind(fact)
-        body_part_display = (fact.group or body_part).strip()
-        character_label = (fact.aspect or body_part_display).strip()
         radius = rules.pin_radius(body_part, body_region)
+        part_diff = morph_part_difficulty(body_part, body_region)
+        roi_diff = diff_map.get(chosen_photo.id, game.UNKNOWN_DIFFICULTY)
+        item_diff = 0.60 * part_diff + 0.40 * float(roi_diff)
+        weight = game_difficulty.difficulty_weight(item_diff, target_diff, sigma=0.25, floor=0.02)
+        if radius <= rules.RADIUS_FINE + 1e-6:
+            if level <= 2 and not is_proven:
+                weight *= 0.20
+            elif is_proven or level >= 4:
+                weight *= 1.8
 
-        shown = {
-            "format": Format.CHECK_PHOTO,
-            "mode": mode,
-            "species_id": sp_id,
-            "species_name": taxon.scientific_name or sp_id,
-            "beetle_id": str(chosen_photo.id),
-            "crop_v": game_crops.crop_key(chosen_photo),
-            "aspect": chosen_photo.aspect or "",
-            "photo_ar": game_crops.aspect(chosen_photo),
-            "body_part": body_part,
-            "body_part_display": body_part_display,
-            "body_region": body_region,
-            "character": fact.target,
-            "character_label": character_label,
-            "sex": fact.sex or "",
-            "recorded_state": fact.label.strip(),
-            "statement": fact.statement or f"{body_part_display} {character_label}: {fact.label}".strip(),
-            "options": options,
-            "candidate_index": candidate_index,
-            "needs_pin": needs_pin,
-            "spotlight_pin": spotlight_pin,
-            "radius": radius,
-        }
-        return MorphGameAnswer.objects.create(
-            player=player,
-            question=chosen_key,
-            format=Format.CHECK_PHOTO,
-            kind=kind,
-            fact_id=fact.fact_id,
-            subject=fact.subject,
-            character=fact.target,
-            body_part=body_part,
-            body_region=body_region,
-            beetle_id=str(chosen_photo.id),
-            shown=shown,
-            pin_check=pin_check,
+        entry = (fact, sp_id, taxon, chosen_photo, chosen_key, body_part, body_region, cons, has_settled_pin, radius, weight)
+        if has_settled_pin:
+            settled_entries.append(entry)
+        else:
+            open_entries.append(entry)
+
+    if not settled_entries and not open_entries:
+        return None
+
+    want_check = random.random() < check_ratio
+    if want_check and settled_entries:
+        primary_pool = settled_entries
+        fell_back_to_settled = False
+    elif not want_check and open_entries:
+        primary_pool = open_entries
+        fell_back_to_settled = False
+    elif settled_entries:
+        primary_pool = settled_entries
+        fell_back_to_settled = not want_check
+    else:
+        primary_pool = open_entries
+        fell_back_to_settled = False
+
+    picked = random.choices(primary_pool, weights=[e[10] for e in primary_pool], k=1)[0]
+    fact, sp_id, taxon, chosen_photo, chosen_key, body_part, body_region, cons, has_settled_pin, radius, _w = picked
+
+    # Contrasting states for the same character across other species (excluding ALL states of this species
+    # and excluding ambiguous negations "not Y" of unrelated states Y != X)
+    own_states = states_by_sp_char[(fact.subject, fact.target)]
+    extra_labels = (
+        KnowledgeFact.objects.filter(
+            section=KnowledgeFact.Section.TRAITS,
+            predicate="has_character_state",
+            in_release=True,
+            target=fact.target,
         )
-    return None
+        .exclude(subject=fact.subject)
+        .values_list("label", flat=True)[:200]
+    )
+    decoy_pool = []
+    seen_canon = set(own_states)
+    seen_canon.add(rules.canonical_part(fact.label))
+    for lbl in (*other_states_by_char[fact.target].keys(), *extra_labels):
+        clean = (lbl or "").strip()
+        canon = rules.canonical_part(clean)
+        if not clean or canon in seen_canon:
+            continue
+        if not rules.is_valid_mcq_decoy(fact.label, clean, aspect=fact.aspect):
+            continue
+        seen_canon.add(canon)
+        decoy_pool.append(clean)
+
+    has_mcq = len(decoy_pool) >= 2
+    pin_check_threshold = PIN_CHECK_SHARE if fell_back_to_settled else max(PIN_CHECK_SHARE, 0.70)
+    if has_settled_pin and has_mcq and random.random() >= pin_check_threshold:
+        # Spotlight pin already known AND clean MCQ contrasting choices exist
+        pin_check = False
+        needs_pin = False
+        spotlight_pin = {"x": cons.x, "y": cons.y}
+        random.shuffle(decoy_pool)
+        decoys = decoy_pool[: MAX_MCQ_OPTIONS - 1]
+        options = [fact.label.strip(), *decoys]
+        random.shuffle(options)
+        candidate_index = options.index(fact.label.strip())
+        mode = "mcq"
+    else:
+        # Clean single-step anatomy pinning (hidden check when settled, open pin otherwise; never binary verify)
+        pin_check = has_settled_pin
+        needs_pin = True
+        spotlight_pin = None
+        options = []
+        candidate_index = None
+        mode = "pin"
+
+    kind = _fact_kind(fact)
+    body_part_display = (fact.group or body_part).strip()
+    character_label = (fact.aspect or body_part_display).strip()
+
+    shown = {
+        "format": Format.CHECK_PHOTO,
+        "mode": mode,
+        "species_id": sp_id,
+        "species_name": taxon.scientific_name or sp_id,
+        "beetle_id": str(chosen_photo.id),
+        "crop_v": game_crops.crop_key(chosen_photo),
+        "aspect": chosen_photo.aspect or "",
+        "photo_ar": game_crops.aspect(chosen_photo),
+        "body_part": body_part,
+        "body_part_display": body_part_display,
+        "body_region": body_region,
+        "character": fact.target,
+        "character_label": character_label,
+        "sex": fact.sex or "",
+        "recorded_state": fact.label.strip(),
+        "statement": fact.statement or f"{body_part_display} {character_label}: {fact.label}".strip(),
+        "options": options,
+        "candidate_index": candidate_index,
+        "needs_pin": needs_pin,
+        "spotlight_pin": spotlight_pin,
+        "radius": radius,
+    }
+    return MorphGameAnswer.objects.create(
+        player=player,
+        question=chosen_key,
+        format=Format.CHECK_PHOTO,
+        kind=kind,
+        fact_id=fact.fact_id,
+        subject=fact.subject,
+        character=fact.target,
+        body_part=body_part,
+        body_region=body_region,
+        beetle_id=str(chosen_photo.id),
+        shown=shown,
+        pin_check=pin_check,
+    )
 
 
 def _make_match_beetle(
@@ -726,12 +869,43 @@ def _make_match_beetle(
     skipped_keys,
     player_level=1,
     allow_skipped=False,
+    *,
+    difficulty_profile=None,
+    diff_map=None,
 ):
     """
     Build and persist one ``match_beetle`` (Morpho Pair) MorphGameAnswer row (1 positive target beetle
     + 3 confirmed-false distractors prioritizing explicit ``"not X"`` negations of the target state,
     then concrete contrasting positive states, and never serving orientation-hidden photos), or return None.
+    Scales taxonomic distractor closeness (distant genera -> same tribe -> same genus), specimen
+    ``RoiDifficulty``, and check vs open fact selection with player progression.
     """
+    if difficulty_profile is None:
+        profile = morph_picker_difficulty_profile(player)
+        if player_level and int(player_level) != profile["level"]:
+            level = int(player_level)
+            is_proven = profile["proven"]
+            prefer_same_genus = bool(is_proven or level >= 5)
+            target_diff = game_difficulty.ecosystem_target_difficulty(
+                player, mode="morph_pair", level=level, is_proven=is_proven,
+                checks_done=profile["checks"], accuracy=profile["accuracy"],
+            )
+            check_ratio = profile["check_ratio"]
+        else:
+            level = int(profile["level"])
+            prefer_same_genus = bool(profile["prefer_same_genus"])
+            target_diff = float(profile["target_difficulty"])
+            check_ratio = float(profile["check_ratio"])
+    else:
+        level = int(difficulty_profile.get("level", player_level or 1))
+        prefer_same_genus = bool(difficulty_profile.get("prefer_same_genus", level >= 5))
+        target_diff = float(difficulty_profile.get("target_difficulty", 0.3))
+        check_ratio = float(difficulty_profile.get("check_ratio", 0.6))
+
+    if diff_map is None:
+        all_ids = [b.id for items in photos_by_sp.values() for b in items]
+        diff_map = game_difficulty.roi_difficulties(all_ids)
+
     # Map character -> {species_id: [facts]} across all photo-bearing species
     by_char_sp = defaultdict(lambda: defaultdict(list))
     for f in all_char_facts:
@@ -740,9 +914,44 @@ def _make_match_beetle(
             by_char_sp[f.target][sp_id].append(f)
 
     # Never serve a negated morphology state as the positive target
-    candidates = [f for f in facts if not rules.is_negated_state(f.label, aspect=f.aspect)]
-    random.shuffle(candidates)
-    prefer_close = player_level >= 3
+    positive_facts = [f for f in facts if not rules.is_negated_state(f.label, aspect=f.aspect)]
+    if not positive_facts:
+        return None
+
+    # Split into known checks (SETTLED / SURE) vs open facts (REAL), honoring dynamic check ratio
+    check_facts = [f for f in positive_facts if _fact_kind(f) in (Kind.SETTLED, Kind.SURE)]
+    open_facts = [f for f in positive_facts if _fact_kind(f) == Kind.REAL]
+
+    def _fact_difficulty(fact, dmap):
+        bp = _fact_body_part(fact)
+        br = rules.canonical_part(fact.region)
+        part_d = morph_part_difficulty(bp, br)
+        sp_id = fact.subject.partition(":")[2]
+        sp_photos = photos_by_sp.get(sp_id) or ()
+        if sp_photos and dmap:
+            best_roi_d = min(
+                (float(dmap.get(p.id, game.UNKNOWN_DIFFICULTY)) for p in sp_photos),
+                key=lambda d: abs(d - target_diff),
+            )
+        else:
+            best_roi_d = game.UNKNOWN_DIFFICULTY
+        return 0.55 * part_d + 0.45 * best_roi_d
+
+    ordered_checks = game_difficulty.order_by_difficulty(
+        check_facts, target_diff, difficulty_fn=_fact_difficulty, diff_map=diff_map, sigma=0.25,
+    )
+    ordered_opens = game_difficulty.order_by_difficulty(
+        open_facts, target_diff, difficulty_fn=_fact_difficulty, diff_map=diff_map, sigma=0.25,
+    )
+    want_check = random.random() < check_ratio
+    candidates = (ordered_checks + ordered_opens) if want_check else (ordered_opens + ordered_checks)
+
+    def _order_tier(pool):
+        if len(pool) <= 1:
+            return pool
+        return game_difficulty.order_by_difficulty(
+            pool, target_diff, roi_id_fn=lambda e: e[0].id, diff_map=diff_map, sigma=0.25,
+        )
 
     for fact in candidates:
         sp_id = fact.subject.partition(":")[2]
@@ -756,7 +965,10 @@ def _make_match_beetle(
             bid for (bid, bp), c in cons_by_key.items()
             if bp == body_part and c.settled and c.not_visible
         }
-        target_photo = _choose_photo(target_photos, body_region, body_part, nv_ids)
+        target_photo = _choose_photo(
+            target_photos, body_region, body_part, nv_ids,
+            target_difficulty=target_diff, diff_map=diff_map,
+        )
         if target_photo is None:
             continue
 
@@ -769,10 +981,13 @@ def _make_match_beetle(
         # Find confirmed-false distractor species:
         # 1. Explicit negation of target state X ("not X", "non-X", "absent" for "present") ranks FIRST.
         # 2. Concrete contrasting positive states fill remaining slots.
-        # 3. Species sharing X or only carrying unrelated negations ("not Y", Y != X) are rejected.
-        explicit_close_pool = []
+        # 3. Within each relation, taxonomic closeness scales with player skill:
+        #    beginners get distant genera/tribes first; experienced/proven players get same-genus look-alikes first.
+        explicit_genus_pool = []
+        explicit_tribe_pool = []
         explicit_far_pool = []
-        contrast_close_pool = []
+        contrast_genus_pool = []
+        contrast_tribe_pool = []
         contrast_far_pool = []
         for other_sp, other_facts in by_char_sp.get(fact.target, {}).items():
             if other_sp == sp_id:
@@ -784,7 +999,10 @@ def _make_match_beetle(
             )
             if relation is None:
                 continue
-            other_photo = _choose_photo(photos_by_sp[other_sp], body_region, body_part, nv_ids)
+            other_photo = _choose_photo(
+                photos_by_sp[other_sp], body_region, body_part, nv_ids,
+                target_difficulty=target_diff, diff_map=diff_map,
+            )
             if other_photo is None or other_photo.id == target_photo.id:
                 continue
             other_taxon = taxa_by_sp[other_sp]
@@ -793,39 +1011,48 @@ def _make_match_beetle(
             display_state = _distractor_state_label(fact.label, other_facts, relation, aspect=fact.aspect)
             entry = (other_photo, other_sp, other_taxon.scientific_name or other_sp, display_state)
             if relation == "explicit_negation":
-                if same_genus or same_tribe:
-                    explicit_close_pool.append(entry)
+                if same_genus:
+                    explicit_genus_pool.append(entry)
+                elif same_tribe:
+                    explicit_tribe_pool.append(entry)
                 else:
                     explicit_far_pool.append(entry)
             else:
-                if same_genus or same_tribe:
-                    contrast_close_pool.append(entry)
+                if same_genus:
+                    contrast_genus_pool.append(entry)
+                elif same_tribe:
+                    contrast_tribe_pool.append(entry)
                 else:
                     contrast_far_pool.append(entry)
 
         total_decoys = (
-            len(explicit_close_pool)
+            len(explicit_genus_pool)
+            + len(explicit_tribe_pool)
             + len(explicit_far_pool)
-            + len(contrast_close_pool)
+            + len(contrast_genus_pool)
+            + len(contrast_tribe_pool)
             + len(contrast_far_pool)
         )
         if total_decoys < 3:
             continue
 
-        random.shuffle(explicit_close_pool)
-        random.shuffle(explicit_far_pool)
-        random.shuffle(contrast_close_pool)
-        random.shuffle(contrast_far_pool)
-        explicit_ordered = (
-            (explicit_close_pool + explicit_far_pool)
-            if prefer_close
-            else (explicit_far_pool + explicit_close_pool)
-        )
-        contrast_ordered = (
-            (contrast_close_pool + contrast_far_pool)
-            if prefer_close
-            else (contrast_far_pool + contrast_close_pool)
-        )
+        eg = _order_tier(explicit_genus_pool)
+        et = _order_tier(explicit_tribe_pool)
+        ef = _order_tier(explicit_far_pool)
+        cg = _order_tier(contrast_genus_pool)
+        ct = _order_tier(contrast_tribe_pool)
+        cf = _order_tier(contrast_far_pool)
+
+        if prefer_same_genus:
+            explicit_ordered = eg + et + ef
+            contrast_ordered = cg + ct + cf
+        elif level >= 4:
+            explicit_ordered = et + ef + eg
+            contrast_ordered = ct + cf + cg
+        else:
+            explicit_ordered = ef + et + eg
+            contrast_ordered = cf + ct + cg
+
         distractors = (explicit_ordered + contrast_ordered)[:3]
         entries = [
             (target_photo, sp_id, target_taxon.scientific_name or sp_id, fact.label.strip(), True),
@@ -1028,6 +1255,8 @@ def next_question(player, submode="", region="", group=None, info=None):
         primary = Format.CHECK_PHOTO if random.random() < CHECK_PHOTO_SHARE else Format.MATCH_BEETLE
         formats = [primary, Format.MATCH_BEETLE if primary == Format.CHECK_PHOTO else Format.CHECK_PHOTO]
 
+    profile = morph_picker_difficulty_profile(player, info=info)
+
     # 4. Sample bounded batches (~36 species x top 3 ROIs = ~80-110 ROIs) instead of hydrating 4,000 rows per request
     for allow_skipped in (False, True):
         for batch_start in range(0, len(candidate_sp_ids), TARGET_SPECIES_BATCH):
@@ -1051,7 +1280,9 @@ def next_question(player, submode="", region="", group=None, info=None):
             if not positive_target_facts:
                 continue
 
-            loaded_bids = [str(b.id) for items in photos_by_sp.values() for b in items]
+            loaded_roi_ids = [b.id for items in photos_by_sp.values() for b in items]
+            loaded_bids = [str(bid) for bid in loaded_roi_ids]
+            diff_map = game_difficulty.roi_difficulties(loaded_roi_ids)
             cons_by_key = {
                 (c.beetle_id, c.body_part): c
                 for c in MorphPartConsensus.objects.filter(beetle_id__in=loaded_bids)
@@ -1063,6 +1294,7 @@ def next_question(player, submode="", region="", group=None, info=None):
                     row = _make_check_photo(
                         player, raw_target_facts, photos_by_sp, taxa_by_sp, cons_by_key,
                         answered_keys, skipped_keys, allow_skipped=allow_skipped,
+                        difficulty_profile=profile, diff_map=diff_map,
                     )
                 else:
                     if all_char_facts is None:
@@ -1128,6 +1360,9 @@ def next_question(player, submode="", region="", group=None, info=None):
                         if new_bids:
                             for c in MorphPartConsensus.objects.filter(beetle_id__in=new_bids):
                                 cons_by_key[(c.beetle_id, c.body_part)] = c
+                            new_uids = [u for u in (_parse_uuid(bid) for bid in new_bids) if u is not None]
+                            if new_uids:
+                                diff_map.update(game_difficulty.roi_difficulties(new_uids))
                         all_subjects = [f"species:{sid}" for sid in photos_by_sp if sid in taxa_by_sp]
                         all_char_facts = [
                             f for f in _visible_trait_facts(subjects=all_subjects)
@@ -1136,6 +1371,7 @@ def next_question(player, submode="", region="", group=None, info=None):
                     row = _make_match_beetle(
                         player, positive_target_facts, all_char_facts, photos_by_sp, taxa_by_sp, cons_by_key,
                         answered_keys, skipped_keys, player_level=info["level"], allow_skipped=allow_skipped,
+                        difficulty_profile=profile, diff_map=diff_map,
                     )
                 if row is not None:
                     prepare_row_crops_later(row)
