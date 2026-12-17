@@ -92,7 +92,7 @@ class ModelOptionsAndLinksTemplateTests(SimpleTestCase):
             "Uploading image...",
             "Detecting beetles...",
             "Classifying species...",
-            "Still working — analyzing detections...",
+            "Still working: analyzing detections...",
             "@keyframes cls-bar-shimmer",
             "#progressBar.cls-bar-active",
             "prefers-reduced-motion: reduce",
@@ -212,7 +212,7 @@ class ModelOptionsAndLinksTemplateTests(SimpleTestCase):
         self.assertEqual(by_t[0]["stage"], "Uploading image...")
         self.assertEqual(by_t[3]["stage"], "Detecting beetles...")
         self.assertEqual(by_t[10]["stage"], "Classifying species...")
-        self.assertEqual(by_t[30]["stage"], "Still working — analyzing detections...")
+        self.assertEqual(by_t[30]["stage"], "Still working: analyzing detections...")
 
 
 class UnrecognisedAndTaxonomyBackendTests(LinkCase):

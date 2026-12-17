@@ -23,6 +23,7 @@ Every new page, component, modal, form, and pull request must follow these rules
 ## 2. Typography, Hierarchy & Copy
 
 - **Keep copy short, plain, and uncluttered.** Avoid multi-paragraph intros, repetitive helper sentences, or verbose explanations unless strictly required.
+- **No em-dashes in UI copy:** Do not use em-dashes (`—` / `&mdash;`) or spaced dashes in prose, descriptions, tooltips, labels, or modals; use natural commas, colons, parentheses, or separate sentences instead.
 - One `<h1 class="page-title">` per page; optional single-sentence `.page-intro`.
 - Use `.section-heading` + normal vertical spacing for page sections. Do not draw unnecessary borders around static sections or sponsor/funder logos.
 - Use `.card` (`rounded-xl border border-gray-200 bg-white shadow-xs`) for actionable forms, interactive items, or repeating list tiles.

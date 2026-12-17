@@ -6,9 +6,11 @@ Guards for the streamlined authentication flow and site theme rules (docs/design
   3. Sliding Sign in / Sign up segmented tabs (accounts/includes/auth_tabs.html) on logged-out auth
      pages, hidden when signed in.
   4. Authoritative theme rules documented in docs/design_theme.md and referenced in CLAUDE.md.
+  5. No prose em-dashes or spaced en-dashes in user-facing template or JS copy.
 """
 from html.parser import HTMLParser
 from pathlib import Path
+import re
 
 from django.conf import settings
 from django.test import SimpleTestCase
@@ -17,9 +19,45 @@ from django.urls import reverse
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
 REPO_ROOT = Path(settings.BASE_DIR)
-ACCOUNTS_TEMPLATES = REPO_ROOT / "beetlesgallery" / "templates" / "accounts"
+ALL_TEMPLATES = REPO_ROOT / "beetlesgallery" / "templates"
+STATIC_JS = REPO_ROOT / "beetlesgallery" / "static" / "js"
+ACCOUNTS_TEMPLATES = ALL_TEMPLATES / "accounts"
 THEME_DOC = REPO_ROOT / "docs" / "design_theme.md"
 CLAUDE_MD = REPO_ROOT / "CLAUDE.md"
+
+_TEMPLATE_COMMENTS_RE = re.compile(
+    r"<!--.*?-->|\{#.*?#\}|\{%\s*comment\s*%\}.*?\{%\s*endcomment\s*%\}|/\*.*?\*/",
+    re.DOTALL,
+)
+_JS_LINE_COMMENT_RE = re.compile(r"(^|[ \t])//[^\n]*", re.MULTILINE)
+_EMPTY_VALUE_PLACEHOLDERS_RE = re.compile(
+    r"""default:\s*["'](?:\u2014|&mdash;)["']"""
+    r"""|>\s*(?:\u2014|&mdash;)\s*<"""
+    r"""|\{%\s*else\s*%\}\s*(?:\u2014|&mdash;)\s*\{%\s*endif\s*%\}"""
+    r"""|(?:[?:]|\|\||,)\s*["'](?:\u2014|\\u2014|&mdash;)["']"""
+    r"""|ID #\u2014"""
+)
+_PROSE_DASH_RE = re.compile(
+    r"(?:\u2014|&mdash;|\\u2014|&#8212;|&#x2014;)"
+    r"|[ \t](?:\u2013|&ndash;|&#8211;|&#x2013;)[ \t]",
+    re.IGNORECASE,
+)
+
+
+def _find_prose_dash_lines(template_text):
+    """Return (line_number, line) pairs containing prose em-dashes or spaced en-dashes."""
+    # Preserve line numbers when removing multiline comments.
+    cleaned = _TEMPLATE_COMMENTS_RE.sub(lambda m: "\n" * m.group(0).count("\n"), template_text)
+    cleaned = _JS_LINE_COMMENT_RE.sub(r"\1", cleaned)
+    hits = []
+    for lineno, raw_line in enumerate(cleaned.splitlines(), 1):
+        stripped = raw_line.strip()
+        if stripped in ("\u2014", "&mdash;"):
+            continue
+        without_placeholders = _EMPTY_VALUE_PLACEHOLDERS_RE.sub("", raw_line)
+        if _PROSE_DASH_RE.search(without_placeholders):
+            hits.append((lineno, stripped))
+    return hits
 
 AUTH_FLOW_TEMPLATES = (
     "signin.html",
@@ -83,6 +121,7 @@ class AuthThemeStaticRulesTests(SimpleTestCase):
         doc = THEME_DOC.read_text(encoding="utf-8")
         for required_phrase in (
             "No back buttons by default",
+            "No em-dashes in UI copy",
             ".btn-main",
             ".btn-primary",
             ".btn-secondary",
@@ -95,6 +134,40 @@ class AuthThemeStaticRulesTests(SimpleTestCase):
 
         claude = CLAUDE_MD.read_text(encoding="utf-8")
         self.assertIn("docs/design_theme.md", claude)
+
+    def test_no_prose_em_dashes_or_spaced_en_dashes_in_templates(self):
+        # Sanity-check the detector itself so it cannot silently turn into a no-op.
+        self.assertTrue(_find_prose_dash_lines("<p>No timer &mdash; take your time.</p>"))
+        self.assertTrue(_find_prose_dash_lines("<dd>confidence&mdash;brighter borders</dd>"))
+        self.assertTrue(_find_prose_dash_lines('<button title="Flagged — click to view"></button>'))
+        self.assertTrue(_find_prose_dash_lines("<p>1 Jan &ndash; 7 Jan 2026</p>"))
+        self.assertEqual(
+            _find_prose_dash_lines(
+                '<td>{{ val|default:"—" }}</td><span>&mdash;</span>'
+                '<script>const x = a || "—"; // ok — comment\n</script>'
+                "<p>Range: 2\u20132.5 mm (0&ndash;1)</p>"
+            ),
+            [],
+        )
+
+        offenders = []
+        for path in sorted(ALL_TEMPLATES.rglob("*.html")):
+            rel = path.relative_to(ALL_TEMPLATES).as_posix()
+            text = path.read_text(encoding="utf-8")
+            for lineno, line in _find_prose_dash_lines(text):
+                offenders.append(f"{rel}:{lineno}: {line[:120]}")
+        self.assertEqual(offenders, [], "Prose em-dashes or spaced en-dashes found in templates:\n" + "\n".join(offenders))
+
+    def test_no_prose_em_dashes_or_spaced_en_dashes_in_static_js(self):
+        offenders = []
+        for path in sorted(STATIC_JS.rglob("*.js")):
+            if path.name.endswith(".min.js"):
+                continue
+            rel = path.relative_to(STATIC_JS).as_posix()
+            text = path.read_text(encoding="utf-8")
+            for lineno, line in _find_prose_dash_lines(text):
+                offenders.append(f"{rel}:{lineno}: {line[:120]}")
+        self.assertEqual(offenders, [], "Prose em-dashes or spaced en-dashes found in static/js:\n" + "\n".join(offenders))
 
 
 class StreamlinedAuthFlowViewTests(PageBehaviourCase):

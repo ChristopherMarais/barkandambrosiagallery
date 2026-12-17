@@ -4,7 +4,7 @@
     {% for p in podiums %}
     <section class="podium-page{% if not forloop.first %} hidden{% endif %}" data-kind="{{ p.kind }}">
       <h2 {% if forloop.first %}id="podium-title"{% endif %} class="text-lg font-bold text-gray-900 text-center">{{ p.title }}'s top players</h2>
-      <p class="text-xs text-gray-500 text-center mb-4">{{ p.start|date:"j M" }} &ndash; {{ p.end|date:"j M Y" }} &middot; {{ p.players|digit_groups }} player{{ p.players|pluralize }}</p>
+      <p class="text-xs text-gray-500 text-center mb-4">{{ p.start|date:"j M" }} to {{ p.end|date:"j M Y" }} &middot; {{ p.players|digit_groups }} player{{ p.players|pluralize }}</p>
       <ol class="grid grid-cols-3 items-end gap-2 text-center">
         {% for row in p.top %}
         <li class="podium-place podium-{{ row.place }}" style="order:{% if row.place == 1 %}2{% elif row.place == 2 %}1{% else %}3{% endif %}">

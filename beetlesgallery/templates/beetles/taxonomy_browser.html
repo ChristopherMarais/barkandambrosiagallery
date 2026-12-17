@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Taxonomy browser{% if edit_mode %} &mdash; Edit{% endif %} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+{% block title %}Taxonomy browser{% if edit_mode %}: Edit{% endif %} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 {% block meta_description %}Explore the bark and ambrosia beetle taxonomy, from subfamily down to species, with example specimen images.{% endblock %}
 {% load static beetle_tags %}
 
@@ -673,7 +673,7 @@
           stopHeartbeat();
           var who = (result.data && result.data.locked_by) || "another editor";
           if (browserSection) browserSection.setAttribute("data-kg-locked-other", who);
-          setLockStatus("Locked by " + who + " — view only", "other");
+          setLockStatus("Locked by " + who + " (view only)", "other");
           showLockWarningInPanel(who);
         }
       })
