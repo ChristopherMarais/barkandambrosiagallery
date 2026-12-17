@@ -525,9 +525,6 @@
   .my-2 {
     margin-block: calc(var(--spacing) * 2);
   }
-  .my-5 {
-    margin-block: calc(var(--spacing) * 5);
-  }
   .my-6 {
     margin-block: calc(var(--spacing) * 6);
   }
@@ -652,9 +649,6 @@
   }
   .mt-auto {
     margin-top: auto;
-  }
-  .mr-0\.5 {
-    margin-right: calc(var(--spacing) * 0.5);
   }
   .mr-1 {
     margin-right: var(--spacing);
@@ -781,9 +775,6 @@
   }
   .h-3 {
     height: calc(var(--spacing) * 3);
-  }
-  .h-3\.5 {
-    height: calc(var(--spacing) * 3.5);
   }
   .h-4 {
     height: calc(var(--spacing) * 4);
@@ -916,9 +907,6 @@
   }
   .w-3 {
     width: calc(var(--spacing) * 3);
-  }
-  .w-3\.5 {
-    width: calc(var(--spacing) * 3.5);
   }
   .w-4 {
     width: calc(var(--spacing) * 4);
@@ -2500,9 +2488,6 @@
     .sm\:mx-0 {
       margin-inline: 0px;
     }
-    .sm\:my-6 {
-      margin-block: calc(var(--spacing) * 6);
-    }
     .sm\:mb-0 {
       margin-bottom: 0px;
     }
@@ -2762,6 +2747,13 @@
     .lg\:col-span-8 {
       grid-column: span 8 / span 8;
     }
+    .lg\:space-y-0 > * {
+      --tw-space-y-reverse: off;
+    }
+    .lg\:space-y-0 > :not([hidden]) ~ :not([hidden]) {
+      margin-top: calc(var(--spacing) * 0);
+      margin-bottom: 0;
+    }
     .lg\:mb-0 {
       margin-bottom: 0px;
     }
@@ -2810,11 +2802,13 @@
     .lg\:flex-row {
       flex-direction: row;
     }
-    .lg\:items-end {
-      align-items: flex-end;
-    }
     .lg\:justify-between {
       justify-content: space-between;
+    }
+    :where(.lg\:space-y-0 > :not(:last-child)) {
+      --tw-space-y-reverse: 0;
+      margin-block-start: 0;
+      margin-block-end: 0;
     }
     .lg\:border-r {
       border-right-style: var(--tw-border-style);
@@ -2882,6 +2876,20 @@
   [type="search"] {
     appearance: textfield;
     outline-offset: -2px;
+  }
+  input[type="search"]::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 0.875rem;
+    height: 0.875rem;
+    margin-left: 0.25rem;
+    cursor: pointer;
+    background-color: var(--color-gray-700);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-linecap='round' stroke-width='2' d='M4 4l8 8M12 4l-8 8'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-linecap='round' stroke-width='2' d='M4 4l8 8M12 4l-8 8'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  input[type="search"]::-webkit-search-cancel-button:hover {
+    background-color: var(--color-gray-900);
   }
   dialog {
     margin: auto;

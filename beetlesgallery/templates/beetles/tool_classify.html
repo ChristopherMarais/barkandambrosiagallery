@@ -1713,9 +1713,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     btn.className = "cls-pill h-8 px-3 gap-2 bg-gray-100 hover:bg-gray-200 text-xs font-medium transition-colors border border-transparent focus:border-gray-500";
                     const dot = document.createElement('span');
                     dot.className = 'w-2.5 h-2.5 rounded-full shrink-0';
-                    dot.style.backgroundColor = getDetectionColor(det);
                     if (isUnrecognised(det)) {
-                        dot.style.boxShadow = '0 0 0 1px #ffffff, 0 0 0 2px #111827';
+                        dot.style.backgroundColor = '#ffffff';
+                        dot.style.border = '1.5px solid #111827';
+                    } else {
+                        dot.style.backgroundColor = getDetectionColor(det);
                     }
                     const labelSpan = document.createElement('span');
                     labelSpan.textContent = displayLabel(det);

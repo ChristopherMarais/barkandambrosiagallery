@@ -4,7 +4,7 @@ Regression tests for secondary game page visual UX/UI polish and shared mobile t
    interactive elements inside <summary>, visible Scope/Sort/Player labels, "No checked
    answers at this rank yet." clarity, and consistent em-dash empty cells.
 2. Game Home Invite/Discussions 3-column alignment, mobile daily-goal/streak consistency
-   without dangling middot, high-contrast neutral Play CTA, dismissible last-session banner,
+   without dangling middot, standard .btn-main light-grey Play CTA, dismissible last-session banner,
    and updated "How Beetle Detective works" modal with zero prose em-dashes.
 3. Mobile section tab horizontal scroll fade mask and active-tab centering in base.html.
 4. History TIME PERIOD active highlight (aria-current="page"), "+1 pt" singularization
@@ -76,9 +76,13 @@ class TemplateVisualPolishStaticTests(SimpleTestCase):
         # 3-column community seam alignment (no hardcoded 20rem mismatch)
         self.assertIn("grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem;", home)
         self.assertNotIn("grid-template-columns: 20rem", home)
-        # Active neutral dark-grey Play CTA styling (never pure black, keeping data-testid="play" unique)
-        self.assertIn("#game-home .play-cta {", home)
-        self.assertIn("background-color: #374151;", home)
+        # Standard .btn-main light-grey Play CTA (never dark charcoal override, keeping data-testid="play" unique)
+        self.assertNotIn(".play-cta", home)
+        self.assertNotIn("background-color: #374151;", home)
+        play_idx = home.index('data-testid="play"')
+        play_tag = home[home.rfind("<a", 0, play_idx):home.index(">", play_idx) + 1]
+        self.assertIn("btn-main", play_tag)
+        self.assertIn("gh-play-btn", play_tag)
         self.assertEqual(home.count('data-testid="play"'), 1)
         # Mobile daily-goal layout avoids dangling middot and aligns sibling pills
         self.assertIn('class="gh-pills grid grid-cols-1 sm:grid-cols-2 gap-3"', home)
