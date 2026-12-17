@@ -1,0 +1,613 @@
+"""
+Unified History session builder, non-classic round row formatters, and multi-mode summary helpers.
+
+Brings all 8 playable game modes onto /game/history/ while keeping classic GameRound review links intact:
+- Classic 4 modes (pair, odd, select, classify): GameRound + GameAnswer + AnswerPoints
+- Orientation (orient): OrientGameAnswer
+- Morphology Map (morph_locate): MorphGameAnswer(format=CHECK_PHOTO)
+- Morphology Picker (morph_pair): MorphGameAnswer(format=MATCH_BEETLE)
+- Fact Check (source): FactGameAnswer
+
+Under "All" games, non-classic answers within a finished GameRound sitting (started_at - 1 min through
+finished_at + 2 min) merge chronologically into that sitting as one unified session card. Standalone
+non-classic answers group into sittings whenever consecutive answers fall on the same local calendar day
+and within 30 minutes of each other.
+"""
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from django.core.paginator import Paginator
+from django.db.models import Count, Max, Min, Q, Sum
+from django.urls import reverse
+from django.utils import timezone
+
+from . import (
+    fact_game_rules,
+    game_answer_review,
+    game_board,
+    game_history_filters as filters,
+    game_history_rounds,
+    game_levels,
+    morph_game_rules,
+    orient_game_rules,
+)
+from .fact_game_models import FactGameAnswer
+from .knowledge_models import KnowledgeFact
+from .models import GameAnswer, GameRound
+from .morph_game_models import MorphGameAnswer
+from .orient_game_models import OrientGameAnswer
+
+SITTING_GAP = timedelta(minutes=30)
+MERGE_BEFORE = timedelta(minutes=1)
+MERGE_AFTER = timedelta(minutes=2)
+
+SECTION_LABELS = dict(KnowledgeFact.Section.choices)
+_FACT_UNLABELLED = (FactGameAnswer.Choice.SKIP, FactGameAnswer.Choice.NO_ACCESS)
+
+
+@dataclass
+class HistorySession:
+    """Consistent session view model consumed by game_history.html across all 8 game modes."""
+
+    id: object
+    finished_at: datetime
+    labelled: int
+    points: float
+    games_label: str
+    review_rows: list
+    extra_rows: list
+    more_rounds: int
+    review_url: str | None
+
+
+@dataclass
+class _ExtraItem:
+    mode: str
+    obj: object
+    answered_at: datetime
+    labelled: bool
+    points: float
+
+
+@dataclass
+class _SessionEntry:
+    kind: str  # "classic" or "standalone"
+    finished_at: datetime
+    rnd: object = None
+    extras: list = None
+    items: list = None
+
+
+def _capitalize_label(text):
+    clean = " ".join(str(text or "").strip().split())
+    return (clean[0].upper() + clean[1:]) if clean else ""
+
+
+def _points_amount(value):
+    earned = game_answer_review._dp(value or 0.0)
+    unit = "pt" if abs(earned) == 1 else "pts"
+    return earned, f"{game_answer_review._signed(earned)} {unit}"
+
+
+def orient_row(ans):
+    """Format one OrientGameAnswer row in the same verdict/headline/pill shape as game_history_rounds._row."""
+    earned, amount = _points_amount(ans.points)
+    pill = filters.game_name("orient")
+    if ans.choice == orient_game_rules.SKIP:
+        return {"verdict": "none", "headline": f"Skipped · {amount}", "game": pill}
+    choice_label = orient_game_rules.orientation_label(ans.choice) or _capitalize_label(ans.choice)
+    expected_label = orient_game_rules.orientation_label(ans.expected) if ans.expected else ""
+    if ans.correct is True:
+        return {"verdict": "right", "headline": f"{choice_label} · {amount}", "game": pill}
+    if ans.correct is False:
+        if expected_label and expected_label != choice_label:
+            headline = f"{choice_label} (expected {expected_label}) · {amount}"
+        else:
+            headline = f"{choice_label} · {amount}"
+        return {"verdict": "wrong", "headline": headline, "game": pill}
+    headline = f"{choice_label} · {amount} so far" if earned > 0 else f"{choice_label} · Not checked yet"
+    return {"verdict": "none", "headline": headline, "game": pill}
+
+
+def morph_locate_row(ans):
+    """Format one Morphology Map (check_photo) MorphGameAnswer row."""
+    earned, amount = _points_amount(ans.points)
+    pill = filters.game_name("morph_locate")
+    if ans.choice == MorphGameAnswer.Choice.SKIP:
+        return {"verdict": "none", "headline": f"Skipped · {amount}", "game": pill}
+    shown = ans.shown if isinstance(ans.shown, dict) else {}
+    part = _capitalize_label(shown.get("body_part_display") or ans.body_part or ans.body_region) or "Anatomy"
+    if ans.choice == MorphGameAnswer.Choice.NOT_VISIBLE:
+        verdict = "right" if ans.right is True else "none"
+        return {"verdict": verdict, "headline": f"{part} not visible · {amount}", "game": pill}
+    if ans.right is True:
+        return {"verdict": "right", "headline": f"{part} · {amount}", "game": pill}
+    if ans.right is False:
+        return {"verdict": "wrong", "headline": f"{part} · {amount}", "game": pill}
+    if ans.pin_hit is True:
+        return {"verdict": "right", "headline": f"{part} · {amount}", "game": pill}
+    if ans.pin_hit is False:
+        return {"verdict": "wrong", "headline": f"{part} · {amount}", "game": pill}
+    headline = f"{part} pin · {amount} so far" if earned > 0 else f"{part} pin · Not checked yet"
+    return {"verdict": "none", "headline": headline, "game": pill}
+
+
+def morph_pair_row(ans):
+    """Format one Morphology Picker (match_beetle) MorphGameAnswer row."""
+    earned, amount = _points_amount(ans.points)
+    pill = filters.game_name("morph_pair")
+    if ans.choice == MorphGameAnswer.Choice.SKIP:
+        return {"verdict": "none", "headline": f"Skipped · {amount}", "game": pill}
+    shown = ans.shown if isinstance(ans.shown, dict) else {}
+    part = _capitalize_label(shown.get("body_part_display") or ans.body_part or ans.body_region)
+    char = str(shown.get("character_label") or "").strip()
+    rec = str(shown.get("recorded_state") or "").strip()
+    if part and char and char.lower() != part.lower():
+        label = _capitalize_label(char) if char.lower().startswith(part.lower() + " ") else f"{part} {char}"
+    else:
+        label = part or _capitalize_label(char)
+    if rec and label:
+        label = f"{label}: {rec}"
+    elif rec:
+        label = _capitalize_label(rec)
+    label = label or "Trait"
+    if ans.right is True:
+        return {"verdict": "right", "headline": f"{label} · {amount}", "game": pill}
+    if ans.right is False:
+        return {"verdict": "wrong", "headline": f"{label} · {amount}", "game": pill}
+    headline = f"{label} · {amount} so far" if earned > 0 else f"{label} · Not checked yet"
+    return {"verdict": "none", "headline": headline, "game": pill}
+
+
+def fact_row(ans):
+    """Format one FactGameAnswer row."""
+    earned, amount = _points_amount(ans.points)
+    pill = filters.game_name("source")
+    if ans.choice == FactGameAnswer.Choice.SKIP:
+        return {"verdict": "none", "headline": f"Skipped · {amount}", "game": pill}
+    if ans.choice == FactGameAnswer.Choice.NO_ACCESS:
+        return {"verdict": "none", "headline": f"Could not open source · {amount}", "game": pill}
+    section_label = SECTION_LABELS.get(ans.section) or _capitalize_label(ans.section) or "Fact"
+    topic = section_label if ans.source_shown else f"Recall ({section_label})"
+    if ans.proof is True or ans.right is True:
+        return {"verdict": "right", "headline": f"{topic} · {amount}", "game": pill}
+    if ans.proof is False or ans.right is False:
+        return {"verdict": "wrong", "headline": f"{topic} · {amount}", "game": pill}
+    headline = f"{topic} · {amount} so far" if earned > 0 else f"{topic} · Not checked yet"
+    return {"verdict": "none", "headline": headline, "game": pill}
+
+
+def format_extra_row(item):
+    """Format an _ExtraItem into a review_rows entry."""
+    if item.mode == "orient":
+        return orient_row(item.obj)
+    if item.mode == "morph_locate":
+        return morph_locate_row(item.obj)
+    if item.mode == "morph_pair":
+        return morph_pair_row(item.obj)
+    return fact_row(item.obj)
+
+
+def _window_filter(qs, window):
+    if window:
+        return qs.filter(answered_at__gte=window["start"], answered_at__lt=window["end"])
+    return qs
+
+
+def _fetch_extra_items(player, modes, window):
+    """Fetch answered non-classic items for ``modes`` inside ``window`` as _ExtraItem objects."""
+    items = []
+    if "orient" in modes:
+        qs = _window_filter(
+            OrientGameAnswer.objects.filter(player=player, answered_at__isnull=False).exclude(choice=""),
+            window,
+        ).only("id", "kind", "expected", "choice", "correct", "points", "answered_at")
+        for ans in qs:
+            items.append(
+                _ExtraItem(
+                    mode="orient",
+                    obj=ans,
+                    answered_at=ans.answered_at,
+                    labelled=ans.choice != orient_game_rules.SKIP,
+                    points=float(ans.points or 0.0),
+                )
+            )
+    want_locate = "morph_locate" in modes
+    want_pair = "morph_pair" in modes
+    if want_locate or want_pair:
+        qs = _window_filter(
+            MorphGameAnswer.objects.filter(player=player, answered_at__isnull=False).exclude(choice=""),
+            window,
+        )
+        if want_locate and not want_pair:
+            qs = qs.filter(format=MorphGameAnswer.Format.CHECK_PHOTO)
+        elif want_pair and not want_locate:
+            qs = qs.filter(format=MorphGameAnswer.Format.MATCH_BEETLE)
+        else:
+            qs = qs.filter(format__in=(MorphGameAnswer.Format.CHECK_PHOTO, MorphGameAnswer.Format.MATCH_BEETLE))
+        qs = qs.only(
+            "id", "format", "choice", "body_part", "body_region", "shown", "pin_hit", "right", "points", "answered_at"
+        )
+        for ans in qs:
+            mode = "morph_locate" if ans.format == MorphGameAnswer.Format.CHECK_PHOTO else "morph_pair"
+            items.append(
+                _ExtraItem(
+                    mode=mode,
+                    obj=ans,
+                    answered_at=ans.answered_at,
+                    labelled=ans.choice != MorphGameAnswer.Choice.SKIP,
+                    points=float(ans.points or 0.0),
+                )
+            )
+    if "source" in modes:
+        qs = _window_filter(
+            FactGameAnswer.objects.filter(player=player, answered_at__isnull=False).exclude(choice=""),
+            window,
+        ).only("id", "section", "source_shown", "choice", "proof", "right", "points", "answered_at")
+        for ans in qs:
+            items.append(
+                _ExtraItem(
+                    mode="source",
+                    obj=ans,
+                    answered_at=ans.answered_at,
+                    labelled=ans.choice not in _FACT_UNLABELLED,
+                    points=float(ans.points or 0.0),
+                )
+            )
+    return items
+
+
+def _round_span(rnd):
+    """Sitting [span_start, span_end] for a finished GameRound, safe for backdated test fixtures."""
+    first_ans = getattr(rnd, "first_ans_at", None)
+    last_ans = getattr(rnd, "last_ans_at", None)
+    starts = [t for t in (first_ans, rnd.finished_at) if t is not None]
+    if rnd.started_at is not None and rnd.finished_at is not None and rnd.started_at <= rnd.finished_at:
+        starts.append(rnd.started_at)
+    span_start = min(starts)
+    span_end = max(t for t in (rnd.finished_at, last_ans) if t is not None)
+    return span_start, span_end
+
+
+def _group_standalone(items):
+    """Group non-classic items into sittings (same local calendar day, consecutive gap <= 30 min)."""
+    if not items:
+        return []
+    ordered = sorted(items, key=lambda it: (it.answered_at, it.mode, it.obj.pk))
+    groups = []
+    current = [ordered[0]]
+    prev = ordered[0]
+    prev_day = timezone.localdate(prev.answered_at)
+    for it in ordered[1:]:
+        cur_day = timezone.localdate(it.answered_at)
+        if cur_day == prev_day and (it.answered_at - prev.answered_at) <= SITTING_GAP:
+            current.append(it)
+        else:
+            groups.append(current)
+            current = [it]
+        prev = it
+        prev_day = cur_day
+    groups.append(current)
+    # Only keep sittings with at least one labelled (non-skipped / non-no_access) answer
+    return [g for g in groups if any(it.labelled for it in g)]
+
+
+def _games_label_for(modes_present, game_key):
+    if game_key:
+        return filters.game_name(game_key)
+    if len(modes_present) == 1:
+        return filters.game_name(next(iter(modes_present)))
+    return f"{len(modes_present)} game types"
+
+
+def _review_url_for(rnd_id, game_key):
+    base = reverse("game_round_review", args=[rnd_id])
+    return f"{base}?game={game_key}" if game_key else base
+
+
+def _classic_rounds_qs(player, game_key, window):
+    kept = filters.answers_q(game_key, window, prefix="answers__")
+    in_window = filters.answers_q("", window, prefix="answers__")
+    scored = filters.answers_q(game_key, window, prefix="answers__", labelled=False)
+    return (
+        GameRound.objects.filter(player=player, finished_at__isnull=False)
+        .annotate(
+            labelled=Count("answers", filter=kept, distinct=True),
+            **{f"n_{g}": Count("answers", filter=in_window & Q(answers__mode=g), distinct=True) for g in game_levels.GAMES},
+            points=Sum("answers__points__points", filter=scored),
+            first_ans_at=Min("answers__answered_at", filter=kept),
+            last_ans_at=Max("answers__answered_at", filter=kept),
+        )
+        .filter(labelled__gt=0)
+        .order_by("-finished_at")
+    )
+
+
+def _hydrate_page(page, game_key, window, rounds_shown=None):
+    """Turn the current page's _SessionEntry items into HistorySession objects (1 query for classic answers)."""
+    entries = list(page.object_list)
+    classic_ids = [e.rnd.id for e in entries if e.kind == "classic"]
+    answers_by_round = {}
+    if classic_ids:
+        ans_qs = (
+            GameAnswer.objects.filter(round_id__in=classic_ids)
+            .filter(filters.answers_q(game_key, window))
+            .select_related("points")
+            .order_by("round_id", "index")
+        )
+        for ans in ans_qs:
+            answers_by_round.setdefault(ans.round_id, []).append(ans)
+
+    limit = game_history_rounds.ROUNDS_SHOWN if rounds_shown is None else rounds_shown
+    sessions = []
+    for entry in entries:
+        if entry.kind == "classic":
+            rnd = entry.rnd
+            extras = entry.extras or []
+            classic_answers = answers_by_round.get(rnd.id, [])
+            if not extras:
+                rows = [game_history_rounds._row(a) for a in classic_answers]
+                shown_rows = rows[:limit]
+                extra_rows = []
+                labelled = rnd.labelled
+                points = rnd.points if rnd.points is not None else 0.0
+                more_rounds = max(0, labelled - len(shown_rows))
+                modes_present = {g for g in game_levels.GAMES if getattr(rnd, f"n_{g}", 0)}
+                finished_at = rnd.finished_at
+            else:
+                timeline = [
+                    (a.answered_at, 0, a.index, game_history_rounds._row(a))
+                    for a in classic_answers
+                ]
+                timeline.extend(
+                    (it.answered_at, 1, it.obj.pk, format_extra_row(it))
+                    for it in extras
+                )
+                timeline.sort(key=lambda t: (t[0], t[1], t[2]))
+                rows = [t[3] for t in timeline]
+                shown_rows = rows[:limit]
+                extra_rows = rows[limit:]
+                labelled = rnd.labelled + sum(1 for it in extras if it.labelled)
+                points = float(rnd.points or 0.0) + sum(it.points for it in extras)
+                more_rounds = len(extra_rows)
+                modes_present = {g for g in game_levels.GAMES if getattr(rnd, f"n_{g}", 0)} | {
+                    it.mode for it in extras if it.labelled
+                }
+                finished_at = max([rnd.finished_at, *(it.answered_at for it in extras)])
+            sessions.append(
+                HistorySession(
+                    id=rnd.id,
+                    finished_at=finished_at,
+                    labelled=labelled,
+                    points=points,
+                    games_label=_games_label_for(modes_present, game_key),
+                    review_rows=shown_rows,
+                    extra_rows=extra_rows,
+                    more_rounds=more_rounds,
+                    review_url=_review_url_for(rnd.id, game_key),
+                )
+            )
+        else:
+            grp = entry.items
+            rows = [format_extra_row(it) for it in grp]
+            shown_rows = rows[:limit]
+            extra_rows = rows[limit:]
+            labelled = sum(1 for it in grp if it.labelled)
+            points = sum(it.points for it in grp)
+            modes_present = {it.mode for it in grp if it.labelled}
+            first_it = grp[0]
+            sessions.append(
+                HistorySession(
+                    id=f"{first_it.mode}-{first_it.obj.pk}",
+                    finished_at=entry.finished_at,
+                    labelled=labelled,
+                    points=points,
+                    games_label=_games_label_for(modes_present, game_key),
+                    review_rows=shown_rows,
+                    extra_rows=extra_rows,
+                    more_rounds=len(extra_rows),
+                    review_url=None,
+                )
+            )
+    page.object_list = sessions
+    return page
+
+
+def build_sessions_page(player, game_key, window, page_number, per_page=20, rounds_shown=None):
+    """Build and paginate the chronological session list for ``game_key`` and ``window``."""
+    if filters.is_classic(game_key):
+        rounds_qs = _classic_rounds_qs(player, game_key, window)
+        page = Paginator(rounds_qs, per_page).get_page(page_number)
+        page.object_list = [_SessionEntry(kind="classic", finished_at=r.finished_at, rnd=r, extras=[]) for r in page.object_list]
+        return _hydrate_page(page, game_key, window, rounds_shown=rounds_shown)
+
+    if game_key:
+        extra_items = _fetch_extra_items(player, (game_key,), window)
+        groups = _group_standalone(extra_items)
+        entries = [
+            _SessionEntry(kind="standalone", finished_at=g[-1].answered_at, items=g)
+            for g in groups
+        ]
+        entries.sort(key=lambda e: (e.finished_at, e.items[-1].obj.pk), reverse=True)
+        page = Paginator(entries, per_page).get_page(page_number)
+        return _hydrate_page(page, game_key, window, rounds_shown=rounds_shown)
+
+    # All 8 game modes: merge non-classic answers into overlapping finished GameRounds, group the rest
+    classic_rounds = list(_classic_rounds_qs(player, "", window))
+    extra_items = _fetch_extra_items(player, ("orient", "morph_locate", "morph_pair", "source"), window)
+    spans = [(rnd, *_round_span(rnd)) for rnd in classic_rounds]
+    merged_extras = {rnd.id: [] for rnd in classic_rounds}
+    standalone = []
+    for item in extra_items:
+        ts = item.answered_at
+        candidates = [
+            (rnd, start, end)
+            for rnd, start, end in spans
+            if (start - MERGE_BEFORE) <= ts <= (end + MERGE_AFTER)
+        ]
+        if candidates:
+            # Prefer a sitting that strictly contains ts, then the closest finished_at
+            best_rnd, _, _ = min(
+                candidates,
+                key=lambda c: (
+                    0 if c[1] <= ts <= c[2] else 1,
+                    abs((ts - c[0].finished_at).total_seconds()),
+                ),
+            )
+            merged_extras[best_rnd.id].append(item)
+        else:
+            standalone.append(item)
+
+    entries = []
+    for rnd in classic_rounds:
+        extras = merged_extras[rnd.id]
+        fin = max([rnd.finished_at, *(it.answered_at for it in extras)]) if extras else rnd.finished_at
+        entries.append(_SessionEntry(kind="classic", finished_at=fin, rnd=rnd, extras=extras))
+    for grp in _group_standalone(standalone):
+        entries.append(_SessionEntry(kind="standalone", finished_at=grp[-1].answered_at, items=grp))
+    entries.sort(key=lambda e: e.finished_at, reverse=True)
+
+    page = Paginator(entries, per_page).get_page(page_number)
+    return _hydrate_page(page, "", window, rounds_shown=rounds_shown)
+
+
+def _extra_mode_all_time_stats(player, game_key):
+    """All-time accuracy and points dict for one of the 4 non-classic modes (for summary['game'])."""
+    if game_key == "orient":
+        agg = OrientGameAnswer.objects.filter(
+            player=player,
+            choice__in=orient_game_rules.JUDGED,
+            answered_at__isnull=False,
+        ).aggregate(
+            checks=Count("id", filter=Q(kind=OrientGameAnswer.Kind.CHECK, correct__isnull=False)),
+            checks_right=Count("id", filter=Q(kind=OrientGameAnswer.Kind.CHECK, correct=True)),
+            points=Sum("points"),
+        )
+        checks = agg["checks"] or 0
+        right = agg["checks_right"] or 0
+        return {
+            "correct": right,
+            "judged": checks,
+            "accuracy": (right / checks) if checks else None,
+            "points": round(agg["points"] or 0.0),
+        }
+    if game_key in ("morph_locate", "morph_pair"):
+        fmt = MorphGameAnswer.Format.CHECK_PHOTO if game_key == "morph_locate" else MorphGameAnswer.Format.MATCH_BEETLE
+        agg = MorphGameAnswer.objects.filter(
+            player=player,
+            format=fmt,
+            choice__in=morph_game_rules.JUDGED,
+            answered_at__isnull=False,
+        ).aggregate(
+            checks=Count("id", filter=Q(right__isnull=False)),
+            checks_right=Count("id", filter=Q(right=True)),
+            points=Sum("points"),
+        )
+        checks = agg["checks"] or 0
+        right = agg["checks_right"] or 0
+        return {
+            "correct": right,
+            "judged": checks,
+            "accuracy": (right / checks) if checks else None,
+            "points": round(agg["points"] or 0.0),
+        }
+    if game_key == "source":
+        agg = FactGameAnswer.objects.filter(
+            player=player,
+            choice__in=fact_game_rules.JUDGED,
+            answered_at__isnull=False,
+        ).aggregate(
+            checks=Count("id", filter=Q(proof__isnull=False)),
+            checks_right=Count("id", filter=Q(proof=True)),
+            recall=Count("id", filter=Q(source_shown=False, right__isnull=False)),
+            recall_right=Count("id", filter=Q(source_shown=False, right=True)),
+            points=Sum("points"),
+        )
+        checks = agg["checks"] or 0
+        right = agg["checks_right"] or 0
+        if checks:
+            accuracy = right / checks
+            judged, correct = checks, right
+        elif agg["recall"]:
+            judged, correct = agg["recall"], agg["recall_right"] or 0
+            accuracy = correct / judged
+        else:
+            judged, correct, accuracy = 0, 0, None
+        return {
+            "correct": correct,
+            "judged": judged,
+            "accuracy": accuracy,
+            "points": round(agg["points"] or 0.0),
+        }
+    return None
+
+
+def _slice_counts_for_extra(player, game_key, window):
+    """(labelled_count, points_sum) inside ``window`` for one non-classic mode."""
+    if game_key == "orient":
+        agg = _window_filter(
+            OrientGameAnswer.objects.filter(player=player, answered_at__isnull=False).exclude(choice=""),
+            window,
+        ).aggregate(
+            beetles=Count("id", filter=~Q(choice=orient_game_rules.SKIP)),
+            points=Sum("points"),
+        )
+        return agg["beetles"] or 0, float(agg["points"] or 0.0)
+    if game_key in ("morph_locate", "morph_pair"):
+        fmt = MorphGameAnswer.Format.CHECK_PHOTO if game_key == "morph_locate" else MorphGameAnswer.Format.MATCH_BEETLE
+        agg = _window_filter(
+            MorphGameAnswer.objects.filter(player=player, format=fmt, answered_at__isnull=False).exclude(choice=""),
+            window,
+        ).aggregate(
+            beetles=Count("id", filter=~Q(choice=MorphGameAnswer.Choice.SKIP)),
+            points=Sum("points"),
+        )
+        return agg["beetles"] or 0, float(agg["points"] or 0.0)
+    if game_key == "source":
+        agg = _window_filter(
+            FactGameAnswer.objects.filter(player=player, answered_at__isnull=False).exclude(choice=""),
+            window,
+        ).aggregate(
+            beetles=Count("id", filter=~Q(choice__in=_FACT_UNLABELLED)),
+            points=Sum("points"),
+        )
+        return agg["beetles"] or 0, float(agg["points"] or 0.0)
+    return 0, 0.0
+
+
+def build_summary(player, game_key, window):
+    """
+    Summary dict for the History sidebar: None when viewing All + All time; otherwise
+    {"beetles", "points", optional "game": {"accuracy", "points", "correct", "judged"}}.
+    """
+    if not game_key and not window:
+        return None
+    if filters.is_classic(game_key):
+        agg = GameAnswer.objects.filter(
+            filters.answers_q(game_key, window, labelled=False),
+            player=player,
+            round__finished_at__isnull=False,
+        ).aggregate(beetles=Count("id", filter=Q(skipped=False)), points=Sum("points__points"))
+        summary = {"beetles": agg["beetles"] or 0, "points": agg["points"]}
+        summary["game"] = game_board.mode_stats([player.id])[player.id][game_key]
+        return summary
+    if game_key:
+        beetles, pts = _slice_counts_for_extra(player, game_key, window)
+        return {
+            "beetles": beetles,
+            "points": pts,
+            "game": _extra_mode_all_time_stats(player, game_key),
+        }
+    # All 8 modes inside a time window (Today, This month, This year, specific date, legacy streak)
+    classic = GameAnswer.objects.filter(
+        filters.answers_q("", window, labelled=False),
+        player=player,
+        round__finished_at__isnull=False,
+    ).aggregate(beetles=Count("id", filter=Q(skipped=False)), points=Sum("points__points"))
+    total_beetles = classic["beetles"] or 0
+    total_points = float(classic["points"] or 0.0)
+    for extra_key in ("orient", "morph_locate", "morph_pair", "source"):
+        n, pts = _slice_counts_for_extra(player, extra_key, window)
+        total_beetles += n
+        total_points += pts
+    return {"beetles": total_beetles, "points": total_points}

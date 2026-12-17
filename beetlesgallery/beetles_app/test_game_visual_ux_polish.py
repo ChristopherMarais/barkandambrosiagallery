@@ -212,13 +212,20 @@ class LeaderboardAndReportViewTests(ScoringCase):
 
 class HistoryPolishTests(HistoryFilterCase):
     def test_time_period_segmented_control_uses_aria_current_page(self):
-        for query, expected_label in (("", "All days"), ("?day=today", "Today"), ("?day=streak", "Streak")):
+        for query, expected_label in (
+            ("", "Today"),
+            ("?day=today", "Today"),
+            ("?day=month", "This month"),
+            ("?day=year", "This year"),
+            ("?day=all", "All time"),
+        ):
             with self.subTest(query=query):
                 html = self.history(query).content.decode()
                 start = html.index('data-testid="day-filter"')
                 nav = html[start:html.index("</nav>", start)]
                 self.assertIn('aria-current="page"', nav)
                 self.assertNotIn('aria-current="true"', nav)
+                self.assertNotIn("Streak", nav)
                 # Active segment matches the expected period label
                 active_idx = nav.index('aria-current="page"')
                 active_a = nav[nav.rfind("<a", 0, active_idx):nav.index("</a>", active_idx)]
@@ -241,13 +248,22 @@ class HistoryPolishTests(HistoryFilterCase):
         self.assertIn("+1 pt", summary)
         self.assertNotIn("+1 pts", summary)
 
-    def test_history_modes_note_points_to_statistics_for_other_modes(self):
+    def test_history_lists_all_eight_modes_without_obsolete_disclaimer(self):
         html = self.history().content.decode()
-        self.assertIn('data-testid="history-modes-note"', html)
-        note = html[html.index('data-testid="history-modes-note"'):html.index("</p>", html.index('data-testid="history-modes-note"'))]
-        for mode in ("Orientation", "Morphology", "Fact Check"):
-            self.assertIn(mode, note)
-        self.assertIn(f'href="{reverse("game_leaderboard")}"', note)
+        self.assertNotIn('data-testid="history-modes-note"', html)
+        start = html.index('data-testid="game-filter"')
+        nav = html[start:html.index("</nav>", start)]
+        for mode in (
+            "Orientation",
+            "Similarity",
+            "Morphology Map",
+            "Odd One Out",
+            "Fact Check",
+            "Find Them All",
+            "Morphology Picker",
+            "Naming",
+        ):
+            self.assertIn(mode, nav)
 
     def test_game_accuracy_partial_renders_checked_copy(self):
         html = render_to_string("beetles/includes/game_accuracy.html", {
