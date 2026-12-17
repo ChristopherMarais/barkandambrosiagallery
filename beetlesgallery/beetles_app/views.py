@@ -1873,20 +1873,48 @@ def _gallery_example_title(asset, explicit=""):
     return "Several beetles" if count > 1 else "Gallery example"
 
 
+def _classifier_gallery_example_ids():
+    """Allowlisted ImageAsset UUIDs that may be classified via POST example_asset (read-only, never saved)."""
+    return {uuid.UUID(ex["asset"]) for ex in CLASSIFIER_GALLERY_EXAMPLES}
+
+
+def _asset_image_size(asset, image_bytes):
+    """Pixel dimensions of the image sent to IBBI-AI, so previews at another scale map boxes cleanly."""
+    if asset.image_width and asset.image_height:
+        return asset.image_width, asset.image_height
+    try:
+        import io
+        from PIL import Image
+
+        with Image.open(io.BytesIO(image_bytes)) as im:
+            return im.size
+    except Exception:
+        return None, None
+
+
 def _classifier_examples(user=None):
-    """The examples with the address of their photo: the built-in files, then the gallery photos that are there."""
+    """The examples with lightweight button thumbnails and full display addresses: built-in files, then gallery photos."""
     from django.templatetags.static import static
 
-    examples = [{**ex, "src": static(f"img/classifier_examples/{ex['file']}")} for ex in CLASSIFIER_EXAMPLES]
+    examples = [
+        {
+            **ex,
+            "src": static(f"img/classifier_examples/{ex['file']}"),
+            "thumb": static(f"img/classifier_examples/thumbs/{os.path.splitext(ex['file'])[0]}.webp"),
+        }
+        for ex in CLASSIFIER_EXAMPLES
+    ]
     for ex in CLASSIFIER_GALLERY_EXAMPLES:
         asset = _gallery_photo(ex["asset"])
         if asset is None:
             continue
         src = image_previews.best_url_for(asset, user)
+        thumb = asset.thumb_small.url if asset.thumb_small else image_previews.preview_url(asset)
         examples.append({
             **ex,
             "title": _gallery_example_title(asset, ex.get("title", "")),
             "src": src,
+            "thumb": thumb,
             "file": os.path.basename(src.split("?")[0]) or "example.jpg",
             "credit": asset.photographer or asset.image_institution or "",
             "licence": "",
@@ -1900,64 +1928,96 @@ def tool_classify(request):
     """
     The AI page (IBBI-AI). GET shows it, with a gallery photo ready when ?asset=<image id> names one (the specimen
     page's "Generate AI recommendation"). POST classifies the uploaded image, or with ``asset`` that gallery photo as
-    stored here, never an upload, so a record only gets the AI's names for its own photo. Answers in JSON, with what
+    stored here (never an upload, so a record only gets the AI's names for its own photo), or with ``example_asset``
+    an allowlisted gallery example as stored here (full quality, never kept or saved). Answers in JSON, with what
     was kept in "saved".
     """
     from . import classify_assist
 
     # A POST names the gallery photo in its form: the page posts to its own address, which keeps ?asset= even after
     # the visitor has picked another image instead.
-    asset = _gallery_photo(request.POST.get("asset") if request.method == "POST" else request.GET.get("asset"))
-    if request.method == 'POST' and (asset is not None or request.FILES.get('image')):
-        architecture = ibbi_models.resolve(request.POST.get('architecture')) or ibbi_models.DEFAULT
-        # Every box down to the lowest threshold: the page's slider filters them without asking again
-        threshold = classify_assist.LOWEST_THRESHOLD
-        try:
-            if asset is not None:
-                with asset.image_file.open('rb') as fh:
-                    image_bytes = fh.read()
-                data = classify_assist.call_classifier(image_bytes, os.path.basename(asset.image_file.name),
-                                                       'image/jpeg', architecture, threshold)
-                data["saved"], data["attached"] = _keep_ai_suggestions(request, asset, data)
-            else:
-                image_file = request.FILES['image']
-                image_bytes = image_file.read()
-                # An image that may be kept is made ready while IBBI-AI answers: keeping it adds little to the wait
-                ahead = _prepare_to_keep(request, image_bytes)
-                data = classify_assist.call_classifier(image_bytes, image_file.name, image_file.content_type,
-                                                       architecture, threshold)
-                data["saved"] = _keep_classifier_image(request, image_bytes, image_file.name, data, ahead)
-        except classify_assist.ClassifyTimeout:
-            # The one hint worth giving: the model is starting up. A fixed text, so nothing of the error leaks.
-            logger.warning("AI classification service timed out")
-            # "waking" lets the page try again by itself.
-            return JsonResponse({"status": "error", "message": classify_assist.TIMEOUT_MESSAGE, "waking": True},
-                                status=502)
-        except classify_assist.ClassifyError as exc:
-            logger.warning("AI classification service error: %s", exc, exc_info=True)
-            return JsonResponse({
-                "status": "error",
-                "message": "Classification service is temporarily unavailable. Please try again later."
-            }, status=502)
-        except Exception:
-            # Details go to the server log, not to the browser.
-            logger.exception("AI classification request failed")
-            return JsonResponse({
-                "status": "error", 
-                "message": "Processing failed. Please try again later."
-            }, status=500)
-        data["keep_threshold"] = classify_assist.KEEP_THRESHOLD   # what was kept, whatever the slider says
-        # Only users allowed to flag images get roi_id for kept boxes on the AI page
-        if not has_area(request.user, FLAG_IMAGES):
-            for det in data.get("detections") or []:
-                det.pop("roi_id", None)
-        from . import taxon_links
-        taxon_links.add_links(data)   # each name that is in our species list leads to it; never fails the answer
-        return JsonResponse(data)
-    if request.method == 'POST' and request.POST.get("asset"):
-        return JsonResponse({"status": "error", "message": "That photo is not in the gallery."}, status=404)
+    if request.method == 'POST':
+        raw_asset = (request.POST.get("asset") or "").strip()
+        raw_example_asset = (request.POST.get("example_asset") or "").strip()
+        asset = _gallery_photo(raw_asset) if raw_asset else None
+        example_asset = None
+
+        if raw_asset and asset is None:
+            return JsonResponse({"status": "error", "message": "That photo is not in the gallery."}, status=404)
+
+        if not raw_asset and raw_example_asset:
+            try:
+                wanted_example = uuid.UUID(raw_example_asset)
+            except (ValueError, TypeError, AttributeError):
+                return JsonResponse({"status": "error", "message": "That example photo is not available."}, status=400)
+            if wanted_example not in _classifier_gallery_example_ids():
+                return JsonResponse({"status": "error", "message": "That example photo is not available."}, status=400)
+            example_asset = _gallery_photo(wanted_example)
+            if example_asset is None:
+                return JsonResponse({"status": "error", "message": "That example photo is not in the gallery."}, status=404)
+
+        if asset is not None or example_asset is not None or request.FILES.get('image'):
+            architecture = ibbi_models.resolve(request.POST.get('architecture')) or ibbi_models.DEFAULT
+            # Every box down to the lowest threshold: the page's slider filters them without asking again
+            threshold = classify_assist.LOWEST_THRESHOLD
+            try:
+                if asset is not None:
+                    with asset.image_file.open('rb') as fh:
+                        image_bytes = fh.read()
+                    data = classify_assist.call_classifier(image_bytes, os.path.basename(asset.image_file.name),
+                                                           'image/jpeg', architecture, threshold)
+                    data["saved"], data["attached"] = _keep_ai_suggestions(request, asset, data)
+                    w, h = _asset_image_size(asset, image_bytes)
+                    if w and h:
+                        data["image_width"], data["image_height"] = w, h
+                elif example_asset is not None:
+                    with example_asset.image_file.open('rb') as fh:
+                        image_bytes = fh.read()
+                    data = classify_assist.call_classifier(image_bytes, os.path.basename(example_asset.image_file.name),
+                                                           'image/jpeg', architecture, threshold)
+                    # Gallery examples are never kept or saved back onto gallery records.
+                    data["saved"] = classify_assist.OPTED_OUT
+                    w, h = _asset_image_size(example_asset, image_bytes)
+                    if w and h:
+                        data["image_width"], data["image_height"] = w, h
+                else:
+                    image_file = request.FILES['image']
+                    image_bytes = image_file.read()
+                    # An image that may be kept is made ready while IBBI-AI answers: keeping it adds little to the wait
+                    ahead = _prepare_to_keep(request, image_bytes)
+                    data = classify_assist.call_classifier(image_bytes, image_file.name, image_file.content_type,
+                                                           architecture, threshold)
+                    data["saved"] = _keep_classifier_image(request, image_bytes, image_file.name, data, ahead)
+            except classify_assist.ClassifyTimeout:
+                # The one hint worth giving: the model is starting up. A fixed text, so nothing of the error leaks.
+                logger.warning("AI classification service timed out")
+                # "waking" lets the page try again by itself.
+                return JsonResponse({"status": "error", "message": classify_assist.TIMEOUT_MESSAGE, "waking": True},
+                                    status=502)
+            except classify_assist.ClassifyError as exc:
+                logger.warning("AI classification service error: %s", exc, exc_info=True)
+                return JsonResponse({
+                    "status": "error",
+                    "message": "Classification service is temporarily unavailable. Please try again later."
+                }, status=502)
+            except Exception:
+                # Details go to the server log, not to the browser.
+                logger.exception("AI classification request failed")
+                return JsonResponse({
+                    "status": "error",
+                    "message": "Processing failed. Please try again later."
+                }, status=500)
+            data["keep_threshold"] = classify_assist.KEEP_THRESHOLD   # what was kept, whatever the slider says
+            # Only users allowed to flag images get roi_id for kept boxes on the AI page
+            if example_asset is not None or not has_area(request.user, FLAG_IMAGES):
+                for det in data.get("detections") or []:
+                    det.pop("roi_id", None)
+            from . import taxon_links
+            taxon_links.add_links(data)   # each name that is in our species list leads to it; never fails the answer
+            return JsonResponse(data)
 
     # GET request: Render the page
+    asset = _gallery_photo(request.GET.get("asset")) if request.method != 'POST' else None
     gallery_photo = None
     if asset is not None:
         # its thumbnail and size too, so the page shows the small one at once, at its full size, until the photo is in (#607)
@@ -1967,7 +2027,11 @@ def tool_classify(request):
     from . import ibbi_species
 
     return render(request, 'beetles/tool_classify.html', {
-        'examples': _classifier_examples(request.user), 'ibbi_docs_url': ibbi_models.IBBI_DOCS_URL, 'gallery_photo': gallery_photo,
+        'examples': _classifier_examples(request.user),
+        'ibbi_docs_url': ibbi_models.IBBI_DOCS_URL,
+        'ibbi_benchmark_url': ibbi_models.IBBI_BENCHMARK_URL,
+        'ibbi_models_url': ibbi_models.IBBI_MODELS_URL,
+        'gallery_photo': gallery_photo,
         'keep_threshold': classify_assist.KEEP_THRESHOLD, 'lowest_threshold': classify_assist.LOWEST_THRESHOLD,
         # what each model can name ("See which" under the model picker)
         'model_taxa': ibbi_species.page_data(), 'model_summary': ibbi_species.summary(ibbi_models.DEFAULT),

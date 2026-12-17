@@ -36,7 +36,9 @@ HIGH_TRIBE_PROB = 0.95
 # key -> what the site shows and which ibbi models it runs. Order = the order of the options; the first is the default.
 # Every model finds and names the beetles, so the site shows just the model's name (the default one marked
 # "recommended", see templatetags/ibbi_tags.py).
-IBBI_DOCS_URL = "https://gcmarais.com/IBBI/"   # model descriptions and benchmark scores
+IBBI_DOCS_URL = "https://gcmarais.com/IBBI/"   # package overview and documentation
+IBBI_BENCHMARK_URL = "https://gcmarais.com/IBBI/benchmark/"   # side-by-side model accuracy and abstention benchmarks
+IBBI_MODELS_URL = "https://gcmarais.com/IBBI/models/"   # model catalogue and architecture details
 MODELS = {
     "ibbi_dinov3_400": {
         "label": "DINOv3 · 400 species", "kind": "pipeline", "species_list": "400_species",

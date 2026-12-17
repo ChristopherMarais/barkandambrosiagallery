@@ -75,11 +75,15 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
             </div>
             <div>
                 <dt>Model options</dt>
-                <dd>Open <strong>Model options</strong> to choose a model architecture and see which taxa it can identify. Higher-coverage models recognise more species; narrower models may run faster.</dd>
+                <dd>Open <strong>Model options</strong> to choose a model architecture, see which taxa it can identify, or compare model accuracy on the <a href="{{ ibbi_benchmark_url }}" target="_blank" rel="noopener" class="underline hover:text-black">IBBI benchmark</a>. Higher-coverage models recognise more species; narrower models may run faster.</dd>
             </div>
             <div>
                 <dt>Box colours &amp; confidence vibrancy</dt>
                 <dd>Detected boxes are coloured by taxonomic group and modulated by prediction confidence: brighter, more vibrant borders indicate higher confidence, while faded borders reflect lower confidence. Use the confidence slider to filter detections live.</dd>
+            </div>
+            <div>
+                <dt>Confidence and uncertain species (?)</dt>
+                <dd>The percentage shown next to a name is the model's score for the deepest taxonomic rank it trusts (for example, the genus score when the species is undetermined). At each rank, the percentage measures how strongly the model prefers that taxon among its trained classes, while the <strong>?</strong> marker comes from a separate familiarity check: a specimen can score 95% against its closest trained match and still show <strong>?</strong> if it looks unfamiliar or may belong to an untrained species, whereas a familiar beetle can be certain at 91%.</dd>
             </div>
             <div>
                 <dt>Keeping photos for curation</dt>
@@ -122,7 +126,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
                 <div>
                     <div class="flex items-center justify-between gap-2 mt-3 mb-1">
                         <label for="modelSelect" class="block text-xs font-bold text-gray-500 uppercase tracking-wide">Model</label>
-                        <a href="{{ ibbi_docs_url }}" target="_blank" rel="noopener" class="text-sm text-gray-600 hover:text-gray-800 underline" data-testid="ibbi-link">Compare models</a>
+                        <a href="{{ ibbi_benchmark_url }}" target="_blank" rel="noopener" class="text-sm text-gray-600 hover:text-gray-800 underline" data-testid="ibbi-link">Compare models</a>
                     </div>
                     <div class="relative">
                         <select name="architecture" id="modelSelect" form="classifyForm" class="block w-full pl-3 pr-8 py-2.5 text-sm border-gray-300 focus:border-gray-500 rounded-md bg-gray-50 text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer appearance-none" data-testid="model-select">
@@ -155,8 +159,8 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
             <div class="flex flex-wrap gap-2">
                 {% for ex in examples %}
                 <button type="button" class="example-btn group text-left rounded-lg border border-gray-200 overflow-hidden hover:border-gray-500 transition w-16 shrink-0"
-                    data-src="{{ ex.src }}" data-name="{{ ex.file }}" title="{{ ex.title }}{% if ex.credit %} &middot; {{ ex.credit }}{% endif %}{% if ex.licence %} &middot; {{ ex.licence }}{% endif %}">
-                    <img src="{{ ex.src }}" alt="{{ ex.title }}{% if ex.credit %}, photo: {{ ex.credit }}{% endif %}{% if ex.licence %} ({{ ex.licence }}){% endif %}" class="block w-full h-16 object-cover bg-gray-100" loading="lazy" decoding="async">
+                    data-src="{{ ex.src }}" data-name="{{ ex.file }}"{% if ex.asset %} data-example-asset="{{ ex.asset }}"{% endif %} title="{{ ex.title }}{% if ex.credit %} &middot; {{ ex.credit }}{% endif %}{% if ex.licence %} &middot; {{ ex.licence }}{% endif %}">
+                    <img src="{{ ex.thumb }}" alt="{{ ex.title }}{% if ex.credit %}, photo: {{ ex.credit }}{% endif %}{% if ex.licence %} ({{ ex.licence }}){% endif %}" width="64" height="64" class="block w-full h-16 object-cover bg-gray-100" loading="lazy" decoding="async">
                 </button>
                 {% endfor %}
             </div>
@@ -451,6 +455,8 @@ document.addEventListener('DOMContentLoaded', () => {
         crop: null,        // that part, in the shown photo's pixels: {x, y, w, h}
         showingCrop: false, // the preview (and the last answer) is the cropped part
         assetId: null, // A gallery photo: the server classifies its own copy (no upload)
+        exampleAssetId: null, // An uncropped gallery example: server classifies full original, never saved
+        fullExampleAssetId: null, // Remembered so "Use whole photo" after cropping restores full-quality classification
         flagged: new Map(), // roi_id -> status text after flagging a kept box
         cameraStreamObj: null
     };
@@ -751,6 +757,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function displayLabel(det) {
         return isUnrecognised(det) ? 'unrecognised' : String((det && det.label) || '');
+    }
+
+    // Classification certainty rank: recognised species (4) > genus (3) > tribe (2) > subfamily (1) > unrecognised (0).
+    // Missing/non-finite depth on a recognised one-step detection is treated as species-level (4).
+    function classificationDepth(det) {
+        if (!det || isUnrecognised(det)) return 0;
+        if (det.depth === null || det.depth === undefined || det.depth === '') return 4;
+        const raw = Number(det.depth);
+        if (Number.isFinite(raw)) return Math.max(0, Math.min(4, Math.round(raw)));
+        return 4;
+    }
+
+    // Order detections by classification certainty so confident identifications come first and unrecognised go last:
+    // taxonomic depth descending, then classification confidence descending, then YOLO box score descending.
+    function compareDetections(a, b) {
+        const depthDiff = classificationDepth(b) - classificationDepth(a);
+        if (depthDiff !== 0) return depthDiff;
+        const confA = Number(confidenceOf(a)) || 0;
+        const confB = Number(confidenceOf(b)) || 0;
+        if (confB !== confA) return confB - confA;
+        return (Number(boxScore(b)) || 0) - (Number(boxScore(a)) || 0);
     }
 
     function hashUnit(str) {
@@ -1195,6 +1222,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (state.showingCrop && state.fullFile) {
             state.showingCrop = false;
             state.currentFile = state.fullFile;
+            state.exampleAssetId = state.fullExampleAssetId;
             clearResults();
             await showPhoto(state.fullFile);
         }
@@ -1269,6 +1297,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (part) {
             state.currentFile = part;
             state.showingCrop = true;
+            state.exampleAssetId = null;   // a manual crop uploads the cropped part instead of classifying the whole example
             await showPhoto(part);
         }
         updateCropUi();
@@ -1382,6 +1411,8 @@ document.addEventListener('DOMContentLoaded', () => {
         state.showingCrop = false;
         state.isExample = !!(options && options.example);
         state.assetId = (options && options.asset) || null;
+        state.exampleAssetId = (options && options.exampleAsset) || null;
+        state.fullExampleAssetId = state.exampleAssetId;
 
         ui.previewImage.onerror = () => {
             state.currentFile = null;
@@ -1453,10 +1484,11 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.example-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             btn.classList.add('opacity-60', 'cursor-wait');   // a large example takes a moment on a phone
+            const exampleAsset = btn.dataset.exampleAsset || null;
             fetch(btn.dataset.src).then(r => {
                 if (!r.ok) throw new Error(`HTTP ${r.status}`);
                 return r.blob();
-            }).then(blob => handleFile(new File([blob], btn.dataset.name, { type: blob.type || 'image/jpeg' }), { example: true }))
+            }).then(blob => handleFile(new File([blob], btn.dataset.name, { type: blob.type || 'image/jpeg' }), { example: true, exampleAsset }))
               .catch(err => { console.error('Could not load the example:', err); showMessage(MESSAGES.failed); })
               .finally(() => btn.classList.remove('opacity-60', 'cursor-wait'));
         });
@@ -1544,7 +1576,10 @@ document.addEventListener('DOMContentLoaded', () => {
         state.cropMode = false;
         state.crop = null;
         state.showingCrop = false;
+        state.isExample = false;
         state.assetId = null;
+        state.exampleAssetId = null;
+        state.fullExampleAssetId = null;
         ui.fileInput.value = '';
         clearMessage();
         clearResults();
@@ -1664,6 +1699,11 @@ document.addEventListener('DOMContentLoaded', () => {
             // A gallery photo: the server classifies its own copy, so nothing is uploaded
             formData.delete('image');
             formData.set('asset', state.assetId);
+        } else if (state.exampleAssetId) {
+            // An uncropped gallery example: the server classifies its full-quality copy and never saves it
+            formData.delete('image');
+            formData.set('example_asset', state.exampleAssetId);
+            formData.set('keep_image', '0');
         } else {
             formData.set('image', state.currentFile);
             // Examples are never kept, and neither is an image the person asked us not to keep.
@@ -1692,8 +1732,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (data) {
                 clearMessage();
-                // Surest first, so the list reads best first and each box keeps its colour as the slider moves
-                state.detections = (data.detections || []).slice().sort((a, b) => boxScore(b) - boxScore(a));
+                // Map full-resolution server box coordinates onto the displayed preview when their sizes differ
+                const previewW = ui.previewImage.naturalWidth;
+                const previewH = ui.previewImage.naturalHeight;
+                const scaleX = (data.image_width && previewW && data.image_width !== previewW) ? (previewW / data.image_width) : 1;
+                const scaleY = (data.image_height && previewH && data.image_height !== previewH) ? (previewH / data.image_height) : 1;
+                const scaledDetections = (data.detections || []).map(det => {
+                    if ((scaleX === 1 && scaleY === 1) || !Array.isArray(det.box) || det.box.length < 4) return det;
+                    return {
+                        ...det,
+                        box: [det.box[0] * scaleX, det.box[1] * scaleY, det.box[2] * scaleX, det.box[3] * scaleY],
+                    };
+                });
+                // Most certain classification first (depth -> confidence -> box score), unrecognised at the bottom
+                state.detections = scaledDetections.sort(compareDetections);
                 state.classNames = data.class_names;
                 state.keepThreshold = data.keep_threshold ?? state.keepThreshold;
                 state.kept = ['saved', 'attached'].includes(data.saved);
