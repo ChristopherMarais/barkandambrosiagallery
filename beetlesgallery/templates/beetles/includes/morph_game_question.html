@@ -95,7 +95,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
             <button type="button" class="mg-tool-btn hit-area" data-mg-report-open
               data-row-id="{{ q.id }}" data-slot="0" data-answered="0"
               data-testid="mg-report-photo-btn"
-              title="Flag bad photo or box (R)" aria-label="Flag photo">
+              title="Flag photo (R)" aria-label="Flag photo">
               <i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flag</span><kbd class="kbd" aria-hidden="true">R</kbd>
             </button>
             {% endif %}
@@ -146,10 +146,13 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
 
       <div class="mg-side-footer">
         <p class="mg-error" role="alert" hidden></p>
-        <div class="mg-actions">
-          <button type="submit" class="btn-primary mg-tap" data-testid="mg-answer" disabled>Answer<kbd class="kbd" aria-hidden="true">Enter</kbd></button>
-          <button type="submit" name="pick" value="not_visible" class="btn-secondary mg-tap" data-testid="mg-not-visible">Not visible in this photo<kbd class="kbd" aria-hidden="true">N</kbd></button>
-          <button type="submit" name="pick" value="skip" class="btn-secondary mg-tap" data-testid="mg-skip">Skip<kbd class="kbd" aria-hidden="true">X</kbd></button>
+        <div class="mg-alt-actions">
+          <button type="button" data-pick="not_visible" class="btn-secondary mg-tap mg-alt-btn" data-testid="mg-not-visible"><span>Not visible in this photo</span><kbd class="kbd" aria-hidden="true">N</kbd></button>
+        </div>
+        <div class="mg-actions mg-actions-bar">
+          <button type="button" data-pick="skip" class="btn-secondary mg-tap" data-testid="mg-skip" title="Skip (X)"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
+          <button type="button" data-mg="back" class="btn-secondary mg-tap mg-back-btn" data-testid="mg-back" aria-disabled="true" title="Previous round (B)"><span>Back</span><kbd class="kbd" aria-hidden="true">B</kbd></button>
+          <button type="submit" class="btn-primary mg-tap" data-testid="mg-answer" disabled><span>Submit</span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
         </div>
       </div>
     </div>
@@ -228,7 +231,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
               <button type="button" class="mg-tile-flag hit-area" data-mg-report-open
                 data-row-id="{{ q.id }}" data-slot="{{ p.slot }}" data-answered="0"
                 data-testid="mg-report-tile-btn"
-                title="Flag bad photo or box (R)" aria-label="Flag candidate {{ forloop.counter }} photo">
+                title="Flag photo (R)" aria-label="Flag candidate {{ forloop.counter }} photo">
                 <i class="fi fi-rr-flag" aria-hidden="true"></i>
               </button>
               {% endif %}
@@ -256,9 +259,10 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
     <div class="mg-play-side mg-area-side">
       <div class="mg-side-footer">
         <p class="mg-error" role="alert" hidden></p>
-        <div class="mg-actions">
-          <button type="submit" class="btn-primary mg-tap" data-testid="mg-answer" disabled>Submit<kbd class="kbd" aria-hidden="true">Enter</kbd></button>
-          <button type="submit" name="pick" value="skip" class="btn-secondary mg-tap" data-testid="mg-skip">Skip<kbd class="kbd" aria-hidden="true">X</kbd></button>
+        <div class="mg-actions mg-actions-bar">
+          <button type="button" data-pick="skip" class="btn-secondary mg-tap" data-testid="mg-skip" title="Skip (X)"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
+          <button type="button" data-mg="back" class="btn-secondary mg-tap mg-back-btn" data-testid="mg-back" aria-disabled="true" title="Previous round (B)"><span>Back</span><kbd class="kbd" aria-hidden="true">B</kbd></button>
+          <button type="submit" class="btn-primary mg-tap" data-testid="mg-answer" disabled><span>Submit</span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
         </div>
         <p class="mg-hint">Select every matching beetle, or choose None of the visible beetles match. Skipping costs nothing.</p>
       </div>

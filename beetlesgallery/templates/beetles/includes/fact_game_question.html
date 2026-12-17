@@ -17,9 +17,10 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
     <label class="fg-option"><input type="radio" name="pick" value="no"><span>No, that is not right</span><kbd class="kbd" aria-hidden="true">2</kbd></label>
   </fieldset>
   <p class="fg-error" role="alert" hidden></p>
-  <div class="fg-actions">
-    <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Answer</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
-    <button type="submit" name="pick" value="skip" class="btn-secondary fg-tap" data-testid="fg-skip"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
+  <div class="fg-actions fg-actions-bar">
+    <button type="button" data-pick="skip" class="btn-secondary fg-tap" data-testid="fg-skip" title="Skip (X)"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
+    <button type="button" data-fg="back" class="btn-secondary fg-tap fg-back-btn" data-testid="fg-back" aria-disabled="true" title="Previous round (B)"><span>Back</span><kbd class="kbd" aria-hidden="true">B</kbd></button>
+    <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Submit</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
   </div>
   <p class="fg-hint">Memory checks earn bonus points when right and cost nothing if missed.</p>
 </form>
@@ -52,9 +53,10 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
         </div>
       </fieldset>
       <p class="fg-error" role="alert" hidden></p>
-      <div class="fg-actions">
-        <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Answer</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
-        <button type="submit" name="pick" value="skip" class="btn-secondary fg-tap" data-testid="fg-skip"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
+      <div class="fg-actions fg-actions-bar">
+        <button type="button" data-pick="skip" class="btn-secondary fg-tap" data-testid="fg-skip" title="Skip (X)"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
+        <button type="button" data-fg="back" class="btn-secondary fg-tap fg-back-btn" data-testid="fg-back" aria-disabled="true" title="Previous round (B)"><span>Back</span><kbd class="kbd" aria-hidden="true">B</kbd></button>
+        <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Submit</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
       </div>
     </div>
   </div>
@@ -90,9 +92,10 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
       </fieldset>
       <p class="fg-hint">If you answer &ldquo;No&rdquo; or &ldquo;It does not mention this&rdquo; about one of our facts, your answer and your note go to the editors and show beside the fact on its species page.</p>
       <p class="fg-error" role="alert" hidden></p>
-      <div class="fg-actions">
-        <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Answer</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
-        <button type="submit" name="pick" value="skip" class="btn-secondary fg-tap" data-testid="fg-skip"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
+      <div class="fg-actions fg-actions-bar">
+        <button type="button" data-pick="skip" class="btn-secondary fg-tap" data-testid="fg-skip" title="Skip (X)"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
+        <button type="button" data-fg="back" class="btn-secondary fg-tap fg-back-btn" data-testid="fg-back" aria-disabled="true" title="Previous round (B)"><span>Back</span><kbd class="kbd" aria-hidden="true">B</kbd></button>
+        <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Submit</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
       </div>
       <p class="fg-hint">Skipping costs nothing.</p>
     </div>

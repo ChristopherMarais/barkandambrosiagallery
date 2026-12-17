@@ -4,9 +4,13 @@
   const shell = document.getElementById("og-shell");
   if (!shell) return;
 
+  const HAS_KEYBOARD = Boolean(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
+  shell.classList.toggle("has-kbd", HAS_KEYBOARD);
+
   const card = document.getElementById("og-card");
   const reviewEl = document.getElementById("og-review");
   const chipEl = document.getElementById("og-chip");
+  const chipFlame = document.getElementById("og-chip-flame");
   const chipText = document.getElementById("og-chip-text");
   const chipCheck = document.getElementById("og-chip-check");
   const streakEl = document.getElementById("og-streak");
@@ -18,6 +22,8 @@
   const lightboxImg = document.getElementById("og-lightbox-img");
   const lightboxReset = lightboxDlg ? lightboxDlg.querySelector("[data-og-lb-reset]") : null;
   const infoDlg = document.getElementById("og-info-dialog");
+  const prevDlg = document.getElementById("og-previous-dialog");
+  const prevBody = document.getElementById("og-previous-body");
 
   const NEXT_URL = shell.dataset.nextUrl;
   const ANSWER_URL = shell.dataset.answerUrl;
@@ -37,6 +43,8 @@
   let brightness = 100;
   let contrast = 100;
   let choiceCursor = -1;
+  let selectedChoice = "";
+  let lastResultHtml = "";
   let stageZoom = null;
   let reviewStageZoom = null;
   let reviewIndex = -1;
@@ -371,12 +379,27 @@
   function updateChip(chip) {
     if (!chip) return;
     if (chipText) chipText.textContent = `${chip.today} today · goal ${chip.goal}`;
-    if (chipEl) chipEl.classList.toggle("is-lit", Boolean(chip.goal_met));
-    if (chipCheck) chipCheck.hidden = !chip.goal_met;
+    const n = Number(chip.streak) || 0;
+    const step = chip.streak_step || "none";
+    const lit = Boolean(chip.goal_met);
+    if (chipFlame) {
+      chipFlame.className = `fi fi-rr-flame scale-${step}`;
+    }
+    if (chipEl) {
+      Array.from(chipEl.classList).forEach((cls) => {
+        if (cls.startsWith("scale-")) chipEl.classList.remove(cls);
+      });
+      chipEl.classList.toggle("is-lit", lit);
+      if (lit) {
+        chipEl.classList.add(`scale-chip-${step}`);
+        if (step === "excellent") chipEl.classList.add("scale-glow");
+      }
+      chipEl.title = `${n}-day streak. ${chip.today} of ${chip.goal} today.${lit ? " Today's goal done!" : ""}`;
+    }
+    if (chipCheck) chipCheck.hidden = !lit;
     if (streakEl && streakNum) {
-      const n = Number(chip.streak) || 0;
       streakNum.textContent = String(n);
-      streakEl.hidden = n <= 0;
+      streakEl.hidden = true;
       streakEl.className = "og-streak" + (chip.streak_step ? ` scale-${chip.streak_step}` : "");
     }
     if (levelBar && typeof chip.level_progress === "number") {
@@ -409,11 +432,62 @@
     err.hidden = !msg;
   }
 
+  function syncBackButton() {
+    const backBtn = card ? card.querySelector("[data-og-back]") : null;
+    if (!backBtn) return;
+    backBtn.setAttribute("aria-disabled", lastResultHtml ? "false" : "true");
+  }
+
+  function selectChoice(choiceKey) {
+    if (busy || currentPhase() !== "question") return;
+    const btns = choiceButtons();
+    const key = choiceKey || "";
+    selectedChoice = key;
+    choiceCursor = -1;
+    btns.forEach((btn, idx) => {
+      const on = btn.dataset.choice === selectedChoice;
+      btn.classList.toggle("is-selected", on);
+      btn.classList.toggle("is-key-focus", on);
+      btn.setAttribute("aria-checked", on ? "true" : "false");
+      if (on) {
+        choiceCursor = idx;
+        btn.scrollIntoView({ block: "nearest" });
+      }
+    });
+    const submitBtn = card ? card.querySelector("[data-testid='og-submit']") : null;
+    if (submitBtn) submitBtn.disabled = !selectedChoice;
+    const hint = card ? card.querySelector("[data-og-submit-hint]") : null;
+    if (hint) hint.classList.toggle("is-hidden", Boolean(selectedChoice));
+    showInlineError("");
+  }
+
+  function openPreviousDialog() {
+    if (!prevDlg || !prevBody || !lastResultHtml) return;
+    prevBody.innerHTML = lastResultHtml;
+    prevBody.querySelectorAll(".og-panel-foot, [data-og-next], [data-og-light-panel]").forEach((el) => el.remove());
+    prevBody.querySelectorAll("[data-og-img]").forEach((img) => {
+      const large = img.dataset.srcLarge;
+      if (large) img.src = large;
+    });
+    if (typeof prevDlg.showModal === "function") {
+      if (!prevDlg.open) prevDlg.showModal();
+    } else {
+      prevDlg.setAttribute("open", "");
+    }
+  }
+
+  function closePreviousDialog() {
+    if (!prevDlg) return;
+    if (typeof prevDlg.close === "function" && prevDlg.open) prevDlg.close();
+    else prevDlg.removeAttribute("open");
+  }
+
   function mountCard(html, opts) {
     if (!card) return;
     const resetLight = !opts || opts.resetLight !== false;
     card.innerHTML = html;
     choiceCursor = -1;
+    selectedChoice = "";
     bindStageZoom(card);
     if (resetLight) resetLighting();
     else applyFilter();
@@ -703,6 +777,9 @@
       }
       if (res.data.card) {
         const keepLight = !res.data.skipped;
+        if (!res.data.skipped) {
+          lastResultHtml = res.data.card;
+        }
         mountCard(res.data.card, { resetLight: !keepLight });
         if (livePhase() === "result") {
           prefetchNext();
@@ -756,17 +833,22 @@
     }
   }
 
-  // Click delegation inside the live stage card
+  // Click & form submit delegation inside the live stage card
   if (card) {
     card.addEventListener("click", (e) => {
       const backBtn = e.target.closest("[data-og-back]");
       if (backBtn) {
         if (canStepBack()) openReview(reviewableLength() - 1);
+        else if (backBtn.getAttribute("aria-disabled") !== "true") openPreviousDialog();
         return;
       }
       const choiceBtn = e.target.closest("[data-choice]");
       if (choiceBtn) {
-        submitChoice(choiceBtn.dataset.choice, choiceBtn);
+        if (choiceBtn.dataset.choice === "skip") {
+          submitChoice("skip", choiceBtn);
+        } else {
+          selectChoice(choiceBtn.dataset.choice);
+        }
         return;
       }
       const nextBtn = e.target.closest("[data-og-next]");
@@ -790,6 +872,14 @@
       if (e.target.closest("[data-og-light-reset]")) {
         resetLighting();
       }
+    });
+
+    card.addEventListener("submit", (e) => {
+      const form = e.target.closest("[data-og-form='answer']");
+      if (!form) return;
+      e.preventDefault();
+      if (!selectedChoice) return;
+      submitChoice(selectedChoice, form.querySelector("[data-testid='og-submit']"));
     });
 
     // Lighting range inputs
@@ -842,6 +932,13 @@
       } else if (e.target.matches("[data-og-contrast]")) {
         contrast = Number(e.target.value) || 100;
         applyFilter();
+      }
+    });
+  }
+  if (prevDlg) {
+    prevDlg.addEventListener("click", (e) => {
+      if (e.target === prevDlg || e.target.closest("[data-og-previous-close]")) {
+        closePreviousDialog();
       }
     });
   }
@@ -953,6 +1050,31 @@
   };
   const isKey = (name, key) => KEYS[name].includes(key);
 
+  // Lone Ctrl tap: toggle Back (previous round), matching game_play.html
+  let ctrlAlone = false;
+  document.addEventListener("keydown", (e) => {
+    ctrlAlone = e.key === "Control" && !e.repeat ? true : (e.key === "Control" && ctrlAlone);
+  }, true);
+  document.addEventListener("keyup", (e) => {
+    if (e.key !== "Control" || !ctrlAlone) return;
+    ctrlAlone = false;
+    if (isTyping(e.target)) return;
+    if (isReviewing()) {
+      exitReview();
+      return;
+    }
+    if (prevDlg && prevDlg.open) {
+      closePreviousDialog();
+      return;
+    }
+    if (anyDialogOpen()) return;
+    const modePicker = document.getElementById("game-mode-picker");
+    if (modePicker && modePicker.open) return;
+    if (canStepBack()) openReview(reviewableLength() - 1);
+    else if (lastResultHtml) openPreviousDialog();
+  });
+  window.addEventListener("blur", () => { ctrlAlone = false; });
+
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       const openDialog = document.querySelector("dialog[open]");
@@ -992,6 +1114,14 @@
 
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
 
+    if (prevDlg && prevDlg.open) {
+      if (isKey("back", key) || isKey("next", key)) {
+        e.preventDefault();
+        if (!e.repeat) closePreviousDialog();
+      }
+      return;
+    }
+
     if (lightboxDlg && lightboxDlg.open) {
       if (isKey("photo", key)) {
         e.preventDefault();
@@ -1017,12 +1147,12 @@
       return;
     }
 
-    // Direct 1-8 numeric shortcuts on question phase
+    // 1-8 numeric shortcuts select an orientation (Submit or Enter commits)
     if (phase === "question" && e.key >= "1" && e.key <= "8") {
       const btn = card ? card.querySelector(`[data-shortcut="${e.key}"]`) : null;
       if (btn) {
         e.preventDefault();
-        if (!e.repeat) submitChoice(btn.dataset.choice, btn);
+        if (!e.repeat) selectChoice(btn.dataset.choice);
       }
       return;
     }
@@ -1030,9 +1160,6 @@
     const action = Object.keys(KEYS).find((name) => isKey(name, key));
     if (!action) return;
 
-    if (phase === "question" && action === "next" && choiceCursor < 0) {
-      return;
-    }
     if (
       action === "next"
       && e.target
@@ -1040,6 +1167,14 @@
       && e.target.closest("[data-og-back], [data-og-review-prev], [data-og-review-next]")
     ) {
       return;
+    }
+
+    if (phase === "question" && action === "next") {
+      const targetBtn = e.target && e.target.closest ? e.target.closest("button, a") : null;
+      if (targetBtn && !targetBtn.classList.contains("og-choice-btn") && !targetBtn.matches("[data-testid='og-submit']")) {
+        return;
+      }
+      if (!selectedChoice) return;
     }
 
     e.preventDefault();
@@ -1082,9 +1217,8 @@
         return;
       }
       if (action === "next") {
-        if (!e.repeat && choiceCursor >= 0) {
-          const btns = choiceButtons();
-          if (btns[choiceCursor]) submitChoice(btns[choiceCursor].dataset.choice, btns[choiceCursor]);
+        if (!e.repeat && selectedChoice) {
+          submitChoice(selectedChoice, card.querySelector("[data-testid='og-submit']"));
         }
         return;
       }
@@ -1092,13 +1226,17 @@
       const btns = choiceButtons();
       if (!btns.length) return;
       if (choiceCursor < 0) {
-        highlightChoice(action === "up" || action === "left" ? btns.length - 1 : 0);
+        const startIdx = action === "up" || action === "left" ? btns.length - 1 : 0;
+        selectChoice(btns[startIdx].dataset.choice);
         return;
       }
-      if (action === "up") highlightChoice(choiceCursor - cols);
-      else if (action === "down") highlightChoice(choiceCursor + cols);
-      else if (action === "left") highlightChoice(choiceCursor - 1);
-      else if (action === "right") highlightChoice(choiceCursor + 1);
+      let nextIdx = choiceCursor;
+      if (action === "up") nextIdx = choiceCursor - cols;
+      else if (action === "down") nextIdx = choiceCursor + cols;
+      else if (action === "left") nextIdx = choiceCursor - 1;
+      else if (action === "right") nextIdx = choiceCursor + 1;
+      const wrapped = ((nextIdx % btns.length) + btns.length) % btns.length;
+      selectChoice(btns[wrapped].dataset.choice);
     } else if (phase === "result") {
       if (action === "back") {
         if (!e.repeat && canStepBack()) openReview(reviewableLength() - 1);

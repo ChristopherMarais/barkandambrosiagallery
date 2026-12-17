@@ -53,7 +53,7 @@ def _payload(request):
 def _chip(player, state=None):
     state = game_rewards.progress(player) if state is None else state
     streak = state["streak"]
-    streak_step = game_scale.value_step(min(1.0, streak / 7.0)) if streak else ""
+    streak_step = game_scale.streak_step(streak)
     return {
         "today": state["today"],
         "goal": state["goal"],

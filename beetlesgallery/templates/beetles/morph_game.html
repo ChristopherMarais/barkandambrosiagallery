@@ -14,6 +14,7 @@
 {% if areas.game_flag %}<link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">{% endif %}
 <link rel="stylesheet" href="{% static 'css/flag_fact_modal.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_popups.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_shortcuts.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -45,11 +46,12 @@
         <i class="fi fi-rr-check mg-goal-check"{% if not goal_met %} hidden{% endif %} aria-hidden="true"></i>
       </span>
       <button type="button" id="mg-history-btn" data-testid="mg-history-btn"
-        class="mg-icon-btn hit-area" aria-haspopup="dialog" aria-controls="mg-history-dialog"
+        class="btn-secondary btn-info-icon h-9 w-9 p-0 justify-center hit-area" aria-haspopup="dialog" aria-controls="mg-history-dialog"
         title="Your morphology stats and history" aria-label="Your morphology stats and history">
-        <i class="fi fi-rr-stats" aria-hidden="true"></i>
+        <i class="fi fi-rr-stats text-base" aria-hidden="true"></i>
       </button>
       {% include "beetles/includes/info_button.html" with dialog_id="mg-info-dialog" btn_id="mg-info-btn" testid="mg-info-btn" label="How Morphology works" %}
+      {% include "beetles/includes/game_shortcuts_button.html" %}
     </div>
   </header>
 
@@ -148,63 +150,7 @@
     </div>
   </dialog>
 
-  <dialog id="mg-lightbox" class="mg-dialog mg-lightbox" data-testid="mg-lightbox" aria-labelledby="mg-lightbox-title">
-    <div class="mg-dialog-head">
-      <h2 id="mg-lightbox-title">Inspect specimen</h2>
-      <button type="button" id="mg-lightbox-close" class="mg-dialog-close hit-area" aria-label="Close">
-        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
-      </button>
-    </div>
-    <div class="mg-lightbox-body" data-mg="lightbox-wrap">
-      <button type="button" id="mg-lightbox-reset" class="mg-reset-zoom hit-area" data-mg="reset-zoom" hidden>
-        <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
-      </button>
-      <div id="mg-lightbox-viewport" class="mg-lightbox-viewport">
-        <div id="mg-lightbox-canvas" class="mg-lightbox-canvas">
-          <img id="mg-lightbox-img" class="mg-lightbox-img" src="" alt="Full specimen crop" draggable="false">
-          <div id="mg-lightbox-overlay" class="mg-pin-overlay" data-mg="lightbox-overlay" hidden></div>
-        </div>
-      </div>
-      <div class="mg-photo-tools mg-lightbox-tools">
-        <div class="mg-photo-tools-group">
-          {% if areas.game_flag %}
-          <button type="button" id="mg-lightbox-flag" class="mg-tool-btn hit-area" data-testid="mg-lightbox-flag"
-            title="Flag photo (R)" aria-label="Flag photo" hidden>
-            <i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flag</span><kbd class="kbd" aria-hidden="true">R</kbd>
-          </button>
-          {% endif %}
-        </div>
-        <button type="button" id="mg-lightbox-light-toggle" class="mg-tool-btn hit-area" data-mg="light-toggle"
-          aria-expanded="false" title="Adjust brightness and contrast (L)">
-          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
-        </button>
-      </div>
-      <div id="mg-lightbox-light-panel" class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
-        <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
-        <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
-        <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
-      </div>
-    </div>
-    <div class="mg-dialog-foot">
-      <span class="mg-hint" style="margin:0 auto 0 0;">Scroll, pinch, or click to zoom; drag to pan.</span>
-      <button type="button" id="mg-lightbox-close-btn" class="btn-secondary">Close</button>
-    </div>
-  </dialog>
-
-  <dialog id="mg-term-dialog" class="mg-dialog" data-testid="mg-term-dialog" aria-labelledby="mg-term-title">
-    <div class="mg-dialog-head">
-      <h2 id="mg-term-title">Morphology terms</h2>
-      <button type="button" id="mg-term-close" class="mg-dialog-close hit-area" aria-label="Close">
-        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
-      </button>
-    </div>
-    <div class="mg-dialog-body">
-      <dl id="mg-term-list" class="mg-term-list" data-testid="mg-term-list"></dl>
-    </div>
-    <div class="mg-dialog-foot">
-      <button type="button" id="mg-term-close-btn" class="btn-secondary mg-tap">Close</button>
-    </div>
-  </dialog>
+  {% include "beetles/includes/morph_game_dialogs.html" %}
   {% endif %}
 
   <dialog id="mg-history-dialog" class="mg-dialog mg-history-dialog" data-testid="mg-history-dialog" aria-labelledby="mg-history-title">
@@ -249,7 +195,7 @@
         </div>
         <div data-testid="mg-info-shortcuts">
           <dt>Keyboard shortcuts</dt>
-          <dd>On desktop, use arrow keys, <strong>W A S D</strong>, or <strong>1</strong> to <strong>9</strong> to pick choices, <strong>0</strong> for None of the visible beetles match, <strong>Enter</strong> or <strong>Space</strong> to submit or continue, <strong>N</strong> for Not visible, <strong>X</strong> to skip, <strong>Q</strong> to inspect, <strong>L</strong> for lighting, <strong>R</strong> to flag, <strong>I</strong> for morphology terms, and <strong>Esc</strong> to close.</dd>
+          <dd>On desktop, use arrow keys, <strong>W A S D</strong>, or <strong>1</strong> to <strong>9</strong> to pick choices, <strong>0</strong> for None of the visible beetles match, <strong>Enter</strong> or <strong>Space</strong> to Submit or continue to Next, <strong>N</strong> for Not visible, <strong>X</strong> (or <strong>Backspace</strong>, <strong>Delete</strong>, <strong>End</strong>) to Skip, <strong>B</strong> (or <strong>Z</strong>, tap <strong>Ctrl</strong>) for Back, <strong>Q</strong> (or <strong>V</strong>, <strong>Home</strong>) to inspect, <strong>L</strong> (or <strong>E</strong>, <strong>PageUp</strong>) for Lighting, <strong>R</strong> (or <strong>PageDown</strong>) to Flag, <strong>I</strong> for morphology terms, <strong>?</strong> for Keyboard shortcuts, and <strong>Esc</strong> to close or exit.</dd>
         </div>
       </dl>
     </div>
@@ -261,6 +207,7 @@
 
   {% if areas.game_flag %}{% include "beetles/includes/flag_roi_modal.html" %}{% endif %}
   {% if areas.game_flag %}{% include "beetles/includes/flag_fact_modal.html" %}{% endif %}
+  {% include "beetles/includes/game_shortcuts_modal.html" %}
   {% include "beetles/includes/game_exit_modal.html" %}
 </div>
 {% endblock %}
@@ -275,5 +222,6 @@
 {% if areas.game_flag %}<script src="{% static 'js/flag_fact_modal.js' %}"></script>{% endif %}
 <script src="{% static 'js/game_popups.js' %}"></script>
 <script src="{% static 'js/morph_pin_overlay.js' %}"></script>
+<script src="{% static 'js/game_shortcuts.js' %}"></script>
 <script src="{% static 'js/morph_game.js' %}"></script>
 {% endblock %}

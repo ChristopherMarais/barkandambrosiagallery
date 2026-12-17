@@ -453,7 +453,7 @@ class PageTests(ReadingCase):
         self.assertEqual(shapes[0], shapes[1])
         self.assertEqual(shapes[0], shapes[2])
         self.assertEqual(sum('type="radio"' in tag for tag in shapes[0]), 5)   # 4 facts + None of the above
-        self.assertEqual(sum("<button " in tag for tag in shapes[0]), 2)       # Answer + Skip
+        self.assertEqual(sum("<button " in tag for tag in shapes[0]), 3)       # Skip + Back + Submit
 
     def test_an_answer_gets_its_result_once(self):
         row = self.hand(self.anna, fact_id="h2", source=SCHEDL)
