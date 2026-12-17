@@ -362,7 +362,7 @@ def flag(request):
             request.POST.get("reason", ""),
             request.POST.get("text", ""),
         )
-    except Refused as exc:
+    except Refused:
         logger.warning(
             "Morph flag refused for user=%s, id=%r",
             getattr(request.user, "pk", None),

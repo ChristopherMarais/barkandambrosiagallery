@@ -11,6 +11,7 @@ from beetlesgallery.beetles_app.test_game import GameCase
 class FlagMenuCase(GameCase):
     def page(self, mode="mixed"):
         self.client.force_login(self.user)
+        self.unlock_mode(mode)
         return self.client.get(reverse("game_play", args=[mode])).content.decode()
 
     @staticmethod

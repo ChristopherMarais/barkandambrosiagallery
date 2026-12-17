@@ -955,14 +955,15 @@ def _write_lock():
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(%s)", [LOCK_KEY])
 
-def _chronological_score(image_events, fact_events, morph_events=()):
+def _chronological_score(image_events, fact_events, morph_events=(), orient_events=()):
     """
-    Combine image answer points, Fact Check (reading + recall) points, and Morphology points
-    in chronological order, never letting the running total drop below zero. Used by recompute(),
-    sync_player_scores(), fact_game_scores._sync_player_scores(), and morph_game_scores._sync_player_scores()
+    Combine image answer points, Fact Check (reading + recall) points, Morphology points, and
+    Orientation points in chronological order, never letting the running total drop below zero.
+    Used by recompute(), sync_player_scores(), fact_game_scores._sync_player_scores(),
+    morph_game_scores._sync_player_scores(), and orient_game_scores._sync_player_scores()
     so step-by-step scoring and full recompute always produce identical totals.
     """
-    if not fact_events and not morph_events:
+    if not fact_events and not morph_events and not orient_events:
         total = 0.0
         for _, _, p in image_events:
             total = max(0.0, total + p)
@@ -971,6 +972,7 @@ def _chronological_score(image_events, fact_events, morph_events=()):
         *((ts, 0, order, p) for ts, order, p in image_events),
         *((ts, 1, order, p) for ts, order, p in fact_events),
         *((ts, 2, order, p) for ts, order, p in morph_events),
+        *((ts, 3, order, p) for ts, order, p in orient_events),
     ]
     events.sort(key=lambda e: (e[0] or timezone.make_aware(timezone.datetime(1970, 1, 1)), e[1], e[2]))
     total = 0.0
@@ -982,12 +984,15 @@ def _chronological_score(image_events, fact_events, morph_events=()):
 def sync_player_scores(player_ids):
     """
     Refresh PlayerScore.score for these players from their current AnswerPoints, judged FactGameAnswer,
-    and judged MorphGameAnswer rows, leaving image-only rating/accuracy/judged/viewed/labelled untouched.
+    judged MorphGameAnswer, and judged OrientGameAnswer rows, leaving image-only
+    rating/accuracy/judged/viewed/labelled untouched.
     """
     from .fact_game_models import FactGameAnswer
     from .fact_game_rules import JUDGED
     from .morph_game_models import MorphGameAnswer
     from .morph_game_rules import JUDGED as MORPH_JUDGED
+    from .orient_game_models import OrientGameAnswer
+    from .orient_game_rules import JUDGED as ORIENT_JUDGED
 
     pids = sorted(set(player_ids))
     if not pids:
@@ -1021,6 +1026,14 @@ def sync_player_scores(player_ids):
     ):
         morph_by_player[pid].append((when or created, pk, pts))
 
+    orient_by_player = defaultdict(list)
+    for pid, when, created, pk, pts in (
+        OrientGameAnswer.objects.filter(player_id__in=pids, choice__in=ORIENT_JUDGED)
+        .order_by("player_id", "answered_at", "pk")
+        .values_list("player_id", "answered_at", "created_at", "pk", "points")
+    ):
+        orient_by_player[pid].append((when or created, pk, pts))
+
     with transaction.atomic():
         _write_lock()
         for pid in pids:
@@ -1028,6 +1041,7 @@ def sync_player_scores(player_ids):
                 img_by_player.get(pid, ()),
                 fact_by_player.get(pid, ()),
                 morph_by_player.get(pid, ()),
+                orient_by_player.get(pid, ()),
             )
             PlayerScore.objects.update_or_create(player_id=pid, defaults={"score": total})
 
@@ -1042,6 +1056,8 @@ def recompute(player_ids=None):
     from .fact_game_rules import JUDGED
     from .morph_game_models import MorphGameAnswer
     from .morph_game_rules import JUDGED as MORPH_JUDGED
+    from .orient_game_models import OrientGameAnswer
+    from .orient_game_rules import JUDGED as ORIENT_JUDGED
 
     sync_late_truth(player_ids)
     table = ratings()
@@ -1096,7 +1112,16 @@ def recompute(player_ids=None):
     for pid, when, created, pk, pts in morph_qs.values_list("player_id", "answered_at", "created_at", "pk", "points"):
         morph_by_player[pid].append((when or created, pk, pts))
 
-    players = sorted(set(by_player) | set(fact_by_player) | set(morph_by_player)) if player_ids is None else list(player_ids)
+    orient_qs = OrientGameAnswer.objects.filter(choice__in=ORIENT_JUDGED).order_by("player_id", "answered_at", "pk")
+    if player_ids is not None:
+        orient_qs = orient_qs.filter(player_id__in=list(player_ids))
+    orient_by_player = defaultdict(list)
+    for pid, when, created, pk, pts in orient_qs.values_list("player_id", "answered_at", "created_at", "pk", "points"):
+        orient_by_player[pid].append((when or created, pk, pts))
+
+    players = sorted(
+        set(by_player) | set(fact_by_player) | set(morph_by_player) | set(orient_by_player)
+    ) if player_ids is None else list(player_ids)
     existing = set(get_user_model().objects.filter(id__in=players).values_list("id", flat=True))
     with transaction.atomic():
         _write_lock()
@@ -1112,6 +1137,7 @@ def recompute(player_ids=None):
                 img_events,
                 fact_by_player.get(pid, ()),
                 morph_by_player.get(pid, ()),
+                orient_by_player.get(pid, ()),
             )
             rating, accuracy, judged = table.get(pid, (0.0, None, 0))
             PlayerScore.objects.update_or_create(player_id=pid, defaults=dict(
@@ -1143,14 +1169,16 @@ def score_new_answer(answer):
         except IntegrityError:
             if attempt:
                 raise
-    PlayerScore.objects.get_or_create(player_id=answer.player_id)
-    # one UPDATE, so two answers saved at the same moment can't overwrite each other's total
-    PlayerScore.objects.filter(player_id=answer.player_id).update(
-        score=Greatest(Value(0.0), F("score") + round(points, 2)),
-        viewed=F("viewed") + 1,
-        labelled=F("labelled") + (0 if answer.skipped else 1),
-        updated_at=timezone.now(),
-    )
+    with transaction.atomic():
+        PlayerScore.objects.get_or_create(player_id=answer.player_id)
+        # Lock the PlayerScore row so concurrent _sync_player_scores() across other games cannot lose this increment.
+        list(PlayerScore.objects.select_for_update().filter(player_id=answer.player_id))
+        PlayerScore.objects.filter(player_id=answer.player_id).update(
+            score=Greatest(Value(0.0), F("score") + round(points, 2)),
+            viewed=F("viewed") + 1,
+            labelled=F("labelled") + (0 if answer.skipped else 1),
+            updated_at=timezone.now(),
+        )
     return points, basis
 
 
@@ -1166,17 +1194,30 @@ class _NoJudges:
 
 def score_for(player):
     """The player's PlayerScore, created (and computed) the first time it is asked for."""
+    from django.contrib.auth import get_user_model
+    from django.db.models import Exists, OuterRef
+
     from .fact_game_models import FactGameAnswer
     from .fact_game_rules import JUDGED
     from .morph_game_models import MorphGameAnswer
     from .morph_game_rules import JUDGED as MORPH_JUDGED
+    from .orient_game_models import OrientGameAnswer
+    from .orient_game_rules import JUDGED as ORIENT_JUDGED
 
     found = PlayerScore.objects.filter(player=player).first()
-    if found is None and (
-        GameAnswer.objects.filter(player=player).exists()
-        or FactGameAnswer.objects.filter(player=player, choice__in=JUDGED).exists()
-        or MorphGameAnswer.objects.filter(player=player, choice__in=MORPH_JUDGED).exists()
-    ):
-        recompute([player.id])
-        found = PlayerScore.objects.filter(player=player).first()
+    if found is None:
+        has_any = (
+            get_user_model()
+            .objects.filter(pk=player.pk)
+            .filter(
+                Exists(GameAnswer.objects.filter(player_id=OuterRef("pk")))
+                | Exists(FactGameAnswer.objects.filter(player_id=OuterRef("pk"), choice__in=JUDGED))
+                | Exists(MorphGameAnswer.objects.filter(player_id=OuterRef("pk"), choice__in=MORPH_JUDGED))
+                | Exists(OrientGameAnswer.objects.filter(player_id=OuterRef("pk"), choice__in=ORIENT_JUDGED))
+            )
+            .exists()
+        )
+        if has_any:
+            recompute([player.id])
+            found = PlayerScore.objects.filter(player=player).first()
     return found or PlayerScore(player=player)

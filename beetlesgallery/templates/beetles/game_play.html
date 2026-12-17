@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
+{% block title %}{{ mode_label }} | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {# The game is one fixed screen: the site notice and section tabs show on the game home instead #}
 {% block site_notice %}{% endblock %}
@@ -103,7 +104,39 @@
   .find-list .none { padding: 0.5rem 0.75rem; font-size: 0.875rem; color: #6b7280; }
 
   /* The relatedness ladder: a meter that fills from "strangers" down to "same species" */
-  #ladder.hidden, #ranks.hidden { display: none; }   /* the panel of the other game, while this one is on screen */
+  #ladder.hidden, #ranks.hidden, #orient-panel.hidden { display: none; }   /* the panel of the other game, while this one is on screen */
+  #orient-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; }
+  .orient-opt { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; min-height: 2.875rem; padding: 0.45rem 0.65rem; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff; color: #111827; text-align: left; font-size: 0.875rem; font-weight: 600; transition: background-color 0.12s ease, border-color 0.12s ease; }
+  .orient-opt:hover { background: #f9fafb; border-color: #6b7280; }
+  .orient-opt.selected { background: #4b5563; border-color: #4b5563; color: #fff; }
+  .orient-opt.selected small { color: #e5e7eb; }
+  .orient-opt small { display: block; font-size: 0.7rem; font-weight: 400; color: #6b7280; line-height: 1.2; }
+  #mixed-extra { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 1rem; background: #f9fafb; }
+  #mixed-extra.hidden { display: none; }
+  #mixed-extra-inner { max-width: 44rem; margin: 0 auto; }
+  #mixed-extra .mg-card, #mixed-extra .fg-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 0.875rem; padding: 1.125rem; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+  #mixed-extra .mg-photo-wrap { position: relative; margin: 0.75rem 0; background: #f3f4f6; border-radius: 0.75rem; overflow: hidden; display: flex; align-items: center; justify-content: center; min-height: 12rem; max-height: 52vh; }
+  #mixed-extra .mg-photo-img { max-width: 100%; max-height: 50vh; display: block; object-fit: contain; cursor: crosshair; }
+  #mixed-extra .mg-pin-overlay { position: absolute; inset: 0; pointer-events: none; }
+  #mixed-extra .mg-pin { position: absolute; width: 1.125rem; height: 1.125rem; border-radius: 9999px; transform: translate(-50%, -50%); border: 2px solid #fff; background: #16a34a; box-shadow: 0 1px 4px rgba(0,0,0,0.35); }
+  #mixed-extra .mg-match-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 0.75rem 0; border: 0; padding: 0; }
+  #mixed-extra .mg-match-tile { position: relative; display: block; border: 2px solid #e5e7eb; border-radius: 0.75rem; overflow: hidden; cursor: pointer; background: #f3f4f6; }
+  #mixed-extra .mg-match-tile:has(input:checked) { border-color: #374151; }
+  #mixed-extra .mg-match-tile input { position: absolute; opacity: 0; pointer-events: none; }
+  #mixed-extra .mg-match-frame img { width: 100%; height: 11rem; object-fit: contain; display: block; }
+  #mixed-extra .mg-options, #mixed-extra .fg-options { border: 0; padding: 0; margin: 0.75rem 0; display: flex; flex-direction: column; gap: 0.45rem; }
+  #mixed-extra .mg-option, #mixed-extra .fg-option { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.625rem 0.75rem; border: 1px solid #d1d5db; border-radius: 0.625rem; background: #fff; cursor: pointer; font-size: 0.9rem; }
+  #mixed-extra .mg-option:has(input:checked), #mixed-extra .fg-option:has(input:checked) { border-color: #4b5563; background: #f9fafb; }
+  #mixed-extra .mg-actions, #mixed-extra .fg-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.875rem; }
+  #mixed-extra .mg-hint, #mixed-extra .fg-hint { margin-top: 0.5rem; font-size: 0.75rem; color: #6b7280; }
+  #mixed-extra .fg-source { margin: 0.625rem 0; padding: 0.75rem; border: 1px solid #e5e7eb; border-radius: 0.625rem; background: #f9fafb; font-size: 0.875rem; }
+  #mixed-extra .fg-says { margin: 0.5rem 0; font-size: 0.9375rem; }
+  #mixed-extra .mg-step-pill { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 9999px; background: #e5e7eb; font-size: 0.75rem; font-weight: 700; margin-right: 0.25rem; }
+  #mixed-extra .mg-error, #mixed-extra .fg-error { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: #fef2f2; color: #991b1b; font-size: 0.8125rem; }
+  #mixed-extra .mg-else input, #mixed-extra .fg-else input { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid #d1d5db; border-radius: 0.5rem; font-size: 0.875rem; }
+  #mixed-extra .mg-match-check, #mixed-extra .mg-match-toolbar, #mixed-extra .mg-photo-tools, #mixed-extra .mg-light-panel, #mixed-extra .mg-reset-zoom, #mixed-extra .mg-tile-zoom, #mixed-extra .mg-kbd-hint, #mixed-extra .fg-kbd-hint { display: none; }
+  #toolbar-modes { scrollbar-width: none; }
+  #toolbar-modes::-webkit-scrollbar { display: none; }
   #ladder { position: relative; display: flex; flex-direction: column; gap: 0.25rem; touch-action: none; user-select: none; -webkit-user-select: none; }
   .rung { position: relative; display: flex; align-items: center; height: 2.5rem; padding: 0 0.875rem 0 2.75rem; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff;
           font-size: 0.9375rem; font-weight: 500; color: #111827; text-align: left; width: 100%; }
@@ -122,8 +155,9 @@
   #actions { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0.5rem; margin-top: 0.5rem; padding: 0 0 calc(0.625rem + env(safe-area-inset-bottom)); background: #fff; }
   #actions button { display: inline-flex; align-items: center; justify-content: center; height: 3rem; border-radius: 0.75rem; font-size: 1rem; }
   #skip { font-weight: 500; color: #4b5563; border: 1px solid #d1d5db; background: #fff; }
+  #skip[aria-disabled="true"] { color: #d1d5db; border-color: #e5e7eb; cursor: default; }
   #back { font-weight: 500; color: #374151; border: 1px solid #d1d5db; background: #fff; }
-  #back[aria-disabled="true"] { color: #d1d5db; border-color: #e5e7eb; }
+  #back[aria-disabled="true"] { color: #d1d5db; border-color: #e5e7eb; cursor: default; }
   #submit { font-weight: 600; color: #fff; background: #6b7280; }
   /* Disabled: readable grey-on-grey, not near-invisible white-on-light-grey (#play-submit, ~1.5:1 before) */
   #submit:disabled { background: #e5e7eb; color: #6b7280; }
@@ -338,7 +372,7 @@
   @keyframes chip-pop { 40% { transform: scale(1.18); } }
   /* The review after an answer (#488): it takes the answer's place in the panel until Next; the photos get marks */
   #review.hidden { display: none; }
-  #panel.reviewing :is(#ranks, #ladder, #rank-lock) { display: none; }
+  #panel.reviewing :is(#ranks, #ladder, #orient-panel, #rank-lock) { display: none; }
   .rv-head { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9375rem; font-weight: 600; color: #111827; }
   /* the headline's dot (#569), on the site's scale: red not correct, orange partly, green correct, grey not known yet */
   .rv-verdict { flex: none; width: 0.625rem; height: 0.625rem; border-radius: 9999px; background: #9ca3af; }
@@ -389,6 +423,8 @@
               padding: 2.25rem 1rem 2.25rem; pointer-events: none; background: rgba(107,114,128,.8); color: #fff;
               font-size: 1.125rem; line-height: 1.25; text-shadow: 0 1px 1px rgba(17,24,39,.25); transition: opacity .15s; }
   .rv-names > span { display: flex; align-items: center; gap: 0.5rem; min-width: 0; width: 100%; max-width: 24rem; align-self: center; }
+  .rv-names > span.rv-unnamed { justify-content: center; text-align: center; }
+  .rv-names > span.rv-unnamed .nm { flex: 0 1 auto; min-width: 0; }
   .rv-names .nm { font-weight: 600; }
   .rv-names .none { color: #e5e7eb; font-weight: 400; }
   /* each taxon level's dots sit in a slot of their own before its name, so the names stay in line (#615) */
@@ -592,10 +628,12 @@
     #submit-hint { margin-top: auto; padding-top: 0.75rem; }
     #submit-hint.hidden + #actions { margin-top: auto; }
     #actions { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
-    /* Naming and Similarity: the photos as big as the room allows, a strip at the bottom kept for Lighting */
-    #game:is([data-mode="classify"], [data-mode="pair"]) #photos { --pad: 0.75rem; --light: 2.25rem; padding: var(--pad) var(--pad) calc(var(--pad) + var(--light)); }
+    /* Naming, Orientation, and Similarity: the photos as big as the room allows, a strip at the bottom kept for Lighting */
+    #game:is([data-mode="classify"], [data-mode="orient"], [data-mode="pair"]) #photos { --pad: 0.75rem; --light: 2.25rem; padding: var(--pad) var(--pad) calc(var(--pad) + var(--light)); }
     #game[data-mode="classify"] #photos { flex: 1 1 0; max-height: none; height: 100%; }
     #game[data-mode="classify"] #photos .cell { width: min(100%, calc((100cqh - 2 * var(--pad) - var(--light)) * var(--ar, 1.3333))); }
+    #game[data-mode="orient"] #photos { flex: 1 1 0; max-height: none; height: 100%; }
+    #game[data-mode="orient"] #photos .cell { width: min(100%, calc((100cqh - 2 * var(--pad) - var(--light)) * var(--ar, 1.3333))); }
     /* Similarity: each tile has its photo's own shape (--ar, from the item) and is as big as fits in its half, so the
        letter, the Flag and the chips sit on the photo's corners; two wide photos show bigger one above the other
        (pairStack) */
@@ -621,8 +659,10 @@
     #previous > :first-child { grid-column: 1 / -1; }
     #previous-photos { gap: 0.75rem; padding: 0.75rem; }
     #previous #previous-side { max-height: none; border-left: 1px solid #e5e7eb; }
-    /* the sheets over the game (How to play, Focus): a readable line, not the whole width */
-    #help-sheet > div + div, #focus-sheet > div + div { width: 100%; max-width: 40rem; margin: 0 auto; }
+    /* How to play: centered modal card on desktop (matching other game dialogs); Focus keeps a readable column */
+    #help-sheet { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); align-items: center; justify-content: center; padding: 1.5rem; }
+    #help-card { width: min(36rem, 100%); max-height: min(85vh, 42rem); border-radius: 0.75rem; background: #ffffff; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); overflow: hidden; display: flex; flex-direction: column; }
+    #focus-sheet > div + div { width: 100%; max-width: 40rem; margin: 0 auto; }
     /* the recap: the four numbers in a row */
     #recap > div { max-width: 40rem; }
     #recap-stats:not(.hidden) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -701,7 +741,11 @@
   data-item-url="{% url 'game_item' '00000000-0000-0000-0000-000000000000' 0 %}"
   data-prepare-url="{% url 'game_prepare' '00000000-0000-0000-0000-000000000000' %}"
   data-report-url="{% url 'game_report_item' %}"
-  data-last-review-url="{{ last_review }}">
+  data-last-review-url="{{ last_review }}"
+  data-mixed-url="{% url 'game_play' 'mixed' %}"
+  data-orient-url="{% url 'orient_game' %}"
+  data-orient-on="{% if orient_on %}1{% else %}0{% endif %}"
+  data-orient-in-mixed="{% if orient_in_mixed %}1{% else %}0{% endif %}">
 
   <!-- Header: leave any time; your score is on the game home, not here. Exit is icon-only, the mode name keeps the
        room it needs, and the combo/level details that used to crowd this row now live behind one tap-to-open chip
@@ -715,7 +759,7 @@
       <div id="focus-line" class="hidden text-[11px] text-gray-500 truncate"></div>
     </div>
     <span id="chip" class="hidden items-center justify-center gap-1 px-2.5 h-8 rounded-full bg-gray-100 text-xs font-semibold leading-none text-gray-600 tabular-nums" title="Today's beetles and your daily goal">
-      <i class="fi fi-rr-flame" id="chip-flame"></i><span id="chip-text"></span><i class="fi fi-rr-check hidden" id="chip-check" aria-hidden="true" data-testid="chip-check"></i>
+      <i class="fi fi-rr-bullseye" id="chip-flame"></i><span id="chip-text"></span><i class="fi fi-rr-check hidden" id="chip-check" aria-hidden="true" data-testid="chip-check"></i>
     </span>
     <button type="button" id="progress-btn" class="hidden icon-btn" aria-haspopup="true" aria-expanded="false" aria-controls="progress-pop" title="Session stats, unlocks &amp; badges" data-testid="progress-btn">
       <i class="fi fi-rr-stats text-lg"></i>
@@ -763,19 +807,19 @@
   {# gray-700, not green (#play-progress): green means done or correct on this site, not "how far" #}
   <div class="h-1 bg-gray-200"><div id="level-bar" class="h-full bg-gray-700 transition-all duration-500" style="width:0%"></div></div>
 
-  {% if mode == 'mixed' %}
   <!-- Your unlocks, right where you play: which game, and a focus. Locked ones say the level that opens them. -->
   <div id="toolbar" class="hidden items-center gap-2 px-2 py-1.5 border-b border-gray-200 bg-white">
     {# A 14px segmented control that scrolls sideways if it must, not ~11px text squeezed to fit (#play-modes) #}
-    <div class="flex flex-1 min-w-0 items-center gap-1.5 overflow-x-auto text-sm font-semibold" role="radiogroup" aria-label="Which game">
+    <div id="toolbar-modes" class="flex flex-1 min-w-0 items-center gap-1.5 overflow-x-auto text-sm font-semibold" role="radiogroup" aria-label="Which game">
       <button type="button" role="radio" data-play="both" data-short="All" data-long="All modes" class="play-opt play-all shrink-0 inline-flex items-center justify-center gap-1 h-10 px-2.5 rounded-lg border border-dashed border-gray-400 whitespace-nowrap">All modes</button>
       <div class="flex shrink-0 gap-1 p-0.5 bg-gray-100 rounded-lg">
+        {% if orient_on %}<a href="{% url 'orient_game' %}" data-testid="play-mode-orient" class="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md text-gray-600 hover:text-gray-900">Orientation</a>{% endif %}
         <button type="button" role="radio" data-play="pair" data-short="Similar" data-long="Similarity" class="play-opt shrink-0 inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md whitespace-nowrap">Similarity</button>
         <button type="button" role="radio" data-play="odd" data-short="Odd one" data-long="Odd One Out" class="play-opt shrink-0 inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md whitespace-nowrap">Odd One Out</button>
         <button type="button" role="radio" data-play="select" data-short="Find all" data-long="Find Them All" class="play-opt shrink-0 inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md whitespace-nowrap">Find Them All</button>
         <button type="button" role="radio" data-play="classify" data-short="Name" data-long="Naming" class="play-opt shrink-0 inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md whitespace-nowrap">Naming</button>
-        {% if source_on %}<a href="{% url 'fact_game' %}" data-testid="play-mode-source" class="shrink-0 whitespace-nowrap inline-flex items-center justify-center h-10 px-3 rounded-md text-gray-600 hover:text-gray-900">Fact Check</a>{% endif %}
-        {% if morph_on %}<a href="{% url 'morph_game' %}" data-testid="play-mode-morph" class="shrink-0 whitespace-nowrap inline-flex items-center justify-center h-10 px-3 rounded-md text-gray-600 hover:text-gray-900">Morphology</a>{% endif %}
+        {% if morph_on %}{% if morph_locked %}<button type="button" data-testid="play-mode-morph" data-locked-extra="morph" data-lock="Morphology unlocks at level {{ morph_unlock_level }}." class="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md text-gray-500 hover:text-gray-700" title="Unlocks at level {{ morph_unlock_level }}"><i class="fi fi-rr-lock text-xs" aria-hidden="true"></i>Morphology</button>{% else %}<a href="{% url 'morph_game' %}" data-testid="play-mode-morph" class="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md text-gray-600 hover:text-gray-900">Morphology</a>{% endif %}{% endif %}
+        {% if source_on %}{% if source_locked %}<button type="button" data-testid="play-mode-source" data-locked-extra="source" data-lock="Fact Check unlocks at level {{ source_unlock_level }}." class="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md text-gray-500 hover:text-gray-700" title="Unlocks at level {{ source_unlock_level }}"><i class="fi fi-rr-lock text-xs" aria-hidden="true"></i>Fact Check</button>{% else %}<a href="{% url 'fact_game' %}" data-testid="play-mode-source" class="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md text-gray-600 hover:text-gray-900">Fact Check</a>{% endif %}{% endif %}
       </div>
     </div>
     {# Focus at the mode tabs' 14px, with a 44px touch target (#play-modes) #}
@@ -783,7 +827,6 @@
       <i class="fi fi-rr-bullseye" id="focus-icon"></i><span id="focus-label" class="truncate">Focus</span>
     </button>
   </div>
-  {% endif %}
 
   <div id="error" class="hidden mx-3 mt-2 p-2.5 rounded-lg border bg-red-50 border-red-200 text-red-700 text-sm"></div>
 
@@ -796,6 +839,7 @@
 
   <!-- The feed -->
   <div id="stage" class="hidden flex-1 min-h-0 flex flex-col">
+    <div id="mixed-extra" class="hidden" data-testid="mixed-extra"><div id="mixed-extra-inner"></div></div>
     <div id="photo-area" class="relative flex-1 min-h-0 flex flex-col">
       <!-- The question, in a band above the images (#play-prompt), not a line below the grid -->
       <div id="odd" class="hidden" data-testid="odd-panel">
@@ -826,7 +870,7 @@
           <label for="pick-{{ rank }}">{{ label }}</label>
           <select id="pick-{{ rank }}" data-rank="{{ rank }}"></select>
           <i class="fi fi-rr-angle-small-down chev"></i>
-          <div class="finder"><input type="text" inputmode="search" enterkeyhint="search" data-find="{{ rank }}" autocomplete="off" autocapitalize="off" spellcheck="false"
+          <div class="finder"><input type="text" id="find-input-{{ rank }}" name="find_{{ rank }}" inputmode="search" enterkeyhint="search" data-find="{{ rank }}" autocomplete="off" autocapitalize="off" spellcheck="false"
             placeholder="Type to search&hellip;" aria-label="Search {{ label|lower }}" role="combobox" aria-expanded="false" aria-controls="find-{{ rank }}"></div>
           <button type="button" class="find" id="find-btn-{{ rank }}" data-open-find="{{ rank }}" aria-label="Search {{ label|lower }}"><i class="fi fi-rr-search"></i></button>
         </div>
@@ -838,12 +882,23 @@
         <button type="button" role="radio" aria-checked="false" data-choice="{{ value }}" class="rung">{{ label }}<small>{{ hint }}</small></button>
         {% endfor %}
       </div>
+      <div id="orient-panel" class="hidden" data-testid="mixed-orient-panel">
+        <p class="text-sm font-semibold text-gray-900 mb-2">Which view is shown?</p>
+        <div id="orient-choices" role="radiogroup" aria-label="Orientation choices">
+          {% for key, label, hint in orientations %}
+          <button type="button" role="radio" aria-checked="false" data-orient="{{ key }}" data-shortcut="{{ forloop.counter }}" class="orient-opt">
+            <span>{{ label }}<small>{{ hint }}</small></span>
+            <kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd>
+          </button>
+          {% endfor %}
+        </div>
+      </div>
       <p id="rank-lock" class="rank-lock hidden" data-testid="rank-lock"><i class="fi fi-rr-lock"></i><span id="rank-lock-text"></span></p>
 
       <p id="submit-hint" class="hidden text-center text-xs text-gray-500 mt-1" data-testid="submit-hint"></p>
       <div id="actions">
         <button type="button" id="skip"><span id="skip-text">Skip</span><kbd class="kbd" title="Backspace">&#9003;</kbd></button>
-        <button type="button" id="back" aria-disabled="true" title="Previous round">Back<kbd class="kbd">Ctrl</kbd></button>
+        <button type="button" id="back" aria-disabled="true" title="Previous round">Back<kbd class="kbd">B</kbd></button>
         <button type="button" id="submit" disabled><span id="submit-text">Submit</span><span id="submit-spin" class="loading-spinner loading-spinner-sm loading-spinner-current hidden" aria-hidden="true"></span><kbd class="kbd">Enter</kbd></button>
       </div>
     </div>
@@ -863,6 +918,7 @@
     </div>
     <div class="flex flex-col gap-3 max-w-sm mx-auto">
       <a id="review-link" href="#" class="btn-primary px-6 py-3.5 text-base rounded-xl"><i class="fi fi-rr-list-check"></i> See the answers</a>
+      {% if orient_on %}<a href="{% url 'orient_game' %}" id="caughtup-orient" class="btn-secondary px-6 py-3.5 text-base rounded-xl"><i class="fi fi-rr-compass"></i> Try Orientation</a>{% endif %}
       <a href="{% url 'game_home' %}" class="px-6 py-3.5 text-base font-medium text-gray-700 border border-gray-300 rounded-xl">Back to the game home</a>
     </div>
   </div>
@@ -870,26 +926,29 @@
   <!-- How to play (the ? at the top, in every game): the game on screen in one line, then the rules in short (#361).
        data-help-mode: shown only in those games (setMode). -->
   <div id="help-sheet" class="hidden absolute inset-0 z-10 bg-white flex-col" data-testid="help-sheet">
-    <div class="flex items-center gap-2 px-2 h-14 border-b border-gray-200">
-      <button type="button" id="close-help" class="icon-btn" aria-label="Close"><i class="fi fi-rr-cross text-lg"></i></button>
-      <h2 class="font-semibold text-gray-900">How to play</h2>
-    </div>
-    <div class="p-5 text-gray-700 space-y-4 overflow-y-auto">
-      <p class="hidden" data-help-mode="classify">Name it as far as you're sure: subfamily, tribe, genus, species.</p>
-      <p class="hidden" data-help-mode="pair">How related are <strong>A</strong> and <strong>B</strong>? Pick the lowest line you're sure of.</p>
-      <p class="hidden" data-help-mode="odd">All but one share a name (bigger grids hide up to four). Select the ones that don't, at least as many as the question says, then <strong>Submit</strong>. The grid grows as you get better. A photo's corner button shows it whole, with its Flag.</p>
-      <p class="hidden" data-help-mode="select">Select every beetle of the group shown in the prompt, then <strong>Submit</strong>. A wrong tap loses points, a missed one doesn't. The grid grows as you get better. A photo's corner button (or press-and-hold on touch) shows it whole, with its Flag.</p>
-      <ul class="list-disc pl-5 space-y-2 text-sm" data-testid="help-rules">
-        <li>Answer only as far as you're sure: a wrong guess costs more than stopping early.</li>
-        <li>Unsure? <strong>Skip</strong> <span data-help-mode="classify pair">costs very little</span><span class="hidden" data-help-mode="odd select">costs nothing</span>. Flagging a bad photo costs nothing.</li>
-        <li>A photo must show a good part of the beetle.</li>
-        <li>No timer: keys and references are welcome.</li>
-        <li>On beetles nobody has checked yet, you earn points when strong players agree with you. Once a curator checks one, it is scored again.</li>
-      </ul>
-      <a href="{% url 'game_how' %}" target="_blank" rel="noopener" class="inline-block text-sm text-gray-600 underline hover:text-gray-900" data-testid="help-how">All the rules and scoring</a>
-      {% if ga_measurement_id %}
-      <button type="button" class="block text-sm text-gray-600 underline hover:text-gray-900" data-open-consent>Cookie settings</button>
-      {% endif %}
+    <div id="help-card" class="flex flex-col flex-1 min-h-0">
+      <div class="flex items-center gap-2 px-3 h-14 border-b border-gray-200 bg-gray-50">
+        <button type="button" id="close-help" class="icon-btn" aria-label="Close"><i class="fi fi-rr-cross text-lg"></i></button>
+        <h2 class="font-semibold text-gray-900">How to play</h2>
+      </div>
+      <div class="p-5 text-gray-700 space-y-4 overflow-y-auto">
+        <p class="hidden" data-help-mode="orient">Classify the camera angle of the beetle photo with one tap (or keys 1 to 8).</p>
+        <p class="hidden" data-help-mode="classify">Name it as far as you're sure: subfamily, tribe, genus, species.</p>
+        <p class="hidden" data-help-mode="pair">How related are <strong>A</strong> and <strong>B</strong>? Pick the lowest line you're sure of.</p>
+        <p class="hidden" data-help-mode="odd">All but one share a name (bigger grids hide up to four). Select the ones that don't, at least as many as the question says, then <strong>Submit</strong>. The grid grows as you get better. A photo's corner button shows it whole, with its Flag.</p>
+        <p class="hidden" data-help-mode="select">Select every beetle of the group shown in the prompt, then <strong>Submit</strong>. A wrong tap loses points, a missed one doesn't. The grid grows as you get better. A photo's corner button (or press-and-hold on touch) shows it whole, with its Flag.</p>
+        <ul class="list-disc pl-5 space-y-2 text-sm" data-testid="help-rules">
+          <li>Answer only as far as you're sure: a wrong guess costs more than stopping early.</li>
+          <li>Unsure? <strong>Skip</strong> <span data-help-mode="classify pair">costs very little</span><span class="hidden" data-help-mode="odd select">costs nothing</span><span class="hidden" data-help-mode="orient">costs nothing</span>. Flagging a bad photo costs nothing.</li>
+          <li>A photo must show a good part of the beetle.</li>
+          <li>No timer: keys and references are welcome.</li>
+          <li>On beetles nobody has checked yet, you earn points when strong players agree with you. Once a curator checks one, it is scored again.</li>
+        </ul>
+        <a href="{% url 'game_how' %}" target="_blank" rel="noopener" class="inline-block text-sm text-gray-600 underline hover:text-gray-900" data-testid="help-how">All the rules and scoring</a>
+        {% if ga_measurement_id %}
+        <button type="button" class="block text-sm text-gray-600 underline hover:text-gray-900" data-open-consent>Cookie settings</button>
+        {% endif %}
+      </div>
     </div>
   </div>
 
@@ -955,7 +1014,7 @@
 <!-- Where I lost points modal (opened from the post-session recap without navigating away) -->
 <dialog id="recap-losses-dialog" data-testid="recap-losses-dialog" aria-labelledby="recap-losses-title">
   <div class="recap-modal-head">
-    <h2 id="recap-losses-title" class="recap-modal-title">Where you lost points</h2>
+    <h2 id="recap-losses-title" class="recap-modal-title">Where I lost points</h2>
     <button type="button" class="recap-modal-close hit-area" data-recap-losses-close aria-label="Close">
       <i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i>
     </button>
@@ -1016,6 +1075,7 @@
   const PAGE_MODE = root.dataset.mode;          // "mixed" (both games in one feed) or one game
   let MODE = PAGE_MODE === "mixed" ? "classify" : PAGE_MODE;   // the game of the beetle on screen
   const GAME_NAMES = { classify: "Naming", pair: "Similarity", odd: "Odd One Out", select: "Find Them All" };
+  Object.assign(GAME_NAMES, { orient: "Orientation", morph: "Morphology", fact: "Fact Check" });
   // The site's one scale (game_scale.py, the .scale-* classes of input.css): badges take "scale-" + their step, as on
   // the profile (includes/game_badge.html). The day streak's steps, the same as game_scale.STREAK_STEPS:
   const STREAK_STEPS = [[100, "excellent"], [30, "great"], [14, "good"], [7, "decent"], [3, "fair"]];
@@ -1568,6 +1628,13 @@
     closeReportMenu();
     $("report-note").value = "";
     try {
+      if (MODE === "orient" && orientRowId && prefs && prefs.all_modes && prefs.all_modes.orient_report_url) {
+        await api(prefs.all_modes.orient_report_url, { id: orientRowId, reason: btn.dataset.reason, note: note });
+        $("lightbox").classList.add("hidden");
+        toast({ kind: "report", title: "Thanks!", text: "Sent to the curators to check." });
+        if (phase === "answer") advanceMixed();
+        return;
+      }
       if (t.review) {
         await api(root.dataset.reportUrl, { round: t.review.round, index: t.review.index, image: t.image, photo: t.photo, reason: btn.dataset.reason, note });
         $("lightbox").classList.add("hidden");
@@ -2042,13 +2109,283 @@
   function setMode(mode) {
     MODE = mode;
     root.dataset.mode = mode;   // the photo layout follows it
+    const isExtra = mode === "morph" || mode === "fact";
+    $("photo-area").classList.toggle("hidden", isExtra);
+    $("panel").classList.toggle("hidden", isExtra);
+    if ($("mixed-extra")) $("mixed-extra").classList.toggle("hidden", !isExtra);
     $("ranks").classList.toggle("hidden", mode !== "classify");
     $("ladder").classList.toggle("hidden", mode !== "pair");
+    if ($("orient-panel")) $("orient-panel").classList.toggle("hidden", mode !== "orient");
     $("odd").classList.toggle("hidden", mode !== "odd");
     $("select").classList.toggle("hidden", mode !== "select");
     $("skip-text").textContent = "Skip";
-    $("game-title").textContent = GAME_NAMES[mode];
+    $("game-title").textContent = GAME_NAMES[mode] || "Beetle Detective";
     document.querySelectorAll("#help-sheet [data-help-mode]").forEach((el) => el.classList.toggle("hidden", !el.dataset.helpMode.split(" ").includes(mode)));
+  }
+
+  // ---------- smart dynamic All modes shuffle (Orientation L1-L3, Morphology L5+, Fact Check L6+) ----------
+  let orientRowId = "";
+  let orientChoice = "";
+  let orientButtons = [];
+  let mixedSessionAnswered = 0;
+  let lastMixedKind = "";
+  let skippedFactInSession = false;
+  let extraExhausted = { orient: false, morph: false, fact: false };
+  let heldClassicData = null;
+
+  function shouldMixExtras() {
+    if (PAGE_MODE !== "mixed" || !prefs || !prefs.all_modes) return false;
+    return prefs.play_mode === "both" || (!prefs.choose_game && !!prefs.all_modes.orient_in_mixed);
+  }
+
+  function rollMixedExtra() {
+    if (!shouldMixExtras()) return "";
+    const am = prefs.all_modes;
+    const ow = am.orient_in_mixed && !extraExhausted.orient ? (Number(am.orient_weight) || 0) : 0;
+    const mw = am.morph_in_mixed && !extraExhausted.morph ? (Number(am.morph_weight) || 0) : 0;
+    const minSess = Number(am.fact_min_session) || 5;
+    const fw = am.fact_in_mixed && !extraExhausted.fact && mixedSessionAnswered >= minSess && !skippedFactInSession && lastMixedKind !== "fact"
+      ? (Number(am.fact_weight) || 0) : 0;
+    const total = ow + mw + fw;
+    if (total <= 0) return "";
+    const r = Math.random();
+    if (r < ow) return "orient";
+    if (r < ow + mw) return "morph";
+    if (r < total) return "fact";
+    return "";
+  }
+
+  function setOrientChoice(key) {
+    orientChoice = key || "";
+    orientButtons.forEach((btn) => {
+      const on = btn.dataset.orient === orientChoice;
+      btn.classList.toggle("selected", on);
+      btn.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    updateSubmit();
+  }
+
+  async function startOrientCard() {
+    if (!prefs || !prefs.all_modes || !prefs.all_modes.orient_next_url) return false;
+    try {
+      const res = await api(prefs.all_modes.orient_next_url, {});
+      const q = res && res.q;
+      if (!q || !q.id) {
+        extraExhausted.orient = true;
+        return false;
+      }
+      orientRowId = String(q.id);
+      orientChoice = "";
+      lastMixedKind = "orient";
+      const syntheticItem = {
+        index: 0,
+        mode: "orient",
+        images: [{ url: q.crop_large || q.crop_small, small: q.crop_small, large: q.crop_large, box: null, ar: q.aspect_ratio || 1.3333 }],
+        prefetch: [],
+      };
+      await present(syntheticItem);
+      return true;
+    } catch (_err) {
+      extraExhausted.orient = true;
+      return false;
+    }
+  }
+
+  async function submitOrient(choice) {
+    if (busy || !orientRowId || !prefs || !prefs.all_modes) return;
+    if (performance.now() < readyAt) return;
+    const skipping = choice === "skip";
+    setPhase("send");
+    showError("");
+    const seconds = Math.max(0, Math.round((Date.now() - shownAt) / 1000));
+    let data;
+    try {
+      data = await api(prefs.all_modes.orient_answer_url, { id: orientRowId, choice, seconds });
+    } catch (e) {
+      setPhase("answer");
+      showError(e.message);
+      return;
+    }
+    if (!skipping && choice !== "unclear") {
+      answered += 1;
+      mixedSessionAnswered += 1;
+      sessionLabelled += 1;
+      updateSessionCountMetric();
+      saveSessionStats();
+    }
+    if (data.chip) {
+      goalMet = !!data.chip.goal_met;
+      updateChip(data.chip);
+    }
+    noteAnswerForBreak();
+    bumpCombo(!skipping);
+    (data.events || []).forEach((ev) => { recordSessionEvent(ev); toast(ev); });
+    if (skipping || !data.result) {
+      await advanceMixed();
+      return;
+    }
+    const r = data.result;
+    const rv = $("review");
+    rv.replaceChildren();
+    const head = node("div", "rv-head");
+    const dot = node("span", "rv-verdict " + (r.verdict === "right" ? "right" : r.verdict === "wrong" ? "wrong" : ""));
+    head.append(dot, node("span", "", r.headline || "Recorded"), node("span", "ml-auto text-sm font-bold tabular-nums", r.points_text || ""));
+    rv.append(head);
+    if (r.detail) rv.append(node("p", "rv-line", r.detail));
+    const meta = [];
+    if (r.choice_label) meta.push("Your pick: " + r.choice_label);
+    if (r.expected_label) meta.push("Recorded view: " + r.expected_label);
+    if (r.species_name) meta.push(r.species_name);
+    if (meta.length) rv.append(node("p", "rv-line text-gray-500", meta.join(" · ")));
+    rv.classList.remove("hidden");
+    $("panel").classList.add("reviewing");
+    readyAt = performance.now() + MASH_GUARD_MS;
+    setPhase("review");
+  }
+
+  function wireExtraCard(kind, html) {
+    const inner = $("mixed-extra-inner");
+    if (!inner) return false;
+    inner.innerHTML = html || "";
+    if (inner.querySelector('[data-testid="mg-nothing-left"], [data-testid="fg-nothing-left"]')) {
+      extraExhausted[kind] = true;
+      return false;
+    }
+    const form = inner.querySelector("form");
+    if (form) {
+      const answerBtn = form.querySelector('[data-testid="mg-answer"], [data-testid="fg-answer"]');
+      const needsPinWrap = form.querySelector('[data-mg="photo-wrap"]');
+      const needsPin = needsPinWrap && needsPinWrap.dataset.needsPin === "1";
+      const pinX = form.querySelector('[data-mg="pin-x"]');
+      const pinY = form.querySelector('[data-mg="pin-y"]');
+      const userPin = form.querySelector('[data-mg="user-pin"]');
+      const step2 = form.querySelector('[data-mg="step2"]');
+      const step2Wait = form.querySelector('[data-mg="step2-wait"]');
+      const syncBtn = () => {
+        if (!answerBtn) return;
+        const checked = !!form.querySelector('input[name="pick"]:checked');
+        const pinReady = !needsPin || (pinX && pinX.value && pinY && pinY.value);
+        answerBtn.disabled = !(checked && pinReady);
+      };
+      if (needsPinWrap && needsPin) {
+        const imgEl = needsPinWrap.querySelector('[data-mg="photo-img"]');
+        if (imgEl) {
+          imgEl.addEventListener("click", (ev) => {
+            const rect = imgEl.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            const nx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+            const ny = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+            if (pinX) pinX.value = nx.toFixed(4);
+            if (pinY) pinY.value = ny.toFixed(4);
+            if (userPin) {
+              userPin.style.left = (nx * 100) + "%";
+              userPin.style.top = (ny * 100) + "%";
+              userPin.hidden = false;
+            }
+            if (step2) step2.hidden = false;
+            if (step2Wait) step2Wait.hidden = true;
+            syncBtn();
+          });
+        }
+      }
+      form.addEventListener("change", () => {
+        const picked = form.querySelector('input[name="pick"]:checked');
+        const elseBox = form.querySelector('[data-fg="else"], [data-mg="else"]');
+        if (elseBox && picked) {
+          elseBox.hidden = !["no", "none"].includes(picked.value);
+        }
+        syncBtn();
+      });
+      let clickedPick = "";
+      form.querySelectorAll('button[name="pick"]').forEach((b) => b.addEventListener("click", () => { clickedPick = b.value; }));
+      form.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(form);
+        if (clickedPick) fd.set("pick", clickedPick);
+        fd.set("seconds", String(Math.max(0, Math.round((Date.now() - shownAt) / 1000))));
+        const pickVal = String(fd.get("pick") || "");
+        clickedPick = "";
+        const targetUrl = kind === "morph" ? prefs.all_modes.morph_answer_url : prefs.all_modes.fact_answer_url;
+        const resp = await fetch(targetUrl, { method: "POST", headers: { "X-CSRFToken": csrf }, body: fd });
+        const payload = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          const errEl = form.querySelector(".mg-error, .fg-error");
+          if (errEl) { errEl.textContent = payload.error || "Could not submit."; errEl.hidden = false; }
+          return;
+        }
+        const skipped = pickVal === "skip" || pickVal === "no_access" || pickVal === "not_visible";
+        if (kind === "fact" && skipped) skippedFactInSession = true;
+        if (!skipped) {
+          answered += 1;
+          mixedSessionAnswered += 1;
+          sessionLabelled += 1;
+          updateSessionCountMetric();
+          saveSessionStats();
+        }
+        (payload.events || []).forEach((e) => { recordSessionEvent(e); toast(e); });
+        if (skipped) {
+          await advanceMixed();
+          return;
+        }
+        if (payload.card) {
+          inner.innerHTML = payload.card;
+          const nextBtn = inner.querySelector('[data-mg="next"], [data-fg="next"]');
+          if (nextBtn) {
+            nextBtn.addEventListener("click", (e) => { e.preventDefault(); advanceMixed(); });
+            nextBtn.focus();
+          } else {
+            const btn = node("button", "btn-primary mt-4 w-full h-12 rounded-xl", "Next");
+            btn.type = "button";
+            btn.addEventListener("click", () => advanceMixed());
+            inner.append(btn);
+          }
+        } else {
+          await advanceMixed();
+        }
+      });
+    }
+    return true;
+  }
+
+  async function startExtraCard(kind) {
+    if (kind === "orient") return startOrientCard();
+    if (!prefs || !prefs.all_modes) return false;
+    const url = kind === "morph" ? prefs.all_modes.morph_next_url : prefs.all_modes.fact_next_url;
+    if (!url) return false;
+    try {
+      const resp = await fetch(url, { method: "POST", headers: { "X-CSRFToken": csrf } });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.card) {
+        extraExhausted[kind] = true;
+        return false;
+      }
+      setMode(kind);
+      lastMixedKind = kind;
+      shownAt = Date.now();
+      show("stage");
+      if (!wireExtraCard(kind, data.card)) return false;
+      return true;
+    } catch (_err) {
+      extraExhausted[kind] = true;
+      return false;
+    }
+  }
+
+  async function advanceMixed() {
+    const rolled = rollMixedExtra();
+    if (rolled) {
+      const ok = await startExtraCard(rolled);
+      if (ok) return;
+    }
+    if (heldClassicData) {
+      const saved = heldClassicData;
+      heldClassicData = null;
+      upcoming = saved;
+      resumingClassic = true;
+      await next();
+      return;
+    }
+    await startFeed();
   }
 
   // ---------- unlocks in the feed: which game, and focus ----------
@@ -2090,10 +2427,15 @@
       b.setAttribute("aria-checked", on ? "true" : "false");
     });
     const anyFocus = p.focus_ranks.some((r) => r.unlocked);
-    $("focus-label").textContent = p.focus ? p.focus.value : (anyFocus ? "Focus" : "Focus · L" + p.focus_ranks[0].level);
+    $("focus-label").textContent = p.focus ? p.focus.value : (anyFocus ? "Focus" : "Focus · Level " + p.focus_ranks[0].level);
     $("focus-icon").className = "fi " + (anyFocus ? "fi-rr-bullseye" : "fi-rr-lock");
     $("focus-btn").classList.toggle("text-gray-400", !anyFocus);
+    $("focus-btn").classList.toggle("text-gray-700", anyFocus);
     $("focus-btn").classList.toggle("border-gray-600", !!p.focus);
+    const activeOpt = document.querySelector('#toolbar-modes .play-opt[aria-checked="true"]');
+    if (activeOpt && typeof activeOpt.scrollIntoView === "function") {
+      activeOpt.scrollIntoView({ inline: "center", block: "nearest" });
+    }
   }
   async function savePrefs(body) {
     switching(true);   // the old game fades out at once, before the server has answered
@@ -2119,12 +2461,20 @@
     if (g && !g.unlocked) return g.name + " unlocks at level " + g.level + ".";
     return !p.choose_game && key !== p.play_mode ? choose : "";
   }
-  document.querySelectorAll(".play-opt").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("[data-locked-extra]").forEach((b) => b.addEventListener("click", () => {
+    toast({ kind: "lock", title: "Locked", text: b.dataset.lock || "That mode is locked." });
+  }));
+  document.querySelectorAll(".play-opt").forEach((b) => b.addEventListener("click", async () => {
     if (!prefs) return;
-    if (b.dataset.play === prefs.play_mode && (b.dataset.play === "both" || b.dataset.play === MODE)) return;
+    if (PAGE_MODE === "mixed" && b.dataset.play === prefs.play_mode && (b.dataset.play === "both" || b.dataset.play === MODE)) return;
     const why = lockReason(prefs, b.dataset.play);
     if (why) {
       toast({ kind: "lock", title: "Locked", text: why });
+      return;
+    }
+    if (PAGE_MODE !== "mixed") {
+      try { await api(root.dataset.prefsUrl, { play_mode: b.dataset.play }); } catch (_err) { /* navigate anyway */ }
+      location.href = root.dataset.mixedUrl;
       return;
     }
     savePrefs({ play_mode: b.dataset.play });
@@ -2153,7 +2503,7 @@
       const on = r.rank === focusRank;
       b.className = "h-11 rounded-xl border text-sm font-semibold capitalize " +
         (on ? "bg-gray-500 border-gray-500 text-white" : r.unlocked ? "border-gray-300 text-gray-800" : "border-gray-200 text-gray-400");
-      b.innerHTML = r.unlocked ? r.rank : '<i class="fi fi-rr-lock text-xs"></i> L' + r.level;
+      b.innerHTML = r.unlocked ? r.rank : '<i class="fi fi-rr-lock text-xs"></i> Level ' + r.level;
       b.title = r.unlocked ? "" : "Unlocks at level " + r.level;
       b.addEventListener("click", () => {
         if (!r.unlocked) { toast({ kind: "lock", title: "Locked", text: "Focus on a " + r.rank + " unlocks at level " + r.level + "." }); return; }
@@ -2165,6 +2515,7 @@
     });
   }
   function openFocus(open) {
+    if (open) toggleProgress(false);
     $("focus-sheet").classList.toggle("hidden", !open);
     $("focus-sheet").classList.toggle("flex", open);
     if (!open || !prefs) return;
@@ -2297,6 +2648,10 @@
       if (keep) setPhase(before);
       else $("loading").classList.add("hidden");
       if (e.data && e.data.prefs) renderPrefs(e.data.prefs);   // nothing in this game: the player can pick another (#604)
+      if (!keep && PAGE_MODE === "mixed" && prefs && prefs.all_modes && prefs.all_modes.orient_in_mixed && !extraExhausted.orient) {
+        const startedOrient = await startOrientCard();
+        if (startedOrient) return;
+      }
       showError(e.message);
     }
   }
@@ -2565,6 +2920,8 @@
     }
     answered += 1;
     if (!skipping) {
+      mixedSessionAnswered += 1;
+      lastMixedKind = MODE;
       sessionLabelled += 1;
       updateSessionCountMetric();
       saveSessionStats();
@@ -2586,7 +2943,25 @@
 
   // Next, on the review: the next beetle. Its photos have been loading meanwhile; if they aren't in yet the bar shows
   // and the review stays up (never a blank screen).
+  let resumingClassic = false;
   async function next() {
+    if (resumingClassic) {
+      resumingClassic = false;
+    } else {
+      if (MODE === "orient" || MODE === "morph" || MODE === "fact") {
+        await advanceMixed();
+        return;
+      }
+      const rolled = rollMixedExtra();
+      if (rolled) {
+        heldClassicData = upcoming;
+        upcoming = null;
+        const ok = await startExtraCard(rolled);
+        if (ok) return;
+        upcoming = heldClassicData;
+        heldClassicData = null;
+      }
+    }
     const data = upcoming;
     if (!data) return;
     upcoming = null;
@@ -2924,7 +3299,7 @@
     box.dataset.testid = "beetle-names";
     if (full) box.dataset.testid = "photo-names";
     if (!b.validated && b.ranks.every((r) => !r.name)) {
-      box.append(node("span", "", node("span", "nm none", "Not named yet")));
+      box.append(node("span", "rv-unnamed", node("span", "nm none", "Not named yet")));
       return box;
     }
     const cols = b.columns || [];
@@ -2954,7 +3329,7 @@
     box.dataset.testid = "beetle-names";
     const r = (b.ranks || []).find((x) => x.rank === rank) || {};
     if (!r.name) {
-      box.append(node("span", "", node("span", "nm none", "Not named yet")));
+      box.append(node("span", "rv-unnamed", node("span", "nm none", "Not named yet")));
       return box;
     }
     const line = node("span", "", node("span", "nm", taxonName(r.name, rank)));
@@ -3100,11 +3475,13 @@
   $("previous-done").addEventListener("click", hidePrevious);
 
   $("skip").addEventListener("click", () => {
+    if (MODE === "orient") { submitOrient("skip"); return; }
     send(MODE === "pair" ? { pair_answer: "unsure" } : { skipped: true });
   });
   // The main button: Submit while answering, Next on the review
   $("submit").addEventListener("click", () => {
     if (phase === "review") { if (performance.now() >= readyAt) next(); }
+    else if (MODE === "orient") submitOrient(orientChoice);
     else send(currentAnswer());
   });
 
@@ -3124,10 +3501,18 @@
     if ($("recap-learn")) $("recap-learn").disabled = true;
   }
   function fillRecap(r) {
-    recapState("Nice session!", digitGroupsText(r.labelled) + " beetles labelled. Level " + r.level + ", " + r.level_name + ". " + r.today + " of " + r.goal + " beetles today.", true);
+    const labelledText = r.labelled === 1 ? "1 beetle labelled." : digitGroupsText(r.labelled) + " beetles labelled.";
+    recapState("Nice session!", labelledText + " Level " + r.level + ", " + r.level_name + ". " + r.today + " of " + r.goal + " beetles today.", true);
     recapLosses = r.losses || { answers: 0 };
-    if ($("recap-learn")) $("recap-learn").disabled = false;
+    if ($("recap-learn")) {
+      $("recap-learn").classList.remove("hidden");
+      $("recap-learn").disabled = false;
+    }
     $("recap-points").textContent = (r.points > 0 ? "+" : "") + digitGroupsText(r.points);
+    const ptsLabel = $("recap-points").nextElementSibling;
+    if (ptsLabel && ptsLabel.firstChild && ptsLabel.firstChild.nodeType === 3) {
+      ptsLabel.firstChild.textContent = (Math.abs(r.points) === 1 ? "point · " : "points · ");
+    }
     $("recap-right").textContent = r.scored ? digitGroupsText(r.right) + "/" + digitGroupsText(r.scored) : "—";
     $("recap-streak").textContent = r.streak;
     // accuracy and challenge on the site's one scale (game_scale.value_step): grey, red, orange, yellow, green
@@ -3167,7 +3552,10 @@
     else if (data) {
       recapState("See you soon!", "No beetles labelled this time.", false);
       recapLosses = (data.recap && data.recap.losses) || { answers: 0 };
-      if ($("recap-learn")) $("recap-learn").disabled = false;
+      if ($("recap-learn")) {
+        $("recap-learn").classList.add("hidden");
+        $("recap-learn").disabled = true;
+      }
     } else recapState("See you soon!", "Your answers are saved. Your score is on the game home.", false);
   });
   $("recap-more").addEventListener("click", async () => {
@@ -3398,9 +3786,16 @@
     ladder.addEventListener("pointermove", (e) => { if (dragging) { const i = rungAt(e.clientX, e.clientY); if (i >= 0) setRung(i); } });
     ["pointerup", "pointercancel", "pointerleave"].forEach((t) => ladder.addEventListener(t, () => { dragging = false; }));
   }
+  orientButtons = Array.from(document.querySelectorAll("#orient-choices .orient-opt"));
+  orientButtons.forEach((b) => b.addEventListener("click", () => {
+    if (MODE !== "orient" || busy) return;
+    setOrientChoice(b.dataset.orient);
+    submitOrient(b.dataset.orient);
+  }));
   if ($("open-help")) {
-    $("open-help").addEventListener("click", () => { $("help-sheet").classList.remove("hidden"); $("help-sheet").classList.add("flex"); });
+    $("open-help").addEventListener("click", () => { toggleProgress(false); $("help-sheet").classList.remove("hidden"); $("help-sheet").classList.add("flex"); });
     $("close-help").addEventListener("click", () => { $("help-sheet").classList.add("hidden"); $("help-sheet").classList.remove("flex"); });
+    $("help-sheet").addEventListener("click", (e) => { if (e.target === $("help-sheet")) { $("help-sheet").classList.add("hidden"); $("help-sheet").classList.remove("flex"); } });
   }
 
   // Your combo and level used to crowd the header on their own; now they sit behind one tap-to-open chip (#play-header)
@@ -3733,6 +4128,7 @@
   function submitHint() {
     if (MODE === "classify") return "Pick a subfamily first";
     if (MODE === "pair") return "Choose how closely related they are";
+    if (MODE === "orient") return "Tap a view angle (or press 1 to 8)";
     if (MODE === "odd") return "Pick at least " + (oddWant > 1 ? oddWant : "one");
     if (MODE === "select") return "Select at least one";
     return "";
@@ -3746,7 +4142,7 @@
     const onReview = phase === "review" || waitingNext;
     $("submit-text").textContent = onReview ? "Next" : "Submit";
     const ready = MODE === "classify" ? RANKS.some((r) => pick[r]) : MODE === "odd" ? oddPicks.size >= oddWant
-      : MODE === "select" ? tapped.size > 0 : !!pairChoice;
+      : MODE === "select" ? tapped.size > 0 : MODE === "orient" ? !!orientChoice : !!pairChoice;
     $("submit").disabled = !onReview && (busy || !ready);
     setOff($("submit"), waitingNext);
     $("submit").classList.toggle("next-busy", waitingNext);
@@ -3762,6 +4158,8 @@
 
   function resetAnswer() {
     pairChoice = null;
+    orientChoice = "";
+    orientButtons.forEach((b) => { b.classList.remove("selected"); b.setAttribute("aria-checked", "false"); });
     oddPicks.clear();
     tapped.clear();
     flagged.clear();
@@ -3896,6 +4294,15 @@
     // a focused list keeps its letters (search) and its own arrows
     const onList = t && t.tagName === "SELECT";
     if (onList && (/^[a-z]$/.test(key) || key.startsWith("Arrow") || key === " ")) return;
+    // Direct 1-8 shortcuts for inline Orientation in All modes
+    if (MODE === "orient" && !busy && e.key >= "1" && e.key <= "8") {
+      const ob = orientButtons[Number(e.key) - 1];
+      if (ob) {
+        e.preventDefault();
+        if (!e.repeat) { setOrientChoice(ob.dataset.orient); submitOrient(ob.dataset.orient); }
+      }
+      return;
+    }
     const pressed = Object.keys(KEYS).find((name) => is(name, key));
     if (!pressed) return;
     e.preventDefault();   // also keeps a focused list from opening, and Space from scrolling
@@ -3933,6 +4340,11 @@
       const from = multiPick() ? keyCursor : oddPicks.size ? Array.from(oddPicks)[0] : null;
       const at = from === null ? nextTile(-1, 1, count) : nextTile(from, step, count);
       if (count && step !== undefined && at >= 0) (multiPick() ? moveCursor : pickTile)(at);
+    } else if (MODE === "orient" && (pressed === "up" || pressed === "down" || pressed === "left" || pressed === "right")) {
+      const idx = orientButtons.findIndex((b) => b.classList.contains("selected"));
+      const step = { left: -1, right: 1, up: -2, down: 2 }[pressed];
+      const nextIdx = idx < 0 ? 0 : ((idx + step) % orientButtons.length + orientButtons.length) % orientButtons.length;
+      if (orientButtons[nextIdx]) setOrientChoice(orientButtons[nextIdx].dataset.orient);
     } else if (MODE === "pair" && (pressed === "up" || pressed === "down")) {
       const now = rungs.findIndex((r) => r.classList.contains("selected"));
       const open = rungs.filter((r) => !r.classList.contains("locked")).length;

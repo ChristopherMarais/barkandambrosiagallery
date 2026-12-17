@@ -249,6 +249,8 @@ class MorphGameBase(PageBehaviourCase):
         self.player = User.objects.create_user("morph_player", password="pw")
         self.other = User.objects.create_user("morph_other", password="pw")
         self.curator = User.objects.create_superuser("morph_curator", password="pw")
+        for who in (self.player, self.other, self.curator):
+            GamePreference.objects.update_or_create(player=who, defaults={"kept_perks": ["morphology"]})
 
     def _make_jpg(self, rel_path="tests/morph_specimen.jpg", size=(600, 480)):
         full = Path(self.media_root) / rel_path
@@ -396,7 +398,9 @@ class MorphEngineAndSecurityTests(MorphGameBase):
         # Give M-1 a second state ("punctate") for pronotum.sculpture so it MUST NOT appear as a decoy for M-1!
         self._add_trait("mf-p-1b", "M-1", target="pronotum.sculpture", label="punctate",
                         group="pronotum", region="thorax", aspect="sculpture")
-        GamePreference.objects.create(player=self.player, focus_rank="genus", focus_value="Testus")
+        GamePreference.objects.update_or_create(
+            player=self.player, defaults={"focus_rank": "genus", "focus_value": "Testus"},
+        )
 
         # Serve specifically M-1 by deleting M-2/M-3's beetles? Easier: check all check_photo rows across species
         with mock.patch("beetlesgallery.beetles_app.morph_game.random.choice", side_effect=lambda seq: seq[0]):
@@ -437,7 +441,7 @@ class MorphEngineAndSecurityTests(MorphGameBase):
             curator_verified=True,
         )
         # Keep only M-1 in focus so we inspect M-1's spotlight MCQ deterministically
-        GamePreference.objects.filter(player=self.player).delete()
+        GamePreference.objects.filter(player=self.player).update(focus_rank="", focus_value="")
         with mock.patch("beetlesgallery.beetles_app.morph_game.random.random", return_value=0.95):
             row_mcq = morph_game.next_question(self.player, submode="locate", region="thorax", group="species:M-1")
         self.assertIsNotNone(row_mcq)
@@ -816,6 +820,9 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         self.assertNotContains(res_panel, 'data-testid="taxon-images"')
 
         # Game navigation pages receive morph_on=True
+        GamePreference.objects.update_or_create(
+            player=self.curator, defaults={"kept_perks": ["morphology", "fact_check"]},
+        )
         self.assertTrue(self.client.get(reverse("game_play", args=["mixed"])).context["morph_on"])
         self.assertTrue(self.client.get(reverse("game_how")).context["morph_on"])
         self.assertTrue(self.client.get(reverse("fact_game")).context["morph_on"])
@@ -956,6 +963,7 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         self.assertIn("mg-match-results", res_match_ans.json()["card"])
 
     def test_game_home_shows_morphology_card_only_when_available(self):
+        GamePreference.objects.filter(player=self.player).update(kept_perks=[], granted_perks=[])
         self.client.force_login(self.player)
         # Unavailable initially -> morph_card is None and game-card-morphology is hidden
         res_off = self.client.get(reverse("game_home"))
@@ -972,7 +980,15 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         self.assertEqual(res_on.status_code, 200)
         self.assertEqual(
             res_on.context["morph_card"],
-            {"answers": 6, "pins": 4, "checks": 4, "accuracy": 0.75, "points": 55},
+            {
+                "answers": 6,
+                "pins": 4,
+                "checks": 4,
+                "accuracy": 0.75,
+                "points": 55,
+                "locked": True,
+                "unlock_level": 5,
+            },
         )
         self.assertContains(res_on, 'data-testid="game-card-morphology"')
 
@@ -1646,6 +1662,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
     def test_defensive_morphology_level_gate_when_perk_present(self):
         """When game_levels.MORPHOLOGY perk exists and is unearned, GET redirects to game_unlocks and POST returns 403."""
         self._seed_four_species()
+        GamePreference.objects.filter(player=self.player).update(kept_perks=[], granted_perks=[])
         self.client.force_login(self.player)
 
         with mock.patch.object(game_levels, "MORPHOLOGY", "morphology", create=True):

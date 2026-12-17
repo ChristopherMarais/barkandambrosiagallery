@@ -15,7 +15,7 @@ from beetlesgallery.beetles_app.testing import make_beetle, make_image
 class PhotoPanelPageTests(GameCase):
     def page(self):
         self.client.force_login(self.user)
-        return self.client.get(reverse("game_play", args=["classify"])).content.decode()
+        return self.client.get(reverse("game_play", args=["mixed"])).content.decode()
 
     def test_every_list_can_be_searched(self):
         self.assertIn("const FIND_MIN = 0;", self.page())

@@ -31,6 +31,7 @@ from . import fact_game, game, game_board, game_checked, game_discoveries, game_
 from . import game_answer_review, game_applied, game_crops, game_history_rounds, image_previews
 from . import game_grid_ladder, game_grow, game_warm
 from . import game_taxa as taxa_tree
+from . import orient_applied, orient_game, orient_game_rules, orient_game_scores
 from .areas import ANNOTATE, BOXES, GAME_ADMIN, GAME_FLAG, GAME_PLAY, VALIDATE, area_required, has_area
 from .models import Beetles, FactGameReader, GameAnswer, GameReport, GameRound, ImageLock, LabelReview, MorphGamePlayer, PlayerScore, RetroCredit, Taxon
 from .predictions import suggestions_for
@@ -96,6 +97,18 @@ def game_home(request):
     for g in game_levels.GAMES:
         games_stats[g]["locked"] = g not in unlocked_games
         games_stats[g]["unlock_level"] = game_levels.game_level(g)
+    orient_card = None
+    if orient_game.available():
+        st = orient_game.player_stats(request.user)
+        orient_card = {
+            "answers": st["answers"],
+            "checks": st["checks"],
+            "accuracy": st["accuracy"],
+            "points": st["points"],
+            "locked": False,
+            "unlock_level": 1,
+        }
+    morph_locked = game_levels.MORPHOLOGY not in rewards["perks"]
     morph_card = None
     if morph_game.available():
         p = MorphGamePlayer.objects.filter(pk=request.user.pk).first()
@@ -105,7 +118,10 @@ def game_home(request):
             "checks": p.checks if p else 0,
             "accuracy": (p.checks_right / p.checks) if (p and p.checks) else None,
             "points": round(p.points) if p else 0,
+            "locked": morph_locked,
+            "unlock_level": game_levels.morph_level(),
         }
+    source_locked = game_levels.FACT_CHECK not in rewards["perks"]
     source_card = None
     if fact_game.available():
         reader = FactGameReader.objects.filter(pk=request.user.pk).first()
@@ -115,9 +131,18 @@ def game_home(request):
                 "checks": reader.checks,
                 "accuracy": (reader.checks_right / reader.checks) if reader.checks else None,
                 "points": round(reader.points),
+                "locked": source_locked,
+                "unlock_level": game_levels.fact_check_level(),
             }
         else:
-            source_card = {"answers": 0, "checks": 0, "accuracy": None, "points": 0}
+            source_card = {
+                "answers": 0,
+                "checks": 0,
+                "accuracy": None,
+                "points": 0,
+                "locked": source_locked,
+                "unlock_level": game_levels.fact_check_level(),
+            }
     return render(request, "beetles/game_home.html", {
         "last_session": last_session,
         "checked": checked, "checked_new": checked_new, "checked_change": checked_change,
@@ -127,6 +152,9 @@ def game_home(request):
         "rewards": rewards,
         "goal_floor": game_rewards.daily_goal(),
         "games": games_stats,
+        "orient_card": orient_card,
+        "orient_on": orient_card is not None,
+        "orient_in_mixed": orient_game.include_in_all_modes(request.user),
         "morph_card": morph_card,
         "source_card": source_card,
         # the public address in production (SITE_URL), this server's own when developing
@@ -247,12 +275,14 @@ def _unlocks_context(request):
     page = Paginator(users.distinct().order_by("username"), UNLOCKS_PER_PAGE).get_page(request.GET.get("unlocks_page"))
     people = list(page.object_list)
     grants = dict(GamePreference.objects.filter(player__in=people).values_list("player_id", "granted_perks"))
-    # one query for the page's scores, not one per player (r7 D2)
+    # one query for the page's scores + bulk extra ratings, not one per player (r7 D2)
     scores = {pid: (score, rating) for pid, score, rating in
               PlayerScore.objects.filter(player__in=people).values_list("player_id", "score", "rating")}
+    extra_ratings = game_levels.level_ratings_for([u.id for u in people])
     rows = []
     for u in people:
-        info = game_levels.describe(*scores.get(u.id, (0.0, 0.0)))
+        sc, rt = scores.get(u.id, (0.0, 0.0))
+        info = game_levels.describe(sc, max(rt, extra_ratings.get(u.id, 0.0)))
         mine = grants.get(u.id) or []
         rows.append({"user": u, "level": info["level"], "name": info["name"], "all": "all" in mine,
                      "perks": [{"key": k, "title": t, "level": game_levels.perk_level(k), "on": "all" in mine or k in mine,
@@ -460,6 +490,9 @@ def game_unlocks(request):
         "focus_ranks": [(r, label, game_levels.FOCUS_PERK[r] in info["perks"]) for r, label in
                         (("subfamily", "Subfamily"), ("tribe", "Tribe"), ("genus", "Genus"))],
         "source_on": source_on,
+        "source_locked": game_levels.FACT_CHECK not in info["perks"],
+        "source_unlock_level": game_levels.fact_check_level(),
+        "morph_on": morph_game.available(),
         "fact_unlocks": fact_unlocks,
         "fact_focus": saved_fact_focus,
         "badges": badges,
@@ -509,6 +542,7 @@ def game_how(request):
         "odd_skip": game.game_setting("GAME_POINTS_ODD_SKIP", 0.0),
         "difficulty_spread": round(game_scoring.difficulty_spread() * 100),
         "recall_days": _weight_label(game.game_setting("GAME_EXPERTISE_RECALL_DAYS", 30)),
+        "orient_on": orient_game.available(),
         "morph_on": morph_game.available(),
     })
 
@@ -517,6 +551,9 @@ def game_how(request):
 def game_play(request, mode):
     if mode not in MODES:
         raise Http404("Unknown game mode")
+    info = game_levels.for_player(request.user)
+    if mode in game_levels.GAME_PERK and mode not in game_levels.games(info["perks"]):
+        return redirect("game_unlocks")
     game_warm.warm_later(request.user, game_warm.MIXED)   # the first batch is ready by the time the feed starts (#round5)
     return render(request, "beetles/game_play.html", {
         "discussions": discussions_url(),
@@ -531,10 +568,18 @@ def game_play(request, mode):
         "break_minutes": game.game_setting("GAME_BREAK_NUDGE_MINUTES", 60),   # 0 turns the break nudge off
         "ranks": [(r, r.capitalize()) for r in game.RANKS],
         "rungs": RUNGS,
+        "orientations": orient_game_rules.ORIENTATIONS,
+        "orient_report_reasons": orient_game.REPORT_REASONS,
         "last_review": _last_review_url(request.user),
         "idle_minutes": game.IDLE_MINUTES,
-        "source_on": fact_game.available(),
+        "orient_on": orient_game.available(),
+        "orient_in_mixed": orient_game.include_in_all_modes(request.user, info=info),
         "morph_on": morph_game.available(),
+        "morph_locked": game_levels.MORPHOLOGY not in info["perks"],
+        "morph_unlock_level": game_levels.morph_level(),
+        "source_on": fact_game.available(),
+        "source_locked": game_levels.FACT_CHECK not in info["perks"],
+        "source_unlock_level": game_levels.fact_check_level(),
         **_onboarding(request),
     })
 
@@ -1096,6 +1141,13 @@ def game_start(request):
     mode = (body or {}).get("mode")
     if mode not in MODES:
         return JsonResponse({"error": "Unknown game mode."}, status=400)
+    if mode in game_levels.GAME_PERK:
+        info = game_levels.for_player(request.user)
+        if mode not in game_levels.games(info["perks"]):
+            return JsonResponse(
+                {"error": f"{game_levels.GAME_NAMES[mode]} unlocks at level {game_levels.game_level(mode)}."},
+                status=403,
+            )
 
     # Pick up where the player left off (e.g. after a reload) before starting afresh. "fresh" (after changing the
     # game or focus) closes what is left of the current batch, and any built ahead of it under the old choice, so the
@@ -1118,8 +1170,15 @@ def game_start(request):
         index = _next_index(rnd, 0) if rnd else None
     if index is None:   # nothing in their game: say why (no beetles yet, all seen, their focus, ...)
         # with the toolbar's choices, so the page can offer another game (#604)
-        return JsonResponse({"error": game.nothing_to_play(request.user, mode)["text"], "prefs": _prefs(request.user)},
-                            status=404)
+        return JsonResponse(
+            {
+                "error": game.nothing_to_play(request.user, mode)["text"],
+                "prefs": _prefs(request.user),
+                "orient_on": orient_game.available(),
+                "orient_url": reverse("orient_game"),
+            },
+            status=404,
+        )
     focus = game.player_focus(request.user)
     return JsonResponse({
         "round": str(rnd.id), "item": _item_payload(rnd, index), "chip": _chip(request.user),
@@ -1138,6 +1197,13 @@ def _prefs(player):
     pref = GamePreference.objects.filter(player=player).first()
     focus = game.player_focus(player)
     available = game_levels.games(info["perks"])
+    orient_on = orient_game.available()
+    morph_on = morph_game.available()
+    fact_on = fact_game.available()
+    avail_extra = {k for k, ok in (("orient", orient_on), ("morph", morph_on), ("fact", fact_on)) if ok}
+    warm_shares = game_levels.all_mode_shares(
+        player, info=info, available_extra=avail_extra, session_answered=game_levels.FACT_MIN_SESSION_ANSWERS,
+    )
     return {
         "level": info["level"],
         "play_mode": game.play_mode(player, info),
@@ -1146,6 +1212,26 @@ def _prefs(player):
         "choose_game": game_levels.CHOOSE_GAME in info["perks"],
         "light": game_levels.LIGHT in info["perks"],
         "choose_game_level": game_levels.perk_level(game_levels.CHOOSE_GAME),
+        "morph_unlocked": game_levels.MORPHOLOGY in info["perks"],
+        "source_unlocked": game_levels.FACT_CHECK in info["perks"],
+        "all_modes": {
+            "orient_on": orient_on,
+            "orient_in_mixed": "orient" in warm_shares,
+            "orient_weight": round(warm_shares.get("orient", 0.0), 3),
+            "morph_in_mixed": "morph" in warm_shares,
+            "morph_weight": round(warm_shares.get("morph", 0.0), 3),
+            "fact_in_mixed": "fact" in warm_shares,
+            "fact_weight": round(warm_shares.get("fact", 0.0), 3),
+            "fact_min_session": game_levels.FACT_MIN_SESSION_ANSWERS,
+            "orient_url": reverse("orient_game"),
+            "orient_next_url": reverse("orient_game_next"),
+            "orient_answer_url": reverse("orient_game_answer"),
+            "orient_report_url": reverse("orient_game_report_image"),
+            "morph_next_url": reverse("morph_game_next"),
+            "morph_answer_url": reverse("morph_game_answer"),
+            "fact_next_url": reverse("fact_game_next"),
+            "fact_answer_url": reverse("fact_game_answer"),
+        },
         "focus": {"rank": focus[0], "value": focus[1]} if focus else None,
         "focus_ranks": [
             {"rank": r, "unlocked": perk in info["perks"], "level": game_levels.perk_level(perk)}
@@ -1862,6 +1948,43 @@ def _review_context(request):
         label_keys[rank] = lambda e, rank=rank: (e["ranks"].get(rank) or {}).get("value")
     entries, labels_sort = _sort_rows(request, entries, "labels_sort", label_keys)   # default: most answered first
 
+    orient_prop_map = orient_game_scores.orient_proposals(include_reviewed=False, only_settled=True)
+    orient_proposals_list = []
+    for entry in orient_prop_map.values():
+        roi_obj = entry.get("roi")
+        if roi_obj is None:
+            continue
+        orient_proposals_list.append({
+            "roi": roi_obj,
+            "aspect": entry["aspect"],
+            "label": entry["label"],
+            "support": entry["support"],
+            "answers": entry["answers"],
+            "reliable_answers": entry["reliable_answers"],
+            "expert_answers": entry["expert_answers"],
+            "proven": entry["proven"],
+        })
+    orient_proposals_list.sort(key=lambda e: (-e["answers"], -e["support"], str(e["roi"].id)))
+    applied_ids = list(orient_applied.applied_rois().values_list("id", flat=True)[:50])
+    applied_map = orient_applied.applied_for(applied_ids)
+    orient_applied_rows = [
+        {
+            "roi": rev.roi,
+            "aspect": rev.aspect,
+            "label": orient_game_rules.orientation_label(rev.aspect),
+            "automatic": rev.reviewed_by_id is None,
+            "by": rev.reviewed_by.username if rev.reviewed_by else "",
+            "at": rev.reviewed_at,
+            "answers": rev.answers,
+            "support": rev.support,
+            "current": (
+                orient_game_rules.canonical_orientation(rev.roi.aspect)
+                == orient_game_rules.canonical_orientation(rev.aspect)
+            ),
+        }
+        for rev in sorted(applied_map.values(), key=lambda r: r.reviewed_at, reverse=True)
+    ]
+
     return {
         "open_reports": page(reports, "reports_page"),
         "reports_sort": reports_sort, "players_sort": players_sort, "labels_sort": labels_sort,
@@ -1869,6 +1992,9 @@ def _review_context(request):
         "players": page(players, "players_page"),
         "consensus": page(entries, "labels_page"),
         "consensus_total": len(entries),
+        "orient_proposals": page(orient_proposals_list, "orient_page"),
+        "orient_proposals_total": len(orient_proposals_list),
+        "orient_applied_rows": orient_applied_rows,
         "only_trusted": only_trusted,
         "rounds": GameRound.objects.count(),
         "answers": GameAnswer.objects.count(),

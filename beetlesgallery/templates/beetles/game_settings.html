@@ -12,7 +12,7 @@
   </nav>
 
   <section id="review" class="mb-12 scroll-mt-4" data-testid="settings-review">
-  <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3 mb-6">
+  <div class="flex flex-col lg:flex-row items-start lg:justify-between gap-3 mb-6">
     <div>
       <h2 class="text-xl font-bold text-gray-900">Review game labels</h2>
       <p class="text-sm text-gray-500">
@@ -53,6 +53,7 @@
   </p>
   <!-- A card per report, not a four-column table that forces the reason into a sliver of width on a phone
        (#618 set-reports): ROI and its label on top, the reason below, who reported it and when in the footer. -->
+  {% if open_reports.paginator.count %}
   <div class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-xs text-gray-500" data-testid="reports-sort">
     <span class="text-gray-500">Sort:</span>
     {% sort_link "reports_sort" "roi" "ROI" "reports" %}
@@ -61,6 +62,7 @@
     {% sort_link "reports_sort" "reporter" "Reporter" "reports" %}
     {% sort_link "reports_sort" "date" "Date" "reports" %}
   </div>
+  {% endif %}
   <div class="space-y-2 mb-10" data-testid="reports-cards">
     {% for r in open_reports %}
     <div class="p-3 border border-gray-200 rounded-lg">
@@ -173,9 +175,81 @@
   </div>
   {% include "beetles/includes/pager.html" with page=consensus param="labels_page" anchor="labels" %}
   </details>
+
+  <details class="group mb-8" data-testid="section" id="orientation" {% if request.GET.orient_page %}open{% endif %}>
+  <summary class="cursor-pointer list-none flex items-center gap-2 mb-2"><i class="fi fi-rr-angle-small-right group-open:rotate-90 transition-transform text-gray-400"></i><h3 class="inline text-lg font-semibold text-gray-900">Orientation proposals &amp; applied views <span class="text-sm font-normal text-gray-500">({{ orient_proposals_total|digit_groups }} pending, {{ orient_applied_rows|length|digit_groups }} applied)</span></h3></summary>
+  <p class="text-xs text-gray-500 mb-3">
+    Consensus view angles from the Orientation game. Pending proposals can be accepted or dismissed on the annotation page; applied orientations can be reverted here or on the annotation page.
+  </p>
+
+  <h4 class="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">Pending orientation proposals</h4>
+  <div class="table-scroll border border-gray-200 rounded-lg mb-6" data-testid="orient-proposals-table">
+    <table class="w-full text-sm whitespace-nowrap">
+      <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
+        <tr>
+          <th class="px-3 py-2 text-left">ROI</th>
+          <th class="px-3 py-2 text-left">Proposed view</th>
+          <th class="px-3 py-2 text-right">Agreement</th>
+          <th class="px-3 py-2 text-right">Answers</th>
+          <th class="px-3 py-2 text-left">Backing</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in orient_proposals %}
+        <tr class="border-t border-gray-100">
+          <td class="px-3 py-2">{% if areas.boxes %}<a class="text-gray-900 underline hover:text-gray-600 font-mono text-xs" href="{% url 'tool_annotate' %}?image={{ entry.roi.image_asset_id }}&roi={{ entry.roi.id }}">{{ entry.roi.id|stringformat:"s"|slice:":8" }}</a>{% else %}<span class="text-gray-700 font-mono text-xs">{{ entry.roi.id|stringformat:"s"|slice:":8" }}</span>{% endif %}</td>
+          <td class="px-3 py-2 font-medium text-gray-900">{{ entry.label }}</td>
+          <td class="px-3 py-2 text-right tabular-nums">{% widthratio entry.support 1 100 %}%</td>
+          <td class="px-3 py-2 text-right tabular-nums">{{ entry.answers|digit_groups }}</td>
+          <td class="px-3 py-2 text-xs">{% if entry.proven %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-green-50 text-green-800 border border-green-200"><i class="fi fi-rr-shield-check"></i>Expert-backed</span>{% else %}<span class="text-gray-500">Consensus</span>{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5">{% include "beetles/includes/empty_state.html" with icon="fi-rr-compass" text="No pending orientation proposals yet." compact=True %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "beetles/includes/pager.html" with page=orient_proposals param="orient_page" anchor="orientation" %}
+
+  <h4 class="text-xs font-semibold uppercase tracking-wider text-gray-500 mt-4 mb-2">Applied orientations</h4>
+  <div class="table-scroll border border-gray-200 rounded-lg" data-testid="orient-applied-table">
+    <table class="w-full text-sm whitespace-nowrap">
+      <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
+        <tr>
+          <th class="px-3 py-2 text-left">ROI</th>
+          <th class="px-3 py-2 text-left">Orientation</th>
+          <th class="px-3 py-2 text-left">Applied by</th>
+          <th class="px-3 py-2 text-left">Date</th>
+          <th class="px-3 py-2 text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in orient_applied_rows %}
+        <tr class="border-t border-gray-100" data-testid="orient-applied-row">
+          <td class="px-3 py-2">{% if areas.boxes %}<a class="text-gray-900 underline hover:text-gray-600 font-mono text-xs" href="{% url 'tool_annotate' %}?image={{ row.roi.image_asset_id }}&roi={{ row.roi.id }}">{{ row.roi.id|stringformat:"s"|slice:":8" }}</a>{% else %}<span class="text-gray-700 font-mono text-xs">{{ row.roi.id|stringformat:"s"|slice:":8" }}</span>{% endif %}</td>
+          <td class="px-3 py-2 font-medium text-gray-900">{{ row.label }}</td>
+          <td class="px-3 py-2 text-xs text-gray-600">{% if row.automatic %}Automatic (proven players){% else %}{{ row.by }}{% endif %}</td>
+          <td class="px-3 py-2 text-xs text-gray-500">{{ row.at|date:"M j, Y" }}</td>
+          <td class="px-3 py-2 text-right">
+            {% if row.current and areas.validate %}
+            <button type="button" class="btn-secondary px-2.5 py-1 text-xs" data-orient-revert="{% url 'game_revert_orient_applied' row.roi.id %}" data-testid="settings-revert-orient"><i class="fi fi-rr-undo"></i> Revert</button>
+            {% elif not row.current %}
+            <span class="text-xs text-gray-500">Changed since</span>
+            {% else %}
+            <span class="text-xs text-gray-500">Current</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5">{% include "beetles/includes/empty_state.html" with icon="fi-rr-compass" text="No orientations applied from the game yet." compact=True %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  </details>
   </section>
 
-  <section id="unlocks" class="max-w-4xl mb-12 scroll-mt-4" data-testid="settings-unlocks">
+  <section id="unlocks" class="mb-12 scroll-mt-4" data-testid="settings-unlocks">
   <h2 class="text-xl font-bold text-gray-900">Unlocks</h2>
   <p class="text-sm text-gray-500 mb-4">Give any player any unlock, whatever their level. Earned unlocks (grey ticks) stay either way.</p>
 
@@ -203,7 +277,7 @@
         {% for p in row.perks %}
         <label class="inline-flex items-center gap-1.5 {% if p.earned %}text-gray-500{% else %}text-gray-700{% endif %}" title="Earned at level {{ p.level }}">
           <input type="checkbox" name="perks" value="{{ p.key }}" {% if p.on %}checked{% endif %}>
-          {{ p.title }} <span class="text-[10px] text-gray-500">L{{ p.level }}{% if p.earned %} &#10003;{% endif %}</span>
+          {{ p.title }} <span class="text-[10px] text-gray-500">Level {{ p.level }}{% if p.earned %} &#10003;{% endif %}</span>
         </label>
         {% endfor %}
         <button class="btn-primary ml-auto px-3 py-1">Save</button>
@@ -236,6 +310,27 @@
   links.forEach((a) => a.addEventListener("click", () => setActive(a.dataset.settingsTab)));
   window.addEventListener("hashchange", sync);
   sync();
+
+  const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+  const csrfToken = csrfMeta ? csrfMeta.getAttribute("content") : "";
+  document.querySelectorAll("[data-orient-revert]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      if (!confirm("Restore the orientation this ROI had before the game set it?")) return;
+      btn.disabled = true;
+      try {
+        const res = await fetch(btn.dataset.orientRevert, {
+          method: "POST",
+          headers: { "X-CSRFToken": csrfToken },
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Could not revert the orientation.");
+        btn.outerHTML = '<span class="text-xs text-gray-500">Reverted</span>';
+      } catch (err) {
+        btn.disabled = false;
+        alert(err.message);
+      }
+    });
+  });
 })();
 </script>
 {% endblock %}

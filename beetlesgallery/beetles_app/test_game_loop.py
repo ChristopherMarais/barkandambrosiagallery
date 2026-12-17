@@ -112,6 +112,7 @@ class ParticipationTests(ScoringCase):
 class PageTests(ScoringCase):
     def test_the_feed_has_the_combo_and_the_review(self):
         self.client.force_login(self.user)
+        self.unlock_mode("classify")
         page = self.client.get("/game/play/classify/").content.decode()
         for text in ('id="combo"', 'id="review"', "renderReview", "in a row", "Named by"):
             self.assertIn(text, page)

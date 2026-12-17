@@ -287,6 +287,7 @@ class PageTests(OddCase):
         page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         for marker in ('data-play="odd"', 'data-testid="odd-panel"', 'id="odd-prompt"'):
             self.assertIn(marker, page)
+        self.level(60)
         self.assertEqual(self.client.get(reverse("game_play", args=["odd"])).status_code, 200)
 
     def test_how_it_works_explains_it(self):

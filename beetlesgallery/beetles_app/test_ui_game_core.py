@@ -194,7 +194,7 @@ class PlaySpaceTests(GameCase):
         # a tall grey area around a single photo in Naming (#play-space); now capped to 45% of the screen and
         # shaped to the photo's own aspect ratio
         self.client.force_login(self.user)
-        page = self.client.get(reverse("game_play", args=["classify"])).content.decode()
+        page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         self.assertIn('#game[data-mode="classify"] #photos { flex: 0 1 auto; max-height: 45vh;', page)
         self.assertIn('cell.style.setProperty("--photo-ar"', page)
 

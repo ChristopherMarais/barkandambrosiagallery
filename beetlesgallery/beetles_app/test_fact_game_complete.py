@@ -37,6 +37,9 @@ class RecallTests(ReadingCase):
 
     def setUp(self):
         super().setUp()
+        from beetlesgallery.beetles_app.models import GamePreference
+
+        GamePreference.objects.update_or_create(player=self.anna, defaults={"kept_perks": ["fact_check"]})
         self.client.force_login(self.anna)
 
     def test_recall_not_due_before_delay_and_due_after_delay(self):
@@ -254,6 +257,9 @@ class ProgressionRewardsAndExpertiseTests(ReadingCase):
 
     def setUp(self):
         super().setUp()
+        from beetlesgallery.beetles_app.models import GamePreference
+
+        GamePreference.objects.update_or_create(player=self.anna, defaults={"kept_perks": ["fact_check"]})
         self.client.force_login(self.anna)
 
     def test_progressive_unlocks_by_level(self):

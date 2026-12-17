@@ -207,20 +207,53 @@ def period_end(period, now=None):
 def weekly_wins(player_id=None, top=3, now=None):
     """
     The top players of every finished week, best first: [{"week": Monday, "places": [(player_id, points), ...]}],
-    newest week first. Worked out from the answers' points, so it follows the same rules as the board
+    newest week first. Worked out from all four games' answers' points, so it follows the same rules as the board
     (and moves with it if a beetle is re-scored later). With player_id, only the weeks where they placed.
     """
+    from .fact_game_models import FactGameAnswer
+    from .fact_game_rules import JUDGED as FACT_JUDGED
+    from .morph_game_models import MorphGameAnswer
+    from .morph_game_rules import JUDGED as MORPH_JUDGED
+    from .orient_game_models import OrientGameAnswer
+    from .orient_game_rules import JUDGED as ORIENT_JUDGED
+
     this_week = game.week_start(now)
-    rows = (AnswerPoints.objects.filter(answer__answered_at__lt=this_week)
-            .annotate(week=TruncWeek("answer__answered_at", tzinfo=timezone.get_current_timezone()))
-            .values("week", "answer__player").annotate(points=Sum("points")))
-    by_week = {}
-    for r in rows:
-        if r["points"] and r["points"] > 0:
-            by_week.setdefault(r["week"], []).append((r["answer__player"], r["points"]))
+    tz = timezone.get_current_timezone()
+    totals = {}
+
+    def _add(week, pid, pts):
+        if week is None or not pts:
+            return
+        bucket = totals.setdefault(week, {})
+        bucket[pid] = bucket.get(pid, 0.0) + float(pts)
+
+    for r in (
+        AnswerPoints.objects.filter(answer__answered_at__lt=this_week)
+        .annotate(week=TruncWeek("answer__answered_at", tzinfo=tz))
+        .values("week", "answer__player")
+        .annotate(points=Sum("points"))
+    ):
+        _add(r["week"], r["answer__player"], r["points"])
+
+    for model, choices in (
+        (FactGameAnswer, FACT_JUDGED),
+        (MorphGameAnswer, MORPH_JUDGED),
+        (OrientGameAnswer, ORIENT_JUDGED),
+    ):
+        for r in (
+            model.objects.filter(choice__in=choices, answered_at__lt=this_week, answered_at__isnull=False)
+            .annotate(week=TruncWeek("answered_at", tzinfo=tz))
+            .values("week", "player_id")
+            .annotate(points=Sum("points"))
+        ):
+            _add(r["week"], r["player_id"], r["points"])
+
     out = []
-    for week in sorted(by_week, reverse=True):
-        places = sorted(by_week[week], key=lambda pp: (-pp[1], pp[0]))[:top]
+    for week in sorted(totals, reverse=True):
+        positive = [(pid, pts) for pid, pts in totals[week].items() if pts > 0]
+        if not positive:
+            continue
+        places = sorted(positive, key=lambda pp: (-pp[1], pp[0]))[:top]
         if player_id is None or player_id in [p for p, _ in places]:
             out.append({"week": week, "places": places})
     return out
@@ -231,6 +264,13 @@ def last_week_top(top=3, now=None):
     Last week's top players, placed as weekly_wins places them: [{"position", "player_id", "username", "points"}],
     best first, or [] if nobody scored. Reads that one week only, so it is cheap enough for the game home.
     """
+    from .fact_game_models import FactGameAnswer
+    from .fact_game_rules import JUDGED as FACT_JUDGED
+    from .morph_game_models import MorphGameAnswer
+    from .morph_game_rules import JUDGED as MORPH_JUDGED
+    from .orient_game_models import OrientGameAnswer
+    from .orient_game_rules import JUDGED as ORIENT_JUDGED
+
     ttl = _board_cache_ttl() if now is None else 0
     cache_key = f"game:board:v{_board_cache_version()}:last_week:{top}" if ttl else None
     if cache_key:
@@ -239,11 +279,29 @@ def last_week_top(top=3, now=None):
             return [dict(r) for r in cached]
     end = game.week_start(now)
     start = game.week_start(end - timedelta(days=1))
-    places = list(
+    totals = {}
+    for pid, total in (
         AnswerPoints.objects.filter(answer__answered_at__gte=start, answer__answered_at__lt=end)
-        .values("answer__player").annotate(total=Sum("points")).filter(total__gt=0)
-        .order_by("-total", "answer__player").values_list("answer__player", "total")[:top]
-    )
+        .values("answer__player")
+        .annotate(total=Sum("points"))
+        .values_list("answer__player", "total")
+    ):
+        if total:
+            totals[pid] = totals.get(pid, 0.0) + float(total)
+    for model, choices in (
+        (FactGameAnswer, FACT_JUDGED),
+        (MorphGameAnswer, MORPH_JUDGED),
+        (OrientGameAnswer, ORIENT_JUDGED),
+    ):
+        for pid, total in (
+            model.objects.filter(choice__in=choices, answered_at__gte=start, answered_at__lt=end)
+            .values("player_id")
+            .annotate(total=Sum("points"))
+            .values_list("player_id", "total")
+        ):
+            if total:
+                totals[pid] = totals.get(pid, 0.0) + float(total)
+    places = sorted(((pid, pts) for pid, pts in totals.items() if pts > 0), key=lambda pp: (-pp[1], pp[0]))[:top]
     names = dict(get_user_model().objects.filter(id__in=[p for p, _ in places]).values_list("id", "username"))
     rows = [{"position": i, "player_id": p, "username": names.get(p, ""), "points": round(total)}
             for i, (p, total) in enumerate(places, start=1)]
@@ -261,7 +319,6 @@ def reading_board(sort="score", period="week", q="", limit=50, taxon=None):
     from . import fact_game
     from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
     from .fact_game_rules import JUDGED
-    from .game_scoring import wilson
 
     taxon = _normalize_taxon(taxon)
     ttl = _board_cache_ttl() if not q else 0
@@ -298,12 +355,8 @@ def reading_board(sort="score", period="week", q="", limit=50, taxon=None):
     pids = [r["player_id"] for r in agg_rows]
     names = dict(get_user_model().objects.filter(id__in=pids).values_list("id", "username"))
     scores_map = {s.player_id: s for s in PlayerScore.objects.filter(player_id__in=pids)}
-    readers = list(FactGameReader.objects.filter(pk__in=pids))
-    proven_readers = {r.player_id for r in readers if r.proven}
-    fact_ratings = {
-        r.player_id: (wilson(r.checks_right, r.checks) if r.checks else 0.0)
-        for r in readers
-    }
+    proven_readers = set(FactGameReader.objects.filter(pk__in=pids, proven=True).values_list("player_id", flat=True))
+    extra_ratings = game_levels.level_ratings_for(pids)
     lit_qs = PlayerFactSkill.objects.filter(player_id__in=pids, proven=True)
     if taxon is not None:
         lit_qs = lit_qs.filter(rank=taxon[0], branch__iexact=taxon[1])
@@ -318,7 +371,7 @@ def reading_board(sort="score", period="week", q="", limit=50, taxon=None):
         if q and q.lower() not in str(shown_name(names[pid])).lower():
             continue
         s = scores_map.get(pid)
-        level = game_levels.describe(s.score if s else 0.0, max(s.rating if s else 0.0, fact_ratings.get(pid, 0.0)))
+        level = game_levels.describe(s.score if s else 0.0, max(s.rating if s else 0.0, extra_ratings.get(pid, 0.0)))
         checks, checks_right = r["checks"] or 0, r["checks_right"] or 0
         recall, recall_right = r["recall"] or 0, r["recall_right"] or 0
         rows.append({
@@ -374,7 +427,10 @@ def board(sort="score", period="week", q="", limit=50, tab="all", taxon=None):
         return reading_board(sort=sort, period=period, q=q, limit=limit, taxon=taxon)
     from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
     from .fact_game_rules import JUDGED
-    from .game_scoring import wilson
+    from .morph_game_models import MorphGameAnswer
+    from .morph_game_rules import JUDGED as MORPH_JUDGED
+    from .orient_game_models import OrientGameAnswer
+    from .orient_game_rules import JUDGED as ORIENT_JUDGED
 
     ttl = _board_cache_ttl() if not q else 0
     taxon_key = f":{taxon[0]}:{taxon[1].lower()}" if taxon else ""
@@ -391,9 +447,7 @@ def board(sort="score", period="week", q="", limit=50, tab="all", taxon=None):
         ).values_list("player_id", flat=True))
     else:
         experts = set(PlayerSkill.objects.filter(proven=True).values_list("player_id", flat=True))
-    readers = {r.player_id: r for r in FactGameReader.objects.all()}
-    proven_readers = {pid for pid, r in readers.items() if r.proven}
-    fact_ratings = {pid: (wilson(r.checks_right, r.checks) if r.checks else 0.0) for pid, r in readers.items()}
+    proven_readers = set(FactGameReader.objects.filter(proven=True).values_list("player_id", flat=True))
     lit_qs = PlayerFactSkill.objects.filter(proven=True)
     if taxon is not None:
         lit_qs = lit_qs.filter(rank=taxon[0], branch__iexact=taxon[1])
@@ -421,6 +475,8 @@ def board(sort="score", period="week", q="", limit=50, tab="all", taxon=None):
         }
 
     filtered = since is not None or taxon is not None
+    morph_agg = {}
+    orient_agg = {}
     if filtered:
         pts_qs = AnswerPoints.objects.all()
         ans_qs = GameAnswer.objects.all()
@@ -436,11 +492,33 @@ def board(sort="score", period="week", q="", limit=50, tab="all", taxon=None):
         slice_viewed = dict(
             ans_qs.values("player").annotate(n=Count("id")).values_list("player", "n")
         )
+        if tab == "all":
+            morph_qs = MorphGameAnswer.objects.filter(choice__in=MORPH_JUDGED, answered_at__isnull=False)
+            orient_qs = OrientGameAnswer.objects.filter(choice__in=ORIENT_JUDGED, answered_at__isnull=False)
+            if since is not None:
+                morph_qs = morph_qs.filter(answered_at__gte=since)
+                orient_qs = orient_qs.filter(answered_at__gte=since)
+            if taxon is not None:
+                morph_qs = morph_qs.filter(subject__in=subjects) if subjects else morph_qs.none()
+                orient_qs = orient_qs.filter(**{f"beetle__taxon__{taxon[0]}__iexact": taxon[1]})
+            morph_agg = {
+                r["player_id"]: (r["pts"] or 0.0, r["n"] or 0)
+                for r in morph_qs.values("player_id").annotate(pts=Sum("points"), n=Count("id"))
+            }
+            orient_agg = {
+                r["player_id"]: (r["pts"] or 0.0, r["n"] or 0)
+                for r in orient_qs.values("player_id").annotate(pts=Sum("points"), n=Count("id"))
+            }
     elif tab == "images":
         all_image_points = dict(
             AnswerPoints.objects.values("answer__player").annotate(s=Sum("points")).values_list("answer__player", "s")
         )
-    candidate_ids = (set(scores) | set(slice_viewed) | set(fact_agg)) if filtered else set(scores)
+    candidate_ids = (
+        (set(scores) | set(slice_viewed) | set(fact_agg) | set(morph_agg) | set(orient_agg))
+        if filtered
+        else set(scores)
+    )
+    extra_ratings = game_levels.level_ratings_for(candidate_ids)
     names = dict(get_user_model().objects.filter(id__in=candidate_ids).values_list("id", "username"))
     by_game = mode_stats(since=since, taxon=taxon)
     min_judged = game.game_setting("GAME_MIN_JUDGED_FOR_ACCURACY", 10)
@@ -450,17 +528,19 @@ def board(sort="score", period="week", q="", limit=50, tab="all", taxon=None):
             continue
         s = scores.get(pid)
         f_pts, f_sources = fact_agg.get(pid, (0.0, 0))
+        m_pts, m_n = morph_agg.get(pid, (0.0, 0))
+        o_pts, o_n = orient_agg.get(pid, (0.0, 0))
         if not filtered:
             if tab == "images" and (s is None or s.viewed == 0):
                 continue
-            if tab == "all" and (s is None or s.viewed == 0) and f_sources == 0 and f_pts == 0:
+            if tab == "all" and (s is None or (s.viewed == 0 and s.score <= 0)) and f_sources == 0 and f_pts == 0:
                 continue
         # what other players see: a guessed email address finds nobody (player_names)
         if q and q.lower() not in str(shown_name(names[pid])).lower():
             continue
         level = game_levels.describe(
             s.score if s else 0.0,
-            max(s.rating if s else 0.0, fact_ratings.get(pid, 0.0)),
+            max(s.rating if s else 0.0, extra_ratings.get(pid, 0.0)),
         )
         if filtered:
             img_pts, viewed = max(0.0, slice_points.get(pid, 0.0)), slice_viewed.get(pid, 0)
@@ -469,12 +549,12 @@ def board(sort="score", period="week", q="", limit=50, tab="all", taxon=None):
                     continue
                 score = img_pts
             else:
-                if not viewed and not f_sources and f_pts == 0:
+                if not viewed and not f_sources and f_pts == 0 and not m_n and not o_n:
                     continue
-                score = max(0.0, img_pts + f_pts)
+                score = max(0.0, img_pts + f_pts + m_pts + o_pts)
         else:
-            viewed = s.viewed
-            score = max(0.0, all_image_points.get(pid, 0.0)) if tab == "images" else s.score
+            viewed = s.viewed if s else 0
+            score = max(0.0, all_image_points.get(pid, 0.0)) if tab == "images" else (s.score if s else 0.0)
         rows.append({
             "player_id": pid, "username": names[pid], "level": level["level"], "level_name": level["name"],
             "score": round(score), "accuracy": _accuracy(s, by_game[pid], since, min_judged, filtered=bool(taxon)),

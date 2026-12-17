@@ -77,6 +77,15 @@ class PlayNavAndHomeRedesignTests(ReadingCase):
         self.assertIn('data-testid="periods"', page)
 
     def test_check_the_source_is_integrated_into_in_game_mode_bar(self):
+        from beetlesgallery.beetles_app.models import GamePreference
+
+        # Locked at Level 1: Fact Check tab renders as a locked button instead of a clickable link
+        play_locked = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
+        self.assertIn('data-testid="play-mode-source"', play_locked)
+        self.assertIn('data-locked-extra="source"', play_locked)
+
+        # Once unlocked (Level 6 / granted), Fact Check renders as a clickable link in the mode bar
+        GamePreference.objects.update_or_create(player=self.anna, defaults={"granted_perks": ["fact_check"]})
         play = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         self.assertIn('data-testid="play-mode-source"', play)
         self.assertIn(f'href="{reverse("fact_game")}"', play)

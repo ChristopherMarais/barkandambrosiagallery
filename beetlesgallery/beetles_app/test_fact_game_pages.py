@@ -299,6 +299,9 @@ class PickingTests(ReadingCase):
         self.assertFalse(kept.source_shown)
 
         # HTTP GET /game/source/ also replaces any stale legacy pending row immediately with an MCQ card
+        from beetlesgallery.beetles_app.models import GamePreference
+
+        GamePreference.objects.update_or_create(player=self.anna, defaults={"kept_perks": ["fact_check"]})
         FactGameAnswer.objects.filter(player=self.anna).delete()
         legacy_http = self.hand(self.anna, fact_id="h1", source=WOOD)
         self.client.force_login(self.anna)
@@ -314,6 +317,9 @@ class NothingLoadedTests(PageBehaviourCase):
 
     def setUp(self):
         super().setUp()
+        from beetlesgallery.beetles_app.models import GamePreference
+
+        GamePreference.objects.update_or_create(player=self.user, defaults={"kept_perks": ["fact_check"]})
         self.client.force_login(self.user)
 
     def test_the_page_says_so_and_asks_nothing(self):
@@ -336,6 +342,9 @@ class NothingLoadedTests(PageBehaviourCase):
 class PageTests(ReadingCase):
     def setUp(self):
         super().setUp()
+        from beetlesgallery.beetles_app.models import GamePreference
+
+        GamePreference.objects.update_or_create(player=self.anna, defaults={"kept_perks": ["fact_check"]})
         self.client.force_login(self.anna)
 
     def send(self, pick, row=None, **data):
@@ -691,16 +700,18 @@ class PageTests(ReadingCase):
         from beetlesgallery.beetles_app import game_levels
         from beetlesgallery.beetles_app.models import GamePreference
 
-        # Level 1 player with saved GamePreference focus: routine POST /game/source/next/ must never wipe it
+        # Level 1 player with saved GamePreference focus (but Fact Check open): routine POST /game/source/next/ must never wipe it
         GamePreference.objects.update_or_create(
-            player=self.anna, defaults={"granted_perks": [], "focus_rank": "genus", "focus_value": "Testus"},
+            player=self.anna,
+            defaults={"granted_perks": [], "kept_perks": ["fact_check"], "focus_rank": "genus", "focus_value": "Testus"},
         )
         self.assertEqual(self.client.post(reverse("fact_game_next")).status_code, 200)
         self.assertEqual(self.client.post(reverse("fact_game_next"), {"group": ""}).status_code, 200)
         pref = GamePreference.objects.get(player=self.anna)
         self.assertEqual((pref.focus_rank, pref.focus_value), ("genus", "Testus"))
 
-        # Defensive server-side level gate activates automatically if game_levels.FACT_CHECK is defined
+        # Live server-side level gate blocks players without the Level 6 FACT_CHECK perk
+        GamePreference.objects.filter(player=self.anna).update(granted_perks=[], kept_perks=[])
         with mock.patch.object(game_levels, "FACT_CHECK", "fact_check", create=True):
             self.assertRedirects(self.client.get(reverse("fact_game")), reverse("game_unlocks"), fetch_redirect_response=False)
             for ep in ("fact_game_next", "fact_game_answer", "fact_game_flag"):
@@ -757,6 +768,9 @@ class PageTests(ReadingCase):
 class FlagTests(ReadingCase):
     def setUp(self):
         super().setUp()
+        from beetlesgallery.beetles_app.models import GamePreference
+
+        GamePreference.objects.update_or_create(player=self.anna, defaults={"kept_perks": ["fact_check"]})
         self.client.force_login(self.anna)
 
     def flag(self, row, **data):

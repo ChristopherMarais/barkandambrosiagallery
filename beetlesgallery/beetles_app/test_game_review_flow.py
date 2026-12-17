@@ -39,9 +39,9 @@ class PastReviewTests(GameCase):
 
     def test_the_page_knows_where_back_finds_your_latest_answer(self):
         self.client.force_login(self.user)
-        self.assertIn('data-last-review-url=""', self.client.get(reverse("game_play", args=["classify"])).content.decode())
+        self.assertIn('data-last-review-url=""', self.client.get(reverse("game_play", args=["mixed"])).content.decode())
         rnd, index, _ = self.answered()
-        page = self.client.get(reverse("game_play", args=["classify"])).content.decode()
+        page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         self.assertIn(f'data-last-review-url="{reverse("game_past_review", args=[rnd.id, index])}"', page)
 
 

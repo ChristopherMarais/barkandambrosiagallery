@@ -58,7 +58,7 @@ class CelebrationTierTests(GameCase):
 
     def test_the_game_page_loads_the_logo_and_has_the_level_burst(self):
         self.client.force_login(self.user)
-        page = self.client.get(reverse("game_play", args=["classify"])).content.decode()
+        page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         self.assertIn("window.BEETLE_LOGO_URL", page)
         self.assertIn('window.beetleConfetti($("confetti"), "level", 1, event.colour)', page)
         self.assertIn('id="recap-challenge"', page)

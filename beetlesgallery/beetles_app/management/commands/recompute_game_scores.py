@@ -13,7 +13,14 @@ yet (game_trust.auto_apply_expert_labels; those stay unvalidated for a curator t
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 
-from beetlesgallery.beetles_app import fact_game_scores, game_label_check, game_scoring, morph_game_scores
+from beetlesgallery.beetles_app import (
+    fact_game_scores,
+    game_board,
+    game_label_check,
+    game_scoring,
+    morph_game_scores,
+    orient_game_scores,
+)
 from beetlesgallery.beetles_app.game_discoveries import find as find_discoveries
 from beetlesgallery.beetles_app.game_trust import auto_apply_expert_labels, recompute_skills
 
@@ -50,3 +57,7 @@ class Command(BaseCommand):
         # The visual anatomy game, Morphology: consensus pins and scores
         morph = morph_game_scores.rescore(players=ids)
         self.stdout.write(f"Morphology: {morph} answer{'s' if morph != 1 else ''} changed.")
+        # The beginner view-angle game, Orientation: consensus proposals, auto-apply, and scores
+        orient = orient_game_scores.rescore(players=ids)
+        self.stdout.write(f"Orientation: {orient} answer{'s' if orient != 1 else ''} changed.")
+        game_board.forget_board_cache()

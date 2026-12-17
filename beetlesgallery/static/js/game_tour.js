@@ -78,6 +78,8 @@
   const TIP_KEY = "game-report-tip-shown";
   function tipCount() { try { return Number(localStorage.getItem(TIP_KEY)) || 0; } catch (e) { return 0; } }
   function openTip() {
+    const recap = $("recap");
+    if (recap && !recap.classList.contains("hidden")) return;
     tip.classList.remove("hidden");
     tip.setAttribute("data-overlay-open", "");
     try { localStorage.setItem(TIP_KEY, String(tipCount() + 1)); } catch (e) { /* private mode */ }
@@ -117,6 +119,8 @@
     started = true;
     // give the photos a moment to lay out
     setTimeout(() => {
+      const recap = $("recap");
+      if (recap && !recap.classList.contains("hidden")) return;
       if (tour.dataset.first === "1") openTour();
       else if (tour.dataset.reportTip === "1" && tipCount() < 3) openTip();
     }, 350);

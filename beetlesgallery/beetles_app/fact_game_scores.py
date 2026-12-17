@@ -376,6 +376,8 @@ def _sync_player_scores(players):
     from .models import AnswerPoints, PlayerScore
     from .morph_game_models import MorphGameAnswer
     from .morph_game_rules import JUDGED as MORPH_JUDGED
+    from .orient_game_models import OrientGameAnswer
+    from .orient_game_rules import JUDGED as ORIENT_JUDGED
 
     pids = sorted(set(players))
     if not pids:
@@ -383,6 +385,12 @@ def _sync_player_scores(players):
     existing = sorted(get_user_model().objects.filter(id__in=pids).values_list("id", flat=True))
     if not existing:
         return
+
+    # Lock PlayerScore rows BEFORE reading answer tables to avoid lost updates under concurrency.
+    score_rows = list(PlayerScore.objects.select_for_update().filter(player_id__in=existing).order_by("player_id"))
+    if len(score_rows) < len(existing):
+        PlayerScore.objects.bulk_create([PlayerScore(player_id=pid) for pid in existing], ignore_conflicts=True)
+        score_rows = list(PlayerScore.objects.select_for_update().filter(player_id__in=existing).order_by("player_id"))
 
     img_by_player = defaultdict(list)
     for pid, when, idx, pts in (
@@ -408,16 +416,21 @@ def _sync_player_scores(players):
     ):
         morph_by_player[pid].append((when or created, pk, pts))
 
-    score_rows = list(PlayerScore.objects.select_for_update().filter(player_id__in=existing).order_by("player_id"))
-    if len(score_rows) < len(existing):
-        PlayerScore.objects.bulk_create([PlayerScore(player_id=pid) for pid in existing], ignore_conflicts=True)
-        score_rows = list(PlayerScore.objects.select_for_update().filter(player_id__in=existing).order_by("player_id"))
+    orient_by_player = defaultdict(list)
+    for pid, when, created, pk, pts in (
+        OrientGameAnswer.objects.filter(player_id__in=existing, choice__in=ORIENT_JUDGED)
+        .order_by("player_id", "answered_at", "pk")
+        .values_list("player_id", "answered_at", "created_at", "pk", "points")
+    ):
+        orient_by_player[pid].append((when or created, pk, pts))
+
     now = timezone.now()
     for row in score_rows:
         row.score = _chronological_score(
             img_by_player.get(row.player_id, ()),
             fact_by_player.get(row.player_id, ()),
             morph_by_player.get(row.player_id, ()),
+            orient_by_player.get(row.player_id, ()),
         )
         row.updated_at = now
     PlayerScore.objects.bulk_update(score_rows, ["score", "updated_at"], batch_size=500)
@@ -483,7 +496,11 @@ def rescore(cause="", *, subjects=None, questions=None, players=None, facts=None
             rows = FactGameAnswer.objects.select_for_update().filter(which, subject__in=about[start:start + CHUNK]).order_by("pk")
             changed += len(score(list(rows), cause))
     proved = count_again({player for _, player in pairs})
-    return changed + (follow(proved) if _again else 0)
+    out = changed + (follow(proved) if _again else 0)
+    if _again:
+        from . import game_board
+        game_board.forget_board_cache()
+    return out
 
 
 def follow(proved):

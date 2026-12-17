@@ -75,8 +75,17 @@ class GameCase(PageBehaviourCase):
     def post(self, name, body, *args):
         return self.client.post(reverse(name, args=args), json.dumps(body), content_type="application/json")
 
+    def unlock_mode(self, mode):
+        from beetlesgallery.beetles_app import game_levels
+        perk = game_levels.GAME_PERK.get(mode)
+        if perk and perk not in game_levels.for_player(self.user)["perks"]:
+            pref, _ = GamePreference.objects.get_or_create(player=self.user)
+            pref.kept_perks = sorted(set(pref.kept_perks or []) | {perk})
+            pref.save(update_fields=["kept_perks"])
+
     def play(self, mode):
         self.client.force_login(self.user)
+        self.unlock_mode(mode)
         res = self.post("game_start", {"mode": mode})
         self.assertEqual(res.status_code, 200, res.content)
         data = res.json()
@@ -91,6 +100,7 @@ class GamePageTests(GameCase):
 
     def test_pages_load_for_player(self):
         self.client.force_login(self.user)
+        self.unlock_mode("classify")
         for url in [reverse("game_home"), reverse("game_home") + "?sort=accuracy",
                     reverse("game_play", args=["classify"]), reverse("game_play", args=["pair"])]:
             with self.subTest(url=url):
@@ -120,6 +130,7 @@ class GamePageTests(GameCase):
 class RoundBuildingTests(GameCase):
     def test_no_playable_items(self):
         self.client.force_login(self.user)
+        self.unlock_mode("classify")
         self.assertEqual(self.post("game_start", {"mode": "classify"}).status_code, 404)
 
     def test_rois_without_boxes_or_deleted_are_not_used(self):

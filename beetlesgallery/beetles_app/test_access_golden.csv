@@ -105,14 +105,14 @@ fact_decide,GET,sign in,wrong method,wrong method,wrong method,wrong method,wron
 fact_decide,POST,sign in,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,to fact_changes,bad request,to fact_changes,to fact_changes,bad request
 fact_edit,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,wrong method
 fact_edit,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request,no access,no access,bad request
-fact_game,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
-fact_game,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+fact_game,GET,sign in,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks
+fact_game,POST,sign in,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks
 fact_game_answer,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
-fact_game_answer,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+fact_game_answer,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access
 fact_game_flag,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
-fact_game_flag,POST,sign in,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
+fact_game_flag,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access
 fact_game_next,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
-fact_game_next,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+fact_game_next,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access
 fact_vote,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 fact_vote,POST,sign in,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
 facts_bulk,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to taxonomy_data,no access,to taxonomy_data
@@ -147,10 +147,12 @@ game_item,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,pag
 game_item,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 game_leaderboard,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 game_leaderboard,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_orient_proposals,GET,sign in,no access,no access,page,page,no access,no access,no access,page,no access,no access,no access,no access,no access,no access,no access,page
+game_orient_proposals,POST,sign in,no access,no access,wrong method,wrong method,no access,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,wrong method
 game_past_review,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
 game_past_review,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
-game_play,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
-game_play,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_play,GET,sign in,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks
+game_play,POST,sign in,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks
 game_player_expertise,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 game_player_expertise,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 game_player_report,GET,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,admin sign in,page,page
@@ -173,8 +175,12 @@ game_report_roi,GET,sign in,wrong method,wrong method,wrong method,wrong method,
 game_report_roi,POST,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
 game_resolve_reports,GET,sign in,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
 game_resolve_reports,POST,sign in,no access,no access,bad request,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
+game_revert_orient_applied,GET,sign in,no access,no access,no access,wrong method,no access,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,wrong method
+game_revert_orient_applied,POST,sign in,no access,no access,no access,status 409,no access,no access,no access,status 409,no access,no access,no access,no access,no access,no access,no access,status 409
 game_review,GET,sign in,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings
 game_review,POST,sign in,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings,to game_settings
+game_review_orient_proposal,GET,sign in,no access,no access,no access,wrong method,no access,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,wrong method
+game_review_orient_proposal,POST,sign in,no access,no access,no access,bad request,no access,no access,no access,bad request,no access,no access,no access,no access,no access,no access,no access,bad request
 game_round_review,GET,sign in,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play
 game_round_review,POST,sign in,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play,to game_play
 game_scoring,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,page
@@ -284,10 +290,10 @@ login,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,
 login,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 logout,GET,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 logout,POST,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser,to image_browser
-morph_game,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
-morph_game,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+morph_game,GET,sign in,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks
+morph_game,POST,sign in,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks,to game_unlocks
 morph_game_answer,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
-morph_game_answer,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+morph_game_answer,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access
 morph_game_crop,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
 morph_game_crop,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 morph_game_export_csv,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
@@ -295,15 +301,25 @@ morph_game_export_csv,POST,sign in,wrong method,wrong method,wrong method,wrong 
 morph_game_export_json,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 morph_game_export_json,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 morph_game_flag,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
-morph_game_flag,POST,sign in,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
+morph_game_flag,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access
 morph_game_next,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
-morph_game_next,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+morph_game_next,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access
 morph_game_report_image,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
-morph_game_report_image,POST,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+morph_game_report_image,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access
 morphology_glossary,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 morphology_glossary,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 my_account,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 my_account,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+orient_game,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+orient_game,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+orient_game_answer,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+orient_game_answer,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+orient_game_crop,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
+orient_game_crop,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+orient_game_next,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+orient_game_next,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+orient_game_report_image,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
+orient_game_report_image,POST,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found
 password_reset,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 password_reset,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 password_reset_done,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page

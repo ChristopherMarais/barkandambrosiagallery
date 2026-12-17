@@ -2047,9 +2047,16 @@ def _forget_cached_taxonomy(sender, **kwargs):
     transaction.on_commit(clear_taxonomy_browser_cache)
 
 
+_ORIENTATION_ONLY_FIELDS = frozenset({"aspect", "last_updated_at", "last_updated_by"})
+
+
 @receiver([post_save, post_delete], sender=Beetles)
 @receiver([post_save, post_delete], sender=ImageAsset)
 def _forget_cached_taxonomy_counts(sender, **kwargs):
+    # Orientation-only aspect saves never alter taxonomy/image counts: avoid wiping sitewide taxonomy cache.
+    update_fields = kwargs.get("update_fields")
+    if sender is Beetles and update_fields and set(update_fields).issubset(_ORIENTATION_ONLY_FIELDS):
+        return
     from .views import clear_taxonomy_browser_cache
     clear_taxonomy_browser_cache()
     transaction.on_commit(clear_taxonomy_browser_cache)
@@ -2222,3 +2229,5 @@ from .fact_game_models import *   # noqa: E402,F401,F403
 from .species_draft_models import *   # noqa: E402,F401,F403
 # Morphology game: visual trait verification & body-part landmark annotation (its own file too)
 from .morph_game_models import MorphGameAnswer, MorphGamePlayer, MorphPartConsensus   # noqa: E402,F401
+# Orientation game: view-angle classification & curator/expert orientation reviews (its own file too)
+from .orient_game_models import OrientGameAnswer, OrientGamePlayer, OrientReview   # noqa: E402,F401

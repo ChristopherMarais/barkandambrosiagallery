@@ -73,7 +73,7 @@ class HelpAndFeedbackTests(ScoringCase):
     def test_the_discussions_link_is_on_home_help_and_the_recap(self):
         from django.urls import reverse
         self.client.force_login(self.user)
-        for url in (reverse("game_home"), reverse("game_how"), reverse("game_play", args=["classify"])):
+        for url in (reverse("game_home"), reverse("game_how"), reverse("game_play", args=["mixed"])):
             self.assertIn(self.URL, self.client.get(url).content.decode(), url)
 
     def test_the_help_page_explains_the_loop_levels_experts_and_leaderboard(self):
