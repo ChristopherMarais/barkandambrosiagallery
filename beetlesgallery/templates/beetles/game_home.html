@@ -252,7 +252,7 @@
     document.addEventListener("click", (e) => {
       const dismissLast = e.target.closest("[data-last-session-dismiss]");
       if (dismissLast) {
-        const banner = dismissLast.closest('[data-testid="last-session"]');
+        const banner = dismissLast.closest("section");
         if (banner) banner.remove();
         return;
       }

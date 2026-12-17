@@ -83,9 +83,10 @@ class TemplateVisualPolishStaticTests(SimpleTestCase):
         # Mobile daily-goal layout avoids dangling middot and aligns sibling pills
         self.assertIn('class="gh-pills grid grid-cols-1 sm:grid-cols-2 gap-3"', home)
         self.assertIn("whitespace-nowrap", home[home.index('data-testid="daily-goal"'):home.index('data-testid="daily-goal"') + 600])
-        # Dismissible last session banner
+        # Dismissible last session banner (keep data-testid="last-session" unique to the conditional section)
         self.assertIn('data-testid="last-session-dismiss"', home)
         self.assertIn("data-last-session-dismiss", home)
+        self.assertEqual(home.count('data-testid="last-session"'), 1)
         # Updated modal copy with full mode ladder and zero prose em-dashes
         modal = home[home.index('id="game-info-dialog"'):home.index("</dialog>")]
         for mode in ("Orientation", "Similarity", "Odd One Out", "Find Them All", "Naming", "Morphology", "Fact Check"):
