@@ -43,6 +43,11 @@
   background: #f9fafb;
 }
 
+.gmp.is-loading > .gmp-trigger {
+  opacity: 0.72;
+  cursor: wait;
+}
+
 .gmp-trigger-icon {
   flex: none;
   font-size: 0.875rem;

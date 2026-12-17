@@ -13,7 +13,8 @@
     return match ? decodeURIComponent(match[1]) : "";
   }
 
-  function showLoading() {
+  function showLoading(details) {
+    if (details) details.classList.add("is-loading");
     if (typeof window.showPageLoading === "function") {
       window.showPageLoading(true);
     } else if (typeof window.setTabLoading === "function") {
@@ -21,7 +22,16 @@
     }
   }
 
-  function navigateTo(url) {
+  function hideLoading(details) {
+    if (details) details.classList.remove("is-loading");
+    if (typeof window.hidePageLoading === "function") {
+      window.hidePageLoading();
+    } else if (typeof window.setTabLoading === "function") {
+      window.setTabLoading(false);
+    }
+  }
+
+  function navigateTo(url, details) {
     if (!url) return;
     try {
       var target = new URL(url, window.location.href);
@@ -29,10 +39,10 @@
       if (window.GameSession && typeof window.GameSession.markModeSwitch === "function") {
         window.GameSession.markModeSwitch();
       }
-      showLoading();
+      showLoading(details);
       window.location.assign(target.href);
     } catch (_err) {
-      /* ignore malformed URL */
+      hideLoading(details);
     }
   }
 
@@ -115,24 +125,12 @@
       }
     }
 
-    function playSingleMode(key, url, isClassic) {
+    function playSingleMode(key, url, isClassic, chosenLabel, chosenIcon) {
       details.open = false;
       setHint("");
+      if (chosenLabel) updateTrigger(chosenLabel, chosenIcon || "");
       if (!isClassic && switchMorphSubmodeInPlace(url)) {
         postPrefs(prefsUrl, { selected_modes: [key] }).catch(function () {});
-        return;
-      }
-      if (isClassic && typeof window.gameApplyMix === "function") {
-        postPrefs(prefsUrl, { selected_modes: [key] }).then(function (res) {
-          if (res.ok && res.data && res.data.prefs) {
-            syncFromPrefs(res.data.prefs);
-            window.gameApplyMix(res.data.prefs);
-          } else {
-            setHint((res.data && res.data.error) || "Could not switch game.");
-          }
-        }).catch(function () {
-          navigateTo(mixedUrl);
-        });
         return;
       }
       if (!isClassic) {
@@ -146,13 +144,30 @@
         } catch (_err) {
           /* fall through */
         }
+        showLoading(details);
         postPrefs(prefsUrl, { selected_modes: [key] }).catch(function () {}).then(function () {
-          navigateTo(targetUrl);
+          navigateTo(targetUrl, details);
+        });
+        return;
+      }
+      showLoading(details);
+      if (isClassic && typeof window.gameApplyMix === "function") {
+        postPrefs(prefsUrl, { selected_modes: [key] }).then(function (res) {
+          if (res.ok && res.data && res.data.prefs) {
+            syncFromPrefs(res.data.prefs);
+            return Promise.resolve(window.gameApplyMix(res.data.prefs)).finally(function () {
+              hideLoading(details);
+            });
+          }
+          hideLoading(details);
+          setHint((res.data && res.data.error) || "Could not switch game.");
+        }).catch(function () {
+          navigateTo(mixedUrl, details);
         });
         return;
       }
       postPrefs(prefsUrl, { selected_modes: [key] }).catch(function () {}).then(function () {
-        navigateTo(mixedUrl);
+        navigateTo(mixedUrl, details);
       });
     }
 
@@ -163,30 +178,39 @@
         return;
       }
       setHint("");
+      details.open = false;
+      showLoading(details);
       if (applyBtn) applyBtn.disabled = true;
       postPrefs(prefsUrl, { selected_modes: chosen }).then(function (res) {
         if (applyBtn) applyBtn.disabled = false;
         if (!res.ok) {
+          hideLoading(details);
+          details.open = true;
           setHint((res.data && res.data.error) || "Could not update game mix.");
           return;
         }
-        details.open = false;
         if (res.data && res.data.prefs) {
           syncFromPrefs(res.data.prefs);
         }
         if (res.data && res.data.redirect_url) {
-          if (!switchMorphSubmodeInPlace(res.data.redirect_url)) {
-            navigateTo(res.data.redirect_url);
+          if (switchMorphSubmodeInPlace(res.data.redirect_url)) {
+            hideLoading(details);
+          } else {
+            navigateTo(res.data.redirect_url, details);
           }
           return;
         }
         if (typeof window.gameApplyMix === "function" && res.data && res.data.prefs) {
-          window.gameApplyMix(res.data.prefs);
+          Promise.resolve(window.gameApplyMix(res.data.prefs)).finally(function () {
+            hideLoading(details);
+          });
           return;
         }
-        navigateTo(mixedUrl);
+        navigateTo(mixedUrl, details);
       }).catch(function () {
+        hideLoading(details);
         if (applyBtn) applyBtn.disabled = false;
+        details.open = true;
         setHint("Network error. Please try again.");
       });
     }
@@ -230,10 +254,7 @@
           var nm = document.createElement("span");
           nm.className = "gmp-row-name";
           nm.textContent = m.name;
-          var pill = document.createElement("span");
-          pill.className = "gmp-only-pill";
-          pill.textContent = "Play only";
-          btn.append(ic, nm, pill);
+          btn.append(ic, nm);
           row.append(wrap, btn);
         } else if (m.unlocked) {
           var box = row.querySelector(".gmp-check");
@@ -265,10 +286,13 @@
       var onlyBtn = event.target.closest("[data-gmp-only]");
       if (onlyBtn) {
         event.preventDefault();
+        var rowEl = onlyBtn.closest("[data-gmp-mode]");
         playSingleMode(
           onlyBtn.getAttribute("data-gmp-only"),
           onlyBtn.getAttribute("data-gmp-url"),
-          onlyBtn.getAttribute("data-gmp-classic") === "1"
+          onlyBtn.getAttribute("data-gmp-classic") === "1",
+          rowEl ? rowEl.getAttribute("data-gmp-name") : "",
+          rowEl ? rowEl.getAttribute("data-gmp-icon") : ""
         );
         return;
       }
