@@ -9,6 +9,7 @@ import json
 import re
 import shutil
 import subprocess
+from html.parser import HTMLParser
 from pathlib import Path
 from unittest import mock
 
@@ -176,6 +177,29 @@ class ModelKindBackendTests(ClassifyCase):
                 self.assertEqual(response.json()["model_kind"], expected)
 
 
+class _InlineScriptExtractor(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+        self._in_script = False
+        self._buf = []
+        self.blocks = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() == "script":
+            self._in_script = True
+            self._buf = []
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "script" and self._in_script:
+            self._in_script = False
+            self.blocks.append("".join(self._buf))
+            self._buf = []
+
+    def handle_data(self, data):
+        if self._in_script:
+            self._buf.append(data)
+
+
 class DualSliderJavaScriptTests(SimpleTestCase):
     @classmethod
     def setUpClass(cls):
@@ -187,8 +211,9 @@ class DualSliderJavaScriptTests(SimpleTestCase):
         if not node:
             self.skipTest("node is not available in this environment")
 
-        blocks = re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", self.source)
-        inline_blocks = [b for b in blocks if b.strip()]
+        parser = _InlineScriptExtractor()
+        parser.feed(self.source)
+        inline_blocks = [b for b in parser.blocks if b.strip()]
         self.assertGreaterEqual(len(inline_blocks), 1)
 
         for idx, raw_js in enumerate(inline_blocks):
