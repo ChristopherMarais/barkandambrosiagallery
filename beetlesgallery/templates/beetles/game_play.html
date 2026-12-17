@@ -4162,7 +4162,8 @@
     if ($("focus-sheet") && $("focus-sheet").classList.contains("flex")) return;
     if (MODE === "morph" || MODE === "fact") {
       const onResult = Boolean($("mixed-extra-inner") && $("mixed-extra-inner").querySelector("[data-testid='fg-result'], [data-testid='mg-result']"));
-      openMixedPrevious({ onResult });
+      const prevOpts = { onResult };
+      openMixedPrevious(prevOpts);
       return;
     }
     if (!$("back").disabled) showPrevious();
