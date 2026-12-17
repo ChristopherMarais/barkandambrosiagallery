@@ -116,7 +116,10 @@ class ImageAsset(models.Model):
         if deleted_by:
             self.last_updated_by = deleted_by
         self.save(update_fields=['is_deleted', 'deleted_at', 'last_updated_by', 'updated_at'])
-        
+
+        # Remove any manual Taxonomy Browser photo overrides pointing at this deleted image
+        SpeciesFeaturedImage.objects.filter(image_asset_id=self.id).delete()
+
         # Cascade soft-delete to associated Beetles/ROIs
         for beetle in self.specimens.filter(is_deleted=False):
             beetle.delete(deleted_by=deleted_by)
@@ -348,6 +351,8 @@ class Beetles(models.Model):
         if deleted_by:
             self.last_updated_by = deleted_by
         self.save(update_fields=['is_deleted', 'deleted_at', 'last_updated_by', 'last_updated_at'])
+        if self.image_asset_id and self.depicts_valid_name_id:
+            prune_stale_featured_for_species(self.image_asset_id, self.depicts_valid_name_id, deleted_beetle_id=self.id)
     
     def save(self, *args, **kwargs):
         """
@@ -2218,6 +2223,154 @@ def _forget_tuning(**kwargs):
 
 models.signals.post_save.connect(_forget_tuning, sender=GameTuning, dispatch_uid="game_tuning_saved")
 models.signals.post_delete.connect(_forget_tuning, sender=GameTuning, dispatch_uid="game_tuning_deleted")
+
+
+class SpeciesFeaturedImage(models.Model):
+    """
+    Manual representative-image override for a species in the Taxonomy Browser.
+    Keyed by valid_species_id (not a Taxon FK) so choices survive full taxonomy table reloads.
+    At most one manually featured ImageAsset exists per valid_species_id.
+    """
+
+    valid_species_id = models.CharField(max_length=255, unique=True, db_index=True)
+    image_asset = models.ForeignKey(
+        ImageAsset,
+        on_delete=models.CASCADE,
+        related_name="featured_for_species",
+    )
+    beetle = models.ForeignKey(
+        Beetles,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="featured_for_species",
+    )
+    chosen_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "species_featured_image"
+        ordering = ["valid_species_id"]
+        verbose_name = "Species featured image"
+        verbose_name_plural = "Species featured images"
+
+    def __str__(self):
+        return f"{self.valid_species_id} -> {self.image_asset_id}"
+
+
+def prune_stale_featured_for_species(image_asset_id, valid_species_id, *, deleted_beetle_id=None):
+    """
+    Remove a SpeciesFeaturedImage row for (image_asset_id, valid_species_id) when no live
+    Beetles ROI on that image still depicts that species. If another live ROI remains and the
+    stored beetle FK pointed to a removed/reassigned ROI, repoint beetle to the remaining ROI.
+    """
+    sid = (valid_species_id or "").strip()
+    if not image_asset_id or not sid:
+        return False
+    featured = SpeciesFeaturedImage.objects.filter(
+        valid_species_id=sid,
+        image_asset_id=image_asset_id,
+    ).first()
+    if featured is None:
+        return False
+    remaining = (
+        Beetles.objects.filter(
+            image_asset_id=image_asset_id,
+            image_asset__is_deleted=False,
+            is_deleted=False,
+            depicts_valid_name_id=sid,
+        )
+        .order_by("-bbox_is_validated", "id")
+        .first()
+    )
+    if remaining is None:
+        featured.delete()
+        return True
+    if deleted_beetle_id is not None and featured.beetle_id == deleted_beetle_id:
+        featured.beetle = remaining
+        featured.save(update_fields=["beetle", "updated_at"])
+    elif featured.beetle_id is None:
+        featured.beetle = remaining
+        featured.save(update_fields=["beetle", "updated_at"])
+    return False
+
+
+def live_featured_asset_ids_for_species(species_ids):
+    """
+    Return {valid_species_id: image_asset_id} for all requested species that have a live
+    SpeciesFeaturedImage (non-deleted ImageAsset + live non-deleted matching Beetles ROI).
+    Runs in a single SQL query.
+    """
+    clean_ids = {str(s).strip() for s in (species_ids or ()) if s and str(s).strip()}
+    if not clean_ids:
+        return {}
+    live_roi = models.Exists(
+        Beetles.objects.filter(
+            image_asset_id=models.OuterRef("image_asset_id"),
+            image_asset__is_deleted=False,
+            is_deleted=False,
+            depicts_valid_name_id=models.OuterRef("valid_species_id"),
+        )
+    )
+    return dict(
+        SpeciesFeaturedImage.objects.filter(
+            valid_species_id__in=clean_ids,
+            image_asset__is_deleted=False,
+        )
+        .annotate(_is_live=live_roi)
+        .filter(_is_live=True)
+        .values_list("valid_species_id", "image_asset_id")
+    )
+
+
+def live_featured_asset_id_for_species(valid_species_id):
+    """Return the live featured image_asset_id for one species, or None."""
+    sid = (valid_species_id or "").strip()
+    if not sid:
+        return None
+    return live_featured_asset_ids_for_species((sid,)).get(sid)
+
+
+def featured_species_status_for_image(image_asset_id, species_ids=None):
+    """
+    Return {valid_species_id: {"is_featured_for_species": bool, "other_featured_exists": bool, "scientific_name": str}}
+    for every valid species depicted on live ROIs of image_asset_id (plus any extra species_ids).
+    Runs in at most 2 lightweight queries (0 N+1).
+    """
+    rows = list(
+        Beetles.objects.filter(image_asset_id=image_asset_id, is_deleted=False)
+        .exclude(depicts_valid_name_id__isnull=True)
+        .exclude(depicts_valid_name_id="")
+        .select_related("taxon")
+        .values_list("depicts_valid_name_id", "taxon__scientific_name")
+        .distinct()
+    )
+    names = {}
+    for sid, sci_name in rows:
+        sid = (sid or "").strip()
+        if sid and sid not in names:
+            names[sid] = sci_name or ""
+    for sid in species_ids or ():
+        sid = (str(sid) if sid is not None else "").strip()
+        if sid and sid not in names:
+            names[sid] = ""
+    if not names:
+        return {}
+    holders = live_featured_asset_ids_for_species(names.keys())
+    return {
+        sid: {
+            "is_featured_for_species": holders.get(sid) == image_asset_id,
+            "other_featured_exists": holders.get(sid) is not None and holders.get(sid) != image_asset_id,
+            "scientific_name": names[sid],
+        }
+        for sid in sorted(names)
+    }
 
 
 class UserActiveSession(models.Model):

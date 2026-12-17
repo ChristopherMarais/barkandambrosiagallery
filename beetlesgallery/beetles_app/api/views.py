@@ -8,7 +8,13 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import FileResponse
 from django.db import transaction
 from django.utils import timezone
-from beetlesgallery.beetles_app.models import ImageAsset, Beetles, ImageLock
+from beetlesgallery.beetles_app.models import (
+    ImageAsset,
+    Beetles,
+    ImageLock,
+    live_featured_asset_ids_for_species,
+    prune_stale_featured_for_species,
+)
 from .. import roi_defaults
 from .. import label_history as roi_history
 from .serializers import ImageAssetSerializer, BeetlesSerializer, SpeciesSerializer
@@ -81,6 +87,12 @@ class ImageAssetViewSet(viewsets.ModelViewSet):
     queryset = ImageAsset.objects.filter(is_deleted=False)
     serializer_class = ImageAssetSerializer
     permission_classes = [IsStaffUser] # Required so only staff can validate/update
+
+    def get_serializer_context(self):
+        ctx = super().get_serializer_context()
+        if self.action in ('retrieve', 'update', 'partial_update'):
+            ctx['include_featured_species'] = True
+        return ctx
 
     # --> NEW: Soft delete attribution
     def perform_destroy(self, instance):
@@ -283,6 +295,28 @@ class BeetlesViewSet(viewsets.ModelViewSet):
     serializer_class = BeetlesSerializer
     permission_classes = [IsStaffUser]
 
+    def get_serializer_context(self):
+        ctx = super().get_serializer_context()
+        holders = getattr(self, '_featured_holders', None)
+        if holders is not None:
+            ctx['featured_holders'] = holders
+        return ctx
+
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        items = list(page) if page is not None else list(queryset)
+        self._featured_holders = live_featured_asset_ids_for_species(
+            obj.depicts_valid_name_id for obj in items if obj.depicts_valid_name_id
+        )
+        try:
+            serializer = self.get_serializer(items, many=True)
+            if page is not None:
+                return self.get_paginated_response(serializer.data)
+            return Response(serializer.data)
+        finally:
+            self._featured_holders = None
+
     def get_queryset(self):
         queryset = Beetles.objects.select_related(
             'image_asset',
@@ -354,6 +388,9 @@ class BeetlesViewSet(viewsets.ModelViewSet):
         require_box_fields_only(self.request, serializer.initial_data)
         if validation_change(serializer.initial_data, serializer.instance, "bbox_is_validated"):
             require_validate(self.request)
+        old_species_id = (serializer.instance.depicts_valid_name_id or "").strip()
+        old_image_id = serializer.instance.image_asset_id
+        old_beetle_id = serializer.instance.id
         serializer.instance._name_by_hand = True   # a curator's name always shows (identification.py)
         # 3. If frontend sends a PATCH setting bbox to null (Last ROI Deletion)
         if 'bbox_x' in serializer.validated_data and serializer.validated_data.get('bbox_x') is None:
@@ -369,20 +406,24 @@ class BeetlesViewSet(viewsets.ModelViewSet):
             return
 
         if serializer.validated_data.get('bbox_is_validated') is True:
-            serializer.save(
+            updated = serializer.save(
                 bbox_validated_by=self.request.user,
                 bbox_validated_at=timezone.now(),
                 last_updated_by=self.request.user
             )
         elif serializer.validated_data.get('bbox_is_validated') is False:
-            serializer.save(
+            updated = serializer.save(
                 bbox_validated_by=None,
                 bbox_validated_at=None,
                 bbox_is_validated=False,
                 last_updated_by=self.request.user
             )
         else:
-            serializer.save(last_updated_by=self.request.user)
+            updated = serializer.save(last_updated_by=self.request.user)
+
+        new_species_id = (updated.depicts_valid_name_id or "").strip()
+        if old_species_id and old_species_id != new_species_id and old_image_id:
+            prune_stale_featured_for_species(old_image_id, old_species_id, deleted_beetle_id=old_beetle_id)
 
     @action(detail=True, methods=['post'], permission_classes=[IsStaffUser], url_path='unvalidate')
     def unvalidate(self, request, pk=None):
@@ -440,6 +481,7 @@ class BeetlesViewSet(viewsets.ModelViewSet):
                             status=status.HTTP_400_BAD_REQUEST)
         if not Taxon.objects.filter(valid_species_id=species).exists():
             return Response({'error': 'That species is not in the species list.'}, status=status.HTTP_400_BAD_REQUEST)
+        old_species_id = (beetle.depicts_valid_name_id or '').strip()
         beetle.depicts_valid_name_id = species
         beetle.label_source = Beetles.LabelSource.EXPERT
         beetle.label_source_detail = f'IBBI-AI suggestion accepted by {request.user.username}'[:255]
@@ -447,6 +489,8 @@ class BeetlesViewSet(viewsets.ModelViewSet):
         beetle._name_by_hand = True   # a curator's choice always shows (identification.py)
         beetle._change_reason = f'Accepted the IBBI-AI suggestion ({prediction.model_name})'[:100]
         beetle.save()
+        if old_species_id and old_species_id != species and beetle.image_asset_id:
+            prune_stale_featured_for_species(beetle.image_asset_id, old_species_id, deleted_beetle_id=beetle.id)
         return Response(self.get_serializer(beetle).data)
 
     @action(detail=False, methods=['patch'], url_path='bulk-update')
@@ -466,7 +510,7 @@ class BeetlesViewSet(viewsets.ModelViewSet):
         )
         instance_map = {str(inst.id): inst for inst in instances}
 
-        results = []
+        saved_instances = []
         invalid = None
         try:
             # 2. Open a single database transaction
@@ -483,8 +527,15 @@ class BeetlesViewSet(viewsets.ModelViewSet):
 
                         # 4. Route through perform_update to trigger your existing Validation/Ghost ROI logic!
                         self.perform_update(serializer)
+                        saved_instances.append(serializer.instance)
 
-                        results.append(serializer.data)
+            self._featured_holders = live_featured_asset_ids_for_species(
+                obj.depicts_valid_name_id for obj in saved_instances if obj.depicts_valid_name_id
+            )
+            try:
+                results = self.get_serializer(saved_instances, many=True).data
+            finally:
+                self._featured_holders = None
 
             return Response(results, status=status.HTTP_200_OK)
         except _RollBack:

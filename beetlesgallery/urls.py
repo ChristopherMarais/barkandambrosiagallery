@@ -150,6 +150,7 @@ urlpatterns = [
     path('tools/key/step/', knowledge_key_views.key_step, name='ai_key_step'),
     path('tools/key/tree/', knowledge_key_views.key_tree, name='ai_key_tree'),
     path('tools/annotate/', beetles_views.tool_annotate, name='tool_annotate'),
+    path('tools/annotate/featured-species-photo/', beetles_views.toggle_species_featured_photo, name='toggle_species_featured_photo'),
     path('tools/predictions/', beetles_views.upload_predictions, name='upload_predictions'),
     path('tools/predictions/<uuid:job_id>/', beetles_views.upload_predictions_status, name='upload_predictions_status'),
     path('tools/bulk-validate/', bulk_validate.bulk_validate, name='bulk_validate'),

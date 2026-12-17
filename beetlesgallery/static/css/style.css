@@ -1083,6 +1083,9 @@
   .cursor-default {
     cursor: default;
   }
+  .cursor-not-allowed {
+    cursor: not-allowed;
+  }
   .cursor-pointer {
     cursor: pointer;
   }
@@ -1580,6 +1583,12 @@
     background-color: color-mix(in srgb, #f0fdf4 40%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-green-50) 40%, transparent);
+    }
+  }
+  .bg-green-50\/70 {
+    background-color: color-mix(in srgb, #f0fdf4 70%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-green-50) 70%, transparent);
     }
   }
   .bg-green-100 {

@@ -36,7 +36,10 @@ from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_R
                     BROWSE_IMAGES, BULK_FACTS, FACTS, FLAG_IMAGES, LOAD_DATA, MY_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE,
                     TAXONOMY_EDIT_AREAS, UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
 from .csv_columns import modern_columns
-from .models import Beetles, UploadBatch, DownloadJob, UpdateBatch, ImageAsset, KnowledgeEdit, KnowledgeRelease
+from .models import (
+    Beetles, UploadBatch, DownloadJob, UpdateBatch, ImageAsset, ImageLock,
+    KnowledgeEdit, KnowledgeRelease, SpeciesFeaturedImage, live_featured_asset_id_for_species,
+)
 from .schema import REQUIRED_COLS, MAX_ROWS
 from .forms import TailwindUserCreationForm, PasswordChangeFormStyled, ValidSpeciesUploadForm, DescribedNamesUploadForm
 from .predictions import import_predictions, suggestions_for
@@ -2386,6 +2389,158 @@ def tool_annotate(request):
         'can_validate': has_area(request.user, VALIDATE),
         'can_ai_recommend': has_area(request.user, AI_RECOMMEND),
         'filter_groups': filter_context
+    })
+
+
+def _parse_bool_flag(raw):
+    if isinstance(raw, bool):
+        return raw
+    if raw is None:
+        return None
+    text = str(raw).strip().lower()
+    if text in ("true", "1", "yes", "on"):
+        return True
+    if text in ("false", "0", "no", "off"):
+        return False
+    return None
+
+
+@area_required(ANNOTATE, on_denied="json")
+def toggle_species_featured_photo(request):
+    """
+    Set or clear a manual representative Taxonomy Browser photo for a species.
+    POST /tools/annotate/featured-species-photo/
+    Accepts JSON or form POST: image_asset_id (or beetle_id), valid_species_id, featured (true/false).
+    """
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+
+    if request.content_type and "application/json" in request.content_type.lower():
+        try:
+            data = json.loads((request.body or b"{}").decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return JsonResponse({"ok": False, "error": "Invalid JSON payload."}, status=400)
+        if not isinstance(data, dict):
+            return JsonResponse({"ok": False, "error": "Expected a JSON object."}, status=400)
+    else:
+        data = request.POST
+
+    image_asset_id = str(data.get("image_asset_id") or "").strip()
+    beetle_id = str(data.get("beetle_id") or "").strip()
+    valid_species_id = str(data.get("valid_species_id") or "").strip()
+    featured = _parse_bool_flag(data.get("featured"))
+
+    if not image_asset_id and not beetle_id:
+        return JsonResponse({"ok": False, "error": "image_asset_id or beetle_id is required."}, status=400)
+    if not valid_species_id:
+        return JsonResponse(
+            {"ok": False, "error": "Select and save a species before setting a taxonomy photo."},
+            status=400,
+        )
+    if featured is None:
+        return JsonResponse({"ok": False, "error": "featured must be true or false."}, status=400)
+
+    req_beetle = None
+    asset = None
+    if beetle_id:
+        try:
+            parsed_beetle_id = uuid.UUID(beetle_id)
+        except ValueError:
+            return JsonResponse({"ok": False, "error": "Invalid beetle_id."}, status=400)
+        req_beetle = (
+            Beetles.objects.select_related("image_asset")
+            .filter(id=parsed_beetle_id, is_deleted=False, image_asset__is_deleted=False)
+            .first()
+        )
+        if req_beetle is None or req_beetle.image_asset is None:
+            return JsonResponse({"ok": False, "error": "ROI or image not found."}, status=404)
+        asset = req_beetle.image_asset
+        if image_asset_id:
+            try:
+                parsed_asset_id = uuid.UUID(image_asset_id)
+            except ValueError:
+                return JsonResponse({"ok": False, "error": "Invalid image_asset_id."}, status=400)
+            if asset.id != parsed_asset_id:
+                return JsonResponse({"ok": False, "error": "ROI does not belong to this image."}, status=400)
+    else:
+        try:
+            parsed_asset_id = uuid.UUID(image_asset_id)
+        except ValueError:
+            return JsonResponse({"ok": False, "error": "Invalid image_asset_id."}, status=400)
+        asset = ImageAsset.objects.filter(id=parsed_asset_id, is_deleted=False).first()
+        if asset is None:
+            return JsonResponse({"ok": False, "error": "Image not found."}, status=404)
+
+    lock = ImageLock.objects.filter(image_asset=asset).select_related("locked_by").first()
+    if lock and lock.locked_by_id != request.user.id and not lock.is_expired():
+        return JsonResponse(
+            {"ok": False, "error": f"Being edited by {lock.locked_by.username}."},
+            status=409,
+        )
+
+    if req_beetle is not None and (req_beetle.depicts_valid_name_id or "").strip() == valid_species_id:
+        matching_beetle = req_beetle
+    else:
+        matching_beetle = (
+            Beetles.objects.filter(
+                image_asset=asset,
+                is_deleted=False,
+                depicts_valid_name_id=valid_species_id,
+            )
+            .order_by("-bbox_is_validated", "id")
+            .first()
+        )
+    if matching_beetle is None:
+        return JsonResponse(
+            {
+                "ok": False,
+                "error": "This image does not have a saved ROI for that species. Save the species assignment first.",
+            },
+            status=400,
+        )
+
+    replaced_previous = False
+    with transaction.atomic():
+        existing = (
+            SpeciesFeaturedImage.objects.select_for_update()
+            .filter(valid_species_id=valid_species_id)
+            .first()
+        )
+        if featured:
+            if existing is not None and existing.image_asset_id != asset.id:
+                replaced_previous = Beetles.objects.filter(
+                    image_asset_id=existing.image_asset_id,
+                    image_asset__is_deleted=False,
+                    is_deleted=False,
+                    depicts_valid_name_id=valid_species_id,
+                ).exists()
+            SpeciesFeaturedImage.objects.update_or_create(
+                valid_species_id=valid_species_id,
+                defaults={
+                    "image_asset": asset,
+                    "beetle": matching_beetle,
+                    "chosen_by": request.user,
+                },
+            )
+        else:
+            if existing is not None and existing.image_asset_id == asset.id:
+                existing.delete()
+
+    taxonomy_cache.bump_media_version()
+
+    other_featured_exists = False
+    if not featured:
+        other_holder = live_featured_asset_id_for_species(valid_species_id)
+        other_featured_exists = other_holder is not None and other_holder != asset.id
+
+    return JsonResponse({
+        "ok": True,
+        "featured": featured,
+        "valid_species_id": valid_species_id,
+        "replaced_previous": replaced_previous,
+        "other_featured_exists": other_featured_exists,
+        "image_asset_id": str(asset.id),
+        "beetle_id": str(matching_beetle.id),
     })
 
 

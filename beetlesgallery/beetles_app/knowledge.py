@@ -27,7 +27,7 @@ from .knowledge_models import (KnowledgeConflict, KnowledgeDescription, Knowledg
 from .knowledge_people import add_votes, editable_sections, opened
 from .knowledge_shared import KINDS, TRAIT, is_placeholder_name, place_steps, steps
 from .knowledge_words import ADDABLE
-from .models import Beetles, ImageAsset, Synonym, Taxon
+from .models import Beetles, ImageAsset, SpeciesFeaturedImage, Synonym, Taxon
 from .morph_glossary import MORPH_ATTRIBUTE_TERMS, MORPH_BODY_TERMS, build_morph_glossary  # noqa: F401 (re-exported)
 
 S = KnowledgeFact.Section
@@ -748,17 +748,43 @@ def _card(file, sha256, asset_id=None):
     return image_previews.card_preview_url_for(asset_id, file, sha256)
 
 
-PHOTO_PRIORITY_ORDER = ("pref_validated", "pref_not_single", "pref_is_label", "pref_not_dorsal", "beetles", "id")
+PHOTO_PRIORITY_ORDER = (
+    "pref_featured",
+    "pref_validated",
+    "pref_not_single",
+    "pref_is_label",
+    "pref_not_dorsal",
+    "beetles",
+    "id",
+)
+PHOTO_THUMB_PRIORITY_ORDER = (
+    "pref_featured",
+    "pref_no_thumb",
+    "pref_validated",
+    "pref_not_single",
+    "pref_is_label",
+    "pref_not_dorsal",
+    "beetles",
+    "id",
+)
 
 
 def photo_priority_qs(qs):
     """
     Annotate a Beetles queryset with representative example-image priority fields (0 N+1 queries):
+      0. Manually chosen featured photo for this species (SpeciesFeaturedImage)
       1. Validated (image_asset__is_validated=True)
       2. Single beetle (beetles == 1 AND image_asset__image_has_multiple_individuals != True)
       3. Not a label (aspect does not contain "label", case-insensitive)
       4. Dorsal / top-down view (aspect contains "dorsal", case-insensitive)
     """
+    featured_match = Exists(
+        SpeciesFeaturedImage.objects.filter(
+            valid_species_id=OuterRef("depicts_valid_name_id"),
+            image_asset_id=OuterRef("image_asset_id"),
+            image_asset__is_deleted=False,
+        )
+    )
     beetle_count = Coalesce(
         Subquery(
             Beetles.objects.filter(image_asset_id=OuterRef("image_asset_id"), is_deleted=False)
@@ -771,6 +797,11 @@ def photo_priority_qs(qs):
     )
     return qs.annotate(
         beetles=beetle_count,
+        pref_featured=Case(
+            When(featured_match, then=Value(0)),
+            default=Value(1),
+            output_field=IntegerField(),
+        ),
         pref_validated=Case(
             When(image_asset__is_validated=True, then=Value(0)),
             default=Value(1),
@@ -806,7 +837,7 @@ def images(species_id):
             output_field=IntegerField(),
         )
     )
-    rows = qs.order_by("pref_no_thumb", *PHOTO_PRIORITY_ORDER).values_list(
+    rows = qs.order_by(*PHOTO_THUMB_PRIORITY_ORDER).values_list(
         "image_asset_id", "id", "image_asset__thumb_small", "image_asset__image_file", "image_asset__image_sha256",
         "bbox_x", "bbox_y", "bbox_width", "bbox_height",
     )
@@ -855,7 +886,7 @@ def _thumbs(rank, name):
         key, first = "taxon__valid_species_id", "taxon_id"
     else:
         key = first = f"taxon__{below}"
-    order = (first, "pref_no_thumb", *PHOTO_PRIORITY_ORDER)
+    order = (first, *PHOTO_THUMB_PRIORITY_ORDER)
     return {
         one: (_thumb(thumb), _card(file, sha256, asset_id))
         for one, asset_id, thumb, file, sha256 in found.order_by(*order).distinct(first)
@@ -878,7 +909,7 @@ def subfamily_thumbs():
             output_field=IntegerField(),
         )
     )
-    order = ("taxon__subfamily", "pref_no_thumb", *PHOTO_PRIORITY_ORDER)
+    order = ("taxon__subfamily", *PHOTO_THUMB_PRIORITY_ORDER)
     return {
         sf: (_thumb(thumb), _card(file, sha256, asset_id))
         for sf, asset_id, thumb, file, sha256 in found.order_by(*order).distinct("taxon__subfamily").values_list(

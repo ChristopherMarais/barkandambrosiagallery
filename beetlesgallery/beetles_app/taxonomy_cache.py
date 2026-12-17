@@ -455,7 +455,7 @@ def get_species_images(species_id):
 
     rows = (
         _species_images_base_qs(species_id=species_id)
-        .order_by("pref_no_thumb", *knowledge.PHOTO_PRIORITY_ORDER)
+        .order_by(*knowledge.PHOTO_THUMB_PRIORITY_ORDER)
         .values_list(
             "depicts_valid_name_id",
             "id",
@@ -481,7 +481,7 @@ def warm_species_images(chunk_size=500):
     media_ver = get_media_version()
     rows = (
         _species_images_base_qs(species_id=None)
-        .order_by("depicts_valid_name_id", "pref_no_thumb", *knowledge.PHOTO_PRIORITY_ORDER)
+        .order_by("depicts_valid_name_id", *knowledge.PHOTO_THUMB_PRIORITY_ORDER)
         .values_list(
             "depicts_valid_name_id",
             "id",
@@ -1757,7 +1757,7 @@ def _collect_taxonomy_preview_targets(max_species_thumbs=12):
     for rank_field in ("taxon__subfamily", "taxon__tribe", "taxon__subtribe", "taxon__genus"):
         rows = (
             base_group_qs.filter(**{f"{rank_field}__gt": ""})
-            .order_by(rank_field, "pref_no_thumb", *knowledge.PHOTO_PRIORITY_ORDER)
+            .order_by(rank_field, *knowledge.PHOTO_THUMB_PRIORITY_ORDER)
             .distinct(rank_field)
             .values_list("image_asset_id", "image_asset__image_file", "image_asset__image_sha256")
         )
@@ -1766,7 +1766,7 @@ def _collect_taxonomy_preview_targets(max_species_thumbs=12):
 
     species_rows = (
         _species_images_base_qs(species_id=None)
-        .order_by("depicts_valid_name_id", "pref_no_thumb", *knowledge.PHOTO_PRIORITY_ORDER)
+        .order_by("depicts_valid_name_id", *knowledge.PHOTO_THUMB_PRIORITY_ORDER)
         .values_list(
             "depicts_valid_name_id",
             "image_asset_id",
@@ -1905,6 +1905,14 @@ def warm_taxonomy_previews(max_species_thumbs=12, limit=0):
 
 # --- Event-driven invalidation signals ---------------------------------------------------------------
 
+def _on_featured_image_changed(sender, **kwargs):
+    bump_media_version(warm=False)
+    try:
+        transaction.on_commit(bump_media_version)
+    except Exception:
+        pass
+
+
 def _on_synonym_changed(sender, **kwargs):
     bump_taxa_version(warm=False)
     try:
@@ -1949,8 +1957,11 @@ def register_signals():
         KnowledgeTaxon,
         KnowledgeVote,
     )
-    from .models import Synonym
+    from .models import SpeciesFeaturedImage, Synonym
     from .morph_game_models import MorphPartConsensus
+
+    post_save.connect(_on_featured_image_changed, sender=SpeciesFeaturedImage, dispatch_uid="taxonomy_cache_featured_save")
+    post_delete.connect(_on_featured_image_changed, sender=SpeciesFeaturedImage, dispatch_uid="taxonomy_cache_featured_delete")
 
     post_save.connect(_on_synonym_changed, sender=Synonym, dispatch_uid="taxonomy_cache_synonym_save")
     post_delete.connect(_on_synonym_changed, sender=Synonym, dispatch_uid="taxonomy_cache_synonym_delete")
