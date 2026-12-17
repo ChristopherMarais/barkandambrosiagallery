@@ -1,15 +1,17 @@
 (function () {
   "use strict";
 
-  var configEl = document.getElementById("tk-config");
-  if (!configEl) return;
+  var rootEl = document.getElementById("taxonomy-key-page");
+  if (!rootEl) return;
 
-  var CONFIG;
-  try {
-    CONFIG = JSON.parse(configEl.textContent);
-  } catch (err) {
-    return;
-  }
+  var STEP_URL = rootEl.getAttribute("data-step-url") || "";
+  var TREE_URL = rootEl.getAttribute("data-tree-url") || "";
+  var GLOSSARY_URL = rootEl.getAttribute("data-glossary-url") || "";
+  var INITIAL_VIEW = rootEl.getAttribute("data-initial-view") || "step";
+  var RAW_CANDIDATES = (rootEl.getAttribute("data-initial-candidates") || "").trim();
+  var INITIAL_CANDIDATES = RAW_CANDIDATES
+    ? RAW_CANDIDATES.split(",").map(function (s) { return s.trim(); }).filter(Boolean)
+    : null;
 
   var csrfMeta = document.querySelector('meta[name="csrf-token"]');
   var CSRF_TOKEN = csrfMeta ? csrfMeta.getAttribute("content") : "";
@@ -53,21 +55,19 @@
     glossarySearch: document.getElementById("tk-glossary-search"),
     glossaryAllStatus: document.getElementById("tk-glossary-all-status"),
     glossaryAllList: document.getElementById("tk-glossary-all-list"),
-    glossarySourcesWrap: document.getElementById("tk-glossary-sources-wrap"),
-    glossarySources: document.getElementById("tk-glossary-sources"),
   };
 
   var state = {
-    view: CONFIG.initial_view === "tree" ? "tree" : "step",
-    scope: (CONFIG.initial_step && CONFIG.initial_step.scope) || "",
-    sex: (CONFIG.initial_step && CONFIG.initial_step.sex) || "",
-    sourceMode: (CONFIG.initial_step && CONFIG.initial_step.source_mode) || "all",
-    includeUnrecorded: Boolean(CONFIG.initial_step && CONFIG.initial_step.include_unrecorded),
-    candidateSubjects: CONFIG.candidate_subjects || null,
+    view: INITIAL_VIEW === "tree" ? "tree" : "step",
+    scope: "",
+    sex: "",
+    sourceMode: "all",
+    includeUnrecorded: false,
+    candidateSubjects: INITIAL_CANDIDATES,
     path: [],
     skipped: [],
     preferredChar: "",
-    stepData: CONFIG.initial_step || null,
+    stepData: null,
     treeData: null,
     treeCache: {},
     fullGlossaryTerms: null,
@@ -258,7 +258,7 @@
     if (state.candidateSubjects) {
       payload.candidate_subjects = state.candidateSubjects;
     }
-    return postJson(CONFIG.step_url, payload)
+    return postJson(STEP_URL, payload)
       .then(function (data) {
         if (seq !== state.requestSeq) return;
         state.stepData = data;
@@ -303,7 +303,7 @@
     if (state.candidateSubjects) {
       payload.candidate_subjects = state.candidateSubjects;
     }
-    return postJson(CONFIG.tree_url, payload)
+    return postJson(TREE_URL, payload)
       .then(function (data) {
         if (seq !== state.requestSeq) return;
         state.treeCache[sig] = data;
@@ -988,33 +988,6 @@
     });
   }
 
-  function renderGlossarySources() {
-    var sources = CONFIG.glossary_sources || [];
-    if (!sources.length) {
-      els.glossarySourcesWrap.classList.add("hidden");
-      return;
-    }
-    els.glossarySourcesWrap.classList.remove("hidden");
-    clearNode(els.glossarySources);
-    sources.forEach(function (src) {
-      var li = document.createElement("li");
-      var safeSrc = safeHttpUrl(src.url);
-      if (safeSrc) {
-        var a = document.createElement("a");
-        a.href = safeSrc;
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
-        a.textContent = src.citation;
-        li.appendChild(a);
-        li.appendChild(document.createTextNode(" "));
-        li.appendChild(icon("fi-rr-arrow-up-right-from-square", "text-xs"));
-      } else {
-        li.textContent = src.citation;
-      }
-      els.glossarySources.appendChild(li);
-    });
-  }
-
   function openGlossaryModal(charLabel, matchedTerms) {
     els.glossaryHeading.textContent = "Terms for " + charLabel;
     if (matchedTerms && matchedTerms.length) {
@@ -1057,7 +1030,7 @@
     }
     els.glossaryAllStatus.textContent = "Loading";
     els.glossaryAllStatus.classList.remove("hidden");
-    fetch(CONFIG.glossary_url, { credentials: "same-origin" })
+    fetch(GLOSSARY_URL, { credentials: "same-origin" })
       .then(function (resp) {
         if (!resp.ok) throw new Error("Failed to load glossary.");
         return resp.json();
@@ -1112,7 +1085,10 @@
 
   function init() {
     captureScopeCatalog();
-    renderGlossarySources();
+    state.scope = els.scopeSelect ? els.scopeSelect.value : "";
+    state.sex = els.sexSelect ? els.sexSelect.value : "";
+    state.sourceMode = els.sourceSelect ? els.sourceSelect.value : "all";
+    state.includeUnrecorded = Boolean(els.unrecordedCheck && els.unrecordedCheck.checked);
 
     if (els.scopeSearch) {
       els.scopeSearch.addEventListener("input", function () {
@@ -1187,9 +1163,10 @@
       els.glossarySearch.addEventListener("input", filterFullGlossary);
     }
 
-    renderStepView();
     if (state.view === "tree") {
       fetchTree();
+    } else {
+      fetchStep();
     }
   }
 

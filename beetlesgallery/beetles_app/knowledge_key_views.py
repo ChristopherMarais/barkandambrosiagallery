@@ -13,7 +13,6 @@ import json
 from django.contrib.auth.views import redirect_to_login
 from django.http import JsonResponse
 from django.shortcuts import render
-from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -91,38 +90,21 @@ def key_page(request):
     candidate_subjects = _parse_candidate_subjects(request.GET.get("candidates"))
 
     scopes = builder.available_scopes()
-    initial_step = builder.evaluate_step(
-        scope=scope,
-        sex=sex,
-        source_mode=source_mode,
-        include_unrecorded=include_unrecorded,
-        candidate_subjects=candidate_subjects,
-    )
-
-    config = {
-        "step_url": reverse("ai_key_step"),
-        "tree_url": reverse("ai_key_tree"),
-        "glossary_url": reverse("morphology_glossary"),
-        "initial_view": initial_view,
-        "max_tree_species": builder.MAX_TREE_SPECIES,
-        "candidate_subjects": candidate_subjects,
-        "initial_step": initial_step,
-        "glossary_sources": list(morph_glossary.MORPH_GLOSSARY_SOURCES),
-    }
+    initial_candidates_csv = ",".join(candidate_subjects) if candidate_subjects else ""
 
     return render(
         request,
         "beetles/taxonomy_key.html",
         {
             "scopes": scopes,
-            "initial_scope": initial_step["scope"],
-            "initial_sex": initial_step["sex"],
-            "initial_source_mode": initial_step["source_mode"],
+            "initial_scope": scope,
+            "initial_sex": sex,
+            "initial_source_mode": source_mode,
             "initial_include_unrecorded": include_unrecorded,
             "initial_view": initial_view,
-            "initial_step": initial_step,
+            "initial_candidates_csv": initial_candidates_csv,
+            "glossary_sources": morph_glossary.MORPH_GLOSSARY_SOURCES,
             "max_tree_species": builder.MAX_TREE_SPECIES,
-            "key_config": config,
         },
     )
 
