@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="{% static 'css/game_exit_modal.css' %}">
 <link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">
 <link rel="stylesheet" href="{% static 'css/flag_fact_modal.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_popups.css' %}">
 <style>
   /* The game is one fixed screen: header, photos, answer panel. Nothing moves between beetles, so the buttons are
      always exactly where your thumb left them. */
@@ -366,15 +367,6 @@
   #chip.lit #chip-flame { color: inherit !important; filter: drop-shadow(0 0 3px rgba(255,255,255,.8)); }
   #chip.lit { box-shadow: 0 0 10px rgba(107,114,128,.5); }
   #chip.lit.scale-glow { box-shadow: 0 0 0 1px #166534, 0 0 12px rgba(34,197,94,.9); }
-  /* A new level: a pop-up in the middle of the screen, in the level's colour on the scale */
-  .level-pop { position: fixed; inset: 0; z-index: 97; display: flex; align-items: center; justify-content: center; padding: 1rem; pointer-events: none; }
-  .level-pop-card { max-width: min(22rem, 92vw); padding: 1.25rem 1.5rem; border-radius: 1.25rem; background: #fff; text-align: center;
-                    box-shadow: 0 12px 40px rgba(0,0,0,.25); border-top: 6px solid var(--level-colour, #6b7280);
-                    transition: opacity .35s, transform .35s; opacity: 0; transform: scale(.9); }
-  .level-pop.shown .level-pop-card { opacity: 1; transform: none; }
-  .level-pop-badge { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-width: 4rem; height: 2.75rem; padding: 0 1rem;
-                     border-radius: .9rem; font-size: 1.375rem; font-weight: 800; }
-  @media (prefers-reduced-motion: reduce) { .level-pop-card { transition: none; transform: none; } }
   #chip.pop { animation: chip-pop .6s ease; }
   @keyframes chip-pop { 40% { transform: scale(1.18); } }
   /* The review after an answer (#488): it takes the answer's place in the panel until Next; the photos get marks */
@@ -616,8 +608,8 @@
   /* Every icon dead centre in its pill or round button (r7, owner): an icon font's glyph sits on the text's baseline,
      in a line box taller than the glyph, so it drifts off the middle. Each icon is a box of its own, exactly its
      glyph's height (line-height 1), and the pills centre their content both ways. Hidden icons stay hidden. */
-  :is(#game, #lightbox, #recap, #toasts, .level-pop) .fi:not(.hidden) { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
-  :is(#game, #lightbox, #recap, #toasts, .level-pop) .fi::before { display: block; line-height: 1; }
+  :is(#game, #lightbox, #recap, #toasts, .gp-popups) .fi:not(.hidden) { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+  :is(#game, #lightbox, #recap, #toasts, .gp-popups) .fi::before { display: block; line-height: 1; }
   #light-btn, .more-chip, #chip, #combo, #level-chip, #focus-btn, #lb-light, .flag-badge, .rv-seen { justify-content: center; }
   #lightbox > button[aria-label="Close"], .lb-nav { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
 
@@ -950,8 +942,8 @@
   </div>
 </div>
 
-<!-- Little celebrations (levels, goals, streaks): they never mention the score -->
-<div id="toasts" style="position:fixed;top:4rem;left:0;right:0;z-index:96;display:flex;flex-direction:column;align-items:center;gap:0.5rem;pointer-events:none"></div>
+<!-- Little celebrations (levels, badges, goals, streaks): they never mention the score -->
+<div id="toasts" class="gp-popups" aria-live="polite" aria-atomic="false"></div>
 
 <!-- When you leave: unified Session summary modal -->
 {% include "beetles/includes/game_exit_modal.html" %}
@@ -995,6 +987,7 @@
 <script src="{% static 'js/flag_roi_modal.js' %}"></script>
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
 {% if areas.game_flag %}<script src="{% static 'js/flag_fact_modal.js' %}"></script>{% endif %}
+<script src="{% static 'js/game_popups.js' %}"></script>
 <script>
 (function () {
   const root = document.getElementById("game");
@@ -1883,79 +1876,19 @@
   updateSessionCountMetric();
   renderSessionAchievements();
 
-  // A pop-up in the middle of the screen, over gold and brown beetles with a sprinkle of its colour: a new level, with
-  // the level's badge in its colour on the scale, or a badge just earned (#608). Several wait their turn, one after
-  // another. With reduced motion, the card without the confetti.
-  const POP_MS = 4200;
-  const popQueue = [];
-  let popping = false;
-  function queuePop(show) {
-    popQueue.push(show);
-    if (!popping) nextPop();
-  }
-  function nextPop() {
-    const show = popQueue.shift();
-    popping = !!show;
-    if (show) { show(); setTimeout(nextPop, POP_MS + 450); }
-  }
-  function showPop(event, badgeClass, badgeText, testid, badgeColour, cardClass) {
-    const pop = document.createElement("div");
-    pop.className = "level-pop";
-    pop.setAttribute("role", "status");
-    pop.dataset.testid = testid;
-    const card = document.createElement("div");
-    card.className = "level-pop-card" + (cardClass ? " " + cardClass : "");
-    card.style.setProperty("--level-colour", event.colour || "#6b7280");
-    const badge = document.createElement("div");
-    badge.className = "level-pop-badge " + badgeClass;
-    if (badgeColour) { badge.style.background = badgeColour; badge.style.color = "#fff"; }
-    const icon = document.createElement("i");
-    icon.className = "fi " + (event.icon || "fi-rr-egg");
-    icon.setAttribute("aria-hidden", "true");
-    badge.append(icon, document.createTextNode(badgeText));
-    const title = document.createElement("div");
-    title.className = "mt-3 text-lg font-bold text-gray-900";
-    title.textContent = event.title;
-    const text = document.createElement("div");
-    text.className = "mt-1 text-sm text-gray-600";
-    text.textContent = event.text;
-    card.append(badge, title, text);
-    pop.appendChild(card);
-    document.body.appendChild(pop);
-    requestAnimationFrame(() => pop.classList.add("shown"));
-    setTimeout(() => { pop.classList.remove("shown"); setTimeout(() => pop.remove(), 400); }, POP_MS);
-    if (window.GameConfetti && window.GameConfetti.prepareCanvas) window.GameConfetti.prepareCanvas($("confetti"));
-    if (!reduceMotion && window.beetleConfetti) window.beetleConfetti($("confetti"), "level", 1, event.colour);
-  }
-  function levelPop(event) {
-    queuePop(() => showPop(event, event.badge || "level-1", event.level || "", "level-pop"));
-  }
-  // A badge earned with this answer (#608): its icon on its colour, its name and how it was earned, on a card in the
-  // badge's colours as on the profile (.scale-card-<tier>). "tier" is a step of the site's scale or a colour of its
-  // own ("blue", "purple"); a tier the stylesheet has no colour for gets event.colour, so the pop-up never goes blank.
-  const SCALE_STEPS = ["none", "fair", "decent", "good", "great", "excellent"];
-  function badgePop(event) {
-    const onScale = SCALE_STEPS.includes(event.tier);
-    queuePop(() => showPop(event, "scale-chip-" + event.tier, "", "badge-pop", onScale ? "" : event.colour || "#6b7280",
-                           "scale-card-" + event.tier));
-  }
-
+  // Unified dismissible notification popups (levels, badges, goals, streaks, locks, notices) via window.GamePopups.
+  // Level and badge events keep their confetti burst in the event's accent colour (skipped with reduced motion).
   function toast(event) {
-    if (event.kind === "level") { levelPop(event); return; }
-    if (event.kind === "badge") { badgePop(event); return; }
-    const box = document.createElement("div");
-    box.style.cssText = "background:#374151;color:#fff;padding:0.625rem 1rem;border-radius:0.75rem;box-shadow:0 4px 12px rgba(0,0,0,.2);max-width:90vw;text-align:center;transition:opacity .4s,transform .4s;opacity:0;transform:translateY(-8px)";
-    const title = document.createElement("div");
-    title.style.cssText = "font-weight:600;font-size:0.9375rem";
-    title.textContent = event.title;
-    const text = document.createElement("div");
-    text.style.cssText = "font-size:0.8125rem;color:#d1d5db";
-    text.textContent = event.text;
-    box.append(title, text);
-    $("toasts").appendChild(box);
-    requestAnimationFrame(() => { box.style.opacity = "1"; box.style.transform = "none"; });
-    setTimeout(() => { box.style.opacity = "0"; setTimeout(() => box.remove(), 450); }, 3200);
-    if (event.kind === "goal") confetti("validated");
+    if (!event) return;
+    if (window.GamePopups) {
+      window.GamePopups.show(event, { container: $("toasts") });
+    }
+    if (event.kind === "level" || event.kind === "badge") {
+      if (window.GameConfetti && window.GameConfetti.prepareCanvas) window.GameConfetti.prepareCanvas($("confetti"));
+      if (!reduceMotion && window.beetleConfetti) window.beetleConfetti($("confetti"), "level", 1, event.colour);
+    } else if (event.kind === "goal") {
+      confetti("validated");
+    }
   }
 
   // ---------- after a long session: suggest a break (never blocks, never nags twice in an hour) ----------

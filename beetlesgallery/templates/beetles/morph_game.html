@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="{% static 'css/game_exit_modal.css' %}">
 {% if areas.game_flag %}<link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">{% endif %}
 <link rel="stylesheet" href="{% static 'css/flag_fact_modal.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_popups.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -70,7 +71,7 @@
     {% endif %}
   </div>
 
-  <div id="mg-toasts" class="mg-toasts" aria-live="polite" aria-atomic="false"></div>
+  <div id="mg-toasts" class="gp-popups" aria-live="polite" aria-atomic="false"></div>
 
   <div class="mg-stage" id="mg-stage" data-testid="mg-stage">
     {% if available %}
@@ -271,5 +272,6 @@
 {% if areas.game_flag %}<script src="{% static 'js/flag_roi_modal.js' %}"></script>{% endif %}
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
 {% if areas.game_flag %}<script src="{% static 'js/flag_fact_modal.js' %}"></script>{% endif %}
+<script src="{% static 'js/game_popups.js' %}"></script>
 <script src="{% static 'js/morph_game.js' %}"></script>
 {% endblock %}

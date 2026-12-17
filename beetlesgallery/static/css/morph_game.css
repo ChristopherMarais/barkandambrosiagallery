@@ -461,21 +461,6 @@ body.consent-showing #morph-game.mg-page { bottom: var(--consent-h, 0px); }
 .mg-flag-row { margin: 0.5rem 0 0.75rem; padding-top: 0.625rem; border-top: 1px solid #f3f4f6; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .mg-flag-btn { display: inline-flex; align-items: center; gap: 0.45rem; }
 
-/* Live reward & notice toasts (neutral #374151 surface, no outer border, neutral/amber accents) */
-.mg-toasts { position: fixed; top: 4.25rem; left: 50%; transform: translateX(-50%); z-index: 90; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; width: min(26rem, calc(100vw - 2rem)); pointer-events: none; }
-.mg-toast { display: flex; align-items: flex-start; gap: 0.625rem; width: 100%; padding: 0.75rem 0.875rem; border: 0; border-left: 4px solid #9ca3af; border-radius: 0.75rem; background: #374151; color: #f9fafb; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22); pointer-events: auto; opacity: 0; transform: translateY(-6px); transition: opacity 0.22s ease, transform 0.22s ease; }
-.mg-toast-in { opacity: 1; transform: translateY(0); }
-.mg-toast-icon { flex: none; font-size: 1rem; color: #d1d5db; }
-.mg-toast-lock { border-left-color: #f59e0b; }
-.mg-toast-lock .mg-toast-icon { color: #fbbf24; }
-.mg-toast-notice { border-left-color: #9ca3af; }
-.mg-toast-notice .mg-toast-icon { color: #d1d5db; }
-.mg-toast-body { flex: 1 1 auto; min-width: 0; }
-.mg-toast-title { font-size: 0.875rem; font-weight: 600; line-height: 1.3; }
-.mg-toast-text { margin-top: 0.125rem; font-size: 0.8125rem; line-height: 1.35; color: #e5e7eb; }
-.mg-toast-close { flex: none; padding: 0.25rem 0.45rem; border: 0; background: transparent; color: #d1d5db; font-size: 1.125rem; line-height: 1; cursor: pointer; }
-.mg-toast-close:hover { color: #fff; }
-
 /* Player stats section inside #mg-history-dialog */
 .mg-stats { margin: 0; }
 .mg-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 0; }
@@ -539,7 +524,7 @@ body.consent-showing #morph-game.mg-page { bottom: var(--consent-h, 0px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .mg-toast, .mg-level-fill, .mg-photo-canvas, .mg-lightbox-img, #mg-card[aria-busy="true"], .mg-card[aria-busy="true"] { transition: none; }
+    .mg-level-fill, .mg-photo-canvas, .mg-lightbox-img, #mg-card[aria-busy="true"], .mg-card[aria-busy="true"] { transition: none; }
 }
 
 @media (min-width: 40rem) {

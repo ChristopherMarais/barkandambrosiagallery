@@ -628,6 +628,7 @@ class PageTests(ReadingCase):
 
         js = (Path(settings.BASE_DIR) / "beetlesgallery/static/js/fact_game.js").read_text(encoding="utf-8")
         css = (Path(settings.BASE_DIR) / "beetlesgallery/static/css/fact_game.css").read_text(encoding="utf-8")
+        popups_css = (Path(settings.BASE_DIR) / "beetlesgallery/static/css/game_popups.css").read_text(encoding="utf-8")
         tpl = (Path(settings.BASE_DIR) / "beetlesgallery/templates/beetles/fact_game.html").read_text(encoding="utf-8")
         q_tpl = (Path(settings.BASE_DIR) / "beetlesgallery/templates/beetles/includes/fact_game_question.html").read_text(encoding="utf-8")
         r_tpl = (Path(settings.BASE_DIR) / "beetlesgallery/templates/beetles/includes/fact_game_result.html").read_text(encoding="utf-8")
@@ -676,7 +677,10 @@ class PageTests(ReadingCase):
         self.assertIn("env(safe-area-inset-bottom", css)
         self.assertIn("scrollbar-width: none", css)
         self.assertIn("#374151", css)
-        self.assertIn("#f59e0b", css)
+        self.assertIn("#4b5563", popups_css)
+        self.assertIn("#f59e0b", popups_css)
+        self.assertIn("css/game_popups.css", tpl)
+        self.assertIn("js/game_popups.js", tpl)
         for cls in (".fg-passed", ".fg-recall_right", ".fg-matched", ".fg-failed", ".fg-recall_wrong", ".fg-wrong_opt", ".fg-missed"):
             self.assertIn(cls, css)
         for src in (tpl, q_tpl, r_tpl):

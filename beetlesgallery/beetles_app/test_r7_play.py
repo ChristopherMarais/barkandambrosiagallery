@@ -104,8 +104,8 @@ class PhotoToNameIconTests(SimpleTestCase):   # C6
 
 class IconCentringTests(SimpleTestCase):   # C7
     def test_every_icon_is_a_box_of_its_own(self):
-        self.assertIn(":is(#game, #lightbox, #recap, #toasts, .level-pop) .fi:not(.hidden) { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }", PAGE)
-        self.assertIn(":is(#game, #lightbox, #recap, #toasts, .level-pop) .fi::before { display: block; line-height: 1; }", PAGE)
+        self.assertIn(":is(#game, #lightbox, #recap, #toasts, .gp-popups) .fi:not(.hidden) { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }", PAGE)
+        self.assertIn(":is(#game, #lightbox, #recap, #toasts, .gp-popups) .fi::before { display: block; line-height: 1; }", PAGE)
 
     def test_the_pills_centre_both_ways(self):
         self.assertIn("#light-btn, .more-chip, #chip, #combo, #level-chip, #focus-btn, #lb-light, .flag-badge, .rv-seen { justify-content: center; }", PAGE)

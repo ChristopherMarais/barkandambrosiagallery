@@ -387,30 +387,19 @@
     }
   }
 
-  function showToast(ev) {
-    if (!toastsEl || !ev) return;
-    const el = document.createElement("div");
-    const isReward = ["level", "goal", "milestone", "badge", "proposals", "rank"].includes(ev.kind);
-    el.className = "og-toast" + (isReward ? " is-reward" : "");
-    const body = document.createElement("div");
-    body.className = "og-toast-body";
-    const title = document.createElement("div");
-    title.className = "og-toast-title";
-    title.textContent = ev.title || "Update";
-    body.appendChild(title);
-    if (ev.text) {
-      const text = document.createElement("div");
-      text.className = "og-toast-text";
-      text.textContent = ev.text;
-      body.appendChild(text);
+  function showToast(ev, delay) {
+    if (!ev || !window.GamePopups) return;
+    window.GamePopups.show(ev, { container: toastsEl, delay: delay || 0 });
+  }
+
+  function showEvents(events) {
+    if (!Array.isArray(events) || !events.length) return;
+    if (window.GamePopups) {
+      window.GamePopups.showAll(events, { container: toastsEl });
     }
-    el.appendChild(body);
-    toastsEl.appendChild(el);
-    requestAnimationFrame(() => el.classList.add("is-shown"));
-    setTimeout(() => {
-      el.classList.remove("is-shown");
-      setTimeout(() => el.remove(), 250);
-    }, 3600);
+    if (window.GameConfetti) {
+      events.forEach((ev) => window.GameConfetti.forEvent(ev));
+    }
   }
 
   function showInlineError(msg) {
@@ -705,10 +694,7 @@
         }
       }
       if (Array.isArray(res.data.events)) {
-        res.data.events.forEach((ev) => {
-          showToast(ev);
-          if (window.GameConfetti) window.GameConfetti.forEvent(ev);
-        });
+        showEvents(res.data.events);
       }
       if (res.data.skipped && res.data.skipped_card && res.data.result) {
         recordHistory({ card: res.data.skipped_card, result: res.data.result });
@@ -849,7 +835,6 @@
         resetLighting();
       }
     });
-
     reviewEl.addEventListener("input", (e) => {
       if (e.target.matches("[data-og-brightness]")) {
         brightness = Number(e.target.value) || 100;
@@ -926,7 +911,7 @@
               else panel.prepend(buildReviewFlagNote());
             }
           }
-          showToast({ title: "Photo flagged", text: "Sent to curators for review.", kind: "info" });
+          showToast({ title: "Photo flagged", text: "Sent to curators for review.", kind: "notice", icon: "fi-rr-flag" });
         } else {
           invalidatePrefetch();
           if (data && data.chip) updateChip(data.chip);
