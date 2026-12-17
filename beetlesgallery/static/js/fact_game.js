@@ -32,12 +32,6 @@
     var prefetchController = null;
     var resetActiveFocus = null;
 
-    // Ensure the active "Fact Check" mode tab is visible on desktop and mobile without scrollbars
-    var activeMode = root.querySelector(".fg-mode-active");
-    if (activeMode && typeof activeMode.scrollIntoView === "function") {
-        activeMode.scrollIntoView({ inline: "center", block: "nearest" });
-    }
-
     function streakStep(days) {
         var n = days || 0;
         for (var i = 0; i < STREAK_STEPS.length; i++) {
@@ -567,35 +561,6 @@
     }
 
     root.addEventListener("click", function (event) {
-        var modeBtn = event.target.closest ? event.target.closest("[data-fg-mode]") : null;
-        if (modeBtn) {
-            event.preventDefault();
-            var modeKey = modeBtn.getAttribute("data-fg-mode");
-            var unlocked = modeBtn.getAttribute("data-unlocked") === "1";
-            var lockMsg = modeBtn.getAttribute("data-lock") || "";
-            if (!unlocked) {
-                showToast({ kind: "lock", title: "Locked", text: lockMsg, icon: "fi-rr-lock", colour: "#f59e0b" }, 0);
-                return;
-            }
-            var playUrl = root.getAttribute("data-play-url") || "";
-            var prefsEndpoint = root.getAttribute("data-prefs-url") || "";
-            var canChoose = modeBtn.getAttribute("data-choose") === "1" || modeKey === "both";
-            if (!canChoose) {
-                goSameOrigin(playUrl);
-                return;
-            }
-            fetch(prefsEndpoint, {
-                method: "POST",
-                credentials: "same-origin",
-                headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken() },
-                body: JSON.stringify({ play_mode: modeKey }),
-            }).then(function () {
-                goSameOrigin(playUrl);
-            }).catch(function () {
-                goSameOrigin(playUrl);
-            });
-            return;
-        }
         var clearBtn = event.target.closest ? event.target.closest("[data-fg='clear-focus']") : null;
         if (clearBtn) {
             event.preventDefault();
@@ -684,15 +649,23 @@
                 return;
             }
             if (!event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target)) {
-                var homeUrl = root.getAttribute("data-home-url") || "";
-                if (homeUrl) {
-                    event.preventDefault();
-                    goSameOrigin(homeUrl);
+                event.preventDefault();
+                if (window.GameExitModal && typeof window.GameExitModal.open === "function") {
+                    window.GameExitModal.open({});
+                } else {
+                    var homeUrl = root.getAttribute("data-home-url") || "";
+                    if (homeUrl) {
+                        goSameOrigin(homeUrl);
+                    }
                 }
             }
             return;
         }
         if (document.querySelector("dialog[open]")) {
+            return;
+        }
+        var modePicker = document.getElementById("game-mode-picker");
+        if (modePicker && modePicker.open) {
             return;
         }
         if (busy || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) {

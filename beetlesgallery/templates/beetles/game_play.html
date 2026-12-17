@@ -8,6 +8,8 @@
 {% block section_tabs %}{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/game_mode_picker.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_exit_modal.css' %}">
 <style>
   /* The game is one fixed screen: header, photos, answer panel. Nothing moves between beetles, so the buttons are
      always exactly where your thumb left them. */
@@ -135,8 +137,6 @@
   #mixed-extra .mg-error, #mixed-extra .fg-error { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: #fef2f2; color: #991b1b; font-size: 0.8125rem; }
   #mixed-extra .mg-else input, #mixed-extra .fg-else input { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid #d1d5db; border-radius: 0.5rem; font-size: 0.875rem; }
   #mixed-extra .mg-match-check, #mixed-extra .mg-match-toolbar, #mixed-extra .mg-photo-tools, #mixed-extra .mg-light-panel, #mixed-extra .mg-reset-zoom, #mixed-extra .mg-tile-zoom, #mixed-extra .mg-kbd-hint, #mixed-extra .fg-kbd-hint { display: none; }
-  #toolbar-modes { scrollbar-width: none; }
-  #toolbar-modes::-webkit-scrollbar { display: none; }
   #ladder { position: relative; display: flex; flex-direction: column; gap: 0.25rem; touch-action: none; user-select: none; -webkit-user-select: none; }
   .rung { position: relative; display: flex; align-items: center; height: 2.5rem; padding: 0 0.875rem 0 2.75rem; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff;
           font-size: 0.9375rem; font-weight: 500; color: #111827; text-align: left; width: 100%; }
@@ -663,34 +663,7 @@
     #help-sheet { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); align-items: center; justify-content: center; padding: 1.5rem; }
     #help-card { width: min(36rem, 100%); max-height: min(85vh, 42rem); border-radius: 0.75rem; background: #ffffff; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); overflow: hidden; display: flex; flex-direction: column; }
     #focus-sheet > div + div { width: 100%; max-width: 40rem; margin: 0 auto; }
-    /* the recap: the four numbers in a row */
-    #recap > div { max-width: 40rem; }
-    #recap-stats:not(.hidden) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
-  /* Keep the status band a fixed minimum height so hiding the spinner never shifts the recap buttons upward. */
-  #recap-status { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 3rem; margin: 0.35rem 0 1.25rem; }
-  #recap-status > p { margin: 0; }
-  #recap-saving.hidden { display: none; }
-  #recap-losses-dialog {
-    width: min(36rem, calc(100vw - 1.5rem));
-    max-height: min(85vh, 42rem);
-    margin: auto;
-    padding: 0;
-    border: 0;
-    border-radius: 0.75rem;
-    background: #ffffff;
-    color: #111827;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
-    overflow: hidden;
-  }
-  #recap-losses-dialog[open] { display: flex; flex-direction: column; }
-  #recap-losses-dialog::backdrop { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); }
-  .recap-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.875rem 1.25rem; background: #f9fafb; border-bottom: 1px solid #e5e7eb; flex-shrink: 0; }
-  .recap-modal-title { font-size: 1rem; font-weight: 700; color: #111827; margin: 0; }
-  .recap-modal-close { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 0.375rem; color: #9ca3af; background: transparent; flex-shrink: 0; transition: background-color 150ms ease, color 150ms ease; cursor: pointer; }
-  .recap-modal-close:hover { background: #e5e7eb; color: #374151; }
-  .recap-modal-body { padding: 1.15rem 1.25rem; overflow-y: auto; flex: 1 1 auto; min-height: 0; background: #ffffff; text-align: left; }
-  .recap-modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1.25rem; border-top: 1px solid #e5e7eb; background: #f9fafb; flex-shrink: 0; }
 
   /* Session stats popover (#progress-pop): clear one-word metric labels + unlocks/badges earned this session */
   #progress-btn { position: relative; }
@@ -807,22 +780,10 @@
   {# gray-700, not green (#play-progress): green means done or correct on this site, not "how far" #}
   <div class="h-1 bg-gray-200"><div id="level-bar" class="h-full bg-gray-700 transition-all duration-500" style="width:0%"></div></div>
 
-  <!-- Your unlocks, right where you play: which game, and a focus. Locked ones say the level that opens them. -->
+  <!-- Your unlocks, right where you play: multi-select game picker dropdown, and Focus. -->
   <div id="toolbar" class="hidden items-center gap-2 px-2 py-1.5 border-b border-gray-200 bg-white">
-    {# A 14px segmented control that scrolls sideways if it must, not ~11px text squeezed to fit (#play-modes) #}
-    <div id="toolbar-modes" class="flex flex-1 min-w-0 items-center gap-1.5 overflow-x-auto text-sm font-semibold" role="radiogroup" aria-label="Which game">
-      <button type="button" role="radio" data-play="both" data-short="All" data-long="All modes" class="play-opt play-all shrink-0 inline-flex items-center justify-center gap-1 h-10 px-2.5 rounded-lg border border-dashed border-gray-400 whitespace-nowrap">All modes</button>
-      <div class="flex shrink-0 gap-1 p-0.5 bg-gray-100 rounded-lg">
-        {% if orient_on %}<a href="{% url 'orient_game' %}" data-testid="play-mode-orient" class="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md text-gray-600 hover:text-gray-900">Orientation</a>{% endif %}
-        <button type="button" role="radio" data-play="pair" data-short="Similar" data-long="Similarity" class="play-opt shrink-0 inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md whitespace-nowrap">Similarity</button>
-        <button type="button" role="radio" data-play="odd" data-short="Odd one" data-long="Odd One Out" class="play-opt shrink-0 inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md whitespace-nowrap">Odd One Out</button>
-        <button type="button" role="radio" data-play="select" data-short="Find all" data-long="Find Them All" class="play-opt shrink-0 inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md whitespace-nowrap">Find Them All</button>
-        <button type="button" role="radio" data-play="classify" data-short="Name" data-long="Naming" class="play-opt shrink-0 inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md whitespace-nowrap">Naming</button>
-        {% if morph_on %}{% if morph_locked %}<button type="button" data-testid="play-mode-morph" data-locked-extra="morph" data-lock="Morphology unlocks at level {{ morph_unlock_level }}." class="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md text-gray-500 hover:text-gray-700" title="Unlocks at level {{ morph_unlock_level }}"><i class="fi fi-rr-lock text-xs" aria-hidden="true"></i>Morphology</button>{% else %}<a href="{% url 'morph_game' %}" data-testid="play-mode-morph" class="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md text-gray-600 hover:text-gray-900">Morphology</a>{% endif %}{% endif %}
-        {% if source_on %}{% if source_locked %}<button type="button" data-testid="play-mode-source" data-locked-extra="source" data-lock="Fact Check unlocks at level {{ source_unlock_level }}." class="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md text-gray-500 hover:text-gray-700" title="Unlocks at level {{ source_unlock_level }}"><i class="fi fi-rr-lock text-xs" aria-hidden="true"></i>Fact Check</button>{% else %}<a href="{% url 'fact_game' %}" data-testid="play-mode-source" class="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md text-gray-600 hover:text-gray-900">Fact Check</a>{% endif %}{% endif %}
-      </div>
-    </div>
-    {# Focus at the mode tabs' 14px, with a 44px touch target (#play-modes) #}
+    {% include "beetles/includes/game_mode_picker.html" with current_mode=mode %}
+    {# Focus at the mode control's 14px, with a 44px touch target (#play-modes) #}
     <button type="button" id="focus-btn" class="inline-flex items-center justify-center gap-1.5 h-11 px-3 max-w-[45%] rounded-lg border border-gray-300 text-sm font-semibold text-gray-700">
       <i class="fi fi-rr-bullseye" id="focus-icon"></i><span id="focus-label" class="truncate">Focus</span>
     </button>
@@ -888,7 +849,6 @@
           {% for key, label, hint in orientations %}
           <button type="button" role="radio" aria-checked="false" data-orient="{{ key }}" data-shortcut="{{ forloop.counter }}" class="orient-opt">
             <span>{{ label }}<small>{{ hint }}</small></span>
-            <kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd>
           </button>
           {% endfor %}
         </div>
@@ -918,7 +878,7 @@
     </div>
     <div class="flex flex-col gap-3 max-w-sm mx-auto">
       <a id="review-link" href="#" class="btn-primary px-6 py-3.5 text-base rounded-xl"><i class="fi fi-rr-list-check"></i> See the answers</a>
-      {% if orient_on %}<a href="{% url 'orient_game' %}" id="caughtup-orient" class="btn-secondary px-6 py-3.5 text-base rounded-xl"><i class="fi fi-rr-compass"></i> Try Orientation</a>{% endif %}
+      {% if orient_on %}<a href="{% url 'orient_game' %}" id="caughtup-orient" class="btn-secondary px-6 py-3.5 text-base rounded-xl"><i class="fi fi-rr-camera-viewfinder"></i> Try Orientation</a>{% endif %}
       <a href="{% url 'game_home' %}" class="px-6 py-3.5 text-base font-medium text-gray-700 border border-gray-300 rounded-xl">Back to the game home</a>
     </div>
   </div>
@@ -985,46 +945,8 @@
 <!-- Little celebrations (levels, goals, streaks): they never mention the score -->
 <div id="toasts" style="position:fixed;top:4rem;left:0;right:0;z-index:96;display:flex;flex-direction:column;align-items:center;gap:0.5rem;pointer-events:none"></div>
 
-<!-- When you leave: how the sitting went -->
-{# Fits a small phone and scrolls when it can't (many new badges); its own scroll never moves the page under it #}
-<div id="recap" class="hidden fixed inset-0 z-97 bg-white overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-labelledby="recap-title">
-  <div class="max-w-md mx-auto px-4 sm:px-6 pt-6 sm:pt-10 text-center" style="padding-bottom: max(1.5rem, env(safe-area-inset-bottom))">
-    <div class="inline-flex p-3 sm:p-4 bg-gray-100 rounded-full mb-3 sm:mb-4"><i class="fi fi-rr-trophy text-3xl text-gray-700"></i></div>
-    <h2 class="text-2xl font-bold text-gray-900" id="recap-title">Nice session!</h2>
-    <div id="recap-status" data-testid="recap-status">
-      <p id="recap-saving" class="hidden inline-flex items-center shrink-0 text-gray-500" role="status" data-testid="recap-saving"><span class="loading-spinner loading-spinner-md" aria-hidden="true"></span><span class="sr-only">Saving</span></p>
-      <p class="text-gray-500" id="recap-line" aria-live="polite"></p>
-    </div>
-    <div class="hidden grid grid-cols-2 gap-2 mb-5" id="recap-stats">
-      <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900" id="recap-points">0</div><div class="text-xs text-gray-500">points &middot; <a href="{% url 'game_how' %}#scoring" class="underline hover:text-gray-800" data-testid="recap-why">why?</a></div></div>
-      <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900" id="recap-right">&mdash;</div><div class="text-xs text-gray-500">known beetles correct</div></div>
-      <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900" id="recap-challenge">&mdash;</div><div class="text-xs text-gray-500">challenge</div></div>
-      <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900" id="recap-streak">0</div><div class="text-xs text-gray-500">day streak</div></div>
-    </div>
-    <div id="recap-badges" class="hidden mb-6 space-y-2"></div>
-    <div class="flex flex-col gap-3">
-      <button type="button" id="recap-more" class="btn-main px-6 py-3.5 text-base">Keep playing</button>
-      <button type="button" id="recap-learn" aria-haspopup="dialog" aria-controls="recap-losses-dialog" class="inline-flex items-center justify-center gap-2 px-6 py-3.5 text-base font-medium text-gray-700 border border-gray-300 rounded-xl hover:bg-gray-50 disabled:opacity-50" data-testid="recap-learn" disabled><i class="fi fi-rr-bulb" aria-hidden="true"></i> Where I lost points</button>
-      <a href="{% url 'game_home' %}" class="px-6 py-3.5 text-base font-medium text-gray-700 border border-gray-300 rounded-xl" data-testid="recap-home">Exit</a>
-    </div>
-    <a href="{{ discussions }}" target="_blank" rel="noopener" class="mt-6 inline-block text-sm text-gray-500 underline hover:text-gray-800" data-testid="discussions-link">Bug or idea? Tell us on GitHub Discussions</a>
-  </div>
-</div>
-
-<!-- Where I lost points modal (opened from the post-session recap without navigating away) -->
-<dialog id="recap-losses-dialog" data-testid="recap-losses-dialog" aria-labelledby="recap-losses-title">
-  <div class="recap-modal-head">
-    <h2 id="recap-losses-title" class="recap-modal-title">Where I lost points</h2>
-    <button type="button" class="recap-modal-close hit-area" data-recap-losses-close aria-label="Close">
-      <i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i>
-    </button>
-  </div>
-  <div id="recap-losses-body" class="recap-modal-body" data-testid="recap-losses-body"></div>
-  <div class="recap-modal-foot">
-    <a href="{% url 'game_report' %}" class="text-sm text-gray-600 underline hover:text-gray-900" data-testid="recap-losses-full-report">Full performance report</a>
-    <button type="button" class="btn-secondary" data-recap-losses-close>Close</button>
-  </div>
-</dialog>
+<!-- When you leave: unified Session summary modal -->
+{% include "beetles/includes/game_exit_modal.html" %}
 
 <canvas id="confetti" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:95"></canvas>
 
@@ -1069,6 +991,8 @@
 <script>window.BEETLE_LOGO_URL = "{% static 'img/IMG_5557.PNG' %}";</script>
 <script src="{% static 'js/beetle_confetti.js' %}"></script>
 <script src="{% static 'js/long_press.js' %}"></script>
+<script src="{% static 'js/game_exit_modal.js' %}"></script>
+<script src="{% static 'js/game_mode_picker.js' %}"></script>
 <script>
 (function () {
   const root = document.getElementById("game");
@@ -1098,7 +1022,7 @@
   let readyAt = 0;               // performance.now() before which answers are ignored (button mashing)
   const MASH_GUARD_MS = 400;
   let answered = 0;
-  let openedAt = Date.now();
+  let openedAt = window.GameSession ? window.GameSession.since() : Date.now();
   // Crops loaded ahead and decoded, by URL (a URL names one photo and box for good), so Next draws at once (#575)
   const decoded = new Map();
   // enough for the biggest grids (25 beetles): the one on screen and the next, small and sharp, and two more ahead
@@ -2135,20 +2059,23 @@
 
   function shouldMixExtras() {
     if (PAGE_MODE !== "mixed" || !prefs || !prefs.all_modes) return false;
-    return prefs.play_mode === "both" || (!prefs.choose_game && !!prefs.all_modes.orient_in_mixed);
+    const am = prefs.all_modes;
+    return !!(am.orient_in_mixed || am.morph_in_mixed || am.fact_in_mixed);
   }
 
   function rollMixedExtra() {
     if (!shouldMixExtras()) return "";
     const am = prefs.all_modes;
+    const classicCount = Number(am.classic_count) || 0;
     const ow = am.orient_in_mixed && !extraExhausted.orient ? (Number(am.orient_weight) || 0) : 0;
     const mw = am.morph_in_mixed && !extraExhausted.morph ? (Number(am.morph_weight) || 0) : 0;
-    const minSess = Number(am.fact_min_session) || 5;
-    const fw = am.fact_in_mixed && !extraExhausted.fact && mixedSessionAnswered >= minSess && !skippedFactInSession && lastMixedKind !== "fact"
+    const minSess = typeof am.fact_min_session === "number" ? am.fact_min_session : 5;
+    const otherAvail = classicCount > 0 || ow > 0 || mw > 0;
+    const fw = am.fact_in_mixed && !extraExhausted.fact && mixedSessionAnswered >= minSess && !skippedFactInSession && (!otherAvail || lastMixedKind !== "fact")
       ? (Number(am.fact_weight) || 0) : 0;
     const total = ow + mw + fw;
     if (total <= 0) return "";
-    const r = Math.random();
+    const r = Math.random() * (classicCount === 0 ? total : 1);
     if (r < ow) return "orient";
     if (r < ow + mw) return "morph";
     if (r < total) return "fact";
@@ -2353,7 +2280,13 @@
     const url = kind === "morph" ? prefs.all_modes.morph_next_url : prefs.all_modes.fact_next_url;
     if (!url) return false;
     try {
-      const resp = await fetch(url, { method: "POST", headers: { "X-CSRFToken": csrf } });
+      const opts = { method: "POST", headers: { "X-CSRFToken": csrf } };
+      if (kind === "morph" && prefs.all_modes.morph_submode) {
+        const fd = new FormData();
+        fd.append("submode", prefs.all_modes.morph_submode);
+        opts.body = fd;
+      }
+      const resp = await fetch(url, opts);
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.card) {
         extraExhausted[kind] = true;
@@ -2372,10 +2305,15 @@
   }
 
   async function advanceMixed() {
-    const rolled = rollMixedExtra();
-    if (rolled) {
+    for (let tries = 0; tries < 3; tries += 1) {
+      const rolled = rollMixedExtra();
+      if (!rolled) break;
       const ok = await startExtraCard(rolled);
       if (ok) return;
+    }
+    if (prefs && prefs.all_modes && Number(prefs.all_modes.classic_count) === 0) {
+      show("caughtup");
+      return;
     }
     if (heldClassicData) {
       const saved = heldClassicData;
@@ -2411,31 +2349,15 @@
     if (!p || !$("toolbar")) return;
     $("toolbar").classList.remove("hidden");
     $("toolbar").classList.add("flex");
-    document.querySelectorAll(".play-opt").forEach((b) => {
-      const on = b.dataset.play === p.play_mode;
-      const why = lockReason(p, b.dataset.play);
-      const all = b.dataset.play === "both";   // All modes: its own pill, dashed until chosen
-      // Full words always, at a readable size, in a row that scrolls sideways if it must (#play-modes)
-      b.className = all
-        ? "play-opt play-all shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1 h-10 px-2.5 rounded-lg border " + (on ? "border-gray-600 bg-white text-gray-900 shadow-xs" : why ? "border-dashed border-gray-300 text-gray-400" : "border-dashed border-gray-400 text-gray-600")
-        : "play-opt shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1 h-10 px-3 rounded-md " + (on ? "bg-white text-gray-900 shadow-xs" : why ? "text-gray-400" : "text-gray-600");
-      b.replaceChildren();
-      if (why) { const lock = document.createElement("i"); lock.className = "fi fi-rr-lock text-[10px]"; b.append(lock); }
-      else if (all) { const mixIcon = document.createElement("i"); mixIcon.className = "fi fi-rr-shuffle text-[11px]"; mixIcon.setAttribute("aria-hidden", "true"); b.append(mixIcon); }
-      b.append(document.createTextNode(b.dataset.long));
-      b.title = why;
-      b.setAttribute("aria-checked", on ? "true" : "false");
-    });
+    if (window.GameModePicker && typeof window.GameModePicker.syncFromPrefs === "function") {
+      window.GameModePicker.syncFromPrefs(p);
+    }
     const anyFocus = p.focus_ranks.some((r) => r.unlocked);
     $("focus-label").textContent = p.focus ? p.focus.value : (anyFocus ? "Focus" : "Focus · Level " + p.focus_ranks[0].level);
     $("focus-icon").className = "fi " + (anyFocus ? "fi-rr-bullseye" : "fi-rr-lock");
     $("focus-btn").classList.toggle("text-gray-400", !anyFocus);
     $("focus-btn").classList.toggle("text-gray-700", anyFocus);
     $("focus-btn").classList.toggle("border-gray-600", !!p.focus);
-    const activeOpt = document.querySelector('#toolbar-modes .play-opt[aria-checked="true"]');
-    if (activeOpt && typeof activeOpt.scrollIntoView === "function") {
-      activeOpt.scrollIntoView({ inline: "center", block: "nearest" });
-    }
   }
   async function savePrefs(body) {
     switching(true);   // the old game fades out at once, before the server has answered
@@ -2451,34 +2373,18 @@
       toast({ kind: "lock", title: "Locked", text: e.message });
     }
   }
+  window.gameApplyMix = async function (nextPrefs) {
+    extraExhausted = { orient: false, morph: false, fact: false };
+    skippedFactInSession = false;
+    heldClassicData = null;
+    upcoming = null;
+    switching(true);
+    const seq = ++feedSeq;
+    renderPrefs(nextPrefs);
+    await startFeed(true, seq);
+  };
   // The games, which are open, and at which level the rest open (game_views._prefs)
   function gameInfo(p, key) { return ((p && p.games) || []).find((g) => g.key === key); }
-  // Why a choice in the toolbar can't be picked yet, or "" when it can
-  function lockReason(p, key) {
-    const choose = "Choosing your game unlocks at level " + p.choose_game_level + ".";
-    if (key === "both") return p.choose_game ? "" : choose;
-    const g = gameInfo(p, key);
-    if (g && !g.unlocked) return g.name + " unlocks at level " + g.level + ".";
-    return !p.choose_game && key !== p.play_mode ? choose : "";
-  }
-  document.querySelectorAll("[data-locked-extra]").forEach((b) => b.addEventListener("click", () => {
-    toast({ kind: "lock", title: "Locked", text: b.dataset.lock || "That mode is locked." });
-  }));
-  document.querySelectorAll(".play-opt").forEach((b) => b.addEventListener("click", async () => {
-    if (!prefs) return;
-    if (PAGE_MODE === "mixed" && b.dataset.play === prefs.play_mode && (b.dataset.play === "both" || b.dataset.play === MODE)) return;
-    const why = lockReason(prefs, b.dataset.play);
-    if (why) {
-      toast({ kind: "lock", title: "Locked", text: why });
-      return;
-    }
-    if (PAGE_MODE !== "mixed") {
-      try { await api(root.dataset.prefsUrl, { play_mode: b.dataset.play }); } catch (_err) { /* navigate anyway */ }
-      location.href = root.dataset.mixedUrl;
-      return;
-    }
-    savePrefs({ play_mode: b.dataset.play });
-  }));
 
   let focusRank = "";
   async function loadFocusValues(rank, selected) {
@@ -2638,6 +2544,20 @@
       $("focus-line").textContent = data.focus ? "Focus: " + data.focus.replace(/^[^:]+: /, "") : "";
       $("focus-line").classList.toggle("hidden", !data.focus || !!$("toolbar"));
       upcoming = null;
+      if (data.only_extras) {
+        let startedExtra = false;
+        for (let tries = 0; tries < 3; tries += 1) {
+          const rolled = rollMixedExtra();
+          if (!rolled) break;
+          if (await startExtraCard(rolled)) {
+            startedExtra = true;
+            break;
+          }
+        }
+        switching(false);
+        if (!startedExtra) show("caughtup");
+        return;
+      }
       await present(data.item);
       if (mySeq !== feedSeq) return;
       feedNotes(data);   // the feed had to change game: say why
@@ -3401,7 +3321,7 @@
   // Swipe on the review card (#603): left for the next beetle, as Next; on your last beetle's card (Back), left
   // returns to the current one. Never while answering: no swipe picks or submits an answer. Not on a zoomed photo.
   const unzoomed = (e) => !(e.target.closest && e.target.closest(".frame.zoomed"));
-  const nothingOver = () => $("lightbox").classList.contains("hidden") && $("recap").classList.contains("hidden") && !document.querySelector("[data-overlay-open]");
+  const nothingOver = () => $("lightbox").classList.contains("hidden") && !recapIsOpen() && !document.querySelector("[data-overlay-open]");
   onSwipe($("stage"), (e) => phase === "review" && $("previous").classList.contains("hidden") && nothingOver() && unzoomed(e), (dir) => {
     if (dir !== "left" || $("submit").disabled || performance.now() < readyAt) return false;
     $("submit").click();
@@ -3485,216 +3405,41 @@
     else send(currentAnswer());
   });
 
-  // Leave: close the feed so the answers count and show how the sitting went. The recap opens at once and fills in
-  // when the server answers, so a slow phone connection never sends the player away without it.
-  let leaving = null;            // the exit request while it is on its way
+  // Leave: close the feed so the answers count and show the unified Session summary exit modal.
   let recapSeen = false;         // this sitting's recap is (or was) on screen: nothing to send when the page goes
   let answeredAtOpen = 0;        // `answered` when this sitting began: whether it labelled anything
-  let recapLosses = null;        // this session's lost-points summary for the modal
-  function recapState(title, line, stats) {
-    $("recap-title").textContent = title;
-    $("recap-line").textContent = line;
-    $("recap-stats").classList.toggle("hidden", !stats);
-    $("recap-badges").innerHTML = "";
-    $("recap-badges").classList.add("hidden");
-    recapLosses = null;
-    if ($("recap-learn")) $("recap-learn").disabled = true;
+  function recapIsOpen() {
+    return Boolean(window.GameExitModal && window.GameExitModal.isOpen());
   }
-  function fillRecap(r) {
-    const labelledText = r.labelled === 1 ? "1 beetle labelled." : digitGroupsText(r.labelled) + " beetles labelled.";
-    recapState("Nice session!", labelledText + " Level " + r.level + ", " + r.level_name + ". " + r.today + " of " + r.goal + " beetles today.", true);
-    recapLosses = r.losses || { answers: 0 };
-    if ($("recap-learn")) {
-      $("recap-learn").classList.remove("hidden");
-      $("recap-learn").disabled = false;
-    }
-    $("recap-points").textContent = (r.points > 0 ? "+" : "") + digitGroupsText(r.points);
-    const ptsLabel = $("recap-points").nextElementSibling;
-    if (ptsLabel && ptsLabel.firstChild && ptsLabel.firstChild.nodeType === 3) {
-      ptsLabel.firstChild.textContent = (Math.abs(r.points) === 1 ? "point · " : "points · ");
-    }
-    $("recap-right").textContent = r.scored ? digitGroupsText(r.right) + "/" + digitGroupsText(r.scored) : "—";
-    $("recap-streak").textContent = r.streak;
-    // accuracy and challenge on the site's one scale (game_scale.value_step): grey, red, orange, yellow, green
-    $("recap-right").className = "text-2xl font-bold scale-" + r.accuracy_tier;
-    $("recap-challenge").textContent = r.challenge + "/100";
-    $("recap-challenge").className = "text-2xl font-bold scale-" + r.challenge_tier;
-    const holder = $("recap-badges");
-    holder.classList.toggle("hidden", !r.badges.length);
-    r.badges.forEach((b) => {
-      const row = document.createElement("div");
-      row.className = "flex items-center gap-3 p-3 border border-gray-300 rounded-2xl text-left";
-      const ink = "scale-" + (b.tier || "none");
-      row.innerHTML = '<i class="fi ' + b.icon + ' text-2xl ' + ink + '"></i><div><div class="text-sm font-semibold text-gray-900"></div><div class="text-xs text-gray-500"></div></div>';
-      row.querySelector(".text-sm").textContent = "New badge: " + b.name;
-      row.querySelector(".text-xs").textContent = b.how;
-      holder.appendChild(row);
-    });
-    if (r.badges.length) confetti();
-  }
-  $("exit").addEventListener("click", async () => {
-    if (leaving || !$("recap").classList.contains("hidden")) return;
-    recapSeen = true;
-    // every answer is saved as it is given (the rest is counted on the worker): this only adds the sitting up
-    recapState("Nice session!", "Adding up your session…", false);
-    $("recap-saving").classList.remove("hidden");   // a turning spinner meanwhile, so the game never looks frozen
-    $("recap").scrollTop = 0;
-    $("recap").classList.remove("hidden");
-    // on a review that ended a batch, the next batch is the open one. Asked again once if it fails (a dropped
-    // connection): closing a batch twice is harmless, and the player gets the recap rather than none
-    const goodbye = { round: (upcoming && upcoming.round) || roundId, since: openedAt };
-    leaving = api(root.dataset.exitUrl, goodbye).catch(() => api(root.dataset.exitUrl, goodbye)).catch(() => null);
-    const data = await leaving;
-    leaving = null;
-    $("recap-saving").classList.add("hidden");
-    if ($("recap").classList.contains("hidden")) return;   // they went back to playing meanwhile
-    if (data && data.recap && data.recap.labelled) fillRecap(data.recap);
-    else if (data) {
-      recapState("See you soon!", "No beetles labelled this time.", false);
-      recapLosses = (data.recap && data.recap.losses) || { answers: 0 };
-      if ($("recap-learn")) {
-        $("recap-learn").classList.add("hidden");
-        $("recap-learn").disabled = true;
-      }
-    } else recapState("See you soon!", "Your answers are saved. Your score is on the game home.", false);
-  });
-  $("recap-more").addEventListener("click", async () => {
-    closeLossesModal();
-    $("recap").classList.add("hidden");
-    if (leaving) await leaving;   // the batch is closed before the next one starts
-    recapSeen = false;
-    answeredAtOpen = answered;
-    openedAt = Date.now();   // the next sitting is counted from here
-    resetSessionStats();
-    startFeed();
-  });
-  const recapHomeLink = document.querySelector('[data-testid="recap-home"]');
-  if (recapHomeLink) recapHomeLink.addEventListener("click", resetSessionStats);
-
   function lossesModalOpen() {
-    const dlg = $("recap-losses-dialog");
-    return !!(dlg && dlg.open);
+    return Boolean(window.GameExitModal && window.GameExitModal.lossesOpen());
   }
   function closeLossesModal() {
-    const dlg = $("recap-losses-dialog");
-    if (dlg && dlg.open) dlg.close();
+    if (window.GameExitModal) window.GameExitModal.closeLosses();
   }
-  function renderLossesTable(headers, rows, hasMargin) {
-    const table = node("table", "w-full text-sm" + (hasMargin ? " mt-3" : ""));
-    const thead = node("thead", "text-[11px] uppercase tracking-wider text-gray-500");
-    const hrow = document.createElement("tr");
-    headers.forEach((h) => {
-      const th = node("th", h.cls, h.text);
-      if (h.title) th.title = h.title;
-      hrow.appendChild(th);
-    });
-    thead.appendChild(hrow);
-    table.appendChild(thead);
-    const tbody = document.createElement("tbody");
-    rows.forEach((cells) => {
-      const tr = node("tr", "border-t border-gray-100");
-      cells.forEach((c) => tr.appendChild(node("td", c.cls, c.text)));
-      tbody.appendChild(tr);
-    });
-    table.appendChild(tbody);
-    return table;
-  }
-  function renderLossesModal(losses) {
-    const body = $("recap-losses-body");
-    body.replaceChildren();
-    if (!losses || !losses.answers) {
-      body.appendChild(node("p", "text-sm text-gray-600",
-        "No checked beetles in this session. Point losses only appear for known (validated) beetles."));
+  $("exit").addEventListener("click", () => {
+    if (!window.GameExitModal) {
+      location.href = root.dataset.homeUrl;
       return;
     }
-    body.appendChild(node("p", "text-xs text-gray-500 mb-3",
-      digitGroupsText(losses.answers) + " checked beetle" + (losses.answers === 1 ? "" : "s") + " · this session"));
-    if (!losses.lost) {
-      const ok = node("p", "text-sm text-green-700");
-      const ic = node("i", "fi fi-rr-check");
-      ic.setAttribute("aria-hidden", "true");
-      ok.append(ic, " Nothing lost: every checked beetle was fully correct.");
-      body.appendChild(ok);
-      return;
-    }
-    let hasTable = false;
-    if (losses.ranks && losses.ranks.length) {
-      body.appendChild(renderLossesTable([
-        { text: "Naming", cls: "text-left font-semibold pb-1" },
-        { text: "Correct", cls: "text-right font-semibold pb-1 px-2" },
-        { text: "Wrong", cls: "text-right font-semibold pb-1 px-2" },
-        { text: "Stopped", cls: "text-right font-semibold pb-1 px-2 hidden sm:table-cell", title: "Left blank though the beetle has one" },
-        { text: "Lost (pts)", cls: "text-right font-semibold pb-1" },
-      ], losses.ranks.map((r) => [
-        { text: r.label, cls: "py-1.5 text-gray-900" },
-        { text: digitGroupsText(r.right), cls: "py-1.5 px-2 text-right tabular-nums text-gray-700" },
-        { text: digitGroupsText(r.wrong), cls: "py-1.5 px-2 text-right tabular-nums " + (r.wrong ? "text-red-700" : "text-gray-500") },
-        { text: digitGroupsText(r.stopped), cls: "py-1.5 px-2 text-right tabular-nums hidden sm:table-cell " + (r.stopped ? "text-amber-700" : "text-gray-500") },
-        { text: r.lost ? "−" + digitGroupsText(r.lost) : "0", cls: "py-1.5 text-right tabular-nums font-semibold " + (r.lost ? "text-red-700" : "text-gray-500") },
-      ]), false));
-      hasTable = true;
-    }
-    if (losses.odd && losses.odd.length) {
-      body.appendChild(renderLossesTable([
-        { text: "Odd One Out", cls: "text-left font-semibold pb-1" },
-        { text: "Correct", cls: "text-right font-semibold pb-1 px-2" },
-        { text: "Wrong", cls: "text-right font-semibold pb-1 px-2" },
-        { text: "Lost (pts)", cls: "text-right font-semibold pb-1" },
-      ], losses.odd.map((r) => [
-        { text: r.label, cls: "py-1.5 text-gray-900" },
-        { text: digitGroupsText(r.right), cls: "py-1.5 px-2 text-right tabular-nums text-gray-700" },
-        { text: digitGroupsText(r.wrong), cls: "py-1.5 px-2 text-right tabular-nums " + (r.wrong ? "text-red-700" : "text-gray-500") },
-        { text: r.lost ? "−" + digitGroupsText(r.lost) : "0", cls: "py-1.5 text-right tabular-nums font-semibold " + (r.lost ? "text-red-700" : "text-gray-500") },
-      ]), hasTable));
-      hasTable = true;
-    }
-    if (losses.select && losses.select.length) {
-      body.appendChild(renderLossesTable([
-        { text: "Find Them All", cls: "text-left font-semibold pb-1" },
-        { text: "Correct", cls: "text-right font-semibold pb-1 px-2" },
-        { text: "Wrong", cls: "text-right font-semibold pb-1 px-2" },
-        { text: "Missed", cls: "text-right font-semibold pb-1 px-2", title: "In the group, but not tapped" },
-        { text: "Lost (pts)", cls: "text-right font-semibold pb-1" },
-      ], losses.select.map((r) => [
-        { text: r.label, cls: "py-1.5 text-gray-900" },
-        { text: digitGroupsText(r.right), cls: "py-1.5 px-2 text-right tabular-nums text-gray-700" },
-        { text: digitGroupsText(r.wrong), cls: "py-1.5 px-2 text-right tabular-nums " + (r.wrong ? "text-red-700" : "text-gray-500") },
-        { text: digitGroupsText(r.missed), cls: "py-1.5 px-2 text-right tabular-nums " + (r.missed ? "text-amber-700" : "text-gray-500") },
-        { text: r.lost ? "−" + digitGroupsText(r.lost) : "0", cls: "py-1.5 text-right tabular-nums font-semibold " + (r.lost ? "text-red-700" : "text-gray-500") },
-      ]), hasTable));
-      hasTable = true;
-    }
-    if (losses.pair && losses.pair.length) {
-      const ul = node("ul", (hasTable ? "mt-3 " : "") + "space-y-1 text-sm");
-      losses.pair.forEach((r) => {
-        const li = node("li", "flex items-baseline justify-between gap-2");
-        const desc = r.kind === "too_close" ? "called them closer relatives than they are"
-          : r.kind === "cautious" ? "played it safe (true, but not as close as they are)"
-          : "related beetles called strangers, or the other way round";
-        li.appendChild(node("span", "text-gray-700", "Similarity: " + desc + " ", node("span", "text-gray-500", "×" + digitGroupsText(r.count))));
-        li.appendChild(node("span", "tabular-nums font-semibold text-red-700", "−" + digitGroupsText(r.lost) + " pts"));
-        ul.appendChild(li);
-      });
-      body.appendChild(ul);
-    }
-    if (losses.tip) {
-      const tip = node("p", "mt-3 text-sm text-gray-600");
-      const bulb = node("i", "fi fi-rr-bulb");
-      bulb.setAttribute("aria-hidden", "true");
-      tip.append(bulb, " " + losses.tip);
-      body.appendChild(tip);
-    }
-  }
-  if ($("recap-learn") && $("recap-losses-dialog")) {
-    const lossDlg = $("recap-losses-dialog");
-    $("recap-learn").addEventListener("click", () => {
-      renderLossesModal(recapLosses);
-      if (!lossDlg.open) lossDlg.showModal();
+    recapSeen = true;
+    window.GameExitModal.open({
+      round: (upcoming && upcoming.round) || roundId,
+      onConfetti: () => confetti(),
+      onExit: () => {
+        resetSessionStats();
+      },
+      onStay: ({ hadActivity }) => {
+        recapSeen = false;
+        if (hadActivity) {
+          answeredAtOpen = answered;
+          openedAt = window.GameSession ? window.GameSession.since() : Date.now();
+          resetSessionStats();
+        }
+        startFeed();
+      },
     });
-    lossDlg.addEventListener("click", (e) => {
-      if (e.target.closest("[data-recap-losses-close]") || e.target === lossDlg) closeLossesModal();
-    });
-  }
+  });
 
   // Closed before the recap showed (closing the tab, a link away): a beacon, which outlives the page, closes the
   // sitting all the same, and the game home shows its recap once. A phone that kills the page without a word is
@@ -3705,11 +3450,12 @@
     form.append("csrfmiddlewaretoken", csrf);
     form.append("beacon", "1");
     form.append("round", (upcoming && upcoming.round) || roundId || "");
-    form.append("since", String(openedAt));
+    form.append("since", String(window.GameSession ? window.GameSession.since() : openedAt));
     if (until) form.append("until", String(until));
     return form;
   }
   function sendGoodbye() {
+    if (window.GameSession && window.GameSession.isSwitchingMode()) return false;
     if (recapSeen || goodbyeSent || answered === answeredAtOpen || !navigator.sendBeacon) return false;
     goodbyeSent = navigator.sendBeacon(root.dataset.exitUrl, goodbyeForm());
     return goodbyeSent;
@@ -3730,7 +3476,7 @@
     const closed = goodbyeSent;   // the beacon closed the batch on screen as the page went
     hiddenAt = null;
     goodbyeSent = false;
-    if (!$("recap").classList.contains("hidden")) return;
+    if (recapIsOpen()) return;
     if (away < AWAY_MS) {
       if (closed) startFeed();   // carry on in a new batch; the sitting, and its recap, still count from openedAt
       return;
@@ -3740,7 +3486,7 @@
     const closing = answered === answeredAtOpen ? null
       : fetch(root.dataset.exitUrl, { method: "POST", body: goodbyeForm(left), credentials: "same-origin" }).catch(() => null);
     answeredAtOpen = answered;
-    openedAt = Date.now();
+    openedAt = window.GameSession ? window.GameSession.restart() : Date.now();
     resetSessionStats();
     if (closing) { show("loading"); await closing; }
     startFeed();
@@ -4197,7 +3943,7 @@
   window.addEventListener("popstate", (e) => {
     if (e.state && e.state.beetleGame) return;   // Forward, back onto that entry
     backCaught = false;
-    if (!$("recap").classList.contains("hidden")) {
+    if (recapIsOpen()) {
       if (lossesModalOpen()) { catchBack(); closeLossesModal(); return; }
       location.href = root.dataset.homeUrl;
       return;
@@ -4249,7 +3995,7 @@
   document.addEventListener("keyup", (e) => {
     if (e.key !== "Control" || !ctrlAlone) return;
     ctrlAlone = false;
-    if (isTyping(e.target) || !$("recap").classList.contains("hidden") || !$("lightbox").classList.contains("hidden")) return;
+    if (isTyping(e.target) || recapIsOpen() || !$("lightbox").classList.contains("hidden")) return;
     if (!$("previous").classList.contains("hidden")) { hidePrevious(); return; }
     if (document.querySelector("[data-overlay-open]") || $("stage").classList.contains("hidden")) return;
     if ($("focus-sheet") && $("focus-sheet").classList.contains("flex")) return;
@@ -4260,7 +4006,7 @@
     if (e.key === "Escape") {
       if (lossesModalOpen()) { closeLossesModal(); return; }
       if (!$("report-menu").classList.contains("hidden")) { closeReportMenu(); return; }   // the Flag's reasons first
-      if (!$("recap").classList.contains("hidden")) return;
+      if (recapIsOpen()) return;
       if (!$("light-panel").classList.contains("hidden")) { toggleLight(false); return; }
       if (!$("progress-pop").classList.contains("hidden")) { toggleProgress(false); return; }
       if (!closeOverlays()) $("exit").click();   // nothing open: Esc leaves
@@ -4269,10 +4015,12 @@
     if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     const t = e.target;
     if (isTyping(t)) return;
+    const modePicker = $("game-mode-picker");
+    if ((modePicker && modePicker.open) || (t && t.closest && t.closest("#game-mode-picker"))) return;
     if (t && t.tagName === "OPTION") return;   // choosing in an open list
     // Backspace keeps its own job on a list (and with Shift): a search is corrected
     if (e.key === "Backspace" && (e.shiftKey || (t && t.tagName === "SELECT"))) return;
-    if (!$("recap").classList.contains("hidden")) {
+    if (recapIsOpen()) {
       if (lossesModalOpen()) return;
       if (e.key === "Enter") { e.preventDefault(); $("recap-more").click(); }
       return;

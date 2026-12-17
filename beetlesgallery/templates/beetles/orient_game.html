@@ -9,6 +9,8 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/orient_game.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_mode_picker.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_exit_modal.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -28,7 +30,6 @@
     <a href="{% url 'game_home' %}" id="og-exit" class="og-exit hit-area" aria-label="Exit to Play home" data-testid="og-exit">
       <i class="fi fi-rr-cross-small" aria-hidden="true"></i>
       <span class="sr-only">Exit</span>
-      <kbd class="kbd" aria-hidden="true">Esc</kbd>
     </a>
     <div class="og-title-wrap">
       <h1 class="page-title">Orientation</h1>
@@ -56,60 +57,7 @@
   </div>
 
   <div class="og-toolbar" data-testid="og-toolbar">
-    <nav class="og-modes" aria-label="Game modes" data-testid="og-mode-bar">
-      <button
-        type="button"
-        data-og-mode="both"
-        data-unlocked="1"
-        data-choose="{% if choose_game %}1{% else %}0{% endif %}"
-        class="og-mode-all"
-      >
-        <i class="fi fi-rr-shuffle" aria-hidden="true"></i>All modes
-      </button>
-      <div class="og-mode-group">
-        <span class="og-mode-btn og-mode-active" aria-current="page" data-testid="og-mode-orient">Orientation</span>
-        {% for m in play_modes %}
-        <button
-          type="button"
-          data-og-mode="{{ m.key }}"
-          data-unlocked="{% if m.unlocked %}1{% else %}0{% endif %}"
-          data-choose="{% if choose_game %}1{% else %}0{% endif %}"
-          data-lock="{% if not m.unlocked %}{{ m.name }} unlocks at level {{ m.level }}.{% endif %}"
-          class="og-mode-btn{% if not m.unlocked %} og-mode-locked{% endif %}"
-        >
-          {% if not m.unlocked %}<i class="fi fi-rr-lock" aria-hidden="true"></i>{% endif %}{{ m.name }}
-        </button>
-        {% endfor %}
-        {% if morph_on %}
-          {% if morph_locked %}
-          <button
-            type="button"
-            data-testid="og-mode-morph"
-            data-og-locked-mode="morph"
-            data-lock="Morphology unlocks at level {{ morph_unlock_level }}."
-            class="og-mode-btn og-mode-locked"
-            title="Unlocks at level {{ morph_unlock_level }}"
-          ><i class="fi fi-rr-lock" aria-hidden="true"></i>Morphology</button>
-          {% else %}
-          <a href="{% url 'morph_game' %}" data-testid="og-mode-morph" class="og-mode-btn">Morphology</a>
-          {% endif %}
-        {% endif %}
-        {% if source_on %}
-          {% if source_locked %}
-          <button
-            type="button"
-            data-testid="og-mode-source"
-            data-og-locked-mode="source"
-            data-lock="Fact Check unlocks at level {{ source_unlock_level }}."
-            class="og-mode-btn og-mode-locked"
-            title="Unlocks at level {{ source_unlock_level }}"
-          ><i class="fi fi-rr-lock" aria-hidden="true"></i>Fact Check</button>
-          {% else %}
-          <a href="{% url 'fact_game' %}" data-testid="og-mode-source" class="og-mode-btn">Fact Check</a>
-          {% endif %}
-        {% endif %}
-      </div>
-    </nav>
+    {% include "beetles/includes/game_mode_picker.html" with current_mode="orient" %}
   </div>
 
   <div id="og-toasts" class="og-toasts" aria-live="polite" aria-atomic="false"></div>
@@ -121,7 +69,7 @@
     </div>
     {% else %}
     <div class="og-empty" data-testid="og-unavailable">
-      <div class="og-empty-icon"><i class="fi fi-rr-compass" aria-hidden="true"></i></div>
+      <div class="og-empty-icon"><i class="fi fi-rr-camera-viewfinder" aria-hidden="true"></i></div>
       <h2>No specimen photos available yet</h2>
       <p>Orientation questions appear here once specimen bounding boxes are added to the gallery.</p>
       <a href="{% url 'game_home' %}" class="btn-primary">Return to Play home</a>
@@ -229,39 +177,12 @@
     </div>
   </dialog>
 
-  <dialog id="og-recap-dialog" class="og-dialog og-recap" data-testid="og-recap-dialog" aria-labelledby="og-recap-title">
-    <div class="og-dialog-head">
-      <h2 id="og-recap-title">Session summary</h2>
-      <button type="button" class="og-dialog-close hit-area" data-og-recap-stay aria-label="Close">
-        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
-      </button>
-    </div>
-    <div class="og-dialog-body">
-      <p id="og-recap-sub" class="og-recap-sub"></p>
-      <div class="og-recap-grid">
-        <div class="og-recap-stat">
-          <strong id="og-recap-pts">0</strong>
-          <span id="og-recap-pts-label">pts</span>
-        </div>
-        <div class="og-recap-stat">
-          <strong id="og-recap-acc">-</strong>
-          <span>known checks right</span>
-        </div>
-        <div class="og-recap-stat">
-          <strong id="og-recap-streak">0</strong>
-          <span>day streak</span>
-        </div>
-      </div>
-      <div id="og-recap-badges" class="og-recap-badges" hidden></div>
-    </div>
-    <div class="og-dialog-foot">
-      <button type="button" class="btn-secondary" data-og-recap-stay>Keep playing</button>
-      <a href="{% url 'game_home' %}" class="btn-primary" id="og-recap-done">Play home</a>
-    </div>
-  </dialog>
+  {% include "beetles/includes/game_exit_modal.html" %}
 </div>
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/game_exit_modal.js' %}"></script>
+<script src="{% static 'js/game_mode_picker.js' %}"></script>
 <script src="{% static 'js/orient_game.js' %}"></script>
 {% endblock %}

@@ -19,11 +19,11 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import F, Max
+from django.db.models import Count, F, Max, Q, Sum
 from django.db.models.functions import Lower
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
@@ -65,7 +65,7 @@ MAX_RESPONSE_MS = 60 * 60 * 1000
 DISCUSSIONS_URL = "https://github.com/ChristopherMarais/barkandambrosiagallery/discussions/categories/beetle-id-game"
 
 # Reporting a photo from the feed, before answering (a wrong name is reported from the round review instead)
-FEED_REPORT_REASONS = [("bad_box", "Box doesn't fit"), ("bad_image", "Bad photo"), ("other", "Something else")]
+FEED_REPORT_REASONS = [("bad_box", "Bad box"), ("bad_image", "Bad photo"), ("other", "Something else")]
 # A short line under a reason in that menu (#360): a photo must show a good part of the beetle (#498)
 FEED_REPORT_HINTS = {"bad_box": "Misses the beetle or frames the label",
                      "bad_image": "Blurry, dark, too little of the beetle, or not a beetle",
@@ -75,6 +75,178 @@ FEED_REPORT_HINTS = {"bad_box": "Misses the beetle or frames the label",
 # offers a wrong name, first. Never before answering, so the menu gives nothing away.
 REVIEW_REPORT_REASONS = [("wrong_label", "The name looks wrong")]
 REPORT_NOTE_MAX = 1000   # as on the round review (GameReport.note)
+
+
+def mode_url(key):
+    """Canonical launch URL for one of game_levels.ALL_GAME_MODE_KEYS."""
+    if key == "orient":
+        return reverse("orient_game")
+    if key in game.BUILDERS:
+        return reverse("game_play", args=[key])
+    if key == "morph_locate":
+        try:
+            return reverse("morph_locate_game")
+        except NoReverseMatch:
+            return f"{reverse('morph_game')}?submode=locate"
+    if key == "morph_pair":
+        try:
+            return reverse("morph_pair_game")
+        except NoReverseMatch:
+            return f"{reverse('morph_game')}?submode=match"
+    if key == "source":
+        return reverse("fact_game")
+    return reverse("game_play", args=["mixed"])
+
+
+def mode_picker_context(player, current_mode="mixed", *, orient_on=None, morph_on=None, source_on=None, info=None):
+    """Shared context for templates/beetles/includes/game_mode_picker.html across all 4 game shells."""
+    info = game_levels.for_player(player) if info is None else info
+    orient_avail = orient_game.available() if orient_on is None else bool(orient_on)
+    morph_avail = morph_game.available() if morph_on is None else bool(morph_on)
+    fact_avail = fact_game.available() if source_on is None else bool(source_on)
+    avail_extra = {k for k, ok in (("orient", orient_avail), ("morph", morph_avail), ("fact", fact_avail)) if ok}
+
+    unlocked = game_levels.unlocked_game_modes(player, info=info, available_extra=avail_extra)
+    selected = game_levels.selected_modes_for(player, info=info, available_extra=avail_extra)
+    unlocked_set = set(unlocked)
+    selected_set = set(selected)
+    all_selected = bool(unlocked_set) and selected_set == unlocked_set
+
+    modes = []
+    for key, name, level, _perk, icon in game_levels.ALL_GAME_MODES:
+        if key == "orient" and not orient_avail:
+            continue
+        if key in ("morph_locate", "morph_pair") and not morph_avail:
+            continue
+        if key == "source" and not fact_avail:
+            continue
+        is_unlocked = key in unlocked_set
+        modes.append({
+            "key": key,
+            "name": name,
+            "level": level,
+            "icon": icon,
+            "unlocked": is_unlocked,
+            "checked": is_unlocked and key in selected_set,
+            "current": key == current_mode,
+            "is_classic": key in game.BUILDERS,
+            "url": mode_url(key),
+            "lock_reason": "" if is_unlocked else f"{name} unlocks at Level {level}.",
+        })
+
+    if current_mode == "mixed":
+        if all_selected or len(selected) == 0:
+            active_label = "Games (All)"
+            active_icon = "fi-rr-shuffle"
+        elif len(selected) == 1:
+            spec = game_levels.ALL_GAME_MODE_MAP[selected[0]]
+            active_label = spec[1]
+            active_icon = spec[4]
+        else:
+            active_label = f"{len(selected)} games"
+            active_icon = "fi-rr-shuffle"
+    elif current_mode in game_levels.ALL_GAME_MODE_MAP:
+        spec = game_levels.ALL_GAME_MODE_MAP[current_mode]
+        active_label = spec[1]
+        active_icon = spec[4]
+    elif current_mode == "morph":
+        active_label = "Morphology"
+        active_icon = "fi-rr-marker"
+    else:
+        active_label = "Games (All)"
+        active_icon = "fi-rr-shuffle"
+
+    return {
+        "modes": modes,
+        "selected_modes": selected,
+        "all_selected": all_selected,
+        "active_label": active_label,
+        "active_icon": active_icon,
+        "current_mode": current_mode,
+        "choose_game": game_levels.CHOOSE_GAME in info["perks"],
+        "choose_game_level": game_levels.perk_level(game_levels.CHOOSE_GAME),
+        "prefs_url": reverse("game_prefs"),
+        "mixed_url": reverse("game_play", args=["mixed"]),
+    }
+
+
+def _morph_home_cards(player, morph_locked):
+    """Return (morph_card, morph_locate_card, morph_pair_card) for Game Home."""
+    from . import morph_game_rules
+    from .morph_game_models import MorphGameAnswer
+
+    p = MorphGamePlayer.objects.filter(pk=player.pk).first()
+    unlock_level = game_levels.morph_level()
+    morph_card = {
+        "answers": p.answers if p else 0,
+        "pins": p.pins if p else 0,
+        "checks": p.checks if p else 0,
+        "accuracy": (p.checks_right / p.checks) if (p and p.checks) else None,
+        "points": round(p.points) if p else 0,
+        "locked": morph_locked,
+        "unlock_level": unlock_level,
+    }
+    by_fmt = {}
+    for row in (
+        MorphGameAnswer.objects.filter(player=player, choice__in=morph_game_rules.JUDGED)
+        .values("format")
+        .annotate(
+            answers=Count("id"),
+            pins=Count("id", filter=Q(pin_x__isnull=False)),
+            checks=Count("id", filter=Q(right__isnull=False)),
+            checks_right=Count("id", filter=Q(right=True)),
+            points=Sum("points"),
+        )
+    ):
+        by_fmt[row["format"]] = row
+
+    loc = by_fmt.get(MorphGameAnswer.Format.CHECK_PHOTO)
+    pair = by_fmt.get(MorphGameAnswer.Format.MATCH_BEETLE)
+    if loc is None and pair is None and p and p.answers:
+        loc_answers, loc_pins, loc_checks, loc_acc, loc_pts = (
+            p.answers,
+            p.pins,
+            p.checks,
+            (p.checks_right / p.checks) if p.checks else None,
+            round(p.points),
+        )
+    elif loc is not None:
+        loc_answers = loc["answers"] or 0
+        loc_pins = loc["pins"] or 0
+        loc_checks = loc["checks"] or 0
+        loc_acc = (loc["checks_right"] / loc_checks) if loc_checks else None
+        loc_pts = round(loc["points"] or 0)
+    else:
+        loc_answers, loc_pins, loc_checks, loc_acc, loc_pts = 0, 0, 0, None, 0
+
+    if pair is not None:
+        pair_answers = pair["answers"] or 0
+        pair_checks = pair["checks"] or 0
+        pair_acc = (pair["checks_right"] / pair_checks) if pair_checks else None
+        pair_pts = round(pair["points"] or 0)
+    else:
+        pair_answers, pair_checks, pair_acc, pair_pts = 0, 0, None, 0
+
+    morph_locate_card = {
+        "answers": loc_answers,
+        "pins": loc_pins,
+        "checks": loc_checks,
+        "accuracy": loc_acc,
+        "points": loc_pts,
+        "locked": morph_locked,
+        "unlock_level": unlock_level,
+        "url": mode_url("morph_locate"),
+    }
+    morph_pair_card = {
+        "answers": pair_answers,
+        "checks": pair_checks,
+        "accuracy": pair_acc,
+        "points": pair_pts,
+        "locked": morph_locked,
+        "unlock_level": unlock_level,
+        "url": mode_url("morph_pair"),
+    }
+    return morph_card, morph_locate_card, morph_pair_card
 
 
 def discussions_url():
@@ -112,18 +284,9 @@ def game_home(request):
             "unlock_level": 1,
         }
     morph_locked = game_levels.MORPHOLOGY not in rewards["perks"]
-    morph_card = None
+    morph_card = morph_locate_card = morph_pair_card = None
     if morph_game.available():
-        p = MorphGamePlayer.objects.filter(pk=request.user.pk).first()
-        morph_card = {
-            "answers": p.answers if p else 0,
-            "pins": p.pins if p else 0,
-            "checks": p.checks if p else 0,
-            "accuracy": (p.checks_right / p.checks) if (p and p.checks) else None,
-            "points": round(p.points) if p else 0,
-            "locked": morph_locked,
-            "unlock_level": game_levels.morph_level(),
-        }
+        morph_card, morph_locate_card, morph_pair_card = _morph_home_cards(request.user, morph_locked)
     source_locked = game_levels.FACT_CHECK not in rewards["perks"]
     source_card = None
     if fact_game.available():
@@ -159,6 +322,8 @@ def game_home(request):
         "orient_on": orient_card is not None,
         "orient_in_mixed": orient_game.include_in_all_modes(request.user),
         "morph_card": morph_card,
+        "morph_locate_card": morph_locate_card,
+        "morph_pair_card": morph_pair_card,
         "source_card": source_card,
         # the public address in production (SITE_URL), this server's own when developing
         "share_url": (request.build_absolute_uri(reverse("game_home")) if settings.DEBUG
@@ -1051,7 +1216,9 @@ def _next_batch(rnd):
         first = _next_index(ahead, 0)
         if first is not None and rnd.mode == GameRound.Mode.MIXED:
             chosen = game.play_mode(rnd.player)
-            if chosen in game.BUILDERS and (ahead.items[first].get("mode") or ahead.mode) != chosen:
+            allowed_classic = set(game.selected_classic_modes(rnd.player))
+            item_mode = ahead.items[first].get("mode") or ahead.mode
+            if (chosen in game.BUILDERS and item_mode != chosen) or (allowed_classic and item_mode not in allowed_classic):
                 first = None
         if first is not None:
             from django.core.cache import cache
@@ -1160,16 +1327,40 @@ def game_start(request):
     index = _next_index(rnd) if rnd and not fresh else None
     if index is not None and mode == GameRound.Mode.MIXED:
         chosen = game.play_mode(request.user)
-        if chosen in game.BUILDERS and (rnd.items[index].get("mode") or rnd.mode) != chosen:
+        allowed_classic = set(game.selected_classic_modes(request.user))
+        item_mode = rnd.items[index].get("mode") or rnd.mode
+        if (chosen in game.BUILDERS and item_mode != chosen) or item_mode not in allowed_classic:
             index = None
     if index is None:
         if rnd is not None:
             _drop_ahead(rnd)
             game.finish_round_later(rnd)
+        # If the player's mixed selection contains only non-classic modes (Orientation / Morphology / Fact Check),
+        # hand control directly to the extra-mode shuffle without requiring classic image rounds.
+        if mode == GameRound.Mode.MIXED and not game.selected_classic_modes(request.user):
+            prefs_data = _prefs(request.user)
+            am = prefs_data.get("all_modes") or {}
+            if am.get("orient_in_mixed") or am.get("morph_in_mixed") or am.get("fact_in_mixed"):
+                focus = game.player_focus(request.user)
+                return JsonResponse({
+                    "round": None,
+                    "item": None,
+                    "only_extras": True,
+                    "chip": _chip(request.user),
+                    "focus": f"{focus[0].capitalize()}: {focus[1]}" if focus else "",
+                    "prefs": prefs_data,
+                    "notice": "",
+                })
         # after a switch of game, the batch the worker built for it while they played (game_warm), if there is one
         # else a new one: its first beetles now, the rest on the worker or as the feed goes (game_grow, #575)
         # a batch the worker built ahead (for the page load, after a round, or the switch): ready at once; else built here
-        rnd = game_warm.take(request.user, mode) or game_grow.start_round(request.user, mode)
+        use_warm = True
+        if mode == GameRound.Mode.MIXED:
+            from .models import GamePreference
+            pref_obj = GamePreference.objects.filter(player=request.user).only("play_mode", "selected_modes").first()
+            if pref_obj and pref_obj.selected_modes and pref_obj.play_mode == GamePreference.PlayMode.BOTH:
+                use_warm = False
+        rnd = (game_warm.take(request.user, mode) if use_warm else None) or game_grow.start_round(request.user, mode)
         index = _next_index(rnd, 0) if rnd else None
     if index is None:   # nothing in their game: say why (no beetles yet, all seen, their focus, ...)
         # with the toolbar's choices, so the page can offer another game (#604)
@@ -1204,12 +1395,30 @@ def _prefs(player):
     morph_on = morph_game.available()
     fact_on = fact_game.available()
     avail_extra = {k for k, ok in (("orient", orient_on), ("morph", morph_on), ("fact", fact_on)) if ok}
+    unlocked_modes = game_levels.unlocked_game_modes(player, info=info, available_extra=avail_extra)
+    selected_modes = game_levels.selected_modes_for(player, info=info, available_extra=avail_extra)
+    selected_set = set(selected_modes)
+    all_selected = bool(unlocked_modes) and selected_set == set(unlocked_modes)
+    explicit_custom = bool(pref and isinstance(pref.selected_modes, list) and pref.selected_modes)
+
+    want_locate = "morph_locate" in selected_set
+    want_pair = "morph_pair" in selected_set
+    morph_submode = "locate" if (want_locate and not want_pair) else ("match" if (want_pair and not want_locate) else "")
+
     warm_shares = game_levels.all_mode_shares(
         player, info=info, available_extra=avail_extra, session_answered=game_levels.FACT_MIN_SESSION_ANSWERS,
+    )
+    picker = mode_picker_context(
+        player, current_mode="mixed", orient_on=orient_on, morph_on=morph_on, source_on=fact_on, info=info,
     )
     return {
         "level": info["level"],
         "play_mode": game.play_mode(player, info),
+        "selected_modes": selected_modes,
+        "all_selected": all_selected,
+        "active_label": picker["active_label"],
+        "active_icon": picker["active_icon"],
+        "mode_catalog": picker["modes"],
         "games": [{"key": g, "name": game_levels.GAME_NAMES[g], "unlocked": g in available,
                    "level": game_levels.game_level(g)} for g in game_levels.GAMES],
         "choose_game": game_levels.CHOOSE_GAME in info["perks"],
@@ -1222,11 +1431,18 @@ def _prefs(player):
             "orient_in_mixed": "orient" in warm_shares,
             "orient_weight": round(warm_shares.get("orient", 0.0), 3),
             "morph_in_mixed": "morph" in warm_shares,
+            "morph_locate_in_mixed": "morph" in warm_shares and want_locate,
+            "morph_pair_in_mixed": "morph" in warm_shares and want_pair,
+            "morph_submode": morph_submode,
             "morph_weight": round(warm_shares.get("morph", 0.0), 3),
             "fact_in_mixed": "fact" in warm_shares,
             "fact_weight": round(warm_shares.get("fact", 0.0), 3),
-            "fact_min_session": game_levels.FACT_MIN_SESSION_ANSWERS,
+            "fact_min_session": 0 if explicit_custom and "source" in selected_set else game_levels.FACT_MIN_SESSION_ANSWERS,
+            "classic_count": sum(1 for k in selected_modes if k in game.BUILDERS),
             "orient_url": reverse("orient_game"),
+            "morph_locate_url": mode_url("morph_locate"),
+            "morph_pair_url": mode_url("morph_pair"),
+            "source_url": reverse("fact_game"),
             "orient_next_url": reverse("orient_game_next"),
             "orient_answer_url": reverse("orient_game_answer"),
             "orient_report_url": reverse("orient_game_report_image"),
@@ -1249,16 +1465,47 @@ def _prefs(player):
 @_timed
 def game_prefs(request):
     """
-    Change the game (All modes / Similarity / Odd One Out / Find Them All / Naming) or the focus from the feed. Each only if
-    unlocked. Body: {"play_mode": ...} and/or {"focus_rank": ..., "focus_value": ...} (focus_rank "" clears the focus).
+    Change the active game mix (selected_modes or legacy play_mode) or the focus from the feed. Each only if unlocked.
+    Body: {"selected_modes": [...]} and/or {"play_mode": ...} and/or {"focus_rank": ..., "focus_value": ...}.
     """
     from .models import GamePreference
 
     body = _json_body(request) or {}
     info = game_levels.for_player(request.user)
     pref, _ = GamePreference.objects.get_or_create(player=request.user)
-    before = (pref.play_mode, pref.focus_rank, pref.focus_value)
-    if "play_mode" in body:
+    before = (pref.play_mode, list(pref.selected_modes or []), pref.focus_rank, pref.focus_value)
+    redirect_url = ""
+
+    if "selected_modes" in body:
+        raw_modes = body.get("selected_modes")
+        if not isinstance(raw_modes, list):
+            return JsonResponse({"error": "Invalid game selection."}, status=400)
+        if any(not isinstance(k, str) or k not in game_levels.ALL_GAME_MODE_MAP for k in raw_modes):
+            return JsonResponse({"error": "Unknown game."}, status=400)
+        if not raw_modes:
+            pref.selected_modes = []
+            pref.play_mode = GamePreference.PlayMode.BOTH
+        else:
+            raw_set = set(raw_modes)
+            clean = [
+                k for k in game_levels.ALL_GAME_MODE_KEYS
+                if k in raw_set and game_levels.mode_unlocked(k, info["perks"])
+            ]
+            if not clean:
+                return JsonResponse({"error": "Select at least one unlocked game."}, status=400)
+            all_unlocked = game_levels.unlocked_game_modes(request.user, info=info)
+            if all_unlocked and set(clean) >= set(all_unlocked):
+                pref.selected_modes = []
+                pref.play_mode = GamePreference.PlayMode.BOTH
+            else:
+                pref.selected_modes = clean
+                if len(clean) == 1 and clean[0] in game.BUILDERS:
+                    pref.play_mode = clean[0]
+                else:
+                    pref.play_mode = GamePreference.PlayMode.BOTH
+                    if len(clean) == 1 and clean[0] not in game.BUILDERS:
+                        redirect_url = mode_url(clean[0])
+    elif "play_mode" in body:
         mode = body.get("play_mode")
         if mode not in GamePreference.PlayMode.values:
             return JsonResponse({"error": "Unknown game."}, status=400)
@@ -1269,6 +1516,8 @@ def game_prefs(request):
             level = game_levels.perk_level(game_levels.CHOOSE_GAME)
             return JsonResponse({"error": f"Choosing your game unlocks at level {level}."}, status=403)
         pref.play_mode = mode
+        pref.selected_modes = [] if mode == GamePreference.PlayMode.BOTH else [mode]
+
     if "focus_rank" in body:
         rank = body.get("focus_rank") or ""
         value = str(body.get("focus_value") or "").strip()[:100]
@@ -1286,12 +1535,16 @@ def game_prefs(request):
                 return JsonResponse({"error": f"Choose a {rank} from the list."}, status=400)
             pref.focus_rank, pref.focus_value = rank, canonical
     pref.save()
-    if (pref.play_mode, pref.focus_rank, pref.focus_value) != before:
+    if (pref.play_mode, list(pref.selected_modes or []), pref.focus_rank, pref.focus_value) != before:
+        cache.delete(game_warm.KEY.format(request.user.pk, GamePreference.PlayMode.BOTH))
         rnd = game.resumable_round(request.user, GameRound.Mode.MIXED)
         if rnd is not None:
             _drop_ahead(rnd)
             game.finish_round_later(rnd)
-    return JsonResponse({"prefs": _prefs(request.user)})
+    out = {"prefs": _prefs(request.user)}
+    if redirect_url:
+        out["redirect_url"] = redirect_url
+    return JsonResponse(out)
 
 
 @area_required(GAME_PLAY, on_denied="json")

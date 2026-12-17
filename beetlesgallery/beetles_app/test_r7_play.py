@@ -20,9 +20,11 @@ def between(start, end):
 
 class RecapHomeLinkTests(SimpleTestCase):   # C1
     def test_the_link_names_the_games_home_not_just_the_game(self):
-        link = between('data-testid="recap-home"', "</a>")
+        modal = (Path(settings.BASE_DIR) / "beetlesgallery" / "templates" / "beetles" / "includes" / "game_exit_modal.html").read_text(encoding="utf-8")
+        start = modal.index('data-testid="recap-home"')
+        link = modal[start:modal.index("</a>", start)]
         self.assertIn(">Exit", link)   # it now just says Exit (owner; test_flag_menu_exit), still to the game's home
-        self.assertIn("{% url 'game_home' %}\" class=\"px-6 py-3.5", PAGE)   # where it goes: the game's home, /game/
+        self.assertIn('href="{% url \'game_home\' %}" id="recap-home"', modal)   # where it goes: the game's home, /game/
 
 
 class NamingPhotoTests(SimpleTestCase):   # C2

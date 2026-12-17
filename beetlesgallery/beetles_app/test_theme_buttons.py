@@ -55,8 +55,6 @@ class ThemeButtonTests(SimpleTestCase):
                              ("beetles/tool_classify.html", 'data-testid="classify-button"'),
                              ("beetles/game_home.html", 'data-testid="play"'),
                              ("beetles/bulk_validate.html", 'data-testid="validate-selected"'),
-                             # "Keep playing" looks the same after a session and after a round's review
-                             ("beetles/game_play.html", 'id="recap-more"'),
                              ("beetles/game_round_review.html", ">Keep playing</a>")):
             with self.subTest(name=name, marker=marker):
                 self.assertIn("btn-main", opening_tag(template(name), marker))
@@ -66,6 +64,7 @@ class ThemeButtonTests(SimpleTestCase):
                              ("beetles/tool_annotate.html", 'id="btn-save-roi-'),
                              ("beetles/game_play.html", 'id="previous-done"'),   # Current beetle
                              ("beetles/game_play.html", 'id="focus-save"'),
+                             ("beetles/includes/game_exit_modal.html", 'id="recap-home"'),
                              ("beetles/includes/game_tour.html", 'id="tour-next"'),
                              ("beetles/game_settings.html", ">Save</button>"),
                              ("beetles/interaction_review.html", 'value="accept"')):

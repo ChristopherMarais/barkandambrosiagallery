@@ -1,0 +1,82 @@
+{% load game_picker_tags %}
+{% game_mode_picker_data current_mode as picker %}
+{% if picker %}
+<details
+  class="gmp"
+  id="game-mode-picker"
+  data-testid="game-mode-picker"
+  data-current-mode="{{ picker.current_mode }}"
+  data-prefs-url="{{ picker.prefs_url }}"
+  data-mixed-url="{{ picker.mixed_url }}"
+  data-choose-game="{% if picker.choose_game %}1{% else %}0{% endif %}"
+  data-choose-level="{{ picker.choose_game_level }}"
+>
+  <summary class="gmp-trigger hit-area" data-testid="gmp-trigger" aria-label="Select games">
+    <i class="fi {{ picker.active_icon }} gmp-trigger-icon" id="gmp-trigger-icon" aria-hidden="true"></i>
+    <span class="gmp-trigger-label" id="gmp-trigger-label" data-testid="gmp-label">{{ picker.active_label }}</span>
+    <i class="fi fi-rr-angle-small-down gmp-chev" aria-hidden="true"></i>
+  </summary>
+  <div class="gmp-menu" data-testid="gmp-menu" role="region" aria-label="Game selection">
+    <div class="gmp-menu-head">
+      <span class="gmp-menu-title">Game mix</span>
+      <button type="button" class="gmp-select-all" data-gmp-select-all data-testid="gmp-select-all">Select All</button>
+    </div>
+    <ul class="gmp-list" data-testid="gmp-list">
+      {% for m in picker.modes %}
+      <li
+        class="gmp-row{% if not m.unlocked %} is-locked{% endif %}{% if m.current %} is-current{% endif %}"
+        data-testid="gmp-item-{{ m.key }}"
+        data-gmp-mode="{{ m.key }}"
+        data-gmp-level="{{ m.level }}"
+        data-gmp-name="{{ m.name }}"
+        data-gmp-icon="{{ m.icon }}"
+        data-gmp-url="{{ m.url }}"
+        data-gmp-classic="{% if m.is_classic %}1{% else %}0{% endif %}"
+        {% if not m.unlocked %}data-gmp-locked="1"{% endif %}
+      >
+        {% if m.unlocked %}
+        <label class="gmp-check-wrap">
+          <input
+            type="checkbox"
+            class="gmp-check"
+            name="selected_modes"
+            value="{{ m.key }}"
+            {% if m.checked %}checked{% endif %}
+            aria-label="Include {{ m.name }} in mix"
+          >
+        </label>
+        <button
+          type="button"
+          class="gmp-only-btn"
+          data-gmp-only="{{ m.key }}"
+          data-gmp-url="{{ m.url }}"
+          data-gmp-classic="{% if m.is_classic %}1{% else %}0{% endif %}"
+          title="Play {{ m.name }} only"
+        >
+          <i class="fi {{ m.icon }} gmp-row-icon" aria-hidden="true"></i>
+          <span class="gmp-row-name">{{ m.name }}</span>
+          <span class="gmp-only-pill">Play only</span>
+        </button>
+        {% else %}
+        <span class="gmp-lock-slot" aria-hidden="true"><i class="fi fi-rr-lock"></i></span>
+        <button
+          type="button"
+          class="gmp-locked-btn"
+          data-gmp-lock="{{ m.lock_reason }}"
+          title="{{ m.lock_reason }}"
+          aria-disabled="true"
+        >
+          <span class="gmp-row-name">{{ m.name }}</span>
+          <span class="gmp-level-pill">Level {{ m.level }}</span>
+        </button>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    <div class="gmp-foot">
+      <p class="gmp-hint" data-gmp-hint data-testid="gmp-hint" role="alert" hidden></p>
+      <button type="button" class="btn-primary gmp-apply" data-gmp-apply data-testid="gmp-apply">Apply mix</button>
+    </div>
+  </div>
+</details>
+{% endif %}

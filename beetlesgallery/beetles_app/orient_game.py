@@ -24,7 +24,7 @@ MAX_RESPONSE_SECONDS = 3600
 
 # Report reasons allowed from the Orientation photo stage (same pre-answer set as game_views)
 REPORT_REASONS = (
-    ("bad_box", "Box doesn't fit", "Misses the beetle or frames only empty space"),
+    ("bad_box", "Bad box", "Misses the beetle or frames only empty space"),
     ("bad_image", "Bad photo", "Too blurry, dark, or broken to inspect"),
     ("other", "Something else", "Any other issue with this photo"),
 )
