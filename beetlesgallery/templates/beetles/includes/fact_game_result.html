@@ -75,7 +75,6 @@ what other readers answered (numbers only), and where the answer went. Only ever
   </details>
   {% endif %}
   <form method="post" action="{% url 'fact_game_next' %}" data-fg="next" class="fg-actions">{% csrf_token %}
-    <button type="submit" class="btn-primary fg-tap" data-testid="fg-next">Next</button>
+    <button type="submit" class="btn-primary fg-tap" data-testid="fg-next">Next<kbd class="kbd">Enter</kbd></button>
   </form>
-  <p class="fg-hint fg-kbd-hint">Press Enter or Space for the next statement.</p>
 </div>

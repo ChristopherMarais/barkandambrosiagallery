@@ -7,6 +7,9 @@
     if (!root || !card) {
         return;
     }
+    // Computer with fine pointer + hover: show inline .kbd key caps (hidden on touch screens via CSS too)
+    var HAS_KEYBOARD = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    root.classList.toggle("has-kbd", Boolean(HAS_KEYBOARD));
     var stateForm = document.getElementById("fg-state-form");
     var stage = document.getElementById("fg-stage");
     var reading = document.getElementById("fg-reading");
@@ -326,13 +329,40 @@
         });
     }
 
-    function selectPick(form, value) {
-        var radio = form.querySelector("input[name='pick'][value='" + value + "']");
+    var KEYS = {
+        up: ["ArrowUp", "w"],
+        down: ["ArrowDown", "s"],
+        next: ["Enter", " "],
+        skip: ["Backspace", "Delete", "End", "x"],
+        open: ["o"],
+    };
+
+    function isKey(name, key) {
+        return KEYS[name].indexOf(key) !== -1;
+    }
+
+    function selectRadio(radio) {
         if (!radio) {
             return;
         }
         radio.checked = true;
         radio.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    function stepPick(form, delta) {
+        var radios = form.querySelectorAll("input[name='pick']");
+        if (!radios.length) {
+            return;
+        }
+        var idx = -1;
+        for (var i = 0; i < radios.length; i++) {
+            if (radios[i].checked) {
+                idx = i;
+                break;
+            }
+        }
+        var nextIdx = idx === -1 ? (delta > 0 ? 0 : radios.length - 1) : (idx + delta + radios.length) % radios.length;
+        selectRadio(radios[nextIdx]);
     }
 
     function isTyping(target) {
@@ -513,11 +543,18 @@
     });
 
     document.addEventListener("keydown", function (event) {
-        if (document.querySelector("dialog[open]")) {
-            return;
-        }
-        if (event.key === "Escape" && !event.ctrlKey && !event.metaKey && !event.altKey) {
-            if (!isTyping(event.target)) {
+        if (event.key === "Escape") {
+            var openDialog = document.querySelector("dialog[open]");
+            if (openDialog) {
+                event.preventDefault();
+                if (typeof openDialog.close === "function") {
+                    openDialog.close();
+                } else {
+                    openDialog.removeAttribute("open");
+                }
+                return;
+            }
+            if (!event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target)) {
                 var homeUrl = root.getAttribute("data-home-url") || "";
                 if (homeUrl) {
                     event.preventDefault();
@@ -526,65 +563,72 @@
             }
             return;
         }
-        if (busy || event.ctrlKey || event.metaKey || event.altKey) {
+        if (document.querySelector("dialog[open]")) {
+            return;
+        }
+        if (busy || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) {
             return;
         }
         var target = event.target;
+        if (isTyping(target) || (target && target.tagName === "OPTION")) {
+            return;
+        }
+        if (event.key === "Backspace" && (event.shiftKey || (target && target.tagName === "SELECT"))) {
+            return;
+        }
+        var key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
         var answerForm = card.querySelector("form[data-fg='answer']");
         if (answerForm) {
-            if (isTyping(target)) {
+            if (/^[1-5]$/.test(key)) {
+                var radios = answerForm.querySelectorAll("input[name='pick']");
+                var pickIdx = Number(key) - 1;
+                if (pickIdx >= 0 && pickIdx < radios.length) {
+                    event.preventDefault();
+                    selectRadio(radios[pickIdx]);
+                }
                 return;
             }
-            var key = event.key.toLowerCase();
-            var style = answerForm.getAttribute("data-fg-style") || "";
-            if (style === "mcq") {
-                if (key === "1" || key === "2" || key === "3" || key === "4") {
+            if (isKey("up", key)) {
+                event.preventDefault();
+                stepPick(answerForm, -1);
+                return;
+            }
+            if (isKey("down", key)) {
+                event.preventDefault();
+                stepPick(answerForm, 1);
+                return;
+            }
+            if (isKey("open", key)) {
+                var openLink = answerForm.querySelector("[data-testid='fg-open']");
+                if (openLink) {
                     event.preventDefault();
-                    selectPick(answerForm, "opt:" + String(Number(key) - 1));
-                } else if (key === "5" || key === "n") {
-                    event.preventDefault();
-                    selectPick(answerForm, "none");
-                } else if (key === "s") {
-                    var mcqSkipBtn = answerForm.querySelector("[data-testid='fg-skip']");
-                    if (mcqSkipBtn) {
-                        event.preventDefault();
-                        pressed = mcqSkipBtn;
-                        clearPrefetch();
-                        send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)), pick: "skip" }, show);
-                        pressed = null;
-                    }
-                } else if (event.key === "Enter") {
-                    if ((!isInteractive(target) || (target.tagName === "INPUT" && target.type === "radio")) &&
-                            answerForm.querySelector("input[name='pick']:checked")) {
-                        event.preventDefault();
-                        clearPrefetch();
-                        send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)) }, show);
+                    if (!event.repeat) {
+                        openLink.click();
                     }
                 }
                 return;
             }
-            if (key === "1" || key === "y") {
-                event.preventDefault();
-                selectPick(answerForm, "yes");
-            } else if (key === "2" || key === "n") {
-                event.preventDefault();
-                selectPick(answerForm, "no");
-            } else if (key === "3" || key === "m") {
-                event.preventDefault();
-                selectPick(answerForm, "absent");
-            } else if (key === "s") {
+            if (isKey("skip", key)) {
                 var skipBtn = answerForm.querySelector("[data-testid='fg-skip']");
                 if (skipBtn) {
                     event.preventDefault();
+                    if (event.repeat) {
+                        return;
+                    }
                     pressed = skipBtn;
                     clearPrefetch();
                     send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)), pick: "skip" }, show);
                     pressed = null;
                 }
-            } else if (event.key === "Enter") {
+                return;
+            }
+            if (isKey("next", key)) {
                 if ((!isInteractive(target) || (target.tagName === "INPUT" && target.type === "radio")) &&
                         answerForm.querySelector("input[name='pick']:checked")) {
                     event.preventDefault();
+                    if (event.repeat) {
+                        return;
+                    }
                     clearPrefetch();
                     send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)) }, show);
                 }
@@ -592,8 +636,11 @@
             return;
         }
         var nextBtn = card.querySelector("[data-testid='fg-next']");
-        if (nextBtn && (event.key === "Enter" || event.key === " ") && !isInteractive(target)) {
+        if (nextBtn && isKey("next", key) && !isInteractive(target)) {
             event.preventDefault();
+            if (event.repeat) {
+                return;
+            }
             var nextForm = nextBtn.form || card.querySelector("form[data-fg='next']");
             consumeNext(nextForm);
         }
