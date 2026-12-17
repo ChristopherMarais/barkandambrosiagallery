@@ -56,22 +56,6 @@ _GROUP_REGIONS = {
 
 _REGION_TO_GROUP = {region: key for key, regions in _GROUP_REGIONS.items() for region in regions}
 
-# Canonical landmarks offered in the Curator Seed tool alongside a species' own KG parts
-STANDARD_LANDMARKS = [
-    ("body", "body", "Body"),
-    ("head", "head", "Head"),
-    ("frons", "head", "Frons"),
-    ("eye", "head", "Eye"),
-    ("antenna", "antenna", "Antenna"),
-    ("antennal club", "antenna", "Antennal club"),
-    ("pronotum", "thorax", "Pronotum"),
-    ("scutellum", "scutellum", "Scutellum"),
-    ("elytra", "elytra", "Elytra"),
-    ("elytral declivity", "elytra", "Elytral declivity"),
-    ("legs", "legs", "Legs"),
-    ("abdomen", "abdomen", "Abdomen"),
-]
-
 # Choices, formats, kinds (mirrored with MorphGameAnswer TextChoices)
 CHECK_PHOTO, MATCH_BEETLE = "check_photo", "match_beetle"
 REAL, SETTLED, SURE = "real", "settled", "sure"
@@ -387,22 +371,30 @@ def score_check_photo(
     kind,
     *,
     pin_check=False,
+    pin_only=False,
     pin_x=None,
     pin_y=None,
     consensus=None,
     radius=RADIUS_MEDIUM,
     paid=True,
-    work=10.0,
-    bonus=5.0,
+    work=15.0,
+    open_work=10.0,
+    bonus=8.0,
+    wrong_penalty=10.0,
 ):
     """
     Score a ``check_photo`` answer against the current consensus state (for initial scoring and rescoring alike).
 
     ``consensus`` is a ``ConsensusState(x, y, not_visible, curator_verified, settled)`` or None.
+    When ``pin_only=True`` and ``pin_check=False`` (an open single-step anatomy pin on an unsettled photo),
+    this NEVER grants ``right=True`` or ``proof=True``; it pays ``open_work`` upfront plus ``bonus`` if consensus
+    later settles in agreement.
     Returns ``ScoreOutcome(right, pin_hit, points, proof)``.
     """
     work = float(work)
+    open_work = float(open_work)
     bonus = float(bonus)
+    wrong_penalty = float(wrong_penalty)
     if choice == SKIP or choice not in JUDGED:
         return ScoreOutcome(None, None, 0.0, None)
 
@@ -430,18 +422,24 @@ def score_check_photo(
     elif pin_check and not has_pin:
         pin_hit = False
 
-    # A failed pin check (when served against a gold/settled pin) costs 0.5 * work and fails proof
+    # A failed gold/settled pin check costs -1.0 * work (-15.0 default) and fails proof
     if pin_check and pin_hit is False:
-        return ScoreOutcome(False, False, -round(0.5 * work, 2), False)
+        return ScoreOutcome(False, False, -round(work, 2), False)
 
     # Retroactive bonus when an unsettled pin later settles in agreement with this player's pin
     retro_bonus = bonus if (not pin_check and has_pin and pin_hit is True) else 0.0
 
     if choice == WRONG_OPT:
-        proof = False if (pin_check or kind in (SETTLED, SURE)) else None
-        return ScoreOutcome(False, pin_hit, 0.0, proof)
+        checked = bool(pin_check or kind in (SETTLED, SURE))
+        proof = False if checked else None
+        pts = -round(wrong_penalty, 2) if checked else 0.0
+        return ScoreOutcome(False, pin_hit, pts, proof)
 
     if choice == MATCH:
+        if pin_only and not pin_check:
+            # Open anatomy annotation: never grant proof=True or right=True until verified by a real pin_check
+            pts = round(open_work + retro_bonus, 2) if paid else 0.0
+            return ScoreOutcome(None, pin_hit, pts, None)
         proof = True if (pin_check or kind in (SETTLED, SURE)) else None
         if not paid:
             return ScoreOutcome(True, pin_hit, 0.0, proof)
@@ -452,14 +450,15 @@ def score_check_photo(
             return ScoreOutcome(False, pin_hit, 0.0, False)
         # On REAL or SURE, never punish honest mismatch flags
         proof = True if (pin_check and pin_hit is True) else None
+        base_work = open_work if (pin_only and not pin_check) else work
         if not paid:
             return ScoreOutcome(None, pin_hit, 0.0, proof)
-        return ScoreOutcome(None, pin_hit, round(work + retro_bonus, 2), proof)
+        return ScoreOutcome(None, pin_hit, round(base_work + retro_bonus, 2), proof)
 
     return ScoreOutcome(None, pin_hit, 0.0, None)
 
 
-def score_match_beetle(choice, kind, *, paid=True, match_pts=10.0):
+def score_match_beetle(choice, kind, *, paid=True, match_pts=20.0):
     """
     Score a ``match_beetle`` answer.
     Returns ``ScoreOutcome(right, pin_hit, points, proof)``.
@@ -470,7 +469,7 @@ def score_match_beetle(choice, kind, *, paid=True, match_pts=10.0):
     if choice == MATCH:
         return ScoreOutcome(True, None, round(match_pts, 2) if paid else 0.0, True)
     if choice == WRONG_OPT:
-        penalty = -round(0.5 * match_pts, 2) if kind in (SETTLED, SURE) else 0.0
+        penalty = -round(0.5 * match_pts, 2)
         return ScoreOutcome(False, None, penalty, False)
     return ScoreOutcome(None, None, 0.0, None)
 

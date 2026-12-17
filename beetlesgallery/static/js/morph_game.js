@@ -1,14 +1,15 @@
 // Morphology game frontend (templates/beetles/morph_game.html and includes).
-// Handles single-tap toggleable pin placement (PAD = 0.25), smooth pan & zoom (wheel, pinch, drag),
-// progressive crop upgrades, lighting controls, Match the Beetle 2x2 selection, Focus modal synced with
-// /game/api/prefs/ & /game/api/taxa/, Lightbox inspection, on-demand morphology term definitions,
-// in-game photo flagging, live reward toasts, and fact flag submission.
+// Full-viewport play shell: server-preloaded first card, background next-card prefetch (AbortController +
+// monotonic generation + bounded img.decode() cache), single-tap toggleable pin placement (PAD = 0.25),
+// smooth pan & zoom (wheel, pinch, drag, resize re-clamp), lighting controls (card + lightbox), Match the
+// Beetle 2x2 selection, Focus modal synced with /game/api/prefs/ & /game/api/taxa/, Lightbox inspection,
+// on-demand morphology term definitions, in-game photo flagging, History stats modal, live goal/level bar,
+// game_play.html keyboard shortcuts + desktop-only .kbd caps, live reward toasts, and fact flag submission.
 (function () {
     "use strict";
 
     var root = document.getElementById("morph-game");
-    var card = document.getElementById("mg-card");
-    if (!root || !card) {
+    if (!root) {
         return;
     }
 
@@ -33,6 +34,8 @@
         return KEYS[name].indexOf(key) !== -1;
     }
 
+    var card = document.getElementById("mg-card");
+    var stage = document.getElementById("mg-stage");
     var statsEl = document.getElementById("mg-stats");
     var toasts = document.getElementById("mg-toasts");
     var filterForm = document.getElementById("mg-filter-form");
@@ -41,12 +44,21 @@
     var inputGroup = document.getElementById("mg-input-group");
     var focusBtn = document.getElementById("mg-focus-btn");
     var focusLabelEl = document.getElementById("mg-focus-label");
+    var goalChip = document.getElementById("mg-goal-chip");
+    var goalFlame = document.getElementById("mg-goal-flame");
+    var goalText = document.getElementById("mg-goal-text");
+    var levelBar = document.getElementById("mg-level-bar");
+    var historyBtn = document.getElementById("mg-history-btn");
+    var historyDialog = document.getElementById("mg-history-dialog");
     var lightbox = document.getElementById("mg-lightbox");
     var lightboxViewport = document.getElementById("mg-lightbox-viewport");
     var lightboxCanvas = document.getElementById("mg-lightbox-canvas");
     var lightboxImg = document.getElementById("mg-lightbox-img");
     var lightboxTitle = document.getElementById("mg-lightbox-title");
     var lightboxReset = document.getElementById("mg-lightbox-reset");
+    var lightboxFlagBtn = document.getElementById("mg-lightbox-flag");
+    var lightboxLightPanel = document.getElementById("mg-lightbox-light-panel");
+    var lightboxLightToggle = document.getElementById("mg-lightbox-light-toggle");
     var reportDialog = document.getElementById("mg-report-dialog");
     var reportForm = document.getElementById("mg-report-form");
     var reportRowInput = document.getElementById("mg-report-row-id");
@@ -62,17 +74,37 @@
     var DRAG_SLOP = 5;
     var TAP_MS = 300;
     var PIN_TOGGLE_PX = 24;
+    var MASH_GUARD_MS = 400;
+    var DECODED_MAX = 48;
     var zoomEase = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var lightboxZoom = null;
 
     var shownAt = Date.now();
+    var readyAt = Date.now() + MASH_GUARD_MS;
     var pressed = null;
     var busy = false;
     var reportBusy = false;
     var activeReportTrigger = null;
+    var activeLightboxSlot = null;
     var brightness = 100;
     var contrast = 100;
     var resetActiveFocus = function () {};
+
+    var prefetchGen = 0;
+    var prefetchedBody = null;
+    var prefetchedPromise = null;
+    var prefetchAbort = null;
+    var decoded = new Map();
+
+    // Scroll active Morphology tab into view on desktop and mobile so it is never clipped
+    var activeModeTab = root.querySelector(".mg-mode-active");
+    if (activeModeTab && typeof activeModeTab.scrollIntoView === "function") {
+        try {
+            activeModeTab.scrollIntoView({ inline: "center", block: "nearest" });
+        } catch (err) {
+            activeModeTab.scrollIntoView();
+        }
+    }
 
     function safeSameOriginUrl(raw) {
         if (!raw) {
@@ -105,6 +137,145 @@
         return meta ? meta.getAttribute("content") || "" : "";
     }
 
+    function streakStep(days) {
+        var d = Number(days) || 0;
+        if (d >= 100) return "excellent";
+        if (d >= 30) return "great";
+        if (d >= 14) return "good";
+        if (d >= 7) return "decent";
+        if (d >= 3) return "fair";
+        return "none";
+    }
+
+    function updateProgressBar(prog) {
+        if (!prog) {
+            return;
+        }
+        var today = Number(prog.today);
+        var goal = Number(prog.goal);
+        var streak = Number(prog.streak) || 0;
+        var step = prog.streak_step || streakStep(streak);
+        var lit = Boolean(prog.goal_met || (goal > 0 && today >= goal));
+
+        if (goalText && isFinite(today) && isFinite(goal)) {
+            goalText.textContent = String(today) + " today \u00b7 goal " + String(goal);
+        }
+        if (goalFlame) {
+            goalFlame.className = "fi fi-rr-flame scale-" + step;
+        }
+        if (goalChip) {
+            Array.prototype.slice.call(goalChip.classList).forEach(function (cls) {
+                if (cls.indexOf("scale-") === 0) {
+                    goalChip.classList.remove(cls);
+                }
+            });
+            goalChip.classList.toggle("mg-goal-met", lit);
+            if (lit) {
+                goalChip.classList.add("scale-chip-" + step);
+                if (step === "excellent") {
+                    goalChip.classList.add("scale-glow");
+                }
+            }
+            var chk = goalChip.querySelector(".mg-goal-check");
+            if (chk) {
+                chk.hidden = !lit;
+            }
+            if (isFinite(today) && isFinite(goal)) {
+                goalChip.title = streak + "-day streak. " + today + " of " + goal + " today." + (lit ? " Today's goal done!" : "");
+            }
+        }
+        if (levelBar && typeof prog.level_pct === "number") {
+            var pct = Math.max(0, Math.min(100, prog.level_pct));
+            levelBar.style.width = pct + "%";
+        }
+    }
+
+    function setButtonBusy(btn, on) {
+        if (!btn || !btn.isConnected) {
+            return;
+        }
+        var existing = btn.querySelector("[data-mg-spinner]");
+        if (on) {
+            btn.setAttribute("aria-busy", "true");
+            if (!existing) {
+                var sp = document.createElement("span");
+                sp.className = "loading-spinner loading-spinner-sm loading-spinner-current";
+                sp.setAttribute("data-mg-spinner", "1");
+                sp.setAttribute("aria-hidden", "true");
+                btn.insertBefore(sp, btn.firstChild);
+            }
+        } else {
+            btn.removeAttribute("aria-busy");
+            if (existing && existing.parentNode) {
+                existing.parentNode.removeChild(existing);
+            }
+        }
+    }
+
+    function clearPrefetch() {
+        prefetchGen += 1;
+        if (prefetchAbort) {
+            try {
+                prefetchAbort.abort();
+            } catch (e) { /* ignore */ }
+            prefetchAbort = null;
+        }
+        prefetchedBody = null;
+        prefetchedPromise = null;
+    }
+
+    // Bounded decoded image cache calling img.decode() off the main thread (matches game_play.html)
+    function loadDecoded(rawUrl) {
+        var safe = safeSameOriginUrl(rawUrl);
+        if (!safe) {
+            return Promise.resolve(null);
+        }
+        if (decoded.has(safe)) {
+            var hit = decoded.get(safe);
+            decoded.delete(safe);
+            decoded.set(safe, hit);
+            return hit;
+        }
+        var img = new Image();
+        img.decoding = "async";
+        var p = new Promise(function (resolve) {
+            img.onload = function () {
+                var done = typeof img.decode === "function" ? img.decode().catch(function () {}) : Promise.resolve();
+                done.then(function () { resolve(img); });
+            };
+            img.onerror = function () {
+                decoded.delete(safe);
+                resolve(null);
+            };
+        });
+        img.src = safe;
+        decoded.set(safe, p);
+        if (decoded.size > DECODED_MAX) {
+            var oldest = decoded.keys().next().value;
+            decoded.delete(oldest);
+        }
+        return p;
+    }
+
+    function warmCardImages(html) {
+        if (!html || typeof DOMParser !== "function") {
+            return;
+        }
+        try {
+            var doc = new DOMParser().parseFromString(html, "text/html");
+            doc.querySelectorAll("img[src]").forEach(function (img) {
+                var smallUrl = img.getAttribute("src");
+                if (smallUrl) {
+                    loadDecoded(smallUrl);
+                }
+                var largeUrl = img.getAttribute("data-large");
+                if (largeUrl && largeUrl !== smallUrl) {
+                    loadDecoded(largeUrl);
+                }
+            });
+        } catch (e) { /* ignore parse errors */ }
+    }
+
     function getCropMetrics(wrap) {
         var pad = parseFloat(wrap && wrap.getAttribute("data-crop-pad") || "0.25");
         if (!isFinite(pad) || pad < 0) {
@@ -122,9 +293,9 @@
         var m = getCropMetrics(wrap);
         var rx = (cx - m.start) / m.span;
         var ry = (cy - m.start) / m.span;
-        // Clamp safely inside Morph rules PIN_INPUT_MIN..PIN_INPUT_MAX (-0.1..1.1)
-        rx = Math.max(-0.08, Math.min(1.08, rx));
-        ry = Math.max(-0.08, Math.min(1.08, ry));
+        // Clamp to match server morph_game_rules.in_roi_bounds (-0.05..1.05)
+        rx = Math.max(-0.05, Math.min(1.05, rx));
+        ry = Math.max(-0.05, Math.min(1.05, ry));
         return { x: rx, y: ry };
     }
 
@@ -143,8 +314,18 @@
         } else {
             root.style.setProperty("--mg-photo-filter", "brightness(" + brightness + "%) contrast(" + contrast + "%)");
         }
-        card.querySelectorAll("[data-mg='light-toggle']").forEach(function (btn) {
+        root.querySelectorAll("[data-mg='light-toggle']").forEach(function (btn) {
             btn.classList.toggle("is-on", brightness !== 100 || contrast !== 100);
+        });
+        root.querySelectorAll("[data-mg='brightness']").forEach(function (el) {
+            if (String(el.value) !== String(brightness)) {
+                el.value = String(brightness);
+            }
+        });
+        root.querySelectorAll("[data-mg='contrast']").forEach(function (el) {
+            if (String(el.value) !== String(contrast)) {
+                el.value = String(contrast);
+            }
         });
     }
 
@@ -152,11 +333,12 @@
         brightness = 100;
         contrast = 100;
         applyPhotoFilter();
-        card.querySelectorAll("[data-mg='brightness']").forEach(function (el) { el.value = "100"; });
-        card.querySelectorAll("[data-mg='contrast']").forEach(function (el) { el.value = "100"; });
     }
 
     function upgradeProgressivePhotos(container) {
+        if (!container) {
+            return;
+        }
         container.querySelectorAll("img[data-large]").forEach(function (img) {
             var rawLarge = img.getAttribute("data-large");
             var safeLarge = safeSameOriginUrl(rawLarge);
@@ -164,18 +346,39 @@
             if (!safeLarge || safeLarge === img.src) {
                 return;
             }
-            var loader = new Image();
-            loader.decoding = "async";
-            loader.onload = function () {
-                if (img.isConnected) {
+            loadDecoded(safeLarge).then(function (loaded) {
+                if (loaded && img.isConnected) {
                     img.src = safeLarge;
                 }
-            };
-            loader.src = safeLarge;
+            });
         });
     }
 
+    function syncMatchCanvasAspect(canvasEl) {
+        if (!canvasEl || canvasEl.style.aspectRatio) {
+            return;
+        }
+        var img = canvasEl.querySelector("img");
+        if (!img) {
+            return;
+        }
+        function applyAr() {
+            if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                canvasEl.style.aspectRatio = String(img.naturalWidth) + " / " + String(img.naturalHeight);
+            }
+        }
+        if (img.complete && img.naturalWidth > 0) {
+            applyAr();
+        } else {
+            img.addEventListener("load", applyAr, { once: true });
+        }
+    }
+
     function positionServerPins(container) {
+        if (!container) {
+            return;
+        }
+        container.querySelectorAll(".mg-match-canvas").forEach(syncMatchCanvasAspect);
         container.querySelectorAll("[data-roi-x][data-roi-y]").forEach(function (el) {
             var rx = parseFloat(el.getAttribute("data-roi-x"));
             var ry = parseFloat(el.getAttribute("data-roi-y"));
@@ -193,7 +396,12 @@
                 if (isFinite(r) && r > 0) {
                     var diamPct = (r * 2 * pos.span * 100).toFixed(3) + "%";
                     el.style.width = diamPct;
-                    el.style.height = diamPct;
+                    // Keep spotlight ring circular on non-square crops via CSS aspect-ratio: 1
+                    if (el.classList.contains("mg-pin-spotlight")) {
+                        el.style.height = "auto";
+                    } else {
+                        el.style.height = diamPct;
+                    }
                 }
             }
         });
@@ -217,7 +425,7 @@
         submitBtn.disabled = !(hasPick && hasPin);
     }
 
-    // Smooth pan & zoom matching game_play.html's makeZoomable (wheel 1x-5x, two-finger pinch, drag pan).
+    // Smooth pan & zoom matching game_play.html's makeZoomable (wheel 1x-5x, two-finger pinch, drag pan, resize clamp)
     function makeZoomable(viewport, canvas, opts) {
         opts = opts || {};
         var resetBtn = opts.resetBtn || null;
@@ -323,6 +531,20 @@
             };
             drag = null;
         }
+
+        function onResize() {
+            if (!viewport.isConnected) {
+                window.removeEventListener("resize", onResize);
+                window.removeEventListener("orientationchange", onResize);
+                return;
+            }
+            measure();
+            if (z > 1) {
+                update(false);
+            }
+        }
+        window.addEventListener("resize", onResize);
+        window.addEventListener("orientationchange", onResize);
 
         viewport.addEventListener("dragstart", function (e) {
             e.preventDefault();
@@ -527,7 +749,7 @@
             }
         }
 
-        // Compute ROI coordinates from the transformed image rect (stays exact at any zoom/pan)
+        // Compute ROI coordinates from the transformed image rect (exact at any zoom/pan)
         var rect = img.getBoundingClientRect();
         if (!rect.width || !rect.height) {
             return;
@@ -557,6 +779,9 @@
     }
 
     function initCardZoomables(container) {
+        if (!container) {
+            return;
+        }
         container.querySelectorAll("[data-mg='photo-wrap']").forEach(function (wrap) {
             var viewport = wrap.querySelector(".mg-photo-viewport");
             var canvas = wrap.querySelector("[data-mg='photo-canvas']");
@@ -572,7 +797,32 @@
         });
     }
 
-    function openLightbox(src, title) {
+    function findReportTriggerForSlot(slot) {
+        if (!card) {
+            return null;
+        }
+        var wanted = slot !== null && slot !== undefined && slot !== "" ? String(slot) : "0";
+        var btns = card.querySelectorAll("[data-mg-report-open]:not(:disabled)");
+        for (var i = 0; i < btns.length; i += 1) {
+            if ((btns[i].getAttribute("data-slot") || "0") === wanted) {
+                return btns[i];
+            }
+        }
+        return btns[0] || null;
+    }
+
+    function closeLightboxLightPanel() {
+        if (lightboxLightPanel && !lightboxLightPanel.hidden) {
+            lightboxLightPanel.hidden = true;
+            if (lightboxLightToggle) {
+                lightboxLightToggle.setAttribute("aria-expanded", "false");
+            }
+            return true;
+        }
+        return false;
+    }
+
+    function openLightbox(src, title, slot) {
         if (!lightbox || !lightboxImg) {
             return;
         }
@@ -583,9 +833,15 @@
         if (lightboxZoom) {
             lightboxZoom.reset();
         }
+        closeLightboxLightPanel();
+        activeLightboxSlot = slot !== undefined && slot !== null ? String(slot) : "0";
         lightboxImg.src = safe;
         if (lightboxTitle) {
             lightboxTitle.textContent = title || "Inspect specimen";
+        }
+        if (lightboxFlagBtn) {
+            var matchingTrigger = findReportTriggerForSlot(activeLightboxSlot);
+            lightboxFlagBtn.hidden = !matchingTrigger;
         }
         if (typeof lightbox.showModal === "function") {
             if (!lightbox.open) {
@@ -600,6 +856,7 @@
         if (!lightbox) {
             return;
         }
+        closeLightboxLightPanel();
         if (lightboxZoom) {
             lightboxZoom.reset();
         }
@@ -626,6 +883,15 @@
                 }
             });
         }
+        if (lightboxFlagBtn) {
+            lightboxFlagBtn.addEventListener("click", function () {
+                var trig = findReportTriggerForSlot(activeLightboxSlot);
+                closeLightbox();
+                if (trig) {
+                    openReportDialog(trig);
+                }
+            });
+        }
         if (lbClose) {
             lbClose.addEventListener("click", closeLightbox);
         }
@@ -639,7 +905,47 @@
         });
     }
 
+    function openHistoryDialog() {
+        if (!historyDialog) {
+            return;
+        }
+        if (typeof historyDialog.showModal === "function") {
+            if (!historyDialog.open) {
+                historyDialog.showModal();
+            }
+        } else {
+            historyDialog.setAttribute("open", "");
+        }
+    }
+
+    function closeHistoryDialog() {
+        if (!historyDialog) {
+            return;
+        }
+        if (typeof historyDialog.close === "function" && historyDialog.open) {
+            historyDialog.close();
+        } else {
+            historyDialog.removeAttribute("open");
+        }
+    }
+
+    if (historyBtn && historyDialog) {
+        historyBtn.addEventListener("click", openHistoryDialog);
+        var histClose = document.getElementById("mg-history-close");
+        var histCloseBtn = document.getElementById("mg-history-close-btn");
+        if (histClose) histClose.addEventListener("click", closeHistoryDialog);
+        if (histCloseBtn) histCloseBtn.addEventListener("click", closeHistoryDialog);
+        historyDialog.addEventListener("click", function (event) {
+            if (event.target === historyDialog) {
+                closeHistoryDialog();
+            }
+        });
+    }
+
     function readCardTerms() {
+        if (!card) {
+            return [];
+        }
         var scriptEl = card.querySelector("#mg-card-terms") || card.querySelector("[data-mg-terms-json] script");
         if (!scriptEl || !scriptEl.textContent) {
             return [];
@@ -737,7 +1043,7 @@
             return;
         }
         var rowId = trigger.getAttribute("data-row-id") || "";
-        if (!rowId) {
+        if (!rowId && card) {
             var idInput = card.querySelector("input[name='id']");
             rowId = idInput ? idInput.value : "";
         }
@@ -791,11 +1097,13 @@
         if (trigger && trigger.isConnected) {
             targets.push(trigger);
         }
-        card.querySelectorAll("[data-mg-report-open]").forEach(function (btn) {
-            if ((btn.getAttribute("data-slot") || "0") === String(slot) && targets.indexOf(btn) === -1) {
-                targets.push(btn);
-            }
-        });
+        if (card) {
+            card.querySelectorAll("[data-mg-report-open]").forEach(function (btn) {
+                if ((btn.getAttribute("data-slot") || "0") === String(slot) && targets.indexOf(btn) === -1) {
+                    targets.push(btn);
+                }
+            });
+        }
         targets.forEach(function (btn) {
             btn.disabled = true;
             btn.classList.add("is-flagged");
@@ -827,7 +1135,7 @@
     if (reportForm) {
         reportForm.addEventListener("submit", function (event) {
             event.preventDefault();
-            if (reportBusy) {
+            if (busy || reportBusy) {
                 return;
             }
             var actionUrl = safeSameOriginUrl(
@@ -850,6 +1158,10 @@
             showReportError("");
             if (reportSubmitBtn) {
                 reportSubmitBtn.disabled = true;
+                setButtonBusy(reportSubmitBtn, true);
+            }
+            if (window.setTabLoading) {
+                window.setTabLoading(true);
             }
             var data = new FormData(reportForm);
             if (!data.get("csrfmiddlewaretoken")) {
@@ -874,6 +1186,7 @@
                 }
                 closeReportDialog();
                 if (res.body.advance) {
+                    clearPrefetch();
                     show(res.body);
                     showToast({
                         kind: "notice",
@@ -894,7 +1207,11 @@
                 showReportError("Could not reach the server. Please try again.");
             }).then(function () {
                 reportBusy = false;
+                if (window.setTabLoading) {
+                    window.setTabLoading(false);
+                }
                 if (reportSubmitBtn) {
+                    setButtonBusy(reportSubmitBtn, false);
                     reportSubmitBtn.disabled = false;
                 }
             });
@@ -971,17 +1288,74 @@
         });
     }
 
+    function post(form, extra, signal) {
+        var data = new FormData(form);
+        Object.keys(extra || {}).forEach(function (name) {
+            data.set(name, extra[name]);
+        });
+        var actionUrl = safeSameOriginUrl(form.action);
+        if (!actionUrl) {
+            return Promise.reject(new Error("Invalid form action URL"));
+        }
+        var fetchOpts = {
+            method: "POST",
+            body: data,
+            credentials: "same-origin",
+            headers: { "X-Requested-With": "XMLHttpRequest" },
+        };
+        if (signal) {
+            fetchOpts.signal = signal;
+        }
+        return fetch(actionUrl, fetchOpts).then(function (response) {
+            return response.json().then(function (body) {
+                body.ok = response.ok;
+                body.status = response.status;
+                return body;
+            });
+        });
+    }
+
+    function prefetchNext() {
+        if (!filterForm) {
+            return;
+        }
+        clearPrefetch();
+        var gen = prefetchGen;
+        var ctrl = typeof AbortController === "function" ? new AbortController() : null;
+        prefetchAbort = ctrl;
+        prefetchedPromise = post(filterForm, {}, ctrl ? ctrl.signal : null).then(function (body) {
+            if (gen === prefetchGen && body && body.ok && body.card !== undefined) {
+                prefetchedBody = body;
+                warmCardImages(body.card);
+                return body;
+            }
+            return null;
+        }).catch(function () {
+            return null;
+        }).then(function (result) {
+            if (gen === prefetchGen) {
+                prefetchedPromise = null;
+                prefetchAbort = null;
+            }
+            return result;
+        });
+    }
+
     function show(body) {
-        if (body.card !== undefined) {
+        if (body.card !== undefined && card) {
             // Card HTML is trusted server-rendered Django template fragment
             card.innerHTML = body.card;
             shownAt = Date.now();
+            readyAt = shownAt + MASH_GUARD_MS;
             resetPhotoFilter();
             upgradeProgressivePhotos(card);
             positionServerPins(card);
             initCardZoomables(card);
-            if (card.getBoundingClientRect().top < 0) {
-                card.scrollIntoView({ block: "start" });
+            if (stage && stage.scrollTop > 0) {
+                stage.scrollTop = 0;
+            }
+            if (card.querySelector("[data-mg='next']")) {
+                prefetchNext();
             }
         }
         var statsHtml = body.stats !== undefined ? body.stats : body.stats_html;
@@ -989,10 +1363,14 @@
             statsEl.innerHTML = statsHtml;
         }
         if (body.focus_label !== undefined && focusLabelEl) {
+            var isFocused = Boolean(body.focus_label && body.focus_label !== "Focus");
             focusLabelEl.textContent = body.focus_label || "Focus";
             if (focusBtn) {
-                focusBtn.classList.toggle("is-active", Boolean(body.focus_label && body.focus_label !== "Focus"));
+                focusBtn.classList.toggle("is-active", isFocused);
             }
+        }
+        if (body.progress) {
+            updateProgressBar(body.progress);
         }
         if (body.events && body.events.length) {
             showEvents(body.events);
@@ -1013,7 +1391,7 @@
 
     function fail(form, message, retryFn) {
         var text = message || "Could not reach the server. Please try again.";
-        var box = (form && form.querySelector ? form.querySelector(".mg-error") : null) || card.querySelector(".mg-error");
+        var box = (form && form.querySelector ? form.querySelector(".mg-error") : null) || (card && card.querySelector(".mg-error"));
         if (box) {
             box.textContent = "";
             var msg = document.createElement("span");
@@ -1028,9 +1406,12 @@
             box.hidden = false;
             return;
         }
+        if (!card) {
+            return;
+        }
         card.textContent = "";
         var panel = document.createElement("div");
-        panel.className = "mg-card";
+        panel.className = "mg-card mg-empty-card";
         panel.setAttribute("data-testid", "mg-network-error");
         var p = document.createElement("p");
         p.className = "mg-error";
@@ -1046,30 +1427,7 @@
         card.appendChild(panel);
     }
 
-    function post(form, extra) {
-        var data = new FormData(form);
-        Object.keys(extra || {}).forEach(function (name) {
-            data.set(name, extra[name]);
-        });
-        var actionUrl = safeSameOriginUrl(form.action);
-        if (!actionUrl) {
-            return Promise.reject(new Error("Invalid form action URL"));
-        }
-        return fetch(actionUrl, {
-            method: "POST",
-            body: data,
-            credentials: "same-origin",
-            headers: { "X-Requested-With": "XMLHttpRequest" },
-        }).then(function (response) {
-            return response.json().then(function (body) {
-                body.ok = response.ok;
-                body.status = response.status;
-                return body;
-            });
-        });
-    }
-
-    function send(form, extra, done) {
+    function send(form, extra, done, triggerBtn) {
         if (busy || !form) {
             return;
         }
@@ -1077,12 +1435,15 @@
         if (window.setTabLoading) {
             window.setTabLoading(true);
         }
-        card.setAttribute("aria-busy", "true");
+        if (card) {
+            card.setAttribute("aria-busy", "true");
+        }
         if (form.setAttribute) {
             form.setAttribute("aria-busy", "true");
         }
+        setButtonBusy(triggerBtn, true);
         function retry() {
-            send(form, extra, done);
+            send(form, extra, done, triggerBtn);
         }
         post(form, extra).then(function (body) {
             if (body.ok) {
@@ -1094,21 +1455,70 @@
             fail(form, "", retry);
         }).then(function () {
             busy = false;
+            setButtonBusy(triggerBtn, false);
             if (window.setTabLoading) {
                 window.setTabLoading(false);
             }
-            card.removeAttribute("aria-busy");
+            if (card) {
+                card.removeAttribute("aria-busy");
+            }
             if (form.removeAttribute) {
                 form.removeAttribute("aria-busy");
             }
         });
     }
 
-    function requestNextCard(extra) {
+    function requestNextCard(extra, triggerBtn) {
         if (!filterForm) {
             return;
         }
-        send(filterForm, extra || {}, show);
+        clearPrefetch();
+        send(filterForm, extra || {}, show, triggerBtn);
+    }
+
+    function consumeNext(triggerBtn) {
+        if (busy) {
+            return;
+        }
+        if (prefetchedBody) {
+            var ready = prefetchedBody;
+            clearPrefetch();
+            show(ready);
+            return;
+        }
+        if (prefetchedPromise) {
+            var pending = prefetchedPromise;
+            var gen = prefetchGen;
+            busy = true;
+            setButtonBusy(triggerBtn, true);
+            if (window.setTabLoading) {
+                window.setTabLoading(true);
+            }
+            if (card) {
+                card.setAttribute("aria-busy", "true");
+            }
+            pending.then(function (result) {
+                busy = false;
+                setButtonBusy(triggerBtn, false);
+                if (window.setTabLoading) {
+                    window.setTabLoading(false);
+                }
+                if (card) {
+                    card.removeAttribute("aria-busy");
+                }
+                if (gen !== prefetchGen) {
+                    return;
+                }
+                if (result && result.ok) {
+                    clearPrefetch();
+                    show(result);
+                } else {
+                    requestNextCard({}, triggerBtn);
+                }
+            });
+            return;
+        }
+        requestNextCard({}, triggerBtn);
     }
 
     function syncFocusButtonLabel(regionVal, regionText, focusObj) {
@@ -1157,7 +1567,7 @@
 
     // Delegated click handler inside #morph-game
     root.addEventListener("click", function (event) {
-        // 1. Mode bar switching (matches fact_game.js)
+        // 1. Mode bar switching (matches fact_game.js & game_play.html)
         var modeBtn = event.target.closest ? event.target.closest("[data-mg-mode]") : null;
         if (modeBtn) {
             event.preventDefault();
@@ -1210,7 +1620,11 @@
         if (zoomBtn) {
             event.preventDefault();
             event.stopPropagation();
-            openLightbox(zoomBtn.getAttribute("data-zoom-src"), zoomBtn.getAttribute("data-zoom-label"));
+            openLightbox(
+                zoomBtn.getAttribute("data-zoom-src"),
+                zoomBtn.getAttribute("data-zoom-label"),
+                zoomBtn.getAttribute("data-zoom-slot")
+            );
             return;
         }
 
@@ -1238,15 +1652,15 @@
         var resetZoomBtn = event.target.closest ? event.target.closest("[data-mg='reset-zoom']") : null;
         if (resetZoomBtn) {
             event.preventDefault();
-            resetPinZoom(resetZoomBtn.closest("[data-mg='photo-wrap']"));
+            resetPinZoom(resetZoomBtn.closest("[data-mg='photo-wrap'], [data-mg='lightbox-wrap']"));
             return;
         }
 
-        // 5. Lighting toggle & reset
+        // 5. Lighting toggle & reset (works on card AND inside lightbox)
         var lightToggle = event.target.closest ? event.target.closest("[data-mg='light-toggle']") : null;
         if (lightToggle) {
             event.preventDefault();
-            var scope = lightToggle.closest(".mg-photo-wrap, .mg-match-toolbar") || card;
+            var scope = lightToggle.closest(".mg-photo-wrap, .mg-match-toolbar, .mg-lightbox-body") || card || root;
             var panel = scope.querySelector("[data-mg='light-panel']");
             if (panel) {
                 panel.hidden = !panel.hidden;
@@ -1285,7 +1699,7 @@
         pressed = submitter || null;
     });
 
-    // Lighting range sliders
+    // Lighting range sliders (card & lightbox stay in sync)
     root.addEventListener("input", function (event) {
         var target = event.target;
         if (!target || !target.getAttribute) {
@@ -1321,9 +1735,12 @@
             return;
         }
         event.preventDefault();
+        var by = event.submitter || pressed;
         if (kind === "answer") {
+            if (Date.now() < readyAt) {
+                return;
+            }
             var extra = { seconds: String(Math.round((Date.now() - shownAt) / 1000)) };
-            var by = event.submitter || pressed;
             if (by && by.name) {
                 extra[by.name] = by.value;
             } else {
@@ -1340,7 +1757,8 @@
                     return;
                 }
             }
-            send(form, extra, show);
+            clearPrefetch();
+            send(form, extra, show, by || form.querySelector("[data-testid='mg-answer']"));
         } else if (kind === "flag") {
             send(form, {}, function (body) {
                 var box = form.closest("[data-mg='flag-box']");
@@ -1356,16 +1774,23 @@
                         box.appendChild(note);
                     }
                 }
-            });
+            }, by || form.querySelector("[data-testid='mg-flag-send']"));
         } else if (kind === "next") {
-            requestNextCard();
+            if (Date.now() < readyAt) {
+                return;
+            }
+            consumeNext(by || form.querySelector("[data-testid='mg-next']"));
         } else {
-            send(form, {}, show);
+            clearPrefetch();
+            send(form, {}, show, by);
         }
         pressed = null;
     });
 
     function closeOpenLightPanel() {
+        if (!card) {
+            return false;
+        }
         var panel = card.querySelector("[data-mg='light-panel']:not([hidden])");
         if (!panel) {
             return false;
@@ -1380,6 +1805,9 @@
     }
 
     function activeTileOrCardButton(selector) {
+        if (!card) {
+            return null;
+        }
         var checked = card.querySelector("form[data-mg='answer'] input[type='radio'][name='pick']:checked");
         if (checked) {
             var tile = checked.closest(".mg-match-tile");
@@ -1427,7 +1855,7 @@
         return true;
     }
 
-    // Keyboard shortcuts (matching game_play.html KEYS mapping and dialog precedence)
+    // Keyboard shortcuts (matching game_play.html KEYS mapping, dialog precedence, and mash guard)
     document.addEventListener("keydown", function (event) {
         var focusDlg = document.getElementById("mg-focus-dialog");
         var infoDlg = document.getElementById("mg-info-dialog");
@@ -1445,7 +1873,14 @@
             }
             if (lightbox && lightbox.open) {
                 event.preventDefault();
-                closeLightbox();
+                if (!closeLightboxLightPanel()) {
+                    closeLightbox();
+                }
+                return;
+            }
+            if (historyDialog && historyDialog.open) {
+                event.preventDefault();
+                closeHistoryDialog();
                 return;
             }
             if (focusDlg && focusDlg.open) {
@@ -1464,10 +1899,18 @@
                 event.preventDefault();
                 return;
             }
-            var exitBtn = document.getElementById("mg-exit");
-            if (exitBtn) {
-                event.preventDefault();
-                exitBtn.click();
+            if (!isTyping(event.target)) {
+                var exitBtn = document.getElementById("mg-exit");
+                if (exitBtn) {
+                    event.preventDefault();
+                    exitBtn.click();
+                } else {
+                    var homeUrl = root.getAttribute("data-home-url") || "";
+                    if (homeUrl) {
+                        event.preventDefault();
+                        goSameOrigin(homeUrl);
+                    }
+                }
             }
             return;
         }
@@ -1503,13 +1946,28 @@
                 if (!event.repeat) {
                     closeLightbox();
                 }
+            } else if (isKey("light", key) && lightboxLightToggle) {
+                event.preventDefault();
+                if (!event.repeat) {
+                    lightboxLightToggle.click();
+                }
+            } else if (isKey("report", key) && lightboxFlagBtn && !lightboxFlagBtn.hidden) {
+                event.preventDefault();
+                if (!event.repeat) {
+                    lightboxFlagBtn.click();
+                }
             }
             return;
         }
-        if ((focusDlg && focusDlg.open) || (infoDlg && infoDlg.open) || (reportDialog && reportDialog.open)) {
+        if (
+            (focusDlg && focusDlg.open)
+            || (infoDlg && infoDlg.open)
+            || (reportDialog && reportDialog.open)
+            || (historyDialog && historyDialog.open)
+        ) {
             return;
         }
-        if (busy) {
+        if (busy || !card) {
             return;
         }
 
@@ -1527,7 +1985,11 @@
             if (zoomBtn) {
                 event.preventDefault();
                 if (!event.repeat) {
-                    openLightbox(zoomBtn.getAttribute("data-zoom-src"), zoomBtn.getAttribute("data-zoom-label"));
+                    openLightbox(
+                        zoomBtn.getAttribute("data-zoom-src"),
+                        zoomBtn.getAttribute("data-zoom-label"),
+                        zoomBtn.getAttribute("data-zoom-slot")
+                    );
                 }
             }
             return;
@@ -1576,9 +2038,10 @@
                 var skipBtn = answerForm.querySelector("[data-testid='mg-skip']");
                 if (skipBtn && !skipBtn.disabled) {
                     event.preventDefault();
-                    if (!event.repeat) {
+                    if (!event.repeat && Date.now() >= readyAt) {
+                        clearPrefetch();
                         pressed = skipBtn;
-                        send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)), pick: "skip" }, show);
+                        send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)), pick: "skip" }, show, skipBtn);
                         pressed = null;
                     }
                 }
@@ -1588,9 +2051,10 @@
                 var nvBtn = answerForm.querySelector("[data-testid='mg-not-visible']");
                 if (nvBtn && !nvBtn.disabled) {
                     event.preventDefault();
-                    if (!event.repeat) {
+                    if (!event.repeat && Date.now() >= readyAt) {
+                        clearPrefetch();
                         pressed = nvBtn;
-                        send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)), pick: "not_visible" }, show);
+                        send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)), pick: "not_visible" }, show, nvBtn);
                         pressed = null;
                     }
                 }
@@ -1599,10 +2063,11 @@
             if (isKey("next", key)) {
                 if (!isInteractive(target) || (target.tagName === "INPUT" && target.type === "radio")) {
                     event.preventDefault();
-                    if (!event.repeat) {
+                    if (!event.repeat && Date.now() >= readyAt) {
                         var submitBtn = answerForm.querySelector("[data-testid='mg-answer']");
                         if (submitBtn && !submitBtn.disabled) {
-                            send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)) }, show);
+                            clearPrefetch();
+                            send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)) }, show, submitBtn);
                         }
                     }
                 }
@@ -1613,8 +2078,8 @@
         var nextBtn = card.querySelector("[data-testid='mg-next']");
         if (nextBtn && isKey("next", key) && !isInteractive(target)) {
             event.preventDefault();
-            if (!event.repeat) {
-                requestNextCard();
+            if (!event.repeat && Date.now() >= readyAt) {
+                consumeNext(nextBtn);
             }
         }
     });
@@ -1641,6 +2106,11 @@
         var prefsUrl = safeSameOriginUrl(root.getAttribute("data-prefs-url") || "");
         var chosenRank = "";
 
+        function capWord(word) {
+            var s = String(word || "");
+            return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
+        }
+
         function showFocusError(msg) {
             if (!focusErr) return;
             focusErr.textContent = msg || "";
@@ -1651,17 +2121,29 @@
             return focusRanks.some(function (r) { return Boolean(r && r.unlocked); });
         }
 
-        function loadTaxa(rank, selected) {
+        function setTaxonPlaceholder(text) {
             if (!taxonSelect) return;
             taxonSelect.textContent = "";
+            var opt = document.createElement("option");
+            opt.value = "";
+            opt.textContent = text;
+            taxonSelect.appendChild(opt);
             taxonSelect.disabled = true;
+        }
+
+        function loadTaxa(rank, selected) {
+            if (!taxonSelect) return;
             showFocusError("");
             if (!rank || !taxaUrl) {
+                var firstLocked = focusRanks.find(function (r) { return r && !r.unlocked; });
+                setTaxonPlaceholder(firstLocked ? ("Unlocks at Level " + firstLocked.level) : "All taxa");
                 return;
             }
+            setTaxonPlaceholder("Loading taxa...");
             fetch(taxaUrl + "?rank=" + encodeURIComponent(rank), { credentials: "same-origin" })
                 .then(function (r) { return r.json(); })
                 .then(function (data) {
+                    taxonSelect.textContent = "";
                     var placeholder = document.createElement("option");
                     placeholder.value = "";
                     placeholder.textContent = "All taxa (no taxon filter)";
@@ -1677,6 +2159,7 @@
                     }
                 })
                 .catch(function () {
+                    setTaxonPlaceholder("All taxa");
                     showFocusError("Could not load taxa list. Please try again.");
                 });
         }
@@ -1688,20 +2171,21 @@
                 var btn = document.createElement("button");
                 btn.type = "button";
                 var on = r.rank === chosenRank;
+                var label = capWord(r.rank);
                 btn.className = "mg-rank-btn" + (on ? " mg-rank-active" : r.unlocked ? "" : " mg-rank-locked");
                 if (r.unlocked) {
-                    btn.textContent = r.rank;
+                    btn.textContent = label;
                 } else {
                     var lock = document.createElement("i");
                     lock.className = "fi fi-rr-lock";
                     lock.setAttribute("aria-hidden", "true");
                     btn.appendChild(lock);
-                    btn.appendChild(document.createTextNode(" L" + r.level));
-                    btn.title = "Unlocks at level " + r.level;
+                    btn.appendChild(document.createTextNode(" " + label + " \u00b7 Level " + r.level));
+                    btn.title = "Focus on a " + r.rank + " unlocks at Level " + r.level;
                 }
                 btn.addEventListener("click", function () {
                     if (!r.unlocked) {
-                        showFocusError("Focus on a " + r.rank + " unlocks at level " + r.level + ".");
+                        showFocusError("Focus on a " + r.rank + " unlocks at Level " + r.level + ".");
                         return;
                     }
                     chosenRank = r.rank;
@@ -1787,9 +2271,7 @@
                 chosenRank = unlockedRanks[0] || "";
             }
             renderRanks();
-            if (chosenRank) {
-                loadTaxa(chosenRank, activeFocus && activeFocus.rank === chosenRank ? activeFocus.value : "");
-            }
+            loadTaxa(chosenRank, activeFocus && activeFocus.rank === chosenRank ? activeFocus.value : "");
             showFocusError("");
             if (typeof focusDialog.showModal === "function") {
                 focusDialog.showModal();
@@ -1829,6 +2311,19 @@
         });
     }
 
-    // Load the first Morphology question card on page ready
-    requestNextCard();
+    // Boot first Morphology card: initialize server-preloaded card directly or fetch if not preloaded
+    if (card) {
+        if (card.getAttribute("data-mg-preloaded") === "1" && card.querySelector(".mg-card")) {
+            shownAt = Date.now();
+            readyAt = shownAt + MASH_GUARD_MS;
+            upgradeProgressivePhotos(card);
+            positionServerPins(card);
+            initCardZoomables(card);
+            if (card.querySelector("[data-mg='next']")) {
+                prefetchNext();
+            }
+        } else if (filterForm) {
+            requestNextCard();
+        }
+    }
 })();

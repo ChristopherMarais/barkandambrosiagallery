@@ -94,7 +94,6 @@ PARAMS = {
     "game_applied_revert": lambda f, who: {"roi_id": f["beetle"]},
     "game_export": lambda f, who: {"kind": "labels"},
     "morph_game_crop": lambda f, who: {"row_id": 999999, "slot": 0, "size": "small"},
-    "morph_game_seed_crop": lambda f, who: {"beetle_id": f["beetle"], "size": "small"},
     "species-detail": lambda f, who: {"pk": f["taxon"]},
     **{f"imageasset-{part}": (lambda f, who: {"pk": f["image"]})
        for part in ("detail", "classify", "download", "heartbeat", "lock", "unlock", "unvalidate", "validate")},

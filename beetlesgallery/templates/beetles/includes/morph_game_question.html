@@ -12,136 +12,151 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
   <input type="hidden" name="pin_y" value="" data-mg="pin-y">
   {% if q.needs_pin %}<input type="hidden" name="pick" value="pin">{% endif %}
   {% if q.terms %}<div hidden data-mg-terms-json>{{ q.terms|json_script:"mg-card-terms" }}</div>{% endif %}
-  {% if note %}<p class="mg-note" role="status">{{ note }}</p>{% endif %}
 
-  <div class="mg-step-bar">
-    {% if q.needs_pin %}
-    <p class="mg-step-prompt" data-testid="mg-pin-prompt">
-      Tap {{ q.part_article|default:"a" }}
-      {% if q.terms %}
-      <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
-        aria-haspopup="dialog" aria-controls="mg-term-dialog">{{ part_label }}</button>
+  <div class="mg-play-grid mg-play-grid--locate">
+    <div class="mg-step-bar mg-area-prompt">
+      {% if note %}<p class="mg-note" role="status">{{ note }}</p>{% endif %}
+      {% if q.needs_pin %}
+      <p class="mg-step-prompt" data-testid="mg-pin-prompt">
+        Tap {{ q.part_article|default:"a" }}
+        {% if q.terms %}
+        <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
+          aria-haspopup="dialog" aria-controls="mg-term-dialog">{{ part_label }}</button>
+        {% else %}
+        <strong>{{ part_label }}</strong>
+        {% endif %}
+        on the beetle
+        {% if q.terms %}
+        <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
+          title="What do these morphology terms mean? (I)" aria-label="Morphology term meanings"
+          aria-haspopup="dialog" aria-controls="mg-term-dialog">
+          <i class="fi fi-rr-info" aria-hidden="true"></i>
+        </button>
+        {% endif %}
+      </p>
       {% else %}
-      <strong>{{ part_label }}</strong>
+      <p class="mg-step-prompt" data-testid="mg-spotlight-prompt">
+        {% if q.terms %}
+        <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
+          aria-haspopup="dialog" aria-controls="mg-term-dialog">{{ part_label|capfirst }}</button>
+        {% else %}
+        <span class="mg-step-pill">{{ part_label|capfirst }}</span>
+        {% endif %}
+        {% if q.character_label and q.character_label != part_label %}<span>{{ q.character_label }}</span>{% endif %}
+        {% if q.sex %}<span>({{ q.sex }})</span>{% endif %}
+        {% if q.terms %}
+        <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
+          title="What do these morphology terms mean? (I)" aria-label="Morphology term meanings"
+          aria-haspopup="dialog" aria-controls="mg-term-dialog">
+          <i class="fi fi-rr-info" aria-hidden="true"></i>
+        </button>
+        {% endif %}
+      </p>
       {% endif %}
-      on the beetle
-      {% if q.terms %}
-      <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
-        title="What do these morphology terms mean? (I)" aria-label="Morphology term meanings"
-        aria-haspopup="dialog" aria-controls="mg-term-dialog">
-        <i class="fi fi-rr-info" aria-hidden="true"></i>
-      </button>
-      {% endif %}
-    </p>
-    {% else %}
-    <p class="mg-step-prompt" data-testid="mg-spotlight-prompt">
-      {% if q.terms %}
-      <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
-        aria-haspopup="dialog" aria-controls="mg-term-dialog">{{ part_label|capfirst }}</button>
-      {% else %}
-      <span class="mg-step-pill">{{ part_label|capfirst }}</span>
-      {% endif %}
-      {% if q.character_label and q.character_label != part_label %}<span>{{ q.character_label }}</span>{% endif %}
-      {% if q.sex %}<span>({{ q.sex }})</span>{% endif %}
-      {% if q.terms %}
-      <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
-        title="What do these morphology terms mean? (I)" aria-label="Morphology term meanings"
-        aria-haspopup="dialog" aria-controls="mg-term-dialog">
-        <i class="fi fi-rr-info" aria-hidden="true"></i>
-      </button>
-      {% endif %}
-    </p>
-    {% endif %}
-  </div>
+    </div>
 
-  <div class="mg-photo-wrap" data-mg="photo-wrap" data-crop-pad="0.25" data-needs-pin="{% if q.needs_pin %}1{% else %}0{% endif %}">
-    {% if view_label %}<span class="mg-view-pill">{{ view_label }}</span>{% endif %}
-    <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" hidden>
-      <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
-    </button>
+    <div class="mg-play-media mg-area-media">
+      <div class="mg-photo-wrap" data-mg="photo-wrap" data-crop-pad="0.25" data-needs-pin="{% if q.needs_pin %}1{% else %}0{% endif %}">
+        {% if view_label %}<span class="mg-view-pill">{{ view_label }}</span>{% endif %}
+        <div class="mg-photo-top-right">
+          <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" hidden>
+            <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
+          </button>
+          <button type="button" class="mg-tool-btn mg-tool-icon-only mg-expand-btn hit-area" data-mg="zoom-open"
+            data-zoom-src="{{ large_url|default:small_url }}"
+            data-zoom-slot="0"
+            data-zoom-label="{{ part_label|capfirst }}{% if view_label %} &middot; {{ view_label }}{% endif %}"
+            title="Inspect specimen (Q)" aria-label="Inspect specimen">
+            <i class="fi fi-rr-expand" aria-hidden="true"></i><kbd class="kbd" aria-hidden="true">Q</kbd>
+          </button>
+        </div>
 
-    <div class="mg-photo-viewport">
-      <div class="mg-photo-canvas" data-mg="photo-canvas">
-        <img class="mg-photo-img" src="{{ small_url }}" data-large="{{ large_url }}" alt="Beetle specimen photo" draggable="false" data-mg="photo-img">
-        <div class="mg-pin-overlay" data-mg="pin-overlay">
-          {% if q.needs_pin %}
-          <span id="mg-user-pin" class="mg-pin mg-pin-user" data-mg="user-pin" hidden aria-hidden="true"></span>
-          {% elif q.spotlight_pin %}
-          <span class="mg-pin mg-pin-spotlight" data-mg="spotlight-pin"
-            data-roi-x="{{ q.spotlight_pin.x }}" data-roi-y="{{ q.spotlight_pin.y }}"
-            data-roi-r="{{ q.spotlight_pin.radius|default:q.radius|default:'0.14' }}"
-            aria-hidden="true"></span>
-          {% endif %}
+        <div class="mg-photo-viewport">
+          <div class="mg-photo-canvas" data-mg="photo-canvas">
+            <img class="mg-photo-img" src="{{ small_url }}" data-large="{{ large_url }}"
+              {% if q.photo.ar %}style="aspect-ratio:{{ q.photo.ar }};"{% endif %}
+              alt="Beetle specimen photo" draggable="false" data-mg="photo-img">
+            <div class="mg-pin-overlay" data-mg="pin-overlay">
+              {% if q.needs_pin %}
+              <span id="mg-user-pin" class="mg-pin mg-pin-user" data-mg="user-pin" hidden aria-hidden="true"></span>
+              {% elif q.spotlight_pin %}
+              <span class="mg-pin mg-pin-spotlight" data-mg="spotlight-pin"
+                data-roi-x="{{ q.spotlight_pin.x }}" data-roi-y="{{ q.spotlight_pin.y }}"
+                data-roi-r="{{ q.spotlight_pin.radius|default:q.radius|default:'0.14' }}"
+                aria-hidden="true"></span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+        <div class="mg-photo-tools">
+          <div class="mg-photo-tools-group">
+            {% if areas.game_flag %}
+            <button type="button" class="mg-tool-btn hit-area" data-mg-report-open
+              data-row-id="{{ q.id }}" data-slot="0" data-answered="0"
+              data-testid="mg-report-photo-btn"
+              title="Flag bad photo or box (R)" aria-label="Flag photo">
+              <i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flag</span><kbd class="kbd" aria-hidden="true">R</kbd>
+            </button>
+            {% endif %}
+          </div>
+          <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast (L)">
+            <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
+          </button>
+        </div>
+
+        <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
+          <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
+          <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
+          <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
         </div>
       </div>
     </div>
 
-    <div class="mg-photo-tools">
-      <div class="mg-photo-tools-group">
-        {% if areas.game_flag %}
-        <button type="button" class="mg-tool-btn hit-area" data-mg-report-open
-          data-row-id="{{ q.id }}" data-slot="0" data-answered="0"
-          data-testid="mg-report-photo-btn"
-          title="Flag bad photo or box (R)" aria-label="Flag photo">
-          <i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flag</span><kbd class="kbd" aria-hidden="true">R</kbd>
-        </button>
-        {% endif %}
-        <button type="button" class="mg-tool-btn mg-tool-icon-only hit-area" data-mg="zoom-open"
-          data-zoom-src="{{ large_url|default:small_url }}"
-          data-zoom-label="{{ part_label|capfirst }}{% if view_label %} &middot; {{ view_label }}{% endif %}"
-          title="Inspect specimen (Q)" aria-label="Inspect specimen">
-          <i class="fi fi-rr-expand" aria-hidden="true"></i><kbd class="kbd" aria-hidden="true">Q</kbd>
-        </button>
+    <div class="mg-play-side mg-area-side">
+      {% if not q.needs_pin and q.options %}
+      <div class="mg-step2" data-mg="step2">
+        <fieldset class="mg-options">
+          <legend class="mg-legend">
+            {% if q.statement_prompt %}
+              {{ q.statement_prompt }}
+            {% else %}
+              Which state matches the {{ part_label }}{% if q.character_label and q.character_label != part_label %} {{ q.character_label }}{% endif %}{% if q.sex %} ({{ q.sex }}){% endif %}?
+            {% endif %}
+          </legend>
+          {% for opt in q.options %}
+          <label class="mg-option">
+            <input type="radio" name="pick" value="{% if opt.value %}{{ opt.value }}{% else %}opt:{{ opt.index|default:forloop.counter0 }}{% endif %}">
+            <span>{% if opt.label %}{{ opt.label }}{% else %}{{ opt }}{% endif %}</span>
+            <kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd>
+          </label>
+          {% endfor %}
+          <label class="mg-option">
+            <input type="radio" name="pick" value="none" data-testid="mg-opt-none">
+            <span>None of these / doesn&rsquo;t match (flag)</span>
+            <kbd class="kbd" aria-hidden="true">{{ q.options|length|add:1 }}</kbd>
+          </label>
+          <div class="mg-else" data-mg="else" hidden>
+            <label class="mg-sr" for="mg-text">What do you see instead?</label>
+            <input type="text" id="mg-text" name="text" maxlength="300" autocomplete="off" placeholder="What do you see instead? (optional)">
+          </div>
+        </fieldset>
       </div>
-      <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast (L)">
-        <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
-      </button>
-    </div>
+      {% else %}
+      <p class="mg-hint mg-side-note">Tap directly on the beetle photo to place your pin. Tap the pin again to remove it, or tap elsewhere to move it. Scroll or pinch to zoom.</p>
+      {% endif %}
 
-    <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
-      <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
-      <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
-      <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
-    </div>
-  </div>
-
-  {% if not q.needs_pin and q.options %}
-  <div class="mg-step2" data-mg="step2">
-    <fieldset class="mg-options">
-      <legend class="mg-legend">
-        {% if q.statement_prompt %}
-          {{ q.statement_prompt }}
-        {% else %}
-          Which state matches the {{ part_label }}{% if q.character_label and q.character_label != part_label %} {{ q.character_label }}{% endif %}{% if q.sex %} ({{ q.sex }}){% endif %}?
-        {% endif %}
-      </legend>
-      {% for opt in q.options %}
-      <label class="mg-option">
-        <input type="radio" name="pick" value="{% if opt.value %}{{ opt.value }}{% else %}opt:{{ opt.index|default:forloop.counter0 }}{% endif %}">
-        <span>{% if opt.label %}{{ opt.label }}{% else %}{{ opt }}{% endif %}</span>
-        <kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd>
-      </label>
-      {% endfor %}
-      <label class="mg-option">
-        <input type="radio" name="pick" value="none" data-testid="mg-opt-none">
-        <span>None of these / doesn&rsquo;t match (flag)</span>
-        <kbd class="kbd" aria-hidden="true">{{ q.options|length|add:1 }}</kbd>
-      </label>
-      <div class="mg-else" data-mg="else" hidden>
-        <label class="mg-sr" for="mg-text">What do you see instead?</label>
-        <input type="text" id="mg-text" name="text" maxlength="300" autocomplete="off" placeholder="What do you see instead? (optional)">
+      <div class="mg-side-footer">
+        <p class="mg-error" role="alert" hidden></p>
+        <div class="mg-actions">
+          <button type="submit" class="btn-primary mg-tap" data-testid="mg-answer" disabled>Answer<kbd class="kbd" aria-hidden="true">Enter</kbd></button>
+          <button type="submit" name="pick" value="not_visible" class="btn-secondary mg-tap" data-testid="mg-not-visible">Not visible in this photo<kbd class="kbd" aria-hidden="true">N</kbd></button>
+          <button type="submit" name="pick" value="skip" class="btn-secondary mg-tap" data-testid="mg-skip">Skip<kbd class="kbd" aria-hidden="true">X</kbd></button>
+        </div>
+        <p class="mg-hint">Not visible and Skip cost nothing.</p>
       </div>
-    </fieldset>
+    </div>
   </div>
-  {% endif %}
-
-  <p class="mg-error" role="alert" hidden></p>
-  <div class="mg-actions">
-    <button type="submit" class="btn-main mg-tap" data-testid="mg-answer" disabled>Answer<kbd class="kbd" aria-hidden="true">Enter</kbd></button>
-    <button type="submit" name="pick" value="not_visible" class="btn-secondary mg-tap" data-testid="mg-not-visible">Not visible in this photo<kbd class="kbd" aria-hidden="true">N</kbd></button>
-    <button type="submit" name="pick" value="skip" class="btn-secondary mg-tap" data-testid="mg-skip">Skip<kbd class="kbd" aria-hidden="true">X</kbd></button>
-  </div>
-  <p class="mg-hint">{% if q.needs_pin %}Not visible and Skip cost nothing. Tap the pin again to remove it, or tap elsewhere to move it. Scroll or pinch to zoom.{% else %}Not visible and Skip cost nothing.{% endif %}</p>
 </form>
 {% endwith %}
 
@@ -151,85 +166,96 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
   <input type="hidden" name="id" value="{{ q.id }}">
   <input type="hidden" name="seconds" value="">
   {% if q.terms %}<div hidden data-mg-terms-json>{{ q.terms|json_script:"mg-card-terms" }}</div>{% endif %}
-  {% if note %}<p class="mg-note" role="status">{{ note }}</p>{% endif %}
 
-  <div class="card-label">Match the Beetle</div>
-  <h2 class="mg-ask">Which beetle matches this trait?</h2>
-  <div class="mg-trait-chip-row">
-    <div class="mg-trait-chip" data-testid="mg-trait-chip">
-      {% if q.terms %}
-      <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
-        aria-haspopup="dialog" aria-controls="mg-term-dialog">{% if q.trait_title %}{{ q.trait_title }}{% else %}{{ part_label|capfirst }}{% if q.character_label and q.character_label != part_label %} &middot; {{ q.character_label }}{% endif %}: {{ q.prompt_state }}{% if q.sex %} ({{ q.sex }}){% endif %}{% endif %}</button>
-      {% elif q.trait_title %}
-        {{ q.trait_title }}
-      {% else %}
-        {{ part_label|capfirst }}{% if q.character_label and q.character_label != part_label %} &middot; {{ q.character_label }}{% endif %}: {{ q.prompt_state }}{% if q.sex %} ({{ q.sex }}){% endif %}
-      {% endif %}
-    </div>
-    {% if q.terms %}
-    <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
-      title="What do these morphology terms mean?" aria-label="Morphology term meanings"
-      aria-haspopup="dialog" aria-controls="mg-term-dialog">
-      <i class="fi fi-rr-info" aria-hidden="true"></i>
-    </button>
-    {% endif %}
-  </div>
-
-  <div class="mg-match-toolbar">
-    <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast (L)">
-      <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
-    </button>
-    <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
-      <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
-      <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
-      <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
-    </div>
-  </div>
-
-  <fieldset class="mg-match-grid">
-    <legend class="mg-sr">Choose the beetle matching this trait</legend>
-    {% for p in q.photos %}
-    {% with p_small=p.small|default:p.crop_small p_large=p.large|default:p.crop_large p_view=p.view|default:p.aspect %}
-    <label class="mg-match-tile" data-testid="mg-match-slot-{{ p.slot }}">
-      <input type="radio" name="pick" value="slot:{{ p.slot }}">
-      <span class="mg-match-frame">
-        <img src="{{ p_small }}" data-large="{{ p_large }}" alt="Candidate beetle {{ forloop.counter }}" draggable="false" data-mg="photo-img">
-        <span class="mg-tile-badges">
-          <kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd>
-          {% if p_view %}<span class="mg-view-pill">{{ p_view }}</span>{% endif %}
-        </span>
-        <span class="mg-match-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
-        {% if areas.game_flag %}
-        <button type="button" class="mg-tile-flag hit-area" data-mg-report-open
-          data-row-id="{{ q.id }}" data-slot="{{ p.slot }}" data-answered="0"
-          data-testid="mg-report-tile-btn"
-          title="Flag bad photo or box (R)" aria-label="Flag candidate {{ forloop.counter }} photo">
-          <i class="fi fi-rr-flag" aria-hidden="true"></i>
+  <div class="mg-play-grid mg-play-grid--match">
+    <div class="mg-area-prompt">
+      {% if note %}<p class="mg-note" role="status">{{ note }}</p>{% endif %}
+      <div class="card-label">Match the Beetle</div>
+      <h2 class="mg-ask">Which beetle matches this trait?</h2>
+      <div class="mg-trait-chip-row">
+        <div class="mg-trait-chip" data-testid="mg-trait-chip">
+          {% if q.terms %}
+          <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
+            aria-haspopup="dialog" aria-controls="mg-term-dialog">{% if q.trait_title %}{{ q.trait_title }}{% else %}{{ part_label|capfirst }}{% if q.character_label and q.character_label != part_label %} &middot; {{ q.character_label }}{% endif %}: {{ q.prompt_state }}{% if q.sex %} ({{ q.sex }}){% endif %}{% endif %}</button>
+          {% elif q.trait_title %}
+            {{ q.trait_title }}
+          {% else %}
+            {{ part_label|capfirst }}{% if q.character_label and q.character_label != part_label %} &middot; {{ q.character_label }}{% endif %}: {{ q.prompt_state }}{% if q.sex %} ({{ q.sex }}){% endif %}
+          {% endif %}
+        </div>
+        {% if q.terms %}
+        <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
+          title="What do these morphology terms mean? (I)" aria-label="Morphology term meanings"
+          aria-haspopup="dialog" aria-controls="mg-term-dialog">
+          <i class="fi fi-rr-info" aria-hidden="true"></i>
         </button>
         {% endif %}
-        <button type="button" class="mg-tile-zoom hit-area" data-mg="zoom-open"
-          data-zoom-src="{{ p_large|default:p_small }}"
-          data-zoom-label="Candidate {{ forloop.counter }}{% if p_view %} &middot; {{ p_view }}{% endif %}"
-          title="Inspect specimen (Q)" aria-label="Inspect candidate {{ forloop.counter }}">
-          <i class="fi fi-rr-expand" aria-hidden="true"></i>
-        </button>
-      </span>
-    </label>
-    {% endwith %}
-    {% endfor %}
-  </fieldset>
+      </div>
+    </div>
 
-  <p class="mg-error" role="alert" hidden></p>
-  <div class="mg-actions">
-    <button type="submit" class="btn-main mg-tap" data-testid="mg-answer" disabled>Answer<kbd class="kbd" aria-hidden="true">Enter</kbd></button>
-    <button type="submit" name="pick" value="skip" class="btn-secondary mg-tap" data-testid="mg-skip">Skip<kbd class="kbd" aria-hidden="true">X</kbd></button>
+    <div class="mg-play-media mg-area-media">
+      <div class="mg-match-toolbar">
+        <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast (L)">
+          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
+        </button>
+        <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
+          <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
+          <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
+          <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
+        </div>
+      </div>
+
+      <fieldset class="mg-match-grid">
+        <legend class="mg-sr">Choose the beetle matching this trait</legend>
+        {% for p in q.photos %}
+        {% with p_small=p.small|default:p.crop_small p_large=p.large|default:p.crop_large p_view=p.view|default:p.aspect %}
+        <label class="mg-match-tile" data-testid="mg-match-slot-{{ p.slot }}">
+          <input type="radio" name="pick" value="slot:{{ p.slot }}">
+          <span class="mg-match-frame">
+            <img src="{{ p_small }}" data-large="{{ p_large }}" alt="Candidate beetle {{ forloop.counter }}" draggable="false" data-mg="photo-img">
+            <span class="mg-tile-badges">
+              <kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd>
+              {% if p_view %}<span class="mg-view-pill">{{ p_view }}</span>{% endif %}
+            </span>
+            <span class="mg-match-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
+            {% if areas.game_flag %}
+            <button type="button" class="mg-tile-flag hit-area" data-mg-report-open
+              data-row-id="{{ q.id }}" data-slot="{{ p.slot }}" data-answered="0"
+              data-testid="mg-report-tile-btn"
+              title="Flag bad photo or box (R)" aria-label="Flag candidate {{ forloop.counter }} photo">
+              <i class="fi fi-rr-flag" aria-hidden="true"></i>
+            </button>
+            {% endif %}
+            <button type="button" class="mg-tile-zoom hit-area" data-mg="zoom-open"
+              data-zoom-src="{{ p_large|default:p_small }}"
+              data-zoom-slot="{{ p.slot }}"
+              data-zoom-label="Candidate {{ forloop.counter }}{% if p_view %} &middot; {{ p_view }}{% endif %}"
+              title="Inspect specimen (Q)" aria-label="Inspect candidate {{ forloop.counter }}">
+              <i class="fi fi-rr-expand" aria-hidden="true"></i>
+            </button>
+          </span>
+        </label>
+        {% endwith %}
+        {% endfor %}
+      </fieldset>
+    </div>
+
+    <div class="mg-play-side mg-area-side">
+      <div class="mg-side-footer">
+        <p class="mg-error" role="alert" hidden></p>
+        <div class="mg-actions">
+          <button type="submit" class="btn-primary mg-tap" data-testid="mg-answer" disabled>Answer<kbd class="kbd" aria-hidden="true">Enter</kbd></button>
+          <button type="submit" name="pick" value="skip" class="btn-secondary mg-tap" data-testid="mg-skip">Skip<kbd class="kbd" aria-hidden="true">X</kbd></button>
+        </div>
+        <p class="mg-hint">Skipping costs nothing.</p>
+      </div>
+    </div>
   </div>
-  <p class="mg-hint">Skipping costs nothing.</p>
 </form>
 {% endwith %}
 {% endif %}
 {% else %}
-<div class="mg-card" data-testid="mg-nothing-left">
+<div class="mg-card mg-empty-card" data-testid="mg-nothing-left">
   {% if note %}<p class="mg-note" role="status">{{ note }}</p>{% endif %}
   <p class="mg-ask">No more morphology questions match this filter right now.</p>
   <p class="mg-hint">Try switching sub-mode or clearing your body part or taxon focus.</p>

@@ -5,42 +5,69 @@ Result card after answering a Morphology question (check_photo or match_beetle).
 {% with part_label=body_part_display|default:body_part small_url=photo.small|default:crop_small large_url=photo.large|default:crop_large view_label=photo.view|default:question.aspect match_list=match_photos|default:photos %}
 <div class="mg-card" data-testid="mg-result">
   {% if terms %}<div hidden data-mg-terms-json>{{ terms|json_script:"mg-card-terms" }}</div>{% endif %}
-  <p class="mg-verdict {% if verdict == 'right' or verdict == 'not_visible_agreed' %}mg-verdict-right{% elif verdict == 'wrong' or verdict == 'pin_missed' %}mg-verdict-wrong{% else %}mg-verdict-open{% endif %}" data-testid="mg-verdict">
-    <i class="fi {% if verdict == 'wrong' or verdict == 'pin_missed' %}fi-rr-cross-small{% else %}fi-rr-check{% endif %}" aria-hidden="true"></i>
-    <span>
-      {% if verdict_text %}{{ verdict_text }}
-      {% elif verdict == "right" %}Right.
-      {% elif verdict == "not_visible_agreed" %}Right. Others also marked this part not visible from this angle.
-      {% elif verdict == "not_visible_disagreed" %}Recorded. Consensus shows this part is visible in this photo.
-      {% elif verdict == "not_visible" %}Thank you. Marked as not visible from this angle.
-      {% elif verdict == "pin_missed" %}Your pin missed the target body part.
-      {% elif verdict == "wrong" %}Not quite.
-      {% elif verdict == "mismatch" %}Thank you. Mismatch recorded.
-      {% else %}Thank you. Answer recorded.{% endif %}
-    </span>
-    <strong class="mg-points" data-testid="mg-points">{% if points is not None %}{{ points|signed_points }} points{% endif %}</strong>
-  </p>
 
-  {% if paid is False and verdict != "wrong" and verdict != "pin_missed" %}
-  <p class="mg-hint" data-testid="mg-unpaid">This answer earns nothing just now: too many of your latest checks were wrong. Once {{ needs|default:"most" }} are right again, your answers earn points as before.</p>
-  {% endif %}
+  <div class="mg-play-grid {% if format == 'match_beetle' or match_list %}mg-play-grid--match{% else %}mg-play-grid--locate{% endif %}">
+    <div class="mg-area-prompt">
+      <p class="mg-verdict {% if verdict == 'right' or verdict == 'not_visible_agreed' %}mg-verdict-right{% elif verdict == 'wrong' or verdict == 'pin_missed' %}mg-verdict-wrong{% else %}mg-verdict-open{% endif %}" data-testid="mg-verdict">
+        <i class="fi {% if verdict == 'wrong' or verdict == 'pin_missed' %}fi-rr-cross-small{% else %}fi-rr-check{% endif %}" aria-hidden="true"></i>
+        <span>
+          {% if verdict_text %}{{ verdict_text }}
+          {% elif verdict == "right" %}Right.
+          {% elif verdict == "not_visible_agreed" %}Right. Others also marked this part not visible from this angle.
+          {% elif verdict == "not_visible_disagreed" %}Recorded. Consensus shows this part is visible in this photo.
+          {% elif verdict == "not_visible" %}Thank you. Marked as not visible from this angle.
+          {% elif verdict == "pin_missed" %}Your pin missed the target body part.
+          {% elif verdict == "wrong" %}Not quite.
+          {% elif verdict == "mismatch" %}Thank you. Mismatch recorded.
+          {% else %}Thank you. Answer recorded.{% endif %}
+        </span>
+        <strong class="mg-points" data-testid="mg-points">{% if points is not None %}{{ points|signed_points }} pts{% endif %}</strong>
+      </p>
 
-  {% if species_name %}
-  <div class="mg-species-row">
-    <span>
-      {% if species_url %}
-      <a href="{{ species_url }}" target="_blank" rel="noopener" class="mg-species-link" data-testid="mg-species"><i>{{ species_name }}</i></a>
-      {% else %}
-      <strong data-testid="mg-species"><i>{{ species_name }}</i></strong>
+      {% if paid is False and verdict != "wrong" and verdict != "pin_missed" %}
+      <p class="mg-hint" data-testid="mg-unpaid">This answer earns nothing just now: too many of your latest verified checks were wrong. Once {{ needs|default:"most" }} are right again, your answers earn points as before.</p>
       {% endif %}
-      {% if part_label and format != "match_beetle" and not match_list %}
-        &middot;
-        {% if terms %}
-        <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
-          aria-haspopup="dialog" aria-controls="mg-term-dialog">{{ part_label }}</button>
-        {% else %}
-        {{ part_label }}
-        {% endif %}
+
+      {% if species_name %}
+      <div class="mg-species-row">
+        <span>
+          {% if species_url %}
+          <a href="{{ species_url }}" target="_blank" rel="noopener" class="mg-species-link" data-testid="mg-species"><i>{{ species_name }}</i></a>
+          {% else %}
+          <strong data-testid="mg-species"><i>{{ species_name }}</i></strong>
+          {% endif %}
+          {% if part_label and format != "match_beetle" and not match_list %}
+            &middot;
+            {% if terms %}
+            <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
+              aria-haspopup="dialog" aria-controls="mg-term-dialog">{{ part_label }}</button>
+            {% else %}
+            {{ part_label }}
+            {% endif %}
+            {% if terms %}
+            <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
+              title="What do these morphology terms mean? (I)" aria-label="Morphology term meanings"
+              aria-haspopup="dialog" aria-controls="mg-term-dialog">
+              <i class="fi fi-rr-info" aria-hidden="true"></i>
+            </button>
+            {% endif %}
+          {% endif %}
+        </span>
+      </div>
+      {% endif %}
+
+      {% if format == "match_beetle" or match_list %}
+      <div class="mg-trait-chip-row">
+        <div class="mg-trait-chip">
+          {% if terms %}
+          <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
+            aria-haspopup="dialog" aria-controls="mg-term-dialog">{% if trait_title %}{{ trait_title }}{% else %}{{ part_label|capfirst }}{% if character_label and character_label != part_label %} &middot; {{ character_label }}{% endif %}: {{ recorded_state }}{% endif %}</button>
+          {% elif trait_title %}
+            {{ trait_title }}
+          {% else %}
+            {{ part_label|capfirst }}{% if character_label and character_label != part_label %} &middot; {{ character_label }}{% endif %}: {{ recorded_state }}
+          {% endif %}
+        </div>
         {% if terms %}
         <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
           title="What do these morphology terms mean? (I)" aria-label="Morphology term meanings"
@@ -48,207 +75,200 @@ Result card after answering a Morphology question (check_photo or match_beetle).
           <i class="fi fi-rr-info" aria-hidden="true"></i>
         </button>
         {% endif %}
+      </div>
       {% endif %}
-    </span>
-  </div>
-  {% endif %}
+    </div>
 
-  {% if format == "match_beetle" or match_list %}
-    <div class="mg-trait-chip-row">
-      <div class="mg-trait-chip">
-        {% if terms %}
-        <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
-          aria-haspopup="dialog" aria-controls="mg-term-dialog">{% if trait_title %}{{ trait_title }}{% else %}{{ part_label|capfirst }}{% if character_label and character_label != part_label %} &middot; {{ character_label }}{% endif %}: {{ recorded_state }}{% endif %}</button>
-        {% elif trait_title %}
-          {{ trait_title }}
-        {% else %}
-          {{ part_label|capfirst }}{% if character_label and character_label != part_label %} &middot; {{ character_label }}{% endif %}: {{ recorded_state }}
-        {% endif %}
-      </div>
-      {% if terms %}
-      <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
-        title="What do these morphology terms mean? (I)" aria-label="Morphology term meanings"
-        aria-haspopup="dialog" aria-controls="mg-term-dialog">
-        <i class="fi fi-rr-info" aria-hidden="true"></i>
-      </button>
-      {% endif %}
-    </div>
-    <div class="mg-match-grid" data-testid="mg-match-results">
-      {% for p in match_list %}
-      {% with p_small=p.small|default:p.crop_small p_large=p.large|default:p.crop_large p_view=p.view|default:p.aspect p_state=p.recorded_state|default:p.state %}
-      <div class="mg-match-result-tile{% if p.is_target %} is-target{% endif %}{% if p.is_mine or p.is_picked %} is-mine{% endif %}" data-testid="mg-result-slot-{{ p.slot }}">
-        <div class="mg-match-frame" data-mg="photo-wrap" data-crop-pad="0.25">
-          <div class="mg-photo-canvas" data-mg="photo-canvas" style="width:100%;height:100%;">
-            <img src="{{ p_small }}" data-large="{{ p_large }}" alt="{{ p.species_name|default:'Beetle specimen' }}" data-mg="photo-img">
-            {% if p.consensus_pin and not p.consensus_pin.not_visible and p.consensus_pin.x is not None %}
-            <div class="mg-pin-overlay" data-mg="pin-overlay">
-              <span class="mg-pin mg-pin-target-dot" data-mg="result-pin" data-roi-x="{{ p.consensus_pin.x }}" data-roi-y="{{ p.consensus_pin.y }}" aria-hidden="true"></span>
+    <div class="mg-play-media mg-area-media">
+      {% if format == "match_beetle" or match_list %}
+      <div class="mg-match-grid" data-testid="mg-match-results">
+        {% for p in match_list %}
+        {% with p_small=p.small|default:p.crop_small p_large=p.large|default:p.crop_large p_view=p.view|default:p.aspect p_state=p.recorded_state|default:p.state %}
+        <div class="mg-match-result-tile{% if p.is_target %} is-target{% endif %}{% if p.is_mine or p.is_picked %} is-mine{% endif %}" data-testid="mg-result-slot-{{ p.slot }}">
+          <div class="mg-match-frame" data-mg="photo-wrap" data-crop-pad="0.25">
+            <div class="mg-photo-canvas mg-match-canvas" data-mg="photo-canvas"{% if p.ar %} style="aspect-ratio:{{ p.ar }};"{% endif %}>
+              <img src="{{ p_small }}" data-large="{{ p_large }}" alt="{{ p.species_name|default:'Beetle specimen' }}" draggable="false" data-mg="photo-img">
+              {% if p.consensus_pin and not p.consensus_pin.not_visible and p.consensus_pin.x is not None %}
+              <div class="mg-pin-overlay" data-mg="pin-overlay">
+                <span class="mg-pin mg-pin-target-dot" data-mg="result-pin" data-roi-x="{{ p.consensus_pin.x }}" data-roi-y="{{ p.consensus_pin.y }}" aria-hidden="true"></span>
+              </div>
+              {% endif %}
             </div>
+            {% if p_view %}<span class="mg-view-pill">{{ p_view }}</span>{% endif %}
+            {% if areas.game_flag %}
+            <button type="button" class="mg-tile-flag hit-area" data-mg-report-open
+              data-row-id="{{ row.pk|default:answer_id }}" data-slot="{{ p.slot }}" data-answered="1"
+              data-testid="mg-report-tile-btn"
+              title="Flag bad photo, box, or name (R)" aria-label="Flag photo">
+              <i class="fi fi-rr-flag" aria-hidden="true"></i>
+            </button>
             {% endif %}
+            <button type="button" class="mg-tile-zoom hit-area" data-mg="zoom-open"
+              data-zoom-src="{{ p_large|default:p_small }}"
+              data-zoom-slot="{{ p.slot }}"
+              data-zoom-label="{{ p.species_name|default:'Specimen' }}{% if p_view %} &middot; {{ p_view }}{% endif %}"
+              title="Inspect specimen (Q)" aria-label="Inspect specimen">
+              <i class="fi fi-rr-expand" aria-hidden="true"></i>
+            </button>
           </div>
-          {% if p_view %}<span class="mg-view-pill">{{ p_view }}</span>{% endif %}
-          {% if areas.game_flag %}
-          <button type="button" class="mg-tile-flag hit-area" data-mg-report-open
-            data-row-id="{{ row.pk|default:answer_id }}" data-slot="{{ p.slot }}" data-answered="1"
-            data-testid="mg-report-tile-btn"
-            title="Flag bad photo, box, or name" aria-label="Flag photo">
-            <i class="fi fi-rr-flag" aria-hidden="true"></i>
-          </button>
-          {% endif %}
-          <button type="button" class="mg-tile-zoom hit-area" data-mg="zoom-open"
-            data-zoom-src="{{ p_large|default:p_small }}"
-            data-zoom-label="{{ p.species_name|default:'Specimen' }}{% if p_view %} &middot; {{ p_view }}{% endif %}"
-            title="Inspect specimen" aria-label="Inspect specimen">
-            <i class="fi fi-rr-expand" aria-hidden="true"></i>
-          </button>
-        </div>
-        <div class="mg-match-result-meta">
-          <div class="mg-match-result-species">
-            {% if p.species_url %}<a href="{{ p.species_url }}" target="_blank" rel="noopener"><i>{{ p.species_name }}</i></a>{% else %}<i>{{ p.species_name }}</i>{% endif %}
-          </div>
-          {% if p_state %}<div class="mg-match-result-state">{{ p_state }}</div>{% endif %}
-          <div class="mg-match-badges">
-            {% if p.is_target %}<span class="mg-pill mg-pill--target">Match</span>{% endif %}
-            {% if p.is_mine or p.is_picked %}<span class="mg-pill {% if p.is_target %}mg-pill--mine{% else %}mg-pill--mine-wrong{% endif %}">Your pick</span>{% endif %}
+          <div class="mg-match-result-meta">
+            <div class="mg-match-result-species">
+              {% if p.species_url %}<a href="{{ p.species_url }}" target="_blank" rel="noopener"><i>{{ p.species_name }}</i></a>{% else %}<i>{{ p.species_name }}</i>{% endif %}
+            </div>
+            {% if p_state %}<div class="mg-match-result-state">{{ p_state }}</div>{% endif %}
+            <div class="mg-match-badges">
+              {% if p.is_target %}<span class="mg-pill mg-pill--target">Match</span>{% endif %}
+              {% if p.is_mine or p.is_picked %}<span class="mg-pill {% if p.is_target %}mg-pill--mine{% else %}mg-pill--mine-wrong{% endif %}">Your pick</span>{% endif %}
+            </div>
           </div>
         </div>
+        {% endwith %}
+        {% endfor %}
       </div>
-      {% endwith %}
-      {% endfor %}
-    </div>
-  {% else %}
-    {% if small_url or large_url %}
-    <div class="mg-photo-wrap" data-mg="photo-wrap" data-crop-pad="0.25" data-needs-pin="0">
-      {% if view_label %}<span class="mg-view-pill">{{ view_label }}</span>{% endif %}
-      <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" hidden>
-        <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
-      </button>
-      <div class="mg-photo-viewport">
-        <div class="mg-photo-canvas" data-mg="photo-canvas">
-          <img class="mg-photo-img" src="{{ small_url|default:large_url }}" data-large="{{ large_url }}" alt="{{ species_name|default:'Beetle specimen' }}" draggable="false" data-mg="photo-img">
-          <div class="mg-pin-overlay" data-mg="pin-overlay">
-            {% if consensus_pin and not consensus_pin.not_visible and consensus_pin.x is not None %}
-            <span class="mg-pin mg-pin-target-ring" data-mg="result-ring"
-              data-roi-x="{{ consensus_pin.x }}" data-roi-y="{{ consensus_pin.y }}"
-              data-roi-r="{{ consensus_pin.radius|default:radius|default:'0.14' }}" aria-hidden="true"></span>
-            <span class="mg-pin mg-pin-target-dot" data-mg="result-pin"
-              data-roi-x="{{ consensus_pin.x }}" data-roi-y="{{ consensus_pin.y }}" aria-hidden="true">
-              <span class="mg-pin-tag mg-pin-tag--target">{% if consensus_pin.curator_verified %}Curator{% else %}Consensus{% endif %}</span>
-            </span>
-            {% endif %}
-            {% if user_pin and user_pin.x is not None %}
-            <span class="mg-pin mg-pin-user{% if pin_hit is True %} mg-pin-hit{% elif pin_hit is False %} mg-pin-miss{% endif %}"
-              data-mg="result-pin" data-roi-x="{{ user_pin.x }}" data-roi-y="{{ user_pin.y }}" aria-hidden="true">
-              <span class="mg-pin-tag{% if pin_hit is False %} mg-pin-tag--miss{% endif %}">You</span>
-            </span>
-            {% endif %}
-          </div>
-        </div>
-      </div>
-      <div class="mg-photo-tools">
-        <div class="mg-photo-tools-group">
-          {% if areas.game_flag %}
-          <button type="button" class="mg-tool-btn hit-area" data-mg-report-open
-            data-row-id="{{ row.pk|default:answer_id }}" data-slot="0" data-answered="1"
-            data-testid="mg-report-photo-btn"
-            title="Flag bad photo, box, or name (R)" aria-label="Flag photo">
-            <i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flag</span><kbd class="kbd" aria-hidden="true">R</kbd>
+      {% elif small_url or large_url %}
+      <div class="mg-photo-wrap" data-mg="photo-wrap" data-crop-pad="0.25" data-needs-pin="0">
+        {% if view_label %}<span class="mg-view-pill">{{ view_label }}</span>{% endif %}
+        <div class="mg-photo-top-right">
+          <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" hidden>
+            <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
           </button>
-          {% endif %}
-          <button type="button" class="mg-tool-btn mg-tool-icon-only hit-area" data-mg="zoom-open"
+          <button type="button" class="mg-tool-btn mg-tool-icon-only mg-expand-btn hit-area" data-mg="zoom-open"
             data-zoom-src="{{ large_url|default:small_url }}"
+            data-zoom-slot="0"
             data-zoom-label="{{ species_name|default:'Specimen' }}{% if part_label %} &middot; {{ part_label }}{% endif %}"
             title="Inspect specimen (Q)" aria-label="Inspect specimen">
             <i class="fi fi-rr-expand" aria-hidden="true"></i><kbd class="kbd" aria-hidden="true">Q</kbd>
           </button>
         </div>
-        <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast (L)">
-          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
-        </button>
+        <div class="mg-photo-viewport">
+          <div class="mg-photo-canvas" data-mg="photo-canvas">
+            <img class="mg-photo-img" src="{{ small_url|default:large_url }}" data-large="{{ large_url }}"
+              {% if photo.ar %}style="aspect-ratio:{{ photo.ar }};"{% endif %}
+              alt="{{ species_name|default:'Beetle specimen' }}" draggable="false" data-mg="photo-img">
+            <div class="mg-pin-overlay" data-mg="pin-overlay">
+              {% if consensus_pin and not consensus_pin.not_visible and consensus_pin.x is not None %}
+              <span class="mg-pin mg-pin-target-ring" data-mg="result-ring"
+                data-roi-x="{{ consensus_pin.x }}" data-roi-y="{{ consensus_pin.y }}"
+                data-roi-r="{{ consensus_pin.radius|default:radius|default:'0.14' }}" aria-hidden="true"></span>
+              <span class="mg-pin mg-pin-target-dot" data-mg="result-pin"
+                data-roi-x="{{ consensus_pin.x }}" data-roi-y="{{ consensus_pin.y }}" aria-hidden="true">
+                <span class="mg-pin-tag mg-pin-tag--target">{% if consensus_pin.curator_verified %}Curator{% else %}Consensus{% endif %}</span>
+              </span>
+              {% endif %}
+              {% if user_pin and user_pin.x is not None %}
+              <span class="mg-pin mg-pin-user{% if pin_hit is True %} mg-pin-hit{% elif pin_hit is False %} mg-pin-miss{% endif %}"
+                data-mg="result-pin" data-roi-x="{{ user_pin.x }}" data-roi-y="{{ user_pin.y }}" aria-hidden="true">
+                <span class="mg-pin-tag{% if pin_hit is False %} mg-pin-tag--miss{% endif %}">You</span>
+              </span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+        <div class="mg-photo-tools">
+          <div class="mg-photo-tools-group">
+            {% if areas.game_flag %}
+            <button type="button" class="mg-tool-btn hit-area" data-mg-report-open
+              data-row-id="{{ row.pk|default:answer_id }}" data-slot="0" data-answered="1"
+              data-testid="mg-report-photo-btn"
+              title="Flag bad photo, box, or name (R)" aria-label="Flag photo">
+              <i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flag</span><kbd class="kbd" aria-hidden="true">R</kbd>
+            </button>
+            {% endif %}
+          </div>
+          <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast (L)">
+            <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
+          </button>
+        </div>
+        <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
+          <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
+          <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
+          <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
+        </div>
       </div>
-      <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
-        <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
-        <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
-        <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
+
+      {% if user_pin or consensus_pin %}
+      <div class="mg-pin-legend">
+        {% if user_pin and user_pin.x is not None %}
+        <span class="mg-legend-item">
+          <span class="mg-legend-dot {% if pin_hit is True %}mg-legend-dot--hit{% elif pin_hit is False %}mg-legend-dot--miss{% else %}mg-legend-dot--user{% endif %}"></span>
+          <span>Your pin</span>
+        </span>
+        {% endif %}
+        {% if consensus_pin and not consensus_pin.not_visible and consensus_pin.x is not None %}
+        <span class="mg-legend-item">
+          <span class="mg-legend-dot mg-legend-dot--target"></span>
+          <span>{% if consensus_pin.curator_verified %}Curator gold target{% else %}Consensus target{% endif %}</span>
+        </span>
+        {% endif %}
       </div>
+      {% endif %}
+      {% endif %}
     </div>
 
-    {% if user_pin or consensus_pin %}
-    <div class="mg-pin-legend">
-      {% if user_pin and user_pin.x is not None %}
-      <span class="mg-legend-item">
-        <span class="mg-legend-dot {% if pin_hit is True %}mg-legend-dot--hit{% elif pin_hit is False %}mg-legend-dot--miss{% else %}mg-legend-dot--user{% endif %}"></span>
-        <span>Your pin</span>
-      </span>
-      {% endif %}
-      {% if consensus_pin and not consensus_pin.not_visible and consensus_pin.x is not None %}
-      <span class="mg-legend-item">
-        <span class="mg-legend-dot mg-legend-dot--target"></span>
-        <span>{% if consensus_pin.curator_verified %}Curator gold target{% else %}Consensus target{% endif %}</span>
-      </span>
-      {% endif %}
-    </div>
-    {% endif %}
-    {% endif %}
-
-    {% if is_pin_only %}
-      {% if part_label or picked_label %}
-      <dl class="mg-summary-box" data-testid="mg-result-summary">
-        {% if part_label %}
-        <div class="mg-summary-row"><dt>Body part</dt><dd>{{ part_label|capfirst }}</dd></div>
-        {% endif %}
-        {% if picked_label %}
-        <div class="mg-summary-row"><dt>Your answer</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
-        {% endif %}
-      </dl>
-      {% endif %}
-    {% elif recorded_state or picked_label %}
-    <dl class="mg-summary-box" data-testid="mg-result-summary">
-      {% if character_label %}
-      <div class="mg-summary-row"><dt>Character</dt><dd>{{ part_label|capfirst }}{% if character_label != part_label %} &middot; {{ character_label }}{% endif %}</dd></div>
-      {% endif %}
-      {% if recorded_state %}
-      <div class="mg-summary-row"><dt>Recorded state</dt><dd data-testid="mg-recorded-state">{{ recorded_state }}</dd></div>
-      {% endif %}
-      {% if picked_label %}
-      <div class="mg-summary-row"><dt>Your answer</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
-      {% endif %}
-    </dl>
-    {% endif %}
-
-    {% if sent %}
-    <p class="mg-sent-banner" data-testid="mg-sent">Your report was sent to the curators and shows beside the fact on its species page.</p>
-    {% elif held %}
-    <p class="mg-hint" data-testid="mg-held">Your report is kept here. It was not sent to curators because too many of your latest checks were wrong.</p>
-    {% endif %}
-
-    {% if can_flag and areas.game_flag %}
-    <details class="mg-flag" data-testid="mg-flag">
-      <summary class="mg-tap"><i class="fi fi-rr-flag" aria-hidden="true"></i>Flag this fact</summary>
-      <div data-mg="flag-box">
-        <form method="post" action="{% url 'morph_game_flag' %}" data-mg="flag">{% csrf_token %}
-          <input type="hidden" name="id" value="{{ row.pk|default:answer_id }}">
-          {% if reasons %}
-          <fieldset class="mg-options">
-            <legend class="mg-sr">Why?</legend>
-            {% for value, label in reasons %}
-            <label class="mg-option"><input type="radio" name="reason" value="{{ value }}"{% if value == reason or not reason and forloop.first %} checked{% endif %} required><span>{{ label }}</span></label>
-            {% endfor %}
-          </fieldset>
+    <div class="mg-play-side mg-area-side">
+      {% if format != "match_beetle" and not match_list %}
+        {% if is_pin_only %}
+          {% if part_label or picked_label %}
+          <dl class="mg-summary-box" data-testid="mg-result-summary">
+            {% if part_label %}
+            <div class="mg-summary-row"><dt>Body part</dt><dd>{{ part_label|capfirst }}</dd></div>
+            {% endif %}
+            {% if picked_label %}
+            <div class="mg-summary-row"><dt>Your answer</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
+            {% endif %}
+          </dl>
           {% endif %}
-          <label class="mg-sr" for="mg-flag-text">Comment</label>
-          <textarea id="mg-flag-text" name="text" rows="2" maxlength="2000" placeholder="Comment (optional)">{{ row.text|default:"" }}</textarea>
-          <p class="mg-error" role="alert" hidden></p>
-          <button type="submit" class="btn-secondary mg-tap" data-testid="mg-flag-send">Send flag</button>
-        </form>
-      </div>
-    </details>
-    {% endif %}
-  {% endif %}
+        {% elif recorded_state or picked_label %}
+        <dl class="mg-summary-box" data-testid="mg-result-summary">
+          {% if character_label %}
+          <div class="mg-summary-row"><dt>Character</dt><dd>{{ part_label|capfirst }}{% if character_label != part_label %} &middot; {{ character_label }}{% endif %}</dd></div>
+          {% endif %}
+          {% if recorded_state %}
+          <div class="mg-summary-row"><dt>Recorded state</dt><dd data-testid="mg-recorded-state">{{ recorded_state }}</dd></div>
+          {% endif %}
+          {% if picked_label %}
+          <div class="mg-summary-row"><dt>Your answer</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
+          {% endif %}
+        </dl>
+        {% endif %}
 
-  <form method="post" action="{% url 'morph_game_next' %}" data-mg="next" class="mg-actions">{% csrf_token %}
-    <button type="submit" class="btn-primary mg-tap" data-testid="mg-next">Next<kbd class="kbd" aria-hidden="true">Enter</kbd></button>
-  </form>
-  <p class="mg-hint mg-kbd-hint">Press Enter or Space for the next specimen.</p>
+        {% if sent %}
+        <p class="mg-sent-banner" data-testid="mg-sent">Your report was sent to the curators and shows beside the fact on its species page.</p>
+        {% elif held %}
+        <p class="mg-hint" data-testid="mg-held">Your report is kept here. It was not sent to curators because too many of your latest verified checks were wrong.</p>
+        {% endif %}
+
+        {% if can_flag and areas.game_flag %}
+        <details class="mg-flag" data-testid="mg-flag">
+          <summary class="mg-tap"><i class="fi fi-rr-flag" aria-hidden="true"></i>Flag this fact</summary>
+          <div data-mg="flag-box">
+            <form method="post" action="{% url 'morph_game_flag' %}" data-mg="flag">{% csrf_token %}
+              <input type="hidden" name="id" value="{{ row.pk|default:answer_id }}">
+              {% if reasons %}
+              <fieldset class="mg-options">
+                <legend class="mg-sr">Why?</legend>
+                {% for value, label in reasons %}
+                <label class="mg-option"><input type="radio" name="reason" value="{{ value }}"{% if value == reason or not reason and forloop.first %} checked{% endif %} required><span>{{ label }}</span></label>
+                {% endfor %}
+              </fieldset>
+              {% endif %}
+              <label class="mg-sr" for="mg-flag-text">Comment</label>
+              <textarea id="mg-flag-text" name="text" rows="2" maxlength="2000" placeholder="Comment (optional)">{{ row.text|default:"" }}</textarea>
+              <p class="mg-error" role="alert" hidden></p>
+              <button type="submit" class="btn-secondary mg-tap" data-testid="mg-flag-send">Send flag</button>
+            </form>
+          </div>
+        </details>
+        {% endif %}
+      {% endif %}
+
+      <div class="mg-side-footer">
+        <form method="post" action="{% url 'morph_game_next' %}" data-mg="next" class="mg-actions">{% csrf_token %}
+          <button type="submit" class="btn-primary mg-tap" data-testid="mg-next">Next<kbd class="kbd" aria-hidden="true">Enter</kbd></button>
+        </form>
+        <p class="mg-hint mg-kbd-hint">Press Enter or Space for the next specimen.</p>
+      </div>
+    </div>
+  </div>
 </div>
 {% endwith %}
