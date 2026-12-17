@@ -479,7 +479,7 @@ def _lookup_trait_regions(subjects, body_parts):
             .exclude(region="")
             .exclude(group="")
             .values("group", "region")
-            .annotate(n=Count("id"))
+            .annotate(n=Count("pk"))
             .values_list("group", "region", "n")
         )
         missing_set = set(missing_parts)
