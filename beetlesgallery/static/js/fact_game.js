@@ -246,6 +246,9 @@
         }
         events.forEach(function (ev, idx) {
             showToast(ev, idx * 140);
+            if (window.GameConfetti) {
+                window.GameConfetti.forEvent(ev);
+            }
         });
     }
 
@@ -490,6 +493,13 @@
         }
         if (body.progress) {
             updateProgressBar(body.progress);
+        }
+        if (window.GameConfetti) {
+            if (body.celebrate) {
+                window.GameConfetti.burst(body.celebrate);
+            } else if (typeof body.points === "number" && body.points > 0) {
+                window.GameConfetti.celebrateForPoints({ points: body.points });
+            }
         }
         if (body.events && body.events.length) {
             showEvents(body.events);
@@ -887,7 +897,13 @@
             if (!event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target)) {
                 event.preventDefault();
                 if (window.GameExitModal && typeof window.GameExitModal.open === "function") {
-                    window.GameExitModal.open({});
+                    window.GameExitModal.open({
+                        onConfetti: function () {
+                            if (window.GameConfetti) {
+                                window.GameConfetti.burst();
+                            }
+                        },
+                    });
                 } else {
                     var homeUrl = root.getAttribute("data-home-url") || "";
                     if (homeUrl) {

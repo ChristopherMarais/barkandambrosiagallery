@@ -115,6 +115,25 @@ def confetti_size(points):
     return round(min(1.0, max(SMALLEST_BURST, math.log1p(points) / math.log1p(full))), 2)
 
 
+def celebrate_points(points, *, verified=True, complete=True):
+    """
+    Classic confetti payload ``{"kind", "size", "colour"}`` for any game mode answer that earned positive points,
+    using the exact same log-scaled size (``confetti_size``) and ID-type palette rules as ``_celebrate``.
+    Returns None whenever ``points <= 0``.
+    """
+    pts = float(points or 0.0)
+    if pts <= 0:
+        return None
+    size = confetti_size(pts)
+    if verified:
+        kind = "validated" if complete else ("pop" if size <= POP_SIZE else "partial")
+        colour = "green"
+    else:
+        kind = "pop" if size <= POP_SIZE else "players"
+        colour = "purple"
+    return {"kind": kind, "size": size, "colour": colour}
+
+
 # ---------------------------------------------------------------------------
 # Each game
 # ---------------------------------------------------------------------------

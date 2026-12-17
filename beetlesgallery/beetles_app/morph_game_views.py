@@ -22,7 +22,18 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from . import fact_game, game, game_crops, game_feedback, game_levels, game_rewards, game_scale, game_views, morph_game
+from . import (
+    fact_game,
+    game,
+    game_answer_review,
+    game_crops,
+    game_feedback,
+    game_levels,
+    game_rewards,
+    game_scale,
+    game_views,
+    morph_game,
+)
 from . import morph_game_rules as rules
 from .areas import GAME_FLAG, GAME_PLAY, TAXONOMY_DOWNLOAD, area_required, has_area
 from .knowledge_people import Refused
@@ -405,13 +416,24 @@ def answer(request):
 
     events = []
     progress_payload = None
+    points_val = None
+    celebrate = None
     if row.choice in rules.JUDGED:
         now = game_rewards.progress(request.user)
         progress_payload = _progress_payload(now)
-        if fresh and before is not None:
-            events = game_rewards.play_events(request.user, before, now=now)
+        points_val = round(float(row.points or 0.0), 2)
+        if fresh:
+            if before is not None:
+                events = game_rewards.play_events(request.user, before, now=now)
+            celebrate = game_answer_review.celebrate_points(
+                points_val,
+                verified=bool(row.right is True or row.pin_hit is True),
+                complete=True,
+            )
 
-    payload = {"card": card, "stats": _stats_html(request), "events": events}
+    payload = {"card": card, "stats": _stats_html(request), "events": events, "celebrate": celebrate}
+    if points_val is not None:
+        payload["points"] = points_val
     if progress_payload is not None:
         payload["progress"] = progress_payload
     return JsonResponse(payload)
