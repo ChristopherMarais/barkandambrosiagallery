@@ -592,26 +592,37 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         self.assertEqual(parser.nested_links, [])
 
     def test_shared_by_its_species_folds_into_normal_sections_and_popup_links_sources(self):
-        from beetlesgallery.beetles_app.test_knowledge_shared import family_release
+        from beetlesgallery.beetles_app.test_knowledge_shared import unanimous_release
         from beetlesgallery.beetles_app.testing import make_taxon
 
-        for i in (3, 4, 5):
+        for i in (3, 4):
             make_taxon(f"T-{i}", scientific_name=f"Testus no{i}", genus="Testus", species=f"no{i}", tribe="Testini", subfamily="Scolytinae")
-        self.load(family_release())
+        self.load(unanimous_release())
 
         genus_html = self.client.get(reverse("group_page", args=["genus", "Testus"]), {"panel": "1"}).content.decode()
         self.assertNotIn("Shared by its species", genus_html)
         self.assertNotIn('id="kg-shared"', genus_html)
+        self.assertNotIn("Across species", genus_html)
+        self.assertNotIn("across species", genus_html)
+        self.assertNotIn("species with records", genus_html)
         self.assertIn('id="kg-hosts"', genus_html)
         self.assertIn('data-testid="shared-section-hosts"', genus_html)
         self.assertIn('id="kg-traits"', genus_html)
         self.assertIn('data-testid="shared-trait-pill"', genus_html)
-        self.assertIn("species with records", genus_html)
+        self.assertIn('data-testid="fact-source-count"', genus_html)
+        self.assertIn('data-testid="fact-primary-source"', genus_html)
+
+        # No nested <a> inside <button> anywhere on unanimous higher-taxon panel
+        parser = LinkNestingParser()
+        parser.feed(genus_html)
+        self.assertEqual(parser.nested_links, [])
 
         sharing_html = self.client.get(
             reverse("group_shared", args=["genus", "Testus"]),
             {"kind": "hosts", "level": "family", "value": "Pinaceae"},
         ).content.decode()
+        self.assertIn('data-dialog-title="Fact sources"', sharing_html)
+        self.assertIn('data-testid="sharing-sources"', sharing_html)
         self.assertIn('data-testid="fact-primary-source"', sharing_html)
         self.assertIn('data-fact-flag="f1"', sharing_html)
 

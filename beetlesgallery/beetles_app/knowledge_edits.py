@@ -17,7 +17,7 @@ from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from .knowledge_glance import LOOKS_ORDER, Glances
-from .knowledge_shared import COLUMNS, KINDS, TRAIT, Shared
+from .knowledge_shared import COLUMNS, KINDS, TRAIT, Shared, is_placeholder_name
 from .knowledge_load import RANKS, SECTIONS
 from .knowledge_models import KnowledgeComment, KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeSource, KnowledgeTaxon, KnowledgeVote
 from .knowledge_people import Refused, can_edit_section, is_editor, opened, shown_name
@@ -506,7 +506,9 @@ def refresh_groups(subjects, looks):
     for ranks in Taxon.objects.filter(valid_species_id__in=ids).values_list(*RANKS).distinct():
         groups.update(f"{rank}:{name}" for rank, name in zip(RANKS, ranks) if name)
     members = defaultdict(list)
-    for species_id, *ranks in Taxon.objects.values_list("valid_species_id", *RANKS):
+    for species_id, sci_name, *ranks in Taxon.objects.values_list("valid_species_id", "scientific_name", *RANKS):
+        if not species_id or is_placeholder_name(sci_name):
+            continue
         for rank, name in zip(RANKS, ranks):
             if f"{rank}:{name}" in groups:
                 members[f"{rank}:{name}"].append(f"species:{species_id}")
@@ -514,7 +516,9 @@ def refresh_groups(subjects, looks):
     _name_continents(boxes.values())
     glances, taxa = Glances(), KnowledgeTaxon.objects.in_bulk(groups)
     _give_looks(glances, [s for s in groups if s in looks])
-    members = {subject: {s: boxes[s] for s in members[subject] if s in boxes} for subject in groups}
+    # Include every real species in the group (empty dict if no KnowledgeTaxon row yet)
+    # so strict 100% unanimity counts ALL species in the taxon, not just those with records.
+    members = {subject: {s: boxes.get(s, {}) for s in members[subject]} for subject in groups}
     # Reading the morphology of every species of a subfamily takes seconds: only where it changed
     before = {subject: taxa[subject].glance.get("shared") if subject in taxa else None for subject in groups}
     reread = {subject for subject in groups if before[subject] is None or not members[subject].keys().isdisjoint(looks)}
@@ -522,7 +526,15 @@ def refresh_groups(subjects, looks):
     for subject in groups:
         new = glances.group(subject, members[subject].values())
         new["shared"] = shared.lists(members[subject])
-        if traits := shared.traits(members[subject]) if subject in reread else before[subject].get("traits"):
+        if subject in reread:
+            traits = shared.traits(members[subject])
+        else:
+            total_sp = len(members[subject])
+            traits = [
+                row for row in (before[subject] or {}).get("traits", ())
+                if total_sp > 0 and row[6] == row[7] == total_sp
+            ]
+        if traits:
             new["shared"]["traits"] = traits
         taxon = taxa.setdefault(subject, KnowledgeTaxon(subject=subject, name=subject.partition(":")[2]))
         if subject not in looks and "looks" in taxon.glance:

@@ -57,18 +57,17 @@ link to the species list, so uploading a new species list cannot delete them.
 
 Worked out by the site (`knowledge_shared.py`), never stored as facts, so it cannot be voted on and is not in the CSV.
 
-* **Up.** A genus, tribe or subfamily page has "Shared by its species": what all of its species with records have, or at
-  least 80% of them, with the number of species. It takes at least three species with records and a tenth of the group.
-  It is said as exactly as they agree: a host species, else its genus, else its family; a country, else a continent.
-  A line opens the species behind it.
-* **Down.** On a character a species has no record of, its page shows what its genus shares, with a dashed line. Where a
-  species has no hosts, fungi, pathogens, parasites and predators, or places, there is one line about its genus.
-* What sources say about a group as a whole is **not** passed on to its species. Tested on v2.29 against species that do
-  have a record, such a statement held for fewer than two in three species of a genus, and what a genus shares for nine in
-  ten. The release's own view `morphology_inherited` does pass them on.
+* **Up (strict 100% unanimity only).** A genus, subtribe, tribe or subfamily shows a species-level host, fungus,
+  pathogen, parasite or predator, place or morphological character state **only when 100% of all species in that taxon**
+  share that exact fact. Partial coverage (such as 80% of recorded species or any group where even one species lacks a
+  matching record) is never aggregated. It is stated as specifically as every species agrees: a host species, else its
+  genus, else its family; a country, else its continent. Clicking a unanimous fact opens its supporting sources and
+  species.
+* **Down (none).** A species **never** inherits facts, morphological traits or hints from its genus or any higher rank.
+  Each species page shows only the facts recorded for that species itself.
 
-It is made when a release is loaded and again after an update (in the background). A release loaded before this existed
-gets it at the first update of a group, or when it is loaded again.
+Upward aggregates are computed when a release is loaded and refreshed after an update (in the background), and are also
+strictly filtered against the group's total species count at render time.
 
 ## What people say about the facts
 

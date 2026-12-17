@@ -32,7 +32,7 @@ from .knowledge_models import (
     KnowledgeSource,
     KnowledgeTaxon,
 )
-from .knowledge_shared import COLUMNS as SHARED_COLUMNS, Shared
+from .knowledge_shared import COLUMNS as SHARED_COLUMNS, Shared, is_placeholder_name
 from .knowledge_words import DOI as DOI_RE, SENTENCES
 from .models import Synonym, Taxon
 
@@ -613,9 +613,10 @@ def _rebuild_all_taxa(lookup, size_summaries, subject_names):
         subj = f"species:{sid}"
         seen_subjects.add(subj)
         glance = glances.species(subj)
-        for rank, rname in zip(RANKS, ranks):
-            if rname:
-                members[f"{rank}:{rname}"][subj] = glance
+        if not is_placeholder_name(sci_name):
+            for rank, rname in zip(RANKS, ranks):
+                if rname:
+                    members[f"{rank}:{rname}"][subj] = glance
         sz = size_summaries.get(subj, (None, None, None))
         taxa_objects.append(KnowledgeTaxon(
             subject=subj,

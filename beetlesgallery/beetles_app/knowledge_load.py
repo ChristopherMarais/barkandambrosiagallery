@@ -19,7 +19,7 @@ from pathlib import Path
 from django.db import IntegrityError, connection, transaction
 
 from .knowledge_glance import Glances
-from .knowledge_shared import COLUMNS, Shared
+from .knowledge_shared import COLUMNS, Shared, is_placeholder_name
 from .knowledge_models import (KnowledgeConflict, KnowledgeDescription, KnowledgeEvidence, KnowledgeFact, KnowledgeKey,
                                KnowledgeRelease, KnowledgeSource, KnowledgeTaxon)
 
@@ -322,9 +322,10 @@ def taxa(folder, glances, shared):
     for row in rows(folder, "species"):
         size = sizes.get(row["species_id"].split(":")[1], {})
         glance = glances.species(row["species_id"])
-        for rank in RANKS:
-            if row.get(rank):
-                members[f"{rank}:{row[rank]}"][row["species_id"]] = glance
+        if not is_placeholder_name(row.get("name")):
+            for rank in RANKS:
+                if row.get(rank):
+                    members[f"{rank}:{row[rank]}"][row["species_id"]] = glance
         yield KnowledgeTaxon(subject=row["species_id"], name=row["name"], length_mm=decimal(size.get("est_mm")),
                              length_min=decimal(size.get("lo_mm")), length_max=decimal(size.get("hi_mm")),
                              glance=glance)

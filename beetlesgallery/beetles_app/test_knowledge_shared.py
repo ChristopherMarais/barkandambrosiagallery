@@ -1,8 +1,8 @@
-"""What goes up and down the taxonomy (knowledge_shared.py): what a genus gets from its species, and a species from its genus."""
+"""Strict taxonomic fact rules (knowledge_shared.py): 100% unanimous upward aggregation only, zero downward inheritance."""
 from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 
-from beetlesgallery.beetles_app import knowledge_edits as edits
+from beetlesgallery.beetles_app import knowledge, knowledge_edits as edits
 from beetlesgallery.beetles_app.knowledge_shared import Shared, common, steps
 from beetlesgallery.beetles_app.models import KnowledgeFact, KnowledgeTaxon, Taxon
 from beetlesgallery.beetles_app.test_knowledge import KnowledgeCase, evidence, fact, small_release
@@ -10,6 +10,20 @@ from beetlesgallery.beetles_app.test_knowledge_edits import EditCase
 from beetlesgallery.beetles_app.testing import make_taxon
 
 PINE, SPRUCE = (("species", "Pinus radiata"), ("genus", "Pinus"), ("family", "Pinaceae")), (("genus", "Picea"), ("family", "Pinaceae"))
+
+CLUTTER_PHRASES = (
+    "across species",
+    "Across species",
+    "species with records",
+    "from genus",
+    "from its genus",
+    "Shared by its species",
+    "Shared by species",
+    "kg-pill-above",
+    "kg-agg-heading",
+    'data-testid="inherited-trait-pill"',
+    'data-testid="of-genus"',
+)
 
 
 class RuleTests(SimpleTestCase):
@@ -22,25 +36,35 @@ class RuleTests(SimpleTestCase):
     def test_what_all_have_is_said_as_exactly_as_they_agree(self):
         self.assertEqual(common([{PINE}, {PINE}, {PINE}]), {"of": 3, "all": [["species", "Pinus radiata", 3]], "most": []})
         self.assertEqual(common([{PINE}, {PINE}, {SPRUCE}]), {"of": 3, "all": [["family", "Pinaceae", 3]], "most": []})
+        self.assertEqual(common([{PINE}, {PINE}]), {"of": 2, "all": [["species", "Pinus radiata", 2]], "most": []})
+        self.assertEqual(common([{PINE}]), {"of": 1, "all": [["species", "Pinus radiata", 1]], "most": []})
 
-    def test_what_most_have_is_said_beside_it(self):
+    def test_partial_agreement_is_never_aggregated(self):
+        # 4 of 5 (80%) on Pinus radiata is NOT aggregated; only 5 of 5 (100%) on Pinaceae survives
         found = common([{PINE}] * 4 + [{SPRUCE}])
-        self.assertEqual((found["all"], found["most"]), ([["family", "Pinaceae", 5]], [["species", "Pinus radiata", 4]]))
-        self.assertEqual(common([{PINE}] * 3 + [{SPRUCE}])["most"], [])   # 75% is not most
+        self.assertEqual(found, {"of": 5, "all": [["family", "Pinaceae", 5]], "most": []})
+        self.assertEqual(common([{PINE}] * 3 + [{SPRUCE}]), {"of": 4, "all": [["family", "Pinaceae", 4]], "most": []})
+        # Missing even one species in the group returns None
+        self.assertIsNone(common([{PINE}, {PINE}, {PINE}], total=4))
+        self.assertIsNone(common([], total=0))
+        self.assertIsNone(common([]))
 
-    def test_a_species_with_records_of_another_kind_of_plant_counts(self):
-        self.assertEqual(common([{PINE}, {PINE}, {()}]), {"of": 3, "all": [], "most": []})
+    def test_a_species_with_records_of_another_kind_of_plant_blocks_unanimity(self):
+        self.assertIsNone(common([{PINE}, {PINE}, {()}]))
 
-    def test_too_few_species_say_nothing(self):
-        self.assertIsNone(common([{PINE}, {PINE}]))
-
-    def test_a_large_group_needs_more_species_with_records(self):
+    def test_missing_record_on_even_one_species_blocks_group_aggregation(self):
         shared = Shared()
         for i in range(3):
             shared.add(f"species:{i}", "has_host", "gbif:1", "Pinus radiata D.Don", "Pinaceae", "", "", "", "high")
             shared.add(f"species:{i}", "has_character_state", "frons.shape", "flat", "frons", "head", "shape", "", "high")
-        self.assertEqual(set(shared.group({f"species:{i}": {} for i in range(30)})), {"hosts", "traits"})
-        self.assertEqual(shared.group({f"species:{i}": {} for i in range(31)}), {})
+        # 3 of 4 species: neither hosts nor traits reach 100%
+        self.assertEqual(shared.group({f"species:{i}": {} for i in range(4)}), {})
+        # Once the 4th species also has both records, 4 of 4 (100%) is aggregated
+        shared.add("species:3", "has_host", "gbif:1", "Pinus radiata D.Don", "Pinaceae", "", "", "", "high")
+        shared.add("species:3", "has_character_state", "frons.shape", "flat", "frons", "head", "shape", "", "high")
+        grouped = shared.group({f"species:{i}": {} for i in range(4)})
+        self.assertEqual(grouped["hosts"], {"of": 4, "all": [["species", "Pinus radiata", 4]], "most": []})
+        self.assertEqual(grouped["traits"], [["frons.shape", "", "head", "frons", "shape", "flat", 4, 4]])
 
     def test_doubted_facts_and_facts_about_groups_are_left_out(self):
         shared = Shared()
@@ -53,20 +77,51 @@ class RuleTests(SimpleTestCase):
         boxes = {f"species:{i}": {"countries": {"MX": ["f", "Mexico", "few" if i == 0 else "", "North America"]}} for i in range(3)}
         self.assertNotIn("places", Shared().lists(boxes))
         boxes["species:0"]["countries"]["MX"][2] = "introduced"
-        self.assertEqual(Shared().lists(boxes)["places"]["all"], [["country", "Mexico", 3]])
+        self.assertEqual(Shared().lists(boxes)["places"], {"of": 3, "all": [["country", "Mexico", 3]], "most": []})
 
-    def test_states_are_counted_among_the_species_with_a_record_on_that_character_and_sex(self):
+    def test_traits_require_100_percent_of_all_species_for_same_character_and_sex(self):
         shared = Shared()
         for i, (state, sex) in enumerate([("flat", ""), ("flat", ""), ("flat", ""), ("convex", "male")]):
             shared.add(f"species:{i}", "has_character_state", "frons.shape", state, "frons", "head", "shape", sex, "medium")
-        self.assertEqual(shared.traits([f"species:{i}" for i in range(4)]), [["frons.shape", "", "head", "frons", "shape", "flat", 3, 3]])
+        self.assertEqual(shared.traits([f"species:{i}" for i in range(4)]), [])
+        shared.add("species:3", "has_character_state", "frons.shape", "flat", "frons", "head", "shape", "", "medium")
+        self.assertEqual(
+            shared.traits([f"species:{i}" for i in range(4)]),
+            [["frons.shape", "", "head", "frons", "shape", "flat", 4, 4]],
+        )
 
 
-def family_release():
-    """Testus with five species: T-1, T-3 and T-4 have a flat frons and a host in Pinaceae, T-5 has no records."""
+def unanimous_release():
+    """Testus with 4 real species (T-1..T-4): ALL 4 share Pinaceae host, Mexico place, and flat frons."""
     tables = small_release()
     tables["nodes"].append({"node_id": "gbif:3", "node_type": "plant", "props": '{"gbif_family": "Pinaceae"}'})
     tables["facts"] = [f for f in tables["facts"] if f["fact_id"] != "f8"]   # T-1's frons is not convex as well
+    tables["conflicts"], tables["conflict_links"] = tables["conflicts"][1:], [
+        {"conflict_id": "c3", "role": "flagged", "fact_id": "s1"}]
+    # Give T-2 the same frons.shape=flat and Mexico occurrence so all 4 species agree 100%
+    tables["facts"] += [
+        fact("t2", "has_character_state", subject="species:T-2", object="state:y", object_label="flat", relations="frons.shape",
+             statement="Testus duo has frons shape: flat"),
+        fact("p2", "occurs_in", subject="species:T-2", object="country:MX", object_label="Mexico", relations="recorded"),
+    ]
+    tables["evidence"] += [evidence("f4"), evidence("f7"), evidence("t2"), evidence("p2")]
+    for i in (3, 4):
+        tables["species"].append({"species_id": f"species:T-{i}", "name": f"Testus no{i}", "genus": "Testus", "tribe": "Testini"})
+        tables["facts"] += [
+            fact(f"h{i}", "has_host", subject=f"species:T-{i}", object="gbif:3", object_label="Picea abies (L.) H.Karst."),
+            fact(f"t{i}", "has_character_state", subject=f"species:T-{i}", object="state:y", object_label="flat", relations="frons.shape",
+                 statement=f"Testus no{i} has frons shape: flat"),
+            fact(f"p{i}", "occurs_in", subject=f"species:T-{i}", object="country:MX", object_label="Mexico", relations="recorded"),
+        ]
+        tables["evidence"] += [evidence(f"h{i}"), evidence(f"t{i}"), evidence(f"p{i}")]
+    return tables
+
+
+def family_release():
+    """Testus with 5 species (T-1..T-5): T-1..T-4 share Pinaceae & T-1/T-3/T-4 share flat frons, while T-5 has NO records."""
+    tables = small_release()
+    tables["nodes"].append({"node_id": "gbif:3", "node_type": "plant", "props": '{"gbif_family": "Pinaceae"}'})
+    tables["facts"] = [f for f in tables["facts"] if f["fact_id"] != "f8"]
     tables["conflicts"], tables["conflict_links"] = tables["conflicts"][1:], [
         {"conflict_id": "c3", "role": "flagged", "fact_id": "s1"}]
     for i in (3, 4, 5):
@@ -80,11 +135,12 @@ def family_release():
     return tables
 
 
-class FamilyCase(KnowledgeCase):
+class UnanimousFamilyCase(KnowledgeCase):
     def setUp(self):
         super().setUp()
-        for i in (3, 4, 5):
+        for i in (3, 4):
             make_taxon(f"T-{i}", scientific_name=f"Testus no{i}", genus="Testus", species=f"no{i}", tribe="Testini", subfamily="Scolytinae")
+        # Undetermined placeholder row must NEVER block 100% unanimity across real species
         make_taxon("T-9", scientific_name="Testus sp. undetermined", genus="Testus", tribe="Testini", subfamily="Scolytinae")
 
     def shared(self, subject="genus:Testus"):
@@ -97,15 +153,22 @@ class FamilyCase(KnowledgeCase):
         return self.client.get(reverse("group_shared", args=["genus", "Testus"]), query)
 
 
-class GenusTests(FamilyCase):
+class FamilyCase(UnanimousFamilyCase):
     def setUp(self):
         super().setUp()
-        self.load(family_release())
+        make_taxon("T-5", scientific_name="Testus no5", genus="Testus", species="no5", tribe="Testini", subfamily="Scolytinae")
 
-    def test_it_is_worked_out_when_a_release_is_loaded(self):
+
+class GenusTests(UnanimousFamilyCase):
+    def setUp(self):
+        super().setUp()
+        self.load(unanimous_release())
+
+    def test_unanimous_facts_are_computed_when_a_release_is_loaded(self):
         shared = self.shared()
         self.assertEqual(shared["hosts"], {"of": 4, "all": [["family", "Pinaceae", 4]], "most": []})
-        self.assertEqual(shared["traits"], [["frons.shape", "", "head", "frons", "shape", "flat", 3, 3]])
+        self.assertEqual(shared["places"], {"of": 4, "all": [["country", "Mexico", 4]], "most": []})
+        self.assertEqual(shared["traits"], [["frons.shape", "", "head", "frons", "shape", "flat", 4, 4]])
         self.assertNotIn("fungi", shared)
 
     def test_working_it_out_again_gives_the_same(self):
@@ -118,39 +181,124 @@ class GenusTests(FamilyCase):
         del row.glance["shared"]
         row.save()
         self.assertNotContains(self.genus(), 'data-testid="shared-section-hosts"')
-        self.assertNotContains(self.genus(), "species with records")
         edits.refresh_groups(["species:T-1"], [])
         self.assertEqual(self.shared(), before)
 
     def test_nothing_of_it_becomes_a_fact(self):
         self.assertFalse(KnowledgeFact.objects.filter(subject="genus:Testus").exclude(pk="g1").exists())
 
-    def test_the_page_says_how_many_species(self):
+    def test_unanimous_higher_taxon_facts_show_sources_and_zero_clutter(self):
         for page in (self.genus(), self.genus(panel=1)):
-            self.assertNotContains(page, "Shared by its species")
-            self.assertNotContains(page, 'id="kg-shared"')
+            html = page.content.decode()
+            for phrase in CLUTTER_PHRASES:
+                self.assertNotIn(phrase, html)
+            self.assertNotIn('id="kg-shared"', html)
             self.assertContains(page, 'data-testid="shared-section-hosts"', count=1)
+            self.assertContains(page, 'data-testid="shared-section-places"', count=1)
             self.assertContains(page, 'data-testid="shared-trait-pill"', count=1)
-            self.assertContains(page, 'all <span class="digit-group">4</span> species with records')
+            # Real source counts and clickable primary source links appear on unanimous items
+            self.assertIn("Pinaceae", html)
+            self.assertIn("Mexico", html)
+            self.assertIn("flat", html)
+            self.assertIn("https://example.org/a", html)
+            # Hosts section has 1 direct fact (g1: Pinus) + 1 unanimous fact (Pinaceae) = 2 facts
+            self.assertIn('<span class="digit-group">2</span> facts', html)
+            # Distribution has 1 unanimous place (Mexico) = 1 place
+            self.assertIn('<span class="digit-group">1</span> place', html)
+            # Morphology has 1 unanimous trait (flat) = 1 trait
+            self.assertIn('<span class="digit-group">1</span> trait', html)
+            # Pinaceae is supported by doi:a + doi:b (2 distinct supporting sources)
+            self.assertIn('<span class="digit-group">2</span> sources', html)
+            # Mexico and flat are supported by doi:a (1 distinct supporting source)
+            self.assertIn('<span class="digit-group">1</span> source', html)
 
-    def test_a_line_opens_the_species_behind_it(self):
+    def test_unanimous_items_deduplicate_against_direct_higher_taxon_facts(self):
+        # Add direct Pinaceae host, Mexico place, and flat frons trait on genus:Testus itself
+        KnowledgeFact.objects.create(
+            fact_id="g-pinaceae", subject="genus:Testus", section=KnowledgeFact.Section.HOSTS,
+            predicate="has_host", target="gbif:99", label="Pinaceae", group="Pinaceae", works=2, in_release=True,
+        )
+        KnowledgeFact.objects.create(
+            fact_id="g-mx", subject="genus:Testus", section=KnowledgeFact.Section.PLACES,
+            predicate="occurs_in", target="country:MX", label="Mexico", group="Mexico", region="North America",
+            works=1, in_release=True,
+        )
+        KnowledgeFact.objects.create(
+            fact_id="g-flat", subject="genus:Testus", section=KnowledgeFact.Section.TRAITS,
+            predicate="has_character_state", target="frons.shape", label="flat", group="frons", region="head",
+            aspect="shape", works=1, in_release=True,
+        )
+        page = self.genus(panel=1)
+        self.assertNotContains(page, 'data-testid="shared-section-hosts"')
+        self.assertNotContains(page, 'data-testid="shared-section-places"')
+        self.assertNotContains(page, 'data-testid="shared-trait-pill"')
+        self.assertContains(page, 'data-fact="g-pinaceae"')
+        self.assertContains(page, 'data-fact="g-mx"')
+        self.assertContains(page, 'data-fact="g-flat"')
+
+    def test_clicking_unanimous_fact_shows_supporting_sources_and_species(self):
         page = self.behind(kind="hosts", level="family", value="Pinaceae")
+        html = page.content.decode()
+        self.assertIn('data-dialog-title="Fact sources"', html)
+        self.assertIn('data-testid="sharing-sources"', html)
+        self.assertIn("Wood (1990). On Testus", html)
+        self.assertIn("https://example.org/a", html)
+        self.assertIn("Schedl (1950). Beetles", html)
+        self.assertEqual(len(page.context["sources"]), 2)
         self.assertEqual(page.context["has"], [("Testus duo", "s1"), ("Testus no3", "h3"), ("Testus no4", "h4"), ("Testus unus", "f1")])
         self.assertContains(page, 'data-fact="h3"')
+
         page = self.behind(kind="hosts", level="species", value="Picea abies")
         self.assertEqual((page.context["n_has"], page.context["others"]), (2, ["Testus duo", "Testus unus"]))
-        page = self.behind(kind="traits", level="state", value="flat", character="frons.shape")
-        self.assertEqual([one for one, _ in page.context["has"]], ["Testus no3", "Testus no4", "Testus unus"])
-        self.assertContains(page, "frons, shape")
 
-    def test_every_line_on_the_page_leads_to_as_many_species_as_it_says(self):
+        page = self.behind(kind="traits", level="state", value="flat", character="frons.shape")
+        self.assertEqual([one for one, _ in page.context["has"]], ["Testus duo", "Testus no3", "Testus no4", "Testus unus"])
+        self.assertContains(page, "frons, shape")
+        self.assertContains(page, 'data-testid="sharing-sources"')
+
+        page = self.behind(kind="places", level="country", value="Mexico")
+        self.assertEqual(page.context["n_has"], 4)
+        self.assertContains(page, 'data-testid="sharing-sources"')
+        self.assertContains(page, "https://example.org/a")
+
+    def test_every_line_on_the_page_leads_to_all_species(self):
         shown = self.genus().context["shared"]
-        lines = [one for row in shown["lists"] for one in row["all"] + row["most"]] + [one for _, some in shown["parts"] for one in some]
-        self.assertGreater(len(lines), 1)
+        lines = [one for row in shown["lists"] for one in row["all"]] + [one for _, some in shown["parts"] for one in some]
+        self.assertEqual(len(lines), 3)
         for one in lines:
             with self.subTest(one["name"]):
                 page = self.client.get(one["link"])
-                self.assertEqual((page.context["n_has"], page.context["n_has"] + page.context["n_others"]), (one["n"], one["of"]))
+                self.assertEqual((page.context["n_has"], page.context["n_others"]), (4, 0))
+
+    def test_stale_partial_and_most_entries_in_db_are_strictly_filtered_at_render_time(self):
+        # Simulate an already-loaded DB with old 80% ("most") and partial-coverage ("of < total_species") rows
+        row = KnowledgeTaxon.objects.get(pk="genus:Testus")
+        row.glance["shared"] = {
+            "hosts": {"of": 3, "all": [["family", "Fagaceae", 3]], "most": [["genus", "Quercus", 2]]},
+            "fungi": {"of": 4, "all": [], "most": [["genus", "Ophiostoma", 3]]},
+            "places": {"of": 3, "all": [["country", "Brazil", 3]], "most": []},
+            "traits": [
+                ["frons.shape", "", "head", "frons", "shape", "rugose", 3, 4],   # n < of (75%)
+                ["body.colour", "", "body", "body", "colour", "black", 3, 3],    # of < 4 (partial coverage)
+            ],
+        }
+        row.save(update_fields=["glance"])
+
+        for page in (self.genus(), self.genus(panel=1)):
+            self.assertNotContains(page, 'data-testid="shared-section-hosts"')
+            self.assertNotContains(page, 'data-testid="shared-section-fungi"')
+            self.assertNotContains(page, 'data-testid="shared-section-places"')
+            self.assertNotContains(page, 'data-testid="shared-trait-pill"')
+            self.assertNotContains(page, 'id="kg-places"')
+            self.assertNotContains(page, 'id="kg-traits"')
+            self.assertNotContains(page, "Fagaceae")
+            self.assertNotContains(page, "Quercus")
+            self.assertNotContains(page, "Ophiostoma")
+            self.assertNotContains(page, "Brazil")
+            self.assertNotContains(page, "rugose")
+            self.assertNotContains(page, "black")
+            self.assertEqual(page.context["shared"]["lists"], [])
+            self.assertEqual(page.context["shared"]["parts"], [])
 
     def test_unknown_lines_are_not_found(self):
         for query in ({}, {"kind": "nonsense", "level": "x", "value": "y"}, {"kind": "hosts", "level": "family", "value": "Fagaceae"}):
@@ -161,36 +309,64 @@ class GenusTests(FamilyCase):
         self.assertEqual(self.behind(kind="hosts", level="family", value="Pinaceae").status_code, 302)
 
 
-class SpeciesTests(FamilyCase):
+class PartialCoverageAndNoDownwardInheritanceTests(FamilyCase):
     def setUp(self):
         super().setUp()
         self.load(family_release())
 
-    def test_it_gets_morphology_its_genus_shares_where_it_has_no_record(self):
-        page = self.page("T-5")
-        self.assertEqual(page.context["n_from_group"], 1)
-        self.assertContains(page, "from its genus, all 3")
-        self.assertNotIn("morphology", page.context["gaps"])
-        self.assertEqual(page.context["n_facts"], 0)   # and it is not counted as a fact
+    def test_partial_coverage_genus_aggregates_nothing(self):
+        # 4 of 5 species share Pinaceae and 3 of 5 share flat frons: neither is 100%, so shared is empty
+        self.assertEqual(self.shared(), {})
+        for page in (self.genus(), self.genus(panel=1)):
+            self.assertNotContains(page, 'data-testid="shared-section-hosts"')
+            self.assertNotContains(page, 'data-testid="shared-trait-pill"')
+            # Only direct genus fact g1 (Pinus L.) appears; zero species-derived rows
+            self.assertEqual(page.context["lists"][0]["shared"], [])
+            self.assertEqual([f.pk for f in page.context["lists"][0]["facts"]], ["g1"])
+            for phrase in CLUTTER_PHRASES:
+                self.assertNotContains(page, phrase)
 
-    def test_its_own_record_wins(self):
-        self.assertEqual(self.page("T-1").context["n_from_group"], 0)
-        self.assertNotContains(self.page("T-1"), "from its genus")
+    def test_species_never_inherits_traits_or_hints_from_genus(self):
+        # Even when genus:Testus has direct facts (g1) AND stale shared traits/hosts, T-5 inherits NOTHING
+        row = KnowledgeTaxon.objects.get(pk="genus:Testus")
+        row.glance["shared"] = {
+            "hosts": {"of": 5, "all": [["family", "Pinaceae", 5]], "most": []},
+            "traits": [["frons.shape", "", "head", "frons", "shape", "flat", 5, 5]],
+        }
+        row.save(update_fields=["glance"])
 
-    def test_other_kinds_are_only_a_line_about_the_genus(self):
-        page = self.page("T-5")
-        self.assertEqual(page.context["lists"], [])
-        self.assertContains(page, "Nothing recorded for this species. In its genus")
-        self.assertEqual([(h["key"], h["shared"]) for h in page.context["hints"]],
-                         [("hosts", [{"name": "Pinaceae", "italic": False, "n": 4, "of": 4}])])
-        self.assertIn("fungi", page.context["gaps"])   # nothing to say about the genus either
+        for page in (self.page("T-5"), self.page("T-5", panel=1)):
+            html = page.content.decode()
+            facts_html = html[html.index('data-testid="taxon-facts"'):]
+            self.assertEqual(page.context["n_from_group"], 0)
+            self.assertEqual(page.context["hints"], [])
+            self.assertEqual(page.context["lists"], [])
+            self.assertEqual(page.context["traits"], [])
+            self.assertEqual(page.context["n_facts"], 0)
+            self.assertIn("morphology", page.context["gaps"])
+            self.assertIn("host plants", page.context["gaps"])
+            self.assertIn('data-testid="no-facts"', facts_html)
+            self.assertNotIn('id="kg-traits"', facts_html)
+            self.assertNotIn("Pinaceae", facts_html)
+            self.assertNotIn("frons", facts_html)
+            self.assertNotIn("flat", facts_html)
+            self.assertNotIn('data-fact="g1"', facts_html)
+            for phrase in CLUTTER_PHRASES:
+                self.assertNotIn(phrase, facts_html)
 
-    def test_without_anything_shared_the_line_says_what_sources_say_about_the_genus(self):
+        # Direct helper calls also return empty
+        sp5 = Taxon.objects.get(valid_species_id="T-5")
+        self.assertEqual(knowledge.inherited(sp5, [], genus_shares=row.glance["shared"]), [])
+        self.assertEqual(knowledge.hints(sp5, {KnowledgeFact.Section.HOSTS}, genus_shares=row.glance["shared"]), {})
+
+    def test_species_with_no_facts_never_shows_direct_genus_facts_as_hints(self):
         self.load(small_release())
         KnowledgeFact.objects.filter(pk="s1").update(in_release=False)
         page = self.page("T-2")
-        self.assertContains(page, "Sources say of its genus")
-        self.assertContains(page, 'data-fact="g1"')
+        self.assertEqual(page.context["hints"], [])
+        self.assertNotContains(page, "Sources say of its genus")
+        self.assertNotContains(page, 'data-fact="g1"')
+        self.assertNotContains(page, 'data-testid="of-genus"')
 
     def test_the_download_has_only_what_sources_say(self):
         text = b"".join(self.client.get(reverse("species_csv", args=["T-5"])).streaming_content).decode()
@@ -202,20 +378,32 @@ class SpeciesTests(FamilyCase):
 
 
 @override_settings(FACTS_IN_BACKGROUND=False)
-class UpdateTests(FamilyCase, EditCase):
+class UpdateTests(UnanimousFamilyCase, EditCase):
     def setUp(self):
         super().setUp()
-        self.load(family_release())
+        self.load(unanimous_release())
         self.as_editor()
 
-    def test_an_update_changes_what_the_genus_shares(self):
+    def test_removing_one_species_host_clears_unanimous_genus_host(self):
+        self.assertIn("hosts", self.shared())
         self.send("h3", "remove", note="Another beetle")
-        self.assertEqual(self.shared()["hosts"]["of"], 3)
-        self.assertEqual([n for n, _ in self.behind(kind="hosts", level="family", value="Pinaceae").context["has"]],
-                         ["Testus duo", "Testus no4", "Testus unus"])
+        # 3 of 4 species is no longer 100% unanimous
+        self.assertNotIn("hosts", self.shared())
+        self.assertIn("traits", self.shared())
+        self.assertNotContains(self.genus(panel=1), 'data-testid="shared-section-hosts"')
 
-    def test_and_so_does_one_of_its_morphology(self):
-        self.send("t3", "remove", note="Another beetle")   # two species are too few
+    def test_removing_one_species_trait_clears_unanimous_genus_trait(self):
+        self.assertIn("traits", self.shared())
+        self.send("t3", "remove", note="Another beetle")
         self.assertNotIn("traits", self.shared())
         self.assertIn("hosts", self.shared())
-        self.assertEqual(self.page("T-5").context["n_from_group"], 0)
+        self.assertNotContains(self.genus(panel=1), 'data-testid="shared-trait-pill"')
+
+    def test_adding_a_species_without_records_clears_unanimity_on_refresh(self):
+        make_taxon("T-5", scientific_name="Testus no5", genus="Testus", species="no5", tribe="Testini", subfamily="Scolytinae")
+        # Even before refresh, render-time filter blocks stale 4-of-4 entries because Taxon now has 5 real species
+        self.assertNotContains(self.genus(panel=1), 'data-testid="shared-section-hosts"')
+        self.assertNotContains(self.genus(panel=1), 'data-testid="shared-trait-pill"')
+        # After refresh, stored glance["shared"] is also empty
+        edits.refresh_groups(["species:T-1"], [])
+        self.assertEqual(self.shared(), {})
