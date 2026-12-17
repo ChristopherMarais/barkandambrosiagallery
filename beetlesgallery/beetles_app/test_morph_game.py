@@ -1993,10 +1993,12 @@ class MorphSplitOrientationAndNegationTests(MorphGameBase):
         self.assertEqual(res_loc.context["active_submode"], "locate")
         self.assertEqual(res_loc.context["submode"], "locate")
         loc_html = res_loc.content.decode("utf-8")
-        self.assertIn('data-testid="mg-locate-card"', loc_html)
-        self.assertIn("Morpho Locate", loc_html)
+        loc_card = res_loc.context["initial_card"]
+        self.assertIn('data-testid="mg-locate-card"', loc_card)
+        self.assertIn("Morpho Locate", loc_card)
         self.assertNotIn("mg-view-pill", loc_html)
-        self.assertNotIn("Match the Beetle", loc_html)
+        self.assertNotIn("Locate &amp; Check", loc_card)
+        self.assertNotIn("Match the Beetle", loc_card)
 
         # Answering Morpho Locate renders Morpho Locate result card with zero orientation pills
         pending_loc = MorphGameAnswer.objects.filter(
@@ -2018,12 +2020,13 @@ class MorphSplitOrientationAndNegationTests(MorphGameBase):
         self.assertEqual(res_pair.context["active_submode"], "pair")
         self.assertEqual(res_pair.context["submode"], "match")
         pair_html = res_pair.content.decode("utf-8")
-        self.assertIn('data-testid="mg-match-card"', pair_html)
-        self.assertIn("Morpho Pair", pair_html)
+        pair_card = res_pair.context["initial_card"]
+        self.assertIn('data-testid="mg-match-card"', pair_card)
+        self.assertIn("Morpho Pair", pair_card)
         self.assertNotIn("mg-view-pill", pair_html)
-        self.assertNotIn("Match the Beetle", pair_html)
+        self.assertNotIn("Match the Beetle", pair_card)
         for digit in ("1", "2", "3", "4"):
-            self.assertIn(f'<kbd class="kbd" aria-hidden="true">{digit}</kbd>', pair_html)
+            self.assertIn(f'<kbd class="kbd" aria-hidden="true">{digit}</kbd>', pair_card)
 
         # Answering Morpho Pair renders Morpho Pair result card with zero orientation pills
         pending_pair = MorphGameAnswer.objects.filter(
