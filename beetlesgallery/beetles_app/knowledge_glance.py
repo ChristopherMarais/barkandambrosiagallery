@@ -71,21 +71,34 @@ class Glances:
         self.usual = Counter()                                    # (character, state) -> how many taxa have it
         self.lists = defaultdict(lambda: defaultdict(list))       # subject -> "hosts" -> [(works, label, group, name, fact id)]
         self.places = defaultdict(dict)                           # subject -> country code -> Place
+        self.high_places = defaultdict(dict)                      # subject -> country code -> Place (high-confidence only)
         self.status = defaultdict(Counter)                        # fact id -> "introduced", "native" and how many sources in all
 
     def add(self, fact):
         """A fact as a tuple in knowledge_load.FACT_COLUMNS order."""
-        fact_id, subject, _, predicate, target, label, group, region, aspect, sex, _, _, works = fact[:13]
+        fact_id, subject, _, predicate, target, label, group, region, aspect, sex, _, level, works = fact[:13]
+        against = fact[13] if len(fact) > 13 else 0
+        disputed = bool(fact[14]) if len(fact) > 14 else False
+        high_confidence = level == "high" and not disputed and not against
         if predicate == "has_character_state" and target in LOOKS_ORDER:
+            if not high_confidence:
+                return
             self.looks[subject][target].append((works, not sex, label))
             self.usual[(target, label)] += 1
         elif predicate in LISTS:
+            if not high_confidence:
+                return
             self.lists[subject][LISTS[predicate]].append((
                 works, label, group, split_name(label)[0] if target.startswith(("gbif:", "people:")) else "", fact_id))
         elif predicate == "occurs_in":
+            if disputed or against:
+                return
             code = target.partition(":")[2].split("-")[0]
             place = self.places[subject].setdefault(code, Place(group, region))
             place.add(fact_id, works, target.startswith("country:"))
+            if high_confidence:
+                hc_place = self.high_places[subject].setdefault(code, Place(group, region))
+                hc_place.add(fact_id, works, target.startswith("country:"))
 
     def source(self, fact_id, relation):
         """What one source says of a place: "native", "introduced", or just "recorded"."""
@@ -130,10 +143,14 @@ class Glances:
             few = self._few(places)
             out["countries"] = {code: [place.fact_id, place.name, "few" if code in few else "introduced" if self._introduced(place) else "",
                                        place.continent] for code, place in ordered}
-            works = Counter()
-            for place in places.values():
-                works[place.continent] += place.works
-            out["continents"] = [c for c in main(works) if c]
+            if hc_places := self.high_places.get(subject):
+                works = Counter()
+                for place in hc_places.values():
+                    works[place.continent] += place.works
+                if hc_continents := [c for c in main(works) if c]:
+                    out["continents"] = hc_continents
+                if set(hc_places) != set(places):
+                    out["hc_countries"] = sorted(hc_places)
         return out
 
     def _few(self, places):
@@ -155,15 +172,20 @@ class Glances:
             if counts:
                 top = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
                 out[key] = {"n": len(counts), "top": [list(one) for one in top[:TOP + 1]], "genera": [n for n, _ in top[:40]]}
-        countries, continents, names = Counter(), Counter(), {}
+        countries, continents, hc_countries, names = Counter(), Counter(), set(), {}
         for member in members:
             known = {code: (name, continent) for code, (_, name, status, continent) in member.get("countries", {}).items()
                      if status != "few"}
             countries.update(known.keys())
-            continents.update({continent for _, continent in known.values() if continent})
             names.update(known)
+            if member_continents := [c for c in member.get("continents", ()) if c]:
+                continents.update(member_continents)
+                hc_countries.update(member["hc_countries"] if "hc_countries" in member else known)
         if countries:
             out["countries"] = {code: ["", names[code][0], n, names[code][1]]
                                 for code, n in sorted(countries.items(), key=lambda kv: (-kv[1], names[kv[0]][0]))}
+        if continents:
             out["continents"] = main(continents)
+            if hc_countries and len(hc_countries) != len(countries):
+                out["high_conf_countries"] = len(hc_countries)
         return out

@@ -8,7 +8,7 @@ import html
 import math
 import re
 import statistics
-from collections import defaultdict
+from collections import Counter, defaultdict
 from types import SimpleNamespace
 from urllib.parse import urlsplit, urlunsplit
 
@@ -20,7 +20,7 @@ from django.utils.http import urlencode
 from . import fact_game_rules, image_previews
 from .fact_game_models import FactGameAnswer
 from .knowledge_edits import LIVE, facts_of, put_on, waiting
-from .knowledge_glance import LOOKS, OCEAN, split_name
+from .knowledge_glance import LOOKS, LOOKS_ORDER, OCEAN, TOP, main, split_name
 from .knowledge_load import INTERCEPTED, RANKS, REGULATED, link as safe_link
 from .knowledge_models import (KnowledgeConflict, KnowledgeDescription, KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeKey,
                                KnowledgeRelease, KnowledgeSource, KnowledgeTaxon, KnowledgeVote)
@@ -912,79 +912,223 @@ def subfamilies_overview():
     return sorted(cards, key=lambda c: (not c["has_photo"], c["name"]))
 
 
+def is_high_confidence(fact):
+    """True when a KnowledgeFact is strong enough to feature in At a glance."""
+    if fact is None:
+        return False
+    if getattr(fact, "disputed", False) or getattr(fact, "against", 0):
+        return False
+    if getattr(fact, "question", 0):
+        return False
+    signal_status = (getattr(fact, "game_signal", None) or {}).get("status")
+    if signal_status == "contested":
+        return False
+    return bool(
+        getattr(fact, "level", "") == "high"
+        or getattr(fact, "by_people", False)
+        or getattr(fact, "corrected_at", None)
+        or signal_status == "confirmed"
+    )
+
+
+def _high_confidence_list(facts):
+    """Select up to TOP high-confidence partner facts, species names first, most supported first."""
+    ordered = sorted(facts, key=lambda f: (-f.works, f.label, f.fact_id))
+    pairs = [(split_name(f.label)[0] if f.target.startswith(("gbif:", "people:")) else "", f) for f in ordered]
+    best = (
+        [(sci, f) for sci, f in pairs if " " in sci]
+        or [(sci, f) for sci, f in pairs if sci]
+        or [(f.label, f) for f in ordered]
+    )
+    top = [
+        {
+            "name": name,
+            "italic": bool(split_name(name)[0]),
+            "fact": fact.fact_id,
+            "works": fact.works,
+            "source_url": getattr(fact, "primary_source_url", ""),
+            "source_label": getattr(fact, "primary_source_label", ""),
+            "question": getattr(fact, "question", 0),
+        }
+        for name, fact in best[:TOP]
+    ]
+    return top, len(ordered) - len(top)
+
+
+def _high_confidence_continents(place_facts):
+    """Compute (continents, country_count) strictly from high-confidence occurs_in facts."""
+    by_code = {}
+    for f in place_facts:
+        if f.predicate != "occurs_in" or not is_high_confidence(f):
+            continue
+        code = f.target.partition(":")[2].split("-")[0] if ":" in (f.target or "") else (f.group or f.label)
+        if not code:
+            continue
+        continent = "Ocean islands" if f.region == OCEAN else f.region
+        prev = by_code.get(code)
+        if prev is None:
+            by_code[code] = [continent, f.works]
+        else:
+            if not prev[0] and continent:
+                prev[0] = continent
+            prev[1] = max(prev[1], f.works)
+    if not by_code:
+        return [], 0
+    works = Counter()
+    for continent, count in by_code.values():
+        works[continent] += count
+    return [c for c in main(works) if c], len(by_code)
+
+
 def glance(taxon, rank=None, *, facts_by_id=None, facts_by_section=None):
-    """KnowledgeTaxon.glance, ready for includes/taxon_glance.html."""
+    """KnowledgeTaxon.glance, ready for includes/taxon_glance.html (high-confidence facts only) and taxon_map.html."""
     if taxon is None:
         return {}
     known = taxon.glance
     facts_by_id = facts_by_id or {}
+    have_facts = facts_by_section is not None
     facts_by_section = facts_by_section or {}
+
     lists = []
-    for key, title, section in (("hosts", "Host plants", "hosts"), ("collected", "Collected on", "hosts"),
-                                ("fungi", "Fungi", "fungi"), ("enemies", "Pathogens, parasites and predators", "organisms")):
-        if key not in known or key == "collected" and "hosts" in known:
+    has_hosts = False
+    list_specs = (
+        ("hosts", "Host plants", "hosts", S.HOSTS, "has_host"),
+        ("collected", "Collected on", "hosts", S.HOSTS, "recorded_on_plant"),
+        ("fungi", "Fungi", "fungi", S.FUNGI, "has_fungal_associate"),
+        ("enemies", "Pathogens, parasites and predators", "organisms", S.ORGANISMS, "has_natural_enemy"),
+    )
+    for key, title, section, section_enum, predicate in list_specs:
+        if key == "collected" and has_hosts:
             continue
-        top = []
-        for name, more in known[key]["top"]:
-            if rank:
-                top.append({"name": name, "italic": bool(split_name(name)[0]), "species": more})
-            else:
+        if rank:
+            if key in known:
+                top = [
+                    {"name": name, "italic": bool(split_name(name)[0]), "species": more}
+                    for name, more in known[key]["top"]
+                ]
+                if top:
+                    lists.append({"title": title, "section": section, "top": top, "more": known[key]["n"] - len(top)})
+                    if key == "hosts":
+                        has_hosts = True
+                continue
+            if have_facts:
+                hc = [f for f in facts_by_section.get(section_enum, ()) if f.predicate == predicate and is_high_confidence(f)]
+                if hc:
+                    top, more = _high_confidence_list(hc)
+                    lists.append({"title": title, "section": section, "top": top, "more": more})
+                    if key == "hosts":
+                        has_hosts = True
+        elif have_facts:
+            hc = [f for f in facts_by_section.get(section_enum, ()) if f.predicate == predicate and is_high_confidence(f)]
+            if hc:
+                top, more = _high_confidence_list(hc)
+                lists.append({"title": title, "section": section, "top": top, "more": more})
+                if key == "hosts":
+                    has_hosts = True
+        elif key in known:
+            top = []
+            for name, more in known[key]["top"]:
                 entry = {"name": name, "italic": bool(split_name(name)[0]), "fact": more}
                 fact = facts_by_id.get(more)
                 if fact is not None:
+                    if not is_high_confidence(fact):
+                        continue
                     entry["works"] = fact.works
                     entry["source_url"] = getattr(fact, "primary_source_url", "")
                     entry["source_label"] = getattr(fact, "primary_source_label", "")
                     entry["question"] = getattr(fact, "question", 0)
                 top.append(entry)
-        lists.append({"title": title, "section": section, "top": top, "more": known[key]["n"] - len(top)})
+            if top:
+                lists.append({"title": title, "section": section, "top": top, "more": max(0, known[key]["n"] - len(top))})
+                if key == "hosts":
+                    has_hosts = True
 
-    # Structured appearance rows with clickable facts + primary source links where available
-    part_by_char = dict(LOOKS)
-    trait_lookup = {}
-    for f in facts_by_section.get(S.TRAITS, ()):
-        part = part_by_char.get(f.target)
-        if not part:
-            continue
-        k = (part, f.label)
-        prev = trait_lookup.get(k)
-        if prev is None or (f.works, not f.sex) > (prev.works, not prev.sex):
-            trait_lookup[k] = f
-    looks_items = []
-    for part, states in known.get("looks", []):
-        rendered_states = []
-        for st in states:
-            f = trait_lookup.get((part, st))
-            rendered_states.append({
-                "label": st,
-                "fact_id": f.fact_id if f is not None else "",
-                "works": f.works if f is not None else 0,
-                "source_url": getattr(f, "primary_source_url", "") if f is not None else "",
-                "source_label": getattr(f, "primary_source_label", "") if f is not None else "",
-            })
-        looks_items.append({"part": part, "states": rendered_states})
+    # Structured appearance rows filtered strictly to high-confidence trait facts
+    if have_facts:
+        known_states = {(part, st) for part, states in known.get("looks", ()) for st in states}
+        hc_by_char = defaultdict(list)
+        for f in facts_by_section.get(S.TRAITS, ()):
+            if f.predicate == "has_character_state" and f.target in LOOKS_ORDER and is_high_confidence(f):
+                hc_by_char[f.target].append(f)
+        parts_map = {}
+        for character, part in LOOKS:
+            candidates = hc_by_char.get(character)
+            if not candidates:
+                continue
+            best = max(
+                candidates,
+                key=lambda f: (f.works, not f.sex, (part, f.label) in known_states, f.label),
+            )
+            states = parts_map.setdefault(part, [])
+            if all(st["label"] != best.label for st in states):
+                states.append({
+                    "label": best.label,
+                    "fact_id": best.fact_id,
+                    "works": best.works,
+                    "source_url": getattr(best, "primary_source_url", ""),
+                    "source_label": getattr(best, "primary_source_label", ""),
+                })
+        looks_items = [{"part": part, "states": states} for part, states in parts_map.items()]
+        looks_text = "; ".join(f"{', '.join(st['label'] for st in item['states'])} {item['part']}" for item in looks_items)
+    else:
+        looks_items = [
+            {
+                "part": part,
+                "states": [{"label": st, "fact_id": "", "works": 0, "source_url": "", "source_label": ""} for st in states],
+            }
+            for part, states in known.get("looks", [])
+        ]
+        looks_text = "; ".join(f"{', '.join(states)} {part}" for part, states in known.get("looks", []))
 
-    # Match best body-length measurement fact so Length in At a glance links directly to its fact + source
-    size_facts = [f for f in facts_by_section.get(S.SIZE, ()) if f.predicate == "has_measurement"]
+    # Match best high-confidence body-length measurement fact so Length in At a glance links directly to its fact + source
+    size_facts = [
+        f for f in facts_by_section.get(S.SIZE, ())
+        if f.predicate == "has_measurement" and is_high_confidence(f)
+    ]
     length_fact = None
     if size_facts:
         length_fact = max(
             size_facts,
             key=lambda f: ("length" in (f.aspect or "").lower() or "body" in (f.aspect or "").lower(), f.works),
         )
+    fallback_len = (
+        length_fact.label
+        if length_fact is not None
+        and (not length_fact.aspect or "length" in length_fact.aspect.lower() or "body" in length_fact.aspect.lower())
+        else ""
+    )
+    if rank:
+        length_text = _length(taxon, rank) or fallback_len
+    elif not have_facts:
+        length_text = _length(taxon, rank)
+    elif length_fact is not None:
+        length_text = _length(taxon, rank) or fallback_len
+    else:
+        length_text = ""
 
     countries = known.get("countries", {})
     most = max((one[2] for one in countries.values()), default=1) if rank else 1
     status = {one[2] for one in countries.values()}
+    if not rank and have_facts:
+        continents, high_conf_countries = _high_confidence_continents(facts_by_section.get(S.PLACES, ()))
+    else:
+        continents = list(known.get("continents", []))
+        high_conf_countries = known.get("high_conf_countries", len(countries)) if continents else 0
+        if rank and not continents and have_facts:
+            continents, high_conf_countries = _high_confidence_continents(facts_by_section.get(S.PLACES, ()))
+
     return {
-        "length": _length(taxon, rank),
+        "length": length_text,
         "length_fact_id": length_fact.fact_id if length_fact is not None else "",
         "length_works": length_fact.works if length_fact is not None else 0,
         "length_source_url": getattr(length_fact, "primary_source_url", "") if length_fact is not None else "",
         "length_source_label": getattr(length_fact, "primary_source_label", "") if length_fact is not None else "",
-        "looks": "; ".join(f"{', '.join(states)} {part}" for part, states in known.get("looks", [])),
+        "looks": looks_text,
         "looks_items": looks_items,
-        "lists": lists, "continents": known.get("continents", []), "n_countries": len(countries),
+        "lists": lists,
+        "continents": continents,
+        "high_conf_countries": high_conf_countries,
+        "n_countries": len(countries),
         "countries": [{"code": code, "name": name, "fact": fact, "species": n if rank else 0,
                        # four greys for a group: one species, ..., as many as anywhere
                        "look": f"shade-{1 + round(3 * math.log(n) / math.log(most)) if most > 1 else 4}" if rank else n or "recorded"}

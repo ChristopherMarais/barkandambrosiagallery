@@ -1,14 +1,39 @@
 """
 What a taxon is at a glance: the box, the map, the cards of a group's species, and getting from one page to the next.
 """
+from pathlib import Path
+from types import SimpleNamespace
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from beetlesgallery.beetles_app import knowledge
 from beetlesgallery.beetles_app.knowledge_glance import Glances
-from beetlesgallery.beetles_app.models import KnowledgeTaxon, Synonym
-from beetlesgallery.beetles_app.test_knowledge import KnowledgeCase
+from beetlesgallery.beetles_app.models import (
+    FactGameAnswer,
+    FactGameReader,
+    KnowledgeEdit,
+    KnowledgeEvidence,
+    KnowledgeFact,
+    KnowledgeSource,
+    KnowledgeTaxon,
+    KnowledgeVote,
+    Synonym,
+)
+from beetlesgallery.beetles_app.test_knowledge import KnowledgeCase, small_release
 from beetlesgallery.beetles_app.testing import make_beetle, make_image, make_taxon
+
+User = get_user_model()
+STATIC = Path(settings.BASE_DIR) / "beetlesgallery" / "static"
+
+
+def _extract_section(html, marker, end_tag="</details>"):
+    start = html.index(marker)
+    end = html.index(end_tag, start) + len(end_tag)
+    return html[start:end]
 
 
 class GlanceCase(SimpleTestCase):
@@ -16,18 +41,44 @@ class GlanceCase(SimpleTestCase):
         self.glances = Glances()
         self.n = 0
 
-    def add(self, predicate, label="", works=1, *, subject="one", target="gbif:1", group="", region="", sex=""):
+    def add(
+        self,
+        predicate,
+        label="",
+        works=1,
+        *,
+        subject="one",
+        target="gbif:1",
+        group="",
+        region="",
+        sex="",
+        level="high",
+        against=0,
+        disputed=False,
+    ):
         self.n += 1
         fact_id = f"f{self.n}"
-        self.glances.add((fact_id, subject, "", predicate, target, label, group, region, "", sex, "", "", works))
+        self.glances.add(
+            (fact_id, subject, "", predicate, target, label, group, region, "", sex, "", level, works, against, disputed, True)
+        )
         return fact_id
 
     def group(self, *species):
         return self.glances.group("genus:X", [self.glances.species(one) for one in species])
 
-    def place(self, code, works, *, name=None, region="Europe", subject="one", said=()):
+    def place(self, code, works, *, name=None, region="Europe", subject="one", said=(), level="high", against=0, disputed=False):
         kind = "subdivision" if "-" in code else "country"
-        fact_id = self.add("occurs_in", works=works, subject=subject, target=f"{kind}:{code}", group=name or code[:2], region=region)
+        fact_id = self.add(
+            "occurs_in",
+            works=works,
+            subject=subject,
+            target=f"{kind}:{code}",
+            group=name or code[:2],
+            region=region,
+            level=level,
+            against=against,
+            disputed=disputed,
+        )
         for relation in said:
             self.glances.source(fact_id, relation)
         return fact_id
@@ -54,6 +105,17 @@ class LooksTests(GlanceCase):
         self.look("body.shape", "stout", subject="three")
         self.assertEqual(self.glances.species("two")["looks"], [["body", ["stout"]]])   # what others look like too
 
+    def test_looks_only_accepts_high_confidence_undisputed_facts(self):
+        self.look("body.colour", "black", 9, level="medium")
+        self.look("body.shape", "elongate", 9, level="low")
+        self.look("pronotum.shape", "quadrate", 9, level="doubted")
+        self.look("elytra.shape", "parallel", 9, level="")
+        self.look("frons.curvature", "concave", 9, level="high", disputed=True)
+        self.look("elytral_declivity.slope", "steep", 9, level="high", against=1)
+        self.assertNotIn("looks", self.glances.species("one"))
+        self.look("body.colour", "brown", 2, level="high")
+        self.assertEqual(self.glances.species("one")["looks"], [["body", ["brown"]]])
+
 
 class ListTests(GlanceCase):
     def test_whole_names_come_before_genera_and_other_words(self):
@@ -77,6 +139,24 @@ class ListTests(GlanceCase):
         self.assertEqual(group["species"], 3)
         self.assertEqual(group["hosts"]["top"], [["Pinus", 2], ["Picea", 1]])
         self.assertEqual(group["enemies"]["top"], [["predatory beetles", 1]])
+
+    def test_lists_exclude_non_high_confidence_and_disputed_facts(self):
+        for bad_kwargs in (
+            {"level": "medium"},
+            {"level": "low"},
+            {"level": "doubted"},
+            {"level": ""},
+            {"level": "high", "disputed": True},
+            {"level": "high", "against": 1},
+        ):
+            self.add("has_host", "Quercus robur L.", 10, **bad_kwargs)
+            self.add("recorded_on_plant", "Fagus sylvatica L.", 10, **bad_kwargs)
+            self.add("has_fungal_associate", "Ophiostoma ulmi", 10, **bad_kwargs)
+            self.add("has_natural_enemy", "Clerus mutillarius", 10, group="beetles", **bad_kwargs)
+        self.assertEqual(self.glances.species("one"), {})
+
+        good = self.add("has_host", "Pinus sylvestris L.", 2, level="high")
+        self.assertEqual(self.glances.species("one")["hosts"]["top"], [["Pinus sylvestris", good]])
 
 
 class PlaceTests(GlanceCase):
@@ -131,31 +211,106 @@ class PlaceTests(GlanceCase):
         group = self.group("one", "two")
         self.assertEqual((group["countries"], group["continents"]), ({"SE": ["", "SE", 2, "Europe"]}, ["Europe"]))
 
+    def test_places_keep_non_disputed_countries_for_map_but_only_high_confidence_for_continents(self):
+        self.place("DE", 5, name="Germany", region="Europe", level="medium")
+        self.place("FR", 5, name="France", region="Europe", level="low")
+        self.place("BR", 5, name="Brazil", region="South America", level="high", disputed=True)
+        self.place("AR", 5, name="Argentina", region="South America", level="high", against=1)
+        box = self.glances.species("one")
+        self.assertEqual(sorted(box["countries"]), ["DE", "FR"])
+        self.assertNotIn("continents", box)
+
+        self.place("MX", 2, name="Mexico", region="North America", level="high")
+        box2 = self.glances.species("one")
+        self.assertEqual(sorted(box2["countries"]), ["DE", "FR", "MX"])
+        self.assertEqual(box2["continents"], ["North America"])
+        self.assertEqual(box2["hc_countries"], ["MX"])
+
+        group = self.group("one")
+        self.assertEqual(sorted(group["countries"]), ["DE", "FR", "MX"])
+        self.assertEqual(group["continents"], ["North America"])
+        self.assertEqual(group["high_conf_countries"], 1)
+
+    def test_is_high_confidence_rules(self):
+        base = dict(level="high", disputed=False, against=0, question=0, by_people=False, corrected_at=None, game_signal=None)
+        self.assertTrue(knowledge.is_high_confidence(SimpleNamespace(**base)))
+        self.assertTrue(knowledge.is_high_confidence(SimpleNamespace(**{**base, "level": "", "by_people": True})))
+        self.assertTrue(knowledge.is_high_confidence(SimpleNamespace(**{**base, "level": "medium", "corrected_at": timezone.now()})))
+        self.assertTrue(
+            knowledge.is_high_confidence(SimpleNamespace(**{**base, "level": "low", "game_signal": {"status": "confirmed"}}))
+        )
+        for bad in (
+            {"level": "medium"},
+            {"level": "low"},
+            {"level": "doubted"},
+            {"level": ""},
+            {"disputed": True},
+            {"against": 1},
+            {"question": 1},
+            {"game_signal": {"status": "contested"}},
+            {"by_people": True, "question": 1},
+            {"by_people": True, "disputed": True},
+            {"game_signal": {"status": "contested"}, "by_people": True},
+        ):
+            with self.subTest(bad=bad):
+                self.assertFalse(knowledge.is_high_confidence(SimpleNamespace(**{**base, **bad})))
+        self.assertFalse(knowledge.is_high_confidence(None))
+
 
 class GlancePageTests(KnowledgeCase):
-    def group(self, rank="genus", name="Testus"):
-        return self.client.get(reverse("group_page", args=[rank, name]))
+    def _undisputed_release(self):
+        """small_release() keeps f1 disputed for CSV download tests; flip f1 to undisputed when testing glance display."""
+        tables = small_release()
+        for row in tables["facts"]:
+            if row["fact_id"] == "f1":
+                row["disputed"] = "False"
+        return tables
+
+    def group(self, rank="genus", name="Testus", **query):
+        return self.client.get(reverse("group_page", args=[rank, name]), query)
 
     def photo(self, taxon, name, beetles=1, checked=False):
         image = make_image(thumb_small=f"thumbs/{name}.jpg")
         for _ in range(beetles):
             make_beetle(image, taxon, "validated" if checked else None)
 
-    def test_a_species_shows_its_main_facts_and_a_map(self):
-        self.load()
-        page = self.page()
-        self.assertContains(page, 'data-testid="glance"')
-        self.assertContains(page, "2.2 mm (2.0–2.5)")
-        self.assertContains(page, '<button type="button" data-fact="f1"><i>Pinus radiata</i></button>', html=True)
-        self.assertContains(page, 'world.svg#MX" class="kg-recorded" data-fact="f4"')
-        self.assertEqual(page.context["glance"]["continents"], ["North America"])
+    def test_a_species_shows_its_main_facts_in_glance_and_map_in_distribution(self):
+        self.load(self._undisputed_release())
+        for query in ({}, {"panel": "1"}):
+            with self.subTest(query=query):
+                page = self.page(**query)
+                html = page.content.decode()
+                self.assertContains(page, 'data-testid="glance"')
+                self.assertContains(page, "2.2 mm (2.0–2.5)")
+                self.assertContains(page, '<button type="button" data-fact="f1"><i>Pinus radiata</i></button>', html=True)
+                self.assertEqual(page.context["glance"]["continents"], ["North America"])
 
-    def test_a_group_shows_how_many_of_its_species(self):
-        self.load()
-        page = self.group()
-        hosts = page.context["glance"]["lists"][0]
-        self.assertEqual((hosts["title"], hosts["top"]), ("Host plants", [{"name": "Pinus", "italic": True, "species": 2}]))
-        self.assertContains(page, "Darker: more species")
+                # Map is NOT inside At a glance, and IS inside the Distribution dropdown (#kg-places)
+                glance_start = html.index('data-testid="glance"')
+                places_start = html.index('id="kg-places"')
+                glance_chunk = html[glance_start:places_start]
+                places_chunk = _extract_section(html, 'id="kg-places"')
+                self.assertNotIn('data-testid="map"', glance_chunk)
+                self.assertIn('data-testid="map"', places_chunk)
+                self.assertIn('world.svg#MX" class="kg-recorded" data-fact="f4"', places_chunk)
+                if query:
+                    glance_collapsible = _extract_section(html, 'data-testid="glance-collapsible"')
+                    self.assertNotIn('data-testid="map"', glance_collapsible)
+
+    def test_a_group_shows_how_many_of_its_species_and_map_in_distribution(self):
+        self.load(self._undisputed_release())
+        for query in ({}, {"panel": "1"}):
+            with self.subTest(query=query):
+                page = self.group(**query)
+                html = page.content.decode()
+                hosts = page.context["glance"]["lists"][0]
+                self.assertEqual((hosts["title"], hosts["top"]), ("Host plants", [{"name": "Pinus", "italic": True, "species": 2}]))
+                places_chunk = _extract_section(html, 'id="kg-places"')
+                self.assertIn('data-testid="map"', places_chunk)
+                self.assertIn("Darker: more species", places_chunk)
+                self.assertIn('<span class="digit-group">1</span> country', places_chunk)
+                glance_start = html.index('data-testid="glance"')
+                self.assertNotIn('data-testid="map"', html[glance_start:html.index('id="kg-places"')])
 
     def test_a_species_without_a_glance_still_opens(self):
         self.load()
@@ -164,7 +319,7 @@ class GlancePageTests(KnowledgeCase):
         self.assertEqual(self.group().status_code, 200)
 
     def test_cards_say_what_each_species_is_and_those_with_a_photo_come_first(self):
-        self.load()
+        self.load(self._undisputed_release())
         self.photo(self.one, "unus")
         page = self.group()
         one, two = page.context["children"]
@@ -194,6 +349,311 @@ class GlancePageTests(KnowledgeCase):
         panel = self.page(panel=1)
         self.assertContains(panel, 'data-testid="glance"')
         self.assertNotContains(panel, 'data-testid="taxon-images"')
+
+    def test_map_only_species_omits_empty_at_a_glance_box_and_keeps_distribution_map(self):
+        self.load()
+        # Keep only a medium-confidence country on T-2 (so glance.countries exists, but 0 high-confidence facts and 0 conflicts)
+        KnowledgeFact.objects.filter(subject="species:T-2").delete()
+        KnowledgeFact.objects.create(
+            fact_id="t2-de-med",
+            subject="species:T-2",
+            section=KnowledgeFact.Section.PLACES,
+            predicate="occurs_in",
+            target="country:DE",
+            label="Germany",
+            group="Germany",
+            region="Europe",
+            level="medium",
+            works=1,
+            in_release=True,
+        )
+        kt2 = KnowledgeTaxon.objects.get(pk="species:T-2")
+        kt2.glance = {"countries": {"DE": ["t2-de-med", "Germany", "", "Europe"]}, "continents": ["Europe"]}
+        kt2.length_mm = kt2.length_min = kt2.length_max = None
+        kt2.save()
+        # Clear T-2 size_outlier conflict so At a glance has zero items
+        from beetlesgallery.beetles_app.models import KnowledgeConflict
+        KnowledgeConflict.objects.filter(subject="species:T-2").delete()
+
+        panel = self.page("T-2", panel=1)
+        html = panel.content.decode()
+        self.assertNotIn('data-testid="glance-collapsible"', html)
+        self.assertEqual(panel.context["glance"]["continents"], [])
+        self.assertEqual(panel.context["glance"]["high_conf_countries"], 0)
+        places_chunk = _extract_section(html, 'id="kg-places"')
+        self.assertIn('data-testid="map"', places_chunk)
+        self.assertIn('world.svg#DE"', places_chunk)
+
+    def test_render_time_confidence_filtering_across_all_categories(self):
+        """Render-time filtering in knowledge.glance() enforces confidence even over stale KnowledgeTaxon.glance rows."""
+        self.load(self._undisputed_release())
+        src = KnowledgeSource.objects.get(pk="doi:a")
+        editor = User.objects.create_user("glance_editor", password="pw")
+        flagger = User.objects.create_user("glance_flagger", password="pw")
+        proven1 = User.objects.create_user("glance_proven_1", password="pw")
+        proven2 = User.objects.create_user("glance_proven_2", password="pw")
+        FactGameReader.objects.create(player=proven1, proven=True)
+        FactGameReader.objects.create(player=proven2, proven=True)
+
+        # Create facts spanning every category and every confidence / exclusion reason on species:T-1
+        created = [
+            # Hosts: f1 is high-conf (we will flag it below to verify exclusion); add medium, low, doubted, disputed, against, contested, by_people, corrected, confirmed
+            KnowledgeFact(
+                fact_id="h-med", subject="species:T-1", section=KnowledgeFact.Section.HOSTS, predicate="has_host",
+                target="gbif:101", label="Quercus medium L.", group="Fagaceae", level="medium", works=5, in_release=True,
+            ),
+            KnowledgeFact(
+                fact_id="h-low", subject="species:T-1", section=KnowledgeFact.Section.HOSTS, predicate="has_host",
+                target="gbif:102", label="Betula lowiana L.", group="Betulaceae", level="low", works=4, in_release=True,
+            ),
+            KnowledgeFact(
+                fact_id="h-doubt", subject="species:T-1", section=KnowledgeFact.Section.HOSTS, predicate="has_host",
+                target="gbif:103", label="Fagus doubteda L.", group="Fagaceae", level="doubted", works=4, in_release=True,
+            ),
+            KnowledgeFact(
+                fact_id="h-disp", subject="species:T-1", section=KnowledgeFact.Section.HOSTS, predicate="has_host",
+                target="gbif:104", label="Alnus disputata L.", group="Betulaceae", level="high", disputed=True, works=6, in_release=True,
+            ),
+            KnowledgeFact(
+                fact_id="h-against", subject="species:T-1", section=KnowledgeFact.Section.HOSTS, predicate="has_host",
+                target="gbif:105", label="Ulmus contra L.", group="Ulmaceae", level="high", against=1, works=6, in_release=True,
+            ),
+            KnowledgeFact(
+                fact_id="h-contested", subject="species:T-1", section=KnowledgeFact.Section.HOSTS, predicate="has_host",
+                target="gbif:106", label="Acer contestatum L.", group="Sapindaceae", level="high", works=6, in_release=True,
+            ),
+            KnowledgeFact(
+                fact_id="h-people", subject="species:T-1", section=KnowledgeFact.Section.HOSTS, predicate="has_host",
+                target="people:abies curata", label="Abies curata", group="Pinaceae", level="", by_people=True, works=1, in_release=True,
+            ),
+            KnowledgeFact(
+                fact_id="h-confirmed", subject="species:T-1", section=KnowledgeFact.Section.HOSTS, predicate="has_host",
+                target="gbif:107", label="Larix confirmata Mill.", group="Pinaceae", level="medium", works=2, in_release=True,
+            ),
+            KnowledgeFact(
+                fact_id="h-corrected", subject="species:T-1", section=KnowledgeFact.Section.HOSTS, predicate="has_host",
+                target="gbif:108", label="Picea originalis", group="Pinaceae", level="medium", works=2, in_release=True,
+            ),
+            # Fungi: one medium (excluded), one high (included)
+            KnowledgeFact(
+                fact_id="fu-med", subject="species:T-1", section=KnowledgeFact.Section.FUNGI, predicate="has_fungal_associate",
+                target="gbif:201", label="Ceratocystis media", group="Ceratocystidaceae", level="medium", works=5, in_release=True,
+            ),
+            KnowledgeFact(
+                fact_id="fu-high", subject="species:T-1", section=KnowledgeFact.Section.FUNGI, predicate="has_fungal_associate",
+                target="gbif:202", label="Grosmannia alta", group="Ophiostomataceae", level="high", works=2, in_release=True,
+            ),
+            # Enemies: one low (excluded), one high (included)
+            KnowledgeFact(
+                fact_id="en-low", subject="species:T-1", section=KnowledgeFact.Section.ORGANISMS, predicate="has_natural_enemy",
+                target="gbif:301", label="Predatorius dubius", group="beetles", level="low", works=4, in_release=True,
+            ),
+            KnowledgeFact(
+                fact_id="en-high", subject="species:T-1", section=KnowledgeFact.Section.ORGANISMS, predicate="has_natural_enemy",
+                target="gbif:302", label="Thanasimus certus", group="beetles", level="high", works=3, in_release=True,
+            ),
+            # Appearance (LOOKS): medium body.colour excluded, high body.shape included
+            KnowledgeFact(
+                fact_id="lk-med", subject="species:T-1", section=KnowledgeFact.Section.TRAITS, predicate="has_character_state",
+                target="body.colour", label="purple", group="body", region="body", aspect="colour", level="medium", works=5, in_release=True,
+            ),
+            KnowledgeFact(
+                fact_id="lk-high", subject="species:T-1", section=KnowledgeFact.Section.TRAITS, predicate="has_character_state",
+                target="body.shape", label="cylindrical", group="body", region="body", aspect="shape", level="high", works=2, in_release=True,
+            ),
+            # Distribution: medium Brazil excluded from At a glance continents/count (still in #kg-places & map!)
+            KnowledgeFact(
+                fact_id="pl-med", subject="species:T-1", section=KnowledgeFact.Section.PLACES, predicate="occurs_in",
+                target="country:BR", label="Brazil", group="Brazil", region="South America", level="medium", works=10, in_release=True,
+            ),
+        ]
+        KnowledgeFact.objects.bulk_create(created)
+        KnowledgeEvidence.objects.create(fact_id="fu-high", source=src, supports=True, url="https://example.org/fungi-high")
+
+        # Flag f1 so even though f1 is level="high", flagging excludes it from At a glance
+        KnowledgeVote.objects.create(fact_id="f1", user=flagger, agrees=False, reason="doubtful")
+
+        # Editor-corrected fact h-corrected (level="medium" -> promoted to high-confidence via corrected_at!)
+        KnowledgeEdit.objects.create(
+            kind=KnowledgeEdit.Kind.CORRECT,
+            status=KnowledgeEdit.Status.ACCEPTED,
+            fact_id="h-corrected",
+            subject="species:T-1",
+            name="Testus unus",
+            predicate="has_host",
+            before={"label": "Picea originalis"},
+            after={"label": "Picea correcta Mill."},
+            user=editor,
+            decided_by=editor,
+            decided_at=timezone.now(),
+        )
+
+        # Fact Check proven-reader signals: h-confirmed -> confirmed; h-contested -> contested
+        FactGameAnswer.objects.create(
+            player=proven1, question="q-hc-1", fact_id="h-confirmed", subject="species:T-1",
+            section="hosts", predicate="has_host", source_id="doi:a", choice=FactGameAnswer.Choice.YES,
+        )
+        FactGameAnswer.objects.create(
+            player=proven1, question="q-hx-1", fact_id="h-contested", subject="species:T-1",
+            section="hosts", predicate="has_host", source_id="doi:a", choice=FactGameAnswer.Choice.NO,
+        )
+        FactGameAnswer.objects.create(
+            player=proven2, question="q-hx-2", fact_id="h-contested", subject="species:T-1",
+            section="hosts", predicate="has_host", source_id="doi:a", choice=FactGameAnswer.Choice.ABSENT,
+        )
+
+        # Intentionally pollute KnowledgeTaxon.glance with stale low-confidence data to prove render-time enforcement!
+        kt1 = KnowledgeTaxon.objects.get(pk="species:T-1")
+        kt1.glance = {
+            "hosts": {"n": 1, "top": [["Quercus medium", "h-med"]]},
+            "looks": [["body", ["purple"]]],
+            "continents": ["South America", "North America"],
+            "countries": {
+                "BR": ["pl-med", "Brazil", "", "South America"],
+                "MX": ["f4", "Mexico", "", "North America"],
+            },
+        }
+        kt1.save(update_fields=["glance"])
+
+        panel = self.page("T-1", panel=1)
+        html = panel.content.decode()
+        glance_ctx = panel.context["glance"]
+        glance_html = _extract_section(html, 'data-testid="glance-collapsible"')
+
+        # Hosts in At a glance: ONLY the 3 qualifying facts (h-confirmed, h-corrected, h-people)
+        hosts_row = next(item for item in glance_ctx["lists"] if item["title"] == "Host plants")
+        self.assertEqual({one["fact"] for one in hosts_row["top"]}, {"h-confirmed", "h-corrected", "h-people"})
+        for shown in ("Abies curata", "Larix confirmata", "Picea correcta"):
+            self.assertIn(shown, glance_html)
+        for hidden in (
+            "Pinus radiata",
+            "Quercus medium",
+            "Betula lowiana",
+            "Fagus doubteda",
+            "Alnus disputata",
+            "Ulmus contra",
+            "Acer contestatum",
+        ):
+            self.assertNotIn(hidden, glance_html)
+
+        # Fungi, Enemies, Appearance in At a glance: ONLY high-confidence facts
+        self.assertIn("Grosmannia alta", glance_html)
+        self.assertIn("https://example.org/fungi-high", glance_html)
+        self.assertNotIn("Ceratocystis media", glance_html)
+
+        self.assertIn("Pathogens, parasites and predators", glance_html)
+        self.assertIn("Thanasimus certus", glance_html)
+        self.assertNotIn("Predatorius dubius", glance_html)
+
+        self.assertIn("cylindrical", glance_html)
+        self.assertNotIn("purple", glance_html)
+
+        # Distribution in At a glance: ONLY North America (1 country), while map in #kg-places keeps BOTH BR & MX!
+        self.assertEqual(glance_ctx["continents"], ["North America"])
+        self.assertEqual(glance_ctx["high_conf_countries"], 1)
+        self.assertEqual(glance_ctx["n_countries"], 2)
+        self.assertIn("North America", glance_html)
+        self.assertNotIn("South America", glance_html)
+        self.assertIn('<span class="digit-group">1</span> country in all', glance_html)
+
+        places_html = _extract_section(html, 'id="kg-places"')
+        self.assertIn('data-testid="map"', places_html)
+        self.assertIn('world.svg#BR"', places_html)
+        self.assertIn('world.svg#MX"', places_html)
+        self.assertIn("South America", places_html)
+        self.assertIn("Brazil", places_html)
+
+        # Every excluded fact STILL remains visible in its full dropdown section below!
+        hosts_html = _extract_section(html, 'id="kg-hosts"')
+        for label in ("Pinus radiata", "Quercus medium", "Betula lowiana", "Fagus doubteda", "Alnus disputata", "Ulmus contra", "Acer contestatum"):
+            self.assertIn(label, hosts_html)
+        self.assertIn("Ceratocystis media", _extract_section(html, 'id="kg-fungi"'))
+        self.assertIn("Predatorius dubius", _extract_section(html, 'id="kg-organisms"'))
+        self.assertIn("purple", _extract_section(html, 'id="kg-traits"'))
+
+        # Downgrading length fact f5 to medium hides Length from At a glance while keeping it in #kg-size!
+        KnowledgeFact.objects.filter(pk="f5").update(level="medium")
+        panel_no_len = self.page("T-1", panel=1)
+        self.assertEqual(panel_no_len.context["glance"]["length"], "")
+        self.assertNotIn("2.2 mm", _extract_section(panel_no_len.content.decode(), 'data-testid="glance-collapsible"'))
+        self.assertIn("2–2.5 mm", _extract_section(panel_no_len.content.decode(), 'id="kg-size"'))
+
+    def test_disputed_fact_in_small_release_and_collected_on_fallback(self):
+        # Raw small_release() has f1 with disputed=True: excluded from At a glance, still visible in #kg-hosts
+        self.load()
+        panel = self.page("T-1", panel=1)
+        html = panel.content.decode()
+        glance_html = _extract_section(html, 'data-testid="glance-collapsible"')
+        self.assertNotIn("Pinus radiata", glance_html)
+        self.assertIn("Pinus radiata", _extract_section(html, 'id="kg-hosts"'))
+
+        # With 0 high-confidence has_host facts, a high-confidence recorded_on_plant renders as "Collected on"
+        KnowledgeFact.objects.create(
+            fact_id="col-high", subject="species:T-1", section=KnowledgeFact.Section.HOSTS,
+            predicate="recorded_on_plant", target="gbif:401", label="Abies collecta Mill.",
+            group="Pinaceae", level="high", works=2, in_release=True,
+        )
+        panel_col = self.page("T-1", panel=1)
+        self.assertEqual([item["title"] for item in panel_col.context["glance"]["lists"]], ["Collected on"])
+        self.assertIn("Abies collecta", _extract_section(panel_col.content.decode(), 'data-testid="glance-collapsible"'))
+
+        # Adding a high-confidence has_host supersedes "Collected on" in At a glance
+        KnowledgeFact.objects.create(
+            fact_id="host-high", subject="species:T-1", section=KnowledgeFact.Section.HOSTS,
+            predicate="has_host", target="gbif:402", label="Picea vera Mill.",
+            group="Pinaceae", level="high", works=1, in_release=True,
+        )
+        panel_host = self.page("T-1", panel=1)
+        self.assertEqual([item["title"] for item in panel_host.context["glance"]["lists"]], ["Host plants"])
+        self.assertNotIn("Abies collecta", _extract_section(panel_host.content.decode(), 'data-testid="glance-collapsible"'))
+
+    def test_higher_taxon_filters_own_looks_and_direct_facts_by_confidence(self):
+        self.load(self._undisputed_release())
+        # Add medium (excluded) and high (included) direct morphology + fungi facts on genus:Testus
+        KnowledgeFact.objects.bulk_create([
+            KnowledgeFact(
+                fact_id="g-lk-med", subject="genus:Testus", section=KnowledgeFact.Section.TRAITS,
+                predicate="has_character_state", target="body.colour", label="green",
+                group="body", region="body", aspect="colour", level="medium", works=5, in_release=True,
+            ),
+            KnowledgeFact(
+                fact_id="g-lk-high", subject="genus:Testus", section=KnowledgeFact.Section.TRAITS,
+                predicate="has_character_state", target="pronotum.shape", label="stout",
+                group="pronotum", region="thorax", aspect="shape", level="high", works=2, in_release=True,
+            ),
+            KnowledgeFact(
+                fact_id="g-fu-med", subject="genus:Testus", section=KnowledgeFact.Section.FUNGI,
+                predicate="has_fungal_associate", target="gbif:501", label="Fungus medius",
+                group="FungiFam", level="medium", works=4, in_release=True,
+            ),
+            KnowledgeFact(
+                fact_id="g-fu-high", subject="genus:Testus", section=KnowledgeFact.Section.FUNGI,
+                predicate="has_fungal_associate", target="gbif:502", label="Fungus certus",
+                group="FungiFam", level="high", works=3, in_release=True,
+            ),
+        ])
+        kt_g = KnowledgeTaxon.objects.get(pk="genus:Testus")
+        kt_g.glance["looks"] = [["body", ["green"]]]
+        kt_g.save(update_fields=["glance"])
+
+        page = self.group(panel=1)
+        html = page.content.decode()
+        glance_html = _extract_section(html, 'data-testid="glance-collapsible"')
+        self.assertIn("stout", glance_html)
+        self.assertNotIn("green", glance_html)
+        self.assertIn("Fungus certus", glance_html)
+        self.assertNotIn("Fungus medius", glance_html)
+        self.assertIn("green", _extract_section(html, 'id="kg-traits"'))
+        self.assertIn("Fungus medius", _extract_section(html, 'id="kg-fungi"'))
+
+    def test_layout_css_single_column_glance_and_js_map_guard(self):
+        css = (STATIC / "css" / "taxon_facts.css").read_text(encoding="utf-8")
+        self.assertIn(".kg-glance-no-photo .kg-about { display: grid; grid-template-columns: 1fr; }", css)
+        self.assertNotIn("minmax(0, 7fr) minmax(0, 5fr)", css)
+        self.assertIn(".kg-map { margin: 0.25rem 0 0.9rem; max-width: 38rem; }", css)
+
+        js = (STATIC / "js" / "taxon_facts.js").read_text(encoding="utf-8")
+        self.assertIn('el.closest("#fact-dialog, .kg-glance, .kg-map")', js)
 
 
 class GoToTests(KnowledgeCase):

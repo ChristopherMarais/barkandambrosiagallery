@@ -57,7 +57,7 @@
 .kg-box dd button:hover { text-decoration: underline; text-underline-offset: 2px; }
 .kg-more { font-size: 0.8125rem; color: #4b5563; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 .kg-box .kg-differ { color: #92400e; background: #fef3c7; border-radius: 0.25rem; padding: 0.1rem 0.45rem; font-size: 0.875rem; }
-.kg-map { margin-top: 1rem; max-width: 38rem; }
+.kg-map { margin: 0.25rem 0 0.9rem; max-width: 38rem; }
 .kg-map svg { display: block; width: 100%; height: auto; fill: #e5e7eb; stroke: #fff; stroke-width: 0.6; }
 .kg-map [data-fact] { cursor: pointer; }
 .kg-map use:not(:first-child):hover { stroke: #111827; stroke-width: 1.2; }
@@ -74,7 +74,7 @@
 @container (min-width: 44rem) {
   .kg-glance { grid-template-columns: minmax(16rem, 5fr) minmax(0, 7fr); gap: 2rem; }
   .kg-glance-no-photo { grid-template-columns: 1fr; }
-  .kg-glance-no-photo .kg-about { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 1.5rem; align-items: start; }
+  .kg-glance-no-photo .kg-about { display: grid; grid-template-columns: 1fr; }
 }
 
 /* The sections of the page, always in reach. The site's page wrapper hides sideways overflow, which would stop anything

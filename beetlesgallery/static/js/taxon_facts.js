@@ -150,7 +150,7 @@
   function showVotes(id, tally) {
     var flagged = Boolean(tally && tally.childElementCount);
     document.querySelectorAll("[data-fact]").forEach(function (el) {
-      if (el.dataset.fact !== id || el.closest("#fact-dialog, .kg-glance")) return;
+      if (el.dataset.fact !== id || el.closest("#fact-dialog, .kg-glance, .kg-map")) return;
       var old = el.querySelector(".kg-tally");
       if (old) old.remove();
       if (flagged) {
