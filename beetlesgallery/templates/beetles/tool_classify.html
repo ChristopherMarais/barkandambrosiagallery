@@ -75,11 +75,15 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
             </div>
             <div>
                 <dt>Model options</dt>
-                <dd>Open <strong>Model options</strong> to choose a model architecture and see which taxa it can identify. Higher-coverage models recognise more species; narrower models may run faster.</dd>
+                <dd>Open <strong>Model options</strong> to choose a model architecture, see which taxa it can identify, or compare model accuracy on the <a href="{{ ibbi_benchmark_url }}" target="_blank" rel="noopener" class="underline hover:text-black">IBBI benchmark</a>. Higher-coverage models recognise more species; narrower models may run faster.</dd>
             </div>
             <div>
                 <dt>Box colours &amp; confidence vibrancy</dt>
                 <dd>Detected boxes are coloured by taxonomic group and modulated by prediction confidence: brighter, more vibrant borders indicate higher confidence, while faded borders reflect lower confidence. Use the confidence slider to filter detections live.</dd>
+            </div>
+            <div>
+                <dt>Confidence and uncertain species (?)</dt>
+                <dd>The percentage shown next to a name is the model's score for the deepest taxonomic rank it trusts (for example, the genus score when the species is undetermined). At each rank, the percentage measures how strongly the model prefers that taxon among its trained classes, while the <strong>?</strong> marker comes from a separate familiarity check: a specimen can score 95% against its closest trained match and still show <strong>?</strong> if it looks unfamiliar or may belong to an untrained species, whereas a familiar beetle can be certain at 91%.</dd>
             </div>
             <div>
                 <dt>Keeping photos for curation</dt>
@@ -122,7 +126,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
                 <div>
                     <div class="flex items-center justify-between gap-2 mt-3 mb-1">
                         <label for="modelSelect" class="block text-xs font-bold text-gray-500 uppercase tracking-wide">Model</label>
-                        <a href="{{ ibbi_docs_url }}" target="_blank" rel="noopener" class="text-sm text-gray-600 hover:text-gray-800 underline" data-testid="ibbi-link">Compare models</a>
+                        <a href="{{ ibbi_benchmark_url }}" target="_blank" rel="noopener" class="text-sm text-gray-600 hover:text-gray-800 underline" data-testid="ibbi-link">Compare models</a>
                     </div>
                     <div class="relative">
                         <select name="architecture" id="modelSelect" form="classifyForm" class="block w-full pl-3 pr-8 py-2.5 text-sm border-gray-300 focus:border-gray-500 rounded-md bg-gray-50 text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer appearance-none" data-testid="model-select">

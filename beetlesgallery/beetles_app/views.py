@@ -2014,7 +2014,11 @@ def tool_classify(request):
     from . import ibbi_species
 
     return render(request, 'beetles/tool_classify.html', {
-        'examples': _classifier_examples(request.user), 'ibbi_docs_url': ibbi_models.IBBI_DOCS_URL, 'gallery_photo': gallery_photo,
+        'examples': _classifier_examples(request.user),
+        'ibbi_docs_url': ibbi_models.IBBI_DOCS_URL,
+        'ibbi_benchmark_url': ibbi_models.IBBI_BENCHMARK_URL,
+        'ibbi_models_url': ibbi_models.IBBI_MODELS_URL,
+        'gallery_photo': gallery_photo,
         'keep_threshold': classify_assist.KEEP_THRESHOLD, 'lowest_threshold': classify_assist.LOWEST_THRESHOLD,
         # what each model can name ("See which" under the model picker)
         'model_taxa': ibbi_species.page_data(), 'model_summary': ibbi_species.summary(ibbi_models.DEFAULT),

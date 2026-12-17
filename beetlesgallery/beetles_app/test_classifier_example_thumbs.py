@@ -26,6 +26,7 @@ from beetlesgallery.beetles_app.models import Beetles, ImageAsset, ModelPredicti
 from beetlesgallery.beetles_app.test_classify_assist import DETECTION, ClassifyCase, fake_response
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image
 from beetlesgallery.beetles_app.views import CLASSIFIER_EXAMPLES, CLASSIFIER_GALLERY_EXAMPLES
+from beetlesgallery.tools import ibbi_models
 
 BASE = Path(settings.BASE_DIR) / "beetlesgallery"
 EXAMPLES_DIR = BASE / "static" / "img" / "classifier_examples"
@@ -334,3 +335,35 @@ class ClassifyTemplateAndSortingTests(SimpleTestCase):
                 "unrec_legacy",
             ],
         )
+
+
+class ClassifyBenchmarkLinkAndInfoModalTests(PageBehaviourCase):
+    def test_compare_models_points_to_ibbi_benchmark_while_about_keeps_docs_url(self):
+        self.client.logout()
+        page = self.client.get(reverse("tool_classify")).content.decode()
+        self.assertEqual(ibbi_models.IBBI_BENCHMARK_URL, "https://gcmarais.com/IBBI/benchmark/")
+        self.assertEqual(ibbi_models.IBBI_DOCS_URL, "https://gcmarais.com/IBBI/")
+
+        marker = page.index('data-testid="ibbi-link"')
+        tag_start = page.rfind("<a", 0, marker)
+        link = page[tag_start:page.index("</a>", marker) + 4]
+        self.assertIn(f'href="{ibbi_models.IBBI_BENCHMARK_URL}"', link)
+        self.assertIn("Compare models", link)
+
+        about_start = page.index('data-testid="ibbi-about"')
+        about = page[about_start:page.index("</section>", about_start)]
+        self.assertIn(f'href="{ibbi_models.IBBI_DOCS_URL}"', about)
+
+    def test_classify_info_dialog_explains_confidence_vs_uncertain_species_without_dashes(self):
+        self.client.logout()
+        page = self.client.get(reverse("tool_classify")).content.decode()
+        dlg_start = page.index('<dialog id="classify-info-dialog"')
+        dlg = page[dlg_start:page.index("</dialog>", dlg_start) + len("</dialog>")]
+
+        self.assertIn("Confidence and uncertain species (?)", dlg)
+        self.assertIn("deepest taxonomic rank it trusts", dlg)
+        self.assertIn("separate familiarity check", dlg)
+        self.assertIn(f'href="{ibbi_models.IBBI_BENCHMARK_URL}"', dlg)
+        for forbidden in ("\u2014", "\u2013", "&mdash;", "&ndash;", " - "):
+            self.assertNotIn(forbidden, dlg)
+
