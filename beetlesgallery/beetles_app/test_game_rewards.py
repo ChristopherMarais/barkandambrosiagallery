@@ -241,10 +241,10 @@ class RecapTests(RewardsCase):
             with self.subTest(level=idx, icon=icon):
                 self.assertTrue(icon.startswith("fi-rr-"))
                 self.assertNotIn(icon, missing_in_uicons)
-        for mode in game_levels.ALL_GAME_MODES:
-            with self.subTest(mode=mode["key"], icon=mode["icon"]):
-                self.assertTrue(mode["icon"].startswith("fi-rr-"))
-                self.assertNotIn(mode["icon"], missing_in_uicons)
+        for key, _name, _level, _perk, icon in game_levels.ALL_GAME_MODES:
+            with self.subTest(mode=key, icon=icon):
+                self.assertTrue(icon.startswith("fi-rr-"))
+                self.assertNotIn(icon, missing_in_uicons)
 
         templates = Path(settings.BASE_DIR) / "beetlesgallery" / "templates" / "beetles"
         for rel in (

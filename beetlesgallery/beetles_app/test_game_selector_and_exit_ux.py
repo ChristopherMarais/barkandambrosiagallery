@@ -155,6 +155,25 @@ class SharedDropdownAndUnifiedExitModalTests(GameCase):
 
     def test_all_four_game_shells_render_mode_picker_and_unified_exit_modal(self):
         GamePreference.objects.update_or_create(player=self.user, defaults={"granted_perks": ["all"]})
+        src = KnowledgeSource.objects.create(
+            source_id="src:shell-test",
+            kind="paper",
+            title="Synthetic Shell Test Study",
+            url="https://example.org/paper/shell",
+        )
+        fact = KnowledgeFact.objects.create(
+            fact_id="f:shell-1",
+            subject=f"species:{self.t_affinis.valid_species_id}",
+            section="hosts",
+            predicate="has_host",
+            target="gbif:host-shell",
+            label="Pinus sylvestris",
+            in_release=True,
+        )
+        KnowledgeEvidence.objects.create(
+            fact=fact, source=src, supports=True, url="https://example.org/paper/shell",
+        )
+        cache.clear()
         urls = [
             reverse("game_play", args=["mixed"]),
             reverse("orient_game"),
@@ -162,8 +181,7 @@ class SharedDropdownAndUnifiedExitModalTests(GameCase):
             reverse("fact_game"),
         ]
         with mock.patch.object(orient_game, "available", return_value=True), \
-                mock.patch.object(morph_game, "available", return_value=True), \
-                mock.patch.object(fact_game, "available", return_value=True):
+                mock.patch.object(morph_game, "available", return_value=True):
             for url in urls:
                 with self.subTest(url=url):
                     res = self.client.get(url)

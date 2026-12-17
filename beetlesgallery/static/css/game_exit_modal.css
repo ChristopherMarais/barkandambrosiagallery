@@ -129,6 +129,15 @@
   color: #6b7280;
 }
 
+.gem-why-link {
+  color: #6b7280;
+  text-decoration: underline;
+}
+
+.gem-why-link:hover {
+  color: #111827;
+}
+
 .gem-badges {
   display: flex;
   flex-direction: column;
