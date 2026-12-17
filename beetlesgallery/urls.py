@@ -181,6 +181,8 @@ urlpatterns = [
     path('game/source/flag/', fact_game_views.flag, name='fact_game_flag'),
     # Morphology, the visual anatomy & trait game (morph_game_views.py)
     path('game/morphology/', morph_game_views.page, name='morph_game'),
+    path('game/morphology/locate/', morph_game_views.locate_page, name='morph_locate_game'),
+    path('game/morphology/pair/', morph_game_views.pair_page, name='morph_pair_game'),
     path('game/morphology/next/', morph_game_views.next_question, name='morph_game_next'),
     path('game/morphology/answer/', morph_game_views.answer, name='morph_game_answer'),
     path('game/morphology/flag/', morph_game_views.flag, name='morph_game_flag'),
