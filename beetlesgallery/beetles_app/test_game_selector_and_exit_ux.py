@@ -195,6 +195,7 @@ class SharedDropdownAndUnifiedExitModalTests(GameCase):
                     self.assertIn('data-testid="gmp-select-all"', html)
                     self.assertIn('data-testid="gmp-apply">Apply</button>', html)
                     self.assertNotIn("Apply mix", html)
+                    self.assertNotIn("Play only", html)
                     markers = [f'data-testid="gmp-item-{k}"' for k in game_levels.ALL_GAME_MODE_KEYS]
                     positions = [html.index(m) for m in markers]
                     self.assertEqual(positions, sorted(positions))
@@ -275,6 +276,16 @@ class OrientationCleanButtonsAndBadBoxTests(GameCase):
         orient_html = self.client.get(reverse("orient_game")).content.decode()
         self.assertIn("<strong>Bad box</strong>", orient_html)
         self.assertNotIn("Box doesn't fit", orient_html)
+
+    def test_game_picker_and_zero_loss_copy_clean(self):
+        picker_js = (JS_DIR / "game_mode_picker.js").read_text(encoding="utf-8")
+        self.assertNotIn("Play only", picker_js)
+        exit_js = (JS_DIR / "game_exit_modal.js").read_text(encoding="utf-8")
+        self.assertIn("No points were lost, well done!", exit_js)
+        self.assertNotIn("No checked beetles in this session", exit_js)
+        game_home_tpl = (Path(__file__).resolve().parent.parent / "templates" / "beetles" / "game_home.html").read_text(encoding="utf-8")
+        self.assertIn("No points were lost, well done!", game_home_tpl)
+        self.assertNotIn("No checked beetles in this session", game_home_tpl)
 
 
 class FactCheckWithoutOpenGroupsAndEightHomeCardsTests(GameCase):

@@ -138,7 +138,7 @@
       {% if r.losses.answers %}
       {% include "beetles/includes/game_losses.html" with losses=r.losses period="this session" embedded=True %}
       {% else %}
-      <p class="text-sm text-gray-600">No checked beetles in this session. Point losses only appear for known (validated) beetles.</p>
+      <p class="text-sm text-gray-600">No points were lost, well done!</p>
       {% endif %}
     </div>
     <div class="game-info-foot">

@@ -230,10 +230,7 @@
           var nm = document.createElement("span");
           nm.className = "gmp-row-name";
           nm.textContent = m.name;
-          var pill = document.createElement("span");
-          pill.className = "gmp-only-pill";
-          pill.textContent = "Play only";
-          btn.append(ic, nm, pill);
+          btn.append(ic, nm);
           row.append(wrap, btn);
         } else if (m.unlocked) {
           var box = row.querySelector(".gmp-check");
