@@ -16,15 +16,12 @@
     </button>
     <button type="button" class="og-expand-btn hit-area" data-og-expand aria-label="Inspect larger photo" title="Inspect larger photo (Q)">
       <i class="fi fi-rr-expand" aria-hidden="true"></i>
-      <kbd class="kbd" aria-hidden="true">Q</kbd>
     </button>
     <button type="button" class="og-flag-btn hit-area" data-og-flag-open data-testid="og-flag-btn" aria-label="Flag photo" title="Flag a bad photo or box (R)">
       <i class="fi fi-rr-flag" aria-hidden="true"></i>
-      <kbd class="kbd" aria-hidden="true">R</kbd>
     </button>
     <button type="button" class="og-light-btn hit-area" data-og-light-toggle aria-expanded="false" aria-controls="og-light-panel" title="Adjust photo brightness and contrast (L)">
       <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
-      <kbd class="kbd" aria-hidden="true">L</kbd>
     </button>
     <div id="og-light-panel" class="og-light-panel" data-og-light-panel hidden role="group" aria-label="Photo brightness and contrast">
       <label class="og-light-row">
@@ -59,7 +56,6 @@
           <span class="og-choice-label">{{ c.label }}</span>
           <span class="og-choice-hint">{{ c.hint }}</span>
         </span>
-        <kbd class="kbd" aria-hidden="true">{{ c.shortcut }}</kbd>
       </button>
       {% endfor %}
     </div>
@@ -67,7 +63,6 @@
     <div class="og-panel-foot">
       <button type="button" class="btn-secondary og-skip-btn" data-choice="skip" data-testid="og-skip-btn" title="Skip photo (X)">
         <span>Skip</span>
-        <kbd class="kbd" aria-hidden="true">X</kbd>
       </button>
     </div>
   </div>

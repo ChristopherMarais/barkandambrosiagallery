@@ -128,10 +128,14 @@ class LeavePageTests(GameCase):
         return self.client.get(reverse("game_play", args=["mixed"])).content.decode()
 
     def test_exit_opens_the_recap_at_once_and_never_sends_the_player_away_first(self):
+        from pathlib import Path
+        from django.conf import settings
+
         page = self.page()
-        start = page.index('$("exit").addEventListener("click"')
-        handler = page[start:page.index('$("recap-more")', start)]
-        self.assertLess(handler.index('$("recap").classList.remove("hidden")'), handler.index("await leaving"))
+        self.assertIn("window.GameExitModal.open(", page)
+        modal_js = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "js" / "game_exit_modal.js").read_text(encoding="utf-8")
+        handler = modal_js[modal_js.index("function open(opts)"):modal_js.index("dlg.addEventListener")]
+        self.assertLess(handler.index("openDialog(dlg);"), handler.index("leaving.then("))
         self.assertNotIn("location.href", handler)
         self.assertNotIn("setTimeout", handler)   # no race that gives up and leaves without the recap
         self.assertIn("Adding up your session", handler)
@@ -177,10 +181,15 @@ class LeavePageTests(GameCase):
         self.assertIn('if (!link || link.closest("#recap")', page)
 
     def test_the_recap_fits_a_small_phone_and_scrolls(self):
+        from pathlib import Path
+        from django.conf import settings
+
         page = self.page()
-        recap = page[page.index('<div id="recap"'):]
-        recap = recap[:recap.index(">")]
-        for part in ("fixed inset-0", "overflow-y-auto", "overscroll-contain", 'role="dialog"'):
-            self.assertIn(part, recap)
+        self.assertIn('<dialog', page)
+        self.assertIn('id="recap"', page)
+        self.assertIn('data-testid="game-exit-modal"', page)
         self.assertIn('id="recap-stats"', page)
         self.assertIn('id="recap-title"', page)
+        css = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "css" / "game_exit_modal.css").read_text(encoding="utf-8")
+        self.assertIn("overflow-y: auto;", css)
+        self.assertIn("overscroll-behavior: contain;", css)

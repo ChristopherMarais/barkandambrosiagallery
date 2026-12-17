@@ -94,12 +94,16 @@ class BrowserPanelTests(BrowseCase):
         self.assertIn("if (!isPhone() && hasPanel(target.taxNode)) showGroupDetail(target.taxNode, target);", html)
         self.assertIn("@media (min-width: 900px) { .tree-group-info { display: none; } }", html)   # the "i": phones
 
-    def test_the_empty_panel_says_what_will_appear(self):
-        self.assertIn("its images and names appear here", self.html(self.browser))
-        self.load(small_release())
-        html = self.html(self.browser)
-        self.assertIn("its images and facts appear here", html)
-        self.assertNotIn("Select a species from the tree", html)
+    def test_the_empty_panel_shows_overview_without_redundant_intro(self):
+        for loaded in (False, True):
+            if loaded:
+                self.load(small_release())
+            html = self.html(self.browser)
+            self.assertIn('data-testid="subfamilies-overview"', html)
+            self.assertNotIn("Choose a subfamily below", html)
+            self.assertNotIn("its images and names appear here", html)
+            self.assertNotIn("its images and facts appear here", html)
+            self.assertNotIn("Select a species from the tree", html)
 
     def test_no_images_is_one_line(self):
         html = self.html(self.browser)

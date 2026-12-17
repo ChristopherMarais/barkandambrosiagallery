@@ -85,11 +85,23 @@
       <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-bullseye"></i></span>
       <span class="flex-1 min-w-0">
         <span class="block text-sm font-semibold text-gray-900">Morphology alignments</span>
-        <span class="block text-xs text-gray-500">
+        <span id="morph-alignments-row-summary" class="block text-xs text-gray-500">
           {{ morph_export.consensus|digit_groups }} consensus pins across {{ morph_export.species|digit_groups }} species{% if morph_export.curator %} ({{ morph_export.curator|digit_groups }} curator-verified){% endif %}.
         </span>
       </span>
       <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0"></i>
+    </button>
+    {% endif %}
+
+    {% if areas.bulk_facts or areas.load_data %}
+    <button type="button" onclick="openModal('modal-morph-alignments-upload')" data-testid="open-morph-alignments-upload"
+      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-upload" aria-hidden="true"></i></span>
+      <span class="flex-1 min-w-0">
+        <span class="block text-sm font-semibold text-gray-900">Upload morphology alignments</span>
+        <span class="block text-xs text-gray-500">Bulk upload body-part pin coordinates from CSV, CSV.gz, or JSON.</span>
+      </span>
+      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0" aria-hidden="true"></i>
     </button>
     {% endif %}
 
@@ -642,7 +654,7 @@
       </div>
       <div class="p-6 overflow-y-auto space-y-5">
         <p class="text-sm text-gray-600">Download settled anatomical landmark pins joined with specimen bounding boxes, whole-image coordinates, and recorded morphology traits.</p>
-        <div class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700" data-testid="morph-alignments-summary">
+        <div id="morph-alignments-export-summary" class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700" data-testid="morph-alignments-summary">
           <strong class="text-gray-900">{{ morph_export.total|digit_groups }}</strong> settled pin{{ morph_export.total|pluralize }}
           &middot; {{ morph_export.consensus|digit_groups }} player consensus
           &middot; {{ morph_export.curator|digit_groups }} curator-verified
@@ -657,10 +669,119 @@
             <i class="fi fi-rr-download" aria-hidden="true"></i>
             <span>Download JSON</span>
           </a>
+          {% if areas.bulk_facts or areas.load_data %}
+          <button type="button" onclick="closeModal('modal-morph-alignments'); openModal('modal-morph-alignments-upload');"
+            class="btn-primary text-sm" data-testid="morph-export-open-upload">
+            <i class="fi fi-rr-upload" aria-hidden="true"></i>
+            <span>Upload alignments</span>
+          </button>
+          {% endif %}
         </div>
       </div>
       <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
         <button type="button" onclick="closeModal('modal-morph-alignments')" class="btn-secondary">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if areas.bulk_facts or areas.load_data %}
+{# --- MODAL 7: UPLOAD MORPHOLOGY ALIGNMENTS --- #}
+<div id="modal-morph-alignments-upload" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="morph-alignments-upload-heading" role="dialog" aria-modal="true" data-testid="morph-alignments-upload-modal">
+  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-morph-alignments-upload')"></div>
+  <div class="flex min-h-screen items-center justify-center p-4">
+    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90vh]">
+      <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+        <h2 id="morph-alignments-upload-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
+          <i class="fi fi-rr-upload text-gray-500" aria-hidden="true"></i>
+          Upload morphology alignments
+        </h2>
+        <button type="button" onclick="closeModal('modal-morph-alignments-upload')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
+          <i class="fi fi-rr-cross text-lg" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="p-6 overflow-y-auto space-y-5">
+        <p class="text-sm text-gray-600">Upload body-part pin coordinates for specimen photos. Preview with a dry run first to check every row before saving.</p>
+        <p class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800" data-testid="morph-alignments-size-limit"><strong>Max file size: {{ morph_upload_max_mb }} MB.</strong> Larger alignment datasets need to be split into several uploads (or compressed as <code>.csv.gz</code>).</p>
+
+        <form id="form-morph-alignments-upload" method="post" action="{% url 'taxonomy_morph_alignments_upload' %}" enctype="multipart/form-data"
+          data-max-bytes="{{ morph_upload_max_bytes }}" class="space-y-4" data-testid="morph-alignments-upload-form">
+          {% csrf_token %}
+          <div>
+            {% include 'beetles/includes/drop_zone.html' with input_id="morph-alignments-file" name="file" label="Alignments file" hint=morph_upload_hint accept=".csv,.gz,.json,text/csv,application/gzip,application/json" required=True small=True %}
+            <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <p class="text-xs text-gray-500">Accepted formats: <code>.csv</code>, <code>.csv.gz</code>, or <code>.json</code> (round-trip compatible with Morphology alignments export).</p>
+              <a href="{% url 'taxonomy_morph_alignments_template' %}" class="btn-secondary text-xs py-1.5 px-3" data-testid="morph-upload-template-link">
+                <i class="fi fi-rr-download" aria-hidden="true"></i>
+                <span>Download CSV template</span>
+              </a>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <label for="morph-upload-curator-verified" class="inline-flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer">
+              <input id="morph-upload-curator-verified" name="curator_verified" type="checkbox" value="1" checked class="h-4 w-4 rounded-sm border-gray-300" data-testid="morph-upload-curator-verified">
+              <span>Mark pins as curator-verified</span>
+            </label>
+            <p class="text-xs text-gray-500">Default for rows that do not specify a <code>curator_verified</code> value.</p>
+          </div>
+
+          <details class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600" data-testid="morph-upload-columns-help">
+            <summary class="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">What do the columns mean?</summary>
+            <div class="mt-3 space-y-3 text-xs text-gray-600">
+              <p>Upload a UTF-8 <code>.csv</code>, <code>.csv.gz</code>, or <code>.json</code> file (list of objects or an object with an <code>annotations</code> list). Files downloaded from Morphology alignments can be uploaded back directly.</p>
+              <div class="space-y-1.5">
+                <p class="font-semibold text-gray-800">Required columns</p>
+                <ul class="list-disc pl-5 space-y-1">
+                  <li><code>beetle_id</code> (aliases <code>roi_id</code>, <code>specimen_id</code>): UUID of a live specimen ROI with a bounding box.</li>
+                  <li><code>body_part</code> (aliases <code>part</code>, <code>landmark</code>, <code>group</code>): anatomical part name (e.g. <code>pronotum</code>, <code>elytral declivity</code>, <code>frons</code>).</li>
+                  <li><code>x</code>, <code>y</code> (aliases <code>pin_x_roi</code>, <code>pin_y_roi</code>): ROI-normalized coordinates within <code>[-0.05, 1.05]</code> (typically <code>0</code> to <code>1</code>). Required unless <code>not_visible</code> is true.</li>
+                </ul>
+              </div>
+              <div class="space-y-1.5">
+                <p class="font-semibold text-gray-800">Optional columns</p>
+                <ul class="list-disc pl-5 space-y-1">
+                  <li><code>region</code> (alias <code>body_region</code>): anatomical region (e.g. <code>head</code>, <code>thorax</code>, <code>elytra</code>). Inferred automatically if omitted.</li>
+                  <li><code>not_visible</code>: <code>true</code>/<code>false</code> or <code>1</code>/<code>0</code> (default <code>false</code>). When true, coordinates may be left blank.</li>
+                  <li><code>curator_verified</code>: <code>true</code>/<code>false</code> or <code>1</code>/<code>0</code> (defaults to the checkbox above).</li>
+                  <li><code>spread</code>: optional non-negative spread value (default <code>0.0</code>).</li>
+                </ul>
+              </div>
+            </div>
+          </details>
+
+          <div id="morph-upload-loading" class="hidden flex items-center gap-2 text-sm text-gray-600" role="status" aria-live="polite" data-testid="morph-upload-loading">
+            <span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>
+            <span>Loading</span>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-end gap-3">
+            <button type="button" id="btn-morph-upload-preview" class="btn-secondary" data-testid="morph-upload-preview-btn">Preview (dry run)</button>
+            <button type="submit" id="btn-morph-upload-apply" class="btn-primary" data-testid="morph-upload-apply-btn">Upload alignments</button>
+          </div>
+        </form>
+
+        <div id="morph-upload-summary" class="hidden rounded-xl border p-4 text-sm space-y-3" role="status" aria-live="polite" data-testid="morph-upload-summary"></div>
+
+        <div id="morph-upload-errors-wrap" class="hidden space-y-2" data-testid="morph-upload-errors">
+          <p id="morph-upload-errors-heading" class="text-xs font-semibold text-red-800"></p>
+          <div class="rounded-lg border border-red-200 bg-white table-scroll max-h-64">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-red-50 text-red-800 font-semibold border-b border-red-200">
+                <tr>
+                  <th class="px-3 py-2 w-20">Row</th>
+                  <th class="px-3 py-2">Problem</th>
+                </tr>
+              </thead>
+              <tbody id="morph-upload-errors-body" class="divide-y divide-gray-100"></tbody>
+            </table>
+          </div>
+          <p id="morph-upload-errors-more" class="hidden text-xs text-red-700"></p>
+        </div>
+      </div>
+      <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
+        <button type="button" onclick="closeModal('modal-morph-alignments-upload')" class="btn-secondary">Close</button>
       </div>
     </div>
   </div>
@@ -677,6 +798,7 @@
       'modal-bulk-update-facts',
       'modal-species-tables',
       'modal-morph-alignments',
+      'modal-morph-alignments-upload',
       'modal-update-history',
     ]) {
       const el = document.getElementById(id);
@@ -693,6 +815,7 @@
       '#bulk-update': 'modal-bulk-update-facts',
       '#species-tables': 'modal-species-tables',
       '#morph-alignments': 'modal-morph-alignments',
+      '#morph-alignments-upload': 'modal-morph-alignments-upload',
       '#update-history': 'modal-update-history',
       '#edit-history': 'modal-update-history',
     };
@@ -1067,6 +1190,223 @@
 
     attachUploadHandler('form-upload-taxonomy', 'progress-container-taxonomy', 'progress-bar-taxonomy', 'progress-text-taxonomy', 'btn-submit-taxonomy');
   }
+  {% endif %}
+
+  {% if areas.bulk_facts or areas.load_data %}
+  (function initMorphAlignmentsUpload() {
+    const form = document.getElementById('form-morph-alignments-upload');
+    const fileInput = document.getElementById('morph-alignments-file');
+    const curatorCheckbox = document.getElementById('morph-upload-curator-verified');
+    const previewBtn = document.getElementById('btn-morph-upload-preview');
+    const applyBtn = document.getElementById('btn-morph-upload-apply');
+    const loadingEl = document.getElementById('morph-upload-loading');
+    const summaryEl = document.getElementById('morph-upload-summary');
+    const errorsWrap = document.getElementById('morph-upload-errors-wrap');
+    const errorsHeading = document.getElementById('morph-upload-errors-heading');
+    const errorsBody = document.getElementById('morph-upload-errors-body');
+    const errorsMore = document.getElementById('morph-upload-errors-more');
+    if (!form || !fileInput) return;
+
+    function fmtNum(n) {
+      if (typeof window.digitGroups === 'function') return window.digitGroups(n ?? 0);
+      return String(n ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    }
+
+    function clearResults() {
+      if (summaryEl) {
+        summaryEl.replaceChildren();
+        summaryEl.classList.add('hidden');
+      }
+      if (errorsWrap) errorsWrap.classList.add('hidden');
+      if (errorsBody) errorsBody.replaceChildren();
+      if (errorsMore) {
+        errorsMore.textContent = '';
+        errorsMore.classList.add('hidden');
+      }
+    }
+
+    function setBusy(busy) {
+      if (previewBtn) previewBtn.disabled = busy;
+      if (applyBtn) applyBtn.disabled = busy;
+      if (loadingEl) loadingEl.classList.toggle('hidden', !busy);
+    }
+
+    function showErrorMessage(msg) {
+      if (!summaryEl) return;
+      summaryEl.replaceChildren();
+      summaryEl.className = 'rounded-xl border border-red-200 bg-red-50 text-red-900 p-4 text-sm space-y-1';
+      const p = document.createElement('p');
+      p.className = 'font-semibold';
+      p.textContent = msg;
+      summaryEl.appendChild(p);
+      summaryEl.classList.remove('hidden');
+      summaryEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function renderSummary(data, isDryRun) {
+      if (!summaryEl) return;
+      summaryEl.replaceChildren();
+      const hasErrors = (data.error_count || 0) > 0;
+      let tone = 'border-green-200 bg-green-50 text-green-900';
+      if (hasErrors) {
+        tone = isDryRun ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-red-200 bg-red-50 text-red-900';
+      }
+      summaryEl.className = 'rounded-xl border p-4 text-sm space-y-3 ' + tone;
+
+      const title = document.createElement('p');
+      title.className = 'font-semibold';
+      if (isDryRun) {
+        title.textContent = hasErrors
+          ? 'Preview found validation errors. Nothing has been saved.'
+          : 'Preview ready. Nothing has been saved yet.';
+      } else if (data.applied) {
+        title.textContent = 'Alignments uploaded.';
+      } else {
+        title.textContent = data.error || 'Upload was not saved because some rows have validation errors.';
+      }
+      summaryEl.appendChild(title);
+
+      const grid = document.createElement('div');
+      grid.className = 'grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs';
+      const metrics = [
+        ['Rows read', data.rows_read],
+        ['Valid', data.valid_rows],
+        [isDryRun ? 'To create' : 'Created', data.created],
+        [isDryRun ? 'To update' : 'Updated', data.updated],
+        [isDryRun ? 'Unchanged' : 'Skipped', data.skipped],
+      ];
+      metrics.forEach(function (pair) {
+        const box = document.createElement('div');
+        box.className = 'rounded-lg border border-gray-200 bg-white px-3 py-2 text-gray-800';
+        const lbl = document.createElement('span');
+        lbl.className = 'block text-gray-500';
+        lbl.textContent = pair[0];
+        const val = document.createElement('span');
+        val.className = 'block text-base font-bold text-gray-900 tabular-nums';
+        val.textContent = fmtNum(pair[1]);
+        box.append(lbl, val);
+        grid.appendChild(box);
+      });
+      summaryEl.appendChild(grid);
+
+      if (data.applied && data.rescored_answers > 0) {
+        const note = document.createElement('p');
+        note.className = 'text-xs';
+        note.textContent = 'Rescored ' + fmtNum(data.rescored_answers) + ' existing Morphology game answer' + (data.rescored_answers === 1 ? '.' : 's.');
+        summaryEl.appendChild(note);
+      }
+
+      summaryEl.classList.remove('hidden');
+
+      if (errorsWrap && errorsBody && data.errors && data.errors.length) {
+        errorsBody.replaceChildren();
+        const cnt = data.error_count || data.errors.length;
+        if (errorsHeading) {
+          errorsHeading.textContent = fmtNum(cnt) + (cnt === 1 ? ' row has a validation error.' : ' rows have validation errors.');
+        }
+        data.errors.forEach(function (item) {
+          const tr = document.createElement('tr');
+          const tdRow = document.createElement('td');
+          tdRow.className = 'px-3 py-2 font-semibold text-gray-800 tabular-nums whitespace-nowrap';
+          tdRow.textContent = String(item.row_number);
+          const tdReason = document.createElement('td');
+          tdReason.className = 'px-3 py-2 text-red-800';
+          tdReason.textContent = item.reason;
+          tr.append(tdRow, tdReason);
+          errorsBody.appendChild(tr);
+        });
+        if (errorsMore) {
+          if (data.more_errors > 0) {
+            errorsMore.textContent = 'And ' + fmtNum(data.more_errors) + ' more validation ' + (data.more_errors === 1 ? 'error.' : 'errors.');
+            errorsMore.classList.remove('hidden');
+          } else {
+            errorsMore.classList.add('hidden');
+          }
+        }
+        errorsWrap.classList.remove('hidden');
+      } else if (errorsWrap) {
+        errorsWrap.classList.add('hidden');
+      }
+
+      if (data.applied && data.morph_export) {
+        const exp = data.morph_export;
+        const rowSum = document.getElementById('morph-alignments-row-summary');
+        if (rowSum) {
+          rowSum.textContent =
+            fmtNum(exp.consensus) + ' consensus pins across ' + fmtNum(exp.species) + ' species' +
+            (exp.curator ? ' (' + fmtNum(exp.curator) + ' curator-verified)' : '') + '.';
+        }
+        const expSum = document.getElementById('morph-alignments-export-summary');
+        if (expSum) {
+          expSum.replaceChildren();
+          const strong = document.createElement('strong');
+          strong.className = 'text-gray-900';
+          strong.textContent = fmtNum(exp.total);
+          expSum.append(
+            strong,
+            document.createTextNode(
+              ' settled ' + (exp.total === 1 ? 'pin' : 'pins') +
+              ' \u00b7 ' + fmtNum(exp.consensus) + ' player consensus' +
+              ' \u00b7 ' + fmtNum(exp.curator) + ' curator-verified' +
+              ' \u00b7 ' + fmtNum(exp.species) + ' species'
+            )
+          );
+        }
+      }
+
+      summaryEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    async function runUpload(isDryRun) {
+      clearResults();
+      const files = fileInput.files;
+      if (!files || !files.length) {
+        showErrorMessage('Please choose a .csv, .csv.gz, or .json file first.');
+        return;
+      }
+      const maxBytes = parseInt(form.dataset.maxBytes || '0', 10);
+      if (maxBytes && files[0].size > maxBytes) {
+        showErrorMessage(
+          'This file is ' + formatBytes(files[0].size) + ', which exceeds the ' + formatBytes(maxBytes) + ' limit. Split it into smaller uploads or compress it as .csv.gz.'
+        );
+        return;
+      }
+
+      const body = new FormData(form);
+      body.set('dry_run', isDryRun ? '1' : '0');
+      body.set('curator_verified', (curatorCheckbox && curatorCheckbox.checked) ? '1' : '0');
+
+      setBusy(true);
+      try {
+        const res = await fetch(form.action, {
+          method: 'POST',
+          body: body,
+          headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        });
+        let data = null;
+        try { data = await res.json(); } catch (err) { data = null; }
+        if (data && typeof data.rows_read === 'number') {
+          renderSummary(data, isDryRun);
+        } else {
+          showErrorMessage((data && data.error) || 'Could not process this alignments file. Please verify the format and try again.');
+        }
+      } catch (err) {
+        showErrorMessage('Could not reach the server. Please try again.');
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    if (previewBtn) {
+      previewBtn.addEventListener('click', function () {
+        runUpload(true);
+      });
+    }
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      runUpload(false);
+    });
+  })();
   {% endif %}
 </script>
 {% endblock %}

@@ -82,6 +82,7 @@ class SummaryTests(ScoringCase):
 
         play_html = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         self.assertIn('id="recap-learn"', play_html)
+        self.assertIn('class="hidden btn-secondary gem-learn-btn"', play_html)
         self.assertIn('aria-controls="recap-losses-dialog"', play_html)
         self.assertIn('id="recap-losses-dialog"', play_html)
         self.assertNotIn('href="/game/report/" class="inline-flex items-center justify-center gap-2 px-6 py-3.5', play_html)

@@ -1,0 +1,130 @@
+{% load beetle_tags %}<div id="bulk-results-container" class="transition-opacity duration-150" data-total="{{ total|default:0 }}" data-clean-url="{{ clean_full_path }}" data-active-filter-count="{{ active_filter_count|default:0 }}" data-next-page-url="{{ next_page_url|default:'' }}">
+  {% if is_partial %}
+  <template id="bulk-pills-template">{% include "beetles/includes/_bulk_validate_active_pills.html" %}</template>
+  {% endif %}
+
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <span class="text-sm text-gray-600 inline-flex items-center gap-2">
+      <span><span data-testid="bulk-total">{{ total|digit_groups }}</span> unvalidated image{{ total|pluralize }} with boxes</span>
+      <span id="bv-results-spinner" class="hidden inline-flex items-center gap-1.5 text-xs text-gray-500" role="status" aria-live="polite">
+        <span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>
+        <span>Loading</span>
+      </span>
+    </span>
+    <label class="flex items-center gap-2 whitespace-nowrap text-sm text-gray-700 cursor-pointer">
+      <input type="checkbox" id="select-page" class="h-4 w-4 rounded-sm border-gray-300"{% if not page.object_list %} disabled{% endif %}> Select this page
+    </label>
+  </div>
+
+  {% if page.object_list %}
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    {% for image in page.object_list %}
+    {# Selectable cards use label for whole-card toggle with top-right checkbox; locked cards are disabled divs. #}
+    {% if image.is_locked %}
+    <div class="bv-card-locked flex flex-col rounded-xl border-2 border-gray-200 bg-gray-50 overflow-hidden shadow-xs" data-testid="bulk-image" data-locked="true">
+    {% else %}
+    <label class="flex flex-col cursor-pointer rounded-xl border-2 border-gray-200 bg-white overflow-hidden shadow-xs transition has-checked:border-gray-700" data-testid="bulk-image">
+    {% endif %}
+
+      {# Large 4:3 thumbnail stage on top with top-right selection checkbox, lock badge, and bbox overlays. #}
+      <div class="bv-thumb-stage relative aspect-4/3 overflow-hidden bg-gray-50 border-b border-gray-100">
+        <div class="bv-pick-badge">
+          <input type="checkbox" name="image" value="{{ image.pk }}" class="bulk-pick h-4 w-4 rounded-sm border-gray-300" {% if image.is_locked %}disabled aria-label="Locked in Annotate"{% else %}aria-label="Select image for validation"{% endif %}>
+        </div>
+
+        {% if image.is_locked %}
+        <span class="bv-lock-badge" data-testid="bulk-lock-badge" title="{{ image.lock_label }}">
+          <i class="fi fi-rr-lock text-[11px] leading-none shrink-0" aria-hidden="true"></i>
+          <span>{{ image.lock_label }}</span>
+        </span>
+        {% endif %}
+
+        {% if image.thumb_small %}
+        <div class="bv-img-frame{% if image.is_portrait %} bv-img-portrait{% endif %}"{% if image.thumb_aspect %} data-has-aspect="1" style="aspect-ratio: {{ image.thumb_aspect }};"{% endif %}>
+          <img src="{{ image.thumb_small.url }}"{% if image.display_url %} data-full-src="{{ image.display_url }}" data-thumb{% endif %} alt="" {% thumb_size image %} class="bv-img" loading="{% if forloop.counter <= 8 %}eager{% else %}lazy{% endif %}"{% if forloop.counter <= 8 %} fetchpriority="high"{% endif %} decoding="async">
+          {% for roi in image.active_rois %}{% if roi.bbox_x is not None %}
+          <span class="roi-box" title="{{ roi.taxon.scientific_name|default:'No name' }}"
+            style="left: {{ roi.bbox_x|percent }}%; top: {{ roi.bbox_y|percent }}%; width: {{ roi.bbox_width|percent }}%; height: {{ roi.bbox_height|percent }}%;"></span>
+          {% endif %}{% endfor %}
+        </div>
+        {% else %}
+        <div class="flex items-center justify-center w-full h-full text-xs text-gray-500">No preview</div>
+        {% endif %}
+      </div>
+
+      {# Image Browser-style titled metadata rows below the large photo. #}
+      <div class="p-3 flex flex-col flex-1 min-w-0">
+        <h3 class="bv-species wrap-break-word font-bold text-sm text-gray-900 leading-snug mb-2" data-testid="bulk-rois">
+          {% if image.species_summary != "Unnamed" %}<i>{{ image.species_summary }}</i>{% else %}<span class="font-medium text-gray-600">Unnamed</span>{% endif %}
+        </h3>
+
+        <dl class="bv-dl" data-testid="bulk-caption">
+          <dt>ROIs</dt>
+          <dd>{{ image.box_count }} box{{ image.box_count|pluralize:"es" }}{% if image.unnamed_count %} ({{ image.unnamed_count }} unnamed){% else %}, all named{% endif %}</dd>
+
+          {% if image.min_ai_conf_pct is not None %}
+          <dt>AI confidence</dt>
+          <dd data-testid="bulk-ai-conf" class="{% if image.is_low_ai_conf %}font-semibold text-amber-700{% endif %}">{{ image.min_ai_conf_pct }}%{% if image.ai_pred_count > 1 %} (lowest of {{ image.ai_pred_count }}){% endif %}</dd>
+          {% endif %}
+
+          {% if image.max_box_overlap_pct is not None %}
+          <dt>Box overlap</dt>
+          <dd data-testid="bulk-box-overlap" class="{% if image.has_heavy_overlap %}font-semibold text-amber-700{% endif %}">{{ image.max_box_overlap_pct }}% overlap</dd>
+          {% endif %}
+
+          {% if image.specimen_summary %}
+          <dt>Specimen ID</dt>
+          <dd class="wrap-break-word">{{ image.specimen_summary }}</dd>
+          {% endif %}
+
+          {% if image.type_status_summary %}
+          <dt>Type status</dt>
+          <dd class="font-medium">{{ image.type_status_summary }}</dd>
+          {% endif %}
+
+          {% if image.image_institution %}
+          <dt>Institution</dt>
+          <dd class="truncate" title="{{ image.image_institution }}">{{ image.image_institution }}</dd>
+          {% endif %}
+
+          {% if image.photographer %}
+          <dt>Photographer</dt>
+          <dd class="truncate" title="{{ image.photographer }}">{{ image.photographer }}</dd>
+          {% endif %}
+
+          {% if image.country_summary %}
+          <dt>Country</dt>
+          <dd class="truncate" title="{{ image.country_summary }}">{{ image.country_summary }}</dd>
+          {% endif %}
+
+          {% if image.has_label_source %}
+          <dt>ID tier</dt>
+          <dd>{{ image.label_source_summary }}</dd>
+          {% endif %}
+        </dl>
+
+        {# Card action footer: inline Details popup and Edit link to Annotate. #}
+        <div class="mt-auto pt-2 border-t border-gray-100 flex items-center justify-between gap-2 text-xs" style="margin-top: 0.75rem;">
+          <button type="button" class="bv-details-btn font-medium text-gray-700 underline hover:text-gray-900 hit-area"
+                  data-testid="bulk-details-btn" data-detail-url="{% url 'bulk_validate_image_detail' image.pk %}">Details</button>
+          {% if areas.boxes %}<a href="{% url 'tool_annotate' %}?image={{ image.pk }}" target="_blank" rel="noopener" class="shrink-0 font-medium text-gray-700 underline hover:text-gray-900 hit-area" onclick="event.stopPropagation();">Edit</a>{% endif %}
+        </div>
+      </div>
+
+    {% if image.is_locked %}
+    </div>
+    {% else %}
+    </label>
+    {% endif %}
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="rounded-xl border border-gray-200 bg-gray-50 p-4" data-testid="bulk-empty">
+    {% include "beetles/includes/empty_state.html" with icon="fi-rr-inbox" text="Nothing to validate here." compact=True %}
+  </div>
+  {% endif %}
+
+  {% if is_partial %}
+  <template id="bulk-pager-template">{% include "beetles/includes/pager.html" with page=page param="page" anchor="bulk" %}</template>
+  {% endif %}
+</div>

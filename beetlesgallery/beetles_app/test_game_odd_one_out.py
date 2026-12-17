@@ -285,7 +285,7 @@ class PageTests(OddCase):
     def test_the_play_page_has_the_game(self):
         self.client.force_login(self.user)
         page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
-        for marker in ('data-play="odd"', 'data-testid="odd-panel"', 'id="odd-prompt"'):
+        for marker in ('data-gmp-mode="odd"', 'data-testid="odd-panel"', 'id="odd-prompt"'):
             self.assertIn(marker, page)
         self.level(60)
         self.assertEqual(self.client.get(reverse("game_play", args=["odd"])).status_code, 200)

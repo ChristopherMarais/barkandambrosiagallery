@@ -482,6 +482,9 @@ def refresh(edits):
         _later(sorted(names), sorted(looks))
     from .fact_game_scores import facts_changed   # Fact Check judges its answers about these taxa again
     facts_changed(names)
+    from . import taxonomy_cache
+    taxonomy_cache.bump_facts_version(warm=False)
+    transaction.on_commit(taxonomy_cache.bump_facts_version)
 
 
 def _later(subjects, looks):
@@ -542,6 +545,9 @@ def refresh_groups(subjects, looks):
         taxon.glance = new
     KnowledgeTaxon.objects.bulk_create(taxa.values(), batch_size=CHUNK, update_conflicts=True, unique_fields=["subject"],
                                        update_fields=["glance"])
+    from . import taxonomy_cache
+    taxonomy_cache.bump_facts_version(warm=False)
+    transaction.on_commit(taxonomy_cache.bump_facts_version)
 
 
 def _shared(members, reread):

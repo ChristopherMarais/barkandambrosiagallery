@@ -23,18 +23,6 @@
     #game-home .gh-community [data-testid="share-qr-toggle"] > summary,
     #game-home .gh-community [data-testid="discussions-link"] { margin-top: 0; min-height: 2.875rem; padding-top: 0.625rem; padding-bottom: 0.625rem; box-sizing: border-box; }
   }
-  #game-home .play-cta {
-    background-color: #374151;
-    border-color: #374151;
-    color: #ffffff;
-    box-shadow: 0 2px 6px rgba(17, 24, 39, 0.14);
-  }
-  #game-home .play-cta:hover {
-    background-color: #1f2937;
-    border-color: #1f2937;
-    color: #ffffff;
-    box-shadow: 0 4px 12px rgba(17, 24, 39, 0.18);
-  }
   #game-info-dialog,
   #last-session-losses-dialog {
     width: min(36rem, calc(100vw - 1.5rem));
@@ -165,7 +153,7 @@
   <div class="gh-hero mb-6">
     <div class="gh-play-col mb-4 lg:mb-0">
       <a href="{% url 'game_play' 'mixed' %}" data-testid="play"
-        class="btn-main gh-play-btn play-cta flex w-full py-5 text-2xl rounded-2xl">
+        class="btn-main gh-play-btn flex w-full py-5 text-2xl rounded-2xl">
         <i class="fi fi-rr-play"></i> Play
       </a>
     </div>

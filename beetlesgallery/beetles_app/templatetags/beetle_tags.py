@@ -67,10 +67,10 @@ def remove_filter(context, field, value=None):
     elif field in query:
         del query[field]
 
-    # Reset pagination
-    if 'page' in query:
-        del query['page']
-        
+    # Reset pagination and strip internal partial-fragment flag
+    query.pop('page', None)
+    query.pop('partial', None)
+
     return query.urlencode()
 
 def _split_number(value, decimals):
@@ -133,6 +133,7 @@ def digit_groups_text(value, decimals=0):
 def page_url(context, param, number, anchor=""):
     """This page's address with one page number changed (the rest of the query kept): {% page_url "labels_page" 2 "labels" %}."""
     query = context["request"].GET.copy()
+    query.pop("partial", None)
     query[param] = number
     return "?" + query.urlencode() + (f"#{anchor}" if anchor else "")
 

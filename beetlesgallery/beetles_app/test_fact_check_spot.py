@@ -677,8 +677,9 @@ class SkipDeferralFocusAndInfoTests(ReadingCase):
         self.assertIn("fg-focus-btn-active", page_both)
         self.assertIn(">Testus \u00b7 Distribution<", page_both)
 
-        # When no groups are open (source_on=False), Unlocks hides Fact Check topic selector
+        # When no readable KG facts exist (source_on=False), Unlocks hides Fact Check topic selector
         KnowledgeOpenGroup.objects.all().delete()
+        KnowledgeFact.objects.all().delete()
         cache.clear()
         unlocks_closed = self.client.get(reverse("game_unlocks")).content.decode()
         self.assertNotIn('data-testid="unlocks-fact-focus"', unlocks_closed)
@@ -688,10 +689,10 @@ class SkipDeferralFocusAndInfoTests(ReadingCase):
 
         # Grant Fact Check (Level 6 unlock) so we exercise the unlocked card states on Game Home
         GamePreference.objects.update_or_create(player=self.anna, defaults={"granted_perks": ["fact_check"]})
-        # Unplayed state: card appears inside game-split with sm:grid-cols-3, links to /game/source/, no source-game-tile
+        # Unplayed state: card appears inside game-split with sm:grid-cols-4, links to /game/source/, no source-game-tile
         home = self.client.get(reverse("game_home")).content.decode()
         self.assertIn('data-testid="game-card-source"', home)
-        self.assertIn("sm:grid-cols-3", home)
+        self.assertIn("sm:grid-cols-4", home)
         self.assertIn(f'href="{reverse("fact_game")}"', home)
         self.assertIn('aria-label="Play Fact Check"', home)
         self.assertIn("Fact Check", home)
@@ -711,8 +712,14 @@ class SkipDeferralFocusAndInfoTests(ReadingCase):
         self.assertIn('100% <span class="text-xs font-normal text-gray-500">accuracy</span>', home_acc)
         self.assertIn('<span class="digit-group">90</span> pts', home_acc)
 
-        # Hidden when no open groups exist (not fact_game.available()), reverting game-split to sm:grid-cols-4
+        # Still visible when KnowledgeOpenGroup is empty as long as readable KG facts are loaded
         KnowledgeOpenGroup.objects.all().delete()
+        cache.clear()
+        home_no_groups = self.client.get(reverse("game_home")).content.decode()
+        self.assertIn('data-testid="game-card-source"', home_no_groups)
+
+        # Hidden when zero KG facts exist (not fact_game.available())
+        KnowledgeFact.objects.all().delete()
         cache.clear()
         home_closed = self.client.get(reverse("game_home")).content.decode()
         self.assertNotIn('data-testid="game-card-source"', home_closed)

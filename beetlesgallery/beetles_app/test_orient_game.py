@@ -479,7 +479,7 @@ class OrientProgressionAndBeginnerGatingTests(OrientGameBaseCase):
 
         with mock.patch.object(morph_game, "available", return_value=True), \
                 mock.patch.object(fact_game, "available", return_value=True):
-            # Level 1 Game Home: strict easiest -> hardest order, Orientation unlocked, Morphology & Fact Check locked
+            # Level 1 Game Home: strict easiest -> hardest 8-card order, Orientation unlocked, Morphology & Fact Check locked
             home_l1 = self.client.get(reverse("game_home")).content.decode()
             markers = [
                 'data-testid="game-card-orientation"',
@@ -487,7 +487,8 @@ class OrientProgressionAndBeginnerGatingTests(OrientGameBaseCase):
                 'data-testid="game-card-odd"',
                 'data-testid="game-card-select"',
                 'data-testid="game-card-classify"',
-                'data-testid="game-card-morphology"',
+                'data-testid="game-card-morph-locate"',
+                'data-testid="game-card-morph-pair"',
                 'data-testid="game-card-source"',
             ]
             positions = [home_l1.index(m) for m in markers]
@@ -495,12 +496,13 @@ class OrientProgressionAndBeginnerGatingTests(OrientGameBaseCase):
             self.assertIn("Unlocks at level 5", home_l1)
             self.assertIn("Unlocks at level 6", home_l1)
 
-            # Unlocking Level 5 & 6 perks opens Morphology and Fact Check cards on Game Home
+            # Unlocking Level 5 & 6 perks opens Morpho Locate, Morpho Pair, and Fact Check cards on Game Home
             GamePreference.objects.update_or_create(
                 player=self.player, defaults={"granted_perks": ["morphology", "fact_check"]},
             )
             home_l6 = self.client.get(reverse("game_home")).content.decode()
-            self.assertIn('aria-label="Play Morphology"', home_l6)
+            self.assertIn('aria-label="Play Morpho Locate"', home_l6)
+            self.assertIn('aria-label="Play Morpho Pair"', home_l6)
             self.assertIn('aria-label="Play Fact Check"', home_l6)
 
         # Level 1 Unlocks page displays starter Orientation & Similarity under Level 1, plus Morphology L5 & Fact Check L6
@@ -520,15 +522,16 @@ class OrientGameViewsAndCuratorApiTests(OrientGameBaseCase):
         res = self.client.get(reverse("orient_game"))
         self.assertEqual(res.status_code, 200)
         html = res.content.decode()
-        # Full-viewport immersive shell: no section tab bar, preloaded question, info modal, easiest->hardest bar
+        # Full-viewport immersive shell: no section tab bar, preloaded question, info modal, clean buttons, dropdown picker
         self.assertNotIn('data-testid="page-tabs"', html)
         self.assertIn('data-og-preloaded="1"', html)
         self.assertIn('id="og-info-dialog"', html)
-        self.assertIn('class="kbd"', html)
+        self.assertNotIn('<kbd class="kbd"', html)
         self.assertIn("Keyboard shortcuts", html)
-        self.assertIn('data-testid="og-mode-orient"', html)
-        bar_start = html.index('data-testid="og-mode-bar"')
-        bar_end = html.index("</nav>", bar_start)
+        self.assertIn('data-testid="game-mode-picker"', html)
+        self.assertIn('data-testid="gmp-item-orient"', html)
+        bar_start = html.index('data-testid="gmp-list"')
+        bar_end = html.index("</ul>", bar_start)
         mode_bar = html[bar_start:bar_end]
         self.assertLess(mode_bar.index("Orientation"), mode_bar.index("Similarity"))
         self.assertLess(mode_bar.index("Similarity"), mode_bar.index("Odd One Out"))
@@ -713,12 +716,12 @@ class OrientGameViewsAndCuratorApiTests(OrientGameBaseCase):
         call_command("recompute_game_scores", "--player", self.player.username)
         self.assertAlmostEqual(game_scoring.score_for(self.player).score, 2.0)
 
-        # game_play/mixed/ shows Orientation first in mode bar and data-orient-in-mixed="1" for beginner
+        # game_play/mixed/ shows Orientation first in mode picker and data-orient-in-mixed="1" for beginner
         self.client.force_login(self.player)
         play_html = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
-        self.assertIn('data-testid="play-mode-orient"', play_html)
+        self.assertIn('data-testid="gmp-item-orient"', play_html)
         self.assertIn('data-orient-in-mixed="1"', play_html)
-        self.assertLess(play_html.index("play-mode-orient"), play_html.index('data-play="pair"'))
+        self.assertLess(play_html.index('data-testid="gmp-item-orient"'), play_html.index('data-testid="gmp-item-pair"'))
 
         # Game Settings shows Orientation proposals & applied views section for superuser
         admin = _make_user("orient_admin", staff=True, superuser=True)

@@ -1387,10 +1387,27 @@ def play_mode(player, info=None):
 
     info = info or for_player(player)
     available = games(info["perks"])
+    pref = GamePreference.objects.filter(player=player).only("play_mode", "selected_modes").first()
+    if pref is not None:
+        raw = pref.selected_modes if isinstance(pref.selected_modes, list) else []
+        if raw:
+            unlocked_classic = [g for g in raw if g in available]
+            if len(raw) == 1 and len(unlocked_classic) == 1:
+                return unlocked_classic[0]
+            return "both"
     if CHOOSE_GAME not in info["perks"]:
         return available[0] if len(available) == 1 else "both"
-    pref = GamePreference.objects.filter(player=player).values_list("play_mode", flat=True).first()
-    return pref if pref in available else "both"
+    return pref.play_mode if (pref and pref.play_mode in available) else "both"
+
+
+def selected_classic_modes(player, info=None):
+    """Classic image games (pair/odd/select/classify) included in this player's active shuffle."""
+    from .game_levels import for_player, games, selected_modes_for
+
+    info = info or for_player(player)
+    available_classic = games(info["perks"])
+    sel = selected_modes_for(player, info=info, available_extra={"orient", "morph", "fact"})
+    return [g for g in available_classic if g in sel]
 
 
 def mixed_includes_orientation(player, info=None):
@@ -1402,20 +1419,36 @@ def mixed_includes_orientation(player, info=None):
 
 def build_mixed_items(player, size, fresh_only=False, choice=None):
     """
-    One feed of every game the player has, mixed at random. Beginners see mostly Similarity and experts mostly
-    Identification, with Odd One Out beside them (game_levels.game_shares); a player who chose one game sees only that
-    one (or ``choice``, one they may switch to), never another (#604). In the mix, a game that runs out of beetles is
-    filled in by the others. Every item carries its own "mode".
+    One feed of the games the player has selected (or all unlocked games by default), mixed at random. Beginners see
+    mostly Similarity and experts mostly Naming, with Odd One Out and Find Them All beside them
+    (game_levels.game_shares); a player who chose one game sees only that one (or ``choice``, one they may switch to),
+    never another (#604). In the mix, a game that runs out of beetles is filled in by the others. Every item carries
+    its own "mode".
     """
     from .game_levels import for_player, games
 
     info = for_player(player)
-    chosen = choice or play_mode(player, info)
-    if chosen in BUILDERS:
-        items = build_chosen(chosen, player, size, fresh_only)
+    if choice in BUILDERS:
+        items = build_chosen(choice, player, size, fresh_only)
         for it in items:
-            it["mode"] = chosen
+            it["mode"] = choice
         return items
+    if choice is None:
+        chosen = play_mode(player, info)
+        if chosen in BUILDERS:
+            items = build_chosen(chosen, player, size, fresh_only)
+            for it in items:
+                it["mode"] = chosen
+            return items
+        classic = selected_classic_modes(player, info)
+        if not classic:
+            return []
+        if len(classic) == 1:
+            items = build_chosen(classic[0], player, size, fresh_only)
+            for it in items:
+                it["mode"] = classic[0]
+            return items
+        return _mix(player, info["level"], classic, size, fresh_only)
     return _mix(player, info["level"], games(info["perks"]), size, fresh_only)
 
 

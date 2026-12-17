@@ -1,0 +1,81 @@
+{# Unified Session summary exit modal shared across game_play, orient_game, morph_game, and fact_game. #}
+<dialog
+  id="recap"
+  class="gem-dialog"
+  data-testid="game-exit-modal"
+  data-exit-url="{% url 'game_exit' %}"
+  data-home-url="{% url 'game_home' %}"
+  aria-labelledby="recap-title"
+>
+  <div class="gem-head">
+    <h2 id="recap-title">Session summary</h2>
+    <button type="button" class="gem-close hit-area" data-gem-stay aria-label="Close">
+      <i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i>
+    </button>
+  </div>
+  <div class="gem-body">
+    <div id="recap-status" data-testid="recap-status">
+      <p id="recap-saving" class="hidden inline-flex items-center shrink-0 text-gray-500" role="status" data-testid="recap-saving">
+        <span class="loading-spinner loading-spinner-md" aria-hidden="true"></span>
+        <span class="sr-only">Saving</span>
+      </p>
+      <p id="recap-line" class="gem-sub" aria-live="polite"></p>
+    </div>
+    <div id="recap-stats" class="hidden gem-grid">
+      <div class="gem-stat">
+        <strong id="recap-points">0</strong>
+        <span><span id="recap-points-label">pts</span> &middot; <a href="{% url 'game_how' %}#scoring" class="gem-why-link" data-testid="recap-why">why?</a></span>
+      </div>
+      <div class="gem-stat">
+        <strong id="recap-right">-</strong>
+        <span>known checks correct</span>
+      </div>
+      <div class="gem-stat">
+        <strong id="recap-challenge">-</strong>
+        <span>challenge</span>
+      </div>
+      <div class="gem-stat">
+        <strong id="recap-streak">0</strong>
+        <span>day streak</span>
+      </div>
+    </div>
+    <div id="recap-badges" class="hidden gem-badges"></div>
+  </div>
+  <div class="gem-foot">
+    <button
+      type="button"
+      id="recap-learn"
+      class="hidden btn-secondary gem-learn-btn"
+      aria-haspopup="dialog"
+      aria-controls="recap-losses-dialog"
+      data-testid="recap-learn"
+      disabled
+    >
+      <i class="fi fi-rr-bulb" aria-hidden="true"></i>
+      <span>Where I lost points</span>
+    </button>
+    <div class="gem-foot-actions">
+      <button type="button" id="recap-more" class="btn-secondary" data-gem-stay data-testid="recap-more">Keep playing</button>
+      <a href="{% url 'game_home' %}" id="recap-home" class="btn-primary" data-testid="recap-home">Exit</a>
+    </div>
+    {% if discussions %}
+    <div class="gem-discussions">
+      <a href="{{ discussions }}" target="_blank" rel="noopener" data-testid="discussions-link">Bug or idea? Tell us on GitHub Discussions</a>
+    </div>
+    {% endif %}
+  </div>
+</dialog>
+
+<dialog id="recap-losses-dialog" class="gem-dialog gem-losses-dialog" data-testid="recap-losses-dialog" aria-labelledby="recap-losses-title">
+  <div class="gem-head">
+    <h2 id="recap-losses-title">Where I lost points</h2>
+    <button type="button" class="gem-close hit-area" data-recap-losses-close aria-label="Close">
+      <i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i>
+    </button>
+  </div>
+  <div id="recap-losses-body" class="gem-body" data-testid="recap-losses-body"></div>
+  <div class="gem-foot gem-losses-foot">
+    {% if areas.game_statistics %}<a href="{% url 'game_report' %}" class="gem-report-link" data-testid="recap-losses-full-report">Full performance report</a>{% endif %}
+    <button type="button" class="btn-secondary" data-recap-losses-close>Close</button>
+  </div>
+</dialog>

@@ -6,9 +6,12 @@ same user).
 """
 from collections import defaultdict
 from datetime import timedelta
+import hashlib
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from django.contrib import messages
 from django.contrib.postgres.aggregates import ArrayAgg
+from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Exists, F, FloatField, Max, Min, OuterRef, Prefetch, Q, Subquery
@@ -17,6 +20,7 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET
 
@@ -30,6 +34,10 @@ NA_VALUE = "None"
 OVERLAP_IOU_THRESHOLD = 0.50
 OVERLAP_IOU_EPSILON = 1e-9
 DEFAULT_AI_MAX_CONF = 0.70
+
+BULK_VALIDATE_VERSION_KEY = "bulk_validate:ver"
+BULK_VALIDATE_FILTERS_TTL = 300
+BULK_VALIDATE_COUNT_TTL = 60
 
 AI_CONF_CHOICES = (
     ("0.50", "< 50%"),
@@ -404,6 +412,7 @@ def _build_filter_groups(active_facets):
             "label": cfg["label"],
             "options": options,
             "selected": selected,
+            "dynamic": False,
         })
 
     photographers = []
@@ -413,6 +422,192 @@ def _build_filter_groups(active_facets):
             photographers.append(val)
 
     return [(cat, grouped[cat]) for cat in FILTER_CATEGORIES], photographers
+
+
+def _cache_version():
+    """Return the monotonic Multi-validate cache version stamp (0 DB queries)."""
+    try:
+        ver = cache.get(BULK_VALIDATE_VERSION_KEY)
+        if ver is None:
+            cache.add(BULK_VALIDATE_VERSION_KEY, 1, timeout=None)
+            ver = cache.get(BULK_VALIDATE_VERSION_KEY) or 1
+        return ver
+    except Exception:
+        return 0
+
+
+def bump_bulk_validate_cache():
+    """Bump the Multi-validate cache version so filter options and pagination counts refresh."""
+    try:
+        if not cache.add(BULK_VALIDATE_VERSION_KEY, 2, timeout=None):
+            try:
+                cache.incr(BULK_VALIDATE_VERSION_KEY)
+            except ValueError:
+                cache.set(BULK_VALIDATE_VERSION_KEY, 2, timeout=None)
+    except Exception:
+        pass
+
+
+def _clean_query_dict(request):
+    """Copy request.GET with internal partial-fragment flag stripped."""
+    query = request.GET.copy()
+    query.pop("partial", None)
+    return query
+
+
+def _clean_full_path(request):
+    """Request path + query string with ``partial`` removed (safe for history, links, and POST ``next``)."""
+    qs = _clean_query_dict(request).urlencode()
+    return f"{request.path}?{qs}" if qs else request.path
+
+
+def _strip_partial_from_url(url):
+    """Remove any ``partial`` query parameter from a relative/same-origin redirect URL."""
+    if not url:
+        return url
+    parts = urlsplit(url)
+    pairs = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "partial"]
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(pairs), parts.fragment))
+
+
+def _parse_active_facets(request):
+    active_facets = {}
+    for cfg in FACET_FILTERS:
+        vals = [v.strip() for v in request.GET.getlist(cfg["param"]) if v.strip()]
+        if vals:
+            active_facets[cfg["param"]] = vals
+    return active_facets
+
+
+def _parse_bulk_validate_params(request):
+    """Parse Multi-validate query parameters with zero DB queries."""
+    q = (request.GET.get("q") or "").strip()[:100]
+    source = request.GET.get("source") or ""
+    if source not in Beetles.LabelSource.values:
+        source = ""
+    named_only = request.GET.get("named") == "1"
+    types_only = request.GET.get("types") == "1"
+    from_ai = request.GET.get("from_ai") == "1"
+    photographer = (request.GET.get("photographer") or "").strip()[:100]
+    lock_status = request.GET.get("lock_status") or ""
+    if lock_status not in ("available", "locked"):
+        lock_status = ""
+    overlapping_rois = request.GET.get("overlapping_rois") == "1"
+    low_ai_confidence = request.GET.get("low_ai_confidence") == "1"
+    ai_max_conf = _parse_ai_max_conf(request.GET.get("ai_max_conf"))
+    ai_max_conf_str = f"{ai_max_conf:.2f}"
+    ai_max_conf_pct = round(ai_max_conf * 100)
+    sort = request.GET.get("sort") or DEFAULT_SORT
+    if sort not in SORT_KEYS:
+        sort = DEFAULT_SORT
+    active_facets = _parse_active_facets(request)
+    return {
+        "q": q,
+        "source": source,
+        "named_only": named_only,
+        "types_only": types_only,
+        "from_ai": from_ai,
+        "photographer": photographer,
+        "lock_status": lock_status,
+        "overlapping_rois": overlapping_rois,
+        "low_ai_confidence": low_ai_confidence,
+        "ai_max_conf": ai_max_conf,
+        "ai_max_conf_str": ai_max_conf_str,
+        "ai_max_conf_pct": ai_max_conf_pct,
+        "sort": sort,
+        "active_facets": active_facets,
+    }
+
+
+def _build_filter_shells(active_facets):
+    """Build zero-DB filter group shells for fast-shell Multi-validate initial paint.
+
+    Each DB-backed facet starts with only its currently-selected values so form submits
+    stay accurate even before /tools/bulk-validate/filters/ hydrates.
+    """
+    grouped = defaultdict(list)
+    for cfg in FACET_FILTERS:
+        param = cfg["param"]
+        selected = list(active_facets.get(param, []))
+        grouped[cfg["category"]].append({
+            "param": param,
+            "label": cfg["label"],
+            "options": list(selected),
+            "selected": selected,
+            "dynamic": True,
+        })
+    return [(cat, grouped[cat]) for cat in FILTER_CATEGORIES]
+
+
+def _filters_cache_key(ver, active_facets):
+    sig = repr(sorted((k, tuple(v)) for k, v in (active_facets or {}).items()))
+    digest = hashlib.sha256(sig.encode("utf-8")).hexdigest()[:24]
+    return f"bulk_validate:filters:v{ver}:{digest}"
+
+
+def _count_cache_key(ver, params):
+    sig_parts = (
+        params["q"],
+        params["source"],
+        params["named_only"],
+        params["types_only"],
+        params["from_ai"],
+        params["photographer"],
+        params["lock_status"],
+        params["overlapping_rois"],
+        params["low_ai_confidence"],
+        params["ai_max_conf_str"] if params["low_ai_confidence"] else "",
+        tuple(sorted((k, tuple(v)) for k, v in params["active_facets"].items())),
+    )
+    digest = hashlib.sha256(repr(sig_parts).encode("utf-8")).hexdigest()[:24]
+    return f"bulk_validate:count:v{ver}:{digest}"
+
+
+def _get_cached_filter_pool(ver):
+    """Fetch or compute the cached raw facet options + photographers across all unvalidated boxed images."""
+    pool_key = f"bulk_validate:filters:pool:v{ver}"
+    cached = cache.get(pool_key)
+    if cached is not None:
+        return cached
+
+    filter_groups, photographers = _build_filter_groups({})
+    options_by_param = {
+        f["param"]: list(f["options"])
+        for _, flist in filter_groups
+        for f in flist
+    }
+    payload = (options_by_param, photographers)
+    cache.set(pool_key, payload, BULK_VALIDATE_FILTERS_TTL)
+    return payload
+
+
+def _get_cached_filter_groups(active_facets):
+    """Fetch or compute Redis-cached Multi-validate filter options and photographer suggestions."""
+    ver = _cache_version()
+    cache_key = _filters_cache_key(ver, active_facets)
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    options_by_param, photographers = _get_cached_filter_pool(ver)
+    grouped = defaultdict(list)
+    for cfg in FACET_FILTERS:
+        param = cfg["param"]
+        selected = list(active_facets.get(param, []))
+        options = list(options_by_param.get(param, []))
+        for sel in selected:
+            if sel not in options:
+                options.append(sel)
+        grouped[cfg["category"]].append({
+            "param": param,
+            "label": cfg["label"],
+            "options": options,
+            "selected": selected,
+            "dynamic": False,
+        })
+    result = ([(cat, grouped[cat]) for cat in FILTER_CATEGORIES], list(photographers))
+    cache.set(cache_key, result, BULK_VALIDATE_FILTERS_TTL)
+    return result
 
 
 def _distinct_clean(values):
@@ -665,6 +860,23 @@ def bulk_validate_image_detail(request, image_id):
 
 
 @area_required(BULK_VALIDATE)
+@require_GET
+def bulk_validate_filters(request):
+    """Cached JSON endpoint returning dynamic filter dropdown options and photographers for Multi-validate."""
+    active_facets = _parse_active_facets(request)
+    filter_groups, photographer_options = _get_cached_filter_groups(active_facets)
+    response = JsonResponse({
+        "filter_groups": [
+            {"category": cat, "filters": flist}
+            for cat, flist in filter_groups
+        ],
+        "photographer_options": photographer_options,
+    })
+    response["Cache-Control"] = "private, max-age=30"
+    return response
+
+
+@area_required(BULK_VALIDATE)
 def bulk_validate(request):
     if request.method == "POST":
         ids = request.POST.getlist("image")[:MAX_AT_ONCE]
@@ -707,6 +919,9 @@ def bulk_validate(request):
                     )
                     done = len(updated_images)
         if done:
+            from .views import clear_taxonomy_browser_cache
+            clear_taxonomy_browser_cache()
+            bump_bulk_validate_cache()
             messages.success(request, f"Validated {done} image{'s' if done != 1 else ''} and their boxed ROIs.")
         if skipped_locked:
             messages.warning(
@@ -715,7 +930,7 @@ def bulk_validate(request):
             )
         if not done and not skipped_locked:
             messages.info(request, "Nothing was selected, so nothing was validated.")
-        next_url = request.POST.get("next") or ""
+        next_url = _strip_partial_from_url(request.POST.get("next") or "")
         if url_has_allowed_host_and_scheme(
             next_url,
             allowed_hosts={request.get_host()},
@@ -724,63 +939,22 @@ def bulk_validate(request):
             return redirect(next_url)
         return redirect(reverse("bulk_validate"))
 
-    now = timezone.now()
-    q = (request.GET.get("q") or "").strip()[:100]
-    source = request.GET.get("source") or ""
-    if source not in Beetles.LabelSource.values:
-        source = ""
-    named_only = request.GET.get("named") == "1"
-    types_only = request.GET.get("types") == "1"
-    from_ai = request.GET.get("from_ai") == "1"
-    photographer = (request.GET.get("photographer") or "").strip()[:100]
-    lock_status = request.GET.get("lock_status") or ""
-    if lock_status not in ("available", "locked"):
-        lock_status = ""
+    params = _parse_bulk_validate_params(request)
+    q = params["q"]
+    source = params["source"]
+    named_only = params["named_only"]
+    types_only = params["types_only"]
+    from_ai = params["from_ai"]
+    photographer = params["photographer"]
+    lock_status = params["lock_status"]
+    overlapping_rois = params["overlapping_rois"]
+    low_ai_confidence = params["low_ai_confidence"]
+    ai_max_conf = params["ai_max_conf"]
+    ai_max_conf_str = params["ai_max_conf_str"]
+    ai_max_conf_pct = params["ai_max_conf_pct"]
+    sort = params["sort"]
+    active_facets = params["active_facets"]
 
-    overlapping_rois = request.GET.get("overlapping_rois") == "1"
-    low_ai_confidence = request.GET.get("low_ai_confidence") == "1"
-    ai_max_conf = _parse_ai_max_conf(request.GET.get("ai_max_conf"))
-    ai_max_conf_str = f"{ai_max_conf:.2f}"
-    ai_max_conf_pct = round(ai_max_conf * 100)
-
-    sort = request.GET.get("sort") or DEFAULT_SORT
-    if sort not in SORT_KEYS:
-        sort = DEFAULT_SORT
-
-    active_facets = {}
-    for cfg in FACET_FILTERS:
-        vals = [v.strip() for v in request.GET.getlist(cfg["param"]) if v.strip()]
-        if vals:
-            active_facets[cfg["param"]] = vals
-
-    images = unvalidated_images(
-        q,
-        source,
-        named_only,
-        types_only,
-        photographer,
-        filters=active_facets,
-        lock_status=lock_status,
-        from_ai=from_ai,
-        overlapping_rois=overlapping_rois,
-        low_ai_confidence=low_ai_confidence,
-        ai_max_conf=ai_max_conf,
-        sort=sort,
-        now=now,
-    )
-    page = Paginator(images, PER_PAGE).get_page(request.GET.get("page"))
-    roi_qs = (
-        Beetles.objects.filter(is_deleted=False)
-        .select_related("taxon")
-        .annotate(best_ai_conf=Max("predictions__confidence"))
-        .order_by("bbox_y", "bbox_x")
-    )
-    page.object_list = list(page.object_list.prefetch_related(Prefetch("specimens", queryset=roi_qs, to_attr="active_rois")))
-    _attach_lock_info(page.object_list, request.user, now)
-    for image in page.object_list:
-        annotate_caption(image, ai_max_conf=ai_max_conf)
-
-    filter_groups, photographer_options = _build_filter_groups(active_facets)
     drawer_filter_count = (
         sum(len(vals) for vals in active_facets.values())
         + int(bool(photographer))
@@ -815,8 +989,19 @@ def bulk_validate(request):
     if all(choice_val != ai_max_conf_str for choice_val, _ in ai_conf_choices):
         ai_conf_choices.append((ai_max_conf_str, f"< {ai_max_conf_pct}%"))
 
-    return render(request, "beetles/bulk_validate.html", {
-        "page": page,
+    clean_full_path = _clean_full_path(request)
+    ssr_query = _clean_query_dict(request)
+    ssr_query["ssr"] = "1"
+    ssr_fallback_url = f"{request.path}?{ssr_query.urlencode()}"
+    bulk_cache_ver = _cache_version()
+
+    is_partial = (
+        request.GET.get("partial") == "1"
+        or request.headers.get("x-requested-with") == "XMLHttpRequest"
+    )
+    wants_ssr = request.GET.get("ssr") == "1"
+
+    base_context = {
         "q": q,
         "source": source,
         "source_label": source_labels.get(source, ""),
@@ -824,7 +1009,6 @@ def bulk_validate(request):
         "types_only": types_only,
         "from_ai": from_ai,
         "photographer": photographer,
-        "photographer_options": photographer_options,
         "lock_status": lock_status,
         "lock_status_label": lock_labels.get(lock_status, ""),
         "lock_status_choices": LOCK_STATUS_CHOICES,
@@ -836,10 +1020,106 @@ def bulk_validate(request):
         "ai_conf_choices": ai_conf_choices,
         "sort": sort,
         "sort_choices": SORT_CHOICES,
-        "filter_groups": filter_groups,
         "active_filter_count": drawer_filter_count,
         "active_pills": active_pills,
         "has_active_filters": has_active_filters,
         "sources": Beetles.LabelSource.choices,
-        "total": page.paginator.count,
-    })
+        "clean_full_path": clean_full_path,
+        "ssr_fallback_url": ssr_fallback_url,
+        "bulk_cache_ver": bulk_cache_ver,
+        "filters_url": reverse("bulk_validate_filters"),
+    }
+
+    # Fast-shell initial navigation: paint the full layout and skeleton cards immediately with zero
+    # specimen/pagination/facet DB queries, then hydrate results via AJAX and preload filters lazily.
+    if not is_partial and not wants_ssr:
+        context = {
+            **base_context,
+            "shell_mode": True,
+            "is_partial": False,
+            "page": None,
+            "total": None,
+            "next_page_url": "",
+            "filter_groups": _build_filter_shells(active_facets),
+            "photographer_options": [],
+        }
+        response = render(request, "beetles/bulk_validate.html", context)
+        patch_vary_headers(response, ("X-Requested-With",))
+        return response
+
+    now = timezone.now()
+    images = unvalidated_images(
+        q,
+        source,
+        named_only,
+        types_only,
+        photographer,
+        filters=active_facets,
+        lock_status=lock_status,
+        from_ai=from_ai,
+        overlapping_rois=overlapping_rois,
+        low_ai_confidence=low_ai_confidence,
+        ai_max_conf=ai_max_conf,
+        sort=sort,
+        now=now,
+    )
+
+    paginator = Paginator(images, PER_PAGE)
+    if not lock_status:
+        count_key = _count_cache_key(bulk_cache_ver, params)
+        cached_total = cache.get(count_key)
+        if cached_total is not None:
+            paginator.count = cached_total
+        else:
+            cached_total = paginator.count
+            cache.set(count_key, cached_total, BULK_VALIDATE_COUNT_TTL)
+
+    page = paginator.get_page(request.GET.get("page"))
+    if paginator.count:
+        roi_qs = (
+            Beetles.objects.filter(is_deleted=False)
+            .select_related("taxon")
+            .annotate(best_ai_conf=Max("predictions__confidence"))
+            .order_by("bbox_y", "bbox_x")
+        )
+        page.object_list = list(
+            page.object_list.prefetch_related(Prefetch("specimens", queryset=roi_qs, to_attr="active_rois"))
+        )
+        _attach_lock_info(page.object_list, request.user, now)
+        for image in page.object_list:
+            annotate_caption(image, ai_max_conf=ai_max_conf)
+    else:
+        page.object_list = []
+
+    next_page_url = ""
+    if page.has_next():
+        next_query = _clean_query_dict(request)
+        next_query["page"] = page.next_page_number()
+        next_page_url = f"{request.path}?{next_query.urlencode()}"
+
+    if is_partial:
+        filter_groups = None
+        photographer_options = []
+    else:
+        filter_groups, photographer_options = _get_cached_filter_groups(active_facets)
+
+    context = {
+        **base_context,
+        "shell_mode": False,
+        "is_partial": is_partial,
+        "page": page,
+        "total": paginator.count,
+        "next_page_url": next_page_url,
+        "filter_groups": filter_groups,
+        "photographer_options": photographer_options,
+    }
+
+    if is_partial:
+        response = render(request, "beetles/includes/bulk_validate_results.html", context)
+        response["Cache-Control"] = "private, no-store"
+        patch_vary_headers(response, ("X-Requested-With",))
+        return response
+
+    response = render(request, "beetles/bulk_validate.html", context)
+    patch_vary_headers(response, ("X-Requested-With",))
+    return response

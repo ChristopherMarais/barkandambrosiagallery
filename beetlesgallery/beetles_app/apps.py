@@ -9,6 +9,7 @@ class BeetlesAppConfig(AppConfig):
         import beetlesgallery.beetles_app.models  # noqa: F401
         import beetlesgallery.beetles_app.game_crops  # noqa: F401 (cuts a new batch's crops on the worker)
         import beetlesgallery.beetles_app.game_negatives  # noqa: F401 (each new answer writes its negative labels)
-        from beetlesgallery.beetles_app import auth_sessions
+        from beetlesgallery.beetles_app import auth_sessions, taxonomy_cache
 
         auth_sessions.register_signals()
+        taxonomy_cache.register_signals()

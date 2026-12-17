@@ -8,6 +8,8 @@ import math
 import re
 from collections import namedtuple
 
+from .orient_game_rules import canonical_orientation
+
 # Externally visible anatomical regions from KnowledgeFact.region (knowledge.BODY minus wings, genitalia, internal)
 VISIBLE_REGIONS = ("body", "head", "antenna", "thorax", "scutellum", "elytra", "abdomen", "legs")
 _VISIBLE_REGION_SET = frozenset(VISIBLE_REGIONS)
@@ -58,6 +60,10 @@ _REGION_TO_GROUP = {region: key for key, regions in _GROUP_REGIONS.items() for r
 
 # Choices, formats, kinds (mirrored with MorphGameAnswer TextChoices)
 CHECK_PHOTO, MATCH_BEETLE = "check_photo", "match_beetle"
+MODE_LABELS = {
+    CHECK_PHOTO: "Morpho Locate",
+    MATCH_BEETLE: "Morpho Pair",
+}
 REAL, SETTLED, SURE = "real", "settled", "sure"
 MATCH, MISMATCH, WRONG_OPT, NOT_VISIBLE, SKIP = "match", "mismatch", "wrong_opt", "not_visible", "skip"
 JUDGED = (MATCH, MISMATCH, WRONG_OPT, NOT_VISIBLE)
@@ -118,6 +124,20 @@ ScoreOutcome = namedtuple("ScoreOutcome", "right pin_hit points proof")
 def canonical_part(body_part):
     """Canonical lowercase body part name with normalized whitespace."""
     return " ".join(str(body_part or "").strip().lower().split())
+
+
+def canonical_submode(raw_submode):
+    """
+    Normalize a Morphology sub-mode token to ``"locate"``, ``"match"``, or ``""``.
+    Accepts ``"pair"`` and ``"match_beetle"`` as aliases for Morpho Pair (``"match"``),
+    and ``"check_photo"`` as an alias for Morpho Locate (``"locate"``).
+    """
+    clean = canonical_part(raw_submode)
+    if clean in ("locate", CHECK_PHOTO):
+        return "locate"
+    if clean in ("match", "pair", MATCH_BEETLE):
+        return "match"
+    return ""
 
 
 _AN_PREFIXES = ("hour", "honest", "honor", "honour", "heir")
@@ -197,35 +217,319 @@ def is_visible_trait(region, group="", aspect="", target=""):
     )
 
 
+# Orientation-aware anatomical visibility rules
+_VENTRAL_HIDDEN_KEYWORDS = (
+    "pronot",
+    "elytr",
+    "decliv",
+    "scutell",
+    "interstria",
+    "stria",
+    "dorsum",
+    "dorsal",
+    "mesonotum",
+    "metanotum",
+    "humeral",
+)
+_SUTURE_NON_ELYTRAL_HINTS = (
+    "antenn",
+    "club",
+    "gula",
+    "head",
+    "prostern",
+    "mesostern",
+    "metastern",
+    "ventr",
+)
+_DORSAL_HIDDEN_KEYWORDS = (
+    "ventrit",
+    "sternit",
+    "sternum",
+    "prostern",
+    "mesostern",
+    "metastern",
+    "metaventrit",
+    "coxa",
+    "trochanter",
+    "frons",
+    "epistom",
+    "clype",
+    "mandib",
+    "labrum",
+    "maxill",
+    "mouthpart",
+)
+_DORSAL_HIDDEN_RE = re.compile(r"\b(?:frontal|(?:sub)?mentum|gula(?:r|e)?|oral)\b", re.I)
+_POSTERIOR_HIDDEN_KEYWORDS = (
+    "frons",
+    "antenn",
+    "funicl",
+    "epistom",
+    "clype",
+    "mandib",
+    "mouthpart",
+    "labrum",
+    "maxill",
+    "pronotal anterior margin",
+    "anterior margin",
+)
+_POSTERIOR_HIDDEN_RE = re.compile(r"\b(?:head|eyes?|club|scapes?|(?:sub)?mentum|gula(?:r|e)?|oral)\b", re.I)
+_FRONTAL_HIDDEN_KEYWORDS = (
+    "elytral declivity",
+    "decliv",
+    "elytral apex",
+    "abdom",
+    "ventrit",
+    "sternit",
+    "scutell",
+    "posterior",
+    "pygid",
+)
+_OBLIQUE_HIDDEN_KEYWORDS = (
+    "prostern",
+    "mesostern",
+    "metastern",
+    "sternum",
+    "metaventrit",
+    "ventrit",
+    "sternit",
+    "coxa",
+    "trochanter",
+)
+_OBLIQUE_HIDDEN_RE = re.compile(r"\b(?:(?:sub)?mentum|gula(?:r|e)?)\b", re.I)
+
+_VENTRAL_PREFERRED_KEYWORDS = (
+    "leg",
+    "tibia",
+    "tars",
+    "femur",
+    "coxa",
+    "trochanter",
+    "abdom",
+    "sternit",
+    "sternum",
+    "ventrit",
+    "prostern",
+    "mesostern",
+    "metastern",
+)
+_FACIAL_PREFERRED_KEYWORDS = (
+    "frons",
+    "epistom",
+    "clype",
+    "mandib",
+    "labrum",
+    "maxill",
+    "mouthpart",
+)
+_FACIAL_PREFERRED_RE = re.compile(r"\b(?:frontal|oral)\b", re.I)
+_HEAD_PREFERRED_KEYWORDS = (
+    "head",
+    "antenn",
+    "eye",
+    "club",
+    "funicl",
+    "scape",
+)
+
+# Leading negation patterns for morphology character-state labels (strict word boundaries so "notched"/"nodule" stay positive)
+_NEG_PREFIX_RE = re.compile(r"^(?:not|without|lacking|no)\s+(.+)$", re.I)
+_NON_HYPHEN_RE = re.compile(r"^non-([a-z].+)$", re.I)
+
+
+def aspect_hides_part(orientation, body_part, region=""):
+    """
+    True iff a specimen photo with known ``orientation`` hides the asked anatomical ``(body_part, region)``.
+    Unknown/blank orientations return False (allowed as neutral fallback). Specimen labels hide every part.
+    """
+    orient = canonical_orientation(orientation)
+    if not orient:
+        return False
+    if orient == "label":
+        return True
+
+    part = canonical_part(body_part)
+    reg = canonical_part(region)
+    combined = f"{part} {reg}".strip()
+    if not combined:
+        return False
+
+    if orient == "ventral":
+        if any(kw in combined for kw in _VENTRAL_HIDDEN_KEYWORDS):
+            return True
+        if "suture" in combined and not any(hint in combined for hint in _SUTURE_NON_ELYTRAL_HINTS):
+            return True
+        return False
+
+    if orient == "dorsal":
+        if any(kw in combined for kw in _DORSAL_HIDDEN_KEYWORDS) or _DORSAL_HIDDEN_RE.search(combined):
+            return True
+        if "abdom" in combined and "tergit" not in part and "pygid" not in part:
+            return True
+        return False
+
+    if orient == "posterior":
+        if any(kw in combined for kw in _POSTERIOR_HIDDEN_KEYWORDS) or _POSTERIOR_HIDDEN_RE.search(combined):
+            return True
+        return False
+
+    if orient == "frontal":
+        if any(kw in combined for kw in _FRONTAL_HIDDEN_KEYWORDS):
+            return True
+        if "elytr" in combined and "apex" in combined:
+            return True
+        return False
+
+    if orient == "oblique":
+        if any(kw in combined for kw in _OBLIQUE_HIDDEN_KEYWORDS) or _OBLIQUE_HIDDEN_RE.search(combined):
+            return True
+        return False
+
+    return False
+
+
 def preferred_aspects(region, group=""):
     """
-    Ordered tuple of preferred Beetles.aspect tokens for photographing a given anatomical region/body part.
+    Ordered tuple of preferred canonical orientation keys for photographing a given anatomical region/body part.
     First entries are preferred most strongly.
     """
     reg = canonical_part(region)
     grp = canonical_part(group)
-    if "decliv" in grp:
-        return ("posterior", "lateral", "dorsal")
-    if reg in ("head", "antenna") or any(w in grp for w in ("frons", "head", "antenn", "epistom", "eye", "mandib", "clype")):
-        return ("frontal", "anterior", "lateral", "dorsal")
-    if reg in ("legs", "abdomen") or any(w in grp for w in ("leg", "tibia", "tars", "femur", "coxa", "abdom", "sternit", "ventrit")):
+    combined = f"{grp} {reg}".strip()
+    if "decliv" in grp or "elytral apex" in grp:
+        return ("posterior", "lateral", "oblique", "dorsal")
+    if (
+        reg in ("legs", "abdomen")
+        or any(w in grp for w in _VENTRAL_PREFERRED_KEYWORDS)
+        or _OBLIQUE_HIDDEN_RE.search(grp)
+    ):
         return ("ventral", "lateral")
-    return ("dorsal", "lateral")
+    if any(w in grp for w in _FACIAL_PREFERRED_KEYWORDS) or _FACIAL_PREFERRED_RE.search(grp):
+        return ("frontal", "lateral", "oblique")
+    if reg in ("head", "antenna") or any(w in combined for w in _HEAD_PREFERRED_KEYWORDS):
+        return ("frontal", "lateral", "oblique", "dorsal")
+    return ("dorsal", "oblique", "lateral")
+
+
+def aspect_compatibility(orientation, body_part, region=""):
+    """
+    Classify how compatible a specimen photo's ``orientation`` is with inspecting ``(body_part, region)``:
+    - ``"hidden"``: known orientation hides this structure (must never be selected)
+    - ``"preferred"``: known orientation explicitly showcases this structure
+    - ``"allowed"``: known orientation does not hide this structure (usable)
+    - ``"unknown"``: blank or unrecognised orientation (neutral fallback below known compatible angles)
+    """
+    orient = canonical_orientation(orientation)
+    if not orient:
+        return "unknown"
+    if aspect_hides_part(orient, body_part, region):
+        return "hidden"
+    if orient in preferred_aspects(region, body_part):
+        return "preferred"
+    return "allowed"
 
 
 def aspect_score(photo_aspect, region, group=""):
     """
-    Higher score = better camera angle match for this trait. Returns 0 for unrecognised/blank aspects so they
-    remain usable fallbacks after explicitly angle-matched photos.
+    Higher score = better camera angle match for this trait.
+    Returns:
+    - ``-1`` when the known orientation hides the asked structure,
+    - ``0`` for blank/unrecognised orientations (usable fallback below explicitly angle-matched photos),
+    - ``1`` for known compatible but non-preferred orientations,
+    - ``>= 2`` for preferred orientations (higher = earlier in ``preferred_aspects``).
     """
-    asp = canonical_part(photo_aspect)
-    if not asp:
+    orient = canonical_orientation(photo_aspect)
+    if not orient:
         return 0
+    if aspect_hides_part(orient, group, region):
+        return -1
     prefs = preferred_aspects(region, group)
     for idx, token in enumerate(prefs):
-        if token in asp:
+        if orient == token:
             return len(prefs) - idx + 1
-    return 0
+    return 1
+
+
+def parse_negated_state(label, aspect=""):
+    """
+    Detect leading negation patterns in a morphology character-state label (e.g. ``"not concave"``,
+    ``"non-carinate"``, ``"without spines"``, ``"lacking setae"``, ``"no carina"``) and ``"absent"``
+    as the negation of ``"present"``, returning the normalized negated positive state or ``None``.
+    """
+    clean = canonical_part(label)
+    if not clean:
+        return None
+    if clean == "absent":
+        return "present"
+    match = _NEG_PREFIX_RE.match(clean)
+    if match:
+        state = canonical_part(match.group(1))
+        return state or None
+    match = _NON_HYPHEN_RE.match(clean)
+    if match:
+        state = canonical_part(match.group(1))
+        return state or None
+    return None
+
+
+def is_negated_state(label, aspect=""):
+    """True iff ``label`` represents a negated morphological character state."""
+    return parse_negated_state(label, aspect=aspect) is not None
+
+
+def contradicts_positive_state(positive_label, other_labels, aspect=""):
+    """
+    Evaluate whether another species' recorded labels ``other_labels`` for the same character confirm
+    that the species does NOT exhibit positive trait ``positive_label``.
+
+    Returns:
+    - ``"explicit_negation"``: highest-priority distractor when any label explicitly negates ``positive_label``
+      (e.g. ``"not concave"`` for ``"concave"``, or ``"absent"`` for ``"present"``).
+    - ``"contrasting_positive"``: valid distractor when no label matches ``positive_label`` and at least one
+      concrete non-negated contrasting state is recorded.
+    - ``None``: unsafe distractor (shares ``positive_label``, ``positive_label`` is itself negated/empty, or
+      ``other_labels`` only contains negations of unrelated states such as ``"not convex"`` for ``"concave"``).
+    """
+    pos = canonical_part(positive_label)
+    if not pos or is_negated_state(pos, aspect=aspect):
+        return None
+
+    has_explicit_negation = False
+    has_contrasting_positive = False
+    for raw in other_labels or ():
+        clean = canonical_part(raw)
+        if not clean:
+            continue
+        if clean == pos:
+            return None
+        neg_target = parse_negated_state(clean, aspect=aspect)
+        if neg_target is not None:
+            if neg_target == pos:
+                has_explicit_negation = True
+        else:
+            has_contrasting_positive = True
+
+    if has_explicit_negation:
+        return "explicit_negation"
+    if has_contrasting_positive:
+        return "contrasting_positive"
+    return None
+
+
+def is_valid_mcq_decoy(positive_label, candidate_label, aspect=""):
+    """
+    True iff ``candidate_label`` is an unambiguous false spotlight-MCQ decoy for positive state
+    ``positive_label``: allows concrete contrasting positive states and explicit negations of
+    ``positive_label`` itself, while rejecting ``positive_label`` and negations of unrelated states ``"not Y"``.
+    """
+    pos = canonical_part(positive_label)
+    cand = canonical_part(candidate_label)
+    if not pos or not cand or cand == pos or is_negated_state(pos, aspect=aspect):
+        return False
+    neg_target = parse_negated_state(cand, aspect=aspect)
+    if neg_target is not None:
+        return neg_target == pos
+    return True
 
 
 def pin_radius(body_part, body_region=""):

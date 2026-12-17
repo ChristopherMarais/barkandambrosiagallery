@@ -58,35 +58,21 @@ class AllModesLooksDifferentTests(GameCase):
         page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         return page, page[page.index('id="toolbar"'):page.index('id="focus-btn"')]
 
-    def test_all_modes_is_its_own_pill_before_the_four_games(self):
+    def test_mode_picker_dropdown_lists_the_games_in_order(self):
         _, bar = self.toolbar()
-        all_modes = re.search(r'<button[^>]*data-play="both"[^>]*>', bar).group(0)
-        self.assertIn('data-long="All modes"', all_modes)
-        self.assertIn('data-short="All"', all_modes)
-        self.assertIn("play-all", all_modes)
-        self.assertIn("border-dashed", all_modes)
-        self.assertIn('role="radio"', all_modes)
-        # the single games share one grey track; All modes sits outside it, first
-        track = bar[bar.index("bg-gray-100 rounded-lg"):]
-        self.assertNotIn('data-play="both"', track)
+        self.assertIn('data-testid="game-mode-picker"', bar)
+        self.assertIn('data-testid="gmp-select-all"', bar)
+        self.assertIn('data-testid="gmp-apply"', bar)
         for key in ("pair", "odd", "select", "classify"):
-            self.assertIn(f'data-play="{key}"', track)
-        self.assertLess(bar.index('data-play="both"'), bar.index('data-play="pair"'))
-        self.assertIn('role="radiogroup"', bar[:bar.index('data-play="both"')])   # still one choice of five
+            self.assertIn(f'data-gmp-mode="{key}"', bar)
+        self.assertLess(bar.index('data-gmp-mode="pair"'), bar.index('data-gmp-mode="odd"'))
+        self.assertLess(bar.index('data-gmp-mode="odd"'), bar.index('data-gmp-mode="select"'))
+        self.assertLess(bar.index('data-gmp-mode="select"'), bar.index('data-gmp-mode="classify"'))
 
-    def test_short_names_fit_a_phone(self):
-        _, bar = self.toolbar()
-        shorts = re.findall(r'data-short="([^"]+)"', bar)
-        self.assertEqual(shorts, ["All", "Similar", "Odd one", "Find all", "Name"])
-        self.assertTrue(all(len(s) <= 8 for s in shorts))
-
-    def test_the_feed_keeps_it_distinct_when_it_redraws_the_toolbar(self):
+    def test_the_feed_syncs_the_mode_picker_when_prefs_update(self):
         page, _ = self.toolbar()
         render = page[page.index("function renderPrefs"):page.index("async function savePrefs")]
-        self.assertIn('b.dataset.play === "both"', render)
-        self.assertIn("fi-rr-shuffle", render)            # a mixing icon on the pill
-        self.assertIn("border-dashed", render)            # dashed until it is the choice
-        self.assertIn('setAttribute("aria-checked"', render)
+        self.assertIn("window.GameModePicker.syncFromPrefs(p)", render)
 
 
 class NamesInCodeTests(GameCase):

@@ -12,7 +12,7 @@ from .areas import FLAG_IMAGES, area_required
 from .models import Beetles, GameReport
 
 # One line each, as in the game's report menu. The name is shown on the details page, so "Wrong name" is offered here.
-REASONS = [("wrong_label", "Wrong name"), ("bad_box", "Box doesn't fit"), ("bad_image", "Bad photo"),
+REASONS = [("wrong_label", "Wrong name"), ("bad_box", "Bad box"), ("bad_image", "Bad photo"),
            ("other", "Something else")]
 
 

@@ -77,6 +77,8 @@ class TaxonomyInlineEditTests(KnowledgeCase):
 
     def test_taxon_facts_script_passes_edit_mode_for_panels_and_handles_group_open(self):
         js = (STATIC / "js" / "taxon_facts.js").read_text(encoding="utf-8")
-        self.assertIn('fetch(inMode(url + "?panel=1"))', js)
+        self.assertIn('fetch(inMode(url + "?panel=1"),', js)
+        self.assertIn('credentials: "same-origin"', js)
+        self.assertIn('"X-Requested-With": "XMLHttpRequest"', js)
         self.assertIn("kg-confirm-dialog", js)
 

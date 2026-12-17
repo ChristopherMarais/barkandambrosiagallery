@@ -572,7 +572,9 @@ class GlancePageTests(KnowledgeCase):
         self.assertIn("purple", _extract_section(html, 'id="kg-traits"'))
 
         # Downgrading length fact f5 to medium hides Length from At a glance while keeping it in #kg-size!
-        KnowledgeFact.objects.filter(pk="f5").update(level="medium")
+        f5 = KnowledgeFact.objects.get(pk="f5")
+        f5.level = "medium"
+        f5.save(update_fields=["level"])
         panel_no_len = self.page("T-1", panel=1)
         self.assertEqual(panel_no_len.context["glance"]["length"], "")
         self.assertNotIn("2.2 mm", _extract_section(panel_no_len.content.decode(), 'data-testid="glance-collapsible"'))

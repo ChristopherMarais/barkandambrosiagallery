@@ -1,10 +1,10 @@
 {% comment %}
-One Morphology question card: either Format 1 ("check_photo" / Locate & Check) or Format 2 ("match_beetle" / Match the Beetle).
+One Morphology question card: either Format 1 ("check_photo" / Morpho Locate) or Format 2 ("match_beetle" / Morpho Pair).
 Rendered server-side and injected into #mg-card. Never reveals species name, correct option, or beetle ID before answering.
 {% endcomment %}
 {% if q %}
 {% if q.format == "check_photo" %}
-{% with part_label=q.body_part_display|default:q.body_part small_url=q.photo.small|default:q.crop_small large_url=q.photo.large|default:q.crop_large view_label=q.photo.view|default:q.aspect %}
+{% with part_label=q.body_part_display|default:q.body_part small_url=q.photo.small|default:q.crop_small large_url=q.photo.large|default:q.crop_large %}
 <form class="mg-card" method="post" action="{% url 'morph_game_answer' %}" data-mg="answer" data-format="check_photo" data-testid="mg-locate-card">{% csrf_token %}
   <input type="hidden" name="id" value="{{ q.id }}">
   <input type="hidden" name="seconds" value="">
@@ -16,6 +16,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
   <div class="mg-play-grid mg-play-grid--locate">
     <div class="mg-step-bar mg-area-prompt">
       {% if note %}<p class="mg-note" role="status">{{ note }}</p>{% endif %}
+      <div class="card-label">{{ q.mode_label|default:"Morpho Locate" }}</div>
       {% if q.needs_pin %}
       <p class="mg-step-prompt" data-testid="mg-pin-prompt">
         Tap {{ q.part_article|default:"a" }}
@@ -57,7 +58,6 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
 
     <div class="mg-play-media mg-area-media">
       <div class="mg-photo-wrap" data-mg="photo-wrap" data-crop-pad="0.25" data-needs-pin="{% if q.needs_pin %}1{% else %}0{% endif %}">
-        {% if view_label %}<span class="mg-view-pill">{{ view_label }}</span>{% endif %}
         <div class="mg-photo-top-right">
           <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" hidden>
             <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
@@ -65,7 +65,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
           <button type="button" class="mg-tool-btn mg-tool-icon-only mg-expand-btn hit-area" data-mg="zoom-open"
             data-zoom-src="{{ large_url|default:small_url }}"
             data-zoom-slot="0"
-            data-zoom-label="{{ part_label|capfirst }}{% if view_label %} &middot; {{ view_label }}{% endif %}"
+            data-zoom-label="{{ part_label|capfirst }}"
             title="Inspect specimen (Q)" aria-label="Inspect specimen">
             <i class="fi fi-rr-expand" aria-hidden="true"></i><kbd class="kbd" aria-hidden="true">Q</kbd>
           </button>
@@ -170,7 +170,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
   <div class="mg-play-grid mg-play-grid--match">
     <div class="mg-area-prompt">
       {% if note %}<p class="mg-note" role="status">{{ note }}</p>{% endif %}
-      <div class="card-label">Match the Beetle</div>
+      <div class="card-label">{{ q.mode_label|default:"Morpho Pair" }}</div>
       <h2 class="mg-ask">Which beetle matches this trait?</h2>
       <div class="mg-trait-chip-row">
         <div class="mg-trait-chip" data-testid="mg-trait-chip">
@@ -208,14 +208,13 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
       <fieldset class="mg-match-grid">
         <legend class="mg-sr">Choose the beetle matching this trait</legend>
         {% for p in q.photos %}
-        {% with p_small=p.small|default:p.crop_small p_large=p.large|default:p.crop_large p_view=p.view|default:p.aspect %}
+        {% with p_small=p.small|default:p.crop_small p_large=p.large|default:p.crop_large %}
         <label class="mg-match-tile" data-testid="mg-match-slot-{{ p.slot }}">
           <input type="radio" name="pick" value="slot:{{ p.slot }}">
           <span class="mg-match-frame">
             <img src="{{ p_small }}" data-large="{{ p_large }}" alt="Candidate beetle {{ forloop.counter }}" draggable="false" data-mg="photo-img">
             <span class="mg-tile-badges">
               <kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd>
-              {% if p_view %}<span class="mg-view-pill">{{ p_view }}</span>{% endif %}
             </span>
             <span class="mg-match-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
             {% if areas.game_flag %}
@@ -229,7 +228,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
             <button type="button" class="mg-tile-zoom hit-area" data-mg="zoom-open"
               data-zoom-src="{{ p_large|default:p_small }}"
               data-zoom-slot="{{ p.slot }}"
-              data-zoom-label="Candidate {{ forloop.counter }}{% if p_view %} &middot; {{ p_view }}{% endif %}"
+              data-zoom-label="Candidate {{ forloop.counter }}"
               title="Inspect specimen (Q)" aria-label="Inspect candidate {{ forloop.counter }}">
               <i class="fi fi-rr-expand" aria-hidden="true"></i>
             </button>

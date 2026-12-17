@@ -77,30 +77,35 @@ class PlayNavAndHomeRedesignTests(ReadingCase):
         self.assertIn('data-testid="periods"', page)
 
     def test_check_the_source_is_integrated_into_in_game_mode_bar(self):
-        from beetlesgallery.beetles_app.models import GamePreference
+        from django.core.cache import cache
 
-        # Locked at Level 1: Fact Check tab renders as a locked button instead of a clickable link
+        from beetlesgallery.beetles_app.models import GamePreference, KnowledgeFact
+
+        # Locked at Level 1: Fact Check entry in the mode picker is locked with full word Level 6
         play_locked = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
-        self.assertIn('data-testid="play-mode-source"', play_locked)
-        self.assertIn('data-locked-extra="source"', play_locked)
+        self.assertIn('data-testid="gmp-item-source"', play_locked)
+        self.assertIn('data-gmp-locked="1"', play_locked)
+        self.assertIn("Level 6", play_locked)
 
-        # Once unlocked (Level 6 / granted), Fact Check renders as a clickable link in the mode bar
+        # Once unlocked (Level 6 / granted), Fact Check is selectable in the mode picker
         GamePreference.objects.update_or_create(player=self.anna, defaults={"granted_perks": ["fact_check"]})
         play = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
-        self.assertIn('data-testid="play-mode-source"', play)
-        self.assertIn(f'href="{reverse("fact_game")}"', play)
+        self.assertIn('data-gmp-only="source"', play)
+        self.assertIn(f'data-gmp-url="{reverse("fact_game")}"', play)
 
         source = self.client.get(reverse("fact_game")).content.decode()
-        self.assertIn('data-testid="fg-mode-bar"', source)
-        for label in ("All modes", "Similarity", "Odd One Out", "Find Them All", "Naming", "Fact Check"):
+        self.assertIn('data-testid="game-mode-picker"', source)
+        for label in ("Similarity", "Odd One Out", "Find Them All", "Naming", "Fact Check"):
             self.assertIn(label, source)
 
-        # When no groups are open, Fact Check disappears from Play toolbar; Fact Check page keeps mode switcher so players can leave
+        # When zero KG facts are loaded, Fact Check disappears from Play picker; Fact Check page keeps mode switcher so players can leave
         KnowledgeOpenGroup.objects.all().delete()
+        KnowledgeFact.objects.all().delete()
+        cache.clear()
         play_closed = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
-        self.assertNotIn('data-testid="play-mode-source"', play_closed)
+        self.assertNotIn('data-testid="gmp-item-source"', play_closed)
         source_closed = self.client.get(reverse("fact_game")).content.decode()
-        self.assertIn('data-testid="fg-mode-bar"', source_closed)
+        self.assertIn('data-testid="game-mode-picker"', source_closed)
         self.assertNotIn('data-testid="fg-focus-btn"', source_closed)
         self.assertIn("There is nothing to read yet", source_closed)
 

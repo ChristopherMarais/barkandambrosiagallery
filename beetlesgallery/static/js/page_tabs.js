@@ -9,8 +9,8 @@
 
   const STORAGE_KEY = "bag:tab-slide";
   const FRESH_MS = 3000;
-  const PROGRESS_GRACE_MS = 120;
-  const SPINNER_GRACE_MS = 240;
+  const PROGRESS_GRACE_MS = 40;
+  const SPINNER_GRACE_MS = 100;
   const LOADING_SAFETY_MS = 15000;
   const FAVICON_SIZE = 64;
   const FAVICON_FRAME_COUNT = 12;
@@ -176,6 +176,7 @@
       const url = new URL(href, window.location.href);
       if (url.origin !== window.location.origin) return null;
       if (url.href === window.location.href) return null;
+      if (url.pathname === window.location.pathname && url.search === window.location.search && url.hash) return null;
       if (SKIP_NAV.test(url.pathname + url.search)) return null;
       return url.href;
     } catch (_) {
@@ -183,16 +184,23 @@
     }
   }
 
-  function revealLoadingOverlay() {
+  function revealLoadingOverlay(immediate) {
     const overlay = document.getElementById("nav-loading-indicator");
     setTabLoading(true);
     if (!overlay) return;
+    if (immediate) {
+      overlay.classList.add("is-visible");
+      overlay.hidden = false;
+      return;
+    }
     overlay.hidden = false;
     void overlay.offsetWidth;
     if (isLoading) overlay.classList.add("is-visible");
   }
 
   function showPageLoading(immediate) {
+    const overlay = document.getElementById("nav-loading-indicator");
+    const alreadyVisible = isLoading && overlay && !overlay.hidden && overlay.classList.contains("is-visible");
     isLoading = true;
     const bar = document.getElementById("nav-progress");
     if (progressTimer) {
@@ -207,19 +215,22 @@
       clearTimeout(safetyTimer);
       safetyTimer = null;
     }
-    if (immediate) {
+    if (immediate || alreadyVisible) {
       if (bar) bar.classList.add("is-loading");
-      revealLoadingOverlay();
+      revealLoadingOverlay(true);
     } else {
       if (bar) {
         progressTimer = setTimeout(() => {
           progressTimer = null;
-          if (isLoading) bar.classList.add("is-loading");
+          if (isLoading) {
+            bar.classList.add("is-loading");
+            setTabLoading(true);
+          }
         }, PROGRESS_GRACE_MS);
       }
       spinnerTimer = setTimeout(() => {
         spinnerTimer = null;
-        if (isLoading) revealLoadingOverlay();
+        if (isLoading) revealLoadingOverlay(false);
       }, SPINNER_GRACE_MS);
     }
     safetyTimer = setTimeout(hidePageLoading, LOADING_SAFETY_MS);
@@ -427,11 +438,11 @@
 
         if (isLink) {
           const href = seg.getAttribute("href");
-          if (!href || href.startsWith("#")) return;
+          if (!isNavigableUrl(href)) return;
           if (!reducedMotion()) {
             writeSaved({ group: key, fromLeft, fromWidth, done: false, ts: Date.now() });
           }
-          startNavProgress();
+          showPageLoading(true);
         }
       });
     });
@@ -468,7 +479,11 @@
         });
         a.classList.add("bg-gray-200", "font-semibold");
       }
-      startNavProgress();
+      if (a.classList.contains("tab-segment") || navContainer) {
+        showPageLoading(true);
+      } else {
+        startNavProgress();
+      }
     });
 
     // Show loading feedback on standard GET filter/search forms (skip AJAX forms and downloads)

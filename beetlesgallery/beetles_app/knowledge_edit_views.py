@@ -16,7 +16,7 @@ from urllib.parse import quote
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.http import Http404, HttpResponseBadRequest, JsonResponse, StreamingHttpResponse
 from django.shortcuts import redirect, render
@@ -30,7 +30,7 @@ from .areas import FACT_EDIT_AREAS, FACTS, LABELS, TAXONOMY_BROWSE, area_require
 from .knowledge_models import KnowledgeComment, KnowledgeEdit, KnowledgeVote, TaxonEditLock
 from .knowledge_people import Refused, SECTION_AREAS, can_edit_section, editable_sections, is_editor, shown_name
 from .knowledge_sheet import cell
-from .knowledge_views import Echo, card, get_fact, tree_at
+from .knowledge_views import Echo, _no_store_fragment, card, get_fact, tree_at
 from .knowledge_words import ADD, ADDABLE, WRITTEN, boxes
 from .site_sections import TAB_CURRENT_KEY, TAB_URLS_KEY
 
@@ -75,30 +75,35 @@ def taxon_edit_lock(request):
     subject = payload.get("subject", "")
     if not subject or edits.taxon_name(subject) is None:
         return JsonResponse({"ok": False, "error": "Invalid taxon."}, status=400)
-    with transaction.atomic():
-        TaxonEditLock.cleanup_expired_locks()
-        lock = (
-            TaxonEditLock.objects.select_for_update()
-            .select_related("locked_by")
-            .filter(subject=subject)
-            .first()
-        )
-        if lock is None:
-            TaxonEditLock.objects.create(subject=subject, locked_by=request.user)
-            return JsonResponse({"ok": True, "subject": subject, "locked_by": shown_name(request.user.username), "own": True})
-        if lock.is_expired():
-            lock.locked_by = request.user
-            lock.locked_at = timezone.now()
-            lock.save(update_fields=["locked_by", "locked_at", "updated_at"])
-            return JsonResponse({"ok": True, "subject": subject, "locked_by": shown_name(request.user.username), "own": True})
-        if lock.locked_by_id == request.user.pk:
-            lock.save(update_fields=["updated_at"])
-            return JsonResponse({"ok": True, "subject": subject, "locked_by": shown_name(request.user.username), "own": True})
-        holder = shown_name(lock.locked_by.username)
-        return JsonResponse(
-            {"ok": False, "subject": subject, "locked_by": holder, "error": f"Locked for editing by {holder}."},
-            status=409,
-        )
+    for _ in range(2):
+        try:
+            with transaction.atomic():
+                TaxonEditLock.cleanup_expired_locks()
+                lock = (
+                    TaxonEditLock.objects.select_for_update()
+                    .select_related("locked_by")
+                    .filter(subject=subject)
+                    .first()
+                )
+                if lock is None:
+                    TaxonEditLock.objects.create(subject=subject, locked_by=request.user)
+                    return JsonResponse({"ok": True, "subject": subject, "locked_by": shown_name(request.user.username), "own": True})
+                if lock.is_expired():
+                    lock.locked_by = request.user
+                    lock.locked_at = timezone.now()
+                    lock.save(update_fields=["locked_by", "locked_at", "updated_at"])
+                    return JsonResponse({"ok": True, "subject": subject, "locked_by": shown_name(request.user.username), "own": True})
+                if lock.locked_by_id == request.user.pk:
+                    lock.save(update_fields=["updated_at"])
+                    return JsonResponse({"ok": True, "subject": subject, "locked_by": shown_name(request.user.username), "own": True})
+                holder = shown_name(lock.locked_by.username)
+                return JsonResponse(
+                    {"ok": False, "subject": subject, "locked_by": holder, "error": f"Locked for editing by {holder}."},
+                    status=409,
+                )
+        except IntegrityError:
+            continue
+    return JsonResponse({"ok": False, "error": "Could not acquire editing lock. Please try again."}, status=409)
 
 
 @area_required(FACT_EDIT_AREAS, on_denied="json")
@@ -121,11 +126,11 @@ def fact_edit(request, fact_id):
     fact, kind = get_fact(fact_id), request.POST.get("kind", "")
     if not can_edit_section(request.user, fact.section):
         area_key = SECTION_AREAS.get(fact.section, FACTS)
-        return render(
+        return _no_store_fragment(render(
             request, IN_POPUP,
             {"area": LABELS.get(area_key, area_key), "can_request": True},
             status=403,
-        )
+        ))
     holder = TaxonEditLock.active_holder(fact.subject)
     if holder and holder.locked_by_id != request.user.pk:
         who = shown_name(holder.locked_by.username)
@@ -158,11 +163,11 @@ def fact_add(request):
     kind = ADD.get(sent.get("predicate", ""))
     if kind and not can_edit_section(request.user, kind.section):
         area_key = SECTION_AREAS.get(kind.section, FACTS)
-        return render(
+        return _no_store_fragment(render(
             request, IN_POPUP,
             {"area": LABELS.get(area_key, area_key), "can_request": True},
             status=403,
-        )
+        ))
     allowed_sections = editable_sections(request.user)
     allowed_kinds = [one for one in ADDABLE if one.section in allowed_sections]
     holder = TaxonEditLock.active_holder(subject)
@@ -173,7 +178,7 @@ def fact_add(request):
             context.update(error=f"This taxon is currently locked for editing by {locked_by}.", draft=sent)
             if kind:
                 context["boxes"] = boxes(kind.predicate, kind.section, context.get("draft"))
-            return render(request, "beetles/includes/fact_add.html", context, status=409)
+            return _no_store_fragment(render(request, "beetles/includes/fact_add.html", context, status=409))
         try:
             edit = edits.suggest(request.user, KnowledgeEdit.Kind.ADD, subject=subject, predicate=sent.get("predicate", ""),
                                  typed=_typed(request), **{one: sent.get(one, "") for one in TYPED})
@@ -183,7 +188,7 @@ def fact_add(request):
             return card(request, get_fact(edit.fact_id), done="Added.", changed=True)
     if kind:
         context["boxes"] = boxes(kind.predicate, kind.section, context.get("draft"))
-    return render(request, "beetles/includes/fact_add.html", context, status=400 if context.get("error") else 200)
+    return _no_store_fragment(render(request, "beetles/includes/fact_add.html", context, status=400 if context.get("error") else 200))
 
 
 @area_required(TAXONOMY_BROWSE)

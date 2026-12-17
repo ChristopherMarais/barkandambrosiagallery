@@ -45,7 +45,7 @@
     </p>
   </details>
 
-  <details class="group mb-8" open data-testid="section" id="reports">
+  <details class="group mb-8" data-testid="section" id="reports" {% if request.GET.reports_page or request.GET.reports_sort %}open{% endif %}>
   <summary class="cursor-pointer list-none flex items-center gap-2 mb-2"><i class="fi fi-rr-angle-small-right group-open:rotate-90 transition-transform text-gray-400"></i><h3 class="inline text-lg font-semibold text-gray-900">Open player reports <span class="text-sm font-normal text-gray-500">({{ open_reports.paginator.count|digit_groups }})</span></h3></summary>
   <p class="text-xs text-gray-500 mb-3">
     Reported ROIs are not used to score anyone until resolved, and the reporter's answer on them is held.

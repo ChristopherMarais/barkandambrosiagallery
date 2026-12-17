@@ -284,7 +284,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
                         class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-xs text-gray-700 focus:border-gray-500" data-testid="ai-flag-note">
                     <div class="flex flex-wrap gap-2">
                         <button type="button" class="ai-flag-reason btn-secondary text-xs" data-reason="wrong_label" data-testid="ai-flag-wrong-name">Wrong name</button>
-                        <button type="button" class="ai-flag-reason btn-secondary text-xs" data-reason="bad_box" data-testid="ai-flag-bad-box">Box doesn't fit</button>
+                        <button type="button" class="ai-flag-reason btn-secondary text-xs" data-reason="bad_box" data-testid="ai-flag-bad-box">Bad box</button>
                     </div>
                 </div>
             </div>
@@ -1713,9 +1713,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     btn.className = "cls-pill h-8 px-3 gap-2 bg-gray-100 hover:bg-gray-200 text-xs font-medium transition-colors border border-transparent focus:border-gray-500";
                     const dot = document.createElement('span');
                     dot.className = 'w-2.5 h-2.5 rounded-full shrink-0';
-                    dot.style.backgroundColor = getDetectionColor(det);
                     if (isUnrecognised(det)) {
-                        dot.style.boxShadow = '0 0 0 1px #ffffff, 0 0 0 2px #111827';
+                        dot.style.backgroundColor = '#ffffff';
+                        dot.style.border = '1.5px solid #111827';
+                    } else {
+                        dot.style.backgroundColor = getDetectionColor(det);
                     }
                     const labelSpan = document.createElement('span');
                     labelSpan.textContent = displayLabel(det);

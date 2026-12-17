@@ -292,8 +292,8 @@ BADGES = OrderedDict([
     ("leap", ("Leap beetle", "Play on 29 February", "fi-rr-frog", True)),
     ("fullmoon", ("Full moon", "Play on a night of the full moon", "fi-rr-moon-stars", True)),
     # Orientation & Morphology badges
-    ("orient1", ("First view", "Classify your first beetle orientation", "fi-rr-compass", True)),
-    ("orient50", ("Sharp angle", "Classify 50 beetle orientations", "fi-rr-compass", True)),
+    ("orient1", ("First view", "Classify your first beetle orientation", "fi-rr-eye", True)),
+    ("orient50", ("Sharp angle", "Classify 50 beetle orientations", "fi-rr-camera-rotate", True)),
     ("orient_proven", ("Orientation spotter", "Become a proven Orientation player", "fi-rr-badge-check", False)),
     ("morph1", ("First trait", "Answer your first Morphology question", "fi-rr-marker", True)),
     ("morph50", ("Body mapper", "Answer 50 Morphology questions", "fi-rr-marker", True)),
@@ -872,8 +872,11 @@ def recap(player, since, until=None):
     f_right = f_done.filter(Q(proof=True) | Q(source_shown=False, right=True)).count()
     f_skipped = f_sit.filter(choice__in=(FactGameAnswer.Choice.SKIP, FactGameAnswer.Choice.NO_ACCESS)).count()
 
-    # the badges worked out twice, now and before the sitting (inside the loop it was twice per badge: seconds)
-    have, had = earned_badges(player), earned_badges(player, before=since)
+    # Compare earned_badges at both endpoints with explicit cutoffs so already-owned non-timestamped
+    # badges (expert, splitter, lumpsplit, king, *_proven, etc.) never re-trigger as "New badge".
+    until_ts = until or timezone.now()
+    have = earned_badges(player, before=until_ts + timedelta(microseconds=1))
+    had = earned_badges(player, before=since)
     new = [
         {"key": key, "name": BADGES[key][0], "how": BADGES[key][1], "icon": BADGES[key][2], "tier": badge_tier(key)}
         for key in BADGES if key in have and key not in had

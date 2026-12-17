@@ -1,6 +1,8 @@
 """
 Views and JSON/export endpoints for the Morphology game (docs/morph_game.md):
-- /game/morphology/                     Main game page (Locate & Check + Match the Beetle)
+- /game/morphology/                     Main Morphology page (honors ?submode=locate|match|pair)
+- /game/morphology/locate/              Dedicated Morpho Locate page (check_photo)
+- /game/morphology/pair/                Dedicated Morpho Pair page (match_beetle)
 - /game/morphology/next/                POST: next question card HTML
 - /game/morphology/answer/              POST: submit answer + pin, return result card + updated stats + events
 - /game/morphology/flag/                POST: post-answer flag on the underlying KG morphology fact
@@ -128,32 +130,60 @@ def _sync_group_preference(user, raw, info):
     return clean
 
 
-def _filters(request, info=None):
-    """Resolve (submode, region, group) from POST overrides, session, and shared GamePreference."""
+def _active_submode(submode):
+    """Map internal canonical submode ('locate' / 'match' / '') to public active_submode ('locate' / 'pair' / '')."""
+    if submode == "locate":
+        return "locate"
+    if submode == "match":
+        return "pair"
+    return ""
+
+
+def _page_title(submode):
+    """Display title for the active Morphology mode."""
+    if submode == "locate":
+        return rules.MODE_LABELS[rules.CHECK_PHOTO]
+    if submode == "match":
+        return rules.MODE_LABELS[rules.MATCH_BEETLE]
+    return "Morphology"
+
+
+def _filters(request, info=None, forced_submode=None):
+    """Resolve (submode, region, group) from forced route, POST/GET overrides, session, and shared GamePreference."""
     if info is None:
         info = game_levels.for_player(request.user)
 
-    if "submode" in request.POST:
-        raw_sub = request.POST["submode"].strip().lower()
-        request.session[SUBMODE_KEY] = raw_sub if raw_sub in ("locate", "match") else ""
+    if forced_submode is not None:
+        submode = rules.canonical_submode(forced_submode)
+        if request.session.get(SUBMODE_KEY) != submode:
+            request.session[SUBMODE_KEY] = submode
+    elif "submode" in request.POST:
+        submode = rules.canonical_submode(request.POST["submode"])
+        request.session[SUBMODE_KEY] = submode
+    elif "submode" in request.GET:
+        submode = rules.canonical_submode(request.GET["submode"])
+        request.session[SUBMODE_KEY] = submode
+    else:
+        submode = rules.canonical_submode(request.session.get(SUBMODE_KEY, ""))
+
     if "region" in request.POST:
         raw_reg = request.POST["region"].strip().lower()
         request.session[REGION_KEY] = raw_reg if raw_reg in _BODY_GROUP_LABELS else ""
     if "group" in request.POST:
         raw_grp = _sync_group_preference(request.user, request.POST["group"].strip()[:120], info)
         request.session[GROUP_KEY] = raw_grp
-        return request.session.get(SUBMODE_KEY, ""), request.session.get(REGION_KEY, ""), raw_grp
+        return submode, request.session.get(REGION_KEY, ""), raw_grp
 
     saved = fact_game.player_focus_group(request.user, info=info)
     if saved:
         clean_saved = _allowed_group(saved, info)
         request.session[GROUP_KEY] = clean_saved
-        return request.session.get(SUBMODE_KEY, ""), request.session.get(REGION_KEY, ""), clean_saved
+        return submode, request.session.get(REGION_KEY, ""), clean_saved
 
     # No active GamePreference focus: clear any stale or locked session group
     if request.session.get(GROUP_KEY):
         request.session[GROUP_KEY] = ""
-    return request.session.get(SUBMODE_KEY, ""), request.session.get(REGION_KEY, ""), ""
+    return submode, request.session.get(REGION_KEY, ""), ""
 
 
 def _focus_label(region, group):
@@ -213,13 +243,13 @@ def _serve_crop(roi, size):
     return response
 
 
-@area_required(GAME_PLAY)
-def page(request):
-    """Main Morphology game page."""
+def _render_page(request, *, forced_submode=None):
+    """Shared renderer for /game/morphology/, /game/morphology/locate/, and /game/morphology/pair/."""
     info = game_levels.for_player(request.user)
     if _morph_locked(info):
         return redirect("game_unlocks")
-    submode, region, group = _filters(request, info=info)
+    submode, region, group = _filters(request, info=info, forced_submode=forced_submode)
+    active_submode = _active_submode(submode)
     is_available = morph_game.available()
     active_rank, _, active_value = group.partition(":") if group else ("", "", "")
     available_games = set(game_levels.games(info["perks"]))
@@ -248,6 +278,9 @@ def page(request):
         focus_label = _focus_label(region, group)
     orient_url, orient_on = _orient_nav_context()
     context = {
+        "page_title": _page_title(submode),
+        "active_submode": active_submode,
+        "locked_submode": active_submode if forced_submode is not None else "",
         "available": is_available,
         "initial_card": initial_card,
         "level_pct": prog_payload["level_pct"],
@@ -287,6 +320,24 @@ def page(request):
         **morph_game.player_stats(request.user),
     }
     return render(request, "beetles/morph_game.html", context)
+
+
+@area_required(GAME_PLAY)
+def page(request):
+    """Main Morphology game page (honors ?submode=locate|match|pair)."""
+    return _render_page(request)
+
+
+@area_required(GAME_PLAY)
+def locate_page(request):
+    """Dedicated Morpho Locate game page (check_photo)."""
+    return _render_page(request, forced_submode="locate")
+
+
+@area_required(GAME_PLAY)
+def pair_page(request):
+    """Dedicated Morpho Pair game page (match_beetle)."""
+    return _render_page(request, forced_submode="pair")
 
 
 @area_required(GAME_PLAY, on_denied="json")

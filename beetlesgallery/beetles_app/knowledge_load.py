@@ -412,6 +412,9 @@ def load(folder, version, say=lambda text: None):
         say("What people changed...")
         knowledge_edits.after_load(shown)
         release = KnowledgeRelease.objects.create(version=version, facts=n_facts, sources=n_sources)
+        from . import taxonomy_cache
+        taxonomy_cache.bump_facts_version(warm=False)
+        transaction.on_commit(taxonomy_cache.bump_facts_version)
     with connection.cursor() as cursor:
         cursor.execute(f"ANALYZE {fact_table}, {evidence_table}")
     return release, hidden
