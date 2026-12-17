@@ -24,18 +24,14 @@ from beetlesgallery.beetles_app import (
     bulk_validate,
     orient_game,
     orient_game_rules as rules,
-    orient_game_scores,
 )
 from beetlesgallery.beetles_app.models import (
     AreaGrant,
-    Beetles,
     GameAnswer,
     GameRound,
-    ImageAsset,
     ImageLock,
     ModelPrediction,
     OrientGameAnswer,
-    OrientGamePlayer,
     OrientReview,
     PlayerSkill,
 )
