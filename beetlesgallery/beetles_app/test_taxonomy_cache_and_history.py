@@ -29,6 +29,7 @@ from beetlesgallery.beetles_app import (
     knowledge_people,
     taxonomy_cache,
 )
+from beetlesgallery.beetles_app.knowledge_views import get_fact
 from beetlesgallery.beetles_app.models import (
     AreaGrant,
     KnowledgeEdit,
@@ -263,7 +264,7 @@ class TaxonomyCacheHitsAndInvalidationTests(KnowledgeCase):
             self.assertNotIn(table, warm_grp_sql)
 
         # Accepting an editor correction immediately invalidates facts_ver so the updated text renders at once
-        fact = KnowledgeFact.objects.get(pk="f1")
+        fact = get_fact("f1")
         edit = knowledge_edits.suggest(
             self.editor,
             KnowledgeEdit.Kind.CORRECT,
