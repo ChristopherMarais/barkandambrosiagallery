@@ -18,7 +18,7 @@
   </summary>
   <div class="gmp-menu" data-testid="gmp-menu" role="region" aria-label="Game selection">
     <div class="gmp-menu-head">
-      <span class="gmp-menu-title">Game mix</span>
+      <span class="gmp-menu-title">Game modes</span>
       <button type="button" class="gmp-select-all" data-gmp-select-all data-testid="gmp-select-all">Select All</button>
     </div>
     <ul class="gmp-list" data-testid="gmp-list">
@@ -42,7 +42,7 @@
             name="selected_modes"
             value="{{ m.key }}"
             {% if m.checked %}checked{% endif %}
-            aria-label="Include {{ m.name }} in mix"
+            aria-label="Include {{ m.name }} in game modes"
           >
         </label>
         <button

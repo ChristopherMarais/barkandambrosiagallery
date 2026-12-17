@@ -1465,7 +1465,7 @@ def _prefs(player):
 @_timed
 def game_prefs(request):
     """
-    Change the active game mix (selected_modes or legacy play_mode) or the focus from the feed. Each only if unlocked.
+    Change the active game modes (selected_modes or legacy play_mode) or the focus from the feed. Each only if unlocked.
     Body: {"selected_modes": [...]} and/or {"play_mode": ...} and/or {"focus_rank": ..., "focus_value": ...}.
     """
     from .models import GamePreference
