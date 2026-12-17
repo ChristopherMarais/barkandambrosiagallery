@@ -69,6 +69,7 @@ class ListTests(SimpleTestCase):
             "/taxonomy/species/X/": ("taxonomy", "browse"),
             "/taxonomy/edit/": ("taxonomy", "edit"),
             "/taxonomy/edits/": ("taxonomy", "edit"),
+            "/tools/key/": ("ai", "key"),
             "/tools/predictions/0b0b0b0b-0000-0000-0000-000000000000/": ("ai", "predictions"),
             "/game/leaderboard/": ("game", "statistics"),
             "/game/report/": ("game", "statistics"),
@@ -159,7 +160,7 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
         su = self.superuser
         self.assertEqual(keys(section_tabs("/beetles/", su)), ["browse", "annotate", "bulk_validate", "data"])
         self.assertEqual(keys(section_tabs("/taxonomy/", su)), ["browse", "edit", "data"])
-        self.assertEqual(keys(section_tabs("/tools/classify/", su)), ["identify", "predictions"])
+        self.assertEqual(keys(section_tabs("/tools/classify/", su)), ["identify", "key", "predictions"])
         self.assertEqual(keys(section_tabs("/accounts/me/", su)),
                          ["account", "data", "access_requests", "access", "site_notice"])
         self.assertEqual(keys(section_tabs("/game/", self.user)),

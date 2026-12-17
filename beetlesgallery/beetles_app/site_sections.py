@@ -91,6 +91,7 @@ SECTIONS = (
     )),
     Section("ai", "AI identification", "fi-rr-sparkles", "Identify a beetle from a photo with IBBI-AI.", (
         Tab("identify", "Identify", "tool_classify", ("/tools/classify/",), AI_IDENTIFY),
+        Tab("key", "Key", "ai_key", ("/tools/key/",), SUPERUSER),
         Tab("predictions", "Data", "upload_predictions", ("/tools/predictions/",), PREDICTIONS),
     )),
     # Play (Beetle Detective): sidebar says "Play"; tabs at the top switch between Play, Statistics, Unlocks,
