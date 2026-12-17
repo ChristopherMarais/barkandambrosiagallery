@@ -193,7 +193,8 @@ class SharedDropdownAndUnifiedExitModalTests(GameCase):
                     # Shared multi-select Game Selection dropdown in easiest -> hardest order
                     self.assertIn('data-testid="game-mode-picker"', html)
                     self.assertIn('data-testid="gmp-select-all"', html)
-                    self.assertIn('data-testid="gmp-apply"', html)
+                    self.assertIn('data-testid="gmp-apply">Apply</button>', html)
+                    self.assertNotIn("Apply mix", html)
                     markers = [f'data-testid="gmp-item-{k}"' for k in game_levels.ALL_GAME_MODE_KEYS]
                     positions = [html.index(m) for m in markers]
                     self.assertEqual(positions, sorted(positions))
