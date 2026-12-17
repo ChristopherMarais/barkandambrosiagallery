@@ -31,6 +31,7 @@ from beetlesgallery.beetles_app.models import (
     KnowledgeEvidence,
     KnowledgeFact,
     KnowledgeSource,
+    KnowledgeTaxon,
 )
 from beetlesgallery.beetles_app.test_knowledge import KnowledgeCase, small_release
 from beetlesgallery.beetles_app.test_knowledge_shared import family_release, unanimous_release
