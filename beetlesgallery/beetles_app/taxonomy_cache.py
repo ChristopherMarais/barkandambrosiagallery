@@ -331,6 +331,26 @@ def get_overview():
     return subfamilies
 
 
+def get_flagged_subjects():
+    """Return sorted list of subjects with active flagged facts, cached under facts_ver."""
+    facts_ver = get_facts_version()
+    cache_key = f"taxonomy:flagged_subjects:{facts_ver}"
+    try:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return cached
+    except Exception:
+        pass
+
+    from . import knowledge
+    subjects = sorted(knowledge.flagged_subjects())
+    try:
+        cache.set(cache_key, subjects, CACHE_TTL)
+    except Exception:
+        pass
+    return subjects
+
+
 # --- Species images (per-species cached + single-query batch warmer) ---------------------------------
 
 def _detail_url_template():

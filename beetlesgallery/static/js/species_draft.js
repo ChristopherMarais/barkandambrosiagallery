@@ -20,9 +20,15 @@
     status: null,
     speciesCache: {},
     speciesFetching: {},
+    speciesFetchFailedAt: {},
     applyingDom: false,
+    decoratePending: false,
+    decorateRafId: null,
     panelObserver: null
   };
+
+  var PANEL_OBSERVER_OPTS = { childList: true, subtree: true };
+  var FETCH_RETRY_COOLDOWN_MS = 5000;
 
   var ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   function esc(val) {
@@ -286,11 +292,19 @@
     if (!speciesId) return;
     if (!force && state.speciesCache[speciesId]) return;
     if (state.speciesFetching[speciesId]) return;
+    if (!force && state.speciesFetchFailedAt[speciesId] &&
+        (Date.now() - state.speciesFetchFailedAt[speciesId]) < FETCH_RETRY_COOLDOWN_MS) {
+      return;
+    }
     state.speciesFetching[speciesId] = true;
     apiGet(STATUS_URL + "?species_id=" + encodeURIComponent(speciesId))
       .then(function (res) {
         delete state.speciesFetching[speciesId];
-        if (!res.ok || !res.data || !res.data.can_edit_species) return;
+        if (!res.ok || !res.data || !res.data.can_edit_species) {
+          state.speciesFetchFailedAt[speciesId] = Date.now();
+          return;
+        }
+        delete state.speciesFetchFailedAt[speciesId];
         state.status = res.data;
         state.speciesCache[speciesId] = {
           species: res.data.species || null,
@@ -301,11 +315,65 @@
       })
       .catch(function () {
         delete state.speciesFetching[speciesId];
+        state.speciesFetchFailedAt[speciesId] = Date.now();
       });
+  }
+
+  function observePanel() {
+    var panel = document.getElementById("species-detail-panel");
+    if (!panel || !state.panelObserver || !state.active) return;
+    state.panelObserver.observe(panel, PANEL_OBSERVER_OPTS);
+  }
+
+  function withPanelObserverPaused(fn) {
+    var obs = state.panelObserver;
+    if (obs) {
+      obs.disconnect();
+      obs.takeRecords();
+    }
+    state.applyingDom = true;
+    try {
+      return fn();
+    } finally {
+      state.applyingDom = false;
+      if (obs && state.panelObserver === obs && state.active) {
+        obs.takeRecords();
+        observePanel();
+      }
+    }
+  }
+
+  function cancelScheduledDecorate() {
+    if (state.decorateRafId !== null) {
+      if (typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(state.decorateRafId);
+      } else {
+        clearTimeout(state.decorateRafId);
+      }
+      state.decorateRafId = null;
+    }
+    state.decoratePending = false;
+  }
+
+  function scheduleDecorateDetailPanel() {
+    if (!state.active || !state.canEdit || !state.status || state.applyingDom || state.decoratePending) return;
+    state.decoratePending = true;
+    var run = function () {
+      state.decorateRafId = null;
+      state.decoratePending = false;
+      if (!state.active || state.applyingDom) return;
+      decorateDetailPanel();
+    };
+    if (typeof requestAnimationFrame === "function") {
+      state.decorateRafId = requestAnimationFrame(run);
+    } else {
+      state.decorateRafId = setTimeout(run, 0);
+    }
   }
 
   function decorateDetailPanel() {
     if (!state.active || !state.canEdit || !state.status || state.applyingDom) return;
+    cancelScheduledDecorate();
     var speciesId = currentOpenSpeciesId();
     if (!speciesId) return;
 
@@ -313,13 +381,10 @@
       fetchSpeciesDetails(speciesId, false);
     }
 
-    state.applyingDom = true;
-    try {
+    withPanelObserverPaused(function () {
       decorateTaxonomyDetails(speciesId);
       decorateSynonymsSection(speciesId);
-    } finally {
-      state.applyingDom = false;
-    }
+    });
   }
 
   function decorateTaxonomyDetails(speciesId) {
@@ -328,17 +393,33 @@
     var body = sec.querySelector(".kg-collapsible-body");
     if (!body) return;
 
-    var oldBar = body.querySelector("[data-sd-species-toolbar]");
-    if (oldBar) oldBar.remove();
-    var oldPreview = body.querySelector("[data-sd-species-preview]");
-    if (oldPreview) oldPreview.remove();
-
     var blocked = isLockedByOther();
-    var staged = state.status && state.status.is_mine ? findStagedSpeciesEdit(speciesId) : null;
+    var lockedBy = (state.status && state.status.locked_by) || "";
+    var isMine = Boolean(state.status && state.status.is_mine);
+    var staged = isMine ? findStagedSpeciesEdit(speciesId) : null;
+    var wantsPreview = Boolean(staged && staged.diffs && staged.diffs.length > 0);
+    var renderKey = JSON.stringify([
+      speciesId,
+      blocked ? 1 : 0,
+      lockedBy,
+      isMine ? 1 : 0,
+      staged ? { id: staged.id, u: staged.updated_at || "", d: staged.diffs || [] } : null
+    ]);
+
+    var oldBar = body.querySelector("[data-sd-species-toolbar]");
+    var oldPreview = body.querySelector("[data-sd-species-preview]");
+    if (oldBar && oldBar.getAttribute("data-sd-render-key") === renderKey &&
+        wantsPreview === Boolean(oldPreview)) {
+      return;
+    }
+
+    if (oldBar) oldBar.remove();
+    if (oldPreview) oldPreview.remove();
 
     var toolbar = document.createElement("div");
     toolbar.className = "sd-inline-toolbar";
     toolbar.setAttribute("data-sd-species-toolbar", speciesId);
+    toolbar.setAttribute("data-sd-render-key", renderKey);
 
     var metaHtml = staged
       ? '<span class="sd-pill sd-pill--draft" data-testid="sd-species-draft-badge">Draft: ' + (staged.diffs || []).length + ' change' + ((staged.diffs || []).length === 1 ? '' : 's') + '</span>' +
@@ -348,11 +429,11 @@
     toolbar.innerHTML =
       '<div class="sd-inline-meta">' + metaHtml + '</div>' +
       '<button type="button" class="sd-btn-xs" data-sd-action="edit-species" data-species-id="' + esc(speciesId) + '" data-testid="sd-edit-species-btn"' +
-      (blocked ? ' disabled title="Locked by ' + esc(state.status.locked_by) + '"' : '') + '>Edit species</button>';
+      (blocked ? ' disabled title="Locked by ' + esc(lockedBy) + '"' : '') + '>Edit species</button>';
 
     body.prepend(toolbar);
 
-    if (staged && staged.diffs && staged.diffs.length > 0) {
+    if (wantsPreview) {
       var preview = document.createElement("div");
       preview.className = "sd-staged-preview";
       preview.setAttribute("data-sd-species-preview", speciesId);
@@ -360,8 +441,8 @@
         '<strong>Staged changes (not live until published):</strong>' +
         '<ul>' + staged.diffs.map(function (d) {
           return '<li><span>' + esc(d.label) + ':</span> ' +
-            '<del class="sd-diff-del">' + esc(d.before || "—") + '</del> &rarr; ' +
-            '<ins class="sd-diff-ins">' + esc(d.after || "—") + '</ins></li>';
+            '<del class="sd-diff-del">' + esc(d.before || "(empty)") + '</del> &rarr; ' +
+            '<ins class="sd-diff-ins">' + esc(d.after || "(empty)") + '</ins></li>';
         }).join("") + '</ul>';
       toolbar.insertAdjacentElement("afterend", preview);
     }
@@ -383,26 +464,46 @@
 
     var cached = state.speciesCache[speciesId];
     var blocked = isLockedByOther();
-    var stagedMap = state.status && state.status.is_mine ? getStagedSynonymMap(speciesId) : { byId: {}, added: [] };
+    var lockedBy = (state.status && state.status.locked_by) || "";
+    var isMine = Boolean(state.status && state.status.is_mine);
+    var stagedMap = isMine ? getStagedSynonymMap(speciesId) : { byId: {}, added: [] };
     var stagedCount = Object.keys(stagedMap.byId).length + stagedMap.added.length;
 
     if (!cached) {
       // Cache still loading: still show the toolbar button immediately
+      var loadingKey = JSON.stringify(["loading", speciesId, blocked ? 1 : 0, lockedBy]);
       var existingBar = body.querySelector("[data-sd-syn-toolbar]");
-      if (!existingBar) {
-        var loadingBar = document.createElement("div");
-        loadingBar.className = "sd-inline-toolbar";
-        loadingBar.setAttribute("data-sd-syn-toolbar", speciesId);
-        loadingBar.innerHTML =
-          '<div class="sd-inline-meta"><span style="font-size:0.78rem;color:#6b7280;">Described names &amp; synonyms</span></div>' +
-          '<button type="button" class="sd-btn-xs" data-sd-action="add-synonym" data-species-id="' + esc(speciesId) + '" data-testid="sd-add-synonym-btn"' +
-          (blocked ? ' disabled' : '') + '>+ Add synonym</button>';
-        body.prepend(loadingBar);
+      if (existingBar && existingBar.getAttribute("data-sd-render-key") === loadingKey) {
+        return;
       }
+      if (existingBar) existingBar.remove();
+      var loadingBar = document.createElement("div");
+      loadingBar.className = "sd-inline-toolbar";
+      loadingBar.setAttribute("data-sd-syn-toolbar", speciesId);
+      loadingBar.setAttribute("data-sd-render-key", loadingKey);
+      loadingBar.innerHTML =
+        '<div class="sd-inline-meta"><span style="font-size:0.78rem;color:#6b7280;">Described names &amp; synonyms</span></div>' +
+        '<button type="button" class="sd-btn-xs" data-sd-action="add-synonym" data-species-id="' + esc(speciesId) + '" data-testid="sd-add-synonym-btn"' +
+        (blocked ? ' disabled title="Locked by ' + esc(lockedBy) + '"' : '') + '>+ Add synonym</button>';
+      body.prepend(loadingBar);
       return;
     }
 
     var liveSynonyms = cached.synonyms || [];
+    var renderKey = JSON.stringify([
+      "full",
+      speciesId,
+      blocked ? 1 : 0,
+      lockedBy,
+      isMine ? 1 : 0,
+      liveSynonyms,
+      stagedMap
+    ]);
+    if (body.getAttribute("data-sd-render-key") === renderKey &&
+        body.querySelector("[data-sd-syn-toolbar]")) {
+      return;
+    }
+
     var rowsHtml = "";
 
     liveSynonyms.forEach(function (syn) {
@@ -410,7 +511,7 @@
       var isDeleted = ch && ch.kind === "delete_synonym";
       var isEdited = ch && ch.kind === "edit_synonym";
       var shown = isEdited ? (ch.after || syn) : syn;
-      var name = shown.described_scientific_name || [shown.genus, shown.species].filter(Boolean).join(" ") || "—";
+      var name = shown.described_scientific_name || [shown.genus, shown.species].filter(Boolean).join(" ") || "(empty)";
       var tail = formatSynonymAuthority(shown);
       var rowClass = "sd-syn-row" + (isDeleted ? " sd-syn-row--removed" : (isEdited ? " sd-syn-row--staged" : ""));
 
@@ -446,7 +547,7 @@
 
     stagedMap.added.forEach(function (ch) {
       var syn = ch.after || {};
-      var name = syn.described_scientific_name || [syn.genus, syn.species].filter(Boolean).join(" ") || "—";
+      var name = syn.described_scientific_name || [syn.genus, syn.species].filter(Boolean).join(" ") || "(empty)";
       var tail = formatSynonymAuthority(syn);
       rowsHtml +=
         '<li class="sd-syn-row sd-syn-row--added" data-sd-syn-id="' + esc(ch.target_id) + '">' +
@@ -470,9 +571,10 @@
             : '<span style="font-size:0.78rem;color:#6b7280;">Described names &amp; synonyms</span>') +
         '</div>' +
         '<button type="button" class="sd-btn-xs" data-sd-action="add-synonym" data-species-id="' + esc(speciesId) + '" data-testid="sd-add-synonym-btn"' +
-        (blocked ? ' disabled title="Locked by ' + esc(state.status.locked_by) + '"' : '') + '>+ Add synonym</button>' +
+        (blocked ? ' disabled title="Locked by ' + esc(lockedBy) + '"' : '') + '>+ Add synonym</button>' +
       '</div>';
 
+    body.setAttribute("data-sd-render-key", renderKey);
     body.innerHTML = toolbarHtml +
       (rowsHtml
         ? '<ul class="sd-syn-list">' + rowsHtml + '</ul>'
@@ -993,15 +1095,17 @@
     if (!panel || state.panelObserver) return;
     state.panelObserver = new MutationObserver(function () {
       if (state.active && !state.applyingDom) {
-        decorateDetailPanel();
+        scheduleDecorateDetailPanel();
       }
     });
-    state.panelObserver.observe(panel, { childList: true, subtree: true });
+    observePanel();
   }
 
   function stopPanelObserver() {
+    cancelScheduledDecorate();
     if (state.panelObserver) {
       state.panelObserver.disconnect();
+      state.panelObserver.takeRecords();
       state.panelObserver = null;
     }
   }
@@ -1009,15 +1113,23 @@
   function deactivate() {
     state.active = false;
     stopPanelObserver();
-    var bar = document.getElementById("species-draft-bar");
-    if (bar) bar.style.display = "none";
-    document.querySelectorAll("[data-sd-species-toolbar],[data-sd-species-preview],[data-sd-syn-toolbar]").forEach(function (el) {
-      el.remove();
-    });
+    state.applyingDom = true;
+    try {
+      var bar = document.getElementById("species-draft-bar");
+      if (bar) bar.style.display = "none";
+      document.querySelectorAll("[data-sd-species-toolbar],[data-sd-species-preview],[data-sd-syn-toolbar]").forEach(function (el) {
+        el.remove();
+      });
+      document.querySelectorAll("[data-sd-render-key]").forEach(function (el) {
+        el.removeAttribute("data-sd-render-key");
+      });
+    } finally {
+      state.applyingDom = false;
+    }
   }
 
   function activate() {
-    if (state.canEdit === false || state.checking) return;
+    if (state.active || state.canEdit === false || state.checking) return;
     state.checking = true;
     var openId = currentOpenSpeciesId();
     var url = openId ? (STATUS_URL + "?species_id=" + encodeURIComponent(openId)) : STATUS_URL;
