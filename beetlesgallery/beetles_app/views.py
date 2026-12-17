@@ -2023,10 +2023,12 @@ TAXONOMY_BROWSER_CACHE_TTL = 600
 
 def clear_taxonomy_browser_cache():
     from django.core.cache import cache
+    from .bulk_validate import bump_bulk_validate_cache
     try:
         cache.delete_many([TAXONOMY_BROWSER_CACHE_KEY, TAXONOMY_OVERVIEW_CACHE_KEY])
     except Exception:
         pass
+    bump_bulk_validate_cache()
 
 
 def _build_taxonomy_browser_payload():

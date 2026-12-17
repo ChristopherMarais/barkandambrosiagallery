@@ -149,6 +149,7 @@ urlpatterns = [
     path('tools/predictions/', beetles_views.upload_predictions, name='upload_predictions'),
     path('tools/predictions/<uuid:job_id>/', beetles_views.upload_predictions_status, name='upload_predictions_status'),
     path('tools/bulk-validate/', bulk_validate.bulk_validate, name='bulk_validate'),
+    path('tools/bulk-validate/filters/', bulk_validate.bulk_validate_filters, name='bulk_validate_filters'),
     path('tools/bulk-validate/<uuid:image_id>/details/', bulk_validate.bulk_validate_image_detail, name='bulk_validate_image_detail'),
     path('tools/access-requests/', access_views.access_requests, name='access_requests'),
     path('tools/access/', access_tab_views.access_tab, name='access_switches'),

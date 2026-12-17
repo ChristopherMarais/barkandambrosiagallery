@@ -154,7 +154,7 @@ class BulkValidateCardTests(PageBehaviourCase):
         make_beetle(image=self.image, taxon=self.taxon, bbox="unvalidated")
 
     def page(self):
-        return self.client.get(reverse("bulk_validate")).content.decode()
+        return self.client.get(reverse("bulk_validate"), {"ssr": "1"}).content.decode()
 
     def test_the_caption_names_the_species_the_box_count_and_that_every_box_is_named(self):
         page = self.page()

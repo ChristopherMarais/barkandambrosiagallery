@@ -37,7 +37,7 @@ class BulkValidateTests(PageBehaviourCase):
         make_beetle(image=self.done, bbox="validated")
 
     def listed(self, **params):
-        page = self.client.get(reverse("bulk_validate"), params)
+        page = self.client.get(reverse("bulk_validate"), {**params, "partial": "1"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
         return {str(i.pk) for i in page.context["page"].object_list}
 
     def test_only_people_with_the_permission_get_in(self):
@@ -60,13 +60,13 @@ class BulkValidateTests(PageBehaviourCase):
 
     def test_it_lists_unvalidated_images_with_boxes_and_edit_details_actions(self):
         self.assertEqual(self.listed(), {str(self.open_image.pk), str(self.unnamed_image.pk)})
-        page = self.client.get(reverse("bulk_validate")).content.decode()
+        page = self.client.get(reverse("bulk_validate"), {"ssr": "1"}).content.decode()
         self.assertIn("Xyleborus affinis", page)
         self.assertIn('data-testid="bulk-details-btn"', page)
         self.assertIn(reverse("bulk_validate_image_detail", args=[self.open_image.pk]), page)
         self.assertNotIn(f"?image={self.open_image.pk}", page)
         AreaGrant.objects.create(user=self.checker, area=areas.BOXES)
-        page_with_boxes = self.client.get(reverse("bulk_validate")).content.decode()
+        page_with_boxes = self.client.get(reverse("bulk_validate"), {"ssr": "1"}).content.decode()
         cards_start = page_with_boxes.index('id="bulk-form"')
         cards_html = page_with_boxes[cards_start:page_with_boxes.index("</form>", cards_start)]
         self.assertIn(f"?image={self.open_image.pk}", cards_html)
@@ -91,7 +91,7 @@ class BulkValidateTests(PageBehaviourCase):
         )
         ModelPrediction.objects.create(roi=roi, valid_species_id="9991", taxon=long_taxon, confidence=0.64, model_name="ibbi")
 
-        res = self.client.get(reverse("bulk_validate"), {"q": "longissimus"})
+        res = self.client.get(reverse("bulk_validate"), {"q": "longissimus", "partial": "1"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
         page = res.content.decode()
         # Checkbox sits in top-left thumbnail badge, ahead of ROI title and titled metadata dl
         pick_at = page.index('class="bv-pick-badge"')
@@ -128,7 +128,7 @@ class BulkValidateTests(PageBehaviourCase):
         self.assertFalse(card_img.has_heavy_overlap)
 
     def test_unrecorded_id_tier_sets_not_recorded_on_object(self):
-        res = self.client.get(reverse("bulk_validate"))
+        res = self.client.get(reverse("bulk_validate"), {"partial": "1"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
         by_pk = {img.pk: img for img in res.context["page"].object_list}
         self.assertEqual(by_pk[self.unnamed_image.pk].label_source_summary, "Not recorded")
         self.assertEqual(by_pk[self.unnamed_image.pk].species_summary, "Unnamed")
@@ -210,11 +210,11 @@ class BulkValidateLockTests(PageBehaviourCase):
         )
 
     def listed(self, **params):
-        page = self.client.get(reverse("bulk_validate"), params)
+        page = self.client.get(reverse("bulk_validate"), {**params, "partial": "1"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
         return {str(i.pk) for i in page.context["page"].object_list}
 
     def test_get_marks_active_locks_for_other_and_self_but_not_expired(self):
-        res = self.client.get(reverse("bulk_validate"))
+        res = self.client.get(reverse("bulk_validate"), {"partial": "1"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
         html = res.content.decode()
         self.assertIn("Open in Annotate (alice_curator)", html)
         self.assertIn("Open in Annotate (you)", html)
@@ -312,11 +312,15 @@ class BulkValidateFacetOverlapAISortTests(PageBehaviourCase):
         )
 
     def listed(self, params=None):
-        page = self.client.get(reverse("bulk_validate"), params or {})
+        query = dict(params or {})
+        query["partial"] = "1"
+        page = self.client.get(reverse("bulk_validate"), query, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
         return {str(i.pk) for i in page.context["page"].object_list}
 
     def listed_order(self, params=None):
-        page = self.client.get(reverse("bulk_validate"), params or {})
+        query = dict(params or {})
+        query["partial"] = "1"
+        page = self.client.get(reverse("bulk_validate"), query, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
         return [str(i.pk) for i in page.context["page"].object_list]
 
     def test_roi_taxonomy_collection_and_image_detail_facets(self):
@@ -429,7 +433,7 @@ class BulkValidateFacetOverlapAISortTests(PageBehaviourCase):
         )
 
         # Per-card overlap metadata calculated with 0 extra queries
-        res = self.client.get(reverse("bulk_validate"))
+        res = self.client.get(reverse("bulk_validate"), {"partial": "1"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
         by_pk = {img.pk: img for img in res.context["page"].object_list}
         self.assertEqual(by_pk[img_exact_half.pk].max_box_overlap_pct, 50)
         self.assertTrue(by_pk[img_exact_half.pk].has_heavy_overlap)
@@ -497,7 +501,11 @@ class BulkValidateFacetOverlapAISortTests(PageBehaviourCase):
         )
 
         # Verify card displays explicit "AI confidence" row with lowest percentage across ROIs
-        html = self.client.get(reverse("bulk_validate"), {"low_ai_confidence": "1"}).content.decode()
+        html = self.client.get(
+            reverse("bulk_validate"),
+            {"low_ai_confidence": "1", "partial": "1"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        ).content.decode()
         self.assertIn("<dt>AI confidence</dt>", html)
         self.assertIn("62% (lowest of 2)", html)
         self.assertNotIn("Lowest AI 62%", html)
@@ -712,10 +720,14 @@ class BulkValidateImageDetailTests(PageBehaviourCase):
         from django.test.utils import CaptureQueriesContext
 
         # Warm caches (site notice / access defaults) before comparing 1 card vs 6 cards
-        self.assertEqual(self.client.get(reverse("bulk_validate")).status_code, 200)
+        self.assertEqual(
+            self.client.get(reverse("bulk_validate"), {"partial": "1"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest").status_code,
+            200,
+        )
 
+        bulk_validate.bump_bulk_validate_cache()
         with CaptureQueriesContext(connection) as q_one:
-            res1 = self.client.get(reverse("bulk_validate"))
+            res1 = self.client.get(reverse("bulk_validate"), {"partial": "1"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
             self.assertEqual(res1.status_code, 200)
 
         for idx in range(5):
@@ -725,15 +737,16 @@ class BulkValidateImageDetailTests(PageBehaviourCase):
             ModelPrediction.objects.create(roi=r_a, valid_species_id="D-1", confidence=0.80, model_name="m1")
             ModelPrediction.objects.create(roi=r_b, valid_species_id="D-2", confidence=0.60, model_name="m1")
 
+        bulk_validate.bump_bulk_validate_cache()
         with CaptureQueriesContext(connection) as q_six:
-            res6 = self.client.get(reverse("bulk_validate"))
+            res6 = self.client.get(reverse("bulk_validate"), {"partial": "1"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
             self.assertEqual(res6.status_code, 200)
 
         self.assertEqual(len(q_six), len(q_one))
 
     def test_select_checkbox_pinned_to_top_left_of_card_thumbnail(self):
         self.client.force_login(self.checker)
-        html = self.client.get(reverse("bulk_validate")).content.decode()
+        html = self.client.get(reverse("bulk_validate"), {"ssr": "1"}).content.decode()
         stage_css = html[html.index(".bv-thumb-stage {"):]
         stage_css = stage_css[:stage_css.index("}")]
         self.assertIn("position: relative;", stage_css)

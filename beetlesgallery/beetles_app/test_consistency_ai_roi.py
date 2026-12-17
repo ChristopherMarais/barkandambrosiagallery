@@ -139,7 +139,7 @@ class BulkValidateAiSuggestionsAndModalTests(PageBehaviourCase):
         self.assertEqual(all(v == "" for v in r2["taxonomy_urls"].values()), True)
 
     def test_bulk_validate_template_uses_shared_roi_boxes_empty_state_modal_chrome_and_select_chevrons(self):
-        html = self.client.get(reverse("bulk_validate")).content.decode()
+        html = self.client.get(reverse("bulk_validate"), {"ssr": "1"}).content.decode()
 
         # Shared ROI box CSS on cards and modal, with sharp square corners (only detail page uses rounded corners)
         self.assertIn(".roi-box {", html)
@@ -181,7 +181,11 @@ class BulkValidateAiSuggestionsAndModalTests(PageBehaviourCase):
             self.assertIn("select-chevron", tag, sel_id)
 
         # Empty state uses shared empty_state.html wrapped with data-testid="bulk-empty"
-        empty_html = self.client.get(reverse("bulk_validate"), {"q": "no_such_species_xyz"}).content.decode()
+        empty_html = self.client.get(
+            reverse("bulk_validate"),
+            {"q": "no_such_species_xyz", "partial": "1"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        ).content.decode()
         empty_start = empty_html.index('data-testid="bulk-empty"')
         empty_block = empty_html[empty_start:empty_start + 500]
         self.assertIn("data-empty-state", empty_block)
