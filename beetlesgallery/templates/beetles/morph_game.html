@@ -145,6 +145,57 @@
       <button type="button" id="mg-lightbox-close-btn" class="btn-secondary">Close</button>
     </div>
   </dialog>
+
+  {% if areas.game_flag %}
+  <dialog id="mg-report-dialog" class="mg-dialog" data-testid="mg-report-dialog"
+    data-report-image-url="{% url 'morph_game_report_image' %}"
+    aria-labelledby="mg-report-title">
+    <form id="mg-report-form" method="post" action="{% url 'morph_game_report_image' %}" class="mg-dialog-form">{% csrf_token %}
+      <input type="hidden" name="id" id="mg-report-row-id" value="">
+      <input type="hidden" name="slot" id="mg-report-slot" value="0">
+      <div class="mg-dialog-head">
+        <h2 id="mg-report-title">Flag photo</h2>
+        <button type="button" id="mg-report-close" class="mg-dialog-close hit-area" aria-label="Close">
+          <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="mg-dialog-body">
+        <p class="mg-hint" style="margin-top:0">Flagged photos leave the game and go to curators for review.</p>
+        <fieldset class="mg-options">
+          <legend class="mg-sr">Why are you flagging this photo?</legend>
+          {% for value, label, hint in review_report_reasons %}
+          <label class="mg-option mg-report-option" data-review-only hidden>
+            <input type="radio" name="reason" value="{{ value }}" disabled>
+            <span class="mg-report-option-copy">
+              <span class="mg-report-option-label">{{ label }}</span>
+              {% if hint %}<span class="mg-report-option-hint">{{ hint }}</span>{% endif %}
+            </span>
+          </label>
+          {% endfor %}
+          {% for value, label, hint in report_reasons %}
+          <label class="mg-option mg-report-option">
+            <input type="radio" name="reason" value="{{ value }}"{% if forloop.first %} checked{% endif %}>
+            <span class="mg-report-option-copy">
+              <span class="mg-report-option-label">{{ label }}</span>
+              {% if hint %}<span class="mg-report-option-hint">{{ hint }}</span>{% endif %}
+            </span>
+          </label>
+          {% endfor %}
+        </fieldset>
+        <div class="mg-field-group">
+          <label class="mg-field-label" for="mg-report-note">Note (optional)</label>
+          <textarea id="mg-report-note" name="note" rows="2" maxlength="{{ report_note_max|default:1000 }}"
+            class="mg-dialog-textarea" placeholder="Add any helpful details for curators"></textarea>
+        </div>
+        <p id="mg-report-error" class="mg-error" role="alert" hidden></p>
+      </div>
+      <div class="mg-dialog-foot">
+        <button type="button" id="mg-report-cancel" class="btn-secondary mg-tap">Cancel</button>
+        <button type="submit" id="mg-report-submit" class="btn-primary mg-tap" data-testid="mg-report-submit">Flag photo</button>
+      </div>
+    </form>
+  </dialog>
+  {% endif %}
   {% else %}
   <p class="mg-none" data-testid="mg-nothing">No morphology questions are available yet. Questions appear here once validated specimen photos and morphological traits are loaded.</p>
   {% endif %}

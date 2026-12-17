@@ -14,11 +14,24 @@ from collections import Counter, defaultdict
 
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import (
+    BigIntegerField,
+    Case,
+    Count,
+    Exists,
+    ExpressionWrapper,
+    F,
+    FloatField,
+    IntegerField,
+    OuterRef,
+    Q,
+    Value,
+    When,
+)
 from django.urls import reverse
 from django.utils import timezone
 
-from . import fact_game, game_crops, game_levels, knowledge_people
+from . import fact_game, game, game_crops, game_levels, knowledge_people
 from . import morph_game_rules as rules
 from . import morph_game_scores as scores
 from .areas import GAME_ADMIN, has_area
@@ -26,7 +39,7 @@ from .knowledge_edits import put_on
 from .knowledge_load import RANKS
 from .knowledge_models import KnowledgeFact, KnowledgeVote
 from .knowledge_people import Refused
-from .models import Beetles, Taxon
+from .models import Beetles, GameAnswer, LabelReview, ModelPrediction, Taxon
 from .morph_game_models import MorphGameAnswer, MorphGamePlayer, MorphPartConsensus
 
 Format = MorphGameAnswer.Format
@@ -59,9 +72,118 @@ def clear_cache():
     cache.delete(AVAILABLE_CACHE_KEY)
 
 
-def _eligible_beetles_qs():
-    """Validated specimen photos with usable bounding boxes, excluding specimen labels."""
-    return (
+# Beetle Detective check answers that count as correctly identified (right per rank checks or positive score)
+_PLAYER_CHECK_RIGHT_Q = game.ANSWERED_RIGHT | Q(points__points__gt=0)
+_ACC_SCALE = 10000
+
+
+def _player_check_subquery(*, min_checks, min_accuracy=None, max_accuracy_lt=None):
+    """
+    Correlated subquery on non-skipped, non-held Beetle Detective check GameAnswers for ``OuterRef("pk")``
+    requiring at least ``min_checks`` answers and matching the requested accuracy bound.
+    """
+    qs = (
+        GameAnswer.objects.filter(
+            roi_id=OuterRef("pk"),
+            is_check=True,
+            skipped=False,
+            score_hold=False,
+        )
+        .values("roi_id")
+        .annotate(
+            n_checks=Count("id"),
+            n_right=Count("id", filter=_PLAYER_CHECK_RIGHT_Q),
+        )
+        .annotate(
+            n_right_scaled=ExpressionWrapper(F("n_right") * Value(_ACC_SCALE), output_field=BigIntegerField()),
+        )
+        .filter(n_checks__gte=min_checks)
+    )
+    if min_accuracy is not None:
+        thresh = int(round(float(min_accuracy) * _ACC_SCALE))
+        qs = qs.annotate(
+            n_need_scaled=ExpressionWrapper(F("n_checks") * Value(thresh), output_field=BigIntegerField()),
+        ).filter(n_right_scaled__gte=F("n_need_scaled"))
+    if max_accuracy_lt is not None:
+        thresh = int(round(float(max_accuracy_lt) * _ACC_SCALE))
+        qs = qs.annotate(
+            n_bad_scaled=ExpressionWrapper(F("n_checks") * Value(thresh), output_field=BigIntegerField()),
+        ).filter(n_right_scaled__lt=F("n_bad_scaled"))
+    return qs
+
+
+def _repeatedly_not_visible_ids():
+    """Beetles UUIDs marked NOT_VISIBLE by at least MORPH_MAX_NOT_VISIBLE distinct Morphology players."""
+    max_nv = int(game.game_setting("MORPH_MAX_NOT_VISIBLE", 2))
+    if max_nv <= 0:
+        return []
+    raw_ids = (
+        MorphGameAnswer.objects.filter(choice=Choice.NOT_VISIBLE)
+        .exclude(beetle_id="")
+        .values("beetle_id")
+        .annotate(n_players=Count("player_id", distinct=True))
+        .filter(n_players__gte=max_nv)
+        .values_list("beetle_id", flat=True)
+    )
+    return [uid for uid in (_parse_uuid(bid) for bid in raw_ids) if uid is not None]
+
+
+def _row_beetle_uuids(row):
+    """Distinct Beetles UUIDs referenced by a MorphGameAnswer row (check_photo or match_beetle)."""
+    shown = row.shown or {}
+    raw_ids = []
+    if row.format == Format.MATCH_BEETLE:
+        entries = shown.get("slots") or shown.get("tiles") or []
+        for entry in entries:
+            if isinstance(entry, dict) and entry.get("beetle_id"):
+                raw_ids.append(entry["beetle_id"])
+    else:
+        bid = row.beetle_id or shown.get("beetle_id")
+        if bid:
+            raw_ids.append(bid)
+    out = []
+    seen = set()
+    for raw in raw_ids:
+        uid = _parse_uuid(raw)
+        if uid is not None and uid not in seen:
+            seen.add(uid)
+            out.append(uid)
+    return out
+
+
+def _eligible_beetles_qs(*, annotate_quality=False):
+    """
+    High-quality, clearly identifiable specimen photos with usable bounding boxes:
+    - Live ROI & validated live ImageAsset, valid bbox, non-label aspect, non-empty valid species ID
+    - Excludes open GameReports, ROIs repeatedly marked not_visible (>= MORPH_MAX_NOT_VISIBLE distinct players),
+      and ROIs repeatedly missed in Beetle Detective (<30% accuracy across >=4 non-skipped check answers)
+    - Requires crop pixel width and height >= MORPH_MIN_CROP_PX (default 160 px) when dimensions are known
+    - Requires at least one positive identifiability proof:
+      (A) curator-validated bbox or accepted LabelReview,
+      (B) ModelPrediction confidence >= MORPH_MIN_AI_CONFIDENCE (default 0.75), or
+      (C) Beetle Detective player accuracy >= MORPH_MIN_PLAYER_ACCURACY across >= MORPH_MIN_PLAYER_CHECKS checks.
+    """
+    min_crop_px = int(game.game_setting("MORPH_MIN_CROP_PX", 160))
+    min_ai_conf = float(game.game_setting("MORPH_MIN_AI_CONFIDENCE", 0.75))
+    min_player_acc = float(game.game_setting("MORPH_MIN_PLAYER_ACCURACY", 0.70))
+    min_player_checks = int(game.game_setting("MORPH_MIN_PLAYER_CHECKS", 2))
+    bad_player_checks = int(game.game_setting("MORPH_BAD_PLAYER_MIN_CHECKS", 4))
+    bad_player_acc = float(game.game_setting("MORPH_BAD_PLAYER_MAX_ACCURACY", 0.30))
+
+    has_accepted_review = Exists(
+        LabelReview.objects.filter(roi_id=OuterRef("pk"), decision=LabelReview.Decision.ACCEPTED)
+    )
+    proof_ai = Exists(
+        ModelPrediction.objects.filter(roi_id=OuterRef("pk"), confidence__gte=min_ai_conf)
+    )
+    proof_players = Exists(
+        _player_check_subquery(min_checks=min_player_checks, min_accuracy=min_player_acc)
+    )
+    bad_players = Exists(
+        _player_check_subquery(min_checks=bad_player_checks, max_accuracy_lt=bad_player_acc)
+    )
+
+    qs = (
         Beetles.objects.filter(
             is_deleted=False,
             image_asset__isnull=False,
@@ -75,7 +197,65 @@ def _eligible_beetles_qs():
         .filter(~Q(aspect__icontains="label"))
         .exclude(depicts_valid_name_id__isnull=True)
         .exclude(depicts_valid_name_id="")
+        .filter(~game.reported())
+        .filter(~bad_players)
+        .filter(Q(bbox_is_validated=True) | has_accepted_review | proof_ai | proof_players)
     )
+
+    if min_crop_px > 0:
+        min_px_eps = float(min_crop_px) - 1e-6
+        qs = (
+            qs.annotate(
+                morph_crop_px_w=ExpressionWrapper(
+                    F("bbox_width") * F("image_asset__image_width"),
+                    output_field=FloatField(),
+                ),
+                morph_crop_px_h=ExpressionWrapper(
+                    F("bbox_height") * F("image_asset__image_height"),
+                    output_field=FloatField(),
+                ),
+            )
+            .filter(
+                Q(image_asset__image_width__isnull=True)
+                | Q(image_asset__image_width__lte=0)
+                | Q(morph_crop_px_w__gte=min_px_eps)
+            )
+            .filter(
+                Q(image_asset__image_height__isnull=True)
+                | Q(image_asset__image_height__lte=0)
+                | Q(morph_crop_px_h__gte=min_px_eps)
+            )
+        )
+
+    bad_nv_ids = _repeatedly_not_visible_ids()
+    if bad_nv_ids:
+        qs = qs.exclude(game.among(bad_nv_ids))
+
+    if annotate_quality:
+        qs = qs.annotate(
+            morph_proof_curator=Case(
+                When(Q(bbox_is_validated=True) | has_accepted_review, then=Value(1)),
+                default=Value(0),
+                output_field=IntegerField(),
+            ),
+            morph_proof_ai=Case(
+                When(proof_ai, then=Value(1)),
+                default=Value(0),
+                output_field=IntegerField(),
+            ),
+            morph_proof_players=Case(
+                When(proof_players, then=Value(1)),
+                default=Value(0),
+                output_field=IntegerField(),
+            ),
+        ).annotate(
+            morph_proof_count=ExpressionWrapper(
+                F("morph_proof_curator") + F("morph_proof_ai") + F("morph_proof_players"),
+                output_field=IntegerField(),
+            ),
+        )
+
+    return qs
 
 
 def _visible_trait_facts(subjects=None, regions=None):
@@ -185,18 +365,43 @@ def _fact_kind(fact):
     return Kind.REAL
 
 
+def _crop_pixel_area(beetle):
+    """Crop pixel area (crop_w * crop_h), or 0.0 when image dimensions are missing."""
+    asset = getattr(beetle, "image_asset", None)
+    if asset is None or not asset.image_width or not asset.image_height:
+        return 0.0
+    bw = float(beetle.bbox_width or 0.0)
+    bh = float(beetle.bbox_height or 0.0)
+    if bw <= 0.0 or bh <= 0.0:
+        return 0.0
+    return (bw * float(asset.image_width)) * (bh * float(asset.image_height))
+
+
+def _photo_quality_key(beetle, region, body_part):
+    """
+    Quality-first sort key (higher is better):
+    1. Higher number of positive quality proofs (curator + high AI confidence + high player accuracy),
+    2. Better camera angle match (aspect_score),
+    3. Higher crop pixel resolution (crop_w * crop_h),
+    4. Single-beetle photo (image_has_multiple_individuals=False preferred over None/True),
+    5. Random tie-breaker across equal-quality candidates.
+    """
+    proofs = getattr(beetle, "morph_proof_count", None)
+    if proofs is None:
+        proofs = 1 if beetle.bbox_is_validated else 0
+    a_score = rules.aspect_score(beetle.aspect, region, body_part)
+    crop_area = _crop_pixel_area(beetle)
+    multi = beetle.image_asset.image_has_multiple_individuals if beetle.image_asset else None
+    single = 2 if multi is False else (1 if multi is None else 0)
+    return (int(proofs), int(a_score), float(crop_area), single, random.random())
+
+
 def _choose_photo(photos, region, body_part, not_visible_ids):
-    """Choose the best angle-matched photo for ``(region, body_part)`` among eligible photos."""
+    """Choose the highest-quality angle-matched photo for ``(region, body_part)`` among eligible photos."""
     usable = [b for b in photos if str(b.id) not in not_visible_ids]
     if not usable:
         return None
-    scored = []
-    for b in usable:
-        a_score = rules.aspect_score(b.aspect, region, body_part)
-        single = 1 if (b.image_asset and not b.image_asset.image_has_multiple_individuals) else 0
-        scored.append((a_score, single, random.random(), b))
-    scored.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
-    return scored[0][3]
+    return max(usable, key=lambda b: _photo_quality_key(b, region, body_part))
 
 
 def _make_check_photo(player, facts, photos_by_sp, taxa_by_sp, cons_by_key, answered_keys, skipped_keys, allow_skipped=False):
@@ -232,14 +437,10 @@ def _make_check_photo(player, facts, photos_by_sp, taxa_by_sp, cons_by_key, answ
 
         chosen_photo = None
         chosen_key = None
-        # Order photos by aspect match first
+        # Order photos by quality proofs, camera angle match, crop resolution, and single-beetle priority
         ordered_photos = sorted(
             usable,
-            key=lambda b: (
-                rules.aspect_score(b.aspect, body_region, body_part),
-                1 if (b.image_asset and not b.image_asset.image_has_multiple_individuals) else 0,
-                random.random(),
-            ),
+            key=lambda b: _photo_quality_key(b, body_region, body_part),
             reverse=True,
         )
         for photo in ordered_photos:
@@ -508,7 +709,7 @@ def next_question(player, submode="", region="", group=None):
 
     want_format = Format.CHECK_PHOTO if submode == "locate" else Format.MATCH_BEETLE if submode == "match" else ""
 
-    # 1. Resume pending unanswered row matching current filters (discarding any settled not_visible since)
+    # 1. Resume pending unanswered row matching current filters (discarding any flagged/ineligible or settled not_visible since)
     pending_qs = MorphGameAnswer.objects.filter(player=player, choice="").order_by("pk")
     for row in pending_qs:
         if want_format and row.format != want_format:
@@ -516,6 +717,10 @@ def next_question(player, submode="", region="", group=None):
         if region and row.body_region and row.body_region not in allowed_regions:
             continue
         if group_subjects is not None and row.subject not in group_subjects:
+            continue
+        row_bids = _row_beetle_uuids(row)
+        if row_bids and _eligible_beetles_qs().filter(pk__in=row_bids).count() < len(row_bids):
+            MorphGameAnswer.objects.filter(pk=row.pk, choice="").delete()
             continue
         if row.format == Format.CHECK_PHOTO and row.beetle_id and row.body_part:
             if MorphPartConsensus.objects.filter(
@@ -535,7 +740,11 @@ def next_question(player, submode="", region="", group=None):
     skipped_keys = {q for q, c in hist if c == Choice.SKIP} - answered_keys
 
     # 3. Load eligible photos (all species for match_beetle distractors, plus focused subset for target facts)
-    all_photos = list(_eligible_beetles_qs().select_related("image_asset", "taxon")[:4000])
+    all_photos = list(
+        _eligible_beetles_qs(annotate_quality=True)
+        .select_related("image_asset", "taxon")
+        .order_by("-morph_proof_count", "id")[:4000]
+    )
     if not all_photos:
         return None
     photos_by_sp = defaultdict(list)
@@ -878,6 +1087,8 @@ def answer(player, row_id, pick, pin_x=None, pin_y=None, text="", seconds=None):
 
     scores.follow(flipped)
     row.refresh_from_db()
+    if row.choice == Choice.NOT_VISIBLE:
+        clear_cache()
     return row, True
 
 
@@ -1196,9 +1407,9 @@ def next_seed_photo(region="", beetle_id="", skip_ids=()):
             MorphPartConsensus.objects.filter(curator_verified=True).values_list("beetle_id", flat=True).distinct()
         )
         qs = (
-            _eligible_beetles_qs()
+            _eligible_beetles_qs(annotate_quality=True)
             .select_related("image_asset", "taxon")
-            .order_by("image_asset__image_has_multiple_individuals", "id")
+            .order_by("-morph_proof_count", "image_asset__image_has_multiple_individuals", "id")
         )
         candidates = list(qs[:2000])
         if not candidates:
@@ -1217,9 +1428,10 @@ def next_seed_photo(region="", beetle_id="", skip_ids=()):
             if f"species:{b.depicts_valid_name_id}" not in trait_subjects:
                 continue
             bid = str(b.id)
+            neg_proofs = -int(getattr(b, "morph_proof_count", 0) or 0)
             single = 0 if (b.image_asset and not b.image_asset.image_has_multiple_individuals) else 1
             dorsal = 0 if (b.aspect and "dorsal" in b.aspect.lower()) else 1
-            item = (single, dorsal, bid, b)
+            item = (neg_proofs, single, dorsal, bid, b)
             if bid in already_seeded:
                 if bid not in skip_set:
                     seeded.append(item)
@@ -1230,8 +1442,8 @@ def next_seed_photo(region="", beetle_id="", skip_ids=()):
         pool = unseeded or unseeded_skipped or seeded
         if not pool:
             return None
-        pool.sort(key=lambda x: (x[0], x[1], x[2]))
-        beetle = pool[0][3]
+        pool.sort(key=lambda x: (x[0], x[1], x[2], x[3]))
+        beetle = pool[0][4]
 
     if beetle is None:
         return None

@@ -166,6 +166,7 @@ urlpatterns = [
     path('game/morphology/next/', morph_game_views.next_question, name='morph_game_next'),
     path('game/morphology/answer/', morph_game_views.answer, name='morph_game_answer'),
     path('game/morphology/flag/', morph_game_views.flag, name='morph_game_flag'),
+    path('game/morphology/report-image/', morph_game_views.report_image, name='morph_game_report_image'),
     path('game/morphology/crop/<int:row_id>/<int:slot>/<str:size>/', morph_game_views.crop, name='morph_game_crop'),
     path('game/morphology/seed/', morph_game_views.seed, name='morph_game_seed'),
     path('game/morphology/seed/next/', morph_game_views.seed_next, name='morph_game_seed_next'),

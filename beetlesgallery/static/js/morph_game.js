@@ -22,10 +22,19 @@
     var lightbox = document.getElementById("mg-lightbox");
     var lightboxImg = document.getElementById("mg-lightbox-img");
     var lightboxTitle = document.getElementById("mg-lightbox-title");
+    var reportDialog = document.getElementById("mg-report-dialog");
+    var reportForm = document.getElementById("mg-report-form");
+    var reportRowInput = document.getElementById("mg-report-row-id");
+    var reportSlotInput = document.getElementById("mg-report-slot");
+    var reportNoteInput = document.getElementById("mg-report-note");
+    var reportErr = document.getElementById("mg-report-error");
+    var reportSubmitBtn = document.getElementById("mg-report-submit");
 
     var shownAt = Date.now();
     var pressed = null;
     var busy = false;
+    var reportBusy = false;
+    var activeReportTrigger = null;
     var brightness = 100;
     var contrast = 100;
     var resetActiveFocus = function () {};
@@ -299,6 +308,194 @@
                 lightboxImg.classList.toggle("is-zoomed");
             });
         }
+    }
+
+    function showReportError(msg) {
+        if (!reportErr) {
+            return;
+        }
+        reportErr.textContent = msg || "";
+        reportErr.hidden = !msg;
+    }
+
+    function closeReportDialog() {
+        if (!reportDialog) {
+            return;
+        }
+        if (typeof reportDialog.close === "function" && reportDialog.open) {
+            reportDialog.close();
+        } else {
+            reportDialog.removeAttribute("open");
+        }
+    }
+
+    function openReportDialog(trigger) {
+        if (!reportDialog || !reportForm || !trigger) {
+            return;
+        }
+        var rowId = trigger.getAttribute("data-row-id") || "";
+        if (!rowId) {
+            var idInput = card.querySelector("input[name='id']");
+            rowId = idInput ? idInput.value : "";
+        }
+        if (!rowId) {
+            return;
+        }
+        var slot = trigger.getAttribute("data-slot") || "0";
+        var answered = trigger.getAttribute("data-answered") === "1";
+
+        activeReportTrigger = trigger;
+        if (reportRowInput) {
+            reportRowInput.value = rowId;
+        }
+        if (reportSlotInput) {
+            reportSlotInput.value = slot;
+        }
+        if (reportNoteInput) {
+            reportNoteInput.value = "";
+        }
+        showReportError("");
+
+        reportForm.querySelectorAll("[data-review-only]").forEach(function (opt) {
+            opt.hidden = !answered;
+            var radio = opt.querySelector("input[type='radio']");
+            if (radio) {
+                radio.disabled = !answered;
+                if (!answered) {
+                    radio.checked = false;
+                }
+            }
+        });
+
+        var defaultRadio = reportForm.querySelector(
+            "label:not([data-review-only]) input[name='reason']:not(:disabled)"
+        ) || reportForm.querySelector("input[name='reason']:not(:disabled)");
+        if (defaultRadio) {
+            defaultRadio.checked = true;
+        }
+
+        if (typeof reportDialog.showModal === "function") {
+            if (!reportDialog.open) {
+                reportDialog.showModal();
+            }
+        } else {
+            reportDialog.setAttribute("open", "");
+        }
+    }
+
+    function markTriggerFlagged(trigger, slot) {
+        var targets = [];
+        if (trigger && trigger.isConnected) {
+            targets.push(trigger);
+        }
+        card.querySelectorAll("[data-mg-report-open]").forEach(function (btn) {
+            if ((btn.getAttribute("data-slot") || "0") === String(slot) && targets.indexOf(btn) === -1) {
+                targets.push(btn);
+            }
+        });
+        targets.forEach(function (btn) {
+            btn.disabled = true;
+            btn.classList.add("is-flagged");
+            btn.setAttribute("title", "Photo flagged");
+            btn.setAttribute("aria-label", "Photo flagged");
+            var label = btn.querySelector("span");
+            if (label) {
+                label.textContent = "Flagged";
+            }
+        });
+    }
+
+    if (reportDialog) {
+        var reportCloseBtn = document.getElementById("mg-report-close");
+        var reportCancelBtn = document.getElementById("mg-report-cancel");
+        if (reportCloseBtn) {
+            reportCloseBtn.addEventListener("click", closeReportDialog);
+        }
+        if (reportCancelBtn) {
+            reportCancelBtn.addEventListener("click", closeReportDialog);
+        }
+        reportDialog.addEventListener("click", function (event) {
+            if (event.target === reportDialog) {
+                closeReportDialog();
+            }
+        });
+    }
+
+    if (reportForm) {
+        reportForm.addEventListener("submit", function (event) {
+            event.preventDefault();
+            if (reportBusy) {
+                return;
+            }
+            var actionUrl = safeSameOriginUrl(
+                reportForm.getAttribute("action")
+                || (reportDialog && reportDialog.getAttribute("data-report-image-url"))
+                || root.getAttribute("data-report-image-url")
+                || ""
+            );
+            if (!actionUrl) {
+                showReportError("Unable to submit photo flag right now.");
+                return;
+            }
+            var chosen = reportForm.querySelector("input[name='reason']:checked:not(:disabled)");
+            if (!chosen) {
+                showReportError("Please choose a reason.");
+                return;
+            }
+
+            reportBusy = true;
+            showReportError("");
+            if (reportSubmitBtn) {
+                reportSubmitBtn.disabled = true;
+            }
+            var data = new FormData(reportForm);
+            if (!data.get("csrfmiddlewaretoken")) {
+                data.set("csrfmiddlewaretoken", csrfToken());
+            }
+            var sentSlot = reportSlotInput ? reportSlotInput.value : "0";
+            var triggerRef = activeReportTrigger;
+
+            fetch(actionUrl, {
+                method: "POST",
+                body: data,
+                credentials: "same-origin",
+                headers: { "X-Requested-With": "XMLHttpRequest" },
+            }).then(function (response) {
+                return response.json().then(function (body) {
+                    return { ok: response.ok, body: body || {} };
+                });
+            }).then(function (res) {
+                if (!res.ok) {
+                    showReportError(res.body.error || "Could not submit photo flag.");
+                    return;
+                }
+                closeReportDialog();
+                if (res.body.advance) {
+                    show(res.body);
+                    showToast({
+                        kind: "notice",
+                        title: "Photo flagged",
+                        text: "Sent to curators for review. Loaded a new specimen.",
+                        icon: "fi-rr-flag",
+                    }, 0);
+                } else {
+                    markTriggerFlagged(triggerRef, res.body.slot !== undefined ? res.body.slot : sentSlot);
+                    showToast({
+                        kind: "notice",
+                        title: "Photo flagged",
+                        text: "Sent to curators for review.",
+                        icon: "fi-rr-flag",
+                    }, 0);
+                }
+            }).catch(function () {
+                showReportError("Could not reach the server. Please try again.");
+            }).then(function () {
+                reportBusy = false;
+                if (reportSubmitBtn) {
+                    reportSubmitBtn.disabled = false;
+                }
+            });
+        });
     }
 
     function showToast(ev, delay) {
@@ -613,6 +810,17 @@
             return;
         }
 
+        // 3b. Photo flag dialog trigger (must stop propagation inside Match the Beetle <label>)
+        var reportBtn = event.target.closest ? event.target.closest("[data-mg-report-open]") : null;
+        if (reportBtn) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!reportBtn.disabled) {
+                openReportDialog(reportBtn);
+            }
+            return;
+        }
+
         // 4. Reset pin zoom
         var resetZoomBtn = event.target.closest ? event.target.closest("[data-mg='reset-zoom']") : null;
         if (resetZoomBtn) {
@@ -757,7 +965,12 @@
     document.addEventListener("keydown", function (event) {
         var focusDlg = document.getElementById("mg-focus-dialog");
         var infoDlg = document.getElementById("mg-info-dialog");
-        if ((focusDlg && focusDlg.open) || (infoDlg && infoDlg.open) || (lightbox && lightbox.open)) {
+        if (
+            (focusDlg && focusDlg.open)
+            || (infoDlg && infoDlg.open)
+            || (lightbox && lightbox.open)
+            || (reportDialog && reportDialog.open)
+        ) {
             return;
         }
         if (busy || event.ctrlKey || event.metaKey || event.altKey) {

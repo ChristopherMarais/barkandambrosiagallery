@@ -49,12 +49,22 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
     </div>
 
     <div class="mg-photo-tools">
-      <button type="button" class="mg-tool-btn mg-tool-icon-only hit-area" data-mg="zoom-open"
-        data-zoom-src="{{ large_url|default:small_url }}"
-        data-zoom-label="{{ part_label|capfirst }}{% if view_label %} &middot; {{ view_label }}{% endif %}"
-        title="Inspect specimen" aria-label="Inspect specimen">
-        <i class="fi fi-rr-expand" aria-hidden="true"></i>
-      </button>
+      <div class="mg-photo-tools-group">
+        {% if areas.game_flag %}
+        <button type="button" class="mg-tool-btn hit-area" data-mg-report-open
+          data-row-id="{{ q.id }}" data-slot="0" data-answered="0"
+          data-testid="mg-report-photo-btn"
+          title="Flag bad photo or box" aria-label="Flag photo">
+          <i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flag</span>
+        </button>
+        {% endif %}
+        <button type="button" class="mg-tool-btn mg-tool-icon-only hit-area" data-mg="zoom-open"
+          data-zoom-src="{{ large_url|default:small_url }}"
+          data-zoom-label="{{ part_label|capfirst }}{% if view_label %} &middot; {{ view_label }}{% endif %}"
+          title="Inspect specimen" aria-label="Inspect specimen">
+          <i class="fi fi-rr-expand" aria-hidden="true"></i>
+        </button>
+      </div>
       <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast">
         <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
       </button>
@@ -163,6 +173,14 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
         <img src="{{ p_small }}" data-large="{{ p_large }}" alt="Candidate beetle {{ forloop.counter }}" draggable="false" data-mg="photo-img">
         {% if p_view %}<span class="mg-view-pill">{{ p_view }}</span>{% endif %}
         <span class="mg-match-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
+        {% if areas.game_flag %}
+        <button type="button" class="mg-tile-flag hit-area" data-mg-report-open
+          data-row-id="{{ q.id }}" data-slot="{{ p.slot }}" data-answered="0"
+          data-testid="mg-report-tile-btn"
+          title="Flag bad photo or box" aria-label="Flag candidate {{ forloop.counter }} photo">
+          <i class="fi fi-rr-flag" aria-hidden="true"></i>
+        </button>
+        {% endif %}
         <button type="button" class="mg-tile-zoom hit-area" data-mg="zoom-open"
           data-zoom-src="{{ p_large|default:p_small }}"
           data-zoom-label="Candidate {{ forloop.counter }}{% if p_view %} &middot; {{ p_view }}{% endif %}"

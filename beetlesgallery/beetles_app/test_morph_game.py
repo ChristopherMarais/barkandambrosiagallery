@@ -39,7 +39,14 @@ from beetlesgallery.beetles_app import (
 from beetlesgallery.beetles_app.fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
 from beetlesgallery.beetles_app.knowledge_models import KnowledgeFact, KnowledgeOpenGroup, KnowledgeVote
 from beetlesgallery.beetles_app.models import (
+    AnswerPoints,
+    GameAnswer,
     GamePreference,
+    GameReport,
+    GameRound,
+    ImageAsset,
+    LabelReview,
+    ModelPrediction,
     MorphGameAnswer,
     MorphGamePlayer,
     MorphPartConsensus,
@@ -218,10 +225,10 @@ class MorphGameBase(PageBehaviourCase):
         self.other = User.objects.create_user("morph_other", password="pw")
         self.curator = User.objects.create_superuser("morph_curator", password="pw")
 
-    def _make_jpg(self, rel_path="tests/morph_specimen.jpg"):
+    def _make_jpg(self, rel_path="tests/morph_specimen.jpg", size=(600, 480)):
         full = Path(self.media_root) / rel_path
         full.parent.mkdir(parents=True, exist_ok=True)
-        img = Image.new("RGB", (200, 160), (140, 90, 50))
+        img = Image.new("RGB", size, (140, 90, 50))
         img.save(full, format="JPEG")
         return rel_path
 
@@ -237,6 +244,9 @@ class MorphGameBase(PageBehaviourCase):
         validated=True,
         with_file=False,
         bbox=(0.1, 0.2, 0.5, 0.5),
+        image_width=None,
+        image_height=None,
+        multi=None,
     ):
         taxon = make_taxon(
             valid_species_id=sp_id,
@@ -247,10 +257,19 @@ class MorphGameBase(PageBehaviourCase):
             species=sci_name.split()[-1],
         )
         img_fields = {"is_validated": validated}
+        if multi is not None:
+            img_fields["image_has_multiple_individuals"] = multi
         if with_file:
-            img_fields["image_file"] = self._make_jpg(f"tests/{sp_id}.jpg")
-            img_fields["image_width"] = 200
-            img_fields["image_height"] = 160
+            w = image_width or 600
+            h = image_height or 480
+            img_fields["image_file"] = self._make_jpg(f"tests/{sp_id}.jpg", size=(w, h))
+            img_fields["image_width"] = w
+            img_fields["image_height"] = h
+        else:
+            if image_width is not None:
+                img_fields["image_width"] = image_width
+            if image_height is not None:
+                img_fields["image_height"] = image_height
         image = make_image(**img_fields)
         beetle = make_beetle(
             image=image,
@@ -772,7 +791,10 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         row = self._create_pending_check_row(self.player, beetle, fact)
 
         # Also add one Fact Check judged answer so chronological merge combines both!
+        # Clamp within today so the assertion never flakes right after midnight.
         fact_pts = fact_game_scores.work_points()
+        day_start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+        fact_time = max(timezone.now() - timedelta(minutes=5), day_start)
         FactGameAnswer.objects.create(
             player=self.player,
             question="fg-q1",
@@ -784,7 +806,7 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
             choice="yes",
             points=fact_pts,
             points_first=fact_pts,
-            answered_at=timezone.now(),
+            answered_at=fact_time,
         )
 
         morph_game.answer(self.player, row.pk, "yes", pin_x=0.5, pin_y=0.4)
@@ -889,4 +911,436 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
             {"answers": 6, "pins": 4, "checks": 4, "accuracy": 0.75, "points": 55},
         )
         self.assertContains(res_on, 'data-testid="game-card-morphology"')
+
+
+# ---------------------------------------------------------------------------
+# Quality Filtering, Identifiability Proofs, Ranking & In-Game Photo Flagging
+# ---------------------------------------------------------------------------
+class MorphQualityAndPhotoFlagTests(MorphGameBase):
+    def _make_check_answer(self, player, roi, *, idx, correct=True, points=None):
+        rnd, _ = GameRound.objects.get_or_create(player=player, mode=GameRound.Mode.CLASSIFY)
+        ans = GameAnswer.objects.create(
+            round=rnd,
+            player=player,
+            mode=GameRound.Mode.CLASSIFY,
+            index=idx,
+            is_check=True,
+            skipped=False,
+            roi=roi,
+            correct_subfamily=correct if points is None else None,
+        )
+        if points is not None:
+            AnswerPoints.objects.create(answer=ans, points=points, basis=AnswerPoints.Basis.TRUTH)
+        return ans
+
+    def _make_unvalidated_roi_on_validated_image(self, sp_id, sci_name):
+        taxon, image, beetle = self._make_species_with_specimen(
+            sp_id, sci_name, validated=False, image_width=800, image_height=600,
+        )
+        # Simulate an image marked validated whose ROI bbox has not yet been curator-validated
+        ImageAsset.objects.filter(pk=image.pk).update(is_validated=True)
+        image.refresh_from_db()
+        beetle.refresh_from_db()
+        return taxon, image, beetle
+
+    def test_open_game_report_excludes_roi_from_available_and_next_question(self):
+        _, _, beetle = self._make_species_with_specimen("REP-1", "Reportus one", validated=True)
+        self._add_trait("rep-f1", "REP-1", label="smooth")
+        morph_game.clear_cache()
+        self.assertTrue(morph_game.available())
+        self.assertIsNotNone(morph_game.next_question(self.player, submode="locate", region="thorax"))
+
+        # Open GameReport removes the ROI from both available() and pending/new next_question()
+        GameReport.objects.create(
+            roi=beetle,
+            reporter=self.other,
+            reason=GameReport.Reason.BAD_IMAGE,
+            status=GameReport.Status.OPEN,
+        )
+        morph_game.clear_cache()
+        self.assertFalse(morph_game.available())
+        self.assertIsNone(morph_game.next_question(self.player, submode="locate", region="thorax"))
+
+        # Closing the report makes the ROI eligible again
+        GameReport.objects.filter(roi=beetle).update(status=GameReport.Status.CONFIRMED)
+        morph_game.clear_cache()
+        self.assertTrue(morph_game.available())
+        self.assertIsNotNone(morph_game.next_question(self.player, submode="locate", region="thorax"))
+
+    def test_repeated_not_visible_answers_exclude_roi(self):
+        _, _, beetle = self._make_species_with_specimen("NV-1", "Hiddenus one", validated=True)
+        self._add_trait("nv-f1", "NV-1", label="punctate")
+        morph_game.clear_cache()
+        self.assertTrue(morph_game.available())
+
+        # One player marking NOT_VISIBLE is not enough to exclude (threshold default = 2 distinct players)
+        MorphGameAnswer.objects.create(
+            player=self.player,
+            question="nv-q1",
+            format=MorphGameAnswer.Format.CHECK_PHOTO,
+            subject="species:NV-1",
+            body_part="pronotum",
+            beetle_id=str(beetle.id),
+            choice=MorphGameAnswer.Choice.NOT_VISIBLE,
+            answered_at=timezone.now(),
+        )
+        # Same player marking NOT_VISIBLE a second time still counts as 1 distinct player
+        MorphGameAnswer.objects.create(
+            player=self.player,
+            question="nv-q2",
+            format=MorphGameAnswer.Format.CHECK_PHOTO,
+            subject="species:NV-1",
+            body_part="frons",
+            beetle_id=str(beetle.id),
+            choice=MorphGameAnswer.Choice.NOT_VISIBLE,
+            answered_at=timezone.now(),
+        )
+        morph_game.clear_cache()
+        self.assertTrue(morph_game.available())
+
+        # Second distinct player marking NOT_VISIBLE excludes the ROI
+        MorphGameAnswer.objects.create(
+            player=self.other,
+            question="nv-q3",
+            format=MorphGameAnswer.Format.CHECK_PHOTO,
+            subject="species:NV-1",
+            body_part="pronotum",
+            beetle_id=str(beetle.id),
+            choice=MorphGameAnswer.Choice.NOT_VISIBLE,
+            answered_at=timezone.now(),
+        )
+        morph_game.clear_cache()
+        self.assertFalse(morph_game.available())
+        self.assertIsNone(morph_game.next_question(self.player, submode="locate", region="thorax"))
+
+    def test_low_beetle_detective_accuracy_excludes_roi(self):
+        _, _, beetle = self._make_species_with_specimen("BAD-1", "Blurryus one", validated=True)
+        self._add_trait("bad-f1", "BAD-1", label="smooth")
+
+        # 3 wrong checks (< 4 checks minimum) do NOT exclude yet
+        for i in range(3):
+            self._make_check_answer(self.other, beetle, idx=i, correct=False)
+        morph_game.clear_cache()
+        self.assertTrue(morph_game.available())
+
+        # 4th check: 1 right / 4 total = 25% < 30% -> excluded!
+        self._make_check_answer(self.other, beetle, idx=3, correct=True)
+        morph_game.clear_cache()
+        self.assertFalse(morph_game.available())
+        self.assertIsNone(morph_game.next_question(self.player, submode="locate", region="thorax"))
+
+        # 5th check right -> 2 / 5 = 40% >= 30% -> admitted again
+        self._make_check_answer(self.other, beetle, idx=4, correct=True)
+        morph_game.clear_cache()
+        self.assertTrue(morph_game.available())
+
+    def test_minimum_crop_pixel_resolution_gate(self):
+        # Tiny crop: 200x160 image * 0.5 bbox = 100x80 px (< 160 px) -> excluded
+        _, _, tiny = self._make_species_with_specimen(
+            "PX-TINY", "Tinus one", validated=True, image_width=200, image_height=160, bbox=(0.1, 0.1, 0.5, 0.5),
+        )
+        self._add_trait("px-f-tiny", "PX-TINY", label="smooth")
+        # Narrow crop: 1000x200 image * 0.5 bbox = 500x100 px (height < 160 px) -> excluded
+        _, _, narrow = self._make_species_with_specimen(
+            "PX-NARROW", "Narrowus one", validated=True, image_width=1000, image_height=200, bbox=(0.1, 0.1, 0.5, 0.5),
+        )
+        self._add_trait("px-f-narrow", "PX-NARROW", label="punctate")
+        morph_game.clear_cache()
+        self.assertFalse(morph_game.available())
+        self.assertNotIn(tiny.id, list(morph_game._eligible_beetles_qs().values_list("id", flat=True)))
+        self.assertNotIn(narrow.id, list(morph_game._eligible_beetles_qs().values_list("id", flat=True)))
+
+        # Crisp crop: 400x400 image * 0.4 bbox = 160x160 px (>= 160 px) -> included
+        _, _, crisp = self._make_species_with_specimen(
+            "PX-CRISP", "Crispus one", validated=True, image_width=400, image_height=400, bbox=(0.1, 0.1, 0.4, 0.4),
+        )
+        self._add_trait("px-f-crisp", "PX-CRISP", label="asperate")
+        # Null dimensions are NOT dropped solely for missing dimensions
+        _, _, nodims = self._make_species_with_specimen(
+            "PX-NULL", "Nullus one", validated=True, image_width=None, image_height=None, bbox=(0.1, 0.1, 0.5, 0.5),
+        )
+        self._add_trait("px-f-null", "PX-NULL", label="granulate")
+        morph_game.clear_cache()
+        eligible_ids = set(morph_game._eligible_beetles_qs().values_list("id", flat=True))
+        self.assertTrue(morph_game.available())
+        self.assertIn(crisp.id, eligible_ids)
+        self.assertIn(nodims.id, eligible_ids)
+
+    def test_identifiability_proof_gate_requires_curator_ai_or_player_proof(self):
+        # Unproven ROI (validated image, unvalidated bbox, no review, no AI, no player checks) -> excluded
+        _, _, unproven = self._make_unvalidated_roi_on_validated_image("PR-0", "Unprovenus zero")
+        self._add_trait("pr-f0", "PR-0", label="smooth")
+        LabelReview.objects.create(roi=unproven, decision=LabelReview.Decision.DISMISSED, reviewed_by=self.curator)
+        ModelPrediction.objects.create(
+            roi=unproven, valid_species_id="PR-0", confidence=0.50, model_name="ibbi-test", model_version="v1",
+        )
+        self._make_check_answer(self.other, unproven, idx=0, correct=True)  # Only 1 check (< 2)
+        morph_game.clear_cache()
+        self.assertFalse(morph_game.available())
+        self.assertNotIn(unproven.id, list(morph_game._eligible_beetles_qs().values_list("id", flat=True)))
+
+        # Proof A: accepted LabelReview admits unvalidated bbox
+        _, _, proof_a = self._make_unvalidated_roi_on_validated_image("PR-A", "Reviewus alpha")
+        self._add_trait("pr-fa", "PR-A", label="punctate")
+        LabelReview.objects.create(roi=proof_a, decision=LabelReview.Decision.ACCEPTED, reviewed_by=self.curator)
+
+        # Proof B: high-confidence ModelPrediction (>= 0.75) admits unvalidated bbox
+        _, _, proof_b = self._make_unvalidated_roi_on_validated_image("PR-B", "Modelus beta")
+        self._add_trait("pr-fb", "PR-B", label="asperate")
+        ModelPrediction.objects.create(
+            roi=proof_b, valid_species_id="PR-B", confidence=0.82, model_name="ibbi-test", model_version="v1",
+        )
+
+        # Proof C: Beetle Detective players achieved >= 70% accuracy across >= 2 checks (via correct=True or points > 0)
+        _, _, proof_c_correct = self._make_unvalidated_roi_on_validated_image("PR-C1", "Playerus gamma")
+        self._add_trait("pr-fc1", "PR-C1", label="granulate")
+        self._make_check_answer(self.other, proof_c_correct, idx=10, correct=True)
+        self._make_check_answer(self.other, proof_c_correct, idx=11, correct=True)
+
+        _, _, proof_c_points = self._make_unvalidated_roi_on_validated_image("PR-C2", "Pointus delta")
+        self._add_trait("pr-fc2", "PR-C2", label="rugose")
+        self._make_check_answer(self.other, proof_c_points, idx=20, points=4.5)
+        self._make_check_answer(self.other, proof_c_points, idx=21, points=3.0)
+
+        morph_game.clear_cache()
+        eligible_ids = set(morph_game._eligible_beetles_qs().values_list("id", flat=True))
+        self.assertTrue(morph_game.available())
+        self.assertNotIn(unproven.id, eligible_ids)
+        self.assertIn(proof_a.id, eligible_ids)
+        self.assertIn(proof_b.id, eligible_ids)
+        self.assertIn(proof_c_correct.id, eligible_ids)
+        self.assertIn(proof_c_points.id, eligible_ids)
+
+    def test_quality_first_photo_selection_ranking(self):
+        taxon = make_taxon(
+            valid_species_id="RANK-1",
+            scientific_name="Rankus maximus",
+            subfamily="Testinae",
+            tribe="Testini",
+            genus="Rankus",
+            species="maximus",
+        )
+        self._add_trait("rk-f1", "RANK-1", target="pronotum.sculpture", label="smooth", group="pronotum", region="thorax")
+
+        def add_photo(*, aspect, w, h, multi):
+            img = make_image(is_validated=True, image_width=w, image_height=h, image_has_multiple_individuals=multi)
+            return make_beetle(
+                image=img, taxon=taxon, bbox=None, bbox_is_validated=True, aspect=aspect,
+                bbox_x=0.1, bbox_y=0.1, bbox_width=0.5, bbox_height=0.5,
+            )
+
+        # 1. Higher proof count beats better angle, higher resolution, and single-beetle status
+        b_proof3 = add_photo(aspect="ventral", w=400, h=400, multi=True)
+        ModelPrediction.objects.create(
+            roi=b_proof3, valid_species_id="RANK-1", confidence=0.92, model_name="ibbi-test", model_version="v1",
+        )
+        self._make_check_answer(self.other, b_proof3, idx=1, correct=True)
+        self._make_check_answer(self.other, b_proof3, idx=2, correct=True)
+
+        b_proof1_best_rest = add_photo(aspect="dorsal", w=2000, h=2000, multi=False)
+        row1 = morph_game.next_question(self.player, submode="locate", region="thorax")
+        self.assertEqual(row1.beetle_id, str(b_proof3.id))
+        row1.delete()
+        b_proof3.delete()
+
+        # 2. Equal proof count -> better angle match (dorsal for pronotum) beats higher resolution
+        b_dorsal_small = add_photo(aspect="dorsal", w=400, h=400, multi=True)
+        b_ventral_huge = add_photo(aspect="ventral", w=3000, h=3000, multi=False)
+        b_proof1_best_rest.delete()
+        row2 = morph_game.next_question(self.player, submode="locate", region="thorax")
+        self.assertEqual(row2.beetle_id, str(b_dorsal_small.id))
+        row2.delete()
+        b_ventral_huge.delete()
+
+        # 3. Equal proof count & angle -> higher crop pixel resolution beats single-beetle status
+        b_dorsal_sharp_multi = add_photo(aspect="dorsal", w=1600, h=1200, multi=True)
+        row3 = morph_game.next_question(self.player, submode="locate", region="thorax")
+        self.assertEqual(row3.beetle_id, str(b_dorsal_sharp_multi.id))
+        row3.delete()
+        b_dorsal_small.delete()
+
+        # 4. Equal proof count, angle, & crop resolution -> single-beetle photo wins over multi-beetle
+        b_dorsal_sharp_single = add_photo(aspect="dorsal", w=1600, h=1200, multi=False)
+        row4 = morph_game.next_question(self.player, submode="locate", region="thorax")
+        self.assertEqual(row4.beetle_id, str(b_dorsal_sharp_single.id))
+
+    def test_report_image_endpoint_rules_auto_skip_and_exclusion(self):
+        self._seed_four_species()
+        self.client.force_login(self.player)
+
+        # Fetch an unanswered Locate & Check question
+        res_next = self.client.post(reverse("morph_game_next"), {"submode": "locate", "region": "thorax"})
+        self.assertEqual(res_next.status_code, 200)
+        self.assertIn('data-testid="mg-report-photo-btn"', res_next.json()["card"])
+        self.assertIn('data-answered="0"', res_next.json()["card"])
+
+        pending = MorphGameAnswer.objects.filter(player=self.player, choice="").first()
+        self.assertIsNotNone(pending)
+        reported_roi_id = pending.beetle_id
+
+        # Before answering: wrong_label MUST be refused (400)
+        res_bad_reason = self.client.post(
+            reverse("morph_game_report_image"),
+            {"id": str(pending.pk), "slot": "0", "reason": "wrong_label", "note": "Guess"},
+        )
+        self.assertEqual(res_bad_reason.status_code, 400)
+        self.assertFalse(GameReport.objects.filter(roi_id=reported_roi_id).exists())
+
+        # Another player cannot report someone else's question row (404)
+        self.client.force_login(self.other)
+        res_other = self.client.post(
+            reverse("morph_game_report_image"),
+            {"id": str(pending.pk), "slot": "0", "reason": "bad_image"},
+        )
+        self.assertEqual(res_other.status_code, 404)
+        self.client.force_login(self.player)
+
+        # Valid pre-answer photo flag creates OPEN GameReport, auto-skips row, returns fresh card, excludes ROI
+        res_flag = self.client.post(
+            reverse("morph_game_report_image"),
+            {"id": str(pending.pk), "slot": "0", "reason": "bad_image", "note": "Too blurry"},
+        )
+        self.assertEqual(res_flag.status_code, 200)
+        body = res_flag.json()
+        self.assertTrue(body["ok"])
+        self.assertTrue(body["reported"])
+        self.assertTrue(body["advance"])
+        self.assertIn("card", body)
+
+        rep = GameReport.objects.get(roi_id=reported_roi_id, reporter=self.player)
+        self.assertEqual(rep.status, GameReport.Status.OPEN)
+        self.assertEqual(rep.reason, GameReport.Reason.BAD_IMAGE)
+        self.assertEqual(rep.note, "Too blurry")
+
+        pending.refresh_from_db()
+        self.assertEqual(pending.choice, MorphGameAnswer.Choice.SKIP)
+        self.assertEqual(pending.points, 0.0)
+        self.assertNotIn(rep.roi_id, list(morph_game._eligible_beetles_qs().values_list("id", flat=True)))
+
+        # The new pending question served after auto-skip must NOT reuse the reported ROI
+        new_pending = MorphGameAnswer.objects.filter(player=self.player, choice="").first()
+        self.assertIsNotNone(new_pending)
+        self.assertNotEqual(new_pending.beetle_id, reported_roi_id)
+
+        # After answering: wrong_label IS allowed (200) and does NOT advance away from the result card
+        res_ans = self.client.post(
+            reverse("morph_game_answer"),
+            {"id": str(new_pending.pk), "pick": "not_visible"},
+        )
+        self.assertEqual(res_ans.status_code, 200)
+        self.assertIn('data-testid="mg-report-photo-btn"', res_ans.json()["card"])
+        self.assertIn('data-answered="1"', res_ans.json()["card"])
+
+        res_post_flag = self.client.post(
+            reverse("morph_game_report_image"),
+            json.dumps({"id": new_pending.pk, "slot": 0, "reason": "wrong_label", "note": "Wrong species"}),
+            content_type="application/json",
+        )
+        self.assertEqual(res_post_flag.status_code, 200)
+        post_body = res_post_flag.json()
+        self.assertTrue(post_body["ok"])
+        self.assertTrue(post_body["reported"])
+        self.assertFalse(post_body["advance"])
+        self.assertEqual(post_body["slot"], 0)
+
+        rep2 = GameReport.objects.get(roi_id=new_pending.beetle_id, reporter=self.player)
+        self.assertEqual(rep2.status, GameReport.Status.OPEN)
+        self.assertEqual(rep2.reason, GameReport.Reason.WRONG_LABEL)
+        self.assertEqual(rep2.note, "Wrong species")
+
+    def test_report_image_match_beetle_slots_ui_and_permissions(self):
+        self._seed_four_species()
+        # Add a 5th species so Match the Beetle still has 4 eligible species even after flagging one
+        self._make_species_with_specimen("M-5", "Alterus epsilon", tribe="Alterini", genus="Alterus", aspect="dorsal")
+        self._add_trait("mf-p-5", "M-5", target="pronotum.sculpture", label="reticulate",
+                        group="pronotum", region="thorax", aspect="sculpture")
+        morph_game.clear_cache()
+        self.client.force_login(self.player)
+
+        # Main page renders the standardized Flag photo dialog
+        res_page = self.client.get(reverse("morph_game"))
+        self.assertEqual(res_page.status_code, 200)
+        self.assertContains(res_page, 'data-testid="mg-report-dialog"')
+        self.assertContains(res_page, reverse("morph_game_report_image"))
+        self.assertContains(res_page, "data-review-only")
+
+        # Match the Beetle question renders 4 tile Flag buttons
+        res_match = self.client.post(reverse("morph_game_next"), {"submode": "match", "region": "thorax"})
+        self.assertEqual(res_match.status_code, 200)
+        self.assertEqual(res_match.json()["card"].count('data-testid="mg-report-tile-btn"'), 4)
+
+        pending = MorphGameAnswer.objects.filter(player=self.player, choice="").first()
+        self.assertIsNotNone(pending)
+        slot2_roi_id = pending.shown["slots"][2]["beetle_id"]
+
+        # Invalid slot returns 400
+        res_bad_slot = self.client.post(
+            reverse("morph_game_report_image"),
+            {"id": str(pending.pk), "slot": "9", "reason": "bad_box"},
+        )
+        self.assertEqual(res_bad_slot.status_code, 400)
+
+        # Flagging slot 2 before answering reports that exact slot's ROI and auto-skips
+        res_slot2 = self.client.post(
+            reverse("morph_game_report_image"),
+            {"id": str(pending.pk), "slot": "2", "reason": "bad_box", "note": "Cuts off head"},
+        )
+        self.assertEqual(res_slot2.status_code, 200)
+        self.assertTrue(res_slot2.json()["advance"])
+        self.assertTrue(
+            GameReport.objects.filter(
+                roi_id=slot2_roi_id,
+                reporter=self.player,
+                reason=GameReport.Reason.BAD_BOX,
+                status=GameReport.Status.OPEN,
+            ).exists()
+        )
+
+        # Answering the next Match the Beetle card renders 4 result-screen tile Flag buttons (data-answered="1")
+        pending2 = MorphGameAnswer.objects.filter(player=self.player, choice="").first()
+        self.assertIsNotNone(pending2)
+        res_match_ans = self.client.post(
+            reverse("morph_game_answer"),
+            {"id": str(pending2.pk), "pick": "slot:0"},
+        )
+        self.assertEqual(res_match_ans.status_code, 200)
+        result_card = res_match_ans.json()["card"]
+        self.assertEqual(result_card.count('data-testid="mg-report-tile-btn"'), 4)
+        self.assertIn('data-answered="1"', result_card)
+
+        slot1_roi_id = pending2.shown["slots"][1]["beetle_id"]
+        res_result_flag = self.client.post(
+            reverse("morph_game_report_image"),
+            {"id": str(pending2.pk), "slot": "1", "reason": "wrong_label", "note": "Different genus"},
+        )
+        self.assertEqual(res_result_flag.status_code, 200)
+        self.assertFalse(res_result_flag.json()["advance"])
+        self.assertEqual(res_result_flag.json()["slot"], 1)
+        self.assertTrue(
+            GameReport.objects.filter(
+                roi_id=slot1_roi_id,
+                reporter=self.player,
+                reason=GameReport.Reason.WRONG_LABEL,
+                status=GameReport.Status.OPEN,
+            ).exists()
+        )
+
+        # Revoking GAME_FLAG blocks POST /game/morphology/report-image/ (403) and hides flag UI controls
+        access_switches.set_person(
+            self.player, {areas.GAME_FLAG: access_switches.TAKEN}, self.curator, access_switches.ACCOUNT,
+        )
+        res_denied = self.client.post(
+            reverse("morph_game_report_image"),
+            {"id": str(pending2.pk), "slot": "0", "reason": "bad_image"},
+        )
+        self.assertEqual(res_denied.status_code, 403)
+
+        res_page_no_flag = self.client.get(reverse("morph_game"))
+        self.assertEqual(res_page_no_flag.status_code, 200)
+        self.assertNotContains(res_page_no_flag, 'data-testid="mg-report-dialog"')
+
+        res_card_no_flag = self.client.post(reverse("morph_game_next"), {"submode": "locate", "region": "thorax"})
+        self.assertEqual(res_card_no_flag.status_code, 200)
+        self.assertNotContains(res_card_no_flag, 'data-testid="mg-report-photo-btn"')
+
 

@@ -4,6 +4,7 @@ Views and JSON/export endpoints for the Morphology game (docs/morph_game.md):
 - /game/morphology/next/                POST: next question card HTML
 - /game/morphology/answer/              POST: submit answer + pin, return result card + updated stats + events
 - /game/morphology/flag/                POST: post-answer flag on the underlying KG morphology fact
+- /game/morphology/report-image/        POST: report a bad photo/box/label via GameReport (GAME_FLAG)
 - /game/morphology/crop/<row>/<slot>/<size>/  GET: private specimen crop (verifies row.player == request.user)
 - /game/morphology/seed/                Curator gold-pin seeding page (GAME_ADMIN)
 - /game/morphology/seed/next/           GET: next photo to seed (JSON)
@@ -22,7 +23,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from . import fact_game, game, game_crops, game_levels, game_rewards, morph_game
+from . import fact_game, game, game_crops, game_feedback, game_levels, game_rewards, game_views, morph_game
 from . import morph_game_rules as rules
 from .areas import GAME_ADMIN, GAME_FLAG, GAME_PLAY, TAXONOMY_DOWNLOAD, area_required, has_area
 from .knowledge_people import Refused
@@ -118,6 +119,22 @@ def _result_html(request, row):
     return render_to_string("beetles/includes/morph_game_result.html", morph_game.look(row), request)
 
 
+def _row_beetle_id(row, slot):
+    """Resolve the Beetles UUID string for ``slot`` on ``row`` strictly server-side, or None if invalid."""
+    shown = row.shown or {}
+    if row.format == MorphGameAnswer.Format.CHECK_PHOTO:
+        if slot != 0:
+            return None
+        return row.beetle_id or shown.get("beetle_id") or None
+    if row.format == MorphGameAnswer.Format.MATCH_BEETLE:
+        entries = shown.get("slots") or shown.get("tiles") or []
+        if not (0 <= slot < len(entries)):
+            return None
+        entry = entries[slot]
+        return entry.get("beetle_id") if isinstance(entry, dict) else None
+    return None
+
+
 def _serve_crop(roi, size):
     size = game_crops.size_name(size)
     if size is None:
@@ -171,6 +188,16 @@ def page(request):
         "choose_game_level": game_levels.perk_level(game_levels.CHOOSE_GAME),
         "source_on": fact_game.available(),
         "can_seed": has_area(request.user, GAME_ADMIN),
+        "can_flag_photo": has_area(request.user, GAME_FLAG),
+        "report_reasons": [
+            (value, label, game_views.FEED_REPORT_HINTS.get(value, ""))
+            for value, label in game_views.FEED_REPORT_REASONS
+        ],
+        "review_report_reasons": [
+            (value, label, game_views.FEED_REPORT_HINTS.get(value, ""))
+            for value, label in game_views.REVIEW_REPORT_REASONS
+        ],
+        "report_note_max": game_views.REPORT_NOTE_MAX,
         **morph_game.player_stats(request.user),
     }
     return render(request, "beetles/morph_game.html", context)
@@ -206,7 +233,7 @@ def answer(request):
     except morph_game.Gone:
         card, label = _question_html(request, GONE)
         return JsonResponse({"card": card, "focus_label": label})
-    except Refused as _exc:
+    except Refused:
         return JsonResponse({"error": "Request could not be processed."}, status=400)
 
     if row.choice in rules.JUDGED:
@@ -249,6 +276,104 @@ def flag(request):
     return JsonResponse({"flag": html})
 
 
+@area_required(GAME_FLAG, on_denied="json")
+@require_POST
+def report_image(request):
+    """
+    Report a specimen photo from Morphology via the shared GameReport workflow.
+    Resolves the Beetles ROI strictly server-side from the player's own MorphGameAnswer row.
+    Unanswered questions auto-skip cleanly and return a fresh question card; answered questions stay on screen.
+    """
+    if (request.content_type or "").startswith("application/json"):
+        try:
+            data = json.loads(request.body.decode("utf-8") or "{}")
+        except (ValueError, UnicodeDecodeError):
+            return JsonResponse({"error": "Invalid JSON payload."}, status=400)
+        if not isinstance(data, dict):
+            return JsonResponse({"error": "Invalid JSON object."}, status=400)
+    else:
+        data = request.POST
+
+    raw_id = str(data.get("id", "")).strip()
+    if not raw_id.isdigit() or len(raw_id) > 15:
+        return JsonResponse({"error": "Unknown question."}, status=404)
+    row = MorphGameAnswer.objects.filter(pk=int(raw_id), player=request.user).first()
+    if row is None:
+        return JsonResponse({"error": "Unknown question."}, status=404)
+
+    raw_slot = data.get("slot", 0)
+    if raw_slot in (None, ""):
+        slot = 0
+    elif isinstance(raw_slot, bool):
+        return JsonResponse({"error": "Unknown image."}, status=400)
+    elif isinstance(raw_slot, int):
+        slot = raw_slot
+    else:
+        slot_str = str(raw_slot).strip()
+        if not slot_str.isdigit():
+            return JsonResponse({"error": "Unknown image."}, status=400)
+        slot = int(slot_str)
+
+    beetle_id = _row_beetle_id(row, slot)
+    if not beetle_id:
+        return JsonResponse({"error": "Unknown image."}, status=400)
+    parsed_bid = morph_game._parse_uuid(beetle_id)
+    if parsed_bid is None:
+        return JsonResponse({"error": "Unknown beetle."}, status=404)
+    roi = Beetles.objects.filter(pk=parsed_bid, is_deleted=False).first()
+    if roi is None:
+        return JsonResponse({"error": "Unknown beetle."}, status=404)
+
+    reason = str(data.get("reason") or "").strip()
+    feed_reasons = dict(game_views.FEED_REPORT_REASONS)
+    review_reasons = dict(game_views.REVIEW_REPORT_REASONS)
+    if reason not in feed_reasons and reason not in review_reasons:
+        return JsonResponse({"error": "Please choose a reason."}, status=400)
+    if reason in review_reasons and row.choice not in rules.JUDGED:
+        return JsonResponse({"error": "Please choose a reason."}, status=400)
+
+    raw_note = data.get("note")
+    note = raw_note.replace("\x00", "").strip()[:game_views.REPORT_NOTE_MAX] if isinstance(raw_note, str) else ""
+
+    report = game_feedback.create_report(request.user, roi, reason, note)
+    if report.reason != reason or report.note != note:
+        report.reason = reason
+        report.note = note
+        report.save(update_fields=["reason", "note"])
+    morph_game.clear_cache()
+
+    if row.choice == "":
+        updated = MorphGameAnswer.objects.filter(pk=row.pk, player=request.user, choice="").update(
+            choice=MorphGameAnswer.Choice.SKIP,
+            picked="",
+            text="",
+            paid=True,
+            right=None,
+            pin_hit=None,
+            points=0.0,
+            answered_at=timezone.now(),
+        )
+        if updated:
+            card, focus_label = _question_html(request)
+            return JsonResponse({
+                "ok": True,
+                "reported": True,
+                "advance": True,
+                "slot": slot,
+                "reason": report.get_reason_display(),
+                "card": card,
+                "focus_label": focus_label,
+            })
+
+    return JsonResponse({
+        "ok": True,
+        "reported": True,
+        "advance": False,
+        "slot": slot,
+        "reason": report.get_reason_display(),
+    })
+
+
 @area_required(GAME_PLAY)
 @require_GET
 def crop(request, row_id, slot, size):
@@ -257,18 +382,7 @@ def crop(request, row_id, slot, size):
     Verifies ``row.player_id == request.user.pk`` and never accepts a raw beetle UUID from the client.
     """
     row = get_object_or_404(MorphGameAnswer, pk=row_id, player=request.user)
-    shown = row.shown or {}
-    if row.format == MorphGameAnswer.Format.CHECK_PHOTO:
-        if slot != 0:
-            raise Http404("Unknown slot.")
-        beetle_id = row.beetle_id or shown.get("beetle_id")
-    elif row.format == MorphGameAnswer.Format.MATCH_BEETLE:
-        slots = shown.get("slots") or []
-        if not (0 <= slot < len(slots)):
-            raise Http404("Unknown slot.")
-        beetle_id = slots[slot].get("beetle_id")
-    else:
-        raise Http404("Unknown format.")
+    beetle_id = _row_beetle_id(row, slot)
     if not beetle_id:
         raise Http404("Unknown beetle.")
     roi = Beetles.objects.select_related("image_asset").filter(pk=beetle_id, is_deleted=False).first()
