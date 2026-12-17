@@ -19,7 +19,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from beetlesgallery.beetles_app import access_switches, areas, knowledge, taxonomy_cache
+from beetlesgallery.beetles_app import access_switches, areas, taxonomy_cache
 from beetlesgallery.beetles_app.models import AreaGrant, KnowledgeEvidence, KnowledgeFact, KnowledgeSource
 from beetlesgallery.beetles_app.test_knowledge import KnowledgeCase, small_release
 from beetlesgallery.beetles_app.testing import make_taxon
