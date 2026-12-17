@@ -163,9 +163,6 @@ body.consent-showing #morph-game.mg-page { bottom: var(--consent-h, 0px); }
 .mg-head .page-title { margin-bottom: 0; }
 .mg-head-actions { display: inline-flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
 .mg-seed-link { height: 2.25rem; padding: 0 0.625rem; font-size: 0.8125rem; white-space: nowrap; }
-@media (max-width: 34rem) {
-    .mg-header .mg-seed-text { display: none; }
-}
 
 /* Sub-mode segmented toggle */
 .mg-submode-row { display: flex; align-items: center; margin-bottom: 0.75rem; }

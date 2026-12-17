@@ -222,6 +222,85 @@ class PickingTests(ReadingCase):
         KnowledgeOpenGroup.objects.all().delete()
         self.assertEqual(fact_game.open_groups_for_picker(), [])
 
+    def test_adjacency_index_caches_and_invalidates_on_edits(self):
+        cache.clear()
+        index = fact_game._Index()
+        adj1 = fact_game._Adjacency(index)
+        self.assertFalse(adj1.from_cache)
+        self.assertIn("species:T-1", adj1.species_names)
+        self.assertIn("species:T-2", adj1.genus_to_species.get("testus", ()))
+        self.assertIn("species:T-1", adj1.higher_to_daughters.get("genus:testus", ()))
+        self.assertTrue(adj1.target_groups)
+        self.assertTrue(adj1.targets_by_section)
+
+        # Second build hits Django cache with zero DB queries
+        with self.assertNumQueries(0):
+            adj2 = fact_game._Adjacency(index)
+        self.assertTrue(adj2.from_cache)
+        self.assertEqual(adj2.species_names, adj1.species_names)
+
+        # Subsequent next_question() calls reuse the cached adjacency without re-scanning Taxon or distinct KnowledgeFact targets
+        with draws(REAL), mock.patch.object(fact_game._Index, "somewhere", return_value=("species:T-1", "hosts")):
+            fact_game.next_question(self.carla)
+            FactGameAnswer.objects.filter(player__in=[self.carla, self.anna], choice="").delete()
+            with CaptureQueriesContext(connection) as queries:
+                row = fact_game.next_question(self.anna)
+            self.assertIsNotNone(row)
+        sqls = [q["sql"].lower() for q in queries]
+        self.assertFalse(any(re.search(r'from\s+"?taxon"?\b', s) for s in sqls), sqls)
+        self.assertFalse(
+            any(re.search(r'from\s+"?knowledge_fact"?\b', s) and "distinct" in s and "knowledge_evidence" not in s for s in sqls),
+            sqls,
+        )
+
+        # Live editor update bumps FACTS_EDITED and invalidates the cached adjacency
+        self.add("Fagus sylvatica L.", source="https://doi.org/10.1234/wood", subject="species:T-1")
+        adj3 = fact_game._Adjacency(index)
+        self.assertFalse(adj3.from_cache)
+
+    def test_stale_legacy_pending_row_is_replaced_while_pending_recall_stays(self):
+        # Legacy pre-MCQ pending reading row (lacks "options") must never be reused
+        legacy = self.hand(self.anna, fact_id="h1", source=WOOD)
+        self.assertFalse((legacy.shown or {}).get("options"))
+        # Pending recall row (source_shown=False, lacks "options") must be preserved
+        recall = FactGameAnswer.objects.create(
+            player=self.ben,
+            question="recall-q-1",
+            round=2,
+            source_shown=False,
+            kind="settled",
+            fact_id="h2",
+            subject="species:T-1",
+            section="hosts",
+            predicate="has_host",
+            source_id=SCHEDL,
+            shown={"name": "Testus unus", "statement": {"label": "Picea abies (L.) H.Karst.", "text": "Picea abies"},
+                   "citation": "Schedl (1975)", "where": "", "link": "https://example.org/schedl",
+                   "source_kind": "paper", "aspect": "", "sex": ""},
+        )
+        with draws(REAL):
+            fresh = fact_game.next_question(self.anna)
+        self.assertIsNotNone(fresh)
+        self.assertNotEqual(fresh.pk, legacy.pk)
+        self.assertFalse(FactGameAnswer.objects.filter(pk=legacy.pk).exists())
+        self.assertEqual(fresh.shown.get("style"), "mcq")
+        self.assertTrue(fresh.shown.get("options"))
+
+        kept = fact_game.next_question(self.ben)
+        self.assertIsNotNone(kept)
+        self.assertEqual(kept.pk, recall.pk)
+        self.assertFalse(kept.source_shown)
+
+        # HTTP GET /game/source/ also replaces any stale legacy pending row immediately with an MCQ card
+        FactGameAnswer.objects.filter(player=self.anna).delete()
+        legacy_http = self.hand(self.anna, fact_id="h1", source=WOOD)
+        self.client.force_login(self.anna)
+        page = self.client.get(reverse("fact_game"))
+        self.assertFalse(FactGameAnswer.objects.filter(pk=legacy_http.pk).exists())
+        self.assertContains(page, 'data-fg-style="mcq"')
+        self.assertContains(page, 'data-testid="fg-skip"')
+        self.assertNotContains(page, '<h2 class="fg-ask">')
+
 
 class NothingLoadedTests(PageBehaviourCase):
     """Production today: no release, no open group. The game is not there, and nothing else changes."""
@@ -324,13 +403,14 @@ class PageTests(ReadingCase):
             for part in (row.shown["link"], 'target="_blank" rel="noopener noreferrer"',
                          "Which of these does the source state?",
                          "None of the above are in the source",
-                         'data-testid="fg-opt-skip"',
+                         'data-testid="fg-skip"',
                          "flags the fact and source for editor review"):
                 self.assertIn(part, card)
-            # Minimalist card: no redundant species/fact-kind heading and no separate Skip or no-access buttons
+            # Minimalist card: no redundant species/fact-kind heading, Skip is a dedicated button beside Answer
             self.assertNotIn('<h2 class="fg-ask">', card)
             self.assertNotIn('data-testid="fg-no-access"', card)
-            self.assertNotIn('data-testid="fg-skip"', card)
+            self.assertNotIn('data-testid="fg-opt-skip"', card)
+            self.assertNotIn("&mdash;", card)
             for secret in (row.source_id, row.question, "candidate_index", "kind", "check", '"gen"'):
                 self.assertNotIn(secret, card)
             if row.fact_id:
@@ -340,7 +420,8 @@ class PageTests(ReadingCase):
         self.assertEqual(kinds, ["real", "made", "settled"])
         self.assertEqual(shapes[0], shapes[1])
         self.assertEqual(shapes[0], shapes[2])
-        self.assertEqual(sum('type="radio"' in tag for tag in shapes[0]), 6)   # 4 facts + None of the above + Skip
+        self.assertEqual(sum('type="radio"' in tag for tag in shapes[0]), 5)   # 4 facts + None of the above
+        self.assertEqual(sum("<button " in tag for tag in shapes[0]), 2)       # Answer + Skip
 
     def test_an_answer_gets_its_result_once(self):
         row = self.hand(self.anna, fact_id="h2", source=SCHEDL)
@@ -514,6 +595,7 @@ class PageTests(ReadingCase):
         js = (Path(settings.BASE_DIR) / "beetlesgallery/static/js/fact_game.js").read_text(encoding="utf-8")
         css = (Path(settings.BASE_DIR) / "beetlesgallery/static/css/fact_game.css").read_text(encoding="utf-8")
         tpl = (Path(settings.BASE_DIR) / "beetlesgallery/templates/beetles/fact_game.html").read_text(encoding="utf-8")
+        q_tpl = (Path(settings.BASE_DIR) / "beetlesgallery/templates/beetles/includes/fact_game_question.html").read_text(encoding="utf-8")
         self.assertIn('card.setAttribute("aria-busy", "true")', js)
         self.assertIn('data-testid", "fg-retry"', js)
         self.assertIn("showEvents(body.events)", js)
@@ -527,11 +609,11 @@ class PageTests(ReadingCase):
         self.assertIn('document.querySelector("dialog[open]")', js)
         self.assertIn('"opt:"', js)
         self.assertIn('"none"', js)
-        self.assertIn('selectPick(answerForm, "skip")', js)
+        self.assertIn("querySelector(\"[data-testid='fg-skip']\")", js)
         self.assertIn("flex-wrap: wrap", css)
         self.assertIn("#fg-card[aria-busy=\"true\"]", css)
         self.assertIn(".fg-totals-4", css)
-        self.assertIn(".fg-option-skip", css)
+        self.assertIn(".fg-option-none", css)
         self.assertIn(".fg-focus-btn", css)
         self.assertIn("#fact-game.fg-page", css)
         self.assertIn("position: fixed", css)
@@ -540,6 +622,8 @@ class PageTests(ReadingCase):
         self.assertIn(".fg-exit", css)
         self.assertIn(".fg-play-grid", css)
         self.assertIn("@media (min-width: 64rem)", css)
+        self.assertNotIn("&mdash;", q_tpl)
+        self.assertNotIn("\u2014", q_tpl)
         for blk in ("{% block site_notice %}{% endblock %}", "{% block mobile_header_tabs %}{% endblock %}",
                     "{% block section_tabs %}{% endblock %}"):
             self.assertIn(blk, tpl)

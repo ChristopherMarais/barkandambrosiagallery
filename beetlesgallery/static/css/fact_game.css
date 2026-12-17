@@ -207,7 +207,6 @@ body.consent-showing #fact-game.fg-page { bottom: var(--consent-h, 0px); }
 .fg-option:has(input:checked) { border-color: #6b7280; background: #f3f4f6; }
 .fg-option input { flex: none; width: 1.125rem; height: 1.125rem; margin: 0; }
 .fg-option-none { border-style: dashed; }
-.fg-option-skip { border-color: #e5e7eb; color: #4b5563; }
 
 .fg-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
 .fg-actions .btn-main { flex: 1 1 100%; }

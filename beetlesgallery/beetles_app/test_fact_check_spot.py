@@ -251,6 +251,65 @@ class RichDistractorGeneratorsTests(ReadingCase):
                 self.assertEqual(disp["italic"], italic)
                 self.assertEqual(disp["species"], "Ips pini")
 
+    def test_three_element_adjacency_distractors_cover_daughter_tribe_target_group_and_cross_section(self):
+        from beetlesgallery.beetles_app.testing import make_taxon
+
+        # Add a same-tribe species (different genus) and a fungal-family pair across distant species
+        make_taxon("TR-1", scientific_name="Tribeus nearus", genus="Tribeus", species="nearus", tribe="Testini", subfamily="Scolytinae")
+        f_ips = KnowledgeFact.objects.create(
+            fact_id="f1", subject="species:T-1", section="fungi", predicate="has_fungal_associate",
+            target="gbif:901", label="Ophiostoma ips (Rumbold)", group="Ophiostomataceae", in_release=True,
+        )
+        KnowledgeFact.objects.create(
+            fact_id="f2", subject="species:O-1", section="fungi", predicate="has_fungal_associate",
+            target="gbif:902", label="Ophiostoma minus (Hedgc.)", group="Ophiostomataceae", in_release=True,
+        )
+        genus_fact = KnowledgeFact.objects.create(
+            fact_id="g1", subject="genus:Testus", section="hosts", predicate="has_host",
+            target="gbif:1", label="Pinus radiata D.Don", group="Pinaceae", in_release=True,
+        )
+        cache.clear()
+        index = fact_game._Index()
+        adj = fact_game._Adjacency(index)
+
+        # 1. Taxon neighborhood resolves same-genus, same-tribe, and higher-taxon daughters from cached adjacency
+        daughters, same_genus, same_tribe = adj.related_species("species:T-1")
+        self.assertEqual(daughters, [])
+        self.assertIn("species:T-2", same_genus)
+        self.assertIn("species:T-3", same_genus)
+        self.assertIn("species:TR-1", same_tribe)
+        g_daughters, _, _ = adj.related_species("genus:Testus")
+        self.assertTrue({"species:T-1", "species:T-2", "species:T-3"}.issubset(set(g_daughters)))
+
+        # 2. Higher-taxon fact swaps to a truth-checked daughter species (T-3 ok; T-1 already has Pinus radiata; T-2 has Pinus L.)
+        genus_page = fact_game._Taxon("genus:Testus", adj=adj)
+        g_distractors = fact_game._build_distractors(
+            genus_page, genus_fact, WOOD, 20, index, asked=fact_game._Asked(self.anna), level=4, adj=adj,
+        )
+        daughter_swaps = [o for o in g_distractors if o.get("gen") == "same_partner"]
+        self.assertTrue(any(o["subject"] == "species:T-3" and o["text"] == "Pinus radiata" for o in daughter_swaps))
+        self.assertFalse(any(o["subject"] == "species:T-1" for o in daughter_swaps))
+        self.assertFalse(any(o["subject"] == "species:T-2" for o in daughter_swaps))
+
+        # 3. Same-family target swap + cross-section relationship swap via cached adjacency (even when target is only on distant O-1!)
+        t1_page = fact_game._Taxon("species:T-1", adj=adj)
+        f_distractors = fact_game._build_distractors(
+            t1_page, f_ips, WOOD, 20, index, asked=fact_game._Asked(self.anna), level=4, adj=adj,
+        )
+        self.assertTrue(
+            any(o.get("gen") == "same_species" and o["label"] == "Ophiostoma minus (Hedgc.)" for o in f_distractors),
+            f"Expected same-family fungus distractor via _Adjacency, got {f_distractors}",
+        )
+        self.assertTrue(
+            any(o.get("gen") == "diff_section" and o["section"] != "fungi" for o in f_distractors),
+            f"Expected cross-section distractor, got {f_distractors}",
+        )
+        # Same-tribe swap appears in same_partner for species:T-1
+        self.assertTrue(
+            any(o.get("gen") == "same_partner" and o["subject"] == "species:TR-1" for o in f_distractors),
+            f"Expected same-tribe beetle swap, got {f_distractors}",
+        )
+
 
 class UnifiedFactCheckGameplayTests(ReadingCase):
     """Unified multiple-choice card layout, zero leakage, scoring, consensus exclusion, flagging, and recall."""
@@ -291,16 +350,17 @@ class UnifiedFactCheckGameplayTests(ReadingCase):
             # Minimalist layout: NO redundant species or fact-kind heading at top of card
             self.assertNotIn('<h2 class="fg-ask">', card)
             self.assertNotIn('<div class="card-label">Host plants</div>', card)
-            # Source at top + unified multiple-choice radio list with None + Skip inside
+            # Source on left + unified multiple-choice radio list with None + dedicated Skip button beside Answer
             self.assertIn('data-testid="fg-open"', card)
             self.assertIn("Which of these does the source state?", card)
             self.assertIn('data-testid="fg-mcq-options"', card)
             self.assertIn('data-testid="fg-opt-none"', card)
             self.assertIn("None of the above are in the source", card)
-            self.assertIn('data-testid="fg-opt-skip"', card)
             self.assertIn('data-testid="fg-answer"', card)
-            self.assertNotIn('data-testid="fg-skip"', card)
+            self.assertIn('data-testid="fg-skip"', card)
+            self.assertNotIn('data-testid="fg-opt-skip"', card)
             self.assertNotIn('data-testid="fg-no-access"', card)
+            self.assertNotIn("&mdash;", card)
             # Full-sentence option with italicized beetle species
             self.assertIn("<i>Testus ", card)
             for secret in (row.source_id, row.question, "candidate_index", "kind", "check", "made", "settled", '"gen"'):
@@ -314,9 +374,9 @@ class UnifiedFactCheckGameplayTests(ReadingCase):
         self.assertEqual(kinds, ["real", "made", "settled"])
         self.assertEqual(shapes[0], shapes[1])
         self.assertEqual(shapes[0], shapes[2])
-        # 4 shuffled facts + None of the above + Skip = 6 radios, and 1 single Answer button
-        self.assertEqual(sum('type="radio"' in tag for tag in shapes[0]), 6)
-        self.assertEqual(sum("<button " in tag for tag in shapes[0]), 1)
+        # 4 shuffled facts + None of the above = 5 radios, and 2 action buttons (Answer + Skip)
+        self.assertEqual(sum('type="radio"' in tag for tag in shapes[0]), 5)
+        self.assertEqual(sum("<button " in tag for tag in shapes[0]), 2)
 
     def test_answering_candidate_confirms_saves_full_sentence_and_emits_events(self):
         row = self._make_mcq(self.anna, draw=REAL, focus="hosts")

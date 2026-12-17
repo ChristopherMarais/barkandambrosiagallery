@@ -60,6 +60,9 @@ NEARBY = 400          # names read from one source, or from other species, to ma
 SISTERS = 80          # species of the same genus looked at
 ANYWHERE = 30         # other open species looked at when those do not give enough
 OTHER_SUBJECTS_CAP = 40   # max distinct other species truth-checked per card for cross-species distractors
+ADJACENCY_TARGET_CAP = 80   # max distinct targets stored per (section, neighborhood group) in cached KG adjacency
+ADJACENCY_SECTION_CAP = 200 # max distinct targets stored per section fallback pool in cached KG adjacency
+ADJACENCY_SPECIES_CAP = 120 # max species stored per genus/tribe/subfamily bucket in cached KG adjacency
 POPULAR_POOL = 120    # recent WRONG_OPT answers scanned for popular wrong picks
 POOL = 200            # the latest answers of other readers, or updates of editors, that a statement can be taken from
 LONGEST = 3600        # seconds; nobody reads a source longer in one go
@@ -122,6 +125,7 @@ class _Index:
 
     def __init__(self):
         groups = sorted(KnowledgeOpenGroup.objects.values_list("pk", flat=True))
+        self.groups = tuple(groups)
         self.sections, self._sets = {}, {}
         if not groups:
             return   # nothing is open: nothing is asked, and nothing was looked up
@@ -160,6 +164,199 @@ class _Index:
             return None
         section = random.choices(sections, weights=[len(self.sections[one]) for one in sections])[0]
         return random.choice(self.sections[section]), section
+
+
+def _target_group_key(section, grain, group, region, aspect):
+    """Neighborhood bucket key for one target value in _Adjacency.target_groups."""
+    if section == "places":
+        if grain == "subdivision" and group:
+            return f"subdivision:{group.casefold()}"
+        if grain == "country" and region:
+            return f"country:{region.casefold()}"
+        return grain or ""
+    if section == "size":
+        return (aspect or "").casefold()
+    return (group or "").casefold()
+
+
+class _Adjacency:
+    """
+    Compact cached KG adjacency index stored in Django's cache (keyed on open groups + release/edit stamps,
+    TTL INDEX_SECONDS) for fast, similarity-grounded 3-element (Taxon, Relationship, Target) distractor generation:
+      - Taxon neighborhood: species_to_group (genus, tribe, subfamily), genus_to_species (sister species),
+        tribe_to_species (nearby tribe species), higher_to_daughters (daughter species for higher-taxon facts).
+      - Target neighborhood: target_groups[(section, group_key)] (plants by botanical family, fungi by family,
+        enemies by organism group, countries by continent, subdivisions by country, sizes by aspect) plus
+        targets_by_section[section] for cross-section relationship swaps.
+    """
+
+    def __init__(self, index=None):
+        groups = index.groups if index is not None else tuple(sorted(KnowledgeOpenGroup.objects.values_list("pk", flat=True)))
+        self.species_names = {}
+        self.species_to_group = {}
+        self.genus_to_species = {}
+        self.tribe_to_species = {}
+        self.higher_to_daughters = {}
+        self.target_groups = {}
+        self.targets_by_section = {}
+        self.from_cache = False
+        if not groups:
+            return
+        stamp = "|".join([
+            str(cache.get(scores.RELEASE_SEEN)),
+            str(cache.get(scores.FACTS_EDITED)),
+            *groups,
+        ])
+        key = "fact_game:adjacency:v1:" + hashlib.sha1(stamp.encode()).hexdigest()[:20]
+        cached = cache.get(key)
+        if cached is not None:
+            self.species_names = cached["species_names"]
+            self.species_to_group = cached["species_to_group"]
+            self.genus_to_species = cached["genus_to_species"]
+            self.tribe_to_species = cached["tribe_to_species"]
+            self.higher_to_daughters = cached["higher_to_daughters"]
+            self.target_groups = cached["target_groups"]
+            self.targets_by_section = cached["targets_by_section"]
+            self.from_cache = True
+            return
+
+        # 1. Taxon neighborhood map (1 lightweight query)
+        species_names = {}
+        species_to_group = {}
+        genus_to_species = defaultdict(list)
+        tribe_to_species = defaultdict(list)
+        higher_to_daughters = defaultdict(list)
+        for sid, sci, genus, tribe, subfamily in (
+            Taxon.objects.exclude(valid_species_id="")
+            .exclude(scientific_name="")
+            .values_list("valid_species_id", "scientific_name", "genus", "tribe", "subfamily")
+        ):
+            subj = f"species:{sid}"
+            if subj in species_names:
+                continue
+            g = (genus or "").strip()
+            tr = (tribe or "").strip()
+            sf = (subfamily or "").strip()
+            species_names[subj] = sci
+            species_to_group[subj] = (g, tr, sf)
+            if g:
+                gk = g.casefold()
+                if len(genus_to_species[gk]) < ADJACENCY_SPECIES_CAP:
+                    genus_to_species[gk].append(subj)
+                hk = f"genus:{gk}"
+                if len(higher_to_daughters[hk]) < ADJACENCY_SPECIES_CAP:
+                    higher_to_daughters[hk].append(subj)
+            if tr:
+                tk = tr.casefold()
+                if len(tribe_to_species[tk]) < ADJACENCY_SPECIES_CAP:
+                    tribe_to_species[tk].append(subj)
+                hk = f"tribe:{tk}"
+                if len(higher_to_daughters[hk]) < ADJACENCY_SPECIES_CAP:
+                    higher_to_daughters[hk].append(subj)
+            if sf:
+                hk = f"subfamily:{sf.casefold()}"
+                if len(higher_to_daughters[hk]) < ADJACENCY_SPECIES_CAP:
+                    higher_to_daughters[hk].append(subj)
+
+        # 2. Target neighborhood map (1 distinct values_list query across release facts)
+        target_groups = defaultdict(list)
+        ungrouped = defaultdict(list)
+        seen_group = defaultdict(set)
+        seen_ungrouped = defaultdict(set)
+        for sec, pred, lbl, tgt, grp, reg, asp, sex in (
+            KnowledgeFact.objects.filter(
+                in_release=True,
+                section__in=rules.SECTIONS,
+                predicate__in=rules.PREDICATES,
+            )
+            .values_list("section", "predicate", "label", "target", "group", "region", "aspect", "sex")
+            .distinct()
+        ):
+            g_val = rules.grain(sec, lbl, tgt, asp)
+            if not g_val:
+                continue
+            dedup_key = _option_key("", sec, lbl, tgt, grp, asp)
+            entry = (pred, lbl, tgt, grp, reg, asp, sex, g_val)
+            gkey = _target_group_key(sec, g_val, grp, reg, asp)
+            if gkey:
+                bkey = (sec, gkey)
+                if dedup_key not in seen_group[bkey] and len(target_groups[bkey]) < ADJACENCY_TARGET_CAP:
+                    seen_group[bkey].add(dedup_key)
+                    target_groups[bkey].append(entry)
+            elif dedup_key not in seen_ungrouped[sec] and len(ungrouped[sec]) < ADJACENCY_TARGET_CAP:
+                seen_ungrouped[sec].add(dedup_key)
+                ungrouped[sec].append(entry)
+
+        # Build diverse per-section pools by round-robin across target neighborhood buckets
+        targets_by_section = {}
+        for sec in rules.SECTIONS:
+            buckets = [list(entries) for (b_sec, _gkey), entries in sorted(target_groups.items()) if b_sec == sec]
+            if ungrouped.get(sec):
+                buckets.append(list(ungrouped[sec]))
+            merged, seen_sec = [], set()
+            idx = 0
+            while len(merged) < ADJACENCY_SECTION_CAP and buckets:
+                next_buckets = []
+                for bucket in buckets:
+                    if idx < len(bucket):
+                        entry = bucket[idx]
+                        ek = _option_key("", sec, entry[1], entry[2], entry[3], entry[5])
+                        if ek not in seen_sec:
+                            seen_sec.add(ek)
+                            merged.append(entry)
+                            if len(merged) >= ADJACENCY_SECTION_CAP:
+                                break
+                        if idx + 1 < len(bucket):
+                            next_buckets.append(bucket)
+                if len(merged) >= ADJACENCY_SECTION_CAP:
+                    break
+                buckets = next_buckets
+                idx += 1
+            if merged:
+                targets_by_section[sec] = tuple(merged)
+
+        payload = {
+            "species_names": species_names,
+            "species_to_group": species_to_group,
+            "genus_to_species": {k: tuple(v) for k, v in genus_to_species.items()},
+            "tribe_to_species": {k: tuple(v) for k, v in tribe_to_species.items()},
+            "higher_to_daughters": {k: tuple(v) for k, v in higher_to_daughters.items()},
+            "target_groups": {k: tuple(v) for k, v in target_groups.items()},
+            "targets_by_section": targets_by_section,
+        }
+        cache.set(key, payload, INDEX_SECONDS)
+        self.species_names = payload["species_names"]
+        self.species_to_group = payload["species_to_group"]
+        self.genus_to_species = payload["genus_to_species"]
+        self.tribe_to_species = payload["tribe_to_species"]
+        self.higher_to_daughters = payload["higher_to_daughters"]
+        self.target_groups = payload["target_groups"]
+        self.targets_by_section = payload["targets_by_section"]
+
+    def daughters(self, subject):
+        """Daughter species subjects when ``subject`` is a higher taxon (genus/tribe/subfamily)."""
+        return list(self.higher_to_daughters.get((subject or "").casefold(), ()))
+
+    def related_species(self, subject, fallback_genus=""):
+        """Return (daughters, same_genus, same_tribe) lists of closely related species subjects."""
+        rank, _, _ident = (subject or "").partition(":")
+        if rank in ("genus", "tribe", "subfamily"):
+            return self.daughters(subject), [], []
+        g, tr, _sf = self.species_to_group.get(subject, (fallback_genus, "", ""))
+        g = g or fallback_genus
+        same_genus = [s for s in self.genus_to_species.get(g.casefold(), ()) if s != subject] if g else []
+        seen = {subject, *same_genus}
+        same_tribe = [s for s in self.tribe_to_species.get(tr.casefold(), ()) if s not in seen] if tr else []
+        return [], same_genus, same_tribe
+
+    def near_targets(self, section, grain, group, region, aspect):
+        """Targets sharing the same neighborhood bucket (family, organism group, continent, country, or aspect)."""
+        gkey = _target_group_key(section, grain, group, region, aspect)
+        return self.target_groups.get((section, gkey), ()) if gkey else ()
+
+    def section_targets(self, section):
+        """Distinct targets across the KG for ``section``."""
+        return self.targets_by_section.get(section, ())
 
 
 def available():
@@ -215,6 +412,17 @@ class _Asked:
         rows = list(FactGameAnswer.objects.filter(player=player).order_by("pk")
                     .values_list("pk", "question", "fact_id", "source_id", "subject", "section", "choice", "proof",
                                  "round", "source_shown", "answered_at", "created_at", "shown", "kind"))
+        # Never reuse stale legacy non-recall pending rows that lack MCQ options: delete them cleanly so
+        # players who opened Fact Check before the MCQ overhaul immediately get a fresh multiple-choice card.
+        stale_legacy_pks = [
+            row[0] for row in rows
+            if not row[6] and row[9] and not (row[12] or {}).get("options")
+        ]
+        if stale_legacy_pks:
+            FactGameAnswer.objects.filter(pk__in=stale_legacy_pks, choice="").delete()
+            stale_set = set(stale_legacy_pks)
+            rows = [row for row in rows if row[0] not in stale_set]
+
         self.pending = [(row[0], row[5]) for row in rows if not row[6]]
         self.questions = {row[1] for row in rows}
         self.facts = {row[2] for row in rows if row[2]}                           # never the same fact twice
@@ -230,7 +438,7 @@ class _Asked:
                     prev = skip_times.get(src)
                     if prev is None or (when, pk) > prev:
                         skip_times[src] = (when, pk)
-                if src_shown:
+                if src_shown and (shown or {}).get("options"):
                     skipped_row_entries.append((when, pk, sec, subj, src))
             # Track every false fact previously shown to this player so we never repeat a false option unnecessarily
             shown = shown or {}
@@ -287,14 +495,33 @@ def _link(evidence):
 
 
 class _Taxon:
-    """One species: the facts that can be asked about it, and every name that a made-up statement must never use. That
-    is any name a fact of this species ever had: in the release or corrected by an editor, shown or removed, with any
-    relation ("not a host" too)."""
+    """One species or higher taxon: the facts that can be asked about it, and every name that a made-up statement
+    must never use. That is any name a fact of this taxon ever had: in the release or corrected by an editor, shown
+    or removed, with any relation ("not a host" too)."""
 
-    def __init__(self, subject):
+    def __init__(self, subject, adj=None):
         self.subject, self._named = subject, None
-        taxon = Taxon.objects.filter(valid_species_id=subject.partition(":")[2]).values("scientific_name", "genus").first() or {}
-        self.name, self.genus = taxon.get("scientific_name") or "", taxon.get("genus") or ""
+        rank, _, ident = subject.partition(":")
+        if rank == "species":
+            if adj is not None and subject in adj.species_names:
+                self.name = adj.species_names[subject]
+                self.genus, self.tribe, self.subfamily = adj.species_to_group.get(subject, ("", "", ""))
+            else:
+                taxon = (
+                    Taxon.objects.filter(valid_species_id=ident)
+                    .values("scientific_name", "genus", "tribe", "subfamily")
+                    .first()
+                    or {}
+                )
+                self.name = taxon.get("scientific_name") or ""
+                self.genus = taxon.get("genus") or ""
+                self.tribe = taxon.get("tribe") or ""
+                self.subfamily = taxon.get("subfamily") or ""
+        else:
+            self.name = ident
+            self.genus = ident if rank == "genus" else ""
+            self.tribe = ident if rank == "tribe" else ""
+            self.subfamily = ident if rank == "subfamily" else ""
         self.taken, self.genera, self.genus_only, self.countries, self.words = set(), set(), set(), set(), set()
         self.sizes = defaultdict(list)
         every = list(KnowledgeFact.objects.filter(subject=subject, section__in=rules.SECTIONS))
@@ -609,24 +836,35 @@ def _build_option(subject, species_name, section, predicate, label, target="", g
     return opt
 
 
-def _build_distractors(page, like, source_id, n, index, asked=None, level=None, cand_key="", allowed_sections=None):
+def _sample_ring(items, cap):
+    """Return up to ``cap`` items without mutating the source sequence."""
+    if len(items) <= cap:
+        return list(items)
+    return random.sample(items, cap)
+
+
+def _build_distractors(page, like, source_id, n, index, asked=None, level=None, cand_key="", allowed_sections=None, adj=None):
     """
-    Build up to ``n`` similarity-grounded false fact options (distractors) verified NOT to exist in the KG,
-    combining five generators:
-      1. same_species: same beetle species + same fact type, different value/partner.
-      2. same_partner: same partner/value + same fact type, different beetle species.
-      3. diff_section: same beetle species, different fact type/section.
+    Build up to ``n`` similarity-grounded 3-element (Taxon, Relationship, Target) false fact options (distractors)
+    verified NOT to exist in the KG, using the cached KG adjacency index across five generators:
+      1. same_species: closely related target swap (same family, organism group, continent, country, or size aspect).
+      2. same_partner: related or daughter taxon swap (sister species in same genus/tribe, or daughter species for
+         facts on higher taxa).
+      3. diff_section: relationship + target swap (same beetle taxon, different section/relationship with plausible
+         targets from sister species, same source, or cached section pools).
       4. same_source_cross: cross-paired species/value both cited by the same source_id.
-      5. popular_wrong: false facts other players previously picked (Choice.WRONG_OPT), re-verified against KG.
+      5. popular_wrong: false facts other players previously picked (Choice.WRONG_OPT), re-verified live against KG.
 
     Enforces zero repeats of false facts previously shown to this player (asked.seen_false), falling back to
     previously seen false facts ONLY if the entire unseen distractor pool across all generators is exhausted.
-    Adapts difficulty mix to the player's level (L1–2 easier, L3 balanced near/far, L4+ harder/same-source/popular).
+    Adapts difficulty mix to the player's level (L1-2 easier, L3 balanced near/far, L4+ harder/same-source/popular).
     """
     section = like.section
     grain = rules.grain(section, like.label, like.target, like.aspect)
     if not grain:
         return []
+    if adj is None:
+        adj = _Adjacency(index)
     seen_false = asked.seen_false if asked is not None else set()
     eff_level = 1 if level is None else level
     allowed_set = set(allowed_sections) if allowed_sections else set(rules.SECTIONS)
@@ -643,35 +881,43 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
     )
     source_subjects = {r[0] for r in source_rows if r[0] != page.subject}
 
-    # 2. Sister species in the same genus (1 query)
-    sister_map = {}
-    if page.genus:
+    # 2. Taxon neighborhood from cached KG adjacency (0 DB queries on warm cache)
+    daughters, same_genus, same_tribe = adj.related_species(page.subject, fallback_genus=page.genus)
+    if not daughters and not same_genus and page.genus and not adj.species_names:
         for sid, sci in Taxon.objects.filter(genus=page.genus).values_list("valid_species_id", "scientific_name")[:SISTERS]:
             subj = f"species:{sid}" if sid else ""
             if subj and subj != page.subject and sci:
-                sister_map[subj] = sci
+                same_genus.append(subj)
+    daughter_set = set(daughters)
+    same_genus_set = set(same_genus)
+    same_tribe_set = set(same_tribe)
+    related_set = daughter_set | same_genus_set | same_tribe_set
 
-    # 3. Sample of other open species across sections (in-memory from cached index)
+    # 3. Sample of distant open species across sections (in-memory from cached index)
     open_pool = []
-    seen_open = {page.subject} | set(sister_map)
+    seen_open = {page.subject} | related_set
     for sec_subjects in index.sections.values():
         for subj in sec_subjects:
             if subj not in seen_open:
                 seen_open.add(subj)
                 open_pool.append(subj)
-    open_sample = random.sample(open_pool, min(ANYWHERE, len(open_pool))) if open_pool else []
+    open_sample = _sample_ring(open_pool, ANYWHERE) if open_pool else []
 
-    # 4. Facts of sister + sampled open species (1 query; feeds same_species & diff_section)
-    fetch_subjects = list(dict.fromkeys([*sister_map.keys(), *open_sample]))
+    # 4. Facts of daughter + sister/tribe species (1 targeted indexed query; feeds ecologically near diff_section/same_species)
+    related_fetch = list(dict.fromkeys([
+        *_sample_ring(daughters, 20),
+        *_sample_ring(same_genus, 20),
+        *_sample_ring(same_tribe, 15),
+    ]))
     other_facts_rows = (
         list(
             KnowledgeFact.objects.filter(
-                subject__in=fetch_subjects,
+                subject__in=related_fetch,
                 in_release=True,
                 predicate__in=rules.PREDICATES,
             ).values_list(*parts)[:NEARBY]
         )
-        if fetch_subjects
+        if related_fetch
         else []
     )
 
@@ -710,17 +956,19 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
         if pkey not in pop_sample:
             pop_sample[pkey] = (o_subj, raw.get("species") or p_shown.get("name", ""), o_sec, o_pred, o_lbl, o_tgt, o_grp, o_asp, o_sex)
 
-    # Collect other beetle species to truth-check in one batch (prioritizing popular, same-source, sisters, then open)
+    # Collect other beetle species to truth-check in one batch (balanced across taxonomic rings + distant open species)
     pop_other_subjects = [item[0] for item in pop_sample.values() if item[0] != page.subject]
     cand_other_subjects = list(dict.fromkeys([
         *pop_other_subjects,
-        *sorted(source_subjects),
-        *sister_map.keys(),
-        *open_sample,
+        *_sample_ring(daughters, 10),
+        *_sample_ring(same_genus, 10),
+        *sorted(source_subjects)[:10],
+        *_sample_ring(same_tribe, 8),
+        *open_sample[:10],
     ]))[:OTHER_SUBJECTS_CAP]
 
-    # Resolve scientific names for non-sister other subjects (0 or 1 query)
-    species_names = dict(sister_map)
+    # Resolve scientific names from cached adjacency (0 DB queries on warm cache)
+    species_names = {s: adj.species_names[s] for s in cand_other_subjects if s in adj.species_names}
     missing_ids = [s.partition(":")[2] for s in cand_other_subjects if s not in species_names and s.startswith("species:")]
     if missing_ids:
         for sid, sci in Taxon.objects.filter(valid_species_id__in=missing_ids).values_list("valid_species_id", "scientific_name"):
@@ -758,37 +1006,55 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
         target_pool = seen_pools if okey in seen_false else unseen_pools
         target_pool[gen][bucket].append((opt, okey, priority))
 
-    # --- Generator 1: same_species (same beetle + same section/grain, different value) ---
-    for src_near, rows in ((True, source_rows), (None, other_facts_rows)):
-        for subj, sec, _pred, lbl, tgt, grp, reg, asp, _sex in rows:
-            if subj == page.subject or sec != section:
-                continue
-            if section == "size" and asp != like.aspect:
-                continue
-            if rules.grain(sec, lbl, tgt, asp) != grain:
-                continue
-            if not page_is_false(sec, grain, lbl, tgt, grp, asp):
-                continue
-            opt = _build_option(page.subject, page.name, section, like.predicate, lbl, tgt, grp,
-                                like.aspect if section == "size" else "", like.sex if section == "size" else "",
-                                gen="same_species")
-            trait_near = _near(section, grain, like, lbl, grp, reg)
-            is_near = bool(src_near) or trait_near
-            prio = (2 if trait_near else 0) + (1 if (src_near or subj in sister_map) else 0)
-            register("same_species", is_near, opt, priority=prio)
+    # --- Generator 1: same_species (Closely Related Target swap: keep taxon + relationship, swap target) ---
+    def _try_same_species_target(lbl, tgt, grp, reg, asp, g_val, force_near=False, base_prio=0):
+        if section == "size" and asp != like.aspect:
+            return
+        if g_val != grain:
+            return
+        if not page_is_false(section, grain, lbl, tgt, grp, asp):
+            return
+        opt = _build_option(
+            page.subject, page.name, section, like.predicate, lbl, tgt, grp,
+            like.aspect if section == "size" else "", like.sex if section == "size" else "",
+            gen="same_species",
+        )
+        trait_near = _near(section, grain, like, lbl, grp, reg)
+        is_near = bool(force_near) or trait_near
+        prio = base_prio + (2 if trait_near else 0)
+        register("same_species", is_near, opt, priority=prio)
 
-    # --- Generator 2: same_partner (same partner/value + same section, different beetle species) ---
+    for subj, sec, _pred, lbl, tgt, grp, reg, asp, _sex in source_rows:
+        if subj != page.subject and sec == section:
+            _try_same_species_target(lbl, tgt, grp, reg, asp, rules.grain(sec, lbl, tgt, asp), force_near=True, base_prio=2)
+    for _pred, lbl, tgt, grp, reg, asp, _sex, g_val in _sample_ring(
+        adj.near_targets(section, grain, like.group, like.region, like.aspect), 40,
+    ):
+        _try_same_species_target(lbl, tgt, grp, reg, asp, g_val, force_near=False, base_prio=1)
+    for subj, sec, _pred, lbl, tgt, grp, reg, asp, _sex in other_facts_rows:
+        if subj != page.subject and sec == section:
+            _try_same_species_target(
+                lbl, tgt, grp, reg, asp, rules.grain(sec, lbl, tgt, asp),
+                force_near=False, base_prio=1 if subj in related_set else 0,
+            )
+    for _pred, lbl, tgt, grp, reg, asp, _sex, g_val in _sample_ring(adj.section_targets(section), 48):
+        _try_same_species_target(lbl, tgt, grp, reg, asp, g_val, force_near=False, base_prio=0)
+
+    # --- Generator 2: same_partner (Related / Daughter Taxon swap: keep relationship + target, swap beetle taxon) ---
     for other_subj in cand_other_subjects:
         if not other_truth.is_false(other_subj, section, grain, like.label, like.target, like.group, like.aspect if section == "size" else ""):
             continue
-        opt = _build_option(other_subj, species_names[other_subj], section, like.predicate, like.label, like.target,
-                            like.group, like.aspect if section == "size" else "", like.sex if section == "size" else "",
-                            gen="same_partner")
-        is_near = other_subj in sister_map or other_subj in source_subjects
-        prio = (2 if other_subj in source_subjects else 0) + (1 if other_subj in sister_map else 0)
+        opt = _build_option(
+            other_subj, species_names[other_subj], section, like.predicate, like.label, like.target,
+            like.group, like.aspect if section == "size" else "", like.sex if section == "size" else "",
+            gen="same_partner",
+        )
+        is_near = other_subj in related_set or other_subj in source_subjects
+        tax_prio = 3 if other_subj in daughter_set else 2 if other_subj in same_genus_set else 1 if other_subj in same_tribe_set else 0
+        prio = tax_prio + (2 if other_subj in source_subjects else 0)
         register("same_partner", is_near, opt, priority=prio)
 
-    # --- Generator 3: diff_section (same beetle species, different fact type/section) ---
+    # --- Generator 3: diff_section (Relationship + Target swap: keep beetle taxon, switch section & plausible target) ---
     for src_near, rows in ((True, source_rows), (False, other_facts_rows)):
         for subj, sec, pred, lbl, tgt, grp, _reg, asp, sex in rows:
             if subj == page.subject or sec == section or sec not in rules.SECTIONS:
@@ -797,9 +1063,17 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
             if not g_other or not page_is_false(sec, g_other, lbl, tgt, grp, asp):
                 continue
             opt = _build_option(page.subject, page.name, sec, pred, lbl, tgt, grp, asp, sex, gen="diff_section")
-            is_near = src_near or subj in sister_map
-            prio = (2 if sec in allowed_set else 0) + (1 if src_near else 0)
+            is_near = src_near or subj in related_set
+            prio = (2 if sec in allowed_set else 0) + (2 if src_near else 1 if subj in (daughter_set | same_genus_set) else 0)
             register("diff_section", is_near, opt, priority=prio)
+    for sec in rules.SECTIONS:
+        if sec == section:
+            continue
+        for pred, lbl, tgt, grp, _reg, asp, sex, g_other in _sample_ring(adj.section_targets(sec), 24):
+            if not g_other or not page_is_false(sec, g_other, lbl, tgt, grp, asp):
+                continue
+            opt = _build_option(page.subject, page.name, sec, pred, lbl, tgt, grp, asp, sex, gen="diff_section")
+            register("diff_section", False, opt, priority=2 if sec in allowed_set else 0)
 
     # --- Generator 4: same_source_cross (cross-paired species & value both cited by THIS source_id) ---
     # Pair A: another species cited in source_id + another fact cited in source_id from a DIFFERENT species
@@ -1004,12 +1278,14 @@ def _kind(page, fact, evidence, key, player, want):
 
 
 def _make(player, asked, index, subject, section, want, fact_id="", source_id="", harder=False, style="mcq",
-          level=None, revisited=False, closed=None, allowed_sections=None):
+          level=None, revisited=False, closed=None, allowed_sections=None, adj=None):
     """A statement about this species' facts of one section, saved; None when there is none to hand out. ``want``:
     REAL, a fact of ours that is not settled; MADE, a statement made up from one; KNOWN, a fact that is settled or
     that the release is sure of. ``style``: "mcq" (unified multiple-choice card with 1-4 full-sentence options +
-    None + Skip, falling back to "verify" ONLY when 0 valid distractors exist on a 1-fact DB) or "verify"."""
-    page = _Taxon(subject)
+    None + Skip button, falling back to "verify" ONLY when 0 valid distractors exist on a 1-fact DB) or "verify"."""
+    if adj is None:
+        adj = _Adjacency(index)
+    page = _Taxon(subject, adj=adj)
     facts = page.askable(section, asked, want == KNOWN, fact_id, harder=harder)[:LOOK_AT]
     if not facts or not page.name:
         return None
@@ -1025,7 +1301,7 @@ def _make(player, asked, index, subject, section, want, fact_id="", source_id=""
             if row_style == "mcq":
                 distractors = _build_distractors(
                     page, fact, evidence.source_id, 4, index, asked=asked, level=level,
-                    allowed_sections=allowed_sections,
+                    allowed_sections=allowed_sections, adj=adj,
                 )
                 if distractors:
                     options = list(distractors)
@@ -1067,7 +1343,7 @@ def _make(player, asked, index, subject, section, want, fact_id="", source_id=""
             if row_style == "mcq":
                 distractors = _build_distractors(
                     page, fact, evidence.source_id, 3, index, asked=asked, level=level,
-                    cand_key=key, allowed_sections=allowed_sections,
+                    cand_key=key, allowed_sections=allowed_sections, adj=adj,
                 )
                 if distractors:
                     tagged = [(said, True)] + [(opt, False) for opt in distractors]
@@ -1108,7 +1384,7 @@ def _make(player, asked, index, subject, section, want, fact_id="", source_id=""
     return None
 
 
-def _from(waiting, player, asked, index, focus, want, allowed=None, group_subjects=None, style="mcq", level=None):
+def _from(waiting, player, asked, index, focus, want, allowed=None, group_subjects=None, style="mcq", level=None, adj=None):
     """A statement from a list of (fact, source, subject, section) that are worth asking, if this player can get one."""
     waiting = [(fact_id, source_id, subject, section) for fact_id, source_id, subject, section in dict.fromkeys(waiting)
                if fact_id and fact_id not in asked.facts and source_id not in asked.closed and (not focus or section == focus)
@@ -1118,19 +1394,19 @@ def _from(waiting, player, asked, index, focus, want, allowed=None, group_subjec
     random.shuffle(waiting)
     for fact_id, source_id, subject, section in waiting[:2]:
         if row := _make(player, asked, index, subject, section, want, fact_id, source_id, style=style, level=level,
-                        allowed_sections=allowed):
+                        allowed_sections=allowed, adj=adj):
             return row
     return None
 
 
-def _from_pool(player, asked, index, focus, allowed=None, group_subjects=None, style="mcq", level=None):
+def _from_pool(player, asked, index, focus, allowed=None, group_subjects=None, style="mcq", level=None, adj=None):
     """A statement another reader answered and that is not settled yet: with more readers it can settle."""
     latest = (FactGameAnswer.objects.filter(kind=REAL, choice__in=JUDGED, settled="").exclude(player=player).order_by("-pk")
               .values_list("fact_id", "source_id", "subject", "section")[:POOL])
-    return _from(latest, player, asked, index, focus, REAL, allowed=allowed, group_subjects=group_subjects, style=style, level=level)
+    return _from(latest, player, asked, index, focus, REAL, allowed=allowed, group_subjects=group_subjects, style=style, level=level, adj=adj)
 
 
-def _from_settled(player, asked, index, focus, allowed=None, group_subjects=None, style="mcq", level=None):
+def _from_settled(player, asked, index, focus, allowed=None, group_subjects=None, style="mcq", level=None, adj=None):
     """A settled fact, for a check: one that an editor's update made what it is, or that readers agree on."""
     Kind = KnowledgeEdit.Kind
     updates = (KnowledgeEdit.objects.filter(status__in=LIVE, fact__isnull=False).exclude(kind=Kind.REMOVE).order_by("-pk")
@@ -1139,7 +1415,7 @@ def _from_settled(player, asked, index, focus, allowed=None, group_subjects=None
               .values_list("fact_id", "source_id", "subject", "section")[:POOL])
     waiting = [(fact_id, source_id if kind == Kind.SOURCE else "", subject, SECTION_OF.get(predicate, ""))
                for fact_id, source_id, subject, predicate, kind in updates]   # another source settles it for that source only
-    return _from(waiting + list(agreed), player, asked, index, focus, KNOWN, allowed=allowed, group_subjects=group_subjects, style=style, level=level)
+    return _from(waiting + list(agreed), player, asked, index, focus, KNOWN, allowed=allowed, group_subjects=group_subjects, style=style, level=level, adj=adj)
 
 
 def recall_delay_days():
@@ -1396,6 +1672,9 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
     for pk, section in asked.pending:
         if (not focus or section == focus) and section in allowed:
             row = FactGameAnswer.objects.filter(pk=pk, choice="").first()
+            if row is not None and row.source_shown and not (row.shown or {}).get("options"):
+                FactGameAnswer.objects.filter(pk=pk, choice="").delete()   # stale legacy non-MCQ row
+                continue
             if row is not None and (not row.source_shown or index.has(row.subject, row.section)):
                 if group_subjects is None or row.subject in group_subjects:
                     if not mode or (mode == "recall" and not row.source_shown) or (mode == "read" and row.source_shown):
@@ -1424,9 +1703,11 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
 
         level = game_levels.for_player(player)["level"]
 
+    adj = _Adjacency(index)
+
     # --- Pass 1: primary selection excluding all skipped sources ---
-    row = (_from_pool(player, asked, index, focus, allowed=allowed, group_subjects=group_subjects, style="mcq", level=level) if want == REAL
-           else _from_settled(player, asked, index, focus, allowed=allowed, group_subjects=group_subjects, style="mcq", level=level) if want == KNOWN else None)
+    row = (_from_pool(player, asked, index, focus, allowed=allowed, group_subjects=group_subjects, style="mcq", level=level, adj=adj) if want == REAL
+           else _from_settled(player, asked, index, focus, allowed=allowed, group_subjects=group_subjects, style="mcq", level=level, adj=adj) if want == KNOWN else None)
     if row is not None:
         return row
     sections_pool = [focus] if focus else [s for s in index.sections if s in allowed and index.sections.get(s)]
@@ -1445,7 +1726,7 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
             random.shuffle(pool)
             for where in pool[:TRIES]:
                 tried.add(where)
-                if row := _make(player, asked, index, *where, w, harder=harder, style="mcq", level=level, allowed_sections=allowed):
+                if row := _make(player, asked, index, *where, w, harder=harder, style="mcq", level=level, allowed_sections=allowed, adj=adj):
                     return row
         else:
             for _ in range(TRIES):
@@ -1459,7 +1740,7 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
                 if where in tried:
                     continue
                 tried.add(where)
-                if row := _make(player, asked, index, *where, w, harder=harder, style="mcq", level=level, allowed_sections=allowed):
+                if row := _make(player, asked, index, *where, w, harder=harder, style="mcq", level=level, allowed_sections=allowed, adj=adj):
                     return row
         if fallback is None:
             fallback = _fallback_where(asked, index, sections_pool, group_subjects=group_subjects)
@@ -1467,7 +1748,7 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
             if where in tried:
                 continue
             tried.add(where)
-            if row := _make(player, asked, index, *where, w, harder=harder, style="mcq", level=level, allowed_sections=allowed):
+            if row := _make(player, asked, index, *where, w, harder=harder, style="mcq", level=level, allowed_sections=allowed, adj=adj):
                 return row
 
     # --- Pass 2: last-resort fallback ONLY when Pass 1 found zero questions under current focus/group/unlocks ---
@@ -1480,13 +1761,13 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
             for where in pairs:
                 if row := _make(
                     player, asked, index, *where, w, source_id=skipped_src, harder=harder,
-                    style="mcq", level=level, revisited=True, closed=set(), allowed_sections=allowed,
+                    style="mcq", level=level, revisited=True, closed=set(), allowed_sections=allowed, adj=adj,
                 ):
                     return row
 
     # 2.2: Reopen deferred pending row or oldest skipped reading question matching current focus/group/unlocks
     for pending_row in deferred_pending:
-        if _row_still_live(pending_row):
+        if (pending_row.shown or {}).get("options") and _row_still_live(pending_row):
             pending_row.shown = {**(pending_row.shown or {}), "revisited": True}
             pending_row.save(update_fields=["shown"])
             return pending_row
@@ -1501,7 +1782,7 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
         row = FactGameAnswer.objects.filter(
             pk=pk, player=player, source_shown=True, choice__in=(Choice.SKIP, Choice.NO_ACCESS),
         ).first()
-        if row is None or not _row_still_live(row):
+        if row is None or not (row.shown or {}).get("options") or not _row_still_live(row):
             continue
         row.choice = ""
         row.answered_at = None

@@ -29,7 +29,7 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
   <input type="hidden" name="id" value="{{ q.id }}">
   <input type="hidden" name="seconds" value="">
   {% if note %}<p class="fg-note" role="status">{{ note }}</p>{% endif %}
-  {% if q.revisited %}<p class="fg-note" role="status" data-testid="fg-revisited">No other sources left right now &mdash; showing a source you skipped earlier.</p>{% endif %}
+  {% if q.revisited %}<p class="fg-note" role="status" data-testid="fg-revisited">No other sources left right now: showing a source you skipped earlier.</p>{% endif %}
   <div class="fg-play-grid">
     <div class="fg-source">
       <div class="card-label">The source</div>
@@ -49,13 +49,13 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
           <input type="text" id="fg-text" name="text" maxlength="300" autocomplete="off" placeholder="What does it say instead? (optional)">
           <p class="fg-hint">Choosing this on one of our facts flags the fact and source for editor review.</p>
         </div>
-        <label class="fg-option fg-option-skip" data-testid="fg-opt-skip"><input type="radio" name="pick" value="skip"><span>Skip</span></label>
       </fieldset>
       <p class="fg-error" role="alert" hidden></p>
       <div class="fg-actions">
         <button type="submit" class="btn-main fg-tap" data-testid="fg-answer" disabled>Answer</button>
+        <button type="submit" name="pick" value="skip" class="btn-secondary fg-tap" data-testid="fg-skip">Skip</button>
       </div>
-      <p class="fg-hint fg-kbd-hint">Keys: 1&ndash;4 to pick, 5 or N for none, S to skip, Enter to submit.</p>
+      <p class="fg-hint fg-kbd-hint">Keys: 1&ndash;4 to pick, 5 or N for none, Enter to submit, S to skip.</p>
     </div>
   </div>
 </form>
@@ -64,7 +64,7 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
   <input type="hidden" name="id" value="{{ q.id }}">
   <input type="hidden" name="seconds" value="">
   {% if note %}<p class="fg-note" role="status">{{ note }}</p>{% endif %}
-  {% if q.revisited %}<p class="fg-note" role="status" data-testid="fg-revisited">No other sources left right now &mdash; showing a source you skipped earlier.</p>{% endif %}
+  {% if q.revisited %}<p class="fg-note" role="status" data-testid="fg-revisited">No other sources left right now: showing a source you skipped earlier.</p>{% endif %}
   <div class="card-label">{{ q.kind }}</div>
   <h2 class="fg-ask"><i>{{ q.name }}</i></h2>
   <div class="fg-play-grid">

@@ -545,16 +545,19 @@
                     event.preventDefault();
                     selectPick(answerForm, "none");
                 } else if (key === "s") {
-                    var mcqSkipRadio = answerForm.querySelector("input[name='pick'][value='skip']");
-                    if (mcqSkipRadio) {
+                    var mcqSkipBtn = answerForm.querySelector("[data-testid='fg-skip']");
+                    if (mcqSkipBtn) {
                         event.preventDefault();
-                        selectPick(answerForm, "skip");
+                        pressed = mcqSkipBtn;
+                        clearPrefetch();
                         send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)), pick: "skip" }, show);
+                        pressed = null;
                     }
                 } else if (event.key === "Enter") {
                     if ((!isInteractive(target) || (target.tagName === "INPUT" && target.type === "radio")) &&
                             answerForm.querySelector("input[name='pick']:checked")) {
                         event.preventDefault();
+                        clearPrefetch();
                         send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)) }, show);
                     }
                 }
@@ -574,6 +577,7 @@
                 if (skipBtn) {
                     event.preventDefault();
                     pressed = skipBtn;
+                    clearPrefetch();
                     send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)), pick: "skip" }, show);
                     pressed = null;
                 }
@@ -581,6 +585,7 @@
                 if ((!isInteractive(target) || (target.tagName === "INPUT" && target.type === "radio")) &&
                         answerForm.querySelector("input[name='pick']:checked")) {
                     event.preventDefault();
+                    clearPrefetch();
                     send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)) }, show);
                 }
             }

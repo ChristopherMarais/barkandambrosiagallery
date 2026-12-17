@@ -34,11 +34,6 @@
         <span id="mg-goal-text">{{ today_done }}/{{ today_goal }}</span>
         <i class="fi fi-rr-check mg-goal-check"{% if not goal_met %} hidden{% endif %} aria-hidden="true"></i>
       </span>
-      {% if can_seed %}
-      <a href="{% url 'morph_game_seed' %}" class="btn-secondary mg-seed-link" data-testid="mg-seed-link" title="Seed curator gold pins">
-        <i class="fi fi-rr-marker" aria-hidden="true"></i><span class="mg-seed-text">Seed pins</span>
-      </a>
-      {% endif %}
       {% include "beetles/includes/info_button.html" with dialog_id="mg-info-dialog" btn_id="mg-info-btn" testid="mg-info-btn" label="How Morphology works" %}
     </div>
   </header>
@@ -192,7 +187,7 @@
         </div>
         <div>
           <dt>Not visible &amp; Skip</dt>
-          <dd>If a structure is hidden from that camera angle or unclear, select <strong>Not visible in this photo</strong> or <strong>Skip</strong> &mdash; neither costs points.</dd>
+          <dd>If a structure is hidden from that camera angle or unclear, select <strong>Not visible in this photo</strong> or <strong>Skip</strong>: neither costs points.</dd>
         </div>
         <div>
           <dt>Focus &amp; lighting</dt>

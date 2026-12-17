@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 JUDGED = rules.JUDGED
 CHUNK = 200                          # taxa judged in one transaction
 RELEASE_SEEN = "fact_game:release"   # cache: the release the answers were last judged against
+FACTS_EDITED = "fact_game:edited"    # cache: bumped whenever live fact edits change, invalidating KG adjacency cache
 JUST_NOW = timedelta(minutes=2)
 SCORED = ["right", "confidence", "settled", "proof", "points", "points_first", "why"]
 COUNTED = ["answers", "checks", "checks_right", "points", "proven"]
@@ -509,6 +510,7 @@ def facts_changed(subjects):
 
 def _after_update(subjects):
     try:
+        cache.set(FACTS_EDITED, timezone.now().isoformat(), None)
         if _new_release():
             FactGameAnswer.objects.filter(choice="").delete()   # questions handed out before it are asked anew
             rescore("release")

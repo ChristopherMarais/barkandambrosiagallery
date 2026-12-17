@@ -902,7 +902,8 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         bar_end = html.index("</nav>", bar_start)
         bar = html[bar_start:bar_end]
         self.assertLess(bar.index(">Morphology<"), bar.index(">Fact Check<"))
-        self.assertIn('data-testid="mg-seed-link"', html)
+        self.assertNotIn('data-testid="mg-seed-link"', html)
+        self.assertNotIn("Seed pins", html)
 
         # Curator seed workspace keeps standard site chrome (not the fixed full-viewport play shell)
         seed_html = self.client.get(reverse("morph_game_seed")).content.decode()
