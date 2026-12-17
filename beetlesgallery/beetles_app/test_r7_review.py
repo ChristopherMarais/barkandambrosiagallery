@@ -66,9 +66,10 @@ class R7ReviewTests(SimpleTestCase):
         self.assertIn("margin-left: auto; max-width: 100%; }", self.page)
 
     def test_the_ai_and_player_names_in_their_colours(self):
-        self.assertIn(":is(.rv-names, .lb-names) .c.ai .alt { color: #bfdbfe; text-decoration-color: #3b82f6; }", self.page)
-        self.assertIn(":is(.rv-names, .lb-names) .c.players .alt { color: #e9d5ff; text-decoration-color: #a855f7; }", self.page)
-        self.assertIn('cell.prepend(node("span", "alt", view.name));', js_function(self.page, "columnCell"))
+        self.assertIn(":is(.rv-names, .lb-names) .nm.nm-ai { color: #bfdbfe;", self.page)
+        self.assertIn(":is(.rv-names, .lb-names) .nm.nm-players { color: #e9d5ff;", self.page)
+        self.assertNotIn('node("span", "alt"', js_function(self.page, "columnCell"))
+        self.assertIn('isTop ? "rv-split-top" : "rv-split-sub"', js_function(self.page, "namesLabel"))
 
     def test_the_rank_tags_and_headings_stay(self):
         self.assertIn('const RANK_ABBR = { subfamily: "SF", tribe: "T", genus: "G", species: "S" };', self.page)
