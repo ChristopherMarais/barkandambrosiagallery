@@ -106,10 +106,12 @@ def _stats_html(request):
     return render_to_string("beetles/includes/morph_game_stats.html", morph_game.player_stats(request.user), request)
 
 
-def _question_html(request, note=""):
-    info = game_levels.for_player(request.user)
-    submode, region, group = _filters(request, info=info)
-    row = morph_game.next_question(request.user, submode=submode, region=region, group=group)
+def _question_html(request, note="", info=None, submode=None, region=None, group=None):
+    if info is None:
+        info = game_levels.for_player(request.user)
+    if submode is None or region is None or group is None:
+        submode, region, group = _filters(request, info=info)
+    row = morph_game.next_question(request.user, submode=submode, region=region, group=group, info=info)
     context = {"q": morph_game.question(row) if row is not None else None, "note": note}
     return render_to_string("beetles/includes/morph_game_question.html", context, request), _focus_label(region, group)
 
@@ -137,6 +139,7 @@ def page(request):
     """Main Morphology game page."""
     info = game_levels.for_player(request.user)
     submode, region, group = _filters(request, info=info)
+    is_available = morph_game.available()
     active_rank, _, active_value = group.partition(":") if group else ("", "", "")
     available_games = set(game_levels.games(info["perks"]))
     choose_game = game_levels.CHOOSE_GAME in info["perks"]
@@ -153,8 +156,22 @@ def page(request):
         {"rank": r, "unlocked": perk in info["perks"], "level": game_levels.perk_level(perk)}
         for r, perk in game_levels.FOCUS_PERK.items()
     ]
+    prog = game_rewards.progress(request.user)
+    if is_available:
+        initial_card, focus_label = _question_html(
+            request, info=info, submode=submode, region=region, group=group,
+        )
+    else:
+        initial_card = ""
+        focus_label = _focus_label(region, group)
+    focus_summary = "" if focus_label == "Focus" else focus_label
     context = {
-        "available": morph_game.available(),
+        "available": is_available,
+        "initial_card": initial_card,
+        "level_pct": round(info["progress"] * 100),
+        "today_done": prog["today"],
+        "today_goal": prog["goal"],
+        "goal_met": prog["goal_met"],
         "submode": submode,
         "region": region,
         "group": group,
@@ -165,7 +182,8 @@ def page(request):
         ),
         "focus_ranks": focus_ranks,
         "body_groups": rules.BODY_GROUPS,
-        "focus_label": _focus_label(region, group),
+        "focus_label": focus_label,
+        "focus_summary": focus_summary,
         "play_modes": play_modes,
         "choose_game": choose_game,
         "choose_game_level": game_levels.perk_level(game_levels.CHOOSE_GAME),
@@ -206,7 +224,7 @@ def answer(request):
     except morph_game.Gone:
         card, label = _question_html(request, GONE)
         return JsonResponse({"card": card, "focus_label": label})
-    except Refused as _exc:
+    except Refused:
         return JsonResponse({"error": "Request could not be processed."}, status=400)
 
     if row.choice in rules.JUDGED:
@@ -215,10 +233,21 @@ def answer(request):
         card, _ = _question_html(request)
 
     events = []
+    progress_payload = None
     if fresh and row.choice in rules.JUDGED and before is not None:
-        events = game_rewards.play_events(request.user, before)
+        now = game_rewards.progress(request.user)
+        progress_payload = {
+            "today": now["today"],
+            "goal": now["goal"],
+            "goal_met": now["goal_met"],
+            "level_pct": round(now["level_progress"] * 100),
+        }
+        events = game_rewards.play_events(request.user, before, now=now)
 
-    return JsonResponse({"card": card, "stats": _stats_html(request), "events": events})
+    payload = {"card": card, "stats": _stats_html(request), "events": events}
+    if progress_payload is not None:
+        payload["progress"] = progress_payload
+    return JsonResponse(payload)
 
 
 @area_required(GAME_FLAG, on_denied="json")

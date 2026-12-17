@@ -11,6 +11,7 @@
         return;
     }
 
+    var stage = document.getElementById("mg-stage");
     var statsEl = document.getElementById("mg-stats");
     var toasts = document.getElementById("mg-toasts");
     var filterForm = document.getElementById("mg-filter-form");
@@ -19,6 +20,10 @@
     var inputGroup = document.getElementById("mg-input-group");
     var focusBtn = document.getElementById("mg-focus-btn");
     var focusLabelEl = document.getElementById("mg-focus-label");
+    var focusLineEl = document.getElementById("mg-focus-line");
+    var goalChip = document.getElementById("mg-goal-chip");
+    var goalText = document.getElementById("mg-goal-text");
+    var levelBar = document.getElementById("mg-level-bar");
     var lightbox = document.getElementById("mg-lightbox");
     var lightboxImg = document.getElementById("mg-lightbox-img");
     var lightboxTitle = document.getElementById("mg-lightbox-title");
@@ -29,6 +34,58 @@
     var brightness = 100;
     var contrast = 100;
     var resetActiveFocus = function () {};
+    var prefetchGen = 0;
+    var prefetchedBody = null;
+    var prefetchedPromise = null;
+
+    function clearPrefetch() {
+        prefetchGen += 1;
+        prefetchedBody = null;
+        prefetchedPromise = null;
+    }
+
+    function updateProgressBar(prog) {
+        if (!prog) {
+            return;
+        }
+        if (goalText && prog.today !== undefined && prog.goal !== undefined) {
+            goalText.textContent = String(prog.today) + "/" + String(prog.goal);
+        }
+        if (goalChip && prog.goal_met !== undefined) {
+            goalChip.classList.toggle("mg-goal-met", Boolean(prog.goal_met));
+            var chk = goalChip.querySelector(".mg-goal-check");
+            if (chk) {
+                chk.hidden = !prog.goal_met;
+            }
+        }
+        if (levelBar && typeof prog.level_pct === "number") {
+            var pct = Math.max(0, Math.min(100, prog.level_pct));
+            levelBar.style.width = pct + "%";
+        }
+    }
+
+    function warmCardImages(html) {
+        if (!html || typeof DOMParser !== "function") {
+            return;
+        }
+        try {
+            var doc = new DOMParser().parseFromString(html, "text/html");
+            doc.querySelectorAll("img[src]").forEach(function (img) {
+                var smallUrl = safeSameOriginUrl(img.getAttribute("src"));
+                if (smallUrl) {
+                    var preSmall = new Image();
+                    preSmall.decoding = "async";
+                    preSmall.src = smallUrl;
+                }
+                var largeUrl = safeSameOriginUrl(img.getAttribute("data-large"));
+                if (largeUrl && largeUrl !== smallUrl) {
+                    var preLarge = new Image();
+                    preLarge.decoding = "async";
+                    preLarge.src = largeUrl;
+                }
+            });
+        } catch (e) { /* ignore parse errors */ }
+    }
 
     function safeSameOriginUrl(raw) {
         if (!raw) {
@@ -371,6 +428,29 @@
         });
     }
 
+    function prefetchNext() {
+        if (!filterForm) {
+            return;
+        }
+        clearPrefetch();
+        var gen = prefetchGen;
+        prefetchedPromise = post(filterForm, {}).then(function (body) {
+            if (gen === prefetchGen && body && body.ok && body.card !== undefined) {
+                prefetchedBody = body;
+                warmCardImages(body.card);
+                return body;
+            }
+            return null;
+        }).catch(function () {
+            return null;
+        }).then(function (result) {
+            if (gen === prefetchGen) {
+                prefetchedPromise = null;
+            }
+            return result;
+        });
+    }
+
     function show(body) {
         if (body.card !== undefined) {
             // Card HTML is trusted server-rendered Django template fragment
@@ -379,8 +459,13 @@
             resetPhotoFilter();
             upgradeProgressivePhotos(card);
             positionServerPins(card);
-            if (card.getBoundingClientRect().top < 0) {
+            if (stage && stage.scrollTop > 0) {
+                stage.scrollTop = 0;
+            } else if (card.getBoundingClientRect().top < 0) {
                 card.scrollIntoView({ block: "start" });
+            }
+            if (card.querySelector("[data-mg='next']")) {
+                prefetchNext();
             }
         }
         var statsHtml = body.stats !== undefined ? body.stats : body.stats_html;
@@ -388,14 +473,61 @@
             statsEl.innerHTML = statsHtml;
         }
         if (body.focus_label !== undefined && focusLabelEl) {
+            var isFocused = Boolean(body.focus_label && body.focus_label !== "Focus");
             focusLabelEl.textContent = body.focus_label || "Focus";
             if (focusBtn) {
-                focusBtn.classList.toggle("is-active", Boolean(body.focus_label && body.focus_label !== "Focus"));
+                focusBtn.classList.toggle("is-active", isFocused);
             }
+            if (focusLineEl) {
+                focusLineEl.textContent = isFocused ? body.focus_label : "";
+                focusLineEl.hidden = !isFocused;
+            }
+        }
+        if (body.progress) {
+            updateProgressBar(body.progress);
         }
         if (body.events && body.events.length) {
             showEvents(body.events);
         }
+    }
+
+    function consumeNext() {
+        if (busy) {
+            return;
+        }
+        if (prefetchedBody) {
+            var ready = prefetchedBody;
+            clearPrefetch();
+            show(ready);
+            return;
+        }
+        if (prefetchedPromise) {
+            var pending = prefetchedPromise;
+            var gen = prefetchGen;
+            busy = true;
+            if (window.setTabLoading) {
+                window.setTabLoading(true);
+            }
+            card.setAttribute("aria-busy", "true");
+            pending.then(function (result) {
+                busy = false;
+                if (window.setTabLoading) {
+                    window.setTabLoading(false);
+                }
+                card.removeAttribute("aria-busy");
+                if (gen !== prefetchGen) {
+                    return;
+                }
+                if (result && result.ok) {
+                    clearPrefetch();
+                    show(result);
+                } else {
+                    requestNextCard();
+                }
+            });
+            return;
+        }
+        requestNextCard();
     }
 
     function makeRetryButton(retryFn) {
@@ -507,6 +639,7 @@
         if (!filterForm) {
             return;
         }
+        clearPrefetch();
         send(filterForm, extra || {}, show);
     }
 
@@ -521,8 +654,13 @@
         if (focusObj && focusObj.value) {
             parts.push(focusObj.value);
         }
-        focusLabelEl.textContent = parts.length ? parts.join(" \u00b7 ") : "Focus";
+        var summary = parts.join(" \u00b7 ");
+        focusLabelEl.textContent = summary || "Focus";
         focusBtn.classList.toggle("is-active", parts.length > 0);
+        if (focusLineEl) {
+            focusLineEl.textContent = summary;
+            focusLineEl.hidden = !summary;
+        }
     }
 
     function isTyping(target) {
@@ -728,6 +866,7 @@
                     return;
                 }
             }
+            clearPrefetch();
             send(form, extra, show);
         } else if (kind === "flag") {
             send(form, {}, function (body) {
@@ -746,8 +885,9 @@
                 }
             });
         } else if (kind === "next") {
-            requestNextCard();
+            consumeNext();
         } else {
+            clearPrefetch();
             send(form, {}, show);
         }
         pressed = null;
@@ -755,9 +895,28 @@
 
     // Keyboard shortcuts
     document.addEventListener("keydown", function (event) {
-        var focusDlg = document.getElementById("mg-focus-dialog");
-        var infoDlg = document.getElementById("mg-info-dialog");
-        if ((focusDlg && focusDlg.open) || (infoDlg && infoDlg.open) || (lightbox && lightbox.open)) {
+        if (document.querySelector("dialog[open]")) {
+            return;
+        }
+        if (event.key === "Escape" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+            var openLight = card.querySelector("[data-mg='light-panel']:not([hidden])");
+            if (openLight) {
+                event.preventDefault();
+                openLight.hidden = true;
+                var scope = openLight.closest(".mg-photo-wrap, .mg-match-toolbar") || card;
+                var tog = scope.querySelector("[data-mg='light-toggle']");
+                if (tog) {
+                    tog.setAttribute("aria-expanded", "false");
+                }
+                return;
+            }
+            if (!isTyping(event.target)) {
+                var homeUrl = root.getAttribute("data-home-url") || "";
+                if (homeUrl) {
+                    event.preventDefault();
+                    goSameOrigin(homeUrl);
+                }
+            }
             return;
         }
         if (busy || event.ctrlKey || event.metaKey || event.altKey) {
@@ -801,7 +960,7 @@
         var nextBtn = card.querySelector("[data-testid='mg-next']");
         if (nextBtn && (event.key === "Enter" || event.key === " ") && !isInteractive(target)) {
             event.preventDefault();
-            requestNextCard();
+            consumeNext();
         }
     });
 
@@ -1015,6 +1174,12 @@
         });
     }
 
-    // Load the first Morphology question card on page ready
-    requestNextCard();
+    // First Morphology question: already server-rendered on GET, or fetched if not preloaded
+    if (card.getAttribute("data-mg-preloaded") === "1" && card.querySelector(".mg-card")) {
+        shownAt = Date.now();
+        upgradeProgressivePhotos(card);
+        positionServerPins(card);
+    } else {
+        requestNextCard();
+    }
 })();

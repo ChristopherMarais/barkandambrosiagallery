@@ -205,6 +205,23 @@ class PickingTests(ReadingCase):
         cache.clear()
         self.assertTrue(fact_game.available())
 
+    def test_open_groups_for_picker_caches_and_invalidates_when_open_groups_change(self):
+        cache.clear()
+        first = fact_game.open_groups_for_picker()
+        self.assertEqual(first, [("genus:Testus", "Testus (genus)")])
+        # Mutating the returned list must not corrupt the cached value
+        first.append(("genus:Fake", "Fake (genus)"))
+        with self.assertNumQueries(1):   # only the open-group pk lookup for cache key
+            second = fact_game.open_groups_for_picker()
+        self.assertEqual(second, [("genus:Testus", "Testus (genus)")])
+        # Adding a new open group immediately invalidates the cache key
+        KnowledgeOpenGroup.objects.create(subject="genus:Otherus")
+        third = fact_game.open_groups_for_picker()
+        self.assertEqual(third, [("genus:Otherus", "Otherus (genus)"), ("genus:Testus", "Testus (genus)")])
+        # Deleting all open groups returns an empty list
+        KnowledgeOpenGroup.objects.all().delete()
+        self.assertEqual(fact_game.open_groups_for_picker(), [])
+
 
 class NothingLoadedTests(PageBehaviourCase):
     """Production today: no release, no open group. The game is not there, and nothing else changes."""
@@ -259,16 +276,26 @@ class PageTests(ReadingCase):
         self.assertContains(page, '<h1 class="page-title">Fact Check</h1>', html=True)
         for part in (
             "css/fact_game.css", "js/fact_game.js", 'id="fg-card"', 'id="fg-toasts"',
+            'data-testid="fg-header"', 'data-testid="fg-exit"', f'href="{reverse("game_home")}"',
+            'data-testid="fg-level-bar"', 'data-testid="fg-goal-chip"',
+            'data-fg-preloaded="1"', 'data-testid="fg-question"',
             'data-testid="fg-focus-btn"', 'data-testid="fg-focus-dialog"',
             'data-testid="fg-info-btn"', 'data-testid="fg-info-dialog"',
             "Read about", "Host plants", "Distribution", "Size",
         ):
             self.assertContains(page, part)
+        # Full-viewport play shell suppresses site notice and section tab strips
+        self.assertNotContains(page, 'data-testid="section-tabs-bar"')
+        self.assertNotContains(page, 'data-testid="mobile-section-tabs"')
         self.assertNotContains(page, 'data-testid="fg-submode-bar"')   # single unified Fact Check game
         self.assertNotContains(page, 'class="fg-focus"')    # inline filter bar moved into Focus dialog
-        self.assertNotContains(page, "&larr;")              # Play section tabs sit above: no redundant back link
+        self.assertNotContains(page, "&larr;")              # Exit pill replaces back link
         self.assertNotContains(page, "Your reading")        # nothing answered yet
-        self.assertFalse(FactGameAnswer.objects.exists())   # looking at the page hands out nothing
+        # First statement is preloaded directly on GET with zero extra round-trip, and reloading reuses it
+        self.assertEqual(FactGameAnswer.objects.filter(player=self.anna, choice="").count(), 1)
+        page_again = self.client.get(reverse("fact_game"))
+        self.assertContains(page_again, 'data-fg-preloaded="1"')
+        self.assertEqual(FactGameAnswer.objects.filter(player=self.anna, choice="").count(), 1)
 
     def test_the_game_play_toolbar_and_how_to_play_show_it_when_there_is_something_to_read(self):
         self.assertNotContains(self.client.get(reverse("game_home")), 'data-testid="source-game-tile"')
@@ -486,10 +513,17 @@ class PageTests(ReadingCase):
 
         js = (Path(settings.BASE_DIR) / "beetlesgallery/static/js/fact_game.js").read_text(encoding="utf-8")
         css = (Path(settings.BASE_DIR) / "beetlesgallery/static/css/fact_game.css").read_text(encoding="utf-8")
+        tpl = (Path(settings.BASE_DIR) / "beetlesgallery/templates/beetles/fact_game.html").read_text(encoding="utf-8")
         self.assertIn('card.setAttribute("aria-busy", "true")', js)
         self.assertIn('data-testid", "fg-retry"', js)
         self.assertIn("showEvents(body.events)", js)
         self.assertIn('event.key === "Enter" || event.key === " "', js)
+        self.assertIn('event.key === "Escape"', js)
+        self.assertIn('data-home-url', js)
+        self.assertIn('data-fg-preloaded', js)
+        self.assertIn("function prefetchNext()", js)
+        self.assertIn("function consumeNext(", js)
+        self.assertIn("function clearPrefetch()", js)
         self.assertIn('document.querySelector("dialog[open]")', js)
         self.assertIn('"opt:"', js)
         self.assertIn('"none"', js)
@@ -499,6 +533,32 @@ class PageTests(ReadingCase):
         self.assertIn(".fg-totals-4", css)
         self.assertIn(".fg-option-skip", css)
         self.assertIn(".fg-focus-btn", css)
+        self.assertIn("#fact-game.fg-page", css)
+        self.assertIn("position: fixed", css)
+        self.assertIn("z-index: 60", css)
+        self.assertIn(".fg-header", css)
+        self.assertIn(".fg-exit", css)
+        self.assertIn(".fg-play-grid", css)
+        self.assertIn("@media (min-width: 64rem)", css)
+        for blk in ("{% block site_notice %}{% endblock %}", "{% block mobile_header_tabs %}{% endblock %}",
+                    "{% block section_tabs %}{% endblock %}"):
+            self.assertIn(blk, tpl)
+
+    def test_mode_bar_places_morphology_before_fact_check_and_answer_returns_progress(self):
+        with mock.patch("beetlesgallery.beetles_app.morph_game.available", return_value=True):
+            html = self.client.get(reverse("fact_game")).content.decode()
+        bar_start = html.index('data-testid="fg-mode-bar"')
+        bar_end = html.index("</nav>", bar_start)
+        bar = html[bar_start:bar_end]
+        self.assertLess(bar.index(">Morphology<"), bar.index(">Fact Check<"))
+
+        row = FactGameAnswer.objects.filter(player=self.anna, choice="").first()
+        self.assertIsNotNone(row)
+        cand = row.shown.get("candidate_index")
+        pick = f"opt:{cand}" if row.shown.get("style") == "mcq" and cand is not None else "none"
+        resp = self.client.post(reverse("fact_game_answer"), {"id": row.pk, "pick": pick}).json()
+        self.assertIn("progress", resp)
+        self.assertEqual(set(resp["progress"]), {"today", "goal", "goal_met", "level_pct"})
 
 
 class FlagTests(ReadingCase):

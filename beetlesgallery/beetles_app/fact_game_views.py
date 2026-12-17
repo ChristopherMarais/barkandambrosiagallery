@@ -9,6 +9,7 @@ Everything that changes something is a POST from a signed-in player.
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.template.loader import render_to_string
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import fact_game, game, game_levels, game_rewards, morph_game
@@ -72,11 +73,14 @@ def _reading(request):
     return render_to_string("beetles/includes/fact_game_reading.html", fact_game.reading(request.user), request)
 
 
-def _question(request, note=""):
+def _question(request, note="", info=None, focus=None, group=None, unlocks=None):
     """The card with the statement this player answers next, or the one that says there is none."""
-    info = game_levels.for_player(request.user)
-    focus, group = _focus(request, info=info)
-    unlocks = fact_game.unlocks_for(request.user, info=info)
+    if info is None:
+        info = game_levels.for_player(request.user)
+    if focus is None or group is None:
+        focus, group = _focus(request, info=info)
+    if unlocks is None:
+        unlocks = fact_game.unlocks_for(request.user, info=info)
     effective_focus = focus if focus in unlocks["unlocked_sections"] else ""
     effective_group = group if unlocks["can_pick_group"] else ""
     row = fact_game.next_question(
@@ -85,6 +89,7 @@ def _question(request, note=""):
         group=effective_group,
         enforce_unlocks=True,
         info=info,
+        unlocks=unlocks,
     )
     group_label = ""
     if row is None and effective_group:
@@ -107,6 +112,7 @@ def page(request):
         focus = ""
     if not unlocks["can_pick_group"]:
         group = ""
+    is_available = fact_game.available()
     groups = list(fact_game.open_groups_for_picker()) if unlocks["can_pick_group"] else []
     if group and group not in {s for s, _ in groups}:
         label = fact_game.group_label(group)
@@ -123,8 +129,19 @@ def page(request):
          "level": game_levels.game_level(g)}
         for g in game_levels.GAMES
     ]
+    prog = game_rewards.progress(request.user)
+    initial_card = (
+        _question(request, info=info, focus=focus, group=group, unlocks=unlocks)
+        if is_available
+        else ""
+    )
     context = {
-        "available": fact_game.available(),
+        "available": is_available,
+        "initial_card": initial_card,
+        "level_pct": round(info["progress"] * 100),
+        "today_done": prog["today"],
+        "today_goal": prog["goal"],
+        "goal_met": prog["goal_met"],
         "morph_on": morph_game.available(),
         "focus": focus,
         "group": group,
@@ -156,7 +173,7 @@ def answer(request):
     Choice = FactGameAnswer.Choice
     is_skip = pick in (Choice.SKIP, Choice.NO_ACCESS, "")
     before = None if is_skip else game_rewards.progress(request.user)
-    had_badges = None if is_skip else game_rewards.earned_badges(request.user)
+    had_fact_badges = None if is_skip else game_rewards._fact_badges(request.user)
     try:
         if not sent.isdigit() or len(sent) > 15:
             raise fact_game.Gone()
@@ -169,12 +186,32 @@ def answer(request):
     # A skipped statement shows nothing about itself: straight on to the next one
     card = _result(request, row) if row.choice in JUDGED else _question(request)
     events = []
+    progress_payload = None
     if fresh and row.choice in JUDGED and before is not None:
-        events = game_rewards.play_events(request.user, before)
+        now = game_rewards.progress(request.user)
+        progress_payload = {
+            "today": now["today"],
+            "goal": now["goal"],
+            "goal_met": now["goal_met"],
+            "level_pct": round(now["level_progress"] * 100),
+        }
+        events = game_rewards.play_events(request.user, before, now=now)
         seen_badges = {e.get("title") for e in events if e.get("kind") == "badge"}
-        now_badges = game_rewards.earned_badges(request.user)
+        gained_badges = game_rewards._fact_badges(request.user) - (had_fact_badges or set())
+        today_date = timezone.localdate()
+        needs_full_badges = (
+            (now["goal_met"] and not before["goal_met"])
+            or (before["today"] < 200 <= now["today"])
+            or (before["next"] is not None and now["next"] is None)
+            or (today_date.month == 2 and today_date.day == 29 and before["today"] == 0)
+        )
+        if needs_full_badges and row.answered_at is not None:
+            gained_badges |= (
+                game_rewards.earned_badges(request.user)
+                - game_rewards.earned_badges(request.user, before=row.answered_at)
+            )
         for key, (name, how, icon, _) in game_rewards.BADGES.items():
-            if key in now_badges and key not in had_badges and name not in seen_badges:
+            if key in gained_badges and name not in seen_badges:
                 tier = game_rewards.badge_tier(key)
                 events.append({
                     "kind": "badge",
@@ -184,7 +221,10 @@ def answer(request):
                     "tier": tier,
                     "colour": game_rewards.BADGE_HEX[tier],
                 })
-    return JsonResponse({"card": card, "reading": _reading(request), "events": events})
+    payload = {"card": card, "reading": _reading(request), "events": events}
+    if progress_payload is not None:
+        payload["progress"] = progress_payload
+    return JsonResponse(payload)
 
 
 @area_required(GAME_FLAG, on_denied="json")

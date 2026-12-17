@@ -1196,12 +1196,21 @@ def unlocks_for(player, info=None):
 
 
 def open_groups_for_picker():
-    """Open beetle groups players at Level 3+ can focus on."""
+    """Open beetle groups players at Level 3+ can focus on, cached by open-groups + release stamp."""
+    groups = sorted(KnowledgeOpenGroup.objects.values_list("pk", flat=True))
+    if not groups:
+        return []
+    stamp = "|".join([str(cache.get(scores.RELEASE_SEEN)), *groups])
+    key = "fact_game:open_groups:v1:" + hashlib.sha1(stamp.encode()).hexdigest()[:20]
+    cached = cache.get(key)
+    if cached is not None:
+        return list(cached)
     out = []
-    for subject in KnowledgeOpenGroup.objects.order_by("subject").values_list("subject", flat=True):
+    for subject in groups:
         rank, _, name = subject.partition(":")
         if rank in RANKS and name:
             out.append((subject, f"{name} ({rank})"))
+    cache.set(key, tuple(out), INDEX_SECONDS)
     return out
 
 
@@ -1340,7 +1349,7 @@ def _row_still_live(row):
     ).exists()
 
 
-def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, extra_closed=None, info=None):
+def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, extra_closed=None, info=None, unlocks=None):
     """
     The statement this player answers next: the one they were handed and have not answered, a due memory recall
     check (G2), or a unified multiple-choice Fact Check reading card. None when there is nothing to ask.
@@ -1365,13 +1374,14 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
         return None
     if enforce_unlocks:
         mode = ""
-    unlocks = None
-    if enforce_unlocks:
         from . import game_levels
 
         if info is None:
             info = game_levels.for_player(player)
-        unlocks = unlocks_for(player, info=info)
+        if unlocks is None:
+            unlocks = unlocks_for(player, info=info)
+    else:
+        unlocks = None
     allowed = unlocks["unlocked_sections"] if unlocks else set(rules.SECTIONS)
     harder = unlocks["harder"] if unlocks else False
     if group is None:
@@ -1937,16 +1947,41 @@ def reading(player, last=10):
     """A player's totals, how their latest checks went, recall stats, unlocks, and their last answers."""
     reader = FactGameReader.objects.filter(pk=player.pk).first() or FactGameReader(player=player)
     answered = FactGameAnswer.objects.filter(player=player).exclude(choice="")
+    answer_count = answered.count()
     least, _ = scores.trust()
-    recent = scores.latest_checks(player)
     _, share, grace = scores.guard()
-    recall_qs = answered.filter(source_shown=False, right__isnull=False)
-    recall_total = recall_qs.count()
-    recall_right = recall_qs.filter(right=True).count()
+    if not answer_count:
+        empty_kinds = [
+            {
+                "section": key,
+                "label": label,
+                "sources_checked": 0,
+                "reading_ok": 0,
+                "reading_n": 0,
+                "reading_accuracy": None,
+                "recall_ok": 0,
+                "recall_n": 0,
+                "recall_accuracy": None,
+            }
+            for key, label in FOCUS
+        ]
+        return {
+            "reader": reader, "answers": 0, "least": least, "recent": 0,
+            "recent_right": 0, "reliable": rules.reliable([], grace, share), "needs": f"{share:.0%}",
+            "recall_total": 0, "recall_right": 0,
+            "by_kind": empty_kinds,
+            "lit_experts": literature_experts(player),
+            "last": [],
+        }
+    recent = scores.latest_checks(player)
+    recall_agg = answered.filter(source_shown=False, right__isnull=False).aggregate(
+        total=Count("id"),
+        right=Count("id", filter=Q(right=True)),
+    )
     return {
-        "reader": reader, "answers": answered.count(), "least": least, "recent": len(recent),
+        "reader": reader, "answers": answer_count, "least": least, "recent": len(recent),
         "recent_right": sum(recent), "reliable": rules.reliable(recent, grace, share), "needs": f"{share:.0%}",
-        "recall_total": recall_total, "recall_right": recall_right,
+        "recall_total": recall_agg["total"] or 0, "recall_right": recall_agg["right"] or 0,
         "by_kind": accuracy_by_kind(player),
         "lit_experts": literature_experts(player),
         "last": [_line(row) for row in answered.order_by("-answered_at", "-pk")[:last]],
