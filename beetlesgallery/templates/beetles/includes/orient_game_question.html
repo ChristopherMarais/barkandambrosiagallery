@@ -60,7 +60,11 @@
       {% endfor %}
     </div>
 
-    <div class="og-panel-foot">
+    <div class="og-panel-foot og-panel-foot-question">
+      <button type="button" class="btn-secondary og-back-btn" data-og-back data-testid="og-back-btn" disabled aria-disabled="true" title="Review previous photo (B)">
+        <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
+        <span>Back</span>
+      </button>
       <button type="button" class="btn-secondary og-skip-btn" data-choice="skip" data-testid="og-skip-btn" title="Skip photo (X)">
         <span>Skip</span>
       </button>
@@ -72,6 +76,12 @@
   <div class="og-empty-icon"><i class="fi fi-rr-trophy" aria-hidden="true"></i></div>
   <h2>You&rsquo;re all caught up</h2>
   <p>You have classified every available specimen photo. New photos appear here as specimens are added.</p>
-  <a href="{% url 'game_home' %}" class="btn-primary">Return to Play home</a>
+  <div class="og-empty-actions">
+    <button type="button" class="btn-secondary og-back-btn og-empty-back" data-og-back data-testid="og-back-btn" hidden disabled aria-disabled="true" title="Review previous photo (B)">
+      <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
+      <span>Back</span>
+    </button>
+    <a href="{% url 'game_home' %}" class="btn-primary">Return to Play home</a>
+  </div>
 </div>
 {% endif %}

@@ -7,11 +7,13 @@ Comprehensive tests for the Orientation game:
 - Unified rewards, daily goal, PlayerScore, and recompute_game_scores integration
 """
 import json
+import re
 from pathlib import Path
 from unittest import mock
 
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.management import call_command
@@ -994,3 +996,189 @@ class OrientAuditHardeningAndProgressionTests(OrientGameBaseCase):
         self.assertGreater(s6_warm["fact"], 0.0)
         s6_cool = game_levels.all_mode_shares(self.player, available_extra=extra, session_answered=10, skipped_fact=True)
         self.assertNotIn("fact", s6_cool)
+
+
+class OrientBackAndReviewTests(OrientGameBaseCase):
+    def test_initial_page_renders_disabled_back_button_review_container_and_shortcut_help(self):
+        self.make_roi(aspect="dorsal", validated=True, taxon=self.taxon)
+        self.client.force_login(self.player)
+
+        res = self.client.get(reverse("orient_game"))
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode()
+
+        # Back button rendered in question footer, disabled initially before any photo is answered
+        self.assertIn('data-testid="og-back-btn"', html)
+        back_start = html.index('data-testid="og-back-btn"')
+        back_tag_start = html.rindex("<button", 0, back_start)
+        back_end = html.index("</button>", back_start) + len("</button>")
+        back_markup = html[back_tag_start:back_end]
+        self.assertIn("disabled", back_markup)
+        self.assertIn('aria-disabled="true"', back_markup)
+        self.assertIn("fi-rr-angle-left", back_markup)
+        self.assertIn(">Back<", back_markup)
+
+        # Hidden read-only review host container present beside #og-card
+        self.assertIn('id="og-review"', html)
+        self.assertIn('data-testid="og-review"', html)
+
+        # Info dialog documents Back shortcut cleanly without em-dashes, en-dashes, spaced hyphens, or <kbd>
+        dlg_start = html.index('id="og-info-dialog"')
+        dlg_end = html.index("</dialog>", dlg_start) + len("</dialog>")
+        dlg_html = html[dlg_start:dlg_end]
+        self.assertIn("B or Z:", dlg_html)
+        self.assertIn("Review previous answered photos", dlg_html)
+        self.assertNotIn("<kbd", dlg_html)
+        self.assertIsNone(re.search(r"[\u2014\u2013]| - ", dlg_html))
+
+    def test_answer_and_skip_return_complete_review_payload_without_skip_leakage(self):
+        roi_gold = self.make_roi(aspect="dorsal", validated=True, taxon=self.taxon)
+        roi_skip = self.make_roi(aspect="ventral", validated=True, taxon=self.taxon)
+        self.client.force_login(self.player)
+
+        row1 = OrientGameAnswer.objects.create(
+            player=self.player, beetle=roi_gold, kind=OrientGameAnswer.Kind.CHECK, expected="dorsal",
+        )
+        ans_res = self.client.post(
+            reverse("orient_game_answer"),
+            {"id": str(row1.pk), "choice": "dorsal", "seconds": "2"},
+        )
+        self.assertEqual(ans_res.status_code, 200)
+        body = ans_res.json()
+        self.assertIn('data-testid="og-result-card"', body["card"])
+        self.assertIn('data-testid="og-back-btn"', body["card"])
+        r = body["result"]
+        self.assertEqual(r["id"], row1.pk)
+        self.assertEqual(r["verdict"], "right")
+        self.assertEqual(r["choice"], "dorsal")
+        self.assertEqual(r["choice_label"], "Dorsal")
+        self.assertEqual(r["expected_label"], "Dorsal")
+        self.assertEqual(r["points"], 2.0)
+        self.assertEqual(r["points_text"], "+2 pts")
+        self.assertEqual(r["species_name"], "Syntheticus orientalis")
+        self.assertTrue(r["crop_small"])
+        self.assertTrue(r["crop_large"])
+        self.assertTrue(r["headline"])
+        self.assertTrue(r["detail"])
+
+        # Skipping returns a reviewable skipped_card and result with zero expected/species leakage
+        row2 = OrientGameAnswer.objects.create(
+            player=self.player, beetle=roi_skip, kind=OrientGameAnswer.Kind.CHECK, expected="ventral",
+        )
+        skip_res = self.client.post(
+            reverse("orient_game_answer"),
+            {"id": str(row2.pk), "choice": "skip", "seconds": "1"},
+        )
+        self.assertEqual(skip_res.status_code, 200)
+        skip_body = skip_res.json()
+        self.assertTrue(skip_body["skipped"])
+        self.assertIn("skipped_card", skip_body)
+        self.assertIn('data-testid="og-result-card"', skip_body["skipped_card"])
+        self.assertIn("Skipped", skip_body["skipped_card"])
+        sr = skip_body["result"]
+        self.assertEqual(sr["id"], row2.pk)
+        self.assertEqual(sr["verdict"], "skip")
+        self.assertEqual(sr["choice"], "skip")
+        self.assertEqual(sr["choice_label"], "Skipped")
+        self.assertEqual(sr["expected"], "")
+        self.assertEqual(sr["expected_label"], "")
+        self.assertEqual(sr["species_name"], "")
+        self.assertEqual(sr["points"], 0.0)
+        self.assertEqual(sr["points_text"], "0 pts")
+        self.assertNotIn("Ventral", skip_body["skipped_card"])
+        self.assertNotIn("Syntheticus", skip_body["skipped_card"])
+
+    def test_flagging_reviewed_row_preserves_live_pending_question(self):
+        roi1 = self.make_roi(aspect="dorsal", validated=True, taxon=self.taxon)
+        roi2 = self.make_roi(aspect="lateral", validated=True, taxon=self.taxon)
+        self.client.force_login(self.player)
+
+        row1 = OrientGameAnswer.objects.create(
+            player=self.player, beetle=roi1, kind=OrientGameAnswer.Kind.CHECK, expected="dorsal",
+        )
+        orient_game.answer(self.player, row1.pk, "dorsal")
+        row1.refresh_from_db()
+
+        # Advance to create the live pending question for roi2
+        nxt = self.client.post(reverse("orient_game_next"))
+        self.assertEqual(nxt.status_code, 200)
+        live_row_id = nxt.json()["q"]["id"]
+        live_row = OrientGameAnswer.objects.get(pk=live_row_id)
+        self.assertEqual(live_row.beetle_id, roi2.id)
+        self.assertEqual(live_row.choice, "")
+
+        # Flagging the previously answered row during review does NOT advance or mutate either row's score
+        rep = self.client.post(
+            reverse("orient_game_report_image"),
+            {"id": str(row1.pk), "reason": "bad_box", "note": "Crop misses beetle"},
+        )
+        self.assertEqual(rep.status_code, 200)
+        rep_body = rep.json()
+        self.assertTrue(rep_body["ok"])
+        self.assertFalse(rep_body["advanced"])
+        self.assertNotIn("card", rep_body)
+        self.assertTrue(
+            GameReport.objects.filter(
+                roi=roi1,
+                reporter=self.player,
+                reason=GameReport.Reason.BAD_BOX,
+                status=GameReport.Status.OPEN,
+            ).exists()
+        )
+
+        # Original answered row is unchanged and live pending question is still active
+        row1.refresh_from_db()
+        live_row.refresh_from_db()
+        self.assertEqual(row1.choice, "dorsal")
+        self.assertEqual(row1.points, 2.0)
+        self.assertEqual(live_row.choice, "")
+        self.assertEqual(orient_game.next_question(self.player).pk, live_row.pk)
+
+    def test_orient_game_js_and_css_implement_session_review_stack_and_controls(self):
+        base = Path(settings.BASE_DIR) / "beetlesgallery"
+        og_js = (base / "static" / "js" / "orient_game.js").read_text(encoding="utf-8")
+        og_css = (base / "static" / "css" / "orient_game.css").read_text(encoding="utf-8")
+
+        for expected in (
+            "MAX_HISTORY",
+            "function recordHistory(",
+            "function reviewableLength(",
+            "function canStepBack(",
+            "function syncBackButtons(",
+            "function openReview(",
+            "function stepReview(",
+            "function exitReview(",
+            'back: ["b", "z"]',
+            'st.dataset.ogPhase = "review"',
+            'og-review-light-panel',
+            'og-review-prev',
+            'og-review-next',
+            'og-review-return',
+            'og-review-bar',
+            'og-review-pos',
+            'og-flagged-note',
+            "wasReviewing || !res.data.card",
+            "entry.flagged = true",
+        ):
+            self.assertIn(expected, og_js)
+
+        for css_rule in (
+            "#og-card[hidden]",
+            "#og-review[hidden]",
+            ".og-review-nav[hidden]",
+            ".og-review-pos[hidden]",
+            ".og-empty-back[hidden]",
+            ".og-back-btn",
+            ".og-review-bar",
+            ".og-flagged-note",
+        ):
+            self.assertIn(css_rule, og_css)
+
+        # Zero em-dashes, en-dashes, or spaced hyphens in Orientation templates or JS copy
+        for rel in (
+            "templates/beetles/orient_game.html",
+            "templates/beetles/includes/orient_game_question.html",
+            "templates/beetles/includes/orient_game_result.html",
+        ):
+            src = (base / rel).read_text(encoding="utf-8")
+            self.assertIsNone(re.search(r"[\u2014\u2013]| - ", src), rel)

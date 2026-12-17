@@ -5,6 +5,7 @@
   if (!shell) return;
 
   const card = document.getElementById("og-card");
+  const reviewEl = document.getElementById("og-review");
   const chipEl = document.getElementById("og-chip");
   const chipText = document.getElementById("og-chip-text");
   const chipCheck = document.getElementById("og-chip-check");
@@ -29,6 +30,7 @@
 
   const MASH_GUARD_MS = 400;
   const MAX_DECODED = 16;
+  const MAX_HISTORY = 50;
 
   let busy = false;
   let shownAt = Date.now();
@@ -40,6 +42,10 @@
   let contrast = 100;
   let choiceCursor = -1;
   let stageZoom = null;
+  let reviewStageZoom = null;
+  let reviewIndex = -1;
+  let savedLiveLight = null;
+  const history = [];
   const decoded = new Map();
 
   function csrfToken() {
@@ -74,8 +80,66 @@
     }
   }
 
-  function currentStage() {
+  function isReviewing() {
+    return reviewIndex >= 0 && Boolean(reviewEl);
+  }
+
+  function activeRoot() {
+    return isReviewing() ? reviewEl : card;
+  }
+
+  function liveStage() {
     return card ? card.querySelector(".og-stage") : null;
+  }
+
+  function livePhase() {
+    const st = liveStage();
+    return st ? st.dataset.ogPhase : "";
+  }
+
+  function reviewableLength() {
+    return livePhase() === "result" ? Math.max(0, history.length - 1) : history.length;
+  }
+
+  function canStepBack() {
+    return !busy && reviewableLength() > 0;
+  }
+
+  function syncBackButtons() {
+    if (!card) return;
+    const total = reviewableLength();
+    const enabled = !busy && total > 0;
+    card.querySelectorAll("[data-og-back]").forEach((btn) => {
+      btn.disabled = !enabled;
+      btn.setAttribute("aria-disabled", enabled ? "false" : "true");
+      if (btn.classList.contains("og-empty-back")) {
+        btn.hidden = total === 0;
+      }
+    });
+  }
+
+  function recordHistory(entry) {
+    if (!entry || !entry.card || !entry.result || entry.result.id == null) return;
+    const id = String(entry.result.id);
+    const item = {
+      id,
+      card: entry.card,
+      result: entry.result,
+      flagged: Boolean(entry.flagged),
+    };
+    if (history.length && history[history.length - 1].id === id) {
+      history[history.length - 1] = item;
+    } else {
+      history.push(item);
+      if (history.length > MAX_HISTORY) {
+        history.shift();
+      }
+    }
+  }
+
+  function currentStage() {
+    const root = activeRoot();
+    return root ? root.querySelector(".og-stage") : null;
   }
 
   function currentPhase() {
@@ -97,10 +161,11 @@
       ? "none"
       : `brightness(${brightness}%) contrast(${contrast}%)`;
     shell.style.setProperty("--og-photo-filter", filter);
-    const btn = card ? card.querySelector("[data-og-light-toggle]") : null;
+    const root = activeRoot();
+    const btn = root ? root.querySelector("[data-og-light-toggle]") : null;
     if (btn) btn.classList.toggle("is-on", brightness !== 100 || contrast !== 100);
-    const bEl = card ? card.querySelector("[data-og-brightness]") : null;
-    const cEl = card ? card.querySelector("[data-og-contrast]") : null;
+    const bEl = root ? root.querySelector("[data-og-brightness]") : null;
+    const cEl = root ? root.querySelector("[data-og-contrast]") : null;
     if (bEl && Number(bEl.value) !== brightness) bEl.value = String(brightness);
     if (cEl && Number(cEl.value) !== contrast) cEl.value = String(contrast);
   }
@@ -243,17 +308,19 @@
 
   const lbZoom = makeZoomable(lightboxFrame, lightboxImg, lightboxReset);
 
-  function bindStageZoom() {
-    const st = currentStage();
-    if (!st) {
-      stageZoom = null;
-      return;
-    }
-    stageZoom = makeZoomable(
-      st.querySelector("[data-og-frame]"),
-      st.querySelector("[data-og-img]"),
-      st.querySelector("[data-og-zoom-reset]")
-    );
+  function bindStageZoom(root) {
+    const targetRoot = root || activeRoot();
+    const st = targetRoot ? targetRoot.querySelector(".og-stage") : null;
+    const zoom = st
+      ? makeZoomable(
+        st.querySelector("[data-og-frame]"),
+        st.querySelector("[data-og-img]"),
+        st.querySelector("[data-og-zoom-reset]")
+      )
+      : null;
+    if (targetRoot === reviewEl) reviewStageZoom = zoom;
+    else stageZoom = zoom;
+    return zoom;
   }
 
   function decodeImage(url) {
@@ -362,14 +429,218 @@
     const resetLight = !opts || opts.resetLight !== false;
     card.innerHTML = html;
     choiceCursor = -1;
-    bindStageZoom();
+    bindStageZoom(card);
     if (resetLight) resetLighting();
     else applyFilter();
     shownAt = Date.now();
-    readyAt = currentPhase() === "result" ? performance.now() + MASH_GUARD_MS : 0;
+    readyAt = livePhase() === "result" ? performance.now() + MASH_GUARD_MS : 0;
+    syncBackButtons();
     upgradeLargeCrop();
     const nextBtn = card.querySelector("[data-og-next]");
     if (nextBtn) nextBtn.focus();
+  }
+
+  function buildReviewFlagNote() {
+    const note = document.createElement("p");
+    note.className = "og-flagged-note";
+    note.setAttribute("role", "status");
+    note.dataset.testid = "og-flagged-note";
+    const icon = document.createElement("i");
+    icon.className = "fi fi-rr-flag";
+    icon.setAttribute("aria-hidden", "true");
+    const label = document.createElement("span");
+    label.textContent = "Flagged for curator review.";
+    note.append(icon, label);
+    return note;
+  }
+
+  function buildReviewBar(idx, total) {
+    const bar = document.createElement("div");
+    bar.className = "og-review-bar";
+    bar.dataset.testid = "og-review-bar";
+
+    const badge = document.createElement("span");
+    badge.className = "og-review-badge";
+    const icon = document.createElement("i");
+    icon.className = "fi fi-rr-time-past";
+    icon.setAttribute("aria-hidden", "true");
+    const text = document.createElement("span");
+    text.textContent = "Previous photo";
+    badge.append(icon, text);
+
+    const pos = document.createElement("span");
+    pos.className = "og-review-pos";
+    pos.dataset.testid = "og-review-pos";
+    pos.textContent = `${idx + 1} of ${total}`;
+    if (total <= 1) pos.hidden = true;
+
+    bar.append(badge, pos);
+    return bar;
+  }
+
+  function buildReviewFoot(idx, total) {
+    const foot = document.createElement("div");
+    foot.className = "og-panel-foot og-panel-foot-review";
+    foot.dataset.testid = "og-review-foot";
+
+    const nav = document.createElement("div");
+    nav.className = "og-review-nav";
+    nav.dataset.testid = "og-review-nav";
+    if (total <= 1) nav.hidden = true;
+
+    const prevBtn = document.createElement("button");
+    prevBtn.type = "button";
+    prevBtn.className = "btn-secondary og-review-prev";
+    prevBtn.dataset.ogReviewPrev = "";
+    prevBtn.dataset.testid = "og-review-prev";
+    prevBtn.title = "Older photo (B or Left)";
+    prevBtn.setAttribute("aria-label", "Previous answered photo");
+    const atOldest = idx <= 0;
+    prevBtn.disabled = atOldest;
+    prevBtn.setAttribute("aria-disabled", atOldest ? "true" : "false");
+    const prevIcon = document.createElement("i");
+    prevIcon.className = "fi fi-rr-angle-left";
+    prevIcon.setAttribute("aria-hidden", "true");
+    const prevSpan = document.createElement("span");
+    prevSpan.textContent = "Previous";
+    prevBtn.append(prevIcon, prevSpan);
+
+    const nextBtn = document.createElement("button");
+    nextBtn.type = "button";
+    nextBtn.className = "btn-secondary og-review-next";
+    nextBtn.dataset.ogReviewNext = "";
+    nextBtn.dataset.testid = "og-review-next";
+    nextBtn.title = "Newer photo (Right)";
+    nextBtn.setAttribute("aria-label", "Next answered photo");
+    const nextSpan = document.createElement("span");
+    nextSpan.textContent = "Next";
+    const nextIcon = document.createElement("i");
+    nextIcon.className = "fi fi-rr-angle-right";
+    nextIcon.setAttribute("aria-hidden", "true");
+    nextBtn.append(nextSpan, nextIcon);
+
+    nav.append(prevBtn, nextBtn);
+
+    const returnBtn = document.createElement("button");
+    returnBtn.type = "button";
+    returnBtn.className = "btn-primary og-review-return";
+    returnBtn.dataset.ogReviewReturn = "";
+    returnBtn.dataset.testid = "og-review-return";
+    const returnSpan = document.createElement("span");
+    returnSpan.textContent = "Return to current";
+    returnBtn.append(returnSpan);
+
+    foot.append(nav, returnBtn);
+    return foot;
+  }
+
+  function renderReviewEntry(idx, focusTarget) {
+    if (!reviewEl || !card) return;
+    const total = reviewableLength();
+    if (total <= 0) return;
+
+    const clamped = Math.max(0, Math.min(total - 1, idx));
+    const entry = history[clamped];
+    if (!entry) return;
+
+    if (!isReviewing()) {
+      toggleLightingPanel(false);
+      savedLiveLight = { brightness, contrast };
+    }
+
+    reviewIndex = clamped;
+    reviewEl.innerHTML = entry.card;
+
+    const st = reviewEl.querySelector(".og-stage");
+    if (st) {
+      st.dataset.ogPhase = "review";
+      const lightPanel = st.querySelector("#og-light-panel");
+      if (lightPanel) lightPanel.id = "og-review-light-panel";
+      const lightToggle = st.querySelector("[data-og-light-toggle]");
+      if (lightToggle) lightToggle.setAttribute("aria-controls", "og-review-light-panel");
+      st.querySelectorAll("[autofocus]").forEach((el) => el.removeAttribute("autofocus"));
+
+      const panel = st.querySelector(".og-panel");
+      if (panel) {
+        const bar = buildReviewBar(clamped, total);
+        panel.prepend(bar);
+        if (entry.flagged) {
+          bar.after(buildReviewFlagNote());
+        }
+        const oldFoot = panel.querySelector(".og-panel-foot");
+        const newFoot = buildReviewFoot(clamped, total);
+        if (oldFoot) oldFoot.replaceWith(newFoot);
+        else panel.append(newFoot);
+      }
+    }
+
+    card.hidden = true;
+    reviewEl.hidden = false;
+    bindStageZoom(reviewEl);
+    resetLighting();
+    upgradeLargeCrop();
+
+    const prevBtn = reviewEl.querySelector("[data-og-review-prev]");
+    const nextBtn = reviewEl.querySelector("[data-og-review-next]");
+    const returnBtn = reviewEl.querySelector("[data-og-review-return]");
+    if (focusTarget === "prev" && prevBtn && !prevBtn.disabled) {
+      prevBtn.focus();
+    } else if (focusTarget === "next" && nextBtn && !nextBtn.closest("[hidden]")) {
+      nextBtn.focus();
+    } else if (returnBtn) {
+      returnBtn.focus();
+    }
+  }
+
+  function openReview(idx, focusTarget) {
+    if (busy || !reviewEl || !card) return;
+    const total = reviewableLength();
+    if (total <= 0) return;
+    const targetIdx = typeof idx === "number" ? idx : total - 1;
+    renderReviewEntry(targetIdx, focusTarget);
+  }
+
+  function stepReview(delta, focusTarget) {
+    if (!isReviewing()) return;
+    const total = reviewableLength();
+    const nextIdx = reviewIndex + delta;
+    if (nextIdx >= total) {
+      exitReview();
+      return;
+    }
+    if (nextIdx < 0) return;
+    renderReviewEntry(nextIdx, focusTarget);
+  }
+
+  function exitReview() {
+    if (!isReviewing()) return false;
+    reviewIndex = -1;
+    reviewStageZoom = null;
+    if (reviewEl) {
+      reviewEl.innerHTML = "";
+      reviewEl.hidden = true;
+    }
+    if (card) card.hidden = false;
+    if (savedLiveLight) {
+      brightness = savedLiveLight.brightness;
+      contrast = savedLiveLight.contrast;
+      savedLiveLight = null;
+    }
+    applyFilter();
+    syncBackButtons();
+    if (card) {
+      if (livePhase() === "result") {
+        const nextBtn = card.querySelector("[data-og-next]");
+        if (nextBtn) nextBtn.focus();
+      } else if (livePhase() === "question" && choiceCursor >= 0) {
+        const btns = choiceButtons();
+        if (btns[choiceCursor]) btns[choiceCursor].focus();
+      } else {
+        const backBtn = card.querySelector("[data-og-back]");
+        if (backBtn && !backBtn.disabled && !backBtn.hidden) backBtn.focus();
+      }
+    }
+    return true;
   }
 
   async function postJson(url, body) {
@@ -408,11 +679,12 @@
   }
 
   async function submitChoice(choice, triggerBtn) {
-    if (busy || !card || currentPhase() !== "question") return;
+    if (busy || isReviewing() || !card || currentPhase() !== "question") return;
     const rowId = currentRowId();
     if (!rowId) return;
 
     busy = true;
+    syncBackButtons();
     card.setAttribute("aria-busy", "true");
     setLoadingState(true);
     setButtonSpinner(triggerBtn, true);
@@ -429,10 +701,15 @@
       if (Array.isArray(res.data.events)) {
         res.data.events.forEach(showToast);
       }
+      if (res.data.skipped && res.data.skipped_card && res.data.result) {
+        recordHistory({ card: res.data.skipped_card, result: res.data.result });
+      } else if (!res.data.skipped && res.data.card && res.data.result) {
+        recordHistory({ card: res.data.card, result: res.data.result });
+      }
       if (res.data.card) {
         const keepLight = !res.data.skipped;
         mountCard(res.data.card, { resetLight: !keepLight });
-        if (currentPhase() === "result") {
+        if (livePhase() === "result") {
           prefetchNext();
         }
       }
@@ -443,11 +720,12 @@
       setLoadingState(false);
       setButtonSpinner(triggerBtn, false);
       card.removeAttribute("aria-busy");
+      syncBackButtons();
     }
   }
 
   async function advanceToNext(triggerBtn) {
-    if (busy || !card) return;
+    if (busy || isReviewing() || !card) return;
     if (performance.now() < readyAt) return;
     if (prefetched && prefetched.card) {
       const ready = prefetched;
@@ -457,6 +735,7 @@
     }
 
     busy = true;
+    syncBackButtons();
     card.setAttribute("aria-busy", "true");
     setLoadingState(true);
     setButtonSpinner(triggerBtn, true);
@@ -478,12 +757,18 @@
       setLoadingState(false);
       setButtonSpinner(triggerBtn, false);
       card.removeAttribute("aria-busy");
+      syncBackButtons();
     }
   }
 
-  // Click delegation inside the stage card
+  // Click delegation inside the live stage card
   if (card) {
     card.addEventListener("click", (e) => {
+      const backBtn = e.target.closest("[data-og-back]");
+      if (backBtn) {
+        if (canStepBack()) openReview(reviewableLength() - 1);
+        return;
+      }
       const choiceBtn = e.target.closest("[data-choice]");
       if (choiceBtn) {
         submitChoice(choiceBtn.dataset.choice, choiceBtn);
@@ -524,6 +809,49 @@
     });
   }
 
+  // Click and lighting delegation inside the read-only review stage
+  if (reviewEl) {
+    reviewEl.addEventListener("click", (e) => {
+      if (e.target.closest("[data-og-review-prev]")) {
+        stepReview(-1, "prev");
+        return;
+      }
+      if (e.target.closest("[data-og-review-next]")) {
+        stepReview(1, "next");
+        return;
+      }
+      if (e.target.closest("[data-og-review-return]")) {
+        exitReview();
+        return;
+      }
+      if (e.target.closest("[data-og-expand]")) {
+        openLightbox();
+        return;
+      }
+      if (e.target.closest("[data-og-flag-open]")) {
+        openReportDialog();
+        return;
+      }
+      if (e.target.closest("[data-og-light-toggle]")) {
+        toggleLightingPanel();
+        return;
+      }
+      if (e.target.closest("[data-og-light-reset]")) {
+        resetLighting();
+      }
+    });
+
+    reviewEl.addEventListener("input", (e) => {
+      if (e.target.matches("[data-og-brightness]")) {
+        brightness = Number(e.target.value) || 100;
+        applyFilter();
+      } else if (e.target.matches("[data-og-contrast]")) {
+        contrast = Number(e.target.value) || 100;
+        applyFilter();
+      }
+    });
+  }
+
   // Flag photo dialog
   if (reportDlg && reportForm) {
     reportDlg.addEventListener("click", (e) => {
@@ -535,6 +863,7 @@
       e.preventDefault();
       const rowId = currentRowId();
       if (!rowId) return;
+      const wasReviewing = isReviewing();
       const fd = new FormData(reportForm);
       const reason = String(fd.get("reason") || "");
       const note = String(fd.get("note") || "");
@@ -553,12 +882,22 @@
           return;
         }
         reportDlg.close();
-        invalidatePrefetch();
-        if (res.data.chip) updateChip(res.data.chip);
-        if (res.data.card) {
-          mountCard(res.data.card, { resetLight: true });
-        } else {
+        if (wasReviewing || !res.data.card) {
+          const entry = history.find((item) => item.id === String(rowId));
+          if (entry) entry.flagged = true;
+          if (wasReviewing && reviewEl) {
+            const panel = reviewEl.querySelector(".og-panel");
+            if (panel && !panel.querySelector('[data-testid="og-flagged-note"]')) {
+              const bar = panel.querySelector(".og-review-bar");
+              if (bar) bar.after(buildReviewFlagNote());
+              else panel.prepend(buildReviewFlagNote());
+            }
+          }
           showToast({ title: "Photo flagged", text: "Sent to curators for review.", kind: "info" });
+        } else {
+          invalidatePrefetch();
+          if (res.data.chip) updateChip(res.data.chip);
+          mountCard(res.data.card, { resetLight: true });
         }
       } finally {
         setButtonSpinner(reportSubmit, false);
@@ -584,6 +923,9 @@
     if (!btns.length) {
       choiceCursor = -1;
       return;
+    }
+    if (document.activeElement && document.activeElement.closest && document.activeElement.closest("[data-og-back]")) {
+      document.activeElement.blur();
     }
     const clamped = ((idx % btns.length) + btns.length) % btns.length;
     choiceCursor = clamped;
@@ -619,8 +961,9 @@
   }
 
   function toggleLightingPanel(forceState) {
-    const panel = card ? card.querySelector("[data-og-light-panel]") : null;
-    const lightBtn = card ? card.querySelector("[data-og-light-toggle]") : null;
+    const root = activeRoot();
+    const panel = root ? root.querySelector("[data-og-light-panel]") : null;
+    const lightBtn = root ? root.querySelector("[data-og-light-toggle]") : null;
     if (!panel || !lightBtn) return false;
     const shouldOpen = typeof forceState === "boolean" ? forceState : panel.hidden;
     panel.hidden = !shouldOpen;
@@ -642,6 +985,7 @@
     right: ["ArrowRight", "d"],
     next: ["Enter", " "],
     skip: ["Backspace", "Delete", "End", "x"],
+    back: ["b", "z"],
     photo: ["Home", "q", "v"],
     light: ["PageUp", "e", "l"],
     report: ["PageDown", "r"],
@@ -656,10 +1000,16 @@
         openDialog.close();
         return;
       }
-      const lightPanel = card ? card.querySelector("[data-og-light-panel]") : null;
+      const root = activeRoot();
+      const lightPanel = root ? root.querySelector("[data-og-light-panel]") : null;
       if (lightPanel && !lightPanel.hidden) {
         e.preventDefault();
         toggleLightingPanel(false);
+        return;
+      }
+      if (isReviewing()) {
+        e.preventDefault();
+        exitReview();
         return;
       }
       if (infoDlg && infoDlg.open) return;
@@ -696,7 +1046,13 @@
     if (anyDialogOpen()) return;
 
     const phase = currentPhase();
-    if (!phase) return;
+    if (!phase) {
+      if (isKey("back", key) && !e.repeat && canStepBack()) {
+        e.preventDefault();
+        openReview(reviewableLength() - 1);
+      }
+      return;
+    }
 
     // Direct 1-8 numeric shortcuts on question phase
     if (phase === "question" && e.key >= "1" && e.key <= "8") {
@@ -712,6 +1068,14 @@
     if (!action) return;
 
     if (phase === "question" && action === "next" && choiceCursor < 0) {
+      return;
+    }
+    if (
+      action === "next"
+      && e.target
+      && e.target.closest
+      && e.target.closest("[data-og-back], [data-og-review-prev], [data-og-review-next]")
+    ) {
       return;
     }
 
@@ -730,7 +1094,26 @@
       return;
     }
 
+    if (phase === "review") {
+      if (e.repeat) return;
+      if (action === "left") {
+        stepReview(-1);
+      } else if (action === "right") {
+        stepReview(1);
+      } else if (action === "back") {
+        if (reviewIndex > 0) stepReview(-1);
+        else if (reviewableLength() === 1) exitReview();
+      } else if (action === "next") {
+        exitReview();
+      }
+      return;
+    }
+
     if (phase === "question") {
+      if (action === "back") {
+        if (!e.repeat && canStepBack()) openReview(reviewableLength() - 1);
+        return;
+      }
       if (action === "skip") {
         if (!e.repeat) submitChoice("skip", card.querySelector('[data-choice="skip"]'));
         return;
@@ -754,13 +1137,18 @@
       else if (action === "left") highlightChoice(choiceCursor - 1);
       else if (action === "right") highlightChoice(choiceCursor + 1);
     } else if (phase === "result") {
+      if (action === "back") {
+        if (!e.repeat && canStepBack()) openReview(reviewableLength() - 1);
+        return;
+      }
       if (action === "next" && !e.repeat) {
         advanceToNext(card.querySelector("[data-og-next]"));
       }
     }
   });
 
-  // Initial zoom binding and high-res upgrade for server-rendered card
-  bindStageZoom();
+  // Initial zoom binding, Back button state, and high-res upgrade for server-rendered card
+  bindStageZoom(card);
+  syncBackButtons();
   upgradeLargeCrop();
 })();
