@@ -667,8 +667,9 @@ def _freeze_sections(sec):
         for conflict in sec.get("conflicts", ())
     ]
 
+    base_sec = {k: v for k, v in sec.items() if k != "works"}
     return {
-        **sec,
+        **base_sec,
         "release": frozen_rel,
         "opened": frozen_open,
         "keys": frozen_keys,
@@ -947,6 +948,60 @@ def get_group_panel_data(rank, name):
     except Exception:
         pass
     return data
+
+
+def get_taxon_publications(scope_kind, identifier):
+    """
+    Lazy-load and cache ALL deduplicated publications for a species or higher taxon under
+    ``taxonomy:pubs:{facts_ver}:{scope_kind}:{hash}`` for 24h.
+    Returns ``{"title": str, "subject": str, "items": list[dict]}``. Raises Http404 if unknown.
+    """
+    from . import knowledge, knowledge_people as people
+    from .models import Taxon
+
+    if scope_kind != "species" and scope_kind not in people.RANKS:
+        raise Http404("No such taxon")
+
+    raw_id = (identifier or "").strip()
+    if not raw_id:
+        raise Http404("No such taxon")
+
+    norm_id = raw_id if scope_kind == "species" else raw_id.casefold()
+    facts_ver = get_facts_version()
+    digest = hashlib.sha256(norm_id.encode("utf-8")).hexdigest()[:16]
+    cache_key = f"taxonomy:pubs:{facts_ver}:{scope_kind}:{digest}"
+
+    try:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return cached
+    except Exception:
+        pass
+
+    if scope_kind == "species":
+        taxon = Taxon.objects.filter(valid_species_id=raw_id).first()
+        if taxon is None:
+            raise Http404("No such species")
+        title = taxon.scientific_name
+        subject = knowledge.species_subject(taxon.valid_species_id)
+    else:
+        matched = Taxon.objects.filter(**{f"{scope_kind}__iexact": raw_id}).first()
+        if matched is None:
+            raise Http404("No such group")
+        canonical_name = getattr(matched, scope_kind)
+        title = canonical_name
+        subject = f"{scope_kind}:{canonical_name}"
+
+    payload = {
+        "title": title,
+        "subject": subject,
+        "items": knowledge.all_works_about(subject),
+    }
+    try:
+        cache.set(cache_key, payload, CACHE_TTL)
+    except Exception:
+        pass
+    return payload
 
 
 # --- Precomputed compact Taxonomy Search Index -------------------------------------------------------

@@ -81,6 +81,7 @@ urlpatterns = [
     path('taxonomy/unlock/', knowledge_edit_views.taxon_edit_unlock, name='taxon_edit_unlock'),
     # Species, genus, tribe and subfamily pages: images, names and what the literature says (knowledge_views.py)
     path('taxonomy/species/<str:species_id>/', knowledge_views.species_page, name='species_page'),
+    path('taxonomy/species/<str:species_id>/publications/', knowledge_views.species_publications, name='species_publications'),
     path('taxonomy/species/<str:species_id>/facts.csv', knowledge_views.species_csv, name='species_csv'),
     path('taxonomy/find/', knowledge_views.taxon_find, name='taxon_find'),
     path('taxonomy/morphology-glossary/', knowledge_views.morphology_glossary, name='morphology_glossary'),
@@ -103,6 +104,7 @@ urlpatterns = [
     path('taxonomy/facts/<path:fact_id>/comment/', knowledge_views.fact_comment, name='fact_comment'),
     path('taxonomy/facts/<path:fact_id>/', knowledge_views.fact_card, name='fact_card'),   # path: some ids have a slash
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/$', knowledge_views.group_page, name='group_page'),
+    re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/publications/$', knowledge_views.group_publications, name='group_publications'),
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/shared/$', knowledge_views.group_shared, name='group_shared'),
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/facts\.csv$', knowledge_views.group_csv, name='group_csv'),
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/open/$', knowledge_views.group_open, name='group_open'),

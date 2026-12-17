@@ -653,19 +653,29 @@ def conflicts(subject, facts, removed=frozenset(), *, member_species=None, user=
     return direct + kept_agg
 
 
-def works_about(subject):
-    """(the publications behind most of this taxon's facts, how many there are in all). Databases are not listed.
-    Duplicate sources (same normalized DOI, or same normalized citation & compatible year) are merged with distinct
-    fact counts and best links."""
-    ev_rows = list(
-        KnowledgeEvidence.objects.filter(
-            fact__subject=subject,
+def all_works_for_subjects(subjects):
+    """All deduplicated publications behind facts for one or more subjects, sorted by distinct
+    fact count (desc), newest year (desc), and citation (asc). Databases are not listed.
+    Duplicate sources (same normalized DOI, or same normalized citation & compatible year)
+    are merged with distinct fact counts and best safe http(s) links."""
+    subj_list = [s for s in subjects if s]
+    if not subj_list:
+        return []
+    if len(subj_list) == 1:
+        ev_qs = KnowledgeEvidence.objects.filter(
+            fact__subject=subj_list[0],
             fact__in_release=True,
             source__kind__in=("paper", "abstract"),
-        ).values_list("fact_id", "source_id")
-    )
+        )
+    else:
+        ev_qs = KnowledgeEvidence.objects.filter(
+            fact__subject__in=subj_list,
+            fact__in_release=True,
+            source__kind__in=("paper", "abstract"),
+        )
+    ev_rows = list(ev_qs.values_list("fact_id", "source_id"))
     if not ev_rows:
-        return [], 0
+        return []
     facts_by_source = defaultdict(set)
     for fact_id, source_id in ev_rows:
         facts_by_source[source_id].add(fact_id)
@@ -697,6 +707,23 @@ def works_about(subject):
             "facts": len(g["fact_ids"]),
         })
     results.sort(key=lambda r: (-r["facts"], -(r["published"] if r["published"] is not None else -10**9), r["citation"]))
+    return results
+
+
+def all_works_about(subject):
+    """All deduplicated publications behind one taxon's facts (uncapped)."""
+    return all_works_for_subjects((subject,))
+
+
+def works_count(subject):
+    """Exact deduplicated publication count for one taxon subject without retaining the citation list."""
+    return len(all_works_about(subject))
+
+
+def works_about(subject):
+    """(the publications behind most of this taxon's facts up to WORKS_LISTED, how many there are in all).
+    Databases are not listed. Kept for backwards compatibility; use all_works_about(subject) for all works."""
+    results = all_works_about(subject)
     return results[:WORKS_LISTED], len(results)
 
 
@@ -1694,7 +1721,13 @@ def sections(subject, user, editing=False, species=None):
     keys = list(KnowledgeKey.objects.filter(subject=subject).order_by("-complete", "-year", "title"))
     described = descriptions_about(subject)
     differ = conflicts(subject, facts, removed, member_species=member_sp, user=user)
-    works, n_works = works_about(subject)
+    n_works = works_count(subject)
+    if rank == "species" and name:
+        publications_url = reverse("species_publications", args=[name])
+    elif rank in RANKS and name:
+        publications_url = reverse("group_publications", args=[rank, name])
+    else:
+        publications_url = ""
     from_group = []
     of_genus = {}
     dna = sorted(sorted_in[S.DNA], key=lambda f: (["has_sequences", "has_genome_assembly"].index(f.predicate)
@@ -1720,8 +1753,8 @@ def sections(subject, user, editing=False, species=None):
         ("differ", "Sources differ", len(differ)),
         ("keys", "Keys", len(keys)),
         ("described", "Descriptions", len(described)),
-        ("works", "Publications", n_works),
         ("dna", "Genetic resources", len(dna)),
+        ("works", "Publications", n_works),
     ]
     gaps = [title for key, title, has in (
         ("hosts", "host plants", sorted_in[S.HOSTS] or shared_lists_by_section[S.HOSTS]),
@@ -1749,7 +1782,7 @@ def sections(subject, user, editing=False, species=None):
         "n_traits": len(sorted_in[S.TRAITS]), "n_traits_total": len(sorted_in[S.TRAITS]) + len(shared_trait_items),
         "morph_glossary": glossary, "hints": list(of_genus.values()),
         "dna": dna, "keys": keys, "described": described,
-        "works": works, "n_works": n_works, "conflicts": differ, "gaps": gaps, "shown": SHOWN,
+        "n_works": n_works, "publications_url": publications_url, "conflicts": differ, "gaps": gaps, "shown": SHOWN,
         "n_voted": n_voted, "opened": opened(subject), "editing": editing, "n_waiting": waiting(subject),
         "editable_sections": allowed_edit_sections, "can_add_any": can_add_any,
     }

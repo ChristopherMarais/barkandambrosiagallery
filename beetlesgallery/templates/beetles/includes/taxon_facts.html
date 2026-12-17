@@ -270,23 +270,6 @@ opens it with its sources. Every category sits inside a consistent collapsible <
   </details>
   {% endif %}
 
-  {% if works %}
-  <details class="kg-collapsible kg-section" id="kg-works" data-testid="kg-section-works">
-    <summary>
-      <span class="kg-collapsible-title">Publications <span class="kg-collapsible-count">{{ n_works|digit_groups }} publication{{ n_works|pluralize }}</span></span>
-      <i class="fi fi-rr-angle-small-down kg-collapsible-chevron" aria-hidden="true"></i>
-    </summary>
-    <div class="kg-collapsible-body">
-      <ul class="kg-list kg-works-list">
-        {% for w in works %}<li{% if forloop.counter > shown %} hidden{% endif %}>
-          {% if w.link %}<a href="{{ w.link }}" target="_blank" rel="noopener">{{ w.citation|truncatechars:200 }} <i class="fi fi-rr-arrow-up-right-from-square text-xs text-gray-500 leading-none" aria-hidden="true"></i></a>{% else %}{{ w.citation|truncatechars:200 }}{% endif %}
-          <small>{{ w.facts|digit_groups }} fact{{ w.facts|pluralize }} on this page</small></li>{% endfor %}
-      </ul>
-      {% if works|length > shown %}<button type="button" class="kg-all" data-kg-all>Show {% if n_works > works|length %}the first {{ works|length|digit_groups }}{% else %}all {{ works|length|digit_groups }}{% endif %} publications</button>{% endif %}
-    </div>
-  </details>
-  {% endif %}
-
   {% if dna %}
   <details class="kg-collapsible kg-section" id="kg-dna" data-testid="kg-section-dna">
     <summary>
@@ -298,6 +281,48 @@ opens it with its sources. Every category sits inside a consistent collapsible <
       {% if dna|length > 16 %}<button type="button" class="kg-all" data-kg-all>Show all {{ dna|length|digit_groups }} records</button>{% endif %}
     </div>
   </details>
+  {% endif %}
+
+  {% if n_works and publications_url %}
+  <div class="kg-collapsible kg-section kg-works-trigger-wrap" id="kg-works" data-testid="kg-section-works">
+    <button type="button" class="kg-works-trigger" data-kg-pubs-open data-testid="publications-open-btn" data-pubs-url="{{ publications_url }}" data-pubs-title="{{ title }}" data-pubs-total="{{ n_works }}" aria-haspopup="dialog" aria-controls="kg-publications-dialog">
+      <span class="kg-collapsible-title">Publications <span class="kg-collapsible-count">{{ n_works|digit_groups }} publication{{ n_works|pluralize }}</span></span>
+      <span class="kg-works-trigger-action"><span>Browse all</span><i class="fi fi-rr-angle-small-right kg-works-trigger-icon" aria-hidden="true"></i></span>
+    </button>
+  </div>
+  <dialog id="kg-publications-dialog" data-testid="publications-dialog" data-pubs-url="{{ publications_url }}" role="dialog" aria-modal="true" aria-labelledby="kg-publications-title">
+    <div class="kg-info-head">
+      <h2 id="kg-publications-title" class="kg-info-title"><i class="fi fi-rr-book-alt kg-dialog-icon" aria-hidden="true"></i><span>Publications</span></h2>
+      <button type="button" class="kg-close hit-area" data-kg-pubs-close aria-label="Close"><i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i></button>
+    </div>
+    <div class="kg-pubs-subhead">
+      <span class="kg-pubs-taxon" data-kg-pubs-taxon>{% if taxon or rank == "genus" %}<i>{{ title }}</i>{% else %}{{ title }}{% endif %}</span>
+      <span class="kg-pubs-summary" data-kg-pubs-summary>{{ n_works|digit_groups }} publication{{ n_works|pluralize }}</span>
+    </div>
+    <div class="kg-pubs-search-wrap">
+      <input type="search" class="kg-input kg-pubs-search" data-kg-pubs-search data-testid="publications-search-input" placeholder="Search publications by author, title, year, or DOI" aria-label="Search publications by author, title, year, or DOI" autocomplete="off" />
+    </div>
+    <div class="kg-info-body kg-pubs-body" data-kg-pubs-body>
+      <div class="kg-pubs-loading" data-kg-pubs-loading hidden>
+        <span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>
+        <span>Loading</span>
+      </div>
+      <p class="kg-note" data-kg-pubs-empty hidden>No matching publications.</p>
+      <div class="kg-pubs-error" data-kg-pubs-error role="alert" hidden>
+        <p class="kg-error">Publications could not be loaded. Please try again.</p>
+        <button type="button" class="btn-secondary" data-kg-pubs-retry>Try again</button>
+      </div>
+      <ul class="kg-list kg-works-list kg-pubs-list" data-kg-pubs-list data-testid="publications-list"></ul>
+    </div>
+    <div class="kg-info-foot kg-pubs-foot">
+      <div class="kg-pubs-pager" data-kg-pubs-pager data-testid="publications-pager">
+        <button type="button" class="btn-secondary kg-pubs-page-btn" data-kg-pubs-prev data-testid="publications-prev" disabled><i class="fi fi-rr-angle-left text-xs leading-none" aria-hidden="true"></i><span>Previous</span></button>
+        <span class="kg-pubs-status" data-kg-pubs-status data-testid="publications-status" aria-live="polite"></span>
+        <button type="button" class="btn-secondary kg-pubs-page-btn" data-kg-pubs-next data-testid="publications-next" disabled><span>Next</span><i class="fi fi-rr-angle-right text-xs leading-none" aria-hidden="true"></i></button>
+      </div>
+      <button type="button" class="btn-secondary" data-kg-pubs-close>Close</button>
+    </div>
+  </dialog>
   {% endif %}
 
   {% if editing and can_add_any %}<div class="mt-3"><button type="button" class="btn-secondary" data-kg-load="{% url 'fact_add' %}?taxon={{ subject|urlencode }}" data-testid="add-fact">+ Add a fact</button></div>{% endif %}
