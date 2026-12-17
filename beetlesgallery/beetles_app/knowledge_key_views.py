@@ -1,5 +1,5 @@
 """
-Superuser-only views for the global bifurcating identification Key (Issue #696, Phase 1).
+Views for the global bifurcating identification Key (Issue #696, Phase 1), gated by the AI_KEY access switch.
 
 Lives under the AI identification section (/tools/key/) so Phase 4 can hand off
 confident IBBI-AI candidate predictions directly into the bifurcating key:
@@ -7,10 +7,8 @@ confident IBBI-AI candidate predictions directly into the bifurcating key:
   POST /tools/key/step/   Compute next bifurcating couplet and remaining species (JSON)
   GET|POST /tools/key/tree/ Build numbered bracketed bifurcating tree for a scope (JSON)
 """
-from functools import wraps
 import json
 
-from django.contrib.auth.views import redirect_to_login
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
@@ -18,31 +16,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from . import knowledge_key_builder as builder
 from . import morph_glossary
-
-
-def _superuser_only(json_response=False):
-    """Strict superuser gate: visitors go to login (302); non-superusers receive 403."""
-
-    def decorator(view_func):
-        @wraps(view_func)
-        def wrapped(request, *args, **kwargs):
-            user = getattr(request, "user", None)
-            if not getattr(user, "is_authenticated", False):
-                return redirect_to_login(request.get_full_path(), "login")
-            if not (getattr(user, "is_active", False) and getattr(user, "is_superuser", False)):
-                if json_response:
-                    return JsonResponse({"error": "Superuser access is required."}, status=403)
-                return render(
-                    request,
-                    "accounts/needs_access.html",
-                    {"area": "Identification key", "can_request": False},
-                    status=403,
-                )
-            return view_func(request, *args, **kwargs)
-
-        return wrapped
-
-    return decorator
+from .areas import AI_KEY, area_required
 
 
 def _parse_bool(value):
@@ -77,11 +51,11 @@ def _parse_candidate_subjects(raw):
     return None
 
 
-@_superuser_only(json_response=False)
+@area_required(AI_KEY)
 @require_GET
 @never_cache
 def key_page(request):
-    """Render the superuser-only Identification key workspace under AI identification."""
+    """Render the Identification key workspace under AI identification."""
     scope, _, _ = builder.normalize_scope(request.GET.get("scope", ""))
     sex = builder.normalize_sex(request.GET.get("sex", ""))
     source_mode = builder.normalize_source_mode(request.GET.get("source_mode", "all"))
@@ -109,7 +83,7 @@ def key_page(request):
     )
 
 
-@_superuser_only(json_response=True)
+@area_required(AI_KEY, on_denied="json")
 @require_POST
 @never_cache
 def key_step(request):
@@ -135,7 +109,7 @@ def key_step(request):
     return JsonResponse(payload)
 
 
-@_superuser_only(json_response=True)
+@area_required(AI_KEY, on_denied="json")
 @require_http_methods(["GET", "POST"])
 @never_cache
 def key_tree(request):

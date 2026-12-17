@@ -39,8 +39,6 @@ ALWAYS_OPEN = {
     "password_reset_done",
     "my_account",
     "sign_out_devices",
-    "data_management",
-    "stream_updates",
     "described_names_for_species",
     "species_images",
     "taxonomy_search",
@@ -52,9 +50,6 @@ ALWAYS_OPEN = {
 SUPERUSER_ONLY = {
     "access_switches",
     "access_csv",
-    "ai_key",
-    "ai_key_step",
-    "ai_key_tree",
 }
 
 # Django staff-only views kept on @staff_member_required
@@ -150,6 +145,15 @@ class RolloutBehaviourTests(PageBehaviourCase):
         self.assertEqual(self.client.get(reverse("tool_classify")).status_code, 403)
         self.assertEqual(self.client.post(reverse("tool_classify_warm")).status_code, 403)
 
+        self.assertEqual(self.client.get(reverse("ai_key")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("ai_key_step"), "{}", content_type="application/json").status_code, 403)
+        self.assertEqual(self.client.get(reverse("ai_key_tree")).status_code, 403)
+        access_switches.set_person(self.basic, {areas.AI_KEY: GIVEN}, self.superuser, access_switches.ACCOUNT)
+        self.assertEqual(self.client.get(reverse("ai_key")).status_code, 200)
+        self.assertEqual(self.client.post(reverse("ai_key_step"), "{}", content_type="application/json").status_code, 200)
+        self.assertEqual(self.client.get(reverse("ai_key_tree")).status_code, 200)
+        self.assertNotIn(areas.AI_KEY, areas.requestable())
+
     def test_pathogens_switches(self):
         AccessDefault.objects.update_or_create(key=areas.PATHOGENS_VIEW, defaults={"level": ACCOUNTS})
         self.assertRedirectsToLogin(self.client.get(reverse("interactions_preview")))
@@ -184,6 +188,34 @@ class RolloutBehaviourTests(PageBehaviourCase):
         self.assertEqual(self.client.get(reverse("game_home")).status_code, 403)
         self.assertEqual(self.client.get(reverse("fact_game")).status_code, 403)
         self.assertEqual(self.client.post(reverse("fact_game_flag"), {}).status_code, 403)
+        # Sibling Play tabs stay open until individually taken away
+        self.assertEqual(self.client.get(reverse("game_leaderboard")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("game_unlocks")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("game_expertise")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("game_history")).status_code, 200)
+
+        access_switches.set_person(
+            self.basic,
+            {
+                areas.GAME_STATISTICS: TAKEN,
+                areas.GAME_UNLOCKS: TAKEN,
+                areas.GAME_EXPERTISE: TAKEN,
+                areas.GAME_HISTORY: TAKEN,
+                areas.MY_DATA: TAKEN,
+            },
+            self.superuser,
+            access_switches.ACCOUNT,
+        )
+        self.assertEqual(self.client.get(reverse("game_leaderboard")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("game_report")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("game_profile", args=[self.basic.id])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("game_unlocks")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("game_expertise")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("game_history")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("game_checked")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("game_taxa")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("data_management")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("stream_updates")).status_code, 403)
 
         access_switches.set_person(self.basic, {areas.GAME_ADMIN: GIVEN, areas.ACCESS_REQUESTS: GIVEN}, self.superuser, access_switches.ACCOUNT)
         self.assertEqual(self.client.get(reverse("game_settings")).status_code, 200)

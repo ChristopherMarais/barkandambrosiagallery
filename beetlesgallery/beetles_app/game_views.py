@@ -32,7 +32,10 @@ from . import game_answer_review, game_applied, game_crops, game_history_rounds,
 from . import game_grid_ladder, game_grow, game_warm
 from . import game_taxa as taxa_tree
 from . import orient_applied, orient_game, orient_game_rules, orient_game_scores
-from .areas import ANNOTATE, BOXES, GAME_ADMIN, GAME_FLAG, GAME_PLAY, VALIDATE, area_required, has_area
+from .areas import (
+    ANNOTATE, BOXES, GAME_ADMIN, GAME_EXPERTISE, GAME_FLAG, GAME_HISTORY, GAME_PLAY, GAME_STATISTICS,
+    GAME_UNLOCKS, VALIDATE, area_required, has_area,
+)
 from .models import Beetles, FactGameReader, GameAnswer, GameReport, GameRound, ImageLock, LabelReview, MorphGamePlayer, PlayerScore, RetroCredit, Taxon
 from .predictions import suggestions_for
 
@@ -290,7 +293,7 @@ def _unlocks_context(request):
     return {"rows": rows, "q": q, "unlocks": page}
 
 
-@area_required(GAME_PLAY)
+@area_required(GAME_HISTORY)
 def game_checked_page(request):
     """Old address of the checked beetles: they now live on the History page."""
     return redirect(reverse("game_history") + "?tab=checked")
@@ -300,7 +303,7 @@ HISTORY_PER_PAGE = 20
 UNLOCKS_PER_PAGE = 25
 
 
-@area_required(GAME_PLAY)
+@area_required(GAME_HISTORY)
 def game_history(request):
     """
     A player's history: every session (batch) they played, newest first, with what it earned and a link to its
@@ -381,7 +384,7 @@ def game_history(request):
     })
 
 
-@area_required(GAME_PLAY)
+@area_required(GAME_STATISTICS)
 def game_leaderboard(request):
     """The full leaderboard: All, Images, or Reading tabs; by score, accuracy or volume; this week (default),
     this month, this year or all time; searchable, and per branch."""
@@ -434,7 +437,7 @@ def game_leaderboard(request):
     })
 
 
-@area_required(GAME_PLAY)
+@area_required(GAME_STATISTICS)
 def game_profile(request, user_id):
     """A player's public game profile."""
     player = get_object_or_404(get_user_model(), id=user_id)
@@ -443,7 +446,7 @@ def game_profile(request, user_id):
     })
 
 
-@area_required(GAME_PLAY)
+@area_required(GAME_UNLOCKS)
 def game_unlocks(request):
     """The level ladder, what each level unlocks, and the focus a player can choose with what they have unlocked."""
     from . import fact_game_views
@@ -507,7 +510,7 @@ def game_unlocks(request):
     })
 
 
-@area_required(GAME_PLAY)
+@area_required(GAME_EXPERTISE)
 def game_expertise(request, user_id=None):
     """The taxonomy tree coloured by how well the player identifies each branch."""
     player = request.user if user_id is None else get_object_or_404(get_user_model(), id=user_id)
@@ -615,7 +618,7 @@ def _render_report(request, player):
     })
 
 
-@area_required(GAME_PLAY)
+@area_required(GAME_STATISTICS)
 def game_report(request):
     return _render_report(request, request.user)
 
@@ -625,7 +628,7 @@ def game_player_report(request, user_id):
     return _render_report(request, get_object_or_404(get_user_model(), id=user_id))
 
 
-@area_required(GAME_PLAY)
+@area_required(GAME_HISTORY)
 def game_round_review(request, round_id):
     """Feedback on a finished round: each answer next to what the database says."""
     rnd = get_object_or_404(GameRound, id=round_id)
@@ -1660,7 +1663,7 @@ def game_exit(request):
 # ---------------------------------------------------------------------------
 # Taxonomy pickers
 # ---------------------------------------------------------------------------
-@area_required(GAME_PLAY, on_denied="json")
+@area_required((GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS), on_denied="json")
 @require_GET
 def game_taxa(request):
     """

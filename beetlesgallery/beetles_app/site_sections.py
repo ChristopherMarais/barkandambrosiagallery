@@ -16,8 +16,9 @@ from dataclasses import dataclass
 from django.urls import reverse
 
 from .areas import (
-    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, GAME_ADMIN, GAME_PLAY,
-    LOAD_DATA, NOTICE, PREDICTIONS, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD, has_area,
+    ACCESS_REQUESTS, AI_IDENTIFY, AI_KEY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, GAME_ADMIN,
+    GAME_EXPERTISE, GAME_HISTORY, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, LOAD_DATA, MY_DATA, NOTICE,
+    PREDICTIONS, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD, has_area,
 )
 
 # A page's context may hold these two keys: {tab key: address} to point a tab somewhere else on this page (e.g. the
@@ -91,23 +92,23 @@ SECTIONS = (
     )),
     Section("ai", "AI identification", "fi-rr-sparkles", "Identify a beetle from a photo with IBBI-AI.", (
         Tab("identify", "Identify", "tool_classify", ("/tools/classify/",), AI_IDENTIFY),
-        Tab("key", "Key", "ai_key", ("/tools/key/",), SUPERUSER),
+        Tab("key", "Key", "ai_key", ("/tools/key/",), AI_KEY),
         Tab("predictions", "Data", "upload_predictions", ("/tools/predictions/",), PREDICTIONS),
     )),
     # Play (Beetle Detective): sidebar says "Play"; tabs at the top switch between Play, Statistics, Unlocks,
     # Expertise, History, and (for game admins) Settings.
     Section("game", "Play", "fi-rr-gamepad", "Test your eye and help label beetle images.", (
         Tab("play", "Play", "game_home", ("/game/",), GAME_PLAY),
-        Tab("statistics", "Statistics", "game_leaderboard", ("/game/leaderboard/", "/game/report/", "/game/me/"), GAME_PLAY),
-        Tab("unlocks", "Unlocks", "game_unlocks", ("/game/unlocks/",), GAME_PLAY),
-        Tab("expertise", "Expertise", "game_expertise", ("/game/expertise/",), GAME_PLAY),
-        Tab("history", "History", "game_history", ("/game/history/", "/game/rounds/"), GAME_PLAY),
+        Tab("statistics", "Statistics", "game_leaderboard", ("/game/leaderboard/", "/game/report/", "/game/me/"), GAME_STATISTICS),
+        Tab("unlocks", "Unlocks", "game_unlocks", ("/game/unlocks/",), GAME_UNLOCKS),
+        Tab("expertise", "Expertise", "game_expertise", ("/game/expertise/",), GAME_EXPERTISE),
+        Tab("history", "History", "game_history", ("/game/history/", "/game/rounds/"), GAME_HISTORY),
         Tab("settings", "Settings", "game_settings", ("/game/settings/", "/game/scoring/"), GAME_ADMIN),
     )),
     # Signed out, the menus show Sign in here instead (the login and sign-up pages live under /accounts/ too)
     Section("account", "Account & settings", "fi-rr-user", "", (
         Tab("account", "Profile", "my_account", ("/accounts/",), ACCOUNT),
-        Tab("data", "My data", "data_management", ("/my-uploads/",), ACCOUNT),
+        Tab("data", "My data", "data_management", ("/my-uploads/",), MY_DATA),
         Tab("access_requests", "Requests", "access_requests", ("/tools/access-requests/",), ACCESS_REQUESTS),
         # Who may use what (areas.py). Superusers only, and not a switch: nobody can give themselves more
         Tab("access", "Permissions", "access_switches", ("/tools/access/",), SUPERUSER),
