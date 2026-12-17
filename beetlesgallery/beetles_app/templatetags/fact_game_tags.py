@@ -49,12 +49,14 @@ def source_game_numbers():
 
 @register.filter
 def signed_points(value):
-    """1200.0 -> "+1\u202f200", -45.0 -> "−45", 0 -> "0": points formatted with thin-space digit groups."""
+    """1200.0 -> "+1\u202f200", -45.0 -> "−45", 3.5 -> "+3.5", 0 -> "0": points formatted with thin-space digit groups."""
     try:
-        whole = round(float(value))
+        num = round(float(value), 2)
     except (TypeError, ValueError):
         return ""
-    if whole == 0:
+    if abs(num) < 1e-9:
         return "0"
-    grouped = digit_groups_text(abs(whole))
-    return f"+{grouped}" if whole > 0 else f"−{grouped}"
+    whole_str, frac_str = f"{abs(num):.2f}".split(".")
+    frac_str = frac_str.rstrip("0")
+    formatted = digit_groups_text(int(whole_str)) + (f".{frac_str}" if frac_str else "")
+    return f"+{formatted}" if num > 0 else f"−{formatted}"

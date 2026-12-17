@@ -1,5 +1,5 @@
 {% comment %}
-One Morphology question card: either Format 1 ("check_photo" / Morpho Locate) or Format 2 ("match_beetle" / Morpho Pair).
+One Morphology question card: either Format 1 ("check_photo" / Morphology Map) or Format 2 ("match_beetle" / Morpho Pair).
 Rendered server-side and injected into #mg-card. Never reveals species name, correct option, or beetle ID before answering.
 {% endcomment %}
 {% if q %}
@@ -16,7 +16,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
   <div class="mg-play-grid mg-play-grid--locate">
     <div class="mg-step-bar mg-area-prompt">
       {% if note %}<p class="mg-note" role="status">{{ note }}</p>{% endif %}
-      <div class="card-label">{{ q.mode_label|default:"Morpho Locate" }}</div>
+      <div class="card-label">{{ q.mode_label|default:"Morphology Map" }}</div>
       {% if q.needs_pin %}
       <p class="mg-step-prompt" data-testid="mg-pin-prompt">
         Tap {{ q.part_article|default:"a" }}
@@ -142,8 +142,6 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
           </div>
         </fieldset>
       </div>
-      {% else %}
-      <p class="mg-hint mg-side-note">Tap directly on the beetle photo to place your pin. Tap the pin again to remove it, or tap elsewhere to move it. Scroll or pinch to zoom.</p>
       {% endif %}
 
       <div class="mg-side-footer">
@@ -153,7 +151,6 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
           <button type="submit" name="pick" value="not_visible" class="btn-secondary mg-tap" data-testid="mg-not-visible">Not visible in this photo<kbd class="kbd" aria-hidden="true">N</kbd></button>
           <button type="submit" name="pick" value="skip" class="btn-secondary mg-tap" data-testid="mg-skip">Skip<kbd class="kbd" aria-hidden="true">X</kbd></button>
         </div>
-        <p class="mg-hint">Not visible and Skip cost nothing.</p>
       </div>
     </div>
   </div>

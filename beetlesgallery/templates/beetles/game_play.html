@@ -2205,7 +2205,7 @@
           if (errEl) { errEl.textContent = payload.error || "Could not submit."; errEl.hidden = false; }
           return;
         }
-        const skipped = pickVal === "skip" || pickVal === "no_access" || pickVal === "not_visible";
+        const skipped = pickVal === "skip" || pickVal === "no_access";
         if (kind === "fact" && skipped) skippedFactInSession = true;
         if (!skipped) {
           answered += 1;

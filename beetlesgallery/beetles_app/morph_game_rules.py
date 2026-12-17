@@ -48,6 +48,9 @@ BODY_GROUPS = [
     ("legs", "Legs & abdomen"),
 ]
 
+# Morphology Map excludes whole-beetle "body" traits (only localized, clickable anatomy belongs on the map).
+MAP_BODY_GROUPS = [item for item in BODY_GROUPS if item[0] != "body"]
+
 _GROUP_REGIONS = {
     "body": ("body",),
     "head": ("head", "antenna"),
@@ -61,7 +64,7 @@ _REGION_TO_GROUP = {region: key for key, regions in _GROUP_REGIONS.items() for r
 # Choices, formats, kinds (mirrored with MorphGameAnswer TextChoices)
 CHECK_PHOTO, MATCH_BEETLE = "check_photo", "match_beetle"
 MODE_LABELS = {
-    CHECK_PHOTO: "Morpho Locate",
+    CHECK_PHOTO: "Morphology Map",
     MATCH_BEETLE: "Morpho Pair",
 }
 REAL, SETTLED, SURE = "real", "settled", "sure"
@@ -74,7 +77,7 @@ RADIUS_LARGE = 0.18
 RADIUS_MEDIUM = 0.14
 RADIUS_FINE = 0.10
 
-_LARGE_PARTS = frozenset({"body", "whole body", "elytra", "elytron", "pronotum", "thorax", "abdomen"})
+_LARGE_PARTS = frozenset({"elytra", "elytron", "pronotum", "thorax", "abdomen"})
 _MEDIUM_PARTS = frozenset({"elytral declivity", "declivity", "head", "frons", "legs", "leg", "prothorax", "mesosternum", "metasternum"})
 _FINE_KEYWORDS = (
     "scutell",
@@ -116,6 +119,19 @@ PIN_ROI_MIN, PIN_ROI_MAX = -0.05, 1.05
 CONSENSUS_MIN_PLAYERS = 3
 CONSENSUS_SHARE = 0.75
 
+# Scoring defaults (tunable via GAME_POINTS_MORPH_* settings)
+WORK_POINTS = 5.0
+OPEN_PIN_POINTS = 3.0
+CONSENSUS_BONUS_POINTS = 3.0
+NOT_VISIBLE_POINTS = 0.5
+MATCH_POINTS = 20.0
+WRONG_PENALTY_POINTS = 5.0
+
+# Part-difficulty multipliers by tolerance radius (rounded to nearest 0.5 pt)
+PART_DIFFICULTY_LARGE = 0.7
+PART_DIFFICULTY_MEDIUM = 1.0
+PART_DIFFICULTY_FINE = 1.5
+
 ConsensusResult = namedtuple("ConsensusResult", "settled not_visible x y spread inliers total")
 ConsensusState = namedtuple("ConsensusState", "x y not_visible curator_verified settled", defaults=(None, None, False, False, False))
 ScoreOutcome = namedtuple("ScoreOutcome", "right pin_hit points proof")
@@ -130,7 +146,7 @@ def canonical_submode(raw_submode):
     """
     Normalize a Morphology sub-mode token to ``"locate"``, ``"match"``, or ``""``.
     Accepts ``"pair"`` and ``"match_beetle"`` as aliases for Morpho Pair (``"match"``),
-    and ``"check_photo"`` as an alias for Morpho Locate (``"locate"``).
+    and ``"check_photo"`` as an alias for Morphology Map (``"locate"``).
     """
     clean = canonical_part(raw_submode)
     if clean in ("locate", CHECK_PHOTO):
@@ -175,6 +191,112 @@ def _has_hidden_word(text):
     if any(word in low for word in _HIDDEN_SUBSTRINGS):
         return True
     return bool(_HIDDEN_WORD_RE.search(low))
+
+
+# Morphology Map clickable-part filter: reject whole-beetle, abstract, and concealed/absent terms
+_NON_PINNABLE_WHOLE_RE = re.compile(
+    r"\b(?:body|overall|general|habitus|beetle|specimen|insect|adult|imago|"
+    r"cuticle|cuticular|integument|exoskeleton)\b",
+    re.I,
+)
+_NON_PINNABLE_CONCEALED_RE = re.compile(
+    r"\b(?:ocellus|ocelli|labrum|tergites?|postnotum|postnota|spiracles?|spiracular|"
+    r"stridulatory|pars\s+stridens|plectrum|apodemes?|median\s+lobe|internal\s+sac)\b",
+    re.I,
+)
+_NON_PINNABLE_COMPARISON_RE = re.compile(r"\b(?:comparison|dimorphism)\b", re.I)
+_NON_PINNABLE_ABSTRACT_TERMS = frozenset({
+    "size",
+    "length",
+    "width",
+    "ratio",
+    "proportion",
+    "proportions",
+    "colour",
+    "color",
+    "lustre",
+    "luster",
+    "vestiture",
+    "pubescence",
+    "sculpture",
+    "punctation",
+    "surface",
+    "shape",
+    "outline",
+    "profile",
+    "comparison",
+    "morphological comparison",
+    "sexual dimorphism",
+    "dimorphism",
+    "slope",
+    "curvature",
+    "relief",
+    "armature",
+})
+_PINNABLE_PART_RE = re.compile(
+    r"\b(?:"
+    # Head & mouthparts
+    r"head|frons|frontal|vertex|vertices|occiput|occipital|genae?|genal|postgenae?|"
+    r"epistoma|epistomal|clypeus|clypeal|eyes?|mandibles?|mandibular|"
+    r"maxillae?|maxillary|palps?|palpus|palpi|labium|labial|mentum|submentum|"
+    r"pregula|pregular|gulae?|gular|rostrum|rostra|rostral|"
+    # Antenna
+    r"antennae?|antennal|scrobes?|scapes?|pedicels?|funicle|funiculus|funicular|clubs?|"
+    # Thorax, pronotum & scutellum
+    r"thorax|thoracic|prothorax|prothoracic|mesothorax|mesothoracic|metathorax|metathoracic|"
+    r"pronotum|pronotal|prosternum|prosternal|propleuron|propleura|propleural|"
+    r"hypomeron|hypomera|hypomeral|mesosternum|mesosternal|mesoventrite|"
+    r"mesepisternum|mesepisterna|mesanepisternum|mesepimeron|mesepimera|"
+    r"metasternum|metasternal|metaventrite|metepisternum|metepisterna|metanepisternum|"
+    r"metepimeron|metepimera|scutellum|scutellar|summit|"
+    # Elytra
+    r"elytra|elytron|elytral|declivity|declivital|striae?|strial|"
+    r"interstriae?|interstrial|interstices?|sutures?|sutural|"
+    r"epipleuron|epipleura|epipleural|humeral|humerus|humeri|"
+    # Legs
+    r"legs?|coxae?|coxal|procoxae?|procoxal|forecoxae?|mesocoxae?|mesocoxal|midcoxae?|"
+    r"metacoxae?|metacoxal|hindcoxae?|trochanters?|femur|femora|femoral|"
+    r"profemur|mesofemur|metafemur|tibiae?|tibial|protibiae?|protibial|foretibiae?|"
+    r"mesotibiae?|mesotibial|midtibiae?|metatibiae?|metatibial|hindtibiae?|"
+    r"tarsus|tarsi|tarsal|tarsomeres?|claws?|unguis|"
+    # Abdomen
+    r"abdomen|abdominal|ventrites?|sternites?|pygidium|pygidial|propygidium|"
+    # Localized external surface features
+    r"asperit(?:y|ies)|carinae?|sulcus|sulci|foveae?|callus|calli|costae?|"
+    r"median\s+line|midline|denticles?|tubercles?|granules?|spines?|tooth|teeth|"
+    r"uncus|unci|mucro|flanges?"
+    r")\b",
+    re.I,
+)
+
+
+def is_pinnable_part(body_part, body_region="", aspect=""):
+    """
+    True iff ``body_part`` names a localized, clickable external anatomical structure suitable for
+    Morphology Map pinning (``check_photo``).
+
+    Strictly rejects whole-beetle terms (``"body"``, ``"whole body"``, ``"habitus"``, ``"cuticle"``,
+    ``"integument"``), abstract attributes/measurements (``"size"``, ``"colour"``, ``"morphological comparison"``),
+    concealed/microscopic/absent structures (``"ocellus"``, ``"labrum"``, ``"tergite"``, ``"spiracle"``,
+    ``"stridulatory organ"``, wings, genitalia, internal organs), and blank values.
+    """
+    part = canonical_part(body_part)
+    if not part:
+        return False
+    reg = canonical_part(body_region)
+    asp = canonical_part(aspect)
+    if reg and reg not in _VISIBLE_REGION_SET:
+        return False
+    for text in (part, reg, asp):
+        if _has_hidden_word(text):
+            return False
+    if _NON_PINNABLE_WHOLE_RE.search(part):
+        return False
+    if _NON_PINNABLE_CONCEALED_RE.search(part):
+        return False
+    if part in _NON_PINNABLE_ABSTRACT_TERMS or _NON_PINNABLE_COMPARISON_RE.search(part):
+        return False
+    return bool(_PINNABLE_PART_RE.search(part))
 
 
 def is_visible_trait(region, group="", aspect="", target=""):
@@ -544,7 +666,7 @@ def pin_radius(body_part, body_region=""):
         return RADIUS_FINE
     if "decliv" in part:
         return RADIUS_MEDIUM
-    if not part and reg in ("body", "elytra", "thorax", "abdomen"):
+    if not part and reg in ("elytra", "thorax", "abdomen"):
         return RADIUS_LARGE
     return RADIUS_MEDIUM
 
@@ -670,6 +792,29 @@ def settle_pins(pin_points, not_visible_count, radius, min_players=CONSENSUS_MIN
     return ConsensusResult(False, False, None, None, None, 0, total)
 
 
+def part_difficulty_multiplier(radius):
+    """
+    Scale Morphology Map pin points by anatomical landmark size:
+    - Large easy parts (``radius >= RADIUS_LARGE``, e.g. pronotum, elytra, thorax, abdomen): 0.7x
+    - Medium parts (``RADIUS_FINE < radius < RADIUS_LARGE``, e.g. head, frons, declivity, legs): 1.0x
+    - Fine hard parts (``radius <= RADIUS_FINE``, e.g. scutellum, antennal club, teeth, striae): 1.5x
+    """
+    r = float(radius)
+    if r >= RADIUS_LARGE - 1e-9:
+        return PART_DIFFICULTY_LARGE
+    if r <= RADIUS_FINE + 1e-9:
+        return PART_DIFFICULTY_FINE
+    return PART_DIFFICULTY_MEDIUM
+
+
+def scale_part_points(base_points, radius):
+    """Scale ``base_points`` by ``part_difficulty_multiplier(radius)``, rounded half-away-from-zero to nearest 0.5."""
+    scaled = float(base_points) * part_difficulty_multiplier(radius)
+    if abs(scaled) < 1e-12:
+        return 0.0
+    return math.copysign(math.floor(abs(scaled) * 2.0 + 0.5 + 1e-9) / 2.0, scaled)
+
+
 def score_check_photo(
     choice,
     kind,
@@ -681,23 +826,34 @@ def score_check_photo(
     consensus=None,
     radius=RADIUS_MEDIUM,
     paid=True,
-    work=15.0,
-    open_work=10.0,
-    bonus=8.0,
-    wrong_penalty=10.0,
+    work=WORK_POINTS,
+    open_work=OPEN_PIN_POINTS,
+    bonus=CONSENSUS_BONUS_POINTS,
+    not_visible_pts=NOT_VISIBLE_POINTS,
+    wrong_penalty=WRONG_PENALTY_POINTS,
+    scale_by_part=True,
 ):
     """
     Score a ``check_photo`` answer against the current consensus state (for initial scoring and rescoring alike).
 
     ``consensus`` is a ``ConsensusState(x, y, not_visible, curator_verified, settled)`` or None.
+    When ``scale_by_part=True`` (all pin-placement questions), ``work``, ``open_work``, and ``bonus`` are scaled
+    by ``part_difficulty_multiplier(radius)`` rounded to the nearest 0.5 pt (large 0.7x, medium 1.0x, fine 1.5x).
     When ``pin_only=True`` and ``pin_check=False`` (an open single-step anatomy pin on an unsettled photo),
-    this NEVER grants ``right=True`` or ``proof=True``; it pays ``open_work`` upfront plus ``bonus`` if consensus
-    later settles in agreement.
+    this NEVER grants ``right=True`` or ``proof=True``; it pays scaled ``open_work`` upfront plus scaled ``bonus``
+    if consensus later settles in agreement.
+    Choosing ``NOT_VISIBLE`` earns flat ``not_visible_pts`` (0.5 default, never scaled by part size) on open or
+    agreed ``not_visible`` photos when ``paid=True``, and ``0.0`` (with ``proof=False`` on pin checks) when the
+    part is settled as visible.
     Returns ``ScoreOutcome(right, pin_hit, points, proof)``.
     """
-    work = float(work)
-    open_work = float(open_work)
-    bonus = float(bonus)
+    raw_work = float(work)
+    raw_open_work = float(open_work)
+    raw_bonus = float(bonus)
+    work = scale_part_points(raw_work, radius) if scale_by_part else round(raw_work, 2)
+    open_work = scale_part_points(raw_open_work, radius) if scale_by_part else round(raw_open_work, 2)
+    bonus = scale_part_points(raw_bonus, radius) if scale_by_part else round(raw_bonus, 2)
+    not_visible_pts = round(max(0.0, float(not_visible_pts)), 2)
     wrong_penalty = float(wrong_penalty)
     if choice == SKIP or choice not in JUDGED:
         return ScoreOutcome(None, None, 0.0, None)
@@ -708,13 +864,14 @@ def score_check_photo(
 
     if choice == NOT_VISIBLE:
         if settled_nv:
-            pts = round(bonus, 2) if paid else 0.0
+            pts = not_visible_pts if paid else 0.0
             return ScoreOutcome(True, True, pts, True if pin_check else None)
         if settled_xy:
-            # Never harshly punish an unsure angle call even on a curator-verified gold photo
+            # Never reward or harshly punish an unsure angle call when the part is demonstrably visible
             is_curator = bool(consensus.curator_verified)
             return ScoreOutcome(False, False if (is_curator or pin_check) else None, 0.0, False if pin_check else None)
-        return ScoreOutcome(None, None, 0.0, None)
+        pts = not_visible_pts if paid else 0.0
+        return ScoreOutcome(None, None, pts, None)
 
     # Evaluate spatial pin against settled visible consensus (either served as pin_check or settled later)
     pin_hit = None
@@ -762,7 +919,7 @@ def score_check_photo(
     return ScoreOutcome(None, pin_hit, 0.0, None)
 
 
-def score_match_beetle(choice, kind, *, paid=True, match_pts=20.0):
+def score_match_beetle(choice, kind, *, paid=True, match_pts=MATCH_POINTS):
     """
     Score a ``match_beetle`` answer.
     Returns ``ScoreOutcome(right, pin_hit, points, proof)``.

@@ -14,20 +14,22 @@ specimen-label photos).
 Players can mix both sub-modes or focus on one, optionally filtering by body region (`body`, `head`, `thorax`,
 `elytra`, `legs`) and by their taxon focus (`GamePreference`).
 
-### Locate & Check (`check_photo`)
+### Morphology Map (`check_photo`)
 
 1. The player sees one validated specimen crop, angle-matched to the requested body part (for example, frontal/lateral
    views for head/frons/antennae, posterior/lateral views for elytral declivity, dorsal/lateral views for pronotum and
    elytra, ventral/lateral views for legs and abdomen).
 2. If the body part does not yet have a spotlight pin (or is served as a hidden check pin), the player clicks on the
    beetle crop to place a pin in ROI-normalized coordinates `[0..1, 0..1]`.
-3. The player answers the trait check — either a multiple-choice selection contrasting the recorded state against
-   other species' states for the same character (never including other states of the target species as decoys), or a
-   Yes/No verification when too few contrasting states exist.
-4. **Not visible in this photo** and **Skip** are always free (0 points, never penalized). Parts settled as
-   `not_visible=True` on a given photo are skipped in future rounds.
+3. When a settled spotlight pin and contrasting character states exist, the player can answer a multiple-choice trait
+   question contrasting the recorded state against other species' states for the same character (never including other
+   states of the target species as decoys).
+4. **Skip** is always free (0 points). **Not visible in this photo** earns a flat small positive reward
+   (`GAME_POINTS_MORPH_NOT_VISIBLE`, default 0.5 pts) on open or agreed `not_visible` photos, and 0 points (never
+   positive farmable points) when the part is settled as visible. Parts settled as `not_visible=True` on a given photo
+   are skipped in future rounds.
 
-### Match the Beetle (`match_beetle`)
+### Morpho Pair (`match_beetle`)
 
 1. The player sees one externally visible morphological trait and four validated specimen crops side by side: one
    species with the target trait and three distractors from species that have a different recorded state for the same
@@ -49,7 +51,7 @@ Each `(beetle_id, body_part)` coordinate is stored in `MorphPartConsensus` (keye
 reloads never drop annotations).
 
 - **Part-scaled tolerance radius** (`morph_game_rules.pin_radius`):
-  - Large structures (`body`, `elytra`, `pronotum`, `thorax`, `abdomen`): `0.18`
+  - Large structures (`elytra`, `pronotum`, `thorax`, `abdomen`): `0.18`
   - Medium structures (`elytral declivity`, `head`, `frons`, `legs`): `0.14`
   - Fine landmarks (`scutellum`, `antenna`, `antennal club`, `eye`, `interstria`, `spine`, `tubercle`, etc.): `0.10`
 - **Geometric median** (`morph_game_rules.geometric_median`): pure-Python Weiszfeld iteration computes the outlier-robust
@@ -66,21 +68,28 @@ reloads never drop annotations).
 
 | Action / Setting | Setting | Default |
 |---|---|---|
-| Locate & Check work points | `GAME_POINTS_MORPH_CHECK` | 10 |
-| Consensus / retroactive pin bonus | `GAME_POINTS_MORPH_BONUS` | 5 |
-| Match the Beetle points | `GAME_POINTS_MORPH_MATCH` | 10 |
-| Proven Morphology annotator thresholds | `GAME_MORPH_PROVEN_MIN_CHECKS`, `GAME_MORPH_PROVEN_MIN_ACCURACY` | 5, 0.80 |
+| Morphology Map open pin base points (medium part) | `GAME_POINTS_MORPH_OPEN_PIN` | 3.0 |
+| Morphology Map verified pin check base points (medium part) | `GAME_POINTS_MORPH_CHECK` | 5.0 |
+| Consensus / retroactive pin bonus base points (medium part) | `GAME_POINTS_MORPH_BONUS` | 3.0 |
+| Morphology Map not visible (flat, open or agreed) | `GAME_POINTS_MORPH_NOT_VISIBLE` | 0.5 |
+| Morphology Map wrong legacy trait option | `GAME_POINTS_MORPH_WRONG` | 5.0 |
+| Morpho Pair points | `GAME_POINTS_MORPH_MATCH` | 20.0 |
+| Proven Morphology annotator thresholds | `GAME_MORPH_PROVEN_MIN_CHECKS`, `GAME_MORPH_PROVEN_ACCURACY` | 5, 0.80 |
 | Reliability guard window | `GAME_MORPH_CHECKS_LAST`, `GAME_MORPH_CHECKS_RIGHT`, `GAME_MORPH_CHECKS_GRACE` | 20, 0.80, 5 |
 
+- **Part-difficulty scaling (`part_difficulty_multiplier`)**: Morphology Map pin rewards and penalties scale by
+  anatomical target radius and round to the nearest 0.5 pt:
+  - Large easy parts (`radius >= 0.18`, e.g. pronotum, elytra, thorax, abdomen): `0.7x` (+2.0 open pin, +3.5 / -3.5 verified check, +2.0 consensus bonus)
+  - Medium parts (`0.10 < radius < 0.18`, e.g. head, frons, declivity, legs): `1.0x` (+3.0 open pin, +5.0 / -5.0 verified check, +3.0 consensus bonus)
+  - Fine hard parts (`radius <= 0.10`, e.g. scutellum, antennal club, teeth, striae): `1.5x` (+4.5 open pin, +7.5 / -7.5 verified check, +4.5 consensus bonus)
 - **Skip**: always `0` points (`right=None`).
-- **Not visible**: `0` points initially when unsettled; `+5` bonus when consensus agrees `not_visible=True`; never
-  penalized harshly even against a visible gold pin (`0` points, `pin_hit=False`).
-- **Locate & Check**: matching a trait earns `+10` (reduced/penalized if a hidden `pin_check` misses outside the part's
-  tolerance radius); honest mismatch flags on `real`/`sure` facts earn `+10` and submit a `KnowledgeVote(agrees=False)`
-  when the taxon group is open; picking an MCQ decoy earns `0` without falsely flagging the fact. Players whose earlier
-  unsettled pins agree with a newly settled consensus retroactively earn `+5`.
-- **Match the Beetle**: picking the target beetle earns `+10`; picking a distractor loses `0.5 × match_pts` on
-  `settled`/`sure` items and `0` on `real` items.
+- **Not visible**: flat `+0.5` pts on open/unsettled or consensus-agreed `not_visible` photos (when reliable); `0`
+  points (with `pin_hit=False` and `proof=False` on pin checks) when the part is settled as visible, preventing farming.
+- **Morphology Map**: open anatomy pins earn scaled `open_pin` upfront plus scaled `bonus` retroactively when consensus
+  agrees; verified gold or consensus pin checks earn scaled `work` on target or lose scaled `work` on a miss. Honest
+  mismatch flags on `real`/`sure` facts earn scaled work points and submit a `KnowledgeVote(agrees=False)` when the
+  taxon group is open; picking a spotlight MCQ decoy loses `0.5 × match_pts` on checked items.
+- **Morpho Pair**: picking the target beetle earns `+20`; picking a distractor loses `0.5 × match_pts` (`-10`).
 - **Unified progression**: judged Morphology points join `PlayerScore.score` chronologically (via `game_scoring`,
   `fact_game_scores`, `morph_game_scores`, and `recompute_game_scores`) and count toward daily goals and streaks in
   `game_rewards`. Image naming permissions (`PlayerSkill`) and literature trust (`FactGameReader`, `PlayerFactSkill`)

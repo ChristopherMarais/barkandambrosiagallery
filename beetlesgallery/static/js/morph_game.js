@@ -1508,7 +1508,7 @@
             return;
         }
 
-        // 6. Clear focus from empty card (keep dedicated Morpho Locate / Morpho Pair route mode intact)
+        // 6. Clear focus from empty card (keep dedicated Morphology Map / Morpho Pair route mode intact)
         var clearFocusBtn = event.target.closest ? event.target.closest("[data-mg='clear-focus']") : null;
         if (clearFocusBtn) {
             event.preventDefault();

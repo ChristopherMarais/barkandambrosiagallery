@@ -22,23 +22,45 @@ PLAYER_FIELDS = ["answers", "pins", "checks", "checks_right", "points", "proven"
 
 
 def work_points():
-    """Base points for a verified pin-check Locate question."""
-    return float(game_setting("GAME_POINTS_MORPH_CHECK", 15.0))
+    """Base points for a verified pin-check Morphology Map question on a medium part."""
+    return float(game_setting("GAME_POINTS_MORPH_CHECK", rules.WORK_POINTS))
 
 
 def open_pin_points():
-    """Upfront points for an open (unsettled) single-step anatomy pin."""
-    return float(game_setting("GAME_POINTS_MORPH_OPEN_PIN", 10.0))
+    """Base upfront points for an open (unsettled) anatomy pin on a medium part."""
+    return float(game_setting("GAME_POINTS_MORPH_OPEN_PIN", rules.OPEN_PIN_POINTS))
 
 
 def consensus_bonus():
-    """Retroactive bonus when an unsettled pin settles in agreement (or not_visible consensus agrees)."""
-    return float(game_setting("GAME_POINTS_MORPH_BONUS", 8.0))
+    """Base retroactive bonus when an unsettled pin settles in agreement on a medium part."""
+    return float(game_setting("GAME_POINTS_MORPH_BONUS", rules.CONSENSUS_BONUS_POINTS))
+
+
+def not_visible_points():
+    """Flat small positive points for marking an open or agreed Morphology Map landmark as not visible."""
+    return float(game_setting("GAME_POINTS_MORPH_NOT_VISIBLE", rules.NOT_VISIBLE_POINTS))
+
+
+def wrong_points():
+    """Penalty magnitude for a wrong trait option on legacy trait-state Morphology Map checks."""
+    return float(game_setting("GAME_POINTS_MORPH_WRONG", rules.WRONG_PENALTY_POINTS))
 
 
 def match_points():
-    """Points for correctly matching the beetle in Match the Beetle or spotlight MCQ."""
-    return float(game_setting("GAME_POINTS_MORPH_MATCH", 20.0))
+    """Points for correctly matching the beetle in Morpho Pair or spotlight MCQ."""
+    return float(game_setting("GAME_POINTS_MORPH_MATCH", rules.MATCH_POINTS))
+
+
+def point_values():
+    """Tunable Morphology point values via GAME_POINTS_MORPH_* settings."""
+    return {
+        "work": work_points(),
+        "open_pin": open_pin_points(),
+        "consensus_bonus": consensus_bonus(),
+        "not_visible": not_visible_points(),
+        "wrong": wrong_points(),
+        "match": match_points(),
+    }
 
 
 def consensus_thresholds():
@@ -169,7 +191,9 @@ def score_answer(row, consensus=None):
         work=m_pts if is_mcq else work_points(),
         open_work=open_pin_points(),
         bonus=consensus_bonus(),
-        wrong_penalty=round(0.5 * m_pts, 2),
+        not_visible_pts=not_visible_points(),
+        wrong_penalty=round(0.5 * m_pts, 2) if is_mcq else wrong_points(),
+        scale_by_part=not is_mcq,
     )
 
 

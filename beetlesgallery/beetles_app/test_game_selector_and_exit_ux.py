@@ -122,7 +122,7 @@ class SelectedModesAndMixTests(GameCase):
 
     def test_morph_submode_and_only_extras_start_payload(self):
         self._grant_all()
-        # Only Morpho Locate selected -> morph_submode == "locate"
+        # Only Morphology Map selected -> morph_submode == "locate"
         res_loc = self.post("game_prefs", {"selected_modes": ["orient", "morph_locate"]})
         self.assertEqual(res_loc.status_code, 200)
         with mock.patch.object(orient_game, "available", return_value=True), \

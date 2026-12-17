@@ -89,7 +89,7 @@
           aria-pressed="{% if not submode %}true{% else %}false{% endif %}">All</button>
         <button type="button" data-mg-submode="locate" data-testid="mg-submode-locate"
           class="mg-submode-btn{% if submode == 'locate' %} mg-submode-active{% endif %}"
-          aria-pressed="{% if submode == 'locate' %}true{% else %}false{% endif %}">Morpho Locate</button>
+          aria-pressed="{% if submode == 'locate' %}true{% else %}false{% endif %}">Morphology Map</button>
         <button type="button" data-mg-submode="match" data-testid="mg-submode-match"
           class="mg-submode-btn{% if submode == 'match' %} mg-submode-active{% endif %}"
           aria-pressed="{% if submode == 'match' %}true{% else %}false{% endif %}">Morpho Pair</button>
@@ -231,16 +231,16 @@
     <div class="page-info-body">
       <dl class="page-info-list">
         <div>
-          <dt>Morpho Locate</dt>
-          <dd>Tap the requested body part directly on the specimen photo to place a pin. Tap the pin again to remove it, or tap elsewhere to move it. Open pins earn +10 pts upfront plus +8 pts once consensus settles; verified gold pin checks earn +15 pts (or -15 pts on a miss).</dd>
+          <dt>Morphology Map</dt>
+          <dd>Tap the requested body part directly on the specimen photo to place a pin. Tap the pin again to remove it, or tap elsewhere to move it. Points scale by part size (large, medium, fine): open pins earn +{{ morph_pts.open_large|default:"2" }} to +{{ morph_pts.open_fine|default:"4.5" }} pts upfront plus +{{ morph_pts.bonus_large|default:"2" }} to +{{ morph_pts.bonus_fine|default:"4.5" }} pts once consensus settles; verified gold pin checks earn +{{ morph_pts.check_large|default:"3.5" }} to +{{ morph_pts.check_fine|default:"7.5" }} pts (or lose the same amount on a miss).</dd>
         </div>
         <div>
           <dt>Morpho Pair</dt>
-          <dd>Compare four specimen photos and choose the beetle that displays the target morphological trait (+20 pts right, -10 pts wrong).</dd>
+          <dd>Compare four specimen photos and choose the beetle that displays the target morphological trait (+{{ morph_pts.match|default:"20" }} pts right, -{{ morph_pts.match_wrong|default:"10" }} pts wrong).</dd>
         </div>
         <div>
           <dt>Not visible &amp; Skip</dt>
-          <dd>If a structure is hidden from that camera angle or unclear, select <strong>Not visible in this photo</strong> or <strong>Skip</strong> (neither costs points).</dd>
+          <dd>If a structure is hidden from that camera angle or unclear, select <strong>Not visible in this photo</strong> (+{{ morph_pts.not_visible|default:"0.5" }} pts on open or agreed photos, 0 pts if the part is visible in the reference) or <strong>Skip</strong> (0 pts).</dd>
         </div>
         <div>
           <dt>Focus &amp; lighting</dt>

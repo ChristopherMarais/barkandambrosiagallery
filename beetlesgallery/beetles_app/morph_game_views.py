@@ -1,7 +1,7 @@
 """
 Views and JSON/export endpoints for the Morphology game (docs/morph_game.md):
 - /game/morphology/                     Main Morphology page (honors ?submode=locate|match|pair)
-- /game/morphology/locate/              Dedicated Morpho Locate page (check_photo)
+- /game/morphology/locate/              Dedicated Morphology Map page (check_photo)
 - /game/morphology/pair/                Dedicated Morpho Pair page (match_beetle)
 - /game/morphology/next/                POST: next question card HTML
 - /game/morphology/answer/              POST: submit answer + pin, return result card + updated stats + events
@@ -35,6 +35,7 @@ from . import (
     morph_game,
 )
 from . import morph_game_rules as rules
+from . import morph_game_scores as morph_scores
 from .areas import GAME_FLAG, GAME_PLAY, TAXONOMY_DOWNLOAD, area_required, has_area
 from .knowledge_people import Refused
 from .knowledge_sheet import cell
@@ -49,6 +50,7 @@ GROUP_KEY = "morph_game_group"
 GONE = "That specimen question is no longer active. Here is another."
 
 _BODY_GROUP_LABELS = dict(rules.BODY_GROUPS)
+_MAP_BODY_GROUP_LABELS = dict(rules.MAP_BODY_GROUPS)
 
 # Explicit allowlist of safe, static user-actionable Refused validation messages (never reflects raw exceptions)
 _SAFE_REFUSED_MESSAGES = frozenset({
@@ -202,9 +204,12 @@ def _filters(request, info=None, forced_submode=None):
     else:
         submode = rules.canonical_submode(request.session.get(SUBMODE_KEY, ""))
 
+    valid_regions = _MAP_BODY_GROUP_LABELS if submode == "locate" else _BODY_GROUP_LABELS
     if "region" in request.POST:
         raw_reg = request.POST["region"].strip().lower()
-        request.session[REGION_KEY] = raw_reg if raw_reg in _BODY_GROUP_LABELS else ""
+        request.session[REGION_KEY] = raw_reg if raw_reg in valid_regions else ""
+    elif request.session.get(REGION_KEY, "") not in valid_regions:
+        request.session[REGION_KEY] = ""
     if "group" in request.POST:
         raw_grp = _sync_group_preference(request.user, request.POST["group"].strip()[:120], info)
         request.session[GROUP_KEY] = raw_grp
@@ -286,7 +291,7 @@ def _render_page(request, *, forced_submode=None):
         return redirect("game_unlocks")
     submode, region, group = _filters(request, info=info, forced_submode=forced_submode)
     active_submode = _active_submode(submode)
-    is_available = morph_game.available()
+    is_available = morph_game.available(submode="locate") if submode == "locate" else morph_game.available()
     active_rank, _, active_value = group.partition(":") if group else ("", "", "")
     available_games = set(game_levels.games(info["perks"]))
     choose_game = game_levels.CHOOSE_GAME in info["perks"]
@@ -313,11 +318,27 @@ def _render_page(request, *, forced_submode=None):
         initial_card = ""
         focus_label = _focus_label(region, group)
     orient_url, orient_on = _orient_nav_context()
+    pts = morph_scores.point_values()
+    morph_pts = {
+        "open_large": f"{rules.scale_part_points(pts['open_pin'], rules.RADIUS_LARGE):g}",
+        "open_med": f"{rules.scale_part_points(pts['open_pin'], rules.RADIUS_MEDIUM):g}",
+        "open_fine": f"{rules.scale_part_points(pts['open_pin'], rules.RADIUS_FINE):g}",
+        "check_large": f"{rules.scale_part_points(pts['work'], rules.RADIUS_LARGE):g}",
+        "check_med": f"{rules.scale_part_points(pts['work'], rules.RADIUS_MEDIUM):g}",
+        "check_fine": f"{rules.scale_part_points(pts['work'], rules.RADIUS_FINE):g}",
+        "bonus_large": f"{rules.scale_part_points(pts['consensus_bonus'], rules.RADIUS_LARGE):g}",
+        "bonus_med": f"{rules.scale_part_points(pts['consensus_bonus'], rules.RADIUS_MEDIUM):g}",
+        "bonus_fine": f"{rules.scale_part_points(pts['consensus_bonus'], rules.RADIUS_FINE):g}",
+        "not_visible": f"{pts['not_visible']:g}",
+        "match": f"{pts['match']:g}",
+        "match_wrong": f"{round(0.5 * pts['match'], 2):g}",
+    }
     context = {
         "page_title": _page_title(submode),
         "active_submode": active_submode,
         "locked_submode": active_submode if forced_submode is not None else "",
         "available": is_available,
+        "morph_pts": morph_pts,
         "initial_card": initial_card,
         "level_pct": prog_payload["level_pct"],
         "today_done": prog_payload["today"],
@@ -334,7 +355,7 @@ def _render_page(request, *, forced_submode=None):
             else None
         ),
         "focus_ranks": focus_ranks,
-        "body_groups": rules.BODY_GROUPS,
+        "body_groups": rules.MAP_BODY_GROUPS if submode == "locate" else rules.BODY_GROUPS,
         "focus_label": focus_label,
         "focus_summary": "" if focus_label == "Focus" else focus_label,
         "orient_url": orient_url,
@@ -360,7 +381,7 @@ def page(request):
 
 @area_required(GAME_PLAY)
 def locate_page(request):
-    """Dedicated Morpho Locate game page (check_photo)."""
+    """Dedicated Morphology Map game page (check_photo)."""
     return _render_page(request, forced_submode="locate")
 
 
