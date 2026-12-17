@@ -793,10 +793,9 @@
       if (window.progressiveImages) window.progressiveImages(element);   // its large photos, sharp
     }
 
-    var fetchUrl = inMode(url + "?panel=1");
     var clientCache = (!isEditMode() && window.taxonomyClientCache) ? window.taxonomyClientCache : null;
     if (clientCache) {
-      var hit = clientCache.getPanel(fetchUrl);
+      var hit = clientCache.getPanel(inMode(url + "?panel=1"));
       if (typeof hit === "string") {
         applyPanelHtml(hit);
         return Promise.resolve();
@@ -805,8 +804,8 @@
 
     beginTabLoad();
     var req = clientCache
-      ? clientCache.fetchPanel(fetchUrl)
-      : fetch(fetchUrl, { credentials: "same-origin" }).then(read);
+      ? clientCache.fetchPanel(inMode(url + "?panel=1"))
+      : fetch(inMode(url + "?panel=1")).then(read);
 
     return req
       .then(applyPanelHtml)

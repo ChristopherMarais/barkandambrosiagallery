@@ -630,20 +630,45 @@ def _freeze_sections(sec):
     }
 
 
-def _collect_conflict_fact_ids(conflicts):
+def _collect_voted_fact_ids(panel_data):
+    """Return the set of fact PKs in ``panel_data`` that have at least one active vote."""
     ids = set()
-    for conflict in conflicts or ():
+
+    def consider(fact):
+        if fact is None:
+            return
+        fid = getattr(fact, "pk", None)
+        if fid and ((getattr(fact, "agree", 0) or 0) + (getattr(fact, "question", 0) or 0)) > 0:
+            ids.add(fid)
+
+    for item in panel_data.get("lists", ()):
+        for f in item.get("facts", ()):
+            consider(f)
+    for _continent, countries in panel_data.get("places", ()):
+        for row in countries:
+            consider(row.get("fact"))
+            for p in row.get("parts", ()):
+                consider(p)
+    for f in panel_data.get("size", ()):
+        consider(f)
+    for _part, characters in panel_data.get("traits", ()):
+        for _aspect, facts in characters:
+            for f in facts:
+                consider(f)
+    for f in panel_data.get("dna", ()):
+        consider(f)
+    for conflict in panel_data.get("conflicts", ()):
         for side in conflict.get("sides", ()):
             for f in side.get("facts") or ():
-                if f.pk:
-                    ids.add(f.pk)
+                consider(f)
     return ids
 
 
 def overlay_user_votes(panel_data, user, subject):
     """
     Return a shallow copy of cached panel data with per-user ``fact.mine`` overlaid without mutating
-    cached objects. Performs 0 DB queries when no votes exist on the taxon or user is anonymous.
+    cached objects. Performs 0 DB queries when no votes exist on rendered facts or user is anonymous,
+    and queries ``knowledge_vote`` directly by ``fact_id`` (no join to ``knowledge_fact``).
     """
     out = dict(panel_data)
     if not out.get("release"):
@@ -651,19 +676,16 @@ def overlay_user_votes(panel_data, user, subject):
     if not user or not getattr(user, "is_authenticated", False):
         return out
 
-    n_voted = out.get("n_voted") or 0
-    conflict_ids = _collect_conflict_fact_ids(out.get("conflicts"))
-    if not n_voted and not conflict_ids:
+    voted_fact_ids = _collect_voted_fact_ids(out)
+    if not voted_fact_ids:
         return out
 
-    from django.db.models import Q
     from .knowledge_models import KnowledgeVote
 
-    vote_filter = Q(fact__subject=subject)
-    if conflict_ids:
-        vote_filter |= Q(fact_id__in=conflict_ids)
     user_votes = list(
-        KnowledgeVote.objects.filter(vote_filter, user=user).values_list("fact_id", "agrees", "updated_at")
+        KnowledgeVote.objects.filter(user=user, fact_id__in=voted_fact_ids).values_list(
+            "fact_id", "agrees", "updated_at"
+        )
     )
     if not user_votes:
         return out

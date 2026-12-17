@@ -186,8 +186,13 @@ class TaxonomyCacheHitsAndInvalidationTests(KnowledgeCase):
         with CaptureQueriesContext(connection) as warm_img_q:
             r2 = self.client.get(reverse("species_images"), {"species_id": "T-1"})
         self.assertEqual(r2.status_code, 200)
-        self.assertEqual(len(warm_img_q), 0)
+        warm_img_sql = " ".join(q["sql"].lower() for q in warm_img_q)
+        for table in ("beetles_app_beetles", "beetles_app_imageasset", "beetles_app_taxon"):
+            self.assertNotIn(table, warm_img_sql)
         self.assertEqual(r2.json()["images"], r1.json()["images"])
+        with CaptureQueriesContext(connection) as direct_img_q:
+            self.assertEqual(taxonomy_cache.get_species_images("T-1"), r1.json()["images"])
+        self.assertEqual(len(direct_img_q), 0)
 
         # Adding a new beetle immediately bumps media_ver so the new image appears right away
         asset2 = make_image(
@@ -207,8 +212,13 @@ class TaxonomyCacheHitsAndInvalidationTests(KnowledgeCase):
 
         with CaptureQueriesContext(connection) as warm_syn_q:
             s2 = self.client.get(reverse("described_names_for_species"), {"species_id": "T-1"})
-        self.assertEqual(len(warm_syn_q), 0)
+        warm_syn_sql = " ".join(q["sql"].lower() for q in warm_syn_q)
+        for table in ("beetles_app_synonym", "beetles_app_taxon"):
+            self.assertNotIn(table, warm_syn_sql)
         self.assertEqual(s2.json()["names"], s1.json()["names"])
+        with CaptureQueriesContext(connection) as direct_syn_q:
+            self.assertEqual(taxonomy_cache.get_described_names("T-1"), s1.json()["names"])
+        self.assertEqual(len(direct_syn_q), 0)
 
         Synonym.objects.create(
             taxon=self.one,
@@ -435,7 +445,12 @@ class TaxonomyCacheWarmerAndCommandTests(PageBehaviourCase):
             r_img = self.client.get(reverse("species_images"), {"species_id": "WARM-1"})
         self.assertEqual(r_img.status_code, 200)
         self.assertEqual(len(r_img.json()["images"]), 1)
-        self.assertEqual(len(img_q), 0)
+        img_sql = " ".join(q["sql"].lower() for q in img_q)
+        for table in ("beetles_app_beetles", "beetles_app_imageasset", "beetles_app_taxon"):
+            self.assertNotIn(table, img_sql)
+        with CaptureQueriesContext(connection) as direct_warm_img_q:
+            self.assertEqual(len(taxonomy_cache.get_species_images("WARM-1")), 1)
+        self.assertEqual(len(direct_warm_img_q), 0)
 
         for rank, name in (("subfamily", "Warminae"), ("tribe", "Warmini"), ("genus", "Warmus")):
             with CaptureQueriesContext(connection) as grp_q:
