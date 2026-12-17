@@ -276,9 +276,9 @@ class GenusTests(UnanimousFamilyCase):
         row.glance["shared"] = {
             "hosts": {"of": 3, "all": [["family", "Fagaceae", 3]], "most": [["genus", "Quercus", 2]]},
             "fungi": {"of": 4, "all": [], "most": [["genus", "Ophiostoma", 3]]},
-            "places": {"of": 3, "all": [["country", "Mexico", 3]], "most": []},
+            "places": {"of": 3, "all": [["country", "Brazil", 3]], "most": []},
             "traits": [
-                ["frons.shape", "", "head", "frons", "shape", "flat", 3, 4],     # n < of (75%)
+                ["frons.shape", "", "head", "frons", "shape", "rugose", 3, 4],   # n < of (75%)
                 ["body.colour", "", "body", "body", "colour", "black", 3, 3],    # of < 4 (partial coverage)
             ],
         }
@@ -289,10 +289,13 @@ class GenusTests(UnanimousFamilyCase):
             self.assertNotContains(page, 'data-testid="shared-section-fungi"')
             self.assertNotContains(page, 'data-testid="shared-section-places"')
             self.assertNotContains(page, 'data-testid="shared-trait-pill"')
+            self.assertNotContains(page, 'id="kg-places"')
+            self.assertNotContains(page, 'id="kg-traits"')
             self.assertNotContains(page, "Fagaceae")
             self.assertNotContains(page, "Quercus")
             self.assertNotContains(page, "Ophiostoma")
-            self.assertNotContains(page, "Mexico")
+            self.assertNotContains(page, "Brazil")
+            self.assertNotContains(page, "rugose")
             self.assertNotContains(page, "black")
             self.assertEqual(page.context["shared"]["lists"], [])
             self.assertEqual(page.context["shared"]["parts"], [])
@@ -334,6 +337,7 @@ class PartialCoverageAndNoDownwardInheritanceTests(FamilyCase):
 
         for page in (self.page("T-5"), self.page("T-5", panel=1)):
             html = page.content.decode()
+            facts_html = html[html.index('data-testid="taxon-facts"'):]
             self.assertEqual(page.context["n_from_group"], 0)
             self.assertEqual(page.context["hints"], [])
             self.assertEqual(page.context["lists"], [])
@@ -341,12 +345,14 @@ class PartialCoverageAndNoDownwardInheritanceTests(FamilyCase):
             self.assertEqual(page.context["n_facts"], 0)
             self.assertIn("morphology", page.context["gaps"])
             self.assertIn("host plants", page.context["gaps"])
-            self.assertIn('data-testid="no-facts"', html)
-            self.assertNotIn("Pinaceae", html)
-            self.assertNotIn("flat", html)
-            self.assertNotIn('data-fact="g1"', html)
+            self.assertIn('data-testid="no-facts"', facts_html)
+            self.assertNotIn('id="kg-traits"', facts_html)
+            self.assertNotIn("Pinaceae", facts_html)
+            self.assertNotIn("frons", facts_html)
+            self.assertNotIn("flat", facts_html)
+            self.assertNotIn('data-fact="g1"', facts_html)
             for phrase in CLUTTER_PHRASES:
-                self.assertNotIn(phrase, html)
+                self.assertNotIn(phrase, facts_html)
 
         # Direct helper calls also return empty
         sp5 = Taxon.objects.get(valid_species_id="T-5")
