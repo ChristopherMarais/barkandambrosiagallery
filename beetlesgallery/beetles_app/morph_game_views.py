@@ -4,11 +4,8 @@ Views and JSON/export endpoints for the Morphology game (docs/morph_game.md):
 - /game/morphology/next/                POST: next question card HTML
 - /game/morphology/answer/              POST: submit answer + pin, return result card + updated stats + events
 - /game/morphology/flag/                POST: post-answer flag on the underlying KG morphology fact
+- /game/morphology/report-image/        POST: report a bad photo/box/label via GameReport (GAME_FLAG)
 - /game/morphology/crop/<row>/<slot>/<size>/  GET: private specimen crop (verifies row.player == request.user)
-- /game/morphology/seed/                Curator gold-pin seeding page (GAME_ADMIN)
-- /game/morphology/seed/next/           GET: next photo to seed (JSON)
-- /game/morphology/seed/save/           POST: save curator gold pins + rescore (JSON)
-- /game/morphology/seed/crop/<beetle>/<size>/ GET: specimen crop for seeding (GAME_ADMIN)
 - /game/morphology/export.csv           GET: streaming CSV export of settled alignments (TAXONOMY_DOWNLOAD)
 - /game/morphology/export.json          GET: JSON export of settled alignments (TAXONOMY_DOWNLOAD)
 """
@@ -17,18 +14,19 @@ import json
 import logging
 
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse, StreamingHttpResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
+from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from . import fact_game, game, game_crops, game_levels, game_rewards, morph_game
+from . import fact_game, game, game_crops, game_feedback, game_levels, game_rewards, game_scale, game_views, morph_game
 from . import morph_game_rules as rules
-from .areas import GAME_ADMIN, GAME_FLAG, GAME_PLAY, TAXONOMY_DOWNLOAD, area_required, has_area
+from .areas import GAME_FLAG, GAME_PLAY, TAXONOMY_DOWNLOAD, area_required, has_area
 from .knowledge_people import Refused
 from .knowledge_sheet import cell
 from .models import Beetles, GamePreference, Taxon
-from .morph_game_models import MorphGameAnswer, MorphPartConsensus
+from .morph_game_models import MorphGameAnswer
 
 logger = logging.getLogger(__name__)
 
@@ -39,28 +37,95 @@ GONE = "That specimen question is no longer active. Here is another."
 
 _BODY_GROUP_LABELS = dict(rules.BODY_GROUPS)
 
+# Explicit allowlist of safe, static user-actionable Refused validation messages (never reflects raw exceptions)
+_SAFE_REFUSED_MESSAGES = frozenset({
+    "Please pick an answer.",
+    "Please click on the beetle photo to mark the body part first.",
+    "Invalid pin coordinates.",
+    "Pin coordinates must be finite numbers.",
+    "Pin coordinates are out of range.",
+    "Please pick one of the trait options.",
+    "Please mark the body part, or pick Not visible or Skip.",
+    "Please pick Yes, No, Not visible, or Skip.",
+    "Please choose one of the beetle photos.",
+    "Unsupported question format.",
+    "Please answer first.",
+    "There is no fact to flag here.",
+    "Your flags are not sent just now. You can still question the fact on its species page.",
+})
 
-def _sync_group_preference(user, raw, info):
-    """Sync a Morphology taxon focus change with GamePreference when that rank is unlocked."""
-    if not raw:
-        GamePreference.objects.filter(player=user).update(focus_rank="", focus_value="")
+
+def _safe_refused_message(exc, fallback="Request could not be processed."):
+    return fallback
+
+
+def _morph_locked(info):
+    """Whether Morphology is gated behind an unearned level perk (activates once MORPHOLOGY perk exists)."""
+    morph_perk = getattr(game_levels, "MORPHOLOGY", None)
+    return bool(morph_perk and morph_perk not in info["perks"])
+
+
+def _progress_payload(prog):
+    streak = int(prog.get("streak") or 0)
+    return {
+        "today": int(prog.get("today") or 0),
+        "goal": int(prog.get("goal") or 0),
+        "goal_met": bool(prog.get("goal_met")),
+        "streak": streak,
+        "streak_step": game_scale.streak_step(streak),
+        "level_pct": round(float(prog.get("level_progress") or 0.0) * 100),
+    }
+
+
+def _orient_nav_context():
+    """Defensively resolve Orientation mode bar URL/availability (auto-activates when Orientation merges)."""
+    try:
+        candidate = reverse("orient_game")
+    except NoReverseMatch:
+        return "", False
+    if not candidate:
+        return "", False
+    try:
+        from . import orient_game
+        orient_on = bool(orient_game.available())
+    except Exception:
+        orient_on = True
+    return (candidate if orient_on else ""), orient_on
+
+
+def _allowed_group(raw, info):
+    """Validate ``rank:value`` against unlocked FOCUS_PERK ranks; return canonical string or ''."""
+    if not raw or ":" not in raw:
         return ""
     rank, _, value = raw.partition(":")
+    rank = rank.strip().lower()
+    value = value.strip()
     if rank not in game_levels.FOCUS_PERK or not value:
-        return raw
+        return ""
+    if game_levels.FOCUS_PERK[rank] not in info["perks"]:
+        return ""
     canonical = (
         Taxon.objects.filter(game.COMPLETE_TAXON, **{f"{rank}__iexact": value})
         .values_list(rank, flat=True)
         .first()
     )
-    if canonical:
-        raw = f"{rank}:{canonical}"
-        if game_levels.FOCUS_PERK[rank] in info["perks"]:
-            GamePreference.objects.update_or_create(
-                player=user,
-                defaults={"focus_rank": rank, "focus_value": canonical},
-            )
-    return raw
+    return f"{rank}:{canonical}" if canonical else ""
+
+
+def _sync_group_preference(user, raw, info):
+    """Sync a Morphology taxon focus change with GamePreference strictly when that rank is unlocked."""
+    if not raw:
+        GamePreference.objects.filter(player=user).update(focus_rank="", focus_value="")
+        return ""
+    clean = _allowed_group(raw, info)
+    if not clean:
+        return ""
+    rank, _, canonical = clean.partition(":")
+    GamePreference.objects.update_or_create(
+        player=user,
+        defaults={"focus_rank": rank, "focus_value": canonical},
+    )
+    return clean
 
 
 def _filters(request, info=None):
@@ -81,16 +146,14 @@ def _filters(request, info=None):
 
     saved = fact_game.player_focus_group(request.user, info=info)
     if saved:
-        request.session[GROUP_KEY] = saved
-        return request.session.get(SUBMODE_KEY, ""), request.session.get(REGION_KEY, ""), saved
+        clean_saved = _allowed_group(saved, info)
+        request.session[GROUP_KEY] = clean_saved
+        return request.session.get(SUBMODE_KEY, ""), request.session.get(REGION_KEY, ""), clean_saved
 
-    sess_group = request.session.get(GROUP_KEY, "")
-    if sess_group:
-        sess_rank = sess_group.partition(":")[0]
-        if sess_rank in game_levels.FOCUS_PERK and game_levels.FOCUS_PERK[sess_rank] in info["perks"]:
-            request.session[GROUP_KEY] = ""
-            sess_group = ""
-    return request.session.get(SUBMODE_KEY, ""), request.session.get(REGION_KEY, ""), sess_group
+    # No active GamePreference focus: clear any stale or locked session group
+    if request.session.get(GROUP_KEY):
+        request.session[GROUP_KEY] = ""
+    return request.session.get(SUBMODE_KEY, ""), request.session.get(REGION_KEY, ""), ""
 
 
 def _focus_label(region, group):
@@ -106,16 +169,34 @@ def _stats_html(request):
     return render_to_string("beetles/includes/morph_game_stats.html", morph_game.player_stats(request.user), request)
 
 
-def _question_html(request, note=""):
-    info = game_levels.for_player(request.user)
-    submode, region, group = _filters(request, info=info)
-    row = morph_game.next_question(request.user, submode=submode, region=region, group=group)
+def _question_html(request, note="", info=None, submode=None, region=None, group=None):
+    if info is None:
+        info = game_levels.for_player(request.user)
+    if submode is None or region is None or group is None:
+        submode, region, group = _filters(request, info=info)
+    row = morph_game.next_question(request.user, submode=submode, region=region, group=group, info=info)
     context = {"q": morph_game.question(row) if row is not None else None, "note": note}
     return render_to_string("beetles/includes/morph_game_question.html", context, request), _focus_label(region, group)
 
 
 def _result_html(request, row):
     return render_to_string("beetles/includes/morph_game_result.html", morph_game.look(row), request)
+
+
+def _row_beetle_id(row, slot):
+    """Resolve the Beetles UUID string for ``slot`` on ``row`` strictly server-side, or None if invalid."""
+    shown = row.shown or {}
+    if row.format == MorphGameAnswer.Format.CHECK_PHOTO:
+        if slot != 0:
+            return None
+        return row.beetle_id or shown.get("beetle_id") or None
+    if row.format == MorphGameAnswer.Format.MATCH_BEETLE:
+        entries = shown.get("slots") or shown.get("tiles") or []
+        if not (0 <= slot < len(entries)):
+            return None
+        entry = entries[slot]
+        return entry.get("beetle_id") if isinstance(entry, dict) else None
+    return None
 
 
 def _serve_crop(roi, size):
@@ -136,7 +217,10 @@ def _serve_crop(roi, size):
 def page(request):
     """Main Morphology game page."""
     info = game_levels.for_player(request.user)
+    if _morph_locked(info):
+        return redirect("game_unlocks")
     submode, region, group = _filters(request, info=info)
+    is_available = morph_game.available()
     active_rank, _, active_value = group.partition(":") if group else ("", "", "")
     available_games = set(game_levels.games(info["perks"]))
     choose_game = game_levels.CHOOSE_GAME in info["perks"]
@@ -153,8 +237,25 @@ def page(request):
         {"rank": r, "unlocked": perk in info["perks"], "level": game_levels.perk_level(perk)}
         for r, perk in game_levels.FOCUS_PERK.items()
     ]
+    prog = game_rewards.progress(request.user)
+    prog_payload = _progress_payload(prog)
+    if is_available:
+        initial_card, focus_label = _question_html(
+            request, info=info, submode=submode, region=region, group=group,
+        )
+    else:
+        initial_card = ""
+        focus_label = _focus_label(region, group)
+    orient_url, orient_on = _orient_nav_context()
     context = {
-        "available": morph_game.available(),
+        "available": is_available,
+        "initial_card": initial_card,
+        "level_pct": prog_payload["level_pct"],
+        "today_done": prog_payload["today"],
+        "today_goal": prog_payload["goal"],
+        "goal_met": prog_payload["goal_met"],
+        "streak_days": prog_payload["streak"],
+        "streak_step": prog_payload["streak_step"],
         "submode": submode,
         "region": region,
         "group": group,
@@ -165,12 +266,24 @@ def page(request):
         ),
         "focus_ranks": focus_ranks,
         "body_groups": rules.BODY_GROUPS,
-        "focus_label": _focus_label(region, group),
+        "focus_label": focus_label,
+        "focus_summary": "" if focus_label == "Focus" else focus_label,
+        "orient_url": orient_url,
+        "orient_on": orient_on,
         "play_modes": play_modes,
         "choose_game": choose_game,
         "choose_game_level": game_levels.perk_level(game_levels.CHOOSE_GAME),
         "source_on": fact_game.available(),
-        "can_seed": has_area(request.user, GAME_ADMIN),
+        "can_flag_photo": has_area(request.user, GAME_FLAG),
+        "report_reasons": [
+            (value, label, game_views.FEED_REPORT_HINTS.get(value, ""))
+            for value, label in game_views.FEED_REPORT_REASONS
+        ],
+        "review_report_reasons": [
+            (value, label, game_views.FEED_REPORT_HINTS.get(value, ""))
+            for value, label in game_views.REVIEW_REPORT_REASONS
+        ],
+        "report_note_max": game_views.REPORT_NOTE_MAX,
         **morph_game.player_stats(request.user),
     }
     return render(request, "beetles/morph_game.html", context)
@@ -179,7 +292,10 @@ def page(request):
 @area_required(GAME_PLAY, on_denied="json")
 @require_POST
 def next_question(request):
-    card, label = _question_html(request)
+    info = game_levels.for_player(request.user)
+    if _morph_locked(info):
+        return JsonResponse({"error": "Morphology is not unlocked yet."}, status=403)
+    card, label = _question_html(request, info=info)
     return JsonResponse({"card": card, "focus_label": label})
 
 
@@ -187,6 +303,9 @@ def next_question(request):
 @require_POST
 def answer(request):
     """Record one Morphology answer and return the result card (or next question after Skip)."""
+    info = game_levels.for_player(request.user)
+    if _morph_locked(info):
+        return JsonResponse({"error": "Morphology is not unlocked yet."}, status=403)
     sent = request.POST.get("id", "")
     pick = request.POST.get("pick", "")
     is_skip = pick.strip().lower() == MorphGameAnswer.Choice.SKIP
@@ -204,27 +323,37 @@ def answer(request):
             seconds=request.POST.get("seconds"),
         )
     except morph_game.Gone:
-        card, label = _question_html(request, GONE)
+        card, label = _question_html(request, GONE, info=info)
         return JsonResponse({"card": card, "focus_label": label})
-    except Refused as _exc:
-        return JsonResponse({"error": "Request could not be processed."}, status=400)
+    except Refused as exc:
+        return JsonResponse({"error": _safe_refused_message(exc)}, status=400)
 
     if row.choice in rules.JUDGED:
         card = _result_html(request, row)
     else:
-        card, _ = _question_html(request)
+        card, _ = _question_html(request, info=info)
 
     events = []
-    if fresh and row.choice in rules.JUDGED and before is not None:
-        events = game_rewards.play_events(request.user, before)
+    progress_payload = None
+    if row.choice in rules.JUDGED:
+        now = game_rewards.progress(request.user)
+        progress_payload = _progress_payload(now)
+        if fresh and before is not None:
+            events = game_rewards.play_events(request.user, before, now=now)
 
-    return JsonResponse({"card": card, "stats": _stats_html(request), "events": events})
+    payload = {"card": card, "stats": _stats_html(request), "events": events}
+    if progress_payload is not None:
+        payload["progress"] = progress_payload
+    return JsonResponse(payload)
 
 
 @area_required(GAME_FLAG, on_denied="json")
 @require_POST
 def flag(request):
     """Post-answer flag on the question's morphology KnowledgeFact."""
+    info = game_levels.for_player(request.user)
+    if _morph_locked(info):
+        return JsonResponse({"error": "Morphology is not unlocked yet."}, status=403)
     sent = request.POST.get("id", "")
     try:
         row = morph_game.flag(
@@ -233,7 +362,7 @@ def flag(request):
             request.POST.get("reason", ""),
             request.POST.get("text", ""),
         )
-    except Refused:
+    except Refused as exc:
         logger.warning(
             "Morph flag refused for user=%s, id=%r",
             getattr(request.user, "pk", None),
@@ -249,6 +378,110 @@ def flag(request):
     return JsonResponse({"flag": html})
 
 
+@area_required(GAME_FLAG, on_denied="json")
+@require_POST
+def report_image(request):
+    """
+    Report a specimen photo from Morphology via the shared GameReport workflow.
+    Resolves the Beetles ROI strictly server-side from the player's own MorphGameAnswer row.
+    Unanswered questions auto-skip cleanly and return a fresh question card; answered questions stay on screen.
+    """
+    info = game_levels.for_player(request.user)
+    if _morph_locked(info):
+        return JsonResponse({"error": "Morphology is not unlocked yet."}, status=403)
+    if (request.content_type or "").startswith("application/json"):
+        try:
+            data = json.loads(request.body.decode("utf-8") or "{}")
+        except (ValueError, UnicodeDecodeError):
+            return JsonResponse({"error": "Invalid JSON payload."}, status=400)
+        if not isinstance(data, dict):
+            return JsonResponse({"error": "Invalid JSON object."}, status=400)
+    else:
+        data = request.POST
+
+    raw_id = str(data.get("id", "")).strip()
+    if not raw_id.isdigit() or len(raw_id) > 15:
+        return JsonResponse({"error": "Unknown question."}, status=404)
+    row = MorphGameAnswer.objects.filter(pk=int(raw_id), player=request.user).first()
+    if row is None:
+        return JsonResponse({"error": "Unknown question."}, status=404)
+
+    raw_slot = data.get("slot", 0)
+    if raw_slot in (None, ""):
+        slot = 0
+    elif isinstance(raw_slot, bool):
+        return JsonResponse({"error": "Unknown image."}, status=400)
+    elif isinstance(raw_slot, int):
+        slot = raw_slot
+    else:
+        slot_str = str(raw_slot).strip()
+        if not slot_str.isdigit():
+            return JsonResponse({"error": "Unknown image."}, status=400)
+        slot = int(slot_str)
+
+    beetle_id = _row_beetle_id(row, slot)
+    if not beetle_id:
+        return JsonResponse({"error": "Unknown image."}, status=400)
+    parsed_bid = morph_game._parse_uuid(beetle_id)
+    if parsed_bid is None:
+        return JsonResponse({"error": "Unknown beetle."}, status=404)
+    roi = Beetles.objects.filter(pk=parsed_bid, is_deleted=False).first()
+    if roi is None:
+        return JsonResponse({"error": "Unknown beetle."}, status=404)
+
+    reason = str(data.get("reason") or "").strip()
+    feed_reasons = dict(game_views.FEED_REPORT_REASONS)
+    review_reasons = dict(game_views.REVIEW_REPORT_REASONS)
+    if reason not in feed_reasons and reason not in review_reasons:
+        return JsonResponse({"error": "Please choose a reason."}, status=400)
+    if reason in review_reasons and row.choice not in rules.JUDGED:
+        return JsonResponse({"error": "Please choose a reason."}, status=400)
+
+    raw_note = data.get("note")
+    note = raw_note.replace("\x00", "").strip()[:game_views.REPORT_NOTE_MAX] if isinstance(raw_note, str) else ""
+
+    report = game_feedback.create_report(request.user, roi, reason, note)
+    if report.reason != reason or report.note != note:
+        report.reason = reason
+        report.note = note
+        report.save(update_fields=["reason", "note"])
+    morph_game.clear_cache()
+
+    if row.choice == "":
+        updated = MorphGameAnswer.objects.filter(pk=row.pk, player=request.user, choice="").update(
+            choice=MorphGameAnswer.Choice.SKIP,
+            picked="",
+            text="",
+            paid=True,
+            right=None,
+            pin_hit=None,
+            points=0.0,
+            answered_at=timezone.now(),
+        )
+        if updated:
+            card, focus_label = _question_html(request, info=info)
+            prog = game_rewards.progress(request.user)
+            return JsonResponse({
+                "ok": True,
+                "reported": True,
+                "advance": True,
+                "slot": slot,
+                "reason": report.get_reason_display(),
+                "card": card,
+                "focus_label": focus_label,
+                "stats": _stats_html(request),
+                "progress": _progress_payload(prog),
+            })
+
+    return JsonResponse({
+        "ok": True,
+        "reported": True,
+        "advance": False,
+        "slot": slot,
+        "reason": report.get_reason_display(),
+    })
+
+
 @area_required(GAME_PLAY)
 @require_GET
 def crop(request, row_id, slot, size):
@@ -257,77 +490,10 @@ def crop(request, row_id, slot, size):
     Verifies ``row.player_id == request.user.pk`` and never accepts a raw beetle UUID from the client.
     """
     row = get_object_or_404(MorphGameAnswer, pk=row_id, player=request.user)
-    shown = row.shown or {}
-    if row.format == MorphGameAnswer.Format.CHECK_PHOTO:
-        if slot != 0:
-            raise Http404("Unknown slot.")
-        beetle_id = row.beetle_id or shown.get("beetle_id")
-    elif row.format == MorphGameAnswer.Format.MATCH_BEETLE:
-        slots = shown.get("slots") or []
-        if not (0 <= slot < len(slots)):
-            raise Http404("Unknown slot.")
-        beetle_id = slots[slot].get("beetle_id")
-    else:
-        raise Http404("Unknown format.")
+    beetle_id = _row_beetle_id(row, slot)
     if not beetle_id:
         raise Http404("Unknown beetle.")
     roi = Beetles.objects.select_related("image_asset").filter(pk=beetle_id, is_deleted=False).first()
-    return _serve_crop(roi, size)
-
-
-# --- Curator Gold Seed Views ---------------------------------------------------------------------------------------------
-
-@area_required(GAME_ADMIN)
-def seed(request):
-    """Curator gold-pin seeding workspace."""
-    seeded_count = MorphPartConsensus.objects.filter(curator_verified=True).values("beetle_id").distinct().count()
-    return render(request, "beetles/morph_seed.html", {"seeded_count": seeded_count})
-
-
-@area_required(GAME_ADMIN, on_denied="json")
-@require_GET
-def seed_next(request):
-    """Return the next specimen photo for curator gold-pin seeding (JSON)."""
-    region = request.GET.get("region", "")
-    beetle_id = request.GET.get("beetle_id", "")
-    raw_skip = request.GET.get("skip", "")
-    skip_ids = [part.strip() for part in raw_skip.split(",") if part.strip()] if raw_skip else ()
-    item = morph_game.next_seed_photo(region=region, beetle_id=beetle_id, skip_ids=skip_ids)
-    seeded_count = (
-        item["seeded_count"]
-        if item is not None
-        else MorphPartConsensus.objects.filter(curator_verified=True).values("beetle_id").distinct().count()
-    )
-    return JsonResponse({"seeded_count": seeded_count, "item": item})
-
-
-@area_required(GAME_ADMIN, on_denied="json")
-@require_POST
-def seed_save(request):
-    """Save curator-verified gold pins for one beetle photo and trigger rescoring."""
-    try:
-        payload = json.loads(request.body.decode("utf-8") or "{}")
-    except (ValueError, UnicodeDecodeError):
-        return JsonResponse({"error": "Invalid JSON payload."}, status=400)
-    if not isinstance(payload, dict):
-        return JsonResponse({"error": "Invalid JSON object."}, status=400)
-    beetle_id = payload.get("beetle_id")
-    pins = payload.get("pins")
-    if not beetle_id:
-        return JsonResponse({"error": "beetle_id is required."}, status=400)
-    try:
-        saved = morph_game.save_seed_pins(request.user, beetle_id, pins)
-    except Refused:
-        return JsonResponse({"error": "Request could not be processed."}, status=400)
-    seeded_count = MorphPartConsensus.objects.filter(curator_verified=True).values("beetle_id").distinct().count()
-    return JsonResponse({"ok": True, "saved": saved, "seeded_count": seeded_count})
-
-
-@area_required(GAME_ADMIN)
-@require_GET
-def seed_crop(request, beetle_id, size):
-    """Serve a specimen crop for the Curator Seed tool."""
-    roi = get_object_or_404(Beetles.objects.select_related("image_asset"), pk=beetle_id, is_deleted=False)
     return _serve_crop(roi, size)
 
 

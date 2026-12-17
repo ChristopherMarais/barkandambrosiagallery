@@ -41,9 +41,19 @@ def finish_game_round_task(round_id):
 
 @shared_task(ignore_result=True)
 def prepare_game_crops_task(round_id):
-    """Cut a new batch's crops before the feed asks for them (game_crops.prepare)."""
-    from beetlesgallery.beetles_app.game_crops import prepare
+    """Cut a new batch's crops (or a list of ROI UUID strings for Morphology) before the feed asks for them."""
+    from beetlesgallery.beetles_app.game_crops import cut_ahead, prepare
+    if isinstance(round_id, (list, tuple)):
+        cut_ahead([{"tiles": [str(bid) for bid in round_id if bid]}])
+        return
     prepare(round_id)
+
+
+@shared_task(ignore_result=True)
+def follow_morph_proven_task(player_ids):
+    """Recompute consensus for landmarks annotated by players whose Morphology proven flag flipped."""
+    from beetlesgallery.beetles_app.morph_game_scores import follow
+    follow(player_ids)
 
 @shared_task(ignore_result=True)
 def precut_game_crops_task(after=None):

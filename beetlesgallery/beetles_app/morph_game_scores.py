@@ -2,7 +2,9 @@
 Morphology game scoring, spatial consensus recomputation, and unified PlayerScore syncing (docs/morph_game.md).
 
 All totals and consensus states are recomputed deterministically from MorphGameAnswer rows and curator-verified
-MorphPartConsensus rows — never incremented in place — so rescoring is idempotent in any order.
+MorphPartConsensus rows (never incremented in place), so rescoring is idempotent in any order. Because every
+MorphGameAnswer preserves ``pin_x``, ``pin_y``, ``points_first``, and ``points``, future XAI saliency or score
+targets can plug directly into ``rescore()`` alongside community consensus for retroactive scoring.
 """
 from collections import defaultdict
 
@@ -20,18 +22,23 @@ PLAYER_FIELDS = ["answers", "pins", "checks", "checks_right", "points", "proven"
 
 
 def work_points():
-    """Base points for answering a check_photo morphology question."""
-    return float(game_setting("GAME_POINTS_MORPH_CHECK", 10.0))
+    """Base points for a verified pin-check Locate question."""
+    return float(game_setting("GAME_POINTS_MORPH_CHECK", 15.0))
+
+
+def open_pin_points():
+    """Upfront points for an open (unsettled) single-step anatomy pin."""
+    return float(game_setting("GAME_POINTS_MORPH_OPEN_PIN", 10.0))
 
 
 def consensus_bonus():
     """Retroactive bonus when an unsettled pin settles in agreement (or not_visible consensus agrees)."""
-    return float(game_setting("GAME_POINTS_MORPH_BONUS", 5.0))
+    return float(game_setting("GAME_POINTS_MORPH_BONUS", 8.0))
 
 
 def match_points():
-    """Points for correctly matching the beetle in a match_beetle round."""
-    return float(game_setting("GAME_POINTS_MORPH_MATCH", 10.0))
+    """Points for correctly matching the beetle in Match the Beetle or spotlight MCQ."""
+    return float(game_setting("GAME_POINTS_MORPH_MATCH", 20.0))
 
 
 def consensus_thresholds():
@@ -59,6 +66,14 @@ def guard():
     )
 
 
+def is_pin_only(row):
+    """Whether a check_photo answer row is a single-step anatomy pin submission (not an MCQ/verify trait check)."""
+    if row.format != MorphGameAnswer.Format.CHECK_PHOTO:
+        return False
+    shown = row.shown if isinstance(row.shown, dict) else {}
+    return shown.get("mode") == "pin" or (row.picked or "").strip().lower() == "pin"
+
+
 def row_proof(row):
     """
     Whether a scored MorphGameAnswer row counts as a passed (True) or failed (False) check, or None.
@@ -81,12 +96,15 @@ def row_proof(row):
         if row.pin_hit is True:
             return True
         return None
+    if row.choice == rules.MISMATCH and row.kind == rules.SETTLED:
+        return False
+    if is_pin_only(row):
+        # Unsettled open anatomy pins never grant proof=True (prevents farming proven=True on SURE facts)
+        return None
     if row.kind in (rules.SETTLED, rules.SURE):
         if row.choice == rules.MATCH:
             return True
         if row.choice == rules.WRONG_OPT:
-            return False
-        if row.choice == rules.MISMATCH and row.kind == rules.SETTLED:
             return False
     return None
 
@@ -99,7 +117,7 @@ def latest_checks(player, but=None):
         qs = qs.exclude(pk=but)
     checks = []
     for row in qs.order_by("-answered_at", "-pk").only(
-        "format", "kind", "choice", "pin_check", "pin_hit", "right"
+        "format", "kind", "choice", "picked", "shown", "pin_check", "pin_hit", "right"
     )[: max(last * 4, 80)]:
         p = row_proof(row)
         if p is not None:
@@ -133,18 +151,25 @@ def score_answer(row, consensus=None):
     state = consensus if isinstance(consensus, rules.ConsensusState) or consensus is None else consensus_state(consensus)
     if row.format == MorphGameAnswer.Format.MATCH_BEETLE:
         return rules.score_match_beetle(row.choice, row.kind, paid=row.paid, match_pts=match_points())
+    shown = row.shown if isinstance(row.shown, dict) else {}
+    pin_only = is_pin_only(row)
+    is_mcq = shown.get("mode") == "mcq" and not bool(shown.get("needs_pin", True))
     radius = rules.pin_radius(row.body_part, row.body_region)
+    m_pts = match_points()
     return rules.score_check_photo(
         row.choice,
         row.kind,
         pin_check=row.pin_check,
+        pin_only=pin_only,
         pin_x=row.pin_x,
         pin_y=row.pin_y,
         consensus=state,
         radius=radius,
         paid=row.paid,
-        work=work_points(),
+        work=m_pts if is_mcq else work_points(),
+        open_work=open_pin_points(),
         bonus=consensus_bonus(),
+        wrong_penalty=round(0.5 * m_pts, 2),
     )
 
 
@@ -405,7 +430,7 @@ def count_again(players):
 
         tallies = {pid: [0, 0, 0, 0, 0.0] for pid in pids}  # answers, pins, checks, checks_right, points
         for ans in MorphGameAnswer.objects.filter(player_id__in=pids, choice__in=JUDGED).only(
-            "player_id", "format", "kind", "choice", "pin_x", "pin_y", "pin_check", "pin_hit", "right", "points"
+            "player_id", "format", "kind", "choice", "picked", "shown", "pin_x", "pin_y", "pin_check", "pin_hit", "right", "points"
         ):
             slot = tallies[ans.player_id]
             slot[0] += 1
@@ -425,13 +450,36 @@ def count_again(players):
             mp.pins = n_pins
             mp.checks = n_checks
             mp.checks_right = n_right
-            mp.points = round(total_pts, 2)
+            mp.points = max(0.0, round(total_pts, 2))
             mp.proven = rules.proven(n_checks, n_right, least, min_acc)
             if mp.proven != was:
                 flipped.add(mp.pk)
         MorphGamePlayer.objects.bulk_update(rows, PLAYER_FIELDS, batch_size=500)
         _sync_player_scores(pids)
     return flipped
+
+
+def follow_later(flipped):
+    """
+    Offload ``follow(flipped)`` onto Celery via ``transaction.on_commit`` when ``GAME_RECOMPUTE_IN_BACKGROUND``
+    is active so flipping ``proven`` never stalls a web request recomputing historical pins synchronously.
+    Runs directly outside the transaction when background recompute is disabled (matching ``game.finish_round_later``).
+    """
+    pids = sorted(set(flipped or ()))
+    if not pids:
+        return
+    if not game_setting("GAME_RECOMPUTE_IN_BACKGROUND", False):
+        follow(pids)
+        return
+    from .tasks import follow_morph_proven_task
+
+    def queue():
+        try:
+            follow_morph_proven_task.apply_async(args=[pids], retry=False)
+        except Exception:
+            follow(pids)
+
+    transaction.on_commit(queue)
 
 
 def follow(flipped):
@@ -464,6 +512,7 @@ def follow(flipped):
 def rescore(players=None):
     """
     Re-evaluate Morphology answers and refresh MorphGamePlayer + unified PlayerScore (called by recompute_game_scores).
+    Idempotent across curator gold pins, community spatial consensus, and future XAI saliency/score targets.
     Returns how many answer rows changed.
     """
     if players is None:
