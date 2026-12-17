@@ -771,7 +771,8 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         fact = data["M-1"]["pron_fact"]
         row = self._create_pending_check_row(self.player, beetle, fact)
 
-        # Also add one Check the Source judged answer (+15) so chronological merge combines both!
+        # Also add one Fact Check judged answer so chronological merge combines both!
+        fact_pts = fact_game_scores.work_points()
         FactGameAnswer.objects.create(
             player=self.player,
             question="fg-q1",
@@ -781,36 +782,37 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
             source_id="src-1",
             source_shown=True,
             choice="yes",
-            points=15.0,
-            points_first=15.0,
+            points=fact_pts,
+            points_first=fact_pts,
             answered_at=timezone.now(),
         )
 
         morph_game.answer(self.player, row.pk, "yes", pin_x=0.5, pin_y=0.4)
 
-        # PlayerScore.score combines Check the Source (+15) + Morphology (+10) = 25.0
+        # PlayerScore.score combines Fact Check + Morphology (+10)
+        expected_total = fact_pts + 10.0
         ps = PlayerScore.objects.get(player=self.player)
-        self.assertEqual(ps.score, 25.0)
+        self.assertEqual(ps.score, expected_total)
 
         # Every sync/recompute entry point agrees identically
         game_scoring.sync_player_scores([self.player.pk])
         ps.refresh_from_db()
-        self.assertEqual(ps.score, 25.0)
+        self.assertEqual(ps.score, expected_total)
 
         fact_game_scores._sync_player_scores([self.player.pk])
         ps.refresh_from_db()
-        self.assertEqual(ps.score, 25.0)
+        self.assertEqual(ps.score, expected_total)
 
         game_scoring.recompute([self.player.pk])
         ps.refresh_from_db()
-        self.assertEqual(ps.score, 25.0)
+        self.assertEqual(ps.score, expected_total)
 
         # Management command recompute_game_scores runs cleanly and preserves unified score
         out = io.StringIO()
         call_command("recompute_game_scores", player=self.player.username, stdout=out)
         self.assertIn("Morphology:", out.getvalue())
         ps.refresh_from_db()
-        self.assertEqual(ps.score, 25.0)
+        self.assertEqual(ps.score, expected_total)
 
         # Daily goal & active_days count Morphology answers (weight 1) + Check the Source (weight 5), total stays image-only (0)
         prog = game_rewards.progress(self.player)

@@ -623,7 +623,7 @@ class PageTests(ReadingCase):
         self.assertIn("function consumeNext(", js)
         self.assertIn("function clearPrefetch()", js)
         self.assertIn("AbortController", js)
-        self.assertIn("function postNextOnly()", js)
+        self.assertIn("function postNextOnly(signal)", js)
         self.assertIn("function resetActiveFocus()", js)
         self.assertIn("MASH_GUARD_MS", js)
         self.assertIn("scrollIntoView", js)
