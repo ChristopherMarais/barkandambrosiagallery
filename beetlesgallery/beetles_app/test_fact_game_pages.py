@@ -701,8 +701,8 @@ class PageTests(ReadingCase):
         bar_end = html.index("</ul>", bar_start)
         bar = html[bar_start:bar_end]
         self.assertLess(bar.index(">Orientation<"), bar.index("Similarity"))
-        self.assertLess(bar.index(">Morpho Locate<"), bar.index(">Morpho Pair<"))
-        self.assertLess(bar.index(">Morpho Pair<"), bar.index(">Fact Check<"))
+        self.assertLess(bar.index(">Morpho Locate<"), bar.index(">Morphology Picker<"))
+        self.assertLess(bar.index(">Morphology Picker<"), bar.index(">Fact Check<"))
 
         row = FactGameAnswer.objects.filter(player=self.anna, choice="").first()
         self.assertIsNotNone(row)

@@ -105,7 +105,7 @@
           window.history.replaceState(null, "", parsed.pathname + parsed.search);
         }
         updateTrigger(
-          sub === "locate" ? "Morpho Locate" : "Morpho Pair",
+          sub === "locate" ? "Morpho Locate" : "Morphology Picker",
           sub === "locate" ? "fi-rr-marker" : "fi-rr-images"
         );
         details.setAttribute("data-current-mode", sub === "locate" ? "morph_locate" : "morph_pair");
@@ -305,7 +305,7 @@
         var currentSub = (morphRoot.getAttribute("data-submode") || "").toLowerCase();
         if (wantedSub === "locate" || wantedSub === "match") {
           updateTrigger(
-            wantedSub === "locate" ? "Morpho Locate" : "Morpho Pair",
+            wantedSub === "locate" ? "Morpho Locate" : "Morphology Picker",
             wantedSub === "locate" ? "fi-rr-marker" : "fi-rr-images"
           );
           details.setAttribute("data-current-mode", wantedSub === "locate" ? "morph_locate" : "morph_pair");
@@ -327,7 +327,7 @@
           updateTrigger("Morpho Locate", "fi-rr-marker");
           details.setAttribute("data-current-mode", "morph_locate");
         } else if (val === "match") {
-          updateTrigger("Morpho Pair", "fi-rr-images");
+          updateTrigger("Morphology Picker", "fi-rr-images");
           details.setAttribute("data-current-mode", "morph_pair");
         } else {
           updateTrigger("Morphology", "fi-rr-marker");

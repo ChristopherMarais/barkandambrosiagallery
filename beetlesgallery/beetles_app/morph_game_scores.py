@@ -7,9 +7,11 @@ MorphGameAnswer preserves ``pin_x``, ``pin_y``, ``points_first``, and ``points``
 targets can plug directly into ``rescore()`` alongside community consensus for retroactive scoring.
 """
 from collections import defaultdict
+from datetime import datetime, timezone as dt_timezone
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from . import morph_game_rules as rules
@@ -74,14 +76,141 @@ def is_pin_only(row):
     return shown.get("mode") == "pin" or (row.picked or "").strip().lower() == "pin"
 
 
+def _parse_picked_slots_str(raw):
+    """Parse a comma-separated or single slot string like '0', 'slot:0', '0,2' into sorted unique ints."""
+    text = str(raw or "").strip().lower()
+    if not text or text in ("none_match", "none", "not_visible", "skip"):
+        return []
+    out = set()
+    for part in text.split(","):
+        tok = part.strip()
+        if tok.startswith("slot:"):
+            tok = tok[5:].strip()
+        if tok.isdigit():
+            out.add(int(tok))
+    return sorted(out)
+
+
+def _match_row_meta(row):
+    """
+    Extract ``(target_slots, picked_slots, nv_slots, none_match, is_multi)`` from a ``match_beetle`` row.
+    """
+    shown = row.shown if isinstance(row.shown, dict) else {}
+    picked_raw = (row.picked or "").strip().lower()
+    is_multi = (
+        any(k in shown for k in ("target_slots", "picked_slots", "none_match", "not_visible_slots"))
+        or picked_raw == "none_match"
+    )
+    raw_targets = shown.get("target_slots")
+    if isinstance(raw_targets, list):
+        target_slots = [int(s) for s in raw_targets if isinstance(s, int) or str(s).isdigit()]
+    elif shown.get("target_slot") is not None:
+        target_slots = [int(shown["target_slot"])]
+    else:
+        target_slots = []
+
+    if isinstance(shown.get("picked_slots"), list):
+        picked_slots = [int(s) for s in shown["picked_slots"] if isinstance(s, int) or str(s).isdigit()]
+    else:
+        picked_slots = _parse_picked_slots_str(row.picked)
+
+    raw_nv = shown.get("not_visible_slots")
+    nv_slots = (
+        [int(s) for s in raw_nv if isinstance(s, int) or str(s).isdigit()]
+        if isinstance(raw_nv, list)
+        else []
+    )
+    none_match = bool(shown.get("none_match")) or picked_raw == "none_match"
+    return target_slots, picked_slots, nv_slots, none_match, is_multi
+
+
+def _consensus_not_visible_slots(row, target_slots, *, consensus_map=None, single_consensus=None):
+    """
+    Return the set of slot indices in ``target_slots`` whose ``(beetle_id, body_part)`` is settled
+    as ``not_visible=True`` in ``MorphPartConsensus``.
+    """
+    if not target_slots or not row.body_part:
+        return set()
+    shown = row.shown if isinstance(row.shown, dict) else {}
+    slots = shown.get("slots") or []
+    part = rules.canonical_part(row.body_part)
+    slot_to_bid = {}
+    for idx in target_slots:
+        if 0 <= idx < len(slots) and isinstance(slots[idx], dict):
+            bid = str(slots[idx].get("beetle_id") or "").strip()
+            if bid:
+                slot_to_bid[idx] = bid
+    if not slot_to_bid:
+        return set()
+
+    if consensus_map is not None:
+        return {
+            idx for idx, bid in slot_to_bid.items()
+            if (st := consensus_map.get((bid, part))) is not None and st.settled and st.not_visible
+        }
+
+    settled_nv_bids = set(
+        MorphPartConsensus.objects.filter(
+            beetle_id__in=list(set(slot_to_bid.values())),
+            body_part=part,
+            settled=True,
+            not_visible=True,
+        ).values_list("beetle_id", flat=True)
+    )
+    if single_consensus is not None and row.beetle_id:
+        if single_consensus.settled and single_consensus.not_visible:
+            settled_nv_bids.add(str(row.beetle_id))
+        else:
+            settled_nv_bids.discard(str(row.beetle_id))
+    return {idx for idx, bid in slot_to_bid.items() if bid in settled_nv_bids}
+
+
+def _consensus_map_for_rows(rows, *, override=None):
+    """Bulk-load ``{(beetle_id, body_part): ConsensusState}`` for every beetle referenced in ``rows``."""
+    bids = set()
+    for r in rows:
+        if r.beetle_id:
+            bids.add(str(r.beetle_id))
+        if r.format == MorphGameAnswer.Format.MATCH_BEETLE:
+            shown = r.shown if isinstance(r.shown, dict) else {}
+            for entry in shown.get("slots") or ():
+                if isinstance(entry, dict) and entry.get("beetle_id"):
+                    bids.add(str(entry["beetle_id"]))
+    cons_map = {}
+    if bids:
+        for c in MorphPartConsensus.objects.filter(beetle_id__in=list(bids)):
+            cons_map[(c.beetle_id, c.body_part)] = consensus_state(c)
+    if override:
+        cons_map.update(override)
+    return cons_map
+
+
+def _affected_answers_for_part(bid, part):
+    """Locked queryset of judged Locate + Picker answers affected when ``(bid, part)`` consensus changes."""
+    affected_q = Q(format=MorphGameAnswer.Format.CHECK_PHOTO, beetle_id=bid) | (
+        Q(format=MorphGameAnswer.Format.MATCH_BEETLE)
+        & (Q(beetle_id=bid) | Q(shown__slots__contains=[{"beetle_id": bid}]))
+    )
+    return (
+        MorphGameAnswer.objects.select_for_update()
+        .filter(affected_q, body_part=part, choice__in=JUDGED)
+        .order_by("pk")
+    )
+
+
 def row_proof(row):
     """
     Whether a scored MorphGameAnswer row counts as a passed (True) or failed (False) check, or None.
-    Mirrors the proof output of morph_game_rules.score_check_photo / score_match_beetle.
+    Mirrors the proof output of morph_game_rules.score_check_photo / score_match_beetle(_multi).
     """
     if row.choice not in JUDGED:
         return None
     if row.format == MorphGameAnswer.Format.MATCH_BEETLE:
+        _, _, _, none_match, is_multi = _match_row_meta(row)
+        if is_multi:
+            if none_match:
+                return False if row.right is False else None
+            return row.right
         if row.choice == rules.MATCH:
             return True
         if row.choice == rules.WRONG_OPT:
@@ -146,10 +275,29 @@ def consensus_state(row):
     )
 
 
-def score_answer(row, consensus=None):
+def score_answer(row, consensus=None, *, consensus_map=None):
     """Compute the ScoreOutcome for one MorphGameAnswer against ``consensus`` (MorphPartConsensus or ConsensusState)."""
     state = consensus if isinstance(consensus, rules.ConsensusState) or consensus is None else consensus_state(consensus)
     if row.format == MorphGameAnswer.Format.MATCH_BEETLE:
+        if row.choice == rules.SKIP:
+            return rules.ScoreOutcome(None, None, 0.0, None)
+        target_slots, picked_slots, nv_slots, none_match, is_multi = _match_row_meta(row)
+        if is_multi:
+            cons_nv = _consensus_not_visible_slots(
+                row,
+                target_slots,
+                consensus_map=consensus_map,
+                single_consensus=state,
+            )
+            return rules.score_match_beetle_multi(
+                picked_slots,
+                target_slots,
+                not_visible_slots=nv_slots,
+                consensus_not_visible_slots=cons_nv,
+                none_match=none_match,
+                paid=row.paid,
+                match_pts=match_points(),
+            )
         return rules.score_match_beetle(row.choice, row.kind, paid=row.paid, match_pts=match_points())
     shown = row.shown if isinstance(row.shown, dict) else {}
     pin_only = is_pin_only(row)
@@ -173,6 +321,52 @@ def score_answer(row, consensus=None):
     )
 
 
+def picker_step(player, *, window=24):
+    """
+    Derive the player's current 1-based Morphology Picker difficulty step (1=4 tiles, 2=6 tiles, 3=9 tiles,
+    strictly capped at 9) deterministically from their recent judged ``match_beetle`` history.
+    Zero DB migrations required, honors ``GAME_GRID_UP_AFTER`` / ``GAME_GRID_GOOD_SHARE``, and self-heals
+    whenever consensus retroactively clears a missed target.
+    """
+    rows = list(
+        MorphGameAnswer.objects.filter(
+            player=player,
+            format=MorphGameAnswer.Format.MATCH_BEETLE,
+            choice__in=JUDGED,
+        )
+        .order_by("-answered_at", "-pk")
+        .only("format", "choice", "picked", "shown", "body_part", "beetle_id", "right")[: max(1, int(window))]
+    )
+    if not rows:
+        return 1
+    rows.reverse()
+    cons_map = _consensus_map_for_rows(rows)
+    up_after = max(1, int(game_setting("GAME_GRID_UP_AFTER", 2)))
+    good_share = float(game_setting("GAME_GRID_GOOD_SHARE", 0.75))
+    outcomes = []
+    for row in rows:
+        target_slots, picked_slots, nv_slots, none_match, is_multi = _match_row_meta(row)
+        if is_multi:
+            cons_nv = _consensus_not_visible_slots(row, target_slots, consensus_map=cons_map)
+            outcomes.append(
+                rules.picker_grid_outcome(
+                    picked_slots,
+                    target_slots,
+                    not_visible_slots=nv_slots,
+                    consensus_not_visible_slots=cons_nv,
+                    none_match=none_match,
+                    good_share=good_share,
+                )
+            )
+        elif row.choice == rules.MATCH:
+            outcomes.append("good")
+        elif row.choice == rules.WRONG_OPT:
+            outcomes.append("poor")
+        else:
+            outcomes.append(None)
+    return rules.compute_picker_step(outcomes, up_after=up_after, start_step=1)
+
+
 def _apply_outcome(row, outcome):
     """Apply a ScoreOutcome to a MorphGameAnswer instance in memory; return True if any scored field changed."""
     new_vals = {
@@ -192,8 +386,8 @@ def _apply_outcome(row, outcome):
 
 def rescore_part(beetle_id, body_part, *, consensus_row=None, sync_players=True):
     """
-    Re-evaluate all judged check_photo answers for one ``(beetle_id, body_part)`` pair against its current
-    consensus (e.g. after consensus settles or a curator saves a gold seed pin).
+    Re-evaluate all judged check_photo and match_beetle answers for one ``(beetle_id, body_part)`` pair against
+    its current consensus (e.g. after consensus settles or a curator saves a gold seed pin).
     Returns ``(n_changed, changed_player_ids)``.
     """
     bid = str(beetle_id or "").strip()
@@ -206,18 +400,10 @@ def rescore_part(beetle_id, body_part, *, consensus_row=None, sync_players=True)
         if consensus_row is None:
             consensus_row = MorphPartConsensus.objects.filter(beetle_id=bid, body_part=part).first()
         state = consensus_state(consensus_row)
-        rows = list(
-            MorphGameAnswer.objects.select_for_update()
-            .filter(
-                format=MorphGameAnswer.Format.CHECK_PHOTO,
-                beetle_id=bid,
-                body_part=part,
-                choice__in=JUDGED,
-            )
-            .order_by("pk")
-        )
+        rows = list(_affected_answers_for_part(bid, part))
+        cons_map = _consensus_map_for_rows(rows, override={(bid, part): state} if state is not None else None)
         for row in rows:
-            outcome = score_answer(row, state)
+            outcome = score_answer(row, state, consensus_map=cons_map)
             if _apply_outcome(row, outcome):
                 changed_rows.append(row)
                 changed_players.add(row.player_id)
@@ -231,12 +417,14 @@ def rescore_part(beetle_id, body_part, *, consensus_row=None, sync_players=True)
 
 def recompute_consensus(beetle_id, body_part, *, subject="", body_region="", rescore_answers=True):
     """
-    Recompute spatial consensus for one ``(beetle_id, body_part)`` from distinct reliable players' answers.
+    Recompute spatial consensus for one ``(beetle_id, body_part)`` from distinct reliable players' answers
+    (including Morpho Locate pins/not-visible calls and Morphology Picker per-tile not-visible calls).
 
     - Never overwrites a ``curator_verified=True`` pin's coordinates or ``not_visible`` call (still refreshes counts).
     - Promotes ``settled=True`` automatically when enough ``proven`` players cluster tightly within ``pin_radius``
       or agree ``not_visible=True``.
-    - Optionally rescores answers on this part so earlier contributors receive their retroactive consensus bonus.
+    - Optionally rescores Locate and Picker answers on this part so earlier contributors receive retroactive
+      bonuses or penalty reversals.
     Returns ``(consensus_row_or_None, changed_player_ids)``.
     """
     bid = str(beetle_id or "").strip()
@@ -246,13 +434,14 @@ def recompute_consensus(beetle_id, body_part, *, subject="", body_region="", res
 
     min_players, share = consensus_thresholds()
     changed_players = set()
+    epoch = datetime(1970, 1, 1, tzinfo=dt_timezone.utc)
     with transaction.atomic():
         existing = (
             MorphPartConsensus.objects.select_for_update()
             .filter(beetle_id=bid, body_part=part)
             .first()
         )
-        raw_rows = list(
+        check_rows = list(
             MorphGameAnswer.objects.filter(
                 format=MorphGameAnswer.Format.CHECK_PHOTO,
                 beetle_id=bid,
@@ -261,19 +450,45 @@ def recompute_consensus(beetle_id, body_part, *, subject="", body_region="", res
                 paid=True,
             )
             .order_by("answered_at", "pk")
-            .values("player_id", "choice", "pin_x", "pin_y", "subject", "body_region")
+            .values("player_id", "answered_at", "pk", "choice", "pin_x", "pin_y", "subject", "body_region")
         )
+        picker_nv_rows = list(
+            MorphGameAnswer.objects.filter(
+                format=MorphGameAnswer.Format.MATCH_BEETLE,
+                body_part=part,
+                choice__in=JUDGED,
+                paid=True,
+                shown__not_visible_beetle_ids__contains=[bid],
+            )
+            .order_by("answered_at", "pk")
+            .values("player_id", "answered_at", "pk", "shown", "body_region")
+        )
+        events = []
+        for r in check_rows:
+            events.append((r["answered_at"] or epoch, r["pk"], "check", r))
+        for r in picker_nv_rows:
+            events.append((r["answered_at"] or epoch, r["pk"], "picker_nv", r))
+        events.sort(key=lambda item: (item[0], item[1]))
+
         # Keep the latest paid annotation per distinct player for this (beetle_id, body_part)
         by_player = {}
         inferred_subject = subject
         inferred_region = body_region
-        for r in raw_rows:
-            inferred_subject = inferred_subject or r["subject"]
-            inferred_region = inferred_region or r["body_region"]
-            if r["choice"] == rules.NOT_VISIBLE:
+        for _, _, ev_kind, r in events:
+            inferred_region = inferred_region or r.get("body_region", "")
+            if ev_kind == "check":
+                inferred_subject = inferred_subject or r["subject"]
+                if r["choice"] == rules.NOT_VISIBLE:
+                    by_player[r["player_id"]] = ("not_visible", None, None)
+                elif r["pin_x"] is not None and r["pin_y"] is not None and rules.in_roi_bounds(r["pin_x"], r["pin_y"]):
+                    by_player[r["player_id"]] = ("pin", float(r["pin_x"]), float(r["pin_y"]))
+            else:
+                if not inferred_subject and isinstance(r.get("shown"), dict):
+                    for sl in r["shown"].get("slots") or ():
+                        if isinstance(sl, dict) and sl.get("beetle_id") == bid and sl.get("species_id"):
+                            inferred_subject = f"species:{sl['species_id']}"
+                            break
                 by_player[r["player_id"]] = ("not_visible", None, None)
-            elif r["pin_x"] is not None and r["pin_y"] is not None and rules.in_roi_bounds(r["pin_x"], r["pin_y"]):
-                by_player[r["player_id"]] = ("pin", float(r["pin_x"]), float(r["pin_y"]))
 
         all_pins = [(x, y) for kind, x, y in by_player.values() if kind == "pin"]
         all_nv = sum(1 for kind, _, _ in by_player.values() if kind == "not_visible")
@@ -333,19 +548,11 @@ def recompute_consensus(beetle_id, body_part, *, subject="", body_region="", res
 
         if rescore_answers and consensus_row is not None:
             state = consensus_state(consensus_row)
-            rows = list(
-                MorphGameAnswer.objects.select_for_update()
-                .filter(
-                    format=MorphGameAnswer.Format.CHECK_PHOTO,
-                    beetle_id=bid,
-                    body_part=part,
-                    choice__in=JUDGED,
-                )
-                .order_by("pk")
-            )
+            rows = list(_affected_answers_for_part(bid, part))
+            cons_map = _consensus_map_for_rows(rows, override={(bid, part): state})
             changed_rows = []
             for row in rows:
-                outcome = score_answer(row, state)
+                outcome = score_answer(row, state, consensus_map=cons_map)
                 if _apply_outcome(row, outcome):
                     changed_rows.append(row)
                     changed_players.add(row.player_id)
@@ -503,7 +710,7 @@ def follow_later(flipped):
 def follow(flipped):
     """
     When a player becomes proven (or loses proven status), recompute consensus for every ``(beetle_id, body_part)``
-    they annotated so newly settled pins grant retroactive bonuses to contributors.
+    they annotated (including Picker per-tile not-visible calls) so newly settled parts grant retroactive updates.
     """
     if not flipped:
         return 0
@@ -518,6 +725,20 @@ def follow(flipped):
         .values_list("beetle_id", "body_part")
         .distinct()
     )
+    for part, shown in (
+        MorphGameAnswer.objects.filter(
+            player_id__in=list(flipped),
+            format=MorphGameAnswer.Format.MATCH_BEETLE,
+            choice__in=JUDGED,
+            shown__has_key="not_visible_beetle_ids",
+        )
+        .exclude(body_part="")
+        .values_list("body_part", "shown")
+    ):
+        if isinstance(shown, dict):
+            for bid in shown.get("not_visible_beetle_ids") or ():
+                if bid:
+                    parts.add((str(bid), part))
     moved_players = set()
     for bid, part in sorted(parts):
         _, changed = recompute_consensus(bid, part, rescore_answers=True)
@@ -544,6 +765,19 @@ def rescore(players=None):
             .values_list("beetle_id", "body_part")
             .distinct()
         )
+        for part, shown in (
+            MorphGameAnswer.objects.filter(
+                format=MorphGameAnswer.Format.MATCH_BEETLE,
+                choice__in=JUDGED,
+                shown__has_key="not_visible_beetle_ids",
+            )
+            .exclude(body_part="")
+            .values_list("body_part", "shown")
+        ):
+            if isinstance(shown, dict):
+                for bid in shown.get("not_visible_beetle_ids") or ():
+                    if bid:
+                        parts.add((str(bid), part))
         for bid, part in sorted(parts):
             recompute_consensus(bid, part, rescore_answers=False)
 
@@ -553,19 +787,14 @@ def rescore(players=None):
     rows = list(qs.order_by("pk"))
     if not rows:
         return 0
-    cons_map = {
-        (c.beetle_id, c.body_part): consensus_state(c)
-        for c in MorphPartConsensus.objects.filter(
-            beetle_id__in={r.beetle_id for r in rows if r.beetle_id}
-        )
-    }
+    cons_map = _consensus_map_for_rows(rows)
     changed_rows = []
     touched_players = {r.player_id for r in rows}
     with transaction.atomic():
         locked = list(MorphGameAnswer.objects.select_for_update().filter(pk__in=[r.pk for r in rows]).order_by("pk"))
         for row in locked:
             state = cons_map.get((row.beetle_id, row.body_part))
-            outcome = score_answer(row, state)
+            outcome = score_answer(row, state, consensus_map=cons_map)
             if _apply_outcome(row, outcome):
                 changed_rows.append(row)
         if changed_rows:

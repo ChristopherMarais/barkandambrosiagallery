@@ -88,7 +88,7 @@
           aria-pressed="{% if submode == 'locate' %}true{% else %}false{% endif %}">Morpho Locate</button>
         <button type="button" data-mg-submode="match" data-testid="mg-submode-match"
           class="mg-submode-btn{% if submode == 'match' %} mg-submode-active{% endif %}"
-          aria-pressed="{% if submode == 'match' %}true{% else %}false{% endif %}">Morpho Pair</button>
+          aria-pressed="{% if submode == 'match' %}true{% else %}false{% endif %}">Morphology Picker</button>
       </div>
     </div>
     {% endif %}
@@ -282,8 +282,8 @@
           <dd>Tap the requested body part directly on the specimen photo to place a pin. Tap the pin again to remove it, or tap elsewhere to move it. Open pins earn +10 pts upfront plus +8 pts once consensus settles; verified gold pin checks earn +15 pts (or -15 pts on a miss).</dd>
         </div>
         <div>
-          <dt>Morpho Pair</dt>
-          <dd>Compare four specimen photos and choose the beetle that displays the target morphological trait (+20 pts right, -10 pts wrong).</dd>
+          <dt>Morphology Picker</dt>
+          <dd>Compare a grid of specimen photos (4, 6, or 9 beetles as you progress) and select every beetle that matches the morphological description. Mark a photo Not visible if the feature is hidden from that camera angle, or choose None of the visible beetles match.</dd>
         </div>
         <div>
           <dt>Not visible &amp; Skip</dt>
@@ -295,7 +295,7 @@
         </div>
         <div data-testid="mg-info-shortcuts">
           <dt>Keyboard shortcuts</dt>
-          <dd>On desktop, use arrow keys, <strong>W A S D</strong>, or <strong>1</strong> to <strong>4</strong> to pick choices, <strong>Enter</strong> or <strong>Space</strong> to submit or continue, <strong>N</strong> for Not visible, <strong>X</strong> to skip, <strong>Q</strong> to inspect, <strong>L</strong> for lighting, <strong>R</strong> to flag, <strong>I</strong> for morphology terms, and <strong>Esc</strong> to close.</dd>
+          <dd>On desktop, use arrow keys, <strong>W A S D</strong>, or <strong>1</strong> to <strong>9</strong> to pick choices, <strong>0</strong> for None of the visible beetles match, <strong>Enter</strong> or <strong>Space</strong> to submit or continue, <strong>N</strong> for Not visible, <strong>X</strong> to skip, <strong>Q</strong> to inspect, <strong>L</strong> for lighting, <strong>R</strong> to flag, <strong>I</strong> for morphology terms, and <strong>Esc</strong> to close.</dd>
         </div>
       </dl>
     </div>

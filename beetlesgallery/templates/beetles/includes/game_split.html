@@ -35,8 +35,8 @@
   {% endif %}
   {% if morph_pair_card and link %}
   <div class="relative p-3 bg-gray-50 border border-gray-100 rounded-2xl hover:border-gray-300 hover:bg-gray-100" data-testid="game-card-morph-pair">
-    {% if morph_pair_card.locked %}<a href="{% url 'game_unlocks' %}" class="absolute inset-0 rounded-2xl" aria-label="Morpho Pair: unlocks at level {{ morph_pair_card.unlock_level }}"></a>{% else %}<a href="{{ morph_pair_card.url }}" class="absolute inset-0 rounded-2xl" aria-label="Play Morpho Pair"></a>{% endif %}
-    <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi fi-rr-images flex" aria-hidden="true"></i>Morpho Pair</div>
+    {% if morph_pair_card.locked %}<a href="{% url 'game_unlocks' %}" class="absolute inset-0 rounded-2xl" aria-label="Morphology Picker: unlocks at level {{ morph_pair_card.unlock_level }}"></a>{% else %}<a href="{{ morph_pair_card.url }}" class="absolute inset-0 rounded-2xl" aria-label="Play Morphology Picker"></a>{% endif %}
+    <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi fi-rr-images flex" aria-hidden="true"></i>Morphology Picker</div>
     {% if morph_pair_card.locked %}
     <div class="mt-1 flex items-center gap-1 text-sm font-semibold text-gray-500" data-testid="game-card-locked"><i class="fi fi-rr-lock flex" aria-hidden="true"></i>Locked</div>
     <div class="text-xs text-gray-500">Unlocks at level {{ morph_pair_card.unlock_level }}</div>

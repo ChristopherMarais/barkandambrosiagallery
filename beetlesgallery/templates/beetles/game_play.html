@@ -121,11 +121,30 @@
   #mixed-extra .mg-photo-img { max-width: 100%; max-height: 50vh; display: block; object-fit: contain; cursor: crosshair; }
   #mixed-extra .mg-pin-overlay { position: absolute; inset: 0; pointer-events: none; }
   #mixed-extra .mg-pin { position: absolute; width: 1.125rem; height: 1.125rem; border-radius: 9999px; transform: translate(-50%, -50%); border: 2px solid #fff; background: #16a34a; box-shadow: 0 1px 4px rgba(0,0,0,0.35); }
+  #mixed-extra .mg-trait-chip-row { display: flex; align-items: center; gap: 0.375rem; margin: 0.15rem 0 0.35rem; }
+  #mixed-extra .mg-trait-chip { display: inline-flex; flex-wrap: wrap; align-items: center; padding: 0; border: 0; background: transparent; font-size: 0.9375rem; font-weight: 600; color: #111827; line-height: 1.4; }
   #mixed-extra .mg-match-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 0.75rem 0; border: 0; padding: 0; }
+  #mixed-extra .mg-match-grid--6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #mixed-extra .mg-match-grid--9 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #mixed-extra .mg-match-tile { position: relative; display: block; border: 2px solid #e5e7eb; border-radius: 0.75rem; overflow: hidden; cursor: pointer; background: #f3f4f6; }
-  #mixed-extra .mg-match-tile:has(input:checked) { border-color: #374151; }
+  #mixed-extra .mg-match-tile:has(input:checked) { border-color: #4b5563; box-shadow: 0 0 0 2px rgba(75, 85, 99, 0.2); }
+  #mixed-extra .mg-match-tile.is-not-visible { border-style: dashed; border-color: #9ca3af; background: #f9fafb; }
+  #mixed-extra .mg-match-tile.is-not-visible .mg-match-frame img { opacity: 0.35; filter: grayscale(0.85); }
   #mixed-extra .mg-match-tile input { position: absolute; opacity: 0; pointer-events: none; }
+  #mixed-extra .mg-match-frame { position: relative; display: block; }
   #mixed-extra .mg-match-frame img { width: 100%; height: 11rem; object-fit: contain; display: block; }
+  #mixed-extra .mg-match-grid--9 .mg-match-frame img { height: 7.5rem; }
+  #mixed-extra .mg-match-check { position: absolute; right: 0.4rem; bottom: 0.4rem; z-index: 3; display: none; align-items: center; justify-content: center; width: 1.4rem; height: 1.4rem; border-radius: 9999px; background: #4b5563; color: #fff; font-size: 0.7rem; pointer-events: none; }
+  #mixed-extra .mg-match-tile:has(input:checked) .mg-match-check { display: inline-flex; }
+  #mixed-extra .mg-tile-badges { position: absolute; left: 0.35rem; top: 0.35rem; z-index: 4; display: inline-flex; gap: 0.25rem; pointer-events: none; }
+  #mixed-extra .mg-tile-nv-badge { display: inline-flex; padding: 0.1rem 0.35rem; border-radius: 9999px; background: rgba(55, 65, 81, 0.9); color: #fff; font-size: 0.625rem; font-weight: 600; }
+  #mixed-extra .mg-tile-nv-badge[hidden] { display: none; }
+  #mixed-extra .mg-tile-tools-left { position: absolute; left: 0.35rem; bottom: 0.35rem; z-index: 4; display: inline-flex; gap: 0.25rem; }
+  #mixed-extra .mg-tile-nv { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.92); border: 1px solid #d1d5db; color: #374151; font-size: 0.7rem; cursor: pointer; }
+  #mixed-extra .mg-tile-nv.is-active { background: #4b5563; border-color: #4b5563; color: #fff; }
+  #mixed-extra .mg-none-match { display: flex; align-items: center; gap: 0.6rem; min-height: 2.5rem; margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff; font-size: 0.9rem; cursor: pointer; }
+  #mixed-extra .mg-none-match:has(input:checked) { border-color: #4b5563; background: #f3f4f6; font-weight: 600; }
+  #mixed-extra .mg-none-match input[type="checkbox"] { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: #4b5563; }
   #mixed-extra .mg-options, #mixed-extra .fg-options { border: 0; padding: 0; margin: 0.75rem 0; display: flex; flex-direction: column; gap: 0.45rem; }
   #mixed-extra .mg-option, #mixed-extra .fg-option { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.625rem 0.75rem; border: 1px solid #d1d5db; border-radius: 0.625rem; background: #fff; cursor: pointer; font-size: 0.9rem; }
   #mixed-extra .mg-option:has(input:checked), #mixed-extra .fg-option:has(input:checked) { border-color: #4b5563; background: #f9fafb; }
@@ -136,7 +155,7 @@
   #mixed-extra .mg-step-pill { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 9999px; background: #e5e7eb; font-size: 0.75rem; font-weight: 700; margin-right: 0.25rem; }
   #mixed-extra .mg-error, #mixed-extra .fg-error { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: #fef2f2; color: #991b1b; font-size: 0.8125rem; }
   #mixed-extra .mg-else input, #mixed-extra .fg-else input { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid #d1d5db; border-radius: 0.5rem; font-size: 0.875rem; }
-  #mixed-extra .mg-match-check, #mixed-extra .mg-match-toolbar, #mixed-extra .mg-photo-tools, #mixed-extra .mg-light-panel, #mixed-extra .mg-reset-zoom, #mixed-extra .mg-tile-zoom, #mixed-extra .mg-kbd-hint, #mixed-extra .fg-kbd-hint { display: none; }
+  #mixed-extra .mg-match-toolbar, #mixed-extra .mg-photo-tools, #mixed-extra .mg-light-panel, #mixed-extra .mg-reset-zoom, #mixed-extra .mg-tile-zoom, #mixed-extra .mg-tile-flag, #mixed-extra .mg-kbd-hint, #mixed-extra .fg-kbd-hint { display: none; }
   #ladder { position: relative; display: flex; flex-direction: column; gap: 0.25rem; touch-action: none; user-select: none; -webkit-user-select: none; }
   .rung { position: relative; display: flex; align-items: center; height: 2.5rem; padding: 0 0.875rem 0 2.75rem; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff;
           font-size: 0.9375rem; font-weight: 500; color: #111827; text-align: left; width: 100%; }
@@ -2188,12 +2207,61 @@
       const userPin = form.querySelector('[data-mg="user-pin"]');
       const step2 = form.querySelector('[data-mg="step2"]');
       const step2Wait = form.querySelector('[data-mg="step2-wait"]');
+      const isPickerForm = form.dataset.format === "match_beetle";
+      const nvHidden = form.querySelector('[data-mg="not-visible-slots"]');
+      const syncNv = () => {
+        if (!nvHidden) return;
+        const slots = [];
+        form.querySelectorAll(".mg-match-tile.is-not-visible").forEach((t) => {
+          if (t.dataset.slot !== undefined && /^\d+$/.test(t.dataset.slot)) slots.push(Number(t.dataset.slot));
+        });
+        slots.sort((a, b) => a - b);
+        nvHidden.value = slots.join(",");
+      };
+      const setTileNv = (tile, on) => {
+        if (!tile) return;
+        tile.classList.toggle("is-not-visible", Boolean(on));
+        const btn = tile.querySelector("[data-mg-tile-nv]");
+        if (btn) {
+          btn.classList.toggle("is-active", Boolean(on));
+          btn.setAttribute("aria-pressed", on ? "true" : "false");
+          btn.setAttribute("title", on ? "Restore photo" : "Feature not visible in this photo");
+        }
+        const badge = tile.querySelector("[data-mg-nv-badge]");
+        if (badge) badge.hidden = !on;
+        if (on) {
+          const cb = tile.querySelector('input[name="pick_slots"]');
+          if (cb) cb.checked = false;
+        }
+        syncNv();
+      };
       const syncBtn = () => {
         if (!answerBtn) return;
-        const checked = !!form.querySelector('input[name="pick"]:checked');
+        if (isPickerForm) {
+          const pickedCount = form.querySelectorAll('input[name="pick_slots"]:checked').length;
+          const noneBox = form.querySelector('[data-mg="none-match"]');
+          answerBtn.disabled = !(pickedCount > 0 || (noneBox && noneBox.checked));
+          return;
+        }
+        const radios = form.querySelectorAll('input[type="radio"][name="pick"]');
+        const checked = radios.length === 0 ? true : !!form.querySelector('input[type="radio"][name="pick"]:checked');
         const pinReady = !needsPin || (pinX && pinX.value && pinY && pinY.value);
         answerBtn.disabled = !(checked && pinReady);
       };
+      if (isPickerForm) {
+        form.addEventListener("click", (ev) => {
+          const nvBtn = ev.target.closest ? ev.target.closest("[data-mg-tile-nv]") : null;
+          if (nvBtn) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const tile = nvBtn.closest(".mg-match-tile");
+            if (tile) {
+              setTileNv(tile, !tile.classList.contains("is-not-visible"));
+              syncBtn();
+            }
+          }
+        });
+      }
       if (needsPinWrap && needsPin) {
         const imgEl = needsPinWrap.querySelector('[data-mg="photo-img"]');
         if (imgEl) {
@@ -2215,8 +2283,21 @@
           });
         }
       }
-      form.addEventListener("change", () => {
-        const picked = form.querySelector('input[name="pick"]:checked');
+      form.addEventListener("change", (ev) => {
+        if (isPickerForm) {
+          const t = ev.target;
+          if (t && t.name === "pick_slots" && t.checked) {
+            const tile = t.closest ? t.closest(".mg-match-tile") : null;
+            if (tile && tile.classList.contains("is-not-visible")) setTileNv(tile, false);
+            const noneBox = form.querySelector('[data-mg="none-match"]');
+            if (noneBox && noneBox.checked) noneBox.checked = false;
+          } else if (t && t.dataset && t.dataset.mg === "none-match" && t.checked) {
+            form.querySelectorAll('input[name="pick_slots"]:checked').forEach((cb) => { cb.checked = false; });
+          }
+          syncBtn();
+          return;
+        }
+        const picked = form.querySelector('input[type="radio"][name="pick"]:checked');
         const elseBox = form.querySelector('[data-fg="else"], [data-mg="else"]');
         if (elseBox && picked) {
           elseBox.hidden = !["no", "none"].includes(picked.value);
@@ -2227,6 +2308,7 @@
       form.querySelectorAll('button[name="pick"]').forEach((b) => b.addEventListener("click", () => { clickedPick = b.value; }));
       form.addEventListener("submit", async (ev) => {
         ev.preventDefault();
+        if (isPickerForm) syncNv();
         const fd = new FormData(form);
         if (clickedPick) fd.set("pick", clickedPick);
         fd.set("seconds", String(Math.max(0, Math.round((Date.now() - shownAt) / 1000))));
