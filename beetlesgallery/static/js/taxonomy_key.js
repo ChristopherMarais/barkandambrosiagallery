@@ -13,6 +13,17 @@
     ? RAW_CANDIDATES.split(",").map(function (s) { return s.trim(); }).filter(Boolean)
     : null;
 
+  var REGION_META = [
+    { key: "all", label: "All" },
+    { key: "size", label: "Size" },
+    { key: "head", label: "Head" },
+    { key: "antenna", label: "Antenna" },
+    { key: "thorax", label: "Thorax" },
+    { key: "elytra", label: "Elytra" },
+    { key: "declivity", label: "Declivity" },
+    { key: "other", label: "Other" },
+  ];
+
   function getCsrfToken() {
     var meta = document.querySelector('meta[name="csrf-token"]');
     if (meta) {
@@ -28,36 +39,42 @@
   }
 
   var els = {
+    scopeDropdown: document.getElementById("tk-scope-dropdown"),
+    scopeLabel: document.getElementById("tk-scope-label"),
     scopeSearch: document.getElementById("tk-scope-search"),
-    scopeSelect: document.getElementById("tk-scope"),
+    scopeList: document.getElementById("tk-scope-list"),
+    scopeEmpty: document.getElementById("tk-scope-empty"),
+    scopeInput: document.getElementById("tk-scope"),
+    optionsDetails: document.getElementById("tk-options-details"),
+    optionsSummary: document.getElementById("tk-options-summary"),
     sexSelect: document.getElementById("tk-sex"),
-    sourceSelect: document.getElementById("tk-source-mode"),
-    unrecordedCheck: document.getElementById("tk-include-unrecorded"),
     modeStepBtn: document.getElementById("tk-mode-step"),
     modeTreeBtn: document.getElementById("tk-mode-tree"),
     loading: document.getElementById("tk-loading"),
     error: document.getElementById("tk-error"),
     stepView: document.getElementById("tk-step-view"),
     treeView: document.getElementById("tk-tree-view"),
-    trail: document.getElementById("tk-trail"),
-    coupletCard: document.getElementById("tk-couplet-card"),
+    selectedBar: document.getElementById("tk-selected-bar"),
+    noveltyAlert: document.getElementById("tk-novelty-alert"),
     resultCard: document.getElementById("tk-result-card"),
+    coupletCard: document.getElementById("tk-couplet-card"),
+    matrixDetails: document.getElementById("tk-matrix-details"),
+    matrixCount: document.getElementById("tk-matrix-count"),
+    matrixSearch: document.getElementById("tk-matrix-search"),
+    matrixRegions: document.getElementById("tk-matrix-regions"),
+    matrixList: document.getElementById("tk-matrix-list"),
     emptyWrap: document.getElementById("tk-empty-wrap"),
     candidatesCount: document.getElementById("tk-candidates-count"),
     candidateSearch: document.getElementById("tk-candidate-search"),
     candidateList: document.getElementById("tk-candidate-list"),
+    runnerupsWrap: document.getElementById("tk-runnerups-wrap"),
+    runnerupsList: document.getElementById("tk-runnerups-list"),
     candidateNote: document.getElementById("tk-candidate-note"),
-    diagGrid: document.getElementById("tk-diag-grid"),
-    scopeKeysWrap: document.getElementById("tk-scope-keys-wrap"),
-    scopeKeys: document.getElementById("tk-scope-keys"),
     treeHeading: document.getElementById("tk-tree-heading"),
     treeSubtitle: document.getElementById("tk-tree-subtitle"),
     copyTreeBtn: document.getElementById("tk-copy-tree-btn"),
-    treeStats: document.getElementById("tk-tree-stats"),
     treeNotice: document.getElementById("tk-tree-notice"),
     treeList: document.getElementById("tk-tree-list"),
-    treeKeysCard: document.getElementById("tk-tree-keys-card"),
-    treeKeys: document.getElementById("tk-tree-keys"),
     glossaryDialog: document.getElementById("tk-glossary-dialog"),
     glossaryHeading: document.getElementById("tk-glossary-couplet-heading"),
     glossaryMatched: document.getElementById("tk-glossary-matched"),
@@ -72,12 +89,13 @@
     view: INITIAL_VIEW === "tree" ? "tree" : "step",
     scope: "",
     sex: "",
-    sourceMode: "all",
-    includeUnrecorded: false,
     candidateSubjects: INITIAL_CANDIDATES,
-    path: [],
+    observations: [],
     skipped: [],
-    preferredChar: "",
+    matrixCharacters: [],
+    matrixCatalogSig: "",
+    matrixRegion: "all",
+    matrixTouched: false,
     stepData: null,
     treeData: null,
     treeCache: {},
@@ -129,7 +147,7 @@
       if (parsed.protocol === "http:") {
         return "http://" + parsed.host + parsed.pathname + parsed.search + parsed.hash;
       }
-    } catch (err) {
+    } catch (_err) {
       return "";
     }
     return "";
@@ -185,8 +203,6 @@
     var params = new URLSearchParams();
     if (state.scope) params.set("scope", state.scope);
     if (state.sex) params.set("sex", state.sex);
-    if (state.sourceMode && state.sourceMode !== "all") params.set("source_mode", state.sourceMode);
-    if (state.includeUnrecorded) params.set("include_unrecorded", "1");
     if (state.view === "tree") params.set("view", "tree");
     if (state.candidateSubjects && state.candidateSubjects.length) {
       params.set("candidates", state.candidateSubjects.join(","));
@@ -196,55 +212,65 @@
     window.history.replaceState(null, "", nextUrl);
   }
 
-  // --- Scope search filtering ---
-  var scopeCatalog = [];
-  function captureScopeCatalog() {
-    if (!els.scopeSelect) return;
-    scopeCatalog = [];
-    Array.prototype.forEach.call(els.scopeSelect.children, function (child) {
-      if (child.tagName === "OPTION") {
-        scopeCatalog.push({ group: "", value: child.value, label: child.textContent });
-      } else if (child.tagName === "OPTGROUP") {
-        var groupLabel = child.label;
-        Array.prototype.forEach.call(child.children, function (opt) {
-          scopeCatalog.push({ group: groupLabel, value: opt.value, label: opt.textContent });
-        });
-      }
-    });
+  function catalogSignature() {
+    return state.scope + "|" + state.sex;
   }
 
-  function filterScopeOptions(query) {
-    if (!els.scopeSelect || !scopeCatalog.length) return;
-    var q = (query || "").trim().toLowerCase();
-    var currentVal = els.scopeSelect.value;
-    clearNode(els.scopeSelect);
+  function updateOptionsSummary() {
+    if (!els.optionsSummary) return;
+    if (state.sex === "female") {
+      els.optionsSummary.textContent = "Female";
+    } else if (state.sex === "male") {
+      els.optionsSummary.textContent = "Male";
+    } else {
+      els.optionsSummary.textContent = "";
+    }
+  }
 
-    var groups = {};
-    var groupOrder = [];
-    scopeCatalog.forEach(function (item) {
-      var keep = !q || item.value === "" || item.value === currentVal || item.label.toLowerCase().indexOf(q) !== -1;
-      if (!keep) return;
-      if (!item.group) {
-        var opt = document.createElement("option");
-        opt.value = item.value;
-        opt.textContent = item.label;
-        els.scopeSelect.appendChild(opt);
-      } else {
-        if (!groups[item.group]) {
-          groups[item.group] = document.createElement("optgroup");
-          groups[item.group].label = item.group;
-          groupOrder.push(groups[item.group]);
-        }
-        var gOpt = document.createElement("option");
-        gOpt.value = item.value;
-        gOpt.textContent = item.label;
-        groups[item.group].appendChild(gOpt);
+  // --- Scope popover filtering ---
+  function filterScopeList(query) {
+    if (!els.scopeList) return;
+    var q = (query || "").trim().toLowerCase();
+    var opts = els.scopeList.querySelectorAll(".tk-scope-opt");
+    var visibleCount = 0;
+    Array.prototype.forEach.call(opts, function (btn) {
+      var val = btn.getAttribute("data-scope-value") || "";
+      var lbl = (btn.getAttribute("data-scope-label") || btn.textContent || "").toLowerCase();
+      var match = !q || val === "" || lbl.indexOf(q) !== -1;
+      btn.classList.toggle("hidden", !match);
+      if (match && (val !== "" || !q)) {
+        visibleCount += 1;
       }
     });
-    groupOrder.forEach(function (og) {
-      els.scopeSelect.appendChild(og);
+    var groups = els.scopeList.querySelectorAll(".tk-scope-group");
+    Array.prototype.forEach.call(groups, function (grp) {
+      var anyVisible = grp.querySelector(".tk-scope-opt:not(.hidden)") !== null;
+      grp.classList.toggle("hidden", !anyVisible);
     });
-    els.scopeSelect.value = currentVal;
+    if (els.scopeEmpty) {
+      els.scopeEmpty.classList.toggle("hidden", visibleCount > 0 || !q);
+    }
+  }
+
+  function selectScope(val, label) {
+    var nextVal = val || "";
+    var nextLabel = label || "All taxa";
+    if (els.scopeInput) els.scopeInput.value = nextVal;
+    if (els.scopeLabel) els.scopeLabel.textContent = nextLabel;
+    if (els.scopeList) {
+      Array.prototype.forEach.call(els.scopeList.querySelectorAll(".tk-scope-opt"), function (btn) {
+        btn.classList.toggle("is-selected", (btn.getAttribute("data-scope-value") || "") === nextVal);
+      });
+    }
+    if (els.scopeDropdown) els.scopeDropdown.open = false;
+    if (els.scopeSearch) {
+      els.scopeSearch.value = "";
+      filterScopeList("");
+    }
+    if (state.scope !== nextVal) {
+      state.scope = nextVal;
+      onScopeOrOptionChange();
+    }
   }
 
   // --- Network helpers ---
@@ -290,28 +316,29 @@
     var seq = ++state.requestSeq;
     setLoading(true);
     showError("");
+
+    var needMatrix = state.matrixCatalogSig !== catalogSignature() || !state.matrixCharacters.length;
     var payload = {
       scope: state.scope,
       sex: state.sex,
-      source_mode: state.sourceMode,
-      include_unrecorded: state.includeUnrecorded,
-      path: state.path,
+      source_mode: "all",
+      include_unrecorded: true,
+      observations: state.observations,
       skipped: state.skipped,
-      preferred_char: state.preferredChar,
+      include_matrix: needMatrix,
     };
     if (state.candidateSubjects) {
       payload.candidate_subjects = state.candidateSubjects;
     }
+
     return postJson(STEP_URL, payload, controller ? controller.signal : null)
       .then(function (data) {
         if (seq !== state.requestSeq) return;
-        state.stepData = data || {};
-        state.scope = (data && data.scope) || "";
-        renderStepView();
+        applyStepPayload(data || {});
       })
       .catch(function (err) {
         if (seq !== state.requestSeq || (err && err.name === "AbortError")) return;
-        showError((err && err.message) || "Could not load the next couplet.");
+        showError((err && err.message) || "Could not load the identification key.");
       })
       .finally(function () {
         if (state.activeController === controller) {
@@ -321,12 +348,23 @@
       });
   }
 
+  function applyStepPayload(data) {
+    state.stepData = data || {};
+    state.scope = (data && data.scope) || "";
+    if (Array.isArray(data.observations)) {
+      state.observations = data.observations;
+    }
+    if (Array.isArray(data.matrix_characters)) {
+      state.matrixCharacters = data.matrix_characters;
+      state.matrixCatalogSig = catalogSignature();
+    }
+    renderStepView();
+  }
+
   function treeSignature() {
     return [
       state.scope,
       state.sex,
-      state.sourceMode,
-      state.includeUnrecorded ? "1" : "0",
       state.candidateSubjects ? state.candidateSubjects.join(",") : "",
     ].join("|");
   }
@@ -355,8 +393,8 @@
     var payload = {
       scope: state.scope,
       sex: state.sex,
-      source_mode: state.sourceMode,
-      include_unrecorded: state.includeUnrecorded,
+      source_mode: "all",
+      include_unrecorded: false,
     };
     if (state.candidateSubjects) {
       payload.candidate_subjects = state.candidateSubjects;
@@ -394,36 +432,6 @@
     return btn;
   }
 
-  function renderPublishedKeysList(container, keys) {
-    clearNode(container);
-    (keys || []).forEach(function (k) {
-      if (!k) return;
-      var titleText = k.title || "Published key";
-      var li = el("li", "tk-keys-item");
-      var safeUrl = safeHttpUrl(k.url);
-      if (safeUrl) {
-        var a = document.createElement("a");
-        a.href = safeUrl;
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
-        a.textContent = titleText;
-        li.appendChild(a);
-        li.appendChild(document.createTextNode(" "));
-        li.appendChild(icon("fi-rr-arrow-up-right-from-square", "text-xs"));
-      } else {
-        li.appendChild(el("strong", "", titleText));
-      }
-      var metaParts = [];
-      if (k.year) metaParts.push(String(k.year));
-      if (k.species_count) metaParts.push(plural(k.species_count, "species", "species"));
-      if (k.complete) metaParts.push("complete");
-      if (metaParts.length) {
-        li.appendChild(el("div", "tk-keys-meta", metaParts.join(" · ")));
-      }
-      container.appendChild(li);
-    });
-  }
-
   function createSpeciesLink(sp, className) {
     var a = el("a", className || "tk-candidate-link");
     a.href = speciesBrowserHref(sp);
@@ -433,54 +441,223 @@
     return a;
   }
 
-  // --- Step-by-step rendering ---
-  function renderTrail(path) {
-    if (!els.trail) return;
-    clearNode(els.trail);
-    if (!path || !path.length) {
-      els.trail.classList.add("hidden");
+  function resetObservations() {
+    state.observations = [];
+    state.skipped = [];
+    fetchStep();
+  }
+
+  function removeObservationAt(idx) {
+    state.observations = state.observations.filter(function (_item, i) {
+      return i !== idx;
+    });
+    state.skipped = [];
+    fetchStep();
+  }
+
+  // --- Identify workspace rendering ---
+  function renderSelectedBar(data) {
+    if (!els.selectedBar) return;
+    clearNode(els.selectedBar);
+    var obsList = Array.isArray(data.observations) ? data.observations : state.observations;
+    if (!obsList || !obsList.length) {
+      els.selectedBar.classList.add("hidden");
       return;
     }
-    els.trail.classList.remove("hidden");
+    els.selectedBar.classList.remove("hidden");
 
-    var startBtn = el("button", "tk-trail-step");
-    startBtn.type = "button";
-    startBtn.textContent = "Start";
-    startBtn.title = "Return to the first couplet";
-    startBtn.addEventListener("click", function () {
-      state.path = [];
-      state.skipped = [];
-      state.preferredChar = "";
-      fetchStep();
+    var suspectedSet = {};
+    (data.suspected_conflicts || []).forEach(function (cid) {
+      suspectedSet[cid] = true;
     });
-    els.trail.appendChild(startBtn);
 
-    path.forEach(function (step, idx) {
-      var sep = icon("fi-rr-angle-small-right", "tk-trail-sep");
-      els.trail.appendChild(sep);
-
-      var btn = el("button", "tk-trail-step");
-      btn.type = "button";
-      btn.title = "Rewind to step " + (idx + 1);
-      btn.appendChild(el("span", "tk-trail-num", "Step " + (idx + 1) + ":"));
-      btn.appendChild(el("span", "", step.char_label + ": " + step.lead_label));
-      btn.addEventListener("click", function () {
-        state.path = state.path.slice(0, idx);
-        state.skipped = [];
-        state.preferredChar = "";
-        fetchStep();
+    obsList.forEach(function (obs, idx) {
+      var isConflict = Boolean(obs.suspected_conflict || suspectedSet[obs.char_id]);
+      var chip = el("button", "tk-obs-chip" + (isConflict ? " tk-obs-chip--conflict" : ""));
+      chip.type = "button";
+      chip.setAttribute("data-testid", "tk-obs-chip");
+      if (isConflict) {
+        chip.setAttribute("data-conflict", "true");
+        chip.title = "Conflicts with top candidates; click to clear";
+      } else {
+        chip.title = "Remove " + (obs.char_label || "trait");
+      }
+      chip.appendChild(el("span", "tk-obs-chip-char", (obs.char_label || obs.char_id) + ":"));
+      chip.appendChild(el("span", "tk-obs-chip-val", obs.label || ""));
+      chip.appendChild(icon("fi-rr-cross", "tk-obs-chip-x"));
+      chip.addEventListener("click", function () {
+        removeObservationAt(idx);
       });
-      els.trail.appendChild(btn);
+      els.selectedBar.appendChild(chip);
     });
+
+    var resetBtn = el("button", "tk-reset-link", "Reset");
+    resetBtn.type = "button";
+    resetBtn.setAttribute("data-testid", "tk-reset-btn");
+    resetBtn.addEventListener("click", resetObservations);
+    els.selectedBar.appendChild(resetBtn);
+  }
+
+  function renderNoveltyAlert(data) {
+    if (!els.noveltyAlert) return;
+    clearNode(els.noveltyAlert);
+    var msg = data && data.novelty_alert ? String(data.novelty_alert).trim() : "";
+    if (!msg) {
+      els.noveltyAlert.classList.add("hidden");
+      return;
+    }
+    els.noveltyAlert.classList.remove("hidden");
+    var row = el("div", "tk-notice-row");
+    row.appendChild(icon("fi-rr-info"));
+    row.appendChild(el("span", "", msg));
+    els.noveltyAlert.appendChild(row);
+  }
+
+  function renderTopMatchCard(data) {
+    if (!els.resultCard) return;
+    clearNode(els.resultCard);
+
+    var obsList = Array.isArray(data.observations) ? data.observations : [];
+    var topMatch = data.top_match;
+    var couplet = data.couplet;
+    var remainingCount = Number(data.remaining_count || 0);
+    var isEmptyPool = remainingCount === 0 && obsList.length === 0;
+
+    if (isEmptyPool) {
+      els.resultCard.classList.add("hidden");
+      return;
+    }
+
+    if (topMatch) {
+      els.resultCard.classList.remove("hidden");
+      var header = el("div", "tk-result-header");
+      var left = el("div", "");
+
+      var statusOk = el("div", "tk-result-status tk-result-status--ok");
+      statusOk.appendChild(icon("fi-rr-check-circle"));
+      statusOk.appendChild(el("span", "", "Top match"));
+      left.appendChild(statusOk);
+
+      var nameWrap = el("h2", "tk-terminal-name");
+      var em = document.createElement("i");
+      em.textContent = topMatch.scientific_name || topMatch.species_id || "";
+      nameWrap.appendChild(em);
+      if (topMatch.authority) {
+        nameWrap.appendChild(el("span", "tk-terminal-auth", topMatch.authority));
+      }
+      left.appendChild(nameWrap);
+
+      var lineageParts = [topMatch.subfamily, topMatch.tribe, topMatch.genus].filter(Boolean);
+      var metaLine = [];
+      if (topMatch.evaluated_count > 0) {
+        metaLine.push(fmtNum(topMatch.matched_count) + "/" + fmtNum(topMatch.evaluated_count) + " traits");
+      }
+      if (topMatch.score_pct >= 5) {
+        metaLine.push(String(Math.round(topMatch.score_pct)) + "% match");
+      }
+      if (lineageParts.length) {
+        metaLine.push(lineageParts.join(" · "));
+      }
+      if (metaLine.length) {
+        left.appendChild(el("p", "tk-muted", metaLine.join(" · ")));
+      }
+      header.appendChild(left);
+
+      var links = el("div", "tk-terminal-links");
+      var browserLink = el("a", "btn-primary");
+      browserLink.href = speciesBrowserHref(topMatch);
+      browserLink.textContent = "Taxonomy browser";
+      links.appendChild(browserLink);
+
+      var pageLink = el("a", "btn-secondary");
+      pageLink.href = speciesPageHref(topMatch);
+      pageLink.textContent = "Species page";
+      links.appendChild(pageLink);
+
+      if (obsList.length > 0) {
+        var resetBtn = el("button", "btn-secondary", "Reset");
+        resetBtn.type = "button";
+        resetBtn.addEventListener("click", resetObservations);
+        links.appendChild(resetBtn);
+      }
+      header.appendChild(links);
+      els.resultCard.appendChild(header);
+
+      if (topMatch.matched_traits && topMatch.matched_traits.length) {
+        var evList = el("ul", "tk-evidence-list");
+        topMatch.matched_traits.forEach(function (mt) {
+          if (mt.unrecorded) return;
+          var li = el("li", "tk-evidence-item");
+          li.appendChild(el("strong", "", mt.char_label + ": "));
+          li.appendChild(document.createTextNode((mt.recorded_values || []).join(", ") || mt.chosen_label));
+          (mt.sources || []).forEach(function (src) {
+            var safeSrc = safeHttpUrl(src.url);
+            if (!safeSrc) return;
+            var a = el("a", "tk-source-link");
+            a.href = safeSrc;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.title = src.label;
+            a.appendChild(el("span", "", "Source"));
+            a.appendChild(icon("fi-rr-arrow-up-right-from-square"));
+            li.appendChild(a);
+          });
+          evList.appendChild(li);
+        });
+        if (evList.childNodes.length) {
+          els.resultCard.appendChild(evList);
+        }
+      }
+      return;
+    }
+
+    if (!couplet && obsList.length > 0) {
+      els.resultCard.classList.remove("hidden");
+      var noHead = el("div", "tk-result-header");
+      var noLeft = el("div", "");
+      var stWarn = el("div", "tk-result-status tk-result-status--warn");
+      stWarn.appendChild(icon("fi-rr-info"));
+      stWarn.appendChild(el("span", "", "No further guided split"));
+      noLeft.appendChild(stWarn);
+      var msg = remainingCount > 0
+        ? "No remaining guided character separates these " + plural(remainingCount, "species", "species") + "."
+        : "No recorded character remains to narrow further.";
+      if (state.skipped.length) {
+        msg += " Restore skipped questions to inspect additional traits.";
+      }
+      noLeft.appendChild(el("p", "tk-muted", msg));
+      noHead.appendChild(noLeft);
+
+      var ctrls = el("div", "tk-action-group");
+      if (state.skipped.length) {
+        var unskipBtn = el("button", "btn-secondary", "Restore skipped (" + fmtNum(state.skipped.length) + ")");
+        unskipBtn.type = "button";
+        unskipBtn.addEventListener("click", function () {
+          state.skipped = [];
+          fetchStep();
+        });
+        ctrls.appendChild(unskipBtn);
+      }
+      var startOverBtn = el("button", "btn-secondary", "Reset");
+      startOverBtn.type = "button";
+      startOverBtn.addEventListener("click", resetObservations);
+      ctrls.appendChild(startOverBtn);
+      noHead.appendChild(ctrls);
+      els.resultCard.appendChild(noHead);
+      return;
+    }
+
+    els.resultCard.classList.add("hidden");
   }
 
   function renderCoupletCard(data) {
     if (!els.coupletCard) return;
     clearNode(els.coupletCard);
-    var path = Array.isArray(data.path) ? data.path : [];
-    var remainingCount = Number(data.remaining_count || 0);
+
     var couplet = data.couplet;
-    if (!couplet || !couplet.lead_a || !couplet.lead_b || remainingCount <= 1) {
+    var obsList = Array.isArray(data.observations) ? data.observations : [];
+    var remainingCount = Number(data.remaining_count || 0);
+    if (!couplet || !couplet.lead_a || !couplet.lead_b || (remainingCount === 0 && obsList.length === 0)) {
       els.coupletCard.classList.add("hidden");
       return;
     }
@@ -488,27 +665,22 @@
 
     var head = el("div", "tk-couplet-head");
     var left = el("div", "");
-    left.appendChild(el("div", "tk-couplet-kicker", "Step " + (path.length + 1) + " of key"));
+    var kickerText = data.has_conflicts
+      ? "Confirming question"
+      : data.top_match
+        ? "Optional check"
+        : "Next question";
+    left.appendChild(el("div", "tk-couplet-kicker", kickerText));
+
     var titleRow = el("div", "tk-couplet-title-row");
     titleRow.appendChild(el("h2", "tk-couplet-title", couplet.char_label));
     titleRow.appendChild(createGlossaryButton(couplet.char_label, couplet.glossary));
     left.appendChild(titleRow);
     head.appendChild(left);
 
-    var badges = el("div", "tk-badges");
-    if (couplet.key_backed) {
-      var keyBadge = el("span", "tk-pill tk-pill-key");
-      keyBadge.appendChild(icon("fi-rr-book-alt"));
-      keyBadge.appendChild(document.createTextNode("Published key"));
-      badges.appendChild(keyBadge);
-    }
     if (!couplet.is_visible) {
+      var badges = el("div", "tk-badges");
       badges.appendChild(el("span", "tk-pill tk-pill-amber", "Internal anatomy"));
-    }
-    if (couplet.uses_doubted) {
-      badges.appendChild(el("span", "tk-pill tk-pill-amber", "Doubted records fallback"));
-    }
-    if (badges.childNodes.length) {
       head.appendChild(badges);
     }
     els.coupletCard.appendChild(head);
@@ -529,280 +701,326 @@
 
       btn.appendChild(el("div", "tk-lead-label", item.lead.label || ""));
 
-      var metaText = plural(Number(item.lead.only_count || 0), "exclusive species", "exclusive species");
-      if (couplet.both_count > 0) {
-        metaText += " · " + fmtNum(couplet.both_count) + " in both leads";
-      }
-      btn.appendChild(el("div", "tk-lead-meta", metaText));
-
       btn.addEventListener("click", function () {
-        var nextLead =
+        var nextObs =
           item.lead.kind === "numeric"
-            ? { kind: "numeric", op: item.lead.op, threshold: item.lead.threshold }
-            : { kind: "categorical", states: item.lead.states };
-        state.path = state.path.concat([
-          {
-            char_id: couplet.char_id,
-            char_label: couplet.char_label,
-            branch: item.branch,
-            lead: nextLead,
-            label: item.lead.label,
-          },
-        ]);
+            ? {
+                char_id: couplet.char_id,
+                char_label: couplet.char_label,
+                kind: "numeric",
+                op: item.lead.op,
+                value: item.lead.threshold,
+                threshold: item.lead.threshold,
+                label: item.lead.label,
+                source: "guided",
+                branch: item.branch,
+              }
+            : {
+                char_id: couplet.char_id,
+                char_label: couplet.char_label,
+                kind: "categorical",
+                states: item.lead.states || [],
+                exclude_states: item.lead.exclude_states || [],
+                label: item.lead.label,
+                source: "guided",
+                branch: item.branch,
+              };
+        state.observations = state.observations.concat([nextObs]);
         state.skipped = [];
-        state.preferredChar = "";
         fetchStep();
       });
       leadsGrid.appendChild(btn);
     });
     els.coupletCard.appendChild(leadsGrid);
 
-    if (couplet.unrecorded_count > 0 || couplet.both_count > 0) {
-      var noteBox = el("div", "tk-note-box");
-      if (couplet.unrecorded_count > 0) {
-        var verb = couplet.unrecorded_count === 1 ? "species in this pool has" : "species in this pool have";
-        var suffix = data.include_unrecorded
-          ? "They are kept in both leads while Keep unrecorded species is enabled."
-          : "Tick Keep unrecorded species in results to retain them, or skip to another character.";
-        noteBox.appendChild(
-          el("div", "", fmtNum(couplet.unrecorded_count) + " " + verb + " no record for this character. " + suffix)
-        );
-      }
-      if (couplet.both_count > 0) {
-        var overlapVerb = couplet.both_count === 1 ? "species matches" : "species match";
-        noteBox.appendChild(
-          el(
-            "div",
-            "",
-            fmtNum(couplet.both_count) + " polymorphic or overlapping " + overlapVerb + " both leads and remain in either branch."
-          )
-        );
-      }
-      els.coupletCard.appendChild(noteBox);
-    }
-
     var actions = el("div", "tk-couplet-actions");
     var leftBtns = el("div", "tk-action-group");
 
-    var prevBtn = el("button", "btn-secondary");
-    prevBtn.type = "button";
-    prevBtn.disabled = path.length === 0;
-    prevBtn.setAttribute("data-testid", "tk-prev-btn");
-    prevBtn.appendChild(icon("fi-rr-angle-left"));
-    prevBtn.appendChild(el("span", "", "Previous step"));
-    prevBtn.addEventListener("click", function () {
-      if (!state.path.length) return;
-      state.path = state.path.slice(0, -1);
+    var backBtn = el("button", "btn-secondary");
+    backBtn.type = "button";
+    backBtn.disabled = obsList.length === 0;
+    backBtn.setAttribute("data-testid", "tk-prev-btn");
+    backBtn.appendChild(icon("fi-rr-angle-left"));
+    backBtn.appendChild(el("span", "", "Back"));
+    backBtn.addEventListener("click", function () {
+      if (!state.observations.length) return;
+      state.observations = state.observations.slice(0, -1);
       state.skipped = [];
-      state.preferredChar = "";
       fetchStep();
     });
-    leftBtns.appendChild(prevBtn);
+    leftBtns.appendChild(backBtn);
 
     var skipBtn = el("button", "btn-secondary");
     skipBtn.type = "button";
     skipBtn.setAttribute("data-testid", "tk-skip-btn");
+    skipBtn.appendChild(el("span", "", "Skip"));
     skipBtn.appendChild(icon("fi-rr-angle-right"));
-    skipBtn.appendChild(el("span", "", "Skip this character"));
     skipBtn.addEventListener("click", function () {
       if (state.skipped.indexOf(couplet.char_id) === -1) {
         state.skipped = state.skipped.concat([couplet.char_id]);
       }
-      state.preferredChar = "";
       fetchStep();
     });
     leftBtns.appendChild(skipBtn);
 
     actions.appendChild(leftBtns);
 
-    var resetBtn = el("button", "btn-secondary");
-    resetBtn.type = "button";
-    resetBtn.setAttribute("data-testid", "tk-reset-btn");
-    resetBtn.appendChild(icon("fi-rr-refresh"));
-    resetBtn.appendChild(el("span", "", "Reset"));
-    resetBtn.disabled = path.length === 0 && state.skipped.length === 0 && !state.preferredChar;
-    resetBtn.addEventListener("click", function () {
-      state.path = [];
-      state.skipped = [];
-      state.preferredChar = "";
-      fetchStep();
-    });
-    actions.appendChild(resetBtn);
-    els.coupletCard.appendChild(actions);
-
-    if (data.alternatives && data.alternatives.length) {
-      var altSection = el("div", "tk-alt-section");
-      altSection.appendChild(el("span", "card-label", "Choose another character"));
-      var chips = el("div", "tk-alt-chips");
-      data.alternatives.forEach(function (alt) {
-        var chip = el("button", "tk-alt-chip");
-        chip.type = "button";
-        chip.setAttribute("data-testid", "tk-alt-chip");
-        if (alt.key_backed) {
-          chip.appendChild(icon("fi-rr-book-alt"));
-        }
-        chip.appendChild(el("span", "", alt.char_label));
-        chip.appendChild(el("span", "tk-alt-split", "(" + fmtNum(alt.lead_a_count) + " / " + fmtNum(alt.lead_b_count) + ")"));
-        chip.addEventListener("click", function () {
-          state.preferredChar = alt.char_id;
-          fetchStep();
-        });
-        chips.appendChild(chip);
+    if (state.skipped.length > 0) {
+      var restoreBtn = el("button", "tk-reset-link", "Restore skipped (" + fmtNum(state.skipped.length) + ")");
+      restoreBtn.type = "button";
+      restoreBtn.addEventListener("click", function () {
+        state.skipped = [];
+        fetchStep();
       });
-      altSection.appendChild(chips);
-      els.coupletCard.appendChild(altSection);
+      actions.appendChild(restoreBtn);
     }
+
+    els.coupletCard.appendChild(actions);
   }
 
-  function renderResultCard(data) {
-    if (!els.resultCard) return;
-    clearNode(els.resultCard);
-    var path = Array.isArray(data.path) ? data.path : [];
-    var remainingCount = Number(data.remaining_count || 0);
-    var isEmptyPool = remainingCount === 0 && path.length === 0;
-    if (!data.is_terminal || isEmptyPool) {
-      els.resultCard.classList.add("hidden");
+  // --- Matrix Filter rendering ---
+  function isMatrixStateSelected(charId, stateValue, isNegated) {
+    return state.observations.some(function (obs) {
+      if (obs.char_id !== charId || obs.kind !== "categorical") return false;
+      if (isNegated) {
+        return Array.isArray(obs.exclude_states) && obs.exclude_states.length === 1 && obs.exclude_states[0] === stateValue;
+      }
+      return Array.isArray(obs.states) && obs.states.length === 1 && obs.states[0] === stateValue && (!obs.exclude_states || !obs.exclude_states.length);
+    });
+  }
+
+  function toggleMatrixCategoricalState(charItem, stateItem) {
+    var charId = charItem.char_id;
+    var val = stateItem.value;
+    var isNeg = Boolean(stateItem.negated);
+    var existingIdx = -1;
+    for (var i = 0; i < state.observations.length; i += 1) {
+      var obs = state.observations[i];
+      if (obs.char_id !== charId || obs.kind !== "categorical") continue;
+      if (isNeg) {
+        if (Array.isArray(obs.exclude_states) && obs.exclude_states.length === 1 && obs.exclude_states[0] === val) {
+          existingIdx = i;
+          break;
+        }
+      } else if (Array.isArray(obs.states) && obs.states.length === 1 && obs.states[0] === val && (!obs.exclude_states || !obs.exclude_states.length)) {
+        existingIdx = i;
+        break;
+      }
+    }
+
+    if (existingIdx !== -1) {
+      removeObservationAt(existingIdx);
       return;
     }
-    els.resultCard.classList.remove("hidden");
 
-    var header = el("div", "tk-result-header");
-    var left = el("div", "");
-    if (remainingCount === 1) {
-      var statusOk = el("div", "tk-result-status tk-result-status--ok");
-      statusOk.appendChild(icon("fi-rr-check-circle"));
-      statusOk.appendChild(el("span", "", "Identification reached"));
-      left.appendChild(statusOk);
-      left.appendChild(el("h2", "tk-couplet-title", "Single matching species"));
-    } else if (remainingCount === 0) {
-      var statusEmpty = el("div", "tk-result-status tk-result-status--warn");
-      statusEmpty.appendChild(icon("fi-rr-triangle-warning"));
-      statusEmpty.appendChild(el("span", "", "No matching species"));
-      left.appendChild(statusEmpty);
-      left.appendChild(el("p", "tk-muted", "No species in this scope matched all selected leads. Step back or enable Keep unrecorded species."));
-    } else {
-      var statusWarn = el("div", "tk-result-status tk-result-status--warn");
-      statusWarn.appendChild(icon("fi-rr-triangle-warning"));
-      statusWarn.appendChild(el("span", "", "Terminal group (" + plural(remainingCount, "species", "species") + ")"));
-      left.appendChild(statusWarn);
-      var msg = "No remaining recorded character separates these species.";
-      if (data.skipped && data.skipped.length) {
-        msg += " Restore skipped characters to try additional traits.";
+    // Replace any earlier single-state matrix pick on the same character for crisp toggling
+    var nextObsList = state.observations.filter(function (obs) {
+      return !(obs.char_id === charId && obs.source === "matrix");
+    });
+    nextObsList.push({
+      char_id: charId,
+      char_label: charItem.label,
+      kind: "categorical",
+      states: isNeg ? [] : [val],
+      exclude_states: isNeg ? [val] : [],
+      label: stateItem.label,
+      source: "matrix",
+    });
+    state.observations = nextObsList;
+    state.skipped = [];
+    fetchStep();
+  }
+
+  function applyMatrixNumericValue(charItem, rawStr) {
+    var num = parseFloat(String(rawStr || "").replace(",", "."));
+    if (!isFinite(num) || num < 0) return;
+    var unitSuffix = charItem.unit && charItem.unit !== "%" ? " " + charItem.unit : (charItem.unit || "");
+    var nextObsList = state.observations.filter(function (obs) {
+      return !(obs.char_id === charItem.char_id && obs.kind === "numeric" && obs.op === "eq");
+    });
+    nextObsList.push({
+      char_id: charItem.char_id,
+      char_label: charItem.label,
+      kind: "numeric",
+      op: "eq",
+      value: num,
+      threshold: num,
+      label: String(num) + unitSuffix,
+      source: "matrix",
+    });
+    state.observations = nextObsList;
+    state.skipped = [];
+    fetchStep();
+  }
+
+  function renderMatrixPanel() {
+    if (!els.matrixDetails || !els.matrixList || !els.matrixRegions) return;
+    var catalog = state.matrixCharacters || [];
+    if (!catalog.length) {
+      els.matrixDetails.classList.add("hidden");
+      return;
+    }
+    els.matrixDetails.classList.remove("hidden");
+
+    if (!state.matrixTouched && window.innerWidth >= 1024) {
+      els.matrixDetails.open = true;
+    }
+
+    if (els.matrixCount) {
+      els.matrixCount.textContent = plural(catalog.length, "trait", "traits");
+    }
+
+    // Build region tabs only for regions present in this scope
+    var presentRegions = {};
+    catalog.forEach(function (c) {
+      presentRegions[c.region_key || "other"] = true;
+    });
+    if (state.matrixRegion !== "all" && !presentRegions[state.matrixRegion]) {
+      state.matrixRegion = "all";
+    }
+
+    clearNode(els.matrixRegions);
+    REGION_META.forEach(function (reg) {
+      if (reg.key !== "all" && !presentRegions[reg.key]) return;
+      var tab = el("button", "tk-region-tab" + (state.matrixRegion === reg.key ? " is-active" : ""), reg.label);
+      tab.type = "button";
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", String(state.matrixRegion === reg.key));
+      tab.addEventListener("click", function () {
+        state.matrixRegion = reg.key;
+        renderMatrixPanel();
+      });
+      els.matrixRegions.appendChild(tab);
+    });
+
+    var query = (els.matrixSearch ? els.matrixSearch.value : "").trim().toLowerCase();
+    var visible = catalog.filter(function (c) {
+      if (state.matrixRegion !== "all" && (c.region_key || "other") !== state.matrixRegion) {
+        return false;
       }
-      left.appendChild(el("p", "tk-muted", msg));
+      if (!query) return true;
+      if ((c.label || "").toLowerCase().indexOf(query) !== -1) return true;
+      if (c.kind === "categorical" && Array.isArray(c.states)) {
+        return c.states.some(function (st) {
+          return (st.label || "").toLowerCase().indexOf(query) !== -1;
+        });
+      }
+      return false;
+    });
+
+    clearNode(els.matrixList);
+    if (!visible.length) {
+      els.matrixList.appendChild(el("p", "tk-muted", "No traits match this filter."));
+      return;
     }
-    header.appendChild(left);
 
-    var controls = el("div", "tk-action-group");
-    if (data.skipped && data.skipped.length) {
-      var unskipBtn = el("button", "btn-secondary");
-      unskipBtn.type = "button";
-      unskipBtn.textContent = "Restore skipped (" + fmtNum(data.skipped.length) + ")";
-      unskipBtn.addEventListener("click", function () {
-        state.skipped = [];
-        state.preferredChar = "";
-        fetchStep();
-      });
-      controls.appendChild(unskipBtn);
-    }
-    if (path.length > 0) {
-      var prevBtn = el("button", "btn-secondary");
-      prevBtn.type = "button";
-      prevBtn.appendChild(icon("fi-rr-angle-left"));
-      prevBtn.appendChild(el("span", "", "Previous step"));
-      prevBtn.addEventListener("click", function () {
-        state.path = state.path.slice(0, -1);
-        state.skipped = [];
-        state.preferredChar = "";
-        fetchStep();
-      });
-      controls.appendChild(prevBtn);
+    // Map existing exact numeric matrix values by char_id so inputs display current value
+    var currentNumVals = {};
+    state.observations.forEach(function (obs) {
+      if (obs.kind === "numeric" && obs.op === "eq" && obs.value !== null && obs.value !== undefined) {
+        currentNumVals[obs.char_id] = String(obs.value);
+      }
+    });
 
-      var resetBtn = el("button", "btn-primary");
-      resetBtn.type = "button";
-      resetBtn.textContent = "Start over";
-      resetBtn.addEventListener("click", function () {
-        state.path = [];
-        state.skipped = [];
-        state.preferredChar = "";
-        fetchStep();
-      });
-      controls.appendChild(resetBtn);
-    }
-    header.appendChild(controls);
-    els.resultCard.appendChild(header);
+    visible.slice(0, 40).forEach(function (c) {
+      var row = el("div", "tk-matrix-row");
+      var rHead = el("div", "tk-matrix-row-head");
+      rHead.appendChild(el("span", "tk-matrix-char-label", c.label || c.char_id));
+      if (c.kind === "numeric") {
+        var unitTxt = c.unit && c.unit !== "%" ? " " + c.unit : (c.unit || "");
+        rHead.appendChild(el("span", "tk-muted", String(c.min_value) + " to " + String(c.max_value) + unitTxt));
+      }
+      row.appendChild(rHead);
 
-    if (data.terminal_details && data.terminal_details.length) {
-      var list = el("div", "tk-terminal-list");
-      data.terminal_details.forEach(function (sp) {
-        var box = el("article", "tk-terminal-species");
-        var top = el("div", "tk-terminal-head");
-        var nameWrap = el("h3", "tk-terminal-name");
-        var em = document.createElement("i");
-        em.textContent = sp.scientific_name;
-        nameWrap.appendChild(em);
-        if (sp.authority) {
-          nameWrap.appendChild(el("span", "tk-terminal-auth", sp.authority));
-        }
-        top.appendChild(nameWrap);
-
-        var links = el("div", "tk-terminal-links");
-        var browserLink = el("a", "btn-secondary");
-        browserLink.href = speciesBrowserHref(sp);
-        browserLink.textContent = "Taxonomy browser";
-        links.appendChild(browserLink);
-
-        var pageLink = el("a", "btn-secondary");
-        pageLink.href = speciesPageHref(sp);
-        pageLink.textContent = "Species page";
-        links.appendChild(pageLink);
-        top.appendChild(links);
-        box.appendChild(top);
-
-        var lineage = [sp.subfamily, sp.tribe, sp.genus].filter(Boolean).join(" · ");
-        if (lineage) {
-          box.appendChild(el("div", "tk-muted", lineage));
-        }
-
-        if (sp.matched_traits && sp.matched_traits.length) {
-          box.appendChild(el("span", "card-label", "Matched traits on this path"));
-          var evList = el("ul", "tk-evidence-list");
-          sp.matched_traits.forEach(function (mt) {
-            var li = el("li", "tk-evidence-item");
-            li.appendChild(el("strong", "", mt.char_label + ": "));
-            if (mt.unrecorded) {
-              li.appendChild(document.createTextNode("No record (kept via unrecorded option)"));
-            } else {
-              li.appendChild(document.createTextNode((mt.recorded_values || []).join(", ") || mt.chosen_label));
-            }
-            (mt.sources || []).forEach(function (src) {
-              var safeSrc = safeHttpUrl(src.url);
-              if (!safeSrc) return;
-              var a = el("a", "tk-source-link");
-              a.href = safeSrc;
-              a.target = "_blank";
-              a.rel = "noopener noreferrer";
-              a.title = src.label;
-              a.appendChild(el("span", "", "Source"));
-              a.appendChild(icon("fi-rr-arrow-up-right-from-square"));
-              li.appendChild(a);
-            });
-            evList.appendChild(li);
+      if (c.kind === "categorical") {
+        var pillsWrap = el("div", "tk-matrix-states");
+        (c.states || []).forEach(function (st) {
+          var active = isMatrixStateSelected(c.char_id, st.value, st.negated);
+          var pill = el("button", "tk-state-pill" + (active ? " is-selected" : ""), st.label);
+          pill.type = "button";
+          pill.setAttribute("aria-pressed", String(active));
+          pill.setAttribute("data-testid", "tk-matrix-state");
+          pill.addEventListener("click", function () {
+            toggleMatrixCategoricalState(c, st);
           });
-          box.appendChild(evList);
+          pillsWrap.appendChild(pill);
+        });
+        row.appendChild(pillsWrap);
+      } else {
+        var form = el("div", "tk-num-form");
+        var inp = document.createElement("input");
+        inp.type = "number";
+        inp.className = "tk-num-input";
+        inp.step = c.is_integer ? "1" : "0.1";
+        inp.min = "0";
+        inp.placeholder = String(c.min_value) + " to " + String(c.max_value);
+        inp.setAttribute("aria-label", c.label || "Measurement");
+        if (currentNumVals[c.char_id]) {
+          inp.value = currentNumVals[c.char_id];
         }
-
-        if (sp.published_keys && sp.published_keys.length) {
-          box.appendChild(el("span", "card-label", "Published identification keys"));
-          var keysUl = el("ul", "tk-keys-list");
-          renderPublishedKeysList(keysUl, sp.published_keys);
-          box.appendChild(keysUl);
+        form.appendChild(inp);
+        if (c.unit) {
+          form.appendChild(el("span", "tk-num-unit", c.unit));
         }
+        var applyBtn = el("button", "btn-secondary tk-num-apply", "Apply");
+        applyBtn.type = "button";
+        applyBtn.addEventListener("click", function () {
+          applyMatrixNumericValue(c, inp.value);
+        });
+        inp.addEventListener("keydown", function (ev) {
+          if (ev.key === "Enter") {
+            ev.preventDefault();
+            applyMatrixNumericValue(c, inp.value);
+          }
+        });
+        form.appendChild(applyBtn);
+        row.appendChild(form);
+      }
 
-        list.appendChild(box);
-      });
-      els.resultCard.appendChild(list);
+      els.matrixList.appendChild(row);
+    });
+  }
+
+  // --- Right column: Likely species ---
+  function renderCandidateItem(sp, obsCount) {
+    var row = el("li", "tk-candidate-row");
+    var main = el("div", "tk-candidate-main");
+    main.appendChild(createSpeciesLink(sp, "tk-candidate-link"));
+
+    var meta = el("span", "tk-candidate-meta");
+    if (obsCount > 0) {
+      var evalC = Number(sp.evaluated_count || 0);
+      var matchC = Number(sp.matched_count || 0);
+      var mmC = Number(sp.mismatch_count || 0);
+      var pct = Number(sp.score_pct || 0);
+
+      if (evalC > 0) {
+        var pillClass = mmC > 0 ? "tk-pill tk-pill-amber" : (matchC === evalC && pct >= 50 ? "tk-pill tk-pill-ok" : "tk-pill tk-pill-neutral");
+        var badgeTxt = fmtNum(matchC) + "/" + fmtNum(evalC);
+        if (pct >= 5) {
+          badgeTxt += " · " + String(Math.round(pct)) + "%";
+        }
+        meta.appendChild(el("span", pillClass, badgeTxt));
+      } else {
+        meta.appendChild(el("span", "tk-pill tk-pill-neutral", "Unrecorded"));
+      }
     }
+    main.appendChild(meta);
+    row.appendChild(main);
+
+    if (sp.conflicts && sp.conflicts.length) {
+      var diffLabels = [];
+      sp.conflicts.forEach(function (cf) {
+        var lbl = cf && cf.char_label ? cf.char_label : "";
+        if (lbl && diffLabels.indexOf(lbl) === -1) {
+          diffLabels.push(lbl);
+        }
+      });
+      if (diffLabels.length) {
+        row.appendChild(el("div", "tk-candidate-conflict", "Differs on: " + diffLabels.join(", ")));
+      }
+    }
+    return row;
   }
 
   function renderCandidatesList(data) {
@@ -810,6 +1028,8 @@
     var q = (els.candidateSearch ? els.candidateSearch.value : "").trim().toLowerCase();
     var allCands = Array.isArray(data.candidates) ? data.candidates : [];
     var remainingCount = Number(data.remaining_count || 0);
+    var obsCount = Array.isArray(data.observations) ? data.observations.length : 0;
+
     var filtered = q
       ? allCands.filter(function (sp) {
           var sci = (sp && sp.scientific_name ? String(sp.scientific_name) : "").toLowerCase();
@@ -826,33 +1046,37 @@
 
     if (!filtered.length) {
       var li = el("li", "tk-candidate-row");
-      li.appendChild(el("span", "tk-muted", q ? "No remaining species match this filter." : "No matching species."));
+      li.appendChild(el("span", "tk-muted", q ? "No species match this filter." : "No matching species."));
       els.candidateList.appendChild(li);
     } else {
       filtered.forEach(function (sp) {
         if (!sp) return;
-        var spName = sp.scientific_name || sp.species_id || "";
-        var row = el("li", "tk-candidate-row");
-        row.appendChild(createSpeciesLink(sp, "tk-candidate-link"));
-        var meta = el("span", "tk-candidate-meta");
-        if (sp.key_count > 0) {
-          meta.appendChild(el("span", "tk-pill tk-pill-neutral", plural(sp.key_count, "key", "keys")));
-        }
-        var spLink = el("a", "tk-source-link hit-area");
-        spLink.href = speciesPageHref(sp);
-        spLink.title = "Open species page for " + spName;
-        spLink.setAttribute("aria-label", "Open species page for " + spName);
-        spLink.appendChild(icon("fi-rr-arrow-up-right-from-square"));
-        meta.appendChild(spLink);
-        row.appendChild(meta);
-        els.candidateList.appendChild(row);
+        els.candidateList.appendChild(renderCandidateItem(sp, obsCount));
       });
+    }
+
+    if (els.runnerupsWrap && els.runnerupsList) {
+      var runnerUps = Array.isArray(data.runner_ups) ? data.runner_ups : [];
+      var filteredRunners = q
+        ? runnerUps.filter(function (sp) {
+            return (sp && sp.scientific_name ? String(sp.scientific_name) : "").toLowerCase().indexOf(q) !== -1;
+          })
+        : runnerUps;
+      clearNode(els.runnerupsList);
+      if (filteredRunners.length) {
+        els.runnerupsWrap.classList.remove("hidden");
+        filteredRunners.forEach(function (sp) {
+          els.runnerupsList.appendChild(renderCandidateItem(sp, obsCount));
+        });
+      } else {
+        els.runnerupsWrap.classList.add("hidden");
+      }
     }
 
     if (els.candidateNote) {
       if (data.candidates_truncated) {
         els.candidateNote.textContent =
-          "Showing the first " + fmtNum(allCands.length) + " of " + fmtNum(remainingCount) + " matching species. Continue keying to narrow further.";
+          "Showing the top " + fmtNum(allCands.length) + " of " + fmtNum(remainingCount) + " species. Add traits to narrow further.";
         els.candidateNote.classList.remove("hidden");
       } else {
         els.candidateNote.textContent = "";
@@ -861,53 +1085,23 @@
     }
   }
 
-  function renderScopeDiagnostics(diag) {
-    if (!els.diagGrid) return;
-    clearNode(els.diagGrid);
-    if (!diag) {
-      if (els.scopeKeysWrap) els.scopeKeysWrap.classList.add("hidden");
-      if (els.scopeKeys) clearNode(els.scopeKeys);
-      return;
-    }
-    [
-      { val: diag.total_scope_species || 0, lbl: "Species in scope" },
-      { val: diag.species_with_traits || 0, lbl: "With trait records" },
-      { val: diag.total_characters || 0, lbl: "Usable characters" },
-      { val: diag.key_backed_characters || 0, lbl: "Key-backed traits" },
-    ].forEach(function (item) {
-      var stat = el("div", "tk-diag-stat");
-      stat.appendChild(el("span", "tk-diag-val", fmtNum(item.val)));
-      stat.appendChild(el("span", "tk-diag-lbl", item.lbl));
-      els.diagGrid.appendChild(stat);
-    });
-
-    if (els.scopeKeysWrap && els.scopeKeys) {
-      if (diag.published_keys && diag.published_keys.length) {
-        els.scopeKeysWrap.classList.remove("hidden");
-        renderPublishedKeysList(els.scopeKeys, diag.published_keys);
-      } else {
-        els.scopeKeysWrap.classList.add("hidden");
-        clearNode(els.scopeKeys);
-      }
-    }
-  }
-
   function renderStepView() {
     var data = state.stepData;
     if (!data) return;
 
-    var path = Array.isArray(data.path) ? data.path : [];
+    var obsList = Array.isArray(data.observations) ? data.observations : [];
     var remainingCount = Number(data.remaining_count || 0);
-    var isEmpty = remainingCount === 0 && path.length === 0;
+    var isEmpty = remainingCount === 0 && obsList.length === 0;
     if (els.emptyWrap) {
       els.emptyWrap.classList.toggle("hidden", !isEmpty);
     }
 
-    renderTrail(path);
+    renderSelectedBar(data);
+    renderNoveltyAlert(data);
+    renderTopMatchCard(data);
     renderCoupletCard(data);
-    renderResultCard(data);
+    renderMatrixPanel();
     renderCandidatesList(data);
-    renderScopeDiagnostics(data.diagnostics);
   }
 
   // --- Full bracketed tree rendering ---
@@ -959,62 +1153,40 @@
     var data = state.treeData;
     if (!data) return;
 
-    var diag = data.diagnostics || {};
     if (els.treeHeading) {
-      els.treeHeading.textContent = "Full bracketed key: " + (data.scope_label || "All taxa (Global)");
+      els.treeHeading.textContent = "Full bracketed key: " + (data.scope_label || "All taxa");
     }
     var subParts = [];
     if (data.sex) subParts.push("Sex: " + data.sex);
-    if (data.source_mode === "keys_only") subParts.push("Published key couplets only");
-    if (data.include_unrecorded) subParts.push("Keeping unrecorded species");
+    if (data.diagnostics && data.diagnostics.couplet_count) {
+      subParts.push(plural(data.diagnostics.couplet_count, "couplet", "couplets"));
+    }
     if (els.treeSubtitle) {
       els.treeSubtitle.textContent = subParts.join(" · ");
     }
 
-    clearNode(els.treeStats);
     clearNode(els.treeNotice);
     clearNode(els.treeList);
     if (els.treeNotice) els.treeNotice.classList.add("hidden");
     if (els.copyTreeBtn) els.copyTreeBtn.classList.add("hidden");
 
     if (data.too_large) {
-      if (els.treeStats) els.treeStats.classList.add("hidden");
       if (els.treeNotice) {
         els.treeNotice.classList.remove("hidden");
         els.treeNotice.appendChild(el("p", "", data.message || "This scope exceeds the maximum size for a full bracketed key."));
-        var backBtn = el("button", "btn-secondary");
-        backBtn.type = "button";
-        backBtn.textContent = "Switch to Step by step";
-        backBtn.addEventListener("click", function () {
+        var switchBtn = el("button", "btn-secondary", "Switch to Identify");
+        switchBtn.type = "button";
+        switchBtn.addEventListener("click", function () {
           if (els.modeStepBtn) els.modeStepBtn.click();
         });
-        els.treeNotice.appendChild(backBtn);
+        els.treeNotice.appendChild(switchBtn);
       }
     } else if (data.empty) {
-      if (els.treeStats) els.treeStats.classList.add("hidden");
       if (els.treeNotice) {
         els.treeNotice.classList.remove("hidden");
-        els.treeNotice.appendChild(
-          el("p", "", "No species with structured trait or size records match this scope and source filter.")
-        );
+        els.treeNotice.appendChild(el("p", "", "No species with structured trait or size records match this scope."));
       }
     } else {
-      if (els.treeStats) {
-        els.treeStats.classList.remove("hidden");
-        [
-          { val: diag.total_scope_species || 0, lbl: "Species in scope" },
-          { val: diag.species_with_traits || 0, lbl: "With trait records" },
-          { val: diag.uniquely_separated || 0, lbl: "Uniquely separated" },
-          { val: diag.couplet_count || 0, lbl: "Couplets" },
-          { val: diag.unresolved_clusters || 0, lbl: "Unresolved groups" },
-        ].forEach(function (item) {
-          var card = el("div", "tk-diag-stat");
-          card.appendChild(el("span", "tk-diag-val", fmtNum(item.val)));
-          card.appendChild(el("span", "tk-diag-lbl", item.lbl));
-          els.treeStats.appendChild(card);
-        });
-      }
-
       if (data.plain_text && els.copyTreeBtn) {
         els.copyTreeBtn.classList.remove("hidden");
       }
@@ -1047,20 +1219,11 @@
           title.appendChild(createGlossaryButton(c.char_label || "", c.glossary));
           head.appendChild(title);
 
-          var badges = el("div", "tk-badges");
-          if (c.key_backed) {
-            var kb = el("span", "tk-pill tk-pill-key");
-            kb.appendChild(icon("fi-rr-book-alt"));
-            kb.appendChild(document.createTextNode("Published key"));
-            badges.appendChild(kb);
-          }
           if (!c.is_visible) {
+            var badges = el("div", "tk-badges");
             badges.appendChild(el("span", "tk-pill tk-pill-amber", "Internal"));
+            head.appendChild(badges);
           }
-          if (c.unrecorded_count > 0) {
-            badges.appendChild(el("span", "tk-pill tk-pill-neutral", fmtNum(c.unrecorded_count) + " unrecorded"));
-          }
-          head.appendChild(badges);
           box.appendChild(head);
 
           var leads = el("div", "tk-tree-leads");
@@ -1070,16 +1233,6 @@
 
           els.treeList.appendChild(box);
         });
-      }
-    }
-
-    if (els.treeKeysCard && els.treeKeys) {
-      if (diag.published_keys && diag.published_keys.length) {
-        els.treeKeysCard.classList.remove("hidden");
-        renderPublishedKeysList(els.treeKeys, diag.published_keys);
-      } else {
-        els.treeKeysCard.classList.add("hidden");
-        clearNode(els.treeKeys);
       }
     }
   }
@@ -1201,15 +1354,15 @@
     }
   }
 
-  function onFilterResetChange() {
-    state.scope = els.scopeSelect ? els.scopeSelect.value : "";
-    state.sex = els.sexSelect ? els.sexSelect.value : "";
-    state.sourceMode = els.sourceSelect ? els.sourceSelect.value : "all";
-    state.path = [];
+  function onScopeOrOptionChange() {
+    state.observations = [];
     state.skipped = [];
-    state.preferredChar = "";
+    state.matrixCharacters = [];
+    state.matrixCatalogSig = "";
+    state.matrixRegion = "all";
     state.stepData = null;
     state.treeData = null;
+    updateOptionsSummary();
     syncUrl();
     if (state.view === "tree") {
       fetchTree();
@@ -1219,43 +1372,74 @@
   }
 
   function init() {
-    captureScopeCatalog();
-    state.scope = els.scopeSelect ? els.scopeSelect.value : "";
+    state.scope = els.scopeInput ? els.scopeInput.value : "";
     state.sex = els.sexSelect ? els.sexSelect.value : "";
-    state.sourceMode = els.sourceSelect ? els.sourceSelect.value : "all";
-    state.includeUnrecorded = Boolean(els.unrecordedCheck && els.unrecordedCheck.checked);
+    updateOptionsSummary();
+
+    if (els.scopeList) {
+      els.scopeList.addEventListener("click", function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest(".tk-scope-opt") : null;
+        if (!btn) return;
+        selectScope(btn.getAttribute("data-scope-value") || "", btn.getAttribute("data-scope-label") || "All taxa");
+      });
+    }
 
     if (els.scopeSearch) {
       els.scopeSearch.addEventListener("input", function () {
-        filterScopeOptions(els.scopeSearch.value);
+        filterScopeList(els.scopeSearch.value);
       });
       els.scopeSearch.addEventListener("keydown", function (ev) {
         if (ev.key === "Enter") {
           ev.preventDefault();
-          var opts = els.scopeSelect ? els.scopeSelect.querySelectorAll("optgroup option") : [];
-          if (opts.length > 0 && els.scopeSearch.value.trim()) {
-            els.scopeSelect.value = opts[0].value;
-            onFilterResetChange();
+          var firstOpt = els.scopeList ? els.scopeList.querySelector(".tk-scope-group .tk-scope-opt:not(.hidden)") : null;
+          if (!firstOpt && els.scopeList) {
+            firstOpt = els.scopeList.querySelector(".tk-scope-opt:not(.hidden)");
+          }
+          if (firstOpt) {
+            selectScope(firstOpt.getAttribute("data-scope-value") || "", firstOpt.getAttribute("data-scope-label") || "All taxa");
           }
         }
       });
     }
 
-    if (els.scopeSelect) els.scopeSelect.addEventListener("change", onFilterResetChange);
-    if (els.sexSelect) els.sexSelect.addEventListener("change", onFilterResetChange);
-    if (els.sourceSelect) els.sourceSelect.addEventListener("change", onFilterResetChange);
-
-    if (els.unrecordedCheck) {
-      els.unrecordedCheck.addEventListener("change", function () {
-        state.includeUnrecorded = Boolean(els.unrecordedCheck.checked);
-        state.stepData = null;
-        state.treeData = null;
-        syncUrl();
-        if (state.view === "tree") {
-          fetchTree();
-        } else {
-          fetchStep();
+    if (els.scopeDropdown) {
+      els.scopeDropdown.addEventListener("toggle", function () {
+        if (els.scopeDropdown.open) {
+          if (els.optionsDetails) els.optionsDetails.open = false;
+          if (els.scopeSearch) els.scopeSearch.focus();
         }
+      });
+    }
+
+    if (els.optionsDetails) {
+      els.optionsDetails.addEventListener("toggle", function () {
+        if (els.optionsDetails.open && els.scopeDropdown) {
+          els.scopeDropdown.open = false;
+        }
+      });
+    }
+
+    document.addEventListener("click", function (ev) {
+      if (els.scopeDropdown && els.scopeDropdown.open && !els.scopeDropdown.contains(ev.target)) {
+        els.scopeDropdown.open = false;
+      }
+      if (els.optionsDetails && els.optionsDetails.open && !els.optionsDetails.contains(ev.target)) {
+        els.optionsDetails.open = false;
+      }
+    });
+
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") {
+        if (els.scopeDropdown && els.scopeDropdown.open) els.scopeDropdown.open = false;
+        if (els.optionsDetails && els.optionsDetails.open) els.optionsDetails.open = false;
+      }
+    });
+
+    if (els.sexSelect) {
+      els.sexSelect.addEventListener("change", function () {
+        state.sex = els.sexSelect.value;
+        if (els.optionsDetails) els.optionsDetails.open = false;
+        onScopeOrOptionChange();
       });
     }
 
@@ -1267,6 +1451,18 @@
     if (els.modeTreeBtn) {
       els.modeTreeBtn.addEventListener("click", function () {
         setView("tree");
+      });
+    }
+
+    if (els.matrixDetails) {
+      els.matrixDetails.addEventListener("toggle", function () {
+        state.matrixTouched = true;
+      });
+    }
+
+    if (els.matrixSearch) {
+      els.matrixSearch.addEventListener("input", function () {
+        renderMatrixPanel();
       });
     }
 
@@ -1320,11 +1516,9 @@
     } else {
       var embeddedStep = readEmbeddedInitialStep();
       if (embeddedStep) {
-        state.stepData = embeddedStep;
-        state.scope = embeddedStep.scope || "";
         setLoading(false);
         showError("");
-        renderStepView();
+        applyStepPayload(embeddedStep);
       } else {
         fetchStep();
       }
