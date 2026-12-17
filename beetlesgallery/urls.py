@@ -14,6 +14,7 @@ from beetlesgallery.beetles_app import views as beetles_views
 from beetlesgallery.beetles_app import chunked_upload
 from beetlesgallery.beetles_app import game_views
 from beetlesgallery.beetles_app import fact_game_views
+from beetlesgallery.beetles_app import morph_alignment_upload
 from beetlesgallery.beetles_app import morph_game_views
 from beetlesgallery.beetles_app import orient_game_views
 from beetlesgallery.beetles_app import game_tuning_views
@@ -88,6 +89,8 @@ urlpatterns = [
     path('taxonomy/edits/decide/', knowledge_edit_views.decide, name='fact_decide'),
     path('taxonomy/edits/changes.csv', knowledge_edit_views.changes_csv, name='changes_csv'),
     path('taxonomy/data/', beetles_views.taxonomy_data, name='taxonomy_data'),
+    path('taxonomy/data/morphology-alignments/upload/', morph_alignment_upload.upload_view, name='taxonomy_morph_alignments_upload'),
+    path('taxonomy/data/morphology-alignments/template.csv', morph_alignment_upload.template_csv, name='taxonomy_morph_alignments_template'),
     path('taxonomy/load/', knowledge_load_views.load_page, name='knowledge_load'),
     path('taxonomy/load/example.csv', knowledge_load_views.example_csv, name='knowledge_load_example_csv'),
     path('taxonomy/load/<uuid:job_id>/start/', knowledge_load_views.load_start, name='knowledge_load_start'),
