@@ -33,7 +33,7 @@ from beetlesgallery.beetles_app.models import (
     PlayerScore,
     Taxon,
 )
-from beetlesgallery.beetles_app.test_fact_game import COST, SCHEDL, WOOD, WORK, ReadingCase, stands
+from beetlesgallery.beetles_app.test_fact_game import BONUS, COST, SCHEDL, WOOD, WORK, ReadingCase, stands
 from beetlesgallery.beetles_app.test_fact_game_pages import KNOWN, MADE, REAL, draws
 
 
@@ -358,11 +358,11 @@ class UnifiedFactCheckGameplayTests(ReadingCase):
             self.assertIn("None of the above are in the source", card)
             self.assertIn('data-testid="fg-answer"', card)
             self.assertIn('data-testid="fg-skip"', card)
-            self.assertIn('<kbd class="kbd">O</kbd>', card)
-            self.assertIn('<kbd class="kbd">1</kbd>', card)
-            self.assertIn('<kbd class="kbd">5</kbd>', card)
-            self.assertIn('<kbd class="kbd">Enter</kbd>', card)
-            self.assertIn('<kbd class="kbd">X</kbd>', card)
+            self.assertIn('<kbd class="kbd" aria-hidden="true">O</kbd>', card)
+            self.assertIn('<kbd class="kbd" aria-hidden="true">1</kbd>', card)
+            self.assertIn('<kbd class="kbd" aria-hidden="true">5</kbd>', card)
+            self.assertIn('<kbd class="kbd" aria-hidden="true">Enter</kbd>', card)
+            self.assertIn('<kbd class="kbd" aria-hidden="true">X</kbd>', card)
             self.assertNotIn("fg-kbd-hint", card)
             self.assertNotIn('data-testid="fg-opt-skip"', card)
             self.assertNotIn('data-testid="fg-no-access"', card)
@@ -439,7 +439,7 @@ class UnifiedFactCheckGameplayTests(ReadingCase):
         fact_game.answer(self.carla, sure_row.pk, f"opt:{wrong_u}")
         self.assertEqual(stands(sure_row), (False, "", False, 0.0))
 
-        # 4. MADE + any option -> WRONG_OPT, COST (-35); adding that exact picked option on its subject refunds penalty!
+        # 4. MADE + any option -> WRONG_OPT, COST (-45); adding that exact picked option on its subject gives retro-credit!
         made_row = self._make_mcq(self.dana, draw=MADE, focus="hosts")
         self.assertEqual(made_row.kind, "made")
         self.assertIsNone(made_row.shown["candidate_index"])
@@ -451,7 +451,7 @@ class UnifiedFactCheckGameplayTests(ReadingCase):
         self.assertEqual(stands(made_row), (False, "", False, COST))
         src_url = f"https://doi.org/{made_row.source_id.partition(':')[2]}"
         self.add(picked_opt["text"], source=src_url, subject=picked_opt["subject"])
-        self.assertEqual(stands(made_row), (False, "editor", None, 0.0))
+        self.assertEqual(stands(made_row), (True, "editor", None, WORK + BONUS))
 
     def test_answering_none_on_made_and_real_with_flagging(self):
         # MADE + none -> passes check (+15, proof=True), no flag
@@ -656,7 +656,8 @@ class SkipDeferralFocusAndInfoTests(ReadingCase):
         self.assertEqual(self.client.session.get(fact_game_views.FOCUS), "hosts")
 
         page_hosts = self.client.get(reverse("fact_game")).content.decode()
-        self.assertIn("Focus &middot; Host plants", page_hosts)
+        self.assertIn("fg-focus-btn-active", page_hosts)
+        self.assertIn(">Host plants<", page_hosts)
 
         # Posting a locked topic ("size" at Level 1) on /game/unlocks/ is safely ignored
         self.client.post(reverse("game_unlocks"), {"focus_rank": "", "focus_value": "", "fact_focus": "size"})
@@ -669,7 +670,8 @@ class SkipDeferralFocusAndInfoTests(ReadingCase):
         )
         self.client.post(reverse("game_unlocks"), {"focus_rank": "genus", "focus_value": "Testus", "fact_focus": "places"})
         page_both = self.client.get(reverse("fact_game")).content.decode()
-        self.assertIn("Focus &middot; Testus \u00b7 Distribution", page_both)
+        self.assertIn("fg-focus-btn-active", page_both)
+        self.assertIn(">Testus \u00b7 Distribution<", page_both)
 
         # When no groups are open (source_on=False), Unlocks hides Fact Check topic selector
         KnowledgeOpenGroup.objects.all().delete()
@@ -693,13 +695,13 @@ class SkipDeferralFocusAndInfoTests(ReadingCase):
         home_checked = self.client.get(reverse("game_home")).content.decode()
         self.assertIn('data-testid="game-card-source"', home_checked)
         self.assertIn('<span class="digit-group">1</span> <span class="text-xs font-normal text-gray-500">checked</span>', home_checked)
-        self.assertIn('<span class="digit-group">15</span> pts', home_checked)
+        self.assertIn('<span class="digit-group">45</span> pts', home_checked)
 
         # Played with a scored check: shows check accuracy percentage and updated points
         self.check(self.anna, True)
         home_acc = self.client.get(reverse("game_home")).content.decode()
         self.assertIn('100% <span class="text-xs font-normal text-gray-500">accuracy</span>', home_acc)
-        self.assertIn('<span class="digit-group">30</span> pts', home_acc)
+        self.assertIn('<span class="digit-group">90</span> pts', home_acc)
 
         # Hidden when no open groups exist (not fact_game.available()), reverting game-split to sm:grid-cols-4
         KnowledgeOpenGroup.objects.all().delete()
@@ -707,4 +709,160 @@ class SkipDeferralFocusAndInfoTests(ReadingCase):
         home_closed = self.client.get(reverse("game_home")).content.decode()
         self.assertNotIn('data-testid="game-card-source"', home_closed)
         self.assertIn("sm:grid-cols-4", home_closed)
+
+
+class AntiCheatAndHygieneTests(ReadingCase):
+    """Audit guarantees: anti-cheat tuple symmetry, focus/unlock/group scoping, multi-true invalidation, and distractor hygiene."""
+
+    def setUp(self):
+        super().setUp()
+        KnowledgeOpenGroup.objects.create(subject="genus:Otherus")
+        cache.clear()
+
+    def test_modal_tuple_heuristic_cannot_distinguish_true_options_or_made_cards(self):
+        from collections import Counter
+
+        index = fact_game._Index()
+        adj = fact_game._Adjacency(index)
+        hits, real_cards, made_cards = 0, 0, 0
+        real_sigs, made_sigs = Counter(), Counter()
+
+        def option_signatures(opts):
+            sp_c = Counter(o["subject"] for o in opts)
+            pr_c = Counter((o["section"], o["predicate"]) for o in opts)
+            tg_c = Counter(o["text"].casefold() for o in opts)
+            return [(sp_c[o["subject"]], pr_c[(o["section"], o["predicate"])], tg_c[o["text"].casefold()]) for o in opts]
+
+        for trial in range(40):
+            FactGameAnswer.objects.filter(player=self.anna).delete()
+            row = fact_game._make(
+                self.anna, fact_game._Asked(self.anna), index, "species:T-1", "hosts",
+                fact_game.REAL, fact_id="h1", source_id=WOOD, style="mcq", level=4, adj=adj,
+            )
+            self.assertIsNotNone(row)
+            opts = row.shown["options"]
+            if len(opts) != 4:
+                continue
+            real_cards += 1
+            sigs = option_signatures(opts)
+            real_sigs[tuple(sorted(sigs))] += 1
+            # Every option on a symmetric 4-option card shares the exact same marginal-frequency vector
+            self.assertEqual(len(set(sigs)), 1, f"Asymmetric REAL card on trial {trial}: {sigs}")
+            # Modal-tuple heuristic (picking max-score option, tie-breaking to index 0) is near 25% chance
+            best_idx = max(range(len(opts)), key=lambda i: sum(sigs[i]))
+            if best_idx == row.shown["candidate_index"]:
+                hits += 1
+
+        for trial in range(30):
+            FactGameAnswer.objects.filter(player=self.ben).delete()
+            row = fact_game._make(
+                self.ben, fact_game._Asked(self.ben), index, "species:T-1", "hosts",
+                fact_game.MADE, fact_id="h1", source_id=WOOD, style="mcq", level=4, adj=adj,
+            )
+            self.assertIsNotNone(row)
+            opts = row.shown["options"]
+            if len(opts) != 4:
+                continue
+            made_cards += 1
+            sigs = option_signatures(opts)
+            made_sigs[tuple(sorted(sigs))] += 1
+            self.assertEqual(len(set(sigs)), 1, f"Asymmetric MADE card on trial {trial}: {sigs}")
+
+        self.assertGreaterEqual(real_cards, 30)
+        self.assertGreaterEqual(made_cards, 25)
+        self.assertLessEqual(hits / real_cards, 0.50, f"Modal-tuple solver too accurate: {hits}/{real_cards}")
+        # MADE cards use the same symmetric signature family as REAL cards
+        self.assertTrue(set(made_sigs.keys()).issubset(set(real_sigs.keys()) | {
+            ((2, 4, 2),) * 4, ((4, 2, 1),) * 4, ((4, 4, 1),) * 4, ((1, 4, 4),) * 4,
+        }))
+
+    def test_focus_unlocks_and_group_scope_distractors_strictly(self):
+        index = fact_game._Index()
+        adj = fact_game._Adjacency(index)
+        page = fact_game._Taxon("species:T-1", adj=adj)
+        h1 = KnowledgeFact.objects.get(pk="h1")
+
+        # 1. Explicit topic focus="hosts" completely suppresses diff_section
+        focused = fact_game._build_distractors(
+            page, h1, WOOD, 20, index, asked=fact_game._Asked(self.anna), level=4,
+            allowed_sections={"hosts", "places", "size"}, focus="hosts", adj=adj,
+        )
+        self.assertTrue(focused)
+        self.assertFalse(any(o.get("gen") == "diff_section" for o in focused))
+        self.assertTrue(all(o["section"] == "hosts" for o in focused))
+
+        # 2. Level 1 unlocked sections {"hosts", "places"} excludes locked "size"/"fungi"/"organisms"
+        l1 = fact_game._build_distractors(
+            page, h1, WOOD, 20, index, asked=fact_game._Asked(self.anna), level=1,
+            allowed_sections={"hosts", "places"}, focus="", adj=adj,
+        )
+        self.assertTrue(l1)
+        self.assertTrue(all(o["section"] in {"hosts", "places"} for o in l1))
+
+        # 3. Taxon group focus restricts other-species distractors to group_subjects (no Otherus when focused on Testus)
+        testus_subjects = {"species:T-1", "species:T-2", "species:T-3"}
+        grouped = fact_game._build_distractors(
+            page, h1, WOOD, 20, index, asked=fact_game._Asked(self.anna), level=4,
+            group_subjects=testus_subjects, adj=adj,
+        )
+        self.assertTrue(grouped)
+        self.assertTrue(all(o["subject"] in testus_subjects for o in grouped))
+
+    def test_multi_true_pending_invalidation_and_row_still_live_and_verify_preservation(self):
+        # 1. Editing a distractor species invalidates a pending MCQ card on T-1 whose options mention that species
+        opt_other = fact_game._build_option(
+            "species:T-3", "Testus tres", "hosts", "has_host", "Pinus radiata D.Don", "gbif:1", "Pinaceae",
+        )
+        pending = FactGameAnswer.objects.create(
+            player=self.anna, question="q-multi-1", kind="real", fact_id="h1", subject="species:T-1",
+            section="hosts", predicate="has_host", source_id=WOOD, source_shown=True,
+            shown={"name": "Testus unus", "style": "mcq", "options": [opt_other], "candidate_index": None,
+                   "statement": {"label": "Pinus radiata D.Don", "target": "gbif:1", "group": "Pinaceae", "text": "Pinus radiata"},
+                   "citation": "Wood (1990)", "where": "p. 12", "link": "https://example.org/wood",
+                   "source_kind": "paper", "aspect": "", "sex": ""},
+        )
+        self.add("Abies alba Mill.", source="https://doi.org/10.1234/wood", subject="species:T-3")
+        self.assertFalse(FactGameAnswer.objects.filter(pk=pending.pk).exists())
+
+        # 2. _row_still_live returns False if a stored distractor becomes true or the candidate fact was corrected
+        skipped = fact_game._make(
+            self.ben, fact_game._Asked(self.ben), fact_game._Index(), "species:T-1", "hosts",
+            fact_game.REAL, fact_id="h1", source_id=WOOD, style="mcq", level=1,
+        )
+        fact_game.answer(self.ben, skipped.pk, "skip")
+        skipped.refresh_from_db()
+        self.assertTrue(fact_game._row_still_live(skipped))
+        wrong_opt = next(o for i, o in enumerate(skipped.shown["options"]) if i != skipped.shown["candidate_index"] and o["section"] == "hosts")
+        self.add(wrong_opt["text"], source="https://doi.org/10.1234/wood", subject=wrong_opt["subject"])
+        self.assertFalse(fact_game._row_still_live(skipped))
+
+        # 3. Intentional style="verify" fallback pending row is preserved by _Asked (not wiped as legacy)
+        verify_row = self.hand(self.carla, fact_id="h2", source=SCHEDL)
+        verify_row.shown["style"] = "verify"
+        verify_row.save(update_fields=["shown"])
+        asked = fact_game._Asked(self.carla)
+        self.assertTrue(FactGameAnswer.objects.filter(pk=verify_row.pk).exists())
+        self.assertIn((verify_row.pk, "hosts"), asked.pending)
+
+    def test_distractor_hygiene_subdivision_country_higher_taxon_and_apart_intervals(self):
+        # 1. _apart rejects overlapping intervals and non-positive values
+        self.assertFalse(fact_game._apart("2.2–3.0 mm", ["2.0–2.5 mm"]))
+        self.assertFalse(fact_game._apart("0 mm", ["2.0–2.5 mm"]))
+        self.assertFalse(fact_game._apart("0–0 mm", ["2.0–2.5 mm"]))
+        self.assertTrue(fact_game._apart("4.0–4.5 mm", ["2.0–2.5 mm"]))
+
+        # 2. Subdivision distractor is rejected when its parent country is already recorded on the species
+        t1_page = fact_game._Taxon("species:T-1")
+        # T-1 has p1 = country:MX ("Mexico")
+        self.assertFalse(t1_page.fits("places", "subdivision", "Jalisco", "", "Mexico"))
+        self.assertTrue(t1_page.fits("places", "subdivision", "Bavaria", "", "Germany"))
+        sf = fact_game._SubjectFacts(["species:T-1"], {"places"})
+        self.assertFalse(sf.is_false("species:T-1", "places", "subdivision", "Jalisco", "subdivision:MX-JAL", "Mexico"))
+        self.assertTrue(sf.is_false("species:T-1", "places", "subdivision", "Bavaria", "subdivision:DE-BY", "Germany"))
+
+        # 3. Higher-taxon page.taken includes daughter species' facts so daughter hosts are not offered as false
+        adj = fact_game._Adjacency(fact_game._Index())
+        genus_page = fact_game._Taxon("genus:Testus", adj=adj)
+        self.assertIn("name:pinus radiata", genus_page.taken)
+        self.assertIn("name:picea abies", genus_page.taken)
 

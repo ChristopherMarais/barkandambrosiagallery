@@ -209,7 +209,8 @@ class LiteratureFocusTests(ReadingCase):
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, 'data-testid="fg-focus-btn"')
         self.assertContains(page, 'data-testid="fg-focus-dialog"')
-        self.assertContains(page, "Focus &middot; Otherini")
+        self.assertContains(page, 'fg-focus-btn-active')
+        self.assertContains(page, ">Otherini<")
         self.assertContains(page, 'name="group" value="tribe:Otherini"')
 
         # Initial POST /game/source/next/ returns an Otherus (tribe Otherini) statement
@@ -220,7 +221,7 @@ class LiteratureFocusTests(ReadingCase):
         # Clearing Focus on /game/unlocks/ also clears it on /game/source/ (no stale session filter)
         self.client.post(reverse("game_unlocks"), {"focus_rank": "", "focus_value": ""})
         page_after = self.client.get(reverse("fact_game"))
-        self.assertNotContains(page_after, "Focus &middot; Otherini")
+        self.assertNotContains(page_after, ">Otherini<")
         self.assertNotContains(page_after, 'name="group" value="tribe:Otherini"')
 
     def test_focus_without_open_facts_shows_clear_focus_button_and_syncs_clearing(self):

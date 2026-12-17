@@ -97,7 +97,7 @@ def reading_release():
     return tables
 
 
-WORK, BONUS, COST = 15, 5, -35.0   # the defaults: reading, settled your way, a check missed
+WORK, BONUS, COST = 45, 15, -45.0   # the defaults: reading, settled your way, a check missed
 
 
 def scored(row):
@@ -313,9 +313,9 @@ class ClickingThroughTests(ReadingCase):
     def test_the_numbers_are_settings(self):
         self.assertTrue(self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL).paid)   # of her last four, two were right
         self.assertEqual(scored(self.ask(self.ben, "yes", fact_id="h2", source=SCHEDL)), 10)
-        self.assertEqual(scored(self.check(self.ben, False)), -23.33)
+        self.assertEqual(scored(self.check(self.ben, False)), -10.0)
         self.settle()
-        self.assertEqual(self.totals(self.ben), (2, 1, 0, round(14 - 23.33, 2)))
+        self.assertEqual(self.totals(self.ben), (2, 1, 0, round(14 - 10.0, 2)))
 
 
 class UpdatedFactsTests(ReadingCase):

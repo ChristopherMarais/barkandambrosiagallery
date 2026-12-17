@@ -834,24 +834,6 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         res_page = self.client.get(reverse("morph_game"))
         self.assertEqual(res_page.status_code, 200)
         self.assertTrue(res_page.context["available"])
-        html = res_page.content.decode()
-        # Full-viewport play shell suppresses site tabs and preloads the first card directly on GET
-        self.assertNotIn('data-testid="section-tabs-bar"', html)
-        self.assertNotIn('data-testid="mobile-section-tabs"', html)
-        for marker in (
-            '<h1 class="page-title">Morphology</h1>',
-            'data-testid="mg-header"',
-            'data-testid="mg-exit"',
-            f'href="{reverse("game_home")}"',
-            'data-testid="mg-level-bar"',
-            'data-testid="mg-goal-chip"',
-            'data-mg-preloaded="1"',
-        ):
-            self.assertIn(marker, html)
-        self.assertEqual(MorphGameAnswer.objects.filter(player=self.player, choice="").count(), 1)
-        # Reloading GET reuses the same pending card without creating duplicates
-        self.client.get(reverse("morph_game"))
-        self.assertEqual(MorphGameAnswer.objects.filter(player=self.player, choice="").count(), 1)
 
         res_next = self.client.post(reverse("morph_game_next"), {"submode": "locate", "region": "thorax"})
         self.assertEqual(res_next.status_code, 200)
@@ -859,9 +841,7 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         self.assertIn("card", body_next)
         self.assertIn("focus_label", body_next)
 
-        pending = MorphGameAnswer.objects.filter(
-            player=self.player, choice="", format=MorphGameAnswer.Format.CHECK_PHOTO, body_region="thorax",
-        ).latest("pk")
+        pending = MorphGameAnswer.objects.filter(player=self.player, choice="").first()
         self.assertIsNotNone(pending)
 
         res_ans = self.client.post(
@@ -873,16 +853,12 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         self.assertIn("card", body_ans)
         self.assertIn("stats", body_ans)
         self.assertIn("events", body_ans)
-        self.assertIn("progress", body_ans)
-        self.assertEqual(set(body_ans["progress"]), {"today", "goal", "goal_met", "level_pct"})
 
         # Also exercise Match the Beetle question + result rendering end-to-end
         res_match = self.client.post(reverse("morph_game_next"), {"submode": "match", "region": "thorax"})
         self.assertEqual(res_match.status_code, 200)
         self.assertIn("mg-match-card", res_match.json()["card"])
-        pending_match = MorphGameAnswer.objects.filter(
-            player=self.player, choice="", format=MorphGameAnswer.Format.MATCH_BEETLE, body_region="thorax",
-        ).latest("pk")
+        pending_match = MorphGameAnswer.objects.filter(player=self.player, choice="").first()
         self.assertIsNotNone(pending_match)
         res_match_ans = self.client.post(
             reverse("morph_game_answer"),
@@ -890,58 +866,6 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         )
         self.assertEqual(res_match_ans.status_code, 200)
         self.assertIn("mg-match-results", res_match_ans.json()["card"])
-
-    def test_morph_fullscreen_shell_mode_order_prefetch_and_seed_chrome(self):
-        from django.conf import settings
-
-        self._seed_four_species()
-        self.client.force_login(self.curator)
-        with mock.patch("beetlesgallery.beetles_app.fact_game.available", return_value=True):
-            html = self.client.get(reverse("morph_game")).content.decode()
-        bar_start = html.index('data-testid="mg-mode-bar"')
-        bar_end = html.index("</nav>", bar_start)
-        bar = html[bar_start:bar_end]
-        self.assertLess(bar.index(">Morphology<"), bar.index(">Fact Check<"))
-        self.assertNotIn('data-testid="mg-seed-link"', html)
-        self.assertNotIn("Seed pins", html)
-
-        # Curator seed workspace keeps standard site chrome (not the fixed full-viewport play shell)
-        seed_html = self.client.get(reverse("morph_game_seed")).content.decode()
-        self.assertIn('id="morph-seed"', seed_html)
-        self.assertNotIn('id="morph-game"', seed_html)
-        self.assertIn('data-testid="section-tabs-bar"', seed_html)
-
-        root = Path(settings.BASE_DIR) / "beetlesgallery"
-        js = (root / "static/js/morph_game.js").read_text(encoding="utf-8")
-        css = (root / "static/css/morph_game.css").read_text(encoding="utf-8")
-        tpl = (root / "templates/beetles/morph_game.html").read_text(encoding="utf-8")
-        for needle in (
-            "function prefetchNext()",
-            "function consumeNext()",
-            "function clearPrefetch()",
-            "function warmCardImages(",
-            'data-mg-preloaded',
-            'event.key === "Escape"',
-            'data-home-url',
-        ):
-            self.assertIn(needle, js)
-        for needle in (
-            "#morph-game.mg-page",
-            "position: fixed",
-            "z-index: 60",
-            ".mg-header",
-            ".mg-exit",
-            ".mg-play-grid--locate",
-            ".mg-play-grid--match",
-            "calc(100dvh - 15rem)",
-        ):
-            self.assertIn(needle, css)
-        for blk in (
-            "{% block site_notice %}{% endblock %}",
-            "{% block mobile_header_tabs %}{% endblock %}",
-            "{% block section_tabs %}{% endblock %}",
-        ):
-            self.assertIn(blk, tpl)
 
     def test_game_home_shows_morphology_card_only_when_available(self):
         self.client.force_login(self.player)

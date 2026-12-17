@@ -20,18 +20,25 @@
 
   <header class="fg-header" data-testid="fg-header">
     <a href="{% url 'game_home' %}" id="fg-exit" data-testid="fg-exit" class="fg-exit hit-area" aria-label="Exit the game">
-      <i class="fi fi-rr-cross-small" aria-hidden="true"></i><span class="sr-only">Exit</span><kbd class="kbd">Esc</kbd>
+      <i class="fi fi-rr-cross-small" aria-hidden="true"></i><span class="sr-only">Exit</span><kbd class="kbd" aria-hidden="true">Esc</kbd>
     </a>
     <div class="fg-header-center">
       <h1 class="page-title">Fact Check</h1>
-      <div id="fg-focus-line" class="fg-focus-line"{% if not focus_summary %} hidden{% endif %}>{{ focus_summary }}</div>
     </div>
     <div class="fg-header-right">
-      <span id="fg-goal-chip" class="fg-goal-chip{% if goal_met %} fg-goal-met{% endif %}" data-testid="fg-goal-chip" title="Today's progress toward your daily goal">
-        <i class="fi fi-rr-flame" aria-hidden="true"></i>
-        <span id="fg-goal-text">{{ today_done }}/{{ today_goal }}</span>
-        <i class="fi fi-rr-check fg-goal-check"{% if not goal_met %} hidden{% endif %} aria-hidden="true"></i>
+      <span id="fg-goal-chip" class="fg-goal-chip{% if goal_met %} lit scale-chip-{{ streak_step }}{% if streak_step == 'excellent' %} scale-glow{% endif %}{% endif %}" data-testid="fg-goal-chip" data-streak="{{ streak }}" title="{{ streak }}-day streak. {{ today_done }} of {{ today_goal }} beetles today.{% if goal_met %} Today's goal done!{% endif %}">
+        <i id="fg-goal-flame" class="fi fi-rr-flame fg-goal-flame scale-{{ streak_step }}" aria-hidden="true"></i>
+        <span id="fg-goal-text">{{ today_done }} today &middot; goal {{ today_goal }}</span>
+        <i id="fg-goal-check" class="fi fi-rr-check fg-goal-check"{% if not goal_met %} hidden{% endif %} aria-hidden="true"></i>
       </span>
+      {% if available %}
+      <button type="button" id="fg-history-btn" data-testid="fg-history-btn"
+        data-info-dialog-open="fg-history-dialog" aria-haspopup="dialog" aria-controls="fg-history-dialog"
+        class="btn-secondary btn-info-icon h-9 w-9 p-0 justify-center hit-area"
+        title="Reading stats and recent answers" aria-label="Reading stats and recent answers">
+        <i class="fi fi-rr-stats text-base" aria-hidden="true"></i>
+      </button>
+      {% endif %}
       {% include "beetles/includes/info_button.html" with dialog_id="fg-info-dialog" btn_id="fg-info-btn" testid="fg-info-btn" label="How Fact Check works" %}
     </div>
   </header>
@@ -40,14 +47,14 @@
     <div id="fg-level-bar" class="fg-level-fill" data-testid="fg-level-bar" style="width:{{ level_pct }}%"></div>
   </div>
 
-  {% if available %}
-  {# In-game mode bar + Focus button matching game_play.html (easiest -> hardest: Morphology before Fact Check) #}
+  {# In-game mode bar + Focus button matching game_play.html (always visible so players can switch modes) #}
   <div class="fg-toolbar" data-testid="fg-toolbar">
     <nav class="fg-modes" aria-label="Game modes" data-testid="fg-mode-bar">
       <button type="button" data-fg-mode="both" data-unlocked="{% if choose_game %}1{% else %}0{% endif %}" data-lock="Choosing your game unlocks at level {{ choose_game_level }}." class="fg-mode-all{% if not choose_game %} fg-mode-locked{% endif %}">
         {% if choose_game %}<i class="fi fi-rr-shuffle" aria-hidden="true"></i>{% else %}<i class="fi fi-rr-lock" aria-hidden="true"></i>{% endif %}All modes
       </button>
       <div class="fg-mode-group">
+        {% if orient_url %}<a href="{{ orient_url }}" data-testid="fg-mode-orient" class="fg-mode-btn">Orientation</a>{% endif %}
         {% for m in play_modes %}
         <button type="button" data-fg-mode="{{ m.key }}" data-unlocked="{% if m.unlocked %}1{% else %}0{% endif %}" data-choose="{% if choose_game %}1{% else %}0{% endif %}" data-lock="{% if not m.unlocked %}{{ m.name }} unlocks at level {{ m.level }}.{% endif %}" class="fg-mode-btn{% if not m.unlocked %} fg-mode-locked{% endif %}">
           {% if not m.unlocked %}<i class="fi fi-rr-lock" aria-hidden="true"></i>{% endif %}{{ m.name }}
@@ -57,12 +64,13 @@
         <span class="fg-mode-btn fg-mode-active" aria-current="page">Fact Check</span>
       </div>
     </nav>
+    {% if available %}
     <button type="button" id="fg-focus-btn" data-testid="fg-focus-btn" class="fg-focus-btn{% if focus_summary %} fg-focus-btn-active{% endif %}" aria-haspopup="dialog" aria-controls="fg-focus-dialog" title="Focus on a fact type or beetle group">
       <i class="fi fi-rr-bullseye" aria-hidden="true"></i>
-      <span id="fg-focus-btn-label" class="fg-focus-btn-label">{% if focus_summary %}Focus &middot; {{ focus_summary }}{% else %}Focus{% endif %}</span>
+      <span id="fg-focus-btn-label" class="fg-focus-btn-label">{% if focus_summary %}{{ focus_summary }}{% else %}Focus{% endif %}</span>
     </button>
+    {% endif %}
   </div>
-  {% endif %}
 
   <div id="fg-toasts" class="fg-toasts" aria-live="polite" aria-atomic="false"></div>
 
@@ -79,10 +87,26 @@
       {% else %}
       <p class="fg-none" data-testid="fg-nothing">There is nothing to read yet. Statements appear here once the facts of a group of beetles are open.</p>
       {% endif %}
-
-      <section id="fg-reading" class="fg-reading">{% include "beetles/includes/fact_game_reading.html" %}</section>
     </div>
   </div>
+
+  {% if available %}
+  <dialog id="fg-history-dialog" class="page-info-dialog fg-history-dialog" data-testid="fg-history-dialog" aria-labelledby="fg-history-title">
+    <div class="page-info-head">
+      <h2 id="fg-history-title" class="page-info-title">Reading stats &amp; history</h2>
+      <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close">
+        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="page-info-body">
+      <section id="fg-reading" class="fg-reading">{% include "beetles/includes/fact_game_reading.html" %}</section>
+    </div>
+    <div class="page-info-foot fg-info-foot">
+      <a href="{% url 'game_report' %}" class="fg-link">Full report</a>
+      <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
+    </div>
+  </dialog>
+  {% endif %}
 
   <dialog id="fg-info-dialog" class="page-info-dialog" data-testid="fg-info-dialog" aria-labelledby="fg-info-title">
     <div class="page-info-head">
@@ -107,11 +131,11 @@
         </div>
         <div>
           <dt>Points, checks &amp; recall</dt>
-          <dd>Reading earns {{ n.read }} points (+{{ n.bonus }} when later settled your way). Some cards are checks (known facts or decoys): missing a certain check costs {{ n.cost }} points. Settled facts return after {{ n.recall_days }} day{{ n.recall_days|pluralize }} as memory checks (+{{ n.recall }} points, no penalty if missed).</dd>
+          <dd>Reading earns {{ n.read }} pts (+{{ n.bonus }} pts when later settled your way). Some cards are checks (known facts or decoys): missing a certain check costs {{ n.cost }} pts. Settled facts return after {{ n.recall_days }} day{{ n.recall_days|pluralize }} as memory checks (+{{ n.recall }} pts, no penalty if missed).</dd>
         </div>
         <div>
           <dt>Keyboard shortcuts</dt>
-          <dd>Use <strong>1&ndash;5</strong> or <strong>Up/Down</strong> (<strong>W/S</strong>) to pick an option, <strong>Enter</strong> or <strong>Space</strong> to submit or continue, <strong>O</strong> to open the source, <strong>X</strong> (or <strong>Backspace</strong>/<strong>Delete</strong>/<strong>End</strong>) to skip, and <strong>Esc</strong> to close or exit.</dd>
+          <dd>Use <strong>1 to 5</strong> or <strong>Up/Down</strong> (<strong>W/S</strong>) to pick an option, <strong>Enter</strong> or <strong>Space</strong> to submit or continue, <strong>O</strong> to open the source, <strong>X</strong> (or <strong>Backspace</strong>/<strong>Delete</strong>/<strong>End</strong>) to skip, and <strong>Esc</strong> to close or exit.</dd>
         </div>
       </dl>
     </div>
@@ -129,7 +153,7 @@
   <dialog id="fg-focus-dialog" class="fg-dialog" data-testid="fg-focus-dialog" aria-labelledby="fg-focus-dialog-title">
     <div class="fg-dialog-head">
       <h2 id="fg-focus-dialog-title">Focus</h2>
-      <button type="button" id="fg-focus-close" class="fg-dialog-close hit-area" aria-label="Close"><i class="fi fi-rr-cross" aria-hidden="true"></i></button>
+      <button type="button" id="fg-focus-close" class="fg-dialog-close hit-area" aria-label="Close"><i class="fi fi-rr-cross text-xs" aria-hidden="true"></i></button>
     </div>
     <div class="fg-dialog-body">
       <div class="fg-dialog-field">

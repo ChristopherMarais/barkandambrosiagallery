@@ -2,132 +2,13 @@
    Minimalist light theme matching docs/design_theme.md: crisp white surfaces, neutral greys, semantic color only
    (green = hit/confirmed/target, red = miss/error, amber = flagged/active). Phone-first with >=44px tap targets. */
 
-#morph-game.mg-page {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    display: flex;
-    flex-direction: column;
-    background: #fff;
-    height: 100vh;
-    height: 100dvh;
-    max-width: none;
-    overflow: hidden;
-}
-body.consent-showing #morph-game.mg-page { bottom: var(--consent-h, 0px); }
-
+.mg-page { max-width: 48rem; }
 .mg-seed-page { max-width: 68rem; }
 .mg-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .mg-tap { min-height: 2.75rem; }
 
-/* Top 56px immersive game header matching game_play.html */
-.mg-header {
-    position: relative;
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    height: 3.5rem;
-    padding: 0 0.75rem;
-    border-bottom: 1px solid #e5e7eb;
-    background: #fff;
-}
-.mg-exit {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 2.5rem;
-    min-width: 2.5rem;
-    padding: 0 0.5rem;
-    border: 1px solid #d1d5db;
-    border-radius: 9999px;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    line-height: 1;
-    color: #111827;
-    background: #fff;
-    text-decoration: none;
-    transition: border-color 0.15s ease;
-}
-.mg-exit:hover { border-color: #6b7280; }
-.mg-exit > i { display: flex; align-items: center; justify-content: center; width: 1.125rem; height: 1.125rem; font-size: 1.125rem; line-height: 1; }
-.mg-exit > i::before { display: block; line-height: 1; }
-.mg-kbd {
-    display: none;
-    align-items: center;
-    justify-content: center;
-    min-width: 1.25rem;
-    height: 1.25rem;
-    padding: 0 0.3rem;
-    border: 1px solid currentColor;
-    border-radius: 0.3rem;
-    font-size: 0.625rem;
-    font-weight: 600;
-    line-height: 1;
-    opacity: 0.55;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-@media (pointer: fine) {
-    .mg-exit { gap: 0.375rem; padding: 0 0.625rem 0 0.375rem; }
-    .mg-kbd { display: inline-flex; }
-}
-
-.mg-header-center { flex: 1 1 0; min-width: 0; text-align: center; line-height: 1.2; }
-.mg-header-center .page-title {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 600;
-    line-height: 1.25;
-    letter-spacing: -0.015em;
-    color: #111827;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.mg-focus-line {
-    font-size: 0.6875rem;
-    color: #6b7280;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.mg-focus-line[hidden] { display: none; }
-
-.mg-header-right { flex-shrink: 0; display: inline-flex; align-items: center; gap: 0.375rem; }
-.mg-goal-chip {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.25rem;
-    height: 2rem;
-    padding: 0 0.625rem;
-    border-radius: 9999px;
-    background: #f3f4f6;
-    font-size: 0.75rem;
-    font-weight: 600;
-    line-height: 1;
-    color: #4b5563;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-.mg-goal-chip.mg-goal-met { background: #dcfce7; color: #166534; }
-.mg-goal-check[hidden] { display: none; }
-
-/* Thin 4px level progress bar directly under header (matches game_play.html) */
-.mg-level-track { flex: none; height: 0.25rem; background: #e5e7eb; }
-.mg-level-fill { height: 100%; background: #374151; transition: width 0.5s ease; }
-
 /* Top mode bar matching game_play.html and fact_game.html, with compact Focus button */
-.mg-toolbar {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.375rem 0.75rem;
-    border-bottom: 1px solid #e5e7eb;
-    background: #fff;
-}
+.mg-toolbar { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 1rem; }
 .mg-modes { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; gap: 0.375rem; overflow-x: auto; padding-bottom: 0.125rem; font-size: 0.875rem; font-weight: 600; scrollbar-width: none; }
 .mg-modes::-webkit-scrollbar { display: none; }
 .mg-mode-all { display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; flex: none; height: 2.5rem; padding: 0 0.625rem; border: 1px dashed #9ca3af; border-radius: 0.5rem; background: #fff; color: #4b5563; line-height: 1.2; white-space: nowrap; cursor: pointer; }
@@ -144,48 +25,18 @@ body.consent-showing #morph-game.mg-page { bottom: var(--consent-h, 0px); }
 .mg-focus-btn.is-active { background: #f3f4f6; border-color: #6b7280; color: #111827; }
 .mg-focus-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Spacious full-viewport scrollable play stage */
-.mg-stage {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    background: #f9fafb;
-}
-.mg-stage-inner {
-    max-width: 78rem;
-    margin: 0 auto;
-    padding: 0.625rem 0.75rem 2rem;
-}
-
-/* Page title row (used by morph_seed.html) */
+/* Page title row */
 .mg-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; }
 .mg-head .page-title { margin-bottom: 0; }
 .mg-head-actions { display: inline-flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
-.mg-seed-link { height: 2.25rem; padding: 0 0.625rem; font-size: 0.8125rem; white-space: nowrap; }
+.mg-seed-link { height: 2.25rem; padding: 0 0.75rem; font-size: 0.8125rem; }
 
 /* Sub-mode segmented toggle */
-.mg-submode-row { display: flex; align-items: center; margin-bottom: 0.75rem; }
-.mg-submode-bar { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.25rem; border-radius: 0.5rem; background: #e5e7eb; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.mg-submode-bar { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.25rem; margin-bottom: 1rem; border-radius: 0.5rem; background: #f3f4f6; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .mg-submode-bar::-webkit-scrollbar { display: none; }
 .mg-submode-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 2.25rem; padding: 0.35rem 0.85rem; border: 0; border-radius: 0.375rem; background: transparent; color: #4b5563; font-size: 0.875rem; font-weight: 600; white-space: nowrap; transition: background-color 0.15s, color 0.15s; }
 .mg-submode-btn:hover:not(.mg-submode-active) { color: #111827; }
 .mg-submode-active { background: #fff; color: #111827; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }
-
-/* Responsive 2-column desktop play grid (photo / 2x2 grid on left, prompt + choices + actions on right) */
-.mg-play-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    grid-template-areas:
-        "prompt"
-        "media"
-        "side";
-    gap: 0.75rem;
-    align-items: start;
-}
-.mg-area-prompt { grid-area: prompt; min-width: 0; }
-.mg-area-media { grid-area: media; min-width: 0; }
-.mg-area-side { grid-area: side; min-width: 0; }
 
 /* Main interactive card */
 .mg-card { padding: 1rem; border: 1px solid #e5e7eb; border-radius: 1rem; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03); }
@@ -359,14 +210,13 @@ body.consent-showing #morph-game.mg-page { bottom: var(--consent-h, 0px); }
 .mg-toast-close:hover { color: #fff; }
 
 /* Player stats section */
-.mg-stats { margin-top: 1.5rem; }
+.mg-stats { margin-top: 1.75rem; }
 .mg-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 0; }
-.mg-totals > div { padding: 0.75rem; border: 1px solid #e5e7eb; border-radius: 0.875rem; background: #fff; }
+.mg-totals > div { padding: 0.75rem; border: 1px solid #f3f4f6; border-radius: 0.875rem; background: #f9fafb; }
 .mg-totals dt { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: #6b7280; }
 .mg-totals dd { margin: 0.25rem 0 0; font-size: 1.125rem; font-weight: 700; color: #111827; font-variant-numeric: tabular-nums; }
-.mg-last { margin: 0.75rem 0 0; padding: 0; list-style: none; border: 1px solid #e5e7eb; border-radius: 0.875rem; background: #fff; overflow: hidden; }
-.mg-last li { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.625rem 0.875rem; border-top: 1px solid #f3f4f6; font-size: 0.875rem; color: #374151; }
-.mg-last li:first-child { border-top: 0; }
+.mg-last { margin: 0.75rem 0 0; padding: 0; list-style: none; }
+.mg-last li { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.625rem 0; border-top: 1px solid #f3f4f6; font-size: 0.875rem; color: #374151; }
 .mg-last-what { min-width: 0; overflow-wrap: anywhere; }
 .mg-last-sub { color: #6b7280; font-size: 0.8125rem; }
 .mg-last-pts { flex: none; text-align: right; color: #6b7280; font-variant-numeric: tabular-nums; }
@@ -433,11 +283,10 @@ body.consent-showing #morph-game.mg-page { bottom: var(--consent-h, 0px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .mg-toast, .mg-level-fill, .mg-photo-canvas, .mg-lightbox-img, #mg-card[aria-busy="true"], .mg-card[aria-busy="true"] { transition: none; }
+    .mg-toast, .mg-photo-canvas, .mg-lightbox-img, #mg-card[aria-busy="true"], .mg-card[aria-busy="true"] { transition: none; }
 }
 
 @media (min-width: 40rem) {
-    .mg-stage-inner { padding: 0.75rem 1.25rem 2rem; }
     .mg-card { padding: 1.35rem; }
     .mg-actions .btn-main { flex: 0 1 auto; }
     .mg-actions .btn-secondary, .mg-actions .btn-primary { flex: 0 1 auto; }
@@ -446,31 +295,4 @@ body.consent-showing #morph-game.mg-page { bottom: var(--consent-h, 0px); }
 
 @media (min-width: 56rem) {
     .mg-seed-grid { grid-template-columns: minmax(0, 1.35fr) minmax(18rem, 0.9fr); gap: 1.25rem; }
-}
-
-@media (min-width: 64rem) {
-    .mg-play-grid--locate {
-        grid-template-columns: minmax(0, 1.35fr) minmax(20rem, 0.9fr);
-        grid-template-rows: auto 1fr;
-        grid-template-areas:
-            "media prompt"
-            "media side";
-        gap: 0.75rem 1.5rem;
-    }
-    .mg-play-grid--match {
-        grid-template-columns: minmax(0, 1.45fr) minmax(19rem, 0.85fr);
-        grid-template-rows: auto 1fr;
-        grid-template-areas:
-            "media prompt"
-            "media side";
-        gap: 0.75rem 1.5rem;
-    }
-    .mg-play-grid .mg-photo-wrap { margin-bottom: 0; min-height: 22rem; }
-    .mg-play-grid .mg-photo-img { max-height: calc(100vh - 15rem); max-height: calc(100dvh - 15rem); }
-    .mg-play-grid .mg-step-bar { margin-bottom: 0; }
-    .mg-play-grid--locate .mg-pin-legend { margin-top: 0.5rem; margin-bottom: 0; }
-    .mg-play-grid--match .mg-match-frame { max-height: calc((100dvh - 18rem) / 2); }
-    .mg-play-grid .mg-actions { margin-top: 0.875rem; }
-    .mg-play-grid .mg-actions .btn-main,
-    .mg-play-grid .mg-actions .btn-primary { flex: 1 1 100%; }
 }

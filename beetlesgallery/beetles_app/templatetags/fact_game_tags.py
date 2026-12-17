@@ -6,6 +6,7 @@ from django import template
 from beetlesgallery.beetles_app import fact_game, fact_game_scores, game_rewards
 from beetlesgallery.beetles_app.game_scoring import wrong_cost
 from beetlesgallery.beetles_app.fact_game_models import FactGameReader
+from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
 register = template.Library()
 
@@ -30,7 +31,7 @@ def source_game_numbers():
     work, (last, share, _) = fact_game_scores.work_points(), fact_game_scores.guard()
     return {
         "read": round(work),
-        "cost": round(work * wrong_cost()),
+        "cost": round(work * min(wrong_cost(), 1.0)),
         "bonus": round(fact_game_scores.settled_bonus()),
         "recall": round(fact_game_scores.recall_points_worth()),
         "recall_days": fact_game.recall_delay_days(),
@@ -42,9 +43,12 @@ def source_game_numbers():
 
 @register.filter
 def signed_points(value):
-    """80.0 -> "+80", -46.67 -> "−47", 0 -> "0": points as a player reads them."""
+    """1200.0 -> "+1\u202f200", -45.0 -> "−45", 0 -> "0": points formatted with thin-space digit groups."""
     try:
         whole = round(float(value))
     except (TypeError, ValueError):
         return ""
-    return f"+{whole}" if whole > 0 else f"−{-whole}" if whole < 0 else "0"
+    if whole == 0:
+        return "0"
+    grouped = digit_groups_text(abs(whole))
+    return f"+{grouped}" if whole > 0 else f"−{grouped}"

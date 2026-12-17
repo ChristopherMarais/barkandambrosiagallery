@@ -17,13 +17,14 @@ from datetime import timedelta
 
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Exists, OuterRef, Q, Sum
 from django.urls import reverse
 from django.utils import timezone
 
 from . import fact_game_rules as rules
 from . import fact_game_scores as scores
 from . import knowledge_people
+from .areas import GAME_FLAG, has_area
 from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
 from .game import game_setting
 from .knowledge_edits import LIVE, put_on
@@ -52,6 +53,9 @@ RECALL_SHARE = 0.25   # chance a due recall check is mixed into Fact Check
 CHECKS_NEW, CHECKS_KNOWN = 0.30, 0.15
 NEW_READER = 10
 INDEX_SECONDS = 600   # how long the list of open species with facts is kept
+ADJACENCY_SECONDS = 86400   # 24h TTL for cached KG adjacency graph (also kept process-local per worker)
+MAX_MAKE_ATTEMPTS = 16      # cap total _make() attempts per next_question() call
+SEEN_FALSE_RECENT = 200     # extract seen_false only from the player's latest reading rows
 TRIES = 6             # taxa looked at for one statement before giving up
 LOOK_AT = 12          # facts of one taxon whose sources are looked up, a few at a time
 AT_A_TIME = 4
@@ -179,10 +183,14 @@ def _target_group_key(section, grain, group, region, aspect):
     return (group or "").casefold()
 
 
+_ADJACENCY_LOCAL = (None, None)   # per-worker process-local ((cache_key, ver), payload) cache
+
+
 class _Adjacency:
     """
-    Compact cached KG adjacency index stored in Django's cache (keyed on open groups + release/edit stamps,
-    TTL INDEX_SECONDS) for fast, similarity-grounded 3-element (Taxon, Relationship, Target) distractor generation:
+    Compact cached KG adjacency index stored in both a per-worker process-local slot and Django's Redis cache
+    (24h TTL, single-flight build lock + stale-while-revalidate fallback, keyed on open groups + release/edit stamps)
+    for fast, similarity-grounded 3-element (Taxon, Relationship, Target) distractor generation:
       - Taxon neighborhood: species_to_group (genus, tribe, subfamily), genus_to_species (sister species),
         tribe_to_species (nearby tribe species), higher_to_daughters (daughter species for higher-taxon facts).
       - Target neighborhood: target_groups[(section, group_key)] (plants by botanical family, fungi by family,
@@ -191,6 +199,7 @@ class _Adjacency:
     """
 
     def __init__(self, index=None):
+        global _ADJACENCY_LOCAL
         groups = index.groups if index is not None else tuple(sorted(KnowledgeOpenGroup.objects.values_list("pk", flat=True)))
         self.species_names = {}
         self.species_to_group = {}
@@ -200,26 +209,69 @@ class _Adjacency:
         self.target_groups = {}
         self.targets_by_section = {}
         self.from_cache = False
+        self.from_local = False
         if not groups:
             return
+        stamps = cache.get_many([scores.RELEASE_SEEN, scores.FACTS_EDITED])
         stamp = "|".join([
-            str(cache.get(scores.RELEASE_SEEN)),
-            str(cache.get(scores.FACTS_EDITED)),
+            str(stamps.get(scores.RELEASE_SEEN)),
+            str(stamps.get(scores.FACTS_EDITED)),
             *groups,
         ])
-        key = "fact_game:adjacency:v1:" + hashlib.sha1(stamp.encode()).hexdigest()[:20]
-        cached = cache.get(key)
-        if cached is not None:
-            self.species_names = cached["species_names"]
-            self.species_to_group = cached["species_to_group"]
-            self.genus_to_species = cached["genus_to_species"]
-            self.tribe_to_species = cached["tribe_to_species"]
-            self.higher_to_daughters = cached["higher_to_daughters"]
-            self.target_groups = cached["target_groups"]
-            self.targets_by_section = cached["targets_by_section"]
+        key = "fact_game:adjacency:v2:" + hashlib.sha1(stamp.encode()).hexdigest()[:20]
+        ver_key = key + ":v"
+        lock_key = key + ":lock"
+        stale_key = "fact_game:adjacency:stale:v2:" + hashlib.sha1("|".join(groups).encode()).hexdigest()[:20]
+
+        ver = cache.get(ver_key)
+        local_tag, local_payload = _ADJACENCY_LOCAL
+        if ver is not None and local_tag == (key, ver) and local_payload is not None:
+            self._load(local_payload)
             self.from_cache = True
+            self.from_local = True
             return
 
+        if ver is not None:
+            cached = cache.get(key)
+            if cached is not None:
+                _ADJACENCY_LOCAL = ((key, ver), cached)
+                self._load(cached)
+                self.from_cache = True
+                return
+
+        # Cold miss: single-flight lock + stale-while-revalidate fallback to prevent stampedes
+        got_lock = cache.add(lock_key, 1, 60)
+        if not got_lock:
+            stale = cache.get(stale_key)
+            if stale is not None:
+                self._load(stale)
+                self.from_cache = True
+                return
+
+        try:
+            payload = self._build()
+            new_ver = timezone.now().isoformat()
+            cache.set(key, payload, ADJACENCY_SECONDS)
+            cache.set(stale_key, payload, ADJACENCY_SECONDS)
+            cache.set(ver_key, new_ver, ADJACENCY_SECONDS)
+            cache.set(scores.ADJACENCY_WARM, 1, ADJACENCY_SECONDS)
+            _ADJACENCY_LOCAL = ((key, new_ver), payload)
+            self._load(payload)
+        finally:
+            if got_lock:
+                cache.delete(lock_key)
+
+    def _load(self, payload):
+        self.species_names = payload["species_names"]
+        self.species_to_group = payload["species_to_group"]
+        self.genus_to_species = payload["genus_to_species"]
+        self.tribe_to_species = payload["tribe_to_species"]
+        self.higher_to_daughters = payload["higher_to_daughters"]
+        self.target_groups = payload["target_groups"]
+        self.targets_by_section = payload["targets_by_section"]
+
+    @staticmethod
+    def _build():
         # 1. Taxon neighborhood map (1 lightweight query)
         species_names = {}
         species_to_group = {}
@@ -315,7 +367,7 @@ class _Adjacency:
             if merged:
                 targets_by_section[sec] = tuple(merged)
 
-        payload = {
+        return {
             "species_names": species_names,
             "species_to_group": species_to_group,
             "genus_to_species": {k: tuple(v) for k, v in genus_to_species.items()},
@@ -324,14 +376,6 @@ class _Adjacency:
             "target_groups": {k: tuple(v) for k, v in target_groups.items()},
             "targets_by_section": targets_by_section,
         }
-        cache.set(key, payload, INDEX_SECONDS)
-        self.species_names = payload["species_names"]
-        self.species_to_group = payload["species_to_group"]
-        self.genus_to_species = payload["genus_to_species"]
-        self.tribe_to_species = payload["tribe_to_species"]
-        self.higher_to_daughters = payload["higher_to_daughters"]
-        self.target_groups = payload["target_groups"]
-        self.targets_by_section = payload["targets_by_section"]
 
     def daughters(self, subject):
         """Daughter species subjects when ``subject`` is a higher taxon (genus/tribe/subfamily)."""
@@ -409,19 +453,27 @@ def _option_key(subject, section, label, target="", group="", aspect=""):
 
 class _Asked:
     def __init__(self, player, extra_closed=None):
-        rows = list(FactGameAnswer.objects.filter(player=player).order_by("pk")
-                    .values_list("pk", "question", "fact_id", "source_id", "subject", "section", "choice", "proof",
-                                 "round", "source_shown", "answered_at", "created_at", "shown", "kind"))
-        # Never reuse stale legacy non-recall pending rows that lack MCQ options: delete them cleanly so
-        # players who opened Fact Check before the MCQ overhaul immediately get a fresh multiple-choice card.
-        stale_legacy_pks = [
-            row[0] for row in rows
-            if not row[6] and row[9] and not (row[12] or {}).get("options")
-        ]
-        if stale_legacy_pks:
-            FactGameAnswer.objects.filter(pk__in=stale_legacy_pks, choice="").delete()
-            stale_set = set(stale_legacy_pks)
-            rows = [row for row in rows if row[0] not in stale_set]
+        self.player = player
+        base_qs = FactGameAnswer.objects.filter(player=player)
+        # Narrow scalar query (never loads historical `shown` JSONB across all past rows)
+        rows = list(
+            base_qs.order_by("pk").values_list(
+                "pk", "question", "fact_id", "source_id", "subject", "section",
+                "choice", "proof", "round", "source_shown", "answered_at", "created_at",
+            )
+        )
+        # Only inspect `shown` on unanswered reading rows (0-2 rows): discard stale pre-MCQ legacy rows
+        # lacking options while keeping intentional style="verify" fallback cards and recall rows intact.
+        pending_reading_pks = [row[0] for row in rows if not row[6] and row[9]]
+        if pending_reading_pks:
+            stale_set = {
+                pk
+                for pk, shown in FactGameAnswer.objects.filter(pk__in=pending_reading_pks, choice="").values_list("pk", "shown")
+                if not (shown or {}).get("options") and (shown or {}).get("style") != "verify"
+            }
+            if stale_set:
+                FactGameAnswer.objects.filter(pk__in=stale_set, choice="").delete()
+                rows = [row for row in rows if row[0] not in stale_set]
 
         self.pending = [(row[0], row[5]) for row in rows if not row[6]]
         self.questions = {row[1] for row in rows}
@@ -430,39 +482,46 @@ class _Asked:
         # DB-persisted skip deferral: sources and rows skipped or marked inaccessible, ordered oldest-skipped first
         skip_times = {}
         skipped_row_entries = []
-        self.seen_false = set()
-        for pk, _q, _fid, src, subj, sec, choice, _proof, _rnd, src_shown, ans_at, cr_at, shown, kind in rows:
-            when = ans_at or cr_at
+        for pk, _q, _fid, src, subj, sec, choice, _proof, _rnd, src_shown, ans_at, cr_at in rows:
             if choice in (Choice.SKIP, Choice.NO_ACCESS):
+                when = ans_at or cr_at
                 if src:
                     prev = skip_times.get(src)
                     if prev is None or (when, pk) > prev:
                         skip_times[src] = (when, pk)
-                if src_shown and (shown or {}).get("options"):
+                if src_shown:
                     skipped_row_entries.append((when, pk, sec, subj, src))
-            # Track every false fact previously shown to this player so we never repeat a false option unnecessarily
-            shown = shown or {}
-            opts = shown.get("options")
-            if isinstance(opts, list) and opts:
-                cand_idx = shown.get("candidate_index")
-                for i, opt in enumerate(opts):
-                    if isinstance(opt, dict) and (cand_idx is None or i != cand_idx):
-                        o_subj = opt.get("subject") or subj
-                        o_sec = opt.get("section") or sec
-                        o_asp = opt.get("aspect") if "aspect" in opt else shown.get("aspect", "")
-                        self.seen_false.add(_option_key(o_subj, o_sec, opt.get("label", ""), opt.get("target", ""),
-                                                        opt.get("group", ""), o_asp))
-            elif kind == MADE and isinstance(shown.get("statement"), dict):
-                st = shown["statement"]
-                self.seen_false.add(_option_key(st.get("subject") or subj, st.get("section") or sec,
-                                                st.get("label", ""), st.get("target", ""), st.get("group", ""),
-                                                st.get("aspect") if "aspect" in st else shown.get("aspect", "")))
 
         self.skipped_sources = [src for src, _ in sorted(skip_times.items(), key=lambda kv: kv[1])]
         self.skipped_rows = [(pk, sec, subj, src) for _, pk, sec, subj, src in sorted(skipped_row_entries)]
         self.closed = set(self.skipped_sources)
         if extra_closed:
             self.closed.update(extra_closed)
+
+        # Extract seen_false ONLY from the most recent SEEN_FALSE_RECENT (200) reading rows
+        self.seen_false = set()
+        if rows:
+            for subj, sec, kind, shown in (
+                base_qs.filter(source_shown=True)
+                .order_by("-pk")
+                .values_list("subject", "section", "kind", "shown")[:SEEN_FALSE_RECENT]
+            ):
+                shown = shown or {}
+                opts = shown.get("options")
+                if isinstance(opts, list) and opts:
+                    cand_idx = shown.get("candidate_index")
+                    for i, opt in enumerate(opts):
+                        if isinstance(opt, dict) and (cand_idx is None or i != cand_idx):
+                            o_subj = opt.get("subject") or subj
+                            o_sec = opt.get("section") or sec
+                            o_asp = opt.get("aspect") if "aspect" in opt else shown.get("aspect", "")
+                            self.seen_false.add(_option_key(o_subj, o_sec, opt.get("label", ""), opt.get("target", ""),
+                                                            opt.get("group", ""), o_asp))
+                elif kind == MADE and isinstance(shown.get("statement"), dict):
+                    st = shown["statement"]
+                    self.seen_false.add(_option_key(st.get("subject") or subj, st.get("section") or sec,
+                                                    st.get("label", ""), st.get("target", ""), st.get("group", ""),
+                                                    st.get("aspect") if "aspect" in st else shown.get("aspect", "")))
 
         checks = [row[7] for row in rows if row[7] is not None]
         last, share, grace = scores.guard()
@@ -522,7 +581,7 @@ class _Taxon:
             self.genus = ident if rank == "genus" else ""
             self.tribe = ident if rank == "tribe" else ""
             self.subfamily = ident if rank == "subfamily" else ""
-        self.taken, self.genera, self.genus_only, self.countries, self.words = set(), set(), set(), set(), set()
+        self.taken, self.genera, self.genus_only, self.countries, self.exact_countries, self.words = set(), set(), set(), set(), set(), set()
         self.sizes = defaultdict(list)
         every = list(KnowledgeFact.objects.filter(subject=subject, section__in=rules.SECTIONS))
         for fact in every:
@@ -530,12 +589,24 @@ class _Taxon:
         self.facts = put_on([fact for fact in every if fact.in_release], subject=subject)
         for fact in self.facts:
             self._record(fact)   # ...and what editors made of it
+        # For higher taxa, also record daughter species' facts into forbidden distractor sets so we never claim
+        # a daughter species' host/place/trait is false for the parent genus/tribe/subfamily.
+        if rank in ("genus", "tribe", "subfamily") and adj is not None:
+            daughters = adj.daughters(subject)
+            if daughters:
+                d_every = list(KnowledgeFact.objects.filter(subject__in=daughters, section__in=rules.SECTIONS))
+                for fact in d_every:
+                    self._record(fact)
+                for fact in put_on([fact for fact in d_every if fact.in_release], subject__in=daughters):
+                    self._record(fact)
 
     def _record(self, fact):
         self.taken.update(rules.name_keys(fact.section, fact.label, fact.target, fact.group))
         if fact.section == "places":
-            if fact.target.startswith("subdivision:"):
-                self.countries.add(fact.group.casefold())   # a state says its country too
+            if fact.target.startswith("subdivision:") and fact.group:
+                self.countries.add(fact.group.casefold())         # a state says its country too
+            elif fact.target.startswith("country:") and fact.label:
+                self.exact_countries.add(fact.label.casefold())   # a country covers its subdivisions too
         elif fact.section == "size":
             if fact.aspect and rules.mm(fact.label) is not None:
                 self.sizes[fact.aspect].append(fact.label)
@@ -589,10 +660,14 @@ class _Taxon:
                 if found := readable.get(fact.pk):
                     yield fact, random.choice([one for one in found if one.where] or found)
 
-    def fits(self, section, grain, label, aspect=""):
+    def fits(self, section, grain, label, aspect="", group=""):
         """Whether a name no fact of this species has is far enough from those it has."""
         if section == "places":
-            return grain != "country" or label.casefold() not in self.countries
+            if grain == "country":
+                return label.casefold() not in self.countries
+            if grain == "subdivision":
+                return not (group and group.casefold() in self.exact_countries)
+            return True
         if section == "size":
             return _apart(label, self.sizes.get(aspect, ())) if aspect else True
         words = rules.scientific(label).casefold().split()
@@ -613,6 +688,7 @@ class _SubjectFacts:
         self.genera = defaultdict(set)
         self.genus_only = defaultdict(set)
         self.countries = defaultdict(set)
+        self.exact_countries = defaultdict(set)
         self.words = defaultdict(set)
         self.sizes = defaultdict(lambda: defaultdict(list))
         subjects = sorted(set(subjects))
@@ -630,8 +706,10 @@ class _SubjectFacts:
         subj = fact.subject
         self.taken[subj].update(rules.name_keys(fact.section, fact.label, fact.target, fact.group))
         if fact.section == "places":
-            if fact.target.startswith("subdivision:"):
+            if fact.target.startswith("subdivision:") and fact.group:
                 self.countries[subj].add(fact.group.casefold())
+            elif fact.target.startswith("country:") and fact.label:
+                self.exact_countries[subj].add(fact.label.casefold())
         elif fact.section == "size":
             if fact.aspect and rules.mm(fact.label) is not None:
                 self.sizes[subj][fact.aspect].append(fact.label)
@@ -651,7 +729,11 @@ class _SubjectFacts:
         if keys & self.taken[subject]:
             return False
         if section == "places":
-            return grain != "country" or label.casefold() not in self.countries[subject]
+            if grain == "country":
+                return label.casefold() not in self.countries[subject]
+            if grain == "subdivision":
+                return not (group and group.casefold() in self.exact_countries[subject])
+            return True
         if section == "size":
             return _apart(label, self.sizes[subject].get(aspect, ())) if aspect else True
         words = rules.scientific(label).casefold().split()
@@ -671,14 +753,27 @@ def _near(section, grain, like, label, group, region):
     if section == "places":
         return group == like.group if grain == "subdivision" else region == like.region
     if section == "size":
-        return rules.mm(like.label) / 2 <= rules.mm(label) <= rules.mm(like.label) * 2
+        like_mm, cand_mm = rules.mm(like.label), rules.mm(label)
+        return like_mm is not None and cand_mm is not None and like_mm / 2 <= cand_mm <= like_mm * 2
     return bool(group) and group == like.group
 
 
 def _apart(label, others):
-    """Sizes far enough from each other to be told apart in a text."""
+    """Sizes far enough from each other to be told apart in a text (positive, non-overlapping spans, >=10% apart)."""
+    lo, hi = rules.span(label)
     size = rules.mm(label)
-    return all(abs(size - rules.mm(other)) >= 0.1 * max(size, rules.mm(other)) for other in others)
+    if lo is None or size is None or lo <= 0 or hi <= 0:
+        return False
+    for other in others:
+        o_lo, o_hi = rules.span(other)
+        o_size = rules.mm(other)
+        if o_lo is None or o_size is None:
+            continue
+        if lo <= o_hi and o_lo <= hi:
+            return False
+        if abs(size - o_size) < 0.1 * max(size, o_size):
+            return False
+    return True
 
 
 def _option(section, grain, label, target, group):
@@ -751,7 +846,7 @@ def _wrong_names(page, like, source_id, n, index, level=None):
             near, far = [], []
             for label, target, group, region, aspect in dict.fromkeys(names()):
                 keys = set(rules.name_keys(section, label, target, group))
-                if rules.grain(section, label, target, aspect) == grain and not keys & page.taken and page.fits(section, grain, label):
+                if rules.grain(section, label, target, aspect) == grain and not keys & page.taken and page.fits(section, grain, label, aspect, group):
                     (near if _near(section, grain, like, label, group, region) else far).append((label, target, group, keys))
             random.shuffle(near)
             random.shuffle(far)
@@ -769,7 +864,7 @@ def _wrong_names(page, like, source_id, n, index, level=None):
             keys = set(rules.name_keys(section, label, target, group))
             if keys & seen_keys:
                 continue
-            if rules.grain(section, label, target, aspect) != grain or keys & page.taken or not page.fits(section, grain, label):
+            if rules.grain(section, label, target, aspect) != grain or keys & page.taken or not page.fits(section, grain, label, aspect, group):
                 continue
             seen_keys.update(keys)
             item = (label, target, group, keys)
@@ -843,21 +938,28 @@ def _sample_ring(items, cap):
     return random.sample(items, cap)
 
 
-def _build_distractors(page, like, source_id, n, index, asked=None, level=None, cand_key="", allowed_sections=None, adj=None):
+def _build_distractors(
+    page, like, source_id, n, index, asked=None, level=None, cand_key="",
+    allowed_sections=None, focus="", group_subjects=None, is_made=False, adj=None,
+):
     """
     Build up to ``n`` similarity-grounded 3-element (Taxon, Relationship, Target) false fact options (distractors)
     verified NOT to exist in the KG, using the cached KG adjacency index across five generators:
       1. same_species: closely related target swap (same family, organism group, continent, country, or size aspect).
       2. same_partner: related or daughter taxon swap (sister species in same genus/tribe, or daughter species for
          facts on higher taxa).
-      3. diff_section: relationship + target swap (same beetle taxon, different section/relationship with plausible
-         targets from sister species, same source, or cached section pools).
+      3. diff_section: relationship + target swap (same beetle taxon, different unlocked section when no explicit
+         topic focus is active).
       4. same_source_cross: cross-paired species/value both cited by the same source_id.
       5. popular_wrong: false facts other players previously picked (Choice.WRONG_OPT), re-verified live against KG.
 
+    For 4-option MCQ cards (``n == 3`` for REAL/KNOWN or ``is_made=True`` for MADE), uses symmetric marginal-frequency
+    card templates (2x2 Taxon x Target, 2x2 Section, 4x Same-Species, or 4x Same-Partner) around either the candidate
+    fact (REAL/KNOWN) or a false decoy anchor (MADE), eliminating modal-tuple anti-cheat solves while keeping REAL,
+    KNOWN, and MADE cards statistically indistinguishable.
+
     Enforces zero repeats of false facts previously shown to this player (asked.seen_false), falling back to
     previously seen false facts ONLY if the entire unseen distractor pool across all generators is exhausted.
-    Adapts difficulty mix to the player's level (L1-2 easier, L3 balanced near/far, L4+ harder/same-source/popular).
     """
     section = like.section
     grain = rules.grain(section, like.label, like.target, like.aspect)
@@ -868,6 +970,15 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
     seen_false = asked.seen_false if asked is not None else set()
     eff_level = 1 if level is None else level
     allowed_set = set(allowed_sections) if allowed_sections else set(rules.SECTIONS)
+    if focus and focus in rules.SECTIONS:
+        allowed_set = {focus}
+    open_set = {subj for sec_subjects in index.sections.values() for subj in sec_subjects}
+
+    def _allowed_subject(subj):
+        return subj != page.subject and (group_subjects is None or subj in group_subjects)
+
+    def _prefer_open(items):
+        return [s for s in items if s in open_set] + [s for s in items if s not in open_set]
 
     parts = ("subject", "section", "predicate", "label", "target", "group", "region", "aspect", "sex")
     # 1. Facts cited by the SAME source_id (feeds same_species, diff_section, same_partner, and same_source_cross)
@@ -879,7 +990,7 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
             evidence__supports=True,
         ).values_list(*parts).distinct()[:NEARBY]
     )
-    source_subjects = {r[0] for r in source_rows if r[0] != page.subject}
+    source_subjects = {r[0] for r in source_rows if _allowed_subject(r[0])}
 
     # 2. Taxon neighborhood from cached KG adjacency (0 DB queries on warm cache)
     daughters, same_genus, same_tribe = adj.related_species(page.subject, fallback_genus=page.genus)
@@ -888,6 +999,13 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
             subj = f"species:{sid}" if sid else ""
             if subj and subj != page.subject and sci:
                 same_genus.append(subj)
+    if group_subjects is not None:
+        daughters = [s for s in daughters if s in group_subjects]
+        same_genus = [s for s in same_genus if s in group_subjects]
+        same_tribe = [s for s in same_tribe if s in group_subjects]
+    daughters = _prefer_open(daughters)
+    same_genus = _prefer_open(same_genus)
+    same_tribe = _prefer_open(same_tribe)
     daughter_set = set(daughters)
     same_genus_set = set(same_genus)
     same_tribe_set = set(same_tribe)
@@ -898,7 +1016,7 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
     seen_open = {page.subject} | related_set
     for sec_subjects in index.sections.values():
         for subj in sec_subjects:
-            if subj not in seen_open:
+            if subj not in seen_open and (group_subjects is None or subj in group_subjects):
                 seen_open.add(subj)
                 open_pool.append(subj)
     open_sample = _sample_ring(open_pool, ANYWHERE) if open_pool else []
@@ -947,7 +1065,9 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
         o_grp = raw.get("group", "")
         o_asp = raw.get("aspect") if "aspect" in raw else p_shown.get("aspect", "")
         o_sex = raw.get("sex") if "sex" in raw else p_shown.get("sex", "")
-        if o_sec not in rules.SECTIONS or o_pred not in rules.PREDICATES or not o_lbl:
+        if o_sec not in allowed_set or o_pred not in rules.PREDICATES or not o_lbl:
+            continue
+        if o_subj != page.subject and not _allowed_subject(o_subj):
             continue
         if not rules.grain(o_sec, o_lbl, o_tgt, o_asp):
             continue
@@ -956,13 +1076,13 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
         if pkey not in pop_sample:
             pop_sample[pkey] = (o_subj, raw.get("species") or p_shown.get("name", ""), o_sec, o_pred, o_lbl, o_tgt, o_grp, o_asp, o_sex)
 
-    # Collect other beetle species to truth-check in one batch (balanced across taxonomic rings + distant open species)
-    pop_other_subjects = [item[0] for item in pop_sample.values() if item[0] != page.subject]
+    # Collect other beetle species to truth-check in one batch (preferring open-group + taxonomic rings)
+    pop_other_subjects = [item[0] for item in pop_sample.values() if _allowed_subject(item[0])]
     cand_other_subjects = list(dict.fromkeys([
         *pop_other_subjects,
         *_sample_ring(daughters, 10),
         *_sample_ring(same_genus, 10),
-        *sorted(source_subjects)[:10],
+        *_prefer_open(sorted(source_subjects))[:10],
         *_sample_ring(same_tribe, 8),
         *open_sample[:10],
     ]))[:OTHER_SUBJECTS_CAP]
@@ -979,16 +1099,16 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
     # Batch truth-check for candidate other species (2 queries total)
     needed_sections = {section}
     for r in source_rows:
-        if r[1] in rules.SECTIONS:
+        if r[1] in allowed_set:
             needed_sections.add(r[1])
     for item in pop_sample.values():
-        if item[2] in rules.SECTIONS:
+        if item[2] in allowed_set:
             needed_sections.add(item[2])
     other_truth = _SubjectFacts(cand_other_subjects, needed_sections)
 
     def page_is_false(sec, g, lbl, tgt, grp, asp=""):
         keys = set(rules.name_keys(sec, lbl, tgt, grp))
-        return not (keys & page.taken) and page.fits(sec, g, lbl, asp)
+        return not (keys & page.taken) and page.fits(sec, g, lbl, asp, grp)
 
     # Candidate pools: gen -> {"near": [...], "far": [...]} where each entry is (opt_dict, opt_key, priority)
     gens = ("same_species", "same_partner", "diff_section", "same_source_cross", "popular_wrong")
@@ -1051,32 +1171,32 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
         )
         is_near = other_subj in related_set or other_subj in source_subjects
         tax_prio = 3 if other_subj in daughter_set else 2 if other_subj in same_genus_set else 1 if other_subj in same_tribe_set else 0
-        prio = tax_prio + (2 if other_subj in source_subjects else 0)
+        prio = tax_prio + (2 if other_subj in source_subjects else 0) + (1 if other_subj in open_set else 0)
         register("same_partner", is_near, opt, priority=prio)
 
-    # --- Generator 3: diff_section (Relationship + Target swap: keep beetle taxon, switch section & plausible target) ---
-    for src_near, rows in ((True, source_rows), (False, other_facts_rows)):
-        for subj, sec, pred, lbl, tgt, grp, _reg, asp, sex in rows:
-            if subj == page.subject or sec == section or sec not in rules.SECTIONS:
+    # --- Generator 3: diff_section (Relationship + Target swap; suppressed when explicit topic focus is active) ---
+    if not focus:
+        for src_near, rows in ((True, source_rows), (False, other_facts_rows)):
+            for subj, sec, pred, lbl, tgt, grp, _reg, asp, sex in rows:
+                if subj == page.subject or sec == section or sec not in allowed_set:
+                    continue
+                g_other = rules.grain(sec, lbl, tgt, asp)
+                if not g_other or not page_is_false(sec, g_other, lbl, tgt, grp, asp):
+                    continue
+                opt = _build_option(page.subject, page.name, sec, pred, lbl, tgt, grp, asp, sex, gen="diff_section")
+                is_near = src_near or subj in related_set
+                prio = 2 + (2 if src_near else 1 if subj in (daughter_set | same_genus_set) else 0)
+                register("diff_section", is_near, opt, priority=prio)
+        for sec in sorted(allowed_set):
+            if sec == section:
                 continue
-            g_other = rules.grain(sec, lbl, tgt, asp)
-            if not g_other or not page_is_false(sec, g_other, lbl, tgt, grp, asp):
-                continue
-            opt = _build_option(page.subject, page.name, sec, pred, lbl, tgt, grp, asp, sex, gen="diff_section")
-            is_near = src_near or subj in related_set
-            prio = (2 if sec in allowed_set else 0) + (2 if src_near else 1 if subj in (daughter_set | same_genus_set) else 0)
-            register("diff_section", is_near, opt, priority=prio)
-    for sec in rules.SECTIONS:
-        if sec == section:
-            continue
-        for pred, lbl, tgt, grp, _reg, asp, sex, g_other in _sample_ring(adj.section_targets(sec), 24):
-            if not g_other or not page_is_false(sec, g_other, lbl, tgt, grp, asp):
-                continue
-            opt = _build_option(page.subject, page.name, sec, pred, lbl, tgt, grp, asp, sex, gen="diff_section")
-            register("diff_section", False, opt, priority=2 if sec in allowed_set else 0)
+            for pred, lbl, tgt, grp, _reg, asp, sex, g_other in _sample_ring(adj.section_targets(sec), 24):
+                if not g_other or not page_is_false(sec, g_other, lbl, tgt, grp, asp):
+                    continue
+                opt = _build_option(page.subject, page.name, sec, pred, lbl, tgt, grp, asp, sex, gen="diff_section")
+                register("diff_section", False, opt, priority=2)
 
     # --- Generator 4: same_source_cross (cross-paired species & value both cited by THIS source_id) ---
-    # Pair A: another species cited in source_id + another fact cited in source_id from a DIFFERENT species
     other_src_subjects = [s for s in cand_other_subjects if s in source_subjects]
     if other_src_subjects and source_rows:
         src_fact_sample = list(source_rows)
@@ -1084,7 +1204,7 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
         for s2 in other_src_subjects[:12]:
             s2_name = species_names[s2]
             for s3, sec3, pred3, lbl3, tgt3, grp3, _reg3, asp3, sex3 in src_fact_sample[:30]:
-                if s3 == s2 or sec3 not in rules.SECTIONS:
+                if s3 == s2 or sec3 not in allowed_set:
                     continue
                 g3 = rules.grain(sec3, lbl3, tgt3, asp3)
                 if not g3:
@@ -1093,9 +1213,8 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
                     continue
                 opt = _build_option(s2, s2_name, sec3, pred3, lbl3, tgt3, grp3, asp3, sex3, gen="same_source_cross")
                 register("same_source_cross", True, opt, priority=2 if sec3 == section else 1)
-    # Pair B: page.subject + a fact cited in source_id for another species (verified false for page)
     for s2, sec2, pred2, lbl2, tgt2, grp2, _reg2, asp2, sex2 in source_rows:
-        if s2 == page.subject or sec2 not in rules.SECTIONS:
+        if s2 == page.subject or sec2 not in allowed_set:
             continue
         g2 = rules.grain(sec2, lbl2, tgt2, asp2)
         if not g2 or not page_is_false(sec2, g2, lbl2, tgt2, grp2, asp2):
@@ -1105,7 +1224,7 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
 
     # --- Generator 5: popular_wrong (previously picked false options, re-verified against live KG) ---
     for pkey, count in pop_counts.most_common():
-        o_subj, o_sci, o_sec, o_pred, o_lbl, o_tgt, o_grp, o_asp, o_sex = pop_sample[pkey]
+        o_subj, _o_sci, o_sec, o_pred, o_lbl, o_tgt, o_grp, o_asp, o_sex = pop_sample[pkey]
         g_pop = rules.grain(o_sec, o_lbl, o_tgt, o_asp)
         if not g_pop:
             continue
@@ -1122,7 +1241,221 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
         opt = _build_option(o_subj, sci, o_sec, o_pred, o_lbl, o_tgt, o_grp, o_asp, o_sex, gen="popular_wrong")
         register("popular_wrong", True, opt, priority=count)
 
-    # --- Selection with zero-repeat priority, level adaptation, and generator diversity ---
+    def shuffled_sorted(items, by_priority=False):
+        out = list(items)
+        random.shuffle(out)
+        if by_priority:
+            out.sort(key=lambda it: it[2], reverse=True)
+        return out
+
+    def _ordered_gen(pools, gen_name):
+        near = shuffled_sorted(pools[gen_name]["near"], by_priority=True)
+        far = shuffled_sorted(pools[gen_name]["far"], by_priority=(gen_name == "diff_section"))
+        if eff_level <= 2:
+            return far + near
+        if eff_level == 3:
+            # Interleave near & far
+            mixed = []
+            for i in range(max(len(near), len(far))):
+                if i < len(near):
+                    mixed.append(near[i])
+                if i < len(far):
+                    mixed.append(far[i])
+            return mixed
+        return near + far
+
+    def _ordered_other_subjects():
+        near_subjs = [s for s in cand_other_subjects if s in related_set or s in source_subjects]
+        far_subjs = [s for s in cand_other_subjects if s not in related_set and s not in source_subjects]
+        random.shuffle(near_subjs)
+        random.shuffle(far_subjs)
+        near_subjs.sort(key=lambda s: (
+            (3 if s in daughter_set else 2 if s in same_genus_set else 1 if s in same_tribe_set else 0)
+            + (2 if s in source_subjects else 0)
+            + (1 if s in open_set else 0)
+        ), reverse=True)
+        if eff_level <= 2:
+            return far_subjs + near_subjs
+        return near_subjs + far_subjs
+
+    def _valid_pair_for_anchor(anchor_opt, items):
+        """Return deduplicated, _apart-valid companion options for ``anchor_opt``."""
+        a_key = _option_key(
+            anchor_opt["subject"], anchor_opt["section"], anchor_opt["label"],
+            anchor_opt["target"], anchor_opt["group"], anchor_opt["aspect"],
+        )
+        a_disp = (anchor_opt["subject"], anchor_opt["section"], anchor_opt["text"].casefold())
+        used_k = {cand_opt_key, a_key}
+        used_d = {a_disp}
+        sizes_k = defaultdict(list)
+        for asp, vals in page.sizes.items():
+            sizes_k[(page.subject, asp)].extend(vals)
+        if section == "size":
+            sizes_k[(page.subject, like.aspect)].append(like.label)
+        if anchor_opt["section"] == "size" and anchor_opt["aspect"]:
+            sizes_k[(anchor_opt["subject"], anchor_opt["aspect"])].append(anchor_opt["label"])
+        out = []
+        for opt in items:
+            ok = _option_key(opt["subject"], opt["section"], opt["label"], opt["target"], opt["group"], opt["aspect"])
+            disp = (opt["subject"], opt["section"], opt["text"].casefold())
+            if ok in used_k or disp in used_d:
+                continue
+            if opt["section"] == "size" and opt["aspect"]:
+                if not _apart(opt["label"], sizes_k[(opt["subject"], opt["aspect"])]):
+                    continue
+                sizes_k[(opt["subject"], opt["aspect"])].append(opt["label"])
+            used_k.add(ok)
+            used_d.add(disp)
+            out.append(opt)
+        return out
+
+    def _build_symmetric_companions(anchor_opt, pools, avoid_seen=True):
+        """
+        Build 3 companion false options for ``anchor_opt`` using symmetric marginal-frequency templates so every
+        option on a 4-option card shares the exact same (species_freq, predicate_freq, target_freq) signature:
+          - grid_2x2:       (S1,P1,T1), (S1,P1,T2), (S2,P1,T1), (S2,P1,T2)   -> (2, 4, 2)
+          - sections_2x2:   (S1,P1,T1), (S1,P1,T2), (S1,P2,T3), (S1,P2,T4)   -> (4, 2, 1)
+          - same_species_4: (S1,P1,T1), (S1,P1,T2), (S1,P1,T3), (S1,P1,T4)   -> (4, 4, 1)
+          - same_partner_4: (S1,P1,T1), (S2,P1,T1), (S3,P1,T1), (S4,P1,T1)   -> (1, 4, 4)
+        """
+        a_subj = anchor_opt["subject"]
+        a_sec = anchor_opt["section"]
+        a_pred = anchor_opt["predicate"]
+        a_lbl = anchor_opt["label"]
+        a_tgt = anchor_opt["target"]
+        a_grp = anchor_opt["group"]
+        a_asp = anchor_opt["aspect"]
+        a_sex = anchor_opt["sex"]
+        a_grain = rules.grain(a_sec, a_lbl, a_tgt, a_asp)
+        if not a_grain:
+            return None
+
+        pop_same = [
+            it[0] for it in shuffled_sorted(pools["popular_wrong"]["near"], by_priority=True)
+            if it[0]["subject"] == a_subj and it[0]["section"] == a_sec and it[0]["predicate"] == a_pred
+        ]
+        same_sp_raw = [it[0] for it in _ordered_gen(pools, "same_species") if it[0]["subject"] == a_subj and it[0]["section"] == a_sec]
+        if eff_level >= 3 and pop_same:
+            same_sp_list = _valid_pair_for_anchor(anchor_opt, pop_same + same_sp_raw)
+        else:
+            same_sp_list = _valid_pair_for_anchor(anchor_opt, same_sp_raw + pop_same)
+
+        other_subjs = _ordered_other_subjects()
+
+        def try_grid_2x2():
+            if not same_sp_list or not other_subjs:
+                return None
+            for d_sp in same_sp_list[:8]:
+                d_grain = rules.grain(a_sec, d_sp["label"], d_sp["target"], d_sp["aspect"])
+                if not d_grain:
+                    continue
+                for s2 in other_subjs:
+                    if s2 == a_subj or s2 not in species_names:
+                        continue
+                    if not other_truth.is_false(s2, a_sec, a_grain, a_lbl, a_tgt, a_grp, a_asp):
+                        continue
+                    if not other_truth.is_false(s2, a_sec, d_grain, d_sp["label"], d_sp["target"], d_sp["group"], d_sp["aspect"]):
+                        continue
+                    o_p1 = _build_option(s2, species_names[s2], a_sec, a_pred, a_lbl, a_tgt, a_grp, a_asp, a_sex, gen="same_partner")
+                    o_p2 = _build_option(s2, species_names[s2], a_sec, a_pred, d_sp["label"], d_sp["target"], d_sp["group"], d_sp["aspect"], d_sp["sex"], gen="same_source_cross")
+                    if avoid_seen:
+                        k1 = _option_key(o_p1["subject"], o_p1["section"], o_p1["label"], o_p1["target"], o_p1["group"], o_p1["aspect"])
+                        k2 = _option_key(o_p2["subject"], o_p2["section"], o_p2["label"], o_p2["target"], o_p2["group"], o_p2["aspect"])
+                        if k1 in seen_false or k2 in seen_false:
+                            continue
+                    picked = _valid_pair_for_anchor(anchor_opt, [d_sp, o_p1, o_p2])
+                    if len(picked) == 3:
+                        return picked
+            return None
+
+        def try_sections_2x2():
+            if focus or not same_sp_list:
+                return None
+            by_pred = defaultdict(list)
+            for it in _ordered_gen(pools, "diff_section"):
+                o = it[0]
+                if o["subject"] == a_subj and o["section"] != a_sec and o["section"] in allowed_set:
+                    by_pred[(o["section"], o["predicate"])].append(o)
+            keys_pred = list(by_pred.keys())
+            random.shuffle(keys_pred)
+            for key_p in keys_pred:
+                valid_other = _valid_pair_for_anchor(anchor_opt, by_pred[key_p])
+                if len(valid_other) >= 2:
+                    picked = _valid_pair_for_anchor(anchor_opt, [same_sp_list[0], valid_other[0], valid_other[1]])
+                    if len(picked) == 3:
+                        return picked
+            return None
+
+        def try_same_species_4():
+            if len(same_sp_list) >= 3:
+                return same_sp_list[:3]
+            return None
+
+        def try_same_partner_4():
+            if len(other_subjs) < 3:
+                return None
+            cands = []
+            for s2 in other_subjs:
+                if s2 == a_subj or s2 not in species_names:
+                    continue
+                if not other_truth.is_false(s2, a_sec, a_grain, a_lbl, a_tgt, a_grp, a_asp):
+                    continue
+                opt = _build_option(s2, species_names[s2], a_sec, a_pred, a_lbl, a_tgt, a_grp, a_asp, a_sex, gen="same_partner")
+                if avoid_seen:
+                    k = _option_key(opt["subject"], opt["section"], opt["label"], opt["target"], opt["group"], opt["aspect"])
+                    if k in seen_false:
+                        continue
+                cands.append(opt)
+                if len(cands) >= 6:
+                    break
+            picked = _valid_pair_for_anchor(anchor_opt, cands)
+            return picked[:3] if len(picked) >= 3 else None
+
+        # When a popular wrong pick exists for this subject at L3+, prefer templates that include same_sp_list[0]
+        if eff_level >= 3 and pop_same:
+            builders = [try_grid_2x2, try_sections_2x2, try_same_species_4]
+            random.shuffle(builders)
+            builders.append(try_same_partner_4)
+        else:
+            builders = [try_grid_2x2, try_sections_2x2, try_same_species_4, try_same_partner_4]
+            random.shuffle(builders)
+        for builder in builders:
+            res = builder()
+            if res is not None:
+                return res
+        return None
+
+    # --- Symmetric anti-cheat MCQ selection for MADE (4 options) and REAL/KNOWN (3 distractors) ---
+    if is_made and n == 4:
+        for avoid_seen, pools in ((True, unseen_pools), (False, {
+            g: {b: unseen_pools[g][b] + seen_pools[g][b] for b in ("near", "far")} for g in gens
+        })):
+            pop_same = [
+                it[0] for it in shuffled_sorted(pools["popular_wrong"]["near"], by_priority=True)
+                if it[0]["subject"] == page.subject and it[0]["section"] == section
+            ]
+            sp_cands = [it[0] for it in _ordered_gen(pools, "same_species")]
+            anchors = (pop_same + sp_cands) if (eff_level >= 3 and pop_same) else (sp_cands + pop_same)
+            for decoy_anchor in anchors[:8]:
+                companions = _build_symmetric_companions(decoy_anchor, pools, avoid_seen=avoid_seen)
+                if companions is not None:
+                    return [decoy_anchor, *companions]
+    elif not is_made and n == 3:
+        true_anchor = _build_option(
+            page.subject, page.name, section, like.predicate, like.label, like.target, like.group,
+            like.aspect if section == "size" else "", like.sex if section == "size" else "",
+        )
+        sym = _build_symmetric_companions(true_anchor, unseen_pools, avoid_seen=True)
+        if sym is not None:
+            return sym
+        merged_pools = {
+            g: {b: unseen_pools[g][b] + seen_pools[g][b] for b in ("near", "far")} for g in gens
+        }
+        sym = _build_symmetric_companions(true_anchor, merged_pools, avoid_seen=False)
+        if sym is not None:
+            return sym
+
+    # --- General selection (wide pool n > 3, or partial-distractor fallback when symmetric templates cannot fill) ---
     chosen = []
     used_keys = {cand_opt_key}
     used_display = {(page.subject, section, _option(section, grain, like.label, like.target, like.group)["text"].casefold())}
@@ -1147,13 +1480,6 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
         used_keys.add(okey)
         used_display.add(disp)
         return True
-
-    def shuffled_sorted(items, by_priority=False):
-        out = list(items)
-        random.shuffle(out)
-        if by_priority:
-            out.sort(key=lambda it: it[2], reverse=True)
-        return out
 
     def round_robin(queues, limit):
         taken = 0
@@ -1191,12 +1517,10 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
         q_pop = shuffled_sorted(pools["popular_wrong"]["near"], by_priority=True)
 
         if eff_level <= 2:
-            # Easier mix: prefer far distractors across diverse generators first, then near, then popular
             round_robin(q_far, need_left)
             if len(chosen) < n:
                 round_robin(q_near + [q_pop], n - len(chosen))
         elif eff_level == 3:
-            # Balanced mix: roughly half near (including popular/same-source) and half far across generators
             want_near = random.choice((need_left // 2, (need_left + 1) // 2))
             want_far = need_left - want_near
             if q_pop and want_near > 0:
@@ -1209,7 +1533,6 @@ def _build_distractors(page, like, source_id, n, index, asked=None, level=None, 
             if len(chosen) < n:
                 round_robin(q_far + q_near + [q_pop], n - len(chosen))
         else:
-            # Level 4+: prioritize popular wrong picks, same-source cross-pairs, and close near distractors
             if q_pop:
                 round_robin([q_pop], 1)
             if len(chosen) < n:
@@ -1278,7 +1601,7 @@ def _kind(page, fact, evidence, key, player, want):
 
 
 def _make(player, asked, index, subject, section, want, fact_id="", source_id="", harder=False, style="mcq",
-          level=None, revisited=False, closed=None, allowed_sections=None, adj=None):
+          level=None, revisited=False, closed=None, allowed_sections=None, focus="", group_subjects=None, adj=None):
     """A statement about this species' facts of one section, saved; None when there is none to hand out. ``want``:
     REAL, a fact of ours that is not settled; MADE, a statement made up from one; KNOWN, a fact that is settled or
     that the release is sure of. ``style``: "mcq" (unified multiple-choice card with 1-4 full-sentence options +
@@ -1301,7 +1624,8 @@ def _make(player, asked, index, subject, section, want, fact_id="", source_id=""
             if row_style == "mcq":
                 distractors = _build_distractors(
                     page, fact, evidence.source_id, 4, index, asked=asked, level=level,
-                    allowed_sections=allowed_sections, adj=adj,
+                    allowed_sections=allowed_sections, focus=focus, group_subjects=group_subjects,
+                    is_made=True, adj=adj,
                 )
                 if distractors:
                     options = list(distractors)
@@ -1343,7 +1667,8 @@ def _make(player, asked, index, subject, section, want, fact_id="", source_id=""
             if row_style == "mcq":
                 distractors = _build_distractors(
                     page, fact, evidence.source_id, 3, index, asked=asked, level=level,
-                    cand_key=key, allowed_sections=allowed_sections, adj=adj,
+                    cand_key=key, allowed_sections=allowed_sections, focus=focus,
+                    group_subjects=group_subjects, is_made=False, adj=adj,
                 )
                 if distractors:
                     tagged = [(said, True)] + [(opt, False) for opt in distractors]
@@ -1377,14 +1702,16 @@ def _make(player, asked, index, subject, section, want, fact_id="", source_id=""
                 row.save()
         except IntegrityError:   # handed out a moment ago, in another tab
             row = FactGameAnswer.objects.filter(player=player, question=key, choice="").first()
-            if row is not None and revisited and not (row.shown or {}).get("revisited"):
+            if row is None:
+                continue
+            if revisited and not (row.shown or {}).get("revisited"):
                 row.shown = {**(row.shown or {}), "revisited": True}
                 row.save(update_fields=["shown"])
         return row
     return None
 
 
-def _from(waiting, player, asked, index, focus, want, allowed=None, group_subjects=None, style="mcq", level=None, adj=None):
+def _from(waiting, player, asked, index, focus, want, allowed=None, group_subjects=None, style="mcq", level=None, adj=None, budget=None):
     """A statement from a list of (fact, source, subject, section) that are worth asking, if this player can get one."""
     waiting = [(fact_id, source_id, subject, section) for fact_id, source_id, subject, section in dict.fromkeys(waiting)
                if fact_id and fact_id not in asked.facts and source_id not in asked.closed and (not focus or section == focus)
@@ -1393,20 +1720,25 @@ def _from(waiting, player, asked, index, focus, want, allowed=None, group_subjec
                and index.has(subject, section)]
     random.shuffle(waiting)
     for fact_id, source_id, subject, section in waiting[:2]:
+        if budget is not None:
+            if budget["left"] <= 0:
+                return None
+            budget["left"] -= 1
         if row := _make(player, asked, index, subject, section, want, fact_id, source_id, style=style, level=level,
-                        allowed_sections=allowed, adj=adj):
+                        allowed_sections=allowed, focus=focus, group_subjects=group_subjects, adj=adj):
             return row
     return None
 
 
-def _from_pool(player, asked, index, focus, allowed=None, group_subjects=None, style="mcq", level=None, adj=None):
+def _from_pool(player, asked, index, focus, allowed=None, group_subjects=None, style="mcq", level=None, adj=None, budget=None):
     """A statement another reader answered and that is not settled yet: with more readers it can settle."""
     latest = (FactGameAnswer.objects.filter(kind=REAL, choice__in=JUDGED, settled="").exclude(player=player).order_by("-pk")
               .values_list("fact_id", "source_id", "subject", "section")[:POOL])
-    return _from(latest, player, asked, index, focus, REAL, allowed=allowed, group_subjects=group_subjects, style=style, level=level, adj=adj)
+    return _from(latest, player, asked, index, focus, REAL, allowed=allowed, group_subjects=group_subjects,
+                 style=style, level=level, adj=adj, budget=budget)
 
 
-def _from_settled(player, asked, index, focus, allowed=None, group_subjects=None, style="mcq", level=None, adj=None):
+def _from_settled(player, asked, index, focus, allowed=None, group_subjects=None, style="mcq", level=None, adj=None, budget=None):
     """A settled fact, for a check: one that an editor's update made what it is, or that readers agree on."""
     Kind = KnowledgeEdit.Kind
     updates = (KnowledgeEdit.objects.filter(status__in=LIVE, fact__isnull=False).exclude(kind=Kind.REMOVE).order_by("-pk")
@@ -1415,7 +1747,8 @@ def _from_settled(player, asked, index, focus, allowed=None, group_subjects=None
               .values_list("fact_id", "source_id", "subject", "section")[:POOL])
     waiting = [(fact_id, source_id if kind == Kind.SOURCE else "", subject, SECTION_OF.get(predicate, ""))
                for fact_id, source_id, subject, predicate, kind in updates]   # another source settles it for that source only
-    return _from(waiting + list(agreed), player, asked, index, focus, KNOWN, allowed=allowed, group_subjects=group_subjects, style=style, level=level, adj=adj)
+    return _from(waiting + list(agreed), player, asked, index, focus, KNOWN, allowed=allowed, group_subjects=group_subjects,
+                 style=style, level=level, adj=adj, budget=budget)
 
 
 def recall_delay_days():
@@ -1573,9 +1906,10 @@ def _next_recall(player, focus="", allowed_sections=None, group_subjects=None):
     return None
 
 
-def _fallback_where(asked, index, sections_pool, group_subjects=None, only_source="", exclude_closed=True):
-    """When random draws miss (a group or section is nearly exhausted), find remaining (subject, section) pairs in one
-    query so players are not shown a false empty queue."""
+def _fallback_where(asked, index, sections_pool, group_subjects=None, only_sources=None, exclude_closed=True):
+    """When random draws miss (a group or section is nearly exhausted), find remaining (subject, section) pairs
+    using Exists(...) rather than huge IN lists. When ``only_sources`` is passed, returns
+    (subject, section, source_id) triples batched across all skipped sources in one query."""
     eligible_subjects = set()
     for sec in sections_pool:
         for subj in index.sections.get(sec, ()):
@@ -1583,6 +1917,10 @@ def _fallback_where(asked, index, sections_pool, group_subjects=None, only_sourc
                 eligible_subjects.add(subj)
     if not eligible_subjects:
         return []
+    subject_filter = list(eligible_subjects)
+    if len(subject_filter) > 500:
+        subject_filter = random.sample(subject_filter, 200)
+    already_asked = FactGameAnswer.objects.filter(player=asked.player, fact_id=OuterRef("fact_id"))
     qs = KnowledgeEvidence.objects.filter(
         _READABLE_URL_Q,
         supports=True,
@@ -1590,42 +1928,82 @@ def _fallback_where(asked, index, sections_pool, group_subjects=None, only_sourc
         fact__in_release=True,
         fact__predicate__in=rules.PREDICATES,
         fact__section__in=sections_pool,
-        fact__subject__in=list(eligible_subjects),
-    ).exclude(fact_id__in=asked.facts)
-    if only_source:
-        qs = qs.filter(source_id=only_source)
-    elif exclude_closed and asked.closed:
-        qs = qs.exclude(source_id__in=asked.closed)
+        fact__subject__in=subject_filter,
+    ).exclude(Exists(already_asked))
+    if only_sources is not None:
+        src_list = list(only_sources)
+        if not src_list:
+            return []
+        qs = qs.filter(source_id__in=src_list)
+        triples = list(qs.values_list("fact__subject", "fact__section", "source_id").distinct()[:48])
+        random.shuffle(triples)
+        return triples
+    if exclude_closed and asked.closed:
+        qs = qs.exclude(source_id__in=list(asked.closed))
     pairs = list(qs.values_list("fact__subject", "fact__section").distinct()[:24])
     random.shuffle(pairs)
     return pairs
 
 
 def _row_still_live(row):
-    """Whether a previously skipped reading row still has live, readable backing in the current release."""
+    """Whether a previously skipped reading row still has live, readable backing matching its shown statement
+    and all stored MCQ distractors remain false in the live KG."""
     if not row.source_shown or not row.source_id:
         return False
     if row.fact_id:
         fact = KnowledgeFact.objects.filter(pk=row.fact_id, in_release=True).first()
         if fact is None:
             return False
-        if not put_on([fact], fact=fact.pk):
+        live = put_on([fact], fact=fact.pk)
+        if not live:
             return False
-        return KnowledgeEvidence.objects.filter(
+        live_fact = live[0]
+        live_keys = set(rules.name_keys(live_fact.section, live_fact.label, live_fact.target, live_fact.group))
+        if not live_keys.intersection(scores.statement_keys(row)):
+            return False
+        if not KnowledgeEvidence.objects.filter(
             _READABLE_URL_Q, fact_id=row.fact_id, source_id=row.source_id, supports=True, source__kind__in=rules.READABLE,
-        ).exists()
-    return KnowledgeEvidence.objects.filter(
-        _READABLE_URL_Q,
-        supports=True,
-        source_id=row.source_id,
-        source__kind__in=rules.READABLE,
-        fact__subject=row.subject,
-        fact__section=row.section,
-        fact__in_release=True,
-    ).exists()
+        ).exists():
+            return False
+    else:
+        if not KnowledgeEvidence.objects.filter(
+            _READABLE_URL_Q,
+            supports=True,
+            source_id=row.source_id,
+            source__kind__in=rules.READABLE,
+            fact__subject=row.subject,
+            fact__section=row.section,
+            fact__in_release=True,
+        ).exists():
+            return False
+
+    # Verify stored MCQ distractors have not become true in the live KG since the row was skipped
+    if _is_mcq(row):
+        shown = row.shown or {}
+        opts = shown.get("options") or []
+        cand_idx = shown.get("candidate_index")
+        false_opts = [
+            opt for i, opt in enumerate(opts)
+            if isinstance(opt, dict) and (cand_idx is None or i != cand_idx)
+        ]
+        if false_opts:
+            subjects = {opt.get("subject") or row.subject for opt in false_opts}
+            sections = {opt.get("section") or row.section for opt in false_opts}
+            truth = _SubjectFacts(subjects, sections)
+            for opt in false_opts:
+                o_subj = opt.get("subject") or row.subject
+                o_sec = opt.get("section") or row.section
+                o_lbl = opt.get("label", "")
+                o_tgt = opt.get("target", "")
+                o_grp = opt.get("group", "")
+                o_asp = opt.get("aspect") if "aspect" in opt else shown.get("aspect", "")
+                o_grain = rules.grain(o_sec, o_lbl, o_tgt, o_asp)
+                if not o_grain or not truth.is_false(o_subj, o_sec, o_grain, o_lbl, o_tgt, o_grp, o_asp):
+                    return False
+    return True
 
 
-def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, extra_closed=None, info=None, unlocks=None):
+def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, extra_closed=None, info=None, unlocks=None, index=None):
     """
     The statement this player answers next: the one they were handed and have not answered, a due memory recall
     check (G2), or a unified multiple-choice Fact Check reading card. None when there is nothing to ask.
@@ -1637,15 +2015,17 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
       - Pass 1 excludes every source_id the player has ever skipped (Choice.SKIP / Choice.NO_ACCESS) plus any
         ``extra_closed``, as well as already-asked facts/questions.
       - Pass 2 (last-resort fallback, ONLY when Pass 1 finds zero questions under the current focus/group/unlocks):
-        1. Try unseen facts from skipped sources (oldest-skipped source first), marked shown["revisited"] = True.
+        1. Try unseen facts from skipped sources in one batched query (oldest-skipped source first), marked
+           shown["revisited"] = True.
         2. If even those are exhausted, reopen the player's oldest skipped reading question matching the current
-           focus/group/unlocks (choice="", answered_at=None, shown["revisited"] = True).
+           focus/group/unlocks (choice="", answered_at=None, shown["revisited"] = True) if still live.
 
     When ``enforce_unlocks`` is True (web play), sections follow the player's progressive level unlocks (G5),
     focus group requires Level 3+ (or a focus perk), Level 4+ prioritizes harder disputed/low-confidence facts,
     and client-supplied ``mode`` overrides (e.g. direct ``mode=recall`` farming) are ignored.
     """
-    index = _Index()
+    if index is None:
+        index = _Index()
     if not index:
         return None
     if enforce_unlocks:
@@ -1672,8 +2052,8 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
     for pk, section in asked.pending:
         if (not focus or section == focus) and section in allowed:
             row = FactGameAnswer.objects.filter(pk=pk, choice="").first()
-            if row is not None and row.source_shown and not (row.shown or {}).get("options"):
-                FactGameAnswer.objects.filter(pk=pk, choice="").delete()   # stale legacy non-MCQ row
+            if row is not None and row.source_shown and not (row.shown or {}).get("options") and (row.shown or {}).get("style") != "verify":
+                FactGameAnswer.objects.filter(pk=pk, choice="").delete()   # stale pre-MCQ legacy row
                 continue
             if row is not None and (not row.source_shown or index.has(row.subject, row.section)):
                 if group_subjects is None or row.subject in group_subjects:
@@ -1704,10 +2084,16 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
         level = game_levels.for_player(player)["level"]
 
     adj = _Adjacency(index)
+    budget = {"left": MAX_MAKE_ATTEMPTS}
 
     # --- Pass 1: primary selection excluding all skipped sources ---
-    row = (_from_pool(player, asked, index, focus, allowed=allowed, group_subjects=group_subjects, style="mcq", level=level, adj=adj) if want == REAL
-           else _from_settled(player, asked, index, focus, allowed=allowed, group_subjects=group_subjects, style="mcq", level=level, adj=adj) if want == KNOWN else None)
+    row = (
+        _from_pool(player, asked, index, focus, allowed=allowed, group_subjects=group_subjects, style="mcq", level=level, adj=adj, budget=budget)
+        if want == REAL
+        else _from_settled(player, asked, index, focus, allowed=allowed, group_subjects=group_subjects, style="mcq", level=level, adj=adj, budget=budget)
+        if want == KNOWN
+        else None
+    )
     if row is not None:
         return row
     sections_pool = [focus] if focus else [s for s in index.sections if s in allowed and index.sections.get(s)]
@@ -1720,16 +2106,24 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
             return None
     fallback = None
     for w in dict.fromkeys((want, REAL)):   # checks alone are no game: without a fact to read there is nothing
+        if budget["left"] <= 0:
+            break
         tried = set()
         if group_pairs is not None:
             pool = list(group_pairs)
             random.shuffle(pool)
             for where in pool[:TRIES]:
+                if budget["left"] <= 0:
+                    break
                 tried.add(where)
-                if row := _make(player, asked, index, *where, w, harder=harder, style="mcq", level=level, allowed_sections=allowed, adj=adj):
+                budget["left"] -= 1
+                if row := _make(player, asked, index, *where, w, harder=harder, style="mcq", level=level,
+                                allowed_sections=allowed, focus=focus, group_subjects=group_subjects, adj=adj):
                     return row
         else:
             for _ in range(TRIES):
+                if budget["left"] <= 0:
+                    break
                 if not enforce_unlocks:
                     where = index.somewhere(focus)
                     if where is None:
@@ -1740,35 +2134,48 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
                 if where in tried:
                     continue
                 tried.add(where)
-                if row := _make(player, asked, index, *where, w, harder=harder, style="mcq", level=level, allowed_sections=allowed, adj=adj):
+                budget["left"] -= 1
+                if row := _make(player, asked, index, *where, w, harder=harder, style="mcq", level=level,
+                                allowed_sections=allowed, focus=focus, group_subjects=group_subjects, adj=adj):
                     return row
-        if fallback is None:
+        if fallback is None and budget["left"] > 0:
             fallback = _fallback_where(asked, index, sections_pool, group_subjects=group_subjects)
-        for where in fallback:
+        for where in (fallback or ()):
+            if budget["left"] <= 0:
+                break
             if where in tried:
                 continue
             tried.add(where)
-            if row := _make(player, asked, index, *where, w, harder=harder, style="mcq", level=level, allowed_sections=allowed, adj=adj):
+            budget["left"] -= 1
+            if row := _make(player, asked, index, *where, w, harder=harder, style="mcq", level=level,
+                            allowed_sections=allowed, focus=focus, group_subjects=group_subjects, adj=adj):
                 return row
 
     # --- Pass 2: last-resort fallback ONLY when Pass 1 found zero questions under current focus/group/unlocks ---
-    # 2.1: Try unseen facts from previously skipped sources (oldest-skipped source first)
-    for skipped_src in asked.skipped_sources:
-        pairs = _fallback_where(asked, index, sections_pool, group_subjects=group_subjects, only_source=skipped_src)
-        if not pairs:
-            continue
+    # 2.1: Batched single query across all skipped sources (ordered oldest-skipped source first)
+    if asked.skipped_sources and budget["left"] > 0:
+        src_rank = {src: i for i, src in enumerate(asked.skipped_sources)}
+        skipped_triples = _fallback_where(
+            asked, index, sections_pool, group_subjects=group_subjects, only_sources=asked.skipped_sources,
+        )
+        skipped_triples.sort(key=lambda t: src_rank.get(t[2], len(src_rank)))
         for w in dict.fromkeys((want, REAL)):
-            for where in pairs:
+            for subj, sec, skipped_src in skipped_triples:
+                if budget["left"] <= 0:
+                    break
+                budget["left"] -= 1
                 if row := _make(
-                    player, asked, index, *where, w, source_id=skipped_src, harder=harder,
-                    style="mcq", level=level, revisited=True, closed=set(), allowed_sections=allowed, adj=adj,
+                    player, asked, index, subj, sec, w, source_id=skipped_src, harder=harder,
+                    style="mcq", level=level, revisited=True, closed=set(), allowed_sections=allowed,
+                    focus=focus, group_subjects=group_subjects, adj=adj,
                 ):
                     return row
 
     # 2.2: Reopen deferred pending row or oldest skipped reading question matching current focus/group/unlocks
     for pending_row in deferred_pending:
-        if (pending_row.shown or {}).get("options") and _row_still_live(pending_row):
-            pending_row.shown = {**(pending_row.shown or {}), "revisited": True}
+        shown_p = pending_row.shown or {}
+        if (shown_p.get("options") or shown_p.get("style") == "verify") and _row_still_live(pending_row):
+            pending_row.shown = {**shown_p, "revisited": True}
             pending_row.save(update_fields=["shown"])
             return pending_row
 
@@ -1782,12 +2189,13 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
         row = FactGameAnswer.objects.filter(
             pk=pk, player=player, source_shown=True, choice__in=(Choice.SKIP, Choice.NO_ACCESS),
         ).first()
-        if row is None or not (row.shown or {}).get("options") or not _row_still_live(row):
+        shown_r = (row.shown or {}) if row is not None else {}
+        if row is None or not (shown_r.get("options") or shown_r.get("style") == "verify") or not _row_still_live(row):
             continue
         row.choice = ""
         row.answered_at = None
         row.seconds = None
-        row.shown = {**(row.shown or {}), "revisited": True}
+        row.shown = {**shown_r, "revisited": True}
         row.save(update_fields=["choice", "answered_at", "seconds", "shown"])
         return row
     return None
@@ -1797,7 +2205,9 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
 
 def _tell_editors(row, player):
     """A denial of a fact of ours is a "Question this" on the fact's page, with the reader's note as a comment.
-    Returns Flag.SENT, or "" when the page did not take it (the group was closed since, say)."""
+    Returns Flag.SENT, or "" when the page did not take it or the player does not have GAME_FLAG."""
+    if not has_area(player, GAME_FLAG):
+        return ""
     fact = KnowledgeFact.objects.filter(pk=row.fact_id).first() if row.fact_id else None
     if fact is None:
         return ""
@@ -1909,11 +2319,13 @@ def answer(player, row_id, pick, text="", seconds=None):
 
 def flag(player, row_id, reason, text=""):
     """Question the fact of an answered statement on its page ("Question this"), with why. Never before answering,
-    which would tell a fact from a made-up statement; not on a made-up one, there is no fact; and not while the
-    reader's flags are held back."""
+    which would tell a fact from a made-up statement; not on a made-up one, there is no fact; not twice; and not
+    while the reader's flags are held back."""
     row = FactGameAnswer.objects.filter(pk=row_id, player=player).first()
     if row is None or row.choice not in JUDGED:
         raise Refused("Please answer first.")
+    if row.flag == Flag.SENT:
+        raise Refused("You already flagged this fact.")
     fact = KnowledgeFact.objects.filter(pk=row.fact_id).first() if row.fact_id and row.kind != MADE else None
     if fact is None:
         raise Refused("There is no fact to flag here.")
@@ -1973,10 +2385,13 @@ def question(row):
 
 
 def species_link(row, subject=None, section=None):
-    """The species page, at the section the statement was about."""
+    """The species or group page, at the section the statement was about."""
     subj = subject or row.subject
     sec = section or row.section
-    return reverse("species_page", args=[subj.partition(":")[2]]) + f"#kg-{sec}"
+    rank, _, ident = subj.partition(":")
+    if rank in ("genus", "subtribe", "tribe", "subfamily") and ident:
+        return reverse("group_page", kwargs={"rank": rank, "name": ident}) + f"#kg-{sec}"
+    return reverse("species_page", args=[ident]) + f"#kg-{sec}"
 
 
 def look(row):

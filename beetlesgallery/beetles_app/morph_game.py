@@ -482,7 +482,7 @@ def _make_match_beetle(
     return None
 
 
-def next_question(player, submode="", region="", group=None, info=None):
+def next_question(player, submode="", region="", group=None):
     """
     Return the next MorphGameAnswer for ``player`` (resuming a matching unanswered row, or creating a new one).
     Returns None when no matching morphology question can be formed.
@@ -500,8 +500,7 @@ def next_question(player, submode="", region="", group=None, info=None):
         region = ""
         allowed_regions = rules.VISIBLE_REGIONS
 
-    if info is None:
-        info = game_levels.for_player(player)
+    info = game_levels.for_player(player)
     if group is None:
         group = fact_game.player_focus_group(player, info=info)
     group_sp_ids = _group_species_ids(group)

@@ -33,7 +33,8 @@ logger = logging.getLogger(__name__)
 JUDGED = rules.JUDGED
 CHUNK = 200                          # taxa judged in one transaction
 RELEASE_SEEN = "fact_game:release"   # cache: the release the answers were last judged against
-FACTS_EDITED = "fact_game:edited"    # cache: bumped whenever live fact edits change, invalidating KG adjacency cache
+FACTS_EDITED = "fact_game:edited"    # cache: bumped when live ADD/CORRECT edits change distinct target values
+ADJACENCY_WARM = "fact_game:adj_warm"  # cache: set while _Adjacency is cached, avoiding extra edit queries when cold
 JUST_NOW = timedelta(minutes=2)
 SCORED = ["right", "confidence", "settled", "proof", "points", "points_first", "why"]
 COUNTED = ["answers", "checks", "checks_right", "points", "proven"]
@@ -41,17 +42,17 @@ COUNTED = ["answers", "checks", "checks_right", "points", "proven"]
 
 def work_points():
     """What reading a source and answering earns, whatever the answer."""
-    return float(game_setting("GAME_POINTS_SOURCE_READ", 15))
+    return float(game_setting("GAME_POINTS_SOURCE_READ", 45))
 
 
 def settled_bonus():
     """What is added when a statement is settled the way the reader answered."""
-    return float(game_setting("GAME_POINTS_SOURCE_SETTLED", 5))
+    return float(game_setting("GAME_POINTS_SOURCE_SETTLED", 15))
 
 
 def recall_points_worth():
     """What answering a recall check correctly without the source earns."""
-    return float(game_setting("GAME_POINTS_SOURCE_RECALL", 10))
+    return float(game_setting("GAME_POINTS_SOURCE_RECALL", 12))
 
 
 def lit_expert_thresholds():
@@ -510,18 +511,43 @@ def facts_changed(subjects):
 
 def _after_update(subjects):
     try:
-        cache.set(FACTS_EDITED, timezone.now().isoformat(), None)
         if _new_release():
+            cache.set(FACTS_EDITED, timezone.now().isoformat(), None)
             FactGameAnswer.objects.filter(choice="").delete()   # questions handed out before it are asked anew
             rescore("release")
         elif subjects:
-            about = FactGameAnswer.objects.filter(
-                Q(subject__in=subjects) | Q(kind=rules.MADE, choice=rules.WRONG_OPT, shown__picked_subject__in=subjects)
+            if cache.get(ADJACENCY_WARM):
+                Kind = KnowledgeEdit.Kind
+                latest_kind = (
+                    KnowledgeEdit.objects.filter(subject__in=subjects)
+                    .order_by("-decided_at", "-created_at", "-pk")
+                    .values_list("kind", flat=True)
+                    .first()
+                )
+                if latest_kind in (Kind.ADD, Kind.CORRECT):
+                    cache.set(FACTS_EDITED, timezone.now().isoformat(), None)
+            present_choices = set(
+                FactGameAnswer.objects.filter(
+                    Q(choice="")
+                    | Q(subject__in=subjects)
+                    | Q(kind=rules.MADE, choice=rules.WRONG_OPT, shown__picked_subject__in=subjects)
+                ).values_list("choice", flat=True).distinct()
             )
-            there = set(about.values_list("choice", flat=True).distinct())   # nothing, on most days: one small query
-            if "" in there:
-                FactGameAnswer.objects.filter(subject__in=subjects, choice="").delete()
-            if there.intersection(JUDGED):
+            if "" in present_choices:
+                subj_set = set(subjects)
+                # Invalidate pending rows on edited subjects AND any pending MCQ card whose options reference them
+                stale_pending = []
+                for pk, subj, src_shown, shown in (
+                    FactGameAnswer.objects.filter(choice="").values_list("pk", "subject", "source_shown", "shown")
+                ):
+                    if subj in subj_set:
+                        stale_pending.append(pk)
+                    elif src_shown and isinstance(shown, dict):
+                        if any(isinstance(opt, dict) and opt.get("subject") in subj_set for opt in (shown.get("options") or ())):
+                            stale_pending.append(pk)
+                if stale_pending:
+                    FactGameAnswer.objects.filter(pk__in=stale_pending, choice="").delete()
+            if present_choices.intersection(JUDGED):
                 rescore("updated", subjects=subjects)
     except Exception:
         logger.exception("Fact Check could not judge its answers again")
