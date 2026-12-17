@@ -195,7 +195,10 @@ class SharedDropdownAndUnifiedExitModalTests(GameCase):
                     self.assertIn('data-testid="gmp-select-all"', html)
                     self.assertIn('data-testid="gmp-apply">Apply</button>', html)
                     self.assertNotIn("Apply mix", html)
-                    self.assertNotIn("Play only", html)
+                    self.assertNotIn('class="gmp-only-pill"', html)
+                    picker_start = html.index('data-testid="game-mode-picker"')
+                    picker_end = html.index("</details>", picker_start)
+                    self.assertNotIn("Play only", html[picker_start:picker_end])
                     markers = [f'data-testid="gmp-item-{k}"' for k in game_levels.ALL_GAME_MODE_KEYS]
                     positions = [html.index(m) for m in markers]
                     self.assertEqual(positions, sorted(positions))
@@ -280,6 +283,11 @@ class OrientationCleanButtonsAndBadBoxTests(GameCase):
     def test_game_picker_and_zero_loss_copy_clean(self):
         picker_js = (JS_DIR / "game_mode_picker.js").read_text(encoding="utf-8")
         self.assertNotIn("Play only", picker_js)
+        self.assertIn("showLoading(details);", picker_js)
+        self.assertIn("hideLoading(details);", picker_js)
+        input_css = (Path(__file__).resolve().parent.parent / "static" / "css" / "input.css").read_text(encoding="utf-8")
+        idx = input_css.index("#nav-loading-indicator {")
+        self.assertIn("z-index: 94;", input_css[idx:idx + 140])
         exit_js = (JS_DIR / "game_exit_modal.js").read_text(encoding="utf-8")
         self.assertIn("No points were lost, well done!", exit_js)
         self.assertNotIn("No checked beetles in this session", exit_js)
