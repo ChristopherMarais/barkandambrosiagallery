@@ -41,6 +41,8 @@ LEGACY_OVERVIEW_KEY = "taxonomy:overview:v1"
 
 WARM_DEBOUNCE_KEY = "taxonomy:warm:queued"
 WARM_DEBOUNCE_SECONDS = 30
+WARM_PREVIEWS_DEBOUNCE_KEY = "taxonomy:warm_previews:queued"
+WARM_PREVIEWS_DEBOUNCE_SECONDS = 300
 
 CACHE_TTL = 86400
 SEARCH_QUERY_TTL = 300
@@ -251,9 +253,37 @@ def schedule_warm():
     return True
 
 
+def schedule_preview_warm():
+    """Queue a debounced Celery background task to pre-build missing Taxonomy Browser card/lead previews."""
+    if not _warm_enabled():
+        return False
+    try:
+        if not cache.add(WARM_PREVIEWS_DEBOUNCE_KEY, 1, WARM_PREVIEWS_DEBOUNCE_SECONDS):
+            return False
+    except Exception:
+        return False
+
+    def _dispatch():
+        try:
+            from .tasks import warm_taxonomy_previews_task
+            warm_taxonomy_previews_task.apply_async(countdown=2, retry=False)
+        except Exception:
+            logger.warning("Could not queue warm_taxonomy_previews_task", exc_info=True)
+            try:
+                cache.delete(WARM_PREVIEWS_DEBOUNCE_KEY)
+            except Exception:
+                pass
+
+    try:
+        transaction.on_commit(_dispatch)
+    except Exception:
+        _dispatch()
+    return True
+
+
 # --- Tree & Overview (24h versioned cache + per-worker process-local RAM cache) ----------------------
 
-def get_tree_payload():
+def get_tree_payload(*, _trigger_warm=True):
     """Return cached (tree_json, species_map_json) strings with process-local and 24h versioned Redis cache."""
     global _local_tree
     media_ver, _, taxa_ver = get_versions()
@@ -281,6 +311,8 @@ def get_tree_payload():
             cache.set(cache_key, payload, CACHE_TTL)
         except Exception:
             pass
+        if _trigger_warm:
+            schedule_warm()
 
     try:
         cache.set(LEGACY_TREE_KEY, ver_tag, CACHE_TTL)
@@ -292,7 +324,7 @@ def get_tree_payload():
     return payload
 
 
-def get_overview():
+def get_overview(*, _trigger_warm=True):
     """Return cached subfamily overview cards list with process-local and 24h versioned Redis cache."""
     global _local_overview
     media_ver, _, taxa_ver = get_versions()
@@ -320,6 +352,8 @@ def get_overview():
             cache.set(cache_key, subfamilies, CACHE_TTL)
         except Exception:
             pass
+        if _trigger_warm:
+            schedule_warm()
 
     try:
         cache.set(LEGACY_OVERVIEW_KEY, ver_tag, CACHE_TTL)
@@ -357,7 +391,7 @@ def _build_species_images_from_rows(rows):
             continue
         seen_per_species[sp_id].add(asset_id)
         thumb_url = _thumb_storage_url(storage, thumb_name)
-        preview = image_previews.preview_url_for(asset_id, image_file, sha256) if image_file else ""
+        preview = image_previews.card_preview_url_for(asset_id, image_file, sha256) if image_file else ""
         full_url = preview or thumb_url
         by_species[sp_id].append({
             "beetle_id": str(beetle_id),
@@ -1280,7 +1314,7 @@ def _build_search_index():
     }
 
 
-def get_search_index():
+def get_search_index(*, _trigger_warm=True):
     """Return the precomputed search index from process-local RAM or compressed 24h Redis cache."""
     global _local_search
     _, facts_ver, taxa_ver = get_versions()
@@ -1306,6 +1340,8 @@ def get_search_index():
             cache.set(cache_key, blob, CACHE_TTL)
         except Exception:
             pass
+        if _trigger_warm:
+            schedule_warm()
 
     with _local_lock:
         _local_search = (ver_tag, index)
@@ -1620,8 +1656,8 @@ def warm_all(*, include_panels=True, include_images=True, include_search=True):
     from .models import Taxon
 
     t0 = time.monotonic()
-    subfamilies = get_overview()
-    get_tree_payload()
+    subfamilies = get_overview(_trigger_warm=False)
+    get_tree_payload(_trigger_warm=False)
 
     n_sp_images = warm_species_images() if include_images else 0
 
@@ -1644,7 +1680,7 @@ def warm_all(*, include_panels=True, include_images=True, include_search=True):
 
     n_search_species = 0
     if include_search:
-        idx = get_search_index()
+        idx = get_search_index(_trigger_warm=False)
         n_search_species = len(idx.get("species", ()))
 
     elapsed_ms = round((time.monotonic() - t0) * 1000)
@@ -1653,6 +1689,196 @@ def warm_all(*, include_panels=True, include_images=True, include_search=True):
         "groups": n_groups,
         "species_with_images": n_sp_images,
         "search_species": n_search_species,
+        "elapsed_ms": elapsed_ms,
+    }
+
+
+def _collect_taxonomy_preview_targets(max_species_thumbs=12):
+    """
+    Collect deduplicated (asset_id, image_file, sha256, need_card, need_lead) tuples in visual
+    priority order across the Taxonomy Browser:
+      1. Subfamily overview cards (320px card)
+      2. Tribe, subtribe, and genus daughter cards (320px card)
+      3. Top-1 photo per species (720px lead + 320px card)
+      4. Remaining initially visible species grid thumbnails up to ``max_species_thumbs`` (320px card)
+    """
+    from django.db.models import Q
+    from . import knowledge
+    from .models import Beetles
+
+    max_thumbs = max(0, int(max_species_thumbs or 0))
+    targets = {}  # asset_id -> [image_file, sha256, need_card, need_lead]
+
+    def register(asset_id, image_file, sha256, *, need_card=True, need_lead=False):
+        if not asset_id or not image_file:
+            return
+        entry = targets.get(asset_id)
+        if entry is None:
+            targets[asset_id] = [image_file, sha256 or "", bool(need_card), bool(need_lead)]
+        else:
+            if need_card:
+                entry[2] = True
+            if need_lead:
+                entry[3] = True
+
+    base_group_qs = knowledge.photo_priority_qs(
+        Beetles.objects.filter(
+            Q(image_asset__thumb_small__gt="") | Q(image_asset__image_file__gt=""),
+            is_deleted=False,
+        )
+    ).annotate(
+        pref_no_thumb=Case(
+            When(image_asset__thumb_small__gt="", then=Value(0)),
+            default=Value(1),
+            output_field=IntegerField(),
+        )
+    )
+
+    for rank_field in ("taxon__subfamily", "taxon__tribe", "taxon__subtribe", "taxon__genus"):
+        rows = (
+            base_group_qs.filter(**{f"{rank_field}__gt": ""})
+            .order_by(rank_field, "pref_no_thumb", *knowledge.PHOTO_PRIORITY_ORDER)
+            .distinct(rank_field)
+            .values_list("image_asset_id", "image_asset__image_file", "image_asset__image_sha256")
+        )
+        for asset_id, image_file, sha256 in rows:
+            register(asset_id, image_file, sha256, need_card=True, need_lead=False)
+
+    species_rows = (
+        _species_images_base_qs(species_id=None)
+        .order_by("depicts_valid_name_id", "pref_no_thumb", *knowledge.PHOTO_PRIORITY_ORDER)
+        .values_list(
+            "depicts_valid_name_id",
+            "image_asset_id",
+            "image_asset__image_file",
+            "image_asset__image_sha256",
+        )
+    )
+    seen_per_species = defaultdict(set)
+    secondary_species_cards = []
+    cap_per_species = max(1, max_thumbs)
+    for sp_id, asset_id, image_file, sha256 in species_rows:
+        if not asset_id or asset_id in seen_per_species[sp_id]:
+            continue
+        sp_seen = seen_per_species[sp_id]
+        idx = len(sp_seen)
+        if idx >= cap_per_species:
+            continue
+        sp_seen.add(asset_id)
+        if not image_file:
+            continue
+        if idx == 0:
+            register(asset_id, image_file, sha256, need_card=True, need_lead=True)
+        elif idx < max_thumbs:
+            secondary_species_cards.append((asset_id, image_file, sha256))
+
+    for asset_id, image_file, sha256 in secondary_species_cards:
+        register(asset_id, image_file, sha256, need_card=True, need_lead=False)
+
+    return [
+        (asset_id, data[0], data[1], data[2], data[3])
+        for asset_id, data in targets.items()
+    ]
+
+
+def warm_taxonomy_previews(max_species_thumbs=12, limit=0):
+    """
+    Pre-build missing 320px card previews (and 720px lead previews for each species's top photo)
+    for images shown in the Taxonomy Browser.
+
+    Assets whose previews already exist on disk are skipped via a pure ``os.path.isfile`` check.
+    When any new preview files are written, bumps ``media_ver`` and refreshes cached overview,
+    tree, species images, and group panels so cached URLs immediately upgrade to direct
+    ``/media/previews/...`` paths.
+    """
+    from . import image_previews
+    from .models import ImageAsset
+
+    t0 = time.monotonic()
+    candidates = _collect_taxonomy_preview_targets(max_species_thumbs=max_species_thumbs)
+    cap = max(0, int(limit or 0))
+
+    checked = 0
+    skipped = 0
+    pending = []
+    for asset_id, image_file, sha256, need_card, need_lead in candidates:
+        checked += 1
+        has_card = (
+            not need_card
+            or bool(
+                image_previews.direct_preview_url_if_exists(
+                    asset_id, image_file, sha256, max_side=image_previews.CARD_PREVIEW_MAX_SIDE
+                )
+            )
+        )
+        has_lead = (
+            not need_lead
+            or bool(
+                image_previews.direct_preview_url_if_exists(
+                    asset_id, image_file, sha256, max_side=image_previews.PREVIEW_MAX_SIDE
+                )
+            )
+        )
+        if has_card and has_lead:
+            skipped += 1
+            continue
+        pending.append((asset_id, not has_lead, not has_card))
+        if cap and len(pending) >= cap:
+            break
+
+    built_card = 0
+    built_lead = 0
+    failed = 0
+
+    chunk_size = 200
+    for start in range(0, len(pending), chunk_size):
+        chunk = pending[start : start + chunk_size]
+        chunk_ids = [item[0] for item in chunk]
+        assets_by_id = {
+            a.id: a
+            for a in ImageAsset.objects.filter(pk__in=chunk_ids, is_deleted=False).only(
+                "id", "image_file", "image_sha256", "thumb_small"
+            )
+        }
+        for asset_id, build_lead, build_card in chunk:
+            asset = assets_by_id.get(asset_id)
+            if asset is None or not asset.image_file:
+                failed += int(build_lead) + int(build_card)
+                continue
+            if build_lead:
+                try:
+                    lead_path, _ = image_previews.ensure_preview(asset, max_side=image_previews.PREVIEW_MAX_SIDE)
+                    if lead_path is not None:
+                        built_lead += 1
+                    else:
+                        failed += 1
+                except Exception:
+                    failed += 1
+                    logger.warning("Failed warming 720px lead preview for image %s", asset_id, exc_info=True)
+            if build_card:
+                try:
+                    card_path, _ = image_previews.ensure_preview(asset, max_side=image_previews.CARD_PREVIEW_MAX_SIDE)
+                    if card_path is not None:
+                        built_card += 1
+                    else:
+                        failed += 1
+                except Exception:
+                    failed += 1
+                    logger.warning("Failed warming 320px card preview for image %s", asset_id, exc_info=True)
+
+    built = built_card + built_lead
+    if built > 0:
+        bump_media_version(warm=False)
+        warm_all(include_panels=True, include_images=True, include_search=False)
+
+    elapsed_ms = round((time.monotonic() - t0) * 1000)
+    return {
+        "checked": checked,
+        "built": built,
+        "built_card": built_card,
+        "built_lead": built_lead,
+        "skipped": skipped,
+        "failed": failed,
         "elapsed_ms": elapsed_ms,
     }
 

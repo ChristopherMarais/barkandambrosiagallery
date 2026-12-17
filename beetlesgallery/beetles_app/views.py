@@ -1097,13 +1097,11 @@ def beetle_detail(request, beetle_id):
     )
 
 
-@require_GET
-def image_preview_serve(request, asset_id):
-    """Serve a cached ~720px WebP web preview for an ImageAsset (publicly cacheable)."""
+def _serve_asset_preview(request, asset_id, max_side):
     asset = ImageAsset.objects.filter(pk=asset_id, is_deleted=False).first()
     if asset is None or not asset.image_file:
         raise Http404("Image not found.")
-    path, content_type = image_previews.ensure_preview(asset)
+    path, content_type = image_previews.ensure_preview(asset, max_side=max_side)
     if path is not None:
         response = FileResponse(open(path, "rb"), content_type=content_type)
         response["Cache-Control"] = MEDIA_IMAGE_CACHE
@@ -1118,6 +1116,18 @@ def image_preview_serve(request, asset_id):
         except OSError:
             logger.warning("Could not open fallback thumbnail for image %s", asset.id, exc_info=True)
     raise Http404("Preview not available.")
+
+
+@require_GET
+def image_preview_serve(request, asset_id):
+    """Serve a cached ~720px WebP web preview for an ImageAsset (publicly cacheable)."""
+    return _serve_asset_preview(request, asset_id, image_previews.PREVIEW_MAX_SIDE)
+
+
+@require_GET
+def image_card_preview_serve(request, asset_id):
+    """Serve a cached ~320px WebP card preview for an ImageAsset (publicly cacheable)."""
+    return _serve_asset_preview(request, asset_id, image_previews.CARD_PREVIEW_MAX_SIDE)
 
 
 @never_cache
