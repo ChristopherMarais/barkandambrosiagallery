@@ -67,7 +67,7 @@ class KnowledgeFact(models.Model):
     class Section(models.TextChoices):
         HOSTS = "hosts", "Host plants"
         FUNGI = "fungi", "Fungi"
-        ORGANISMS = "organisms", "Enemies and other organisms"
+        ORGANISMS = "organisms", "Pathogens, parasites and predators"
         PLACES = "places", "Distribution"
         SIZE = "size", "Size"
         TRAITS = "traits", "Morphology"

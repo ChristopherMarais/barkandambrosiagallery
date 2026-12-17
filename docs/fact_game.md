@@ -22,7 +22,7 @@ Fact Check is a single unified multiple-choice reading game (with spaced-repetit
 
 ## Which statements
 
-Facts of the sections host plants, fungi, enemies and other organisms, distribution and size, never morphology or DNA.
+Facts of the sections host plants, fungi, pathogens, parasites and predators, distribution and size, never morphology or genetic resources.
 Only facts that plainly say something is so, as the pages show them, about species of the open groups, with a source a
 person can open (a paper, an abstract or a website with a web address). Only names the release matched to a known
 species or genus, countries and states, and sizes in numbers.
@@ -101,7 +101,7 @@ without the source, as its own row. `fact_game_reader`: a player's totals, alway
 Reading and recall points count towards `PlayerScore`, level progression, leaderboards (All / Reading tabs), badges,
 daily goal, and streak. Who is trusted for image labels stays decided strictly by image answers (`PlayerSkill`), and
 who is trusted for facts by source-verified reading answers (`FactGameReader` and `PlayerFactSkill`). Progressive level
-unlocks open fact kinds (`Size` at Level 2, `Fungi`, `Enemies and other organisms`, and group focus at Level 3, harder
+unlocks open fact kinds (`Size` at Level 2, `Fungi`, `Pathogens, parasites and predators`, and group focus at Level 3, harder
 disputed facts at Level 4). Holding Naming, Distinction, and Literature expertise in the same group earns Complete
 expert status.
 

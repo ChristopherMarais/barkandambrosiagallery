@@ -762,3 +762,111 @@ class GlanceOnlyOpenAndTaxonomyDetailsPlacementTests(KnowledgeCase):
         browser_html = self.client.get(reverse("taxonomy_browser")).content.decode()
         self.assertIn("genetic resources", browser_html)
         self.assertNotIn("DNA records", browser_html)
+        self.assertIn("pathogens, parasites and predators, associated organisms", browser_html)
+        self.assertNotIn("enemies &amp; other organisms", browser_html)
+
+    def test_organisms_split_into_pathogens_parasites_predators_and_associated_organisms(self):
+        # Model choice keeps DB value "organisms" with updated display label
+        self.assertEqual(KnowledgeFact.Section.ORGANISMS.value, "organisms")
+        self.assertEqual(KnowledgeFact.Section.ORGANISMS.label, "Pathogens, parasites and predators")
+        self.assertEqual(areas.LABELS[areas.FACTS_ORGANISMS], "Edit pathogens, parasites & associates")
+        self.assertEqual(dict(knowledge.SHARED)["enemies"], "Pathogens, parasites and predators")
+
+        # Species without organism facts reports both split labels in gaps
+        empty_page = self.page("T-2", panel=1)
+        self.assertIn("Pathogens, parasites and predators", empty_page.context["gaps"])
+        self.assertIn("Associated organisms", empty_page.context["gaps"])
+        self.assertNotIn("enemies and other organisms", empty_page.context["gaps"])
+
+        # Add one natural enemy, one associated organism, and one not_associated_with under S.ORGANISMS
+        KnowledgeFact.objects.create(
+            fact_id="org-enemy-1",
+            subject="species:T-1",
+            section=KnowledgeFact.Section.ORGANISMS,
+            predicate="has_natural_enemy",
+            target="gbif:301",
+            label="Predatorius alpha (L.)",
+            group="predatory beetles",
+            aspect="predator",
+            works=2,
+            in_release=True,
+        )
+        KnowledgeFact.objects.create(
+            fact_id="org-assoc-1",
+            subject="species:T-1",
+            section=KnowledgeFact.Section.ORGANISMS,
+            predicate="has_associated_organism",
+            target="gbif:302",
+            label="Phoreticus beta (F.)",
+            group="mites",
+            aspect="phoretic (carried)",
+            works=1,
+            in_release=True,
+        )
+        KnowledgeFact.objects.create(
+            fact_id="org-not-1",
+            subject="species:T-1",
+            section=KnowledgeFact.Section.ORGANISMS,
+            predicate="not_associated_with",
+            target="gbif:303",
+            label="Symbiontus gamma",
+            group="bacteria",
+            aspect="not associated",
+            works=1,
+            in_release=True,
+        )
+        kt = KnowledgeTaxon.objects.get(pk="species:T-1")
+        kt.glance["enemies"] = {"n": 1, "top": [["Predatorius alpha", "org-enemy-1"]], "kinds": ["predatory beetles"]}
+        kt.save(update_fields=["glance"])
+
+        page = self.page("T-1", panel=1)
+        html = page.content.decode()
+        self.assertNotIn("Enemies and other organisms", html)
+        self.assertNotIn("Enemies and others", html)
+
+        # Glance row uses "Pathogens, parasites and predators"
+        glance_block = html[html.index('data-testid="glance-collapsible"'):html.index("</details>", html.index('data-testid="glance-collapsible"'))]
+        self.assertIn("Pathogens, parasites and predators", glance_block)
+        self.assertNotIn(">Enemies<", glance_block)
+
+        # Dropdown 1: #kg-organisms contains only has_natural_enemy
+        org_start = html.index('id="kg-organisms"')
+        org_block = html[org_start:html.index("</details>", org_start)]
+        self.assertIn("Pathogens, parasites and predators", org_block)
+        self.assertIn("Predatorius alpha", org_block)
+        self.assertNotIn("Phoreticus beta", org_block)
+        self.assertNotIn("Symbiontus gamma", org_block)
+
+        # Dropdown 2: #kg-associates contains has_associated_organism and not_associated_with
+        assoc_start = html.index('id="kg-associates"')
+        assoc_block = html[assoc_start:html.index("</details>", assoc_start)]
+        self.assertIn("Associated organisms", assoc_block)
+        self.assertIn("Phoreticus beta", assoc_block)
+        self.assertIn("Symbiontus gamma", assoc_block)
+        self.assertNotIn("Predatorius alpha", assoc_block)
+
+        # Jump list contains both split entries
+        self.assertIn(("organisms", "Pathogens, parasites and predators", 1), page.context["jump"])
+        self.assertIn(("associates", "Associated organisms", 2), page.context["jump"])
+
+        # Fact card labels reflect the split cleanly
+        enemy_card = self.client.get(reverse("fact_card", args=["org-enemy-1"])).content.decode()
+        self.assertIn("Pathogens, parasites and predators", enemy_card)
+        assoc_card = self.client.get(reverse("fact_card", args=["org-assoc-1"])).content.decode()
+        self.assertIn("Associated organisms", assoc_card)
+
+        # Editors with FACTS_ORGANISMS get + Add and direct edit icons on BOTH dropdowns
+        org_editor = User.objects.create_user("org_split_editor", password="pw")
+        AreaGrant.objects.create(user=org_editor, area=areas.FACTS_ORGANISMS)
+        self.client.force_login(org_editor)
+        edit_html = self.page("T-1", panel=1, edit=1).content.decode()
+        edit_org_start = edit_html.index('id="kg-organisms"')
+        edit_org_block = edit_html[edit_org_start:edit_html.index("</details>", edit_org_start)]
+        self.assertIn("predicate=has_natural_enemy", edit_org_block)
+        self.assertIn('data-fact-edit="org-enemy-1"', edit_org_block)
+
+        edit_assoc_start = edit_html.index('id="kg-associates"')
+        edit_assoc_block = edit_html[edit_assoc_start:edit_html.index("</details>", edit_assoc_start)]
+        self.assertIn("predicate=has_associated_organism", edit_assoc_block)
+        self.assertIn('data-fact-edit="org-assoc-1"', edit_assoc_block)
+        self.assertIn('data-fact-edit="org-not-1"', edit_assoc_block)

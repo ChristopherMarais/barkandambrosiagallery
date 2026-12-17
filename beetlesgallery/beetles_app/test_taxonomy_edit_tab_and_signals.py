@@ -651,6 +651,8 @@ class TaxonomyReadabilityAndFlagUXTests(KnowledgeCase):
         self.assertIn("Flag a fact", browser_html)
         self.assertIn("genetic resources", browser_html)
         self.assertNotIn("DNA records", browser_html)
+        self.assertIn("pathogens, parasites and predators, associated organisms", browser_html)
+        self.assertNotIn("enemies &amp; other organisms", browser_html)
         # Taxonomy details starts closed like all other sub-menus (only At a glance opens by default)
         self.assertIn(
             'id="taxonomy-details-section" data-testid="taxonomy-details-collapsible">',

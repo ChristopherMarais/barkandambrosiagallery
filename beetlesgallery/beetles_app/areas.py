@@ -142,7 +142,7 @@ SWITCHES = (
            "taxonomy", "edit", TICKED, EDITING),
     Switch(FACTS_FUNGI, "Edit fungi", "Add, correct, and remove fungal associate facts.",
            "taxonomy", "edit", TICKED, EDITING),
-    Switch(FACTS_ORGANISMS, "Edit enemies and associates", "Add, correct, and remove natural enemy and associated organism facts.",
+    Switch(FACTS_ORGANISMS, "Edit pathogens, parasites & associates", "Add, correct, and remove pathogen, parasite, predator, and associated organism facts.",
            "taxonomy", "edit", TICKED, EDITING),
     Switch(FACTS_PLACES, "Edit distribution", "Add, correct, and remove distribution and geographic facts.",
            "taxonomy", "edit", TICKED, EDITING),

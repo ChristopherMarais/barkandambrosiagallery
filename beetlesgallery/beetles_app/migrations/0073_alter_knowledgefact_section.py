@@ -1,4 +1,4 @@
-# Generated for renaming KnowledgeFact.Section.DNA label to "Genetic resources"
+# Generated for renaming KnowledgeFact.Section.ORGANISMS and DNA display labels
 
 from django.db import migrations, models
 
@@ -17,7 +17,7 @@ class Migration(migrations.Migration):
                 choices=[
                     ("hosts", "Host plants"),
                     ("fungi", "Fungi"),
-                    ("organisms", "Enemies and other organisms"),
+                    ("organisms", "Pathogens, parasites and predators"),
                     ("places", "Distribution"),
                     ("size", "Size"),
                     ("traits", "Morphology"),

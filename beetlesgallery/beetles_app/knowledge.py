@@ -39,7 +39,7 @@ WORKS_LISTED = 100
 IMAGES_SHOWN = 12
 FOUND = 10         # suggestions under the search box
 UNNAMED = "undetermined"
-SHARED = (("hosts", "Host plants"), ("fungi", "Fungi"), ("enemies", "Enemies"), ("places", "Lives in"))
+SHARED = (("hosts", "Host plants"), ("fungi", "Fungi"), ("enemies", "Pathogens, parasites and predators"), ("places", "Lives in"))
 # What a species' page says about its genus where the species has no record: section -> (in "shared", relation)
 HINTS = {S.HOSTS: ("hosts", "has_host"), S.FUNGI: ("fungi", "has_fungal_associate"), S.ORGANISMS: ("enemies", "has_natural_enemy"),
          S.PLACES: ("places", "occurs_in")}
@@ -1001,7 +1001,7 @@ def glance(taxon, rank=None, *, facts_by_id=None, facts_by_section=None):
     facts_by_section = facts_by_section or {}
     lists = []
     for key, title, section in (("hosts", "Host plants", "hosts"), ("collected", "Collected on", "hosts"),
-                                ("fungi", "Fungi", "fungi"), ("enemies", "Enemies", "organisms")):
+                                ("fungi", "Fungi", "fungi"), ("enemies", "Pathogens, parasites and predators", "organisms")):
         if key not in known or key == "collected" and "hosts" in known:
             continue
         top = []
@@ -1339,14 +1339,33 @@ def sections(subject, user, editing=False, species=None):
                 link=f"{group_shared_link}?{urlencode({'kind': 'traits', 'level': 'state', 'value': state, 'character': target, 'sex': sex})}",
             ))
 
+    enemies_facts = [f for f in sorted_in[S.ORGANISMS] if f.predicate == "has_natural_enemy"]
+    associate_facts = [f for f in sorted_in[S.ORGANISMS] if f.predicate != "has_natural_enemy"]
     lists = [
         {
             "key": key,
+            "edit_section": key,
             "title": key.label,
             "facts": named(sorted_in[key]),
             "shared": shared_lists_by_section.get(key, []),
         }
-        for key in (S.HOSTS, S.FUNGI, S.ORGANISMS)
+        for key in (S.HOSTS, S.FUNGI)
+    ] + [
+        {
+            "key": S.ORGANISMS,
+            "edit_section": S.ORGANISMS,
+            "title": S.ORGANISMS.label,
+            "facts": named(enemies_facts),
+            "shared": shared_lists_by_section.get(S.ORGANISMS, []),
+        },
+        {
+            "key": "associates",
+            "edit_section": S.ORGANISMS,
+            "add_predicate": "has_associated_organism",
+            "title": "Associated organisms",
+            "facts": named(associate_facts),
+            "shared": [],
+        },
     ]
     shared_places = shared_lists_by_section.get(S.PLACES, [])
     keys = list(KnowledgeKey.objects.filter(subject=subject).order_by("-complete", "-year", "title"))
@@ -1371,7 +1390,8 @@ def sections(subject, user, editing=False, species=None):
     jump = [
         ("hosts", "Host plants", len(sorted_in[S.HOSTS]) or len(shared_lists_by_section[S.HOSTS])),
         ("fungi", "Fungi", len(sorted_in[S.FUNGI]) or len(shared_lists_by_section[S.FUNGI])),
-        ("organisms", "Enemies and others", len(sorted_in[S.ORGANISMS]) or len(shared_lists_by_section[S.ORGANISMS])),
+        ("organisms", "Pathogens, parasites and predators", len(enemies_facts) or len(shared_lists_by_section[S.ORGANISMS])),
+        ("associates", "Associated organisms", len(associate_facts)),
         ("places", "Distribution", len(sorted_in[S.PLACES]) or len(shared_places)),
         ("size", "Size", len(sorted_in[S.SIZE]) or len(size_meds)),
         ("traits", "Morphology", len(sorted_in[S.TRAITS]) or len(shared_trait_items) or len(from_group)),
@@ -1384,7 +1404,8 @@ def sections(subject, user, editing=False, species=None):
     gaps = [title for key, title, has in (
         ("hosts", "host plants", sorted_in[S.HOSTS] or shared_lists_by_section[S.HOSTS] or S.HOSTS in of_genus),
         ("fungi", "fungi", sorted_in[S.FUNGI] or shared_lists_by_section[S.FUNGI] or S.FUNGI in of_genus),
-        ("organisms", "enemies and other organisms", sorted_in[S.ORGANISMS] or shared_lists_by_section[S.ORGANISMS] or S.ORGANISMS in of_genus),
+        ("organisms", "Pathogens, parasites and predators", enemies_facts or shared_lists_by_section[S.ORGANISMS] or S.ORGANISMS in of_genus),
+        ("associates", "Associated organisms", associate_facts),
         ("places", "distribution", sorted_in[S.PLACES] or shared_places or S.PLACES in of_genus),
         ("size", "size", sorted_in[S.SIZE] or size_meds),
         ("traits", "morphology", sorted_in[S.TRAITS] or shared_trait_items or from_group),

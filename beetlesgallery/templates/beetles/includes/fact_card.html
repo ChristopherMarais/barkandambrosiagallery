@@ -1,6 +1,6 @@
 {% load beetle_tags %}{% comment %}One fact with its sources, flag-for-review control, and editor tools: the pop-up taxon_facts.js opens (knowledge_views.fact_card).{% endcomment %}
 <div data-testid="fact-card" data-dialog-title="{% if editing %}Edit fact{% else %}Fact details{% endif %}" data-dialog-icon="{% if editing %}fi-rr-edit{% else %}fi-rr-document{% endif %}">
-  <p class="card-label">{{ fact.get_section_display }}</p>
+  <p class="card-label">{% if fact.section == "organisms" and fact.predicate != "has_natural_enemy" %}Associated organisms{% else %}{{ fact.get_section_display }}{% endif %}</p>
   <h2 class="kg-card-title">{{ fact.statement|default:fact.label }}</h2>
   {% if done %}<p class="kg-done" role="status"{% if changed %} data-kg-changed{% endif %}>{{ done }}</p>{% endif %}
   {% if fact.removed %}<p class="kg-note">This fact was removed from the page.</p>
