@@ -1193,10 +1193,14 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
                 "checks": 4,
                 "accuracy": 0.75,
                 "points": 55,
-                "locked": True,
-                "unlock_level": 5,
+                "locked": False,
+                "unlock_level": 1,
             },
         )
+        self.assertFalse(res_on.context["morph_locate_card"]["locked"])
+        self.assertEqual(res_on.context["morph_locate_card"]["unlock_level"], 1)
+        self.assertTrue(res_on.context["morph_pair_card"]["locked"])
+        self.assertEqual(res_on.context["morph_pair_card"]["unlock_level"], 3)
         self.assertContains(res_on, 'data-testid="game-card-morph-locate"')
         self.assertContains(res_on, 'data-testid="game-card-morph-pair"')
 
@@ -1884,24 +1888,41 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         self.assertTrue(GamePreference.objects.filter(player=self.player, focus_rank="genus", focus_value="Alterus").exists())
 
     def test_defensive_morphology_level_gate_when_perk_present(self):
-        """When game_levels.MORPHOLOGY perk exists and is unearned, GET redirects to game_unlocks and POST returns 403."""
+        """Morpho Locate is open from Level 1; Morpho Pair (Level 3) redirects GET to game_unlocks and returns 403 on POST."""
         self._seed_four_species()
         GamePreference.objects.filter(player=self.player).update(kept_perks=[], granted_perks=[])
         self.client.force_login(self.player)
 
-        with mock.patch.object(game_levels, "MORPHOLOGY", "morphology", create=True):
-            res_get = self.client.get(reverse("morph_game"))
-            self.assertEqual(res_get.status_code, 302)
-            self.assertEqual(res_get["Location"], reverse("game_unlocks"))
+        with mock.patch.object(game_levels, "MORPH_PAIR", "morphology", create=True):
+            # Morpho Locate is available at Level 1 (both /game/morphology/ and /game/morphology/locate/)
+            res_base = self.client.get(reverse("morph_game"))
+            self.assertEqual(res_base.status_code, 200)
+            self.assertEqual(res_base.context["submode"], "locate")
+            res_loc_post = self.client.post(reverse("morph_game_next"), {"submode": "locate"})
+            self.assertEqual(res_loc_post.status_code, 200)
 
+            # Morpho Pair is gated behind Level 3 perk
+            res_pair_get = self.client.get(reverse("morph_pair_game"))
+            self.assertEqual(res_pair_get.status_code, 302)
+            self.assertEqual(res_pair_get["Location"], reverse("game_unlocks"))
+
+            res_pair_q = self.client.get(f"{reverse('morph_game')}?submode=pair")
+            self.assertEqual(res_pair_q.status_code, 302)
+            self.assertEqual(res_pair_q["Location"], reverse("game_unlocks"))
+
+            res_pair_next = self.client.post(reverse("morph_game_next"), {"submode": "match"})
+            self.assertEqual(res_pair_next.status_code, 403)
+
+            # A pre-existing MATCH_BEETLE row cannot be answered, flagged, or reported while locked
+            pair_row = morph_game.next_question(self.player, submode="match")
+            self.assertIsNotNone(pair_row)
             for url_name, payload in (
-                ("morph_game_next", {"submode": "locate"}),
-                ("morph_game_answer", {"id": "1", "pick": "skip"}),
-                ("morph_game_flag", {"id": "1", "reason": "doubtful"}),
-                ("morph_game_report_image", {"id": "1", "slot": "0", "reason": "bad_image"}),
+                ("morph_game_answer", {"id": str(pair_row.pk), "pick": "skip"}),
+                ("morph_game_flag", {"id": str(pair_row.pk), "reason": "doubtful"}),
+                ("morph_game_report_image", {"id": str(pair_row.pk), "slot": "0", "reason": "bad_image"}),
             ):
                 res_post = self.client.post(reverse(url_name), payload)
-                self.assertEqual(res_post.status_code, 403, f"Expected 403 on {url_name} while locked")
+                self.assertEqual(res_post.status_code, 403, f"Expected 403 on {url_name} while Morpho Pair is locked")
 
     def test_trait_title_avoids_double_colons(self):
         cleaned = morph_game._trait_title(
@@ -1936,11 +1957,11 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         self.assertIn('data-testid="game-mode-picker"', html)
         idx_orient = html.index('data-testid="gmp-item-orient"')
         idx_locate = html.index('data-testid="gmp-item-morph_locate"')
-        idx_pair = html.index('data-testid="gmp-item-morph_pair"')
         idx_fact = html.index('data-testid="gmp-item-source"')
+        idx_pair = html.index('data-testid="gmp-item-morph_pair"')
         self.assertLess(idx_orient, idx_locate)
-        self.assertLess(idx_locate, idx_pair)
-        self.assertLess(idx_pair, idx_fact)
+        self.assertLess(idx_locate, idx_fact)
+        self.assertLess(idx_fact, idx_pair)
 
         # Stats partial inside #mg-history-dialog uses Verified checks + pts labels
         row = MorphGameAnswer.objects.filter(player=self.player, choice="").latest("pk")
@@ -1987,14 +2008,15 @@ class MorphSplitOrientationAndNegationTests(MorphGameBase):
     def test_dedicated_locate_and_pair_routes_gating_labels_and_zero_orientation_pills(self):
         self._seed_four_species()
 
-        # Level 5 gating redirects unearned players to game_unlocks on both dedicated routes
+        # Level 1 player can open Morpho Locate directly, while Morpho Pair redirects to game_unlocks until Level 3
         GamePreference.objects.filter(player=self.player).update(kept_perks=[], granted_perks=[])
         self.client.force_login(self.player)
-        with mock.patch.object(game_levels, "MORPHOLOGY", "morphology", create=True):
-            for route_name in ("morph_locate_game", "morph_pair_game"):
-                res_locked = self.client.get(reverse(route_name))
-                self.assertEqual(res_locked.status_code, 302, route_name)
-                self.assertEqual(res_locked["Location"], reverse("game_unlocks"))
+        with mock.patch.object(game_levels, "MORPH_PAIR", "morphology", create=True):
+            res_locate_l1 = self.client.get(reverse("morph_locate_game"))
+            self.assertEqual(res_locate_l1.status_code, 200)
+            res_pair_locked = self.client.get(reverse("morph_pair_game"))
+            self.assertEqual(res_pair_locked.status_code, 302)
+            self.assertEqual(res_pair_locked["Location"], reverse("game_unlocks"))
 
         # Unlock Morphology and verify /game/morphology/locate/ serves Morphology Map with zero orientation pills
         GamePreference.objects.filter(player=self.player).update(kept_perks=["morphology"])

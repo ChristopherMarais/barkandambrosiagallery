@@ -194,6 +194,15 @@ GROUPS = [
            "Naming and Similarity: a gain is multiplied by 1 + spread × (2p − 1), where p is how hard the "
            "beetle is among all beetles (0 easiest, 1 hardest), and a loss by 1 − spread × (2p − 1). So the hardest "
            "pay up to this share more and cost this share less when missed. 0 turns it off.", 0, 0.95, 0.05),
+        _t("GAME_CHECK_RATIO_NEW", "Check share while calibrating", 0.6,
+           "Share of known check items across games while a player is calibrating reliability or recovering from "
+           "low check accuracy.", 0.05, 0.95, 0.05),
+        _t("GAME_CHECK_RATIO_KNOWN", "Check share once calibrated", 0.2,
+           "Share of known check items once calibrated and reliable, leaving most answers for open scientific work.",
+           0.05, 0.9, 0.05),
+        _t("GAME_CHECK_RATIO_EXPERT", "Check share for proven experts", 0.1,
+           "Share of known spot-check items for proven experts so about 90% of their effort goes to open work.",
+           0.01, 0.5, 0.01),
     ]),
     ("Morphology: Morphology Map and Morpho Pair", [
         _t("GAME_POINTS_MORPH_OPEN_PIN", "Morphology Map: open pin (medium part)", 3.0,

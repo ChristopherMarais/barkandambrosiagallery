@@ -27,10 +27,10 @@ class LevelTests(ScoringCase):
 
     def test_perks_build_up(self):
         self.assertEqual(levels.describe(0, 0)["perks"], set())
-        # level 2: Odd One Out, and choosing your game
-        self.assertEqual(levels.describe(60, 0)["perks"], {"odd_one_out", "choose_game"})
-        self.assertEqual(levels.describe(200, 0.4)["perks"],   # level 3: Select all
-                         {"odd_one_out", "choose_game", "select_all", "focus_subfamily", "specimen_photos"})
+        # level 2: Odd One Out, Fact Check, and choosing your game
+        self.assertEqual(levels.describe(60, 0)["perks"], {"odd_one_out", "fact_check", "choose_game"})
+        self.assertEqual(levels.describe(200, 0.4)["perks"],   # level 3: Find Them All and Morpho Pair
+                         {"odd_one_out", "fact_check", "choose_game", "select_all", "morphology", "focus_subfamily", "specimen_photos"})
         self.assertIn("identification", levels.describe(450, 0.55)["perks"])   # level 4
         self.assertTrue(levels.describe(1600, 0.75)["proposals"])
         self.assertFalse(levels.describe(1600, 0.65)["proposals"])   # reliability matters for it

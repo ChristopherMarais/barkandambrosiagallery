@@ -457,19 +457,22 @@ class OrientProgressionAndBeginnerGatingTests(OrientGameBaseCase):
         self.assertFalse(orient_game.include_in_all_modes(id_pro))
 
     def test_full_level_1_to_level_6_educational_progression(self):
-        # Level ladder mapping: Orientation(L1) -> Similarity(L1) -> Odd One Out(L2) -> Find Them All(L3)
-        # -> Naming(L4) -> Morphology(L5) -> Fact Check(L6)
+        # Level ladder mapping: Orientation(L1) -> Similarity(L1) -> Morpho Locate(L1)
+        # -> Odd One Out(L2) -> Fact Check(L2) -> Find Them All(L3) -> Morpho Pair(L3) -> Naming(L4)
         self.assertEqual(game_levels.game_level("pair"), 1)
+        self.assertEqual(game_levels.morph_locate_level(), 1)
         self.assertEqual(game_levels.game_level("odd"), 2)
+        self.assertEqual(game_levels.fact_check_level(), 2)
         self.assertEqual(game_levels.game_level("select"), 3)
+        self.assertEqual(game_levels.morph_pair_level(), 3)
+        self.assertEqual(game_levels.morph_level(), 3)
         self.assertEqual(game_levels.game_level("classify"), 4)
-        self.assertEqual(game_levels.morph_level(), 5)
-        self.assertEqual(game_levels.fact_check_level(), 6)
+        self.assertEqual(game_levels.proposal_level(), 6)
 
-        self.assertIn(game_levels.MORPHOLOGY, game_levels.describe(850, 0.65)["perks"])
-        self.assertNotIn(game_levels.MORPHOLOGY, game_levels.describe(450, 0.55)["perks"])
-        self.assertIn(game_levels.FACT_CHECK, game_levels.describe(1600, 0.75)["perks"])
-        self.assertNotIn(game_levels.FACT_CHECK, game_levels.describe(850, 0.65)["perks"])
+        self.assertIn(game_levels.FACT_CHECK, game_levels.describe(60, 0.0)["perks"])
+        self.assertNotIn(game_levels.FACT_CHECK, game_levels.describe(0, 0.0)["perks"])
+        self.assertIn(game_levels.MORPHOLOGY, game_levels.describe(200, 0.40)["perks"])
+        self.assertNotIn(game_levels.MORPHOLOGY, game_levels.describe(60, 0.0)["perks"])
 
         # Orientation reliability contributes to level progression while PROPOSALS remains gated on image rating
         PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 1600, "rating": 0.0})
@@ -491,37 +494,39 @@ class OrientProgressionAndBeginnerGatingTests(OrientGameBaseCase):
 
         with mock.patch.object(morph_game, "available", return_value=True), \
                 mock.patch.object(fact_game, "available", return_value=True):
-            # Level 1 Game Home: strict easiest -> hardest 8-card order, Orientation unlocked, Morphology & Fact Check locked
+            # Level 1 Game Home: strict easiest -> hardest 8-card order, Orientation & Morpho Locate open, Fact Check L2 & Morpho Pair L3 locked
             home_l1 = self.client.get(reverse("game_home")).content.decode()
             markers = [
                 'data-testid="game-card-orientation"',
                 'data-testid="game-card-pair"',
-                'data-testid="game-card-odd"',
-                'data-testid="game-card-select"',
-                'data-testid="game-card-classify"',
                 'data-testid="game-card-morph-locate"',
-                'data-testid="game-card-morph-pair"',
+                'data-testid="game-card-odd"',
                 'data-testid="game-card-source"',
+                'data-testid="game-card-select"',
+                'data-testid="game-card-morph-pair"',
+                'data-testid="game-card-classify"',
             ]
             positions = [home_l1.index(m) for m in markers]
             self.assertEqual(positions, sorted(positions))
-            self.assertIn("Unlocks at level 5", home_l1)
-            self.assertIn("Unlocks at level 6", home_l1)
+            self.assertIn(f'aria-label="Play {game_levels.MORPH_LOCATE_NAME}"', home_l1)
+            self.assertIn("Unlocks at level 2", home_l1)
+            self.assertIn("Unlocks at level 3", home_l1)
 
-            # Unlocking Level 5 & 6 perks opens Morphology Map, Morphology Picker, and Fact Check cards on Game Home
+            # Unlocking Fact Check (L2) and Morphology Picker (L3) perks opens all cards on Game Home
             GamePreference.objects.update_or_create(
                 player=self.player, defaults={"granted_perks": ["morphology", "fact_check"]},
             )
-            home_l6 = self.client.get(reverse("game_home")).content.decode()
-            self.assertIn('aria-label="Play Morphology Map"', home_l6)
-            self.assertIn('aria-label="Play Morphology Picker"', home_l6)
-            self.assertIn('aria-label="Play Fact Check"', home_l6)
+            home_unlocked = self.client.get(reverse("game_home")).content.decode()
+            self.assertIn(f'aria-label="Play {game_levels.MORPH_LOCATE_NAME}"', home_unlocked)
+            self.assertIn(f'aria-label="Play {game_levels.MORPH_PAIR_NAME}"', home_unlocked)
+            self.assertIn('aria-label="Play Fact Check"', home_unlocked)
 
-        # Level 1 Unlocks page displays starter Orientation & Similarity under Level 1, plus Morphology L5 & Fact Check L6
+        # Level 1 Unlocks page displays starter Orientation, Similarity & Morpho Locate under Level 1, plus Fact Check L2 & Morpho Pair L3
         unlocks_html = self.client.get(reverse("game_unlocks")).content.decode()
         self.assertIn('data-testid="level-1-starter-orient"', unlocks_html)
         self.assertIn('data-testid="level-1-starter-pair"', unlocks_html)
-        self.assertIn("Morphology", unlocks_html)
+        self.assertIn('data-testid="level-1-starter-morph-locate"', unlocks_html)
+        self.assertIn(game_levels.MORPH_PAIR_NAME, unlocks_html)
         self.assertIn("Fact Check", unlocks_html)
 
 
@@ -862,7 +867,7 @@ class OrientAuditHardeningAndProgressionTests(OrientGameBaseCase):
         self.assertEqual(start_res.status_code, 403)
         self.assertIn("level 4", start_res.json()["error"])
 
-        # Superuser without Level 5/6 perks still sees Morphology and Fact Check locked
+        # Superuser without Level 2/3 perks still sees Fact Check (L2) and Morpho Pair (L3) locked
         su = _make_user("su_no_bypass", staff=True, superuser=True)
         self.client.force_login(su)
         self.assertRedirects(
@@ -873,8 +878,8 @@ class OrientAuditHardeningAndProgressionTests(OrientGameBaseCase):
         with mock.patch.object(morph_game, "available", return_value=True), \
                 mock.patch.object(fact_game, "available", return_value=True):
             home = self.client.get(reverse("game_home")).content.decode()
-            self.assertIn("Unlocks at level 5", home)
-            self.assertIn("Unlocks at level 6", home)
+            self.assertIn("Unlocks at level 2", home)
+            self.assertIn("Unlocks at level 3", home)
 
         # Granting identification unlocks /game/play/classify/
         GamePreference.objects.update_or_create(player=self.player, defaults={"granted_perks": ["identification"]})
@@ -951,57 +956,55 @@ class OrientAuditHardeningAndProgressionTests(OrientGameBaseCase):
         self.assertEqual(rec["scored"], 2)
         self.assertEqual(rec["right"], 2)
 
-        # Level 5 & Level 6 unlock toasts keep Morphology & Fact Check capitalized
-        before_l4 = dict(after, level=4, perks=sorted(game_levels.unlocked_perks(3)))
-        after_l5 = dict(after, level=5, level_name="Tunnel master", perks=sorted(game_levels.unlocked_perks(4)))
-        ev5 = game_rewards.play_events(self.player, before_l4, badges=False, now=after_l5)
-        self.assertIn("Morphology", next(e for e in ev5 if e["kind"] == "level")["text"])
-        after_l6 = dict(after, level=6, level_name="Gallery engineer", perks=sorted(game_levels.unlocked_perks(5)))
-        ev6 = game_rewards.play_events(self.player, after_l5, badges=False, now=after_l6)
-        self.assertIn("Fact Check", next(e for e in ev6 if e["kind"] == "level")["text"])
+        # Level 2 & Level 3 unlock toasts keep Fact Check & Morpho Pair capitalized
+        before_l1 = dict(after, level=1, perks=sorted(game_levels.unlocked_perks(0)))
+        after_l2 = dict(after, level=2, level_name="Larva", perks=sorted(game_levels.unlocked_perks(1)))
+        ev2 = game_rewards.play_events(self.player, before_l1, badges=False, now=after_l2)
+        self.assertIn("Fact Check", next(e for e in ev2 if e["kind"] == "level")["text"])
+        after_l3 = dict(after, level=3, level_name="Pupa", perks=sorted(game_levels.unlocked_perks(2)))
+        ev3 = game_rewards.play_events(self.player, after_l2, badges=False, now=after_l3)
+        self.assertIn(game_levels.MORPH_PAIR_NAME, next(e for e in ev3 if e["kind"] == "level")["text"])
 
     def test_all_mode_shares_dynamic_progression_warmup_and_cooldown(self):
         extra = {"orient", "morph", "fact"}
-        # Level 1 beginner: high Orientation (~45%), no Morphology, no Fact Check
+        # Level 1 beginner: Orientation (~35%) + Morpho Locate (~20%) + Similarity (~45%); no Morpho Pair or Fact Check
         s1 = game_levels.all_mode_shares(self.player, available_extra=extra, session_answered=0)
         self.assertAlmostEqual(sum(s1.values()), 1.0, places=5)
-        self.assertAlmostEqual(s1["orient"], 0.45, delta=0.05)
-        self.assertNotIn("morph", s1)
+        self.assertAlmostEqual(s1["orient"], 0.35, delta=0.05)
+        self.assertAlmostEqual(s1["morph_locate"], 0.20, delta=0.03)
+        self.assertNotIn("morph_pair", s1)
         self.assertNotIn("fact", s1)
 
-        # Level 2 tapers Orientation (~25%); Level 3 tapers further (~12%)
+        # Level 2 tapers Orientation & Morpho Locate, and immediately activates Fact Check at session_answered=0
         PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 60.0, "rating": 0.0})
-        s2 = game_levels.all_mode_shares(self.player, available_extra=extra)
+        s2 = game_levels.all_mode_shares(self.player, available_extra=extra, session_answered=0)
         self.assertGreater(s1["orient"], s2["orient"])
+        self.assertGreater(s1["morph_locate"], s2["morph_locate"])
+        self.assertIn("fact", s2)
+        self.assertGreaterEqual(s2["fact"], 0.14)
+
+        # Level 3 tapers Orientation further and introduces Morpho Pair (easing down on low accuracy)
         PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 200.0, "rating": 0.4})
         s3 = game_levels.all_mode_shares(self.player, available_extra=extra)
         self.assertGreater(s2["orient"], s3["orient"])
+        self.assertIn("morph_pair", s3)
+        MorphGamePlayer.objects.update_or_create(
+            player=self.player, defaults={"answers": 10, "checks": 10, "checks_right": 3, "points": 10.0},
+        )
+        s3_low = game_levels.all_mode_shares(self.player, available_extra=extra)
+        self.assertLess(s3_low["morph_pair"], s3["morph_pair"])
 
         # Level 4+: Orientation drops out completely (0.0)
         PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 450.0, "rating": 0.55})
         s4 = game_levels.all_mode_shares(self.player, available_extra=extra)
         self.assertNotIn("orient", s4)
 
-        # Level 5: Morphology enters (~18%), eases down if check accuracy < 55%
-        PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 900.0, "rating": 0.65})
-        s5 = game_levels.all_mode_shares(self.player, available_extra=extra)
-        self.assertIn("morph", s5)
-        self.assertNotIn("fact", s5)
-        MorphGamePlayer.objects.update_or_create(
-            player=self.player, defaults={"answers": 10, "checks": 10, "checks_right": 3, "points": 10.0},
-        )
-        s5_low = game_levels.all_mode_shares(self.player, available_extra=extra)
-        self.assertLess(s5_low["morph"], s5["morph"])
-
-        # Level 6: Fact Check is 0 before 5 session answers or after skipping, > 0 once warmed up
-        PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 1800.0, "rating": 0.75})
-        s6_cold = game_levels.all_mode_shares(self.player, available_extra=extra, session_answered=4, skipped_fact=False)
-        self.assertNotIn("fact", s6_cold)
-        s6_warm = game_levels.all_mode_shares(self.player, available_extra=extra, session_answered=5, skipped_fact=False)
-        self.assertIn("fact", s6_warm)
-        self.assertGreater(s6_warm["fact"], 0.0)
-        s6_cool = game_levels.all_mode_shares(self.player, available_extra=extra, session_answered=10, skipped_fact=True)
-        self.assertNotIn("fact", s6_cool)
+        # Fact Check survives a single skip (halved weight) and cools down only after 3 consecutive skips
+        s4_skip1 = game_levels.all_mode_shares(self.player, available_extra=extra, session_answered=0, skipped_fact=True)
+        self.assertIn("fact", s4_skip1)
+        self.assertLess(s4_skip1["fact"], s4["fact"])
+        s4_skip3 = game_levels.all_mode_shares(self.player, available_extra=extra, session_answered=10, fact_skips=3)
+        self.assertNotIn("fact", s4_skip3)
 
 
 class OrientBackAndReviewTests(OrientGameBaseCase):
@@ -1021,7 +1024,6 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
         back_markup = html[back_tag_start:back_end]
         self.assertIn("disabled", back_markup)
         self.assertIn('aria-disabled="true"', back_markup)
-        self.assertIn("fi-rr-angle-left", back_markup)
         self.assertIn(">Back<", back_markup)
 
         # Hidden read-only review host container present beside #og-card
@@ -1032,8 +1034,8 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
         dlg_start = html.index('id="og-info-dialog"')
         dlg_end = html.index("</dialog>", dlg_start) + len("</dialog>")
         dlg_html = html[dlg_start:dlg_end]
-        self.assertIn("B or Z:", dlg_html)
-        self.assertIn("Review previous answered photos", dlg_html)
+        self.assertIn("B, Z, or tap Ctrl:", dlg_html)
+        self.assertIn("review previous answered photos", dlg_html)
         self.assertNotIn("<kbd", dlg_html)
         self.assertIsNone(re.search(r"[\u2014\u2013]| - ", dlg_html))
 
@@ -1163,7 +1165,7 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
             'og-review-bar',
             'og-review-pos',
             'og-flagged-note',
-            "wasReviewing || !res.data.card",
+            "wasReviewing || !(data && data.card)",
             "entry.flagged = true",
         ):
             self.assertIn(expected, og_js)

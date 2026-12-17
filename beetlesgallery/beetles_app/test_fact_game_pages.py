@@ -12,7 +12,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from beetlesgallery.beetles_app import fact_game
+from beetlesgallery.beetles_app import fact_game, game_levels
 from beetlesgallery.beetles_app.models import FactGameAnswer, FactGameReader, KnowledgeComment, KnowledgeFact, KnowledgeOpenGroup, KnowledgeVote
 from beetlesgallery.beetles_app.test_fact_game import ALBA, COST, SCHEDL, WOOD, WORK, ReadingCase, scored
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
@@ -21,7 +21,7 @@ from beetlesgallery.beetles_app.testing import PageBehaviourCase
 # database, h6 no web address, o1 to o3 a species of a genus that is not open
 ASKABLE = {"h1", "h2", "p1", "z1", "s1", "s2", "s3", "s4", "q1", "q2", "q3", "y1", "y2", "t1", "t2", "t3", "r1", "r2", "x1", "x2"}
 PAGES = ("fact_game", "fact_game_next", "fact_game_answer", "fact_game_flag")
-REAL, MADE, KNOWN = 0.99, 0.0, 0.2   # what random.random() gives, for a new reader: no check; a made-up one; a fact we know
+REAL, MADE, KNOWN = 0.99, 0.0, 0.45   # what random.random() gives, for a new reader (60% checks): no check; made-up; known
 
 
 def draws(value):
@@ -127,13 +127,13 @@ class PickingTests(ReadingCase):
             FactGameAnswer.objects.filter(player=self.anna, choice="").delete()
             with draws(draw):
                 return fact_game.next_question(self.anna).kind
-        self.assertEqual([kind_at(draw) for draw in (0.14, 0.16, 0.29, 0.31)], ["made", "sure", "sure", "real"])   # a new reader: 30%
+        self.assertEqual([kind_at(draw) for draw in (0.29, 0.31, 0.59, 0.61)], ["made", "sure", "sure", "real"])   # calibrating reader: 60%
         for _ in range(10):
             self.check(self.anna)
-        self.assertEqual([kind_at(draw) for draw in (0.07, 0.08, 0.14, 0.16)], ["made", "sure", "sure", "real"])   # ten checks on: 15%
+        self.assertEqual([kind_at(draw) for draw in (0.04, 0.06, 0.09, 0.11)], ["made", "sure", "sure", "real"])   # proven reader: 10% (90% open work)
         for _ in range(5):
             self.check(self.anna, False)
-        self.assertEqual([kind_at(draw) for draw in (0.14, 0.16, 0.29, 0.31)], ["made", "sure", "sure", "real"])   # checks going badly: 30%
+        self.assertEqual([kind_at(draw) for draw in (0.29, 0.31, 0.59, 0.61)], ["made", "sure", "sure", "real"])   # checks going badly: recalibrate at 60%
 
     def test_what_another_reader_answered_and_is_not_settled_comes_first(self):
         self.ask(self.ben, "absent", fact_id="t2", source=SCHEDL)
@@ -707,8 +707,9 @@ class PageTests(ReadingCase):
         bar_end = html.index("</ul>", bar_start)
         bar = html[bar_start:bar_end]
         self.assertLess(bar.index(">Orientation<"), bar.index("Similarity"))
-        self.assertLess(bar.index(">Morphology Map<"), bar.index(">Morphology Picker<"))
-        self.assertLess(bar.index(">Morphology Picker<"), bar.index(">Fact Check<"))
+        self.assertLess(bar.index("Similarity"), bar.index(f">{game_levels.MORPH_LOCATE_NAME}<"))
+        self.assertLess(bar.index(f">{game_levels.MORPH_LOCATE_NAME}<"), bar.index(">Fact Check<"))
+        self.assertLess(bar.index(">Fact Check<"), bar.index(f">{game_levels.MORPH_PAIR_NAME}<"))
 
         row = FactGameAnswer.objects.filter(player=self.anna, choice="").first()
         self.assertIsNotNone(row)

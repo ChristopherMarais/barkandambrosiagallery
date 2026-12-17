@@ -48,10 +48,9 @@ KIND_LEVELS = {"hosts": 1, "places": 1, "size": 2, "fungi": 3, "organisms": 3}
 GROUP_FOCUS_LEVEL = 3
 HARDER_LEVEL = 4
 RECALL_SHARE = 0.25   # chance a due recall check is mixed into Fact Check
-# The share of statements that are checks: for a reader with fewer than NEW_READER checks behind them (or whose latest
-# checks went badly), and for everybody else. Half of the checks are made up, half are facts we know
-CHECKS_NEW, CHECKS_KNOWN = 0.30, 0.15
-NEW_READER = 10
+# Fallback check shares (dynamic_check_ratio in game_difficulty.py reads GAME_CHECK_RATIO_NEW/KNOWN/EXPERT)
+CHECKS_NEW, CHECKS_KNOWN, CHECKS_EXPERT = 0.60, 0.20, 0.10
+NEW_READER = 20
 INDEX_SECONDS = 600   # how long the list of open species with facts is kept
 ADJACENCY_SECONDS = 86400   # 24h TTL for cached KG adjacency graph (also kept process-local per worker)
 MAX_MAKE_ATTEMPTS = 16      # cap total _make() attempts per next_question() call
@@ -556,6 +555,12 @@ class _Asked:
         checks = [row[7] for row in rows if row[7] is not None]
         last, share, grace = scores.guard()
         self.checks, self.reliable = len(checks), rules.reliable(checks[-last:], grace, share)
+        self.checks_right = sum(1 for c in checks if c)
+        self.accuracy = (self.checks_right / self.checks) if self.checks else None
+        self.proven = bool(
+            FactGameReader.objects.filter(pk=player.pk, proven=True).exists()
+            or PlayerFactSkill.objects.filter(player=player, proven=True).exists()
+        )
         cutoff = timezone.now() - timedelta(days=recall_delay_days())
         recalled_q = {row[1] for row in rows if row[8] >= 2}
         self.has_due_recall = any(
@@ -2101,7 +2106,14 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
         if recalled is not None or mode == "recall":
             return recalled
 
-    share = CHECKS_NEW if asked.checks < NEW_READER or not asked.reliable else CHECKS_KNOWN
+    from . import game_difficulty
+
+    share = game_difficulty.dynamic_check_ratio(
+        asked.checks,
+        asked.accuracy,
+        is_proven=asked.proven,
+        is_reliable=asked.reliable,
+    )
     draw = random.random()
     want = REAL if draw >= share else MADE if draw < share / 2 else KNOWN
     if unlocks is not None:
@@ -2112,6 +2124,9 @@ def next_question(player, focus="", group=None, mode="", enforce_unlocks=False, 
         from . import game_levels
 
         level = game_levels.for_player(player)["level"]
+    if asked.proven and asked.reliable:
+        harder = True
+        level = max(level, HARDER_LEVEL)
 
     adj = _Adjacency(index)
     budget = {"left": MAX_MAKE_ATTEMPTS}

@@ -78,7 +78,7 @@
       <dl class="game-info-list">
         <div>
           <dt>Play &amp; game modes</dt>
-          <dd>Click <strong>Play</strong> to start a session across Orientation, Similarity, Odd One Out, Find Them All, Naming,{% if source_card %} Morphology, and Fact Check{% else %} and Morphology{% endif %}. Switch modes anytime from the bar inside Play.</dd>
+          <dd>Click <strong>Play</strong> to start a session across Orientation, Similarity, {% if morph_locate_card %}{{ morph_locate_card.name|default:"Morpho Locate" }}, {% endif %}Odd One Out, {% if source_card %}Fact Check, {% endif %}Find Them All, {% if morph_pair_card %}{{ morph_pair_card.name|default:"Morpho Pair" }}, {% endif %}and Naming. Switch modes anytime from the bar inside Play.</dd>
         </div>
         <div>
           <dt>Answer only as far as you&rsquo;re sure</dt>
@@ -172,8 +172,8 @@
           </div>
           {% if rewards.next %}<span class="text-xs font-semibold text-gray-500 whitespace-nowrap tabular-nums" data-testid="level-progress-to">Level {{ rewards.next.level }}</span>{% endif %}
         </div>
-        <div class="mt-1.5 text-xs text-gray-500">
-          {% if not rewards.next %}Top level{% else %}{% if rewards.to_next %}{{ rewards.to_next|digit_groups }} pts to {{ rewards.next.name }}{% elif rewards.next.rating_short %}{% widthratio rewards.next.rating_needed 1 100 %}% reliability to {{ rewards.next.name }}{% else %}Almost at {{ rewards.next.name }}{% endif %}{% if rewards.next.perks %}: unlocks {{ rewards.next.perks|join:", "|lower }}{% endif %}{% endif %}
+        <div class="mt-1.5 text-xs text-gray-500" data-testid="level-progress-next">
+          {% if not rewards.next %}Top level{% elif rewards.to_next %}{{ rewards.to_next|digit_groups }} pts {{ rewards.next.transition }}{% elif rewards.next.rating_short %}{% widthratio rewards.next.rating_needed 1 100 %}% reliability {{ rewards.next.transition }}{% else %}Almost there{% endif %}
         </div>
       </a>
 

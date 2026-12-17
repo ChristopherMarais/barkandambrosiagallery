@@ -91,9 +91,12 @@ class TemplateVisualPolishStaticTests(SimpleTestCase):
         self.assertIn('data-testid="last-session-dismiss"', home)
         self.assertIn("data-last-session-dismiss", home)
         self.assertEqual(home.count('data-testid="last-session"'), 1)
-        # Updated modal copy with full mode ladder and zero prose em-dashes
+        # Updated modal copy with full mode ladder (easiest to hardest) and zero prose em-dashes
         modal = home[home.index('id="game-info-dialog"'):home.index("</dialog>")]
-        for mode in ("Orientation", "Similarity", "Odd One Out", "Find Them All", "Naming", "Morphology", "Fact Check"):
+        for mode in (
+            "Orientation", "Similarity", "morph_locate_card", "Odd One Out",
+            "Fact Check", "Find Them All", "morph_pair_card", "Naming",
+        ):
             self.assertIn(mode, modal)
         self.assertNotIn("literature questions", modal)
         self.assertNotIn("&mdash;", modal)
@@ -105,12 +108,15 @@ class TemplateVisualPolishStaticTests(SimpleTestCase):
     def test_game_how_reflects_full_ladder_and_zero_prose_em_dashes(self):
         how = read_template("beetles", "game_how.html")
         quick = how[how.index('data-testid="quick-start"'):how.index("</section>", how.index('data-testid="quick-start"'))]
-        ordered = ["Orientation", "Similarity", "Odd One Out", "Find Them All", "Naming", "Morphology", "Fact Check"]
+        ordered = [
+            "Orientation", "Similarity", "{{ morph_locate_name }}", "Odd One Out",
+            "Fact Check", "Find Them All", "{{ morph_pair_name }}", "Naming",
+        ]
         positions = [quick.index(name) for name in ordered]
         self.assertEqual(positions, sorted(positions))
-        self.assertIn("Orientation and Similarity at level 1", quick)
-        self.assertIn("Morphology at level 5", quick)
-        self.assertIn("Fact Check at level 6", quick)
+        self.assertIn("Orientation, Similarity, and {{ morph_locate_name }} at level 1", quick)
+        self.assertIn("Fact Check", quick)
+        self.assertIn("Find Them All and {{ morph_pair_name }} at level {{ select_level }}", quick)
         # Unchecked section has no prose em-dash
         unchecked = how[how.index('id="unchecked"'):how.index("</section>", how.index('id="unchecked"'))]
         self.assertNotIn("&mdash;", unchecked)

@@ -221,7 +221,7 @@ class SharedDropdownAndUnifiedExitModalTests(GameCase):
         start = html.index('data-testid="game-mode-picker"')
         end = html.index("</details>", start)
         picker_html = html[start:end]
-        for lvl in (2, 3, 4, 5, 6):
+        for lvl in (2, 3, 4):
             self.assertIn(f"Level {lvl}", picker_html)
             self.assertNotRegex(picker_html, rf"\bL{lvl}\b")
         self.assertIn("fi-rr-lock", picker_html)
@@ -345,12 +345,12 @@ class FactCheckWithoutOpenGroupsAndEightHomeCardsTests(GameCase):
         expected_cards = [
             'data-testid="game-card-orientation"',
             'data-testid="game-card-pair"',
-            'data-testid="game-card-odd"',
-            'data-testid="game-card-select"',
-            'data-testid="game-card-classify"',
             'data-testid="game-card-morph-locate"',
-            'data-testid="game-card-morph-pair"',
+            'data-testid="game-card-odd"',
             'data-testid="game-card-source"',
+            'data-testid="game-card-select"',
+            'data-testid="game-card-morph-pair"',
+            'data-testid="game-card-classify"',
         ]
         positions = [home.index(c) for c in expected_cards]
         self.assertEqual(positions, sorted(positions))
