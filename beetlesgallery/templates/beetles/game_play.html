@@ -2298,6 +2298,7 @@
         return false;
       }
       setMode(kind);
+      setPhase("answer");
       lastMixedKind = kind;
       shownAt = Date.now();
       show("stage");
@@ -3342,7 +3343,7 @@
   function rememberPrevious(review) { previous = review; previousUrl = ""; lastMixedReviewKind = "classic"; }
   function updateBack() { setOff($("back"), busy || !hasMixedPrevious()); }
   async function showPrevious() {
-    if (busy && MODE !== "morph" && MODE !== "fact") return false;   // never over a review in progress
+    if (busy) return false;   // never over a review in progress
     if (lastMixedReviewKind === "morph" && mixedMorphHost && mixedMorphHost.hasPrevious()) {
       return mixedMorphHost.openPrevious();
     }
@@ -3357,7 +3358,7 @@
       }
       previousUrl = "";
       updateBack();
-      if (busy && MODE !== "morph" && MODE !== "fact") return false;
+      if (busy) return false;
     }
     if (!previous) {
       if (mixedMorphHost && mixedMorphHost.hasPrevious()) return mixedMorphHost.openPrevious();
