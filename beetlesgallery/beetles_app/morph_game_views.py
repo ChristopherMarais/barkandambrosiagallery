@@ -2,7 +2,7 @@
 Views and JSON/export endpoints for the Morphology game (docs/morph_game.md):
 - /game/morphology/                     Main Morphology page (honors ?submode=locate|match|pair)
 - /game/morphology/locate/              Dedicated Morphology Map page (check_photo)
-- /game/morphology/pair/                Dedicated Morpho Pair page (match_beetle)
+- /game/morphology/pair/                Dedicated Morphology Picker page (match_beetle)
 - /game/morphology/next/                POST: next question card HTML
 - /game/morphology/answer/              POST: submit answer + pin, return result card + updated stats + events
 - /game/morphology/flag/                POST: post-answer flag on the underlying KG morphology fact
@@ -63,6 +63,7 @@ _SAFE_REFUSED_MESSAGES = frozenset({
     "Please mark the body part, or pick Not visible or Skip.",
     "Please pick Yes, No, Not visible, or Skip.",
     "Please choose one of the beetle photos.",
+    "Please select matching beetles or choose None of the visible beetles match.",
     "Unsupported question format.",
     "Please answer first.",
     "There is no fact to flag here.",
@@ -387,7 +388,7 @@ def locate_page(request):
 
 @area_required(GAME_PLAY)
 def pair_page(request):
-    """Dedicated Morpho Pair game page (match_beetle)."""
+    """Dedicated Morphology Picker game page (match_beetle)."""
     return _render_page(request, forced_submode="pair")
 
 
@@ -410,6 +411,8 @@ def answer(request):
         return JsonResponse({"error": "Morphology is not unlocked yet."}, status=403)
     sent = request.POST.get("id", "")
     pick = request.POST.get("pick", "")
+    pick_slots = request.POST.getlist("pick_slots")
+    not_visible_slots = request.POST.getlist("not_visible_slots")
     is_skip = pick.strip().lower() == MorphGameAnswer.Choice.SKIP
     before = game_rewards.progress(request.user) if not is_skip else None
     try:
@@ -423,6 +426,8 @@ def answer(request):
             pin_y=request.POST.get("pin_y"),
             text=request.POST.get("text", ""),
             seconds=request.POST.get("seconds"),
+            pick_slots=pick_slots or None,
+            not_visible_slots=not_visible_slots or None,
         )
     except morph_game.Gone:
         card, label = _question_html(request, GONE, info=info)

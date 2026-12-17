@@ -128,7 +128,7 @@ ALL_GAME_MODES = (
     ("select", "Find Them All", 3, SELECT_ALL, "fi-rr-list-check"),
     ("classify", "Naming", 4, IDENTIFY, "fi-rr-search-alt"),
     ("morph_locate", "Morphology Map", 5, MORPHOLOGY, "fi-rr-marker"),
-    ("morph_pair", "Morpho Pair", 5, MORPHOLOGY, "fi-rr-images"),
+    ("morph_pair", "Morphology Picker", 5, MORPHOLOGY, "fi-rr-images"),
     ("source", "Fact Check", 6, FACT_CHECK, "fi-rr-book-alt"),
 )
 ALL_GAME_MODE_KEYS = tuple(m[0] for m in ALL_GAME_MODES)

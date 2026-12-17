@@ -139,7 +139,7 @@ class SelectedModesAndMixTests(GameCase):
         self.assertTrue(am["morph_in_mixed"])
         self.assertFalse(am["fact_in_mixed"])
 
-        # Only Morpho Pair + Fact Check -> morph_submode == "match", fact_min_session == 0
+        # Only Morphology Picker + Fact Check -> morph_submode == "match", fact_min_session == 0
         self.post("game_prefs", {"selected_modes": ["morph_pair", "source"]})
         with mock.patch.object(morph_game, "available", return_value=True), \
                 mock.patch.object(fact_game, "available", return_value=True):

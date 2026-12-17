@@ -508,13 +508,13 @@ class OrientProgressionAndBeginnerGatingTests(OrientGameBaseCase):
             self.assertIn("Unlocks at level 5", home_l1)
             self.assertIn("Unlocks at level 6", home_l1)
 
-            # Unlocking Level 5 & 6 perks opens Morphology Map, Morpho Pair, and Fact Check cards on Game Home
+            # Unlocking Level 5 & 6 perks opens Morphology Map, Morphology Picker, and Fact Check cards on Game Home
             GamePreference.objects.update_or_create(
                 player=self.player, defaults={"granted_perks": ["morphology", "fact_check"]},
             )
             home_l6 = self.client.get(reverse("game_home")).content.decode()
             self.assertIn('aria-label="Play Morphology Map"', home_l6)
-            self.assertIn('aria-label="Play Morpho Pair"', home_l6)
+            self.assertIn('aria-label="Play Morphology Picker"', home_l6)
             self.assertIn('aria-label="Play Fact Check"', home_l6)
 
         # Level 1 Unlocks page displays starter Orientation & Similarity under Level 1, plus Morphology L5 & Fact Check L6

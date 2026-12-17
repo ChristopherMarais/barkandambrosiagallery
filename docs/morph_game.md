@@ -29,13 +29,27 @@ Players can mix both sub-modes or focus on one, optionally filtering by body reg
    positive farmable points) when the part is settled as visible. Parts settled as `not_visible=True` on a given photo
    are skipped in future rounds.
 
-### Morpho Pair (`match_beetle`)
+### Morphology Picker (`match_beetle`)
 
-1. The player sees one externally visible morphological trait and four validated specimen crops side by side: one
-   species with the target trait and three distractors from species that have a different recorded state for the same
-   character (and do not have the target state).
-2. Distractor difficulty adapts to player level: Levels 1–2 prefer distractors from different tribes or genera, while
-   Level 3+ prefers distractors from the same tribe or genus.
+1. The player sees one externally visible morphological description ("Which of these beetles match this description?")
+   alongside an adaptive grid of validated specimen crops: **4, 6, or 9 tiles** (strictly capped at 9 so beetle detail
+   stays clear). Players start on 4-tile grids, step up `4 -> 6 -> 9` after `GAME_GRID_UP_AFTER` (default 2) good grids
+   in a row, and step down one level after a poor grid; characters with fewer eligible species fall back smoothly to 6
+   or 4 tiles.
+2. Multiple beetles in a grid can match the description (1 up to half the grid: 1 to 2 in a 4-grid, 1 to 3 in a 6-grid,
+   1 to 4 in a 9-grid), paired with confirmed-false distractors (explicit negations ranked first, then contrasting
+   positive states). Distractor difficulty scales with the player's grid step using both taxonomic closeness and
+   `RoiDifficulty`: Step 1 prefers contrasting genera/tribes and easier specimens, Step 2 mixes close and far relatives
+   with moderate difficulty, and Step 3 prefers same-genus/same-tribe look-alikes and harder specimens.
+3. **Male/female sex filtering**: whenever a morphological fact specifies `male` or `female`, opposite-sex specimens
+   (`Beetles.specimen_sex`) are excluded from every tile (targets and distractors alike), preferring matching-sex photos
+   and allowing blank/unsexed specimens only as fallback.
+4. **Per-tile Not visible & None of the visible beetles match**: players can toggle individual photos as `Not visible`
+   if the feature is hidden from that camera angle (recording per-tile visibility feedback for `(beetle_id, body_part)`
+   into `MorphPartConsensus`) and can submit **None of the visible beetles match**. Target slots marked `Not visible` are
+   never penalized as missed; choosing **None of the visible beetles match** when every target is marked `Not visible`
+   earns fair positive credit with zero penalty, and if `MorphPartConsensus` later settles a missed target as
+   `not_visible=True`, its penalty is automatically reversed retroactively.
 
 ## Externally Visible Anatomy Filter
 
@@ -73,7 +87,7 @@ reloads never drop annotations).
 | Consensus / retroactive pin bonus base points (medium part) | `GAME_POINTS_MORPH_BONUS` | 3.0 |
 | Morphology Map not visible (flat, open or agreed) | `GAME_POINTS_MORPH_NOT_VISIBLE` | 0.5 |
 | Morphology Map wrong legacy trait option | `GAME_POINTS_MORPH_WRONG` | 5.0 |
-| Morpho Pair points | `GAME_POINTS_MORPH_MATCH` | 20.0 |
+| Morphology Picker points | `GAME_POINTS_MORPH_MATCH` | 20.0 |
 | Proven Morphology annotator thresholds | `GAME_MORPH_PROVEN_MIN_CHECKS`, `GAME_MORPH_PROVEN_ACCURACY` | 5, 0.80 |
 | Reliability guard window | `GAME_MORPH_CHECKS_LAST`, `GAME_MORPH_CHECKS_RIGHT`, `GAME_MORPH_CHECKS_GRACE` | 20, 0.80, 5 |
 
@@ -89,7 +103,11 @@ reloads never drop annotations).
   agrees; verified gold or consensus pin checks earn scaled `work` on target or lose scaled `work` on a miss. Honest
   mismatch flags on `real`/`sure` facts earn scaled work points and submit a `KnowledgeVote(agrees=False)` when the
   taxon group is open; picking a spotlight MCQ decoy loses `0.5 × match_pts` on checked items.
-- **Morpho Pair**: picking the target beetle earns `+20`; picking a distractor loses `0.5 × match_pts` (`-10`).
+- **Morphology Picker**: cautious multi-select scoring awards proportional credit per matching pick
+  (`match_pts * right / visible_targets`) and deducts `0.5 × match_pts` per wrong pick (capped at `-match_pts`). Target
+  slots marked `Not visible` are never penalized, selecting **None of the visible beetles match** when no target is
+  visible earns positive credit (`0.2 × match_pts`) with zero penalty, and missed-target penalties reverse retroactively
+  if `MorphPartConsensus` later settles that `(beetle_id, body_part)` as `not_visible=True`.
 - **Unified progression**: judged Morphology points join `PlayerScore.score` chronologically (via `game_scoring`,
   `fact_game_scores`, `morph_game_scores`, and `recompute_game_scores`) and count toward daily goals and streaks in
   `game_rewards`. Image naming permissions (`PlayerSkill`) and literature trust (`FactGameReader`, `PlayerFactSkill`)
@@ -97,8 +115,8 @@ reloads never drop annotations).
 
 ## Anti-Cheat & Crop Privacy
 
-- `morph_game.question(row)` never includes `candidate_index`, `target_slot`, `beetle_id`, `species_id`, or
-  `species_name` before answering.
+- `morph_game.question(row)` never includes `candidate_index`, `target_slot`, `target_slots`, `beetle_id`, `species_id`,
+  `species_name`, or `specimen_sex` before answering.
 - Specimen crops are served through `/game/morphology/crop/<row_id>/<slot>/<size>/`, which verifies
   `row.player_id == request.user.pk` and maps opaque slot numbers to ROIs server-side.
 

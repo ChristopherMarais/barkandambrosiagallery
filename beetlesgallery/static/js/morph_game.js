@@ -1,8 +1,8 @@
 // Morphology game frontend (templates/beetles/morph_game.html and includes).
 // Full-viewport play shell: server-preloaded first card, background next-card prefetch (AbortController +
 // monotonic generation + bounded img.decode() cache), single-tap toggleable pin placement (PAD = 0.25),
-// smooth pan & zoom (wheel, pinch, drag, resize re-clamp), lighting controls (card + lightbox), Morpho Pair
-// 2x2 selection, Focus modal synced with /game/api/prefs/ & /game/api/taxa/, Lightbox inspection,
+// smooth pan & zoom (wheel, pinch, drag, resize re-clamp), lighting controls (card + lightbox), Morphology Picker
+// adaptive multi-select grids (4, 6, or 9 tiles), Focus modal synced with /game/api/prefs/ & /game/api/taxa/, Lightbox inspection,
 // on-demand morphology term definitions, in-game photo flagging, History stats modal, live goal/level bar,
 // game_play.html keyboard shortcuts + desktop-only .kbd caps, live reward toasts, and fact flag submission.
 (function () {
@@ -409,12 +409,64 @@
         });
     }
 
+    function syncNotVisibleSlots(form) {
+        if (!form) {
+            return;
+        }
+        var hiddenInput = form.querySelector("[data-mg='not-visible-slots']");
+        if (!hiddenInput) {
+            return;
+        }
+        var slots = [];
+        form.querySelectorAll(".mg-match-tile.is-not-visible").forEach(function (tile) {
+            var slotAttr = tile.getAttribute("data-slot");
+            if (slotAttr !== null && /^\d+$/.test(slotAttr)) {
+                slots.push(parseInt(slotAttr, 10));
+            }
+        });
+        slots.sort(function (a, b) { return a - b; });
+        hiddenInput.value = slots.join(",");
+    }
+
+    function setTileNotVisible(tile, on) {
+        if (!tile) {
+            return;
+        }
+        var form = tile.closest("form[data-mg='answer']");
+        tile.classList.toggle("is-not-visible", Boolean(on));
+        var nvBtn = tile.querySelector("[data-mg-tile-nv]");
+        if (nvBtn) {
+            nvBtn.classList.toggle("is-active", Boolean(on));
+            nvBtn.setAttribute("aria-pressed", on ? "true" : "false");
+            nvBtn.setAttribute("title", on ? "Restore photo" : "Feature not visible in this photo");
+        }
+        var badge = tile.querySelector("[data-mg-nv-badge]");
+        if (badge) {
+            badge.hidden = !on;
+        }
+        if (on) {
+            var cb = tile.querySelector("input[name='pick_slots']");
+            if (cb && cb.checked) {
+                cb.checked = false;
+            }
+        }
+        syncNotVisibleSlots(form);
+        updateAnswerButton(form);
+    }
+
     function updateAnswerButton(form) {
         if (!form) {
             return;
         }
         var submitBtn = form.querySelector("[data-testid='mg-answer']");
         if (!submitBtn) {
+            return;
+        }
+        if (form.getAttribute("data-format") === "match_beetle") {
+            var checkedTiles = form.querySelectorAll("input[name='pick_slots']:checked").length;
+            var noneMatch = form.querySelector("[data-mg='none-match']");
+            var hasMultiPick = checkedTiles > 0 || Boolean(noneMatch && noneMatch.checked);
+            submitBtn.disabled = !hasMultiPick;
             return;
         }
         var wrap = form.querySelector("[data-mg='photo-wrap']");
@@ -1513,7 +1565,7 @@
             return;
         }
 
-        // 3. Lightbox zoom trigger (must stop propagation inside Morpho Pair <label>)
+        // 3. Lightbox zoom trigger (must stop propagation inside Morphology Picker <label>)
         var zoomBtn = event.target.closest ? event.target.closest("[data-mg='zoom-open']") : null;
         if (zoomBtn) {
             event.preventDefault();
@@ -1527,7 +1579,19 @@
             return;
         }
 
-        // 3b. Photo flag dialog trigger (must stop propagation inside Morpho Pair <label>)
+        // 3a. Per-tile Not visible toggle (must stop propagation inside Morphology Picker <label>)
+        var tileNvBtn = event.target.closest ? event.target.closest("[data-mg-tile-nv]") : null;
+        if (tileNvBtn) {
+            event.preventDefault();
+            event.stopPropagation();
+            var nvTile = tileNvBtn.closest(".mg-match-tile");
+            if (nvTile) {
+                setTileNotVisible(nvTile, !nvTile.classList.contains("is-not-visible"));
+            }
+            return;
+        }
+
+        // 3b. Photo flag dialog trigger (must stop propagation inside Morphology Picker <label>)
         var reportBtn = event.target.closest ? event.target.closest("[data-mg-report-open]") : null;
         if (reportBtn) {
             event.preventDefault();
@@ -1574,7 +1638,7 @@
             return;
         }
 
-        // 6. Clear focus from empty card (keep dedicated Morphology Map / Morpho Pair route mode intact)
+        // 6. Clear focus from empty card (keep dedicated Morphology Map / Morphology Picker route mode intact)
         var clearFocusBtn = event.target.closest ? event.target.closest("[data-mg='clear-focus']") : null;
         if (clearFocusBtn) {
             event.preventDefault();
@@ -1615,10 +1679,36 @@
         }
     });
 
-    // Radio selection changes
+    // Selection changes (Morpho Locate radios + Morphology Picker checkboxes & None of the visible beetles match)
     root.addEventListener("change", function (event) {
         var target = event.target;
-        if (target && target.name === "pick" && target.form) {
+        if (!target || !target.form) {
+            return;
+        }
+        if (target.name === "pick_slots") {
+            if (target.checked) {
+                var tile = target.closest ? target.closest(".mg-match-tile") : null;
+                if (tile && tile.classList.contains("is-not-visible")) {
+                    setTileNotVisible(tile, false);
+                }
+                var noneMatch = target.form.querySelector("[data-mg='none-match']");
+                if (noneMatch && noneMatch.checked) {
+                    noneMatch.checked = false;
+                }
+            }
+            updateAnswerButton(target.form);
+            return;
+        }
+        if (target.getAttribute && target.getAttribute("data-mg") === "none-match") {
+            if (target.checked) {
+                target.form.querySelectorAll("input[name='pick_slots']:checked").forEach(function (cb) {
+                    cb.checked = false;
+                });
+            }
+            updateAnswerButton(target.form);
+            return;
+        }
+        if (target.name === "pick") {
             var elseBox = target.form.querySelector("[data-mg='else']");
             if (elseBox) {
                 elseBox.hidden = target.value !== "none" && target.value !== "no";
@@ -1643,6 +1733,14 @@
             var extra = { seconds: String(Math.round((Date.now() - shownAt) / 1000)) };
             if (by && by.name) {
                 extra[by.name] = by.value;
+            } else if (form.getAttribute("data-format") === "match_beetle") {
+                syncNotVisibleSlots(form);
+                var pickedAny = form.querySelectorAll("input[name='pick_slots']:checked").length > 0;
+                var noneMatchInput = form.querySelector("[data-mg='none-match']");
+                var noneChecked = Boolean(noneMatchInput && noneMatchInput.checked);
+                if (!pickedAny && !noneChecked) {
+                    return;
+                }
             } else {
                 var radios = form.querySelectorAll("input[type='radio'][name='pick']");
                 var chosen = form.querySelector("input[type='radio'][name='pick']:checked");
@@ -1708,7 +1806,17 @@
         if (!card) {
             return null;
         }
-        var checked = card.querySelector("form[data-mg='answer'] input[type='radio'][name='pick']:checked");
+        var activeEl = document.activeElement;
+        var activeTile = activeEl && activeEl.closest ? activeEl.closest(".mg-match-tile") : null;
+        if (activeTile && card.contains(activeTile)) {
+            var activeBtn = activeTile.querySelector(selector);
+            if (activeBtn) {
+                return activeBtn;
+            }
+        }
+        var checked = card.querySelector(
+            "form[data-mg='answer'] input[name='pick_slots']:checked, form[data-mg='answer'] input[type='radio'][name='pick']:checked"
+        );
         if (checked) {
             var tile = checked.closest(".mg-match-tile");
             if (tile) {
@@ -1722,6 +1830,26 @@
     }
 
     function stepRadioChoice(answerForm, dir) {
+        if (answerForm.getAttribute("data-format") === "match_beetle") {
+            var boxes = Array.prototype.slice.call(answerForm.querySelectorAll("input[name='pick_slots']"));
+            if (!boxes.length) {
+                return false;
+            }
+            var curBox = boxes.indexOf(document.activeElement);
+            var grid = answerForm.querySelector(".mg-match-grid");
+            var cols = 2;
+            if (grid) {
+                var tpl = window.getComputedStyle(grid).gridTemplateColumns || "";
+                var colCount = tpl.trim() ? tpl.trim().split(/\s+/).length : 2;
+                if (colCount > 0) {
+                    cols = colCount;
+                }
+            }
+            var step = dir === "left" ? -1 : dir === "right" ? 1 : dir === "up" ? -cols : cols;
+            var nextBox = curBox === -1 ? 0 : (curBox + step + boxes.length) % boxes.length;
+            boxes[nextBox].focus();
+            return true;
+        }
         var radios = Array.prototype.slice.call(answerForm.querySelectorAll("input[type='radio'][name='pick']"));
         if (!radios.length) {
             return false;
@@ -1733,23 +1861,8 @@
                 break;
             }
         }
-        var nextIdx;
-        if (answerForm.getAttribute("data-format") === "match_beetle") {
-            var grid = answerForm.querySelector(".mg-match-grid");
-            var cols = 2;
-            if (grid) {
-                var tpl = window.getComputedStyle(grid).gridTemplateColumns || "";
-                var colCount = tpl.trim() ? tpl.trim().split(/\s+/).length : 2;
-                if (colCount > 0) {
-                    cols = colCount;
-                }
-            }
-            var step = dir === "left" ? -1 : dir === "right" ? 1 : dir === "up" ? -cols : cols;
-            nextIdx = cur === -1 ? 0 : (cur + step + radios.length) % radios.length;
-        } else {
-            var delta = (dir === "up" || dir === "left") ? -1 : 1;
-            nextIdx = cur === -1 ? 0 : Math.max(0, Math.min(radios.length - 1, cur + delta));
-        }
+        var delta = (dir === "up" || dir === "left") ? -1 : 1;
+        var nextIdx = cur === -1 ? 0 : Math.max(0, Math.min(radios.length - 1, cur + delta));
         radios[nextIdx].checked = true;
         radios[nextIdx].dispatchEvent(new Event("change", { bubbles: true }));
         return true;
@@ -1930,13 +2043,32 @@
 
         var answerForm = card.querySelector("form[data-mg='answer']");
         if (answerForm) {
+            var isPicker = answerForm.getAttribute("data-format") === "match_beetle";
             if (/^[1-9]$/.test(key)) {
-                var radios = answerForm.querySelectorAll("input[type='radio'][name='pick']");
                 var idx = parseInt(key, 10) - 1;
+                if (isPicker) {
+                    var checkboxes = answerForm.querySelectorAll("input[name='pick_slots']");
+                    if (checkboxes[idx]) {
+                        event.preventDefault();
+                        checkboxes[idx].checked = !checkboxes[idx].checked;
+                        checkboxes[idx].dispatchEvent(new Event("change", { bubbles: true }));
+                    }
+                    return;
+                }
+                var radios = answerForm.querySelectorAll("input[type='radio'][name='pick']");
                 if (radios[idx]) {
                     event.preventDefault();
                     radios[idx].checked = true;
                     radios[idx].dispatchEvent(new Event("change", { bubbles: true }));
+                }
+                return;
+            }
+            if (isPicker && key === "0") {
+                var noneMatchEl = answerForm.querySelector("[data-mg='none-match']");
+                if (noneMatchEl) {
+                    event.preventDefault();
+                    noneMatchEl.checked = !noneMatchEl.checked;
+                    noneMatchEl.dispatchEvent(new Event("change", { bubbles: true }));
                 }
                 return;
             }
@@ -1974,11 +2106,18 @@
                 return;
             }
             if (isKey("next", key)) {
-                if (!isInteractive(target) || (target.tagName === "INPUT" && target.type === "radio")) {
+                var isCheckboxTarget = target && target.tagName === "INPUT" && target.type === "checkbox";
+                var canSubmitHere = !isInteractive(target)
+                    || (target.tagName === "INPUT" && target.type === "radio")
+                    || (isCheckboxTarget && key === "Enter");
+                if (canSubmitHere) {
                     event.preventDefault();
                     if (!event.repeat && Date.now() >= readyAt) {
                         var submitBtn = answerForm.querySelector("[data-testid='mg-answer']");
                         if (submitBtn && !submitBtn.disabled) {
+                            if (isPicker) {
+                                syncNotVisibleSlots(answerForm);
+                            }
                             clearPrefetch();
                             send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)) }, show, submitBtn);
                         }

@@ -65,8 +65,10 @@ _REGION_TO_GROUP = {region: key for key, regions in _GROUP_REGIONS.items() for r
 CHECK_PHOTO, MATCH_BEETLE = "check_photo", "match_beetle"
 MODE_LABELS = {
     CHECK_PHOTO: "Morphology Map",
-    MATCH_BEETLE: "Morpho Pair",
+    MATCH_BEETLE: "Morphology Picker",
 }
+PICKER_GRID_SIZES = (4, 6, 9)
+PICKER_MAX_STEP = len(PICKER_GRID_SIZES)
 REAL, SETTLED, SURE = "real", "settled", "sure"
 MATCH, MISMATCH, WRONG_OPT, NOT_VISIBLE, SKIP = "match", "mismatch", "wrong_opt", "not_visible", "skip"
 JUDGED = (MATCH, MISMATCH, WRONG_OPT, NOT_VISIBLE)
@@ -145,15 +147,70 @@ def canonical_part(body_part):
 def canonical_submode(raw_submode):
     """
     Normalize a Morphology sub-mode token to ``"locate"``, ``"match"``, or ``""``.
-    Accepts ``"pair"`` and ``"match_beetle"`` as aliases for Morpho Pair (``"match"``),
+    Accepts ``"pair"``, ``"picker"``, and ``"match_beetle"`` as aliases for Morphology Picker (``"match"``),
     and ``"check_photo"`` as an alias for Morphology Map (``"locate"``).
     """
     clean = canonical_part(raw_submode)
     if clean in ("locate", CHECK_PHOTO):
         return "locate"
-    if clean in ("match", "pair", MATCH_BEETLE):
+    if clean in ("match", "pair", "picker", MATCH_BEETLE):
         return "match"
     return ""
+
+
+def canonical_sex(raw_sex):
+    """Normalize specimen or trait sex strings to ``"male"``, ``"female"``, or ``""`` (unsexed/unknown/both)."""
+    clean = canonical_part(raw_sex).rstrip("?").strip()
+    if clean in ("male", "males", "m", "\u2642"):
+        return "male"
+    if clean in ("female", "females", "f", "\u2640"):
+        return "female"
+    return ""
+
+
+def sex_conflicts(specimen_sex, fact_sex):
+    """
+    True iff a specimen's known sex contradicts a morphology fact's sex qualifier.
+    Blank/unsexed specimens or unsexed facts never conflict (return False).
+    """
+    f_sex = canonical_sex(fact_sex)
+    if not f_sex:
+        return False
+    s_sex = canonical_sex(specimen_sex)
+    if not s_sex:
+        return False
+    return s_sex != f_sex
+
+
+def sex_match_score(specimen_sex, fact_sex):
+    """
+    Rank photo sex alignment with a morphology fact's sex qualifier:
+    - ``-1``: opposite sex (must never be selected),
+    - ``0``: fact has no sex qualifier (neutral),
+    - ``1``: fact specifies a sex and photo is blank/unsexed (allowed fallback),
+    - ``2``: photo explicitly matches ``fact_sex`` (preferred).
+    """
+    f_sex = canonical_sex(fact_sex)
+    if not f_sex:
+        return 0
+    s_sex = canonical_sex(specimen_sex)
+    if not s_sex:
+        return 1
+    return 2 if s_sex == f_sex else -1
+
+
+def picker_grid_size(step):
+    """Map a 1-based Morphology Picker difficulty step to a grid size in ``PICKER_GRID_SIZES`` (capped at 9)."""
+    try:
+        idx = max(1, min(PICKER_MAX_STEP, int(step))) - 1
+    except (TypeError, ValueError):
+        idx = 0
+    return PICKER_GRID_SIZES[idx]
+
+
+def picker_max_matches(grid_size):
+    """Maximum matching beetles placed in a Morphology Picker grid (1 up to ~half the grid: 2/4, 3/6, 4/9)."""
+    return max(1, int(grid_size) // 2)
 
 
 _AN_PREFIXES = ("hour", "honest", "honor", "honour", "heir")
@@ -921,7 +978,7 @@ def score_check_photo(
 
 def score_match_beetle(choice, kind, *, paid=True, match_pts=MATCH_POINTS):
     """
-    Score a ``match_beetle`` answer.
+    Score a legacy single-pick ``match_beetle`` answer.
     Returns ``ScoreOutcome(right, pin_hit, points, proof)``.
     """
     match_pts = float(match_pts)
@@ -933,6 +990,122 @@ def score_match_beetle(choice, kind, *, paid=True, match_pts=MATCH_POINTS):
         penalty = -round(0.5 * match_pts, 2)
         return ScoreOutcome(False, None, penalty, False)
     return ScoreOutcome(None, None, 0.0, None)
+
+
+def score_match_beetle_multi(
+    picked_slots,
+    target_slots,
+    *,
+    not_visible_slots=(),
+    consensus_not_visible_slots=(),
+    none_match=False,
+    paid=True,
+    match_pts=20.0,
+):
+    """
+    Option 1 fair multi-select scoring for Morphology Picker (``match_beetle``).
+
+    - Target slots marked ``not_visible`` by the player (or settled ``not_visible=True`` by
+      ``MorphPartConsensus``) are never penalized as missed.
+    - Selecting ``"None of the visible beetles match"`` (``none_match=True``):
+      - When every target slot is hidden (marked ``not_visible`` or consensus ``not_visible``, or empty):
+        zero penalty and fair positive credit (``0.2 * match_pts``, i.e. +4.0 pts at default 20.0, when paid).
+      - When at least one target slot remained visible: normal miss penalty (``-0.5 * match_pts``),
+        which automatically reverses retroactively if consensus later settles those targets ``not_visible``.
+    - Selecting one or more beetle tiles:
+      - Each right pick earns proportional credit ``match_pts / max(1, len(visible_targets | right_picks))``.
+      - Each wrong pick deducts ``0.5 * match_pts`` (capped cleanly at ``-match_pts``).
+    Returns ``ScoreOutcome(right, pin_hit, points, proof)``.
+    """
+    match_pts = float(match_pts)
+    targets = {int(s) for s in (target_slots or ())}
+    nv = {int(s) for s in (not_visible_slots or ())}
+    cons_nv = {int(s) for s in (consensus_not_visible_slots or ())}
+    hidden = nv | cons_nv
+    visible_targets = targets - hidden
+    picked = {int(s) for s in (picked_slots or ())} - nv
+
+    if none_match:
+        if not visible_targets:
+            credit = round(0.2 * match_pts, 2)
+            pts = credit if paid else 0.0
+            confirmed_by_cons = bool(targets and targets <= cons_nv)
+            return ScoreOutcome(True if confirmed_by_cons else None, None, pts, None)
+        penalty = -round(0.5 * match_pts, 2)
+        return ScoreOutcome(False, None, penalty, False)
+
+    if not picked:
+        return ScoreOutcome(None, None, 0.0, None)
+
+    right_picks = picked & targets
+    wrong_picks = picked - targets
+    denom = max(1, len(visible_targets | right_picks))
+    gain = match_pts * (len(right_picks) / denom)
+    loss = 0.5 * match_pts * len(wrong_picks)
+    raw_pts = max(-match_pts, gain - loss)
+    pts = round(raw_pts, 2) if (paid or raw_pts < 0.0) else 0.0
+
+    if not wrong_picks and right_picks:
+        return ScoreOutcome(True, None, pts, True)
+    if raw_pts <= 1e-9:
+        return ScoreOutcome(False, None, pts, False)
+    return ScoreOutcome(None, None, pts, None)
+
+
+def picker_grid_outcome(
+    picked_slots,
+    target_slots,
+    *,
+    not_visible_slots=(),
+    consensus_not_visible_slots=(),
+    none_match=False,
+    good_share=0.75,
+):
+    """
+    Classify one answered Morphology Picker grid as ``"good"``, ``"poor"``, or ``None`` (neutral)
+    for adaptive grid-size scaling (4 -> 6 -> 9), mirroring ``game_grid_ladder.outcome``.
+    """
+    targets = {int(s) for s in (target_slots or ())}
+    nv = {int(s) for s in (not_visible_slots or ())}
+    cons_nv = {int(s) for s in (consensus_not_visible_slots or ())}
+    visible_targets = targets - (nv | cons_nv)
+    picked = {int(s) for s in (picked_slots or ())} - nv
+
+    if none_match:
+        return None if not visible_targets else "poor"
+    if not picked:
+        return None
+
+    right = len(picked & targets)
+    wrong = len(picked - targets)
+    denom = max(1, len(visible_targets | (picked & targets)))
+    net = (right / denom) - 0.5 * wrong
+    if wrong == 0 and right > 0 and right + 1e-9 >= float(good_share) * denom:
+        return "good"
+    if right == 0 or (wrong > 0 and net <= 1e-9):
+        return "poor"
+    return None
+
+
+def compute_picker_step(outcomes, *, up_after=2, start_step=1):
+    """
+    Compute the player's current 1-based Morphology Picker difficulty step (1=4 tiles, 2=6 tiles, 3=9 tiles)
+    from a chronological sequence of ``picker_grid_outcome`` values. Steps up after ``up_after`` good grids
+    in a row and down 1 step on a poor grid, strictly capped at ``PICKER_MAX_STEP`` (9 tiles).
+    """
+    need = max(1, int(up_after))
+    step = max(1, min(PICKER_MAX_STEP, int(start_step)))
+    good_run = 0
+    for out in outcomes or ():
+        if out == "poor":
+            step = max(1, step - 1)
+            good_run = 0
+        elif out == "good":
+            good_run += 1
+            if good_run >= need:
+                good_run = 0
+                step = min(PICKER_MAX_STEP, step + 1)
+    return step
 
 
 def reliable(recent, grace, share):

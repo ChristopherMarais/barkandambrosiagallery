@@ -100,11 +100,12 @@ class MorphRulesTests(SimpleTestCase):
         self.assertEqual(rules.canonical_submode("CHECK_PHOTO"), "locate")
         self.assertEqual(rules.canonical_submode("match"), "match")
         self.assertEqual(rules.canonical_submode("pair"), "match")
+        self.assertEqual(rules.canonical_submode("picker"), "match")
         self.assertEqual(rules.canonical_submode("match_beetle"), "match")
         self.assertEqual(rules.canonical_submode(""), "")
         self.assertEqual(rules.canonical_submode("other"), "")
         self.assertEqual(rules.MODE_LABELS[rules.CHECK_PHOTO], "Morphology Map")
-        self.assertEqual(rules.MODE_LABELS[rules.MATCH_BEETLE], "Morpho Pair")
+        self.assertEqual(rules.MODE_LABELS[rules.MATCH_BEETLE], "Morphology Picker")
 
     def test_aspect_hides_part_and_compatibility_across_orientations(self):
         # Ventral hides strictly dorsal/upper-surface structures (including elytral suture, not gular/antennal sutures)
@@ -2025,22 +2026,22 @@ class MorphSplitOrientationAndNegationTests(MorphGameBase):
         self.assertNotIn("Morpho Locate", loc_res_html)
         self.assertNotIn("mg-view-pill", loc_res_html)
 
-        # Dedicated /game/morphology/pair/ serves Morpho Pair with clean tile numbers and zero orientation pills
+        # Dedicated /game/morphology/pair/ serves Morphology Picker with clean tile numbers and zero orientation pills
         res_pair = self.client.get(reverse("morph_pair_game"))
         self.assertEqual(res_pair.status_code, 200)
-        self.assertEqual(res_pair.context["page_title"], "Morpho Pair")
+        self.assertEqual(res_pair.context["page_title"], "Morphology Picker")
         self.assertEqual(res_pair.context["active_submode"], "pair")
         self.assertEqual(res_pair.context["submode"], "match")
         pair_html = res_pair.content.decode("utf-8")
         pair_card = res_pair.context["initial_card"]
         self.assertIn('data-testid="mg-match-card"', pair_card)
-        self.assertIn("Morpho Pair", pair_card)
+        self.assertIn("Morphology Picker", pair_card)
         self.assertNotIn("mg-view-pill", pair_html)
         self.assertNotIn("Match the Beetle", pair_card)
         for digit in ("1", "2", "3", "4"):
             self.assertIn(f'<kbd class="kbd" aria-hidden="true">{digit}</kbd>', pair_card)
 
-        # Answering Morpho Pair renders Morpho Pair result card with zero orientation pills
+        # Answering Morphology Picker renders Morphology Picker result card with zero orientation pills
         pending_pair = MorphGameAnswer.objects.filter(
             player=self.player, choice="", format=MorphGameAnswer.Format.MATCH_BEETLE,
         ).latest("pk")
@@ -2050,14 +2051,14 @@ class MorphSplitOrientationAndNegationTests(MorphGameBase):
         )
         self.assertEqual(res_pair_ans.status_code, 200)
         pair_res_html = res_pair_ans.json()["card"]
-        self.assertIn("Morpho Pair", pair_res_html)
+        self.assertIn("Morphology Picker", pair_res_html)
         self.assertNotIn("mg-view-pill", pair_res_html)
 
         # Backward-compatible /game/morphology/?submode=pair|locate|match and POST submode=pair
         res_q_pair = self.client.get(reverse("morph_game"), {"submode": "pair"})
         self.assertEqual(res_q_pair.status_code, 200)
         self.assertEqual(res_q_pair.context["active_submode"], "pair")
-        self.assertEqual(res_q_pair.context["page_title"], "Morpho Pair")
+        self.assertEqual(res_q_pair.context["page_title"], "Morphology Picker")
         self.assertIn('data-testid="mg-match-card"', res_q_pair.content.decode("utf-8"))
 
         res_q_loc = self.client.get(reverse("morph_game"), {"submode": "locate"})

@@ -1,6 +1,6 @@
 {% load beetle_tags fact_game_tags %}
 {% comment %}
-Result card after answering a Morphology question (Morphology Map or Morpho Pair).
+Result card after answering a Morphology question (Morphology Map or Morphology Picker).
 {% endcomment %}
 {% with part_label=body_part_display|default:body_part small_url=photo.small|default:crop_small large_url=photo.large|default:crop_large match_list=match_photos|default:photos %}
 <div class="mg-card" data-testid="mg-result">
@@ -8,7 +8,7 @@ Result card after answering a Morphology question (Morphology Map or Morpho Pair
 
   <div class="mg-play-grid {% if format == 'match_beetle' or match_list %}mg-play-grid--match{% else %}mg-play-grid--locate{% endif %}">
     <div class="mg-area-prompt">
-      <div class="card-label">{% if mode_label %}{{ mode_label }}{% elif format == 'match_beetle' or match_list %}Morpho Pair{% else %}Morphology Map{% endif %}</div>
+      <div class="card-label">{% if mode_label %}{{ mode_label }}{% elif format == 'match_beetle' or match_list %}Morphology Picker{% else %}Morphology Map{% endif %}</div>
       <p class="mg-verdict {% if verdict == 'right' or verdict == 'not_visible_agreed' %}mg-verdict-right{% elif verdict == 'wrong' or verdict == 'pin_missed' %}mg-verdict-wrong{% else %}mg-verdict-open{% endif %}" data-testid="mg-verdict">
         <i class="fi {% if verdict == 'wrong' or verdict == 'pin_missed' %}fi-rr-cross-small{% else %}fi-rr-check{% endif %}" aria-hidden="true"></i>
         <span>
@@ -29,7 +29,7 @@ Result card after answering a Morphology question (Morphology Map or Morpho Pair
       <p class="mg-hint" data-testid="mg-unpaid">This answer earns nothing just now: too many of your latest verified checks were wrong. Once {{ needs|default:"most" }} are right again, your answers earn points as before.</p>
       {% endif %}
 
-      {% if species_name %}
+      {% if species_name and format != "match_beetle" and not match_list %}
       <div class="mg-species-row">
         <span>
           {% if species_url %}
@@ -82,10 +82,11 @@ Result card after answering a Morphology question (Morphology Map or Morpho Pair
 
     <div class="mg-play-media mg-area-media">
       {% if format == "match_beetle" or match_list %}
-      <div class="mg-match-grid" data-testid="mg-match-results">
+      {% with res_grid_n=match_list|length %}
+      <div class="mg-match-grid mg-match-grid--{{ res_grid_n }}" data-grid-size="{{ res_grid_n }}" data-testid="mg-match-results">
         {% for p in match_list %}
         {% with p_small=p.small|default:p.crop_small p_large=p.large|default:p.crop_large p_state=p.recorded_state|default:p.state %}
-        <div class="mg-match-result-tile{% if p.is_target %} is-target{% endif %}{% if p.is_mine or p.is_picked %} is-mine{% endif %}" data-testid="mg-result-slot-{{ p.slot }}">
+        <div class="mg-match-result-tile{% if p.is_target %} is-target{% endif %}{% if p.is_mine or p.is_picked %} is-mine{% endif %}{% if p.is_not_visible %} is-not-visible{% endif %}" data-testid="mg-result-slot-{{ p.slot }}">
           <div class="mg-match-frame" data-mg="photo-wrap" data-crop-pad="0.25">
             <div class="mg-photo-canvas mg-match-canvas" data-mg="photo-canvas"{% if p.ar %} style="aspect-ratio:{{ p.ar }};"{% endif %}>
               <img src="{{ p_small }}" data-large="{{ p_large }}" alt="{{ p.species_name|default:'Beetle specimen' }}" draggable="false" data-mg="photo-img">
@@ -119,12 +120,14 @@ Result card after answering a Morphology question (Morphology Map or Morpho Pair
             <div class="mg-match-badges">
               {% if p.is_target %}<span class="mg-pill mg-pill--target">Match</span>{% endif %}
               {% if p.is_mine or p.is_picked %}<span class="mg-pill {% if p.is_target %}mg-pill--mine{% else %}mg-pill--mine-wrong{% endif %}">Your pick</span>{% endif %}
+              {% if p.is_not_visible %}<span class="mg-pill mg-pill--nv">Marked not visible</span>{% endif %}
             </div>
           </div>
         </div>
         {% endwith %}
         {% endfor %}
       </div>
+      {% endwith %}
       {% elif small_url or large_url %}
       <div class="mg-photo-wrap" data-mg="photo-wrap" data-crop-pad="0.25" data-needs-pin="0">
         {% if community_pins %}<div hidden data-mg-community-pins-json>{{ community_pins|json_script:"mg-community-pins" }}</div>{% endif %}
