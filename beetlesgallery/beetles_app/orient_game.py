@@ -396,7 +396,7 @@ def result(row):
         else:
             headline = f"Correct: {choice_label}"
             detail = (
-                "Matches the recorded specimen label."
+                "Matches the recorded non-beetle label."
                 if expected_key == "label"
                 else f"Matches the recorded {expected_label.lower()} view."
             )

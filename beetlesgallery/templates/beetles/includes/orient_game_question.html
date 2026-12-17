@@ -54,7 +54,7 @@
       >
         <span class="og-choice-text">
           <span class="og-choice-label">{{ c.label }}</span>
-          <span class="og-choice-hint">{{ c.hint }}</span>
+          {% if c.hint %}<span class="og-choice-hint">{{ c.hint }}</span>{% endif %}
         </span>
       </button>
       {% endfor %}

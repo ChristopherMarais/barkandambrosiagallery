@@ -132,6 +132,16 @@ class OrientGameRulesTests(SimpleTestCase):
         self.assertEqual(rules.score_answer("open", "", "lateral", settled_aspect="lateral"), (True, 2.5))
         self.assertEqual(rules.score_answer("open", "", "dorsal", settled_aspect="lateral"), (False, 1.0))
 
+    def test_orientation_labels_and_hints(self):
+        self.assertEqual(rules.ORIENTATION_LABELS["label"], "Not a beetle")
+        self.assertEqual(rules.ORIENTATION_HINTS["label"], "")
+        self.assertEqual(rules.ORIENTATION_HINTS["unclear"], "")
+        oblique_hint = rules.ORIENTATION_HINTS["oblique"].lower()
+        self.assertIn("3/4", oblique_hint)
+        self.assertIn("tilted", oblique_hint)
+        for token in ("top", "side", "front", "rear"):
+            self.assertIn(token, oblique_hint)
+
     def test_proven_threshold(self):
         self.assertFalse(rules.is_proven(7, 7))
         self.assertTrue(rules.is_proven(8, 8))
@@ -528,6 +538,17 @@ class OrientGameViewsAndCuratorApiTests(OrientGameBaseCase):
         self.assertIn('id="og-info-dialog"', html)
         self.assertNotIn('<kbd class="kbd"', html)
         self.assertIn("Keyboard shortcuts", html)
+        self.assertIn("Not a beetle", html)
+        self.assertNotIn("Specimen label", html)
+        for no_hint_key in ("label", "unclear"):
+            marker = f'data-testid="og-choice-{no_hint_key}"'
+            start = html.index(marker)
+            end = html.index("</button>", start)
+            self.assertNotIn('class="og-choice-hint"', html[start:end])
+        oblique_start = html.index('data-testid="og-choice-oblique"')
+        oblique_end = html.index("</button>", oblique_start)
+        self.assertIn('class="og-choice-hint"', html[oblique_start:oblique_end])
+        self.assertIn("between top, side, underside, front, or rear", html[oblique_start:oblique_end])
         self.assertIn('data-testid="game-mode-picker"', html)
         self.assertIn('data-testid="gmp-item-orient"', html)
         bar_start = html.index('data-testid="gmp-list"')

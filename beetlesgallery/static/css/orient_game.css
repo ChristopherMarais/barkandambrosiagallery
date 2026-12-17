@@ -511,10 +511,10 @@ body.consent-showing #og-shell {
 
 .og-choice-hint {
   font-size: 0.72rem;
-  line-height: 1.2;
+  line-height: 1.25;
   color: #6b7280;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }

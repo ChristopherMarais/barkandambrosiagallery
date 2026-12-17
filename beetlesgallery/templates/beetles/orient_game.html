@@ -94,9 +94,9 @@
           <dt>View angles</dt>
           <dd>
             <ul class="og-angle-list">
-              {% for key, label, hint in orientations %}
+              {% for key, label, hint in orientations %}{% if hint %}
               <li><strong>{{ label }}:</strong> <span>{{ hint }}</span></li>
-              {% endfor %}
+              {% endif %}{% endfor %}
             </ul>
           </dd>
         </div>
