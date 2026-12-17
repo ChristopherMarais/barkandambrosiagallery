@@ -816,19 +816,19 @@ def register_signals():
 
 
 def _matrix_cache_key(ver, norm_scope, sex, source_mode):
-    raw_tag = f"v3|{norm_scope.lower()}|{sex}|{source_mode}"
+    raw_tag = f"v4|{norm_scope.lower()}|{sex}|{source_mode}"
     digest = hashlib.sha256(raw_tag.encode("utf-8")).hexdigest()[:24]
     return f"taxonomy_key:matrix:{ver}:{digest}"
 
 
 def _matrix_catalog_cache_key(ver, norm_scope, sex, source_mode):
-    raw_tag = f"v3|{norm_scope.lower()}|{sex}|{source_mode}"
+    raw_tag = f"v4|{norm_scope.lower()}|{sex}|{source_mode}"
     digest = hashlib.sha256(raw_tag.encode("utf-8")).hexdigest()[:24]
     return f"taxonomy_key:catalog:{ver}:{digest}"
 
 
 def _init_step_cache_key(ver, norm_scope, sex, source_mode):
-    raw_tag = f"v3|{norm_scope.lower()}|{sex}|{source_mode}"
+    raw_tag = f"v4|{norm_scope.lower()}|{sex}|{source_mode}"
     digest = hashlib.sha256(raw_tag.encode("utf-8")).hexdigest()[:24]
     return f"taxonomy_key:init_step:{ver}:{digest}"
 
@@ -2524,6 +2524,285 @@ MATRIX_REGION_LABELS = (
     ("other", "Other"),
 )
 
+# Measurable macro body dimensions entered directly in millimetres on the Size tab.
+# Ratios and relative comparisons for these structures are derived automatically so users
+# never have to compute pronotum, elytra, declivity, or body ratios by hand.
+MACRO_SIZE_MEASUREMENTS = (
+    {
+        "char_id": "size:body length",
+        "label": "Body length",
+        "group_key": "body",
+        "group_label": "Body",
+        "dim": "length",
+        "unit": "mm",
+    },
+    {
+        "char_id": "size:body width",
+        "label": "Body width",
+        "group_key": "body",
+        "group_label": "Body",
+        "dim": "width",
+        "unit": "mm",
+    },
+    {
+        "char_id": "val:pronotum|length",
+        "label": "Pronotum length",
+        "group_key": "pronotum",
+        "group_label": "Pronotum",
+        "dim": "length",
+        "unit": "mm",
+    },
+    {
+        "char_id": "val:pronotum|width",
+        "label": "Pronotum width",
+        "group_key": "pronotum",
+        "group_label": "Pronotum",
+        "dim": "width",
+        "unit": "mm",
+    },
+    {
+        "char_id": "val:elytra|length",
+        "label": "Elytra length",
+        "group_key": "elytra",
+        "group_label": "Elytra",
+        "dim": "length",
+        "unit": "mm",
+    },
+    {
+        "char_id": "val:elytra|width",
+        "label": "Elytra width",
+        "group_key": "elytra",
+        "group_label": "Elytra",
+        "dim": "width",
+        "unit": "mm",
+    },
+    {
+        "char_id": "val:elytral declivity|length",
+        "label": "Elytral declivity length",
+        "group_key": "declivity",
+        "group_label": "Elytral declivity",
+        "dim": "length",
+        "unit": "mm",
+    },
+)
+MACRO_SIZE_BY_ID = {item["char_id"]: item for item in MACRO_SIZE_MEASUREMENTS}
+
+DERIVED_RATIO_SPECS = (
+    ("size:body length", "size:body width", "val:body|ratio"),
+    ("val:pronotum|length", "val:pronotum|width", "val:pronotum|ratio"),
+    ("val:elytra|length", "val:elytra|width", "val:elytra|ratio"),
+    ("val:elytral declivity|length", "val:elytra|length", "val:elytral declivity|ratio"),
+)
+
+DERIVED_COMPARISON_SPECS = (
+    (
+        "val:pronotum|length",
+        "val:pronotum|width",
+        "cmp:pronotum length|pronotum width",
+        "pronotum length",
+        "pronotum width",
+    ),
+    (
+        "val:elytra|length",
+        "val:elytra|width",
+        "cmp:elytra length|elytra width",
+        "elytra length",
+        "elytra width",
+    ),
+    (
+        "val:elytra|length",
+        "val:pronotum|length",
+        "cmp:elytra length|pronotum length",
+        "elytra length",
+        "pronotum length",
+    ),
+    (
+        "val:elytra|width",
+        "val:pronotum|width",
+        "cmp:elytra width|pronotum width",
+        "elytra width",
+        "pronotum width",
+    ),
+)
+
+MACRO_DERIVED_RATIO_IDS = frozenset(target_id for _, _, target_id in DERIVED_RATIO_SPECS)
+COMPARISON_EQUALITY_TOLERANCE = 0.03
+
+
+def _compare_pair_state(lhs_name, a_val, rhs_name, b_val, eq_tol=COMPARISON_EQUALITY_TOLERANCE):
+    """Map two positive measurements into a canonical ``cmp:`` state string (``<``, ``=``, or ``>``)."""
+    hi = max(a_val, b_val)
+    if hi <= 0:
+        return ""
+    if abs(a_val - b_val) / hi <= eq_tol:
+        op = "="
+    elif a_val < b_val:
+        op = "<"
+    else:
+        op = ">"
+    return f"{lhs_name} {op} {rhs_name}"
+
+
+def build_size_measurements_metadata(matrix, rules=None):
+    """
+    Return the ordered list of macro millimetre measurements relevant to ``matrix``.
+    Includes a dimension whenever either that raw mm character OR any derived ratio or
+    comparison depending on it exists in ``matrix.char_by_id``.
+    """
+    if rules is None:
+        rules = knowledge_key_rules.get_compiled_rules()
+
+    active_targets_by_input = defaultdict(list)
+    for num_id, den_id, target_id in DERIVED_RATIO_SPECS:
+        t_obj = matrix.char_by_id.get(target_id)
+        if t_obj is not None and not rules.is_character_blocked(t_obj.char_id, t_obj.aspect, t_obj.group):
+            active_targets_by_input[num_id].append(target_id)
+            active_targets_by_input[den_id].append(target_id)
+    for a_id, b_id, target_id, _lhs, _rhs in DERIVED_COMPARISON_SPECS:
+        t_obj = matrix.char_by_id.get(target_id)
+        if t_obj is not None and not rules.is_character_blocked(t_obj.char_id, t_obj.aspect, t_obj.group):
+            active_targets_by_input[a_id].append(target_id)
+            active_targets_by_input[b_id].append(target_id)
+
+    items = []
+    for spec in MACRO_SIZE_MEASUREMENTS:
+        cid = spec["char_id"]
+        char_obj = matrix.char_by_id.get(cid)
+        direct_ok = (
+            char_obj is not None
+            and not rules.is_character_blocked(char_obj.char_id, char_obj.aspect, char_obj.group)
+        )
+        derives = sorted(set(active_targets_by_input.get(cid, ())))
+        if not direct_ok and not derives:
+            continue
+
+        min_v = None
+        max_v = None
+        if direct_ok:
+            iv_map = char_obj.intervals or char_obj.doubted_intervals
+            if iv_map:
+                min_v = round(min(iv[0] for iv in iv_map.values()), 4)
+                max_v = round(max(iv[1] for iv in iv_map.values()), 4)
+
+        items.append(
+            {
+                "char_id": cid,
+                "label": spec["label"],
+                "group_key": spec["group_key"],
+                "group_label": spec["group_label"],
+                "dim": spec["dim"],
+                "unit": spec["unit"],
+                "min_value": min_v,
+                "max_value": max_v,
+                "direct_in_scope": direct_ok,
+                "derives": derives,
+            }
+        )
+    return items
+
+
+def derive_measurement_observations(matrix, observations):
+    """
+    Derive ratio and comparison observations automatically from raw positive macro mm
+    measurements entered by the user.
+
+    Returns ``(derived_observations, derived_ratios_summary)``. Never overrides a derived
+    character that the user already supplied explicitly.
+    """
+    raw_mm = {}
+    explicit_cids = set()
+    for obs in observations or ():
+        cid = obs.get("char_id") or ""
+        if not cid:
+            continue
+        explicit_cids.add(cid)
+        if cid in MACRO_SIZE_BY_ID and obs.get("kind") == "numeric" and obs.get("op") == "eq":
+            val = obs.get("value")
+            if isinstance(val, (int, float)) and math.isfinite(val) and val > 0:
+                raw_mm[cid] = float(val)
+
+    if len(raw_mm) < 2:
+        return [], []
+
+    derived_obs = []
+    derived_summary = []
+
+    for num_id, den_id, target_id in DERIVED_RATIO_SPECS:
+        if target_id in explicit_cids:
+            continue
+        if num_id not in raw_mm or den_id not in raw_mm:
+            continue
+        target_char = matrix.char_by_id.get(target_id)
+        if target_char is None or target_char.kind != "numeric":
+            continue
+        num_val = raw_mm[num_id]
+        den_val = raw_mm[den_id]
+        if den_val <= 0:
+            continue
+        if target_char.unit == "%":
+            ratio_val = round((num_val / den_val) * 100.0, 1)
+        else:
+            ratio_val = round(num_val / den_val, 2)
+        display_val = _format_numeric_obs_label("eq", value=ratio_val, unit=target_char.unit)
+        derived_obs.append(
+            {
+                "char_id": target_id,
+                "char_label": target_char.label,
+                "kind": "numeric",
+                "op": "eq",
+                "value": ratio_val,
+                "threshold": ratio_val,
+                "label": display_val,
+                "source": "matrix",
+                "branch": "a",
+                "derived": True,
+                "source_char_ids": [num_id, den_id],
+            }
+        )
+        derived_summary.append(
+            {
+                "char_id": target_id,
+                "char_label": target_char.label,
+                "display_value": display_val,
+                "value": ratio_val,
+            }
+        )
+
+    for a_id, b_id, target_id, lhs_name, rhs_name in DERIVED_COMPARISON_SPECS:
+        if target_id in explicit_cids:
+            continue
+        if a_id not in raw_mm or b_id not in raw_mm:
+            continue
+        target_char = matrix.char_by_id.get(target_id)
+        if target_char is None or target_char.kind != "categorical":
+            continue
+        state_str = _compare_pair_state(lhs_name, raw_mm[a_id], rhs_name, raw_mm[b_id])
+        if not state_str:
+            continue
+        derived_obs.append(
+            {
+                "char_id": target_id,
+                "char_label": target_char.label,
+                "kind": "categorical",
+                "states": [state_str],
+                "exclude_states": [],
+                "label": state_str,
+                "source": "matrix",
+                "branch": "a",
+                "derived": True,
+                "source_char_ids": [a_id, b_id],
+            }
+        )
+        derived_summary.append(
+            {
+                "char_id": target_id,
+                "char_label": target_char.label,
+                "display_value": state_str,
+            }
+        )
+
+    return derived_obs, derived_summary
+
 
 def _matrix_region_bucket(char_obj):
     """Map a CharacterData entry into a clean anatomical region tab for the Matrix Filter."""
@@ -2588,6 +2867,8 @@ def build_matrix_catalog(matrix):
 
     for char_obj in matrix.characters:
         if rules.is_character_blocked(char_obj.char_id, char_obj.aspect, char_obj.group):
+            continue
+        if char_obj.char_id in MACRO_DERIVED_RATIO_IDS:
             continue
         region_key = _matrix_region_bucket(char_obj)
         coverage = len(char_obj.known_species) / n_species
@@ -2764,9 +3045,40 @@ def normalize_observations(matrix, path=None, observations=None):
     seen_sigs = set()
 
     for raw, default_source in raw_items:
+        if raw.get("derived"):
+            continue
         char_id = str(raw.get("char_id") or "")
         char_obj = matrix.char_by_id.get(char_id)
         if char_obj is None:
+            macro_spec = MACRO_SIZE_BY_ID.get(char_id)
+            if macro_spec is None:
+                continue
+            raw_val = raw.get("value")
+            if raw_val is None:
+                raw_val = raw.get("threshold")
+            try:
+                val = float(raw_val)
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(val) or val <= 0:
+                continue
+            sig = ("num", char_id, "eq", round(val, 6))
+            if sig in seen_sigs:
+                continue
+            seen_sigs.add(sig)
+            normalized.append(
+                {
+                    "char_id": char_id,
+                    "char_label": macro_spec["label"],
+                    "kind": "numeric",
+                    "op": "eq",
+                    "value": val,
+                    "threshold": val,
+                    "label": _format_numeric_obs_label("eq", value=val, unit=macro_spec["unit"]),
+                    "source": "matrix",
+                    "branch": "a",
+                }
+            )
             continue
 
         lead = raw.get("lead") if isinstance(raw.get("lead"), dict) else {}
@@ -3234,8 +3546,8 @@ def score_observations(matrix, pool_indices, observations):
         if not suspected_conflicts and char_conflict_mass:
             suspected_conflicts = [char_conflict_mass.most_common(1)[0][0]]
 
-    # Open-set / novel species detection: >= 3 distinct observed traits and even best evaluated species has >= 2 contradictions
-    n_distinct_obs_chars = len({obs["char_id"] for obs in observations})
+    # Open-set / novel species detection: >= 3 distinct evaluated characters and even best evaluated species has >= 2 contradictions
+    n_distinct_obs_chars = len({obs["char_id"] for obs in observations if obs["char_id"] in matrix.char_by_id})
     has_clean_or_single_conflict = any(
         scores[sp]["matched_count"] >= 1 and scores[sp]["mismatch_count"] <= 1
         for sp in pool
@@ -3374,7 +3686,9 @@ def evaluate_step(
     initial_pool_count = len(initial_pool)
 
     applied_observations = normalize_observations(matrix, path=path, observations=observations)
-    scoring = score_observations(matrix, initial_pool, applied_observations)
+    derived_observations, derived_ratios = derive_measurement_observations(matrix, applied_observations)
+    scoring_observations = applied_observations + derived_observations
+    scoring = score_observations(matrix, initial_pool, scoring_observations)
     scores = scoring["scores"]
     ranked_indices = scoring["ranked_indices"]
     exact_indices = scoring["exact_indices"]
@@ -3382,6 +3696,10 @@ def evaluate_step(
     has_conflicts = scoring["has_conflicts"]
     suspected_conflicts = scoring["suspected_conflicts"]
     suspected_set = set(suspected_conflicts)
+    for d_obs in derived_observations:
+        if d_obs["char_id"] in suspected_set:
+            for src_cid in d_obs.get("source_char_ids", ()):
+                suspected_set.add(src_cid)
     unusual_combination = scoring["unusual_combination"]
     novelty_alert = scoring["novelty_alert"]
 
@@ -3391,13 +3709,17 @@ def evaluate_step(
     numeric_bounds = {}
     applied_path = []
 
-    for obs in applied_observations:
+    for obs in scoring_observations:
         cid = obs["char_id"]
-        obs["suspected_conflict"] = cid in suspected_set
+        is_derived = bool(obs.get("derived"))
+        if not is_derived:
+            obs["suspected_conflict"] = cid in suspected_set
+        if is_derived:
+            exhausted_chars.add(cid)
         if obs["kind"] == "categorical":
             states = obs["states"]
             excl_st = obs["exclude_states"]
-            if has_conflicts or len(states) <= 1:
+            if has_conflicts or is_derived or len(states) <= 1:
                 exhausted_chars.add(cid)
             else:
                 prev = allowed_states.get(cid)
@@ -3414,7 +3736,7 @@ def evaluate_step(
             )
         else:
             op = obs["op"]
-            if has_conflicts or op in ("eq", "range"):
+            if has_conflicts or is_derived or op in ("eq", "range"):
                 exhausted_chars.add(cid)
             elif op in ("le", "lt"):
                 prev_lo, prev_hi = numeric_bounds.get(cid, (None, None))
@@ -3656,6 +3978,8 @@ def evaluate_step(
         "include_unrecorded": include_unrec,
         "path": applied_path,
         "observations": applied_observations,
+        "derived_ratios": derived_ratios,
+        "size_measurements": build_size_measurements_metadata(matrix, rules=rules),
         "skipped": user_skipped,
         "remaining_count": remaining_count,
         "exact_match_count": exact_match_count,

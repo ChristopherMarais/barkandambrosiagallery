@@ -302,6 +302,161 @@ class KeyLogicRuleEngineTests(PageBehaviourCase):
         self.assertFalse("impressed" in a_set and "depressed" in b_set)
         self.assertFalse("raised" in a_set and "elevated" in b_set)
 
+    def test_tightened_built_in_rules_cover_weak_strong_obsolete_distinct_armature_elevation_and_shallow(self):
+        # 1. Newly tightened incompatible opposite pairs
+        tight_pairs = (
+            ("weak", "strong", "moderate", "development"),
+            ("obsolete", "distinct", "moderate", "visibility"),
+            ("unarmed", "sharp", "crenulate", "armature"),
+            ("unarmed", "horn", "granulate", "armature"),
+            ("dorsally directed", "ventrally directed", "horizontal", "orientation"),
+            ("anteriorly directed", "posteriorly directed", "erect", "orientation"),
+        )
+        for idx, (left, right, middle, aspect) in enumerate(tight_pairs, start=1):
+            genus = f"Tightopp{idx}"
+            sp_ids = self._make_species(f"TOPP{idx}", 8, genus=genus)
+            vals = [left, left, right, right, middle, middle, middle, middle]
+            for s_idx, (sp_id, val) in enumerate(zip(sp_ids, vals), start=1):
+                _add_fact(f"topp-{idx}-{s_idx}", f"species:{sp_id}", label=val, group="elytra", aspect=aspect)
+            with self.subTest(pair=(left, right), aspect=aspect):
+                step = builder.evaluate_step(scope=f"genus:{genus}")
+                couplet = step["couplet"]
+                self.assertIsNotNone(couplet)
+                a_set = set(couplet["lead_a"]["states"])
+                b_set = set(couplet["lead_b"]["states"])
+                self.assertFalse({left, right} <= a_set)
+                self.assertFalse({left, right} <= b_set)
+
+        # 2. elevation stays synonymous with raised / elevated (never split across opposite leads)
+        sp_syn = self._make_species("ELEV", 6, genus="Elevatus")
+        for idx, (sp_id, val) in enumerate(
+            zip(sp_syn, ["raised", "raised", "elevation", "elevation", "impressed", "impressed"]),
+            start=1,
+        ):
+            _add_fact(f"elev-{idx}", f"species:{sp_id}", label=val, group="striae", aspect="relief")
+        res_elev = builder.evaluate_step(scope="genus:Elevatus")
+        self.assertIsNotNone(res_elev["couplet"])
+        a_el = set(res_elev["couplet"]["lead_a"]["states"])
+        b_el = set(res_elev["couplet"]["lead_b"]["states"])
+        self.assertFalse("raised" in a_el and "elevation" in b_el)
+        self.assertFalse("elevation" in a_el and "raised" in b_el)
+
+        # 3. shallow is ordered in relief tier 1 (never paired with raised across flat)
+        sp_sh = self._make_species("SHAL", 8, genus="Shallowus")
+        for idx, (sp_id, val) in enumerate(
+            zip(sp_sh, ["shallow", "shallow", "raised", "raised", "flat", "flat", "flat", "flat"]),
+            start=1,
+        ):
+            _add_fact(f"sh-{idx}", f"species:{sp_id}", label=val, group="striae", aspect="relief")
+        res_sh = builder.evaluate_step(scope="genus:Shallowus")
+        self.assertIsNotNone(res_sh["couplet"])
+        a_sh = set(res_sh["couplet"]["lead_a"]["states"])
+        b_sh = set(res_sh["couplet"]["lead_b"]["states"])
+        self.assertFalse({"shallow", "raised"} <= a_sh)
+        self.assertFalse({"shallow", "raised"} <= b_sh)
+
+    def test_macro_size_measurements_auto_derive_ratios_and_comparisons_while_keeping_small_ratios(self):
+        # Seed 4 synthetic species with ONLY derived ratio & comparison records (no raw pronotum/elytra mm facts!)
+        # plus a microscopic antennal club ratio that must stay directly enterable in Antenna.
+        sp_ids = self._make_species("MEAS", 4, genus="Mensurus")
+        records = [
+            # sp_id, pron_ratio, pron_cmp, ely_ratio, decl_ratio, ely_vs_pron_len, ely_vs_pron_wid, club_ratio
+            (sp_ids[0], "1.2", "pronotum length > pronotum width", "1.6", "0.35", "elytra length > pronotum length", "elytra width > pronotum width", "1.4"),
+            (sp_ids[1], "1.2", "pronotum length > pronotum width", "2.1", "0.55", "elytra length > pronotum length", "elytra width = pronotum width", "1.8"),
+            (sp_ids[2], "0.8", "pronotum length < pronotum width", "1.6", "0.35", "elytra length = pronotum length", "elytra width < pronotum width", "1.4"),
+            (sp_ids[3], "0.8", "pronotum length < pronotum width", "2.1", "0.55", "elytra length > pronotum length", "elytra width = pronotum width", "1.8"),
+        ]
+        for idx, (sp_id, pr, pcmp, er, dr, elp, ewp, cr) in enumerate(records, start=1):
+            subj = f"species:{sp_id}"
+            _add_fact(f"mr-pr-{idx}", subj, predicate="has_character_value", label=pr, group="pronotum", region="thorax", aspect="ratio")
+            _add_fact(f"mr-pc-{idx}", subj, predicate="has_comparison", label=pcmp, group="pronotum", region="thorax", aspect="comparison")
+            _add_fact(f"mr-er-{idx}", subj, predicate="has_character_value", label=er, group="elytra", region="elytra", aspect="ratio")
+            _add_fact(f"mr-dr-{idx}", subj, predicate="has_character_value", label=dr, group="elytral declivity", region="elytra", aspect="ratio")
+            _add_fact(f"mr-el-{idx}", subj, predicate="has_comparison", label=elp, group="elytra", region="elytra", aspect="comparison")
+            _add_fact(f"mr-ew-{idx}", subj, predicate="has_comparison", label=ewp, group="elytra", region="elytra", aspect="comparison")
+            _add_fact(f"mr-cr-{idx}", subj, predicate="has_character_value", label=cr, group="antennal club", region="antenna", aspect="ratio")
+
+        # Initial root step exposes macro Size measurement metadata and suppresses manual macro ratios
+        root = builder.evaluate_step(scope="genus:Mensurus", include_matrix=True)
+        size_ids = {item["char_id"] for item in root["size_measurements"]}
+        self.assertEqual(
+            size_ids,
+            {
+                "val:pronotum|length",
+                "val:pronotum|width",
+                "val:elytra|length",
+                "val:elytra|width",
+                "val:elytral declivity|length",
+            },
+        )
+        matrix_by_id = {c["char_id"]: c for c in root["matrix_characters"]}
+        self.assertNotIn("val:pronotum|ratio", matrix_by_id)
+        self.assertNotIn("val:elytra|ratio", matrix_by_id)
+        self.assertNotIn("val:elytral declivity|ratio", matrix_by_id)
+        self.assertIn("val:antennal club|ratio", matrix_by_id)
+        self.assertEqual(matrix_by_id["val:antennal club|ratio"]["region_key"], "antenna")
+
+        # Enter Pronotum length 1.2 mm + Pronotum width 1.0 mm -> auto-derives ratio 1.2 and length > width
+        step_pron = builder.evaluate_step(
+            scope="genus:Mensurus",
+            observations=[
+                {"char_id": "val:pronotum|length", "kind": "numeric", "op": "eq", "value": 1.2, "source": "matrix"},
+                {"char_id": "val:pronotum|width", "kind": "numeric", "op": "eq", "value": 1.0, "source": "matrix"},
+            ],
+        )
+        derived_by_id = {item["char_id"]: item for item in step_pron["derived_ratios"]}
+        self.assertIn("val:pronotum|ratio", derived_by_id)
+        self.assertEqual(derived_by_id["val:pronotum|ratio"]["value"], 1.2)
+        self.assertIn("cmp:pronotum length|pronotum width", derived_by_id)
+        self.assertEqual(
+            derived_by_id["cmp:pronotum length|pronotum width"]["display_value"],
+            "pronotum length > pronotum width",
+        )
+        # Raw observations preserved without duplicating derived entries as user chips
+        self.assertEqual([o["char_id"] for o in step_pron["observations"]], ["val:pronotum|length", "val:pronotum|width"])
+        # Matching species (MEAS-1 and MEAS-2) narrow cleanly and guided key does not re-ask pronotum ratio/cmp
+        self.assertEqual({c["species_id"] for c in step_pron["candidates"]}, {"MEAS-1", "MEAS-2"})
+        if step_pron["couplet"] is not None:
+            self.assertNotIn(
+                step_pron["couplet"]["char_id"],
+                {"val:pronotum|ratio", "cmp:pronotum length|pronotum width"},
+            )
+
+        # Add Elytra length 2.0 mm, Elytra width 1.25 mm, Declivity length 0.7 mm -> converges on MEAS-1!
+        step_full = builder.evaluate_step(
+            scope="genus:Mensurus",
+            observations=[
+                {"char_id": "val:pronotum|length", "kind": "numeric", "op": "eq", "value": 1.2, "source": "matrix"},
+                {"char_id": "val:pronotum|width", "kind": "numeric", "op": "eq", "value": 1.0, "source": "matrix"},
+                {"char_id": "val:elytra|length", "kind": "numeric", "op": "eq", "value": 2.0, "source": "matrix"},
+                {"char_id": "val:elytra|width", "kind": "numeric", "op": "eq", "value": 1.25, "source": "matrix"},
+                {"char_id": "val:elytral declivity|length", "kind": "numeric", "op": "eq", "value": 0.7, "source": "matrix"},
+            ],
+        )
+        full_derived = {item["char_id"]: item for item in step_full["derived_ratios"]}
+        self.assertEqual(full_derived["val:elytra|ratio"]["value"], 1.6)
+        self.assertEqual(full_derived["val:elytral declivity|ratio"]["value"], 0.35)
+        self.assertEqual(
+            full_derived["cmp:elytra length|pronotum length"]["display_value"],
+            "elytra length > pronotum length",
+        )
+        self.assertEqual(
+            full_derived["cmp:elytra width|pronotum width"]["display_value"],
+            "elytra width > pronotum width",
+        )
+        self.assertIsNotNone(step_full["top_match"])
+        self.assertEqual(step_full["top_match"]["species_id"], "MEAS-1")
+
+        # Removing Pronotum width immediately drops pronotum ratio & comparison derivations
+        step_drop = builder.evaluate_step(
+            scope="genus:Mensurus",
+            observations=[
+                {"char_id": "val:pronotum|length", "kind": "numeric", "op": "eq", "value": 1.2, "source": "matrix"},
+            ],
+        )
+        self.assertEqual(step_drop["derived_ratios"], [])
+        self.assertEqual(step_drop["remaining_count"], 4)
+
 
 class KeyLogicRulesUiAndAccessTests(PageBehaviourCase):
     """Verify strict superuser-only gating, CRUD, cache invalidation, audit endpoint, and CLI audit."""

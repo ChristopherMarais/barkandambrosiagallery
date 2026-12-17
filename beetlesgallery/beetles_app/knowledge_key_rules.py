@@ -271,7 +271,7 @@ DEFAULT_KEY_LOGIC_RULES = (
         "character_pattern": "*relief*",
         "terms": [
             ["excavated", "sulcate", "grooved"],
-            ["impressed", "depressed"],
+            ["impressed", "depressed", "shallow"],
             ["flat"],
             ["low", "weak"],
             ["raised", "elevated", "carinate", "prominent", "high"],
@@ -350,8 +350,8 @@ DEFAULT_KEY_LOGIC_RULES = (
             "side_a": ["unarmed"],
             "side_b": [
                 "armed", "dentate", "denticulate", "mucronate", "spinose", "tuberculate",
-                "horned", "process", "projection", "protuberance", "hook", "flange",
-                "projecting", "protruding", "extension",
+                "horn", "horned", "sharp", "process", "projection", "protuberance", "hook",
+                "flange", "projecting", "protruding", "extension",
             ],
         },
         "note": "Keeps unarmed cleanly separated from spines, teeth, tubercles, and projections.",
@@ -533,8 +533,8 @@ DEFAULT_KEY_LOGIC_RULES = (
         "title": "Anterior versus posterior",
         "character_pattern": "*",
         "terms": {
-            "side_a": ["anterior", "forward"],
-            "side_b": ["posterior", "backward"],
+            "side_a": ["anterior", "anteriorly directed", "forward"],
+            "side_b": ["posterior", "posteriorly directed", "backward"],
         },
         "note": "Prevents anterior and posterior positions or directions from sharing a lead.",
     },
@@ -555,7 +555,7 @@ DEFAULT_KEY_LOGIC_RULES = (
         "title": "Dorsal versus ventral",
         "character_pattern": "*",
         "terms": {
-            "side_a": ["dorsal", "dorsad", "upper"],
+            "side_a": ["dorsal", "dorsad", "dorsally directed", "upper"],
             "side_b": ["ventral", "ventrally directed", "lower"],
         },
         "note": "Prevents dorsal and ventral directions or positions from sharing a lead.",
@@ -695,6 +695,28 @@ DEFAULT_KEY_LOGIC_RULES = (
         },
         "note": "Prevents low counts from sharing a lead with high counts.",
     },
+    {
+        "slug": "incompat-weak-strong",
+        "rule_type": KeyLogicRule.RuleType.INCOMPATIBLE_PAIR,
+        "title": "Weak or obsolete versus strong or prominent",
+        "character_pattern": "*",
+        "terms": {
+            "side_a": ["weak", "obsolete", "faint", "feebly developed"],
+            "side_b": ["strong", "prominent", "robust", "well developed"],
+        },
+        "note": "Prevents weak or faint structures from sharing a lead with strong, robust, or prominent structures.",
+    },
+    {
+        "slug": "incompat-obsolete-distinct",
+        "rule_type": KeyLogicRule.RuleType.INCOMPATIBLE_PAIR,
+        "title": "Obsolete or indistinct versus distinct or conspicuous",
+        "character_pattern": "*",
+        "terms": {
+            "side_a": ["obsolete", "indistinct", "faint", "absent"],
+            "side_b": ["distinct", "conspicuous", "prominent", "well developed"],
+        },
+        "note": "Prevents obsolete or indistinct features from sharing a lead with distinct or conspicuous features.",
+    },
     # --- Synonym groups (23) ---
     {
         "slug": "syn-seriate-rows",
@@ -709,8 +731,8 @@ DEFAULT_KEY_LOGIC_RULES = (
         "rule_type": KeyLogicRule.RuleType.SYNONYM_GROUP,
         "title": "Raised and elevated",
         "character_pattern": "*",
-        "terms": ["raised", "elevated"],
-        "note": "Prevents splitting raised against elevated.",
+        "terms": ["raised", "elevated", "elevation"],
+        "note": "Prevents splitting raised against elevated or elevation.",
     },
     {
         "slug": "syn-dull-opaque",

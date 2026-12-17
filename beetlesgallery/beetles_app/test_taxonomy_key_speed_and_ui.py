@@ -153,6 +153,7 @@ class KeyUiAndStaticGuardTests(SimpleTestCase):
 
         # Initial loading indicator stays visible when no warm payload is embedded
         self.assertIn('class="tk-status-row{% if initial_step_payload %} hidden{% endif %}"', tpl)
+        self.assertIn("automatically calculates the ratios", tpl)
 
     def test_css_forces_hidden_and_hidden_attr_to_override_unlayered_display_rules(self):
         css = (ROOT / "static" / "css" / "taxonomy_key.css").read_text(encoding="utf-8")
@@ -160,6 +161,26 @@ class KeyUiAndStaticGuardTests(SimpleTestCase):
             css,
             r"\.tk-page\s+\.hidden\s*,\s*\.tk-page\s+\[hidden\]\s*\{[^}]*display:\s*none\s*!important\s*;",
         )
+
+    def test_region_navigation_tabs_use_distinct_underlined_menu_style_from_state_pills(self):
+        css = (ROOT / "static" / "css" / "taxonomy_key.css").read_text(encoding="utf-8")
+        tabs_match = re.search(r"\.tk-region-tabs\s*\{([^}]*)\}", css)
+        tab_match = re.search(r"\.tk-region-tab\s*\{([^}]*)\}", css)
+        active_match = re.search(r"\.tk-region-tab\.is-active\s*\{([^}]*)\}", css)
+        pill_match = re.search(r"\.tk-state-pill\s*\{([^}]*)\}", css)
+        self.assertIsNotNone(tabs_match)
+        self.assertIsNotNone(tab_match)
+        self.assertIsNotNone(active_match)
+        self.assertIsNotNone(pill_match)
+
+        self.assertIn("border-bottom: 1px solid var(--color-gray-200)", tabs_match.group(1))
+        self.assertIn("flex-wrap: nowrap", tabs_match.group(1))
+        self.assertIn("border-bottom: 2px solid transparent", tab_match.group(1))
+        self.assertIn("background: transparent", tab_match.group(1))
+        self.assertNotIn("9999px", tab_match.group(1))
+        self.assertIn("border-bottom-color: var(--color-gray-900)", active_match.group(1))
+        self.assertIn("background: transparent", active_match.group(1))
+        self.assertIn("border-radius: 9999px", pill_match.group(1))
 
     def test_js_uses_dynamic_csrf_abort_controller_pageshow_guard_and_description_copy(self):
         js = (ROOT / "static" / "js" / "taxonomy_key.js").read_text(encoding="utf-8")
@@ -178,12 +199,15 @@ class KeyUiAndStaticGuardTests(SimpleTestCase):
         self.assertIn('window.addEventListener("pageshow", function (event)', js)
         self.assertIn("if (event.persisted && !state.activeController)", js)
 
-        # Description copy & search copy
+        # Description copy, search copy, and auto-ratio size measurements UI
         self.assertIn('plural(catalog.length, "description", "descriptions")', js)
         self.assertIn("No descriptions match this search.", js)
         self.assertIn("No species match this search.", js)
         self.assertNotIn("No traits match this filter.", js)
         self.assertNotIn("No species match this filter.", js)
+        self.assertIn("function renderSizeMeasurementsCard(", js)
+        self.assertIn("Auto-calculated: ", js)
+        self.assertIn("Apply measurements", js)
 
     def test_deploy_and_staging_scripts_queue_warm_key_cache_async(self):
         repo_root = Path(settings.BASE_DIR)
