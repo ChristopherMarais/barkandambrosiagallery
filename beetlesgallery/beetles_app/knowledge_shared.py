@@ -1,31 +1,31 @@
 """
-What a fact about one taxon says about the taxa above and below it.
+Upward aggregation of species-level facts onto higher taxa.
 
-Up: a group (genus, tribe, subfamily) gets what all its species with records have in common, or most of them (MOST), when
-at least ENOUGH species, and a tenth of the group (SOME), have records of that kind. Records are never complete, so the number of species is always said. It
-is said as exactly as they agree: one plant, else its genus, else its family.
-Down: on a character a species has no record of, it has what its genus shares. Checked against the species that do have
-records, that is right about nine times in ten. What sources say about a genus as a whole is right less often, and what
-they say about a subfamily less than half of the time, so neither is passed on as if it were about the species (the
-release's view morphology_inherited does pass it on). Hosts, places, fungi and enemies differ too much between the species
-of a genus: where a species has none, its page has a line about the genus.
+Up: a higher taxon (genus, subtribe, tribe, subfamily) aggregates a species-level fact ONLY when 100% of ALL species in
+that group share that exact fact (every species in the group has records of that kind and agrees on that host, fungus,
+natural enemy, place, or character state). It is stated as specifically as they agree: one species, else its genus, else
+its family; one country, else its continent.
 
-None of this is a fact: it is not in KnowledgeFact, has no sources of its own and cannot be voted on. What goes up is
-worked out when a release is loaded and again after an update, and kept in KnowledgeTaxon.glance["shared"]:
-    {"hosts": {"of": 22, "all": [["family", "Pinaceae", 22]], "most": [["genus", "Pinus", 20]]}, "fungi", "enemies", "places": the same,
-     "traits": [[character, sex, region, body part, "colour", "black", 13, 15], ...]}
-What goes down is put together when a page is made (knowledge.inherited and knowledge.hints).
+Down: a species NEVER inherits facts, traits, or hints from its genus or any higher rank.
+
+None of this is stored as a KnowledgeFact, so it cannot be voted on and is not in CSV exports. What goes up is computed
+when a release is loaded and refreshed after an update, and kept in KnowledgeTaxon.glance["shared"]:
+    {"hosts": {"of": 4, "all": [["family", "Pinaceae", 4]], "most": []}, "fungi", "enemies", "places": the same,
+     "traits": [[character, sex, region, body part, "colour", "black", 4, 4], ...]}
+The "most" list is always empty (kept for JSON schema compatibility with existing readers).
 """
 from collections import Counter, defaultdict
 
 from .knowledge_glance import split_name
 
-ENOUGH = 3     # species with records, before anything is said about a group
-SOME = 0.1     # and this part of its species: three say nothing about a subfamily of thousands
-MOST = 0.8
 TRAIT = "has_character_state"
 KINDS = {"has_host": "hosts", "has_fungal_associate": "fungi", "has_natural_enemy": "enemies"}
 COLUMNS = ("subject", "predicate", "target", "label", "group", "region", "aspect", "sex", "level")
+
+
+def is_placeholder_name(name):
+    """Placeholder rows like 'Ips sp. undetermined' mark specimens identified only to a higher rank, not real species."""
+    return "undetermined" in (name or "").lower()
 
 
 def steps(target, label, group, kind):
@@ -45,14 +45,12 @@ def place_steps(glance):
             for _, name, status, continent in glance.get("countries", {}).values() if status != "few"}
 
 
-def enough(group):
-    """How many species of a group of this many must have records."""
-    return max(ENOUGH, SOME * group)
-
-
-def common(has, least=ENOUGH):
-    """``has``: for each species with records, its steps. What all of them have and what most have, or None."""
-    if len(has) < least:
+def common(has, total=None):
+    """``has``: for each species with records, its steps; ``total``: total species in the group (defaults to len(has)).
+    Returns items shared by 100% of ALL species in the group, or None."""
+    if total is None:
+        total = len(has)
+    if total <= 0 or len(has) != total:
         return None
     counts, wider = Counter(), defaultdict(set)
     for some in has:
@@ -60,15 +58,19 @@ def common(has, least=ENOUGH):
         for chain in some:
             for i, one in enumerate(chain):
                 wider[one].update(chain[i + 1:])
-    found = {one: n for one, n in counts.items() if n >= MOST * len(has)}
-    # "Pinaceae" says nothing more where as many species are on Pinus
+    found = {one: n for one, n in counts.items() if n == total}
+    if not found:
+        return None
+    # "Pinaceae" says nothing more where every species is already on Pinus
     known = {up for one, n in found.items() for up in wider[one] if found.get(up) == n}
     rows = sorted(([*one, n] for one, n in found.items() if one not in known), key=lambda r: (-r[2], r[0], r[1]))
-    return {"of": len(has), "all": [r for r in rows if r[2] == len(has)], "most": [r for r in rows if r[2] < len(has)]}
+    if not rows:
+        return None
+    return {"of": total, "all": rows, "most": []}
 
 
 class Shared:
-    """Give it the facts of species (add), then ask what a group of them shares."""
+    """Give it the facts of species (add), then ask what a group of them unanimously shares."""
 
     def __init__(self):
         self.partners = defaultdict(lambda: defaultdict(set))   # kind -> subject -> {steps}
@@ -87,21 +89,28 @@ class Shared:
             self.partners[KINDS[predicate]][subject].add(self._same.setdefault(chain, chain))
 
     def lists(self, boxes):
-        """``boxes``: {subject: glance} of the species in the group."""
+        """``boxes``: {subject: glance} of ALL species in the group."""
+        total = len(boxes)
+        if total == 0:
+            return {}
         out = {}
         for kind in KINDS.values():
-            out[kind] = common([self.partners[kind][s] for s in boxes if s in self.partners[kind]], enough(len(boxes)))
-        out["places"] = common([places for places in map(place_steps, boxes.values()) if places], enough(len(boxes)))
-        return {kind: found for kind, found in out.items() if found and (found["all"] or found["most"])}
+            out[kind] = common([self.partners[kind][s] for s in boxes if s in self.partners[kind]], total)
+        out["places"] = common([places for places in map(place_steps, boxes.values()) if places], total)
+        return {kind: found for kind, found in out.items() if found and found["all"]}
 
     def traits(self, subjects):
-        known, counts, least = Counter(), Counter(), enough(len(subjects))
+        """Character states shared by 100% of ALL species in ``subjects``."""
+        total = len(subjects)
+        if total == 0:
+            return []
+        known, counts = Counter(), Counter()
         for subject in subjects:
             for character, states in self.states.get(subject, {}).items():
                 known[character] += 1
                 counts.update((character, state) for state in states)
-        rows = [[target, sex, *self.characters[target], state, n, known[(target, sex)]] for ((target, sex), state), n in counts.items()
-                if known[(target, sex)] >= least and n >= MOST * known[(target, sex)]]
+        rows = [[target, sex, *self.characters[target], state, n, total] for ((target, sex), state), n in counts.items()
+                if known[(target, sex)] == total and n == total]
         return sorted(rows, key=lambda r: (-r[6], r[0], r[1], r[5]))
 
     def group(self, boxes):

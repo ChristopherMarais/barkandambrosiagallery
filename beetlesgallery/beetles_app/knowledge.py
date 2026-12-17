@@ -20,12 +20,12 @@ from django.utils.http import urlencode
 from . import fact_game_rules, image_previews
 from .fact_game_models import FactGameAnswer
 from .knowledge_edits import LIVE, facts_of, put_on, waiting
-from .knowledge_glance import LOOKS, split_name
+from .knowledge_glance import LOOKS, OCEAN, split_name
 from .knowledge_load import INTERCEPTED, RANKS, REGULATED, link as safe_link
 from .knowledge_models import (KnowledgeConflict, KnowledgeDescription, KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeKey,
                                KnowledgeRelease, KnowledgeSource, KnowledgeTaxon, KnowledgeVote)
 from .knowledge_people import add_votes, editable_sections, opened
-from .knowledge_shared import KINDS, TRAIT, place_steps, steps
+from .knowledge_shared import KINDS, TRAIT, is_placeholder_name, place_steps, steps
 from .knowledge_words import ADDABLE
 from .models import Beetles, ImageAsset, Synonym, Taxon
 from .morph_glossary import MORPH_ATTRIBUTE_TERMS, MORPH_BODY_TERMS, build_morph_glossary  # noqa: F401 (re-exported)
@@ -41,9 +41,6 @@ IMAGES_SHOWN = 12
 FOUND = 10         # suggestions under the search box
 UNNAMED = "undetermined"
 SHARED = (("hosts", "Host plants"), ("fungi", "Fungi"), ("enemies", "Pathogens, parasites and predators"), ("places", "Lives in"))
-# What a species' page says about its genus where the species has no record: section -> (in "shared", relation)
-HINTS = {S.HOSTS: ("hosts", "has_host"), S.FUNGI: ("fungi", "has_fungal_associate"), S.ORGANISMS: ("enemies", "has_natural_enemy"),
-         S.PLACES: ("places", "occurs_in")}
 SHARING_SHOWN = 200
 CONFLICTS_CAP = 50
 
@@ -372,14 +369,13 @@ def places(facts):
 
 
 def traits(facts):
-    """[(body part, [(character, [facts])])], head to tail; inside a part the best supported character first, and what the
-    species has from its genus last."""
+    """[(body part, [(character, [facts])])], head to tail; inside a part the best supported character first."""
     parts = defaultdict(lambda: defaultdict(list))
     for fact in facts:
         parts[(body_order(fact.region), fact.group)][fact.aspect].append(fact)
     out = []
     for (_, part), characters in sorted(parts.items(), key=lambda kv: (kv[0][0], -sum(map(len, kv[1].values())))):
-        ordered = sorted(characters.items(), key=lambda kv: (all(hasattr(f, "of") for f in kv[1]), -max(f.works for f in kv[1]), kv[0]))
+        ordered = sorted(characters.items(), key=lambda kv: (-max(f.works for f in kv[1]), kv[0]))
         out.append((part, [(aspect, by_support(some)) for aspect, some in ordered]))
     return out
 
@@ -1008,36 +1004,195 @@ def _length(taxon, rank=None):
     return f"{taxon.length_mm:.1f} mm" + (f" ({spread})" if spread else "")
 
 
-def shared(rank, name, known):
-    """What the species of a group have in common (knowledge_shared.py), folded into the normal taxon sections."""
+def shared(rank, name, known, total_species=0):
+    """Species-level facts unanimously shared by 100% of ALL species in a higher taxon (knowledge_shared.py),
+    folded into the normal taxon sections. Strictly filters out stale partial-coverage ('of < total_species')
+    or non-unanimous ('most' / 'n < of') rows at render time."""
+    if not known or total_species <= 0:
+        return {"lists": [], "parts": [], "traits": []}
     link = reverse("group_shared", args=[rank, name])
 
     def shown(level, value, n, of, **more):
-        return {"name": value, "italic": level in ("genus", "species"), "n": n, "of": of,
-                "link": f"{link}?{urlencode({'level': level, 'value': value, **more})}"}
+        return {
+            "kind": more.get("kind", ""),
+            "level": level,
+            "character": more.get("character", ""),
+            "name": value,
+            "italic": level in ("genus", "species"),
+            "n": n,
+            "of": of,
+            "works": 0,
+            "primary_source_url": "",
+            "primary_source_label": "",
+            "link": f"{link}?{urlencode({'level': level, 'value': value, **more})}",
+        }
 
-    lists = [{"key": kind, "title": title, "of": known[kind]["of"], **{
-        part: [shown(level, value, n, known[kind]["of"], kind=kind) for level, value, n in known[kind][part]] for part in ("all", "most")}}
-        for kind, title in SHARED if kind in known]
+    lists = []
+    for kind, title in SHARED:
+        entry = known.get(kind)
+        if not entry:
+            continue
+        of = entry.get("of", 0)
+        if of < total_species:
+            continue
+        unanimous = [
+            shown(level, value, n, of, kind=kind)
+            for level, value, n in entry.get("all", ())
+            if n == of and n >= total_species
+        ]
+        if unanimous:
+            lists.append({"key": kind, "title": title, "of": of, "all": unanimous, "most": []})
+
     parts = defaultdict(list)
-    for target, sex, region, part, aspect, state, n, of in known.get("traits", ()):
-        parts[(body_order(region), part)].append(
-            {"aspect": aspect, "sex": sex, **shown("state", state, n, of, kind="traits", character=target, sex=sex)})
-    return {"lists": lists, "parts": [(part, some) for (_, part), some in sorted(parts.items(), key=lambda kv: (kv[0][0], -len(kv[1]), kv[0][1]))]}
+    unanimous_traits = []
+    for row in known.get("traits", ()):
+        target, sex, region, part, aspect, state, n, of = row
+        if n == of and of >= total_species:
+            unanimous_traits.append(row)
+            parts[(body_order(region), part)].append(
+                {"aspect": aspect, "sex": sex, **shown("state", state, n, of, kind="traits", character=target, sex=sex)}
+            )
+    return {
+        "lists": lists,
+        "parts": [(part, some) for (_, part), some in sorted(parts.items(), key=lambda kv: (kv[0][0], -len(kv[1]), kv[0][1]))],
+        "traits": unanimous_traits,
+    }
+
+
+def _enrich_unanimous_sources(rank, name, member_subjects, shared_lists_by_section, shared_trait_items):
+    """Attach real distinct supporting source counts (`works`) and one best safe primary source URL/label
+    to surviving unanimous higher-taxon items in bulk (0 queries when there are no unanimous items)."""
+    sec_to_kind_pred = (
+        (S.HOSTS, "hosts", "has_host"),
+        (S.FUNGI, "fungi", "has_fungal_associate"),
+        (S.ORGANISMS, "enemies", "has_natural_enemy"),
+    )
+    active_lists = [
+        (sec, kind, pred, shared_lists_by_section.get(sec, ()))
+        for sec, kind, pred in sec_to_kind_pred
+        if shared_lists_by_section.get(sec)
+    ]
+    shared_places = shared_lists_by_section.get(S.PLACES, ())
+    if not member_subjects or (not active_lists and not shared_places and not shared_trait_items):
+        return
+
+    item_fact_ids = {}
+    all_fact_ids = set()
+
+    if active_lists:
+        by_pred = {pred: (kind, items) for _, kind, pred, items in active_lists}
+        for fact in facts_of(member_subjects, predicate__in=list(by_pred)):
+            if fact.level == "doubted":
+                continue
+            kind, items = by_pred[fact.predicate]
+            chain = steps(fact.target, fact.label, fact.group, kind)
+            if not chain:
+                continue
+            for item in items:
+                if (item["level"], item["name"]) in chain:
+                    item_fact_ids.setdefault(id(item), set()).add(fact.pk)
+                    all_fact_ids.add(fact.pk)
+
+    if shared_places:
+        for fact in facts_of(member_subjects, predicate="occurs_in"):
+            if fact.level == "doubted":
+                continue
+            continent = "Ocean islands" if fact.region == OCEAN else fact.region
+            for item in shared_places:
+                matched = (
+                    (item["level"] == "country" and fact.group == item["name"])
+                    or (item["level"] == "continent" and continent == item["name"])
+                )
+                if matched:
+                    item_fact_ids.setdefault(id(item), set()).add(fact.pk)
+                    all_fact_ids.add(fact.pk)
+
+    if shared_trait_items:
+        trait_targets = {t.target for t in shared_trait_items}
+        by_key = defaultdict(list)
+        for t in shared_trait_items:
+            by_key[(t.target, t.sex, t.label)].append(t)
+        for fact in facts_of(member_subjects, predicate=TRAIT, target__in=list(trait_targets)):
+            if fact.level == "doubted":
+                continue
+            for t in by_key.get((fact.target, fact.sex, fact.label), ()):
+                item_fact_ids.setdefault(id(t), set()).add(fact.pk)
+                all_fact_ids.add(fact.pk)
+
+    if not all_fact_ids:
+        return
+
+    ev_by_fact = defaultdict(list)
+    for ev in (
+        KnowledgeEvidence.objects.filter(fact_id__in=all_fact_ids, supports=True)
+        .select_related("source")
+        .order_by("second_hand", F("year").desc(nulls_last=True), "pk")
+    ):
+        ev_by_fact[ev.fact_id].append(ev)
+
+    fact_works = dict(KnowledgeFact.objects.filter(pk__in=all_fact_ids).values_list("pk", "works"))
+
+    def apply(item):
+        fids = item_fact_ids.get(id(item))
+        if not fids:
+            return
+        source_ids = set()
+        best = None
+        for fid in fids:
+            for ev in ev_by_fact.get(fid, ()):
+                source_ids.add(ev.source_id)
+                url = evidence_url(ev)
+                if url:
+                    cand_key = (bool(ev.second_hand), -(ev.year if ev.year is not None else -10**9), ev.pk)
+                    if best is None or cand_key < best[0]:
+                        source = ev.source
+                        label = ((source.citation or "").strip() if source else "") or url
+                        best = (cand_key, url, label)
+        works = len(source_ids) if source_ids else max((fact_works.get(fid, 0) for fid in fids), default=0)
+        url = best[1] if best else ""
+        label = best[2] if best else ""
+        if isinstance(item, dict):
+            item["works"] = works
+            item["primary_source_url"] = url
+            item["primary_source_label"] = label
+        else:
+            item.works = works
+            item.primary_source_url = url
+            item.primary_source_label = label
+
+    for _, _, _, items in active_lists:
+        for item in items:
+            apply(item)
+    for item in shared_places:
+        apply(item)
+    for t in shared_trait_items:
+        apply(t)
 
 
 def sharing(rank, name, kind, level, value, character="", sex=""):
-    """The species behind one line of shared(): those that have it, each with the fact that says so, and those with other
-    records of that kind."""
-    names = {species_subject(i): n for i, n in Taxon.objects.filter(**{rank: name}).values_list("valid_species_id", "scientific_name") if n}
+    """The species and deduplicated supporting sources behind one unanimous higher-taxon fact."""
+    names = {
+        species_subject(i): n
+        for i, n in Taxon.objects.filter(**{rank: name}).values_list("valid_species_id", "scientific_name")
+        if i and n and not is_placeholder_name(n)
+    }
     has, others, about = {}, set(), dict(SHARED).get(kind, "")
+    matching_fact_ids = set()
     if kind == "places":
         for subject, box in KnowledgeTaxon.objects.filter(pk__in=names).values_list("subject", "glance"):
             at = next((one[0] for one in box.get("countries", {}).values() if one[2] != "few" and value == one[1 if level == "country" else 3]), None)
             if at:
                 has[subject] = at
+                matching_fact_ids.add(at)
             elif place_steps(box):
                 others.add(subject)
+        if has:
+            for fact in facts_of(list(has), predicate="occurs_in"):
+                if fact.level == "doubted":
+                    continue
+                continent = "Ocean islands" if fact.region == OCEAN else fact.region
+                if (level == "country" and fact.group == value) or (level == "continent" and continent == value):
+                    matching_fact_ids.add(fact.pk)
     else:
         only = {"predicate": TRAIT, "target": character, "sex": sex} if kind == "traits" else {
             "predicate": next((predicate for predicate, one in KINDS.items() if one == kind), "")}
@@ -1047,56 +1202,61 @@ def sharing(rank, name, kind, level, value, character="", sex=""):
             others.add(fact.subject)
             if fact.label == value if kind == "traits" else (level, value) in steps(fact.target, fact.label, fact.group, kind):
                 has.setdefault(fact.subject, fact.pk)
+                matching_fact_ids.add(fact.pk)
                 about = about or f"{fact.group}, {fact.aspect}"
-    return {"has": sorted(((names[s], fact) for s, fact in has.items())), "others": sorted(names[s] for s in others if s not in has), "about": about}
+
+    sources = []
+    if matching_fact_ids:
+        ev_rows = (
+            KnowledgeEvidence.objects.filter(fact_id__in=matching_fact_ids, supports=True)
+            .select_related("source")
+            .order_by("second_hand", F("year").desc(nulls_last=True), "pk")
+        )
+        by_src = {}
+        for ev in ev_rows:
+            src = ev.source
+            url = evidence_url(ev)
+            rec = by_src.get(ev.source_id)
+            if rec is None:
+                by_src[ev.source_id] = {
+                    "citation": (src.citation if src else "") or url or ev.source_id,
+                    "url": url,
+                    "doi": src.doi if src else "",
+                    "year": ev.year if ev.year is not None else (src.year if src else None),
+                    "fact_ids": {ev.fact_id},
+                    "original": False,
+                }
+            else:
+                rec["fact_ids"].add(ev.fact_id)
+                if not rec["url"] and url:
+                    rec["url"] = url
+        merged = _merge_publication_records(by_src.values(), match_url=False)
+        for g in merged:
+            link = g["explicit_url"] or _safe_doi_url(g["doi"])
+            sources.append({
+                "citation": g["citation"],
+                "url": link,
+                "year": g["year"],
+                "facts": len(g["fact_ids"]),
+            })
+        sources.sort(key=lambda s: (-s["facts"], -(s["year"] if s["year"] is not None else -10**9), s["citation"]))
+
+    return {
+        "has": sorted(((names[s], fact) for s, fact in has.items())),
+        "others": sorted(names[s] for s in others if s not in has),
+        "sources": sources,
+        "about": about,
+    }
 
 
 def inherited(species, facts, genus_shares=None):
-    """Morphology the genus shares, on the characters this species has no record of. Not facts: rows made to look like them
-    for traits(), with ``of``: how many species say so, of how many."""
-    own = {f.target for f in facts if f.section == S.TRAITS}
-    link = reverse("group_shared", args=["genus", species.genus]) if species.genus else ""
-    shares = _genus_shares(species) if genus_shares is None else genus_shares
-    return [SimpleNamespace(region=region, group=part, aspect=aspect, sex=sex, label=state, works=0, n=n, of=of,
-                            link=f"{link}?{urlencode({'kind': 'traits', 'level': 'state', 'value': state, 'character': target, 'sex': sex})}")
-            for target, sex, region, part, aspect, state, n, of in shares.get("traits", ()) if target not in own]
-
-
-def _genus_shares(species):
-    if not species.genus:
-        return {}
-    known = KnowledgeTaxon.objects.filter(pk=f"genus:{species.genus}").values_list("glance", flat=True).first()
-    return (known or {}).get("shared", {})
+    """Downward inheritance from genus to species is disabled; species only show their own facts."""
+    return []
 
 
 def hints(species, missing, genus_shares=None):
-    """{section: what the genus says}, for the sections a species has no record in: what its species share, else what sources
-    say about the genus as a whole."""
-    missing = [section for section in HINTS if section in missing]
-    if not missing or not species.genus:
-        return {}
-    known = _genus_shares(species) if genus_shares is None else genus_shares
-    stated = defaultdict(list)
-    for fact in named(by_support(facts_of([f"genus:{species.genus}"], predicate__in=[HINTS[section][1] for section in missing]))):
-        stated[fact.section].append(fact)
-    shown_stated = []
-    out = {}
-    for section in missing:
-        rows = known.get(HINTS[section][0], {})
-        lines = [{"name": value, "italic": level in ("genus", "species"), "n": n, "of": rows["of"]}
-                 for level, value, n in (rows["all"] + rows["most"])[:3]] if rows else []
-        if lines or stated[section]:
-            picked = [] if lines else stated[section][:4]
-            shown_stated.extend(picked)
-            out[section] = {"title": section.label, "key": section, "shared": lines, "stated": picked}
-    if shown_stated:
-        _fill_missing_works(shown_stated)
-        src_map = primary_sources([f.pk for f in shown_stated])
-        for f in shown_stated:
-            src = src_map.get(f.pk)
-            f.primary_source_url = src[0] if src else ""
-            f.primary_source_label = src[1] if src else ""
-    return out
+    """Downward genus hints on species pages are disabled; species only show their own facts."""
+    return {}
 
 
 def _flagged_facts_qs():
@@ -1244,27 +1404,81 @@ def sections(subject, user, editing=False, species=None):
 
     taxon = KnowledgeTaxon.objects.filter(pk=subject).first()
     member_sp = _member_species_map(rank, name) if rank in RANKS else {}
-
-    known_shared = taxon.glance.get("shared") if (taxon and rank in RANKS) else None
-    shared_data = shared(rank, name, known_shared) if known_shared else None
-    shared_lists_by_section = defaultdict(list)
-    shared_trait_items = []
-    if shared_data and known_shared:
-        section_for_kind = {"hosts": S.HOSTS, "fungi": S.FUNGI, "enemies": S.ORGANISMS, "places": S.PLACES}
-        for row in shared_data["lists"]:
-            target_sec = section_for_kind.get(row["key"])
-            if target_sec:
-                shared_lists_by_section[target_sec].extend(row["all"] + row["most"])
-        group_shared_link = reverse("group_shared", args=[rank, name])
-        for target, sex, region, part, aspect, state, n, of in known_shared.get("traits", ()):
-            shared_trait_items.append(SimpleNamespace(
-                region=region, group=part, aspect=aspect, sex=sex, label=state, works=0, n=n, of=of,
-                from_species=True,
-                link=f"{group_shared_link}?{urlencode({'kind': 'traits', 'level': 'state', 'value': state, 'character': target, 'sex': sex})}",
-            ))
+    real_member_sp = {s: v for s, v in member_sp.items() if not is_placeholder_name(v[1])}
+    total_species = (
+        max(len(real_member_sp), int((taxon.glance or {}).get("species") or 0))
+        if taxon and rank in RANKS
+        else len(real_member_sp)
+    )
 
     enemies_facts = [f for f in sorted_in[S.ORGANISMS] if f.predicate == "has_natural_enemy"]
     associate_facts = [f for f in sorted_in[S.ORGANISMS] if f.predicate != "has_natural_enemy"]
+
+    known_shared = taxon.glance.get("shared") if (taxon and rank in RANKS) else None
+    shared_data = shared(rank, name, known_shared, total_species=total_species) if known_shared else None
+    shared_lists_by_section = defaultdict(list)
+    shared_trait_items = []
+    if shared_data:
+        section_for_kind = {"hosts": S.HOSTS, "fungi": S.FUNGI, "enemies": S.ORGANISMS, "places": S.PLACES}
+        direct_partner_sources = {S.HOSTS: sorted_in[S.HOSTS], S.FUNGI: sorted_in[S.FUNGI], S.ORGANISMS: enemies_facts}
+        direct_partner_names = {
+            sec: {
+                key
+                for f in sec_facts
+                for key in ((split_name(f.label)[0] or "").strip().casefold(), (f.label or "").strip().casefold())
+                if key
+            }
+            for sec, sec_facts in direct_partner_sources.items()
+        }
+        direct_place_names = {
+            key
+            for f in sorted_in[S.PLACES]
+            for key in ((f.group or "").strip().casefold(), (f.label or "").strip().casefold())
+            if key
+        }
+        direct_trait_keys = {
+            (f.target, f.sex or "", (f.label or "").strip().casefold())
+            for f in sorted_in[S.TRAITS]
+        }
+
+        filtered_lists = []
+        for row in shared_data["lists"]:
+            target_sec = section_for_kind.get(row["key"])
+            if not target_sec:
+                continue
+            existing = direct_place_names if target_sec == S.PLACES else direct_partner_names[target_sec]
+            kept = [item for item in row["all"] if (item["name"] or "").strip().casefold() not in existing]
+            if kept:
+                shared_lists_by_section[target_sec].extend(kept)
+                filtered_lists.append({**row, "all": kept, "most": []})
+        shared_data["lists"] = filtered_lists
+
+        group_shared_link = reverse("group_shared", args=[rank, name])
+        kept_trait_keys = set()
+        for target, sex, region, part, aspect, state, n, of in shared_data.get("traits", ()):
+            tkey = (target, sex or "", (state or "").strip().casefold())
+            if tkey in direct_trait_keys:
+                continue
+            kept_trait_keys.add(tkey)
+            shared_trait_items.append(SimpleNamespace(
+                target=target, region=region, group=part, aspect=aspect, sex=sex, label=state,
+                works=0, n=n, of=of, from_species=True,
+                primary_source_url="", primary_source_label="",
+                link=f"{group_shared_link}?{urlencode({'kind': 'traits', 'level': 'state', 'value': state, 'character': target, 'sex': sex})}",
+            ))
+        if len(kept_trait_keys) != len(shared_data.get("traits", ())):
+            filtered_parts = []
+            for part_name, items in shared_data["parts"]:
+                kept_part_items = [
+                    it for it in items
+                    if (it["character"], it["sex"] or "", (it["name"] or "").strip().casefold()) in kept_trait_keys
+                ]
+                if kept_part_items:
+                    filtered_parts.append((part_name, kept_part_items))
+            shared_data["parts"] = filtered_parts
+
+        _enrich_unanimous_sources(rank, name, list(real_member_sp.keys()), shared_lists_by_section, shared_trait_items)
+
     lists = [
         {
             "key": key,
@@ -1272,6 +1486,7 @@ def sections(subject, user, editing=False, species=None):
             "title": key.label,
             "facts": named(sorted_in[key]),
             "shared": shared_lists_by_section.get(key, []),
+            "total": len(sorted_in[key]) + len(shared_lists_by_section.get(key, [])),
         }
         for key in (S.HOSTS, S.FUNGI)
     ] + [
@@ -1281,6 +1496,7 @@ def sections(subject, user, editing=False, species=None):
             "title": S.ORGANISMS.label,
             "facts": named(enemies_facts),
             "shared": shared_lists_by_section.get(S.ORGANISMS, []),
+            "total": len(enemies_facts) + len(shared_lists_by_section.get(S.ORGANISMS, [])),
         },
         {
             "key": "associates",
@@ -1289,6 +1505,7 @@ def sections(subject, user, editing=False, species=None):
             "title": "Associated organisms",
             "facts": named(associate_facts),
             "shared": [],
+            "total": len(associate_facts),
         },
     ]
     shared_places = shared_lists_by_section.get(S.PLACES, [])
@@ -1296,9 +1513,8 @@ def sections(subject, user, editing=False, species=None):
     described = descriptions_about(subject)
     differ = conflicts(subject, facts, removed, member_species=member_sp, user=user)
     works, n_works = works_about(subject)
-    genus_shares = _genus_shares(species) if species else {}
-    from_group = inherited(species, facts, genus_shares=genus_shares) if species else []
-    of_genus = hints(species, {section for section in HINTS if not sorted_in[section]}, genus_shares=genus_shares) if species else {}
+    from_group = []
+    of_genus = {}
     dna = sorted(sorted_in[S.DNA], key=lambda f: (["has_sequences", "has_genome_assembly"].index(f.predicate)
                                                   if f.predicate != "has_reads_in" else 2, f.label))
     size_meds = size_medians(
@@ -1307,18 +1523,18 @@ def sections(subject, user, editing=False, species=None):
         rank=rank if rank in RANKS else None,
         member_subjects=list(member_sp.keys()),
     )
-    rendered_traits = traits(sorted_in[S.TRAITS] + from_group + shared_trait_items)
+    rendered_traits = traits(sorted_in[S.TRAITS] + shared_trait_items)
     glossary = morph_glossary(rendered_traits) if rendered_traits else None
     has_aggregates = bool(any(shared_lists_by_section.values()) or shared_trait_items or size_meds or differ)
 
     jump = [
-        ("hosts", "Host plants", len(sorted_in[S.HOSTS]) or len(shared_lists_by_section[S.HOSTS])),
-        ("fungi", "Fungi", len(sorted_in[S.FUNGI]) or len(shared_lists_by_section[S.FUNGI])),
-        ("organisms", "Pathogens, parasites and predators", len(enemies_facts) or len(shared_lists_by_section[S.ORGANISMS])),
+        ("hosts", "Host plants", len(sorted_in[S.HOSTS]) + len(shared_lists_by_section[S.HOSTS])),
+        ("fungi", "Fungi", len(sorted_in[S.FUNGI]) + len(shared_lists_by_section[S.FUNGI])),
+        ("organisms", "Pathogens, parasites and predators", len(enemies_facts) + len(shared_lists_by_section[S.ORGANISMS])),
         ("associates", "Associated organisms", len(associate_facts)),
-        ("places", "Distribution", len(sorted_in[S.PLACES]) or len(shared_places)),
+        ("places", "Distribution", len(sorted_in[S.PLACES]) + len(shared_places)),
         ("size", "Size", len(sorted_in[S.SIZE]) or len(size_meds)),
-        ("traits", "Morphology", len(sorted_in[S.TRAITS]) or len(shared_trait_items) or len(from_group)),
+        ("traits", "Morphology", len(sorted_in[S.TRAITS]) + len(shared_trait_items)),
         ("differ", "Sources differ", len(differ)),
         ("keys", "Keys", len(keys)),
         ("described", "Descriptions", len(described)),
@@ -1326,13 +1542,13 @@ def sections(subject, user, editing=False, species=None):
         ("dna", "Genetic resources", len(dna)),
     ]
     gaps = [title for key, title, has in (
-        ("hosts", "host plants", sorted_in[S.HOSTS] or shared_lists_by_section[S.HOSTS] or S.HOSTS in of_genus),
-        ("fungi", "fungi", sorted_in[S.FUNGI] or shared_lists_by_section[S.FUNGI] or S.FUNGI in of_genus),
-        ("organisms", "Pathogens, parasites and predators", enemies_facts or shared_lists_by_section[S.ORGANISMS] or S.ORGANISMS in of_genus),
+        ("hosts", "host plants", sorted_in[S.HOSTS] or shared_lists_by_section[S.HOSTS]),
+        ("fungi", "fungi", sorted_in[S.FUNGI] or shared_lists_by_section[S.FUNGI]),
+        ("organisms", "Pathogens, parasites and predators", enemies_facts or shared_lists_by_section[S.ORGANISMS]),
         ("associates", "Associated organisms", associate_facts),
-        ("places", "distribution", sorted_in[S.PLACES] or shared_places or S.PLACES in of_genus),
+        ("places", "distribution", sorted_in[S.PLACES] or shared_places),
         ("size", "size", sorted_in[S.SIZE] or size_meds),
-        ("traits", "morphology", sorted_in[S.TRAITS] or shared_trait_items or from_group),
+        ("traits", "morphology", sorted_in[S.TRAITS] or shared_trait_items),
         ("keys", "identification keys", keys),
         ("dna", "Genetic resources", sorted_in[S.DNA])) if not has]
     allowed_edit_sections = editable_sections(user) if editing else set()
@@ -1345,10 +1561,12 @@ def sections(subject, user, editing=False, species=None):
         "shared": shared_data,
         "lists": [one for one in lists if one["facts"] or one["shared"]],
         "places": places(sorted_in[S.PLACES]), "shared_places": shared_places,
-        "n_places": len(sorted_in[S.PLACES]), "size": sorted_in[S.SIZE], "size_medians": size_meds,
+        "n_places": len(sorted_in[S.PLACES]), "n_places_total": len(sorted_in[S.PLACES]) + len(shared_places),
+        "size": sorted_in[S.SIZE], "size_medians": size_meds,
         "traits": rendered_traits, "n_from_group": len(from_group), "n_shared_traits": len(shared_trait_items),
+        "n_traits": len(sorted_in[S.TRAITS]), "n_traits_total": len(sorted_in[S.TRAITS]) + len(shared_trait_items),
         "morph_glossary": glossary, "hints": list(of_genus.values()),
-        "n_traits": len(sorted_in[S.TRAITS]), "dna": dna, "keys": keys, "described": described,
+        "dna": dna, "keys": keys, "described": described,
         "works": works, "n_works": n_works, "conflicts": differ, "gaps": gaps, "shown": SHOWN,
         "n_voted": n_voted, "opened": opened(subject), "editing": editing, "n_waiting": waiting(subject),
         "editable_sections": allowed_edit_sections, "can_add_any": can_add_any,

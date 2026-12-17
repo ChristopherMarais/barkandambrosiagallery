@@ -31,10 +31,9 @@ from beetlesgallery.beetles_app.models import (
     KnowledgeEvidence,
     KnowledgeFact,
     KnowledgeSource,
-    KnowledgeTaxon,
 )
 from beetlesgallery.beetles_app.test_knowledge import KnowledgeCase, small_release
-from beetlesgallery.beetles_app.test_knowledge_shared import family_release
+from beetlesgallery.beetles_app.test_knowledge_shared import family_release, unanimous_release
 from beetlesgallery.beetles_app.testing import make_taxon
 
 User = get_user_model()
@@ -167,15 +166,14 @@ class SourceCountsAcrossSectionsTests(KnowledgeCase):
             self.assertIn("COI", dna_block)
             self.assertIn('· <span class="digit-group">1</span> source', dna_block)
 
-    def test_genus_inherited_dashed_traits_omit_bogus_source_count_and_clutter_note(self):
-        # Requirement 2 & 4: T-5 inherits frons.shape = flat from genus:Testus (dashed chip, no direct sources)
+    def test_species_never_render_inherited_dashed_traits_or_genus_hints(self):
+        # Species with no facts (T-5) must NEVER inherit traits or hints from genus:Testus
         for query in ({}, {"panel": "1"}):
             html = self.page("T-5", **query).content.decode()
-            inherited_pills = _extract_testid(html, "inherited-trait-pill")
-            self.assertEqual(len(inherited_pills), 1)
-            self.assertIn("from its genus", inherited_pills[0]["visible_text"])
-            self.assertNotIn("source", inherited_pills[0]["visible_text"])
-            # Cluttered helper sentence is gone from the Morphology body
+            self.assertEqual(_extract_testid(html, "inherited-trait-pill"), [])
+            self.assertEqual(_extract_testid(html, "of-genus"), [])
+            self.assertNotIn("from its genus", html)
+            self.assertNotIn("from genus", html)
             self.assertNotIn('data-testid="from-group"', html)
             self.assertNotIn("with a dashed line", html)
             self.assertNotIn("at least 80% of the species of", html)
@@ -677,32 +675,32 @@ class MedianSizeTests(KnowledgeCase):
 
 
 class HigherTaxonFoldedSharedTests(KnowledgeCase):
-    """Requirement 7: Fold "Shared by its species" into normal dropdown sections on higher taxa."""
+    """Requirement 7: Fold unanimous species facts cleanly into normal dropdown sections on higher taxa."""
 
     def setUp(self):
         super().setUp()
-        for i in (3, 4, 5):
+        for i in (3, 4):
             make_taxon(f"T-{i}", scientific_name=f"Testus no{i}", genus="Testus", species=f"no{i}", tribe="Testini", subfamily="Scolytinae")
-        self.load(family_release())
+        self.load(unanimous_release())
 
-    def test_shared_items_render_inside_normal_dropdowns_even_with_zero_direct_group_facts(self):
-        # Remove the single direct genus host fact g1 so genus:Testus has 0 direct facts, ONLY species aggregates
+    def test_unanimous_items_render_inside_normal_dropdowns_with_sources_and_zero_clutter(self):
+        # Remove the single direct genus host fact g1 so genus:Testus has 0 direct facts, ONLY unanimous species facts
         KnowledgeFact.objects.filter(pk="g1").update(in_release=False)
-        # Also populate a shared place on genus:Testus so Distribution renders species aggregates too
-        kt = KnowledgeTaxon.objects.get(pk="genus:Testus")
-        kt.glance["shared"]["places"] = {"of": 3, "all": [["country", "Mexico", 3]], "most": []}
-        kt.save(update_fields=["glance"])
 
         for query in ({}, {"panel": "1"}):
             html = self.client.get(reverse("group_page", args=["genus", "Testus"]), query).content.decode()
             self.assertNotIn("Shared by its species", html)
             self.assertNotIn('id="kg-shared"', html)
             self.assertNotIn("About the genus as a whole", html)
+            self.assertNotIn("Across species", html)
+            self.assertNotIn("across species", html)
+            self.assertNotIn("species with records", html)
 
-            # Normal Host plants, Distribution, and Morphology dropdowns render with species aggregates
+            # Normal Host plants, Distribution, and Morphology dropdowns render unanimous items with sources
             self.assertIn('id="kg-hosts"', html)
             self.assertIn('data-testid="shared-section-hosts"', html)
             self.assertIn("Pinaceae", html)
+            self.assertIn('data-testid="fact-primary-source"', html)
 
             self.assertIn('id="kg-places"', html)
             self.assertIn('data-testid="shared-section-places"', html)
@@ -714,10 +712,17 @@ class HigherTaxonFoldedSharedTests(KnowledgeCase):
             # Morphology info icon is also present on higher-taxon Morphology section
             self.assertIn('data-testid="morph-info-btn"', html)
 
-        # Genus hint link on species T-5 points to #kg-hosts, never #kg-shared
+        # Adding a 5th species without records immediately prevents stale 4-of-4 entries from rendering
+        make_taxon("T-5", scientific_name="Testus no5", genus="Testus", species="no5", tribe="Testini", subfamily="Scolytinae")
+        partial_html = self.client.get(reverse("group_page", args=["genus", "Testus"]), {"panel": "1"}).content.decode()
+        self.assertNotIn('data-testid="shared-section-hosts"', partial_html)
+        self.assertNotIn('data-testid="shared-section-places"', partial_html)
+        self.assertNotIn('data-testid="shared-trait-pill"', partial_html)
+        # And species T-5 never gets any genus hint
         sp_html = self.page("T-5").content.decode()
-        self.assertIn("#kg-hosts", sp_html)
+        self.assertNotIn("#kg-hosts", sp_html)
         self.assertNotIn("#kg-shared", sp_html)
+        self.assertNotIn('data-testid="of-genus"', sp_html)
 
 
 class ConflictsEveryTaxonLevelTests(KnowledgeCase):

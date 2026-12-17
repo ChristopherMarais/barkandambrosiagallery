@@ -324,7 +324,7 @@ def species_csv(request, species_id):
 @area_required(TAXONOMY_BROWSE)
 @require_GET
 def group_shared(request, rank, name):
-    """Which species are behind one line of "Shared by its species", for the pop-up."""
+    """Supporting sources and species records behind a unanimous higher-taxon fact, for the pop-up."""
     name, asked = _group(rank, name), {one: request.GET.get(one, "") for one in ("kind", "level", "value", "character", "sex")}
     found = knowledge.sharing(rank, name, **asked)
     if not found["has"]:
@@ -346,6 +346,7 @@ def group_shared(request, rank, name):
     can_edit_shared = mode and shared_section in people.editable_sections(request.user)
     return render(request, "beetles/includes/fact_sharing.html", {
         "rank": rank, "name": name, "about": found["about"], "value": asked["value"], "italic": asked["level"] in ("genus", "species"), "sex": asked["sex"],
+        "sources": found["sources"], "n_sources": len(found["sources"]),
         "has": shown_has, "has_items": has_items, "n_has": len(found["has"]), "others": found["others"][:shown], "n_others": len(found["others"]),
         "editing": mode, "can_edit_shared": can_edit_shared})
 

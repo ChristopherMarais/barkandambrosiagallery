@@ -1,9 +1,17 @@
-{% load beetle_tags %}{% comment %}The species behind one line of "Shared by its species", in the pop-up (knowledge_views.group_shared).{% endcomment %}
-<div data-testid="sharing" data-dialog-title="Shared by species" data-dialog-icon="fi-rr-list">
+{% load beetle_tags %}{% comment %}Supporting sources and species records behind a unanimous higher-taxon fact, in the pop-up (knowledge_views.group_shared).{% endcomment %}
+<div data-testid="sharing" data-dialog-title="Fact sources" data-dialog-icon="fi-rr-document">
   <p class="card-label">{% if rank == "genus" %}<i>{{ name }}</i>{% else %}{{ name }}{% endif %} · {{ about }}</p>
   <h2 class="kg-card-title">{% if italic %}<i>{{ value }}</i>{% else %}{{ value|capfirst }}{% endif %}{% if sex %} ({{ sex }}){% endif %}</h2>
-  <h3 class="kg-card-heading">Recorded for {{ n_has|digit_groups }} species</h3>
-  <p class="kg-note">{% if editing %}Open any species or click the edit icon to edit its fact.{% else %}Open any species to inspect all its sources or flag the fact for review.{% endif %}</p>
+  {% if sources %}
+  <h3 class="kg-card-heading">{{ n_sources|digit_groups }} source{{ n_sources|pluralize }}</h3>
+  <ul class="kg-list kg-works-list" data-testid="sharing-sources">
+    {% for src in sources %}<li{% if forloop.counter > 12 %} hidden{% endif %}>
+      {% if src.url %}<a href="{{ src.url }}" target="_blank" rel="noopener">{{ src.citation|truncatechars:200 }} <i class="fi fi-rr-arrow-up-right-from-square text-xs text-gray-500 leading-none" aria-hidden="true"></i></a>{% else %}{{ src.citation|truncatechars:200 }}{% endif %}
+    </li>{% endfor %}
+  </ul>
+  {% if sources|length > 12 %}<button type="button" class="kg-all" data-kg-all>Show all {{ n_sources|digit_groups }} sources</button>{% endif %}
+  {% endif %}
+  <h3 class="kg-card-heading">{{ n_has|digit_groups }} species</h3>
   <ul class="kg-list">
     {% for item in has_items %}
     <li>
@@ -18,10 +26,10 @@
     </li>
     {% endfor %}
   </ul>
-  {% if n_has > has|length %}<p class="kg-note">The first {{ has|length }} species are shown.</p>{% endif %}
+  {% if n_has > has|length %}<p class="kg-note">The first {{ has|length|digit_groups }} species are shown.</p>{% endif %}
   {% if n_others %}
-  <h3 class="kg-card-heading">{{ n_others|digit_groups }} species recorded with something else only</h3>
+  <h3 class="kg-card-heading">{{ n_others|digit_groups }} species with other records</h3>
   <p class="kg-others-list">{% for species in others %}{% if not forloop.first %}, {% endif %}<i>{{ species }}</i>{% endfor %}</p>
-  {% if n_others > others|length %}<p class="kg-note">The first {{ others|length }} species are shown.</p>{% endif %}
+  {% if n_others > others|length %}<p class="kg-note">The first {{ others|length|digit_groups }} species are shown.</p>{% endif %}
   {% endif %}
 </div>
