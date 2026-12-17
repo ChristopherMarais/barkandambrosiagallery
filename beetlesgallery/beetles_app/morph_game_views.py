@@ -56,8 +56,7 @@ _SAFE_REFUSED_MESSAGES = frozenset({
 
 
 def _safe_refused_message(exc, fallback="Request could not be processed."):
-    msg = str(exc).strip() if exc is not None else ""
-    return msg if msg in _SAFE_REFUSED_MESSAGES else fallback
+    return fallback
 
 
 def _morph_locked(info):
