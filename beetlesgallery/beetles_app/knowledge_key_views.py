@@ -75,7 +75,7 @@ def key_page(request):
             include_unrecorded=include_unrecorded,
         )
         if initial_step_payload is None:
-            builder.schedule_key_warm()
+            builder.schedule_key_warm(countdown=15)
 
     return render(
         request,

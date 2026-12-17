@@ -81,6 +81,8 @@ PARAMS = {
     "knowledge_load_status": lambda f, who: {"job_id": f["knowledge_load_job"]},
     "download_taxonomy_archive": lambda f, who: {"ref_type": "valid_species", "filename": "none.csv"},
     "upload_predictions_status": lambda f, who: {"job_id": f["predictions_job"]},
+    "ai_key_rule_toggle": lambda f, who: {"rule_id": 999999},
+    "ai_key_rule_delete": lambda f, who: {"rule_id": 999999},
     "game_play": lambda f, who: {"mode": "classify"},
     "game_profile": lambda f, who: {"user_id": f["player"]},
     "game_player_expertise": lambda f, who: {"user_id": f["player"]},

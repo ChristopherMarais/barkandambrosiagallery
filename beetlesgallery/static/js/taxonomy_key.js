@@ -480,7 +480,7 @@
         chip.setAttribute("data-conflict", "true");
         chip.title = "Conflicts with top candidates; click to clear";
       } else {
-        chip.title = "Remove " + (obs.char_label || "trait");
+        chip.title = "Remove " + (obs.char_label || "description");
       }
       chip.appendChild(el("span", "tk-obs-chip-char", (obs.char_label || obs.char_id) + ":"));
       chip.appendChild(el("span", "tk-obs-chip-val", obs.label || ""));
@@ -550,7 +550,7 @@
       var lineageParts = [topMatch.subfamily, topMatch.tribe, topMatch.genus].filter(Boolean);
       var metaLine = [];
       if (topMatch.evaluated_count > 0) {
-        metaLine.push(fmtNum(topMatch.matched_count) + "/" + fmtNum(topMatch.evaluated_count) + " traits");
+        metaLine.push(fmtNum(topMatch.matched_count) + "/" + fmtNum(topMatch.evaluated_count) + " descriptions");
       }
       if (topMatch.score_pct >= 5) {
         metaLine.push(String(Math.round(topMatch.score_pct)) + "% match");
@@ -623,7 +623,7 @@
         ? "No remaining guided character separates these " + plural(remainingCount, "species", "species") + "."
         : "No recorded character remains to narrow further.";
       if (state.skipped.length) {
-        msg += " Restore skipped questions to inspect additional traits.";
+        msg += " Restore skipped questions to inspect additional descriptions.";
       }
       noLeft.appendChild(el("p", "tk-muted", msg));
       noHead.appendChild(noLeft);
@@ -867,7 +867,7 @@
     }
 
     if (els.matrixCount) {
-      els.matrixCount.textContent = plural(catalog.length, "trait", "traits");
+      els.matrixCount.textContent = plural(catalog.length, "description", "descriptions");
     }
 
     // Build region tabs only for regions present in this scope
@@ -910,7 +910,7 @@
 
     clearNode(els.matrixList);
     if (!visible.length) {
-      els.matrixList.appendChild(el("p", "tk-muted", "No traits match this filter."));
+      els.matrixList.appendChild(el("p", "tk-muted", "No descriptions match this search."));
       return;
     }
 
@@ -1046,7 +1046,7 @@
 
     if (!filtered.length) {
       var li = el("li", "tk-candidate-row");
-      li.appendChild(el("span", "tk-muted", q ? "No species match this filter." : "No matching species."));
+      li.appendChild(el("span", "tk-muted", q ? "No species match this search." : "No matching species."));
       els.candidateList.appendChild(li);
     } else {
       filtered.forEach(function (sp) {
@@ -1076,7 +1076,7 @@
     if (els.candidateNote) {
       if (data.candidates_truncated) {
         els.candidateNote.textContent =
-          "Showing the top " + fmtNum(allCands.length) + " of " + fmtNum(remainingCount) + " species. Add traits to narrow further.";
+          "Showing the top " + fmtNum(allCands.length) + " of " + fmtNum(remainingCount) + " species. Add descriptions to narrow further.";
         els.candidateNote.classList.remove("hidden");
       } else {
         els.candidateNote.textContent = "";
@@ -1184,7 +1184,7 @@
     } else if (data.empty) {
       if (els.treeNotice) {
         els.treeNotice.classList.remove("hidden");
-        els.treeNotice.appendChild(el("p", "", "No species with structured trait or size records match this scope."));
+        els.treeNotice.appendChild(el("p", "", "No species with structured description or size records match this scope."));
       }
     } else {
       if (data.plain_text && els.copyTreeBtn) {
@@ -1195,7 +1195,7 @@
         if (els.treeNotice) {
           els.treeNotice.classList.remove("hidden");
           var p = el("p", "");
-          p.appendChild(document.createTextNode("Only one species with traits is present in this scope: "));
+          p.appendChild(document.createTextNode("Only one species with descriptions is present in this scope: "));
           p.appendChild(createSpeciesLink(data.single_species, "tk-species-leaf"));
           els.treeNotice.appendChild(p);
         }
@@ -1507,11 +1507,14 @@
       els.glossarySearch.addEventListener("input", filterFullGlossary);
     }
 
-    window.addEventListener("pageshow", function () {
-      setLoading(false);
+    window.addEventListener("pageshow", function (event) {
+      if (event.persisted && !state.activeController) {
+        setLoading(false);
+      }
     });
 
     if (state.view === "tree") {
+      setLoading(true);
       fetchTree();
     } else {
       var embeddedStep = readEmbeddedInitialStep();
@@ -1520,6 +1523,7 @@
         showError("");
         applyStepPayload(embeddedStep);
       } else {
+        setLoading(true);
         fetchStep();
       }
     }

@@ -376,3 +376,52 @@ class TaxonEditLock(models.Model):
             lock.delete()
             return None
         return lock
+
+
+class KeyLogicRule(models.Model):
+    """Deterministic logic rules governing valid leads in the Identification Key."""
+
+    class RuleType(models.TextChoices):
+        INCOMPATIBLE_PAIR = "incompatible_pair", "Cannot share a lead"
+        ORDINAL_SCALE = "ordinal_scale", "Ordered scale (contiguous cuts)"
+        SYNONYM_GROUP = "synonym_group", "Must stay together (synonyms)"
+        BLOCKED_TERM = "blocked_term", "Block state or character"
+
+    slug = models.SlugField(
+        max_length=120,
+        unique=True,
+        null=True,
+        blank=True,
+        help_text="Stable identifier for built-in default rules.",
+    )
+    rule_type = models.CharField(
+        max_length=32,
+        choices=RuleType.choices,
+        db_index=True,
+    )
+    title = models.CharField(max_length=160)
+    character_pattern = models.CharField(
+        max_length=160,
+        default="*",
+        help_text="Case-insensitive glob matched against character ID, group, or aspect. Use * for all characters.",
+    )
+    terms = models.JSONField(default=list)
+    note = models.TextField(blank=True, default="")
+    active = models.BooleanField(default=True, db_index=True)
+    is_default = models.BooleanField(default=False)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="key_logic_rules_updated",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "key_logic_rule"
+        ordering = ["rule_type", "title", "id"]
+
+    def __str__(self):
+        return f"{self.title} ({self.get_rule_type_display()})"
