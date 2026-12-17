@@ -218,7 +218,14 @@ class RecapTests(RewardsCase):
         since = timezone.now() - timedelta(minutes=5)
         roi = self.roi(self.t_affinis, validated=True)
         OrientGameAnswer.objects.create(
-            player=self.user, roi=roi, choice="dorsal", expected="dorsal", is_check=True, correct=True, points=5.0,
+            player=self.user,
+            beetle=roi,
+            kind=OrientGameAnswer.Kind.CHECK,
+            choice="dorsal",
+            expected="dorsal",
+            correct=True,
+            points=5.0,
+            answered_at=timezone.now(),
         )
         recap = rewards.recap(self.user, since)
         keys = [b["key"] for b in recap["badges"]]

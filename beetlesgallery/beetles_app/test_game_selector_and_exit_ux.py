@@ -53,51 +53,54 @@ class SelectedModesAndMixTests(GameCase):
         self.assertEqual(selected, ["orient", "pair"])
 
     def test_prefs_endpoint_validates_filters_and_syncs_selected_modes(self):
-        # Unknown mode key -> 400
-        bad = self.post("game_prefs", {"selected_modes": ["not_a_game"]})
-        self.assertEqual(bad.status_code, 400)
+        with mock.patch.object(orient_game, "available", return_value=True), \
+                mock.patch.object(morph_game, "available", return_value=True), \
+                mock.patch.object(fact_game, "available", return_value=True):
+            # Unknown mode key -> 400
+            bad = self.post("game_prefs", {"selected_modes": ["not_a_game"]})
+            self.assertEqual(bad.status_code, 400)
 
-        # All-locked modes for Level 1 player -> 400
-        locked_only = self.post("game_prefs", {"selected_modes": ["classify", "source"]})
-        self.assertEqual(locked_only.status_code, 400)
+            # All-locked modes for Level 1 player -> 400
+            locked_only = self.post("game_prefs", {"selected_modes": ["classify", "source"]})
+            self.assertEqual(locked_only.status_code, 400)
 
-        # Mixed unlocked + locked filters strictly to unlocked
-        mixed = self.post("game_prefs", {"selected_modes": ["pair", "classify"]})
-        self.assertEqual(mixed.status_code, 200)
-        pref = GamePreference.objects.get(player=self.user)
-        self.assertEqual(pref.selected_modes, ["pair"])
-        self.assertEqual(pref.play_mode, "pair")
+            # Mixed unlocked + locked filters strictly to unlocked subset (["pair"] out of ["orient", "pair"])
+            mixed = self.post("game_prefs", {"selected_modes": ["pair", "classify"]})
+            self.assertEqual(mixed.status_code, 200)
+            pref = GamePreference.objects.get(player=self.user)
+            self.assertEqual(pref.selected_modes, ["pair"])
+            self.assertEqual(pref.play_mode, "pair")
 
-        # Empty list resets to all unlocked
-        reset = self.post("game_prefs", {"selected_modes": []})
-        self.assertEqual(reset.status_code, 200)
-        pref.refresh_from_db()
-        self.assertEqual(pref.selected_modes, [])
-        self.assertEqual(pref.play_mode, "both")
+            # Empty list resets to all unlocked
+            reset = self.post("game_prefs", {"selected_modes": []})
+            self.assertEqual(reset.status_code, 200)
+            pref.refresh_from_db()
+            self.assertEqual(pref.selected_modes, [])
+            self.assertEqual(pref.play_mode, "both")
 
-        # Grant all perks -> single extra mode returns redirect_url
-        self._grant_all()
-        for key, expected_part in (
-            ("orient", reverse("orient_game")),
-            ("morph_locate", "locate"),
-            ("morph_pair", "match"),
-            ("source", reverse("fact_game")),
-        ):
-            with self.subTest(mode=key):
-                res = self.post("game_prefs", {"selected_modes": [key]})
-                self.assertEqual(res.status_code, 200)
-                body = res.json()
-                self.assertIn(expected_part, body.get("redirect_url", ""))
-                pref.refresh_from_db()
-                self.assertEqual(pref.selected_modes, [key])
-                self.assertEqual(pref.play_mode, "both")
+            # Grant all perks -> single extra mode returns redirect_url
+            self._grant_all()
+            for key, expected_part in (
+                ("orient", reverse("orient_game")),
+                ("morph_locate", "locate"),
+                ("morph_pair", "match"),
+                ("source", reverse("fact_game")),
+            ):
+                with self.subTest(mode=key):
+                    res = self.post("game_prefs", {"selected_modes": [key]})
+                    self.assertEqual(res.status_code, 200)
+                    body = res.json()
+                    self.assertIn(expected_part, body.get("redirect_url", ""))
+                    pref.refresh_from_db()
+                    self.assertEqual(pref.selected_modes, [key])
+                    self.assertEqual(pref.play_mode, "both")
 
-        # Selecting ALL unlocked collapses back to [] (all unlocked)
-        all_res = self.post("game_prefs", {"selected_modes": list(game_levels.ALL_GAME_MODE_KEYS)})
-        self.assertEqual(all_res.status_code, 200)
-        pref.refresh_from_db()
-        self.assertEqual(pref.selected_modes, [])
-        self.assertEqual(pref.play_mode, "both")
+            # Selecting ALL unlocked collapses back to [] (all unlocked)
+            all_res = self.post("game_prefs", {"selected_modes": list(game_levels.ALL_GAME_MODE_KEYS)})
+            self.assertEqual(all_res.status_code, 200)
+            pref.refresh_from_db()
+            self.assertEqual(pref.selected_modes, [])
+            self.assertEqual(pref.play_mode, "both")
 
     def test_custom_subset_restricts_shares_and_mixed_batch_modes(self):
         self._grant_all()
@@ -158,7 +161,7 @@ class SharedDropdownAndUnifiedExitModalTests(GameCase):
         src = KnowledgeSource.objects.create(
             source_id="src:shell-test",
             kind="paper",
-            title="Synthetic Shell Test Study",
+            citation="Synthetic Shell Test Study (2026)",
             url="https://example.org/paper/shell",
         )
         fact = KnowledgeFact.objects.create(
@@ -280,25 +283,26 @@ class FactCheckWithoutOpenGroupsAndEightHomeCardsTests(GameCase):
         KnowledgeFact.objects.all().delete()
         self.assertFalse(fact_game.available())
 
-        # Load a synthetic readable-source KG fact with ZERO KnowledgeOpenGroup rows
+        # Load synthetic readable-source KG facts with ZERO KnowledgeOpenGroup rows
         src = KnowledgeSource.objects.create(
             source_id="src:test-1",
             kind="paper",
-            title="Synthetic Beetle Study",
+            citation="Synthetic Beetle Study (2026)",
             url="https://example.org/paper/1",
         )
-        fact = KnowledgeFact.objects.create(
-            fact_id="f:synth-1",
-            subject=f"species:{self.t_affinis.valid_species_id}",
-            section="hosts",
-            predicate="has_host",
-            target="gbif:host-1",
-            label="Quercus robur",
-            in_release=True,
-        )
-        KnowledgeEvidence.objects.create(
-            fact=fact, source=src, supports=True, url="https://example.org/paper/1",
-        )
+        for idx, host in enumerate(("Quercus robur", "Pinus sylvestris"), start=1):
+            fact = KnowledgeFact.objects.create(
+                fact_id=f"f:synth-{idx}",
+                subject=f"species:{self.t_affinis.valid_species_id}",
+                section="hosts",
+                predicate="has_host",
+                target=f"gbif:host-{idx}",
+                label=host,
+                in_release=True,
+            )
+            KnowledgeEvidence.objects.create(
+                fact=fact, source=src, supports=True, url="https://example.org/paper/1",
+            )
         cache.clear()
 
         self.assertEqual(KnowledgeOpenGroup.objects.count(), 0)
