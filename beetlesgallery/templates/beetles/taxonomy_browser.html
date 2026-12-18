@@ -13,29 +13,54 @@
     display: flex;
     gap: 1.5rem;
     height: calc(100vh - 15.5rem); /* Fits inside viewport below tabs + header without outer scrollbar */
-    min-height: 420px;
+    min-height: 360px;
   }
+  {% if edit_mode %}
+  #taxonomy-browser-root[data-kg-edit] .taxonomy-browser-container {
+    height: calc(100vh - 21.5rem);
+  }
+  {% endif %}
 
   .taxonomy-tree-section {
     flex: 0 0 35%;
     min-width: 350px;
     max-width: 500px;
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
 
   .taxonomy-detail-section {
     flex: 1 1 0;
     min-width: 0;
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  #taxonomy-tree-root,
+  #species-detail-placeholder,
+  #species-detail-panel {
+    min-height: 0;
+    overscroll-behavior: contain;
+  }
+
+  #taxonomy-tree-root {
+    padding-bottom: 1.5rem;
   }
 
   /* Phones and small tablets: the tree on top, the species details below it */
   @media (max-width: 899px) {
-    .taxonomy-browser-container { flex-direction: column; height: auto; min-height: 0; gap: 1rem; }
+    .taxonomy-browser-container{% if edit_mode %},
+    #taxonomy-browser-root[data-kg-edit] .taxonomy-browser-container{% endif %} { flex-direction: column; height: auto; min-height: 0; gap: 1rem; }
     .taxonomy-tree-section { flex: none; min-width: 0; max-width: none; width: 100%; height: 60vh; height: 60dvh; }
-    .taxonomy-detail-section { flex: none; width: 100%; min-height: 12rem; scroll-margin-top: 4rem; }
+    .taxonomy-detail-section { flex: none; width: 100%; height: auto; min-height: 12rem; scroll-margin-top: 4rem; }
 
     /* #618 tax-mobile: tapping a species opens its details as a full-screen page over the tree, with a back button */
     .taxonomy-detail-section.mobile-species-open {
-      position: fixed; inset: 0; z-index: 60; height: 100vh; height: 100dvh; width: 100%;
+      position: fixed; inset: 0; z-index: 60; height: 100vh; height: 100dvh; min-height: 0; width: 100%;
     }
     .taxonomy-detail-section.mobile-species-open > div { border-radius: 0; border: 0; }
     #mobile-species-bar { min-height: 44px; padding-top: calc(0.625rem + env(safe-area-inset-top, 0px)); }
@@ -482,7 +507,7 @@
 
     {# LEFT: scrollable collapsible tree #}
     <div class="taxonomy-tree-section">
-      <div class="border border-gray-200 rounded-lg bg-white shadow-xs h-full flex flex-col overflow-hidden">
+      <div class="border border-gray-200 rounded-lg bg-white shadow-xs h-full flex-1 min-h-0 flex flex-col overflow-hidden">
         <div class="border-b border-gray-200 bg-gray-50 px-4 py-2.5 flex items-center justify-between shrink-0">
           <span class="text-sm font-semibold text-gray-700">Taxonomy tree</span>
           <div class="flex gap-2">
@@ -554,7 +579,7 @@
         </div>
 
         {# The tree is rendered progressively by JS into this container; starts with layout-matched skeleton rows #}
-        <div id="taxonomy-tree-root" class="overflow-y-auto p-3 flex-1" aria-busy="true">
+        <div id="taxonomy-tree-root" class="overflow-y-auto p-3 pb-6 flex-1 min-h-0" aria-busy="true">
           <div class="bag-skel-tree" data-testid="taxonomy-tree-skeleton" aria-hidden="true">
             <div class="bag-skel-tree-row"><span class="bag-skel" style="width:1.1rem;height:1.1rem;border-radius:0.2rem;flex-shrink:0;"></span><span class="bag-skel" style="height:0.85rem;width:58%;"></span><span class="bag-skel" style="height:0.8rem;width:2.5rem;margin-left:auto;"></span></div>
             <div class="bag-skel-tree-row"><span class="bag-skel" style="width:1.1rem;height:1.1rem;border-radius:0.2rem;flex-shrink:0;"></span><span class="bag-skel" style="height:0.85rem;width:46%;"></span><span class="bag-skel" style="height:0.8rem;width:2.2rem;margin-left:auto;"></span></div>
@@ -571,7 +596,7 @@
 
     {# RIGHT: detail panel / default subfamily overview #}
     <div class="taxonomy-detail-section" id="taxonomy-detail-section">
-      <div class="border border-gray-200 rounded-lg bg-white shadow-xs h-full flex flex-col overflow-hidden">
+      <div class="border border-gray-200 rounded-lg bg-white shadow-xs h-full flex-1 min-h-0 flex flex-col overflow-hidden">
 
         {% comment %} #618 tax-mobile: on a phone this bar only shows once a species is open (see the CSS), to go back to the tree. {% endcomment %}
         <div id="mobile-species-bar" class="items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 px-4 py-1.5 shrink-0">
@@ -590,7 +615,7 @@
         </div>
 
         {# Default overview shown until a taxon is chosen: starts with skeleton cards and fills progressively from /taxonomy/overview/ #}
-        <div id="species-detail-placeholder" class="overflow-y-auto p-6 flex-1" data-testid="subfamilies-overview" aria-busy="true">
+        <div id="species-detail-placeholder" class="overflow-y-auto p-6 flex-1 min-h-0" data-testid="subfamilies-overview" aria-busy="true">
           <div id="subfamilies-grid-wrap" data-testid="subfamilies-skeleton">
             <div class="kg-subfamily-grid" aria-hidden="true">
               <div class="kg-subfamily-card kg-subfamily-card--skel"><span class="kg-subfamily-thumb"><span class="bag-skel" style="width:100%;height:100%;border-radius:0;"></span></span><span class="kg-subfamily-meta"><span class="bag-skel" style="height:0.95rem;width:62%;margin-bottom:0.25rem;"></span><span class="bag-skel" style="height:0.7rem;width:85%;"></span></span></div>
@@ -604,7 +629,7 @@
         </div>
 
         {# populated by JS when a taxon is clicked #}
-        <div id="species-detail-panel" class="hidden p-6 overflow-y-auto flex-1"></div>
+        <div id="species-detail-panel" class="hidden p-6 overflow-y-auto flex-1 min-h-0"></div>
       </div>
     </div>
 
@@ -741,6 +766,81 @@
   const detailPlaceholder = document.getElementById("species-detail-placeholder");
   const subfamiliesGridWrap = document.getElementById("subfamilies-grid-wrap");
   const detailSection = document.getElementById("taxonomy-detail-section");
+  const browserContainer = browserSection ? browserSection.querySelector(".taxonomy-browser-container") : null;
+
+  // ---------- Dynamic desktop container height sync (keeps tree and detail scrollbars inside viewport) ----------
+  var containerHeightRaf = null;
+  var layoutResizeObserver = null;
+  var observedLayoutEls = typeof WeakSet === "function" ? new WeakSet() : null;
+
+  function observeLayoutEl(el) {
+    if (!layoutResizeObserver || !el) return;
+    if (observedLayoutEls) {
+      if (observedLayoutEls.has(el)) return;
+      observedLayoutEls.add(el);
+    }
+    try {
+      layoutResizeObserver.observe(el);
+    } catch (_) {}
+  }
+
+  function observeDynamicBanners() {
+    observeLayoutEl(browserSection);
+    observeLayoutEl(document.getElementById("taxonomy-edit-banner"));
+    observeLayoutEl(document.getElementById("species-draft-bar"));
+    observeLayoutEl(document.querySelector('[data-testid="section-tabs-bar"]'));
+    observeLayoutEl(document.querySelector('[data-testid="staging-banner"]'));
+    observeLayoutEl(document.querySelector('[data-testid="site-notice"]'));
+  }
+
+  function syncTaxonomyContainerHeight() {
+    if (!browserContainer) return;
+    observeDynamicBanners();
+    if (isPhone()) {
+      if (browserContainer.style.height !== "") {
+        browserContainer.style.height = "";
+      }
+      return;
+    }
+    var rect = browserContainer.getBoundingClientRect();
+    var scrollY = window.scrollY || window.pageYOffset || 0;
+    var top = Math.max(0, rect.top + scrollY);
+    var nextHeight = Math.max(360, Math.floor(window.innerHeight - top - 24)) + "px";
+    if (browserContainer.style.height !== nextHeight) {
+      browserContainer.style.height = nextHeight;
+    }
+  }
+
+  function scheduleContainerHeightSync() {
+    if (containerHeightRaf !== null) return;
+    var run = function () {
+      containerHeightRaf = null;
+      syncTaxonomyContainerHeight();
+    };
+    if (typeof requestAnimationFrame === "function") {
+      containerHeightRaf = requestAnimationFrame(run);
+    } else {
+      containerHeightRaf = setTimeout(run, 0);
+    }
+  }
+
+  if (browserContainer) {
+    if (typeof ResizeObserver === "function") {
+      layoutResizeObserver = new ResizeObserver(function () {
+        observeDynamicBanners();
+        scheduleContainerHeightSync();
+      });
+      observeDynamicBanners();
+    }
+    window.addEventListener("resize", scheduleContainerHeightSync);
+    window.addEventListener("orientationchange", scheduleContainerHeightSync);
+    window.addEventListener("load", scheduleContainerHeightSync);
+    if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === "function") {
+      document.fonts.ready.then(scheduleContainerHeightSync).catch(function () {});
+    }
+    syncTaxonomyContainerHeight();
+    scheduleContainerHeightSync();
+  }
 
   var CHEVRON_SVG = '<i class="fi fi-rr-angle-small-down kg-collapsible-chevron" aria-hidden="true"></i>';
 
@@ -776,6 +876,7 @@
       lockStatusEl.textContent = "";
       lockStatusEl.hidden = true;
     }
+    scheduleContainerHeightSync();
   }
 
   function clearLockWarningInPanel() {
@@ -2444,6 +2545,7 @@
   });
 
   window.addEventListener("pageshow", function (e) {
+    scheduleContainerHeightSync();
     startupPendingFetches = 0;
     if (window.setTabLoading) window.setTabLoading(false);
     if (window.hidePageLoading) window.hidePageLoading();
