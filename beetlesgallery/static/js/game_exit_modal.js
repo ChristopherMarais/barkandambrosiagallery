@@ -69,6 +69,15 @@
     return String(value);
   }
 
+  function formatPts(value) {
+    var n = Number(value) || 0;
+    var decimals = Math.abs(n - Math.round(n)) > 1e-6 ? 1 : 0;
+    if (typeof window.digitGroupsText === "function") {
+      return window.digitGroupsText(n, decimals);
+    }
+    return decimals ? n.toFixed(1) : String(Math.round(n));
+  }
+
   function el(tag, cls, text) {
     var node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -107,7 +116,19 @@
     var tbody = document.createElement("tbody");
     rows.forEach(function (cells) {
       var tr = document.createElement("tr");
-      cells.forEach(function (c) { tr.appendChild(el("td", c.cls || "", c.text)); });
+      cells.forEach(function (c) {
+        if (c.icon) {
+          var td = el("td", c.cls || "");
+          var wrap = el("span", "gem-loss-mode-cell");
+          var ic = el("i", "fi " + c.icon);
+          ic.setAttribute("aria-hidden", "true");
+          wrap.append(ic, el("span", "", c.text));
+          td.appendChild(wrap);
+          tr.appendChild(td);
+        } else {
+          tr.appendChild(el("td", c.cls || "", c.text));
+        }
+      });
       tbody.appendChild(tr);
     });
     table.appendChild(tbody);
@@ -117,7 +138,15 @@
   function renderLossesModal(bodyEl, losses) {
     if (!bodyEl) return;
     bodyEl.replaceChildren();
-    if (!losses || !losses.answers) {
+    var answersCount = losses ? (Number(losses.answers) || 0) : 0;
+    var lostTotal = losses ? (Number(losses.lost) || 0) : 0;
+    var modeRows = losses && Array.isArray(losses.by_mode) ? losses.by_mode
+      : (losses && Array.isArray(losses.modes) ? losses.modes : []);
+    var wrongTotal = losses ? (Number(losses.wrong) || 0) : 0;
+    if (!wrongTotal && modeRows.length) {
+      modeRows.forEach(function (m) { wrongTotal += Number(m.wrong) || 0; });
+    }
+    if (!losses || (!answersCount && lostTotal <= 0 && wrongTotal <= 0)) {
       var noneLost = el("p", "gem-loss-ok");
       var icNone = el("i", "fi fi-rr-check");
       icNone.setAttribute("aria-hidden", "true");
@@ -125,20 +154,105 @@
       bodyEl.appendChild(noneLost);
       return;
     }
-    bodyEl.appendChild(el(
-      "p",
-      "gem-sub",
-      formatNum(losses.answers) + " checked beetle" + (losses.answers === 1 ? "" : "s") + " \u00b7 this session"
-    ));
-    if (!losses.lost) {
+
+    var nonBeetle = Boolean(losses.has_non_beetle);
+    var nounSingle = nonBeetle ? "item" : "beetle";
+    var nounPlural = nonBeetle ? "items" : "beetles";
+
+    if (answersCount > 0) {
+      bodyEl.appendChild(el(
+        "p",
+        "gem-sub",
+        formatNum(answersCount) + " checked " + (answersCount === 1 ? nounSingle : nounPlural) + " \u00b7 this session"
+      ));
+    }
+
+    if (lostTotal <= 0 && wrongTotal <= 0) {
       var ok = el("p", "gem-loss-ok");
       var ic = el("i", "fi fi-rr-check");
       ic.setAttribute("aria-hidden", "true");
-      ok.append(ic, document.createTextNode("Nothing lost: every checked beetle was fully correct."));
+      ok.append(ic, document.createTextNode("Nothing lost: every checked " + nounSingle + " was fully correct."));
       bodyEl.appendChild(ok);
       return;
     }
-    if (losses.ranks && losses.ranks.length) {
+
+    if (lostTotal <= 0 && wrongTotal > 0) {
+      bodyEl.appendChild(el(
+        "p",
+        "gem-sub",
+        "No points were deducted, though " + formatNum(wrongTotal) + " checked " +
+        (wrongTotal === 1 ? nounSingle + " was" : nounPlural + " were") + " missed."
+      ));
+    }
+
+    var worst = losses.worst_mode || null;
+    if (!worst && losses.top_loss_mode && modeRows.length) {
+      worst = modeRows.find(function (m) { return m.name === losses.top_loss_mode; }) || null;
+    }
+    if (worst && Number(worst.lost) > 0) {
+      var banner = el("div", "gem-loss-worst");
+      banner.setAttribute("data-testid", "losses-worst-mode");
+      var left = el("span", "gem-loss-worst-label");
+      if (worst.icon) {
+        var wIcon = el("i", "fi " + worst.icon);
+        wIcon.setAttribute("aria-hidden", "true");
+        left.appendChild(wIcon);
+      }
+      var labelSpan = document.createElement("span");
+      labelSpan.append(document.createTextNode("Most points lost in: "), el("strong", "", worst.name));
+      left.appendChild(labelSpan);
+      var wLost = Number(worst.lost) || 0;
+      var ptsSpan = el(
+        "span",
+        "gem-loss-bad gem-loss-worst-pts",
+        "\u2212" + formatPts(wLost) + (Math.abs(wLost) === 1 ? " pt" : " pts")
+      );
+      banner.append(left, ptsSpan);
+      bodyEl.appendChild(banner);
+    }
+
+    if (modeRows.length) {
+      var modeTable = renderLossesTable([
+        { text: "Game mode" },
+        { text: "Checked" },
+        { text: "Wrong" },
+        { text: "Lost (pts)" },
+      ], modeRows.map(function (m) {
+        var mLost = Number(m.lost) || 0;
+        var mWrong = Number(m.wrong) || 0;
+        return [
+          { text: m.name, icon: m.icon || "" },
+          { text: formatNum(m.checked || 0) },
+          { text: formatNum(mWrong), cls: mWrong ? "gem-loss-bad" : "gem-loss-muted" },
+          { text: mLost ? "\u2212" + formatPts(mLost) : "0", cls: mLost ? "gem-loss-bad" : "gem-loss-muted" },
+        ];
+      }));
+      modeTable.setAttribute("data-testid", "losses-by-mode");
+      bodyEl.appendChild(modeTable);
+    }
+
+    if (Array.isArray(losses.items) && losses.items.length) {
+      var itemList = el("ul", "gem-loss-list gem-loss-items");
+      itemList.setAttribute("data-testid", "losses-items");
+      losses.items.forEach(function (item) {
+        var li = document.createElement("li");
+        var text = (item.mode_name ? item.mode_name + ": " : "") + (item.detail || "");
+        li.appendChild(el("span", "gem-loss-item-text", text));
+        var iLost = Number(item.lost) || 0;
+        li.appendChild(el(
+          "span",
+          iLost ? "gem-loss-bad gem-loss-item-pts" : "gem-loss-muted gem-loss-item-pts",
+          iLost ? "\u2212" + formatPts(iLost) + (Math.abs(iLost) === 1 ? " pt" : " pts") : "0 pts"
+        ));
+        itemList.appendChild(li);
+      });
+      bodyEl.appendChild(itemList);
+    }
+
+    var hasRankLoss = Array.isArray(losses.ranks) && losses.ranks.some(function (r) {
+      return (Number(r.lost) || 0) > 0 || (Number(r.wrong) || 0) > 0 || (Number(r.stopped) || 0) > 0;
+    });
+    if (Array.isArray(losses.ranks) && losses.ranks.length && (hasRankLoss || !modeRows.length)) {
       bodyEl.appendChild(renderLossesTable([
         { text: "Naming" },
         { text: "Correct" },
@@ -146,31 +260,39 @@
         { text: "Stopped", title: "Left blank though the beetle has one" },
         { text: "Lost (pts)" },
       ], losses.ranks.map(function (r) {
+        var rLost = Number(r.lost) || 0;
         return [
           { text: r.label },
           { text: formatNum(r.right) },
           { text: formatNum(r.wrong), cls: r.wrong ? "gem-loss-bad" : "gem-loss-muted" },
           { text: formatNum(r.stopped), cls: r.stopped ? "gem-loss-warn" : "gem-loss-muted" },
-          { text: r.lost ? "\u2212" + formatNum(r.lost) : "0", cls: r.lost ? "gem-loss-bad" : "gem-loss-muted" },
+          { text: rLost ? "\u2212" + formatPts(rLost) : "0", cls: rLost ? "gem-loss-bad" : "gem-loss-muted" },
         ];
       })));
     }
-    if (losses.odd && losses.odd.length) {
+    var hasOddLoss = Array.isArray(losses.odd) && losses.odd.some(function (r) {
+      return (Number(r.lost) || 0) > 0 || (Number(r.wrong) || 0) > 0;
+    });
+    if (Array.isArray(losses.odd) && losses.odd.length && (hasOddLoss || !modeRows.length)) {
       bodyEl.appendChild(renderLossesTable([
         { text: "Odd One Out" },
         { text: "Correct" },
         { text: "Wrong" },
         { text: "Lost (pts)" },
       ], losses.odd.map(function (r) {
+        var rLost = Number(r.lost) || 0;
         return [
           { text: r.label },
           { text: formatNum(r.right) },
           { text: formatNum(r.wrong), cls: r.wrong ? "gem-loss-bad" : "gem-loss-muted" },
-          { text: r.lost ? "\u2212" + formatNum(r.lost) : "0", cls: r.lost ? "gem-loss-bad" : "gem-loss-muted" },
+          { text: rLost ? "\u2212" + formatPts(rLost) : "0", cls: rLost ? "gem-loss-bad" : "gem-loss-muted" },
         ];
       })));
     }
-    if (losses.select && losses.select.length) {
+    var hasSelectLoss = Array.isArray(losses.select) && losses.select.some(function (r) {
+      return (Number(r.lost) || 0) > 0 || (Number(r.wrong) || 0) > 0 || (Number(r.missed) || 0) > 0;
+    });
+    if (Array.isArray(losses.select) && losses.select.length && (hasSelectLoss || !modeRows.length)) {
       bodyEl.appendChild(renderLossesTable([
         { text: "Find Them All" },
         { text: "Correct" },
@@ -178,16 +300,17 @@
         { text: "Missed", title: "In the group, but not tapped" },
         { text: "Lost (pts)" },
       ], losses.select.map(function (r) {
+        var rLost = Number(r.lost) || 0;
         return [
           { text: r.label },
           { text: formatNum(r.right) },
           { text: formatNum(r.wrong), cls: r.wrong ? "gem-loss-bad" : "gem-loss-muted" },
           { text: formatNum(r.missed), cls: r.missed ? "gem-loss-warn" : "gem-loss-muted" },
-          { text: r.lost ? "\u2212" + formatNum(r.lost) : "0", cls: r.lost ? "gem-loss-bad" : "gem-loss-muted" },
+          { text: rLost ? "\u2212" + formatPts(rLost) : "0", cls: rLost ? "gem-loss-bad" : "gem-loss-muted" },
         ];
       })));
     }
-    if (losses.pair && losses.pair.length) {
+    if (Array.isArray(losses.pair) && losses.pair.length) {
       var ul = el("ul", "gem-loss-list");
       losses.pair.forEach(function (r) {
         var li = document.createElement("li");
@@ -195,7 +318,8 @@
           : r.kind === "cautious" ? "played it safe (true, but not as close as they are)"
           : "related beetles called strangers, or the other way round";
         li.appendChild(el("span", "", "Similarity: " + desc + " \u00d7" + formatNum(r.count)));
-        li.appendChild(el("span", "gem-loss-bad", "\u2212" + formatNum(r.lost) + " pts"));
+        var rLost = Number(r.lost) || 0;
+        li.appendChild(el("span", "gem-loss-bad", "\u2212" + formatPts(rLost) + " pts"));
         ul.appendChild(li);
       });
       bodyEl.appendChild(ul);
@@ -204,7 +328,7 @@
       var tip = el("p", "gem-loss-tip");
       var bulb = el("i", "fi fi-rr-bulb");
       bulb.setAttribute("aria-hidden", "true");
-      tip.append(bulb, document.createTextNode(" " + losses.tip));
+      tip.append(bulb, el("span", "", losses.tip));
       bodyEl.appendChild(tip);
     }
   }
@@ -265,7 +389,7 @@
       }
       if (statsEl) statsEl.classList.remove("hidden");
       var pts = Number(r.points) || 0;
-      if (ptsEl) ptsEl.textContent = (pts > 0 ? "+" : "") + formatNum(pts);
+      if (ptsEl) ptsEl.textContent = (pts > 0 ? "+" : "") + formatPts(pts);
       if (ptsLabelEl) ptsLabelEl.textContent = Math.abs(pts) === 1 ? "pt" : "pts";
       if (rightEl) {
         rightEl.textContent = r.scored ? formatNum(r.right) + "/" + formatNum(r.scored) : "-";
@@ -467,6 +591,7 @@
       isOpen: isOpen,
       lossesOpen: lossesOpen,
       closeLosses: closeLosses,
+      renderLossesModal: renderLossesModal,
       homeUrl: homeUrl,
     };
   }

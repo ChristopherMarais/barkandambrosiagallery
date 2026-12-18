@@ -129,6 +129,19 @@ def digit_groups_text(value, decimals=0):
     return sign + "\u202f".join(groups) + fraction
 
 
+@register.filter
+def digit_groups_pts(value):
+    """Like digit_groups, keeping 1 decimal place only when the value is fractional (e.g. 4.5 vs 9)."""
+    if value is None or isinstance(value, bool):
+        return value
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return value
+    decimals = 0 if abs(num - round(num)) < 1e-6 else 1
+    return digit_groups(value, decimals)
+
+
 @register.simple_tag(takes_context=True)
 def page_url(context, param, number, anchor=""):
     """This page's address with one page number changed (the rest of the query kept): {% page_url "labels_page" 2 "labels" %}."""

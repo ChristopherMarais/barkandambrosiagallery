@@ -821,6 +821,7 @@ def recap(player, since, until=None):
     """
     from django.db.models import Sum
 
+    from . import game, game_mode_stats
     from .fact_game_models import FactGameAnswer
     from .fact_game_rules import JUDGED as FACT_JUDGED
     from .models import AnswerPoints
@@ -829,15 +830,13 @@ def recap(player, since, until=None):
     from .orient_game_models import OrientGameAnswer
     from .orient_game_rules import PROPAGATABLE_ORIENTATIONS, SKIP as ORIENT_SKIP
 
+    wq = game_mode_stats._window_q(since, until)
     sitting = GameAnswer.objects.filter(player=player, answered_at__gte=since)
-    o_sit = OrientGameAnswer.objects.filter(player=player, answered_at__gte=since)
-    m_sit = MorphGameAnswer.objects.filter(player=player, answered_at__gte=since)
-    f_sit = FactGameAnswer.objects.filter(player=player, answered_at__gte=since)
+    o_sit = OrientGameAnswer.objects.filter(player=player).filter(wq)
+    m_sit = MorphGameAnswer.objects.filter(player=player).filter(wq)
+    f_sit = FactGameAnswer.objects.filter(player=player).filter(wq)
     if until is not None:
         sitting = sitting.filter(answered_at__lt=until)
-        o_sit = o_sit.filter(answered_at__lt=until)
-        m_sit = m_sit.filter(answered_at__lt=until)
-        f_sit = f_sit.filter(answered_at__lt=until)
 
     done = sitting.filter(skipped=False)
     judged_any = (
@@ -858,17 +857,17 @@ def recap(player, since, until=None):
     )
 
     o_done = o_sit.filter(choice__in=PROPAGATABLE_ORIENTATIONS)
-    o_scored = o_done.filter(correct__isnull=False)
+    o_scored = o_done.filter(Q(correct__isnull=False) | Q(points__lt=0))
     o_right = o_scored.filter(correct=True).count()
     o_skipped = o_sit.filter(choice=ORIENT_SKIP).count()
 
     m_done = m_sit.filter(choice__in=MORPH_JUDGED)
-    m_scored = m_done.filter(right__isnull=False)
+    m_scored = m_done.filter(Q(right__isnull=False) | Q(points__lt=0))
     m_right = m_scored.filter(right=True).count()
     m_skipped = m_sit.filter(choice=MorphGameAnswer.Choice.SKIP).count()
 
     f_done = f_sit.filter(choice__in=FACT_JUDGED)
-    f_scored = f_done.filter(Q(proof__isnull=False) | Q(right__isnull=False))
+    f_scored = f_done.filter(Q(proof__isnull=False) | Q(right__isnull=False) | Q(points__lt=0))
     f_right = f_done.filter(Q(proof=True) | Q(source_shown=False, right=True)).count()
     f_skipped = f_sit.filter(choice__in=(FactGameAnswer.Choice.SKIP, FactGameAnswer.Choice.NO_ACCESS)).count()
 
@@ -892,10 +891,9 @@ def recap(player, since, until=None):
     total_right = img_right + o_right + m_right + f_right
     total_labelled = done.count() + o_done.count() + m_done.count() + f_done.count()
     total_skipped = sitting.filter(skipped=True).count() + o_skipped + m_skipped + f_skipped
-    from . import game, game_feedback
     accuracy = total_right / total_scored if total_scored else None
     challenge = game.target_difficulty(player)
-    losses = game_feedback.loss_summary(sitting.select_related("points"))
+    losses = game_mode_stats.all_mode_losses(player, since=since, until=until, include_items=True)
     return {
         "accuracy": accuracy, "accuracy_tier": value_step(accuracy),
         "challenge": round(challenge * 100), "challenge_tier": value_step(challenge),

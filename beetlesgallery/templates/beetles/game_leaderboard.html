@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% load beetle_tags %}
+{% load static %}
 {% block title %}Statistics | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block extra_css %}
@@ -24,7 +25,7 @@
 
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
       <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl">
-        <div class="card-label">Labelled</div>
+        <div class="card-label">Labelled beetles</div>
         <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ report.summary.labelled|digit_groups }}</div>
       </div>
       <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl">
@@ -43,19 +44,11 @@
       </div>
     </div>
 
-    <div class="st-ranks mb-3">
+    <div class="st-ranks mb-4">
       {% include "beetles/includes/game_accuracy_ranks.html" %}
     </div>
 
-    {% if fact_summary.sources_checked or fact_summary.recall %}
-    <div class="mb-3" data-testid="stats-fact-kinds">
-      <div class="flex items-baseline justify-between mb-1.5">
-        <h3 class="text-sm font-semibold text-gray-900">Fact Check</h3>
-        <span class="text-xs text-gray-500 tabular-nums">{{ fact_summary.sources_checked|digit_groups }} source{{ fact_summary.sources_checked|pluralize }} checked{% if fact_summary.check_accuracy is not None %} &middot; {% widthratio fact_summary.check_accuracy 1 100 %}% checks{% endif %}</span>
-      </div>
-      {% include "beetles/includes/fact_kind_accuracy.html" with by_kind=fact_summary.by_kind %}
-    </div>
-    {% endif %}
+    {% include "beetles/includes/game_mode_summaries.html" with mode_stats=mode_stats show_play_links=True %}
 
     {% if losses.answers or report.monthly|length > 1 %}
     <details class="group border border-gray-200 rounded-xl bg-white" data-testid="stats-more-details">
@@ -75,7 +68,7 @@
               <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider">
                 <tr>
                   <th class="py-2 pl-4 pr-2 text-left">Month</th>
-                  <th class="py-2 px-2 text-right">Labelled</th>
+                  <th class="py-2 px-2 text-right">Labelled beetles</th>
                   <th class="py-2 pl-2 pr-4 text-left w-1/2">Accuracy</th>
                 </tr>
               </thead>
@@ -104,6 +97,8 @@
       </div>
     </details>
     {% endif %}
+
+    {% include "beetles/includes/game_retroactive_summary.html" with retro_summary=retro_summary show_history_link=True %}
   </section>
 
   <h2 class="text-lg font-semibold text-gray-900 mb-3">Leaderboard</h2>
@@ -227,6 +222,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/game_mode_modals.js' %}"></script>
 <script>
 (function () {
   const form = document.getElementById("board-filter-form");
