@@ -93,6 +93,8 @@
     observations: [],
     skipped: [],
     matrixCharacters: [],
+    sizeMeasurements: [],
+    derivedRatios: [],
     matrixCatalogSig: "",
     matrixRegion: "all",
     matrixTouched: false,
@@ -358,6 +360,10 @@
       state.matrixCharacters = data.matrix_characters;
       state.matrixCatalogSig = catalogSignature();
     }
+    if (Array.isArray(data.size_measurements)) {
+      state.sizeMeasurements = data.size_measurements;
+    }
+    state.derivedRatios = Array.isArray(data.derived_ratios) ? data.derived_ratios : [];
     renderStepView();
   }
 
@@ -480,7 +486,7 @@
         chip.setAttribute("data-conflict", "true");
         chip.title = "Conflicts with top candidates; click to clear";
       } else {
-        chip.title = "Remove " + (obs.char_label || "trait");
+        chip.title = "Remove " + (obs.char_label || "description");
       }
       chip.appendChild(el("span", "tk-obs-chip-char", (obs.char_label || obs.char_id) + ":"));
       chip.appendChild(el("span", "tk-obs-chip-val", obs.label || ""));
@@ -550,7 +556,7 @@
       var lineageParts = [topMatch.subfamily, topMatch.tribe, topMatch.genus].filter(Boolean);
       var metaLine = [];
       if (topMatch.evaluated_count > 0) {
-        metaLine.push(fmtNum(topMatch.matched_count) + "/" + fmtNum(topMatch.evaluated_count) + " traits");
+        metaLine.push(fmtNum(topMatch.matched_count) + "/" + fmtNum(topMatch.evaluated_count) + " descriptions");
       }
       if (topMatch.score_pct >= 5) {
         metaLine.push(String(Math.round(topMatch.score_pct)) + "% match");
@@ -623,7 +629,7 @@
         ? "No remaining guided character separates these " + plural(remainingCount, "species", "species") + "."
         : "No recorded character remains to narrow further.";
       if (state.skipped.length) {
-        msg += " Restore skipped questions to inspect additional traits.";
+        msg += " Restore skipped questions to inspect additional descriptions.";
       }
       noLeft.appendChild(el("p", "tk-muted", msg));
       noHead.appendChild(noLeft);
@@ -853,10 +859,228 @@
     fetchStep();
   }
 
+  function fmtRatio(val) {
+    if (!isFinite(val)) return "";
+    var rounded = Math.round(val * 100) / 100;
+    return String(rounded);
+  }
+
+  function computeLiveDerivedPreview(inputMap, relevantDerives) {
+    var vals = {};
+    Object.keys(inputMap).forEach(function (cid) {
+      var raw = String(inputMap[cid].value || "").replace(",", ".").trim();
+      if (!raw) return;
+      var num = parseFloat(raw);
+      if (isFinite(num) && num > 0) {
+        vals[cid] = num;
+      }
+    });
+
+    var parts = [];
+    var hasDerive = function (targetId) {
+      return !relevantDerives || Boolean(relevantDerives[targetId]);
+    };
+
+    if (vals["size:body length"] && vals["size:body width"] && hasDerive("val:body|ratio")) {
+      parts.push("Body ratio " + fmtRatio(vals["size:body length"] / vals["size:body width"]));
+    }
+    if (vals["val:pronotum|length"] && vals["val:pronotum|width"]) {
+      if (hasDerive("val:pronotum|ratio")) {
+        parts.push("Pronotum ratio " + fmtRatio(vals["val:pronotum|length"] / vals["val:pronotum|width"]));
+      } else if (hasDerive("cmp:pronotum length|pronotum width")) {
+        var pl = vals["val:pronotum|length"];
+        var pw = vals["val:pronotum|width"];
+        var pOp = Math.abs(pl - pw) / Math.max(pl, pw) <= 0.03 ? "=" : (pl < pw ? "<" : ">");
+        parts.push("Pronotum length " + pOp + " width");
+      }
+    }
+    if (vals["val:elytra|length"] && vals["val:elytra|width"]) {
+      if (hasDerive("val:elytra|ratio")) {
+        parts.push("Elytra ratio " + fmtRatio(vals["val:elytra|length"] / vals["val:elytra|width"]));
+      } else if (hasDerive("cmp:elytra length|elytra width")) {
+        var elen = vals["val:elytra|length"];
+        var ewid = vals["val:elytra|width"];
+        var eOp = Math.abs(elen - ewid) / Math.max(elen, ewid) <= 0.03 ? "=" : (elen < ewid ? "<" : ">");
+        parts.push("Elytra length " + eOp + " width");
+      }
+    }
+    if (vals["val:elytral declivity|length"] && vals["val:elytra|length"] && hasDerive("val:elytral declivity|ratio")) {
+      parts.push("Declivity ratio " + fmtRatio(vals["val:elytral declivity|length"] / vals["val:elytra|length"]));
+    }
+    if (vals["val:elytra|length"] && vals["val:pronotum|length"] && hasDerive("cmp:elytra length|pronotum length")) {
+      var eL = vals["val:elytra|length"];
+      var pL = vals["val:pronotum|length"];
+      var lOp = Math.abs(eL - pL) / Math.max(eL, pL) <= 0.03 ? "=" : (eL < pL ? "<" : ">");
+      parts.push("Elytra length " + lOp + " pronotum length");
+    }
+    if (vals["val:elytra|width"] && vals["val:pronotum|width"] && hasDerive("cmp:elytra width|pronotum width")) {
+      var eW = vals["val:elytra|width"];
+      var pW = vals["val:pronotum|width"];
+      var wOp = Math.abs(eW - pW) / Math.max(eW, pW) <= 0.03 ? "=" : (eW < pW ? "<" : ">");
+      parts.push("Elytra width " + wOp + " pronotum width");
+    }
+    return parts;
+  }
+
+  function applySizeMeasurements(measurements, inputMap) {
+    var managedIds = {};
+    measurements.forEach(function (m) {
+      managedIds[m.char_id] = true;
+    });
+    var nextObsList = state.observations.filter(function (obs) {
+      return !(managedIds[obs.char_id] && obs.kind === "numeric" && obs.op === "eq");
+    });
+
+    measurements.forEach(function (m) {
+      var inp = inputMap[m.char_id];
+      if (!inp) return;
+      var raw = String(inp.value || "").replace(",", ".").trim();
+      if (!raw) return;
+      var num = parseFloat(raw);
+      if (!isFinite(num) || num <= 0) return;
+      var unitSuffix = m.unit && m.unit !== "%" ? " " + m.unit : (m.unit || "");
+      nextObsList.push({
+        char_id: m.char_id,
+        char_label: m.label,
+        kind: "numeric",
+        op: "eq",
+        value: num,
+        threshold: num,
+        label: String(num) + unitSuffix,
+        source: "matrix",
+      });
+    });
+
+    state.observations = nextObsList;
+    state.skipped = [];
+    fetchStep();
+  }
+
+  function matchesMeasurementSearch(measurements, query) {
+    if (!query) return true;
+    var keywords = ["size", "measure", "length", "width", "ratio", "mm", "body", "pronotum", "elytra", "declivity"];
+    for (var i = 0; i < keywords.length; i += 1) {
+      if (keywords[i].indexOf(query) !== -1 || query.indexOf(keywords[i]) !== -1) {
+        return true;
+      }
+    }
+    return measurements.some(function (m) {
+      return (
+        (m.label || "").toLowerCase().indexOf(query) !== -1 ||
+        (m.group_label || "").toLowerCase().indexOf(query) !== -1
+      );
+    });
+  }
+
+  function renderSizeMeasurementsCard(measurements, currentNumVals) {
+    var card = el("div", "tk-measure-card");
+    card.setAttribute("data-testid", "tk-measurements-card");
+
+    var head = el("div", "tk-measure-head");
+    head.appendChild(el("span", "tk-measure-title", "Measurements (mm)"));
+    head.appendChild(el("span", "tk-muted", "Ratios calculate automatically"));
+    card.appendChild(head);
+
+    var grouped = [];
+    var groupByKey = {};
+    var relevantDerives = {};
+    measurements.forEach(function (m) {
+      var gk = m.group_key || "body";
+      if (!groupByKey[gk]) {
+        groupByKey[gk] = { key: gk, label: m.group_label || "Body", items: [] };
+        grouped.push(groupByKey[gk]);
+      }
+      groupByKey[gk].items.push(m);
+      (m.derives || []).forEach(function (tId) {
+        relevantDerives[tId] = true;
+      });
+    });
+
+    var grid = el("div", "tk-measure-grid");
+    var inputMap = {};
+    var previewEl = el("div", "tk-measure-preview hidden");
+    previewEl.setAttribute("data-testid", "tk-measure-preview");
+
+    function updatePreview() {
+      var parts = computeLiveDerivedPreview(inputMap, relevantDerives);
+      if (parts.length) {
+        previewEl.textContent = "Auto-calculated: " + parts.join(" · ");
+        previewEl.classList.remove("hidden");
+      } else {
+        previewEl.textContent = "";
+        previewEl.classList.add("hidden");
+      }
+    }
+
+    grouped.forEach(function (grp) {
+      var box = el("div", "tk-measure-group");
+      box.appendChild(el("div", "tk-measure-group-label", grp.label));
+      var inputsWrap = el("div", "tk-measure-inputs");
+
+      grp.items.forEach(function (m) {
+        var field = el("div", "tk-measure-field");
+        var dimText = m.dim === "width" ? "Width" : "Length";
+        var fieldId = "tk-measure-" + m.char_id.replace(/[^a-z0-9]+/gi, "-");
+        var lbl = el("label", "tk-measure-dim", dimText);
+        lbl.setAttribute("for", fieldId);
+        field.appendChild(lbl);
+
+        var row = el("div", "tk-measure-input-row");
+        var inp = document.createElement("input");
+        inp.id = fieldId;
+        inp.type = "number";
+        inp.className = "tk-measure-input";
+        inp.step = "0.01";
+        inp.min = "0";
+        inp.setAttribute("data-measure-char", m.char_id);
+        inp.setAttribute("aria-label", m.label + " (mm)");
+        if (m.min_value !== null && m.min_value !== undefined && m.max_value !== null && m.max_value !== undefined) {
+          inp.placeholder = String(m.min_value) + " to " + String(m.max_value);
+        } else {
+          inp.placeholder = "mm";
+        }
+        if (currentNumVals[m.char_id]) {
+          inp.value = currentNumVals[m.char_id];
+        }
+        inp.addEventListener("input", updatePreview);
+        inp.addEventListener("keydown", function (ev) {
+          if (ev.key === "Enter") {
+            ev.preventDefault();
+            applySizeMeasurements(measurements, inputMap);
+          }
+        });
+        inputMap[m.char_id] = inp;
+        row.appendChild(inp);
+        row.appendChild(el("span", "tk-num-unit", m.unit || "mm"));
+        field.appendChild(row);
+        inputsWrap.appendChild(field);
+      });
+
+      box.appendChild(inputsWrap);
+      grid.appendChild(box);
+    });
+
+    card.appendChild(grid);
+    card.appendChild(previewEl);
+    updatePreview();
+
+    var foot = el("div", "tk-measure-foot");
+    var applyBtn = el("button", "btn-secondary tk-num-apply", "Apply measurements");
+    applyBtn.type = "button";
+    applyBtn.setAttribute("data-testid", "tk-apply-measurements");
+    applyBtn.addEventListener("click", function () {
+      applySizeMeasurements(measurements, inputMap);
+    });
+    foot.appendChild(applyBtn);
+    card.appendChild(foot);
+    return card;
+  }
+
   function renderMatrixPanel() {
     if (!els.matrixDetails || !els.matrixList || !els.matrixRegions) return;
     var catalog = state.matrixCharacters || [];
-    if (!catalog.length) {
+    var sizeMeasurements = state.sizeMeasurements || [];
+    if (!catalog.length && !sizeMeasurements.length) {
       els.matrixDetails.classList.add("hidden");
       return;
     }
@@ -867,7 +1091,7 @@
     }
 
     if (els.matrixCount) {
-      els.matrixCount.textContent = plural(catalog.length, "trait", "traits");
+      els.matrixCount.textContent = plural(catalog.length, "description", "descriptions");
     }
 
     // Build region tabs only for regions present in this scope
@@ -875,6 +1099,9 @@
     catalog.forEach(function (c) {
       presentRegions[c.region_key || "other"] = true;
     });
+    if (sizeMeasurements.length) {
+      presentRegions.size = true;
+    }
     if (state.matrixRegion !== "all" && !presentRegions[state.matrixRegion]) {
       state.matrixRegion = "all";
     }
@@ -894,7 +1121,22 @@
     });
 
     var query = (els.matrixSearch ? els.matrixSearch.value : "").trim().toLowerCase();
+    var showMeasurementsCard =
+      sizeMeasurements.length > 0 &&
+      (state.matrixRegion === "size" || state.matrixRegion === "all") &&
+      matchesMeasurementSearch(sizeMeasurements, query);
+
+    var measuredIdSet = {};
+    if (showMeasurementsCard) {
+      sizeMeasurements.forEach(function (m) {
+        measuredIdSet[m.char_id] = true;
+      });
+    }
+
     var visible = catalog.filter(function (c) {
+      if (showMeasurementsCard && measuredIdSet[c.char_id]) {
+        return false;
+      }
       if (state.matrixRegion !== "all" && (c.region_key || "other") !== state.matrixRegion) {
         return false;
       }
@@ -909,8 +1151,8 @@
     });
 
     clearNode(els.matrixList);
-    if (!visible.length) {
-      els.matrixList.appendChild(el("p", "tk-muted", "No traits match this filter."));
+    if (!showMeasurementsCard && !visible.length) {
+      els.matrixList.appendChild(el("p", "tk-muted", "No descriptions match this search."));
       return;
     }
 
@@ -921,6 +1163,10 @@
         currentNumVals[obs.char_id] = String(obs.value);
       }
     });
+
+    if (showMeasurementsCard) {
+      els.matrixList.appendChild(renderSizeMeasurementsCard(sizeMeasurements, currentNumVals));
+    }
 
     visible.slice(0, 40).forEach(function (c) {
       var row = el("div", "tk-matrix-row");
@@ -1046,7 +1292,7 @@
 
     if (!filtered.length) {
       var li = el("li", "tk-candidate-row");
-      li.appendChild(el("span", "tk-muted", q ? "No species match this filter." : "No matching species."));
+      li.appendChild(el("span", "tk-muted", q ? "No species match this search." : "No matching species."));
       els.candidateList.appendChild(li);
     } else {
       filtered.forEach(function (sp) {
@@ -1076,7 +1322,7 @@
     if (els.candidateNote) {
       if (data.candidates_truncated) {
         els.candidateNote.textContent =
-          "Showing the top " + fmtNum(allCands.length) + " of " + fmtNum(remainingCount) + " species. Add traits to narrow further.";
+          "Showing the top " + fmtNum(allCands.length) + " of " + fmtNum(remainingCount) + " species. Add descriptions to narrow further.";
         els.candidateNote.classList.remove("hidden");
       } else {
         els.candidateNote.textContent = "";
@@ -1184,7 +1430,7 @@
     } else if (data.empty) {
       if (els.treeNotice) {
         els.treeNotice.classList.remove("hidden");
-        els.treeNotice.appendChild(el("p", "", "No species with structured trait or size records match this scope."));
+        els.treeNotice.appendChild(el("p", "", "No species with structured description or size records match this scope."));
       }
     } else {
       if (data.plain_text && els.copyTreeBtn) {
@@ -1195,7 +1441,7 @@
         if (els.treeNotice) {
           els.treeNotice.classList.remove("hidden");
           var p = el("p", "");
-          p.appendChild(document.createTextNode("Only one species with traits is present in this scope: "));
+          p.appendChild(document.createTextNode("Only one species with descriptions is present in this scope: "));
           p.appendChild(createSpeciesLink(data.single_species, "tk-species-leaf"));
           els.treeNotice.appendChild(p);
         }
@@ -1358,6 +1604,8 @@
     state.observations = [];
     state.skipped = [];
     state.matrixCharacters = [];
+    state.sizeMeasurements = [];
+    state.derivedRatios = [];
     state.matrixCatalogSig = "";
     state.matrixRegion = "all";
     state.stepData = null;
@@ -1507,11 +1755,14 @@
       els.glossarySearch.addEventListener("input", filterFullGlossary);
     }
 
-    window.addEventListener("pageshow", function () {
-      setLoading(false);
+    window.addEventListener("pageshow", function (event) {
+      if (event.persisted && !state.activeController) {
+        setLoading(false);
+      }
     });
 
     if (state.view === "tree") {
+      setLoading(true);
       fetchTree();
     } else {
       var embeddedStep = readEmbeddedInitialStep();
@@ -1520,6 +1771,7 @@
         showError("");
         applyStepPayload(embeddedStep);
       } else {
+        setLoading(true);
         fetchStep();
       }
     }

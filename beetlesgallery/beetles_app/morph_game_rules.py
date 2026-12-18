@@ -8,7 +8,7 @@ import math
 import re
 from collections import namedtuple
 
-from .orient_game_rules import canonical_orientation
+from .orient_game_rules import canonical_orientation, is_tilted_key, view_set
 
 # Externally visible anatomical regions from KnowledgeFact.region (knowledge.BODY minus wings, genitalia, internal)
 VISIBLE_REGIONS = ("body", "head", "antenna", "thorax", "scutellum", "elytra", "abdomen", "legs")
@@ -564,6 +564,15 @@ def aspect_hides_part(orientation, body_part, region=""):
             return True
         return False
 
+    views = view_set(orient)
+    if len(views) >= 2:
+        if "dorsal" in views and "ventral" not in views:
+            if any(kw in combined for kw in _OBLIQUE_HIDDEN_KEYWORDS) or _OBLIQUE_HIDDEN_RE.search(combined):
+                return True
+        if "lateral" not in views and all(aspect_hides_part(v, body_part, region) for v in views):
+            return True
+        return False
+
     return False
 
 
@@ -603,7 +612,9 @@ def aspect_compatibility(orientation, body_part, region=""):
         return "unknown"
     if aspect_hides_part(orient, body_part, region):
         return "hidden"
-    if orient in preferred_aspects(region, body_part):
+    prefs = preferred_aspects(region, body_part)
+    views = view_set(orient)
+    if orient in prefs or (views and any(v in prefs for v in views)) or (is_tilted_key(orient) and "oblique" in prefs):
         return "preferred"
     return "allowed"
 
@@ -623,8 +634,10 @@ def aspect_score(photo_aspect, region, group=""):
     if aspect_hides_part(orient, group, region):
         return -1
     prefs = preferred_aspects(region, group)
+    views = view_set(orient)
+    tilted = is_tilted_key(orient)
     for idx, token in enumerate(prefs):
-        if orient == token:
+        if orient == token or token in views or (token == "oblique" and tilted):
             return len(prefs) - idx + 1
     return 1
 

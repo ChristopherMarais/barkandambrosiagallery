@@ -353,8 +353,8 @@ def answer(player, row_id, choice, seconds=None):
     consensus, triggers proven-expert auto-apply, and refreshes affected players once at the end.
     Returns ``(row, fresh)``.
     """
-    clean_choice = str(choice or "").strip().lower()
-    if clean_choice not in rules.VALID_CHOICES:
+    clean_choice = rules.normalize_choice(choice)
+    if not clean_choice:
         raise Refused("Unknown orientation choice.")
 
     pts_cfg = orient_game_scores.point_values()
@@ -397,6 +397,9 @@ def answer(player, row_id, choice, seconds=None):
         # Single consolidated count_again() for all touched players (eliminates 3x resync per click)
         if touched != {player.pk} or row.kind != OrientGameAnswer.Kind.CHECK or clean_choice == rules.UNCLEAR or applied:
             orient_game_scores.count_again(touched)
+        if tp_settle or applied:
+            from . import bulk_validate
+            bulk_validate.bump_bulk_validate_cache()
         row = (
             OrientGameAnswer.objects.select_related("beetle__image_asset", "beetle__taxon")
             .get(pk=row.pk)
@@ -417,6 +420,8 @@ def result(row):
             "kind": row.kind,
             "correct": None,
             "verdict": "skip",
+            "overlap": 0.0,
+            "verdict_color": "",
             "headline": "Skipped",
             "detail": "No points lost.",
             "points": 0.0,
@@ -438,16 +443,22 @@ def result(row):
     bonus = orient_game_scores.point_values()["consensus_bonus"]
     bonus_text = f"+{bonus:g} pts"
 
-    if row.choice == rules.UNCLEAR:
-        verdict = "unclear"
+    verdict = rules.answer_verdict(row.choice, expected_key, row.kind)
+    overlap = (
+        round(rules.angle_overlap(row.choice, expected_key), 4)
+        if expected_key and row.choice not in (rules.SKIP, rules.UNCLEAR)
+        else 0.0
+    )
+    verdict_color = rules.partly_verdict_color(overlap) if verdict == "partly" else ""
+
+    if verdict == "unclear":
         headline = "Marked as unclear"
         detail = (
             f"Recorded orientation: {expected_label}. No points lost."
             if expected_label
             else "Recorded your note. No points lost."
         )
-    elif row.correct is True:
-        verdict = "right"
+    elif verdict == "right":
         if row.kind == OrientGameAnswer.Kind.OPEN:
             headline = f"Consensus match: {choice_label}"
             detail = f"Your vote matches community consensus ({bonus_text} consensus bonus included)."
@@ -458,12 +469,23 @@ def result(row):
                 if expected_key == "label"
                 else f"Matches the recorded {expected_label.lower()} view."
             )
-    elif row.correct is False:
-        verdict = "wrong"
+    elif verdict == "partly":
+        c_views = rules.view_set(row.choice)
+        t_views = rules.view_set(expected_key)
+        if c_views and t_views:
+            matched = len(c_views & t_views)
+            total_views = len(c_views | t_views)
+            headline = f"Partly right · {matched} of {total_views} view{'s' if total_views != 1 else ''} matched"
+        else:
+            headline = "Partly right"
+        if row.kind == OrientGameAnswer.Kind.OPEN:
+            detail = f"Partial overlap with community consensus ({expected_label}). Partial consensus bonus included."
+        else:
+            detail = f"Recorded as {expected_label}. Partial credit awarded for overlapping view angle."
+    elif verdict == "wrong":
         headline = f"Recorded as {expected_label}"
         detail = f"You chose {choice_label}."
     else:
-        verdict = "open"
         headline = f"Vote recorded: {choice_label}"
         if verdict_obj and verdict_obj.answers > 1:
             pct = round(verdict_obj.support * 100)
@@ -489,6 +511,8 @@ def result(row):
         "kind": row.kind,
         "correct": row.correct,
         "verdict": verdict,
+        "overlap": overlap,
+        "verdict_color": verdict_color,
         "headline": headline,
         "detail": detail,
         "points": pts,

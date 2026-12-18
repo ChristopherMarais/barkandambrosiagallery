@@ -349,6 +349,9 @@ def settle_roi(roi_id, *, sync_players=True, players=None):
     settled_aspect, changed_count, touched_players = _settle_roi_inner(roi_id, players=players)
     if sync_players and touched_players:
         count_again(touched_players)
+    if settled_aspect or changed_count:
+        from . import bulk_validate
+        bulk_validate.bump_bulk_validate_cache()
     return settled_aspect, changed_count
 
 

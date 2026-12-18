@@ -20,7 +20,7 @@ from django.utils import timezone
 
 from beetlesgallery.beetles_app import access, areas
 from beetlesgallery.beetles_app.forms import TAILWIND_INPUT
-from beetlesgallery.beetles_app.models import AccessRequest, AreaGrant
+from beetlesgallery.beetles_app.models import AccessRequest, AreaGrant, ModelPrediction
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image, make_taxon
 
 PASSWORD = "Correct-Horse-9-Staple"
@@ -150,8 +150,8 @@ class BulkValidateCardTests(PageBehaviourCase):
         self.client.force_login(self.checker)
         self.taxon = make_taxon(valid_species_id="bv-1", scientific_name="Xyleborinus saxesenii")
         self.image = make_image()
-        make_beetle(image=self.image, taxon=self.taxon, bbox="unvalidated")
-        make_beetle(image=self.image, taxon=self.taxon, bbox="unvalidated")
+        make_beetle(image=self.image, taxon=self.taxon, bbox="unvalidated", aspect="dorsal")
+        make_beetle(image=self.image, taxon=self.taxon, bbox="unvalidated", aspect="lateral")
 
     def page(self):
         return self.client.get(reverse("bulk_validate"), {"ssr": "1"}).content.decode()
@@ -163,7 +163,10 @@ class BulkValidateCardTests(PageBehaviourCase):
         self.assertIn("2 boxes, all named", page)
 
     def test_an_unnamed_box_is_called_out(self):
-        make_beetle(image=make_image(), bbox="unvalidated")   # no taxon
+        unnamed = make_beetle(image=make_image(), bbox="unvalidated", aspect="dorsal")   # no taxon, has AI suggestion
+        ModelPrediction.objects.create(
+            roi=unnamed, valid_species_id="bv-1", taxon=self.taxon, confidence=0.85, model_name="ibbi",
+        )
         page = self.page()
         self.assertIn("1 box (1 unnamed)", page)
 

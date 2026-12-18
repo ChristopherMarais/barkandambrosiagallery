@@ -234,8 +234,9 @@ console.log(JSON.stringify({ normal, withDialog, reduced }));
         self.assertTrue(normal["aliasMatches"])
         self.assertGreaterEqual(normal["zIndexConst"], 100)
         self.assertEqual(normal["size45"], 1.0)
-        self.assertEqual(normal["size15"], game_answer_review.confetti_size(15))
-        self.assertEqual(normal["size1"], game_answer_review.confetti_size(1))
+        with mock.patch("beetlesgallery.beetles_app.game_tuning.overrides", return_value={}):
+            self.assertEqual(normal["size15"], game_answer_review.confetti_size(15))
+            self.assertEqual(normal["size1"], game_answer_review.confetti_size(1))
         self.assertFalse(normal["zeroResult"])
         self.assertFalse(normal["negResult"])
         self.assertTrue(normal["verifiedResult"])

@@ -91,6 +91,9 @@ class CachedFact:
         "n",
         "of",
         "link",
+        "validated",
+        "validated_at",
+        "validated_by_name",
     )
 
     def __init__(self, **kwargs):
@@ -101,6 +104,8 @@ class CachedFact:
         return tuple(getattr(self, slot) for slot in self.__slots__)
 
     def __setstate__(self, state):
+        for slot in self.__slots__:
+            setattr(self, slot, None)
         for slot, val in zip(self.__slots__, state):
             setattr(self, slot, val)
 
@@ -559,6 +564,25 @@ def _freeze_fact(fact, cache_map):
     fid = getattr(fact, "fact_id", None) or getattr(fact, "pk", None)
     if fid is not None and fid in cache_map:
         return cache_map[fid]
+    from .player_names import shown_name
+
+    val = getattr(fact, "validated", None)
+    val_by_name = getattr(fact, "validated_by_name", "") or ""
+    if not val_by_name and val is not None:
+        decided_by = getattr(val, "decided_by", None)
+        if decided_by is not None and getattr(decided_by, "username", ""):
+            val_by_name = shown_name(decided_by.username)
+    val_at = getattr(fact, "validated_at", None)
+    if val_at is None and val is not None:
+        val_at = getattr(val, "decided_at", None)
+    frozen_val = (
+        SimpleNamespace(
+            decided_by=SimpleNamespace(username=val_by_name) if val_by_name else None,
+            decided_at=val_at,
+        )
+        if val is not None
+        else None
+    )
     frozen = CachedFact(
         pk=fid,
         fact_id=fid,
@@ -591,6 +615,9 @@ def _freeze_fact(fact, cache_map):
         n=getattr(fact, "n", 0),
         of=getattr(fact, "of", 0),
         link=getattr(fact, "link", ""),
+        validated=frozen_val,
+        validated_at=val_at,
+        validated_by_name=val_by_name,
     )
     if fid is not None:
         cache_map[fid] = frozen
@@ -757,8 +784,12 @@ def overlay_user_votes(panel_data, user, subject):
         if fid not in clones:
             cloned = fact.clone() if isinstance(fact, CachedFact) else copy.copy(fact)
             agrees, updated_at = vote_by_fact[fid]
-            corrected_at = getattr(cloned, "corrected_at", None)
-            if corrected_at is None or (updated_at is not None and updated_at >= corrected_at):
+            reviewed_times = [
+                t for t in (getattr(cloned, "corrected_at", None), getattr(cloned, "validated_at", None))
+                if t is not None
+            ]
+            reviewed_at = max(reviewed_times) if reviewed_times else None
+            if reviewed_at is None or (updated_at is not None and updated_at >= reviewed_at):
                 cloned.mine = agrees
             else:
                 cloned.mine = None
@@ -813,7 +844,7 @@ def get_species_panel_data(species_id):
     from .models import Taxon
 
     media_ver, facts_ver, taxa_ver = get_versions()
-    cache_key = f"taxonomy:sp_panel:{taxa_ver}:{media_ver}:{facts_ver}:{species_id}"
+    cache_key = f"taxonomy:sp_panel:v2:{taxa_ver}:{media_ver}:{facts_ver}:{species_id}"
     try:
         cached = cache.get(cache_key)
         if cached is not None:
@@ -895,7 +926,7 @@ def get_group_panel_data(rank, name):
 
     media_ver, facts_ver, taxa_ver = get_versions()
     norm_name = (name or "").strip().casefold()
-    cache_key = f"taxonomy:grp_panel:{taxa_ver}:{media_ver}:{facts_ver}:{rank}:{norm_name}"
+    cache_key = f"taxonomy:grp_panel:v2:{taxa_ver}:{media_ver}:{facts_ver}:{rank}:{norm_name}"
     try:
         cached = cache.get(cache_key)
         if cached is not None:

@@ -37,9 +37,13 @@
     </div>
   </div>
 
-  <div class="og-panel og-verdict-{{ r.verdict }}" data-testid="og-result-card">
+  <div class="og-panel og-verdict-{{ r.verdict }}" data-testid="og-result-card" data-verdict="{{ r.verdict }}">
     <div class="og-result-head">
+      {% if r.verdict == 'partly' %}
+      <span class="og-verdict-dot" data-testid="og-partly-dot" style="background: {{ r.verdict_color }};" aria-hidden="true"></span>
+      {% else %}
       <i class="fi {% if r.verdict == 'right' %}fi-rr-check-circle{% elif r.verdict == 'wrong' %}fi-rr-cross-circle{% else %}fi-rr-info{% endif %} og-verdict-icon" aria-hidden="true"></i>
+      {% endif %}
       <h2 class="og-result-title" data-testid="og-result-headline">{{ r.headline }}</h2>
       <span class="og-points-pill{% if r.points > 0 %} is-gain{% elif r.points < 0 %} is-loss{% endif %}" data-testid="og-result-points">{{ r.points_text }}</span>
     </div>

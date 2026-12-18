@@ -173,9 +173,9 @@ class BulkValidateBatchingTests(PageBehaviourCase):
         self.client.force_login(checker)
         taxon = make_taxon(valid_species_id="9030", scientific_name="Dryocoetes autographus")
         img1 = make_image()
-        roi1 = make_beetle(image=img1, bbox="unvalidated", taxon=taxon, label_source=Beetles.LabelSource.COMMUNITY)
+        roi1 = make_beetle(image=img1, bbox="unvalidated", taxon=taxon, aspect="dorsal", label_source=Beetles.LabelSource.COMMUNITY)
         img2 = make_image()
-        roi2 = make_beetle(image=img2, bbox="unvalidated", taxon=taxon)
+        roi2 = make_beetle(image=img2, bbox="unvalidated", taxon=taxon, aspect="lateral")
 
         res = self.client.post(reverse("bulk_validate"), {"image": [str(img1.pk), str(img2.pk)]})
         self.assertRedirects(res, reverse("bulk_validate"), fetch_redirect_response=False)

@@ -221,6 +221,17 @@ button.kg-row:hover { background: #f3f4f6; }
 .kg-add { margin-left: 0.5rem; padding: 0.15rem 0.5rem; font-size: 0.8125rem; font-weight: 600; color: #4b5563; border-radius: 0.375rem; }
 .kg-add:hover { background: #f3f4f6; color: #111827; }
 .kg small.kg-mark { font-size: 0.6875rem; color: #4b5563; background: #e5e7eb; border-radius: 0.25rem; padding: 0.05rem 0.3rem; }
+.kg-validated-badge { display: inline-flex; align-items: center; gap: 0.2rem; margin: 0 0.25rem 0 0.25rem; padding: 0.05rem 0.4rem; border-radius: 999px; font-size: 0.6875rem; font-weight: 600; line-height: 1.25; color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; white-space: nowrap; vertical-align: middle; }
+.kg-validated-badge i { display: inline-flex; align-items: center; justify-content: center; font-size: 0.72rem; line-height: 1; }
+.kg-pill .kg-validated-badge { margin: 0 0 0 0.3rem; font-size: 0.65rem; padding: 0 0.35rem; }
+.kg-validated-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; margin: 0 0 0.65rem; font-size: 0.8125rem; color: #166534; }
+.kg-validated-banner .kg-validated-badge { margin: 0; }
+.kg-validated-meta { color: #4b5563; }
+.kg-validate-bar { margin: 0.5rem 0 0.75rem; padding: 0.6rem 0.8rem; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 0.625rem; }
+.kg-validate-form { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.75rem; }
+.kg-validate-bar-text { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.8125rem; color: #374151; }
+.kg-validate-bar-text i { color: #15803d; font-size: 0.9rem; line-height: 1; }
+.kg-validate-form button { display: inline-flex; align-items: center; gap: 0.35rem; }
 .kg-edit { margin: 0.75rem 0 0.25rem; }
 .kg-reason > summary { display: inline-flex; align-items: center; cursor: pointer; list-style: none; }
 .kg-reason > summary::-webkit-details-marker { display: none; }
@@ -286,7 +297,8 @@ button.kg-row:hover { background: #f3f4f6; }
 .kg-change { padding: 0.5rem 0; font-size: 0.875rem; color: #1f2937; }
 .kg-changes .kg-change { border-bottom: 1px solid #f3f4f6; }
 .kg-kind { font-size: 0.6875rem; font-weight: 600; color: #1f2937; background: #e5e7eb; border-radius: 0.25rem; padding: 0.1rem 0.4rem; margin-right: 0.25rem; }
-.kg-kind-add { color: #166534; background: #dcfce7; }
+.kg-kind-add,
+.kg-kind-validate { color: #166534; background: #dcfce7; }
 .kg-kind-remove { color: #991b1b; background: #fee2e2; }
 .kg-waits, .kg-again { font-style: normal; font-size: 0.75rem; color: #92400e; }
 .kg-change-says { margin: 0.2rem 0; }
@@ -428,6 +440,7 @@ button.kg-row:hover { background: #f3f4f6; }
 .kg-lock-pill--other { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
 #taxonomy-browser-root[data-kg-edit] .taxonomy-browser-container { padding: 0.5rem; border-radius: 0.75rem; box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.75); background: #fffbeb; }
 #taxonomy-browser-root[data-kg-locked-other] .kg-add,
+#taxonomy-browser-root[data-kg-locked-other] .kg-validate-icon-btn,
 #taxonomy-browser-root[data-kg-locked-other] [data-testid="add-fact"] { opacity: 0.5; pointer-events: none; }
 
 /* Confirmation popup modal before saving any fact update (standardized site modal chrome) */
@@ -484,6 +497,17 @@ button.kg-row:hover { background: #f3f4f6; }
 .kg-flag-icon-btn i,
 .kg-edit-icon-btn i { display: inline-flex; align-items: center; justify-content: center; font-size: 0.875rem; line-height: 1; }
 .kg-edit-icon-btn { color: #6b7280; }
+.kg-validate-icon-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; height: 1.65rem; padding: 0 0.45rem; border-radius: 0.375rem; border: 1px solid #d1d5db; background: #fff; color: #4b5563; font-size: 0.72rem; font-weight: 600; line-height: 1; transition: color 0.15s, background-color 0.15s, border-color 0.15s; cursor: pointer; white-space: nowrap; }
+.kg-validate-icon-btn i { display: inline-flex; align-items: center; justify-content: center; font-size: 0.8rem; line-height: 1; }
+.kg-validate-icon-btn:hover,
+.kg-validate-icon-btn:focus-visible { color: #166534; background: #f0fdf4; border-color: #86efac; }
+.kg-validate-icon-btn--active { color: #166534; background: #dcfce7; border-color: #86efac; }
+.kg-validate-icon-btn--active:hover,
+.kg-validate-icon-btn--active:focus-visible { color: #14532d; background: #bbf7d0; border-color: #4ade80; }
+.kg-validate-icon-btn--pill { width: 1.35rem; height: 1.35rem; padding: 0; border-color: transparent; background: transparent; }
+.kg-validate-icon-btn--pill i { font-size: 0.75rem; }
+.kg-validate-icon-btn--pill.kg-validate-icon-btn--active { border-color: #86efac; background: #dcfce7; }
+.kg-validate-icon-btn.is-busy { opacity: 0.6; pointer-events: none; }
 .kg-flag-icon-btn:hover,
 .kg-flag-icon-btn:focus-visible,
 .kg-edit-icon-btn:hover,
@@ -495,7 +519,7 @@ button.kg-row:hover { background: #f3f4f6; }
 .kg-glance-meta .kg-flag-icon-btn i,
 .kg-glance-meta .kg-edit-icon-btn i,
 .kg-edit-icon-btn--pill i { font-size: 0.75rem; }
-@media (pointer: coarse) { .kg-flag-icon-btn, .kg-edit-icon-btn { min-width: 2.25rem; min-height: 2.25rem; } }
+@media (pointer: coarse) { .kg-flag-icon-btn, .kg-edit-icon-btn, .kg-validate-icon-btn { min-width: 2.25rem; min-height: 2.25rem; } }
 
 /* Flag-for-review button and expandable reason form inside the Fact Card dialog */
 .kg-vote-btn { display: inline-flex; align-items: center; gap: 0.4rem; }

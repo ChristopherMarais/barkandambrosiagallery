@@ -30,7 +30,12 @@ from beetlesgallery.beetles_app import access_tab_views
 from beetlesgallery.beetles_app import auth_sessions
 from beetlesgallery.beetles_app import privacy_views
 from beetlesgallery.beetles_app import (
-    knowledge_edit_views, knowledge_key_views, knowledge_load_views, knowledge_sheet_views, knowledge_views,
+    knowledge_edit_views,
+    knowledge_key_rules_views,
+    knowledge_key_views,
+    knowledge_load_views,
+    knowledge_sheet_views,
+    knowledge_views,
 )
 from beetlesgallery.beetles_app.views import LoginViewWithRedirectMessage, PostOnlyLogoutView
 from beetlesgallery.beetles_app import species_draft_views
@@ -101,6 +106,7 @@ urlpatterns = [
     path('taxonomy/facts/comments/<int:comment_id>/hide/', knowledge_views.comment_hide, name='comment_hide'),
     path('taxonomy/facts/<path:fact_id>/vote/', knowledge_views.fact_vote, name='fact_vote'),
     path('taxonomy/facts/<path:fact_id>/edit/', knowledge_edit_views.fact_edit, name='fact_edit'),
+    path('taxonomy/fact/<path:fact_id>/validate/', knowledge_edit_views.fact_validate, name='fact_validate'),
     path('taxonomy/facts/<path:fact_id>/comment/', knowledge_views.fact_comment, name='fact_comment'),
     path('taxonomy/facts/<path:fact_id>/', knowledge_views.fact_card, name='fact_card'),   # path: some ids have a slash
     re_path(r'^taxonomy/(?P<rank>genus|subtribe|tribe|subfamily)/(?P<name>[^/]+)/$', knowledge_views.group_page, name='group_page'),
@@ -154,10 +160,17 @@ urlpatterns = [
     path('tools/annotate/', beetles_views.tool_annotate, name='tool_annotate'),
     path('tools/annotate/featured-species-photo/', beetles_views.toggle_species_featured_photo, name='toggle_species_featured_photo'),
     path('tools/predictions/', beetles_views.upload_predictions, name='upload_predictions'),
+    path('tools/predictions/key-rules/', knowledge_key_rules_views.key_logic_rules_page, name='ai_key_rules'),
+    path('tools/predictions/key-rules/save/', knowledge_key_rules_views.key_logic_rule_save, name='ai_key_rule_save'),
+    path('tools/predictions/key-rules/<int:rule_id>/toggle/', knowledge_key_rules_views.key_logic_rule_toggle, name='ai_key_rule_toggle'),
+    path('tools/predictions/key-rules/<int:rule_id>/delete/', knowledge_key_rules_views.key_logic_rule_delete, name='ai_key_rule_delete'),
+    path('tools/predictions/key-rules/restore-defaults/', knowledge_key_rules_views.key_logic_rules_restore_defaults, name='ai_key_rules_restore_defaults'),
+    path('tools/predictions/key-rules/audit/', knowledge_key_rules_views.key_logic_rules_audit, name='ai_key_rules_audit'),
     path('tools/predictions/<uuid:job_id>/', beetles_views.upload_predictions_status, name='upload_predictions_status'),
     path('tools/bulk-validate/', bulk_validate.bulk_validate, name='bulk_validate'),
     path('tools/bulk-validate/filters/', bulk_validate.bulk_validate_filters, name='bulk_validate_filters'),
     path('tools/bulk-validate/<uuid:image_id>/details/', bulk_validate.bulk_validate_image_detail, name='bulk_validate_image_detail'),
+    path('tools/bulk-validate/roi/<uuid:roi_id>/orientation/', bulk_validate.bulk_validate_roi_orientation, name='bulk_validate_roi_orientation'),
     path('tools/access-requests/', access_views.access_requests, name='access_requests'),
     path('tools/access/', access_tab_views.access_tab, name='access_switches'),
     path('tools/access/who-has-what.csv', access_tab_views.access_csv, name='access_csv'),

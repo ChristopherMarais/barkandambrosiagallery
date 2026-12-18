@@ -51,6 +51,12 @@ ALWAYS_OPEN = {
 SUPERUSER_ONLY = {
     "access_switches",
     "access_csv",
+    "ai_key_rules",
+    "ai_key_rule_save",
+    "ai_key_rule_toggle",
+    "ai_key_rule_delete",
+    "ai_key_rules_restore_defaults",
+    "ai_key_rules_audit",
 }
 
 # Django staff-only views kept on @staff_member_required

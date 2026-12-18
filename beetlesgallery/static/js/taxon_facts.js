@@ -223,6 +223,15 @@
       showVotes(tally.dataset.kgTally, tally.content.firstElementChild);
       if (window.taxonomyClientCache) window.taxonomyClientCache.clear();
     }
+    var valMeta = box.content.querySelector("[data-kg-validated]");
+    if (valMeta) {
+      syncFactValidatedUI(
+        valMeta.dataset.kgValidated,
+        valMeta.dataset.validated === "1",
+        valMeta.dataset.title || ""
+      );
+      if (window.taxonomyClientCache) window.taxonomyClientCache.clear();
+    }
     return box.content;
   }
 
@@ -253,6 +262,60 @@
     document.querySelectorAll("[data-fact-flag]").forEach(function (btn) {
       if (btn.dataset.factFlag !== id || btn.closest("#fact-dialog")) return;
       btn.classList.toggle("kg-flag-icon-btn--flagged", flagged);
+    });
+  }
+
+  // Update inline Validate toggle button and green Validated badge wherever the page lists this fact
+  function syncFactValidatedUI(factId, isValidated, title) {
+    document.querySelectorAll("[data-fact-validate]").forEach(function (btn) {
+      if (btn.dataset.factValidate !== factId) return;
+      btn.dataset.validated = isValidated ? "1" : "0";
+      btn.setAttribute("aria-pressed", isValidated ? "true" : "false");
+      btn.classList.toggle("kg-validate-icon-btn--active", isValidated);
+      btn.title = isValidated ? "Validated (click to remove validation)" : "Validate this fact";
+      btn.setAttribute("aria-label", isValidated ? "Remove validation" : "Validate fact");
+      var labelEl = btn.querySelector(".kg-validate-btn-label");
+      if (labelEl) labelEl.textContent = isValidated ? "Validated" : "Validate";
+    });
+    document.querySelectorAll("[data-fact]").forEach(function (el) {
+      if (el.dataset.fact !== factId || el.closest("#fact-dialog, .kg-glance, .kg-map")) return;
+      var existing = el.querySelector('[data-testid="fact-validated-badge"]');
+      if (isValidated) {
+        if (!existing) {
+          var badge = document.createElement("span");
+          badge.className = "kg-validated-badge";
+          badge.setAttribute("data-testid", "fact-validated-badge");
+          if (title) badge.title = title;
+          var icon = document.createElement("i");
+          icon.className = "fi fi-rr-check-circle";
+          icon.setAttribute("aria-hidden", "true");
+          badge.appendChild(icon);
+          badge.appendChild(document.createTextNode(" Validated"));
+          var what = el.querySelector(".kg-what");
+          if (what) {
+            var mark = what.querySelector(".kg-mark");
+            if (mark) {
+              what.insertBefore(badge, mark);
+            } else {
+              what.appendChild(document.createTextNode(" "));
+              what.appendChild(badge);
+            }
+          } else {
+            var count = el.querySelector(".kg-pill-count");
+            if (count && count.parentNode === el) {
+              count.insertAdjacentElement("afterend", badge);
+            } else {
+              el.appendChild(badge);
+            }
+          }
+        } else if (title) {
+          existing.title = title;
+        }
+        var oldTally = el.querySelector(".kg-tally");
+        if (oldTally) oldTally.remove();
+      } else if (existing) {
+        existing.remove();
+      }
     });
   }
 
@@ -845,6 +908,61 @@
       if (target && target.tagName === "DETAILS") {
         target.open = true;
       }
+      return;
+    }
+    var validateBtn = e.target.closest("[data-fact-validate]");
+    if (validateBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (validateBtn.disabled) return;
+      var factId = validateBtn.dataset.factValidate;
+      var currentlyValidated = validateBtn.dataset.validated === "1";
+      var action = currentlyValidated ? "unvalidate" : "validate";
+      var url = validateBtn.dataset.validateUrl || ("/taxonomy/fact/" + encodeFactIdPath(factId) + "/validate/");
+      var csrf = getCsrfToken();
+      var body = new FormData();
+      body.append("action", action);
+      if (csrf) body.append("csrfmiddlewaretoken", csrf);
+      var headers = { "X-Requested-With": "XMLHttpRequest", "Accept": "application/json" };
+      if (csrf) headers["X-CSRFToken"] = csrf;
+      validateBtn.disabled = true;
+      validateBtn.classList.add("is-busy");
+      var errHost = validateBtn.closest(".kg-collapsible-body") || validateBtn.closest(".kg");
+      var staleErr = errHost ? errHost.querySelector(".kg-validate-error") : null;
+      if (staleErr) staleErr.remove();
+      beginTabLoad();
+      fetch(inMode(url), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: headers,
+        body: body
+      }).then(function (res) {
+        if (res.redirected) throw new Error("redirect");
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok || !data || data.ok === false) {
+            throw new Error((data && data.error) || "Could not update validation.");
+          }
+          return data;
+        });
+      }).then(function (data) {
+        if (window.taxonomyClientCache) window.taxonomyClientCache.clear();
+        syncFactValidatedUI(factId, Boolean(data.validated), data.title || "");
+      }).catch(function (err) {
+        var msg = (err && err.message && err.message !== "redirect")
+          ? err.message
+          : "Could not update validation. Please try again.";
+        if (errHost) {
+          var note = document.createElement("p");
+          note.className = "kg-error kg-validate-error";
+          note.setAttribute("role", "alert");
+          note.textContent = msg;
+          errHost.prepend(note);
+        }
+      }).finally(function () {
+        validateBtn.disabled = false;
+        validateBtn.classList.remove("is-busy");
+        endTabLoad();
+      });
       return;
     }
     var editBtn = e.target.closest("[data-fact-edit]");

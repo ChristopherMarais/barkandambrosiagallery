@@ -992,6 +992,7 @@ def is_high_confidence(fact):
         getattr(fact, "level", "") == "high"
         or getattr(fact, "by_people", False)
         or getattr(fact, "corrected_at", None)
+        or getattr(fact, "validated", None)
         or signal_status == "confirmed"
     )
 
@@ -1469,7 +1470,7 @@ def hints(species, missing, genus_shares=None):
 
 
 def _flagged_facts_qs():
-    """Active non-removed facts with at least one KnowledgeVote(agrees=False) since the last live correction."""
+    """Active non-removed facts with at least one KnowledgeVote(agrees=False) since the last live correction or validation."""
     mine = KnowledgeEdit.objects.filter(fact=OuterRef("pk"))
     since = Q(corrected__isnull=True) | Q(votes__updated_at__gte=F("corrected"))
     asks = Q(votes__agrees=False) & since
@@ -1482,7 +1483,7 @@ def _flagged_facts_qs():
         )
         .annotate(
             corrected=Subquery(
-                mine.filter(kind=KnowledgeEdit.Kind.CORRECT, status__in=LIVE)
+                mine.filter(kind__in=(KnowledgeEdit.Kind.CORRECT, KnowledgeEdit.Kind.VALIDATE), status__in=LIVE)
                 .order_by("-decided_at", "-id")
                 .values("decided_at")[:1]
             )

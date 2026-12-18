@@ -2649,6 +2649,10 @@ def upload_predictions(request):
     Everything is checked first; if any row is wrong nothing is saved and each problem is listed.
     """
     context = {"max_mb": getattr(settings, "MAX_UPLOAD_SIZE_PREDICTIONS", 50 * 1024 * 1024) // (1024 * 1024)}
+    if request.user.is_superuser:
+        from .knowledge_models import KeyLogicRule
+
+        context["key_rules_active_count"] = KeyLogicRule.objects.filter(active=True).count()
     if request.method == "POST":
         csv_file = request.FILES.get("csv_file")
         limit = getattr(settings, "MAX_UPLOAD_SIZE_PREDICTIONS", 50 * 1024 * 1024)

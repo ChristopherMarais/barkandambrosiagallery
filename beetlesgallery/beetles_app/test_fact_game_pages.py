@@ -459,7 +459,7 @@ class PageTests(ReadingCase):
         row = self.hand(self.anna, fact_id="h2", source=SCHEDL)
         first = self.send("yes", row)
         card = first.json()["card"]
-        for part in ("Thank you. This fact is not settled yet.", "+45 pts", "you get 15 more pts", "Your answer", "Host plant = <i>Picea abies",
+        for part in ("Thank you. This fact is not validated yet.", "+45 pts", "you get 15 more pts", "Your answer", "Host plant = <i>Picea abies",
                      "No other reader has answered this one yet.", "Flag this fact for review"):
             self.assertIn(part, card)
         self.assertNotIn("See the facts on the species page", card)
@@ -467,14 +467,14 @@ class PageTests(ReadingCase):
         self.assertNotIn("went to the editors", card)
         self.assertIn("Source points", first.json()["reading"])
         again = self.send("absent", row).json()   # a second answer changes nothing and shows the first result
-        self.assertIn("Thank you. This fact is not settled yet.", again["card"])
+        self.assertIn("Thank you. This fact is not validated yet.", again["card"])
         self.assertEqual(again["events"], [])
         self.assertEqual((FactGameAnswer.objects.get().choice, FactGameReader.objects.get().points), ("yes", WORK))
         self.assertFalse(KnowledgeVote.objects.exists())
 
     def test_a_denial_of_a_fact_of_ours_says_where_it_went(self):
         card = self.card("no", "Abies alba", fact_id="h2", source=SCHEDL)
-        for part in ("Thank you. This fact is not settled yet.", "+45 pts", "Your answer and your note went to the editors"):
+        for part in ("Thank you. This fact is not validated yet.", "+45 pts", "Your answer and your note went to the editors"):
             self.assertIn(part, card)
         self.assertNotIn("Flag this fact", card)   # it is flagged
         self.assertEqual((KnowledgeVote.objects.get().reason, KnowledgeComment.objects.get().text), ("other", "The source says: Abies alba"))
@@ -485,9 +485,9 @@ class PageTests(ReadingCase):
         for pick, which, said in (
                 ("no", {"kind": "made", "says": ALBA}, ("Right. This was a check: we made this statement up.", "+45 pts")),
                 ("yes", {"kind": "made", "says": ALBA}, ("This was a check: we made this statement up.", "−45 pts", "add the fact on the species page")),
-                ("yes", {"kind": "settled", "fact_id": "h2", "source": SCHEDL}, ("Right. This was a check: this fact is settled.", "+45 pts")),
+                ("yes", {"kind": "settled", "fact_id": "h2", "source": SCHEDL}, ("Right. This was a check: this fact is validated.", "+45 pts")),
                 ("absent", {"kind": "settled", "fact_id": "h2", "source": SCHEDL},
-                 ("this fact is settled, an editor checked it.", "−45 pts", "Still sure? Flag this fact for review",
+                 ("this fact was validated by an editor.", "−45 pts", "Still sure? Flag this fact for review",
                   'data-testid="fg-flag"', "data-flag-fact-open", 'data-flag-reason="not_in_source"')),
                 ("yes", {"kind": "sure"}, ("Right. This was a check: we are fairly sure of this fact.", "+45 pts")),
                 ("no", {"kind": "sure"}, ("we are fairly sure the source says this", "it costs nothing", "0 pts", "Your answer went to the editors"))):
@@ -570,7 +570,7 @@ class PageTests(ReadingCase):
         for part in ("Your reading", '<dd><span class="digit-group">2</span></dd>',
                      '<dd><span class="digit-group">0</span> of <span class="digit-group">1</span></dd>',
                      "<dd>+15</dd>", "Not a proven reader yet", "you have 1",
-                     "<strong>+60 pts</strong> &middot; settled", "first +45 pts: an editor updated the fact", "<strong>−45 pts</strong> &middot; check",
+                     "<strong>+60 pts</strong> &middot; validated", "first +45 pts: validated or updated by an editor", "<strong>−45 pts</strong> &middot; check",
                      "no points", "Skipped", "Host plant: <i>Pinus radiata"):
             self.assertIn(part, page)
         self.assertEqual(scored(FactGameAnswer.objects.get(player=self.anna, kind="made", choice="yes")), COST)

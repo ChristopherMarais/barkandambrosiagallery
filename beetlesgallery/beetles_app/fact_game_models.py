@@ -18,9 +18,9 @@ from django.db import models
 class FactGameAnswer(models.Model):
     """One statement handed to one player, and what they answered. ``choice`` is empty until they did."""
     class Kind(models.TextChoices):   # what ``kind`` holds today: what the statement was when it was handed out
-        REAL = "real", "A fact of ours that is not settled"
+        REAL = "real", "A fact of ours that is not validated yet"
         MADE = "made", "Made up on purpose: a check"
-        SETTLED = "settled", "A settled fact: a check"
+        SETTLED = "settled", "A validated fact: a check"
         SURE = "sure", "A fact the release is sure of: a check that costs nothing"
 
     class Choice(models.TextChoices):   # what ``choice`` holds today
@@ -36,12 +36,12 @@ class FactGameAnswer(models.Model):
         HELD = "held", "Kept here, not sent: too many of the reader's checks were wrong"
 
     class Settled(models.TextChoices):
-        EDITOR = "editor", "An editor's update"
+        EDITOR = "editor", "Validated by an editor"
         READERS = "readers", "Readers agree"
 
     class Why(models.TextChoices):
-        UPDATED = "updated", "an editor updated the fact"
-        READERS = "readers", "readers settled it"
+        UPDATED = "updated", "validated or updated by an editor"
+        READERS = "readers", "validated by readers"
         RELEASE = "release", "a new release of the facts"
         MOVED = "moved", "other readers' answers changed"
 

@@ -5,6 +5,7 @@ Tests for Identification Key UI fixes, selective key-only cache invalidation,
 Uses strictly synthetic fictional taxa and facts (never real KG data or counts).
 """
 import ast
+from html.parser import HTMLParser
 from io import StringIO
 import json
 from pathlib import Path
@@ -96,10 +97,38 @@ def _make_fact(
     return fact
 
 
-class KeyUiAndStaticGuardTests(SimpleTestCase):
-    """Static checks for badge copy, .hidden cascade fix, dynamic CSRF/hydration JS, and dash-free UI copy."""
+class _JsonScriptExtractor(HTMLParser):
+    """Extract JSON payload text from a specific script id without script regexes."""
 
-    def test_template_has_in_development_badge_and_clean_meta_description(self):
+    def __init__(self, target_id):
+        super().__init__()
+        self.target_id = target_id
+        self._capture = False
+        self._chunks = []
+        self.found = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script" and dict(attrs).get("id") == self.target_id:
+            self._capture = True
+            self.found = True
+
+    def handle_data(self, data):
+        if self._capture:
+            self._chunks.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "script" and self._capture:
+            self._capture = False
+
+    @property
+    def text(self):
+        return "".join(self._chunks)
+
+
+class KeyUiAndStaticGuardTests(SimpleTestCase):
+    """Static checks for badge copy, .hidden cascade fix, loading spinner, copy clarity, and deploy warming."""
+
+    def test_template_has_in_development_badge_copy_clarity_and_loading_spinner(self):
         tpl = (ROOT / "templates" / "beetles" / "taxonomy_key.html").read_text(encoding="utf-8")
         match = re.search(
             r'<span[^>]*data-testid="tk-preview-badge"[^>]*>(.*?)</span>',
@@ -112,6 +141,20 @@ class KeyUiAndStaticGuardTests(SimpleTestCase):
         self.assertNotIn("Superuser preview", tpl)
         self.assertIn('json_script:"tk-initial-step"', tpl)
 
+        # Updated plain terminology & info dialog explanation
+        self.assertIn("Filter by description", tpl)
+        self.assertIn('placeholder="Search descriptions or states"', tpl)
+        self.assertIn('placeholder="Search species"', tpl)
+        self.assertIn('aria-label="Search likely species"', tpl)
+        self.assertIn("Terms in this description", tpl)
+        self.assertNotIn("Filter by any trait", tpl)
+        self.assertNotIn('placeholder="Filter species"', tpl)
+        self.assertNotIn("Matrix trait filter", tpl)
+
+        # Initial loading indicator stays visible when no warm payload is embedded
+        self.assertIn('class="tk-status-row{% if initial_step_payload %} hidden{% endif %}"', tpl)
+        self.assertIn("automatically calculates the ratios", tpl)
+
     def test_css_forces_hidden_and_hidden_attr_to_override_unlayered_display_rules(self):
         css = (ROOT / "static" / "css" / "taxonomy_key.css").read_text(encoding="utf-8")
         self.assertRegex(
@@ -119,7 +162,27 @@ class KeyUiAndStaticGuardTests(SimpleTestCase):
             r"\.tk-page\s+\.hidden\s*,\s*\.tk-page\s+\[hidden\]\s*\{[^}]*display:\s*none\s*!important\s*;",
         )
 
-    def test_js_uses_dynamic_csrf_abort_controller_tab_loading_and_embedded_hydration(self):
+    def test_region_navigation_tabs_use_distinct_underlined_menu_style_from_state_pills(self):
+        css = (ROOT / "static" / "css" / "taxonomy_key.css").read_text(encoding="utf-8")
+        tabs_match = re.search(r"\.tk-region-tabs\s*\{([^}]*)\}", css)
+        tab_match = re.search(r"\.tk-region-tab\s*\{([^}]*)\}", css)
+        active_match = re.search(r"\.tk-region-tab\.is-active\s*\{([^}]*)\}", css)
+        pill_match = re.search(r"\.tk-state-pill\s*\{([^}]*)\}", css)
+        self.assertIsNotNone(tabs_match)
+        self.assertIsNotNone(tab_match)
+        self.assertIsNotNone(active_match)
+        self.assertIsNotNone(pill_match)
+
+        self.assertIn("border-bottom: 1px solid var(--color-gray-200)", tabs_match.group(1))
+        self.assertIn("flex-wrap: nowrap", tabs_match.group(1))
+        self.assertIn("border-bottom: 2px solid transparent", tab_match.group(1))
+        self.assertIn("background: transparent", tab_match.group(1))
+        self.assertNotIn("9999px", tab_match.group(1))
+        self.assertIn("border-bottom-color: var(--color-gray-900)", active_match.group(1))
+        self.assertIn("background: transparent", active_match.group(1))
+        self.assertIn("border-radius: 9999px", pill_match.group(1))
+
+    def test_js_uses_dynamic_csrf_abort_controller_pageshow_guard_and_description_copy(self):
         js = (ROOT / "static" / "js" / "taxonomy_key.js").read_text(encoding="utf-8")
         self.assertIn("function getCsrfToken()", js)
         self.assertIn('meta[name="csrf-token"]', js)
@@ -131,6 +194,33 @@ class KeyUiAndStaticGuardTests(SimpleTestCase):
         self.assertIn("window.setTabLoading", js)
         self.assertIn("function readEmbeddedInitialStep()", js)
         self.assertIn('document.getElementById("tk-initial-step")', js)
+
+        # pageshow must ONLY clear loading on bfcache restore when no request is in flight
+        self.assertIn('window.addEventListener("pageshow", function (event)', js)
+        self.assertIn("if (event.persisted && !state.activeController)", js)
+
+        # Description copy, search copy, and auto-ratio size measurements UI
+        self.assertIn('plural(catalog.length, "description", "descriptions")', js)
+        self.assertIn("No descriptions match this search.", js)
+        self.assertIn("No species match this search.", js)
+        self.assertNotIn("No traits match this filter.", js)
+        self.assertNotIn("No species match this filter.", js)
+        self.assertIn("function renderSizeMeasurementsCard(", js)
+        self.assertIn("Auto-calculated: ", js)
+        self.assertIn("Apply measurements", js)
+
+    def test_deploy_and_staging_scripts_queue_warm_key_cache_async(self):
+        repo_root = Path(settings.BASE_DIR)
+        for rel in (
+            Path("scripts") / "staging_deploy.sh",
+            Path("scripts") / "staging_refresh.sh",
+            Path(".github") / "workflows" / "deploy.yml",
+        ):
+            text = (repo_root / rel).read_text(encoding="utf-8")
+            with self.subTest(file=rel.as_posix()):
+                self.assertIn("warm_key_cache --async", text)
+                self.assertLess(text.index("warm_taxonomy_cache --async"), text.index("warm_key_cache --async"))
+        self.assertEqual(builder.CACHE_TTL_SECONDS, 7 * 86400)
 
     def test_zero_dashes_in_key_ui_copy(self):
         tpl = (ROOT / "templates" / "beetles" / "taxonomy_key.html").read_text(encoding="utf-8")
@@ -499,21 +589,22 @@ class KeyCachingWarmAndFirstPaintTests(PageBehaviourCase):
         self.assertIn('data-testid="tk-preview-badge">In development</span>', cold_html)
         self.assertNotIn("Superuser preview", cold_html)
         self.assertNotIn('id="tk-initial-step"', cold_html)
+        # Cold page starts with #tk-loading visible (no hidden class)
+        self.assertIn('<div id="tk-loading" class="tk-status-row" role="status"', cold_html)
         self.assertEqual(mock_async.call_count, 1)
+        self.assertEqual(mock_async.call_args.kwargs.get("countdown"), 15)
 
-        # Warm the cache; GET /tools/key/ now embeds #tk-initial-step with valid root couplet JSON
+        # Warm the cache; GET /tools/key/ now embeds #tk-initial-step and hides #tk-loading initially
         builder.warm_key_cache()
         warm_resp = self.client.get(url)
         self.assertEqual(warm_resp.status_code, 200)
         warm_html = warm_resp.content.decode("utf-8")
         self.assertIn('id="tk-initial-step"', warm_html)
-        match = re.search(
-            r'<script id="tk-initial-step" type="application/json">(.*?)</script>',
-            warm_html,
-            flags=re.DOTALL,
-        )
-        self.assertIsNotNone(match)
-        embedded = json.loads(match.group(1))
+        self.assertIn('<div id="tk-loading" class="tk-status-row hidden" hidden role="status"', warm_html)
+        extractor = _JsonScriptExtractor("tk-initial-step")
+        extractor.feed(warm_html)
+        self.assertTrue(extractor.found)
+        embedded = json.loads(extractor.text)
         self.assertEqual(embedded["remaining_count"], 4)
         self.assertIsNotNone(embedded["couplet"])
 
@@ -539,28 +630,39 @@ class KeyCachingWarmAndFirstPaintTests(PageBehaviourCase):
         self.assertIn("Queued warm_taxonomy_key_cache_task", out_async.getvalue())
         self.assertIsNone(builder.peek_cached_initial_step())
 
-        # Synchronous CLI warms global all, global keys_only, and all subfamilies
+        # Default synchronous CLI warms global all + all subfamilies (skipping unused keys_only)
         out_sync = StringIO()
         call_command("warm_key_cache", stdout=out_sync)
         self.assertIn("Warmed identification key cache:", out_sync.getvalue())
         self.assertIn("4 species", out_sync.getvalue())
         self.assertIn("2 subfamilies", out_sync.getvalue())
+        self.assertIn("1 global modes", out_sync.getvalue())
 
-        # Verify every warmed target now hits cache with 0 DB queries
+        # Verify warmed targets hit cache with 0 DB queries while keys_only stays skipped by default
         builder.clear_local_cache()
         with CaptureQueriesContext(connection) as q_warm:
             self.assertIsNotNone(builder.peek_cached_initial_step(scope="", source_mode="all"))
-            self.assertIsNotNone(builder.peek_cached_initial_step(scope="", source_mode="keys_only"))
+            self.assertIsNone(builder.peek_cached_initial_step(scope="", source_mode="keys_only"))
             self.assertIsNotNone(builder.peek_cached_initial_step(scope="subfamily:Alphininae", source_mode="all"))
             self.assertIsNotNone(builder.peek_cached_initial_step(scope="subfamily:Betinae", source_mode="all"))
-            self.assertEqual(builder.evaluate_step(scope="", source_mode="keys_only")["remaining_count"], 3)
         self.assertEqual(len(q_warm), 0)
 
-        # Direct task invocation also works cleanly
+        # Optional --include-keys-only warms legacy keys_only mode too; --no-keys-only stays accepted
+        out_both = StringIO()
+        call_command("warm_key_cache", "--include-keys-only", stdout=out_both)
+        self.assertIn("2 global modes", out_both.getvalue())
+        self.assertIsNotNone(builder.peek_cached_initial_step(scope="", source_mode="keys_only"))
+        self.assertEqual(builder.evaluate_step(scope="", source_mode="keys_only")["remaining_count"], 3)
+
+        out_compat = StringIO()
+        call_command("warm_key_cache", "--no-keys-only", stdout=out_compat)
+        self.assertIn("1 global modes", out_compat.getvalue())
+
+        # Direct task invocation defaults to 1 global mode (all)
         summary = tasks.warm_taxonomy_key_cache_task()
         self.assertEqual(summary["global_species"], 4)
         self.assertEqual(summary["subfamilies_warmed"], 2)
-        self.assertEqual(summary["modes_warmed"], 2)
+        self.assertEqual(summary["modes_warmed"], 1)
 
     def test_debounced_schedule_key_warm_respects_setting_and_debounce(self):
         from beetlesgallery.beetles_app import tasks
