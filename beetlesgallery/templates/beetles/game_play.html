@@ -2333,7 +2333,7 @@
       saveSessionStats();
       if (payload && payload.card) {
         lastMixedReviewKind = kind;
-        pushMixedHistory({ kind, rowId: (info && info.rowId) || "", html: payload.card });
+        pushMixedHistory({ kind, rowId: (info && info.rowId) || (payload.row_id || payload.id) || "", html: payload.card });
       }
       if (payload && payload.celebrate) {
         confetti(payload.celebrate.kind, payload.celebrate.size, payload.celebrate.colour);
@@ -2350,6 +2350,7 @@
     noteAnswerForBreak();
     bumpCombo(!skipped);
     updateBack();
+    if (mixedMorphHost && typeof mixedMorphHost.syncBackButton === "function") mixedMorphHost.syncBackButton();
     ((payload && payload.events) || []).forEach((ev) => { recordSessionEvent(ev); toast(ev); });
   }
   const mixedMorphHost = (window.MorphGameCard && $("mixed-extra") && $("mixed-extra-inner"))
@@ -3614,7 +3615,7 @@
     lastMixedReviewKind = "classic";
     pushMixedHistory({ kind: "classic", review });
   }
-  function updateBack() { setOff($("back"), busy || !hasMixedPrevious()); }
+  function updateBack() { setOff($("back"), busy || !hasMixedPrevious({ onResult: phase === "review" })); }
   async function showClassicPrevious() {
     if (!previous && previousUrl) {
       try {
@@ -3639,7 +3640,7 @@
   }
   async function showPrevious() {
     if (busy) return false;   // never over a review in progress
-    return openMixedPrevious();
+    return openMixedPrevious({ onResult: phase === "review" });
   }
   // One of Back's photos (round 7): built as the review's own, in a frame that zooms (scroll, pinch, double-click,
   // drag), the small crop first and the sharp one after it; the names, marks, hover and whole photo are the review's.

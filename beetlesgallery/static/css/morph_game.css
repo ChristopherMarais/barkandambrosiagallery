@@ -641,12 +641,6 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
     border-color: #e5e7eb;
     cursor: default;
 }
-.mg-previous-dialog { width: min(50rem, calc(100vw - 1.5rem)); max-height: min(88vh, 46rem); }
-.mg-previous-body { padding: 0; }
-.mg-previous-body .mg-play-grid { height: auto; }
-.mg-previous-body .mg-area-media,
-.mg-previous-body .mg-area-prompt,
-.mg-previous-body .mg-area-side { border-left: 0; }
 
 /* Morphology Picker responsive multi-select photo grid (4, 6, or 9 tiles) */
 .mg-match-toolbar { display: flex; align-items: center; justify-content: flex-end; margin-bottom: 0.5rem; position: relative; z-index: 6; }
@@ -672,8 +666,8 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
 .mg-match-frame { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; background: #f3f4f6; overflow: hidden; }
 .mg-match-frame > img { display: block; width: 100%; height: 100%; object-fit: contain; filter: var(--mg-photo-filter, none); transition: opacity 0.15s ease; }
 /* Shrink-wrapped canvas on Match result tiles so consensus pins stay on the beetle, not grey letterbox bars */
-.mg-match-canvas { position: relative; display: inline-flex; align-items: center; justify-content: center; max-width: 100%; max-height: 100%; line-height: 0; }
-.mg-match-canvas img { display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; filter: var(--mg-photo-filter, none); }
+.mg-match-canvas { position: relative; display: flex; align-items: center; justify-content: center; width: auto; height: auto; min-width: 0; min-height: 0; max-width: 100%; max-height: 100%; overflow: hidden; line-height: 0; }
+.mg-match-canvas img { display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; filter: var(--mg-photo-filter, none); }
 .mg-match-check { position: absolute; right: 0.45rem; bottom: 0.45rem; z-index: 3; display: none; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 9999px; background: #4b5563; color: #fff; font-size: 0.75rem; pointer-events: none; }
 .mg-match-tile:has(input:checked) .mg-match-check { display: inline-flex; }
 .mg-tile-nv-badge { display: inline-flex; align-items: center; padding: 0.1rem 0.4rem; border-radius: 9999px; background: rgba(55, 65, 81, 0.9); color: #fff; font-size: 0.625rem; font-weight: 600; line-height: 1.25; white-space: nowrap; }
@@ -749,7 +743,7 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
 .mg-match-result-tile.is-mine:not(.is-target) { border-color: #dc2626; background: #fef2f2; }
 .mg-match-result-tile.is-not-visible:not(.is-target) { border-style: dashed; border-color: #9ca3af; background: #f9fafb; }
 .mg-match-result-tile.is-not-visible .mg-match-frame img { opacity: 0.55; }
-.mg-match-result-meta { padding: 0.45rem 0.6rem; display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; font-size: 0.8125rem; color: #374151; overflow-wrap: anywhere; }
+.mg-match-result-meta { flex: none; padding: 0.45rem 0.6rem; display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; font-size: 0.8125rem; color: #374151; overflow-wrap: anywhere; }
 .mg-match-result-species { font-weight: 600; color: #111827; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
 .mg-match-result-species a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .mg-match-result-state { font-size: 0.75rem; color: #4b5563; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
@@ -759,6 +753,7 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
 .mg-pill--mine { background: #bbf7d0; color: #166534; }
 .mg-pill--mine-wrong { background: #fee2e2; color: #991b1b; }
 .mg-pill--nv { background: #e5e7eb; color: #374151; }
+.mg-pill--missed { background: #f0fdf4; color: #166534; border: 1px dashed #86efac; }
 .mg-pill--flagged { background: #fef3c7; color: #92400e; }
 
 /* Canonical fact flag trigger row on result card */
@@ -888,6 +883,10 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
         max-height: calc(100vh - 14rem);
         max-height: calc(100dvh - 14rem);
     }
+    .mg-play-grid--match .mg-area-media {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
     .mg-play-grid--match .mg-match-grid {
         flex: 1 1 0;
         min-height: 0;
@@ -903,6 +902,13 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
         grid-template-rows: repeat(3, minmax(0, 1fr));
         gap: 0.5rem;
     }
+    .mg-play-grid--match .mg-match-grid--results {
+        flex: 1 0 auto;
+        grid-template-rows: repeat(2, minmax(min-content, 1fr));
+    }
+    .mg-play-grid--match .mg-match-grid--9.mg-match-grid--results {
+        grid-template-rows: repeat(3, minmax(min-content, 1fr));
+    }
     .mg-play-grid--match .mg-match-tile,
     .mg-play-grid--match .mg-match-result-tile {
         min-height: 0;
@@ -917,4 +923,82 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
     .mg-play-grid--match .mg-match-grid--9 .mg-match-frame {
         max-height: calc((100dvh - 18.5rem) / 3);
     }
+    .mg-play-grid--match .mg-match-result-tile .mg-match-frame {
+        min-height: 6.5rem;
+    }
+    .mg-play-grid--match .mg-match-grid--9 .mg-match-result-tile .mg-match-frame {
+        min-height: 5.25rem;
+    }
+    .mg-play-grid--match .mg-match-grid--9 .mg-match-result-meta {
+        padding: 0.35rem 0.5rem;
+    }
+}
+
+/* Previous round modal overrides: sit after .mg-dialog and @media (min-width: 64rem) so
+   #mg-previous-dialog keeps its wide width and stacks cleanly in one column with visible 4:3 photos */
+.mg-previous-dialog {
+    width: min(50rem, calc(100vw - 1.5rem));
+    max-height: min(88vh, 46rem);
+}
+.mg-previous-body {
+    padding: 0;
+    gap: 0;
+}
+.mg-previous-body .mg-card {
+    flex: none;
+    height: auto;
+}
+.mg-previous-body .mg-play-grid,
+.mg-previous-body .mg-play-grid--locate,
+.mg-previous-body .mg-play-grid--match {
+    flex: none;
+    height: auto;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas:
+        "prompt"
+        "media"
+        "side";
+    align-content: start;
+}
+.mg-previous-body .mg-area-prompt,
+.mg-previous-body .mg-area-media,
+.mg-previous-body .mg-area-side {
+    border-left: 0;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    padding: 0.75rem 1.25rem;
+}
+.mg-previous-body .mg-play-grid--match .mg-match-grid,
+.mg-previous-body .mg-play-grid--match .mg-match-grid--results,
+.mg-previous-body .mg-play-grid--match .mg-match-grid--4,
+.mg-previous-body .mg-play-grid--match .mg-match-grid--6,
+.mg-previous-body .mg-play-grid--match .mg-match-grid--9,
+.mg-previous-body .mg-play-grid--match .mg-match-grid--9.mg-match-grid--results {
+    flex: none;
+    grid-template-rows: auto;
+}
+.mg-previous-body .mg-play-grid--match .mg-match-result-tile {
+    height: auto;
+}
+.mg-previous-body .mg-play-grid--match .mg-match-frame,
+.mg-previous-body .mg-play-grid--match .mg-match-grid--9 .mg-match-frame,
+.mg-previous-body .mg-play-grid--match .mg-match-result-tile .mg-match-frame,
+.mg-previous-body .mg-play-grid--match .mg-match-grid--9 .mg-match-result-tile .mg-match-frame {
+    flex: 0 0 auto;
+    aspect-ratio: 4 / 3;
+    height: auto;
+    min-height: 7.5rem;
+    max-height: 15rem;
+    width: 100%;
+}
+.mg-previous-body .mg-play-grid--locate .mg-photo-wrap {
+    flex: none;
+    height: auto;
+    min-height: 14rem;
+}
+.mg-previous-body .mg-play-grid--locate .mg-photo-img {
+    max-height: 22rem;
 }
