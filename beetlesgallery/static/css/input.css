@@ -382,10 +382,12 @@
         margin-bottom: 0;
     }
     .btn-info-icon {
-        @apply inline-flex items-center justify-center rounded-lg bg-white border border-gray-300 text-gray-700 shadow-xs transition hover:bg-gray-50 hover:text-black shrink-0;
+        @apply inline-flex items-center justify-center rounded-full bg-transparent text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 shrink-0;
         width: 2.25rem;
         height: 2.25rem;
         padding: 0;
+        border: 0;
+        box-shadow: none;
     }
     .btn-info-icon i {
         display: flex;

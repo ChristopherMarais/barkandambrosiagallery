@@ -41,9 +41,9 @@
       {% if available %}
       <button type="button" id="fg-history-btn" data-testid="fg-history-btn"
         data-info-dialog-open="fg-history-dialog" aria-haspopup="dialog" aria-controls="fg-history-dialog"
-        class="btn-secondary btn-info-icon h-9 w-9 p-0 justify-center hit-area"
+        class="btn-secondary h-9 w-9 p-0 justify-center shrink-0 hit-area"
         title="Reading stats and recent answers" aria-label="Reading stats and recent answers">
-        <i class="fi fi-rr-stats text-base" aria-hidden="true"></i>
+        <i class="fi fi-rr-stats text-base leading-none" aria-hidden="true"></i>
       </button>
       {% endif %}
       {% include "beetles/includes/info_button.html" with dialog_id="fg-info-dialog" btn_id="fg-info-btn" testid="fg-info-btn" label="How Fact Check works" %}
