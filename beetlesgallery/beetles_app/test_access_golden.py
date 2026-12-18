@@ -90,6 +90,7 @@ PARAMS = {
     "game_player_expertise": lambda f, who: {"user_id": f["player"]},
     "game_player_report": lambda f, who: {"user_id": f["player"]},
     "game_round_review": lambda f, who: {"round_id": f["rounds"][who]},
+    "game_sitting_review": lambda f, who: {"mode": "orient", "anchor_id": 999999},
     "game_answer": lambda f, who: {"round_id": f["rounds"][who]},
     "game_upcoming": lambda f, who: {"round_id": f["rounds"][who]},
     "game_prepare": lambda f, who: {"round_id": f["rounds"][who]},

@@ -684,7 +684,7 @@ modal.renderLossesModal(body, {
   tip: "In Aspect, pick Unclear whenever the beetle's aspect is ambiguous rather than guessing.",
 });
 const t1 = body.textContent;
-assert(t1.includes("1 checked beetle"), "Case 1 subtitle: " + t1);
+assert(!t1.includes("checked beetle") && !t1.includes("this session"), "Case 1 must omit redundant subtitle: " + t1);
 assert(t1.includes("Points lost by game mode"), "Case 1 chart label: " + t1);
 assert(t1.includes("Aspect"), "Case 1 mode name: " + t1);
 assert(t1.includes("\u22124.5 pts (100%)"), "Case 1 -4.5 pts (100%): " + t1);
@@ -731,7 +731,7 @@ modal.renderLossesModal(body, {
   tip: "In Aspect, pick Unclear whenever the beetle's aspect is ambiguous rather than guessing.",
 });
 const t2 = body.textContent;
-assert(t2.includes("3 checked beetles"), "Case 2 subtitle: " + t2);
+assert(!t2.includes("checked beetles") && !t2.includes("this session"), "Case 2 must omit redundant subtitle: " + t2);
 assert(t2.includes("Aspect"), "Case 2 Aspect bar: " + t2);
 assert(findByTestId(body, "loss-mode-orient"), "Case 2 missing orient bar");
 assert(!findByTestId(body, "loss-mode-classify"), "Case 2 must omit 0-loss Naming mode");
@@ -763,7 +763,7 @@ modal.renderLossesModal(body, {
   tip: "In Fact Check, confirm both the species name and the exact value in the linked publication before submitting.",
 });
 const t3 = body.textContent;
-assert(t3.includes("3 checked items"), "Case 3 checked items: " + t3);
+assert(!t3.includes("checked items") && !t3.includes("this session"), "Case 3 must omit redundant subtitle: " + t3);
 assert(t3.includes("Fact Check") && t3.includes("Morphology Map") && t3.includes("Morphology Picker"), "Case 3 modes: " + t3);
 assert(t3.includes("\u221245 pts (64%)"), "Case 3 Fact Check pts/share: " + t3);
 assert(findByTestId(body, "loss-bar-source").classList.contains("gem-loss-bar-fill--top"), "Case 3 source is top");

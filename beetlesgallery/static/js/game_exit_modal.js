@@ -165,14 +165,6 @@
     var nounSingle = nonBeetle ? "item" : "beetle";
     var nounPlural = nonBeetle ? "items" : "beetles";
 
-    if (answersCount > 0) {
-      bodyEl.appendChild(el(
-        "p",
-        "gem-sub",
-        formatNum(answersCount) + " checked " + (answersCount === 1 ? nounSingle : nounPlural) + " \u00b7 this session"
-      ));
-    }
-
     if (lostTotal <= 0 && wrongTotal <= 0) {
       var rowOk = el("div", "gem-loss-status-row");
       var ok = el("p", "gem-loss-ok");
