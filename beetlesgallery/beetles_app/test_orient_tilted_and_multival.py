@@ -527,19 +527,24 @@ class MultiValidateStrictGatingAndOrientationTests(PageBehaviourCase):
         return {str(i.pk) for i in res.context["page"].object_list}, res
 
     def test_strict_gating_requires_both_species_and_orientation_on_every_boxed_roi(self):
-        # 1. Species + saved orientation -> INCLUDED
+        # 1. Real species + saved aspect -> INCLUDED
         img_saved = make_image(image_institution="UF")
         make_beetle(image=img_saved, bbox="unvalidated", taxon=self.taxon, aspect="dorsal+lateral")
 
-        # 2. AI species prediction (no roi.taxon) + settled orientation proposal (blank aspect) -> INCLUDED
-        img_suggested = make_image(image_institution="BYU")
-        roi_suggested = make_beetle(image=img_suggested, bbox="unvalidated", taxon=None, aspect="")
-        ModelPrediction.objects.create(
-            roi=roi_suggested, valid_species_id="MV-1", taxon=self.taxon, confidence=0.91, model_name="ibbi",
-        )
-        self._settle_orient(roi_suggested, "dorsal+lateral")
+        # 1b. Real species + settled Aspect game proposal (blank aspect) -> INCLUDED
+        img_settled_aspect = make_image(image_institution="BYU")
+        roi_settled_aspect = make_beetle(image=img_settled_aspect, bbox="unvalidated", taxon=self.taxon, aspect="")
+        self._settle_orient(roi_settled_aspect, "dorsal+lateral")
 
-        # 3. Trusted game species proposal (no taxon, no AI pred) + saved orientation -> INCLUDED
+        # 2. Unnamed ROI with AI species prediction + settled aspect proposal -> EXCLUDED (strict species baseline)
+        img_ai_only = make_image(image_institution="BYU")
+        roi_ai_only = make_beetle(image=img_ai_only, bbox="unvalidated", taxon=None, aspect="")
+        ModelPrediction.objects.create(
+            roi=roi_ai_only, valid_species_id="MV-1", taxon=self.taxon, confidence=0.91, model_name="ibbi",
+        )
+        self._settle_orient(roi_ai_only, "dorsal+lateral")
+
+        # 3. Unnamed ROI with trusted game species proposal + saved aspect -> EXCLUDED (strict species baseline)
         img_game_sp = make_image(image_institution="FSCA")
         roi_game_sp = make_beetle(image=img_game_sp, bbox="unvalidated", taxon=None, aspect="lateral")
         expert = User.objects.create_user("mv_species_expert", password="pw")
@@ -569,15 +574,20 @@ class MultiValidateStrictGatingAndOrientationTests(PageBehaviourCase):
             species="affinis",
         )
 
-        # 4. Species ONLY (no orientation, no proposal) -> EXCLUDED
+        # 4. Species ONLY (no aspect, no proposal) -> EXCLUDED
         img_no_orient = make_image()
         make_beetle(image=img_no_orient, bbox="unvalidated", taxon=self.taxon, aspect="")
 
-        # 5. Orientation ONLY (no species, no AI pred, no game proposal) -> EXCLUDED
+        # 5. Aspect ONLY (no species) -> EXCLUDED
         img_no_species = make_image()
         make_beetle(image=img_no_species, bbox="unvalidated", taxon=None, aspect="dorsal")
 
-        # 6. 2 boxed ROIs: ROI 1 has both, ROI 2 lacks orientation -> EXCLUDED
+        # 5b. Taxon with blank scientific_name -> EXCLUDED
+        blank_taxon = make_taxon(valid_species_id="MV-BLANK", scientific_name="")
+        img_blank_sci = make_image()
+        make_beetle(image=img_blank_sci, bbox="unvalidated", taxon=blank_taxon, aspect="dorsal")
+
+        # 6. 2 boxed ROIs: ROI 1 has both, ROI 2 lacks aspect -> EXCLUDED
         img_partial_orient = make_image()
         make_beetle(image=img_partial_orient, bbox="unvalidated", taxon=self.taxon, aspect="dorsal")
         make_beetle(image=img_partial_orient, bbox="unvalidated", taxon=self.taxon, aspect="")
@@ -596,16 +606,15 @@ class MultiValidateStrictGatingAndOrientationTests(PageBehaviourCase):
         listed_ids, res = self._listed()
         self.assertEqual(
             listed_ids,
-            {str(img_saved.pk), str(img_suggested.pk), str(img_game_sp.pk)},
+            {str(img_saved.pk), str(img_settled_aspect.pk)},
         )
         html = res.content.decode("utf-8")
         self.assertIn("ready to validate", html)
-        self.assertIn('<dt>Orientation</dt>', html)
-        self.assertIn('data-testid="bulk-orientation"', html)
+        self.assertIn("<dt>Aspect</dt>", html)
+        self.assertNotIn("<dt>Orientation</dt>", html)
+        self.assertIn('data-testid="bulk-aspect"', html)
         self.assertIn("Tilted: Dorsal + Lateral", html)
         self.assertIn("Player suggestion", html)
-        self.assertIn('data-testid="bulk-species-suggestion"', html)
-        self.assertIn("AI suggestion", html)
 
     def test_mass_validate_applies_settled_orientation_proposal_and_records_review(self):
         long_tilted = "lateral+posterior+ventral"
@@ -680,6 +689,10 @@ class MultiValidateStrictGatingAndOrientationTests(PageBehaviourCase):
         roi.refresh_from_db()
         self.assertEqual(roi.aspect, "dorsal+posterior")
         self.assertTrue(OrientReview.objects.filter(roi=roi, decision=OrientReview.Decision.ACCEPTED).exists())
+        self.assertEqual(
+            roi.history.first().history_change_reason,
+            "Multi-validate: confirmed Aspect game proposal",
+        )
 
         # Direct inline update to 25-char tilted angle and cardinal angle
         upd_res = self.client.post(
@@ -698,12 +711,15 @@ class MultiValidateStrictGatingAndOrientationTests(PageBehaviourCase):
         roi.refresh_from_db()
         self.assertEqual(roi.aspect, "frontal")
 
-    def test_bulk_validate_details_modal_displays_readonly_orientation_phrase_without_edit_controls(self):
+    def test_bulk_validate_details_opens_specimen_page_directly_without_modal(self):
         src = (TEMPLATES / "bulk_validate.html").read_text(encoding="utf-8")
-        # Read-only single phrase row in Details modal; zero inline orientation editing controls or innerHTML
-        self.assertIn("function formatModalOrientation(", src)
-        self.assertIn("bv-modal-orient-current", src)
+        results_src = (TEMPLATES / "includes" / "bulk_validate_results.html").read_text(encoding="utf-8")
+        # Legacy Details modal and inline orientation editing UI are completely gone; zero innerHTML
         for forbidden in (
+            "bulk-roi-detail-modal",
+            "bv-modal-backdrop",
+            "formatModalOrientation",
+            "bv-modal-orient-current",
             "buildOrientationSection",
             "bv-orient-pills",
             "bv-orient-pill",
@@ -713,29 +729,6 @@ class MultiValidateStrictGatingAndOrientationTests(PageBehaviourCase):
             "data-orient-choice",
             "innerHTML",
         ):
-            self.assertNotIn(forbidden, src, f"bulk_validate.html must not render editable orientation UI: {forbidden}")
-
-        node = shutil.which("node")
-        if node:
-            extractor = _InlineScriptExtractor()
-            extractor.feed(src)
-            main_js = max(extractor.scripts, key=len)
-            fmt_fn = main_js[
-                main_js.index("function formatModalOrientation("):main_js.index("function addRow(")
-            ]
-            probe = fmt_fn + r"""
-            process.stdout.write(JSON.stringify({
-                saved: formatModalOrientation({ aspect: 'dorsal', aspect_label: 'Dorsal', orient_proposal: null }),
-                tilted: formatModalOrientation({ aspect: 'dorsal+lateral', aspect_label: 'Tilted: Dorsal + Lateral' }),
-                playerProp: formatModalOrientation({ aspect: '', aspect_label: '', orient_proposal: { aspect: 'dorsal+posterior', label: 'Tilted: Dorsal + Posterior', proven: false } }),
-                expertProp: formatModalOrientation({ aspect: '', aspect_label: '', orient_proposal: { aspect: 'lateral', label: 'Lateral', proven: true } }),
-                empty: formatModalOrientation({ aspect: '', aspect_label: '', orient_proposal: null }),
-            }));
-            """
-            run = subprocess.run([node, "-e", probe], check=True, capture_output=True, text=True)
-            out = json.loads(run.stdout)
-            self.assertEqual(out["saved"], "Dorsal")
-            self.assertEqual(out["tilted"], "Tilted: Dorsal + Lateral")
-            self.assertEqual(out["playerProp"], "Tilted: Dorsal + Posterior (Player suggestion)")
-            self.assertEqual(out["expertProp"], "Lateral (Expert-backed)")
-            self.assertEqual(out["empty"], "Not set")
+            self.assertNotIn(forbidden, src, f"bulk_validate.html must not render Details modal or editable orientation UI: {forbidden}")
+        self.assertIn("{% url 'beetle_detail' image.primary_roi.pk %}", results_src)
+        self.assertIn('target="_blank" rel="noopener"', results_src)

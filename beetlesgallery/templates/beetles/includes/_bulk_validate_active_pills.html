@@ -30,33 +30,15 @@
     </a>
   {% endif %}
 
-  {% if types_only %}
-    <a href="?{% remove_filter 'types' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-      Type specimens only<span class="ml-1 text-gray-600">&times;</span>
+  {% if upload_source %}
+    <a href="?{% if upload_source_has_legacy %}{{ clear_upload_source_query }}{% else %}{% remove_filter 'upload_source' %}{% endif %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+      Upload source: {{ upload_source_label }}<span class="ml-1 text-gray-600">&times;</span>
     </a>
   {% endif %}
 
-  {% if named_only %}
-    <a href="?{% remove_filter 'named' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-      Has species name<span class="ml-1 text-gray-600">&times;</span>
-    </a>
-  {% endif %}
-
-  {% if from_ai %}
-    <a href="?{% remove_filter 'from_ai' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-      Added via AI identification<span class="ml-1 text-gray-600">&times;</span>
-    </a>
-  {% endif %}
-
-  {% if overlapping_rois %}
-    <a href="?{% remove_filter 'overlapping_rois' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-      Heavily overlapping ROIs<span class="ml-1 text-gray-600">&times;</span>
-    </a>
-  {% endif %}
-
-  {% if low_ai_confidence %}
-    <a href="?{% remove_filter 'low_ai_confidence' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-      Low AI confidence (&lt; {{ ai_max_conf_pct }}%)<span class="ml-1 text-gray-600">&times;</span>
+  {% if roi_filter %}
+    <a href="?{% if roi_filter_has_legacy %}{{ clear_roi_filter_query }}{% else %}{% remove_filter 'roi_filter' %}{% endif %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+      ROIs: {{ roi_filter_label }}<span class="ml-1 text-gray-600">&times;</span>
     </a>
   {% endif %}
 

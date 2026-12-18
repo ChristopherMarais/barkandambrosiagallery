@@ -138,13 +138,13 @@ class BulkValidateAiSuggestionsAndModalTests(PageBehaviourCase):
         self.assertEqual(r2["ai_suggestions"], [])
         self.assertEqual(all(v == "" for v in r2["taxonomy_urls"].values()), True)
 
-    def test_bulk_validate_template_uses_shared_roi_boxes_empty_state_modal_chrome_and_select_chevrons(self):
+    def test_bulk_validate_template_uses_shared_roi_boxes_empty_state_direct_detail_link_and_select_chevrons(self):
         ready_image = make_image(
             image_width=2400,
             image_height=1800,
             thumb_small="thumbnails/aa/bb/test_ready_96.webp",
         )
-        make_beetle(
+        ready_roi = make_beetle(
             image=ready_image,
             taxon=self.ferr,
             bbox="unvalidated",
@@ -153,41 +153,25 @@ class BulkValidateAiSuggestionsAndModalTests(PageBehaviourCase):
         )
         html = self.client.get(reverse("bulk_validate"), {"ssr": "1"}).content.decode()
 
-        # Shared ROI box CSS on cards and modal, with sharp square corners (only detail page uses rounded corners)
+        # Shared ROI box CSS on cards with sharp square corners (only detail page uses rounded corners)
         self.assertIn(".roi-box {", html)
         self.assertIn(".roi-box-current {", html)
-        self.assertIn(".bv-img-frame .roi-box,\n  .bv-modal-roi-box {\n    border-radius: 0;", html)
+        self.assertIn(".bv-img-frame .roi-box {\n    border-radius: 0;", html)
         self.assertIn('<span class="roi-box"', html)
         self.assertNotIn("outline-solid outline-1 outline-gray-900", html)
-        self.assertIn("'roi-box bv-modal-roi-box'", html)
-        self.assertIn("b.node.classList.toggle('roi-box-current', active)", html)
 
-        # Standardized modal chrome & icon close button
-        self.assertIn("background: rgba(17, 24, 39, 0.5);", html)
-        self.assertIn("backdrop-filter: blur(4px);", html)
-        self.assertIn("border-radius: 0.75rem;", html)
-        close_start = html.index('id="bv-modal-close"')
-        close_tag = html[html.rfind("<button", 0, close_start):html.index("</button>", close_start) + 9]
-        self.assertIn('aria-label="Close"', close_tag)
-        self.assertIn("hit-area", close_tag)
-        self.assertIn("fi-rr-cross", close_tag)
-
-        # Canonical AI suggestion card (no legacy .bv-pred-row / amber row) and safe DOM construction
+        # Details links directly to Specimen Detail in a new tab; legacy popup modal removed completely
+        self.assertIn(f'href="{reverse("beetle_detail", args=[ready_roi.pk])}"', html)
+        self.assertNotIn("bulk-roi-detail-modal", html)
+        self.assertNotIn("bv-modal-backdrop", html)
+        self.assertNotIn("buildAiSuggestionCard", html)
         self.assertNotIn("bv-pred-row", html)
         self.assertNotIn("bv-pred-list", html)
-        self.assertIn("function buildAiSuggestionCard(", html)
-        self.assertIn("'data-testid': 'ai-suggestion'", html)
-        self.assertIn("fi fi-rr-microchip-ai", html)
         self.assertNotIn("innerHTML", html)
 
-        # Copy ID buttons, status dots, digitGroupsText, select-chevron
-        self.assertIn("data-copy-id", html)
-        self.assertIn("data-copy-id-icon", html)
-        self.assertIn("bg-green-500", html)
-        self.assertIn("bg-amber-500", html)
-        self.assertIn("bg-gray-300", html)
+        # digitGroupsText and select-chevron on all Multi-validate selects
         self.assertIn("window.digitGroupsText", html)
-        for sel_id in ("bv-sort", "bv-ai-max-conf", "bv-lock-status", "bv-source"):
+        for sel_id in ("bv-sort", "bv-roi-filter", "bv-upload-source", "bv-lock-status", "bv-source"):
             pos = html.index(f'id="{sel_id}"')
             tag = html[html.rfind("<select", 0, pos):html.index(">", pos) + 1]
             self.assertIn("select-chevron", tag, sel_id)
@@ -203,78 +187,6 @@ class BulkValidateAiSuggestionsAndModalTests(PageBehaviourCase):
         self.assertIn("data-empty-state", empty_block)
         self.assertIn("fi-rr-inbox", empty_block)
         self.assertIn("Nothing to validate here.", empty_block)
-
-    def test_bulk_validate_ai_suggestion_card_dom_in_node(self):
-        node = shutil.which("node")
-        if not node:
-            return
-        src = (TEMPLATES / "bulk_validate.html").read_text(encoding="utf-8")
-        el_fn = src[src.index("function el("):src.index("function isSafeSiteUrl(")]
-        card_fn = src[src.index("function buildAiSuggestionCard("):src.index("function makeSection(")]
-        probe = r"""
-        function makeNode(tag) {
-            return {
-                tagName: tag.toUpperCase(),
-                attrs: {},
-                children: [],
-                style: {},
-                className: '',
-                textContent: '',
-                setAttribute(k, v) { this.attrs[k] = String(v); },
-                appendChild(c) { this.children.push(c); return c; },
-            };
-        }
-        const document = {
-            createElement: (tag) => makeNode(tag),
-            createTextNode: (t) => ({ nodeType: 3, textContent: String(t) }),
-        };
-        """ + el_fn + "\n" + card_fn + r"""
-        const card = buildAiSuggestionCard([{
-            model_name: 'IBBI-AI · DINOv3 · 400 species',
-            model_version: 'v0.4.0',
-            levels: [
-                { rank: 'subfamily', value: 'Scolytinae', confidence: 0.99, source: 'model', agrees: true },
-                { rank: 'tribe', value: 'Xyleborini', confidence: 0.96, source: 'model', agrees: true },
-                { rank: 'genus', value: 'Xyleborus', confidence: 0.91, source: 'model', agrees: true },
-                { rank: 'species', value: 'Xyleborus affinis', confidence: 0.62, source: 'model', agrees: false },
-            ],
-            runners_up: [{ value: 'Xyleborus ferrugineus', confidence: 0.24 }],
-        }]);
-        const table = card.children[1];
-        const rows = table.children[0].children;
-        process.stdout.write(JSON.stringify({
-            testid: card.attrs['data-testid'],
-            cardClass: card.className,
-            headerIcon: card.children[0].children[0].className,
-            headerText: card.children[0].children[1].textContent,
-            ranks: rows.map(r => ({
-                rank: r.attrs['data-rank'],
-                val: r.children[1].textContent,
-                valClass: r.children[1].className,
-                pct: r.children[2].children[0].children[1].textContent,
-                agree: r.children[3].children[0] ? r.children[3].children[0].textContent : '',
-                agreeColor: r.children[3].children[0] ? r.children[3].children[0].style.color : '',
-            })),
-            runnersText: card.children[2].children.map(c => c.textContent).join(''),
-            footer: card.children[3].textContent,
-        }));
-        """
-        res = subprocess.run([node, "-e", probe], check=True, capture_output=True, text=True)
-        out = json.loads(res.stdout)
-        self.assertEqual(out["testid"], "ai-suggestion")
-        self.assertEqual(out["cardClass"], "rounded-lg border border-gray-200 bg-white p-3")
-        self.assertIn("fi-rr-microchip-ai", out["headerIcon"])
-        self.assertIn("AI suggestion", out["headerText"])
-        self.assertEqual([r["rank"] for r in out["ranks"]], ["subfamily", "tribe", "genus", "species"])
-        self.assertIn("italic", out["ranks"][2]["valClass"])
-        self.assertIn("italic", out["ranks"][3]["valClass"])
-        self.assertEqual(out["ranks"][0]["agree"], "\u2713")
-        self.assertEqual(out["ranks"][0]["agreeColor"], "#16a34a")
-        self.assertEqual(out["ranks"][3]["agree"], "\u2260")
-        self.assertEqual(out["ranks"][3]["agreeColor"], "#b45309")
-        self.assertEqual(out["ranks"][3]["pct"], "62%")
-        self.assertEqual(out["runnersText"], "Also possible: Xyleborus ferrugineus 24%")
-        self.assertEqual(out["footer"], "IBBI-AI · DINOv3 · 400 species · v0.4.0")
 
 
 class AiSuggestionDetailConsistencyTests(PageBehaviourCase):
