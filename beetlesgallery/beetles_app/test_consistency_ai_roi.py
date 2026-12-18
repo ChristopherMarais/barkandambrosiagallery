@@ -139,6 +139,18 @@ class BulkValidateAiSuggestionsAndModalTests(PageBehaviourCase):
         self.assertEqual(all(v == "" for v in r2["taxonomy_urls"].values()), True)
 
     def test_bulk_validate_template_uses_shared_roi_boxes_empty_state_modal_chrome_and_select_chevrons(self):
+        ready_image = make_image(
+            image_width=2400,
+            image_height=1800,
+            thumb_small="thumbnails/aa/bb/test_ready_96.webp",
+        )
+        make_beetle(
+            image=ready_image,
+            taxon=self.ferr,
+            bbox="unvalidated",
+            aspect="dorsal",
+            specimen_sex="Female",
+        )
         html = self.client.get(reverse("bulk_validate"), {"ssr": "1"}).content.decode()
 
         # Shared ROI box CSS on cards and modal, with sharp square corners (only detail page uses rounded corners)

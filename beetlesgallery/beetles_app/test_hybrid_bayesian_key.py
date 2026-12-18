@@ -438,7 +438,7 @@ class MinimalistKeyUiTests(PageBehaviourCase):
         self.assertIn('data-testid="tk-mode-step">Identify</button>', html)
         self.assertIn('data-testid="tk-mode-tree">Full tree</button>', html)
         self.assertIn('data-testid="tk-matrix-panel"', html)
-        self.assertIn("Filter by any trait", html)
+        self.assertIn("Filter by description", html)
         self.assertIn("Likely species", html)
 
         # Clutter elements intentionally removed

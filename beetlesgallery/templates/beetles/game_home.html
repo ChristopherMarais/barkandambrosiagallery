@@ -90,7 +90,7 @@
         </div>
         <div>
           <dt>Expertise &amp; curator review</dt>
-          <dd>Track Naming, Distinction, and Literature expertise per taxon on the <strong>Expertise</strong> tab, and view your performance and rankings under <strong>Statistics</strong>.</dd>
+          <dd>Track Naming, Distinction, and Literature expertise per taxon on the <strong>Expertise</strong> tab, and view your performance and rankings under <strong>Statistics</strong>. Your answers on validated beetles count toward every taxon the beetle belongs to, and setting a <a href="{% url 'game_unlocks' %}" class="underline hover:text-gray-900">focus</a> helps light up a taxon faster.</dd>
         </div>
       </dl>
     </div>
@@ -110,10 +110,10 @@
       <i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i>
     </button>
     <h2 class="text-lg font-semibold text-gray-900 px-6">Your last session</h2>
-    <p class="mt-1 text-sm text-gray-500">{{ r.labelled|digit_groups }} beetle{{ r.labelled|pluralize }} labelled. Level {{ r.level }}, {{ r.level_name }}. {{ r.today }} of {{ r.goal }} beetles today.</p>
+    <p class="mt-1 text-sm text-gray-500">{{ r.labelled|digit_groups }} {% if r.losses.has_non_beetle %}answer{{ r.labelled|pluralize }} recorded{% else %}beetle{{ r.labelled|pluralize }} labelled{% endif %}. Level {{ r.level }}, {{ r.level_name }}. {{ r.today }} of {{ r.goal }} today.</p>
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
-      <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900" data-testid="last-session-points">{% if r.points > 0 %}+{% endif %}{{ r.points|digit_groups }}</div><div class="text-xs text-gray-500">points &middot; <a href="{% url 'game_how' %}#scoring" class="underline hover:text-gray-800">why?</a></div></div>
-      <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold scale-{{ r.accuracy_tier }}">{% if r.scored %}{{ r.right|digit_groups }}/{{ r.scored|digit_groups }}{% else %}&mdash;{% endif %}</div><div class="text-xs text-gray-500">known beetles correct</div></div>
+      <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900" data-testid="last-session-points">{% if r.points > 0 %}+{% endif %}{{ r.points|digit_groups_pts }}</div><div class="text-xs text-gray-500">points &middot; <a href="{% url 'game_how' %}#scoring" class="underline hover:text-gray-800">why?</a></div></div>
+      <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold scale-{{ r.accuracy_tier }}">{% if r.scored %}{{ r.right|digit_groups }}/{{ r.scored|digit_groups }}{% else %}&mdash;{% endif %}</div><div class="text-xs text-gray-500">{% if r.losses.has_non_beetle %}known checks correct{% else %}known beetles correct{% endif %}</div></div>
       <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold scale-{{ r.challenge_tier }}">{{ r.challenge }}/100</div><div class="text-xs text-gray-500">challenge</div></div>
       <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900">{{ r.streak }}</div><div class="text-xs text-gray-500">day streak</div></div>
     </div>
@@ -135,7 +135,7 @@
       </button>
     </div>
     <div class="game-info-body text-left">
-      {% if r.losses.answers %}
+      {% if r.losses.answers or r.losses.lost or r.losses.wrong %}
       {% include "beetles/includes/game_losses.html" with losses=r.losses period="this session" embedded=True %}
       {% else %}
       <p class="text-sm text-gray-600">No points were lost, well done!</p>

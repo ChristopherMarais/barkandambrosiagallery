@@ -330,6 +330,63 @@
     gap: 0.5rem;
     margin-top: 0.75rem;
   }
+  .bv-orient-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  .bv-orient-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.28rem 0.55rem;
+    border: 1px solid var(--color-gray-300);
+    border-radius: 0.5rem;
+    background: #ffffff;
+    color: var(--color-gray-700);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.25;
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease;
+  }
+  .bv-orient-pill:hover:not(:disabled):not(.is-disabled) {
+    background: var(--color-gray-50);
+    border-color: var(--color-gray-500);
+    color: var(--color-gray-900);
+  }
+  .bv-orient-pill.is-selected {
+    background: var(--color-gray-600);
+    border-color: var(--color-gray-600);
+    color: #ffffff;
+  }
+  .bv-orient-pill.is-tilted-toggle {
+    border-style: dashed;
+    border-color: var(--color-gray-400);
+    background: var(--color-gray-50);
+  }
+  .bv-orient-pill.is-tilted-toggle.is-tilted-active {
+    border-style: solid;
+    border-color: var(--color-gray-700);
+    background: var(--color-gray-800);
+    color: #ffffff;
+  }
+  .bv-orient-pills.is-tilted-mode .bv-orient-pill[data-cardinal="1"] {
+    border-style: dashed;
+    border-color: var(--color-gray-400);
+  }
+  .bv-orient-pills.is-tilted-mode .bv-orient-pill.is-multi-selected {
+    border-style: solid;
+    border-width: 2px;
+    border-color: var(--color-gray-700);
+    background: var(--color-gray-100);
+    color: var(--color-gray-900);
+  }
+  .bv-orient-pill.is-disabled,
+  .bv-orient-pill:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
 </style>
 
 <section id="bulk"
@@ -350,11 +407,11 @@
       <dl class="page-info-list">
         <div>
           <dt>What's shown</dt>
-          <dd>Unvalidated images that already have one or more bounding boxes (ROIs). Images without boxes must be boxed in Annotate first.</dd>
+          <dd>Unvalidated images where every bounding box (ROI) has both a species name or suggestion and an orientation or orientation suggestion. Incomplete images stay in Image annotation and Beetle Detective until ready.</dd>
         </div>
         <div>
           <dt>Inspecting &amp; selecting</dt>
-          <dd>Inspect the bounding boxes and species names on each card, or click <strong>Details</strong> for full specimen metadata and AI suggestions. Tick the images that are right and click <strong>Validate selected</strong> to validate them together.</dd>
+          <dd>Inspect the bounding boxes, species names, and orientations on each card, or click <strong>Details</strong> to review full metadata, AI suggestions, and adjust ROI orientations inline. Tick the images that are right and click <strong>Validate</strong> to validate them together.</dd>
         </div>
         <div>
           <dt>Annotate locks</dt>
@@ -1559,6 +1616,337 @@
       return typeof href === 'string' && /^\/(?!\/)/.test(href);
     }
 
+    function normalizeOrientUpdateUrl(rawUrl) {
+      if (typeof rawUrl !== 'string' || !rawUrl) return null;
+      let parsed;
+      try {
+        parsed = new URL(rawUrl, window.location.origin);
+      } catch (_) {
+        return null;
+      }
+      if (parsed.origin !== window.location.origin) return null;
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      if (!parsed.pathname.startsWith(BASE_URL + 'roi/') || !parsed.pathname.endsWith('/orientation/')) return null;
+      return parsed.pathname;
+    }
+
+    function getCsrfToken() {
+      const inp = document.querySelector('#bulk-form input[name="csrfmiddlewaretoken"]');
+      if (inp && inp.value) return inp.value;
+      const meta = document.querySelector('meta[name="csrf-token"]');
+      if (meta && meta.content) return meta.content;
+      const m = document.cookie.match(/(?:^|;\s*)(?:staging_)?csrftoken=([^;]+)/);
+      return m ? decodeURIComponent(m[1]) : '';
+    }
+
+    const BV_CARDINALS = ['dorsal', 'lateral', 'ventral', 'frontal', 'posterior'];
+    const BV_CARDINAL_SET = new Set(BV_CARDINALS);
+    const BV_ORIENT_LABELS = {
+      dorsal: 'Dorsal',
+      lateral: 'Lateral',
+      ventral: 'Ventral',
+      frontal: 'Frontal',
+      posterior: 'Posterior',
+      tilted: 'Tilted',
+      oblique: 'Tilted (unspecified)',
+      label: 'Not a beetle',
+      unclear: 'Unclear',
+    };
+    const BV_ORIENT_OPPOSITES = {
+      dorsal: 'ventral',
+      ventral: 'dorsal',
+      frontal: 'posterior',
+      posterior: 'frontal',
+    };
+
+    function parseBvTilted(canon) {
+      const s = String(canon || '').trim().toLowerCase();
+      if (!s.includes('+')) return [];
+      const parts = s.split('+').map((p) => p.trim()).filter(Boolean);
+      if (parts.length < 2 || parts.length > 3) return [];
+      if (parts.some((p) => !BV_CARDINAL_SET.has(p))) return [];
+      return parts;
+    }
+
+    function formatBvTilted(picks) {
+      const ordered = BV_CARDINALS.filter((k) => picks.includes(k)).map((k) => BV_ORIENT_LABELS[k]);
+      return ordered.length ? ('Tilted: ' + ordered.join(' + ')) : 'Tilted';
+    }
+
+    function refreshCardOrientation(imageData) {
+      const dd = document.querySelector('[data-image-orient-id="' + String(imageData.id) + '"]');
+      if (!dd) return;
+      const rois = Array.isArray(imageData.rois) ? imageData.rois : [];
+      const items = [];
+      const seen = new Set();
+      rois.forEach((r) => {
+        if (r.bbox_x === null || r.bbox_x === undefined) return;
+        let label = '';
+        let badge = '';
+        if (r.aspect_canonical) {
+          label = r.aspect_label || r.aspect;
+        } else if (r.orient_proposal) {
+          label = r.orient_proposal.label || r.orient_proposal.aspect;
+          badge = r.orient_proposal.proven ? 'Expert-backed' : 'Player suggestion';
+        }
+        if (!label) return;
+        const k = label + '|' + badge;
+        if (seen.has(k)) return;
+        seen.add(k);
+        items.push({ label: label, badge: badge });
+      });
+      dd.textContent = '';
+      items.forEach((item, idx) => {
+        if (idx > 0) dd.appendChild(document.createTextNode(', '));
+        dd.appendChild(el('span', null, item.label));
+        if (item.badge) {
+          dd.appendChild(document.createTextNode(' '));
+          const bCls = item.badge === 'Expert-backed'
+            ? 'inline-block rounded-sm border border-green-200 bg-green-50 text-green-800 px-1.5 py-0.5 text-[10px] font-semibold leading-none align-middle'
+            : 'inline-block rounded-sm border border-gray-200 bg-gray-100 text-gray-600 px-1.5 py-0.5 text-[10px] font-semibold leading-none align-middle';
+          dd.appendChild(el('span', { className: bCls }, item.badge));
+        }
+      });
+    }
+
+    function buildOrientationSection(data, roi, onUpdated) {
+      const sec = makeSection('Orientation');
+      const card = el('div', {
+        className: 'rounded-lg border border-gray-200 bg-white p-3 space-y-2.5',
+        'data-testid': 'bv-modal-orient',
+      });
+      const updateUrl = normalizeOrientUpdateUrl(roi.orient_update_url);
+      const lockedByOther = Boolean(data.is_locked && data.lock_label && data.lock_label.indexOf('(you)') === -1);
+      const savedTilted = parseBvTilted(roi.aspect_canonical);
+      let tiltedMode = savedTilted.length >= 2;
+      let tiltedPicks = savedTilted.slice();
+      let saving = false;
+      let statusMsg = '';
+      let statusIsError = false;
+
+      const bodyWrap = el('div', { className: 'space-y-2.5' });
+      card.appendChild(bodyWrap);
+      sec.appendChild(card);
+
+      function isBlocked(k) {
+        if (!tiltedMode || !BV_CARDINAL_SET.has(k)) return false;
+        if (tiltedPicks.includes(k)) return false;
+        const opp = BV_ORIENT_OPPOSITES[k];
+        if (opp && tiltedPicks.includes(opp)) return true;
+        return tiltedPicks.length >= 3;
+      }
+
+      function saveOrient(payload) {
+        if (!updateUrl || saving || lockedByOther) return;
+        saving = true;
+        statusMsg = 'Saving...';
+        statusIsError = false;
+        renderOrientInner();
+        fetch(updateUrl, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCsrfToken(),
+            Accept: 'application/json',
+          },
+          body: JSON.stringify(payload),
+        })
+          .then((res) => res.json().catch(() => ({})).then((body) => ({ ok: res.ok, body: body })))
+          .then(({ ok, body }) => {
+            saving = false;
+            if (!ok) {
+              statusMsg = (body && body.error) || 'Could not update orientation.';
+              statusIsError = true;
+              renderOrientInner();
+              return;
+            }
+            roi.aspect = body.aspect || '';
+            roi.aspect_canonical = body.aspect_canonical || '';
+            roi.aspect_label = body.aspect_label || '';
+            roi.orient_proposal = body.orient_proposal || null;
+            const nextTilted = parseBvTilted(roi.aspect_canonical);
+            tiltedMode = nextTilted.length >= 2;
+            tiltedPicks = nextTilted.slice();
+            statusMsg = 'Saved';
+            statusIsError = false;
+            detailCache.clear();
+            pageCache.clear();
+            refreshCardOrientation(data);
+            renderOrientInner();
+            if (typeof onUpdated === 'function') onUpdated();
+          })
+          .catch(() => {
+            saving = false;
+            statusMsg = 'Network error while saving orientation.';
+            statusIsError = true;
+            renderOrientInner();
+          });
+      }
+
+      function renderOrientInner() {
+        bodyWrap.textContent = '';
+
+        // Current saved orientation header
+        const topRow = el('div', { className: 'flex items-center justify-between gap-2 text-xs' });
+        const curLabel = roi.aspect_label || (roi.aspect ? roi.aspect : 'Not set');
+        const leftTxt = el('span', { className: 'text-gray-600' });
+        leftTxt.appendChild(document.createTextNode('Current view: '));
+        leftTxt.appendChild(el('strong', { className: 'text-gray-900', 'data-testid': 'bv-modal-orient-current' }, curLabel));
+        topRow.appendChild(leftTxt);
+        if (statusMsg) {
+          topRow.appendChild(el('span', {
+            className: statusIsError ? 'text-xs font-semibold text-red-700' : 'text-xs font-semibold text-green-700',
+            role: 'status',
+          }, statusMsg));
+        }
+        bodyWrap.appendChild(topRow);
+
+        // Pending proposal box (if any)
+        const prop = roi.orient_proposal;
+        if (prop) {
+          const propBox = el('div', {
+            className: 'rounded-lg border p-2.5 ' + (prop.proven ? 'border-green-200 bg-green-50' : 'border-gray-200 bg-gray-50'),
+            'data-testid': 'bv-modal-orient-proposal',
+          });
+          const pHead = el('div', { className: 'flex items-center justify-between gap-2 mb-1' });
+          const pTitle = el('span', { className: 'text-[11px] font-bold text-gray-600 uppercase tracking-wide' }, 'Orientation suggestion');
+          const pBadge = el('span', {
+            className: prop.proven
+              ? 'rounded-sm border border-green-200 bg-green-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-green-800'
+              : 'rounded-sm border border-gray-200 bg-white px-1.5 py-0.5 text-[10px] font-bold uppercase text-gray-600',
+          }, prop.proven ? 'Expert-backed' : 'Player suggestion');
+          pHead.appendChild(pTitle);
+          pHead.appendChild(pBadge);
+          propBox.appendChild(pHead);
+
+          const pct = Math.round((Number(prop.support) || 0) * 100);
+          const pText = el('div', { className: 'text-xs text-gray-800' });
+          pText.appendChild(el('strong', { className: 'text-gray-900' }, prop.label || prop.aspect));
+          pText.appendChild(document.createTextNode(' (' + pct + '% agreement, ' + fmtCount(prop.answers) + ' answer' + (prop.answers === 1 ? '' : 's') + ')'));
+          propBox.appendChild(pText);
+
+          const pActions = el('div', { className: 'flex flex-wrap items-center gap-2 mt-2' });
+          const acceptBtn = el('button', {
+            type: 'button',
+            className: 'btn-main px-2.5 py-1 text-xs rounded-md',
+            'data-testid': 'bv-orient-accept',
+            disabled: (saving || lockedByOther) ? 'disabled' : null,
+          }, 'Use ' + (prop.label || prop.aspect));
+          acceptBtn.addEventListener('click', () => saveOrient({ decision: 'accept' }));
+          const dismissBtn = el('button', {
+            type: 'button',
+            className: 'btn-secondary px-2.5 py-1 text-xs rounded-md',
+            'data-testid': 'bv-orient-dismiss',
+            disabled: (saving || lockedByOther) ? 'disabled' : null,
+          }, 'Dismiss');
+          dismissBtn.addEventListener('click', () => saveOrient({ decision: 'dismiss' }));
+          pActions.appendChild(acceptBtn);
+          pActions.appendChild(dismissBtn);
+          propBox.appendChild(pActions);
+          bodyWrap.appendChild(propBox);
+        }
+
+        // Inline selector pills
+        const pills = el('div', {
+          className: 'bv-orient-pills' + (tiltedMode ? ' is-tilted-mode' : ''),
+          role: 'group',
+          'aria-label': 'Set ROI orientation',
+        });
+
+        BV_CARDINALS.forEach((k) => {
+          const multiOn = tiltedMode && tiltedPicks.includes(k);
+          const singleOn = !tiltedMode && roi.aspect_canonical === k;
+          const blocked = isBlocked(k);
+          const cls = ['bv-orient-pill', multiOn ? 'is-multi-selected' : '', singleOn ? 'is-selected' : '', blocked ? 'is-disabled' : ''].filter(Boolean).join(' ');
+          const btn = el('button', {
+            type: 'button',
+            className: cls,
+            'data-cardinal': '1',
+            'data-orient-choice': k,
+            disabled: (saving || lockedByOther || blocked) ? 'disabled' : null,
+          });
+          if (multiOn) btn.appendChild(el('i', { className: 'fi fi-rr-check text-[10px]', 'aria-hidden': 'true' }));
+          btn.appendChild(el('span', null, BV_ORIENT_LABELS[k]));
+          btn.addEventListener('click', () => {
+            if (saving || lockedByOther || isBlocked(k)) return;
+            if (tiltedMode) {
+              const pos = tiltedPicks.indexOf(k);
+              if (pos >= 0) tiltedPicks.splice(pos, 1);
+              else if (tiltedPicks.length < 3) tiltedPicks.push(k);
+              statusMsg = '';
+              renderOrientInner();
+            } else {
+              saveOrient({ aspect: k });
+            }
+          });
+          pills.appendChild(btn);
+        });
+
+        const tiltedBtn = el('button', {
+          type: 'button',
+          className: 'bv-orient-pill is-tilted-toggle' + (tiltedMode ? ' is-tilted-active' : ''),
+          'data-orient-choice': 'tilted',
+          disabled: (saving || lockedByOther) ? 'disabled' : null,
+        }, 'Tilted (2 to 3)');
+        tiltedBtn.addEventListener('click', () => {
+          if (saving || lockedByOther) return;
+          if (!tiltedMode) {
+            tiltedMode = true;
+            tiltedPicks = BV_CARDINAL_SET.has(roi.aspect_canonical) ? [roi.aspect_canonical] : parseBvTilted(roi.aspect_canonical);
+          } else {
+            tiltedMode = false;
+            tiltedPicks = [];
+          }
+          statusMsg = '';
+          renderOrientInner();
+        });
+        pills.appendChild(tiltedBtn);
+
+        const labelBtn = el('button', {
+          type: 'button',
+          className: 'bv-orient-pill' + (!tiltedMode && roi.aspect_canonical === 'label' ? ' is-selected' : ''),
+          'data-orient-choice': 'label',
+          disabled: (saving || lockedByOther) ? 'disabled' : null,
+        }, 'Not a beetle');
+        labelBtn.addEventListener('click', () => {
+          if (saving || lockedByOther) return;
+          tiltedMode = false;
+          tiltedPicks = [];
+          saveOrient({ aspect: 'label' });
+        });
+        pills.appendChild(labelBtn);
+        bodyWrap.appendChild(pills);
+
+        if (tiltedMode) {
+          const bar = el('div', { className: 'flex flex-wrap items-center justify-between gap-2 pt-1' });
+          const txt = tiltedPicks.length >= 2
+            ? formatBvTilted(tiltedPicks)
+            : (tiltedPicks.length === 1 ? ('Tilted: ' + BV_ORIENT_LABELS[tiltedPicks[0]] + ' (pick 1 or 2 more)') : 'Tilted: pick 2 or 3 views');
+          bar.appendChild(el('span', { className: 'text-xs font-medium text-gray-700' }, txt));
+          const saveBtn = el('button', {
+            type: 'button',
+            className: 'btn-primary px-2.5 py-1 text-xs rounded-md',
+            'data-testid': 'bv-orient-save-tilted',
+            disabled: (saving || lockedByOther || tiltedPicks.length < 2) ? 'disabled' : null,
+          }, 'Save tilted');
+          saveBtn.addEventListener('click', () => {
+            if (tiltedPicks.length < 2 || tiltedPicks.length > 3) return;
+            saveOrient({ aspect: tiltedPicks.slice().sort().join('+') });
+          });
+          bar.appendChild(saveBtn);
+          bodyWrap.appendChild(bar);
+        }
+
+        if (lockedByOther) {
+          bodyWrap.appendChild(el('p', { className: 'text-xs text-amber-700' }, 'Locked in Annotate by another user.'));
+        }
+      }
+
+      renderOrientInner();
+      return sec;
+    }
+
     function addRow(dl, label, value, opts) {
       if (value === null || value === undefined || value === '') return false;
       dl.appendChild(el('dt', null, label));
@@ -1871,6 +2259,10 @@
             rightCol.appendChild(aiSec);
           }
 
+          // 2c. Orientation review & inline selector
+          const orientSec = buildOrientationSection(data, roi);
+          rightCol.appendChild(orientSec);
+
           // 3. Specimen & collection
           const specSec = makeSection('Specimen & collection');
           const specDl = el('dl', { className: 'bv-modal-dl' });
@@ -1881,7 +2273,7 @@
           if (addRow(specDl, 'State/province', roi.collection_stateProvince)) specCount++;
           if (addRow(specDl, 'Sex', roi.specimen_sex)) specCount++;
           if (addRow(specDl, 'Type status', roi.specimen_type_status)) specCount++;
-          if (addRow(specDl, 'Aspect', roi.aspect)) specCount++;
+          if (addRow(specDl, 'Orientation', roi.aspect_label || roi.aspect)) specCount++;
           if (addRow(specDl, 'Specimen notes', roi.specimen_notes)) specCount++;
           if (specCount) specSec.appendChild(specDl);
           else specSec.appendChild(el('p', { className: 'text-xs text-gray-600' }, 'No specimen details recorded.'));

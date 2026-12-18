@@ -27,19 +27,19 @@
       <dl class="page-info-list">
         <div>
           <dt>Guided questions</dt>
-          <dd>Each step proposes the binary trait split with the highest expected information gain across the most likely species, combining descriptions, published key records, and accepted edits.</dd>
+          <dd>Each step proposes the binary description split with the highest expected information gain across the most likely species, combining descriptions, published key records, and accepted edits.</dd>
         </div>
         <div>
-          <dt>Matrix trait filter</dt>
-          <dd>Open <strong>Filter by any trait</strong> to pick any visible character or enter a body measurement in any order alongside the guided questions.</dd>
+          <dt>Filter by description</dt>
+          <dd>Open <strong>Filter by description</strong> to jump straight to any body-part description or enter a body measurement you can already see on your beetle, in any order. Pick one or two clear features you notice first, then use the guided questions above to let the key ask for the sharpest remaining split among the likely species. Entering body, pronotum, elytra, or declivity measurements in <strong>Size</strong> automatically calculates the ratios and comparisons used by the key. You can combine both at any step, and every selection appears in the bar above where you can remove it with one click.</dd>
         </div>
         <div>
           <dt>Soft mismatch recovery</dt>
-          <dd>Missing literature records never eliminate a species. If selected traits conflict, the closest candidates remain ranked with differing traits noted and suspected choices highlighted in amber so you can clear them with one click.</dd>
+          <dd>Missing literature records never eliminate a species. If selected descriptions conflict, the closest candidates remain ranked with differing descriptions noted and suspected choices highlighted in amber so you can clear them with one click.</dd>
         </div>
         <div>
           <dt>Morphology glossary</dt>
-          <dd>Click the info button beside any trait heading to inspect entomological definitions for that character.</dd>
+          <dd>Click the info button beside any description heading to inspect entomological definitions for that character.</dd>
         </div>
         <div>
           <dt>Roadmap</dt>
@@ -128,7 +128,7 @@
         </div>
       </details>
 
-      <div id="tk-loading" class="tk-status-row hidden" role="status" aria-live="polite" data-testid="tk-loading">
+      <div id="tk-loading" class="tk-status-row{% if initial_step_payload %} hidden{% endif %}"{% if initial_step_payload %} hidden{% endif %} role="status" aria-live="polite" data-testid="tk-loading">
         <span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>
         <span>Loading</span>
       </div>
@@ -146,7 +146,7 @@
 
   <div id="tk-step-view" class="tk-workspace{% if initial_view == 'tree' %} hidden{% endif %}" data-testid="tk-step-view">
     <div class="tk-main-col">
-      <div id="tk-selected-bar" class="tk-selected-bar hidden" aria-label="Selected traits" data-testid="tk-selected-bar"></div>
+      <div id="tk-selected-bar" class="tk-selected-bar hidden" aria-label="Selected descriptions" data-testid="tk-selected-bar"></div>
 
       <div id="tk-novelty-alert" class="tk-alert-notice hidden" role="status" data-testid="tk-novelty-alert"></div>
 
@@ -158,7 +158,7 @@
         <summary class="tk-matrix-summary">
           <span class="tk-matrix-summary-left">
             <i class="fi fi-rr-settings-sliders" aria-hidden="true"></i>
-            <span>Filter by any trait</span>
+            <span>Filter by description</span>
           </span>
           <span class="tk-matrix-summary-right">
             <span id="tk-matrix-count" class="tk-muted"></span>
@@ -168,7 +168,7 @@
         <div class="tk-matrix-body">
           <div class="tk-search-wrap">
             <i class="fi fi-rr-search" aria-hidden="true"></i>
-            <input type="search" id="tk-matrix-search" class="tk-input" placeholder="Search traits or states" aria-label="Search traits or states" autocomplete="off">
+            <input type="search" id="tk-matrix-search" class="tk-input" placeholder="Search descriptions or states" aria-label="Search descriptions or states" autocomplete="off">
           </div>
           <div id="tk-matrix-regions" class="tk-region-tabs" role="tablist" aria-label="Body regions" data-testid="tk-matrix-regions"></div>
           <div id="tk-matrix-list" class="tk-matrix-list" data-testid="tk-matrix-list"></div>
@@ -176,7 +176,7 @@
       </details>
 
       <div id="tk-empty-wrap" class="card hidden" data-testid="tk-empty-wrap">
-        {% include "beetles/includes/empty_state.html" with icon="fi-rr-book-alt" text="No species with structured trait or size records match this scope." testid="tk-empty-state" %}
+        {% include "beetles/includes/empty_state.html" with icon="fi-rr-book-alt" text="No species with structured description or size records match this scope." testid="tk-empty-state" %}
       </div>
     </div>
 
@@ -188,7 +188,7 @@
         </div>
         <div class="tk-search-wrap">
           <i class="fi fi-rr-search" aria-hidden="true"></i>
-          <input type="search" id="tk-candidate-search" class="tk-input" placeholder="Filter species" aria-label="Filter likely species" autocomplete="off">
+          <input type="search" id="tk-candidate-search" class="tk-input" placeholder="Search species" aria-label="Search likely species" autocomplete="off">
         </div>
         <ul id="tk-candidate-list" class="tk-candidate-list" data-testid="tk-candidate-list"></ul>
         <div id="tk-runnerups-wrap" class="tk-runnerups-wrap hidden" data-testid="tk-runnerups-wrap">
@@ -225,9 +225,9 @@
     </div>
     <div class="page-info-body">
       <section class="tk-glossary-section">
-        <h3 id="tk-glossary-couplet-heading" class="tk-glossary-subhead">Terms in this trait</h3>
+        <h3 id="tk-glossary-couplet-heading" class="tk-glossary-subhead">Terms in this description</h3>
         <dl id="tk-glossary-matched" class="page-info-list"></dl>
-        <p id="tk-glossary-none" class="tk-muted hidden">No specific glossary entries matched this trait. Browse the full morphology glossary below.</p>
+        <p id="tk-glossary-none" class="tk-muted hidden">No specific glossary entries matched this description. Browse the full morphology glossary below.</p>
       </section>
       <section class="tk-glossary-section">
         <details id="tk-glossary-all-wrap" class="tk-glossary-details">

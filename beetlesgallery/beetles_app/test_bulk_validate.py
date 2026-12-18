@@ -28,13 +28,16 @@ class BulkValidateTests(PageBehaviourCase):
             scientific_name="Xyleborus affinis",
         )
         self.open_image = make_image()
-        self.roi = make_beetle(image=self.open_image, bbox="unvalidated", taxon=self.taxon)
+        self.roi = make_beetle(image=self.open_image, bbox="unvalidated", taxon=self.taxon, aspect="dorsal")
         self.unnamed_image = make_image()
-        make_beetle(image=self.unnamed_image, bbox="unvalidated")
+        unnamed_roi = make_beetle(image=self.unnamed_image, bbox="unvalidated", aspect="dorsal")
+        ModelPrediction.objects.create(
+            roi=unnamed_roi, valid_species_id="1733", taxon=self.taxon, confidence=0.80, model_name="ibbi",
+        )
         self.boxless = make_image()
         make_beetle(image=self.boxless)
         self.done = make_image(is_validated=True)
-        make_beetle(image=self.done, bbox="validated")
+        make_beetle(image=self.done, bbox="validated", aspect="dorsal")
 
     def listed(self, **params):
         page = self.client.get(reverse("bulk_validate"), {**params, "partial": "1"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
@@ -192,18 +195,18 @@ class BulkValidateLockTests(PageBehaviourCase):
         self.taxon = make_taxon(valid_species_id="L-1", scientific_name="Ips typographus")
 
         self.free_img = make_image()
-        self.free_roi = make_beetle(image=self.free_img, bbox="unvalidated", taxon=self.taxon)
+        self.free_roi = make_beetle(image=self.free_img, bbox="unvalidated", taxon=self.taxon, aspect="dorsal")
 
         self.other_locked_img = make_image()
-        self.other_locked_roi = make_beetle(image=self.other_locked_img, bbox="unvalidated", taxon=self.taxon)
+        self.other_locked_roi = make_beetle(image=self.other_locked_img, bbox="unvalidated", taxon=self.taxon, aspect="dorsal")
         ImageLock.objects.create(image_asset=self.other_locked_img, locked_by=self.other)
 
         self.self_locked_img = make_image()
-        self.self_locked_roi = make_beetle(image=self.self_locked_img, bbox="unvalidated", taxon=self.taxon)
+        self.self_locked_roi = make_beetle(image=self.self_locked_img, bbox="unvalidated", taxon=self.taxon, aspect="dorsal")
         ImageLock.objects.create(image_asset=self.self_locked_img, locked_by=self.checker)
 
         self.expired_lock_img = make_image()
-        self.expired_lock_roi = make_beetle(image=self.expired_lock_img, bbox="unvalidated", taxon=self.taxon)
+        self.expired_lock_roi = make_beetle(image=self.expired_lock_img, bbox="unvalidated", taxon=self.taxon, aspect="dorsal")
         stale = ImageLock.objects.create(image_asset=self.expired_lock_img, locked_by=self.other)
         ImageLock.objects.filter(pk=stale.pk).update(
             updated_at=timezone.now() - timedelta(minutes=ImageLock.LOCK_TIMEOUT_MINUTES + 2)
@@ -345,7 +348,10 @@ class BulkValidateFacetOverlapAISortTests(PageBehaviourCase):
             aspect="lateral",
         )
         img_c = make_image(image_institution="", photographer="")
-        make_beetle(image=img_c, bbox="unvalidated")
+        roi_c = make_beetle(image=img_c, bbox="unvalidated", aspect="ventral")
+        ModelPrediction.objects.create(
+            roi=roi_c, valid_species_id="F-3", taxon=self.t_ips, confidence=0.82, model_name="ibbi",
+        )
 
         self.assertEqual(self.listed({"subfamily": "Scolytinae"}), {str(img_a.pk)})
         self.assertEqual(self.listed({"tribe": "Platypodini"}), {str(img_b.pk)})
@@ -370,16 +376,16 @@ class BulkValidateFacetOverlapAISortTests(PageBehaviourCase):
         self.assertFalse(hasattr(bulk_validate, "_conflicting_specimen_rois"))
 
         img_ai_path = make_image(full_path_at_import="classifier/abc123/beetle.jpg", image_institution="UF")
-        make_beetle(image=img_ai_path, bbox="unvalidated", taxon=self.t_xyleborus)
+        make_beetle(image=img_ai_path, bbox="unvalidated", taxon=self.t_xyleborus, aspect="dorsal")
 
         img_ai_inst = make_image(full_path_at_import="imports/legacy.jpg", image_institution=AI_PAGE_INSTITUTION)
-        make_beetle(image=img_ai_inst, bbox="unvalidated", taxon=self.t_platypus)
+        make_beetle(image=img_ai_inst, bbox="unvalidated", taxon=self.t_platypus, aspect="dorsal")
 
         img_regular = make_image(full_path_at_import="uploads/regular.jpg", image_institution="UF")
-        make_beetle(image=img_regular, bbox="unvalidated", taxon=self.t_ips)
+        make_beetle(image=img_regular, bbox="unvalidated", taxon=self.t_ips, aspect="dorsal")
 
         img_misleading = make_image(full_path_at_import="archive/classifier/nope.jpg", image_institution="BYU")
-        make_beetle(image=img_misleading, bbox="unvalidated", taxon=self.t_ips)
+        make_beetle(image=img_misleading, bbox="unvalidated", taxon=self.t_ips, aspect="dorsal")
 
         self.assertEqual(
             self.listed({"from_ai": "1"}),
@@ -392,33 +398,35 @@ class BulkValidateFacetOverlapAISortTests(PageBehaviourCase):
     def test_overlapping_rois_filter_and_per_card_overlap_percentage(self):
         # Exact boundary IoU = 0.50: [0.0, 0.3] x [0.0, 0.2] and [0.1, 0.4] x [0.0, 0.2] -> inter=0.04, union=0.08
         img_exact_half = make_image()
-        make_beetle(image=img_exact_half, bbox_is_validated=False, bbox_x=0.0, bbox_y=0.0, bbox_width=0.3, bbox_height=0.2)
-        make_beetle(image=img_exact_half, bbox_is_validated=False, bbox_x=0.1, bbox_y=0.0, bbox_width=0.3, bbox_height=0.2)
+        make_beetle(image=img_exact_half, taxon=self.t_xyleborus, aspect="dorsal", bbox_is_validated=False, bbox_x=0.0, bbox_y=0.0, bbox_width=0.3, bbox_height=0.2)
+        make_beetle(image=img_exact_half, taxon=self.t_xyleborus, aspect="dorsal", bbox_is_validated=False, bbox_x=0.1, bbox_y=0.0, bbox_width=0.3, bbox_height=0.2)
 
         # High overlap IoU = 1.0 (duplicate box)
         img_heavy = make_image()
-        make_beetle(image=img_heavy, bbox_is_validated=False, bbox_x=0.2, bbox_y=0.2, bbox_width=0.4, bbox_height=0.4)
-        make_beetle(image=img_heavy, bbox_is_validated=False, bbox_x=0.2, bbox_y=0.2, bbox_width=0.4, bbox_height=0.4)
+        make_beetle(image=img_heavy, taxon=self.t_xyleborus, aspect="dorsal", bbox_is_validated=False, bbox_x=0.2, bbox_y=0.2, bbox_width=0.4, bbox_height=0.4)
+        make_beetle(image=img_heavy, taxon=self.t_xyleborus, aspect="dorsal", bbox_is_validated=False, bbox_x=0.2, bbox_y=0.2, bbox_width=0.4, bbox_height=0.4)
 
         # Light overlap IoU = 0.20 (< 0.50): [0.0, 0.3] & [0.2, 0.5], height 0.2 -> inter=0.02, union=0.10
         img_light = make_image()
-        make_beetle(image=img_light, bbox_is_validated=False, bbox_x=0.0, bbox_y=0.0, bbox_width=0.3, bbox_height=0.2)
-        make_beetle(image=img_light, bbox_is_validated=False, bbox_x=0.2, bbox_y=0.0, bbox_width=0.3, bbox_height=0.2)
+        make_beetle(image=img_light, taxon=self.t_xyleborus, aspect="dorsal", bbox_is_validated=False, bbox_x=0.0, bbox_y=0.0, bbox_width=0.3, bbox_height=0.2)
+        make_beetle(image=img_light, taxon=self.t_xyleborus, aspect="dorsal", bbox_is_validated=False, bbox_x=0.2, bbox_y=0.0, bbox_width=0.3, bbox_height=0.2)
 
         # Non-overlapping boxes
         img_disjoint = make_image()
-        make_beetle(image=img_disjoint, bbox_is_validated=False, bbox_x=0.0, bbox_y=0.0, bbox_width=0.2, bbox_height=0.2)
-        make_beetle(image=img_disjoint, bbox_is_validated=False, bbox_x=0.5, bbox_y=0.5, bbox_width=0.2, bbox_height=0.2)
+        make_beetle(image=img_disjoint, taxon=self.t_xyleborus, aspect="dorsal", bbox_is_validated=False, bbox_x=0.0, bbox_y=0.0, bbox_width=0.2, bbox_height=0.2)
+        make_beetle(image=img_disjoint, taxon=self.t_xyleborus, aspect="dorsal", bbox_is_validated=False, bbox_x=0.5, bbox_y=0.5, bbox_width=0.2, bbox_height=0.2)
 
         # Single box only -> never overlaps itself
         img_single = make_image()
-        make_beetle(image=img_single, bbox_is_validated=False, bbox_x=0.1, bbox_y=0.1, bbox_width=0.3, bbox_height=0.3)
+        make_beetle(image=img_single, taxon=self.t_xyleborus, aspect="dorsal", bbox_is_validated=False, bbox_x=0.1, bbox_y=0.1, bbox_width=0.3, bbox_height=0.3)
 
         # Overlapping soft-deleted ROI -> ignored
         img_deleted_overlap = make_image()
-        make_beetle(image=img_deleted_overlap, bbox_is_validated=False, bbox_x=0.1, bbox_y=0.1, bbox_width=0.3, bbox_height=0.3)
+        make_beetle(image=img_deleted_overlap, taxon=self.t_xyleborus, aspect="dorsal", bbox_is_validated=False, bbox_x=0.1, bbox_y=0.1, bbox_width=0.3, bbox_height=0.3)
         make_beetle(
             image=img_deleted_overlap,
+            taxon=self.t_xyleborus,
+            aspect="dorsal",
             bbox_is_validated=False,
             bbox_x=0.1,
             bbox_y=0.1,
@@ -454,39 +462,39 @@ class BulkValidateFacetOverlapAISortTests(PageBehaviourCase):
     def test_low_ai_confidence_filter(self):
         # Single boxed ROI with confidence 0.55 (< 0.70) -> matches default, NOT < 0.50
         img_mid_low = make_image()
-        r_mid = make_beetle(image=img_mid_low, bbox="unvalidated", taxon=self.t_xyleborus)
+        r_mid = make_beetle(image=img_mid_low, bbox="unvalidated", taxon=self.t_xyleborus, aspect="dorsal")
         ModelPrediction.objects.create(roi=r_mid, valid_species_id="F-1", confidence=0.55, model_name="m1")
 
         # Single boxed ROI with very low confidence 0.40 (< 0.50) -> matches both 0.70 and 0.50
         img_very_low = make_image()
-        r_vlow = make_beetle(image=img_very_low, bbox="unvalidated", taxon=self.t_xyleborus)
+        r_vlow = make_beetle(image=img_very_low, bbox="unvalidated", taxon=self.t_xyleborus, aspect="dorsal")
         ModelPrediction.objects.create(roi=r_vlow, valid_species_id="F-1", confidence=0.40, model_name="m1")
 
         # ROI with two model predictions (0.35 and 0.88): best prediction is 0.88 >= 0.70 -> NOT matched
         img_mixed_models = make_image()
-        r_mixed = make_beetle(image=img_mixed_models, bbox="unvalidated", taxon=self.t_xyleborus)
+        r_mixed = make_beetle(image=img_mixed_models, bbox="unvalidated", taxon=self.t_xyleborus, aspect="dorsal")
         ModelPrediction.objects.create(roi=r_mixed, valid_species_id="F-1", confidence=0.35, model_name="m1")
         ModelPrediction.objects.create(roi=r_mixed, valid_species_id="F-1", confidence=0.88, model_name="m2")
 
         # Boundary 0.70 -> NOT < 0.70
         img_boundary = make_image()
-        r_bound = make_beetle(image=img_boundary, bbox="unvalidated", taxon=self.t_xyleborus)
+        r_bound = make_beetle(image=img_boundary, bbox="unvalidated", taxon=self.t_xyleborus, aspect="dorsal")
         ModelPrediction.objects.create(roi=r_bound, valid_species_id="F-1", confidence=0.70, model_name="m1")
 
         # Image with two boxed ROIs: one 0.95, one 0.62 -> matches (has a boxed ROI with best < 0.70)
         img_two_rois = make_image()
-        r_hi = make_beetle(image=img_two_rois, bbox="unvalidated", taxon=self.t_xyleborus)
-        r_lo = make_beetle(image=img_two_rois, bbox="unvalidated", taxon=self.t_platypus)
+        r_hi = make_beetle(image=img_two_rois, bbox="unvalidated", taxon=self.t_xyleborus, aspect="dorsal")
+        r_lo = make_beetle(image=img_two_rois, bbox="unvalidated", taxon=self.t_platypus, aspect="lateral")
         ModelPrediction.objects.create(roi=r_hi, valid_species_id="F-1", confidence=0.95, model_name="m1")
         ModelPrediction.objects.create(roi=r_lo, valid_species_id="F-2", confidence=0.62, model_name="m1")
 
         # No predictions -> NOT matched
         img_no_pred = make_image()
-        make_beetle(image=img_no_pred, bbox="unvalidated", taxon=self.t_xyleborus)
+        make_beetle(image=img_no_pred, bbox="unvalidated", taxon=self.t_xyleborus, aspect="dorsal")
 
         # Unboxed ROI with 0.20 alongside high-confidence boxed ROI 0.95 -> NOT matched
         img_unboxed_low = make_image()
-        r_boxed_hi = make_beetle(image=img_unboxed_low, bbox="unvalidated", taxon=self.t_xyleborus)
+        r_boxed_hi = make_beetle(image=img_unboxed_low, bbox="unvalidated", taxon=self.t_xyleborus, aspect="dorsal")
         r_unboxed_lo = make_beetle(image=img_unboxed_low, bbox=None, taxon=self.t_platypus)
         ModelPrediction.objects.create(roi=r_boxed_hi, valid_species_id="F-1", confidence=0.95, model_name="m1")
         ModelPrediction.objects.create(roi=r_unboxed_lo, valid_species_id="F-2", confidence=0.20, model_name="m1")
@@ -516,28 +524,28 @@ class BulkValidateFacetOverlapAISortTests(PageBehaviourCase):
         # img1: oldest, filename c_file.jpg, 3 boxes, Xyleborus ferrugineus, AI best = 0.85 (multi-model 0.30 & 0.85)
         img1 = make_image(full_path_at_import="uploads/c_file.jpg")
         ImageAsset.objects.filter(pk=img1.pk).update(created_at=base_time + timedelta(hours=1))
-        r1a = make_beetle(image=img1, bbox="unvalidated", taxon=self.t_xyleborus)
-        make_beetle(image=img1, bbox="unvalidated", taxon=self.t_xyleborus)
-        make_beetle(image=img1, bbox="unvalidated", taxon=self.t_xyleborus)
+        r1a = make_beetle(image=img1, bbox="unvalidated", taxon=self.t_xyleborus, aspect="dorsal")
+        make_beetle(image=img1, bbox="unvalidated", taxon=self.t_xyleborus, aspect="dorsal")
+        make_beetle(image=img1, bbox="unvalidated", taxon=self.t_xyleborus, aspect="dorsal")
         ModelPrediction.objects.create(roi=r1a, valid_species_id="F-1", confidence=0.30, model_name="m1")
         ModelPrediction.objects.create(roi=r1a, valid_species_id="F-1", confidence=0.85, model_name="m2")
 
         # img2: middle, filename a_file.jpg, 1 box, Ips typographus, AI = 0.42
         img2 = make_image(full_path_at_import="uploads/a_file.jpg")
         ImageAsset.objects.filter(pk=img2.pk).update(created_at=base_time + timedelta(hours=2))
-        r2 = make_beetle(image=img2, bbox="unvalidated", taxon=self.t_ips)
+        r2 = make_beetle(image=img2, bbox="unvalidated", taxon=self.t_ips, aspect="dorsal")
         ModelPrediction.objects.create(roi=r2, valid_species_id="F-3", confidence=0.42, model_name="m1")
 
         # img3: newer, filename b_file.jpg, 2 boxes, Platypus cylindrus, NO AI prediction
         img3 = make_image(full_path_at_import="uploads/b_file.jpg")
         ImageAsset.objects.filter(pk=img3.pk).update(created_at=base_time + timedelta(hours=3))
-        make_beetle(image=img3, bbox="unvalidated", taxon=self.t_platypus)
-        make_beetle(image=img3, bbox="unvalidated", taxon=self.t_platypus)
+        make_beetle(image=img3, bbox="unvalidated", taxon=self.t_platypus, aspect="lateral")
+        make_beetle(image=img3, bbox="unvalidated", taxon=self.t_platypus, aspect="lateral")
 
         # img4: newest, filename d_file.jpg, 1 box, unnamed, AI = 0.96
         img4 = make_image(full_path_at_import="uploads/d_file.jpg")
         ImageAsset.objects.filter(pk=img4.pk).update(created_at=base_time + timedelta(hours=4))
-        r4 = make_beetle(image=img4, bbox="unvalidated", taxon=None)
+        r4 = make_beetle(image=img4, bbox="unvalidated", taxon=None, aspect="dorsal")
         ModelPrediction.objects.create(roi=r4, valid_species_id="F-1", confidence=0.96, model_name="m1")
 
         p1, p2, p3, p4 = str(img1.pk), str(img2.pk), str(img3.pk), str(img4.pk)
@@ -715,9 +723,15 @@ class BulkValidateImageDetailTests(PageBehaviourCase):
 
     def test_card_overlap_and_metadata_use_constant_queries(self):
         self.client.force_login(self.checker)
-        # Measure query count with 1 image vs 6 images (each with 2 overlapping boxed ROIs + predictions)
+        # Measure query count with 1 eligible image vs 6 eligible images (each with 2 overlapping boxed ROIs + predictions)
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
+
+        base_img = make_image(image_institution="Inst Base", photographer="Photo Base")
+        b_a = make_beetle(image=base_img, taxon=self.taxon, aspect="dorsal", bbox_x=0.1, bbox_y=0.1, bbox_width=0.4, bbox_height=0.4, bbox_is_validated=False)
+        b_b = make_beetle(image=base_img, taxon=self.alt_taxon, aspect="lateral", bbox_x=0.15, bbox_y=0.15, bbox_width=0.4, bbox_height=0.4, bbox_is_validated=False)
+        ModelPrediction.objects.create(roi=b_a, valid_species_id="D-1", confidence=0.80, model_name="m1")
+        ModelPrediction.objects.create(roi=b_b, valid_species_id="D-2", confidence=0.60, model_name="m1")
 
         # Warm caches (site notice / access defaults) before comparing 1 card vs 6 cards
         self.assertEqual(
@@ -732,8 +746,8 @@ class BulkValidateImageDetailTests(PageBehaviourCase):
 
         for idx in range(5):
             extra_img = make_image(image_institution=f"Inst {idx}", photographer=f"Photo {idx}")
-            r_a = make_beetle(image=extra_img, taxon=self.taxon, bbox_x=0.1, bbox_y=0.1, bbox_width=0.4, bbox_height=0.4, bbox_is_validated=False)
-            r_b = make_beetle(image=extra_img, taxon=self.alt_taxon, bbox_x=0.15, bbox_y=0.15, bbox_width=0.4, bbox_height=0.4, bbox_is_validated=False)
+            r_a = make_beetle(image=extra_img, taxon=self.taxon, aspect="dorsal", bbox_x=0.1, bbox_y=0.1, bbox_width=0.4, bbox_height=0.4, bbox_is_validated=False)
+            r_b = make_beetle(image=extra_img, taxon=self.alt_taxon, aspect="lateral", bbox_x=0.15, bbox_y=0.15, bbox_width=0.4, bbox_height=0.4, bbox_is_validated=False)
             ModelPrediction.objects.create(roi=r_a, valid_species_id="D-1", confidence=0.80, model_name="m1")
             ModelPrediction.objects.create(roi=r_b, valid_species_id="D-2", confidence=0.60, model_name="m1")
 
@@ -745,6 +759,8 @@ class BulkValidateImageDetailTests(PageBehaviourCase):
         self.assertEqual(len(q_six), len(q_one))
 
     def test_select_checkbox_pinned_to_top_left_of_card_thumbnail(self):
+        ready_img = make_image(image_institution="UF", photographer="Dr. Ready")
+        make_beetle(image=ready_img, taxon=self.taxon, aspect="dorsal", bbox="unvalidated")
         self.client.force_login(self.checker)
         html = self.client.get(reverse("bulk_validate"), {"ssr": "1"}).content.decode()
         stage_css = html[html.index(".bv-thumb-stage {"):]

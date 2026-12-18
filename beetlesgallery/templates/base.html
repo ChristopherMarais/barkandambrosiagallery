@@ -185,6 +185,87 @@
       /* Forces header above content on mobile */
     }
 
+    /* Mobile drawer expandable section sub-tabs */
+    #mobile-menu .nav-game-name {
+      width: auto;
+      max-width: 100%;
+    }
+    .mobile-subnav-chevron {
+      display: inline-flex;
+      align-items: center;
+      line-height: 1;
+      transition: transform 150ms ease;
+    }
+    .mobile-subnav-toggle[aria-expanded="true"] .mobile-subnav-chevron {
+      transform: rotate(180deg);
+    }
+    .mobile-subnav {
+      display: flex;
+      flex-direction: column;
+      gap: 0.125rem;
+      margin-left: 2.25rem;
+      margin-top: 0.125rem;
+      padding-left: 0.625rem;
+      border-left: 1px solid rgb(229 231 235);
+    }
+    .mobile-subnav[hidden] {
+      display: none;
+    }
+    .mobile-subnav-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      min-height: 2.75rem;
+      padding: 0.375rem 0.75rem;
+      border-radius: 0.5rem;
+      font-size: 0.875rem;
+      line-height: 1.25rem;
+      color: rgb(55 65 81);
+      text-decoration: none;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+    .mobile-subnav-link:hover {
+      background-color: rgb(229 231 235);
+      color: rgb(17 24 39);
+    }
+    .mobile-subnav-link.is-current {
+      background-color: rgb(229 231 235);
+      font-weight: 600;
+      color: rgb(17 24 39);
+    }
+    .sidenav-flyout-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      background-color: rgb(229 231 235);
+      padding: 0.125rem 0.5rem;
+      font-size: 0.75rem;
+      line-height: 1rem;
+      font-weight: 600;
+      color: rgb(31 41 55);
+      white-space: nowrap;
+    }
+    .sidenav-flyout[hidden] {
+      display: none;
+    }
+    @media (max-width: 1023px) {
+      .sidenav-flyout {
+        display: none !important;
+      }
+    }
+    @keyframes sidenavFlyoutIn {
+      from {
+        opacity: 0;
+        transform: translateX(-4px);
+      }
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
     @media (min-width: 1024px) {
       #layout-container {
         flex-direction: row;
@@ -212,10 +293,25 @@
         width: 16rem;
       }
 
+      #sidenav.sidenav-flyout-open {
+        width: 16rem;
+      }
+
       /* The labels show beside their icons. Only the outer spans are labels: the spans inside them (the game's level
          line, the Preview tag) must not be indented a second time. */
       #sidenav:hover span:not(span span),
       #sidenav:focus-within span:not(span span) {
+        opacity: 1;
+        width: auto;
+        margin-left: 0.75rem;
+        transition-delay: 25ms;
+      }
+
+      #sidenav.sidenav-flyout-open #sideItems > a span:not(span span),
+      #sidenav.sidenav-flyout-open .sidenav-item > a span:not(span span),
+      #sidenav.sidenav-flyout-open #sidenav-footer > a span:not(span span),
+      #sidenav.sidenav-flyout-open #sidenav-footer > form > button span:not(span span),
+      #sidenav.sidenav-flyout-open #sidenav-footer > div > span:not(span span) {
         opacity: 1;
         width: auto;
         margin-left: 0.75rem;
@@ -233,6 +329,93 @@
         padding-inline: calc((5rem - 1px - 2 * 0.5rem - 2rem) / 2);
       }
 
+      .sidenav-item > a {
+        padding-inline: calc((5rem - 1px - 2 * 0.5rem - 2rem) / 2);
+      }
+      #sidenav-footer > div.sidenav-item {
+        padding-inline: 0;
+      }
+      .sidenav-item > a.has-flyout .nav-game-name {
+        width: 8.75rem;
+      }
+      .sidenav-chevron {
+        display: inline-flex;
+        align-items: center;
+        line-height: 1;
+        transition: color 120ms ease;
+      }
+      .sidenav-item.is-flyout-open > a {
+        background-color: rgb(229 231 235);
+      }
+      .sidenav-item.is-flyout-open .sidenav-chevron {
+        color: rgb(55 65 81);
+      }
+
+      /* Desktop hover/keyboard flyout submenu: fixed to viewport so #sidenav overflow:hidden never clips it. */
+      .sidenav-flyout {
+        position: fixed;
+        left: 16rem;
+        top: 0;
+        z-index: 65;
+        margin-left: 0.25rem;
+        min-width: 12.5rem;
+        padding: 0.375rem 0;
+        background-color: #ffffff;
+        border: 1px solid rgb(229 231 235);
+        border-radius: 0.75rem;
+        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+        animation: sidenavFlyoutIn 120ms ease-out 40ms both;
+      }
+      /* Invisible bridge overlapping the rail edge so diagonal pointer movement never closes the flyout. */
+      .sidenav-flyout::before {
+        content: "";
+        position: absolute;
+        top: -0.5rem;
+        bottom: -0.5rem;
+        left: -1.25rem;
+        width: 1.25rem;
+      }
+      .sidenav-flyout-title {
+        padding: 0.25rem 0.75rem;
+        font-size: 11px;
+        line-height: 1rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: rgb(107 114 128);
+        white-space: nowrap;
+      }
+      #sidenav .sidenav-flyout-link {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.5rem 0.75rem;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        color: rgb(55 65 81);
+        text-decoration: none;
+        white-space: nowrap;
+        transition: background-color 120ms ease, color 120ms ease;
+      }
+      #sidenav .sidenav-flyout-link:hover,
+      #sidenav .sidenav-flyout-link:focus-visible {
+        background-color: rgb(243 244 246);
+        color: rgb(17 24 39);
+      }
+      #sidenav .sidenav-flyout-link.is-current {
+        background-color: rgb(243 244 246);
+        font-weight: 600;
+        color: rgb(17 24 39);
+      }
+      #sidenav:hover .sidenav-flyout span,
+      #sidenav:focus-within .sidenav-flyout span,
+      #sidenav.sidenav-flyout-open .sidenav-flyout span {
+        opacity: 1;
+        margin-left: 0;
+        transition-delay: 0ms;
+      }
+
       /* A scrollbar would narrow the closed rail's rows and push their shading off the icons: show it only while the
          rail is open. The list still scrolls without it. */
       #sidenav:not(:hover):not(:focus-within) #sideItems {
@@ -245,8 +428,14 @@
       /* Rotate 90deg and scale so the beetle spans the expanded sidebar
          (6rem x 2.5 = 15rem = 16rem panel minus its padding) */
       #sidenav:hover #image_browser-icon,
-      #sidenav:focus-within #image_browser-icon {
+      #sidenav:focus-within #image_browser-icon,
+      #sidenav.sidenav-flyout-open #image_browser-icon {
         transform: translate(-50%, -50%) rotate(90deg) scale(2.5);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .sidenav-flyout {
+        animation: none;
       }
     }
   </style>
@@ -312,22 +501,49 @@
 
             {# The sections, from beetles_app/site_sections.py; each section's other pages are tabs at the top of its pages #}
             {% site_menu as menu_sections %}
+            {% account_menu_tabs as account_tabs %}
+            {% nav_active 'account' as account_nav_classes %}
             {% for s in menu_sections %}
-            {% if s.key == "game" %}
-            <a href="{{ s.url }}"
-              class="flex items-center w-full min-h-14 rounded-lg pl-5 pr-2 transition-all whitespace-nowrap {{ s.classes }}">
-              <i class="fi {{ s.icon }} text-xl text-gray-700 w-8 text-center"></i>
-              <span class="ml-1 flex-1 min-w-0 leading-tight">
-                <span class="nav-game-name block font-medium text-gray-700">{{ s.label }}</span>
-              </span>
-            </a>
-            {% else %}
-            <a href="{{ s.url }}"
-              class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all whitespace-nowrap {{ s.classes }}">
-              <i class="fi {{ s.icon }} text-xl text-gray-700 w-8 text-center"></i>
-              <span class="font-medium text-gray-700 ml-1">{{ s.label }}</span>
-            </a>
-            {% endif %}
+            <div class="mobile-nav-section" data-mobile-section="{{ s.key }}">
+              <div class="flex items-center gap-1">
+                {% if s.key == "game" %}
+                <a href="{{ s.url }}"
+                  class="flex items-center flex-1 min-w-0 min-h-14 rounded-lg pl-5 pr-2 transition-all whitespace-nowrap {{ s.classes }}">
+                  <i class="fi {{ s.icon }} text-xl text-gray-700 w-8 text-center"></i>
+                  <span class="ml-1 flex-1 min-w-0 leading-tight">
+                    <span class="nav-game-name block font-medium text-gray-700">{{ s.label }}</span>
+                  </span>
+                </a>
+                {% else %}
+                <a href="{{ s.url }}"
+                  class="flex items-center flex-1 min-w-0 min-h-14 rounded-lg {% if s.tabs %}pl-5 pr-2{% else %}px-5{% endif %} transition-all whitespace-nowrap {{ s.classes }}">
+                  <i class="fi {{ s.icon }} text-xl text-gray-700 w-8 text-center"></i>
+                  <span class="font-medium text-gray-700 ml-1 truncate">{{ s.label }}</span>
+                </a>
+                {% endif %}
+                {% if s.tabs %}
+                <button type="button"
+                  class="mobile-subnav-toggle shrink-0 flex items-center justify-center w-11 h-14 rounded-lg text-gray-500 hover:bg-gray-200 hover:text-gray-800 transition-colors"
+                  data-mobile-subnav-toggle="mobile-subnav-{{ s.key }}"
+                  data-testid="mobile-subnav-toggle-{{ s.key }}"
+                  aria-expanded="{% if s.active %}true{% else %}false{% endif %}"
+                  aria-controls="mobile-subnav-{{ s.key }}"
+                  aria-label="Toggle {{ s.label }} pages">
+                  <i class="fi fi-rr-angle-small-down text-base mobile-subnav-chevron" aria-hidden="true"></i>
+                </button>
+                {% endif %}
+              </div>
+              {% if s.tabs %}
+              <div id="mobile-subnav-{{ s.key }}" class="mobile-subnav" data-testid="mobile-subnav-{{ s.key }}"{% if not s.active %} hidden{% endif %}>
+                {% for tab in s.tabs %}
+                <a href="{{ tab.url }}" data-testid="mobile-{{ tab.testid }}"
+                  class="mobile-subnav-link{% if tab.current %} is-current{% endif %}"{% if tab.current %} aria-current="page"{% endif %}>
+                  {{ tab.label }}
+                </a>
+                {% endfor %}
+              </div>
+              {% endif %}
+            </div>
             {% endfor %}
 
             {# Signed in, Sign out sits in the footer under Account (mobile review round 6); signed out, Sign in stays here. #}
@@ -335,7 +551,7 @@
             <div class="h-px bg-gray-300 my-1 mx-2"></div>
 
             <a href="{% url 'login' %}"
-              class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all whitespace-nowrap {% nav_active 'account' %}">
+              class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all whitespace-nowrap {{ account_nav_classes }}">
               <i class="fi fi-rr-sign-in-alt text-xl text-gray-700 w-8 text-center"></i>
               <span class="font-medium text-gray-700 ml-1">Sign in</span>
             </a>
@@ -345,14 +561,39 @@
           <div id="mobile-menu-footer" class="px-2 pb-2">
           {% if user.is_authenticated %}
           {# Account pinned to the bottom of the drawer, with the signed-in name (nav-drawer-account, #618) #}
-          <a href="{% url 'my_account' %}"
-            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all whitespace-nowrap {% nav_active 'account' %}">
-            <i class="fi fi-rr-user text-xl text-gray-700 w-8 text-center"></i>
-            <span class="ml-1 min-w-0 leading-tight">
-              <span class="block font-medium text-gray-700 truncate">{{ user.username }}</span>
-              <span class="block text-xs text-gray-500">Account &amp; settings</span>
-            </span>
-          </a>
+          <div class="mobile-nav-section" data-mobile-section="account">
+            <div class="flex items-center gap-1">
+              <a href="{% url 'my_account' %}"
+                class="flex items-center flex-1 min-w-0 min-h-14 rounded-lg {% if account_tabs %}pl-5 pr-2{% else %}px-5{% endif %} transition-all whitespace-nowrap {{ account_nav_classes }}">
+                <i class="fi fi-rr-user text-xl text-gray-700 w-8 text-center"></i>
+                <span class="ml-1 flex-1 min-w-0 leading-tight">
+                  <span class="block font-medium text-gray-700 truncate">{{ user.username }}</span>
+                  <span class="block text-xs text-gray-500 truncate">Account &amp; settings</span>
+                </span>
+              </a>
+              {% if account_tabs %}
+              <button type="button"
+                class="mobile-subnav-toggle shrink-0 flex items-center justify-center w-11 h-14 rounded-lg text-gray-500 hover:bg-gray-200 hover:text-gray-800 transition-colors"
+                data-mobile-subnav-toggle="mobile-subnav-account"
+                data-testid="mobile-subnav-toggle-account"
+                aria-expanded="{% if 'font-semibold' in account_nav_classes %}true{% else %}false{% endif %}"
+                aria-controls="mobile-subnav-account"
+                aria-label="Toggle Account &amp; settings pages">
+                <i class="fi fi-rr-angle-small-down text-base mobile-subnav-chevron" aria-hidden="true"></i>
+              </button>
+              {% endif %}
+            </div>
+            {% if account_tabs %}
+            <div id="mobile-subnav-account" class="mobile-subnav" data-testid="mobile-subnav-account"{% if 'font-semibold' not in account_nav_classes %} hidden{% endif %}>
+              {% for tab in account_tabs %}
+              <a href="{{ tab.url }}" data-testid="mobile-{{ tab.testid }}"
+                class="mobile-subnav-link{% if tab.current %} is-current{% endif %}"{% if tab.current %} aria-current="page"{% endif %}>
+                <span>{{ tab.label }}</span>{% if tab.badge %}<span class="sidenav-flyout-badge">{{ tab.badge }}</span>{% endif %}
+              </a>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </div>
           {# Sign out under Account, never above it (mobile review round 6) #}
           <form action="{% url 'logout' %}" method="post" class="w-full" data-testid="drawer-logout"
             onsubmit="return confirm('Are you sure you want to sign out?');">
@@ -389,19 +630,34 @@
 
           {# The sections, from beetles_app/site_sections.py (as in the drawer above) #}
           {% for s in menu_sections %}
-          <a href="{{ s.url }}"
-            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {{ s.classes }}">
-            <i class="fi {{ s.icon }} text-xl text-gray-700 w-8 text-center"></i>
-            {% if s.key == "game" %}
-            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 min-w-0 leading-tight">
-              <span class="nav-game-name block font-medium text-gray-700">{{ s.label }}</span>
-            </span>
-            {% else %}
-            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 font-medium text-gray-700">
-              {{ s.label }}
-            </span>
+          <div class="sidenav-item" data-sidenav-section="{{ s.key }}">
+            <a href="{{ s.url }}"{% if s.tabs %} aria-haspopup="menu" aria-expanded="false"{% endif %}
+              class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {{ s.classes }}{% if s.tabs %} has-flyout{% endif %}">
+              <i class="fi {{ s.icon }} text-xl text-gray-700 w-8 text-center"></i>
+              {% if s.key == "game" %}
+              <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 flex-1 min-w-0 flex items-center justify-between gap-2 leading-tight">
+                <span class="nav-game-name block font-medium text-gray-700">{{ s.label }}</span>
+                {% if s.tabs %}<i class="sidenav-chevron fi fi-rr-angle-small-right text-sm text-gray-500" aria-hidden="true"></i>{% endif %}
+              </span>
+              {% else %}
+              <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 flex-1 min-w-0 flex items-center justify-between gap-2 font-medium text-gray-700">
+                <span class="truncate">{{ s.label }}</span>
+                {% if s.tabs %}<i class="sidenav-chevron fi fi-rr-angle-small-right text-sm text-gray-500" aria-hidden="true"></i>{% endif %}
+              </span>
+              {% endif %}
+            </a>
+            {% if s.tabs %}
+            <div class="sidenav-flyout" data-sidenav-flyout="{{ s.key }}" data-testid="sidenav-flyout-{{ s.key }}" role="menu" aria-label="{{ s.label }} pages" hidden>
+              <div class="sidenav-flyout-title">{{ s.label }}</div>
+              {% for tab in s.tabs %}
+              <a href="{{ tab.url }}" role="menuitem" data-testid="{{ tab.testid }}"
+                class="sidenav-flyout-link{% if tab.current %} is-current{% endif %}"{% if tab.current %} aria-current="page"{% endif %}>
+                {{ tab.label }}
+              </a>
+              {% endfor %}
+            </div>
             {% endif %}
-          </a>
+          </div>
           {% endfor %}
 
           {# Signed in, Sign out sits in the footer under Account, as in the drawer (mobile review round 6) #}
@@ -409,7 +665,7 @@
           <div class="h-px bg-gray-300 my-2 mx-2"></div>
 
           <a href="{% url 'login' %}"
-            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {% nav_active 'account' %}">
+            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {{ account_nav_classes }}">
             <i class="fi fi-rr-sign-in-alt text-xl text-gray-700 w-8 text-center"></i>
             <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 font-medium text-gray-700">
               Sign in
@@ -421,14 +677,31 @@
         <div id="sidenav-footer" class="shrink-0 border-t border-gray-200 px-2 py-2">
           {% if user.is_authenticated %}
           {# Account pinned to the rail footer, with the signed-in name (nav-drawer-account, #618) #}
-          <a href="{% url 'my_account' %}" title="{{ user.username }}: Account &amp; settings"
-            class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {% nav_active 'account' %}">
-            <i class="fi fi-rr-user text-xl text-gray-700 w-8 text-center"></i>
-            <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 min-w-0 leading-tight">
-              <span class="block font-medium text-gray-700 truncate">{{ user.username }}</span>
-              <span class="block text-xs text-gray-500">Account &amp; settings</span>
-            </span>
-          </a>
+          <div class="sidenav-item" data-sidenav-section="account">
+            <a href="{% url 'my_account' %}" title="{{ user.username }}: Account &amp; settings"
+              {% if account_tabs %}aria-haspopup="menu" aria-expanded="false"{% endif %}
+              class="flex items-center w-full min-h-14 rounded-lg px-5 transition-all group overflow-hidden whitespace-nowrap {{ account_nav_classes }}{% if account_tabs %} has-flyout{% endif %}">
+              <i class="fi fi-rr-user text-xl text-gray-700 w-8 text-center"></i>
+              <span class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 flex-1 min-w-0 flex items-center justify-between gap-2 leading-tight">
+                <span class="min-w-0">
+                  <span class="block font-medium text-gray-700 truncate">{{ user.username }}</span>
+                  <span class="block text-xs text-gray-500">Account &amp; settings</span>
+                </span>
+                {% if account_tabs %}<i class="sidenav-chevron fi fi-rr-angle-small-right text-sm text-gray-500" aria-hidden="true"></i>{% endif %}
+              </span>
+            </a>
+            {% if account_tabs %}
+            <div class="sidenav-flyout" data-sidenav-flyout="account" data-testid="sidenav-flyout-account" role="menu" aria-label="Account &amp; settings pages" hidden>
+              <div class="sidenav-flyout-title">Account &amp; settings</div>
+              {% for tab in account_tabs %}
+              <a href="{{ tab.url }}" role="menuitem" data-testid="{{ tab.testid }}"
+                class="sidenav-flyout-link{% if tab.current %} is-current{% endif %}"{% if tab.current %} aria-current="page"{% endif %}>
+                {{ tab.label }}{% if tab.badge %}<span class="sidenav-flyout-badge">{{ tab.badge }}</span>{% endif %}
+              </a>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </div>
           <form action="{% url 'logout' %}" method="post" class="w-full" data-testid="rail-logout"
             onsubmit="return confirm('Are you sure you want to sign out?');">
             {% csrf_token %}
@@ -555,6 +828,189 @@
           document.querySelectorAll(".page-tabs-scroll").forEach(syncScrollFade);
         });
       }
+    })();
+    (function () {
+      var DESKTOP_MQ = "(min-width: 1024px)";
+      var CLOSE_DELAY_MS = 120;
+      var sidenav = document.getElementById("sidenav");
+      var sideItems = document.getElementById("sideItems");
+      var activeItem = null;
+      var activeFlyout = null;
+      var closeTimer = null;
+      var suppressFocusOpen = false;
+
+      function isDesktop() {
+        return !window.matchMedia || window.matchMedia(DESKTOP_MQ).matches;
+      }
+
+      function clearCloseTimer() {
+        if (closeTimer) {
+          clearTimeout(closeTimer);
+          closeTimer = null;
+        }
+      }
+
+      function positionFlyout(item, flyout) {
+        if (!item || !flyout || flyout.hidden) return;
+        var rect = item.getBoundingClientRect();
+        var fh = flyout.offsetHeight || 0;
+        var maxTop = Math.max(8, window.innerHeight - fh - 8);
+        var top = Math.max(8, Math.min(rect.top, maxTop));
+        flyout.style.top = Math.round(top) + "px";
+      }
+
+      function closeFlyout() {
+        clearCloseTimer();
+        if (activeFlyout) {
+          activeFlyout.hidden = true;
+        }
+        if (activeItem) {
+          activeItem.classList.remove("is-flyout-open");
+          var trigger = activeItem.querySelector("a[aria-haspopup='menu']");
+          if (trigger) trigger.setAttribute("aria-expanded", "false");
+        }
+        activeItem = null;
+        activeFlyout = null;
+        if (sidenav) sidenav.classList.remove("sidenav-flyout-open");
+      }
+
+      function scheduleClose() {
+        clearCloseTimer();
+        closeTimer = setTimeout(closeFlyout, CLOSE_DELAY_MS);
+      }
+
+      function openFlyout(item) {
+        if (!sidenav || !isDesktop()) return;
+        var flyout = item ? item.querySelector(".sidenav-flyout") : null;
+        if (!flyout) {
+          closeFlyout();
+          return;
+        }
+        clearCloseTimer();
+        if (activeItem && activeItem !== item) {
+          closeFlyout();
+        }
+        activeItem = item;
+        activeFlyout = flyout;
+        sidenav.classList.add("sidenav-flyout-open");
+        item.classList.add("is-flyout-open");
+        var trigger = item.querySelector("a[aria-haspopup='menu']");
+        if (trigger) trigger.setAttribute("aria-expanded", "true");
+        flyout.hidden = false;
+        positionFlyout(item, flyout);
+      }
+
+      if (sidenav) {
+        var items = sidenav.querySelectorAll(".sidenav-item");
+        items.forEach(function (item) {
+          var flyout = item.querySelector(".sidenav-flyout");
+          item.addEventListener("mouseenter", function () {
+            if (flyout) {
+              openFlyout(item);
+            } else {
+              closeFlyout();
+            }
+          });
+          item.addEventListener("mouseleave", function () {
+            if (activeItem === item) scheduleClose();
+          });
+          item.addEventListener("focusin", function () {
+            if (suppressFocusOpen) return;
+            if (flyout) {
+              openFlyout(item);
+            } else {
+              closeFlyout();
+            }
+          });
+          item.addEventListener("focusout", function (e) {
+            if (activeItem === item && !item.contains(e.relatedTarget)) {
+              scheduleClose();
+            }
+          });
+          if (flyout) {
+            flyout.addEventListener("mouseenter", clearCloseTimer);
+            flyout.addEventListener("mouseleave", function () {
+              if (activeItem === item) scheduleClose();
+            });
+          }
+          item.addEventListener("keydown", function (e) {
+            if (!flyout) return;
+            var trigger = item.querySelector("a[aria-haspopup='menu']");
+            var links = Array.prototype.slice.call(flyout.querySelectorAll("a[role='menuitem']"));
+            if (!links.length) return;
+            if (e.key === "Escape" && activeItem === item) {
+              e.preventDefault();
+              suppressFocusOpen = true;
+              closeFlyout();
+              if (trigger) trigger.focus();
+              suppressFocusOpen = false;
+            } else if (e.key === "ArrowRight" && document.activeElement === trigger) {
+              e.preventDefault();
+              openFlyout(item);
+              links[0].focus();
+            } else if (e.key === "ArrowLeft" && flyout.contains(document.activeElement)) {
+              e.preventDefault();
+              suppressFocusOpen = true;
+              closeFlyout();
+              if (trigger) trigger.focus();
+              suppressFocusOpen = false;
+            } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && flyout.contains(document.activeElement)) {
+              e.preventDefault();
+              var idx = links.indexOf(document.activeElement);
+              if (idx >= 0) {
+                var next = e.key === "ArrowDown"
+                  ? (idx + 1) % links.length
+                  : (idx - 1 + links.length) % links.length;
+                links[next].focus();
+              }
+            }
+          });
+        });
+
+        sidenav.addEventListener("mouseleave", function () {
+          if (activeItem) scheduleClose();
+        });
+        if (sideItems) {
+          sideItems.addEventListener("scroll", function () {
+            if (activeItem && activeFlyout) positionFlyout(activeItem, activeFlyout);
+          }, { passive: true });
+        }
+      }
+
+      document.addEventListener("click", function (e) {
+        if (!e.target || typeof e.target.closest !== "function") return;
+        var toggleBtn = e.target.closest("[data-mobile-subnav-toggle]");
+        if (toggleBtn) {
+          var targetId = toggleBtn.getAttribute("data-mobile-subnav-toggle");
+          var panel = targetId ? document.getElementById(targetId) : null;
+          if (panel) {
+            var willOpen = panel.hidden;
+            panel.hidden = !willOpen;
+            toggleBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+          }
+          return;
+        }
+        if (activeItem && sidenav && !sidenav.contains(e.target)) {
+          closeFlyout();
+        }
+      });
+
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && activeItem) {
+          closeFlyout();
+        }
+      });
+
+      window.addEventListener("resize", function () {
+        if (!activeItem || !activeFlyout) return;
+        if (!isDesktop()) {
+          closeFlyout();
+        } else {
+          positionFlyout(activeItem, activeFlyout);
+        }
+      }, { passive: true });
+
+      window.addEventListener("pageshow", closeFlyout);
     })();
   </script>
   {% block extra_js %}{% endblock %}

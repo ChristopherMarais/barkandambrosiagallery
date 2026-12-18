@@ -214,8 +214,9 @@ def add_votes(facts, user, **which):
 
 
 def _corrected_at(fact):
-    """When an editor last corrected it (knowledge_edits.put_on), or None."""
-    return getattr(fact, "corrected_at", None)
+    """When an editor last corrected or validated it (knowledge_edits.put_on), or None."""
+    times = [t for t in (getattr(fact, "corrected_at", None), getattr(fact, "validated_at", None)) if t is not None]
+    return max(times) if times else None
 
 
 def said(fact, user):

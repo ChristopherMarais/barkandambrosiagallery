@@ -50,8 +50,8 @@ class OrientGameAnswer(models.Model):
         related_name="orient_game_answers",
     )
     kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.OPEN)
-    expected = models.CharField(max_length=24, blank=True)
-    choice = models.CharField(max_length=24, blank=True)
+    expected = models.CharField(max_length=48, blank=True)
+    choice = models.CharField(max_length=48, blank=True)
     correct = models.BooleanField(null=True, blank=True)
     points = models.FloatField(default=0.0)
     response_seconds = models.PositiveSmallIntegerField(null=True, blank=True)
@@ -91,7 +91,7 @@ class OrientReview(models.Model):
         related_name="orient_reviews",
     )
     decision = models.CharField(max_length=10, choices=Decision.choices)
-    aspect = models.CharField(max_length=32)
+    aspect = models.CharField(max_length=48)
     answers = models.PositiveIntegerField(default=0)
     support = models.FloatField(default=0.0)
     reviewed_by = models.ForeignKey(

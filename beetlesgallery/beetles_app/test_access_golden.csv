@@ -21,6 +21,18 @@ admin_valid_species,GET,sign in,no access,no access,no access,no access,no acces
 admin_valid_species,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,no access,page
 ai_key,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
 ai_key,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+ai_key_rule_delete,GET,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,wrong method
+ai_key_rule_delete,POST,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,not found
+ai_key_rule_save,GET,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,wrong method
+ai_key_rule_save,POST,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,to ai_key_rules
+ai_key_rule_toggle,GET,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,wrong method
+ai_key_rule_toggle,POST,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,not found
+ai_key_rules,GET,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,page
+ai_key_rules,POST,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,wrong method
+ai_key_rules_audit,GET,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,wrong method
+ai_key_rules_audit,POST,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,page
+ai_key_rules_restore_defaults,GET,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,wrong method
+ai_key_rules_restore_defaults,POST,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,to ai_key_rules
 ai_key_step,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
 ai_key_step,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
 ai_key_tree,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
@@ -85,6 +97,8 @@ bulk_validate_filters,GET,sign in,no access,no access,no access,no access,no acc
 bulk_validate_filters,POST,sign in,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,wrong method
 bulk_validate_image_detail,GET,sign in,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,no access,no access,no access,page
 bulk_validate_image_detail,POST,sign in,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,wrong method
+bulk_validate_roi_orientation,GET,sign in,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,wrong method
+bulk_validate_roi_orientation,POST,sign in,no access,no access,no access,no access,no access,no access,no access,bad request,no access,no access,no access,no access,no access,no access,no access,bad request
 changes_csv,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,page
 changes_csv,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,wrong method
 comment_hide,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
@@ -121,6 +135,8 @@ fact_game_flag,GET,sign in,wrong method,wrong method,wrong method,wrong method,w
 fact_game_flag,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access
 fact_game_next,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 fact_game_next,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access
+fact_validate,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method,no access,no access,wrong method,no access,no access,wrong method
+fact_validate,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request,no access,no access,bad request
 fact_vote,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 fact_vote,POST,sign in,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
 facts_bulk,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to taxonomy_data,no access,to taxonomy_data

@@ -76,14 +76,14 @@ class OrientGameRulesTests(SimpleTestCase):
             ("Dorsal", "dorsal"),
             ("top", "dorsal"),
             ("Dorsal view", "dorsal"),
-            ("dorso-lateral", "oblique"),
-            ("dorsolateral", "oblique"),
-            ("Dorso-lateral view", "oblique"),
+            ("dorso-lateral", "dorsal+lateral"),
+            ("dorsolateral", "dorsal+lateral"),
+            ("Dorso-lateral view", "dorsal+lateral"),
             ("oblique", "oblique"),
             ("3/4", "oblique"),
             ("3/4 view", "oblique"),
-            ("ventro-lateral", "oblique"),
-            ("dorsal / lateral", "oblique"),
+            ("ventro-lateral", "lateral+ventral"),
+            ("dorsal / lateral", "dorsal+lateral"),
             ("lateral", "lateral"),
             ("side", "lateral"),
             ("side profile", "lateral"),
@@ -138,11 +138,12 @@ class OrientGameRulesTests(SimpleTestCase):
         self.assertEqual(rules.ORIENTATION_LABELS["label"], "Not a beetle")
         self.assertEqual(rules.ORIENTATION_HINTS["label"], "")
         self.assertEqual(rules.ORIENTATION_HINTS["unclear"], "")
-        oblique_hint = rules.ORIENTATION_HINTS["oblique"].lower()
-        self.assertIn("3/4", oblique_hint)
-        self.assertIn("tilted", oblique_hint)
-        for token in ("top", "side", "front", "rear"):
-            self.assertIn(token, oblique_hint)
+        self.assertEqual(rules.ORIENTATION_LABELS["tilted"], "Tilted")
+        tilted_hint = rules.ORIENTATION_HINTS["tilted"].lower()
+        self.assertIn("2 or 3", tilted_hint)
+        self.assertIn("angled", tilted_hint)
+        self.assertEqual(rules.orientation_label("oblique"), "Tilted (unspecified)")
+        self.assertEqual(rules.orientation_label("dorsal+lateral"), "Tilted: Dorsal + Lateral")
 
     def test_proven_threshold(self):
         self.assertFalse(rules.is_proven(7, 7))
@@ -558,10 +559,11 @@ class OrientGameViewsAndCuratorApiTests(OrientGameBaseCase):
             start = html.index(marker)
             end = html.index("</button>", start)
             self.assertNotIn('class="og-choice-hint"', html[start:end])
-        oblique_start = html.index('data-testid="og-choice-oblique"')
-        oblique_end = html.index("</button>", oblique_start)
-        self.assertIn('class="og-choice-hint"', html[oblique_start:oblique_end])
-        self.assertIn("between top, side, underside, front, or rear", html[oblique_start:oblique_end])
+        tilted_start = html.index('data-testid="og-choice-tilted"')
+        tilted_end = html.index("</button>", tilted_start)
+        self.assertIn('class="og-choice-hint"', html[tilted_start:tilted_end])
+        self.assertIn("2 or 3 views", html[tilted_start:tilted_end])
+        self.assertNotIn('data-testid="og-choice-oblique"', html)
         self.assertIn('data-testid="game-mode-picker"', html)
         self.assertIn('data-testid="gmp-item-orient"', html)
         bar_start = html.index('data-testid="gmp-list"')

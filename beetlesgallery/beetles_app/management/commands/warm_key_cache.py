@@ -20,16 +20,25 @@ class Command(BaseCommand):
             help="Skip precomputing per-subfamily matrices and root couplets.",
         )
         parser.add_argument(
+            "--include-keys-only",
+            action="store_true",
+            help="Also precompute the global published-keys-only mode.",
+        )
+        parser.add_argument(
             "--no-keys-only",
             action="store_true",
-            help="Skip precomputing the global published-keys-only mode.",
+            help="Skip precomputing the global published-keys-only mode (default).",
         )
 
     def handle(self, *args, **options):
+        include_keys_only = bool(options["include_keys_only"]) and not bool(options["no_keys_only"])
         if options["run_async"]:
             from beetlesgallery.beetles_app.tasks import warm_taxonomy_key_cache_task
 
-            warm_taxonomy_key_cache_task.delay()
+            if include_keys_only:
+                warm_taxonomy_key_cache_task.delay(include_keys_only=True)
+            else:
+                warm_taxonomy_key_cache_task.delay()
             self.stdout.write(
                 self.style.SUCCESS("Queued warm_taxonomy_key_cache_task on the heavy worker.")
             )
@@ -37,7 +46,7 @@ class Command(BaseCommand):
 
         summary = knowledge_key_builder.warm_key_cache(
             include_subfamilies=not options["no_subfamilies"],
-            include_keys_only=not options["no_keys_only"],
+            include_keys_only=include_keys_only,
         )
         self.stdout.write(
             self.style.SUCCESS(

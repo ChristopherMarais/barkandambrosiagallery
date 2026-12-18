@@ -3,7 +3,7 @@
 Result card after answering a Morphology question (Morphology Map or Morphology Picker).
 {% endcomment %}
 {% with part_label=body_part_display|default:body_part small_url=photo.small|default:crop_small large_url=photo.large|default:crop_large match_list=match_photos|default:photos %}
-<div class="mg-card" data-testid="mg-result">
+<div class="mg-card" data-testid="mg-result" data-mg-row-id="{{ row.pk|default:answer_id }}">
   {% if terms %}<div hidden data-mg-terms-json>{{ terms|json_script:"mg-card-terms" }}</div>{% endif %}
 
   <div class="mg-play-grid {% if format == 'match_beetle' or match_list %}mg-play-grid--match{% else %}mg-play-grid--locate{% endif %}">
@@ -26,7 +26,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
       </p>
 
       {% if paid is False and verdict != "wrong" and verdict != "pin_missed" %}
-      <p class="mg-hint" data-testid="mg-unpaid">This answer earns nothing just now: too many of your latest verified checks were wrong. Once {{ needs|default:"most" }} are right again, your answers earn points as before.</p>
+      <p class="mg-hint" data-testid="mg-unpaid">Your answer is saved. You will receive points once it is reviewed or when other players agree with your choice.</p>
       {% endif %}
 
       {% if species_name and format != "match_beetle" and not match_list %}
@@ -163,7 +163,17 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
                 <span class="mg-pin-tag mg-pin-tag--target">{% if consensus_pin.curator_verified %}Curator{% else %}Consensus{% endif %}</span>
               </span>
               {% endif %}
-              {% if user_pin and user_pin.x is not None %}
+              {% if is_pin_review and review_pins %}
+              {% for p in review_pins %}
+              <span class="mg-review-pin mg-review-pin--result{% if p.is_chosen %} is-selected{% if pin_hit is True %} is-hit{% elif pin_hit is False %} is-miss{% endif %}{% elif p.is_target %} is-target{% endif %}"
+                data-mg="result-pin"
+                data-slot="{{ p.slot }}"
+                data-roi-x="{{ p.x }}"
+                data-roi-y="{{ p.y }}"
+                data-testid="mg-result-review-pin-{{ p.slot }}"
+                aria-hidden="true">{{ p.label }}</span>
+              {% endfor %}
+              {% elif user_pin and user_pin.x is not None %}
               <span class="mg-pin mg-pin-user{% if pin_hit is True %} mg-pin-hit{% elif pin_hit is False %} mg-pin-miss{% endif %}"
                 data-mg="result-pin" data-roi-x="{{ user_pin.x }}" data-roi-y="{{ user_pin.y }}" aria-hidden="true">
                 <span class="mg-pin-tag{% if pin_hit is False %} mg-pin-tag--miss{% endif %}">You</span>
@@ -199,7 +209,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
         {% if user_pin and user_pin.x is not None %}
         <span class="mg-legend-item">
           <span class="mg-legend-dot {% if pin_hit is True %}mg-legend-dot--hit{% elif pin_hit is False %}mg-legend-dot--miss{% else %}mg-legend-dot--user{% endif %}"></span>
-          <span>Your pin</span>
+          <span>{% if is_pin_review %}Your choice{% else %}Your pin{% endif %}</span>
         </span>
         {% endif %}
         {% if consensus_pin and not consensus_pin.not_visible and consensus_pin.x is not None %}
@@ -221,7 +231,13 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
 
     <div class="mg-play-side mg-area-side">
       {% if format != "match_beetle" and not match_list %}
-        {% if not is_pin_only %}
+        {% if is_pin_review %}
+          {% if picked_label %}
+          <dl class="mg-summary-box" data-testid="mg-result-summary">
+            <div class="mg-summary-row"><dt>Your choice</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
+          </dl>
+          {% endif %}
+        {% elif not is_pin_only %}
           {% if recorded_state or picked_label %}
           <dl class="mg-summary-box" data-testid="mg-result-summary">
             {% if character_label %}
@@ -240,7 +256,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
         {% if sent %}
         <p class="mg-sent-banner" data-testid="mg-sent">Your report was sent to the curators and shows beside the fact on its species page.</p>
         {% elif held %}
-        <p class="mg-hint" data-testid="mg-held">Your report is kept here. It was not sent to curators because too many of your latest verified checks were wrong.</p>
+        <p class="mg-hint" data-testid="mg-held">Your report is saved and will be shared with curators once confirmed by review or other players.</p>
         {% endif %}
 
         {% if can_flag and areas.game_flag %}
@@ -273,8 +289,9 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
       {% endif %}
 
       <div class="mg-side-footer">
-        <form method="post" action="{% url 'morph_game_next' %}" data-mg="next" class="mg-actions">{% csrf_token %}
-          <button type="submit" class="btn-primary mg-tap" data-testid="mg-next">Next<kbd class="kbd" aria-hidden="true">Enter</kbd></button>
+        <form method="post" action="{% url 'morph_game_next' %}" data-mg="next" class="mg-actions mg-actions-result">{% csrf_token %}
+          <button type="button" data-mg="back" class="btn-secondary mg-tap mg-back-btn" data-testid="mg-back" aria-disabled="true" title="Previous round (B)"><span>Back</span><kbd class="kbd" aria-hidden="true">B</kbd></button>
+          <button type="submit" class="btn-primary mg-tap" data-testid="mg-next"><span>Next</span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
         </form>
       </div>
     </div>

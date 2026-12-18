@@ -135,13 +135,15 @@ class Pages:
         evidence = KnowledgeEvidence.objects.filter(fact__in=list(self.by_id), source__in={row.source_id for row in rows}, supports=True)
         for fact_id, source_id, edit_id in evidence.values_list("fact_id", "source_id", "edit_id"):
             self.sources[fact_id][source_id] = self.sources[fact_id].get(source_id, False) or edit_id is not None
-        # What editors decided, also where a later release says the same: the facts they removed, and the sources their
-        # updates name for a fact
-        self.removed, self.named = set(), set()
+        # What editors decided, also where a later release says the same: the facts they removed, validated, and the
+        # sources their updates name for a fact
+        self.removed, self.named, self.validated = set(), set(), set()
         edits = KnowledgeEdit.objects.filter(status__in=LIVE, subject__in=subjects).values_list("fact_id", "kind", "source_id")
         for fact_id, kind, source_id in edits:
             if kind == KnowledgeEdit.Kind.REMOVE:
                 self.removed.add(fact_id)
+            elif kind == KnowledgeEdit.Kind.VALIDATE:
+                self.validated.add(fact_id)
             elif source_id:
                 self.named.add((fact_id, source_id))
         self.votes, self._states = defaultdict(list), {}
@@ -161,8 +163,9 @@ class Pages:
         return self._states[row.pk]
 
     def by_editor(self, fact, source_id):
-        """An editor's accepted update made this fact what it is, or gave it this source."""
-        return bool(fact.by_people or fact.corrected_at or (fact.pk, source_id) in self.named
+        """An editor's accepted update made this fact what it is, validated it, or gave it this source."""
+        return bool(fact.by_people or fact.corrected_at or fact.validated or fact.pk in self.validated
+                    or (fact.pk, source_id) in self.named
                     or self.sources[fact.pk].get(source_id))
 
     def gone(self, row):

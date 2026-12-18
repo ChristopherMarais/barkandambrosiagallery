@@ -16,7 +16,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.template.loader import render_to_string
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 
 from beetlesgallery.beetles_app import (
@@ -456,6 +456,7 @@ class MorphologyMapRenderedPagesTests(MorphGameBase):
         self.assertEqual(served.fact_id, pron.fact_id)
         self.assertFalse(MorphGameAnswer.objects.filter(pk=stale.pk).exists())
 
+    @override_settings(GAME_MORPH_PIN_REVIEW_SHARE=0.0)
     def test_pin_only_result_card_removes_repetitive_body_part_copy_while_mcq_keeps_summary(self):
         self._seed_four_species()
         self.client.force_login(self.player)

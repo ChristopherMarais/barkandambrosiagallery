@@ -4,6 +4,7 @@
 
 {% block extra_css %}
 <style>
+  #game-history .rv-verdict.partly { background: hsl(142, 26%, 47%); }
   /* A computer (lg, 64rem and up), as the game home: the filters and the summary in a column on the left, the
      sessions (or the curators' reviews, two to a row) on the right. Below lg the wrappers are plain blocks and the
      page is the phone's, one column in the same order. */
@@ -72,18 +73,15 @@
     </div>
     <div class="border-t border-gray-200 pt-3">
       <div class="card-label mb-2">Time period</div>
-      <nav class="hidden sm:flex tab-segmented-group w-full" aria-label="Day" data-testid="day-filter">
-        {% for c in day_chips %}<a href="{{ c.url }}" {% if c.active %}aria-current="page" {% endif %}class="tab-segment px-2 whitespace-nowrap {% if c.active %}tab-segment-active{% else %}tab-segment-inactive{% endif %}">{{ c.label }}</a>{% endfor %}
+      <nav class="hidden sm:grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-lg w-full" aria-label="Day" data-testid="day-filter">
+        {% for c in day_chips %}<a href="{{ c.url }}" {% if c.active %}aria-current="page" {% endif %}class="tab-segment px-2 whitespace-nowrap {% if forloop.last and day_chips|length == 5 %}col-span-2 {% endif %}{% if c.active %}tab-segment-active{% else %}tab-segment-inactive{% endif %}">{{ c.label }}</a>{% endfor %}
       </nav>
     </div>
-    <p class="border-t border-gray-200 pt-3 text-xs text-gray-500" data-testid="history-modes-note">
-      Sessions list Naming, Similarity, Odd One Out, and Find Them All rounds. View Orientation, Morphology, and Fact Check progress under <a href="{% url 'game_leaderboard' %}" class="underline hover:text-gray-900">Statistics</a>.
-    </p>
   </div>
   {% if heading %}
   <div class="mb-4" data-testid="history-summary">
     <h2 class="text-lg font-semibold text-gray-900">{{ heading }}</h2>
-    <p class="text-sm text-gray-600 tabular-nums">{{ summary.beetles|digit_groups }} round{{ summary.beetles|pluralize }} &middot; {% with pts=summary.points|default:0|floatformat:0 %}{% if summary.points and summary.points > 0 %}+{% endif %}{{ pts }} {% if pts == "1" or pts == "-1" %}pt{% else %}pts{% endif %}{% endwith %}</p>
+    <p class="text-sm text-gray-600 tabular-nums">{{ summary.beetles|digit_groups }} round{{ summary.beetles|pluralize }} &middot; {% with pts=summary.points|default:0|floatformat:0 %}{% if pts != "0" and summary.points and summary.points > 0 %}+{% endif %}{{ pts }} {% if pts == "1" or pts == "-1" %}pt{% else %}pts{% endif %}{% endwith %}</p>
     {% if summary.game %}<p class="text-xs text-gray-500 tabular-nums" data-testid="game-summary">{{ game_label }} all time: {% if summary.game.accuracy is not None %}{% widthratio summary.game.accuracy 1 100 %}% accuracy{% else %}no accuracy yet{% endif %} &middot; {{ summary.game.points|digit_groups }} {% if summary.game.points == 1 or summary.game.points == -1 %}pt{% else %}pts{% endif %}</p>{% endif %}
   </div>
   {% endif %}
@@ -92,18 +90,29 @@
   {% if sessions.paginator.count %}
   <ul class="border border-gray-200 rounded-2xl divide-y divide-gray-100 overflow-hidden" data-testid="sessions">
     {% for r in sessions %}
-    {% ifchanged r.finished_at.date %}<li class="px-4 py-1.5 bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-500">{{ r.finished_at|date:"l, M j" }}</li>{% endifchanged %}
+    {% ifchanged r.finished_at|date:"Y-m-d" %}<li class="px-4 py-1.5 bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-500">{{ r.finished_at|date:"l, M j" }}</li>{% endifchanged %}
     <li>
-      <a href="{% url 'game_round_review' r.id %}{% if game_key %}?game={{ game_key }}{% endif %}" class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50">
+      {% if r.review_url %}
+      <a href="{{ r.review_url }}" class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50">
         <span class="flex-1 min-w-0">
           <span class="block text-sm font-semibold text-gray-900">{{ r.labelled|digit_groups }} round{{ r.labelled|pluralize }}
             <span class="font-normal text-gray-500">&middot; {{ r.games_label }}</span></span>
           <span class="block text-xs text-gray-500">{{ r.finished_at|date:"H:i" }}</span>
         </span>
         {# green for a gain, red for a loss, matching the round review's ticks (#his-points) #}
-        <span class="text-sm font-semibold tabular-nums {% if r.points and r.points < 0 %}text-red-700{% elif r.points and r.points > 0 %}text-green-700{% else %}text-gray-900{% endif %}">{% with pts=r.points|default:0|floatformat:0 %}{% if r.points and r.points > 0 %}+{% endif %}{{ pts }} {% if pts == "1" or pts == "-1" %}pt{% else %}pts{% endif %}{% endwith %}</span>
-        <i class="fi fi-rr-angle-small-right text-gray-400"></i>
+        <span class="text-sm font-semibold tabular-nums {% if r.points and r.points < 0 %}text-red-700{% elif r.points and r.points > 0 %}text-green-700{% else %}text-gray-900{% endif %}">{% with pts=r.points|default:0|floatformat:0 %}{% if pts != "0" and r.points and r.points > 0 %}+{% endif %}{{ pts }} {% if pts == "1" or pts == "-1" %}pt{% else %}pts{% endif %}{% endwith %}</span>
+        <i class="fi fi-rr-angle-small-right text-gray-400" aria-hidden="true"></i>
       </a>
+      {% else %}
+      <div class="flex items-center gap-3 px-4 py-3" data-testid="session-header-static">
+        <span class="flex-1 min-w-0">
+          <span class="block text-sm font-semibold text-gray-900">{{ r.labelled|digit_groups }} round{{ r.labelled|pluralize }}
+            <span class="font-normal text-gray-500">&middot; {{ r.games_label }}</span></span>
+          <span class="block text-xs text-gray-500">{{ r.finished_at|date:"H:i" }}</span>
+        </span>
+        <span class="text-sm font-semibold tabular-nums {% if r.points and r.points < 0 %}text-red-700{% elif r.points and r.points > 0 %}text-green-700{% else %}text-gray-900{% endif %}">{% with pts=r.points|default:0|floatformat:0 %}{% if pts != "0" and r.points and r.points > 0 %}+{% endif %}{{ pts }} {% if pts == "1" or pts == "-1" %}pt{% else %}pts{% endif %}{% endwith %}</span>
+      </div>
+      {% endif %}
       {% if r.review_rows %}
       <!-- Each round in the review card's words and colours (game_history_rounds), in the order played -->
       <ul class="px-4 pb-3 space-y-1" data-testid="round-rows">
@@ -114,7 +123,27 @@
           {% if show_game %}<span class="rv-pill">{{ row.game }}</span>{% endif %}
         </li>
         {% endfor %}
-        {% if r.more_rounds %}<li class="text-xs text-gray-500" data-testid="more-rounds">+{{ r.more_rounds|digit_groups }} more round{{ r.more_rounds|pluralize }} in this session</li>{% endif %}
+        {% if r.extra_rows %}
+        <li class="pt-1" data-testid="more-rounds">
+          <details class="group" data-testid="more-rounds-details">
+            <summary class="inline-flex items-center gap-1 text-xs font-medium text-gray-600 hover:text-gray-900 cursor-pointer select-none list-none hit-area">
+              <i class="fi fi-rr-angle-small-right group-open:rotate-90 transition-transform text-gray-500" aria-hidden="true"></i>
+              <span>Show +{{ r.more_rounds|digit_groups }} more round{{ r.more_rounds|pluralize }} in this session</span>
+            </summary>
+            <ul class="mt-1 space-y-1" data-testid="extra-round-rows">
+              {% for row in r.extra_rows %}
+              <li class="rv-head" data-testid="extra-round-row">
+                <span class="rv-verdict {{ row.verdict }}" aria-hidden="true"></span>
+                <span class="min-w-0">{{ row.headline }}</span>
+                {% if show_game %}<span class="rv-pill">{{ row.game }}</span>{% endif %}
+              </li>
+              {% endfor %}
+            </ul>
+          </details>
+        </li>
+        {% elif r.more_rounds %}
+        <li class="text-xs text-gray-500" data-testid="more-rounds">+{{ r.more_rounds|digit_groups }} more round{{ r.more_rounds|pluralize }} in this session</li>
+        {% endif %}
       </ul>
       {% endif %}
     </li>
@@ -126,7 +155,7 @@
   {% url 'game_play' 'mixed' as play_url %}
   {% if heading %}
   {% firstof "" as for_part %}{% if game_label %}{% firstof " for "|add:game_label as for_part %}{% endif %}
-  {% firstof "" as when_part %}{% if window %}{% if window.key == 'today' %}{% firstof " today" as when_part %}{% elif window.key == 'streak' %}{% firstof " in this streak" as when_part %}{% else %}{% firstof " on this day" as when_part %}{% endif %}{% endif %}
+  {% firstof "" as when_part %}{% if window %}{% if window.key == 'today' %}{% firstof " today" as when_part %}{% elif window.key == 'month' %}{% firstof " this month" as when_part %}{% elif window.key == 'year' %}{% firstof " this year" as when_part %}{% elif window.key == 'streak' %}{% firstof " in this streak" as when_part %}{% else %}{% firstof " on this day" as when_part %}{% endif %}{% endif %}
   {% include "beetles/includes/empty_state.html" with icon="fi-rr-time-past" text="Nothing here yet"|add:for_part|add:when_part|add:". Rounds you play will appear here." action_url=play_url action_label="Play" testid="filtered-empty" %}
   {% else %}
   {% include "beetles/includes/empty_state.html" with icon="fi-rr-time-past" text="No sessions yet. Each round you play will appear here." action_url=play_url action_label="Play" %}

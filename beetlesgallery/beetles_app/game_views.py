@@ -27,7 +27,7 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from . import fact_game, game, game_board, game_checked, game_discoveries, game_feedback, game_queue, game_levels, game_rewards, game_scoring, game_tips, game_trust, morph_game
+from . import fact_game, game, game_board, game_checked, game_discoveries, game_feedback, game_mode_stats, game_queue, game_levels, game_rewards, game_scoring, game_tips, game_trust, morph_game
 from . import game_answer_review, game_applied, game_crops, game_history_rounds, image_previews
 from . import game_grid_ladder, game_grow, game_warm
 from . import game_taxa as taxa_tree
@@ -469,29 +469,19 @@ UNLOCKS_PER_PAGE = 25
 @area_required(GAME_HISTORY)
 def game_history(request):
     """
-    A player's history: every session (batch) they played, newest first, with what it earned and a link to its
-    answers; and every beetle a curator checked after they answered it. Sessions can be narrowed to one game and to
-    today, the streak or one day (#574): the game home's cards open them that way.
+    A player's history across all 8 game modes: every session they played, newest first, with what it earned and a
+    link to its review (for classic rounds) or expandable round rows; plus every beetle a curator checked after they
+    answered it. Defaults to Today, with This month, This year, All time, and per-mode filters (#574).
     """
     from django.core.paginator import Paginator
-    from django.db.models import Count, Q, Sum
+    from django.db.models import Count, Q
 
     from . import game_history_filters as filters
+    from . import game_history_unified as unified
 
     tab = "checked" if request.GET.get("tab") == "checked" else "sessions"
     game_key = filters.game(request.GET.get("game"))
     window = filters.day_window(request.user, request.GET.get("day"))
-    kept = filters.answers_q(game_key, window, prefix="answers__")   # what a session shows of its answers
-    in_window = filters.answers_q("", window, prefix="answers__")
-    scored = filters.answers_q(game_key, window, prefix="answers__", labelled=False)   # skips carry points too
-    rounds = (
-        GameRound.objects.filter(player=request.user, finished_at__isnull=False)
-        .annotate(labelled=Count("answers", filter=kept, distinct=True),
-                  **{f"n_{g}": Count("answers", filter=in_window & Q(answers__mode=g), distinct=True)
-                     for g in game_levels.GAMES},
-                  points=Sum("answers__points__points", filter=scored))
-        .filter(labelled__gt=0).order_by("-finished_at")
-    )
     if tab == "checked":
         checked = game_checked.items(request.user, limit=500)
         # points that came later, new since they last looked: a small pop on each, and beetles if they gained (#425)
@@ -501,6 +491,8 @@ def game_history(request):
         if new_checked:   # seen once the Checked later tab is open
             RetroCredit.objects.filter(player=request.user, seen_at__isnull=True).update(seen_at=timezone.now())
         checked_page = Paginator(checked, HISTORY_PER_PAGE).get_page(request.GET.get("page"))
+        sessions = Paginator([], HISTORY_PER_PAGE).get_page(1)
+        summary = None
     else:
         checked_counts = RetroCredit.objects.filter(
             player=request.user,
@@ -514,34 +506,23 @@ def game_history(request):
         new_checked = checked_counts["unseen"] or 0
         new_gain = 0.0
         checked_page = Paginator([], HISTORY_PER_PAGE).get_page(1)
-    sessions = Paginator(rounds, HISTORY_PER_PAGE).get_page(request.GET.get("page") if tab == "sessions" else 1)
-    for r in sessions:   # which games a session was: one by name, or how many game types
-        played = [game_levels.GAME_NAMES[g] for g in ("classify", "pair", "odd", "select") if getattr(r, f"n_{g}")]
-        r.games_label = game_levels.GAME_NAMES[game_key] if game_key else (
-            played[0] if len(played) == 1 else f"{len(played)} game types")
-    # each session's rounds in the review's words and colours (game_history_rounds), from the answers it counts
-    page_rounds = [r.id for r in sessions] if tab == "sessions" else []
-    round_rows = game_history_rounds.rows_by_round(
-        GameAnswer.objects.filter(round_id__in=page_rounds).filter(filters.answers_q(game_key, window))
-        .select_related("points").order_by("round_id", "index")) if page_rounds else {}
-    for r in sessions:
-        r.review_rows = round_rows.get(r.id, [])[:game_history_rounds.ROUNDS_SHOWN]
-        r.more_rounds = max(0, r.labelled - len(r.review_rows))
-    summary = None
-    if game_key or window:   # the filtered beetles and points, and the game's own accuracy and points
-        summary = GameAnswer.objects.filter(filters.answers_q(game_key, window, labelled=False), player=request.user,
-                                            round__finished_at__isnull=False).aggregate(
-            beetles=Count("id", filter=Q(skipped=False)), points=Sum("points__points"))
-        if game_key:
-            summary["game"] = game_board.mode_stats([request.user.id])[request.user.id][game_key]
+        sessions = unified.build_sessions_page(
+            request.user,
+            game_key,
+            window,
+            request.GET.get("page"),
+            per_page=HISTORY_PER_PAGE,
+            rounds_shown=game_history_rounds.ROUNDS_SHOWN,
+        )
+        summary = unified.build_summary(request.user, game_key, window)
     game_chips, day_chips = filters.choices(game_key, window)
-    heading = " · ".join(x for x in (window["heading"] if window else "",
-                                           game_levels.GAME_NAMES.get(game_key, "")) if x)
+    game_label = filters.game_name(game_key)
+    heading = " · ".join(x for x in (window["heading"] if window else "", game_label) if x)
     return render(request, "beetles/game_history.html", {
         "tab": tab, "sessions": sessions, "checked": checked_page, "checked_total": checked_total,
         "new_gain": round(new_gain, 1), "new_checked": new_checked,
-        "game_key": game_key, "game_label": game_levels.GAME_NAMES.get(game_key, ""), "window": window,
-        "filters": filters.query(game_key, window["key"] if window else ""),
+        "game_key": game_key, "game_label": game_label, "window": window,
+        "filters": filters.query(game_key, filters.day_param(window)),
         "game_chips": game_chips, "day_chips": day_chips, "heading": heading, "summary": summary,
         "show_game": not game_key,
     })
@@ -584,8 +565,16 @@ def game_leaderboard(request):
             row["headline_accuracy"] = row.get(headline_key)
             row["headline_label"] = headline_label
             row["headline_title"] = headline_title
-    since = timezone.now() - timedelta(days=30)
-    recent = GameAnswer.objects.filter(player=request.user, answered_at__gte=since).select_related("points")
+    report = game_trust.player_report(request.user)
+    fact_summary = fact_game.reading_summary(request.user)
+    losses = game_mode_stats.all_mode_losses(request.user, days=30)
+    mode_stats = game_mode_stats.mode_summaries(
+        request.user,
+        fact_summary=fact_summary,
+        report=report,
+        losses=losses,
+    )
+    retro_summary = game_mode_stats.retroactive_summary(request.user)
     return render(request, "beetles/game_leaderboard.html", {
         "rows": rows,
         "tab": tab, "tabs": game_board.TABS,
@@ -593,10 +582,12 @@ def game_leaderboard(request):
         "resets_at": game_board.period_end(period),
         "last_week": game_board.last_week_top(),
         "branch_rank": branch_rank, "branch_value": branch_value,
-        "report": game_trust.player_report(request.user),
-        "losses": game_feedback.loss_summary(recent),
+        "report": report,
+        "losses": losses,
         "rank_standing": game_board.rank_standing(request.user),
-        "fact_summary": fact_game.reading_summary(request.user),
+        "fact_summary": fact_summary,
+        "mode_stats": mode_stats,
+        "retro_summary": retro_summary,
     })
 
 
@@ -777,14 +768,24 @@ def _onboarding(request):
 
 
 def _render_report(request, player):
-    since = timezone.now() - timedelta(days=30)
-    recent = GameAnswer.objects.filter(player=player, answered_at__gte=since).select_related("points")
+    report = game_trust.player_report(player)
+    fact_summary = fact_game.reading_summary(player)
+    losses = game_mode_stats.all_mode_losses(player, days=30)
+    mode_stats = game_mode_stats.mode_summaries(
+        player,
+        fact_summary=fact_summary,
+        report=report,
+        losses=losses,
+    )
+    retro_summary = game_mode_stats.retroactive_summary(player)
     return render(request, "beetles/game_report.html", {
         "player": player,
         "is_self": player == request.user,
-        "report": game_trust.player_report(player),
-        "losses": game_feedback.loss_summary(recent),
-        "fact_summary": fact_game.reading_summary(player),
+        "report": report,
+        "losses": losses,
+        "fact_summary": fact_summary,
+        "mode_stats": mode_stats,
+        "retro_summary": retro_summary,
     })
 
 

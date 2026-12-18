@@ -129,6 +129,19 @@ def digit_groups_text(value, decimals=0):
     return sign + "\u202f".join(groups) + fraction
 
 
+@register.filter
+def digit_groups_pts(value):
+    """Like digit_groups, keeping 1 decimal place only when the value is fractional (e.g. 4.5 vs 9)."""
+    if value is None or isinstance(value, bool):
+        return value
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return value
+    decimals = 0 if abs(num - round(num)) < 1e-6 else 1
+    return digit_groups(value, decimals)
+
+
 @register.simple_tag(takes_context=True)
 def page_url(context, param, number, anchor=""):
     """This page's address with one page number changed (the rest of the query kept): {% page_url "labels_page" 2 "labels" %}."""
@@ -263,9 +276,10 @@ def nav_home_active(context):
 
 @register.simple_tag(takes_context=True)
 def site_menu(context):
-    """The sections in the side menus and on the home page, in order: {"key", "label", "icon", "url", "classes", "blurb"}."""
-    from ..site_sections import find, label, menu_sections, section_url
-    current, _ = find(_path(context))
+    """The sections in the side menus and on the home page, in order: {"key", "label", "icon", "url", "classes", "blurb", "active", "tabs"}."""
+    from ..site_sections import find, label, menu_sections, section_menu_tabs, section_url
+    path = _path(context)
+    current, _ = find(path)
     user = _user(context)
     return [{
         "key": section.key,
@@ -274,7 +288,16 @@ def site_menu(context):
         "url": section_url(section, user),
         "blurb": section.blurb,
         "classes": ACTIVE if current is section else INACTIVE,
+        "active": current is section,
+        "tabs": section_menu_tabs(section, user, path, context),
     } for section in menu_sections(user)]
+
+
+@register.simple_tag(takes_context=True)
+def account_menu_tabs(context):
+    """The permitted Account sub-tabs for the sidebar hover flyout and mobile drawer (empty if fewer than two)."""
+    from ..site_sections import BY_KEY, section_menu_tabs
+    return section_menu_tabs(BY_KEY["account"], _user(context), _path(context), context)
 
 
 @register.simple_tag(takes_context=True)

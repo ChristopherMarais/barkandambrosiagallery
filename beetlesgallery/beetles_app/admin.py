@@ -8,7 +8,7 @@ from .models import (
     Taxon, Synonym, CategoryMapping, GameRound, GameAnswer, GridStep,
     PlayerSkill, SpeciesDiscovery, RetroCredit, AnswerPoints, NegativeLabel, PlayerScore, GamePreference, LabelReview, RoiDifficulty, GameReport, ModelPrediction, PathogenInteraction, AccessRequest, InteractionProposal, AreaGrant, AccessChange, AccessDefault, SiteNotice, GameTuning, PredictionUpload, RoiName,
     KnowledgeRelease, KnowledgeTaxon, KnowledgeSource, KnowledgeFact, KnowledgeEvidence, KnowledgeKey,
-    KnowledgeDescription, KnowledgeConflict, KnowledgeOpenGroup, KnowledgeVote, KnowledgeComment, KnowledgeEdit, KnowledgeUpload, KnowledgeLoadJob, TaxonEditLock,
+    KnowledgeDescription, KnowledgeConflict, KnowledgeOpenGroup, KnowledgeVote, KnowledgeComment, KnowledgeEdit, KnowledgeUpload, KnowledgeLoadJob, TaxonEditLock, KeyLogicRule,
     SpeciesFeaturedImage, UserActiveSession,
 )
 from simple_history.admin import SimpleHistoryAdmin
@@ -1354,4 +1354,23 @@ class SpeciesVersionLogAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(KeyLogicRule)
+class KeyLogicRuleAdmin(admin.ModelAdmin):
+    list_display = ("title", "rule_type", "character_pattern", "active", "is_default", "updated_by", "updated_at")
+    list_filter = ("rule_type", "active", "is_default")
+    search_fields = ("title", "slug", "character_pattern", "note")
+    readonly_fields = ("created_at", "updated_at")
+    ordering = ("rule_type", "title", "id")
+
+    def has_add_permission(self, request):
+        return bool(request.user.is_superuser)
+
+    def has_change_permission(self, request, obj=None):
+        return bool(request.user.is_superuser)
+
+    def has_delete_permission(self, request, obj=None):
+        return bool(request.user.is_superuser)
+
 

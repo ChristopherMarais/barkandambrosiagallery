@@ -788,6 +788,66 @@ def _roi_difficulty_map(roi_ids):
     return out
 
 
+def _pin_review_share():
+    """Share of Morphology Map (check_photo) rounds served as peer-review point-selection (0..1)."""
+    try:
+        val = float(game.game_setting("GAME_MORPH_PIN_REVIEW_SHARE", rules.PIN_REVIEW_SHARE))
+    except (TypeError, ValueError):
+        val = rules.PIN_REVIEW_SHARE
+    return max(0.0, min(1.0, val))
+
+
+def _existing_pins_for_review(beetle_id, body_part, exclude_player, limit=24):
+    """
+    Other players' real spatial pins for ``(beetle_id, body_part)`` to present in a ``pin_review`` round.
+    Excludes ``exclude_player`` so a player never reviews their own pin, excludes synthetic random picks
+    from earlier ``pin_review`` bootstrap rounds, and keeps the latest valid pin per distinct player
+    (preferring direct ``"pin"`` placements first).
+    """
+    bid = str(beetle_id or "").strip()
+    part = rules.canonical_part(body_part)
+    if not bid or not part:
+        return []
+    qs = (
+        MorphGameAnswer.objects.filter(
+            format=Format.CHECK_PHOTO,
+            beetle_id=bid,
+            body_part=part,
+            choice__in=rules.PINNED_CHOICES,
+            pin_x__isnull=False,
+            pin_y__isnull=False,
+        )
+        .exclude(player=exclude_player)
+        .order_by("-answered_at", "-pk")
+        .values_list("pk", "player_id", "pin_x", "pin_y", "shown")[: max(limit * 4, 48)]
+    )
+    direct = []
+    endorsed = []
+    seen_players = set()
+    for pk, pid, raw_x, raw_y, row_shown in qs:
+        if pid in seen_players:
+            continue
+        try:
+            px = float(raw_x)
+            py = float(raw_y)
+        except (TypeError, ValueError):
+            continue
+        if not (math.isfinite(px) and math.isfinite(py) and rules.in_roi_bounds(px, py)):
+            continue
+        shown_dict = row_shown if isinstance(row_shown, dict) else {}
+        if shown_dict.get("mode") == "pin_review":
+            if shown_dict.get("chosen_source") not in ("player", "consensus"):
+                continue
+            seen_players.add(pid)
+            endorsed.append({"x": px, "y": py, "answer_id": pk})
+        else:
+            seen_players.add(pid)
+            direct.append({"x": px, "y": py, "answer_id": pk})
+        if len(direct) >= limit:
+            break
+    return (direct + endorsed)[:limit]
+
+
 def _make_check_photo(
     player,
     facts,
@@ -800,6 +860,7 @@ def _make_check_photo(
     *,
     difficulty_profile=None,
     diff_map=None,
+    rng=None,
 ):
     """
     Build and persist one ``check_photo`` (Morphology Map) MorphGameAnswer row, or return None if none fits.
@@ -944,19 +1005,39 @@ def _make_check_photo(
         seen_canon.add(canon)
         decoy_pool.append(clean)
 
+    rand = rng if rng is not None else random
     has_mcq = len(decoy_pool) >= 2
     pin_check_threshold = PIN_CHECK_SHARE if fell_back_to_settled else max(PIN_CHECK_SHARE, 0.70)
-    if has_settled_pin and has_mcq and random.random() >= pin_check_threshold:
+    review_pins = []
+    has_real_pins = False
+    if has_settled_pin and has_mcq and rand.random() >= pin_check_threshold:
         # Spotlight pin already known AND clean MCQ contrasting choices exist
         pin_check = False
         needs_pin = False
         spotlight_pin = {"x": cons.x, "y": cons.y}
-        random.shuffle(decoy_pool)
+        rand.shuffle(decoy_pool)
         decoys = decoy_pool[: MAX_MCQ_OPTIONS - 1]
         options = [fact.label.strip(), *decoys]
-        random.shuffle(options)
+        rand.shuffle(options)
         candidate_index = options.index(fact.label.strip())
         mode = "mcq"
+    elif rand.random() < _pin_review_share():
+        # Peer-review sub-mode inside Morphology Map: pick the point closest to the body part
+        pin_check = has_settled_pin
+        needs_pin = False
+        spotlight_pin = None
+        options = []
+        candidate_index = None
+        mode = "pin_review"
+        existing_pins = _existing_pins_for_review(chosen_photo.id, body_part, player)
+        cons_xy = {"x": cons.x, "y": cons.y} if has_settled_pin else None
+        review_pins = rules.build_review_pins(
+            existing_pins,
+            consensus_pin=cons_xy,
+            count=rules.PIN_REVIEW_MAX_PINS,
+            rng=rand,
+        )
+        has_real_pins = any(p["source"] in ("player", "consensus") for p in review_pins)
     else:
         # Clean single-step anatomy pinning (hidden check when settled, open pin otherwise; never binary verify)
         pin_check = has_settled_pin
@@ -993,6 +1074,9 @@ def _make_check_photo(
         "spotlight_pin": spotlight_pin,
         "radius": radius,
     }
+    if mode == "pin_review":
+        shown["review_pins"] = review_pins
+        shown["has_real_pins"] = has_real_pins
     return MorphGameAnswer.objects.create(
         player=player,
         question=chosen_key,
@@ -1389,6 +1473,9 @@ def next_question(player, submode="", region="", group=None, info=None):
             MorphGameAnswer.objects.filter(pk=row.pk, choice="").delete()
             continue
         if row.format == Format.CHECK_PHOTO:
+            if shown.get("mode") == "pin_review" and not (shown.get("review_pins") or ()):
+                MorphGameAnswer.objects.filter(pk=row.pk, choice="").delete()
+                continue
             if not rules.is_pinnable_part(row.body_part, row.body_region, shown.get("character_label", "")):
                 MorphGameAnswer.objects.filter(pk=row.pk, choice="").delete()
                 continue
@@ -1708,14 +1795,32 @@ def question(row):
                 for idx, s in enumerate(slots)
             ],
         }
-    needs_pin = bool(shown.get("needs_pin", True))
+    is_pin_review = shown.get("mode") == "pin_review"
+    needs_pin = False if is_pin_review else bool(shown.get("needs_pin", True))
     raw_options = shown.get("options") or []
     is_mcq = (shown.get("mode") == "mcq") and not needs_pin and len(raw_options) >= 2
-    mode = "mcq" if is_mcq else "pin"
+    mode = "pin_review" if is_pin_review else ("mcq" if is_mcq else "pin")
     radius = shown.get("radius") or rules.pin_radius(row.body_part, row.body_region)
     spot = shown.get("spotlight_pin")
     spotlight_pin = {"x": spot["x"], "y": spot["y"], "radius": radius} if (spot and is_mcq) else None
-    if is_mcq:
+    review_pins = []
+    if is_pin_review:
+        trait_title = body_part_display
+        statement_prompt = ""
+        # Pin-review questions define only the shown body part and NEVER leak pin sources or hidden traits
+        terms = _question_terms(body_part_display)
+        shown_options = []
+        for idx, p in enumerate(shown.get("review_pins") or ()):
+            if not isinstance(p, dict) or p.get("x") is None or p.get("y") is None:
+                continue
+            slot = int(p["slot"]) if p.get("slot") is not None else idx
+            review_pins.append({
+                "slot": slot,
+                "label": str(p.get("label") or (slot + 1)),
+                "x": float(p["x"]),
+                "y": float(p["y"]),
+            })
+    elif is_mcq:
         trait_title = _trait_title(body_part_display, char_label, "", sex, include_state=False)
         statement_prompt = f"Which state matches the {trait_title}?"
         terms = _question_terms(body_part_display, char_label, options=raw_options)
@@ -1738,6 +1843,7 @@ def question(row):
         "mode": mode,
         "mode_label": rules.MODE_LABELS[Format.CHECK_PHOTO],
         "is_mcq": is_mcq,
+        "is_pin_review": is_pin_review,
         "body_part": body_part_display,
         "body_part_display": body_part_display,
         "part_article": rules.indefinite_article(body_part_display),
@@ -1751,7 +1857,8 @@ def question(row):
         "statement_prompt": statement_prompt,
         "terms": terms,
         "options": shown_options,
-        "needs_pin": not is_mcq,
+        "review_pins": review_pins,
+        "needs_pin": needs_pin,
         "spotlight_pin": spotlight_pin,
         "radius": radius,
         "crop_small": small_url,
@@ -1888,9 +1995,33 @@ def answer(
 
         if row.format == Format.CHECK_PHOTO:
             px = py = None
+            shown_updated = False
             if raw_pick == Choice.NOT_VISIBLE:
                 choice = Choice.NOT_VISIBLE
                 picked = "not_visible"
+            elif shown.get("mode") == "pin_review":
+                review_pins = shown.get("review_pins") or []
+                slot_tok = raw_pick[9:].strip() if raw_pick.startswith("pin_slot:") else raw_pick
+                idx = _parse_int_pick(slot_tok)
+                chosen_pin = None
+                if idx is not None:
+                    for p in review_pins:
+                        if isinstance(p, dict) and p.get("slot") == idx:
+                            chosen_pin = p
+                            break
+                if chosen_pin is None:
+                    raise Refused("Please pick one of the numbered points on the photo.")
+                px = float(chosen_pin["x"])
+                py = float(chosen_pin["y"])
+                choice = Choice.MATCH
+                picked = f"pin_slot:{idx}"
+                updated_shown = dict(shown)
+                updated_shown["chosen_slot"] = idx
+                updated_shown["chosen_source"] = chosen_pin.get("source", "random")
+                if chosen_pin.get("answer_id") is not None:
+                    updated_shown["chosen_answer_id"] = chosen_pin["answer_id"]
+                row.shown = updated_shown
+                shown_updated = True
             else:
                 needs_pin = bool(shown.get("needs_pin", True))
                 has_x = pin_x not in (None, "")
@@ -1954,10 +2085,13 @@ def answer(
             if choice == Choice.MISMATCH and row.kind in (Kind.REAL, Kind.SURE):
                 row.flag = _tell_editors(row, player) if paid else Flag.HELD
 
-            row.save(update_fields=[
+            save_fields = [
                 "pin_x", "pin_y", "pin_hit", "choice", "picked", "text", "paid", "flag",
                 "right", "points_first", "points", "answered_at", "seconds",
-            ])
+            ]
+            if shown_updated:
+                save_fields.append("shown")
+            row.save(update_fields=save_fields)
             needs_consensus = True
 
         elif row.format == Format.MATCH_BEETLE:
@@ -2159,7 +2293,12 @@ def _community_pins(row):
         qs = qs.exclude(player_id=row.player_id)
 
     by_player = {}
-    for player_id, raw_x, raw_y in qs.order_by("answered_at", "pk").values_list("player_id", "pin_x", "pin_y"):
+    for player_id, raw_x, raw_y, row_shown in qs.order_by("answered_at", "pk").values_list(
+        "player_id", "pin_x", "pin_y", "shown"
+    ):
+        shown_dict = row_shown if isinstance(row_shown, dict) else {}
+        if shown_dict.get("mode") == "pin_review" and shown_dict.get("chosen_source") not in ("player", "consensus"):
+            continue
         px = float(raw_x)
         py = float(raw_y)
         if not (math.isfinite(px) and math.isfinite(py) and rules.in_roi_bounds(px, py)):
@@ -2312,6 +2451,7 @@ def look(row):
             )
     else:
         is_pin_only = shown.get("mode") == "pin"
+        is_pin_review = shown.get("mode") == "pin_review"
         photo = {
             "small": _crop_url(row.pk, 0, "small", shown.get("crop_v", "")),
             "large": _crop_url(row.pk, 0, "large", shown.get("crop_v", "")),
@@ -2329,6 +2469,24 @@ def look(row):
             else:
                 verdict = "open"
                 verdict_text = "Marked not visible."
+        elif is_pin_review and row.choice == Choice.MATCH:
+            rev_slot = shown.get("chosen_slot")
+            if rev_slot is None:
+                p_str = (row.picked or "").strip().lower()
+                if p_str.startswith("pin_slot:") and p_str[9:].isdigit():
+                    rev_slot = int(p_str[9:])
+                elif p_str.isdigit():
+                    rev_slot = int(p_str)
+            picked_label = f"Point {int(rev_slot) + 1}" if rev_slot is not None else f"Selected {body_part_display}"
+            if row.pin_hit is True:
+                verdict = "right"
+                verdict_text = "Right. Closest point matched."
+            elif row.pin_hit is False:
+                verdict = "wrong"
+                verdict_text = "Not quite. Another point was closer."
+            else:
+                verdict = "open"
+                verdict_text = "Choice recorded."
         elif row.pin_check and row.pin_hit is False:
             picked_label = f"Pinned {body_part_display}" if is_pin_only else (row.picked or recorded_state)
             verdict = "wrong"
@@ -2366,9 +2524,55 @@ def look(row):
             verdict_text = "Skipped."
 
     is_pin_only_row = bool(row.format == Format.CHECK_PHOTO and shown.get("mode") == "pin")
+    is_pin_review_row = bool(row.format == Format.CHECK_PHOTO and shown.get("mode") == "pin_review")
+    chosen_review_slot = None
+    result_review_pins = []
+    if is_pin_review_row:
+        raw_chosen = shown.get("chosen_slot")
+        if raw_chosen is None and row.choice == Choice.MATCH:
+            p_str = (row.picked or "").strip().lower()
+            if p_str.startswith("pin_slot:") and p_str[9:].isdigit():
+                raw_chosen = int(p_str[9:])
+            elif p_str.isdigit():
+                raw_chosen = int(p_str)
+        if raw_chosen is not None and row.choice != Choice.NOT_VISIBLE:
+            chosen_review_slot = int(raw_chosen)
+        raw_rev = [
+            p for p in (shown.get("review_pins") or ())
+            if isinstance(p, dict) and p.get("x") is not None and p.get("y") is not None
+        ]
+        settled_xy = bool(
+            cons is not None and cons.settled and not cons.not_visible and cons.x is not None and cons.y is not None
+        )
+        target_slots_set = set()
+        if settled_xy and raw_rev:
+            cx, cy = float(cons.x), float(cons.y)
+            pin_dists = []
+            for idx, p in enumerate(raw_rev):
+                sl = int(p["slot"]) if p.get("slot") is not None else idx
+                px, py = float(p["x"]), float(p["y"])
+                d = math.hypot(px - cx, py - cy)
+                pin_dists.append((d, sl, rules.pin_within_radius(px, py, cx, cy, row.body_part, row.body_region)))
+            in_rad = {sl for _, sl, ok in pin_dists if ok}
+            if in_rad:
+                target_slots_set = in_rad
+            else:
+                min_d = min(d for d, _, _ in pin_dists)
+                target_slots_set = {sl for d, sl, _ in pin_dists if d <= min_d + 1e-4}
+        for idx, p in enumerate(raw_rev):
+            sl = int(p["slot"]) if p.get("slot") is not None else idx
+            result_review_pins.append({
+                "slot": sl,
+                "label": str(p.get("label") or (sl + 1)),
+                "x": float(p["x"]),
+                "y": float(p["y"]),
+                "is_chosen": chosen_review_slot is not None and sl == chosen_review_slot,
+                "is_target": sl in target_slots_set,
+            })
+
     result_terms = (
         _question_terms(body_part_display)
-        if is_pin_only_row
+        if (is_pin_only_row or is_pin_review_row)
         else _question_terms(body_part_display, char_label, recorded=recorded_state)
     )
     has_fact = bool(row.fact_id) and KnowledgeFact.objects.filter(pk=row.fact_id, in_release=True).exists()
@@ -2381,6 +2585,9 @@ def look(row):
         "format": row.format,
         "mode_label": rules.MODE_LABELS.get(row.format, ""),
         "is_pin_only": is_pin_only_row,
+        "is_pin_review": is_pin_review_row,
+        "review_pins": result_review_pins,
+        "chosen_slot": chosen_review_slot,
         "terms": result_terms,
         "verdict": verdict,
         "verdict_text": verdict_text,
@@ -2431,12 +2638,14 @@ def _stat_line(row):
     recorded = shown.get("recorded_state", "")
     sex = shown.get("sex", "")
     moved = row.choice in rules.JUDGED and row.points_first is not None and round(row.points_first, 2) != round(row.points, 2)
+    is_pin_only_row = scores.is_pin_only(row)
+    is_pin_review_row = scores.is_pin_review(row)
     if row.choice == Choice.SKIP:
         verdict = "skipped"
     elif row.choice == Choice.NOT_VISIBLE:
         verdict = "not visible"
     elif row.pin_check and row.pin_hit is False:
-        verdict = "pin missed"
+        verdict = "not quite" if is_pin_review_row else "pin missed"
     elif row.right is True:
         verdict = "right"
     elif row.right is False:
@@ -2445,22 +2654,24 @@ def _stat_line(row):
         verdict = "flagged" if row.flag == Flag.SENT else "mismatch"
     else:
         verdict = "recorded"
-    is_pin_only_row = scores.is_pin_only(row)
-    if is_pin_only_row and row.choice == Choice.MATCH:
+    if is_pin_review_row and row.choice == Choice.MATCH:
+        choice_label = "Point matched" if row.pin_hit is True else ("Point missed" if row.pin_hit is False else "Point selected")
+    elif is_pin_only_row and row.choice == Choice.MATCH:
         choice_label = "Pin on target" if row.pin_hit is True else ("Pin missed" if row.pin_hit is False else "Pin recorded")
     elif row.format == Format.MATCH_BEETLE and (shown.get("none_match") or row.picked == "none_match"):
         choice_label = "None of the visible beetles match"
     else:
         choice_label = dict(Choice.choices).get(row.choice, row.choice)
+    hide_trait = is_pin_only_row or is_pin_review_row
     return {
         "id": row.pk,
         "format": row.format,
         "species_name": shown.get("species_name", ""),
         "name": shown.get("species_name", ""),
         "body_part": body_part_display,
-        "character_label": "" if is_pin_only_row else char_label,
-        "recorded_state": "" if is_pin_only_row else recorded,
-        "trait_title": body_part_display if is_pin_only_row else _trait_title(body_part_display, char_label, recorded, sex, include_state=True),
+        "character_label": "" if hide_trait else char_label,
+        "recorded_state": "" if hide_trait else recorded,
+        "trait_title": body_part_display if hide_trait else _trait_title(body_part_display, char_label, recorded, sex, include_state=True),
         "choice": row.choice,
         "choice_label": choice_label,
         "verdict": verdict,

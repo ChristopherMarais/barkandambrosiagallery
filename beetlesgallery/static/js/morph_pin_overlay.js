@@ -382,7 +382,8 @@
         }
         var pins = readCommunityPins(sourceWrap);
         var resultMarkers = sourceWrap.querySelectorAll("[data-mg='result-ring'], [data-mg='result-pin']");
-        if (!pins.length && !resultMarkers.length) {
+        var reviewPins = sourceWrap.querySelectorAll("[data-mg='review-pin']");
+        if (!pins.length && !resultMarkers.length && !reviewPins.length) {
             return false;
         }
 
@@ -417,6 +418,17 @@
             var clone = srcMarker.cloneNode(true);
             positionElement(clone, sourceWrap);
             lightboxOverlay.appendChild(clone);
+        });
+
+        reviewPins.forEach(function (srcPin) {
+            var marker = doc.createElement("span");
+            marker.className = (srcPin.className || "mg-review-pin") + " mg-review-pin--result";
+            marker.setAttribute("data-roi-x", srcPin.getAttribute("data-roi-x") || "");
+            marker.setAttribute("data-roi-y", srcPin.getAttribute("data-roi-y") || "");
+            marker.setAttribute("aria-hidden", "true");
+            marker.textContent = srcPin.textContent || "";
+            positionElement(marker, sourceWrap);
+            lightboxOverlay.appendChild(marker);
         });
 
         lightboxOverlay.hidden = false;

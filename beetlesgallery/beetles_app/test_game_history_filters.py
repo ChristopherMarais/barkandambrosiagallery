@@ -84,7 +84,14 @@ class GameFilterTests(HistoryFilterCase):
 
     def test_all_games_is_unchanged(self):
         mixed = self.session(["classify", "pair"])
-        res = self.history()
+        # Default /game/history/ opens on Today with Today's summary
+        res_today = self.history()
+        self.assertEqual(res_today.context["window"]["key"], "today")
+        self.assertEqual(list(res_today.context["sessions"])[0].games_label, "2 game types")
+        self.assertEqual(res_today.context["summary"]["beetles"], 2)
+        self.assertIn('data-testid="history-summary"', res_today.content.decode())
+        # All time + All games stays clean with no summary box
+        res = self.history("?day=all")
         self.assertEqual(list(res.context["sessions"])[0].games_label, "2 game types")
         self.assertIsNone(res.context["summary"])
         self.assertNotIn('data-testid="history-summary"', res.content.decode())
@@ -107,10 +114,15 @@ class GameFilterTests(HistoryFilterCase):
     def test_the_filter_row_names_every_game(self):
         page = self.history("?game=odd").content.decode()
         self.assertIn('data-testid="game-filter"', page)
-        for key in game_levels.GAMES:
+        for key, name, *_ in game_levels.ALL_GAME_MODES:
             self.assertIn(f'href="?game={key}"', page)
-            self.assertIn(f">{game_levels.GAME_NAMES[key]}</a>", page)
+            self.assertIn(f">{name}</a>", page)
         self.assertIn('aria-current="true" class', page)
+        # Streak chip is removed from both desktop and mobile period controls
+        day_nav = page[page.index('data-testid="day-filter"'):page.index("</nav>", page.index('data-testid="day-filter"'))]
+        day_sel = page[page.index('data-testid="day-filter-select"'):page.index("</select>", page.index('data-testid="day-filter-select"'))]
+        self.assertNotIn("Streak", day_nav)
+        self.assertNotIn("Streak", day_sel)
 
     def test_an_empty_game_says_so(self):
         self.session(["pair"])
@@ -121,15 +133,19 @@ class GameFilterTests(HistoryFilterCase):
                 self.assertIn(f"Nothing here yet for {game_levels.GAME_NAMES[key]}", page)
 
     def test_paging_keeps_the_filter(self):
+        now = timezone.now()
         for i in range(21):
-            self.session(["select"], when=timezone.now() - timedelta(minutes=i))
-        self.session(["pair"])
+            self.session(["select"], when=now - timedelta(seconds=i))
+        self.session(["pair"], when=now)
         page = self.history("?game=select").content.decode()
         self.assertIn("game=select&amp;page=2", page)
         self.assertIn("?tab=sessions&amp;game=select", page)   # the Sessions tab keeps it too
         second = self.history("?game=select&page=2")
         self.assertEqual(len(second.context["sessions"]), 1)
         self.assertIn("game=select&amp;page=1", second.content.decode())
+        # All time paging preserves day=all too
+        all_page = self.history("?game=select&day=all").content.decode()
+        self.assertIn("game=select&amp;day=all&amp;page=2", all_page)
 
     def test_the_session_review_shows_that_game_only(self):
         mixed = self.session(["classify", "pair", "classify"])
@@ -146,9 +162,11 @@ class DayFilterTests(HistoryFilterCase):
     def test_today_lists_todays_sessions(self):
         today = self.session(["classify"])
         self.session(["classify"], when=timezone.now() - timedelta(days=3))
-        res = self.history("?day=today")
-        self.assertEqual([r.id for r in res.context["sessions"]], [today.id])
-        self.assertIn(">Today</h2>", res.content.decode())
+        for query in ("", "?day=today"):
+            with self.subTest(query=query):
+                res = self.history(query)
+                self.assertEqual([r.id for r in res.context["sessions"]], [today.id])
+                self.assertIn(">Today</h2>", res.content.decode())
 
     def test_a_date_and_a_game_combine(self):
         day = timezone.localdate() - timedelta(days=2)
@@ -160,12 +178,17 @@ class DayFilterTests(HistoryFilterCase):
         self.assertEqual([r.id for r in res.context["sessions"]], [both.id])
         page = res.content.decode()
         self.assertIn(f"?game=classify&amp;day={day.isoformat()}", page)   # the game chips keep the day
-        self.assertIn("?game=pair&amp;day=today", page)                   # and the day chips keep the game
+        self.assertIn('href="?game=pair"', page)                           # Today chip keeps the game (default period)
+        self.assertIn("?game=pair&amp;day=month", page)                    # and the other period chips keep the game
+        self.assertIn("?game=pair&amp;day=year", page)
+        self.assertIn("?game=pair&amp;day=all", page)
 
-    def test_nonsense_and_future_days_show_every_day(self):
+    def test_nonsense_and_future_days_fall_back_to_today(self):
         self.session(["classify"])
         for day in ("soon", (timezone.localdate() + timedelta(days=1)).isoformat()):
-            self.assertIsNone(self.history(f"?day={day}").context["window"])
+            with self.subTest(day=day):
+                self.assertEqual(self.history(f"?day={day}").context["window"]["key"], "today")
+        self.assertIsNone(self.history("?day=all").context["window"])
 
     @override_settings(GAME_DAILY_GOAL=2)
     def test_the_streak_covers_its_days(self):

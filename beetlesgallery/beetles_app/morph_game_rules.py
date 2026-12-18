@@ -5,10 +5,11 @@ part-scaled pin tolerance radii, Weiszfeld geometric-median pin consensus, and s
 No database imports here so every rule is fast, deterministic, and unit-testable in isolation.
 """
 import math
+import random
 import re
 from collections import namedtuple
 
-from .orient_game_rules import canonical_orientation
+from .orient_game_rules import canonical_orientation, is_tilted_key, view_set
 
 # Externally visible anatomical regions from KnowledgeFact.region (knowledge.BODY minus wings, genitalia, internal)
 VISIBLE_REGIONS = ("body", "head", "antenna", "thorax", "scutellum", "elytra", "abdomen", "legs")
@@ -116,6 +117,17 @@ _FINE_KEYWORDS = (
 # Pin bounds: accept small border clicks from the UI, verify ROI membership strictly
 PIN_INPUT_MIN, PIN_INPUT_MAX = -0.1, 1.1
 PIN_ROI_MIN, PIN_ROI_MAX = -0.05, 1.05
+
+# Peer-review point-selection sub-mode defaults (Morphology Map)
+PIN_REVIEW_MIN_PINS = 4
+PIN_REVIEW_MAX_PINS = 4
+PIN_REVIEW_DEDUP_DIST = 0.06
+PIN_REVIEW_SYNTH_MIN_DIST = 0.16
+PIN_REVIEW_SHARE = 0.45
+PIN_REVIEW_ROI_MIN = 0.12
+PIN_REVIEW_ROI_MAX = 0.88
+PIN_REVIEW_SYNTH_MIN = 0.14
+PIN_REVIEW_SYNTH_MAX = 0.86
 
 # Consensus defaults
 CONSENSUS_MIN_PLAYERS = 3
@@ -564,6 +576,15 @@ def aspect_hides_part(orientation, body_part, region=""):
             return True
         return False
 
+    views = view_set(orient)
+    if len(views) >= 2:
+        if "dorsal" in views and "ventral" not in views:
+            if any(kw in combined for kw in _OBLIQUE_HIDDEN_KEYWORDS) or _OBLIQUE_HIDDEN_RE.search(combined):
+                return True
+        if "lateral" not in views and all(aspect_hides_part(v, body_part, region) for v in views):
+            return True
+        return False
+
     return False
 
 
@@ -603,7 +624,9 @@ def aspect_compatibility(orientation, body_part, region=""):
         return "unknown"
     if aspect_hides_part(orient, body_part, region):
         return "hidden"
-    if orient in preferred_aspects(region, body_part):
+    prefs = preferred_aspects(region, body_part)
+    views = view_set(orient)
+    if orient in prefs or (views and any(v in prefs for v in views)) or (is_tilted_key(orient) and "oblique" in prefs):
         return "preferred"
     return "allowed"
 
@@ -623,8 +646,10 @@ def aspect_score(photo_aspect, region, group=""):
     if aspect_hides_part(orient, group, region):
         return -1
     prefs = preferred_aspects(region, group)
+    views = view_set(orient)
+    tilted = is_tilted_key(orient)
     for idx, token in enumerate(prefs):
-        if orient == token:
+        if orient == token or token in views or (token == "oblique" and tilted):
             return len(prefs) - idx + 1
     return 1
 
@@ -750,6 +775,134 @@ def in_roi_bounds(x, y):
     if x is None or y is None:
         return False
     return PIN_ROI_MIN <= float(x) <= PIN_ROI_MAX and PIN_ROI_MIN <= float(y) <= PIN_ROI_MAX
+
+
+def pin_within_radius(x, y, cx, cy, body_part, body_region=""):
+    """Whether ``(x, y)`` sits within the part-scaled hit tolerance radius of ``(cx, cy)``."""
+    if any(v is None for v in (x, y, cx, cy)):
+        return False
+    try:
+        px, py, tx, ty = float(x), float(y), float(cx), float(cy)
+    except (TypeError, ValueError):
+        return False
+    if not all(math.isfinite(v) for v in (px, py, tx, ty)):
+        return False
+    if not in_roi_bounds(px, py):
+        return False
+    radius = pin_radius(body_part, body_region)
+    return math.hypot(px - tx, py - ty) <= float(radius) + 1e-9
+
+
+def _extract_review_pin(raw):
+    """Extract ``(x, y, answer_id)`` from a dict, tuple/list, or object with ``x``/``y``, or ``None`` if invalid."""
+    if raw is None:
+        return None
+    answer_id = None
+    if isinstance(raw, dict):
+        if raw.get("not_visible"):
+            return None
+        raw_x = raw.get("x")
+        raw_y = raw.get("y")
+        answer_id = raw.get("answer_id")
+    elif isinstance(raw, (tuple, list)) and len(raw) >= 2:
+        raw_x, raw_y = raw[0], raw[1]
+        if len(raw) >= 3:
+            answer_id = raw[2]
+    elif hasattr(raw, "x") and hasattr(raw, "y"):
+        if getattr(raw, "not_visible", False):
+            return None
+        raw_x = getattr(raw, "x")
+        raw_y = getattr(raw, "y")
+    else:
+        return None
+    if raw_x is None or raw_y is None:
+        return None
+    try:
+        x = float(raw_x)
+        y = float(raw_y)
+    except (TypeError, ValueError):
+        return None
+    if not (math.isfinite(x) and math.isfinite(y)) or not in_roi_bounds(x, y):
+        return None
+    # Keep real edge clicks cleanly inside [0.02, 0.98] so markers stay comfortably on the specimen crop
+    x = max(0.02, min(0.98, x))
+    y = max(0.02, min(0.98, y))
+    return round(x, 4), round(y, 4), answer_id
+
+
+def build_review_pins(existing_pins, *, consensus_pin=None, count=PIN_REVIEW_MAX_PINS, rng=None):
+    """
+    Build a shuffled list of ``count`` (default 4) distinct candidate points for Morphology Map peer-review:
+    1. Include ``consensus_pin`` first when valid and visible (``source="consensus"``).
+    2. Add distinct ``existing_pins`` from other players, deduplicating within ``PIN_REVIEW_DEDUP_DIST`` (0.06).
+    3. Pad remaining slots up to ``count`` with well-spaced synthetic points inside ``[0.14, 0.86]``
+       using rejection sampling (minimum separation ``PIN_REVIEW_SYNTH_MIN_DIST``, relaxing gradually
+       if needed so cold-start and crowded specimens always yield ``count`` distinct points cleanly).
+    4. Shuffle and assign ``slot = 0..count-1`` and ``label = "1".."count"``.
+    """
+    rand = rng if rng is not None else random
+    target_count = max(1, int(count))
+    chosen = []
+
+    def _far_enough(px, py, min_dist):
+        return all(math.hypot(px - c["x"], py - c["y"]) >= min_dist - 1e-9 for c in chosen)
+
+    cons_extracted = _extract_review_pin(consensus_pin)
+    if cons_extracted is not None:
+        cx, cy, cid = cons_extracted
+        chosen.append({"x": cx, "y": cy, "source": "consensus", "answer_id": cid})
+
+    for raw in existing_pins or ():
+        if len(chosen) >= target_count:
+            break
+        extracted = _extract_review_pin(raw)
+        if extracted is None:
+            continue
+        px, py, aid = extracted
+        if _far_enough(px, py, PIN_REVIEW_DEDUP_DIST):
+            chosen.append({"x": px, "y": py, "source": "player", "answer_id": aid})
+
+    # Pad with well-spaced synthetic points inside [PIN_REVIEW_SYNTH_MIN, PIN_REVIEW_SYNTH_MAX]
+    thresholds = (PIN_REVIEW_SYNTH_MIN_DIST, 0.12, 0.08, PIN_REVIEW_DEDUP_DIST, 0.0)
+    while len(chosen) < target_count:
+        placed = False
+        for min_dist in thresholds:
+            for _ in range(40):
+                sx = round(rand.uniform(PIN_REVIEW_SYNTH_MIN, PIN_REVIEW_SYNTH_MAX), 4)
+                sy = round(rand.uniform(PIN_REVIEW_SYNTH_MIN, PIN_REVIEW_SYNTH_MAX), 4)
+                if _far_enough(sx, sy, min_dist):
+                    chosen.append({"x": sx, "y": sy, "source": "random", "answer_id": None})
+                    placed = True
+                    break
+            if placed:
+                break
+        if not placed:
+            # Deterministic grid fallback maximizing minimum distance to existing candidates
+            best_pt = (0.5, 0.5)
+            best_d = -1.0
+            span = PIN_REVIEW_SYNTH_MAX - PIN_REVIEW_SYNTH_MIN
+            for gx in range(7):
+                for gy in range(7):
+                    cand_x = round(PIN_REVIEW_SYNTH_MIN + span * gx / 6.0, 4)
+                    cand_y = round(PIN_REVIEW_SYNTH_MIN + span * gy / 6.0, 4)
+                    d = min((math.hypot(cand_x - c["x"], cand_y - c["y"]) for c in chosen), default=1.0)
+                    if d > best_d:
+                        best_d = d
+                        best_pt = (cand_x, cand_y)
+            chosen.append({"x": best_pt[0], "y": best_pt[1], "source": "random", "answer_id": None})
+
+    rand.shuffle(chosen)
+    return [
+        {
+            "slot": idx,
+            "label": str(idx + 1),
+            "x": item["x"],
+            "y": item["y"],
+            "source": item["source"],
+            "answer_id": item["answer_id"],
+        }
+        for idx, item in enumerate(chosen)
+    ]
 
 
 def roi_to_image(pin_x, pin_y, bbox_x, bbox_y, bbox_w, bbox_h):
@@ -974,6 +1127,111 @@ def score_check_photo(
         return ScoreOutcome(None, pin_hit, round(base_work + retro_bonus, 2), proof)
 
     return ScoreOutcome(None, pin_hit, 0.0, None)
+
+
+def score_pin_review(
+    chosen_slot,
+    review_pins,
+    body_part,
+    consensus,
+    *,
+    body_region="",
+    pin_check=None,
+    paid=True,
+    work_pts=WORK_POINTS,
+    open_pin_pts=OPEN_PIN_POINTS,
+    consensus_bonus_pts=CONSENSUS_BONUS_POINTS,
+    not_visible_pts=NOT_VISIBLE_POINTS,
+    is_not_visible=False,
+):
+    """
+    Score a Morphology Map peer-review (``pin_review``) point-selection answer.
+
+    - ``is_not_visible=True`` behaves identically to ``score_check_photo`` for ``NOT_VISIBLE``:
+      earns flat ``not_visible_pts`` on open or settled ``not_visible`` photos when ``paid=True``,
+      and ``0.0`` when consensus is settled visible.
+    - When ``consensus`` is settled and visible:
+      - If at least one candidate pin falls within ``pin_radius(body_part, body_region)`` of
+        ``(consensus.x, consensus.y)``, ``chosen_slot`` is a hit iff it falls within that radius.
+      - Otherwise (e.g. cold-start random points that later settled), ``chosen_slot`` is a hit iff
+        it is the closest available candidate pin (within ``1e-4`` tie tolerance).
+      - Verified checks (``pin_check`` True or None): hit earns scaled ``work_pts`` with ``proof=True``;
+        miss earns ``0.0`` with ``right=False, pin_hit=False, proof=False``.
+      - Originally open reviews rescored retroactively (``pin_check=False``): hit earns scaled
+        ``open_pin_pts + consensus_bonus_pts`` with ``right=True, pin_hit=True, proof=None``;
+        miss retains scaled ``open_pin_pts`` with ``right=False, pin_hit=False, proof=None``.
+    - When ``consensus`` is not settled:
+      - Earns scaled ``open_pin_pts`` upfront when ``paid=True`` (``0.0`` when ``paid=False``)
+        with ``right=None, pin_hit=None, proof=None``.
+    Returns ``ScoreOutcome(right, pin_hit, points, proof)``.
+    """
+    radius = pin_radius(body_part, body_region)
+    work_scaled = scale_part_points(work_pts, radius)
+    open_scaled = scale_part_points(open_pin_pts, radius)
+    bonus_scaled = scale_part_points(consensus_bonus_pts, radius)
+    nv_pts = round(max(0.0, float(not_visible_pts)), 2)
+
+    has_settled = consensus is not None and bool(consensus.settled)
+    settled_nv = has_settled and bool(consensus.not_visible)
+    settled_xy = has_settled and not settled_nv and consensus.x is not None and consensus.y is not None
+
+    if is_not_visible:
+        if settled_nv:
+            pts = nv_pts if paid else 0.0
+            return ScoreOutcome(True, True, pts, True if pin_check else None)
+        if settled_xy:
+            is_curator = bool(consensus.curator_verified)
+            return ScoreOutcome(False, False if (is_curator or pin_check) else None, 0.0, False if pin_check else None)
+        pts = nv_pts if paid else 0.0
+        return ScoreOutcome(None, None, pts, None)
+
+    valid_pins = []
+    chosen = None
+    for idx, pin in enumerate(review_pins or ()):
+        if not isinstance(pin, dict) or pin.get("x") is None or pin.get("y") is None:
+            continue
+        try:
+            px = float(pin["x"])
+            py = float(pin["y"])
+        except (TypeError, ValueError):
+            continue
+        if not (math.isfinite(px) and math.isfinite(py)):
+            continue
+        slot = int(pin["slot"]) if pin.get("slot") is not None else idx
+        entry = {"slot": slot, "x": px, "y": py}
+        valid_pins.append(entry)
+        if chosen_slot is not None and slot == int(chosen_slot):
+            chosen = entry
+
+    if chosen is None:
+        return ScoreOutcome(None, None, 0.0, None)
+
+    if settled_xy:
+        cx = float(consensus.x)
+        cy = float(consensus.y)
+        dists = [(math.hypot(p["x"] - cx, p["y"] - cy), p) for p in valid_pins]
+        inside_any = any(
+            pin_within_radius(p["x"], p["y"], cx, cy, body_part, body_region)
+            for _, p in dists
+        )
+        chosen_dist = math.hypot(chosen["x"] - cx, chosen["y"] - cy)
+        if inside_any:
+            hit = pin_within_radius(chosen["x"], chosen["y"], cx, cy, body_part, body_region)
+        else:
+            min_dist = min(d for d, _ in dists)
+            hit = chosen_dist <= min_dist + 1e-4
+
+        if pin_check is False:
+            # Originally served open, now rescored against settled consensus
+            pts = round(open_scaled + (bonus_scaled if hit else 0.0), 2) if paid else 0.0
+            return ScoreOutcome(hit, hit, pts, None)
+
+        if hit:
+            return ScoreOutcome(True, True, work_scaled if paid else 0.0, True)
+        return ScoreOutcome(False, False, 0.0, False)
+
+    # Unsettled (open community peer-review or cold-start bootstrap)
+    return ScoreOutcome(None, None, open_scaled if paid else 0.0, None)
 
 
 def score_match_beetle(choice, kind, *, paid=True, match_pts=MATCH_POINTS):

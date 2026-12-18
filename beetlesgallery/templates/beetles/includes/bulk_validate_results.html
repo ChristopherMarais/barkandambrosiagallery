@@ -5,7 +5,7 @@
 
   <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
     <span class="text-sm text-gray-600 inline-flex items-center gap-2">
-      <span><span data-testid="bulk-total">{{ total|digit_groups }}</span> unvalidated image{{ total|pluralize }} with boxes</span>
+      <span><span data-testid="bulk-total">{{ total|digit_groups }}</span> unvalidated image{{ total|pluralize }} ready to validate</span>
       <span id="bv-results-spinner" class="hidden inline-flex items-center gap-1.5 text-xs text-gray-500" role="status" aria-live="polite">
         <span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>
         <span>Loading</span>
@@ -61,6 +61,16 @@
         <dl class="bv-dl" data-testid="bulk-caption">
           <dt>ROIs</dt>
           <dd>{{ image.box_count }} box{{ image.box_count|pluralize:"es" }}{% if image.unnamed_count %} ({{ image.unnamed_count }} unnamed){% else %}, all named{% endif %}</dd>
+
+          {% if image.species_suggestion_summary %}
+          <dt>Species suggestion</dt>
+          <dd data-testid="bulk-species-suggestion" class="wrap-break-word"><i>{{ image.species_suggestion_summary }}</i>{% if image.species_suggestion_source %} <span class="text-gray-500">({{ image.species_suggestion_source }})</span>{% endif %}</dd>
+          {% endif %}
+
+          {% if image.orientation_items %}
+          <dt>Orientation</dt>
+          <dd data-testid="bulk-orientation" data-image-orient-id="{{ image.pk }}" class="wrap-break-word">{% for item in image.orientation_items %}{% if not forloop.first %}, {% endif %}<span>{{ item.label }}</span>{% if item.badge %} <span class="inline-block rounded-sm border {% if item.badge == 'Expert-backed' %}border-green-200 bg-green-50 text-green-800{% else %}border-gray-200 bg-gray-100 text-gray-600{% endif %} px-1.5 py-0.5 text-[10px] font-semibold leading-none align-middle">{{ item.badge }}</span>{% endif %}{% endfor %}</dd>
+          {% endif %}
 
           {% if image.min_ai_conf_pct is not None %}
           <dt>AI confidence</dt>

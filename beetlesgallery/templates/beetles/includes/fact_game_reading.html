@@ -15,7 +15,7 @@ the points they have now. The first points are shown beside them when an update 
 <p class="fg-hint" data-testid="fg-lit-experts">Literature expert in: {% for e in lit_experts %}<strong>{% if e.rank == "genus" %}<i>{{ e.branch }}</i>{% else %}{{ e.branch }}{% endif %}</strong> ({{ e.rank }}){% if not forloop.last %}, {% endif %}{% endfor %}.</p>
 {% endif %}
 {% if not reliable %}<p class="fg-note" data-testid="fg-unreliable">{{ recent_right }} of your latest {{ recent }} checks were right. Until {{ needs }} of them are, your answers earn nothing and your flags are not sent to the editors. Every check you get right brings that closer; take your time with the source.</p>{% endif %}
-<p class="fg-hint" data-testid="fg-proven">{% if reader.proven %}You are a proven reader: your answers count toward settling a fact.{% else %}Not a proven reader yet. That takes {{ least }} checks, nearly all of them right; you have {{ reader.checks }}.{% endif %}</p>
+<p class="fg-hint" data-testid="fg-proven">{% if reader.proven %}You are a proven reader: your answers count toward validating a fact.{% else %}Not a proven reader yet. That takes {{ least }} checks, nearly all of them right; you have {{ reader.checks }}.{% endif %}</p>
 <ul class="fg-last" data-testid="fg-last">
   {% for one in last %}
   <li>
@@ -50,7 +50,7 @@ the points they have now. The first points are shown beside them when an update 
       {% endif %}
     </div>
     {% if one.judged %}
-    <span class="fg-state"><strong>{{ one.points|signed_points }} pts</strong> &middot; {% if one.state == "check" %}check{% else %}{{ one.state }}{% endif %}{% if one.first is not None %}<br><span class="fg-first">first {{ one.first|signed_points }} pts: {{ one.why }}</span>{% endif %}</span>
+    <span class="fg-state"><strong>{{ one.points|signed_points }} pts</strong> &middot; {% if one.state == "check" %}check{% elif one.state == "settled" %}validated{% else %}{{ one.state }}{% endif %}{% if one.first is not None %}<br><span class="fg-first">first {{ one.first|signed_points }} pts: {{ one.why }}</span>{% endif %}</span>
     {% else %}
     <span class="fg-state">no points</span>
     {% endif %}

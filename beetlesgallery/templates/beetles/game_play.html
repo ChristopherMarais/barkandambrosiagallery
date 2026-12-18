@@ -116,11 +116,26 @@
   #orient-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; }
   .orient-opt { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; min-height: 2.875rem; padding: 0.45rem 0.65rem; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff; color: #111827; text-align: left; font-size: 0.875rem; font-weight: 600; transition: background-color 0.12s ease, border-color 0.12s ease; }
   .orient-opt:hover { background: #f9fafb; border-color: #6b7280; }
+  .orient-opt.orient-opt-tilted { border-style: dashed; border-color: #9ca3af; background: #f9fafb; }
+  .orient-opt.orient-opt-tilted:hover { border-color: #4b5563; background: #f3f4f6; }
+  .orient-opt.orient-opt-tilted.tilted-active, .orient-opt.orient-opt-tilted.tilted-active:hover { border-style: solid; border-width: 2px; border-color: #374151; background: #1f2937; color: #fff; }
+  .orient-opt.orient-opt-tilted.tilted-active small { color: #d1d5db; }
+  .orient-tilted-tag { display: inline-flex; align-items: center; margin-left: 0.3rem; padding: 0.05rem 0.38rem; border: 1px solid #d1d5db; border-radius: 9999px; background: #fff; color: #4b5563; font-size: 0.625rem; font-weight: 600; line-height: 1.25; vertical-align: middle; }
+  .orient-opt.tilted-active .orient-tilted-tag { border-color: rgba(255,255,255,0.25); background: rgba(255,255,255,0.14); color: #fff; }
+  .orient-check { display: none; flex: none; align-items: center; justify-content: center; width: 1.125rem; height: 1.125rem; border: 1.5px solid #9ca3af; border-radius: 0.3rem; background: #fff; color: transparent; font-size: 0.625rem; line-height: 1; }
+  #orient-choices.is-tilted-mode .orient-opt[data-cardinal="1"] { border-style: dashed; border-color: #9ca3af; }
+  #orient-choices.is-tilted-mode .orient-opt[data-cardinal="1"] .orient-check { display: inline-flex; }
+  #orient-choices.is-tilted-mode .orient-opt.multi-selected, #orient-choices.is-tilted-mode .orient-opt.multi-selected:hover { border-style: solid; border-width: 2px; border-color: #374151; background: #f3f4f6; color: #111827; }
+  #orient-choices.is-tilted-mode .orient-opt.multi-selected .orient-check { border-color: #374151; background: #374151; color: #fff; }
+  .orient-opt.is-disabled, .orient-opt.is-disabled:hover { opacity: 0.42; border-style: dotted; border-color: #d1d5db; background: #f9fafb; cursor: not-allowed; }
   .orient-opt.selected { background: #4b5563; border-color: #4b5563; color: #fff; }
   .orient-opt.selected small { color: #e5e7eb; }
   .orient-opt small { display: block; font-size: 0.7rem; font-weight: 400; color: #6b7280; line-height: 1.2; }
+  .orient-tilted-summary { margin: 0.45rem 0 0; text-align: center; font-size: 0.75rem; font-weight: 600; color: #374151; }
+  .orient-tilted-summary.is-ready { color: #111827; }
   /* Mixed extra host uses morph_game.css (.mg-stage / .mg-card-host) and fact_game.css (.fg-stage / .fg-stage-inner) directly */
-  #mixed-extra { flex: 1 1 0; min-width: 0; min-height: 0; }
+  #mixed-extra { flex: 1 1 0; min-width: 0; min-height: 0; width: 100%; display: flex; flex-direction: column; overflow-x: hidden; }
+  #mixed-extra-inner { flex: 1 1 auto; min-width: 0; min-height: 0; width: 100%; display: flex; flex-direction: column; }
   #mixed-extra.hidden { display: none; }
   #ladder { position: relative; display: flex; flex-direction: column; gap: 0.25rem; touch-action: none; user-select: none; -webkit-user-select: none; }
   .rung { position: relative; display: flex; align-items: center; height: 2.5rem; padding: 0 0.875rem 0 2.75rem; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff;
@@ -138,7 +153,7 @@
   /* Skip, Back and Submit in one grid, 1fr/1fr/2fr, the same gap between each pair (#play-buttons: they used to be
      three different widths with an uneven gap) */
   #actions { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0.5rem; margin-top: 0.5rem; padding: 0 0 calc(0.625rem + env(safe-area-inset-bottom)); background: #fff; }
-  #actions button { display: inline-flex; align-items: center; justify-content: center; height: 3rem; border-radius: 0.75rem; font-size: 1rem; }
+  #actions button { display: inline-flex; align-items: center; justify-content: center; min-width: 0; height: 3rem; padding: 0 0.5rem; border-radius: 0.75rem; font-size: 1rem; white-space: nowrap; }
   #skip { font-weight: 500; color: #4b5563; border: 1px solid #d1d5db; background: #fff; }
   #skip[aria-disabled="true"] { color: #d1d5db; border-color: #e5e7eb; cursor: default; }
   #back { font-weight: 500; color: #374151; border: 1px solid #d1d5db; background: #fff; }
@@ -207,7 +222,7 @@
      players', as the dots of the names */
   .cell:is(.ring-open, .ring-unknown).by-ai { --ring: #2563eb; }
   .cell:is(.ring-open, .ring-unknown).by-players { --ring: #9333ea; }
-  .cell.ring-partly { --ring: #f97316; }
+  .cell.ring-partly { --ring: hsl(142, 26%, 47%); }
   #game[data-mode="classify"] .cell.ring-partly { --ring: hsl(142, 26%, 47%); }
   :is(#photos, #previous-photos) .cell:is(.ring-missed, .ring-avoided, .ring-unknown)::after { border-style: dashed; border-width: 3px; opacity: 0.7; }
   :is(#photos, #previous-photos) .cell.ring-avoided::after { opacity: 0.4; }
@@ -352,7 +367,7 @@
   /* the headline's dot (#569), on the site's scale: red not correct, orange partly, green correct, grey not known yet */
   .rv-verdict { flex: none; width: 0.625rem; height: 0.625rem; border-radius: 9999px; background: #9ca3af; }
   .rv-verdict.wrong { background: #ef4444; }
-  .rv-verdict.partly { background: #f97316; }
+  .rv-verdict.partly { background: hsl(142, 26%, 47%); }
   #game[data-mode="classify"] .rv-verdict.partly { background: hsl(142, 26%, 47%); }
   .rv-verdict.right { background: #22c55e; }
   .rv-verdict.pending { background: #6b7280; }   /* checking: the dot pulses until the review is in (round 5) */
@@ -397,8 +412,8 @@
      it; a tap opens the whole photo. */
   .rv-names { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; justify-content: center; gap: 0.25rem;
               padding: 2.25rem 1rem 2.25rem; pointer-events: none; background: rgba(107,114,128,.8); color: #fff;
-              font-size: 1.125rem; line-height: 1.25; text-shadow: 0 1px 1px rgba(17,24,39,.25); transition: opacity .15s; }
-  .rv-names > span { display: flex; align-items: center; gap: 0.5rem; min-width: 0; width: 100%; max-width: 24rem; align-self: center; }
+              font-size: 1.125rem; line-height: 1.25; text-shadow: 0 1px 1px rgba(17,24,39,.25); transition: opacity .15s; --col-scale: 0.9; }
+  .rv-names > span { display: flex; align-items: center; gap: 0.5rem; min-width: 0; width: 100%; max-width: 28rem; align-self: center; }
   .rv-names > span.rv-unnamed { justify-content: center; text-align: center; }
   .rv-names > span.rv-unnamed .nm { flex: 0 1 auto; min-width: 0; }
   .rv-names .nm { font-weight: 600; }
@@ -409,10 +424,9 @@
   /* the ID type after the name ("Validated ID", "AI ID", "Player ID"), then the two confidence columns (#615) */
   .rv-names .rka { flex: none; width: 1.375rem; font-size: 0.7em; font-weight: 700; letter-spacing: 0.02em; opacity: 0.75; }
   :is(.rv-names, .lb-names) .idl { flex: none; font-size: 0.75em; font-weight: 500; white-space: nowrap; opacity: 0.9; }
-  :is(.rv-names, .lb-names) .c { flex: none; min-width: 3.25rem; text-align: right; font-size: 0.8em; white-space: nowrap; }
-  :is(.rv-names, .lb-names) .c.players { min-width: 6.5rem; }
+  :is(.rv-names, .lb-names) .c { flex: none; min-width: calc(3.75rem * var(--col-scale, 1)); text-align: right; font-size: 0.8em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  :is(.rv-names, .lb-names) .c.players { min-width: min(calc(var(--pl-w, 7.5rem) * var(--col-scale, 1)), 100%); }
   :is(.rv-names, .lb-names) .c .rv-dot { margin-right: 0.125rem; }
-  :is(.rv-names, .lb-names) .c .alt { opacity: 0.85; }
   :is(.rv-names, .lb-names) .hdr { font-size: 0.6875em; font-weight: 600; opacity: 0.95; }
   :is(.rv-names, .lb-names) .hdr .spacer { flex: 1 1 auto; }
   /* Round 7 (owner): every name in full, never cut short ("Crossotar…") or its genus cut to a letter; a long one
@@ -420,14 +434,13 @@
      of their own that moves to the line under it, on the right, when the row is too narrow for both. */
   :is(.rv-names, .lb-names) > span { flex-wrap: wrap; row-gap: 0; }
   :is(.rv-names, .lb-names) .nm { flex: 1 1 0; min-width: min(8rem, 100% - 3.5rem); white-space: normal; overflow-wrap: break-word; }
-  :is(.rv-names, .lb-names) .cols { flex: none; display: flex; align-items: baseline; gap: 0.5rem; margin-left: auto; max-width: 100%; }
+  :is(.rv-names, .lb-names) .cols { flex: none; display: flex; align-items: baseline; gap: 0.875rem; margin-left: auto; max-width: 100%; }
   :is(.rv-names, .lb-names) .hdr .cols { align-items: center; }
-  /* a name IBBI-AI or the players give instead of the row's: on its own line in the column, in their colour (blue
-     IBBI-AI, purple the players): a light tint with a solid underline, readable on the grey and the black */
-  :is(.rv-names, .lb-names) .c .alt { display: block; max-width: 10rem; margin-left: auto; white-space: normal; overflow-wrap: break-word;
-      text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; }
-  :is(.rv-names, .lb-names) .c.ai .alt { color: #bfdbfe; text-decoration-color: #3b82f6; }
-  :is(.rv-names, .lb-names) .c.players .alt { color: #e9d5ff; text-decoration-color: #a855f7; }
+  /* when IBBI-AI and the players disagree at a rank, stack both names directly on top of each other in their source
+     colours (blue IBBI-AI, purple the players), paired tightly under the same rank */
+  :is(.rv-names, .lb-names) > span.rv-split-sub { margin-top: -0.125rem; }
+  :is(.rv-names, .lb-names) .nm.nm-ai { color: #bfdbfe; text-shadow: 0 1px 2px rgba(17,24,39,.45); }
+  :is(.rv-names, .lb-names) .nm.nm-players { color: #e9d5ff; text-shadow: 0 1px 2px rgba(17,24,39,.45); }
   /* Similarity: the rank the two share (the answer, or probably), underlined on both photos (#600) */
   :is(.rv-names, .lb-names) .nm.shared { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
   /* the whole photo opens from its own button on a reviewed photo, bottom left; a tap on the photo turns its names off (#600) */
@@ -437,11 +450,12 @@
   .cell > .rv-whole > i { display: flex; line-height: 1; }
   /* the whole photo opened from a review: its names under it, every rank in full (#600) */
   #lb-names.hidden { display: none; }
-  .lb-names { display: flex; flex-direction: column; gap: 0.125rem; width: min(94vw, 26rem); margin: 0.5rem auto 0; color: #fff; font-size: 0.9375rem; line-height: 1.3; }
+  .lb-names { display: flex; flex-direction: column; gap: 0.125rem; width: min(94vw, 32rem); margin: 0.5rem auto 0; color: #fff; font-size: 0.9375rem; line-height: 1.3; --col-scale: 0.78; }
   .lb-names > span { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
   .lb-names .rk { flex: 0 0 5rem; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6b7280; }
   .lb-names .nm { font-weight: 600; }
   .lb-names .none { color: #6b7280; font-weight: 400; }
+  @media (max-width: 639px) { .rv-names { --col-scale: 0.78; } }
   #lightbox.with-names #lightbox-img { max-height: calc(85vh - 7rem); }
   /* grids: smaller tiles, smaller text and corners; the text keeps clear of the rounded corners and the marks above */
   #game:is([data-mode="odd"], [data-mode="select"]) #photos .rv-names, #previous-photos:is([data-size="4"], [data-size="9"], [data-size="16"]) .rv-names {
@@ -619,8 +633,8 @@
     #game[data-mode="pair"] #photos[data-stack] { flex-direction: column; }
     #game[data-mode="pair"] #photos[data-stack] .cell { width: min(100%, (100cqh - 2 * var(--pad) - var(--light) - 0.75rem) / 2 * var(--ar, 1.3333)); }
     /* the names on a big photo: bigger, with room for both columns */
-    #game:is([data-mode="classify"], [data-mode="pair"]) #photos .rv-names { font-size: 1.25rem; }
-    #game:is([data-mode="classify"], [data-mode="pair"]) #photos .rv-names > span { max-width: 32rem; }
+    #game:is([data-mode="classify"], [data-mode="pair"]) #photos .rv-names { font-size: 1.25rem; --col-scale: 1; }
+    #game:is([data-mode="classify"], [data-mode="pair"]) #photos .rv-names > span { max-width: 38rem; }
     /* the grids: a little more room round the tiles than on a phone */
     #game:is([data-mode="odd"], [data-mode="select"]) #photos { --pad: 0.75rem; }
     #game #photos:is([data-size="16"], [data-size="25"]) { --pad: 0.5rem; }
@@ -639,6 +653,30 @@
     #help-sheet { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); align-items: center; justify-content: center; padding: 1.5rem; }
     #help-card { width: min(36rem, 100%); max-height: min(85vh, 42rem); border-radius: 0.75rem; background: #ffffff; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); overflow: hidden; display: flex; flex-direction: column; }
     #focus-sheet > div + div { width: 100%; max-width: 40rem; margin: 0 auto; }
+    #mixed-extra.fg-stage, #mixed-extra.mg-stage { overflow: hidden; }
+  }
+
+  /* Ensure .hidden ALWAYS hides Classic stage panes and extra mode host at every viewport width */
+  #panel.hidden,
+  #game #stage #panel.hidden,
+  #game #stage:has(#photos) #panel.hidden,
+  #photo-area.hidden,
+  #game #stage #photo-area.hidden,
+  #mixed-extra.hidden,
+  #game #stage #mixed-extra.hidden {
+    display: none;
+  }
+
+  /* Compact phone polish (360px to 479px): keep header chips, toolbar controls, and action bar overflow-free */
+  #toolbar { min-width: 0; }
+  #focus-btn { min-width: 0; }
+  @media (max-width: 479px) {
+    #game > header { gap: 0.25rem; }
+    #chip { padding: 0 0.5rem; font-size: 0.6875rem; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #toolbar { gap: 0.375rem; }
+    #focus-btn { padding: 0 0.625rem; font-size: 0.8125rem; }
+    #actions { gap: 0.375rem; }
+    #actions button { font-size: 0.9375rem; padding: 0 0.375rem; }
   }
 
   /* Session stats popover (#progress-pop): clear one-word metric labels + unlocks/badges earned this session */
@@ -824,11 +862,13 @@
         <p class="text-sm font-semibold text-gray-900 mb-2">Which view is shown?</p>
         <div id="orient-choices" role="radiogroup" aria-label="Orientation choices">
           {% for key, label, hint in orientations %}
-          <button type="button" role="radio" aria-checked="false" data-orient="{{ key }}" data-shortcut="{{ forloop.counter }}" class="orient-opt">
-            <span>{{ label }}<small>{{ hint }}</small></span>
+          <button type="button" role="radio" aria-checked="false" data-orient="{{ key }}" data-shortcut="{{ forloop.counter }}"{% if key == 'dorsal' or key == 'lateral' or key == 'ventral' or key == 'frontal' or key == 'posterior' %} data-cardinal="1"{% endif %} class="orient-opt{% if key == 'tilted' %} orient-opt-tilted{% endif %}">
+            <span>{{ label }}{% if key == 'tilted' %}<span class="orient-tilted-tag">2 or 3 views</span>{% endif %}{% if hint %}<small>{{ hint }}</small>{% endif %}</span>
+            {% if key == 'dorsal' or key == 'lateral' or key == 'ventral' or key == 'frontal' or key == 'posterior' %}<span class="orient-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>{% endif %}
           </button>
           {% endfor %}
         </div>
+        <p id="orient-tilted-summary" class="orient-tilted-summary hidden" data-testid="mixed-orient-summary"></p>
       </div>
       <p id="rank-lock" class="rank-lock hidden" data-testid="rank-lock"><i class="fi fi-rr-lock"></i><span id="rank-lock-text"></span></p>
 
@@ -1944,6 +1984,10 @@
     const isExtra = mode === "morph" || mode === "fact";
     $("photo-area").classList.toggle("hidden", isExtra);
     $("panel").classList.toggle("hidden", isExtra);
+    if (isExtra) {
+      endReview();
+      if ($("photos")) $("photos").classList.remove("revealing");
+    }
     const extraEl = $("mixed-extra");
     const extraInner = $("mixed-extra-inner");
     if (extraEl) {
@@ -1954,6 +1998,9 @@
     if (extraInner) {
       extraInner.classList.toggle("mg-card-host", mode === "morph");
       extraInner.classList.toggle("fg-stage-inner", mode === "fact");
+      if (!isExtra) {
+        extraInner.replaceChildren();
+      }
     }
     $("ranks").classList.toggle("hidden", mode !== "classify");
     $("ladder").classList.toggle("hidden", mode !== "pair");
@@ -1984,7 +2031,13 @@
   // ---------- smart dynamic All modes shuffle (Orientation L1-L3, Morphology Map L1+, Fact Check L2+, Morphology Picker L3+) ----------
   let orientRowId = "";
   let orientChoice = "";
+  let orientTilted = false;
+  let orientTiltedPicks = [];
   let orientButtons = [];
+  const ORIENT_CARDINAL_ORDER = ["dorsal", "lateral", "ventral", "frontal", "posterior"];
+  const ORIENT_CARDINAL_SET = new Set(ORIENT_CARDINAL_ORDER);
+  const ORIENT_CARDINAL_LABELS = { dorsal: "Dorsal", lateral: "Lateral", ventral: "Ventral", frontal: "Frontal", posterior: "Posterior" };
+  const ORIENT_OPPOSITES = { dorsal: "ventral", ventral: "dorsal", frontal: "posterior", posterior: "frontal" };
   let mixedSessionAnswered = 0;
   let lastMixedKind = "";
   let consecutiveFactSkips = 0;
@@ -2032,14 +2085,93 @@
     return "";
   }
 
-  function setOrientChoice(key) {
-    orientChoice = key || "";
+  function isOrientCardinalBlocked(key) {
+    if (!orientTilted || !ORIENT_CARDINAL_SET.has(key)) return false;
+    if (orientTiltedPicks.includes(key)) return false;
+    const opp = ORIENT_OPPOSITES[key];
+    if (opp && orientTiltedPicks.includes(opp)) return true;
+    return orientTiltedPicks.length >= 3;
+  }
+
+  function syncOrientUi() {
+    const grid = $("orient-choices");
+    if (grid) grid.classList.toggle("is-tilted-mode", orientTilted);
     orientButtons.forEach((btn) => {
-      const on = btn.dataset.orient === orientChoice;
-      btn.classList.toggle("selected", on);
-      btn.setAttribute("aria-checked", on ? "true" : "false");
+      const k = btn.dataset.orient;
+      const isTiltedBtn = k === "tilted";
+      const isCard = ORIENT_CARDINAL_SET.has(k);
+      const multiOn = orientTilted && isCard && orientTiltedPicks.includes(k);
+      const singleOn = !orientTilted && k === orientChoice;
+      const blocked = isOrientCardinalBlocked(k);
+      btn.classList.toggle("tilted-active", orientTilted && isTiltedBtn);
+      btn.classList.toggle("multi-selected", multiOn);
+      btn.classList.toggle("selected", singleOn);
+      btn.classList.toggle("is-disabled", blocked);
+      btn.setAttribute("aria-checked", (multiOn || singleOn || (orientTilted && isTiltedBtn)) ? "true" : "false");
+      if (blocked) btn.setAttribute("aria-disabled", "true");
+      else btn.removeAttribute("aria-disabled");
     });
+    const summary = $("orient-tilted-summary");
+    if (summary) {
+      if (orientTilted) {
+        summary.classList.remove("hidden");
+        const ordered = ORIENT_CARDINAL_ORDER.filter((k) => orientTiltedPicks.includes(k)).map((k) => ORIENT_CARDINAL_LABELS[k]);
+        if (ordered.length >= 2) {
+          summary.textContent = "Tilted: " + ordered.join(" + ");
+          summary.classList.add("is-ready");
+        } else if (ordered.length === 1) {
+          summary.textContent = "Tilted: " + ordered[0] + " (pick 1 or 2 more views)";
+          summary.classList.remove("is-ready");
+        } else {
+          summary.textContent = "Tilted: pick 2 or 3 views";
+          summary.classList.remove("is-ready");
+        }
+      } else {
+        summary.classList.add("hidden");
+        summary.classList.remove("is-ready");
+        summary.textContent = "";
+      }
+    }
     updateSubmit();
+  }
+
+  function setOrientChoice(key) {
+    const k = key || "";
+    if (!k) {
+      orientTilted = false;
+      orientTiltedPicks = [];
+      orientChoice = "";
+      syncOrientUi();
+      return;
+    }
+    if (k === "tilted") {
+      if (!orientTilted) {
+        orientTilted = true;
+        orientTiltedPicks = ORIENT_CARDINAL_SET.has(orientChoice) ? [orientChoice] : [];
+        orientChoice = "";
+      } else {
+        orientTilted = false;
+        orientTiltedPicks = [];
+        orientChoice = "";
+      }
+      syncOrientUi();
+      return;
+    }
+    if (orientTilted && ORIENT_CARDINAL_SET.has(k)) {
+      if (isOrientCardinalBlocked(k)) return;
+      const idx = orientTiltedPicks.indexOf(k);
+      if (idx >= 0) orientTiltedPicks.splice(idx, 1);
+      else if (orientTiltedPicks.length < 3) orientTiltedPicks.push(k);
+      orientChoice = orientTiltedPicks.length >= 2 && orientTiltedPicks.length <= 3
+        ? orientTiltedPicks.slice().sort().join("+")
+        : "";
+      syncOrientUi();
+      return;
+    }
+    orientTilted = false;
+    orientTiltedPicks = [];
+    orientChoice = k;
+    syncOrientUi();
   }
 
   async function startOrientCard() {
@@ -2053,6 +2185,8 @@
       }
       orientRowId = String(q.id);
       orientChoice = "";
+      orientTilted = false;
+      orientTiltedPicks = [];
       lastMixedKind = "orient";
       const syntheticItem = {
         index: 0,
@@ -2102,7 +2236,7 @@
       } else if (data.result && Number(data.result.points) > 0 && window.GameConfetti) {
         window.GameConfetti.celebrateForPoints({
           points: data.result.points,
-          verified: data.result.kind === "check" && data.result.verdict === "right",
+          verified: data.result.kind === "check" && (data.result.verdict === "right" || data.result.verdict === "partly"),
           canvas: $("confetti"),
         });
       }
@@ -2117,6 +2251,7 @@
     rv.replaceChildren();
     const head = node("div", "rv-head");
     const dot = node("span", "rv-verdict " + (r.verdict === "right" ? "right" : r.verdict === "wrong" ? "wrong" : ""));
+    if (r.verdict === "partly" && r.verdict_color) dot.style.background = r.verdict_color;
     head.append(dot, node("span", "", r.headline || "Recorded"), node("span", "ml-auto text-sm font-bold tabular-nums", r.points_text || ""));
     rv.append(head);
     if (r.detail) rv.append(node("p", "rv-line", r.detail));
@@ -2132,15 +2267,57 @@
   }
 
   let lastMixedReviewKind = "";
-  function hasMixedPrevious() {
-    return !!(previous || previousUrl || (mixedMorphHost && mixedMorphHost.hasPrevious()) || (mixedFactHost && mixedFactHost.hasPrevious()));
+  const mixedReviewHistory = [];
+  const MAX_MIXED_HISTORY = 25;
+  function pushMixedHistory(entry) {
+    if (!entry) return;
+    mixedReviewHistory.push(entry);
+    if (mixedReviewHistory.length > MAX_MIXED_HISTORY) mixedReviewHistory.shift();
   }
-  function openMixedPrevious() {
-    if (lastMixedReviewKind === "morph" && mixedMorphHost && mixedMorphHost.hasPrevious()) return mixedMorphHost.openPrevious();
-    if (lastMixedReviewKind === "fact" && mixedFactHost && mixedFactHost.hasPrevious()) return mixedFactHost.openPrevious();
-    if (previous || previousUrl) { showPrevious(); return true; }
-    if (mixedMorphHost && mixedMorphHost.hasPrevious()) return mixedMorphHost.openPrevious();
-    if (mixedFactHost && mixedFactHost.hasPrevious()) return mixedFactHost.openPrevious();
+  function findMixedPreviousEntry(ctx) {
+    const onResult = Boolean(ctx && ctx.onResult);
+    let idx = mixedReviewHistory.length - 1;
+    if (onResult && idx >= 0) idx -= 1;
+    if (idx >= 0) return mixedReviewHistory[idx];
+    if (!onResult && (previous || previousUrl)) return { kind: "classic-fallback" };
+    if (onResult && previousUrl) return { kind: "classic-fallback" };
+    if (!onResult && mixedMorphHost && mixedMorphHost.hasPrevious()) return { kind: "morph-fallback" };
+    if (!onResult && mixedFactHost && mixedFactHost.hasPrevious()) return { kind: "fact-fallback" };
+    return null;
+  }
+  function hasMixedPrevious(ctx) {
+    return Boolean(findMixedPreviousEntry(ctx));
+  }
+  function openMixedPrevious(ctx) {
+    const entry = findMixedPreviousEntry(ctx);
+    if (!entry) return false;
+    if (entry.kind === "classic") {
+      previous = entry.review;
+      showClassicPrevious();
+      return true;
+    }
+    if (entry.kind === "classic-fallback") {
+      showClassicPrevious();
+      return true;
+    }
+    if (entry.kind === "morph") {
+      if (window.MorphGameCard && typeof window.MorphGameCard.openPrevious === "function") {
+        return window.MorphGameCard.openPrevious(entry.html);
+      }
+      return mixedMorphHost ? mixedMorphHost.openPrevious() : false;
+    }
+    if (entry.kind === "morph-fallback") {
+      return mixedMorphHost ? mixedMorphHost.openPrevious() : false;
+    }
+    if (entry.kind === "fact") {
+      if (window.FactGameCard && typeof window.FactGameCard.openPrevious === "function") {
+        return window.FactGameCard.openPrevious(entry.html);
+      }
+      return mixedFactHost ? mixedFactHost.openPrevious() : false;
+    }
+    if (entry.kind === "fact-fallback") {
+      return mixedFactHost ? mixedFactHost.openPrevious() : false;
+    }
     return false;
   }
   function onMixedExtraAnswered(kind, payload, info) {
@@ -2154,7 +2331,10 @@
       sessionLabelled += 1;
       updateSessionCountMetric();
       saveSessionStats();
-      if (payload && payload.card) lastMixedReviewKind = kind;
+      if (payload && payload.card) {
+        lastMixedReviewKind = kind;
+        pushMixedHistory({ kind, rowId: (info && info.rowId) || "", html: payload.card });
+      }
       if (payload && payload.celebrate) {
         confetti(payload.celebrate.kind, payload.celebrate.size, payload.celebrate.colour);
       } else if (payload && Number(payload.points) > 0 && window.GameConfetti) {
@@ -2177,8 +2357,8 @@
         hostEl: $("mixed-extra"),
         cardEl: $("mixed-extra-inner"),
         isActive: () => MODE === "morph",
-        canBack: () => hasMixedPrevious(),
-        onBack: () => openMixedPrevious(),
+        canBack: (ctx) => hasMixedPrevious(ctx),
+        onBack: (ctx) => openMixedPrevious(ctx),
         onAnswered: (payload, info) => onMixedExtraAnswered("morph", payload, info),
         onNext: () => advanceMixed(),
         onToast: (ev) => toast(ev),
@@ -2189,8 +2369,8 @@
         hostEl: $("mixed-extra"),
         cardEl: $("mixed-extra-inner"),
         isActive: () => MODE === "fact",
-        canBack: () => hasMixedPrevious(),
-        onBack: () => openMixedPrevious(),
+        canBack: (ctx) => hasMixedPrevious(ctx),
+        onBack: (ctx) => openMixedPrevious(ctx),
         onAnswered: (payload, info) => onMixedExtraAnswered("fact", payload, info),
         onNext: () => advanceMixed(),
         onToast: (ev) => toast(ev),
@@ -2987,6 +3167,43 @@
   }
   window.namingVerdictColor = namingVerdictColor;
 
+  // Find Them All (select) and multi-target Odd One Out (odd) verdict gradient:
+  // Fully right -> vibrant green; fully wrong (0 right) -> vibrant red; in-between -> continuous green-to-grey / red-to-grey.
+  function selectVerdictColor(review) {
+    if (!review || review.skipped || review.held) return null;
+    const mode = review.mode;
+    const g = review.grid || review.truth_select || null;
+    const isSelect = mode === "select" || Boolean(review.truth_select);
+    const isOddMulti = mode === "odd" && g && (Number(g.count) > 1 || (Array.isArray(g.odds) && g.odds.length > 1));
+    if (!isSelect && !(isOddMulti && review.verdict === "partly")) return null;
+    if (!g) return null;
+    const right = Number(isSelect ? g.right : g.found);
+    const members = Number(isSelect ? g.members : (Array.isArray(g.odds) && g.odds.length ? g.odds.length : g.count));
+    const wrong = Number(g.wrong || 0);
+    if (!Number.isFinite(right) || !Number.isFinite(members) || members <= 0) return null;
+    if (review.verdict == null && right === 0 && wrong === 0) return null;
+    const missed = Math.max(0, members - right);
+    if (right >= members && wrong === 0) {
+      return "hsl(142, 71%, 45%)";
+    }
+    if (right <= 0) {
+      return "hsl(0, 84%, 60%)";
+    }
+    if (wrong === 0 && right < members) {
+      const t = Math.max(0, Math.min(1, right / members));
+      return `hsl(142, ${Math.round(14 + 57 * t)}%, ${Math.round(52 - 7 * t)}%)`;
+    }
+    const denom = 2 * right + wrong + missed;
+    const score = denom > 0 ? (2 * right) / denom : 0;
+    if (score >= 0.5) {
+      const t = Math.max(0, Math.min(1, (score - 0.5) * 2));
+      return `hsl(142, ${Math.round(10 + 61 * t)}%, ${Math.round(53 - 8 * t)}%)`;
+    }
+    const t = Math.max(0, Math.min(1, (0.5 - score) * 2));
+    return `hsl(0, ${Math.round(10 + 74 * t)}%, ${Math.round(53 + 7 * t)}%)`;
+  }
+  window.selectVerdictColor = selectVerdictColor;
+
   function renderReview(r, holder) {
     // a small dot before the headline, on the site's scale from red (not correct) to green (correct); grey while
     // nobody knows yet (#569)
@@ -2997,6 +3214,13 @@
       dot.classList.remove("partly", "right", "wrong", "none");
       dot.classList.add(namingColor.startsWith("hsl(0,") ? "wrong" : "right");
       dot.style.backgroundColor = namingColor;
+    } else {
+      const selectColor = selectVerdictColor(r);
+      if (selectColor) {
+        dot.classList.remove("partly", "right", "wrong", "none");
+        dot.classList.add(selectColor.startsWith("hsl(0,") ? "wrong" : "right");
+        dot.style.backgroundColor = selectColor;
+      }
     }
     dot.setAttribute("aria-hidden", "true");
     const head = node("p", "rv-head", dot, node("span", "", r.headline));
@@ -3211,15 +3435,16 @@
   const ID_COLUMN = { ai: "AI ID", players: "Player ID" };
   // Each row starts with its rank, short (owner): SF subfamily, T tribe, G genus, S species; the whole photo spells it out
   const RANK_ABBR = { subfamily: "SF", tribe: "T", genus: "G", species: "S" };
-  // one column's cell: IBBI-AI's share, or the players' count, share and expert count; a name the other source
-  // gives at this level is shown in front of its share
-  function columnCell(kind, view, rowName) {
+  // one column's cell: strictly IBBI-AI's percentage, or the players' vote count, percentage and expert count
+  function playersText(view) {
+    if (!view) return "";
+    return view.votes + (view.votes === 1 ? " vote" : " votes") + " · " + view.sure + "%"
+      + (view.experts ? " · " + view.experts + (view.experts === 1 ? " expert" : " experts") : "");
+  }
+  function columnCell(kind, view) {
     const cell = node("span", "c " + kind);
     if (!view) return cell;
-    if (kind === "players") cell.append(view.votes + (view.votes === 1 ? " vote" : " votes") + " · ", view.sure + "%",
-                                        view.experts ? " · " + view.experts + (view.experts === 1 ? " expert" : " experts") : "");
-    else cell.append(view.sure + "%");
-    if ((view.name || "").trim().toLowerCase() !== (rowName || "").trim().toLowerCase()) cell.prepend(node("span", "alt", view.name));
+    cell.append(kind === "players" ? playersText(view) : view.sure + "%");
     return cell;
   }
   // The rank a Similarity pair shares, when it is the answer or probably is (#600): underlined on both photos, only
@@ -3242,17 +3467,47 @@
       return box;
     }
     const cols = b.columns || [];
-    if (cols.length) box.append(node("span", "hdr", node("span", "spacer"), node("span", "cols", ...cols.map((k) => node("span", "c " + k, sourceDot(k), ID_COLUMN[k])))));
+    if (cols.length) {
+      if (cols.includes("players")) {
+        const maxPl = Math.max(12, ...b.ranks.map((r) => playersText((r.columns || {}).players).length));
+        box.style.setProperty("--pl-w", (Math.ceil((maxPl * 0.5 + 0.75) * 4) / 4) + "rem");
+      }
+      box.append(node("span", "hdr", node("span", "spacer"), node("span", "cols", ...cols.map((k) => node("span", "c " + k, sourceDot(k), ID_COLUMN[k])))));
+    }
     const shared = sharedRank(review);
+    const norm = (s) => (s || "").trim().toLowerCase();
     b.ranks.forEach((r) => {
+      const rk = full ? node("span", "rk", r.rank) : node("span", "rka", RANK_ABBR[r.rank] || "");
+      if (!full) { rk.title = r.rank; rk.setAttribute("aria-label", r.rank); }
+      const aiView = (r.columns || {}).ai;
+      const plView = (r.columns || {}).players;
+      const split = !b.validated && aiView && plView && norm(aiView.name) && norm(plView.name) && norm(aiView.name) !== norm(plView.name);
+      if (split) {
+        const topSrc = r.source === "ai" ? "ai" : "players";
+        const subSrc = topSrc === "ai" ? "players" : "ai";
+        const views = { ai: aiView, players: plView };
+        const splitRow = (src, isTop) => {
+          const view = views[src];
+          const dotKind = src === "players" && view.experts ? "expert" : src;
+          const nm = node("span", "nm nm-" + src + (isTop && r.rank === shared ? " shared" : ""), taxonName(view.name, r.rank));
+          nm.title = r.rank + ": " + view.name + " (" + ID_COLUMN[src] + ")";
+          const rowRk = isTop ? rk : node("span", full ? "rk" : "rka");
+          if (!isTop) rowRk.setAttribute("aria-hidden", "true");
+          const rowId = !cols.length ? node("span", "idl", ID_COLUMN[src]) : null;
+          const rowCells = cols.map((k) => columnCell(k, k === src ? view : null));
+          return node("span", isTop ? "rv-split-top" : "rv-split-sub",
+                      node("span", "lead", sourceDot(dotKind)), rowRk, nm, rowId,
+                      rowCells.length ? node("span", "cols", ...rowCells) : null);
+        };
+        box.append(splitRow(topSrc, true), splitRow(subSrc, false));
+        return;
+      }
       const name = r.name;   // in full, the species with its whole genus (round 7)
       const nm = name ? node("span", "nm" + (r.rank === shared ? " shared" : ""), taxonName(name, r.rank)) : node("span", "nm none", "—");
       nm.title = r.rank + ": " + (r.name || "not known") + (r.label ? " (" + r.label + ")" : "");
       const dots = name ? (r.dots || []).map(sourceDot) : [];
       const idType = name && r.label && !cols.length ? node("span", "idl", r.label) : null;   // no repeat under the headings
-      const cells = cols.map((k) => columnCell(k, (r.columns || {})[k], r.name));
-      const rk = full ? node("span", "rk", r.rank) : node("span", "rka", RANK_ABBR[r.rank] || "");
-      if (!full) { rk.title = r.rank; rk.setAttribute("aria-label", r.rank); }
+      const cells = cols.map((k) => columnCell(k, (r.columns || {})[k]));
       // the columns as one group, which moves under the name when the row is narrow (round 7)
       box.append(node("span", "", node("span", "lead", ...dots), rk, nm, idType, cells.length ? node("span", "cols", ...cells) : null));
     });
@@ -3353,16 +3608,14 @@
   // ---------- Back: your last beetle's review ----------
   let previous = null;                                  // the last answer's review, from memory...
   let previousUrl = root.dataset.lastReviewUrl || "";   // ...or, after a reload, where to fetch it
-  function rememberPrevious(review) { previous = review; previousUrl = ""; lastMixedReviewKind = "classic"; }
+  function rememberPrevious(review) {
+    previous = review;
+    previousUrl = "";
+    lastMixedReviewKind = "classic";
+    pushMixedHistory({ kind: "classic", review });
+  }
   function updateBack() { setOff($("back"), busy || !hasMixedPrevious()); }
-  async function showPrevious() {
-    if (busy) return false;   // never over a review in progress
-    if (lastMixedReviewKind === "morph" && mixedMorphHost && mixedMorphHost.hasPrevious()) {
-      return mixedMorphHost.openPrevious();
-    }
-    if (lastMixedReviewKind === "fact" && mixedFactHost && mixedFactHost.hasPrevious()) {
-      return mixedFactHost.openPrevious();
-    }
+  async function showClassicPrevious() {
     if (!previous && previousUrl) {
       try {
         previous = (await api(previousUrl)).review;
@@ -3371,13 +3624,8 @@
       }
       previousUrl = "";
       updateBack();
-      if (busy) return false;
     }
-    if (!previous) {
-      if (mixedMorphHost && mixedMorphHost.hasPrevious()) return mixedMorphHost.openPrevious();
-      if (mixedFactHost && mixedFactHost.hasPrevious()) return mixedFactHost.openPrevious();
-      return false;
-    }
+    if (!previous) return false;
     const box = $("previous-photos"), n = previous.images.length;
     box.style.setProperty("--cols", n > 2 ? Math.ceil(Math.sqrt(n)) : n);
     box.dataset.size = String(n);
@@ -3388,6 +3636,10 @@
     renderReview(previous, $("previous-review"));
     $("previous").classList.remove("hidden");
     return true;
+  }
+  async function showPrevious() {
+    if (busy) return false;   // never over a review in progress
+    return openMixedPrevious();
   }
   // One of Back's photos (round 7): built as the review's own, in a frame that zooms (scroll, pinch, double-click,
   // drag), the small crop first and the sharp one after it; the names, marks, hover and whole photo are the review's.
@@ -3902,7 +4154,7 @@
   function submitHint() {
     if (MODE === "classify") return "Pick a subfamily first";
     if (MODE === "pair") return "Choose how closely related they are";
-    if (MODE === "orient") return "Choose a view angle";
+    if (MODE === "orient") return orientTilted ? "Pick 2 or 3 view angles" : "Choose a view angle";
     if (MODE === "odd") return "Pick at least " + (oddWant > 1 ? oddWant : "one");
     if (MODE === "select") return "Select at least one";
     return "";
@@ -3933,7 +4185,9 @@
   function resetAnswer() {
     pairChoice = null;
     orientChoice = "";
-    orientButtons.forEach((b) => { b.classList.remove("selected"); b.setAttribute("aria-checked", "false"); });
+    orientTilted = false;
+    orientTiltedPicks = [];
+    syncOrientUi();
     oddPicks.clear();
     tapped.clear();
     flagged.clear();
@@ -4042,7 +4296,12 @@
     if (!$("previous").classList.contains("hidden")) { hidePrevious(); return; }
     if (document.querySelector("dialog[open]") || document.querySelector("[data-overlay-open]") || $("stage").classList.contains("hidden")) return;
     if ($("focus-sheet") && $("focus-sheet").classList.contains("flex")) return;
-    if (MODE === "morph" || MODE === "fact") { openMixedPrevious(); return; }
+    if (MODE === "morph" || MODE === "fact") {
+      const onResult = Boolean($("mixed-extra-inner") && $("mixed-extra-inner").querySelector("[data-testid='fg-result'], [data-testid='mg-result']"));
+      const prevOpts = { onResult };
+      openMixedPrevious(prevOpts);
+      return;
+    }
     if (!$("back").disabled) showPrevious();
   });
   window.addEventListener("blur", () => { ctrlAlone = false; });

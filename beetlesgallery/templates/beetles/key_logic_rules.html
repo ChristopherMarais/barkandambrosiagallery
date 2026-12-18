@@ -1,0 +1,629 @@
+{% extends "base.html" %}
+{% load beetle_tags %}
+
+{% block title %}Identification key logic rules | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block content %}
+<section class="max-w-5xl space-y-6" data-testid="key-logic-rules-page">
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <h1 class="page-title">Identification key logic rules</h1>
+      <p class="page-intro max-w-2xl">
+        Deterministic rules that keep identification key couplets logically consistent. Changes refresh the key cache automatically.
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <form method="post" action="{% url 'ai_key_rules_restore_defaults' %}" class="inline">
+        {% csrf_token %}
+        <button type="submit" class="btn-secondary" data-testid="restore-default-rules-btn">
+          <i class="fi fi-rr-rotate-left" aria-hidden="true"></i>
+          <span>Restore defaults</span>
+        </button>
+      </form>
+      <button type="button" id="btn-add-key-rule" class="btn-primary" data-testid="add-key-rule-btn">
+        <i class="fi fi-rr-plus" aria-hidden="true"></i>
+        <span>Add rule</span>
+      </button>
+    </div>
+  </div>
+
+  {# --- Summary strip --- #}
+  <div class="flex flex-wrap items-center gap-3 text-sm text-gray-600" data-testid="key-rules-summary">
+    <span class="inline-flex items-center gap-1.5 rounded-full border border-green-200 bg-green-50 px-3 py-1 text-xs font-semibold text-green-800">
+      <i class="fi fi-rr-check-circle" aria-hidden="true"></i>
+      <span>{{ active_count|digit_groups }} active</span>
+    </span>
+    <span class="text-xs text-gray-500">{{ total_count|digit_groups }} total rules configured</span>
+  </div>
+
+  {# --- Collapsed-by-default Key logic audit drawer --- #}
+  <details id="key-audit-drawer" class="rounded-xl border border-gray-200 bg-white shadow-xs overflow-hidden" data-testid="key-audit-drawer">
+    <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 hover:bg-gray-50 transition">
+      <span class="flex items-center gap-3 min-w-0">
+        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600">
+          <i class="fi fi-rr-shield-check" aria-hidden="true"></i>
+        </span>
+        <span class="min-w-0">
+          <span class="block text-sm font-semibold text-gray-900">Key logic audit</span>
+          <span class="block text-xs text-gray-500">Check all categorical splits in a scope for rule violations and inspect multi-state leads.</span>
+        </span>
+      </span>
+      <i class="fi fi-rr-angle-small-down text-gray-400 shrink-0" aria-hidden="true"></i>
+    </summary>
+    <div class="border-t border-gray-200 bg-gray-50/50 px-4 py-4 space-y-4">
+      <div class="flex flex-wrap items-end gap-3">
+        <div class="min-w-[14rem] flex-1 max-w-sm">
+          <label for="audit-scope-select" class="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">Scope</label>
+          <select id="audit-scope-select" class="select-chevron w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800">
+            <option value="">All taxa (Global)</option>
+            {% if scopes.subfamilies %}
+            <optgroup label="Subfamilies">
+              {% for item in scopes.subfamilies %}
+              <option value="{{ item.value }}">{{ item.label }} ({{ item.count|digit_groups_text }})</option>
+              {% endfor %}
+            </optgroup>
+            {% endif %}
+            {% if scopes.tribes %}
+            <optgroup label="Tribes">
+              {% for item in scopes.tribes %}
+              <option value="{{ item.value }}">{{ item.label }} ({{ item.count|digit_groups_text }})</option>
+              {% endfor %}
+            </optgroup>
+            {% endif %}
+            {% if scopes.genera %}
+            <optgroup label="Genera">
+              {% for item in scopes.genera %}
+              <option value="{{ item.value }}">{{ item.label }} ({{ item.count|digit_groups_text }})</option>
+              {% endfor %}
+            </optgroup>
+            {% endif %}
+          </select>
+        </div>
+        <button type="button" id="btn-run-key-audit" class="btn-secondary" data-audit-url="{% url 'ai_key_rules_audit' %}" data-testid="run-key-audit-btn">
+          <i class="fi fi-rr-search" aria-hidden="true"></i>
+          <span>Run audit</span>
+        </button>
+        <div id="audit-loading" class="hidden inline-flex items-center gap-2 text-sm text-gray-600" role="status" aria-live="polite">
+          <span class="loading-spinner loading-spinner-xs" aria-hidden="true"></span>
+          <span>Loading</span>
+        </div>
+      </div>
+
+      <div id="audit-error" class="hidden rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert"></div>
+
+      <div id="audit-results" class="hidden space-y-4" data-testid="key-audit-results">
+        <div id="audit-summary-banner" class="rounded-lg border px-4 py-3 text-sm"></div>
+        <div id="audit-violations-wrap" class="hidden space-y-2">
+          <h3 class="text-sm font-semibold text-red-900">Violations</h3>
+          <ul id="audit-violations-list" class="space-y-1.5 text-sm text-red-800"></ul>
+        </div>
+        <div id="audit-multistate-wrap" class="hidden space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold text-gray-900">Emitted multi-state leads</h3>
+            <span id="audit-multistate-count" class="text-xs text-gray-500"></span>
+          </div>
+          <div id="audit-multistate-list" class="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden"></div>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  {# --- Filters --- #}
+  <form method="get" class="card space-y-4" data-testid="key-rules-filter-form">
+    <div class="flex flex-wrap gap-2" role="navigation" aria-label="Filter by rule type">
+      <a href="{% url 'ai_key_rules' %}{% if query or selected_status %}?{% if query %}q={{ query|urlencode }}{% endif %}{% if query and selected_status %}&amp;{% endif %}{% if selected_status %}status={{ selected_status }}{% endif %}{% endif %}"
+        class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition {% if not selected_type %}border-gray-700 bg-gray-700 text-white{% else %}border-gray-300 bg-white text-gray-700 hover:bg-gray-50{% endif %}">
+        <span>All types</span>
+        <span class="opacity-80">{{ total_count|digit_groups }}</span>
+      </a>
+      {% for tab in type_tabs %}
+      <a href="{% url 'ai_key_rules' %}?type={{ tab.value }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}{% if selected_status %}&amp;status={{ selected_status }}{% endif %}"
+        class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition {% if selected_type == tab.value %}border-gray-700 bg-gray-700 text-white{% else %}border-gray-300 bg-white text-gray-700 hover:bg-gray-50{% endif %}">
+        <span>{{ tab.label }}</span>
+        <span class="opacity-80">{{ tab.count|digit_groups }}</span>
+      </a>
+      {% endfor %}
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3">
+      {% if selected_type %}<input type="hidden" name="type" value="{{ selected_type }}">{% endif %}
+      <div class="flex-1 min-w-[14rem]">
+        <label for="rules-search-input" class="sr-only">Search rules</label>
+        <input id="rules-search-input" type="search" name="q" value="{{ query }}" placeholder="Search title, pattern, or terms"
+          class="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900">
+      </div>
+      <div>
+        <label for="rules-status-select" class="sr-only">Status</label>
+        <select id="rules-status-select" name="status" class="select-chevron rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800">
+          <option value=""{% if not selected_status %} selected{% endif %}>Any status</option>
+          <option value="active"{% if selected_status == "active" %} selected{% endif %}>Active only</option>
+          <option value="inactive"{% if selected_status == "inactive" %} selected{% endif %}>Disabled only</option>
+        </select>
+      </div>
+      <button type="submit" class="btn-secondary">Filter</button>
+      {% if selected_type or selected_status or query %}
+      <a href="{% url 'ai_key_rules' %}" class="text-sm text-gray-600 hover:text-gray-900 underline hit-area">Reset</a>
+      {% endif %}
+    </div>
+  </form>
+
+  {# --- Rules list --- #}
+  {% if rules %}
+  <div class="divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white shadow-xs overflow-hidden" data-testid="key-rules-list">
+    {% for r in rules %}
+    <div class="p-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between {% if not r.active %}bg-gray-50/70{% endif %}" data-testid="key-rule-row" data-rule-id="{{ r.id }}">
+      <div class="min-w-0 space-y-1.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-sm font-semibold text-gray-900">{{ r.title }}</span>
+          <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700">{{ r.rule_type_label }}</span>
+          {% if r.active %}
+          <span class="inline-flex items-center rounded-full border border-green-200 bg-green-50 px-2 py-0.5 text-xs font-medium text-green-800">Active</span>
+          {% else %}
+          <span class="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">Disabled</span>
+          {% endif %}
+          {% if r.is_default %}
+          <span class="inline-flex items-center rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs text-gray-500">Default</span>
+          {% else %}
+          <span class="inline-flex items-center rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs text-gray-600">Custom</span>
+          {% endif %}
+        </div>
+        <p class="text-sm text-gray-700 break-words">{{ r.summary }}</p>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
+          <span>Pattern: <code class="font-mono text-gray-700">{{ r.character_pattern }}</code></span>
+          {% if r.note %}<span>{{ r.note }}</span>{% endif %}
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button type="button" class="btn-secondary px-3 py-1.5 text-xs js-edit-rule hit-area"
+          data-rule-id="{{ r.id }}"
+          data-rule-type="{{ r.rule_type }}"
+          data-title="{{ r.title }}"
+          data-pattern="{{ r.character_pattern }}"
+          data-note="{{ r.note }}"
+          data-active="{% if r.active %}1{% else %}0{% endif %}"
+          data-side-a="{{ r.side_a_csv }}"
+          data-side-b="{{ r.side_b_csv }}"
+          data-tiers="{{ r.tiers_text }}"
+          data-terms="{{ r.terms_csv }}"
+          data-testid="edit-key-rule-{{ r.id }}">
+          <i class="fi fi-rr-edit" aria-hidden="true"></i>
+          <span>Edit</span>
+        </button>
+
+        <form method="post" action="{% url 'ai_key_rule_toggle' r.id %}" class="inline">
+          {% csrf_token %}
+          <button type="submit" class="btn-secondary px-3 py-1.5 text-xs hit-area" data-testid="toggle-key-rule-{{ r.id }}">
+            {% if r.active %}Disable{% else %}Enable{% endif %}
+          </button>
+        </form>
+
+        <form method="post" action="{% url 'ai_key_rule_delete' r.id %}" class="inline js-delete-rule-form" data-rule-title="{{ r.title }}">
+          {% csrf_token %}
+          <button type="submit" class="btn-secondary px-3 py-1.5 text-xs text-red-700 border-red-200 hover:bg-red-50 hover:text-red-800 hit-area" data-testid="delete-key-rule-{{ r.id }}">
+            <i class="fi fi-rr-trash" aria-hidden="true"></i>
+            <span>Delete</span>
+          </button>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="card">
+    {% include "beetles/includes/empty_state.html" with icon="fi-rr-shield-check" text="No logic rules match these filters." testid="key-rules-empty" %}
+  </div>
+  {% endif %}
+</section>
+
+{# --- MODAL: ADD OR EDIT RULE --- #}
+<div id="modal-key-rule" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="modal-key-rule-title" data-testid="modal-key-rule">
+  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" data-close-rule-modal></div>
+  <div class="flex min-h-screen items-center justify-center p-4">
+    <div class="relative w-full max-w-xl overflow-hidden rounded-xl bg-white text-left shadow-xl">
+      <div class="flex items-center justify-between gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
+        <h2 id="modal-key-rule-title" class="text-base font-bold text-gray-900">Add logic rule</h2>
+        <button type="button" class="text-gray-500 hover:text-gray-700 transition hit-area" aria-label="Close" data-close-rule-modal>
+          <i class="fi fi-rr-cross text-sm" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <form id="form-key-rule" method="post" action="{% url 'ai_key_rule_save' %}">
+        {% csrf_token %}
+        <input type="hidden" id="rule-id-input" name="rule_id" value="">
+        <input type="hidden" name="return_type" value="{{ selected_type }}">
+
+        <div class="space-y-4 px-5 py-4 max-h-[75vh] overflow-y-auto">
+          <div id="modal-key-rule-error" class="hidden rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800" role="alert"></div>
+
+          <div>
+            <label for="rule-type-input" class="block text-sm font-semibold text-gray-700 mb-1">Rule type</label>
+            <select id="rule-type-input" name="rule_type" class="select-chevron w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900">
+              {% for val, label in rule_type_choices %}
+              <option value="{{ val }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label for="rule-title-input" class="block text-sm font-semibold text-gray-700 mb-1">Title</label>
+              <input id="rule-title-input" name="title" type="text" maxlength="160" required placeholder="Short descriptive name"
+                class="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900">
+            </div>
+            <div>
+              <label for="rule-pattern-input" class="block text-sm font-semibold text-gray-700 mb-1">Character pattern</label>
+              <input id="rule-pattern-input" name="character_pattern" type="text" maxlength="160" value="*" placeholder="* or *density*"
+                class="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 font-mono text-sm text-gray-900">
+              <p class="mt-1 text-xs text-gray-500">Use * for all characters, or globs like *size* or state:frons|curvature.</p>
+            </div>
+          </div>
+
+          {# Incompatible pair inputs #}
+          <div id="fields-incompatible_pair" class="space-y-3">
+            <div>
+              <label for="rule-side-a-input" class="block text-sm font-semibold text-gray-700 mb-1">Side A terms</label>
+              <textarea id="rule-side-a-input" name="side_a" rows="2" placeholder="sparse, absent, widely separated"
+                class="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900"></textarea>
+            </div>
+            <div>
+              <label for="rule-side-b-input" class="block text-sm font-semibold text-gray-700 mb-1">Side B terms</label>
+              <textarea id="rule-side-b-input" name="side_b" rows="2" placeholder="dense, abundant, contiguous"
+                class="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900"></textarea>
+              <p class="mt-1 text-xs text-gray-500">Comma- or newline-separated states. No Side A term can share a lead with any Side B term.</p>
+            </div>
+          </div>
+
+          {# Ordinal scale inputs #}
+          <div id="fields-ordinal_scale" class="hidden space-y-2">
+            <label for="rule-tiers-input" class="block text-sm font-semibold text-gray-700">Ordered tiers (one tier per line)</label>
+            <textarea id="rule-tiers-input" name="scale_tiers" rows="5" placeholder="absent&#10;sparse, widely separated&#10;moderate&#10;dense, close&#10;abundant"
+              class="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900"></textarea>
+            <p class="text-xs text-gray-500">List tiers from one extreme to the other. Separate equivalent terms within the same tier by commas.</p>
+          </div>
+
+          {# Synonym group inputs #}
+          <div id="fields-synonym_group" class="hidden space-y-2">
+            <label for="rule-synonyms-input" class="block text-sm font-semibold text-gray-700">Synonymous terms</label>
+            <textarea id="rule-synonyms-input" name="synonym_terms" rows="3" placeholder="seriate, rows, uniseriate"
+              class="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900"></textarea>
+            <p class="text-xs text-gray-500">Comma- or newline-separated terms that must never be split across Lead A and Lead B.</p>
+          </div>
+
+          {# Blocked term inputs #}
+          <div id="fields-blocked_term" class="hidden space-y-2">
+            <label for="rule-blocked-input" class="block text-sm font-semibold text-gray-700">Blocked states</label>
+            <textarea id="rule-blocked-input" name="blocked_terms" rows="3" placeholder="variable, intermediate, other"
+              class="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900"></textarea>
+            <p class="text-xs text-gray-500">Leave blank with a specific character pattern to exclude an entire character from the key.</p>
+          </div>
+
+          <div>
+            <label for="rule-note-input" class="block text-sm font-semibold text-gray-700 mb-1">Note <span class="font-normal text-xs text-gray-500">(optional)</span></label>
+            <input id="rule-note-input" name="note" type="text" maxlength="500" placeholder="Short rationale for curators"
+              class="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900">
+          </div>
+
+          <label class="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+            <input id="rule-active-input" type="checkbox" name="active" value="1" checked class="h-4 w-4 rounded-sm border-gray-300">
+            <span>Active</span>
+          </label>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 border-t border-gray-200 bg-gray-50 px-5 py-3">
+          <button type="button" class="btn-secondary" data-close-rule-modal>Cancel</button>
+          <button type="submit" class="btn-primary" data-testid="save-key-rule-btn">Save rule</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var modal = document.getElementById("modal-key-rule");
+  var modalTitle = document.getElementById("modal-key-rule-title");
+  var modalErr = document.getElementById("modal-key-rule-error");
+  var idInput = document.getElementById("rule-id-input");
+  var typeInput = document.getElementById("rule-type-input");
+  var titleInput = document.getElementById("rule-title-input");
+  var patternInput = document.getElementById("rule-pattern-input");
+  var sideAInput = document.getElementById("rule-side-a-input");
+  var sideBInput = document.getElementById("rule-side-b-input");
+  var tiersInput = document.getElementById("rule-tiers-input");
+  var synonymsInput = document.getElementById("rule-synonyms-input");
+  var blockedInput = document.getElementById("rule-blocked-input");
+  var noteInput = document.getElementById("rule-note-input");
+  var activeInput = document.getElementById("rule-active-input");
+
+  var fieldGroups = {
+    incompatible_pair: document.getElementById("fields-incompatible_pair"),
+    ordinal_scale: document.getElementById("fields-ordinal_scale"),
+    synonym_group: document.getElementById("fields-synonym_group"),
+    blocked_term: document.getElementById("fields-blocked_term"),
+  };
+
+  function getCsrfToken() {
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta && meta.getAttribute("content") && meta.getAttribute("content") !== "NOTPROVIDED") {
+      return meta.getAttribute("content");
+    }
+    var inp = document.querySelector('input[name="csrfmiddlewaretoken"]');
+    if (inp && inp.value && inp.value !== "NOTPROVIDED") return inp.value;
+    var staging = document.cookie.match(/(?:^|;\s*)staging_csrftoken=([^;]+)/);
+    if (staging) return decodeURIComponent(staging[1]);
+    var std = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    return std ? decodeURIComponent(std[1]) : "";
+  }
+
+  function syncTypeFields() {
+    var current = typeInput ? typeInput.value : "incompatible_pair";
+    Object.keys(fieldGroups).forEach(function (key) {
+      if (fieldGroups[key]) {
+        fieldGroups[key].classList.toggle("hidden", key !== current);
+      }
+    });
+  }
+
+  function openRuleModal(opts) {
+    var cfg = opts || {};
+    if (modalErr) {
+      modalErr.textContent = "";
+      modalErr.classList.add("hidden");
+    }
+    if (modalTitle) {
+      modalTitle.textContent = cfg.id ? "Edit logic rule" : "Add logic rule";
+    }
+    if (idInput) idInput.value = cfg.id || "";
+    if (typeInput) typeInput.value = cfg.rule_type || "incompatible_pair";
+    if (titleInput) titleInput.value = cfg.title || "";
+    if (patternInput) patternInput.value = cfg.character_pattern || "*";
+    if (sideAInput) sideAInput.value = cfg.side_a || "";
+    if (sideBInput) sideBInput.value = cfg.side_b || "";
+    if (tiersInput) tiersInput.value = cfg.tiers || "";
+    if (synonymsInput) synonymsInput.value = cfg.synonyms || "";
+    if (blockedInput) blockedInput.value = cfg.blocked || "";
+    if (noteInput) noteInput.value = cfg.note || "";
+    if (activeInput) activeInput.checked = cfg.active !== false;
+    syncTypeFields();
+    if (modal) modal.classList.remove("hidden");
+    if (titleInput) titleInput.focus();
+  }
+
+  function closeRuleModal() {
+    if (modal) modal.classList.add("hidden");
+  }
+
+  if (typeInput) {
+    typeInput.addEventListener("change", syncTypeFields);
+  }
+
+  var addBtn = document.getElementById("btn-add-key-rule");
+  if (addBtn) {
+    addBtn.addEventListener("click", function () {
+      openRuleModal({ rule_type: "incompatible_pair", character_pattern: "*", active: true });
+    });
+  }
+
+  document.querySelectorAll("[data-close-rule-modal]").forEach(function (btn) {
+    btn.addEventListener("click", closeRuleModal);
+  });
+
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && modal && !modal.classList.contains("hidden")) {
+      closeRuleModal();
+    }
+  });
+
+  document.querySelectorAll(".js-edit-rule").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var rtype = btn.getAttribute("data-rule-type") || "incompatible_pair";
+      openRuleModal({
+        id: btn.getAttribute("data-rule-id") || "",
+        rule_type: rtype,
+        title: btn.getAttribute("data-title") || "",
+        character_pattern: btn.getAttribute("data-pattern") || "*",
+        note: btn.getAttribute("data-note") || "",
+        active: btn.getAttribute("data-active") !== "0",
+        side_a: btn.getAttribute("data-side-a") || "",
+        side_b: btn.getAttribute("data-side-b") || "",
+        tiers: btn.getAttribute("data-tiers") || "",
+        synonyms: rtype === "synonym_group" ? (btn.getAttribute("data-terms") || "") : "",
+        blocked: rtype === "blocked_term" ? (btn.getAttribute("data-terms") || "") : "",
+      });
+    });
+  });
+
+  document.querySelectorAll(".js-delete-rule-form").forEach(function (form) {
+    form.addEventListener("submit", function (ev) {
+      var title = form.getAttribute("data-rule-title") || "this rule";
+      if (!window.confirm("Delete logic rule '" + title + "'?")) {
+        ev.preventDefault();
+      }
+    });
+  });
+
+  // Live audit runner
+  var runAuditBtn = document.getElementById("btn-run-key-audit");
+  var auditScopeSel = document.getElementById("audit-scope-select");
+  var auditLoading = document.getElementById("audit-loading");
+  var auditError = document.getElementById("audit-error");
+  var auditResults = document.getElementById("audit-results");
+  var auditSummary = document.getElementById("audit-summary-banner");
+  var auditViolWrap = document.getElementById("audit-violations-wrap");
+  var auditViolList = document.getElementById("audit-violations-list");
+  var auditMultiWrap = document.getElementById("audit-multistate-wrap");
+  var auditMultiCount = document.getElementById("audit-multistate-count");
+  var auditMultiList = document.getElementById("audit-multistate-list");
+
+  function fmtNum(n) {
+    if (typeof window.digitGroupsText === "function") return window.digitGroupsText(n);
+    return String(n);
+  }
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function renderAuditReport(data) {
+    if (!auditResults) return;
+    auditResults.classList.remove("hidden");
+
+    var vCount = Number(data.violation_count || 0);
+    auditSummary.className =
+      "rounded-lg border px-4 py-3 text-sm " +
+      (vCount === 0
+        ? "border-green-200 bg-green-50 text-green-900"
+        : "border-red-200 bg-red-50 text-red-900");
+    auditSummary.textContent =
+      (data.scope_label || "All taxa") +
+      ": " +
+      fmtNum(data.total_categorical_characters || 0) +
+      " categorical characters, " +
+      fmtNum(data.valid_splits || 0) +
+      " valid splits, " +
+      fmtNum(data.suppressed_by_rules || 0) +
+      " suppressed by rules, " +
+      fmtNum(vCount) +
+      " rule violations (" +
+      fmtNum(data.active_rule_count || 0) +
+      " active rules).";
+
+    auditViolList.replaceChildren();
+    var viols = Array.isArray(data.violations) ? data.violations : [];
+    if (viols.length) {
+      auditViolWrap.classList.remove("hidden");
+      viols.forEach(function (v) {
+        var li = el(
+          "li",
+          "rounded-lg border border-red-200 bg-white px-3 py-2 text-xs text-red-800",
+          (v.char_label || v.char_id) + ": " + v.lead_a_label + " vs " + v.lead_b_label + " (" + (v.reasons || []).join("; ") + ")"
+        );
+        auditViolList.appendChild(li);
+      });
+    } else {
+      auditViolWrap.classList.add("hidden");
+    }
+
+    auditMultiList.replaceChildren();
+    var leads = Array.isArray(data.multi_state_leads) ? data.multi_state_leads : [];
+    if (leads.length) {
+      auditMultiWrap.classList.remove("hidden");
+      auditMultiCount.textContent = fmtNum(leads.length) + " shown of " + fmtNum(data.multi_state_count || leads.length);
+      leads.forEach(function (item) {
+        var row = el("div", "p-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between");
+        var left = el("div", "min-w-0 space-y-1");
+        var head = el("div", "flex flex-wrap items-center gap-2");
+        head.appendChild(el("span", "text-xs font-semibold text-gray-900", item.char_label || item.char_id));
+        head.appendChild(el("span", "text-xs text-gray-500", fmtNum(item.species_covered || 0) + " species"));
+        left.appendChild(head);
+        left.appendChild(
+          el("p", "text-xs text-gray-700 break-words", "Lead A: " + item.lead_a_label + " | Lead B: " + item.lead_b_label)
+        );
+        row.appendChild(left);
+
+        var actions = el("div", "flex flex-wrap items-center gap-1.5 shrink-0");
+        var multiStates = (item.lead_a_states && item.lead_a_states.length >= 2) ? item.lead_a_states : (item.lead_b_states || []);
+        var firstA = (item.lead_a_states && item.lead_a_states[0]) || "";
+        var firstB = (item.lead_b_states && item.lead_b_states[0]) || "";
+
+        var btnIncompat = el("button", "btn-secondary px-2.5 py-1 text-xs hit-area", "Mark incompatible");
+        btnIncompat.type = "button";
+        btnIncompat.addEventListener("click", function () {
+          openRuleModal({
+            rule_type: "incompatible_pair",
+            title: (item.aspect || item.char_label || "Incompatible states") + " pair",
+            character_pattern: item.char_id || "*",
+            side_a: multiStates[0] || firstA,
+            side_b: multiStates.slice(1).join(", ") || firstB,
+            active: true,
+          });
+        });
+
+        var btnSyn = el("button", "btn-secondary px-2.5 py-1 text-xs hit-area", "Mark synonyms");
+        btnSyn.type = "button";
+        btnSyn.addEventListener("click", function () {
+          openRuleModal({
+            rule_type: "synonym_group",
+            title: (item.aspect || item.char_label || "Synonyms") + " group",
+            character_pattern: item.char_id || "*",
+            synonyms: [firstA, firstB].filter(Boolean).join(", "),
+            active: true,
+          });
+        });
+
+        var btnBlock = el("button", "btn-secondary px-2.5 py-1 text-xs hit-area", "Block state");
+        btnBlock.type = "button";
+        btnBlock.addEventListener("click", function () {
+          openRuleModal({
+            rule_type: "blocked_term",
+            title: "Block " + (item.aspect || item.char_label || "state"),
+            character_pattern: item.char_id || "*",
+            blocked: multiStates[0] || firstA,
+            active: true,
+          });
+        });
+
+        actions.appendChild(btnIncompat);
+        actions.appendChild(btnSyn);
+        actions.appendChild(btnBlock);
+        row.appendChild(actions);
+        auditMultiList.appendChild(row);
+      });
+    } else {
+      auditMultiWrap.classList.add("hidden");
+    }
+  }
+
+  if (runAuditBtn) {
+    runAuditBtn.addEventListener("click", function () {
+      var auditUrl = runAuditBtn.getAttribute("data-audit-url") || "";
+      if (!auditUrl) return;
+      runAuditBtn.disabled = true;
+      if (auditLoading) auditLoading.classList.remove("hidden");
+      if (auditError) {
+        auditError.textContent = "";
+        auditError.classList.add("hidden");
+      }
+      if (typeof window.setTabLoading === "function") window.setTabLoading(true);
+
+      fetch(auditUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": getCsrfToken(),
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        credentials: "same-origin",
+        body: JSON.stringify({ scope: auditScopeSel ? auditScopeSel.value : "" }),
+      })
+        .then(function (resp) {
+          return resp.json().then(function (body) {
+            if (!resp.ok || !body.ok) {
+              throw new Error((body && body.error) || "Audit request failed.");
+            }
+            return body;
+          });
+        })
+        .then(renderAuditReport)
+        .catch(function (err) {
+          if (auditError) {
+            auditError.textContent = (err && err.message) || "Could not run the key logic audit.";
+            auditError.classList.remove("hidden");
+          }
+        })
+        .finally(function () {
+          runAuditBtn.disabled = false;
+          if (auditLoading) auditLoading.classList.add("hidden");
+          if (typeof window.setTabLoading === "function") window.setTabLoading(false);
+        });
+    });
+  }
+})();
+</script>
+{% endblock %}

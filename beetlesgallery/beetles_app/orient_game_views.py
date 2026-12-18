@@ -214,8 +214,8 @@ def answer(request):
     celebrate = (
         game_answer_review.celebrate_points(
             res["points"],
-            verified=row.kind == OrientGameAnswer.Kind.CHECK and row.correct is True,
-            complete=True,
+            verified=row.kind == OrientGameAnswer.Kind.CHECK and res["verdict"] in ("right", "partly"),
+            complete=res["verdict"] == "right",
         )
         if fresh
         else None
@@ -364,6 +364,8 @@ def api_review_orient_proposal(request, roi_id):
             )
         orient_game_scores.settle_roi(roi.id)
     orient_game.clear_cache()
+    from . import bulk_validate
+    bulk_validate.bump_bulk_validate_cache()
     return JsonResponse({
         "decision": review.decision,
         "aspect": roi.aspect or "",
@@ -386,4 +388,7 @@ def api_revert_orient_applied(request, roi_id):
             {"error": orient_applied.REVERT_MESSAGES.get(e.code, "This orientation cannot be reverted.")},
             status=409,
         )
-    return JsonResponse({"aspect": before or ""})
+    return JsonResponse({
+        "aspect": before or "",
+        "label": rules.orientation_label(rules.canonical_orientation(before) or before or ""),
+    })

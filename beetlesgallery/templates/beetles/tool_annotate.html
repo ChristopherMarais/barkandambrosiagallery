@@ -148,6 +148,24 @@
     main { padding-top: 1.5rem !important; padding-bottom: 1rem !important; min-height: 0 !important; }
     [data-testid="site-footer"] { display: none; }
   }
+
+  /* Compact interactive Orientation (photography angle) selector inside ROI cards */
+  .annot-orient-pills { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  .annot-orient-pill {
+    display: inline-flex; align-items: center; gap: 0.25rem;
+    padding: 0.3rem 0.55rem; border: 1px solid #d1d5db; border-radius: 0.5rem;
+    background: #ffffff; color: #374151; font-size: 0.75rem; font-weight: 600;
+    line-height: 1.25; cursor: pointer; transition: background-color 0.12s ease, border-color 0.12s ease;
+  }
+  .annot-orient-pill:hover:not(:disabled):not(.is-disabled) { background: #f9fafb; border-color: #6b7280; color: #111827; }
+  .annot-orient-pill.is-selected { background: #4b5563; border-color: #4b5563; color: #ffffff; }
+  .annot-orient-pill.is-tilted-toggle { border-style: dashed; border-color: #9ca3af; background: #f9fafb; }
+  .annot-orient-pill.is-tilted-toggle.is-tilted-active { border-style: solid; border-color: #374151; background: #1f2937; color: #ffffff; }
+  .annot-orient-pills.is-tilted-mode .annot-orient-pill[data-cardinal="1"] { border-style: dashed; border-color: #9ca3af; }
+  .annot-orient-pills.is-tilted-mode .annot-orient-pill.is-multi-selected {
+    border-style: solid; border-width: 2px; border-color: #374151; background: #f3f4f6; color: #111827;
+  }
+  .annot-orient-pill.is-disabled, .annot-orient-pill:disabled { opacity: 0.45; cursor: not-allowed; }
 </style>
 
 <div class="h-full flex flex-col">
@@ -1423,6 +1441,7 @@ async function selectImage(img) {
   }
 
   state.selectedImageId = img.image_asset_id;
+  Object.keys(orientSelectorState).forEach((k) => delete orientSelectorState[k]);
   updateImageListSelection(prevId, img.image_asset_id);
   if (phoneLayout.matches) mobileTab('center');   // on a phone, choosing an image opens it
 
@@ -2036,6 +2055,233 @@ async function reviewGameProposal(idx, decision) {
   }
 }
 
+const ANNOT_CARDINALS = ['dorsal', 'lateral', 'ventral', 'frontal', 'posterior'];
+const ANNOT_CARDINAL_SET = new Set(ANNOT_CARDINALS);
+const ANNOT_ORIENT_LABELS = {
+  dorsal: 'Dorsal',
+  lateral: 'Lateral',
+  ventral: 'Ventral',
+  frontal: 'Frontal',
+  posterior: 'Posterior',
+  tilted: 'Tilted',
+  oblique: 'Tilted (unspecified)',
+  label: 'Not a beetle',
+  unclear: 'Unclear',
+};
+const ANNOT_ORIENT_OPPOSITES = {
+  dorsal: 'ventral',
+  ventral: 'dorsal',
+  frontal: 'posterior',
+  posterior: 'frontal',
+};
+const orientSelectorState = {};
+
+function parseTiltedViews(raw) {
+  const s = String(raw || '').trim().toLowerCase().replace(/^tilted:\s*/, '');
+  if (!s.includes('+')) return [];
+  const parts = s.split('+').map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2 || parts.length > 3) return [];
+  const uniq = Array.from(new Set(parts));
+  if (uniq.length !== parts.length || uniq.some((p) => !ANNOT_CARDINAL_SET.has(p))) return [];
+  if ((uniq.includes('dorsal') && uniq.includes('ventral')) || (uniq.includes('frontal') && uniq.includes('posterior'))) return [];
+  return uniq;
+}
+
+function normalizeAnnotOrientation(raw) {
+  const text = String(raw || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!text) return '';
+  if (ANNOT_CARDINAL_SET.has(text) || text === 'label' || text === 'unclear' || text === 'oblique') return text;
+  const directTilted = parseTiltedViews(text);
+  if (directTilted.length >= 2) return directTilted.slice().sort().join('+');
+  const hits = new Set();
+  const morphemes = { dorso: 'dorsal', dorsal: 'dorsal', ventro: 'ventral', ventral: 'ventral', latero: 'lateral', lateral: 'lateral', antero: 'frontal', fronto: 'frontal', frontal: 'frontal', anterior: 'frontal', postero: 'posterior', caudo: 'posterior', posterior: 'posterior', caudal: 'posterior' };
+  const compoundRe = /\b((?:dorso|ventro|latero|antero|fronto|postero|caudo)[\s\-/+]*(?:(?:dorso|ventro|latero|antero|fronto|postero|caudo)[\s\-/+]*)?(?:dorsal|ventral|lateral|frontal|anterior|posterior|caudal))\b/gi;
+  let m;
+  while ((m = compoundRe.exec(text)) !== null) {
+    const parts = m[1].match(/(dorso|dorsal|ventro|ventral|latero|lateral|antero|fronto|frontal|anterior|postero|caudo|posterior|caudal)/gi) || [];
+    parts.forEach((tok) => { const mapped = morphemes[tok.toLowerCase()]; if (mapped) hits.add(mapped); });
+  }
+  if (/\b(?:dorsal|top|above)\b/i.test(text)) hits.add('dorsal');
+  if (/\b(?:lateral|side|profile)\b/i.test(text)) hits.add('lateral');
+  if (/\b(?:ventral|underside|bottom|belly)\b/i.test(text)) hits.add('ventral');
+  if (/\b(?:frontal|front|anterior|face|head[\s\-]*on)\b/i.test(text)) hits.add('frontal');
+  if (/\b(?:posterior|caudal|rear|declivity)\b/i.test(text)) hits.add('posterior');
+  if (hits.size >= 2) {
+    const arr = Array.from(hits);
+    if ((arr.includes('dorsal') && arr.includes('ventral')) || (arr.includes('frontal') && arr.includes('posterior')) || arr.length > 3) return 'oblique';
+    return arr.sort().join('+');
+  }
+  if (/\b(?:oblique|tilted|three[\s\-]*quarter|angled)\b|3\s*\/\s*4/i.test(text)) return 'oblique';
+  if (/\b(?:labels?|not a beetle)\b/i.test(text)) return 'label';
+  if (hits.size === 1) return Array.from(hits)[0];
+  return '';
+}
+
+function formatAnnotOrientationLabel(raw) {
+  const norm = normalizeAnnotOrientation(raw);
+  if (!norm) return String(raw || '').trim();
+  if (ANNOT_ORIENT_LABELS[norm]) return ANNOT_ORIENT_LABELS[norm];
+  const views = parseTiltedViews(norm);
+  if (views.length >= 2) {
+    const ordered = ANNOT_CARDINALS.filter((k) => views.includes(k)).map((k) => ANNOT_ORIENT_LABELS[k]);
+    return 'Tilted: ' + ordered.join(' + ');
+  }
+  return String(raw || '').trim();
+}
+
+function buildOrientSelectorInnerHtml(rawAspect, i, disabledAttr) {
+  const raw = String(rawAspect || '').trim();
+  const norm = normalizeAnnotOrientation(raw);
+  const savedTilted = parseTiltedViews(norm);
+  const existing = orientSelectorState[i];
+  const tiltedMode = existing ? Boolean(existing.tiltedMode) : savedTilted.length >= 2;
+  const picks = existing ? existing.picks.slice() : savedTilted.slice();
+  const isDisabled = Boolean(disabledAttr);
+
+  const isBlocked = (k) => {
+    if (!tiltedMode || !ANNOT_CARDINAL_SET.has(k)) return false;
+    if (picks.includes(k)) return false;
+    const opp = ANNOT_ORIENT_OPPOSITES[k];
+    if (opp && picks.includes(opp)) return true;
+    return picks.length >= 3;
+  };
+
+  let summaryText = 'Not set';
+  if (tiltedMode) {
+    if (picks.length >= 2) {
+      const ordered = ANNOT_CARDINALS.filter((k) => picks.includes(k)).map((k) => ANNOT_ORIENT_LABELS[k]);
+      summaryText = 'Tilted: ' + ordered.join(' + ');
+    } else if (picks.length === 1) {
+      summaryText = 'Tilted: ' + ANNOT_ORIENT_LABELS[picks[0]] + ' (pick 1 or 2 more)';
+    } else {
+      summaryText = 'Tilted: pick 2 or 3 views';
+    }
+  } else if (norm) {
+    summaryText = formatAnnotOrientationLabel(norm);
+  } else if (raw) {
+    summaryText = raw;
+  }
+
+  const clearBtn = (raw || tiltedMode) && !isDisabled
+    ? `<button type="button" onclick="clearAnnotOrient(${i})" data-testid="annotate-orient-clear" class="text-[11px] font-medium text-gray-500 hover:text-gray-900 underline">Clear</button>`
+    : '';
+
+  const cardinalBtns = ANNOT_CARDINALS.map((k) => {
+    const multiOn = tiltedMode && picks.includes(k);
+    const singleOn = !tiltedMode && norm === k;
+    const blocked = isBlocked(k);
+    const cls = [
+      'annot-orient-pill',
+      multiOn ? 'is-multi-selected' : '',
+      singleOn ? 'is-selected' : '',
+      blocked ? 'is-disabled' : '',
+    ].filter(Boolean).join(' ');
+    const check = multiOn ? '<i class="fi fi-rr-check text-[10px]" aria-hidden="true"></i>' : '';
+    const dis = (isDisabled || blocked) ? 'disabled' : '';
+    return `<button type="button" class="${cls}" data-orient-choice="${k}" data-cardinal="1" onclick="onAnnotOrientPick(${i}, '${k}')" ${dis}>${check}<span>${ANNOT_ORIENT_LABELS[k]}</span></button>`;
+  }).join('');
+
+  const tiltedCls = ['annot-orient-pill', 'is-tilted-toggle', tiltedMode ? 'is-tilted-active' : ''].filter(Boolean).join(' ');
+  const tiltedBtn = `<button type="button" class="${tiltedCls}" data-orient-choice="tilted" onclick="onAnnotOrientPick(${i}, 'tilted')" ${disabledAttr}><span>Tilted</span><span class="text-[10px] opacity-80">(2 to 3)</span></button>`;
+
+  const extraBtns = ['label', 'unclear'].map((k) => {
+    const on = !tiltedMode && norm === k;
+    const cls = ['annot-orient-pill', on ? 'is-selected' : ''].filter(Boolean).join(' ');
+    return `<button type="button" class="${cls}" data-orient-choice="${k}" onclick="onAnnotOrientPick(${i}, '${k}')" ${disabledAttr}><span>${ANNOT_ORIENT_LABELS[k]}</span></button>`;
+  }).join('');
+
+  let noteHtml = '';
+  if (tiltedMode && picks.length < 2) {
+    noteHtml = `<p class="text-[11px] text-gray-600 mt-1.5">Pick 2 or 3 non-opposite views to set a tilted angle.</p>`;
+  } else if (!tiltedMode && raw && !norm) {
+    noteHtml = `<p class="text-[11px] text-gray-500 mt-1.5">Saved text "${escHtml(raw)}" is preserved until you choose an orientation above.</p>`;
+  } else if (!tiltedMode && norm === 'oblique') {
+    noteHtml = `<p class="text-[11px] text-gray-500 mt-1.5">Saved as legacy unspecified tilted angle. Click Tilted to specify 2 or 3 views.</p>`;
+  }
+
+  return `
+    <input type="hidden" name="aspect" id="aspect-input-${i}" value="${escHtml(raw)}">
+    <div class="flex items-center justify-between gap-2 mb-2">
+      <span class="text-xs font-semibold text-gray-700">Orientation <span class="font-normal text-gray-500">(photography angle)</span></span>
+      <div class="flex items-center gap-2">
+        <span class="text-[11px] font-semibold text-gray-800" data-testid="annotate-orient-value">${escHtml(summaryText)}</span>
+        ${clearBtn}
+      </div>
+    </div>
+    <div class="annot-orient-pills${tiltedMode ? ' is-tilted-mode' : ''}" role="group" aria-label="Orientation choices">
+      ${cardinalBtns}
+      ${tiltedBtn}
+      ${extraBtns}
+    </div>
+    ${noteHtml}`;
+}
+
+function orientSelectorHtml(b, i, disabledAttr) {
+  return `<div id="orient-selector-slot-${i}" class="rounded-lg border border-gray-200 bg-gray-50/70 p-2.5" data-testid="annotate-orient-selector">${buildOrientSelectorInnerHtml(b.aspect || '', i, disabledAttr)}</div>`;
+}
+
+function refreshOrientSelector(idx, valueOverride) {
+  const slot = document.getElementById(`orient-selector-slot-${idx}`);
+  if (!slot) return;
+  const b = state.bboxes[idx];
+  const isSyncing = b && b.is_syncing === true;
+  const disabledAttr = (state.isLockedByOther || isSyncing || !CAN_EDIT_RECORDS) ? 'disabled' : '';
+  const curInput = document.getElementById(`aspect-input-${idx}`);
+  const val = valueOverride !== undefined ? valueOverride : (curInput ? curInput.value : (b ? b.aspect || '' : ''));
+  slot.innerHTML = buildOrientSelectorInnerHtml(val, idx, disabledAttr);
+}
+
+function onAnnotOrientPick(idx, key) {
+  const b = state.bboxes[idx];
+  if (!b || state.isLockedByOther || b.is_syncing === true || !CAN_EDIT_RECORDS) return;
+  const curInput = document.getElementById(`aspect-input-${idx}`);
+  const curRaw = curInput ? curInput.value : (b.aspect || '');
+  const curNorm = normalizeAnnotOrientation(curRaw);
+  const savedTilted = parseTiltedViews(curNorm);
+  const st = orientSelectorState[idx] || { tiltedMode: savedTilted.length >= 2, picks: savedTilted.slice() };
+
+  let nextVal = curRaw;
+  if (key === 'tilted') {
+    if (!st.tiltedMode) {
+      st.tiltedMode = true;
+      st.picks = ANNOT_CARDINAL_SET.has(curNorm) ? [curNorm] : [];
+    } else {
+      st.tiltedMode = false;
+      st.picks = [];
+      if (parseTiltedViews(curNorm).length >= 2) nextVal = '';
+    }
+    orientSelectorState[idx] = st;
+    refreshOrientSelector(idx, nextVal);
+    return;
+  }
+
+  if (st.tiltedMode && ANNOT_CARDINAL_SET.has(key)) {
+    const opp = ANNOT_ORIENT_OPPOSITES[key];
+    if (opp && st.picks.includes(opp)) return;
+    const pos = st.picks.indexOf(key);
+    if (pos >= 0) st.picks.splice(pos, 1);
+    else if (st.picks.length < 3) st.picks.push(key);
+    orientSelectorState[idx] = st;
+    if (st.picks.length >= 2 && st.picks.length <= 3) {
+      nextVal = st.picks.slice().sort().join('+');
+    } else if (parseTiltedViews(curNorm).length >= 2) {
+      nextVal = '';
+    }
+    refreshOrientSelector(idx, nextVal);
+    return;
+  }
+
+  orientSelectorState[idx] = { tiltedMode: false, picks: [] };
+  refreshOrientSelector(idx, key);
+}
+
+function clearAnnotOrient(idx) {
+  const b = state.bboxes[idx];
+  if (!b || state.isLockedByOther || b.is_syncing === true || !CAN_EDIT_RECORDS) return;
+  orientSelectorState[idx] = { tiltedMode: false, picks: [] };
+  refreshOrientSelector(idx, '');
+}
+
 function orientAppliedHtml(b, i) {
   const a = (state.orientApplied || {})[b.id];
   if (!a) return '';
@@ -2052,7 +2298,7 @@ function orientAppliedHtml(b, i) {
   return `
     <div class="rounded-lg border border-gray-200 bg-white p-3" data-testid="orient-applied">
       <div class="flex items-center gap-1 text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-1"><i class="fi fi-rr-compass"></i> Orientation from the game</div>
-      <div class="text-xs text-gray-700"><span class="font-semibold text-gray-900">${escHtml(a.label || a.aspect)}</span> applied ${who} on ${escHtml(when)}.</div>
+      <div class="text-xs text-gray-700"><span class="font-semibold text-gray-900">${escHtml(a.label || formatAnnotOrientationLabel(a.aspect))}</span> applied ${who} on ${escHtml(when)}.</div>
       ${action}
     </div>`;
 }
@@ -2067,6 +2313,7 @@ async function revertOrientApplied(idx) {
     if (!res.ok) throw new Error(data.error || 'Could not revert the orientation.');
     const fresh = await fetch(`/api/v1/beetles/${b.id}/`, { headers: { 'X-CSRFToken': csrftoken } });
     if (fresh.ok) state.bboxes[idx] = await fresh.json();
+    delete orientSelectorState[idx];
     await loadOrientProposals(state.selectedImageId);
     renderRoiAccordions();
     drawCanvas();
@@ -2079,19 +2326,21 @@ function orientProposalHtml(b, i) {
   const p = (state.orientProposals || {})[b.id];
   if (!p) return '';
   const pct = Math.round((p.support || 0) * 100);
+  const label = p.label || formatAnnotOrientationLabel(p.aspect);
   const badge = p.proven
     ? `<span class="bg-green-100 text-green-800 border border-green-200 px-2 py-0.5 rounded-sm text-[10px] font-bold tracking-wide uppercase"><i class="fi fi-rr-shield-check"></i> Expert-backed</span>`
     : `<span class="bg-gray-100 text-gray-600 border border-gray-200 px-2 py-0.5 rounded-sm text-[10px] font-bold tracking-wide uppercase">Player consensus</span>`;
   const locked = state.isLockedByOther ? 'disabled' : '';
-  const current = String(b.aspect || '').trim().toLowerCase();
-  const same = current && current === String(p.aspect || '').trim().toLowerCase();
+  const current = normalizeAnnotOrientation(b.aspect);
+  const proposed = normalizeAnnotOrientation(p.aspect);
+  const same = Boolean(current && proposed && current === proposed);
   const actions = CAN_VALIDATE
     ? `<div class="flex items-center gap-2 mt-3">
         ${same
           ? `<span class="text-[10px] text-gray-500">Matches the current orientation.</span>`
           : `<button type="button" id="btn-orient-accept-${i}" onclick="reviewOrientProposal(${i}, 'accept')" ${locked} data-testid="accept-orient-proposal"
                class="btn-main px-3 py-1.5 text-xs gap-1.5 rounded-lg">
-               <i class="fi fi-rr-check"></i> Use ${escHtml(p.label)}</button>`}
+               <i class="fi fi-rr-check"></i> Use ${escHtml(label)}</button>`}
         <button type="button" id="btn-orient-dismiss-${i}" onclick="reviewOrientProposal(${i}, 'dismiss')" ${locked} data-testid="dismiss-orient-proposal"
            title="Hide this suggestion and prevent automatic application."
            class="btn-secondary px-3 py-1.5 text-xs rounded-lg disabled:opacity-50">Reject</button>
@@ -2104,7 +2353,7 @@ function orientProposalHtml(b, i) {
         ${badge}
       </div>
       <div class="text-xs text-gray-800">
-        <span class="font-semibold text-gray-900">${escHtml(p.label)}</span>
+        <span class="font-semibold text-gray-900">${escHtml(label)}</span>
         <span class="text-gray-500">(${pct}% agreement, ${digitGroupsText(p.answers)} answer${p.answers === 1 ? '' : 's'})</span>
       </div>
       ${actions}
@@ -2115,7 +2364,8 @@ async function reviewOrientProposal(idx, decision) {
   if (state.isLockedByOther || !CAN_VALIDATE) return;
   const b = state.bboxes[idx];
   const p = (state.orientProposals || {})[b.id];
-  if (decision === 'accept' && !confirm(`Set this ROI's orientation to ${p ? p.label : 'the proposed view'}?`)) return;
+  const label = p ? (p.label || formatAnnotOrientationLabel(p.aspect)) : 'the proposed view';
+  if (decision === 'accept' && !confirm(`Set this ROI's orientation to ${label}?`)) return;
   try {
     const res = await fetch(`/game/api/orient-proposals/${b.id}/review/`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
@@ -2126,6 +2376,7 @@ async function reviewOrientProposal(idx, decision) {
     if (decision === 'accept') {
       const fresh = await fetch(`/api/v1/beetles/${b.id}/`, { headers: { 'X-CSRFToken': csrftoken } });
       if (fresh.ok) state.bboxes[idx] = await fresh.json();
+      delete orientSelectorState[idx];
       syncFeaturedSpeciesState(null, state.bboxes);
       renderImageFeaturedCard();
     }
@@ -2265,11 +2516,8 @@ function renderRoiAccordions() {
                     <input type="text" name="alias_id" value="${b.alias_id || ''}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
                   </div>
                 </div>
-                <div class="grid grid-cols-3 gap-3">
-                  <div>
-                    <label class="block text-xs text-gray-600 mb-1">Aspect</label>
-                    <input type="text" name="aspect" value="${b.aspect || ''}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
-                  </div>
+                ${orientSelectorHtml(b, i, disabledAttr)}
+                <div class="grid grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs text-gray-600 mb-1">Sex</label>
                     <input type="text" name="specimen_sex" value="${b.specimen_sex || ''}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
@@ -2529,6 +2777,8 @@ function updateRoiAccordionInPlace(idx) {
     if (form) {
         if (form.elements['label_source']) form.elements['label_source'].value = b.label_source || '';
         if (form.elements['label_source_detail']) form.elements['label_source_detail'].value = b.label_source_detail || '';
+        delete orientSelectorState[idx];
+        refreshOrientSelector(idx, b.aspect || '');
     }
     const valBtn = document.getElementById(`btn-val-roi-${idx}`);
     if (valBtn) {

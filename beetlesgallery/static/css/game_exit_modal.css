@@ -322,7 +322,76 @@
 }
 
 .gem-loss-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
   margin: 0.25rem 0 0;
   font-size: 0.875rem;
   color: #4b5563;
+}
+
+.gem-loss-tip i {
+  flex: none;
+  line-height: 1.4;
+}
+
+.gem-loss-worst {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #7f1d1d;
+  font-size: 0.8125rem;
+}
+
+.gem-loss-worst-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.gem-loss-worst-label i {
+  flex: none;
+  color: #b91c1c;
+  line-height: 1;
+}
+
+.gem-loss-worst-pts {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.gem-loss-mode-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.gem-loss-mode-cell i {
+  flex: none;
+  color: #6b7280;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.gem-loss-items {
+  padding-top: 0.375rem;
+  border-top: 1px solid #f3f4f6;
+}
+
+.gem-loss-item-text {
+  color: #374151;
+  min-width: 0;
+}
+
+.gem-loss-item-pts {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }

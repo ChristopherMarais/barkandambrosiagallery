@@ -78,6 +78,18 @@
       </span>
       <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0"></i>
     </button>
+
+    {% if request.user.is_superuser %}
+    <a href="{% url 'ai_key_rules' %}" data-testid="open-key-logic-rules"
+      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-shield-check" aria-hidden="true"></i></span>
+      <span class="flex-1 min-w-0">
+        <span class="block text-sm font-semibold text-gray-900">Identification key logic rules</span>
+        <span class="block text-xs text-gray-500">{{ key_rules_active_count|digit_groups }} active rule{{ key_rules_active_count|pluralize }} governing valid identification key leads.</span>
+      </span>
+      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0" aria-hidden="true"></i>
+    </a>
+    {% endif %}
   </div>
 </section>
 

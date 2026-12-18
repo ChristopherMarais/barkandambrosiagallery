@@ -173,6 +173,34 @@ def menu_sections(user):
     ]
 
 
+def section_menu_tabs(section, user, path="", context=None):
+    """
+    The direct sub-tab links for `section` in the sidebar hover flyout and mobile drawer: a list of
+    {"key", "label", "url", "current", "testid", "badge"} when at least two tabs are permitted for `user`,
+    or [] when fewer than two tabs are visible (matching section_tabs).
+    """
+    if section is None:
+        return []
+    tabs = visible_tabs(section, user)
+    if len(tabs) < 2:
+        return []
+    cur_section, cur_tab = find(path) if path else (None, None)
+    ctx = context or {}
+    if cur_section is section:
+        current_key = ctx.get(TAB_CURRENT_KEY) or (cur_tab.key if cur_tab else None)
+    else:
+        current_key = None
+    pending_requests = ctx.get("pending_access_requests") if section.key == "account" else None
+    return [{
+        "key": tab.key,
+        "label": tab.label,
+        "url": reverse(tab.url_name),
+        "current": tab.key == current_key,
+        "testid": f"sidenav-tab-{section.key}-{tab.key}",
+        "badge": pending_requests if tab.key == "access_requests" and pending_requests else None,
+    } for tab in tabs]
+
+
 def section_tabs(path, user, context=None):
     """
     The tab strip for the page at `path`: a list of {"key", "label", "url", "current", "testid", "badge"} for the tabs

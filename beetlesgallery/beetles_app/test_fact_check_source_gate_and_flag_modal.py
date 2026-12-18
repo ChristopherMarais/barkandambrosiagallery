@@ -291,9 +291,14 @@ class MorphologyAndTaxonomyFlagUnificationTests(MorphGameBase):
         # 2. Answering a Morpho Locate card renders the canonical modal trigger button (no inline <details>)
         row = morph_game.next_question(self.player, submode="locate")
         self.assertIsNotNone(row)
+        payload = (
+            {"id": row.pk, "pick": "pin_slot:0"}
+            if row.shown.get("mode") == "pin_review"
+            else {"id": row.pk, "pick": "pin", "pin_x": "0.5", "pin_y": "0.5"}
+        )
         ans_resp = self.client.post(
             reverse("morph_game_answer"),
-            {"id": row.pk, "pick": "pin", "pin_x": "0.5", "pin_y": "0.5"},
+            payload,
         )
         self.assertEqual(ans_resp.status_code, 200)
         res_card = ans_resp.json()["card"]
