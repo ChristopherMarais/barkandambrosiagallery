@@ -3,7 +3,7 @@
 {% load static %}
 {% block title %}{% if is_self %}My performance{% else %}{{ player.username }} performance{% endif %} | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
-{% block mobile_header_tabs %}{% with section_tab_current="statistics" %}{% section_tabs as mobile_tabs %}{% if mobile_tabs|length > 1 %}
+{% block mobile_header_tabs %}{% with section_tab_current=is_self|yesno:"statistics," %}{% section_tabs as mobile_tabs %}{% if mobile_tabs|length > 1 %}
 <div class="min-w-0 flex-1 overflow-x-auto page-tabs-scroll py-1" style="scrollbar-width: none" data-testid="mobile-section-tabs">
   {% include "beetles/includes/page_tabs.html" with tabs=mobile_tabs compact=True %}
 </div>
@@ -11,7 +11,7 @@
 <span class="font-medium text-gray-700 text-sm truncate" data-testid="mobile-nav-title">{% nav_section_title %}</span>
 {% endif %}{% endwith %}{% endblock %}
 
-{% block section_tabs %}{% with section_tab_current="statistics" %}{% section_tabs as tabs %}{% if tabs|length > 1 %}<div class="section-tabs-bar hidden lg:block max-w-7xl mx-auto px-6 pt-6 -mb-4" data-testid="section-tabs-bar">{% include "beetles/includes/page_tabs.html" with tabs=tabs %}</div>{% endif %}{% endwith %}{% endblock %}
+{% block section_tabs %}{% with section_tab_current=is_self|yesno:"statistics," %}{% section_tabs as tabs %}{% if tabs|length > 1 %}<div class="section-tabs-bar hidden lg:block max-w-7xl mx-auto px-6 pt-6 -mb-4" data-testid="section-tabs-bar">{% include "beetles/includes/page_tabs.html" with tabs=tabs %}</div>{% endif %}{% endwith %}{% endblock %}
 
 {% block content %}
 <div class="max-w-3xl">

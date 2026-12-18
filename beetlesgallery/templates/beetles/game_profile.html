@@ -1,12 +1,23 @@
 {% extends "base.html" %}
 {% load beetle_tags %}
+{% load static %}
 {% block title %}{{ player.username|player_name }} | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
+{% block extra_css %}
+<style>
+  /* Desktop (lg, 64rem and up): four-column accuracy summary cards, matching Statistics. */
+  @media (min-width: 64rem) {
+    #game-profile .st-ranks .acc-ranks { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
+  }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="max-w-3xl">
+<div id="game-profile" class="max-w-4xl">
   <h1 class="page-title"><span class="inline-flex items-center gap-2">{% include "beetles/includes/game_level_badge.html" with level=p.level.level name=p.level.name %}{{ player.username|player_name }}{% if p.discoveries %}<i class="fi fi-rr-sparkles text-amber-600 text-xl" title="New species finder"></i>{% endif %}</span>{% if is_self %} <span class="text-base font-normal text-gray-500">(you)</span>{% endif %}</h1>
 
-  <div class="grid grid-cols-3 gap-3 mb-6">
+  <!-- Core profile overview -->
+  <div class="grid grid-cols-3 gap-3 mb-4">
     <div class="p-4 bg-gray-50 border border-gray-100 rounded-2xl">
       <div class="card-label">Level</div>
       <div class="mt-1 text-lg font-bold text-gray-900 tabular-nums">{{ p.level.level }}</div>
@@ -16,7 +27,7 @@
       <div class="card-label">Score</div>
       <div class="mt-1 text-lg font-bold text-gray-900 tabular-nums">{{ p.score.score|digit_groups }} <span class="text-xs font-normal text-gray-500">pts</span></div>
     </div>
-    <div class="p-4 bg-gray-50 border border-gray-100 rounded-2xl">
+    <div class="p-4 bg-gray-50 border border-gray-100 rounded-2xl" data-testid="profile-beetles-seen">
       <div class="card-label">Beetles seen</div>
       <div class="mt-1 text-lg font-bold text-gray-900 tabular-nums">{{ p.score.viewed|digit_groups }}</div>
     </div>
@@ -31,8 +42,173 @@
     {% if p.modes.select %}<span class="inline-flex items-center justify-center px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-full leading-snug">{{ p.modes.select|digit_groups }} grids</span>{% endif %}
     {% if p.fact_summary.sources_checked %}<span class="inline-flex items-center justify-center px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-full leading-snug">{{ p.fact_summary.sources_checked|digit_groups }} sources checked</span>{% endif %}
   </div>
-  <div class="mb-6">{% include "beetles/includes/game_split.html" with games=p.games %}</div>
 
+  <!-- Unlocks summary -->
+  <section class="p-4 bg-gray-50 border border-gray-200 rounded-2xl mb-8" data-testid="profile-unlocks-summary">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <h2 class="text-base font-semibold text-gray-900">Unlocks</h2>
+      <span class="text-xs text-gray-600 tabular-nums">
+        Names up to <strong class="font-semibold text-gray-900">{{ ranks.rank }}</strong> &middot;
+        <strong class="font-semibold text-gray-900">{{ badges_earned|digit_groups }}</strong> of {{ p.badges|length|digit_groups }} badges
+      </span>
+    </div>
+
+    {% if p.level.next %}
+    <div class="flex items-center gap-2" data-testid="profile-level-progress-row">
+      <span class="text-xs font-semibold text-gray-700 whitespace-nowrap tabular-nums">Level {{ p.level.level }}</span>
+      <div class="progress-bar flex-1" role="meter" aria-label="Progress from level {{ p.level.level }} to level {{ p.level.next.level }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{% widthratio p.level.progress 1 100 %}">
+        <div class="progress-bar-fill" style="width: {% widthratio p.level.progress 1 100 %}%"></div>
+      </div>
+      <span class="text-xs font-semibold text-gray-500 whitespace-nowrap tabular-nums">Level {{ p.level.next.level }}</span>
+    </div>
+    <p class="mt-1.5 text-xs text-gray-500" data-testid="profile-level-progress-detail">
+      {% if p.level.next.points_needed or p.level.next.accuracy_short or p.level.next.checks_short or p.level.next.rating_short %}{% if p.level.next.points_needed %}{{ p.level.next.points_needed|digit_groups }} pts{% endif %}{% if p.level.next.points_needed and p.level.next.accuracy_short %} + {% elif p.level.next.points_needed and p.level.next.checks_short %} + {% elif p.level.next.points_needed and p.level.next.rating_short %} + {% endif %}{% if p.level.next.accuracy_short %}{% widthratio p.level.next.accuracy_needed 1 100 %}% accuracy{% elif p.level.next.rating_short %}{% widthratio p.level.next.rating_needed 1 100 %}% accuracy{% endif %}{% if p.level.next.accuracy_short and p.level.next.checks_short %} + {% endif %}{% if p.level.next.checks_short %}{{ p.level.next.checks_needed|digit_groups }} more check{{ p.level.next.checks_needed|pluralize }}{% endif %} {{ p.level.next.transition }}{% else %}Almost there{% endif %}
+    </p>
+    {% else %}
+    <p class="text-xs font-medium text-gray-700" data-testid="profile-level-progress-detail">Top level reached: {{ p.level.name }}.</p>
+    {% endif %}
+
+    <div class="mt-3 pt-3 border-t border-gray-200">
+      <div class="card-label mb-2">Unlocked modes &amp; perks</div>
+      <div class="flex flex-wrap gap-1.5 text-xs" data-testid="profile-unlocked-perks">
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-gray-800"><i class="fi fi-rr-unlock text-gray-500" aria-hidden="true"></i> Aspect</span>
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-gray-800"><i class="fi fi-rr-unlock text-gray-500" aria-hidden="true"></i> Similarity</span>
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-gray-800"><i class="fi fi-rr-unlock text-gray-500" aria-hidden="true"></i> {{ morph_locate_name }}</span>
+        {% for perk in unlocked_perks %}
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-gray-800"><i class="fi fi-rr-unlock text-gray-500" aria-hidden="true"></i> {{ perk.title }}</span>
+        {% endfor %}
+      </div>
+      {% if locked_perks %}
+      <p class="mt-2 text-xs text-gray-500">
+        {{ locked_perks|length }} perk{{ locked_perks|length|pluralize }} still locked{% if not p.level.proposals %} &middot; curator suggestions unlock at Level {{ proposal_level }}{% endif %}.
+      </p>
+      {% elif p.level.proposals %}
+      <p class="mt-2 text-xs text-gray-500">All game modes and perks unlocked. Labels go to curators as suggestions.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- Performance summary (mirrors Statistics / Performance page) -->
+  <section class="mb-8" data-testid="profile-performance">
+    <h2 class="text-lg font-semibold text-gray-900 mb-3">Performance</h2>
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl"
+           data-testid="stats-submitted-for-review"
+           title="Open answers submitted for review across all game modes: {{ submitted_for_review.beetles|digit_groups_text }} beetle{{ submitted_for_review.beetles|pluralize }}, {{ submitted_for_review.aspects|digit_groups_text }} aspect{{ submitted_for_review.aspects|pluralize }}, {{ submitted_for_review.morphology|digit_groups_text }} morphology, {{ submitted_for_review.facts|digit_groups_text }} fact{{ submitted_for_review.facts|pluralize }}.">
+        <div class="card-label">Submitted for review</div>
+        <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ submitted_for_review.total|digit_groups }}</div>
+      </div>
+      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl">
+        <div class="card-label">Accuracy</div>
+        <div class="mt-1 text-2xl font-semibold tabular-nums scale-{{ report.summary.accuracy|scale }}" data-testid="profile-accuracy">
+          {% if report.summary.accuracy is not None %}{% widthratio report.summary.accuracy 1 100 %}%{% else %}<span class="text-gray-500">&mdash;</span>{% endif %}
+        </div>
+      </div>
+      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl">
+        <div class="card-label">Sessions</div>
+        <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ report.rounds|digit_groups }}</div>
+      </div>
+      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl"
+           data-testid="stats-difficulty-level"
+           title="Adaptive game difficulty level from 15 to 90 out of 100. Rises with accuracy and sessions to show harder beetles and lookalikes.">
+        <div class="card-label">Difficulty level</div>
+        <div class="mt-1 text-2xl font-semibold tabular-nums scale-{{ report.challenge|scale }}">{% widthratio report.challenge 1 100 %}<span class="text-xs font-normal text-gray-500"> / 100</span></div>
+      </div>
+    </div>
+
+    {% with shown_player=player.username|player_name %}
+    <div class="st-ranks mb-4">
+      {% include "beetles/includes/game_accuracy_ranks.html" with player_label=shown_player is_self=False %}
+    </div>
+    {% endwith %}
+
+    {% include "beetles/includes/game_mode_summaries.html" with mode_stats=mode_stats show_play_links=False is_self=False %}
+
+    {% if losses.answers or report.monthly|length > 1 %}
+    <details class="group border border-gray-200 rounded-xl bg-white" data-testid="stats-more-details">
+      <summary class="flex items-center justify-between gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 cursor-pointer list-none hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
+        <span>Where points were lost</span>
+        <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i>
+      </summary>
+      <div class="px-4 pb-4 pt-2 border-t border-gray-100 space-y-5">
+        {% if losses.answers %}
+        {% include "beetles/includes/game_losses.html" with losses=losses period="last 30 days" embedded=True is_self=False %}
+        {% endif %}
+        {% if report.monthly|length > 1 %}
+        <div>
+          <h3 class="text-sm font-semibold text-gray-900 mb-2">Last six months</h3>
+          <div class="border border-gray-200 rounded-lg overflow-hidden">
+            <table class="w-full text-sm">
+              <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider">
+                <tr>
+                  <th class="py-2 pl-4 pr-2 text-left">Month</th>
+                  <th class="py-2 px-2 text-right">Labelled beetles</th>
+                  <th class="py-2 pl-2 pr-4 text-left w-1/2">Accuracy</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for m in report.monthly %}
+                <tr class="border-t border-gray-100">
+                  <td class="py-2 pl-4 pr-2 text-gray-900 whitespace-nowrap">{{ m.month|date:"M Y" }}</td>
+                  <td class="py-2 px-2 text-right tabular-nums">{{ m.labelled }}</td>
+                  <td class="py-2 pl-2 pr-4">
+                    {% if m.accuracy is not None %}
+                    <div class="flex items-center gap-2" title="{{ m.judged }} scored ranks">
+                      <div class="flex-1 h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                        <div class="h-full rounded-full scale-fill-{{ m.accuracy|scale }}" style="width: {% widthratio m.accuracy 1 100 %}%"></div>
+                      </div>
+                      <span class="text-xs text-gray-600 tabular-nums w-9 text-right">{% widthratio m.accuracy 1 100 %}%</span>
+                    </div>
+                    {% else %}<span class="text-gray-500">&mdash;</span>{% endif %}
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </details>
+    {% endif %}
+
+    {% include "beetles/includes/game_retroactive_summary.html" with retro_summary=retro_summary show_history_link=False is_self=False %}
+
+    {% if has_rank_table %}
+    <div class="mt-4" data-testid="profile-rank-table">
+      <h3 class="text-sm font-semibold text-gray-900 mb-2">Accuracy by rank</h3>
+      <div class="border border-gray-200 rounded-lg overflow-hidden">
+        <table class="w-full text-sm">
+          <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider">
+            <tr>
+              <th class="py-2 pl-4 pr-2 text-left">Rank</th>
+              <th class="py-2 px-2 text-right">Naming</th>
+              {% if report.by_rank_has_distinction %}<th class="py-2 pl-2 pr-4 text-right">Distinction</th>{% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in report.by_rank %}
+            <tr class="border-t border-gray-100">
+              <td class="py-2.5 pl-4 pr-2 text-gray-900">{{ row.rank|capfirst }}</td>
+              <td class="py-2.5 px-2 text-right tabular-nums">
+                {% if row.naming.n %}{% widthratio row.naming.accuracy 1 100 %}% <span class="text-xs text-gray-500">of {{ row.naming.n|digit_groups }}</span>{% else %}<span class="text-gray-500">&mdash;</span>{% endif %}
+              </td>
+              {% if report.by_rank_has_distinction %}
+              <td class="py-2.5 pl-2 pr-4 text-right tabular-nums">
+                {% if row.distinction.n %}{% widthratio row.distinction.accuracy 1 100 %}% <span class="text-xs text-gray-500">of {{ row.distinction.n|digit_groups }}</span>{% else %}<span class="text-gray-500">&mdash;</span>{% endif %}
+              </td>
+              {% endif %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- Expertise -->
   <h2 class="text-lg font-semibold text-gray-900 mb-2">Naming expert in</h2>
   {% if p.expert_in %}
   <ul class="mb-2 flex flex-wrap gap-2" data-testid="identification-expert-in">
@@ -61,7 +237,25 @@
     {% for e in p.complete_in %}<li class="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full border border-gray-900 bg-gray-900 text-sm text-white leading-snug"><i class="fi fi-rr-crown"></i> <span>{{ e.rank }} <span class="{% if e.rank == 'genus' %}italic{% endif %}">{{ e.branch }}</span></span></li>{% endfor %}
   </ul>
   {% endif %}
-  <a href="{% url 'game_player_expertise' player.id %}" class="inline-block mb-6 text-sm underline text-gray-600 hover:text-gray-900">See the whole expertise tree</a>
+  {% if report.progressing %}
+  <div class="mt-4 mb-2" data-testid="profile-expertise-progressing">
+    <h3 class="text-sm font-semibold text-gray-700 mb-2">On the way</h3>
+    <ul class="space-y-3">
+      {% for s in report.progressing %}
+      <li>
+        <div class="flex items-baseline justify-between text-sm">
+          <span class="text-gray-900 truncate">{{ s.rank|capfirst }} ID{% if s.branch %} in <span class="{% if s.rank == 'species' %}italic{% endif %}">{{ s.branch }}</span>{% endif %}</span>
+          <span class="text-xs text-gray-500 tabular-nums ml-2 shrink-0">{{ s.children_done|digit_groups }}/{{ s.children_needed|digit_groups }} {{ s.children_unit }} &middot; {% widthratio s.accuracy 1 100 %}% correct</span>
+        </div>
+        <div class="progress-bar mt-1 h-1.5" title="{{ s.covered|digit_groups_text }} of the {{ s.required|digit_groups_text }} answers needed, {{ s.correct|digit_groups_text }} of {{ s.judged|digit_groups_text }} correct">
+          <div class="progress-bar-fill" style="width: {% widthratio s.progress 1 100 %}%"></div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+  <a href="{% url 'game_player_expertise' player.id %}" class="inline-block mt-2 mb-6 text-sm underline text-gray-600 hover:text-gray-900">See the whole expertise tree</a>
 
   {% if p.fact_summary.sources_checked or p.fact_summary.recall %}
   <div class="mb-8" data-testid="profile-fact-kinds">
@@ -80,17 +274,37 @@
 
   {% if p.discoveries %}
   <h2 class="text-lg font-semibold text-gray-900 mb-2">New species found</h2>
-  <p class="text-sm text-gray-500 mb-2">Species {% if is_self %}you{% else %}they{% endif %} named before the gallery had any validated image of them, later confirmed by a curator.</p>
+  <p class="text-sm text-gray-500 mb-2">Species they named before the gallery had any validated image of them, later confirmed by a curator.</p>
   <ul class="mb-8 flex flex-wrap gap-2" data-testid="discoveries">
     {% for d in p.discoveries %}<li class="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full border border-gray-300 bg-white text-sm text-gray-800 leading-snug"><i class="fi fi-rr-sparkles text-amber-600"></i> <em>{{ d.genus }} {{ d.species }}</em></li>{% endfor %}
   </ul>
   {% endif %}
 
-
-  <h2 class="text-lg font-semibold text-gray-900 mb-3">Badges</h2>
-  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-    {% for b in p.badges %}{% if b.earned %}{% include "beetles/includes/game_badge.html" %}{% endif %}{% endfor %}
-    {% if is_self %}{% for b in p.badges %}{% if not b.earned %}{% include "beetles/includes/game_badge.html" %}{% endif %}{% endfor %}{% endif %}
+  <div class="flex items-baseline justify-between gap-2 mb-3">
+    <h2 class="text-lg font-semibold text-gray-900">Badges</h2>
+    <span class="text-xs text-gray-500 tabular-nums">{{ badges_earned|digit_groups }} of {{ p.badges|length|digit_groups }} earned</span>
   </div>
+  {% if badges_earned %}
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
+    {% for b in p.badges %}{% if b.earned %}{% include "beetles/includes/game_badge.html" %}{% endif %}{% endfor %}
+  </div>
+  {% else %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-medal" text="No badges earned yet." compact=True %}
+  {% endif %}
+  {% if badges_earned < p.badges|length %}
+  <details class="group mt-3 border border-gray-200 rounded-xl bg-white" data-testid="profile-locked-badges">
+    <summary class="flex items-center justify-between gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 cursor-pointer list-none hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
+      <span>Locked badges</span>
+      <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i>
+    </summary>
+    <div class="p-3 border-t border-gray-100 grid grid-cols-2 sm:grid-cols-4 gap-2">
+      {% for b in p.badges %}{% if not b.earned %}{% include "beetles/includes/game_badge.html" %}{% endif %}{% endfor %}
+    </div>
+  </details>
+  {% endif %}
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/game_mode_modals.js' %}"></script>
 {% endblock %}

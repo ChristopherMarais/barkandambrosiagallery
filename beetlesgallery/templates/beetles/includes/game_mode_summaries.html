@@ -106,7 +106,7 @@
       </div>
       {% elif not m.played %}
       <p class="text-sm text-gray-500 p-3 bg-gray-50 border border-gray-200 rounded-lg">
-        You have not played {{ m.name }} yet.{% if not m.unlocked %} Unlocks at Level {{ m.level }}.{% endif %}
+        {% if is_self == False %}Has not played {{ m.name }} yet.{% else %}You have not played {{ m.name }} yet.{% endif %}{% if not m.unlocked %} Unlocks at Level {{ m.level }}.{% endif %}
       </p>
       {% endif %}
 
@@ -160,7 +160,7 @@
 
       {% if m.loss_rows %}
       <div data-testid="mode-modal-losses-{{ m.key }}">
-        <h4 class="card-label mb-2">Where you lost points (last 30 days)</h4>
+        <h4 class="card-label mb-2">{% if is_self == False %}Where points were lost{% else %}Where you lost points{% endif %} (last 30 days)</h4>
         <ul class="border border-gray-200 rounded-lg divide-y divide-gray-100 text-xs">
           {% for lr in m.loss_rows %}
           <li class="px-3 py-2 flex items-center justify-between gap-2">

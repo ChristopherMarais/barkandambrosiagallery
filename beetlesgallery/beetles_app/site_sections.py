@@ -181,6 +181,13 @@ def menu_sections(user):
     ]
 
 
+def _default_current_tab(path, here):
+    """Return the active tab key for ``path``, or None on another player's /game/players/ pages."""
+    if path.startswith("/game/players/"):
+        return None
+    return here.key if here else None
+
+
 def section_menu_tabs(section, user, path="", context=None):
     """
     The direct sub-tab links for `section` in the sidebar hover flyout and mobile drawer: a list of
@@ -195,7 +202,7 @@ def section_menu_tabs(section, user, path="", context=None):
     cur_section, cur_tab = find(path) if path else (None, None)
     ctx = context or {}
     if cur_section is section:
-        current_key = ctx.get(TAB_CURRENT_KEY) or (cur_tab.key if cur_tab else None)
+        current_key = ctx[TAB_CURRENT_KEY] if TAB_CURRENT_KEY in ctx else _default_current_tab(path, cur_tab)
     else:
         current_key = None
     pending_requests = ctx.get("pending_access_requests") if section.key == "account" else None
@@ -223,7 +230,7 @@ def section_tabs(path, user, context=None):
         return []
     context = context or {}
     urls = context.get(TAB_URLS_KEY) or {}
-    current = context.get(TAB_CURRENT_KEY) or (here.key if here else None)
+    current = context[TAB_CURRENT_KEY] if TAB_CURRENT_KEY in context else _default_current_tab(path, here)
     pending_requests = context.get("pending_access_requests") if section.key == "account" else None
     return [{
         "key": tab.key,

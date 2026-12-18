@@ -187,6 +187,7 @@ class TreeTests(ExpertCase):
         self.assertIn("Distinction expert", text_of(self.page[:self.page.index('data-testid="expertise-legend"')]))
 
     def test_the_profile_lists_both_kinds(self):
+        self.client.force_login(self.user)
         page = self.client.get(reverse("game_profile", args=[self.p.id])).content.decode()
 
         def chips(testid):
@@ -199,7 +200,8 @@ class TreeTests(ExpertCase):
                          "genera of Xyleborini species of Xyleborus subfamilies tribes of Scolytinae")
 
     def test_a_new_players_profile_has_neither_yet(self):
-        page = self.client.get(reverse("game_profile", args=[self.user.id])).content.decode()
+        newcomer = self.player("newcomer")
+        page = self.client.get(reverse("game_profile", args=[newcomer.id])).content.decode()
         self.assertIn("Not a naming expert in any group yet.", page)
         self.assertIn("Not a distinction expert in any group yet.", page)
         self.assertNotIn("proven expert", page)

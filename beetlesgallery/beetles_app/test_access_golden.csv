@@ -185,8 +185,8 @@ game_prefs,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong
 game_prefs,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 game_prepare,GET,sign in,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request,bad request
 game_prepare,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
-game_profile,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
-game_profile,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_profile,GET,sign in,to game_leaderboard,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_profile,POST,sign in,to game_leaderboard,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 game_proposal_review,GET,sign in,no access,no access,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
 game_proposal_review,POST,sign in,no access,no access,bad request,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
 game_proposals,GET,sign in,no access,no access,page,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page

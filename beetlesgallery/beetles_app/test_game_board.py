@@ -69,7 +69,7 @@ class BoardTests(ScoringCase):
     def test_the_leaderboard_page_links_names_to_profiles(self):
         self.client.force_login(self.ann)
         page = self.client.get(reverse("game_leaderboard"), {"sort": "viewed", "q": "a", "period": "all"}).content.decode()
-        self.assertIn(reverse("game_profile", args=[self.ann.id]), page)
+        self.assertIn(f'{reverse("game_leaderboard")}#stats-personal', page)
         self.assertNotIn(">bob<", page)
         self.answer(self.bob, self.roi(self.t_affinis))
         week_board = self.client.get(reverse("game_leaderboard"), {"period": "week"}).content.decode()

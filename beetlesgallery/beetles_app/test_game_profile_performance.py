@@ -1,0 +1,182 @@
+"""
+Tests for enriched player profiles, self-profile routing to Statistics (with Beetles seen),
+and unhighlighted game section tabs when viewing another player's profile, performance report, or expertise.
+"""
+from datetime import timedelta
+from pathlib import Path
+
+from django.conf import settings
+from django.urls import reverse
+from django.utils import timezone
+
+from beetlesgallery.beetles_app import site_sections
+from beetlesgallery.beetles_app.models import PlayerScore, PlayerSkill, RetroCredit
+from beetlesgallery.beetles_app.test_auth_and_theme_rules import _find_prose_dash_lines
+from beetlesgallery.beetles_app.test_game import AFFINIS
+from beetlesgallery.beetles_app.test_game_scoring import ScoringCase
+
+TEMPLATES_DIR = Path(settings.BASE_DIR) / "beetlesgallery" / "templates"
+
+
+class GameProfilePerformanceAndTabsTests(ScoringCase):
+    def setUp(self):
+        super().setUp()
+        self.other = self.player("other_player")
+        self.viewer = self.player("viewer_player")
+        PlayerScore.objects.update_or_create(
+            player=self.other,
+            defaults={"score": 120.0, "rating": 0.65, "accuracy": 0.78, "judged": 20, "viewed": 47},
+        )
+        PlayerScore.objects.update_or_create(
+            player=self.viewer,
+            defaults={"score": 30.0, "rating": 0.5, "accuracy": 0.60, "judged": 10, "viewed": 19},
+        )
+
+    def _assert_no_game_tab_active(self, html):
+        for testid in (
+            "tab-game-play",
+            "tab-game-statistics",
+            "tab-game-unlocks",
+            "tab-game-expertise",
+            "tab-game-history",
+            "mobile-tab-game-play",
+            "mobile-tab-game-statistics",
+            "mobile-tab-game-unlocks",
+            "mobile-tab-game-expertise",
+            "mobile-tab-game-history",
+        ):
+            self.assertIn(f'data-testid="{testid}"', html)
+            idx = html.index(f'data-testid="{testid}"')
+            tag = html[html.rfind("<a", 0, idx):html.index(">", idx) + 1]
+            self.assertIn("tab-segment-inactive", tag, testid)
+            self.assertNotIn("tab-segment-active", tag, testid)
+            self.assertNotIn('aria-current="page"', tag, testid)
+
+    def test_self_profile_redirects_to_statistics_and_shows_beetles_seen(self):
+        self.client.force_login(self.viewer)
+        res = self.client.get(reverse("game_profile", args=[self.viewer.id]))
+        self.assertRedirects(
+            res,
+            f"{reverse('game_leaderboard')}#stats-personal",
+            fetch_redirect_response=False,
+        )
+
+        stats_html = self.client.get(reverse("game_leaderboard"), {"period": "all"}).content.decode()
+        self.assertIn('id="stats-personal"', stats_html)
+        self.assertIn('data-testid="stats-beetles-seen"', stats_html)
+        seen_idx = stats_html.index('data-testid="stats-beetles-seen"')
+        seen_tile = stats_html[seen_idx:stats_html.index("</div>\n", seen_idx) + 200]
+        self.assertIn("Beetles seen", seen_tile)
+        self.assertIn("19", seen_tile)
+
+        # Own row links straight to Statistics personal section; other player links to their profile
+        self.assertIn(f'href="{reverse("game_leaderboard")}#stats-personal"', stats_html)
+        self.assertIn(f'href="{reverse("game_profile", args=[self.other.id])}"', stats_html)
+
+    def test_other_players_profile_shows_performance_unlocks_summary_and_existing_profile_info(self):
+        roi_ok = self.roi(self.t_affinis)
+        roi_miss = self.roi(self.t_affinis)
+        ans_ok = self.answer(self.other, roi_ok, AFFINIS, when=timezone.now())
+        self.points(ans_ok)
+        self.points(self.answer(self.other, roi_miss, dict(AFFINIS, species="wrong"), when=timezone.now() - timedelta(days=40)))
+        PlayerScore.objects.filter(player=self.other).update(score=120.0, viewed=47, accuracy=0.78, judged=20)
+        PlayerSkill.objects.create(
+            player=self.other, rank="species", branch="Xyleborus", correct=18, judged=20, lower_bound=0.75, proven=True,
+        )
+        RetroCredit.objects.create(
+            answer=ans_ok,
+            player=self.other,
+            points_before=0.0,
+            points_after=8.0,
+            validated_name="Xyleborus affinis",
+            validated_at=timezone.now(),
+        )
+
+        self.client.force_login(self.viewer)
+        res = self.client.get(reverse("game_profile", args=[self.other.id]))
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode()
+
+        # Existing profile info + Beetles seen
+        self.assertIn("other_player", html)
+        self.assertIn('data-testid="profile-beetles-seen"', html)
+        self.assertIn("47", html)
+        self.assertIn('data-testid="stat-chips"', html)
+        self.assertIn('data-testid="identification-expert-in"', html)
+        self.assertIn("Xyleborus", html)
+        self.assertIn("Badges", html)
+
+        # Unlocks summary card with progress bar, developmental transition phrase, and unlocked perks
+        self.assertIn('data-testid="profile-unlocks-summary"', html)
+        self.assertIn('data-testid="profile-level-progress-row"', html)
+        self.assertIn('data-testid="profile-level-progress-detail"', html)
+        self.assertIn("to pupate", html)
+        self.assertIn('data-testid="profile-unlocked-perks"', html)
+        self.assertIn("Aspect", html)
+        self.assertIn("Similarity", html)
+
+        # Performance page sections (headline metrics, accuracy-by-rank plots, 8 mode summaries + modals, losses, retro, rank table)
+        self.assertIn('data-testid="profile-performance"', html)
+        self.assertIn('data-testid="stats-submitted-for-review"', html)
+        self.assertIn('data-testid="profile-accuracy"', html)
+        self.assertIn('data-testid="stats-difficulty-level"', html)
+        self.assertIn('data-testid="accuracy-by-rank"', html)
+        self.assertIn('data-testid="stats-game-modes"', html)
+        self.assertIn('data-testid="mode-summary-btn-classify"', html)
+        self.assertIn('data-testid="mode-summary-btn-orient"', html)
+        self.assertNotIn('data-testid="mode-modal-play-classify"', html)
+        self.assertIn('data-testid="stats-more-details"', html)
+        self.assertIn("Where points were lost", html)
+        self.assertIn("Last six months", html)
+        self.assertIn('data-testid="stats-retroactive"', html)
+        self.assertIn('data-testid="profile-rank-table"', html)
+        self.assertIn("game_mode_modals.js", html)
+
+        # Third-person wording on accuracy marker & modal copy (not "You")
+        self.assertNotIn('data-testid="accuracy-you-label">You<', html)
+
+    def test_no_game_tab_highlighted_when_viewing_another_players_pages(self):
+        # site_sections.section_tabs returns zero active tabs on /game/players/... paths
+        for path in (
+            reverse("game_profile", args=[self.other.id]),
+            reverse("game_player_report", args=[self.other.id]),
+            reverse("game_player_expertise", args=[self.other.id]),
+        ):
+            tabs = site_sections.section_tabs(path, self.staff)
+            self.assertTrue(len(tabs) > 1, path)
+            self.assertEqual([t["key"] for t in tabs if t["current"]], [], path)
+
+        # Rendered profile page for another player highlights NO tab
+        self.client.force_login(self.viewer)
+        profile_html = self.client.get(reverse("game_profile", args=[self.other.id])).content.decode()
+        self._assert_no_game_tab_active(profile_html)
+
+        # Rendered expertise page for another player highlights NO tab
+        other_exp_html = self.client.get(reverse("game_player_expertise", args=[self.other.id])).content.decode()
+        self._assert_no_game_tab_active(other_exp_html)
+
+        # Rendered staff performance report for another player highlights NO tab
+        self.client.force_login(self.staff)
+        staff_report_html = self.client.get(reverse("game_player_report", args=[self.other.id])).content.decode()
+        self._assert_no_game_tab_active(staff_report_html)
+
+        # Own /game/me/ report still highlights Statistics tab
+        own_report_html = self.client.get(reverse("game_report")).content.decode()
+        idx = own_report_html.index('data-testid="tab-game-statistics"')
+        tag = own_report_html[own_report_html.rfind("<a", 0, idx):own_report_html.index(">", idx) + 1]
+        self.assertIn("tab-segment-active", tag)
+        self.assertIn('aria-current="page"', tag)
+
+    def test_modified_profile_templates_contain_no_prose_dashes(self):
+        for rel in (
+            "beetles/game_profile.html",
+            "beetles/game_leaderboard.html",
+            "beetles/game_report.html",
+            "beetles/includes/game_accuracy.html",
+            "beetles/includes/game_mode_summaries.html",
+            "beetles/includes/game_losses.html",
+            "beetles/includes/game_retroactive_summary.html",
+        ):
+            text = (TEMPLATES_DIR / rel).read_text(encoding="utf-8")
+            self.assertEqual(_find_prose_dash_lines(text), [], f"Prose dash found in {rel}")
+

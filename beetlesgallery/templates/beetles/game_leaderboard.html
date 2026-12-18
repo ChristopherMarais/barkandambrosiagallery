@@ -118,7 +118,7 @@
               <div><span class="block text-gray-500">Flags updated</span><span class="tabular-nums">{{ row.flags_updated|digit_groups }}</span></div>
               {% if row.by_kind %}<div class="col-span-2 sm:col-span-4 mt-1">{% include "beetles/includes/fact_kind_accuracy.html" with by_kind=row.by_kind %}</div>{% endif %}
               <div class="col-span-2 sm:col-span-4 pt-1 flex items-center justify-end">
-                <a href="{% url 'game_profile' row.player_id %}" class="inline-flex items-center gap-1 text-xs font-medium text-gray-700 underline hover:text-gray-900 hit-area" data-testid="board-row-profile">View profile <i class="fi fi-rr-angle-small-right" aria-hidden="true"></i></a>
+                <a href="{% if row.player_id == user.id %}{% url 'game_leaderboard' %}#stats-personal{% else %}{% url 'game_profile' row.player_id %}{% endif %}" class="inline-flex items-center gap-1 text-xs font-medium text-gray-700 underline hover:text-gray-900 hit-area" data-testid="board-row-profile">View profile <i class="fi fi-rr-angle-small-right" aria-hidden="true"></i></a>
               </div>
             </div>
             {% else %}
@@ -132,7 +132,7 @@
               {# The numbers above average every rank; rank by rank they differ, and naming differs from telling apart. #}
               {% if row.by_rank %}<div class="col-span-2 sm:col-span-4 mt-1">{% include "beetles/includes/game_rank_accuracy.html" with by_rank=row.by_rank %}</div>{% endif %}
               <div class="col-span-2 sm:col-span-4 pt-1 flex items-center justify-end">
-                <a href="{% url 'game_profile' row.player_id %}" class="inline-flex items-center gap-1 text-xs font-medium text-gray-700 underline hover:text-gray-900 hit-area" data-testid="board-row-profile">View profile <i class="fi fi-rr-angle-small-right" aria-hidden="true"></i></a>
+                <a href="{% if row.player_id == user.id %}{% url 'game_leaderboard' %}#stats-personal{% else %}{% url 'game_profile' row.player_id %}{% endif %}" class="inline-flex items-center gap-1 text-xs font-medium text-gray-700 underline hover:text-gray-900 hit-area" data-testid="board-row-profile">View profile <i class="fi fi-rr-angle-small-right" aria-hidden="true"></i></a>
               </div>
             </div>
             {% endif %}
@@ -147,10 +147,14 @@
   </details>
 
   {# Personal statistics summary (combined with Leaderboard under Statistics) #}
-  <section class="mb-8" data-testid="stats-personal">
+  <section id="stats-personal" class="mb-8" data-testid="stats-personal">
     <h2 class="text-lg font-semibold text-gray-900 mb-3">Your performance</h2>
 
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-4">
+      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl" data-testid="stats-beetles-seen">
+        <div class="card-label">Beetles seen</div>
+        <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ my_beetles_seen|digit_groups }}</div>
+      </div>
       <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl"
            data-testid="stats-submitted-for-review"
            title="Open answers submitted for review across all game modes: {{ submitted_for_review.beetles|digit_groups_text }} beetle{{ submitted_for_review.beetles|pluralize }}, {{ submitted_for_review.aspects|digit_groups_text }} aspect{{ submitted_for_review.aspects|pluralize }}, {{ submitted_for_review.morphology|digit_groups_text }} morphology, {{ submitted_for_review.facts|digit_groups_text }} fact{{ submitted_for_review.facts|pluralize }}.">
@@ -167,7 +171,7 @@
         <div class="card-label">Sessions</div>
         <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ report.rounds|digit_groups }}</div>
       </div>
-      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl"
+      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl col-span-2 sm:col-span-1"
            data-testid="stats-difficulty-level"
            title="Adaptive game difficulty level from 15 to 90 out of 100. Rises with your accuracy and sessions to show harder beetles and lookalikes.">
         <div class="card-label">Difficulty level</div>
