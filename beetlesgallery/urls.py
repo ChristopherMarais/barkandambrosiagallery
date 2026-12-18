@@ -9,7 +9,12 @@ from django.utils.cache import patch_vary_headers
 from django.views.generic import RedirectView, TemplateView
 from django.views.static import serve
 
-from beetlesgallery.cache_policy import is_gated_media, media_cache_control, normalize_media_path
+from beetlesgallery.cache_policy import (
+    is_gated_media,
+    is_private_no_store_media,
+    media_cache_control,
+    normalize_media_path,
+)
 from beetlesgallery.beetles_app import views as beetles_views
 from beetlesgallery.beetles_app import chunked_upload
 from beetlesgallery.beetles_app import game_views
@@ -256,11 +261,48 @@ urlpatterns = [
 PRIVATE_MEDIA = re.compile(r"(^|/)\.|\.(sql|sql\.gz|dump|log)$", re.I)
 
 
+def _can_access_private_media(user, normalized: str) -> bool:
+    """Gate user-owned downloads, error logs, and raw upload/staging directories under /media/."""
+    if not (user and getattr(user, "is_authenticated", False) and getattr(user, "is_active", False)):
+        return False
+
+    rel_lower = normalized.lower()
+
+    # Raw temporary staging areas are never served over HTTP.
+    if (
+        rel_lower in ("tmp_uploads", "prediction_uploads", "downloads/tmp")
+        or rel_lower.startswith(("tmp_uploads/", "prediction_uploads/", "downloads/tmp/"))
+    ):
+        return False
+
+    if getattr(user, "is_superuser", False):
+        return True
+
+    from django.db.models import Q
+    from beetlesgallery.beetles_app.models import DownloadJob, UpdateBatch, UploadBatch
+
+    if rel_lower.startswith("downloads/results/"):
+        return (
+            DownloadJob.objects.filter(requested_by=user)
+            .filter(Q(csv_file=normalized) | Q(zip_file=normalized))
+            .exists()
+        )
+
+    if rel_lower.startswith("upload_error_logs/") or rel_lower.startswith("uploads/"):
+        return UploadBatch.objects.filter(uploaded_by=user, error_report_file=normalized).exists()
+
+    if rel_lower.startswith("updates/"):
+        return UpdateBatch.objects.filter(uploaded_by=user, report_file=normalized).exists()
+
+    return False
+
+
 def media_serve_with_cache(request, path, document_root=None, show_indexes=False):
     normalized = normalize_media_path(path)
     if PRIVATE_MEDIA.search(path) or PRIVATE_MEDIA.search(normalized):
         raise Http404
     gated = is_gated_media(normalized)
+    private_no_store = is_private_no_store_media(normalized)
     if gated:
         from beetlesgallery.beetles_app.image_previews import can_access_originals
 
@@ -269,12 +311,19 @@ def media_serve_with_cache(request, path, document_root=None, show_indexes=False
             response["Cache-Control"] = "no-store"
             response["Vary"] = "Cookie"
             return response
+    elif private_no_store:
+        if not _can_access_private_media(getattr(request, "user", None), normalized):
+            response = HttpResponseForbidden("You do not have access to this file.")
+            response["Cache-Control"] = "no-store"
+            response["Vary"] = "Cookie"
+            return response
     if document_root is None:
         document_root = settings.MEDIA_ROOT
     response = serve(request, path, document_root, show_indexes)
-    # Public derivatives cache for a year on browser & Cloudflare; gated originals stay strictly private + Vary: Cookie.
+    # Public derivatives cache for a year on browser & Cloudflare; gated originals stay private + Vary: Cookie;
+    # private downloads/logs stay private, no-store + Vary: Cookie.
     response["Cache-Control"] = media_cache_control(normalized)
-    if gated:
+    if gated or private_no_store:
         patch_vary_headers(response, ("Cookie",))
     return response
 

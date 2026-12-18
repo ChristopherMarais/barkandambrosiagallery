@@ -5,6 +5,7 @@
 
 {% block content %}
 <section class="max-w-4xl space-y-6" data-testid="knowledge-load-page">
+  {% url 'taxonomy_data' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Taxonomy data" %}
   <div>
     <h1 class="page-title">Upload bulk facts</h1>
     <p class="page-intro">Upload an edge-list CSV (.csv or .csv.gz) or legacy knowledge-graph release ZIP.</p>
@@ -15,8 +16,9 @@
   {% endif %}
 
   <form id="upload-bulk-facts-fallback-form" method="post" action="{% url 'knowledge_load' %}" enctype="multipart/form-data"
-    data-max-bytes="2147483648" data-chunk-input="data_file" class="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-xs" data-testid="upload-bulk-facts-form">
+    data-max-bytes="2147483648" data-chunk-input="data_file" data-file-kind="file" data-progress-location="Recent uploads" class="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-xs" data-testid="upload-bulk-facts-form">
     {% csrf_token %}
+    <p class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800" data-testid="bulk-facts-size-limit"><strong>Size limit:</strong> the file must be less than 2 GB. Larger datasets need to be split into several uploads (or compressed as <code>.csv.gz</code>).</p>
     <div>
       <label for="id_version" class="block text-sm font-semibold text-gray-700 mb-1">Label or version</label>
       <input id="id_version" name="version" type="text" maxlength="40" required
@@ -28,6 +30,13 @@
     </div>
     <div>
       {% include "beetles/includes/drop_zone.html" with input_id="id_data_file" name="data_file" label="Facts file" hint=".csv, .csv.gz, or legacy release .zip (up to 2 GB)" accept=".csv,.gz,.zip,text/csv,application/gzip,application/zip" required=True small=True %}
+      <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <p class="text-xs text-gray-500">Uploaded in chunks, loaded in the background, and deleted automatically after processing.</p>
+        <a href="{% url 'knowledge_load_example_csv' %}" class="btn-secondary text-xs py-1.5 px-3" data-testid="download-example-csv">
+          <i class="fi fi-rr-download"></i>
+          <span>Download example CSV</span>
+        </a>
+      </div>
     </div>
     <div id="progress-container-kg" class="hidden mt-4">
       <div class="progress-bar h-1.5">

@@ -63,8 +63,8 @@
       <a href="{% static 'downloads/interactions_upload_template.csv' %}" download class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition">
         <i class="fi fi-rr-document text-lg text-gray-400 shrink-0"></i>
         <div>
-          <div class="text-sm font-semibold text-gray-900">Blank template</div>
-          <div class="text-xs text-gray-500">Just the column headers, to fill in from scratch.</div>
+          <div class="text-sm font-semibold text-gray-900">Template with sample row</div>
+          <div class="text-xs text-gray-500">Column headers plus one example row to replace or build on.</div>
         </div>
       </a>
       <a href="{% url 'interactions_initial_file' %}" class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition"
@@ -94,7 +94,7 @@
     <table class="w-full text-sm">
       <tbody class="block sm:table-row-group divide-y divide-gray-100">
         <tr class="block sm:table-row"><td class="block sm:table-cell px-4 pt-3 sm:py-2 font-mono text-gray-900 sm:whitespace-nowrap">record_id</td><td class="block sm:table-cell px-4 pb-3 sm:py-2 text-gray-600"><strong>Blank or NEW</strong> adds an interaction. <strong>An existing record_id</strong> updates it. Required column.</td></tr>
-        <tr class="block sm:table-row"><td class="block sm:table-cell px-4 pt-3 sm:py-2 font-mono text-gray-900 sm:whitespace-nowrap">records_id</td><td class="block sm:table-cell px-4 pb-3 sm:py-2 text-gray-600">Optional, new rows only: the dataset's own number for a record (1&ndash;1015 in the published v1.0). Leave it blank for your own rows. It cannot be changed afterwards.</td></tr>
+        <tr class="block sm:table-row"><td class="block sm:table-cell px-4 pt-3 sm:py-2 font-mono text-gray-900 sm:whitespace-nowrap">records_id</td><td class="block sm:table-cell px-4 pb-3 sm:py-2 text-gray-600">Optional, new rows only: the dataset's own number for a record (1 to 1015 in the published v1.0). Leave it blank for your own rows. It cannot be changed afterwards.</td></tr>
         <tr class="block sm:table-row"><td class="block sm:table-cell px-4 pt-3 sm:py-2 font-mono text-gray-900 sm:whitespace-nowrap">beetle_host / beetle_host_id</td><td class="block sm:table-cell px-4 pb-3 sm:py-2 text-gray-600">The beetle, by any name in the species list (a synonym is matched to its valid name) or its valid_species_id. Needed for a new row.</td></tr>
         <tr class="block sm:table-row"><td class="block sm:table-cell px-4 pt-3 sm:py-2 font-mono text-gray-900 sm:whitespace-nowrap">pathogen, category</td><td class="block sm:table-cell px-4 pb-3 sm:py-2 text-gray-600">The other organism, and Fungi, Nematode, Host plant, Mite ... Needed for a new row.</td></tr>
         <tr class="block sm:table-row"><td class="block sm:table-cell px-4 pt-3 sm:py-2 font-mono text-gray-900 sm:whitespace-nowrap">ecological_relationship, source, year, title, doi_or_full_text, country_or_region ...</td><td class="block sm:table-cell px-4 pb-3 sm:py-2 text-gray-600">Optional. <span class="font-mono">doi_or_full_text</span> is a DOI or a web link. The year is four digits.</td></tr>

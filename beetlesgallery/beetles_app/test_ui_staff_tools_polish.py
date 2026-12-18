@@ -116,7 +116,7 @@ class UploadPredictionsPageTests(PageBehaviourCase):
 
     def test_the_intro_starts_with_what_the_page_does_not_how_you_got_here(self):
         page = self.page()
-        intro_start = page.index("Upload an AI model's species guesses for ROIs")
+        intro_start = page.index("Upload model predictions for specimen ROIs")
         other_way = page.index("For a large file,")
         self.assertLess(intro_start, page.index('<form method="post"'))
         self.assertGreater(other_way, intro_start)   # the other way to upload comes second

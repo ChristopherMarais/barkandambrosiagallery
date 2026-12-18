@@ -261,22 +261,24 @@
       </p>
     </div>
 
-    {% if areas.interactions %}
+    {% if areas.interactions or areas.pathogens_proposals %}
     <!-- Staff and superusers: review, upload and update, tucked into one menu so it doesn't push the tabs down -->
     <details class="relative shrink-0 self-start" data-testid="interaction-staff-tools">
       <summary class="flex list-none items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-700 shadow-xs cursor-pointer select-none transition hover:bg-gray-50 hover:text-black [&::-webkit-details-marker]:hidden">
         <i class="fi fi-rr-settings"></i>
         <span>Staff tools</span>
-        {% if waiting_interaction_proposals %}<span class="rounded-full bg-gray-200 border border-gray-300 px-2 py-0.5 text-xs text-gray-800" data-testid="waiting-interaction-count">{{ waiting_interaction_proposals }} waiting</span>{% endif %}
+        {% if areas.interactions and waiting_interaction_proposals %}<span class="rounded-full bg-gray-200 border border-gray-300 px-2 py-0.5 text-xs text-gray-800" data-testid="waiting-interaction-count">{{ waiting_interaction_proposals }} waiting</span>{% endif %}
         <i class="fi fi-rr-angle-small-down text-xs text-gray-500 leading-none" aria-hidden="true"></i>
       </summary>
       <div class="absolute left-0 md:left-auto md:right-0 z-20 mt-2 w-72 rounded-xl border border-gray-200 bg-white p-2 shadow-lg">
+        {% if areas.interactions %}
         <a href="{% url 'interaction_review' %}" class="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 hover:text-black">
           <span class="inline-flex items-center gap-2"><i class="fi fi-rr-microscope"></i>Review proposed interactions</span>
         </a>
         <a href="{% url 'upload_interactions' %}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 hover:text-black">
           <i class="fi fi-rr-upload"></i>Upload or update interactions
         </a>
+        {% endif %}
         {% if areas.pathogens_proposals %}
         <a href="{% url 'upload_interaction_proposals' %}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 hover:text-black">
           <i class="fi fi-rr-upload"></i>Submit proposed interactions
@@ -429,7 +431,7 @@
       </summary>
       <div class="px-6 pb-6 space-y-3">
       <p class="text-sm text-gray-700 leading-relaxed">
-        A record in this dataset represents a literature-derived pathogen- or parasite–beetle association reported in a specific publication and geographic context. Records should not be interpreted as independent biological observations or as estimates of natural pathogen prevalence.
+        A record in this dataset represents a literature-derived pathogen- or parasite-beetle association reported in a specific publication and geographic context. Records should not be interpreted as independent biological observations or as estimates of natural pathogen prevalence.
       </p>
       <p class="text-sm text-gray-700 leading-relaxed">
         Importantly, inclusion in the dataset does not necessarily indicate experimentally demonstrated pathogenicity. Some records document organisms reported as pathogens or parasites by the original authors, whereas others are supported by experimental infection, pathogenicity, or virulence tests. Evidence type and validation information are retained separately to allow users to distinguish reported associations from experimentally supported interactions.
@@ -1218,6 +1220,7 @@ Dong Y. 2026. A global dataset of reported pathogens and parasites associated wi
         <div id="record-count-display" class="inline-flex items-center gap-2"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>
         <div class="text-[11px] text-gray-600 hidden sm:block">Click any row to inspect complete literature extraction details</div>
       </div>
+      <div id="export-csv-notice" class="hidden mt-2 rounded-md bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs font-medium text-amber-800" role="status" aria-live="polite"></div>
     </div>
 
     <!-- Table Loading State -->
@@ -1604,7 +1607,20 @@ document.addEventListener("DOMContentLoaded", function() {
   var validationFilter  = document.getElementById("validation-filter");
   var resetBtn          = document.getElementById("reset-filters");
   var countDisplay      = document.getElementById("record-count-display");
+  var exportNotice      = document.getElementById("export-csv-notice");
   var downloadActiveCsvBtn = document.getElementById("download-active-csv-btn");
+
+  function showExportNotice(msg) {
+    if (!exportNotice) return;
+    exportNotice.textContent = msg;
+    exportNotice.classList.remove("hidden");
+  }
+
+  function clearExportNotice() {
+    if (!exportNotice) return;
+    exportNotice.textContent = "";
+    exportNotice.classList.add("hidden");
+  }
 
   var loadingIndicator  = document.getElementById("table-loading-indicator");
   var tableWrapper      = document.getElementById("interactions-table-wrapper");
@@ -1629,26 +1645,29 @@ document.addEventListener("DOMContentLoaded", function() {
     });
   }
 
-  // Native CSV Exporter Function with UTF-8 BOM
+  // Native CSV Exporter Function with UTF-8 BOM (column order matches server interaction_downloads.RECORD_COLUMNS)
   function exportRecordsToCsv(filename, records) {
     if (!records || !records.length) {
-      alert("No records currently available to export.");
+      showExportNotice("No records match the current filters to export.");
       return;
     }
+    clearExportNotice();
     var headers = [
       "Records ID",
       "Beetle Host",
-      "pathogens",
+      "Beetle Host IDs",
       "categories",
-      "ecological relationship",
-      "validation type",
+      "pathogens",
       "country or region",
+      "ecological relationship",
+      "experimental conditions",
+      "identification method",
       "infection site",
       "organism source",
-      "identification method",
-      "experimental conditions",
-      "year",
+      "validation type",
       "source",
+      "year",
+      "full text",
       "title"
     ];
 
@@ -1678,13 +1697,14 @@ document.addEventListener("DOMContentLoaded", function() {
     var activeData = masterRecords;
     if (masterTable && typeof masterTable.getData === "function") {
       try {
-        var filtered = masterTable.getData("active");
-        if (filtered && filtered.length > 0) {
-          activeData = filtered;
-        }
+        activeData = masterTable.getData("active") || [];
       } catch (e) {
         activeData = masterRecords;
       }
+    }
+    if (!activeData || !activeData.length) {
+      showExportNotice("No records match the current filters to export.");
+      return;
     }
     exportRecordsToCsv("bark_beetle_pathogen_dataset.csv", activeData);
   }
@@ -1851,6 +1871,7 @@ document.addEventListener("DOMContentLoaded", function() {
   // Combined Filters Logic
   function applyCombinedFilters() {
     if (!masterTable) return;
+    clearExportNotice();
     var searchTerm = (searchInput.value || "").trim().toLowerCase();
     var categoryVal = categoryFilter.value;
     var validationVal = validationFilter.value;

@@ -16,7 +16,7 @@
 <section class="max-w-4xl space-y-6" data-testid="taxonomy-data-page">
   <div>
     <h1 class="page-title">Taxonomy data</h1>
-    <p class="page-intro max-w-2xl">Upload bulk facts, edit facts from a spreadsheet, manage species reference tables, and review edit history.</p>
+    <p class="page-intro max-w-2xl">Upload bulk facts, edit facts from a spreadsheet, manage species reference tables, download or upload morphology alignments, and review edit history.</p>
   </div>
 
   {% if areas.load_data %}
@@ -162,7 +162,7 @@
         <div id="bulk-facts-result-card" class="hidden rounded-xl border p-4 text-sm" role="status" aria-live="polite" data-testid="bulk-facts-result"></div>
 
         <form id="form-upload-bulk-facts" method="post" action="{% url 'knowledge_load' %}" enctype="multipart/form-data"
-          data-max-bytes="2147483648" data-chunk-input="data_file" class="space-y-4" data-testid="upload-bulk-facts-form">
+          data-max-bytes="2147483648" data-chunk-input="data_file" data-file-kind="file" data-progress-location="Recent uploads" class="space-y-4" data-testid="upload-bulk-facts-form">
           {% csrf_token %}
           <p class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800" data-testid="bulk-facts-size-limit"><strong>Size limit:</strong> the file must be less than 2 GB. Larger datasets need to be split into several uploads (or compressed as <code>.csv.gz</code>).</p>
           <div>
@@ -358,7 +358,7 @@
           <dl class="mt-3 space-y-2 text-xs text-gray-600">
             <div><dt class="font-semibold text-gray-800 inline">Correct:</dt> <dd class="inline">Change <code>what</code>, <code>how</code>, <code>group</code>, or <code>sex</code>. An empty cell changes nothing; write <code>CLEAR</code> to empty one.</dd></div>
             <div><dt class="font-semibold text-gray-800 inline">Remove:</dt> <dd class="inline">Write <code>remove</code> in the <code>action</code> column. Deleting a row does nothing.</dd></div>
-            <div><dt class="font-semibold text-gray-800 inline">Add a source:</dt> <dd class="inline">Fill in <code>source</code> (DOI or URL), <code>page</code>, and for a new source its full <code>citation</code>.</dd></div>
+            <div><dt class="font-semibold text-gray-800 inline">Add a source:</dt> <dd class="inline">Fill in <code>source</code> (DOI or URL), optional <code>page</code>, and for a new source its full <code>citation</code>.</dd></div>
             <div><dt class="font-semibold text-gray-800 inline">Add a fact:</dt> <dd class="inline">Add a new row leaving <code>fact_id</code> and <code>check</code> empty. Fill in <code>taxon</code>, <code>kind</code>, <code>what</code>, and a source. Kinds: {{ bulk_kinds|join:", " }}.</dd></div>
             <div><dt class="font-semibold text-gray-800 inline">Morphology:</dt> <dd class="inline"><code>group</code> is the body part, <code>how</code> the character, and <code>what</code> the state (e.g. frons, shape, flat).</dd></div>
             <div><dt class="font-semibold text-gray-800 inline">Leave alone:</dt> <dd class="inline"><code>fact_id</code>, <code>check</code>, <code>works</code>, and <code>statement</code>. Unchanged rows are skipped. Save as CSV UTF-8; at most {{ bulk_max_changes|digit_groups }} updates per file.</dd></div>
@@ -702,7 +702,7 @@
       </div>
       <div class="p-6 overflow-y-auto space-y-5">
         <p class="text-sm text-gray-600">Upload body-part pin coordinates for specimen photos. Preview with a dry run first to check every row before saving.</p>
-        <p class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800" data-testid="morph-alignments-size-limit"><strong>Max file size: {{ morph_upload_max_mb }} MB.</strong> Larger alignment datasets need to be split into several uploads (or compressed as <code>.csv.gz</code>).</p>
+        <p class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800" data-testid="morph-alignments-size-limit"><strong>Size limit:</strong> the file must be less than {{ morph_upload_max_mb }} MB. Larger alignment datasets need to be split into several uploads (or compressed as <code>.csv.gz</code>).</p>
 
         <form id="form-morph-alignments-upload" method="post" action="{% url 'taxonomy_morph_alignments_upload' %}" enctype="multipart/form-data"
           data-max-bytes="{{ morph_upload_max_bytes }}" class="space-y-4" data-testid="morph-alignments-upload-form">

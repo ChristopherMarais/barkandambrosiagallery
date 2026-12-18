@@ -583,7 +583,7 @@ class MorphAlignmentUploadTests(PageBehaviourCase):
                 self.assertIn('data-testid="morph-export-open-upload"', html)
                 self.assertIn('id="modal-morph-alignments-upload"', html)
                 self.assertIn('data-testid="morph-alignments-size-limit"', html)
-                self.assertIn("Max file size: 10 MB", html)
+                self.assertIn("<strong>Size limit:</strong> the file must be less than 10 MB.", html)
                 self.assertIn(self.template_url, html)
                 self.assertIn(self.upload_url, html)
                 self.assertIn('data-testid="morph-upload-curator-verified"', html)

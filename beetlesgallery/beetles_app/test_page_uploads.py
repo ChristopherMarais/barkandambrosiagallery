@@ -238,7 +238,10 @@ class ReferenceCsvLimitTests(PageBehaviourCase):
                 self.rebuild.reset_mock()
                 self.post(page, 100)
                 self.assertTrue(default_storage.exists(storage_key))
-                self.rebuild.assert_called_once_with("migrate_taxonomy_to_db")
+                self.rebuild.assert_called_once()
+                self.assertEqual(self.rebuild.call_args.args, ("migrate_taxonomy_to_db",))
+                expected_kw = "species" if page == "admin_valid_species" else "synonyms"
+                self.assertIn(expected_kw, self.rebuild.call_args.kwargs)
 
     def test_limit_defaults_to_100_mb(self):
         from django.conf import settings
