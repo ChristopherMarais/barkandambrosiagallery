@@ -333,8 +333,14 @@ class ClassicAndOrientRenderedDomTests(PageBehaviourCase):
         self.assertTrue(any("og-panel-foot" in cls for cls in direct_classes))
 
         q_body = next(child for child in q_panel.children if "og-panel-body" in child.classes)
-        body_descendants = [child.classes for child in q_body.children]
+        body_descendants = []
+        stack = list(q_body.children)
+        while stack:
+            cur = stack.pop()
+            body_descendants.append(cur.classes)
+            stack.extend(cur.children)
         self.assertTrue(any("og-prompt" in cls for cls in body_descendants))
+        self.assertTrue(any("og-orient-menu" in cls for cls in body_descendants))
         self.assertTrue(any("og-choices" in cls for cls in body_descendants))
         self.assertFalse(any("og-panel-foot" in cls for cls in body_descendants))
         self.assertFalse(any("og-submit-hint" in cls for cls in body_descendants))

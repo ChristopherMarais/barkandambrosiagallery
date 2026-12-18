@@ -2376,7 +2376,7 @@ function closeAllAnnotOrientMenus(exceptIdx) {
 
 function toggleAnnotOrientMenu(idx) {
   const b = state.bboxes[idx];
-  if (!b || state.isLockedByOther || b.is_syncing === true || !CAN_EDIT_RECORDS) return;
+  if (!b || state.isLockedByOther || b.is_syncing === true || !CAN_EDIT_RECORDS || isRoiScopedLocked(b)) return;
   const curInput = document.getElementById(`aspect-input-${idx}`);
   const curRaw = curInput ? curInput.value : (b.aspect || '');
   const st = getAnnotOrientState(idx, curRaw);
@@ -2389,7 +2389,7 @@ function toggleAnnotOrientMenu(idx) {
 
 function toggleAnnotOrientTilted(idx) {
   const b = state.bboxes[idx];
-  if (!b || state.isLockedByOther || b.is_syncing === true || !CAN_EDIT_RECORDS) return;
+  if (!b || state.isLockedByOther || b.is_syncing === true || !CAN_EDIT_RECORDS || isRoiScopedLocked(b)) return;
   const curInput = document.getElementById(`aspect-input-${idx}`);
   const curRaw = curInput ? curInput.value : (b.aspect || '');
   const curNorm = normalizeAnnotOrientation(curRaw);
@@ -2444,7 +2444,7 @@ function onAnnotOrientPick(idx, key) {
 
 function clearAnnotOrient(idx) {
   const b = state.bboxes[idx];
-  if (!b || state.isLockedByOther || b.is_syncing === true || !CAN_EDIT_RECORDS) return;
+  if (!b || state.isLockedByOther || b.is_syncing === true || !CAN_EDIT_RECORDS || isRoiScopedLocked(b)) return;
   orientSelectorState[idx] = { open: false, tiltedMode: false, picks: [] };
   refreshOrientSelector(idx, '');
 }

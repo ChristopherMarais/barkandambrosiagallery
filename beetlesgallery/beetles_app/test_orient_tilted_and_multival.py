@@ -404,6 +404,7 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
             }
             const state = { bboxes: [{ aspect: '' }], isLockedByOther: false };
             const CAN_EDIT_RECORDS = true;
+            function isRoiScopedLocked() { return false; }
             let currentHtml = '';
             let currentInputVal = '';
             const slot = {

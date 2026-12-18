@@ -132,13 +132,6 @@ class BorderlessInfoButtonsCssTests(SimpleTestCase):
         self.assertIn('class="btn-info-icon hit-area"', info_inc)
         self.assertNotIn("btn-secondary", info_inc)
 
-        shortcuts = _collect_tags(
-            (TEMPLATES / "beetles" / "includes" / "game_shortcuts_button.html").read_text(encoding="utf-8")
-        )
-        shortcuts_cls = set(shortcuts.by_id["game-shortcuts-btn"].get("class", "").split())
-        self.assertIn("btn-secondary", shortcuts_cls)
-        self.assertNotIn("btn-info-icon", shortcuts_cls)
-
         for rel, btn_id in (
             ("beetles/fact_game.html", "fg-history-btn"),
             ("beetles/morph_game.html", "mg-history-btn"),

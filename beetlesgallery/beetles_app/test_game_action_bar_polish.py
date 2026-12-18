@@ -73,7 +73,7 @@ class LastButtonNamingTests(SimpleTestCase):
         self.assertNotIn("<span>Back</span>", og_r)
 
         og_page = _read(TEMPLATES / "orient_game.html")
-        self.assertIn("<span>Last (review previous answered photos;", og_page)
+        self.assertIn('{% include "beetles/includes/game_shortcuts_content.html" %}', og_page)
 
         # 3. Morphology (morph_game_question.html, morph_game_result.html, morph_game.html)
         mg_q = _read(TEMPLATES / "includes/morph_game_question.html")
@@ -87,14 +87,14 @@ class LastButtonNamingTests(SimpleTestCase):
         self.assertNotIn("<span>Back</span>", mg_r)
 
         mg_page = _read(TEMPLATES / "morph_game.html")
-        self.assertIn("tap <strong>Ctrl</strong>) for Last,", mg_page)
+        self.assertIn('{% include "beetles/includes/game_shortcuts_content.html" %}', mg_page)
 
         # 4. Fact Check (fact_game.html, fact_game_question.html, fact_game_result.html)
         fg_page = _read(TEMPLATES / "fact_game.html")
         self.assertIn('id="fg-back-btn"', fg_page)
         self.assertIn("<span>Last</span>", fg_page)
         self.assertNotIn("<span>Back</span>", fg_page)
-        self.assertIn("tap <strong>Ctrl</strong>) for Last,", fg_page)
+        self.assertIn('{% include "beetles/includes/game_shortcuts_content.html" %}', fg_page)
 
         fg_q = _read(TEMPLATES / "includes/fact_game_question.html")
         self.assertEqual(fg_q.count('data-testid="fg-back"'), 3)
@@ -106,8 +106,8 @@ class LastButtonNamingTests(SimpleTestCase):
         self.assertIn("<span>Last</span>", fg_r)
         self.assertNotIn("<span>Back</span>", fg_r)
 
-        # 5. Shared shortcuts modal + onboarding tour
-        shortcuts = _read(TEMPLATES / "includes/game_shortcuts_modal.html")
+        # 5. Shared shortcuts table + onboarding tour
+        shortcuts = _read(TEMPLATES / "includes/game_shortcuts_content.html")
         self.assertIn("<td>Last (review previous round)</td>", shortcuts)
         self.assertNotIn("<td>Back (review previous round)</td>", shortcuts)
 
@@ -358,7 +358,7 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
             "includes/morph_game_result.html",
             "includes/fact_game_question.html",
             "includes/fact_game_result.html",
-            "includes/game_shortcuts_modal.html",
+            "includes/game_shortcuts_content.html",
         ):
             src = _read(TEMPLATES / rel)
             self.assertNotIn("\u2014", src, rel)

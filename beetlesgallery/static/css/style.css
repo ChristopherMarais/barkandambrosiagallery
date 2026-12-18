@@ -869,9 +869,6 @@
   .min-h-0 {
     min-height: 0px;
   }
-  .min-h-4 {
-    min-height: calc(var(--spacing) * 4);
-  }
   .min-h-14 {
     min-height: calc(var(--spacing) * 14);
   }
@@ -1071,6 +1068,9 @@
     --tw-translate-y: calc(var(--spacing) * 2);
     translate: var(--tw-translate-x) var(--tw-translate-y);
   }
+  .rotate-180 {
+    rotate: 180deg;
+  }
   .transform {
     transform: var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,) var(--tw-skew-y,);
   }
@@ -1248,6 +1248,9 @@
   }
   .gap-x-0\.5 {
     column-gap: calc(var(--spacing) * 0.5);
+  }
+  .gap-x-1\.5 {
+    column-gap: calc(var(--spacing) * 1.5);
   }
   .gap-x-2 {
     column-gap: calc(var(--spacing) * 2);
@@ -1763,9 +1766,6 @@
   }
   .py-10 {
     padding-block: calc(var(--spacing) * 10);
-  }
-  .py-12 {
-    padding-block: calc(var(--spacing) * 12);
   }
   .pt-0\.5 {
     padding-top: calc(var(--spacing) * 0.5);
@@ -2736,9 +2736,6 @@
     }
     .lg\:left-20 {
       left: calc(var(--spacing) * 20);
-    }
-    .lg\:col-span-2 {
-      grid-column: span 2 / span 2;
     }
     .lg\:col-span-4 {
       grid-column: span 4 / span 4;

@@ -1788,6 +1788,16 @@ function makeEl(tag, attrs = {}, parent = null) {
     },
     removeAttribute(k) { delete attrMap[k]; },
     appendChild(c) { if (!c) return c; el._text = undefined; c.parentNode = el; c.parentElement = el; el.children.push(c); return c; },
+    insertBefore(c, ref) {
+      if (!c) return c;
+      el._text = undefined;
+      c.parentNode = el; c.parentElement = el;
+      const idx = ref ? el.children.indexOf(ref) : -1;
+      if (idx === -1) el.children.push(c);
+      else el.children.splice(idx, 0, c);
+      return c;
+    },
+    removeChild(c) { el.children = el.children.filter((x) => x !== c); if (c) { c.parentNode = null; c.parentElement = null; } return c; },
     append(...items) { items.forEach((c) => { if (c) el.appendChild(c); }); },
     prepend(...items) { items.reverse().forEach((c) => { if (!c) return; el._text = undefined; c.parentNode = el; c.parentElement = el; el.children.unshift(c); }); },
     after(c) {
