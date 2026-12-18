@@ -34,17 +34,17 @@
       <table>
         {{ form.as_table }}
       </table>
-      <p class="help">The CSV must contain these headers:</p>
+      <p class="help"><strong>Formatting rules:</strong> Upload a comma-delimited UTF-8 CSV (up to 100 MB) using the exact case-sensitive headers below. Uploading replaces the active synonyms table, archives the previous CSV automatically, and re-links all specimen records.</p>
       <ul class="help" data-testid="required-headers">
-        <li><code>name_id</code></li>
-        <li><code>name_valid_species_id</code></li>
-        <li><code>describedScientificName</code></li>
-        <li><code>describedScientificNameAuthority</code></li>
-        <li><code>name_genus</code></li>
-        <li><code>name_species</code></li>
-        <li><code>name_subspecies</code></li>
-        <li><code>name_authority</code></li>
-        <li><code>name_year</code></li>
+        <li><code>name_id</code> (<strong>required</strong>): unique ID for each synonym or historical name row.</li>
+        <li><code>name_valid_species_id</code> (<strong>required</strong>): must match an existing <code>valid_species_id</code> in Accepted species (unknown IDs are skipped).</li>
+        <li><code>describedScientificName</code>: historical, synonym, or original combination scientific name.</li>
+        <li><code>describedScientificNameAuthority</code>: described scientific name with author and year.</li>
+        <li><code>name_genus</code>: genus name of the described name.</li>
+        <li><code>name_species</code>: species epithet of the described name.</li>
+        <li><code>name_subspecies</code>: optional subspecies epithet (leave blank if none).</li>
+        <li><code>name_authority</code>: author name(s) of the described name.</li>
+        <li><code>name_year</code>: 4-digit publication year of the described name.</li>
       </ul>
       <input type="submit" class="default" value="Publish">
     </form>

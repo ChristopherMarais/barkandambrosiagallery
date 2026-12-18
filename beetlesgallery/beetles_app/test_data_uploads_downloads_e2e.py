@@ -1008,6 +1008,9 @@ class DataHubDescriptionStandardizationTests(SimpleTestCase):
         "fact_changes.html",
         "upload_interactions.html",
         "upload_interaction_proposals.html",
+        "includes/bulk_facts_columns_help.html",
+        "includes/bulk_update_facts_columns_help.html",
+        "includes/species_tables_columns_help.html",
     )
 
     def test_hub_titles_page_intros_size_limits_and_standardized_copy(self):
@@ -1038,8 +1041,10 @@ class DataHubDescriptionStandardizationTests(SimpleTestCase):
         # Updated copy fixes
         self.assertIn("unvalidated", img)
         self.assertIn("Bulk validate", img)
-        self.assertIn("optional <code>page</code>", tax)
-        self.assertIn("optional <b>page</b>", bulk)
+        bulk_help = (TEMPLATES / "includes/bulk_update_facts_columns_help.html").read_text(encoding="utf-8")
+        self.assertIn("bulk_update_facts_columns_help.html", tax)
+        self.assertIn("bulk_update_facts_columns_help.html", bulk)
+        self.assertIn("<code>page</code>: optional page", bulk_help)
         self.assertIn(">Edit history<", changes)
         self.assertIn("Template with sample row", inter)
         self.assertNotIn("Blank template", inter)
@@ -1070,3 +1075,101 @@ class DataHubDescriptionStandardizationTests(SimpleTestCase):
                 self.assertNotIn("&mdash;", prose, f"Prose &mdash; found in {name}")
                 self.assertNotIn("&ndash;", prose, f"Prose &ndash; found in {name}")
                 self.assertIsNone(re.search(r"\S - \S", prose), f"Prose spaced hyphen found in {name}")
+
+
+class BulkUploadColumnGuidesTests(PageBehaviourCase):
+    """Every bulk upload and update form across the site must document its CSV columns and formatting rules."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.superuser)
+
+    def test_every_bulk_upload_and_update_page_explains_columns_and_formatting(self):
+        # 1. Images -> Data (Upload new images + Update metadata)
+        img_html = self.client.get(reverse("images_data")).content.decode("utf-8")
+        self.assertIn('id="modal-field-definitions"', img_html)
+        self.assertIn("Formatting rules:", img_html)
+        for col in ("full_path_at_import", "record_id", "image_id", "alias_id", "aspect", "bbox_x", "is_validated"):
+            self.assertIn(col, img_html)
+
+        # 2. Taxonomy -> Data (Bulk upload facts, Bulk update facts, Species tables, Morphology alignments)
+        tax_html = self.client.get(reverse("taxonomy_data")).content.decode("utf-8")
+        for testid in (
+            "bulk-facts-columns-help",
+            "bulk-update-columns-help",
+            "species-tables-columns-help",
+            "species-upload-columns-help",
+            "morph-upload-columns-help",
+        ):
+            self.assertIn(f'data-testid="{testid}"', tax_html)
+        # All 16 bulk update facts columns + Excel formatting note
+        for col in (
+            "action", "fact_id", "taxon_id", "taxon", "kind", "what", "how", "group",
+            "sex", "source", "citation", "page", "note", "works", "statement", "check",
+        ):
+            self.assertIn(f"<code>{col}</code>", tax_html)
+        self.assertIn("4.5 to 5", tax_html)
+        # All 12 valid_species.csv + 9 described_names.csv headers documented in both modals
+        for col in (
+            "valid_species_id", "scientificName", "scientificNameAuthority", "subfamily", "tribe",
+            "subtribe", "genus", "species", "subspecies", "authority", "authorityYear", "originalGenus",
+            "name_id", "name_valid_species_id", "describedScientificName", "describedScientificNameAuthority",
+            "name_genus", "name_species", "name_subspecies", "name_authority", "name_year",
+        ):
+            self.assertIn(f"<code>{col}</code>", tax_html)
+        self.assertIn("data-species-table-panel", tax_html)
+
+        # 3. Standalone Bulk upload facts fallback (/taxonomy/data/load/) and Bulk update facts (/taxonomy/bulk/)
+        load_html = self.client.post(reverse("knowledge_load"), {"version": ""}).content.decode("utf-8")
+        self.assertIn('data-testid="bulk-facts-columns-help"', load_html)
+        for col in ("taxon_id", "taxon_name", "predicate", "value", "source_doi"):
+            self.assertIn(f"<code>{col}</code>", load_html)
+
+        bulk_html = self.client.post(reverse("facts_bulk"), {}).content.decode("utf-8")
+        self.assertIn('data-testid="bulk-update-columns-help"', bulk_html)
+        self.assertIn("Formatting rules:", bulk_html)
+        for col in ("action", "fact_id", "taxon_id", "what", "how", "group", "source", "citation", "page", "note"):
+            self.assertIn(f"<code>{col}</code>", bulk_html)
+
+        # 4. AI -> Data (Model predictions)
+        pred_html = self.client.get(reverse("upload_predictions")).content.decode("utf-8")
+        self.assertIn('id="modal-prediction-columns"', pred_html)
+        self.assertIn("Formatting rules:", pred_html)
+        for col in (
+            "record_id", "valid_species_id", "confidence", "top_k",
+            "subfamily_confidence", "tribe_confidence", "genus_confidence",
+        ):
+            self.assertIn(col, pred_html)
+
+        # 5. Pathogens -> Upload/update interactions (all 19 EXPORT_COLUMNS documented)
+        inter_html = self.client.get(reverse("upload_interactions")).content.decode("utf-8")
+        self.assertIn('data-testid="interactions-columns-help"', inter_html)
+        for col in (
+            "record_id", "records_id", "beetle_host", "beetle_host_id", "pathogen", "category",
+            "ecological_relationship", "country_or_region", "organism_source", "infection_site",
+            "identification_method", "validation_type", "experimental_conditions",
+            "source", "year", "title", "doi_or_full_text", "full_text_status", "origin",
+        ):
+            self.assertIn(col, inter_html)
+
+        # 6. Pathogens -> Proposed interactions
+        prop_html = self.client.get(reverse("upload_interaction_proposals")).content.decode("utf-8")
+        self.assertIn('data-testid="proposals-columns-help"', prop_html)
+        for col in (
+            "beetle_name", "beetle_valid_species_id", "partner_name", "category", "relationship",
+            "source_doi", "source_url", "source_id", "source_title", "source_authors",
+            "source_journal", "source_year", "source_db", "open_access",
+            "evidence", "evidence_location", "score", "collector",
+        ):
+            self.assertIn(col, prop_html)
+
+        # 7. Admin fallback species reference upload tools
+        vs_html = self.client.get(reverse("admin_valid_species")).content.decode("utf-8")
+        self.assertIn('data-testid="required-headers"', vs_html)
+        self.assertIn("Formatting rules:", vs_html)
+        self.assertIn("unique stable ID", vs_html)
+
+        dn_html = self.client.get(reverse("admin_described_names")).content.decode("utf-8")
+        self.assertIn('data-testid="required-headers"', dn_html)
+        self.assertIn("Formatting rules:", dn_html)
+        self.assertIn("unique ID for each synonym", dn_html)

@@ -191,7 +191,10 @@
           <i class="fi fi-rr-cross text-lg"></i>
         </button>
       </div>
-      <p class="px-6 py-3 text-sm text-gray-600 border-b border-gray-200 shrink-0" data-testid="definitions-blank-or-clear"><strong>Field definitions:</strong> New uploads always arrive unvalidated (uploaders own their unvalidated uploads on Images &rarr; Annotate). For <strong>updates</strong>, edit only what should change: a blank cell leaves the field as it is; write <code>CLEAR</code> to empty it.</p>
+      <div class="px-6 py-3 text-sm text-gray-600 border-b border-gray-200 shrink-0 space-y-1.5" data-testid="definitions-blank-or-clear">
+        <p><strong>Field definitions:</strong> New uploads always arrive unvalidated (uploaders own their unvalidated uploads on Images &rarr; Annotate). For <strong>updates</strong>, edit only what should change: a blank cell leaves the field as it is; write <code>CLEAR</code> to empty it.</p>
+        <p class="text-xs text-gray-500"><strong>Formatting rules:</strong> Save as comma-delimited <strong>UTF-8 CSV</strong> (up to 20 000 rows per upload). New uploads require <code>full_path_at_import</code> matching files inside the ZIP (<code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.tif</code>, <code>.tiff</code>, <code>.bmp</code>, <code>.gif</code>, <code>.webp</code>). Updates must start from a gallery download or template with <code>record_id</code> and all standard columns intact. Dates use <code>YYYY-MM-DD</code>, booleans accept <code>True/False</code>, <code>0/1</code>, or <code>Yes/No</code>, and bounding boxes use 0 to 1 fractions of image width and height.</p>
+      </div>
       <div class="wide-table wide-table-both p-0">
         <table class="table-cards w-full text-sm text-left border-collapse">
           <thead class="bg-gray-100 text-xs uppercase text-gray-500 font-bold sticky top-0 shadow-xs z-10">
