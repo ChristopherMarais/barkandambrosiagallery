@@ -23,11 +23,11 @@
       {% if fact.validated %}
       <input type="hidden" name="action" value="unvalidate">
       <span class="kg-validate-bar-text"><i class="fi fi-rr-check-circle" aria-hidden="true"></i> This fact is validated by an editor.</span>
-      <button type="submit" class="btn-secondary" data-testid="fact-card-unvalidate-btn">Validated (Undo)</button>
+      <button type="submit" class="btn-secondary kg-validate-modal-btn kg-validate-modal-btn--active" data-testid="fact-card-unvalidate-btn"><i class="fi fi-rr-check-circle" aria-hidden="true"></i> Validated (Undo)</button>
       {% else %}
       <input type="hidden" name="action" value="validate">
       <span class="kg-validate-bar-text">Checked the source? Mark this fact as validated.</span>
-      <button type="submit" class="btn-primary" data-testid="fact-card-validate-btn"><i class="fi fi-rr-check-circle" aria-hidden="true"></i> Validate this fact</button>
+      <button type="submit" class="btn-secondary kg-validate-modal-btn" data-testid="fact-card-validate-btn"><i class="fi fi-rr-check-circle" aria-hidden="true"></i> Validate this fact</button>
       {% endif %}
     </form>
   </div>
