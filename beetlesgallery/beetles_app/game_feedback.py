@@ -15,7 +15,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from . import game
+from . import game, game_levels
 from .models import Beetles, GameAnswer, GameReport
 
 
@@ -370,9 +370,49 @@ def loss_summary(answers):
         tip = f"You often stopped before the {worst['rank']}. When you're fairly sure, name it: it's worth the most."
     elif pair_rows and pair_rows[0]["kind"] == "too_close":
         tip = "In Similarity you often called beetles closer relatives than they are. Pick the lowest line you're sure of."
-    return {"answers": seen, "ranks": rank_rows, "pair": pair_rows, "odd": odd_rows, "select": select_rows, "tip": tip,
-            "lost": round(sum(r["lost"] for r in rank_rows) + sum(r["lost"] for r in pair_rows)
-                          + sum(r["lost"] for r in odd_rows) + sum(r["lost"] for r in select_rows))}
+    mode_lost = {
+        "classify": round(sum(r["lost"] for r in rank_rows)),
+        "pair": round(sum(r["lost"] for r in pair_rows)),
+        "odd": round(sum(r["lost"] for r in odd_rows)),
+        "select": round(sum(r["lost"] for r in select_rows)),
+    }
+    total_lost = sum(mode_lost.values())
+    by_mode = []
+    for key, name, _lvl, _perk, icon in game_levels.ALL_GAME_MODES:
+        if key not in mode_lost:
+            continue
+        lost_val = mode_lost[key]
+        if lost_val > 0:
+            by_mode.append({
+                "key": key,
+                "name": name,
+                "icon": icon,
+                "lost": lost_val,
+                "share_pct": 0,
+                "bar_width_pct": 0,
+                "is_top": False,
+            })
+    by_mode.sort(key=lambda row: (-row["lost"], row["name"]))
+    max_lost = max((float(row["lost"]) for row in by_mode), default=0.0)
+    top_marked = False
+    for row in by_mode:
+        lost_val = float(row["lost"])
+        row["share_pct"] = round(100 * lost_val / float(total_lost)) if total_lost > 0 and lost_val > 0 else 0
+        row["bar_width_pct"] = max(4, round(100 * lost_val / max_lost)) if max_lost > 0 and lost_val > 0 else 0
+        is_top = bool(max_lost > 0 and lost_val == max_lost and not top_marked)
+        if is_top:
+            top_marked = True
+        row["is_top"] = is_top
+    return {
+        "answers": seen,
+        "ranks": rank_rows,
+        "pair": pair_rows,
+        "odd": odd_rows,
+        "select": select_rows,
+        "tip": tip,
+        "lost": total_lost,
+        "by_mode": by_mode,
+    }
 
 
 # ---------------------------------------------------------------------------

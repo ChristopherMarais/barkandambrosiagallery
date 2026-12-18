@@ -3,7 +3,7 @@ Tests for the Game Statistics overhaul:
 1. "Kind" -> "Fact type" in fact_kind_accuracy.html; "Labelled" -> "Labelled beetles" on Statistics & Report.
 2. Per-mode summaries across all 8 game modes (game_mode_stats.mode_summaries): top_earning_mode,
    Points-by-mode comparison bar, 8 mode buttons + <dialog> modals (inline Fact Check table moved into modal).
-3. All-8-mode loss breakdown (game_mode_stats.all_mode_losses): worst_mode callout + losses-by-mode table.
+3. All-8-mode loss breakdown (game_mode_stats.all_mode_losses): red horizontal bar plot + borderless info modal.
 4. Retroactive validation credits summary (game_mode_stats.retroactive_summary) across validated beetles,
    validated orientations, validated morphology pins, and validated facts.
 5. Theme/accessibility guardrails: zero prose dashes, no text-gray-400 on <button>, no interactive elements
@@ -156,6 +156,7 @@ class TerminologyAndModalLayoutTests(ReadingCase):
             TEMPLATES_DIR / "beetles" / "includes" / "game_mode_summaries.html",
             TEMPLATES_DIR / "beetles" / "includes" / "game_retroactive_summary.html",
             TEMPLATES_DIR / "beetles" / "includes" / "game_losses.html",
+            TEMPLATES_DIR / "beetles" / "includes" / "game_losses_info_dialog.html",
             TEMPLATES_DIR / "beetles" / "game_leaderboard.html",
             TEMPLATES_DIR / "beetles" / "game_report.html",
         ]
@@ -363,11 +364,31 @@ class AllModeLossesTests(ScoringCase):
         self.assertFalse(losses["has_non_beetle"])
         self.assertEqual(losses["worst_mode"]["key"], "classify")
         self.assertEqual(losses["ranks"][0]["rank"], "species")
+        self.assertEqual(losses["by_mode"][0]["bar_width_pct"], 100)
+        self.assertTrue(losses["by_mode"][0]["is_top"])
+        self.assertEqual(losses["by_mode"][0]["share_pct"], 100)
 
         html = self.client.get(reverse("game_leaderboard")).content.decode()
-        self.assertIn('data-testid="losses-worst-mode"', html)
         self.assertIn('data-testid="losses-by-mode"', html)
+        self.assertIn('data-testid="loss-mode-classify"', html)
+        self.assertIn('bg-red-700" data-testid="loss-bar-classify"', html)
+        self.assertIn("Points lost by game mode", html)
+        self.assertIn('data-testid="losses-info-btn"', html)
+        self.assertIn('data-testid="losses-info-dialog"', html)
+        self.assertEqual(html.count('<dialog id="losses-info-dialog"'), 1)
+        self.assertIn("How points can be lost", html)
+        self.assertIn("Stopping before species also counts", html)
         self.assertIn("checked beetle", html)
+        for removed in (
+            'data-testid="losses-worst-mode"',
+            "Most points lost in:",
+            'data-testid="losses-items"',
+            'data-testid="losses-odd"',
+            'data-testid="losses-select"',
+            ">Validated</th>",
+            ">Wrong</th>",
+        ):
+            self.assertNotIn(removed, html)
 
     def test_all_eight_modes_losses_and_worst_mode_ranking(self):
         now = timezone.now()
@@ -475,19 +496,58 @@ class AllModeLossesTests(ScoringCase):
         self.assertEqual(losses_30["answers"], 6)
         self.assertEqual(losses_30["lost"], 45 + 20 + 15 + 9 + 8)
         self.assertIn("Fact Check", losses_30["tip"])
+        by_mode_30 = {m["key"]: m for m in losses_30["by_mode"]}
+        self.assertEqual(by_mode_30["source"]["bar_width_pct"], 100)
+        self.assertTrue(by_mode_30["source"]["is_top"])
+        self.assertEqual(by_mode_30["morph_pair"]["bar_width_pct"], round(100 * 20 / 45))
+        self.assertFalse(by_mode_30["morph_pair"]["is_top"])
+        self.assertEqual(by_mode_30["morph_locate"]["bar_width_pct"], round(100 * 15 / 45))
+        self.assertEqual(by_mode_30["orient"]["bar_width_pct"], round(100 * 9 / 45))
+        self.assertEqual(by_mode_30["classify"]["bar_width_pct"], round(100 * 8 / 45))
 
         # All-time includes the 60-day-old Fact Check loss too
         losses_all = game_mode_stats.all_mode_losses(self.user, days=None)
         self.assertEqual(losses_all["worst_mode"]["lost"], 90)
         self.assertEqual(losses_all["answers"], 7)
 
-        # Rendered Statistics & Report show worst-mode callout, losses-by-mode, and "checked item"
+        # Rendered Statistics & Report show clean red horizontal bar plot, borderless (i) info modal, and "checked item"
         for url in (reverse("game_leaderboard"), reverse("game_report")):
             html = self.client.get(url).content.decode()
-            self.assertIn('data-testid="losses-worst-mode"', html)
-            self.assertIn("Most points lost in:", html)
             self.assertIn('data-testid="losses-by-mode"', html)
+            self.assertIn("Points lost by game mode", html)
             self.assertIn("checked item", html)
+            for key in ("source", "morph_pair", "morph_locate", "orient", "classify"):
+                self.assertIn(f'data-testid="loss-mode-{key}"', html)
+                self.assertIn(f'data-testid="loss-bar-{key}"', html)
+            self.assertIn('bg-red-700" data-testid="loss-bar-source"', html)
+            self.assertIn('bg-red-500" data-testid="loss-bar-morph_pair"', html)
+            self.assertIn('data-testid="losses-info-btn"', html)
+            self.assertIn('data-testid="losses-info-dialog"', html)
+            self.assertEqual(html.count('<dialog id="losses-info-dialog"'), 1)
+            for info_term in (
+                "How points can be lost",
+                "Stopping before species",
+                "Similarity",
+                "Odd One Out",
+                "Find Them All",
+                "Aspect",
+                "Morphology Map",
+                "Morphology Picker",
+                "Fact Check",
+                "Skipping",
+            ):
+                self.assertIn(info_term, html)
+            for removed in (
+                'data-testid="losses-worst-mode"',
+                "Most points lost in:",
+                'data-testid="losses-items"',
+                'data-testid="losses-odd"',
+                'data-testid="losses-select"',
+                ">Validated</th>",
+                ">Wrong</th>",
+                "You often stopped before",
+            ):
+                self.assertNotIn(removed, html)
 
 
 class RetroactiveSummaryTests(ScoringCase):

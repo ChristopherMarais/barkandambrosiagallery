@@ -385,8 +385,16 @@ def all_mode_losses(player, *, days=30, since=None, until=None, include_items=Fa
     total_lost = _clean_loss(sum(float(row["lost"]) for row in by_mode))
     total_answers = sum(row["checked"] for row in by_mode)
     total_wrong = sum(row["wrong"] for row in by_mode)
+    max_lost = max((float(row["lost"]) for row in by_mode), default=0.0)
+    top_marked = False
     for row in by_mode:
-        row["share_pct"] = round(100 * float(row["lost"]) / float(total_lost)) if total_lost > 0 else 0
+        lost_val = float(row["lost"])
+        row["share_pct"] = round(100 * lost_val / float(total_lost)) if total_lost > 0 and lost_val > 0 else 0
+        row["bar_width_pct"] = max(4, round(100 * lost_val / max_lost)) if max_lost > 0 and lost_val > 0 else 0
+        is_top = bool(max_lost > 0 and lost_val == max_lost and not top_marked)
+        if is_top:
+            top_marked = True
+        row["is_top"] = is_top
 
     worst_mode = next((row for row in by_mode if row["lost"] > 0), None)
     top_loss_mode = worst_mode["name"] if worst_mode else None
