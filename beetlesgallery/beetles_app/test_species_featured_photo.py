@@ -553,6 +553,13 @@ class ToolAnnotateFeaturedPhotoUITests(PageBehaviourCase):
         self.assertIn("staging_csrftoken=([^;]+)", html)
         self.assertIn('name="csrfmiddlewaretoken"', html)
         self.assertIn("fi-rr-star", html)
+        self.assertIn('data-featured-star="filled"', html)
+        self.assertIn('class="w-4 h-4 shrink-0 text-green-600"', html)
+        # Selected Taxonomy species photo uses a green filled star without a green highlight square
+        featured_section = html[html.index("const FEATURED_STAR_FILLED_SVG"):html.index("async function toggleSpeciesFeaturedPhotoBtn")]
+        self.assertNotIn("border-green-200", featured_section)
+        self.assertNotIn("bg-green-50", featured_section)
+        self.assertEqual(featured_section.count("${FEATURED_STAR_FILLED_SVG} Taxonomy species photo"), 2)
 
     def test_boxes_only_user_hides_featured_photo_mutation_controls(self):
         boxes_only = User.objects.create_user("ui-boxes-only", password="pw")
