@@ -8,6 +8,9 @@
   <nav class="flex flex-wrap gap-x-5 gap-y-1 mb-8 text-sm border-b border-gray-200" aria-label="Sections" data-testid="settings-nav">
     <a href="#review" data-settings-tab="review" class="px-1 py-2 text-gray-700 border-b-2 border-gray-700 font-medium hover:text-gray-900">Review game labels</a>
     <a href="#unlocks" data-settings-tab="unlocks" class="px-1 py-2 text-gray-500 border-b-2 border-transparent hover:text-gray-900 hover:border-gray-300">Unlocks</a>
+    {% if request.user.is_superuser %}
+    <a href="#expertise" data-settings-tab="expertise" data-testid="settings-tab-expertise" class="px-1 py-2 text-gray-500 border-b-2 border-transparent hover:text-gray-900 hover:border-gray-300">Expertise metrics</a>
+    {% endif %}
     <a href="{% url 'game_scoring' %}" class="px-1 py-2 text-gray-500 border-b-2 border-transparent hover:text-gray-900 hover:border-gray-300" data-testid="to-scoring"><i class="fi fi-rr-calculator"></i> Scoring</a>
   </nav>
 
@@ -37,10 +40,10 @@
     <summary class="cursor-pointer font-semibold text-gray-800">How labels become expert-backed</summary>
     <p class="mt-2">
       A player is a Naming expert at a rank within a taxon (species within a genus, genus within a tribe, tribe within a subfamily,
-      or subfamily overall) once they have answered {{ per_species }} validated images each of at least {% widthratio children_share 1 100 %}% of its members
-      with validated images (its species, genera or tribes; all images of one with fewer; at least 10 answers in total) and got at least 90% correct. Larger taxa need more answers.
+      or subfamily overall) once they have answered {{ per_species|digit_groups }} validated images each of at least {% widthratio children_share 1 100 %}% of its members
+      with validated images (its species, genera or tribes; all images of one with fewer; at least {{ min_judged|digit_groups }} answers in total) and got at least {% widthratio min_accuracy 1 100 %}% correct. Larger taxa need more answers.
       A proposal is expert-backed at a rank when an expert for that exact branch agrees and no expert disagrees, and every rank above it is
-      expert-backed too. Branches with too few validated ROIs to ever test instead accept players proven in two or more related branches
+      expert-backed too. Branches with too few validated ROIs to ever test instead accept players proven in {{ siblings|digit_groups }} or more related branches
       (e.g. other genera of the same tribe).{% if areas.boxes %} Accept or reject proposals on the <a class="underline" href="{% url 'tool_annotate' %}">annotation page</a>.{% endif %}
     </p>
   </details>
@@ -289,6 +292,187 @@
   </div>
   {% include "beetles/includes/pager.html" with page=unlocks param="unlocks_page" anchor="unlocks" %}
   </section>
+
+  {% if request.user.is_superuser and expertise_metrics %}
+  {% with t=expertise_metrics.thresholds s=expertise_metrics.summary %}
+  <section id="expertise" class="mb-12 scroll-mt-4" data-testid="settings-expertise-panel">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center sm:justify-between gap-3 mb-4">
+      <div>
+        <h2 class="text-xl font-bold text-gray-900">Expertise metrics</h2>
+        <p class="text-sm text-gray-500">
+          Superusers only. Live thresholds and cross-mode player metrics across all five expertise systems and eight game modes.
+        </p>
+      </div>
+      <a href="{% url 'game_scoring' %}#tune" class="btn-secondary px-3" data-testid="edit-expertise-thresholds"><i class="fi fi-rr-calculator"></i> Edit thresholds in Scoring</a>
+    </div>
+
+    <h3 class="text-lg font-semibold text-gray-900 mb-2">How each game mode feeds expertise</h3>
+    <div class="table-scroll border border-gray-200 rounded-lg mb-8">
+      <table class="table-cards w-full text-sm" data-testid="settings-expertise-systems">
+        <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
+          <tr>
+            <th class="px-3 py-2 text-left">Expertise system</th>
+            <th class="px-3 py-2 text-left">Game modes</th>
+            <th class="px-3 py-2 text-left">Live thresholds and rules</th>
+            <th class="px-3 py-2 text-left">Live totals</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="border-t border-gray-100">
+            <td class="px-3 py-2 font-semibold text-gray-900 whitespace-nowrap">Naming Expert</td>
+            <td class="px-3 py-2 text-gray-700 whitespace-nowrap">Naming, Find Them All</td>
+            <td class="px-3 py-2 text-gray-600 text-xs space-y-1">
+              <div>Per taxon branch; drives trusted beetle IDs, Expert Auto-Apply, and the Expertise Tree.</div>
+              <div>Needs {{ t.trust_per_species|digit_groups }} validated images per child covering {{ t.trust_children_share_pct }}% of children, at least {{ t.trust_min_judged|digit_groups }} judged answers, and {{ t.trust_min_accuracy_pct }}% accuracy.</div>
+              <div>Elite rating gate: top {{ t.expert_percentile_pct }}% once at least {{ t.expert_min_players|digit_groups }} players have {{ t.rater_min_judged|digit_groups }} judged answers.</div>
+              <div>Proposals: {{ t.trust_min_votes|digit_groups }} expert ({{ t.trust_siblings|digit_groups }} sibling branches when untestable). Auto-apply: {{ t.auto_apply_min_experts|digit_groups }} unanimous direct experts ({% if t.auto_apply_enabled %}enabled{% else %}disabled{% endif %}).</div>
+            </td>
+            <td class="px-3 py-2 text-xs text-gray-700 space-y-1 whitespace-normal min-w-48">
+              <div><span class="font-semibold text-gray-900">{{ s.naming_expert_players|digit_groups }}</span> player{{ s.naming_expert_players|pluralize }} holding <span class="font-semibold text-gray-900">{{ s.naming_proven_branches|digit_groups }}</span> proven Naming branch{{ s.naming_proven_branches|pluralize:"es" }}</div>
+              <div>{% if s.elite_active %}<span class="font-semibold text-gray-900">{{ s.elite_count|digit_groups }}</span> elite-rated player{{ s.elite_count|pluralize }} (of {{ s.rated_players|digit_groups }} rated){% else %}<span class="font-semibold text-gray-900">0</span> elite-rated players (gate activates at {{ t.expert_min_players|digit_groups }} rated; currently {{ s.rated_players|digit_groups }}){% endif %}</div>
+            </td>
+          </tr>
+          <tr class="border-t border-gray-100">
+            <td class="px-3 py-2 font-semibold text-gray-900 whitespace-nowrap">Distinction Expert</td>
+            <td class="px-3 py-2 text-gray-700 whitespace-nowrap">Similarity, Odd One Out</td>
+            <td class="px-3 py-2 text-gray-600 text-xs space-y-1">
+              <div>Computed per taxon branch from visual comparison checks; shown on the Expertise Tree and Profile only (does not back proposals or auto-apply IDs).</div>
+              <div>Uses the same rules: {{ t.trust_per_species|digit_groups }} answers per child covering {{ t.trust_children_share_pct }}% of children, at least {{ t.trust_min_judged|digit_groups }} judged answers, and {{ t.trust_min_accuracy_pct }}% accuracy.</div>
+            </td>
+            <td class="px-3 py-2 text-xs text-gray-700 whitespace-normal min-w-48">
+              <span class="font-semibold text-gray-900">{{ s.distinction_expert_players|digit_groups }}</span> player{{ s.distinction_expert_players|pluralize }} holding <span class="font-semibold text-gray-900">{{ s.distinction_proven_branches|digit_groups }}</span> proven Distinction branch{{ s.distinction_proven_branches|pluralize:"es" }}
+            </td>
+          </tr>
+          <tr class="border-t border-gray-100">
+            <td class="px-3 py-2 font-semibold text-gray-900 whitespace-nowrap">Literature Expert and Proven Reader</td>
+            <td class="px-3 py-2 text-gray-700 whitespace-nowrap">Fact Check</td>
+            <td class="px-3 py-2 text-gray-600 text-xs space-y-1">
+              <div>Source-shown reading checks only (memory recall excluded); gives 2.0x consensus weight on Fact Check and shows on the Expertise Tree.</div>
+              <div>Proven Reader: at least {{ t.lit_reader_min_checks|digit_groups }} reading checks at {{ t.lit_reader_min_accuracy_pct }}% accuracy.</div>
+              <div>Literature Expert (per group): Proven Reader with at least {{ t.lit_min_checked|digit_groups }} sources checked and {{ t.lit_min_judged|digit_groups }} reading checks at {{ t.lit_min_accuracy_pct }}% accuracy.</div>
+              <div>Settlement: {{ t.lit_settle_readers|digit_groups }} distinct proven readers at {{ t.lit_settle_share_pct }}% weighted agreement. Guardrail: {{ t.lit_guard_right_pct }}% over last {{ t.lit_guard_last|digit_groups }} checks after {{ t.lit_guard_grace|digit_groups }} grace checks.</div>
+            </td>
+            <td class="px-3 py-2 text-xs text-gray-700 space-y-1 whitespace-normal min-w-48">
+              <div><span class="font-semibold text-gray-900">{{ s.proven_readers|digit_groups }}</span> proven reader{{ s.proven_readers|pluralize }}</div>
+              <div><span class="font-semibold text-gray-900">{{ s.lit_expert_players|digit_groups }}</span> player{{ s.lit_expert_players|pluralize }} holding <span class="font-semibold text-gray-900">{{ s.lit_proven_groups|digit_groups }}</span> Literature Expert group{{ s.lit_proven_groups|pluralize }}</div>
+            </td>
+          </tr>
+          <tr class="border-t border-gray-100">
+            <td class="px-3 py-2 font-semibold text-gray-900 whitespace-nowrap">Proven Aspect Player</td>
+            <td class="px-3 py-2 text-gray-700 whitespace-nowrap">Aspect</td>
+            <td class="px-3 py-2 text-gray-600 text-xs space-y-1">
+              <div>Global Aspect status; drives Aspect consensus proposals and automatic Aspect updates (isolated from Naming and Distinction).</div>
+              <div>Proven: at least {{ t.orient_min_checks|digit_groups }} known checks at {{ t.orient_min_accuracy_pct }}% accuracy.</div>
+              <div>Consensus: {{ t.orient_min_agree|digit_groups }} reliable players at {{ t.orient_min_support_pct }}% support. Auto-apply: {{ t.orient_auto_apply_experts|digit_groups }} unanimous proven players ({% if t.auto_apply_enabled %}enabled{% else %}disabled{% endif %}).</div>
+            </td>
+            <td class="px-3 py-2 text-xs text-gray-700 whitespace-normal min-w-48">
+              <span class="font-semibold text-gray-900">{{ s.orient_proven_players|digit_groups }}</span> proven Aspect player{{ s.orient_proven_players|pluralize }}
+            </td>
+          </tr>
+          <tr class="border-t border-gray-100">
+            <td class="px-3 py-2 font-semibold text-gray-900 whitespace-nowrap">Proven Morphology Annotator</td>
+            <td class="px-3 py-2 text-gray-700 whitespace-nowrap">Morphology Map, Morphology Picker</td>
+            <td class="px-3 py-2 text-gray-600 text-xs space-y-1">
+              <div>Global status across Morphology Map and Morphology Picker combined; drives spatial landmark consensus settling (isolated from Naming, Distinction, and Literature).</div>
+              <div>Proven: at least {{ t.morph_min_checks|digit_groups }} verified checks at {{ t.morph_min_accuracy_pct }}% accuracy.</div>
+              <div>Consensus: {{ t.morph_min_players|digit_groups }} proven players at {{ t.morph_consensus_share_pct }}% agreement. Guardrail: {{ t.morph_guard_right_pct }}% over last {{ t.morph_guard_last|digit_groups }} checks after {{ t.morph_guard_grace|digit_groups }} grace checks.</div>
+            </td>
+            <td class="px-3 py-2 text-xs text-gray-700 whitespace-normal min-w-48">
+              <span class="font-semibold text-gray-900">{{ s.morph_proven_players|digit_groups }}</span> proven Morphology annotator{{ s.morph_proven_players|pluralize }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 class="text-lg font-semibold text-gray-900 mb-1">Player expertise across all modes <span class="text-sm font-normal text-gray-500">({{ expertise_metrics.players_total|digit_groups }})</span></h3>
+    <p class="text-xs text-gray-500 mb-3">
+      Cross-mode qualifications, verified checks, and accuracy for every active player, ordered by total qualifications then judged checks.
+    </p>
+    <div class="table-scroll border border-gray-200 rounded-lg">
+      <table class="w-full text-sm whitespace-nowrap" data-testid="settings-expertise-players">
+        <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
+          <tr>
+            <th class="px-3 py-2 text-left">Player</th>
+            <th class="px-3 py-2 text-left border-l border-gray-200">Naming</th>
+            <th class="px-3 py-2 text-left border-l border-gray-200">Distinction</th>
+            <th class="px-3 py-2 text-left border-l border-gray-200">Literature</th>
+            <th class="px-3 py-2 text-left border-l border-gray-200">Aspect</th>
+            <th class="px-3 py-2 text-left border-l border-gray-200">Morphology</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in expertise_metrics.players %}
+          <tr class="border-t border-gray-100" data-testid="expertise-player-row">
+            <td class="px-3 py-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <a class="text-gray-900 underline hover:text-gray-600 font-medium" href="{% url 'game_player_report' p.id %}">{{ p.username }}</a>
+                {% if p.handle != p.username %}<span class="text-xs text-gray-500">({{ p.handle }})</span>{% endif %}
+                {% if p.elite %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-green-50 text-green-800 border border-green-200 text-xs font-medium"><i class="fi fi-rr-shield-check"></i><span>Elite</span></span>{% endif %}
+              </div>
+            </td>
+            <td class="px-3 py-2 border-l border-gray-100 tabular-nums">
+              {% if p.naming.proven or p.naming.judged %}
+                <div class="flex flex-wrap items-center gap-1.5">
+                  {% if p.naming.proven %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-green-50 text-green-800 border border-green-200 text-xs font-medium"><i class="fi fi-rr-shield-check"></i><span>{{ p.naming.proven|digit_groups }} proven</span></span>{% endif %}
+                  {% if p.naming.judged %}<span>{{ p.naming.accuracy_pct }}% <span class="text-gray-500 text-xs">{{ p.naming.correct|digit_groups }}/{{ p.naming.judged|digit_groups }}</span></span>{% endif %}
+                </div>
+              {% else %}
+                <span class="text-gray-500 text-xs">0</span>
+              {% endif %}
+            </td>
+            <td class="px-3 py-2 border-l border-gray-100 tabular-nums">
+              {% if p.distinction.proven or p.distinction.judged %}
+                <div class="flex flex-wrap items-center gap-1.5">
+                  {% if p.distinction.proven %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-green-50 text-green-800 border border-green-200 text-xs font-medium"><i class="fi fi-rr-shield-check"></i><span>{{ p.distinction.proven|digit_groups }} proven</span></span>{% endif %}
+                  {% if p.distinction.judged %}<span>{{ p.distinction.accuracy_pct }}% <span class="text-gray-500 text-xs">{{ p.distinction.correct|digit_groups }}/{{ p.distinction.judged|digit_groups }}</span></span>{% endif %}
+                </div>
+              {% else %}
+                <span class="text-gray-500 text-xs">0</span>
+              {% endif %}
+            </td>
+            <td class="px-3 py-2 border-l border-gray-100 tabular-nums">
+              {% if p.literature.proven_reader or p.literature.proven_groups or p.literature.checks or p.literature.answers %}
+                <div class="flex flex-wrap items-center gap-1.5">
+                  {% if p.literature.proven_reader %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-green-50 text-green-800 border border-green-200 text-xs font-medium"><i class="fi fi-rr-shield-check"></i><span>Proven reader</span></span>{% else %}<span class="text-gray-500 text-xs">Not proven</span>{% endif %}
+                  {% if p.literature.proven_groups %}<span class="inline-flex items-center px-2 py-0.5 rounded-sm bg-green-50 text-green-800 border border-green-200 text-xs font-medium">{{ p.literature.proven_groups|digit_groups }} group{{ p.literature.proven_groups|pluralize }}</span>{% endif %}
+                  {% if p.literature.checks %}<span>{{ p.literature.accuracy_pct }}% <span class="text-gray-500 text-xs">{{ p.literature.checks_right|digit_groups }}/{{ p.literature.checks|digit_groups }}</span></span>{% else %}<span class="text-gray-500 text-xs">0 checks</span>{% endif %}
+                </div>
+              {% else %}
+                <span class="text-gray-500 text-xs">Not yet</span>
+              {% endif %}
+            </td>
+            <td class="px-3 py-2 border-l border-gray-100 tabular-nums">
+              {% if p.aspect.proven or p.aspect.checks or p.aspect.answers %}
+                <div class="flex flex-wrap items-center gap-1.5">
+                  {% if p.aspect.proven %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-green-50 text-green-800 border border-green-200 text-xs font-medium"><i class="fi fi-rr-shield-check"></i><span>Proven</span></span>{% else %}<span class="text-gray-500 text-xs">Not proven</span>{% endif %}
+                  {% if p.aspect.checks %}<span>{{ p.aspect.accuracy_pct }}% <span class="text-gray-500 text-xs">{{ p.aspect.checks_right|digit_groups }}/{{ p.aspect.checks|digit_groups }}</span></span>{% else %}<span class="text-gray-500 text-xs">0 checks</span>{% endif %}
+                </div>
+              {% else %}
+                <span class="text-gray-500 text-xs">Not yet</span>
+              {% endif %}
+            </td>
+            <td class="px-3 py-2 border-l border-gray-100 tabular-nums">
+              {% if p.morphology.proven or p.morphology.checks or p.morphology.answers %}
+                <div class="flex flex-wrap items-center gap-1.5">
+                  {% if p.morphology.proven %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-green-50 text-green-800 border border-green-200 text-xs font-medium"><i class="fi fi-rr-shield-check"></i><span>Proven</span></span>{% else %}<span class="text-gray-500 text-xs">Not proven</span>{% endif %}
+                  {% if p.morphology.checks %}<span>{{ p.morphology.accuracy_pct }}% <span class="text-gray-500 text-xs">{{ p.morphology.checks_right|digit_groups }}/{{ p.morphology.checks|digit_groups }}</span></span>{% else %}<span class="text-gray-500 text-xs">0 checks</span>{% endif %}
+                </div>
+              {% else %}
+                <span class="text-gray-500 text-xs">Not yet</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6">{% include "beetles/includes/empty_state.html" with icon="fi-rr-users" text="No player expertise records yet. Activity across any game mode will appear here." compact=True %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "beetles/includes/pager.html" with page=expertise_metrics.players param="expertise_page" anchor="expertise" %}
+  </section>
+  {% endwith %}
+  {% endif %}
 </div>
 <script>
 (function () {
@@ -305,7 +489,13 @@
   }
   function sync() {
     const h = (location.hash || "").replace(/^#/, "");
-    setActive(h === "unlocks" || /^p\d+$/.test(h) ? "unlocks" : "review");
+    if (h === "expertise") {
+      setActive("expertise");
+    } else if (h === "unlocks" || /^p\d+$/.test(h)) {
+      setActive("unlocks");
+    } else {
+      setActive("review");
+    }
   }
   links.forEach((a) => a.addEventListener("click", () => setActive(a.dataset.settingsTab)));
   window.addEventListener("hashchange", sync);

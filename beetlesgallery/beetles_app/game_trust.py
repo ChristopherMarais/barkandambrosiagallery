@@ -37,7 +37,7 @@ from collections import defaultdict
 from datetime import timedelta
 
 from django.core.cache import cache
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Sum
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
@@ -702,6 +702,59 @@ def lit_status(checks_right, checks, proven, min_shown):
     return accuracy_status(checks_right, checks, min_shown)
 
 
+def apart_counts_bulk(player_ids=None):
+    """
+    {player_id: {(rank, branch_lower): [correct, judged, branch_display, {child: answers}]}}, shaped like
+    skill_counts: batch version of apart_counts() across one or all players in exactly two queries
+    (Similarity and Odd One Out).
+    """
+    by_player = defaultdict(dict)
+
+    def judge(pid, rank, branch, ok, children):
+        out = by_player[pid]
+        row = out.setdefault((rank, branch.lower()), [0, 0, branch, defaultdict(int)])
+        row[0] += int(ok)
+        row[1] += 1
+        for child in {c for c in children if c}:
+            row[3][child] += 1
+
+    def child(a, side, rank):
+        return child_at(rank, a[f"{side}__taxon__genus"], a[f"{side}__taxon__species"], a[f"{side}__taxon__{rank}"])
+
+    answers = GameAnswer.objects.filter(is_retry=False, seen_before=False, skipped=False, score_hold=False)
+    if player_ids is not None:
+        ids = [pid for pid in player_ids if pid is not None]
+        if not ids:
+            return {}
+        answers = answers.filter(player_id__in=ids)
+    correct = [f"correct_{r}" for r in RANKS]
+    sides = [f"{side}__taxon__{r}" for side in ("roi", "roi_b") for r in RANKS]
+    for a in answers.filter(mode="pair").values("player_id", *sides, *correct):
+        pid = a["player_id"]
+        for r in RANKS:
+            parent = BRANCH_OF[r]
+            branch = (a[f"roi__taxon__{parent}"] or "") if parent else ""
+            if parent and (not branch or branch.lower() != (a[f"roi_b__taxon__{parent}"] or "").lower()):
+                break   # different above this rank: nothing inside one taxon to tell apart
+            if a[f"correct_{r}"] is not None:
+                judge(pid, r, branch, a[f"correct_{r}"], [child(a, "roi", r), child(a, "roi_b", r)])
+    odd_one = [f"roi_b__taxon__{r}" for r in RANKS]
+    for a in answers.filter(mode="odd", grid_rank__in=RANKS).values(
+        "player_id", "grid_rank", "grid_group", *odd_one, *correct
+    ):
+        pid = a["player_id"]
+        r, ok = a["grid_rank"], a[f"correct_{a['grid_rank']}"]
+        parent, group = BRANCH_OF[r], a["grid_group"] or {}
+        branch = (group.get(parent) or "") if parent else ""
+        if ok is None or (parent and not branch):
+            continue
+        shown = [(group.get(r) or "").lower()]   # species groups are "Genus species", as child_at keys them
+        if not parent or (a[f"roi_b__taxon__{parent}"] or "").lower() == branch.lower():
+            shown.append(child(a, "roi_b", r))
+        judge(pid, r, branch, ok, shown)
+    return dict(by_player)
+
+
 def apart_counts(player):
     """
     {(rank, branch_lower): [correct, judged, branch_display, {child: answers}]}, shaped like skill_counts: how well
@@ -712,42 +765,10 @@ def apart_counts(player):
     (a pick outside the group), and shows the group's child, and the odd one's when it has the same parent. Coverage
     counts the judged answers that showed each child, as naming counts the images named.
     """
-    out = {}
-
-    def judge(rank, branch, ok, children):
-        row = out.setdefault((rank, branch.lower()), [0, 0, branch, defaultdict(int)])
-        row[0] += int(ok)
-        row[1] += 1
-        for child in {c for c in children if c}:
-            row[3][child] += 1
-
-    def child(a, side, rank):
-        return child_at(rank, a[f"{side}__taxon__genus"], a[f"{side}__taxon__species"], a[f"{side}__taxon__{rank}"])
-
-    answers = GameAnswer.objects.filter(player=player, is_retry=False, seen_before=False, skipped=False,
-                                        score_hold=False)
-    correct = [f"correct_{r}" for r in RANKS]
-    sides = [f"{side}__taxon__{r}" for side in ("roi", "roi_b") for r in RANKS]
-    for a in answers.filter(mode="pair").values(*sides, *correct):
-        for r in RANKS:
-            parent = BRANCH_OF[r]
-            branch = (a[f"roi__taxon__{parent}"] or "") if parent else ""
-            if parent and (not branch or branch.lower() != (a[f"roi_b__taxon__{parent}"] or "").lower()):
-                break   # different above this rank: nothing inside one taxon to tell apart
-            if a[f"correct_{r}"] is not None:
-                judge(r, branch, a[f"correct_{r}"], [child(a, "roi", r), child(a, "roi_b", r)])
-    odd_one = [f"roi_b__taxon__{r}" for r in RANKS]
-    for a in answers.filter(mode="odd", grid_rank__in=RANKS).values("grid_rank", "grid_group", *odd_one, *correct):
-        r, ok = a["grid_rank"], a[f"correct_{a['grid_rank']}"]
-        parent, group = BRANCH_OF[r], a["grid_group"] or {}
-        branch = (group.get(parent) or "") if parent else ""
-        if ok is None or (parent and not branch):
-            continue
-        shown = [(group.get(r) or "").lower()]   # species groups are "Genus species", as child_at keys them
-        if not parent or (a[f"roi_b__taxon__{parent}"] or "").lower() == branch.lower():
-            shown.append(child(a, "roi_b", r))
-        judge(r, branch, ok, shown)
-    return out
+    pid = player.pk if hasattr(player, "pk") else player
+    if pid is None:
+        return {}
+    return apart_counts_bulk([pid]).get(pid, {})
 
 
 def distinction_experts(player):
@@ -868,3 +889,281 @@ def expertise_tree(player):
             "min_judged": game_setting("GAME_TRUST_MIN_JUDGED", 10),
             "lit_min_checked": lit_min_checked, "lit_min_judged": lit_min_judged, "lit_min_accuracy": lit_min_accuracy,
             "experts": sum(1 for s in skills.values() if s.proven)}
+
+
+def _pct_label(value):
+    """Format a 0..1 ratio as a clean percentage number without trailing .0 (e.g. 0.9 -> '90', 0.875 -> '87.5')."""
+    return f"{round(float(value) * 100, 1):g}"
+
+
+def superuser_expertise_metrics():
+    """
+    Live expertise thresholds, global summary counts, and cross-mode per-player metrics across all five
+    expertise systems and all eight game modes, for the superuser-only Game Settings tab.
+    All aggregates run in batch queries (zero N+1 queries).
+    """
+    from django.contrib.auth import get_user_model
+
+    from . import (
+        fact_game_rules,
+        fact_game_scores,
+        game_scoring,
+        morph_game_scores,
+        orient_game_scores,
+        player_names,
+    )
+    from .fact_game_models import FactGameReader, PlayerFactSkill
+    from .models import OrientGamePlayer, PlayerScore
+    from .morph_game_models import MorphGamePlayer
+
+    # 1. Live effective thresholds across all 5 expertise systems
+    trust_min_judged = int(game_setting("GAME_TRUST_MIN_JUDGED", 10))
+    trust_min_accuracy = float(min_accuracy())
+    trust_per_species = int(per_species())
+    trust_children_share = float(children_share())
+    expert_percentile = float(game_setting("GAME_EXPERT_PERCENTILE", 0.25))
+    expert_min_players = int(game_setting("GAME_EXPERT_MIN_PLAYERS", 10))
+    rater_min_judged = int(game_setting("GAME_RATER_MIN_JUDGED", 10))
+    trust_siblings = int(game_setting("GAME_TRUST_SIBLINGS", 2))
+    trust_min_votes = int(game_setting("GAME_TRUST_MIN_VOTES", 1))
+    auto_apply_enabled = bool(game_setting("GAME_AUTO_APPLY_EXPERT_LABELS", True))
+    auto_apply_min_experts = int(game_setting("GAME_AUTO_APPLY_MIN_EXPERTS", 2))
+
+    lit_reader_min_checks, lit_reader_min_accuracy = fact_game_scores.trust()
+    lit_min_checked, lit_min_judged, lit_min_accuracy = fact_game_scores.lit_expert_thresholds()
+    lit_guard_last, lit_guard_right, lit_guard_grace = fact_game_scores.guard()
+
+    orient_min_checks, orient_min_accuracy = orient_game_scores.proven_thresholds()
+    orient_min_agree, orient_min_support = orient_game_scores.consensus_thresholds()
+    orient_auto_apply_experts = orient_game_scores.auto_apply_min_experts()
+
+    morph_min_checks, morph_min_accuracy = morph_game_scores.trust()
+    morph_min_players, morph_consensus_share = morph_game_scores.consensus_thresholds()
+    morph_guard_last, morph_guard_right, morph_guard_grace = morph_game_scores.guard()
+
+    thresholds = {
+        "trust_min_judged": trust_min_judged,
+        "trust_min_accuracy": trust_min_accuracy,
+        "trust_min_accuracy_pct": _pct_label(trust_min_accuracy),
+        "trust_per_species": trust_per_species,
+        "trust_children_share": trust_children_share,
+        "trust_children_share_pct": _pct_label(trust_children_share),
+        "expert_percentile": expert_percentile,
+        "expert_percentile_pct": _pct_label(expert_percentile),
+        "expert_min_players": expert_min_players,
+        "rater_min_judged": rater_min_judged,
+        "trust_siblings": trust_siblings,
+        "trust_min_votes": trust_min_votes,
+        "auto_apply_enabled": auto_apply_enabled,
+        "auto_apply_min_experts": auto_apply_min_experts,
+        "lit_reader_min_checks": lit_reader_min_checks,
+        "lit_reader_min_accuracy": lit_reader_min_accuracy,
+        "lit_reader_min_accuracy_pct": _pct_label(lit_reader_min_accuracy),
+        "lit_min_checked": lit_min_checked,
+        "lit_min_judged": lit_min_judged,
+        "lit_min_accuracy": lit_min_accuracy,
+        "lit_min_accuracy_pct": _pct_label(lit_min_accuracy),
+        "lit_guard_last": lit_guard_last,
+        "lit_guard_right": lit_guard_right,
+        "lit_guard_right_pct": _pct_label(lit_guard_right),
+        "lit_guard_grace": lit_guard_grace,
+        "lit_settle_readers": fact_game_rules.SETTLE_READERS,
+        "lit_settle_share_pct": _pct_label(fact_game_rules.SETTLE_SHARE),
+        "orient_min_checks": orient_min_checks,
+        "orient_min_accuracy": orient_min_accuracy,
+        "orient_min_accuracy_pct": _pct_label(orient_min_accuracy),
+        "orient_min_agree": orient_min_agree,
+        "orient_min_support": orient_min_support,
+        "orient_min_support_pct": _pct_label(orient_min_support),
+        "orient_auto_apply_experts": orient_auto_apply_experts,
+        "morph_min_checks": morph_min_checks,
+        "morph_min_accuracy": morph_min_accuracy,
+        "morph_min_accuracy_pct": _pct_label(morph_min_accuracy),
+        "morph_min_players": morph_min_players,
+        "morph_consensus_share": morph_consensus_share,
+        "morph_consensus_share_pct": _pct_label(morph_consensus_share),
+        "morph_guard_last": morph_guard_last,
+        "morph_guard_right": morph_guard_right,
+        "morph_guard_right_pct": _pct_label(morph_guard_right),
+        "morph_guard_grace": morph_guard_grace,
+    }
+
+    # 2. Batch aggregate per-player data across all 5 expertise systems (constant query count)
+    naming_by_player = {
+        row["player_id"]: {
+            "proven": row["proven"] or 0,
+            "correct": row["correct"] or 0,
+            "judged": row["judged"] or 0,
+        }
+        for row in PlayerSkill.objects.values("player_id").annotate(
+            proven=Count("id", filter=Q(proven=True)),
+            correct=Sum("correct"),
+            judged=Sum("judged"),
+        )
+    }
+
+    available = children_available()
+    apart_by_player = apart_counts_bulk()
+    dist_by_player = {}
+    for pid, branches in apart_by_player.items():
+        d_ok = 0
+        d_n = 0
+        d_proven = 0
+        for key, (ok, n, _disp, shown) in branches.items():
+            d_ok += ok
+            d_n += n
+            if is_distinction_expert(ok, n, coverage(available.get(key, {}), shown)):
+                d_proven += 1
+        dist_by_player[pid] = {"proven": d_proven, "correct": d_ok, "judged": d_n}
+
+    readers_by_player = {
+        row["player_id"]: {
+            "answers": row["answers"] or 0,
+            "checks": row["checks"] or 0,
+            "checks_right": row["checks_right"] or 0,
+            "proven": bool(row["proven"]),
+        }
+        for row in FactGameReader.objects.values("player_id", "answers", "checks", "checks_right", "proven")
+    }
+    lit_groups_by_player = {
+        row["player_id"]: row["proven_groups"] or 0
+        for row in PlayerFactSkill.objects.values("player_id").annotate(
+            proven_groups=Count("id", filter=Q(proven=True)),
+        )
+    }
+
+    orient_by_player = {
+        row["player_id"]: {
+            "answers": row["answers"] or 0,
+            "checks": row["checks"] or 0,
+            "checks_right": row["checks_right"] or 0,
+            "proven": bool(row["proven"]),
+        }
+        for row in OrientGamePlayer.objects.values("player_id", "answers", "checks", "checks_right", "proven")
+    }
+
+    morph_by_player = {
+        row["player_id"]: {
+            "answers": row["answers"] or 0,
+            "pins": row["pins"] or 0,
+            "checks": row["checks"] or 0,
+            "checks_right": row["checks_right"] or 0,
+            "proven": bool(row["proven"]),
+        }
+        for row in MorphGamePlayer.objects.values("player_id", "answers", "pins", "checks", "checks_right", "proven")
+    }
+
+    scored_ids = set(
+        PlayerScore.objects.filter(Q(judged__gt=0) | Q(labelled__gt=0)).values_list("player_id", flat=True)
+    )
+
+    ratings_map = game_scoring.cached_ratings()
+    rated_players = sum(1 for _pid, (_r, _acc, n) in ratings_map.items() if n >= rater_min_judged)
+    elite_ids = elite_players()
+    elite_active = elite_ids is not None
+    elite_set = elite_ids if elite_ids is not None else set()
+
+    # 3. Live summary totals across all 5 systems
+    summary = {
+        "naming_expert_players": sum(1 for v in naming_by_player.values() if v["proven"] > 0),
+        "naming_proven_branches": sum(v["proven"] for v in naming_by_player.values()),
+        "elite_active": elite_active,
+        "elite_count": len(elite_set),
+        "rated_players": rated_players,
+        "distinction_expert_players": sum(1 for v in dist_by_player.values() if v["proven"] > 0),
+        "distinction_proven_branches": sum(v["proven"] for v in dist_by_player.values()),
+        "proven_readers": sum(1 for v in readers_by_player.values() if v["proven"]),
+        "lit_expert_players": sum(1 for n in lit_groups_by_player.values() if n > 0),
+        "lit_proven_groups": sum(lit_groups_by_player.values()),
+        "orient_proven_players": sum(1 for v in orient_by_player.values() if v["proven"]),
+        "morph_proven_players": sum(1 for v in morph_by_player.values() if v["proven"]),
+    }
+
+    # 4. Assemble per-player rows across all active players in any of the 8 modes
+    all_ids = (
+        set(naming_by_player)
+        | set(dist_by_player)
+        | set(readers_by_player)
+        | set(lit_groups_by_player)
+        | set(orient_by_player)
+        | set(morph_by_player)
+        | scored_ids
+    )
+    users = get_user_model().objects.in_bulk(all_ids) if all_ids else {}
+
+    def _acc(ok, n):
+        return round(ok * 100 / n) if n else None
+
+    players = []
+    for pid in all_ids:
+        user = users.get(pid)
+        if user is None:
+            continue
+        nm = naming_by_player.get(pid, {"proven": 0, "correct": 0, "judged": 0})
+        ds = dist_by_player.get(pid, {"proven": 0, "correct": 0, "judged": 0})
+        rd = readers_by_player.get(pid, {"answers": 0, "checks": 0, "checks_right": 0, "proven": False})
+        lg = lit_groups_by_player.get(pid, 0)
+        ori = orient_by_player.get(pid, {"answers": 0, "checks": 0, "checks_right": 0, "proven": False})
+        mrp = morph_by_player.get(pid, {"answers": 0, "pins": 0, "checks": 0, "checks_right": 0, "proven": False})
+
+        total_expertise = (
+            nm["proven"]
+            + ds["proven"]
+            + (1 if rd["proven"] else 0)
+            + lg
+            + (1 if ori["proven"] else 0)
+            + (1 if mrp["proven"] else 0)
+        )
+        total_judged = nm["judged"] + ds["judged"] + rd["checks"] + ori["checks"] + mrp["checks"]
+
+        players.append({
+            "id": pid,
+            "username": user.username,
+            "handle": player_names.shown_name(user.username),
+            "elite": pid in elite_set,
+            "naming": {
+                "proven": nm["proven"],
+                "correct": nm["correct"],
+                "judged": nm["judged"],
+                "accuracy_pct": _acc(nm["correct"], nm["judged"]),
+            },
+            "distinction": {
+                "proven": ds["proven"],
+                "correct": ds["correct"],
+                "judged": ds["judged"],
+                "accuracy_pct": _acc(ds["correct"], ds["judged"]),
+            },
+            "literature": {
+                "proven_reader": rd["proven"],
+                "proven_groups": lg,
+                "answers": rd["answers"],
+                "checks": rd["checks"],
+                "checks_right": rd["checks_right"],
+                "accuracy_pct": _acc(rd["checks_right"], rd["checks"]),
+            },
+            "aspect": {
+                "proven": ori["proven"],
+                "answers": ori["answers"],
+                "checks": ori["checks"],
+                "checks_right": ori["checks_right"],
+                "accuracy_pct": _acc(ori["checks_right"], ori["checks"]),
+            },
+            "morphology": {
+                "proven": mrp["proven"],
+                "answers": mrp["answers"],
+                "pins": mrp["pins"],
+                "checks": mrp["checks"],
+                "checks_right": mrp["checks_right"],
+                "accuracy_pct": _acc(mrp["checks_right"], mrp["checks"]),
+            },
+            "total_expertise": total_expertise,
+            "total_judged": total_judged,
+        })
+
+    players.sort(key=lambda r: (-r["total_expertise"], -r["total_judged"], r["username"].lower()))
+    return {
+        "thresholds": thresholds,
+        "summary": summary,
+        "players": players,
+        "players_total": len(players),
+    }
