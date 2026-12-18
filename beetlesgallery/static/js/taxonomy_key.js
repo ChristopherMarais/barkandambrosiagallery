@@ -5,9 +5,7 @@
   if (!rootEl) return;
 
   var STEP_URL = rootEl.getAttribute("data-step-url") || "";
-  var TREE_URL = rootEl.getAttribute("data-tree-url") || "";
   var GLOSSARY_URL = rootEl.getAttribute("data-glossary-url") || "";
-  var INITIAL_VIEW = rootEl.getAttribute("data-initial-view") || "step";
   var RAW_CANDIDATES = (rootEl.getAttribute("data-initial-candidates") || "").trim();
   var INITIAL_CANDIDATES = RAW_CANDIDATES
     ? RAW_CANDIDATES.split(",").map(function (s) { return s.trim(); }).filter(Boolean)
@@ -48,12 +46,9 @@
     optionsDetails: document.getElementById("tk-options-details"),
     optionsSummary: document.getElementById("tk-options-summary"),
     sexSelect: document.getElementById("tk-sex"),
-    modeStepBtn: document.getElementById("tk-mode-step"),
-    modeTreeBtn: document.getElementById("tk-mode-tree"),
     loading: document.getElementById("tk-loading"),
     error: document.getElementById("tk-error"),
     stepView: document.getElementById("tk-step-view"),
-    treeView: document.getElementById("tk-tree-view"),
     selectedBar: document.getElementById("tk-selected-bar"),
     noveltyAlert: document.getElementById("tk-novelty-alert"),
     resultCard: document.getElementById("tk-result-card"),
@@ -70,11 +65,6 @@
     runnerupsWrap: document.getElementById("tk-runnerups-wrap"),
     runnerupsList: document.getElementById("tk-runnerups-list"),
     candidateNote: document.getElementById("tk-candidate-note"),
-    treeHeading: document.getElementById("tk-tree-heading"),
-    treeSubtitle: document.getElementById("tk-tree-subtitle"),
-    copyTreeBtn: document.getElementById("tk-copy-tree-btn"),
-    treeNotice: document.getElementById("tk-tree-notice"),
-    treeList: document.getElementById("tk-tree-list"),
     glossaryDialog: document.getElementById("tk-glossary-dialog"),
     glossaryHeading: document.getElementById("tk-glossary-couplet-heading"),
     glossaryMatched: document.getElementById("tk-glossary-matched"),
@@ -86,7 +76,6 @@
   };
 
   var state = {
-    view: INITIAL_VIEW === "tree" ? "tree" : "step",
     scope: "",
     sex: "",
     candidateSubjects: INITIAL_CANDIDATES,
@@ -97,10 +86,7 @@
     derivedRatios: [],
     matrixCatalogSig: "",
     matrixRegion: "all",
-    matrixTouched: false,
     stepData: null,
-    treeData: null,
-    treeCache: {},
     fullGlossaryTerms: null,
     requestSeq: 0,
     activeController: null,
@@ -176,19 +162,6 @@
     }
   }
 
-  function cancelInFlightRequest() {
-    state.requestSeq += 1;
-    if (state.activeController) {
-      try {
-        state.activeController.abort();
-      } catch (_err) {
-        // Ignore abort errors from already-settled controllers.
-      }
-      state.activeController = null;
-    }
-    setLoading(false);
-  }
-
   function showError(msg) {
     if (!els.error) return;
     if (!msg) {
@@ -205,7 +178,6 @@
     var params = new URLSearchParams();
     if (state.scope) params.set("scope", state.scope);
     if (state.sex) params.set("sex", state.sex);
-    if (state.view === "tree") params.set("view", "tree");
     if (state.candidateSubjects && state.candidateSubjects.length) {
       params.set("candidates", state.candidateSubjects.join(","));
     }
@@ -365,64 +337,6 @@
     }
     state.derivedRatios = Array.isArray(data.derived_ratios) ? data.derived_ratios : [];
     renderStepView();
-  }
-
-  function treeSignature() {
-    return [
-      state.scope,
-      state.sex,
-      state.candidateSubjects ? state.candidateSubjects.join(",") : "",
-    ].join("|");
-  }
-
-  function fetchTree() {
-    var sig = treeSignature();
-    if (state.treeCache[sig]) {
-      cancelInFlightRequest();
-      showError("");
-      state.treeData = state.treeCache[sig];
-      renderTreeView();
-      return Promise.resolve();
-    }
-    if (state.activeController) {
-      try {
-        state.activeController.abort();
-      } catch (_err) {
-        // Ignore abort errors from already-settled controllers.
-      }
-    }
-    var controller = typeof AbortController === "function" ? new AbortController() : null;
-    state.activeController = controller;
-    var seq = ++state.requestSeq;
-    setLoading(true);
-    showError("");
-    var payload = {
-      scope: state.scope,
-      sex: state.sex,
-      source_mode: "all",
-      include_unrecorded: false,
-    };
-    if (state.candidateSubjects) {
-      payload.candidate_subjects = state.candidateSubjects;
-    }
-    return postJson(TREE_URL, payload, controller ? controller.signal : null)
-      .then(function (data) {
-        if (seq !== state.requestSeq) return;
-        var safeData = data || {};
-        state.treeCache[sig] = safeData;
-        state.treeData = safeData;
-        renderTreeView();
-      })
-      .catch(function (err) {
-        if (seq !== state.requestSeq || (err && err.name === "AbortError")) return;
-        showError((err && err.message) || "Could not build the full bracketed key.");
-      })
-      .finally(function () {
-        if (state.activeController === controller) {
-          state.activeController = null;
-        }
-        if (seq === state.requestSeq) setLoading(false);
-      });
   }
 
   // --- Shared UI builders ---
@@ -1086,10 +1000,6 @@
     }
     els.matrixDetails.classList.remove("hidden");
 
-    if (!state.matrixTouched && window.innerWidth >= 1024) {
-      els.matrixDetails.open = true;
-    }
-
     if (els.matrixCount) {
       els.matrixCount.textContent = plural(catalog.length, "description", "descriptions");
     }
@@ -1350,139 +1260,6 @@
     renderCandidatesList(data);
   }
 
-  // --- Full bracketed tree rendering ---
-  function renderTreeLead(lead) {
-    var row = el("div", "tk-tree-lead");
-    if (!lead) return row;
-    var left = el("div", "tk-tree-lead-text");
-    left.appendChild(el("span", "tk-tree-code", lead.code || ""));
-    left.appendChild(el("span", "", lead.label || ""));
-    row.appendChild(left);
-
-    var dest = el("div", "tk-tree-dest");
-    if (lead.target_type === "couplet") {
-      var jumpBtn = el("button", "tk-jump-btn");
-      jumpBtn.type = "button";
-      jumpBtn.appendChild(el("span", "", "Couplet " + lead.target_couplet));
-      jumpBtn.appendChild(icon("fi-rr-angle-small-right"));
-      jumpBtn.addEventListener("click", function () {
-        var targetEl = document.getElementById("tk-couplet-" + lead.target_couplet);
-        if (!targetEl) return;
-        targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
-        targetEl.classList.add("is-highlighted");
-        window.setTimeout(function () {
-          targetEl.classList.remove("is-highlighted");
-        }, 1600);
-      });
-      dest.appendChild(jumpBtn);
-      dest.appendChild(el("span", "tk-muted", "(" + plural(Number(lead.species_count || 0), "species", "species") + ")"));
-    } else if (lead.target_type === "species" && lead.species) {
-      dest.appendChild(createSpeciesLink(lead.species, "tk-species-leaf"));
-    } else if (lead.target_type === "cluster" && lead.cluster) {
-      var det = el("details", "tk-cluster-details");
-      var sum = el("summary", "", "Unresolved group (" + plural(lead.cluster.length, "species", "species") + ")");
-      det.appendChild(sum);
-      var ul = el("ul", "tk-cluster-list");
-      lead.cluster.forEach(function (sp) {
-        var li = el("li", "");
-        li.appendChild(createSpeciesLink(sp, "tk-candidate-link"));
-        ul.appendChild(li);
-      });
-      det.appendChild(ul);
-      dest.appendChild(det);
-    }
-    row.appendChild(dest);
-    return row;
-  }
-
-  function renderTreeView() {
-    var data = state.treeData;
-    if (!data) return;
-
-    if (els.treeHeading) {
-      els.treeHeading.textContent = "Full bracketed key: " + (data.scope_label || "All taxa");
-    }
-    var subParts = [];
-    if (data.sex) subParts.push("Sex: " + data.sex);
-    if (data.diagnostics && data.diagnostics.couplet_count) {
-      subParts.push(plural(data.diagnostics.couplet_count, "couplet", "couplets"));
-    }
-    if (els.treeSubtitle) {
-      els.treeSubtitle.textContent = subParts.join(" · ");
-    }
-
-    clearNode(els.treeNotice);
-    clearNode(els.treeList);
-    if (els.treeNotice) els.treeNotice.classList.add("hidden");
-    if (els.copyTreeBtn) els.copyTreeBtn.classList.add("hidden");
-
-    if (data.too_large) {
-      if (els.treeNotice) {
-        els.treeNotice.classList.remove("hidden");
-        els.treeNotice.appendChild(el("p", "", data.message || "This scope exceeds the maximum size for a full bracketed key."));
-        var switchBtn = el("button", "btn-secondary", "Switch to Identify");
-        switchBtn.type = "button";
-        switchBtn.addEventListener("click", function () {
-          if (els.modeStepBtn) els.modeStepBtn.click();
-        });
-        els.treeNotice.appendChild(switchBtn);
-      }
-    } else if (data.empty) {
-      if (els.treeNotice) {
-        els.treeNotice.classList.remove("hidden");
-        els.treeNotice.appendChild(el("p", "", "No species with structured description or size records match this scope."));
-      }
-    } else {
-      if (data.plain_text && els.copyTreeBtn) {
-        els.copyTreeBtn.classList.remove("hidden");
-      }
-
-      if (data.single_species) {
-        if (els.treeNotice) {
-          els.treeNotice.classList.remove("hidden");
-          var p = el("p", "");
-          p.appendChild(document.createTextNode("Only one species with descriptions is present in this scope: "));
-          p.appendChild(createSpeciesLink(data.single_species, "tk-species-leaf"));
-          els.treeNotice.appendChild(p);
-        }
-      } else if (data.root_cluster) {
-        if (els.treeNotice) {
-          els.treeNotice.classList.remove("hidden");
-          els.treeNotice.appendChild(
-            el("p", "", "No single character separates the " + plural(data.root_cluster.length, "species", "species") + " in this scope.")
-          );
-        }
-      } else if (els.treeList) {
-        (data.couplets || []).forEach(function (c) {
-          if (!c) return;
-          var box = el("article", "tk-tree-couplet");
-          box.id = "tk-couplet-" + c.number;
-
-          var head = el("div", "tk-tree-couplet-head");
-          var title = el("div", "tk-tree-couplet-title");
-          title.appendChild(el("span", "tk-tree-num", String(c.number)));
-          title.appendChild(el("span", "", c.char_label || ""));
-          title.appendChild(createGlossaryButton(c.char_label || "", c.glossary));
-          head.appendChild(title);
-
-          if (!c.is_visible) {
-            var badges = el("div", "tk-badges");
-            badges.appendChild(el("span", "tk-pill tk-pill-amber", "Internal"));
-            head.appendChild(badges);
-          }
-          box.appendChild(head);
-
-          var leads = el("div", "tk-tree-leads");
-          if (c.lead_a) leads.appendChild(renderTreeLead(c.lead_a));
-          if (c.lead_b) leads.appendChild(renderTreeLead(c.lead_b));
-          box.appendChild(leads);
-
-          els.treeList.appendChild(box);
-        });
-      }
-    }
-  }
-
   // --- Glossary modal ---
   function renderGlossaryDefinitions(dlEl, items) {
     clearNode(dlEl);
@@ -1550,7 +1327,7 @@
       });
   }
 
-  // --- View switcher & event wiring ---
+  // --- Event wiring & hydration ---
   function readEmbeddedInitialStep() {
     var scriptEl = document.getElementById("tk-initial-step");
     if (!scriptEl) return null;
@@ -1564,42 +1341,6 @@
     }
   }
 
-  function setView(mode) {
-    state.view = mode === "tree" ? "tree" : "step";
-    var isTree = state.view === "tree";
-
-    if (els.stepView) {
-      els.stepView.classList.toggle("hidden", isTree);
-      els.stepView.hidden = isTree;
-    }
-    if (els.treeView) {
-      els.treeView.classList.toggle("hidden", !isTree);
-      els.treeView.hidden = !isTree;
-    }
-
-    if (els.modeStepBtn) {
-      els.modeStepBtn.classList.toggle("tab-segment-active", !isTree);
-      els.modeStepBtn.classList.toggle("tab-segment-inactive", isTree);
-      els.modeStepBtn.setAttribute("aria-selected", String(!isTree));
-    }
-
-    if (els.modeTreeBtn) {
-      els.modeTreeBtn.classList.toggle("tab-segment-active", isTree);
-      els.modeTreeBtn.classList.toggle("tab-segment-inactive", !isTree);
-      els.modeTreeBtn.setAttribute("aria-selected", String(isTree));
-    }
-
-    syncUrl();
-    if (isTree) {
-      fetchTree();
-    } else if (!state.stepData) {
-      fetchStep();
-    } else {
-      cancelInFlightRequest();
-      showError("");
-    }
-  }
-
   function onScopeOrOptionChange() {
     state.observations = [];
     state.skipped = [];
@@ -1609,14 +1350,9 @@
     state.matrixCatalogSig = "";
     state.matrixRegion = "all";
     state.stepData = null;
-    state.treeData = null;
     updateOptionsSummary();
     syncUrl();
-    if (state.view === "tree") {
-      fetchTree();
-    } else {
-      fetchStep();
-    }
+    fetchStep();
   }
 
   function init() {
@@ -1691,23 +1427,6 @@
       });
     }
 
-    if (els.modeStepBtn) {
-      els.modeStepBtn.addEventListener("click", function () {
-        setView("step");
-      });
-    }
-    if (els.modeTreeBtn) {
-      els.modeTreeBtn.addEventListener("click", function () {
-        setView("tree");
-      });
-    }
-
-    if (els.matrixDetails) {
-      els.matrixDetails.addEventListener("toggle", function () {
-        state.matrixTouched = true;
-      });
-    }
-
     if (els.matrixSearch) {
       els.matrixSearch.addEventListener("input", function () {
         renderMatrixPanel();
@@ -1717,30 +1436,6 @@
     if (els.candidateSearch) {
       els.candidateSearch.addEventListener("input", function () {
         if (state.stepData) renderCandidatesList(state.stepData);
-      });
-    }
-
-    if (els.copyTreeBtn) {
-      els.copyTreeBtn.addEventListener("click", function () {
-        if (!state.treeData || !state.treeData.plain_text) return;
-        var text = state.treeData.plain_text;
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-          navigator.clipboard
-            .writeText(text)
-            .then(function () {
-              clearNode(els.copyTreeBtn);
-              els.copyTreeBtn.appendChild(icon("fi-rr-check"));
-              els.copyTreeBtn.appendChild(el("span", "", "Copied"));
-              window.setTimeout(function () {
-                clearNode(els.copyTreeBtn);
-                els.copyTreeBtn.appendChild(icon("fi-rr-copy"));
-                els.copyTreeBtn.appendChild(el("span", "", "Copy key as text"));
-              }, 2000);
-            })
-            .catch(function () {
-              // Ignore clipboard rejection in restricted contexts.
-            });
-        }
       });
     }
 
@@ -1761,19 +1456,14 @@
       }
     });
 
-    if (state.view === "tree") {
-      setLoading(true);
-      fetchTree();
+    var embeddedStep = readEmbeddedInitialStep();
+    if (embeddedStep) {
+      setLoading(false);
+      showError("");
+      applyStepPayload(embeddedStep);
     } else {
-      var embeddedStep = readEmbeddedInitialStep();
-      if (embeddedStep) {
-        setLoading(false);
-        showError("");
-        applyStepPayload(embeddedStep);
-      } else {
-        setLoading(true);
-        fetchStep();
-      }
+      setLoading(true);
+      fetchStep();
     }
   }
 

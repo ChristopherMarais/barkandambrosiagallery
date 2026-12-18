@@ -9,7 +9,7 @@
 {% endblock %}
 
 {% block content %}
-<section id="taxonomy-key-page" class="tk-page" data-testid="taxonomy-key-page" data-step-url="{% url 'ai_key_step' %}" data-tree-url="{% url 'ai_key_tree' %}" data-glossary-url="{% url 'morphology_glossary' %}" data-initial-view="{{ initial_view }}" data-initial-candidates="{{ initial_candidates_csv }}">
+<section id="taxonomy-key-page" class="tk-page" data-testid="taxonomy-key-page" data-step-url="{% url 'ai_key_step' %}" data-glossary-url="{% url 'morphology_glossary' %}" data-initial-candidates="{{ initial_candidates_csv }}">
   <div class="page-title-row">
     <div class="tk-title-group">
       <h1 class="page-title">Identification key</h1>
@@ -133,18 +133,11 @@
         <span>Loading</span>
       </div>
     </div>
-
-    <div class="tk-toolbar-right">
-      <div class="tab-segmented-group tk-view-switch" role="tablist" aria-label="Key view mode" data-testid="tk-view-switch">
-        <button type="button" id="tk-mode-step" role="tab" aria-selected="{% if initial_view == 'step' %}true{% else %}false{% endif %}" class="tab-segment {% if initial_view == 'step' %}tab-segment-active{% else %}tab-segment-inactive{% endif %}" data-testid="tk-mode-step">Identify</button>
-        <button type="button" id="tk-mode-tree" role="tab" aria-selected="{% if initial_view == 'tree' %}true{% else %}false{% endif %}" class="tab-segment {% if initial_view == 'tree' %}tab-segment-active{% else %}tab-segment-inactive{% endif %}" data-testid="tk-mode-tree">Full tree</button>
-      </div>
-    </div>
   </div>
 
   <div id="tk-error" class="tk-alert-error hidden" role="alert" data-testid="tk-error"></div>
 
-  <div id="tk-step-view" class="tk-workspace{% if initial_view == 'tree' %} hidden{% endif %}" data-testid="tk-step-view">
+  <div id="tk-step-view" class="tk-workspace" data-testid="tk-step-view">
     <div class="tk-main-col">
       <div id="tk-selected-bar" class="tk-selected-bar hidden" aria-label="Selected descriptions" data-testid="tk-selected-bar"></div>
 
@@ -198,24 +191,6 @@
         <p id="tk-candidate-note" class="tk-muted hidden"></p>
       </div>
     </aside>
-  </div>
-
-  <div id="tk-tree-view" class="tk-tree-panel{% if initial_view != 'tree' %} hidden{% endif %}" data-testid="tk-tree-view">
-    <div class="tk-tree-toolbar">
-      <div>
-        <h2 id="tk-tree-heading" class="section-heading tk-tree-heading">Full bracketed key</h2>
-        <p id="tk-tree-subtitle" class="tk-muted"></p>
-      </div>
-      <div class="tk-action-group">
-        <button type="button" id="tk-copy-tree-btn" class="btn-secondary hidden" data-testid="tk-copy-tree-btn">
-          <i class="fi fi-rr-copy" aria-hidden="true"></i>
-          <span>Copy key as text</span>
-        </button>
-      </div>
-    </div>
-
-    <div id="tk-tree-notice" class="tk-alert-notice hidden" data-testid="tk-tree-notice"></div>
-    <div id="tk-tree-list" class="tk-tree-list" data-testid="tk-tree-list"></div>
   </div>
 
   <dialog id="tk-glossary-dialog" class="page-info-dialog" data-testid="tk-glossary-dialog" aria-labelledby="tk-glossary-title">

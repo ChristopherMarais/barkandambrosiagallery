@@ -47,7 +47,7 @@ UPLOAD, UPDATE, BULK_VALIDATE, PREDICTIONS, SPECIES = "upload", "update", "bulk_
 TAXONOMY_BROWSE, TAXONOMY_DOWNLOAD, FACTS_VOTE, FACTS_COMMENT = (
     "taxonomy_browse", "taxonomy_download", "facts_vote", "facts_comment",
 )
-AI_IDENTIFY, AI_KEEP_PHOTO, AI_KEY = "ai_identify", "ai_keep_photo", "ai_key"
+AI_IDENTIFY, AI_KEEP_PHOTO = "ai_identify", "ai_keep_photo"
 GAME_PLAY, GAME_FLAG, GAME_STATISTICS, GAME_UNLOCKS, GAME_EXPERTISE, GAME_HISTORY, GAME_ADMIN = (
     "game_play", "game_flag", "game_statistics", "game_unlocks", "game_expertise", "game_history", "game_admin",
 )
@@ -81,7 +81,7 @@ SECTION_LABELS = {"images": "Images", "taxonomy": "Taxonomy", "ai": "AI", "game"
 TAB_LABELS = {
     ("images", "browse"): "Image browser", ("images", "annotate"): "Annotate", ("images", "bulk_validate"): "Multi-validate",
     ("images", "data"): "Data", ("taxonomy", "browse"): "Taxonomy browser", ("taxonomy", "edit"): "Edit",
-    ("taxonomy", "data"): "Data", ("ai", "identify"): "Identify", ("ai", "key"): "Key", ("ai", "predictions"): "Data",
+    ("taxonomy", "data"): "Data", ("ai", "identify"): "Identify", ("ai", "predictions"): "Data",
     ("game", "play"): "Play", ("game", "statistics"): "Statistics", ("game", "unlocks"): "Unlocks",
     ("game", "expertise"): "Expertise", ("game", "history"): "History", ("game", "settings"): "Settings",
     ("account", "data"): "My data", ("account", "access_requests"): "Requests", ("account", "site_notice"): "Notice",
@@ -165,8 +165,6 @@ SWITCHES = (
            "ai", "identify", VISITORS, PUBLIC),
     Switch(AI_KEEP_PHOTO, "Keep uploaded AI photos", "Save submitted AI photos (unvalidated) when the person allows it.",
            "ai", "identify", VISITORS, PUBLIC),
-    Switch(AI_KEY, "Identification key", "Use the interactive bifurcating identification key.",
-           "ai", "key", TICKED, SITE_TOOLS, site_tool=True),
     Switch(PREDICTIONS, "Model predictions", "Upload AI model predictions for many images.",
            "ai", "predictions", TICKED, SITE_TOOLS, site_tool=True),
     Switch(GAME_PLAY, "Play the game", "Play Beetle Detective, Orientation, Morphology, and Fact Check.",

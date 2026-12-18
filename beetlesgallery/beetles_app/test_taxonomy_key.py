@@ -163,28 +163,28 @@ class KeyAccessAndNavTests(PageBehaviourCase):
         for phase in ("Phase 1", "Phase 2", "Phase 3", "Phase 4"):
             self.assertIn(phase, html)
 
-    def test_superuser_can_grant_and_revoke_ai_key_switch_for_non_superuser(self):
+    def test_legacy_ai_key_area_grant_does_not_open_key_for_non_superuser(self):
         ai_section = site_sections.BY_KEY["ai"]
-        self.assertNotIn(areas.AI_KEY, areas.requestable())
+        self.assertNotIn("ai_key", areas.BY_KEY)
+        self.assertNotIn("ai_key", areas.requestable())
 
-        AreaGrant.objects.create(user=self.user, area=areas.AI_KEY, allowed=True, granted_by=self.superuser)
-        granted_user = User.objects.get(pk=self.user.pk)
-        self.assertEqual([t.key for t in site_sections.visible_tabs(ai_section, granted_user)], ["identify", "key"])
+        AreaGrant.objects.create(user=self.user, area="ai_key", allowed=True, granted_by=self.superuser)
+        AreaGrant.objects.create(user=self.staff, area="ai_key", allowed=True, granted_by=self.superuser)
+        for non_su in (User.objects.get(pk=self.user.pk), User.objects.get(pk=self.staff.pk)):
+            self.assertEqual([t.key for t in site_sections.visible_tabs(ai_section, non_su)], ["identify"])
+            self.client.force_login(non_su)
+            classify_html = self.client.get(reverse("tool_classify")).content.decode("utf-8")
+            self.assertNotIn('data-testid="tab-ai-key"', classify_html)
+            self.assertNotIn('data-testid="sidenav-tab-ai-key"', classify_html)
+            self.assertEqual(self.client.get(self.key_url).status_code, 403)
+            self.assertEqual(self.client.post(self.step_url, data="{}", content_type="application/json").status_code, 403)
+            self.assertEqual(self.client.get(self.tree_url).status_code, 403)
 
-        self.client.force_login(granted_user)
-        page = self.client.get(self.key_url)
-        self.assertEqual(page.status_code, 200)
-        self.assertIn('data-testid="tab-ai-key"', page.content.decode("utf-8"))
+        self.client.force_login(self.superuser)
+        self.assertEqual([t.key for t in site_sections.visible_tabs(ai_section, self.superuser)], ["identify", "key", "predictions"])
+        self.assertEqual(self.client.get(self.key_url).status_code, 200)
         self.assertEqual(self.client.post(self.step_url, data="{}", content_type="application/json").status_code, 200)
         self.assertEqual(self.client.get(self.tree_url).status_code, 200)
-
-        AreaGrant.objects.filter(user=self.user, area=areas.AI_KEY).delete()
-        revoked_user = User.objects.get(pk=self.user.pk)
-        self.assertEqual([t.key for t in site_sections.visible_tabs(ai_section, revoked_user)], ["identify"])
-        self.client.force_login(revoked_user)
-        self.assertEqual(self.client.get(self.key_url).status_code, 403)
-        self.assertEqual(self.client.post(self.step_url, data="{}", content_type="application/json").status_code, 403)
-        self.assertEqual(self.client.get(self.tree_url).status_code, 403)
 
 
 class KeyBuilderEngineTests(PageBehaviourCase):
