@@ -134,7 +134,7 @@ class TeamGridTests(HomeTestCase):
     def test_name_and_role_sit_on_one_line(self):
         page = self.team_page()
         self.assertIn("Christopher Marais", page)
-        self.assertIn("Co-Lead Full Stack Developer", page)
+        self.assertIn("Lead Full Stack Developer", page)
 
     def test_icons_are_24px_in_a_44px_hit_area_with_no_separators(self):
         page = self.team_page()
