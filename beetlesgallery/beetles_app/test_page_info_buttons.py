@@ -87,8 +87,9 @@ class SharedInfoButtonIncludeTests(SimpleTestCase):
         self.assertEqual(btn["attrs"].get("title"), "How this page works")
         self.assertEqual(btn["visible_text"], "")
         classes = set(btn["attrs"].get("class", "").split())
-        for expected in ("btn-secondary", "btn-info-icon", "h-9", "w-9", "p-0", "justify-center", "hit-area"):
+        for expected in ("btn-info-icon", "hit-area"):
             self.assertIn(expected, classes)
+        self.assertNotIn("btn-secondary", classes)
         self.assertEqual(len(btn["children"]), 1)
         icon_tag, icon_attrs = btn["children"][0]
         self.assertEqual(icon_tag, "i")

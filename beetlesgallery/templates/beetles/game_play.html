@@ -351,6 +351,8 @@
   :is(#game, #lightbox, #recap) :is(button:not(:disabled), .rank-row):active, :is(#game, #lightbox, #recap) :is(button, .rank-row).pressed { filter: brightness(0.9); }
   .icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 2.75rem; height: 2.75rem; border-radius: 0.75rem; color: #374151; }
   .icon-btn:active { background: #f3f4f6; }
+  #open-help { border: 0; background: transparent; box-shadow: none; border-radius: 9999px; color: #4b5563; transition: background-color 0.15s, color 0.15s; }
+  #open-help:hover, #open-help:focus-visible { background: #f3f4f6; color: #111827; }
   /* Flag a bad photo: always on the photo itself, bottom left, so nobody has to hunt for it. The same icon-button
      look as the detail page's Flag (#play-flag: it used to be a pale pill with small text, easy to miss on the
      photo): a solid 40px circle, gray-700 icon, no label (its name is in the aria-label and title). */

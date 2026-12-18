@@ -46,9 +46,9 @@
         <i class="fi fi-rr-check mg-goal-check"{% if not goal_met %} hidden{% endif %} aria-hidden="true"></i>
       </span>
       <button type="button" id="mg-history-btn" data-testid="mg-history-btn"
-        class="btn-secondary btn-info-icon h-9 w-9 p-0 justify-center hit-area" aria-haspopup="dialog" aria-controls="mg-history-dialog"
+        class="btn-secondary h-9 w-9 p-0 justify-center shrink-0 hit-area" aria-haspopup="dialog" aria-controls="mg-history-dialog"
         title="Your morphology stats and history" aria-label="Your morphology stats and history">
-        <i class="fi fi-rr-stats text-base" aria-hidden="true"></i>
+        <i class="fi fi-rr-stats text-base leading-none" aria-hidden="true"></i>
       </button>
       {% include "beetles/includes/info_button.html" with dialog_id="mg-info-dialog" btn_id="mg-info-btn" testid="mg-info-btn" label="How Morphology works" %}
     </div>

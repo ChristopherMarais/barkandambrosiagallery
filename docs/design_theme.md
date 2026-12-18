@@ -63,7 +63,7 @@ Always pick button classes from `beetlesgallery/static/css/input.css` by **role*
 - **Form inputs:** `rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-gray-900`; selects use `.select-chevron`; file inputs use `beetles/includes/drop_zone.html`.
 - **Focus rings:** rely on the global `:focus-visible` rule in `input.css` (2px `gray-600`, 2px offset). Never add `outline-none`, `outline-hidden`, or custom `focus:ring-*` overrides.
 - **Touch targets:** add `.hit-area` (44×44px minimum coarse-pointer hit area) on every small link or icon button.
-- **Page info / "How it works" buttons:** complex pages (Taxonomy browser, Edit taxonomy, Image browser, Annotate, Multi-validate, AI identification, Play home) place a single uniform icon-only `.btn-secondary` square button (`h-9 w-9 p-0 justify-center hit-area` with `fi-rr-info`, `title` and `aria-label`, no visible text label) beside `<h1 class="page-title">` that opens a standardized modal panel instead of navigating away or printing multi-sentence helper paragraphs on the page.
+- **Page info / "How it works" buttons:** complex pages (Taxonomy browser, Edit taxonomy, Image browser, Annotate, Multi-validate, AI identification, Play home) place a single uniform borderless icon-only `.btn-info-icon hit-area` button (`fi-rr-info`, `title` and `aria-label`, no visible text label or outer box at rest, subtle circular hover tint) beside `<h1 class="page-title">` that opens a standardized modal panel instead of navigating away or printing multi-sentence helper paragraphs on the page.
 - **Filter panels:** selecting checkboxes or dropdown options inside a filter panel should stage the filter and apply when the user clicks **Apply** (never auto-reloading mid-selection).
 
 ---
