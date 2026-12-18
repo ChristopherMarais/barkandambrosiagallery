@@ -17,10 +17,10 @@ from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from .knowledge_glance import LOOKS_ORDER, Glances
-from .knowledge_shared import COLUMNS, KINDS, TRAIT, Shared, is_placeholder_name
+from .knowledge_shared import COLUMNS, KINDS, NEGATIVE_PREDICATES, TRAIT, Shared, is_placeholder_name
 from .knowledge_load import RANKS, SECTIONS
 from .knowledge_models import (
-    KnowledgeComment, KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeSource, KnowledgeTaxon,
+    KnowledgeComment, KnowledgeConflict, KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeSource, KnowledgeTaxon,
     KnowledgeVote, TaxonEditLock,
 )
 from .knowledge_people import Refused, can_edit_section, is_editor, opened, shown_name
@@ -621,12 +621,17 @@ def refresh_groups(subjects, looks):
     for ranks in Taxon.objects.filter(valid_species_id__in=ids).values_list(*RANKS).distinct():
         groups.update(f"{rank}:{name}" for rank, name in zip(RANKS, ranks) if name)
     members = defaultdict(list)
+    daughter_groups = defaultdict(set)
     for species_id, sci_name, *ranks in Taxon.objects.values_list("valid_species_id", "scientific_name", *RANKS):
         if not species_id or is_placeholder_name(sci_name):
             continue
-        for rank, name in zip(RANKS, ranks):
-            if f"{rank}:{name}" in groups:
-                members[f"{rank}:{name}"].append(f"species:{species_id}")
+        present = [(rank, name) for rank, name in zip(RANKS, ranks) if name]
+        for idx, (rank, name) in enumerate(present):
+            parent_subj = f"{rank}:{name}"
+            if parent_subj in groups:
+                members[parent_subj].append(f"species:{species_id}")
+                for sub_rank, sub_name in present[idx + 1:]:
+                    daughter_groups[parent_subj].add(f"{sub_rank}:{sub_name}")
     boxes = dict(KnowledgeTaxon.objects.filter(pk__in={s for some in members.values() for s in some}).values_list("subject", "glance"))
     _name_continents(boxes.values())
     glances, taxa = Glances(), KnowledgeTaxon.objects.in_bulk(groups)
@@ -637,12 +642,13 @@ def refresh_groups(subjects, looks):
     # Reading the morphology of every species of a subfamily takes seconds: only where it changed
     before = {subject: taxa[subject].glance.get("shared") if subject in taxa else None for subject in groups}
     reread = {subject for subject in groups if before[subject] is None or not members[subject].keys().isdisjoint(looks)}
-    shared = _shared(members, reread)
+    shared = _shared(members, reread, daughter_groups=daughter_groups)
     for subject in groups:
+        d_groups = daughter_groups.get(subject)
         new = glances.group(subject, members[subject].values())
-        new["shared"] = shared.lists(members[subject])
+        new["shared"] = shared.lists(members[subject], daughter_subjects=d_groups)
         if subject in reread:
-            traits = shared.traits(members[subject])
+            traits = shared.traits(members[subject], daughter_subjects=d_groups)
         else:
             total_sp = len(members[subject])
             traits = [
@@ -662,14 +668,81 @@ def refresh_groups(subjects, looks):
     transaction.on_commit(taxonomy_cache.bump_facts_version)
 
 
-def _shared(members, reread):
-    """A Shared with the facts of the species in these groups, and their morphology for the groups in ``reread``."""
+def _live_contested_and_sourced(subjects):
+    """Bulk-load live contested fact IDs (contradicting evidence, unsettled conflicts, unresolved flags,
+    contested Fact Check signals) and supporting evidence fact IDs for ``subjects``."""
+    from . import knowledge
+
+    subjs = list(subjects)
+    if not subjs:
+        return set(), set()
+    resolved_ids = set(
+        KnowledgeEdit.objects.filter(
+            subject__in=subjs,
+            kind__in=(Kind.CORRECT, Kind.VALIDATE),
+            status__in=LIVE,
+        ).values_list("fact_id", flat=True)
+    )
+    contested = set()
+    for fid, edit_id in (
+        KnowledgeEvidence.objects.filter(fact__subject__in=subjs, fact__in_release=True, supports=False)
+        .values_list("fact_id", "edit_id")
+        .distinct()
+    ):
+        if edit_id is None and fid in resolved_ids:
+            continue
+        contested.add(fid)
+    removed_ids = set(
+        KnowledgeEdit.objects.filter(subject__in=subjs, kind=Kind.REMOVE, status=Status.ACCEPTED)
+        .values_list("fact_id", flat=True)
+    )
+    for fa, fb in KnowledgeConflict.objects.filter(subject__in=subjs).values_list("facts_a", "facts_b"):
+        fa = [fid for fid in (fa or ()) if fid]
+        fb = [fid for fid in (fb or ()) if fid]
+        if (fa and removed_ids.issuperset(fa)) or (fb and removed_ids.issuperset(fb)):
+            continue
+        for fid in fa + fb:
+            if fid not in removed_ids:
+                contested.add(fid)
+    contested.update(knowledge._flagged_facts_qs().filter(subject__in=subjs).values_list("pk", flat=True).distinct())
+    cand_fids = list(
+        KnowledgeFact.objects.filter(subject__in=subjs, in_release=True).values_list("fact_id", flat=True)
+    )
+    for fid, sig in knowledge.game_signals(cand_fids).items():
+        if sig.get("status") == "contested":
+            contested.add(fid)
+    sourced = set(
+        KnowledgeEvidence.objects.filter(fact__subject__in=subjs, fact__in_release=True, supports=True)
+        .values_list("fact_id", flat=True)
+        .distinct()
+    )
+    return contested, sourced
+
+
+def _shared(members, reread, *, daughter_groups=None):
+    """A Shared with the facts of the species (and intermediate daughter groups) in these groups,
+    plus morphology for the groups in ``reread``."""
+    daughter_groups = daughter_groups or {}
     shared = Shared()
-    for groups, predicates in ((members, list(KINDS)), (reread, [TRAIT])):
-        species = sorted({s for subject in groups for s in members[subject]})
-        for start in range(0, len(species), CHUNK):
-            for fact in _read_now(species[start:start + CHUNK], predicates):
-                shared.add(*fact)
+    all_subjects = set()
+    for subject in members:
+        all_subjects.update(members[subject])
+        all_subjects.update(daughter_groups.get(subject, ()))
+    for start in range(0, len(all_subjects), CHUNK):
+        chunk = sorted(all_subjects)[start:start + CHUNK]
+        contested, sourced = _live_contested_and_sourced(chunk)
+        shared.mark_contested(contested)
+        shared.mark_sourced(sourced)
+
+    list_preds = [*KINDS, *NEGATIVE_PREDICATES, "occurs_in"]
+    for groups, predicates in ((members, list_preds), (reread, [TRAIT])):
+        scope = sorted(
+            {s for subject in groups for s in members[subject]}
+            | {dg for subject in groups for dg in daughter_groups.get(subject, ())}
+        )
+        for start in range(0, len(scope), CHUNK):
+            for fact in _read_now(scope[start:start + CHUNK], predicates):
+                shared.add_row(fact)
     return shared
 
 
@@ -694,7 +767,8 @@ def _name_continents(boxes):
 
 def _glances(subjects, looks):
     """A Glances with everything the boxes of these taxa are made of."""
-    glances = Glances()
+    contested, sourced = _live_contested_and_sourced(subjects)
+    glances = Glances(contested_fact_ids=contested, sourced_fact_ids=sourced)
     places = {}
     for fact in facts_of(subjects, section__in=[S.HOSTS, S.FUNGI, S.ORGANISMS, S.PLACES]):
         _give(glances, fact)
