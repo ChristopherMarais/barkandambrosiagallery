@@ -31,11 +31,15 @@
         </div>
         <div>
           <dt>Filter by description</dt>
-          <dd>Open <strong>Filter by description</strong> to jump straight to any body-part description or enter a body measurement you can already see on your beetle, in any order. Pick one or two clear features you notice first, then use the guided questions above to let the key ask for the sharpest remaining split among the likely species. Entering body, pronotum, elytra, or declivity measurements in <strong>Size</strong> automatically calculates the ratios and comparisons used by the key. You can combine both at any step, and every selection appears in the bar above where you can remove it with one click.</dd>
+          <dd>Open <strong>Filter by description</strong> to jump straight to any body-part description or enter a body measurement you can already see on your beetle, in any order. Pick one or two clear features you notice first, then use the guided questions above to let the key ask for the sharpest remaining split among the likely species. Entering body, pronotum, elytra, or declivity measurements in <strong>Size</strong> automatically calculates the ratios and comparisons used by the key, with each ratio labeled explicitly (such as pronotum length / width or declivity / elytra length). You can combine both at any step, and every selection appears in the bar above where you can remove it with one click.</dd>
+        </div>
+        <div>
+          <dt>Probabilistic confidence &amp; impact</dt>
+          <dd>Every choice you pick appears in <strong>Picked choices &amp; impact</strong> with its share of the outcome, how many species it narrows out, a toggle to pause or re-enable it, and a confidence bar from 0% to 100%. Lowering confidence on an uncertain couplet smoothly deflates its influence in the Bayesian ranking so you can test how sensitive the prediction is to each observation.</dd>
         </div>
         <div>
           <dt>Soft mismatch recovery</dt>
-          <dd>Missing literature records never eliminate a species. If selected descriptions conflict, the closest candidates remain ranked with differing descriptions noted and suspected choices highlighted in amber so you can clear them with one click.</dd>
+          <dd>Missing literature records never eliminate a species. If selected descriptions conflict, the closest candidates remain ranked with differing descriptions noted and suspected choices highlighted in amber so you can lower their confidence, toggle them off, or clear them with one click.</dd>
         </div>
         <div>
           <dt>Morphology glossary</dt>
@@ -146,6 +150,21 @@
       <div id="tk-result-card" class="card tk-result-card hidden" data-testid="tk-result-card"></div>
 
       <div id="tk-couplet-card" class="card tk-couplet-card hidden" data-testid="tk-couplet-card"></div>
+
+      <details id="tk-choices-panel" class="card tk-choices-card hidden" data-testid="tk-choices-panel">
+        <summary class="tk-choices-summary">
+          <span class="tk-choices-summary-left">
+            <i class="fi fi-rr-list-check" aria-hidden="true"></i>
+            <span>Picked choices &amp; impact</span>
+            <span id="tk-choices-count-pill" class="tk-pill tk-pill-neutral" data-testid="tk-choices-count"></span>
+          </span>
+          <span class="tk-choices-summary-right">
+            <span id="tk-choices-summary-hint" class="tk-muted"></span>
+            <i class="fi fi-rr-angle-small-down tk-chevron" aria-hidden="true"></i>
+          </span>
+        </summary>
+        <div id="tk-choices-body" class="tk-choices-body" data-testid="tk-choices-body"></div>
+      </details>
 
       <details id="tk-matrix-details" class="card tk-matrix-card hidden" data-testid="tk-matrix-panel">
         <summary class="tk-matrix-summary">
