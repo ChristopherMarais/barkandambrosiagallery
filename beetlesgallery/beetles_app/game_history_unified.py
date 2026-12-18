@@ -113,7 +113,7 @@ def orient_row(ans):
         else:
             headline = f"{choice_label} · {amount}"
         return {"verdict": "wrong", "headline": headline, "game": pill}
-    headline = f"{choice_label} · {amount} so far" if earned > 0 else f"{choice_label} · Not checked yet"
+    headline = f"{choice_label} · {amount} so far" if earned > 0 else f"{choice_label} · In review"
     return {"verdict": "none", "headline": headline, "game": pill}
 
 
@@ -139,7 +139,7 @@ def morph_locate_row(ans):
     if ans.pin_hit is False:
         return {"verdict": "wrong", "headline": f"{label} · {amount}", "game": pill}
     open_label = f"{part} pin review" if is_review else f"{part} pin"
-    headline = f"{open_label} · {amount} so far" if earned > 0 else f"{open_label} · Not checked yet"
+    headline = f"{open_label} · {amount} so far" if earned > 0 else f"{open_label} · In review"
     return {"verdict": "none", "headline": headline, "game": pill}
 
 
@@ -166,7 +166,7 @@ def morph_pair_row(ans):
         return {"verdict": "right", "headline": f"{label} · {amount}", "game": pill}
     if ans.right is False:
         return {"verdict": "wrong", "headline": f"{label} · {amount}", "game": pill}
-    headline = f"{label} · {amount} so far" if earned > 0 else f"{label} · Not checked yet"
+    headline = f"{label} · {amount} so far" if earned > 0 else f"{label} · In review"
     return {"verdict": "none", "headline": headline, "game": pill}
 
 
@@ -184,7 +184,7 @@ def fact_row(ans):
         return {"verdict": "right", "headline": f"{topic} · {amount}", "game": pill}
     if ans.proof is False or ans.right is False:
         return {"verdict": "wrong", "headline": f"{topic} · {amount}", "game": pill}
-    headline = f"{topic} · {amount} so far" if earned > 0 else f"{topic} · Not checked yet"
+    headline = f"{topic} · {amount} so far" if earned > 0 else f"{topic} · In review"
     return {"verdict": "none", "headline": headline, "game": pill}
 
 

@@ -86,7 +86,7 @@ class IdentificationTests(ReviewCase):
         review = self.classify(roi, AFFINIS)
         self.assertEqual((review["verdict"], review["points"]["basis"], review["classify"]["truth"]),
                          (None, "agreement", None))
-        self.assertEqual(review["headline"], "Not checked yet")
+        self.assertEqual(review["headline"], "In review")
         self.assertEqual(review["classify"]["players"], 1)
         genus, species = review["classify"]["ranks"][2:]
         self.assertEqual(genus["players"], {"name": "Xyleborus", "sure": 100, "agrees": True, "votes": 1, "experts": 0})
@@ -213,7 +213,7 @@ class OddOneOutTests(ReviewCase):
                          ("Xyleborus", 95, True, False))
         self.assertEqual((cells[3]["ai"]["in"], cells[3]["pays"]), (False, True))   # picking that one would pay
         self.assertEqual((cells[1]["validated"], cells[1]["name"]), (False, ""))
-        self.assertEqual(review["headline"], "Not checked yet")
+        self.assertEqual(review["headline"], "In review")
         self.assertIsNone(review["celebrate"])
 
     def test_a_skip_gives_nothing_away(self):
@@ -301,5 +301,5 @@ class ConfettiTests(ReviewCase):
         AnswerPoints.objects.create(answer=answer, points=9.5, basis=AnswerPoints.Basis.CONSENSUS,
                                     detail={"agreement": {"species": 0.8}, "participation": 0.5})
         review = game_answer_review.past(rnd, 0)
-        self.assertEqual(review["headline"], "Not checked yet · +9 pts so far")
+        self.assertEqual(review["headline"], "In review · +9 pts so far")
         self.assertEqual(review["celebrate"], {"kind": "players", "size": game_answer_review.confetti_size(9), "colour": "purple"})

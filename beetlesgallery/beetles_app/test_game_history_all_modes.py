@@ -278,7 +278,7 @@ class AllEightModesFilterTests(AllModesHistoryCase):
                 ("right", "Dorsal · +2 pts"),
                 ("wrong", "Lateral (expected Dorsal) · −4.5 pts"),
                 ("none", "Ventral · +1 pt so far"),
-                ("none", "Unclear · Not checked yet"),
+                ("none", "Unclear · In review"),
                 ("none", "Skipped · 0 pts"),
             ],
         )
@@ -363,7 +363,7 @@ class AllEightModesFilterTests(AllModesHistoryCase):
             [
                 ("right", "Pronotum shape: quadrate · +20 pts"),
                 ("wrong", "Frons surface: concave · −5 pts"),
-                ("none", "Elytra · Not checked yet"),
+                ("none", "Elytra · In review"),
             ],
         )
         html = res.content.decode()
