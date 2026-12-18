@@ -2168,14 +2168,28 @@ def _cell_accuracy(cell):
 @area_required(GAME_ADMIN, on_denied="404")
 def game_settings(request):
     """
-    Game admin switch: the game's settings page, in two sections. "Review game labels" (open reports, players, label
-    proposals) and "Unlocks" (grant players unlocks). Each section checks its own permission.
+    Game admin switch: the game's settings page, with "Review game labels" (open reports, players, label
+    proposals), "Unlocks" (grant players unlocks), and superuser-only "Expertise metrics".
     """
     if not has_area(request.user, GAME_ADMIN):
         raise Http404("Not found")
     if request.method == "POST":   # the only form that posts here: one player's unlocks
         return _save_unlocks(request)
-    return render(request, "beetles/game_settings.html", {**_review_context(request), **_unlocks_context(request)})
+    context = {**_review_context(request), **_unlocks_context(request)}
+    if request.user.is_superuser:
+        context["expertise_metrics"] = _expertise_metrics_context(request)
+    return render(request, "beetles/game_settings.html", context)
+
+
+def _expertise_metrics_context(request):
+    """Superuser-only cross-mode expertise thresholds, summary counts, and paginated player table."""
+    data = game_trust.superuser_expertise_metrics()
+    return {
+        "thresholds": data["thresholds"],
+        "summary": data["summary"],
+        "players": Paginator(data["players"], REVIEW_PER_PAGE).get_page(request.GET.get("expertise_page")),
+        "players_total": data["players_total"],
+    }
 
 
 @area_required(GAME_PLAY)
@@ -2267,7 +2281,11 @@ def _review_context(request):
         "only_trusted": only_trusted,
         "rounds": GameRound.objects.count(),
         "answers": GameAnswer.objects.count(),
-        "per_species": game_trust.per_species(), "children_share": game_trust.children_share(),
+        "per_species": game_trust.per_species(),
+        "children_share": game_trust.children_share(),
+        "min_judged": int(game.game_setting("GAME_TRUST_MIN_JUDGED", 10)),
+        "min_accuracy": game_trust.min_accuracy(),
+        "siblings": int(game.game_setting("GAME_TRUST_SIBLINGS", 2)),
     }
 
 
