@@ -306,6 +306,39 @@ class UnlockOrderAndShuffleEcosystemTests(GameCase):
         PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 30000.0, "rating": 0.95, "accuracy": 0.95, "judged": 150})
         self.assertEqual(next_line(), "Top level")
 
+    def test_game_unlocks_level_bar_renders_developmental_stage_transitions(self):
+        self.client.force_login(self.user)
+
+        def unlocks_bar_line():
+            html = self.client.get(reverse("game_unlocks")).content.decode()
+            m = re.search(r'data-testid="level-progress-detail"[^>]*>(.*?)</p>', html, re.S)
+            self.assertIsNotNone(m)
+            return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", m.group(1))).strip()
+
+        # Level 1 (Egg, 6 pts) -> "44 pts to hatch"
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 6.0, "rating": 0.0, "accuracy": None, "judged": 0})
+        self.assertEqual(unlocks_bar_line(), "44 pts to hatch")
+
+        # Level 2 (Larva, 106 pts, 0 checks) -> includes points, accuracy, checks + "to pupate"
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 106.0, "rating": 0.0, "accuracy": None, "judged": 0})
+        self.assertEqual(unlocks_bar_line(), "44 pts + 50% accuracy + 10 more checks to pupate")
+
+        # Level 2 short only on accuracy -> "50% accuracy to pupate"
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 200.0, "rating": 0.1, "accuracy": 0.30, "judged": 15})
+        self.assertEqual(unlocks_bar_line(), "50% accuracy to pupate")
+
+        # Level 2 short only on checks -> "8 more checks to pupate"
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 200.0, "rating": 0.5, "accuracy": 1.0, "judged": 2})
+        self.assertEqual(unlocks_bar_line(), "8 more checks to pupate")
+
+        # Level 3 (Pupa, 200 pts, 60% acc, 20 checks) -> "200 pts to eclose"
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 200.0, "rating": 0.5, "accuracy": 0.60, "judged": 20})
+        self.assertEqual(unlocks_bar_line(), "200 pts to eclose")
+
+        # Level 9 (Colony founder, 24880 pts, 95% acc, 160 checks) -> "120 pts until crowned the king"
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 24880.0, "rating": 0.90, "accuracy": 0.95, "judged": 160})
+        self.assertEqual(unlocks_bar_line(), "120 pts until crowned the king")
+
 
 class ClassicCheckRatioExpertStepDownTests(GameCase):
     """Classic game.check_ratio steps down to GAME_CHECK_RATIO_EXPERT (0.10) for proven experts."""
