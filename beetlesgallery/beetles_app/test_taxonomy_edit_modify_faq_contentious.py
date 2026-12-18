@@ -151,6 +151,38 @@ class ModifyWordingAndEditFaqTests(KnowledgeCase):
             ).exists()
         )
 
+    def test_add_source_page_field_is_labeled_optional_and_saves_when_blank(self):
+        resp = self.client.get(reverse("fact_card", args=["f1"]), {"edit": "1"})
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode("utf-8")
+        self.assertIn("Page (optional)", html)
+
+        add_form = self.client.get(reverse("fact_add"), {"taxon": "species:T-1", "predicate": "has_host"})
+        self.assertEqual(add_form.status_code, 200)
+        self.assertContains(add_form, "Page (optional)")
+
+        # Adding a source with blank page ("where") succeeds cleanly
+        save_res = self.client.post(
+            reverse("fact_edit", args=["f1"]) + "?edit=1",
+            {
+                "kind": "source",
+                "source": "https://example.org/new-beetle-study",
+                "citation": "Smith, A. 2024. Host records of bark beetles. Journal of Entomology 12: 1-20.",
+                "where": "",
+                "note": "",
+            },
+        )
+        self.assertEqual(save_res.status_code, 200)
+        self.assertContains(save_res, "Saved.")
+        self.assertTrue(
+            KnowledgeEdit.objects.filter(
+                fact_id="f1",
+                kind=KnowledgeEdit.Kind.SOURCE,
+                status=KnowledgeEdit.Status.ACCEPTED,
+                where="",
+            ).exists()
+        )
+
     def test_taxonomy_edit_info_modal_renders_collapsible_how_to_edit_faq(self):
         edit_res = self.client.get(reverse("taxonomy_edit"))
         self.assertEqual(edit_res.status_code, 200)

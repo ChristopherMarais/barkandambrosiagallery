@@ -32,7 +32,7 @@
     <details class="kg-more-boxes"{% if draft.source or draft.citation or draft.where %} open{% endif %}><summary>One source for all new facts</summary>
       <label class="kg-field"><span>Source</span><input name="source" value="{{ draft.source }}" maxlength="1000" placeholder="DOI or web address"></label>
       <label class="kg-field"><span>Citation</span><input name="citation" value="{{ draft.citation }}" maxlength="1500" placeholder="Authors, year, title, journal"></label>
-      <label class="kg-field"><span>Page</span><input name="where" value="{{ draft.where }}" maxlength="120" placeholder="p. 12"></label>
+      <label class="kg-field"><span>Page (optional)</span><input name="where" value="{{ draft.where }}" maxlength="120" placeholder="p. 12"></label>
     </details>
     <div class="kg-form-end"><button class="btn-primary">Check the file</button> <span class="kg-note">Nothing changes yet.</span></div>
   </form>

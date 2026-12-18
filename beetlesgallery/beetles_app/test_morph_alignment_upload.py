@@ -563,9 +563,11 @@ class MorphAlignmentUploadTests(PageBehaviourCase):
         sp_page = self.client.get(reverse("taxonomy_data"))
         self.assertEqual(sp_page.status_code, 200)
         self.assertNotContains(sp_page, 'data-testid="open-morph-alignments-upload"')
+        self.assertNotContains(sp_page, 'data-testid="morph-export-open-upload"')
         self.assertNotContains(sp_page, 'id="modal-morph-alignments-upload"')
 
-        # BULK_FACTS, LOAD_DATA, and superuser are allowed and see full modal UI
+        # BULK_FACTS, LOAD_DATA, and superuser see ONE unified Morphology alignments row opening the
+        # Species-tables-style modal with the Upload alignments action inside it (no second duplicate row).
         for allowed_user in (self.bulk_user, self.load_user, self.superuser):
             with self.subTest(allowed=allowed_user.username):
                 self.client.force_login(allowed_user)
@@ -574,7 +576,11 @@ class MorphAlignmentUploadTests(PageBehaviourCase):
                 page = self.client.get(reverse("taxonomy_data"))
                 self.assertEqual(page.status_code, 200)
                 html = page.content.decode("utf-8")
-                self.assertIn('data-testid="open-morph-alignments-upload"', html)
+                self.assertIn('data-testid="open-morph-alignments"', html)
+                self.assertNotIn('data-testid="open-morph-alignments-upload"', html)
+                self.assertIn('id="modal-morph-alignments"', html)
+                self.assertIn('data-testid="morph-alignments-help"', html)
+                self.assertIn('data-testid="morph-export-open-upload"', html)
                 self.assertIn('id="modal-morph-alignments-upload"', html)
                 self.assertIn('data-testid="morph-alignments-size-limit"', html)
                 self.assertIn("Max file size: 10 MB", html)
