@@ -528,10 +528,14 @@ def game_history(request):
     })
 
 
+_LEADERBOARD_QUERY_PARAMS = ("q", "tab", "period", "sort", "rank", "branch")
+
+
 @area_required(GAME_STATISTICS)
 def game_leaderboard(request):
     """The full leaderboard: All, Images, or Reading tabs; by score, accuracy or volume; this week (default),
     this month, this year or all time; searchable, and per branch."""
+    leaderboard_open = any(param in request.GET for param in _LEADERBOARD_QUERY_PARAMS)
     tab = request.GET.get("tab") if request.GET.get("tab") in game_board.TABS else "all"
     sorts = game_board.READING_SORTS if tab == "reading" else game_board.SORTS
     raw_sort = request.GET.get("sort")
@@ -575,8 +579,13 @@ def game_leaderboard(request):
         losses=losses,
     )
     retro_summary = game_mode_stats.retroactive_summary(request.user)
+    submitted_for_review = game_mode_stats.submitted_for_review_counts(request.user)
+    my_board_rank = next((row["position"] for row in rows if row["player_id"] == request.user.id), None)
     return render(request, "beetles/game_leaderboard.html", {
         "rows": rows,
+        "leaderboard_open": leaderboard_open,
+        "period_label": game_board.PERIODS.get(period, ""),
+        "my_board_rank": my_board_rank,
         "tab": tab, "tabs": game_board.TABS,
         "sort": sort, "period": period, "q": q, "sorts": sorts, "periods": game_board.PERIODS,
         "resets_at": game_board.period_end(period),
@@ -588,6 +597,7 @@ def game_leaderboard(request):
         "fact_summary": fact_summary,
         "mode_stats": mode_stats,
         "retro_summary": retro_summary,
+        "submitted_for_review": submitted_for_review,
     })
 
 
@@ -778,6 +788,7 @@ def _render_report(request, player):
         losses=losses,
     )
     retro_summary = game_mode_stats.retroactive_summary(player)
+    submitted_for_review = game_mode_stats.submitted_for_review_counts(player)
     return render(request, "beetles/game_report.html", {
         "player": player,
         "is_self": player == request.user,
@@ -786,6 +797,7 @@ def _render_report(request, player):
         "fact_summary": fact_summary,
         "mode_stats": mode_stats,
         "retro_summary": retro_summary,
+        "submitted_for_review": submitted_for_review,
     })
 
 

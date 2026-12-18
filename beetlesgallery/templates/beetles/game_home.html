@@ -136,9 +136,21 @@
     </div>
     <div class="game-info-body text-left">
       {% if r.losses.answers or r.losses.lost or r.losses.wrong %}
-      {% include "beetles/includes/game_losses.html" with losses=r.losses period="this session" embedded=True %}
+      {% include "beetles/includes/game_losses.html" with losses=r.losses period="this session" embedded=True include_info_dialog=False %}
       {% else %}
-      <p class="text-sm text-gray-600">No points were lost, well done!</p>
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-sm text-gray-600">No points were lost, well done!</p>
+        <button type="button"
+          class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-transparent text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition hit-area shrink-0"
+          data-info-dialog-open="losses-info-dialog"
+          aria-haspopup="dialog"
+          aria-controls="losses-info-dialog"
+          title="How points can be lost"
+          aria-label="How points can be lost"
+          data-testid="losses-info-btn">
+          <i class="fi fi-rr-info text-sm" aria-hidden="true"></i>
+        </button>
+      </div>
       {% endif %}
     </div>
     <div class="game-info-foot">
@@ -146,6 +158,7 @@
       <button type="button" class="btn-secondary" data-last-session-losses-close>Close</button>
     </div>
   </dialog>
+  {% include "beetles/includes/game_losses_info_dialog.html" %}
   {% endwith %}
   {% endif %}
 

@@ -1,0 +1,54 @@
+{% with dialog_id=info_id|default:"losses-info-dialog" %}
+<dialog id="{{ dialog_id }}" class="page-info-dialog" data-testid="{{ dialog_id }}" aria-labelledby="{{ dialog_id }}-title">
+  <div class="page-info-head">
+    <h2 id="{{ dialog_id }}-title" class="page-info-title">How points can be lost</h2>
+    <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close">
+      <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+    </button>
+  </div>
+  <div class="page-info-body">
+    <p class="text-xs text-gray-600 mb-3">This chart counts both point deductions from wrong answers and potential points left unearned on validated items (even when everything you submitted was right).</p>
+    <dl class="page-info-list">
+      <div>
+        <dt>Naming</dt>
+        <dd>Naming a wrong taxon deducts points on validated beetles. Stopping before species also counts as missed potential points even when every higher rank you gave is right.</dd>
+      </div>
+      <div>
+        <dt>Similarity</dt>
+        <dd>Calling two beetles closer relatives than they are, or confusing relatives with strangers, loses points. Picking a safer higher rank than the true match also leaves potential points unearned.</dd>
+      </div>
+      <div>
+        <dt>Odd One Out</dt>
+        <dd>Picking a beetle from the main group instead of the odd one(s) out, or missing an odd one when several beetles are odd.</dd>
+      </div>
+      <div>
+        <dt>Find Them All</dt>
+        <dd>Tapping a beetle outside the target group, or leaving a matching beetle untapped (even without any wrong tap).</dd>
+      </div>
+      <div>
+        <dt>Aspect</dt>
+        <dd>Selecting an aspect that disagrees with a validated specimen, or choosing only part of a tilted multi-angle view (partial overlap leaves the remaining points unearned).</dd>
+      </div>
+      <div>
+        <dt>Morphology Map</dt>
+        <dd>Placing a pin outside the validated landmark area, or picking a wrong candidate pin during pin review.</dd>
+      </div>
+      <div>
+        <dt>Morphology Picker</dt>
+        <dd>Selecting a beetle that does not match the description, or missing matching beetles when more than one matches.</dd>
+      </div>
+      <div>
+        <dt>Fact Check</dt>
+        <dd>Choosing an answer that disagrees with a validated source check or memory recall check.</dd>
+      </div>
+      <div>
+        <dt>Skipping</dt>
+        <dd>Skipping a question also deducts a small skip penalty.</dd>
+      </div>
+    </dl>
+  </div>
+  <div class="page-info-foot">
+    <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
+  </div>
+</dialog>
+{% endwith %}

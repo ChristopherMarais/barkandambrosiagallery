@@ -28,9 +28,11 @@
 
   <!-- Headline numbers -->
   <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
-    <div class="p-4 bg-gray-50 border border-gray-200 rounded-lg">
-      <div class="card-label">Labelled beetles</div>
-      <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ report.summary.labelled|digit_groups }}</div>
+    <div class="p-4 bg-gray-50 border border-gray-200 rounded-lg"
+         data-testid="stats-submitted-for-review"
+         title="Open answers submitted for review across all game modes: {{ submitted_for_review.beetles|digit_groups_text }} beetle{{ submitted_for_review.beetles|pluralize }}, {{ submitted_for_review.aspects|digit_groups_text }} aspect{{ submitted_for_review.aspects|pluralize }}, {{ submitted_for_review.morphology|digit_groups_text }} morphology, {{ submitted_for_review.facts|digit_groups_text }} fact{{ submitted_for_review.facts|pluralize }}.">
+      <div class="card-label">Submitted for review</div>
+      <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ submitted_for_review.total|digit_groups }}</div>
     </div>
     <div class="p-4 bg-gray-50 border border-gray-200 rounded-lg">
       <div class="card-label">Accuracy</div>
@@ -50,16 +52,16 @@
 
   {% include "beetles/includes/game_mode_summaries.html" with mode_stats=mode_stats show_play_links=is_self %}
 
-  <!-- Challenge level -->
+  <!-- Difficulty level -->
   <div class="mb-8">
     <div class="flex items-baseline justify-between mb-1">
-      <h2 class="text-lg font-semibold text-gray-900">Challenge level</h2>
+      <h2 class="text-lg font-semibold text-gray-900">Difficulty level</h2>
       <span class="text-sm font-semibold tabular-nums scale-{{ report.challenge|scale }}">{% widthratio report.challenge 1 100 %} / 100</span>
     </div>
-    <div class="h-2 bg-gray-200 rounded-full overflow-hidden" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{% widthratio report.challenge 1 100 %}" aria-label="Challenge level">
+    <div class="h-2 bg-gray-200 rounded-full overflow-hidden" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{% widthratio report.challenge 1 100 %}" aria-label="Difficulty level">
       <div class="h-full rounded-full scale-fill-{{ report.challenge|scale }}" data-testid="challenge-bar" style="width: {% widthratio report.challenge 1 100 %}%"></div>
     </div>
-    <p class="mt-2 text-xs text-gray-500">Images get harder as you play and as your accuracy grows.</p>
+    <p class="mt-2 text-xs text-gray-500">Adaptive game difficulty level from 15 to 90 out of 100. Images get harder as you play and as your accuracy grows.</p>
   </div>
 
   <!-- Expertise -->
