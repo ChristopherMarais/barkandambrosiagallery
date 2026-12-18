@@ -246,6 +246,7 @@ button.kg-row:hover { background: #f3f4f6; }
 .kg-edit-tab--danger:has(input:checked) { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; box-shadow: 0 1px 2px rgba(185, 28, 28, 0.08); }
 @media (pointer: coarse) { .kg-edit-tab { min-height: 2.75rem; } }
 .kg-tab-help { margin: 0 0 0.85rem; font-size: 0.8125rem; line-height: 1.45; color: #4b5563; }
+.kg-tab-tip { margin: -0.45rem 0 0.85rem; font-size: 0.75rem; line-height: 1.4; color: #6b7280; }
 .kg-danger-callout { display: flex; align-items: flex-start; gap: 0.55rem; margin: 0 0 0.85rem; padding: 0.65rem 0.8rem; font-size: 0.8125rem; line-height: 1.45; color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; border-radius: 0.5rem; }
 .kg-danger-callout i { flex: none; margin-top: 0.1rem; font-size: 0.9rem; color: #dc2626; }
 .kg-fields { display: flex; flex-direction: column; gap: 0.7rem; }
@@ -414,6 +415,9 @@ button.kg-row:hover { background: #f3f4f6; }
 .kg-flagged-badge { display: inline-flex; align-items: center; padding: 0.05rem 0.4rem; border-radius: 999px; font-size: 0.6875rem; font-weight: 600; background: #fffbeb; color: #92400e; border: 1px solid #fcd34d; }
 [data-kg-flagged-filter] .kg-row:has(.kg-flagged-badge),
 [data-kg-flagged-filter] .kg-pill:has(.kg-flagged-badge) { background: #fffbeb; box-shadow: inset 3px 0 0 #f59e0b; }
+[data-kg-contentious-filter] .kg-row[data-contentious="1"],
+[data-kg-contentious-filter] .kg-pill[data-contentious="1"],
+[data-kg-contentious-filter] #kg-differ .kg-pill-differ { background: #fffbeb; box-shadow: inset 3px 0 0 #d97706; }
 
 /* Fact Check proven-reader agreement badges and fact card breakdown */
 .kg-game-signal { display: inline-flex; align-items: center; gap: 0.15rem; margin: 0 0.3rem 0 0; padding: 0.05rem 0.4rem; border-radius: 999px; font-size: 0.6875rem; font-weight: 600; white-space: nowrap; }
@@ -539,7 +543,7 @@ button.kg-row:hover { background: #f3f4f6; }
 .kg-action-link:hover { color: #111827; }
 
 /* Taxonomy browser "How it works" info modal (standardized site modal chrome) */
-#taxonomy-info-dialog { width: min(34rem, calc(100vw - 1.5rem)); max-height: min(85vh, 40rem); padding: 0; border: 0; border-radius: 0.75rem; background: #fff; overflow: hidden; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); }
+#taxonomy-info-dialog { width: min(38rem, calc(100vw - 1.5rem)); max-height: min(86vh, 46rem); padding: 0; border: 0; border-radius: 0.75rem; background: #fff; overflow: hidden; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); }
 #taxonomy-info-dialog[open] { display: flex; flex-direction: column; }
 #taxonomy-info-dialog::backdrop { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); }
 .kg-info-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.875rem 1.25rem; background: #f9fafb; border-bottom: 1px solid #e5e7eb; }
@@ -549,6 +553,19 @@ button.kg-row:hover { background: #f3f4f6; }
 .kg-info-list { margin: 0; display: flex; flex-direction: column; gap: 0.85rem; }
 .kg-info-list dt { font-size: 0.85rem; font-weight: 600; color: #111827; margin-bottom: 0.15rem; }
 .kg-info-list dd { margin: 0; font-size: 0.84rem; line-height: 1.5; color: #4b5563; }
+.kg-info-faq { margin-top: 1.15rem; padding-top: 1rem; border-top: 1px solid #e5e7eb; }
+.kg-info-faq-heading { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; margin: 0 0 0.65rem; }
+.kg-faq-list { display: flex; flex-direction: column; gap: 0.45rem; }
+.kg-faq-item { border: 1px solid #e5e7eb; border-radius: 0.5rem; background: #fff; }
+.kg-faq-summary { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; padding: 0.55rem 0.8rem; cursor: pointer; list-style: none; font-size: 0.84rem; font-weight: 600; line-height: 1.4; color: #111827; user-select: none; }
+.kg-faq-summary::-webkit-details-marker { display: none; }
+.kg-faq-summary:hover { background: #f9fafb; border-radius: 0.5rem; }
+.kg-faq-item[open] > .kg-faq-summary { border-bottom: 1px solid #f3f4f6; border-radius: 0.5rem 0.5rem 0 0; }
+.kg-faq-item[open] > .kg-faq-summary .kg-collapsible-chevron { transform: rotate(180deg); }
+.kg-faq-body { padding: 0.65rem 0.8rem 0.75rem; font-size: 0.83rem; line-height: 1.55; color: #4b5563; }
+.kg-faq-body p { margin: 0; }
+.kg-faq-steps { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.kg-faq-bullets { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.35rem; list-style: disc; }
 .kg-info-foot { display: flex; justify-content: flex-end; padding: 0.75rem 1.25rem; border-top: 1px solid #e5e7eb; background: #f9fafb; }
 
 /* Inline section info icon button (e.g. Morphology terms guide inside <summary>) */

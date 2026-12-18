@@ -94,6 +94,7 @@ class CachedFact:
         "validated",
         "validated_at",
         "validated_by_name",
+        "contentious",
     )
 
     def __init__(self, **kwargs):
@@ -390,6 +391,37 @@ def get_flagged_subjects():
     return subjects
 
 
+def get_contentious_data():
+    """Return cached (contentious_fact_ids_frozenset, contentious_subjects_sorted_list) under facts_ver."""
+    facts_ver = get_facts_version()
+    cache_key = f"taxonomy:contentious_data:{facts_ver}"
+    try:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return cached
+    except Exception:
+        pass
+
+    from . import knowledge
+    fact_ids, subjects = knowledge.contentious_facts_and_subjects()
+    payload = (frozenset(fact_ids), sorted(subjects))
+    try:
+        cache.set(cache_key, payload, CACHE_TTL)
+    except Exception:
+        pass
+    return payload
+
+
+def get_contentious_fact_ids():
+    """Return frozenset of active non-removed contentious fact_ids, cached under facts_ver."""
+    return get_contentious_data()[0]
+
+
+def get_contentious_subjects():
+    """Return sorted list of subjects with active contentious conflicts or facts, cached under facts_ver."""
+    return get_contentious_data()[1]
+
+
 # --- Species images (per-species cached + single-query batch warmer) ---------------------------------
 
 def _detail_url_template():
@@ -618,6 +650,7 @@ def _freeze_fact(fact, cache_map):
         validated=frozen_val,
         validated_at=val_at,
         validated_by_name=val_by_name,
+        contentious=bool(getattr(fact, "contentious", False)),
     )
     if fid is not None:
         cache_map[fid] = frozen
@@ -1680,21 +1713,31 @@ def _query_search_index(index, query, limit=40):
     return results[:limit]
 
 
-def search_all_fast(query, limit=40, flagged_only=False):
+def search_all_fast(query, limit=40, flagged_only=False, contentious_only=False):
     """
     Search across taxa, synonyms, and active KG tables using the precomputed search index.
-    Falls back to the live DB search when ``flagged_only=True`` (or query asks for flagged taxa)
-    or if the index cannot be built.
+    Falls back to the live DB search when ``flagged_only=True``, ``contentious_only=True``
+    (or query asks for flagged taxa), or if the index cannot be built.
     """
     from . import knowledge
 
     cleaned = " ".join((query or "").split())
-    if flagged_only or cleaned.lower() == "flagged":
-        return knowledge._search_all_db(query, limit=limit, flagged_only=flagged_only)
+    if flagged_only or contentious_only or cleaned.lower() == "flagged":
+        return knowledge._search_all_db(
+            query,
+            limit=limit,
+            flagged_only=flagged_only,
+            contentious_only=contentious_only,
+        )
     if cleaned:
         raw_tokens = knowledge._search_tokens(cleaned)
         if len(raw_tokens) > 1 and any(t.lower() == "flagged" for t in raw_tokens):
-            return knowledge._search_all_db(query, limit=limit, flagged_only=flagged_only)
+            return knowledge._search_all_db(
+                query,
+                limit=limit,
+                flagged_only=flagged_only,
+                contentious_only=contentious_only,
+            )
     if len(cleaned) < 2:
         return []
 
@@ -1713,7 +1756,12 @@ def search_all_fast(query, limit=40, flagged_only=False):
         results = _query_search_index(index, cleaned, limit=limit)
     except Exception:
         logger.warning("Precomputed taxonomy search index failed; falling back to DB search", exc_info=True)
-        return knowledge._search_all_db(query, limit=limit, flagged_only=flagged_only)
+        return knowledge._search_all_db(
+            query,
+            limit=limit,
+            flagged_only=flagged_only,
+            contentious_only=contentious_only,
+        )
 
     try:
         cache.set(q_cache_key, results, SEARCH_QUERY_TTL)

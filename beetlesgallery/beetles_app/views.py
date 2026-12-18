@@ -2292,6 +2292,29 @@ def _render_taxonomy_browser(request, *, edit_mode=False):
     })
 
 
+def _filter_tree_nodes(nodes, allowed_subjects):
+    """Filter serialized taxonomy tree nodes to taxa in allowed_subjects (propagating species -> genus -> tribe -> subfamily)."""
+    result = []
+    for node in nodes:
+        if node.get("level") == "species":
+            if f"species:{node.get('species_id', '')}" in allowed_subjects:
+                result.append(node)
+        else:
+            key = f"{node.get('level', '')}:{node.get('name', '')}"
+            filtered_children = _filter_tree_nodes(node.get("children") or (), allowed_subjects)
+            if key in allowed_subjects or filtered_children:
+                filtered_species = sum(
+                    1 if child.get("level") == "species" else child.get("speciesCount", 0)
+                    for child in filtered_children
+                )
+                result.append({
+                    **node,
+                    "speciesCount": filtered_species if filtered_children else node.get("speciesCount", 0),
+                    "children": filtered_children,
+                })
+    return result
+
+
 @area_required((TAXONOMY_BROWSE, *TAXONOMY_EDIT_AREAS))
 def taxonomy_overview(request):
     """Lightweight cached JSON endpoint for the Taxonomy Browser's subfamily overview cards."""
@@ -2302,10 +2325,12 @@ def taxonomy_overview(request):
     can_edit_tax = any(has_area(request.user, a) for a in TAXONOMY_EDIT_AREAS)
     include_edit = request.GET.get("edit") == "1" and can_edit_tax
     flagged_count = len(taxonomy_cache.get_flagged_subjects()) if include_edit else 0
+    contentious_count = len(taxonomy_cache.get_contentious_subjects()) if include_edit else 0
     response = JsonResponse({
         "subfamilies": subfamilies,
         "facts_loaded": knowledge.release() is not None,
         "flagged_count": flagged_count,
+        "contentious_count": contentious_count,
     })
     response["Cache-Control"] = "private, no-cache" if include_edit else "private, max-age=30"
     return response
@@ -2320,11 +2345,31 @@ def taxonomy_tree_data(request):
     tree_json, species_map_json = _get_taxonomy_browser_payload()
     can_edit_tax = any(has_area(request.user, a) for a in TAXONOMY_EDIT_AREAS)
     include_edit = request.GET.get("edit") == "1" and can_edit_tax
-    flagged_json = json.dumps(taxonomy_cache.get_flagged_subjects(), ensure_ascii=False) if include_edit else "[]"
+    want_flagged = (request.GET.get("flagged") or "").strip().lower() in ("1", "true", "yes")
+    want_contentious = (request.GET.get("contentious") or "").strip().lower() in ("1", "true", "yes")
+    apply_filter = can_edit_tax and (want_flagged or want_contentious)
+    flagged_list = taxonomy_cache.get_flagged_subjects() if (include_edit or (apply_filter and want_flagged)) else []
+    contentious_list = (
+        taxonomy_cache.get_contentious_subjects() if (include_edit or (apply_filter and want_contentious)) else []
+    )
+    if apply_filter:
+        allowed = None
+        if want_flagged:
+            allowed = set(flagged_list)
+        if want_contentious:
+            cset = set(contentious_list)
+            allowed = cset if allowed is None else (allowed & cset)
+        filtered_tree = _filter_tree_nodes(json.loads(tree_json), allowed or set())
+        tree_json = json.dumps(filtered_tree, ensure_ascii=False)
+    flagged_json = json.dumps(flagged_list if include_edit else [], ensure_ascii=False)
+    contentious_json = json.dumps(contentious_list if include_edit else [], ensure_ascii=False)
     # Splice the pre-serialized cached JSON fragments directly to avoid re-parsing/re-dumping megabytes per request.
-    body = f'{{"tree":{tree_json},"species_map":{species_map_json},"flagged_subjects":{flagged_json}}}'
+    body = (
+        f'{{"tree":{tree_json},"species_map":{species_map_json},'
+        f'"flagged_subjects":{flagged_json},"contentious_subjects":{contentious_json}}}'
+    )
     response = HttpResponse(body, content_type="application/json; charset=utf-8")
-    response["Cache-Control"] = "private, no-cache" if include_edit else "private, max-age=60"
+    response["Cache-Control"] = "private, no-cache" if (include_edit or apply_filter) else "private, max-age=60"
     return response
 
 

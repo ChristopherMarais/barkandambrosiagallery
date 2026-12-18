@@ -1299,6 +1299,23 @@
     });
   };
 
+  window.highlightContentiousSections = function (root) {
+    if (!root || !document.querySelector("[data-kg-contentious-filter]")) return;
+    root.querySelectorAll("details.kg-collapsible.kg-section").forEach(function (det) {
+      if (det.id === "kg-differ") {
+        det.open = true;
+        det.querySelectorAll("li[hidden]").forEach(function (el) { el.hidden = false; });
+        return;
+      }
+      if (det.querySelector('[data-contentious="1"]')) {
+        det.open = true;
+        det.querySelectorAll("li[hidden], .kg-pill-wrap[hidden]").forEach(function (el) {
+          if (el.querySelector('[data-contentious="1"]')) el.hidden = false;
+        });
+      }
+    });
+  };
+
   // For the taxonomy browser: put the facts of a species, or the whole panel of a group, into an element.
   var panelLoadSeq = 0;
   window.loadTaxonFacts = function (element, url) {
@@ -1341,6 +1358,7 @@
         }
       }
       window.highlightFlaggedSections(element);
+      window.highlightContentiousSections(element);
       initLeadMorphPins(element);
       if (window.progressiveImages) window.progressiveImages(element);   // its large photos, sharp
     }
