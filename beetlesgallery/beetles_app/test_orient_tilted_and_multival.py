@@ -423,12 +423,15 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
                 },
             };
             """ + orient_js + r"""
-            // 1. Empty ROI: collapsed, no Saved line, Select aspect placeholder
+            // 1. Empty ROI: collapsed, no Saved line, Select aspect placeholder, no "Not a beetle" option
             slot.innerHTML = buildOrientSelectorInnerHtml('', 0, '', '');
             const emptySnap = {
                 hasSaved: currentHtml.includes('annotate-orient-current'),
                 collapsed: currentHtml.includes('class="annot-orient-menu hidden"'),
                 hasPlaceholder: currentHtml.includes('Select aspect'),
+                hasNotBeetleChoice: currentHtml.includes('data-orient-choice="label"'),
+                hasNotBeetleText: currentHtml.includes('Not a beetle'),
+                hasUnclearChoice: currentHtml.includes('data-orient-choice="unclear"'),
                 val: currentInputVal,
             };
             // 2. Saved dorsal ROI: shows Saved: Dorsal above dropdown, collapsed by default
@@ -453,9 +456,9 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
                 label: currentHtml.includes('Tilted: Dorsal + Lateral + Posterior'),
                 frontalBlocked: currentHtml.includes('data-orient-choice="frontal" data-cardinal="1" onclick="onAnnotOrientPick(0, \'frontal\')" disabled'),
             };
-            // 4. Pick Not a beetle exits Tilted and closes dropdown
-            onAnnotOrientPick(0, 'label');
-            const labelSnap = {
+            // 4. Pick Unclear exits Tilted and closes dropdown
+            onAnnotOrientPick(0, 'unclear');
+            const unclearSnap = {
                 closed: currentHtml.includes('class="annot-orient-menu hidden"'),
                 switchOff: currentHtml.includes('aria-checked="false"'),
                 val: currentInputVal,
@@ -466,8 +469,15 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
                 closed: currentHtml.includes('class="annot-orient-menu hidden"'),
                 val: currentInputVal,
             };
+            // 6. Legacy saved 'label' still formats cleanly in Saved row without adding a dropdown option
+            state.bboxes[0].aspect = 'label';
+            slot.innerHTML = buildOrientSelectorInnerHtml('label', 0, '', 'label');
+            const legacyLabelSnap = {
+                hasSavedLabel: currentHtml.includes('Saved: <span class="font-semibold text-gray-900">Not a beetle</span>'),
+                hasNotBeetleChoice: currentHtml.includes('data-orient-choice="label"'),
+            };
             process.stdout.write(JSON.stringify({
-                emptySnap, savedSnap, openAfterClick, ventralBlocked, tiltedSnap, labelSnap, clearSnap,
+                emptySnap, savedSnap, openAfterClick, ventralBlocked, tiltedSnap, unclearSnap, clearSnap, legacyLabelSnap,
             }));
             """
             run = subprocess.run([node, "-e", probe], check=True, capture_output=True, text=True)
@@ -475,6 +485,9 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
             self.assertFalse(out["emptySnap"]["hasSaved"])
             self.assertTrue(out["emptySnap"]["collapsed"])
             self.assertTrue(out["emptySnap"]["hasPlaceholder"])
+            self.assertFalse(out["emptySnap"]["hasNotBeetleChoice"])
+            self.assertFalse(out["emptySnap"]["hasNotBeetleText"])
+            self.assertTrue(out["emptySnap"]["hasUnclearChoice"])
             self.assertEqual(out["emptySnap"]["val"], "")
             self.assertTrue(out["savedSnap"]["hasSaved"])
             self.assertTrue(out["savedSnap"]["collapsed"])
@@ -486,11 +499,13 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
             self.assertEqual(out["tiltedSnap"]["val"], "dorsal+lateral+posterior")
             self.assertTrue(out["tiltedSnap"]["label"])
             self.assertTrue(out["tiltedSnap"]["frontalBlocked"])
-            self.assertTrue(out["labelSnap"]["closed"])
-            self.assertTrue(out["labelSnap"]["switchOff"])
-            self.assertEqual(out["labelSnap"]["val"], "label")
+            self.assertTrue(out["unclearSnap"]["closed"])
+            self.assertTrue(out["unclearSnap"]["switchOff"])
+            self.assertEqual(out["unclearSnap"]["val"], "unclear")
             self.assertTrue(out["clearSnap"]["closed"])
             self.assertEqual(out["clearSnap"]["val"], "")
+            self.assertTrue(out["legacyLabelSnap"]["hasSavedLabel"])
+            self.assertFalse(out["legacyLabelSnap"]["hasNotBeetleChoice"])
 
 
 class MultiValidateStrictGatingAndOrientationTests(PageBehaviourCase):
