@@ -191,10 +191,10 @@ class TaxonMapPanZoomAssetsTests(SimpleTestCase):
             "window.initTaxonMaps = initTaxonMaps;",
             "initTaxonMaps(document);",
             "initTaxonMaps(element);",
-            "new MutationObserver(",
             'el.closest("#fact-dialog, .kg-glance, .kg-map")',
         ):
             self.assertIn(expected, js)
+        self.assertNotIn("MutationObserver", js)
 
         # Ensure the new map controller block never uses innerHTML or em/en dashes
         start = js.index("// Interactive SVG viewBox zoom and drag (pan)")

@@ -1612,34 +1612,11 @@
   };
   window.initTaxonMaps = initTaxonMaps;
 
-  function watchTaxonMaps() {
-    if (typeof MutationObserver !== "function" || !document.body) return;
-    var observer = new MutationObserver(function (mutations) {
-      for (var i = 0; i < mutations.length; i++) {
-        var added = mutations[i].addedNodes;
-        for (var j = 0; j < added.length; j++) {
-          var node = added[j];
-          if (node && node.nodeType === 1) {
-            if (node.matches && node.matches(".kg-map")) {
-              initTaxonMap(node);
-            } else if (node.querySelector && node.querySelector(".kg-map")) {
-              initTaxonMaps(node);
-            }
-          }
-        }
-      }
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-  }
-
   initTaxonMaps(document);
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", function () {
       initTaxonMaps(document);
-      watchTaxonMaps();
     });
-  } else {
-    watchTaxonMaps();
   }
 
   // Intercept AJAX forms inside #fact-dialog AND full-page fact-update forms with confirmation modal
