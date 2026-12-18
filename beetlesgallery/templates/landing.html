@@ -13,6 +13,14 @@
     #landing-section > div > header { padding-top: 1.25rem; padding-bottom: 1.5rem; }
     #landing-section .home-hero-grid { padding-bottom: 1.5rem; }
   }
+  /* Scale the 6-column stats bar smoothly across tablet and desktop widths so large grouped numbers never crowd or wrap. */
+  @media (min-width: 768px) and (max-width: 1279px) {
+    .home-stat-value { font-size: clamp(1.125rem, 2.2vw, 1.875rem); letter-spacing: 0.05em; }
+    .home-stat-label { font-size: 0.75rem; letter-spacing: 0.06em; }
+  }
+  @media (min-width: 1280px) {
+    .home-stat-value { font-size: clamp(1.75rem, 2.25vw, 2.25rem); }
+  }
   /* What the site is for, one line at a time (#660, #665): the lines share one grid cell, so the tallest sets the
      height and the page never jumps as they take turns. Without JavaScript the first one stays. */
   .home-slogans { display: grid; max-width: 48rem; margin-left: auto; margin-right: auto; }
@@ -90,24 +98,32 @@
     </div>
   </div>
 
-  {# Images and Type Specimens link to the image browser; Genera and Species link to the taxonomy browser (#618 home-stats-link) #}
+  {# Images and Type Specimens link to the image browser; Genera, Species, Cited Records, and Scientific Publications link to the taxonomy browser (#618 home-stats-link) #}
   <div class="border-t border-b border-gray-100 bg-gray-50/50 py-5 w-full">
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-6 md:gap-8 max-w-5xl mx-auto px-4">
+    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-x-4 gap-y-6 max-w-7xl mx-auto px-4">
       <a href="{% url 'beetles_image_browser' %}" class="flex flex-col items-center text-center hover:opacity-75 transition-opacity">
-        <span class="text-2xl md:text-4xl font-black text-gray-800 tracking-widest">{{ total_images|default:0|digit_groups }}</span>
-        <span class="text-xs md:text-sm font-bold text-gray-600 uppercase tracking-widest mt-1">Images</span>
+        <span class="home-stat-value text-2xl md:text-4xl font-black text-gray-800 tracking-widest whitespace-nowrap">{{ total_images|default:0|digit_groups }}</span>
+        <span class="home-stat-label text-xs md:text-sm font-bold text-gray-600 uppercase tracking-widest mt-1">Images</span>
       </a>
       <a href="{% url 'taxonomy_browser' %}" class="flex flex-col items-center text-center hover:opacity-75 transition-opacity">
-        <span class="text-2xl md:text-4xl font-black text-gray-800 tracking-widest">{{ total_genera|default:0|digit_groups }}</span>
-        <span class="text-xs md:text-sm font-bold text-gray-600 uppercase tracking-widest mt-1">Genera</span>
+        <span class="home-stat-value text-2xl md:text-4xl font-black text-gray-800 tracking-widest whitespace-nowrap">{{ total_genera|default:0|digit_groups }}</span>
+        <span class="home-stat-label text-xs md:text-sm font-bold text-gray-600 uppercase tracking-widest mt-1">Genera</span>
       </a>
       <a href="{% url 'taxonomy_browser' %}" class="flex flex-col items-center text-center hover:opacity-75 transition-opacity">
-        <span class="text-2xl md:text-4xl font-black text-gray-800 tracking-widest">{{ total_species|default:0|digit_groups }}</span>
-        <span class="text-xs md:text-sm font-bold text-gray-600 uppercase tracking-widest mt-1">Species</span>
+        <span class="home-stat-value text-2xl md:text-4xl font-black text-gray-800 tracking-widest whitespace-nowrap">{{ total_species|default:0|digit_groups }}</span>
+        <span class="home-stat-label text-xs md:text-sm font-bold text-gray-600 uppercase tracking-widest mt-1">Species</span>
       </a>
       <a href="{% url 'beetles_image_browser' %}?has_type_status=Yes" class="flex flex-col items-center text-center hover:opacity-75 transition-opacity">
-        <span class="text-2xl md:text-4xl font-black text-gray-800 tracking-widest">{{ type_status_count|default:0|digit_groups }}</span>
-        <span class="text-xs md:text-sm font-bold text-gray-600 uppercase tracking-widest mt-1">Type Specimens</span>
+        <span class="home-stat-value text-2xl md:text-4xl font-black text-gray-800 tracking-widest whitespace-nowrap">{{ type_status_count|default:0|digit_groups }}</span>
+        <span class="home-stat-label text-xs md:text-sm font-bold text-gray-600 uppercase tracking-widest mt-1">Type Specimens</span>
+      </a>
+      <a href="{% url 'taxonomy_browser' %}" class="flex flex-col items-center text-center hover:opacity-75 transition-opacity" title="Structured host, distribution, morphology, size, and ecological records from scientific literature" data-testid="home-stat-cited-records">
+        <span class="home-stat-value text-2xl md:text-4xl font-black text-gray-800 tracking-widest whitespace-nowrap">{{ cited_records_count|default:0|digit_groups }}</span>
+        <span class="home-stat-label text-xs md:text-sm font-bold text-gray-600 uppercase tracking-widest mt-1">Cited Records</span>
+      </a>
+      <a href="{% url 'taxonomy_browser' %}" class="flex flex-col items-center text-center hover:opacity-75 transition-opacity" title="Peer-reviewed papers, taxonomic monographs, and curated scientific sources cited in the taxonomy browser" data-testid="home-stat-publications">
+        <span class="home-stat-value text-2xl md:text-4xl font-black text-gray-800 tracking-widest whitespace-nowrap">{{ scientific_publications_count|default:0|digit_groups }}</span>
+        <span class="home-stat-label text-xs md:text-sm font-bold text-gray-600 uppercase tracking-widest mt-1">Scientific Publications</span>
       </a>
     </div>
   </div>

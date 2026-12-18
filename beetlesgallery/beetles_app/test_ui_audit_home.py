@@ -59,7 +59,7 @@ class NoDuplicateButtonsTests(HomeTestCase):
 
 
 class StatsLinkTests(HomeTestCase):
-    """home-stats-link: Images/Genera/Species/Type Specimens are no longer dead numbers."""
+    """home-stats-link: Images/Genera/Species/Type Specimens/Cited Records/Scientific Publications are live links."""
 
     @staticmethod
     def stat_anchor(html, label):
@@ -67,6 +67,14 @@ class StatsLinkTests(HomeTestCase):
         idx = html.index(f">{label}</span>")
         start = html.rfind("<a ", 0, idx)
         return html[start:html.index(">", start) + 1]
+
+    @staticmethod
+    def stat_block(html, label):
+        """The full <a ...>...</a> element for one stat."""
+        idx = html.index(f">{label}</span>")
+        start = html.rfind("<a ", 0, idx)
+        end = html.index("</a>", idx) + len("</a>")
+        return html[start:end]
 
     def test_images_links_to_the_browser(self):
         page = self.page()
@@ -84,6 +92,38 @@ class StatsLinkTests(HomeTestCase):
         page = self.page()
         tag = self.stat_anchor(page, "Type Specimens")
         self.assertIn(f'href="{reverse("beetles_image_browser")}?has_type_status=Yes"', tag)
+
+    def test_cited_records_and_publications_render_with_theme_tooltips_and_taxonomy_links(self):
+        page = self.page()
+        stats_start = page.index("border-t border-b border-gray-100 bg-gray-50/50 py-5 w-full")
+        stats_bar = page[stats_start:page.index('data-testid="who-built-this"', stats_start)]
+        self.assertIn("grid-cols-2 sm:grid-cols-3 md:grid-cols-6", stats_bar)
+        self.assertIn("max-w-7xl", stats_bar)
+
+        expected = (
+            (
+                "Cited Records",
+                "home-stat-cited-records",
+                "Structured host, distribution, morphology, size, and ecological records from scientific literature",
+            ),
+            (
+                "Scientific Publications",
+                "home-stat-publications",
+                "Peer-reviewed papers, taxonomic monographs, and curated scientific sources cited in the taxonomy browser",
+            ),
+        )
+        for label, testid, title in expected:
+            with self.subTest(label=label):
+                block = self.stat_block(page, label)
+                tag = self.stat_anchor(page, label)
+                self.assertIn(f'href="{reverse("taxonomy_browser")}"', tag)
+                self.assertIn(f'data-testid="{testid}"', tag)
+                self.assertIn(f'title="{title}"', tag)
+                self.assertIn("hover:opacity-75 transition-opacity", tag)
+                self.assertIn("font-black text-gray-800 tracking-widest", block)
+                self.assertIn("font-bold text-gray-600 uppercase tracking-widest mt-1", block)
+                # Zero-state renders 0 cleanly via digit_groups
+                self.assertIn('<span class="digit-group">0</span>', block)
 
     def test_home_page_has_its_own_title(self):
         page = self.page()
