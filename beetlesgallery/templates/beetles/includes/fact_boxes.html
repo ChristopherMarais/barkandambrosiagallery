@@ -3,8 +3,8 @@
 <div class="kg-fields kg-for-correct">
 {% for box in boxes %}
 <label class="kg-field"><span class="kg-field-label">{{ box.title }}</span>
-  {% if box.choices %}<select name="{{ box.name }}" class="select-chevron"><option value="">Not given</option>{% for one in box.choices %}<option{% if box.value == one %} selected{% endif %}>{{ one }}</option>{% endfor %}</select>
-  {% else %}<input name="{{ box.name }}" value="{{ box.value }}" maxlength="200" autocomplete="off"{% if box.suggestions %} list="kg-{{ box.name }}"{% if box.name == "aspect" %} placeholder="such as {{ box.suggestions.0 }}"{% endif %}{% endif %}>
+  {% if box.choices %}<select name="{{ box.name }}" class="select-chevron">{% if box.allow_blank %}<option value="">Not given</option>{% endif %}{% for one in box.choices %}<option{% if box.value == one %} selected{% endif %}>{{ one }}</option>{% endfor %}</select>
+  {% else %}<input name="{{ box.name }}" value="{{ box.value }}" maxlength="200" autocomplete="off"{% if box.suggestions %} list="kg-{{ box.name }}"{% endif %}{% if box.placeholder %} placeholder="{{ box.placeholder }}"{% endif %}>
   {% if box.suggestions %}<datalist id="kg-{{ box.name }}">{% for one in box.suggestions %}<option value="{{ one }}"></option>{% endfor %}</datalist>{% endif %}{% endif %}
 </label>
 {% endfor %}
@@ -14,6 +14,13 @@
 <details class="kg-source-optional kg-for-source" data-testid="supporting-source-details"{% if source_open %} open{% endif %}>
   <summary class="kg-source-optional-summary"><span>Supporting source (optional)</span><i class="fi fi-rr-angle-small-down kg-collapsible-chevron" aria-hidden="true"></i></summary>
   <div class="kg-fields kg-source-optional-body">
+    {% if sources_search_url %}
+    <div class="kg-source-lookup" data-kg-source-lookup data-sources-url="{{ sources_search_url }}">
+      <label class="kg-field"><span class="kg-field-label">Find existing publication (optional)</span><input type="search" autocomplete="off" data-kg-source-search data-testid="kg-source-search" placeholder="Search by author, year, title, or DOI..."></label>
+      <div class="kg-source-results" data-kg-source-results hidden role="listbox" aria-label="Matching publications"></div>
+      <small class="kg-field-hint kg-source-picked" data-kg-source-picked hidden></small>
+    </div>
+    {% endif %}
     <label class="kg-field"><span class="kg-field-label">DOI or URL</span><input name="source" value="{{ draft.source }}" maxlength="1000" autocomplete="off" placeholder="DOI or web address"></label>
     <label class="kg-field"><span class="kg-field-label">Citation</span><input name="citation" value="{{ draft.citation }}" maxlength="1500" autocomplete="off" placeholder="Authors, year, title, journal"><small class="kg-field-hint">Only needed if this source is not in our list yet</small></label>
     <label class="kg-field"><span class="kg-field-label">Page (optional)</span><input name="where" value="{{ draft.where }}" maxlength="120" autocomplete="off" placeholder="p. 12"></label>
@@ -21,6 +28,13 @@
 </details>
 {% else %}
 <div class="kg-fields kg-for-source" data-testid="required-source-fields">
+  {% if sources_search_url %}
+  <div class="kg-source-lookup" data-kg-source-lookup data-sources-url="{{ sources_search_url }}">
+    <label class="kg-field"><span class="kg-field-label">Find existing publication (optional)</span><input type="search" autocomplete="off" data-kg-source-search data-testid="kg-source-search" placeholder="Search by author, year, title, or DOI..."></label>
+    <div class="kg-source-results" data-kg-source-results hidden role="listbox" aria-label="Matching publications"></div>
+    <small class="kg-field-hint kg-source-picked" data-kg-source-picked hidden></small>
+  </div>
+  {% endif %}
   <label class="kg-field"><span class="kg-field-label">DOI or URL</span><input name="source" value="{{ draft.source }}" maxlength="1000" autocomplete="off" placeholder="DOI or web address"></label>
   <label class="kg-field"><span class="kg-field-label">Citation</span><input name="citation" value="{{ draft.citation }}" maxlength="1500" autocomplete="off" placeholder="Authors, year, title, journal"><small class="kg-field-hint">Only needed if this source is not in our list yet</small></label>
   <label class="kg-field"><span class="kg-field-label">Page (optional)</span><input name="where" value="{{ draft.where }}" maxlength="120" autocomplete="off" placeholder="p. 12"></label>

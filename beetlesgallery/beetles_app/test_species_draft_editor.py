@@ -18,6 +18,7 @@ from django.core.cache import cache
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.management import call_command
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -28,13 +29,21 @@ from beetlesgallery.beetles_app.context_processors import (
 )
 from beetlesgallery.beetles_app.models import (
     AreaGrant,
+    KnowledgeConflict,
+    KnowledgeDescription,
+    KnowledgeEdit,
+    KnowledgeEvidence,
     KnowledgeFact,
+    KnowledgeKey,
+    KnowledgeSource,
     KnowledgeTaxon,
     SpeciesDraftChange,
     SpeciesDraftSession,
+    SpeciesFeaturedImage,
     SpeciesVersionLog,
     Synonym,
     Taxon,
+    TaxonAssignment,
 )
 from beetlesgallery.beetles_app.species_draft import (
     DESCRIBED_NAMES_COLUMNS,
@@ -681,3 +690,284 @@ class SpeciesDraftPublishTests(SpeciesDraftTestBase):
         self.assertEqual(log.valid_species_archive, "")
         self.assertTrue(log.described_names_archive.startswith("reference/archive/described_names/"))
         self.assertFalse(default_storage.exists("reference/archive/valid_species"))
+
+
+@override_settings(FACTS_IN_BACKGROUND=False)
+class SpeciesDraftStreamlinedAndSplitMergeTests(SpeciesDraftTestBase):
+    """End-to-end tests for streamlined Add autofill, Split species, and Join / Merge species."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.species_admin_a)
+
+    def _seed_initial_csvs(self):
+        vs_initial = (
+            "\ufeff" + ",".join(VALID_SPECIES_COLUMNS) + "\n"
+            "100,Alpha beta,\"AuthorA, 1901\",Testinae,Testini,,Alpha,beta,,AuthorA,1901,Oldalpha\n"
+            "200,Gamma delta,\"AuthorB, 1922\",Testinae,Gammini,,Gamma,delta,,AuthorB,1922,Gamma\n"
+        ).encode("utf-8")
+        dn_initial = (
+            "\ufeff" + ",".join(DESCRIBED_NAMES_COLUMNS) + "\n"
+            "500,100,Oldalpha beta,\"AuthorA, 1901\",Oldalpha,beta,,AuthorA,1901\n"
+            "501,100,Pseudoalpha beta,\"AuthorC, 1933\",Pseudoalpha,beta,,AuthorC,1933\n"
+        ).encode("utf-8")
+        for path in ("reference/valid_species.csv", "reference/described_names.csv"):
+            if default_storage.exists(path):
+                default_storage.delete(path)
+        default_storage.save("reference/valid_species.csv", ContentFile(vs_initial))
+        default_storage.save("reference/described_names.csv", ContentFile(dn_initial))
+
+    def test_add_species_streamlined_autofills_genus_lineage_and_authority(self):
+        # User only types scientific_name, authority, and authority_year for an existing genus "Alpha"
+        res = self.post_json("species_draft_stage", {
+            "kind": "add_species",
+            "fields": {
+                "scientific_name": "Alpha nova",
+                "authority": "Smith",
+                "authority_year": "2026",
+            },
+        })
+        self.assertEqual(res.status_code, 200)
+        ch = res.json()["change"]
+        after = ch["after"]
+        self.assertEqual(ch["target_id"], "201")
+        self.assertEqual(after["genus"], "Alpha")
+        self.assertEqual(after["species"], "nova")
+        self.assertEqual(after["subfamily"], "Testinae")
+        self.assertEqual(after["tribe"], "Testini")
+        self.assertEqual(after["scientific_name_authority"], "Smith, 2026")
+
+        # Unknown genus without subfamily gives a clear static validation error
+        bad = self.post_json("species_draft_stage", {
+            "kind": "add_species",
+            "fields": {"scientific_name": "Brandnewus sp"},
+        })
+        self.assertEqual(bad.status_code, 400)
+        self.assertEqual(bad.json()["error"], "Subfamily is required.")
+
+    def test_add_synonym_streamlined_autofills_binomial_and_authority(self):
+        res = self.post_json("species_draft_stage", {
+            "kind": "add_synonym",
+            "valid_species_id": "100",
+            "fields": {
+                "described_scientific_name": "Bostrichus beta",
+                "authority": "Linnaeus",
+                "year": "1758",
+            },
+        })
+        self.assertEqual(res.status_code, 200)
+        after = res.json()["change"]["after"]
+        self.assertEqual(after["genus"], "Bostrichus")
+        self.assertEqual(after["species"], "beta")
+        self.assertEqual(after["described_scientific_name_authority"], "Linnaeus, 1758")
+
+    def test_split_species_stages_promotes_synonym_moves_rois_and_publishes_cleanly(self):
+        self._seed_initial_csvs()
+        roi_keep = make_beetle(taxon=self.t1, bbox="validated")
+        roi_move = make_beetle(taxon=self.t1, bbox="validated")
+        SpeciesFeaturedImage.objects.create(valid_species_id="100", image_asset=roi_move.image_asset, beetle=roi_move)
+
+        # Status endpoint exposes ROI stubs for the split picker
+        status_resp = self.client.get(reverse("species_draft_status"), {"species_id": "100"}).json()
+        self.assertEqual(status_resp["roi_count"], 2)
+        self.assertEqual(len(status_resp["rois"]), 2)
+
+        # Same name as source is rejected
+        same_name = self.post_json("species_draft_stage", {
+            "kind": "split_species",
+            "target_id": "100",
+            "fields": {"scientific_name": "Alpha beta"},
+        })
+        self.assertEqual(same_name.status_code, 400)
+        self.assertIn("different scientific name", same_name.json()["error"])
+
+        # Stage split promoting synonym 501, moving synonym 501 + roi_move, inheriting taxonomy from 100
+        res = self.post_json("species_draft_stage", {
+            "kind": "split_species",
+            "target_id": "100",
+            "promote_synonym_id": "501",
+            "move_synonym_ids": ["501"],
+            "move_roi_ids": [str(roi_move.pk)],
+            "fields": {},
+        })
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        new_id = body["change"]["target_id"]
+        self.assertEqual(new_id, "201")
+        after = body["change"]["after"]
+        self.assertEqual(after["scientific_name"], "Pseudoalpha beta")
+        self.assertEqual(after["subfamily"], "Testinae")
+        self.assertEqual(after["tribe"], "Testini")
+        self.assertEqual(after["authority"], "AuthorC")
+        self.assertEqual(after["authority_year"], "1933")
+        self.assertEqual(after["move_synonym_ids"], ["501"])
+        self.assertEqual(after["move_roi_ids"], [str(roi_move.pk)])
+
+        # Live DB untouched before publish
+        self.assertFalse(Taxon.objects.filter(valid_species_id=new_id).exists())
+        roi_move.refresh_from_db()
+        self.assertEqual(roi_move.depicts_valid_name_id, "100")
+
+        # Duplicate move of the same synonym in a second split is blocked
+        dup_syn = self.post_json("species_draft_stage", {
+            "kind": "split_species",
+            "target_id": "100",
+            "move_synonym_ids": ["501"],
+            "fields": {"scientific_name": "Alpha tertia"},
+        })
+        self.assertEqual(dup_syn.status_code, 400)
+        self.assertIn("already staged to move", dup_syn.json()["error"])
+
+        # Review shows both CSV exports will run
+        review = body["status"]["review"]
+        self.assertTrue(review["will_export_valid_species"])
+        self.assertTrue(review["will_export_described_names"])
+
+        # Publish split
+        pub = self.post_json("species_draft_publish", {"note": "Split Pseudoalpha beta from Alpha beta"})
+        self.assertEqual(pub.status_code, 200)
+        self.assertTrue(pub.json()["success"])
+
+        # New taxon created, synonym & ROI moved, stale featured image removed on source
+        new_taxon = Taxon.objects.get(valid_species_id=new_id)
+        self.assertEqual(new_taxon.scientific_name, "Pseudoalpha beta")
+        self.assertEqual(new_taxon.subfamily, "Testinae")
+        self.assertEqual(new_taxon.tribe, "Testini")
+
+        self.syn2.refresh_from_db()
+        self.assertEqual(self.syn2.taxon_id, new_taxon.pk)
+        self.syn1.refresh_from_db()
+        self.assertEqual(self.syn1.taxon_id, self.t1.pk)
+
+        roi_keep.refresh_from_db()
+        roi_move.refresh_from_db()
+        self.assertEqual(roi_keep.taxon_id, self.t1.pk)
+        self.assertEqual(roi_keep.depicts_valid_name_id, "100")
+        self.assertEqual(roi_move.taxon_id, new_taxon.pk)
+        self.assertEqual(roi_move.depicts_valid_name_id, new_id)
+        self.assertFalse(SpeciesFeaturedImage.objects.filter(valid_species_id="100", image_asset=roi_move.image_asset).exists())
+
+        # Exported CSVs round-trip cleanly through migrate_taxonomy_to_db
+        call_command("migrate_taxonomy_to_db", stdout=io.StringIO())
+        self.assertEqual(Taxon.objects.count(), 3)
+        self.assertEqual(Synonym.objects.get(name_id="501").taxon.valid_species_id, new_id)
+
+    def test_merge_species_guards_and_full_atomic_publish(self):
+        self._seed_initial_csvs()
+        roi_src = make_beetle(taxon=self.t1, bbox="validated")
+        roi_deleted = make_beetle(taxon=self.t1, bbox="validated", is_deleted=True)
+        SpeciesFeaturedImage.objects.create(valid_species_id="100", image_asset=roi_src.image_asset, beetle=roi_src)
+
+        scoped_user = User.objects.create_user("scoped-merge-user", password="pw")
+        TaxonAssignment.objects.create(user=scoped_user, rank="species", taxon_value="100")
+
+        src_paper_a = KnowledgeSource.objects.create(source_id="doi:10.1000/a", citation="A (2001). Paper A.", year=2001)
+        src_paper_b = KnowledgeSource.objects.create(source_id="doi:10.1000/b", citation="B (2002). Paper B.", year=2002)
+        KnowledgeTaxon.objects.create(subject="species:100", name="Alpha beta")
+        KnowledgeTaxon.objects.create(subject="species:200", name="Gamma delta")
+
+        # Shared host fact (same predicate + target on both 100 and 200 -> should merge evidence without duplicating fact)
+        f_src_dup = KnowledgeFact.objects.create(
+            fact_id="f_src_dup", subject="species:100", section="hosts", predicate="has_host",
+            target="gbif:1", label="Pinus radiata", works=1, in_release=True,
+        )
+        KnowledgeEvidence.objects.create(fact=f_src_dup, source=src_paper_a, supports=True)
+        f_dst_dup = KnowledgeFact.objects.create(
+            fact_id="f_dst_dup", subject="species:200", section="hosts", predicate="has_host",
+            target="gbif:1", label="Pinus radiata", works=1, in_release=True,
+        )
+        KnowledgeEvidence.objects.create(fact=f_dst_dup, source=src_paper_b, supports=True)
+
+        # Unique fact on source (should move directly to species:200)
+        f_src_unique = KnowledgeFact.objects.create(
+            fact_id="f_src_unique", subject="species:100", section="places", predicate="occurs_in",
+            target="country:DE", label="Germany", group="Germany", region="Europe", works=1, in_release=True,
+        )
+        KnowledgeEvidence.objects.create(fact=f_src_unique, source=src_paper_a, supports=True)
+
+        desc = KnowledgeDescription.objects.create(subject="species:100", citation="A (2001). Paper A.", year=2001, original=True)
+        key_row = KnowledgeKey.objects.create(subject="species:100", title="Key A", citation="A (2001). Paper A.", year=2001)
+        conflict = KnowledgeConflict.objects.create(conflict_id="c_merge_1", subject="species:100", kind="size_outlier", topic="Size")
+        edit_row = KnowledgeEdit.objects.create(
+            kind=KnowledgeEdit.Kind.ADD, status=KnowledgeEdit.Status.ACCEPTED,
+            fact=f_src_unique, subject="species:100", name="Alpha beta", predicate="occurs_in", user=self.species_admin_a,
+        )
+
+        # Guard: cannot merge into itself
+        self_merge = self.post_json("species_draft_stage", {
+            "kind": "merge_species", "target_id": "100", "merge_into_species_id": "100",
+        })
+        self.assertEqual(self_merge.status_code, 400)
+        self.assertIn("into itself", self_merge.json()["error"])
+
+        # Stage merge 100 -> 200
+        res = self.post_json("species_draft_stage", {
+            "kind": "merge_species",
+            "target_id": "100",
+            "merge_into_species_id": "200",
+            "add_as_synonym": True,
+            "move_facts": True,
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["change"]["kind"], "merge_species")
+
+        # Guard: cannot edit a species staged for merge
+        blocked_edit = self.post_json("species_draft_stage", {
+            "kind": "edit_species", "target_id": "100", "fields": {"tribe": "Other"},
+        })
+        self.assertEqual(blocked_edit.status_code, 400)
+        self.assertIn("staged for merge", blocked_edit.json()["error"])
+
+        # Guard: cannot chain merge 200 -> something while 100 -> 200 is staged
+        t3 = make_taxon(valid_species_id="300", scientific_name="Zeta eta", subfamily="Testinae", genus="Zeta", species="eta")
+        chain_merge = self.post_json("species_draft_stage", {
+            "kind": "merge_species", "target_id": "200", "merge_into_species_id": t3.valid_species_id,
+        })
+        self.assertEqual(chain_merge.status_code, 400)
+        self.assertIn("target of another staged merge", chain_merge.json()["error"])
+
+        # Publish merge
+        pub = self.post_json("species_draft_publish", {"note": "Synonymize Alpha beta under Gamma delta"})
+        self.assertEqual(pub.status_code, 200)
+        self.assertTrue(pub.json()["success"])
+
+        # 1. Source taxon deleted; dest taxon kept
+        self.assertFalse(Taxon.objects.filter(valid_species_id="100").exists())
+        self.assertTrue(Taxon.objects.filter(valid_species_id="200").exists())
+
+        # 2. Existing synonyms moved + Alpha beta recorded as synonym of 200
+        syns_200 = set(Synonym.objects.filter(taxon=self.t2).values_list("described_scientific_name", flat=True))
+        self.assertEqual(syns_200, {"Oldalpha beta", "Pseudoalpha beta", "Alpha beta"})
+
+        # 3. Active ROI reassigned, deleted ROI detached, featured image & scoped assignment migrated
+        roi_src.refresh_from_db()
+        self.assertEqual(roi_src.taxon_id, self.t2.pk)
+        self.assertEqual(roi_src.depicts_valid_name_id, "200")
+        roi_deleted.refresh_from_db()
+        self.assertIsNone(roi_deleted.taxon_id)
+        self.assertTrue(SpeciesFeaturedImage.objects.filter(valid_species_id="200", image_asset=roi_src.image_asset).exists())
+        self.assertTrue(TaxonAssignment.objects.filter(user=scoped_user, rank="species", taxon_value="200").exists())
+        self.assertFalse(TaxonAssignment.objects.filter(user=scoped_user, rank="species", taxon_value="100").exists())
+
+        # 4. KG facts deduplicated & migrated cleanly (duplicate source fact hidden via in_release=False)
+        self.assertFalse(KnowledgeFact.objects.filter(pk="f_src_dup", in_release=True).exists())
+        f_dst_dup.refresh_from_db()
+        self.assertEqual(f_dst_dup.works, 2)
+        self.assertEqual(KnowledgeEvidence.objects.filter(fact=f_dst_dup).count(), 2)
+
+        f_src_unique.refresh_from_db()
+        self.assertEqual(f_src_unique.subject, "species:200")
+        desc.refresh_from_db()
+        self.assertEqual(desc.subject, "species:200")
+        key_row.refresh_from_db()
+        self.assertEqual(key_row.subject, "species:200")
+        conflict.refresh_from_db()
+        self.assertEqual(conflict.subject, "species:200")
+        edit_row.refresh_from_db()
+        self.assertEqual(edit_row.subject, "species:200")
+        self.assertFalse(KnowledgeTaxon.objects.filter(subject="species:100").exists())
+
+        # 5. Exported CSVs round-trip cleanly through migrate_taxonomy_to_db
+        call_command("migrate_taxonomy_to_db", stdout=io.StringIO())
+        self.assertFalse(Taxon.objects.filter(valid_species_id="100").exists())
+        self.assertEqual(Synonym.objects.filter(taxon__valid_species_id="200").count(), 3)

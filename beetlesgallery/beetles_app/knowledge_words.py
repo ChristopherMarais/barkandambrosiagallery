@@ -56,6 +56,63 @@ BOXES = {
     S.SIZE: {"label": "Size in mm", "aspect": "Measured", "sex": "Sex"},
     S.TRAITS: {"group": "Body part", "aspect": "Character", "label": "What it is like", "sex": "Sex"},
 }
+PLACEHOLDERS = {
+    (S.HOSTS, "label"): "e.g. Picea abies",
+    (S.FUNGI, "label"): "e.g. Raffaelea lauricola",
+    (S.ORGANISMS, "label"): "e.g. Thanasimus formicarius",
+    (S.PLACES, "label"): "e.g. Germany or Chiapas",
+    (S.SIZE, "label"): "e.g. 4.5 or 4.5-5",
+    (S.TRAITS, "group"): "e.g. elytral declivity",
+    (S.TRAITS, "label"): "e.g. convex, finely punctate",
+}
+_GLOSSARY_BODY_PARTS = (
+    ("body", "body"),
+    ("head", "head"),
+    ("frons", "head"),
+    ("epistoma", "head"),
+    ("eye", "head"),
+    ("vertex", "head"),
+    ("gena", "head"),
+    ("mandible", "head"),
+    ("rostrum", "head"),
+    ("antenna", "antenna"),
+    ("antennal scape", "antenna"),
+    ("antennal funicle", "antenna"),
+    ("antennal club", "antenna"),
+    ("thorax", "thorax"),
+    ("pronotum", "thorax"),
+    ("pronotal anterior slope", "thorax"),
+    ("pronotal disc", "thorax"),
+    ("pronotal summit", "thorax"),
+    ("prosternum", "thorax"),
+    ("metasternum", "thorax"),
+    ("mycangium", "thorax"),
+    ("scutellum", "scutellum"),
+    ("elytra", "elytra"),
+    ("elytral disc", "elytra"),
+    ("elytral declivity", "elytra"),
+    ("elytral apex", "elytra"),
+    ("elytral suture", "elytra"),
+    ("striae", "elytra"),
+    ("interstriae", "elytra"),
+    ("abdomen", "abdomen"),
+    ("sternite", "abdomen"),
+    ("tergite", "abdomen"),
+    ("pygidium", "abdomen"),
+    ("legs", "legs"),
+    ("coxa", "legs"),
+    ("femur", "legs"),
+    ("tibia", "legs"),
+    ("protibia", "legs"),
+    ("mesotibia", "legs"),
+    ("metatibia", "legs"),
+    ("tarsus", "legs"),
+    ("wings", "wings"),
+    ("genitalia", "genitalia"),
+    ("aedeagus", "genitalia"),
+    ("spermatheca", "genitalia"),
+    ("proventriculus", "internal"),
+)
 WRITTEN = ("label", "group", "aspect", "sex")                       # people write these...
 PARTS = ("label", "group", "region", "aspect", "sex", "target")    # ...and a fact has these
 PARTNERS = (S.HOSTS, S.FUNGI, S.ORGANISMS)
@@ -119,10 +176,20 @@ class Known:
     def countries(self):
         """{"DE": ("Germany", "Europe")}"""
         if self._countries is None:
-            self._countries = {
+            found = {
                 target.partition(":")[2]: (label, region) for target, label, region in
                 KnowledgeFact.objects.filter(predicate="occurs_in", target__startswith="country:", by_people=False)
-                .values_list("target", "label", "region").distinct()}
+                .values_list("target", "label", "region").distinct()
+            }
+            for target, group, region in (
+                KnowledgeFact.objects.filter(predicate="occurs_in", target__startswith="subdivision:", by_people=False)
+                .exclude(group="")
+                .values_list("target", "group", "region").distinct()
+            ):
+                iso = target.partition(":")[2].split("-")[0]
+                if iso and iso not in found:
+                    found[iso] = (group, region)
+            self._countries = found
         return self._countries
 
     def place(self, text):
@@ -162,6 +229,8 @@ class Known:
                     .values_list("group", "region", "aspect", "target").distinct()):
                 parts[group.lower()] = (group, region)
                 characters[(group, aspect)] = target
+            for name, region in _GLOSSARY_BODY_PARTS:
+                parts.setdefault(name.lower(), (name, region))
             self._body = parts, characters
         return self._body
 
@@ -258,7 +327,22 @@ def suggestions(predicate, known=None):
     if predicate.startswith("has_character"):
         return {"group": _kept("body", lambda: sorted(part for part, _ in (known or Known()).body[0].values())),
                 "aspect": ADD["has_character_state"].hows}
-    return {"aspect": ADD[predicate].hows if predicate in ADD else ()}
+    add_info = ADD.get(predicate)
+    if add_info and add_info.section in PARTNERS:
+        sec = add_info.section
+        return {
+            "label": _kept(
+                f"partners-{sec}",
+                lambda: sorted(
+                    KnowledgeFact.objects.filter(section=sec, by_people=False)
+                    .exclude(label="")
+                    .values_list("label", flat=True)
+                    .distinct()[:500]
+                ),
+            ),
+            "aspect": add_info.hows,
+        }
+    return {"aspect": add_info.hows if add_info else ()}
 
 
 def _kept(name, make):
@@ -269,9 +353,33 @@ def _kept(name, make):
 def boxes(predicate, section, now=None):
     """The boxes of a form: [{"name": "label", "title": "Plant", "value": ..., "choices": or "suggestions": [...]}]"""
     proposed = suggestions(predicate)
-    return [{"name": name, "title": title, "value": (now or {}).get(name, ""), "suggestions": proposed.get(name, ()),
-             "choices": SEXES[1:] if name == "sex" else ()}
-            for name, title in BOXES[section].items()]
+    out = []
+    for name, title in BOXES[section].items():
+        value = (now or {}).get(name, "")
+        choices = ()
+        allow_blank = True
+        if name == "sex":
+            choices = SEXES[1:]
+        elif section == S.SIZE and name == "aspect":
+            choices = MEASURES
+            allow_blank = False
+            if not value:
+                value = MEASURES[0]
+        sugg = () if choices else proposed.get(name, ())
+        if name == "aspect" and sugg:
+            placeholder = f"such as {sugg[0]}"
+        else:
+            placeholder = PLACEHOLDERS.get((section, name), "")
+        out.append({
+            "name": name,
+            "title": title,
+            "value": value,
+            "suggestions": sugg,
+            "choices": choices,
+            "allow_blank": allow_blank,
+            "placeholder": placeholder,
+        })
+    return out
 
 
 def year_of(citation):
