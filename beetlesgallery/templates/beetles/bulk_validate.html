@@ -938,19 +938,28 @@
       });
     }
 
-    // --- 3. Fallback aspect-ratio fit for images lacking stored dimensions ---
+    // --- 3. Aspect-ratio sync (fallback for missing dimensions + correction if decoded EXIF ratio differs) ---
     function fitFallbackAspects(root) {
-      (root || document).querySelectorAll('.bv-img-frame:not([data-has-aspect="1"]) .bv-img').forEach((img) => {
+      (root || document).querySelectorAll('.bv-img-frame .bv-img').forEach((img) => {
+        if (img.dataset.bvAspectBound === '1') return;
+        img.dataset.bvAspectBound = '1';
         function fit() {
           if (!img.naturalWidth || !img.naturalHeight) return;
           const frame = img.closest('.bv-img-frame');
           if (!frame) return;
+          const natRatio = img.naturalWidth / img.naturalHeight;
+          const hadAspect = frame.dataset.hasAspect === '1';
+          if (hadAspect && img.hasAttribute('data-thumb')) {
+            const cur = (frame.style.aspectRatio || '').split('/').map(Number);
+            const curRatio = (cur.length === 2 && cur[0] > 0 && cur[1] > 0) ? (cur[0] / cur[1]) : 0;
+            if (curRatio > 0 && Math.abs(curRatio - natRatio) / curRatio <= 0.05) return;
+          }
           frame.style.aspectRatio = img.naturalWidth + ' / ' + img.naturalHeight;
           frame.dataset.hasAspect = '1';
           frame.classList.toggle('bv-img-portrait', img.naturalWidth * 3 < img.naturalHeight * 4);
         }
-        if (img.complete) fit();
-        else img.addEventListener('load', fit, { once: true });
+        img.addEventListener('load', fit);
+        if (img.complete && img.naturalWidth) fit();
       });
     }
 

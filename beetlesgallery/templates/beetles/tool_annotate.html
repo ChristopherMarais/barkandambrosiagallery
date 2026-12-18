@@ -1534,6 +1534,9 @@ async function selectImage(img) {
   let fitted = false, full = false;
   const reveal = (source, w, h) => {
     if (state.selectedImageId !== wanted) return;   // another image was chosen meanwhile
+    if (source.naturalWidth > 0 && source.naturalHeight > 0 && ((w > h) !== (source.naturalWidth > source.naturalHeight))) {
+      [w, h] = [h, w];
+    }
     const resized = canvas.width !== w || canvas.height !== h;
     state.currentImageObj = source;
     if (resized) { canvas.width = w; canvas.height = h; }
@@ -1546,7 +1549,7 @@ async function selectImage(img) {
   };
   const imageObj = new Image();
   imageObj.crossOrigin = 'anonymous';
-  imageObj.onload = () => { full = true; reveal(imageObj, imageObj.width, imageObj.height); };
+  imageObj.onload = () => { full = true; reveal(imageObj, imageObj.naturalWidth || imageObj.width, imageObj.naturalHeight || imageObj.height); };
   if (img.full_image_url) {
     imageObj.src = img.full_image_url;
   }
