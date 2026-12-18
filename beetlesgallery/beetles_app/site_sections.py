@@ -66,6 +66,7 @@ class Section:
     tabs: tuple = ()
     in_menu: bool = True  # Images, Taxonomy, AI and the game; Account sits in the menus' footer instead
     access: object = EVERYONE   # who sees the section in the menus and on the home page (may_open)
+    sidebar_submenu: bool = True  # False for Play: clicking Play goes straight to the game home screen
 
     @property
     def url_name(self):
@@ -104,7 +105,7 @@ SECTIONS = (
         Tab("expertise", "Expertise", "game_expertise", ("/game/expertise/",), GAME_EXPERTISE),
         Tab("history", "History", "game_history", ("/game/history/", "/game/rounds/"), GAME_HISTORY),
         Tab("settings", "Settings", "game_settings", ("/game/settings/", "/game/scoring/"), GAME_ADMIN),
-    )),
+    ), sidebar_submenu=False),
     # Signed out, the menus show Sign in here instead (the login and sign-up pages live under /accounts/ too)
     Section("account", "Account & settings", "fi-rr-user", "", (
         Tab("account", "Profile", "my_account", ("/accounts/",), ACCOUNT),
@@ -176,10 +177,10 @@ def menu_sections(user):
 def section_menu_tabs(section, user, path="", context=None):
     """
     The direct sub-tab links for `section` in the sidebar hover flyout and mobile drawer: a list of
-    {"key", "label", "url", "current", "testid", "badge"} when at least two tabs are permitted for `user`,
-    or [] when fewer than two tabs are visible (matching section_tabs).
+    {"key", "label", "url", "current", "testid", "badge"} when the section enables a sidebar submenu
+    and at least two tabs are permitted for `user`, or [] otherwise (matching section_tabs).
     """
-    if section is None:
+    if section is None or not section.sidebar_submenu:
         return []
     tabs = visible_tabs(section, user)
     if len(tabs) < 2:
