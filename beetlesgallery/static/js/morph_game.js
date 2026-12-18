@@ -124,7 +124,13 @@
             btn.disabled = true;
             if (!existing && typeof document.createElement === "function") {
                 var sp = document.createElement("span");
-                sp.className = "loading-spinner loading-spinner-sm loading-spinner-current";
+                var isCompact = Boolean(
+                    btn.getAttribute && (
+                        btn.getAttribute("data-pick") === "skip"
+                        || btn.getAttribute("data-testid") === "mg-skip"
+                    )
+                );
+                sp.className = "loading-spinner " + (isCompact ? "loading-spinner-xs" : "loading-spinner-sm") + " loading-spinner-current";
                 sp.setAttribute("data-mg-spinner", "1");
                 sp.setAttribute("aria-hidden", "true");
                 if (typeof btn.insertBefore === "function") {
@@ -389,26 +395,31 @@
         if (!submitBtn) {
             return;
         }
+        var ready = false;
         if (form.getAttribute("data-format") === "match_beetle") {
             var checkedTiles = form.querySelectorAll("input[name='pick_slots']:checked").length;
             var noneMatch = form.querySelector("[data-mg='none-match']");
-            var hasMultiPick = checkedTiles > 0 || Boolean(noneMatch && noneMatch.checked);
-            submitBtn.disabled = !hasMultiPick;
-            return;
+            ready = checkedTiles > 0 || Boolean(noneMatch && noneMatch.checked);
+        } else {
+            var reviewPick = form.querySelector("input[data-mg='review-pick']");
+            if (reviewPick) {
+                ready = Boolean(reviewPick.value);
+            } else {
+                var wrap = form.querySelector("[data-mg='photo-wrap']");
+                var needsPin = wrap && wrap.getAttribute("data-needs-pin") === "1";
+                var pinX = form.querySelector("[data-mg='pin-x']");
+                var pinY = form.querySelector("[data-mg='pin-y']");
+                var hasPin = !needsPin || Boolean(pinX && pinX.value !== "" && pinY && pinY.value !== "");
+                var radios = form.querySelectorAll("input[type='radio'][name='pick']");
+                var hasPick = radios.length === 0 ? true : Boolean(form.querySelector("input[type='radio'][name='pick']:checked"));
+                ready = hasPick && hasPin;
+            }
         }
-        var reviewPick = form.querySelector("input[data-mg='review-pick']");
-        if (reviewPick) {
-            submitBtn.disabled = !reviewPick.value;
-            return;
+        submitBtn.disabled = !ready;
+        var hintEl = form.querySelector("[data-mg='submit-hint']");
+        if (hintEl) {
+            hintEl.classList.toggle("is-hidden", ready);
         }
-        var wrap = form.querySelector("[data-mg='photo-wrap']");
-        var needsPin = wrap && wrap.getAttribute("data-needs-pin") === "1";
-        var pinX = form.querySelector("[data-mg='pin-x']");
-        var pinY = form.querySelector("[data-mg='pin-y']");
-        var hasPin = !needsPin || Boolean(pinX && pinX.value !== "" && pinY && pinY.value !== "");
-        var radios = form.querySelectorAll("input[type='radio'][name='pick']");
-        var hasPick = radios.length === 0 ? true : Boolean(form.querySelector("input[type='radio'][name='pick']:checked"));
-        submitBtn.disabled = !(hasPick && hasPin);
     }
 
     // Smooth pan & zoom matching game_play.html's makeZoomable (wheel 1x-5x, two-finger pinch, drag pan, resize clamp)

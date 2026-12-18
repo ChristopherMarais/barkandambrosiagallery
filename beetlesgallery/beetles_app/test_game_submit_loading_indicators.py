@@ -341,7 +341,7 @@ class GameSubmitLoadingStaticTests(SimpleTestCase):
 
     def test_game_play_has_skip_spinner_and_tab_loading_guards(self):
         src = (TEMPLATES / "game_play.html").read_text(encoding="utf-8")
-        self.assertIn('id="skip-spin" class="loading-spinner loading-spinner-sm loading-spinner-current hidden"', src)
+        self.assertIn('id="skip-spin" class="loading-spinner loading-spinner-xs loading-spinner-current hidden"', src)
         self.assertIn("#skip #skip-spin { display: inline-block;", src)
         self.assertIn('#skip[aria-busy="true"]', src)
         self.assertIn("function startTabLoading()", src)
@@ -454,7 +454,7 @@ byId.get("mixed-extra").appendChild(byId.get("mixed-extra-inner"));
 
 const skipBtn = reg(makeEl("button", { id: "skip", type: "button" }, byId.get("actions")));
 skipBtn.appendChild(reg(makeEl("span", { id: "skip-text", text: "Skip" }, skipBtn)));
-skipBtn.appendChild(reg(makeEl("span", { id: "skip-spin", class: "loading-spinner loading-spinner-sm loading-spinner-current hidden" }, skipBtn)));
+skipBtn.appendChild(reg(makeEl("span", { id: "skip-spin", class: "loading-spinner loading-spinner-xs loading-spinner-current hidden" }, skipBtn)));
 byId.get("actions").appendChild(skipBtn);
 
 const backBtn = reg(makeEl("button", { id: "back", type: "button", "aria-disabled": "true" }, byId.get("actions")));

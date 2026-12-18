@@ -19,6 +19,30 @@
         return KEYS[name].indexOf(key) !== -1;
     }
 
+    function syncSubmitHint(form) {
+        if (!form || !form.querySelector) {
+            return;
+        }
+        var hint = form.querySelector("[data-fg='submit-hint']");
+        if (!hint) {
+            return;
+        }
+        var style = form.getAttribute ? (form.getAttribute("data-fg-style") || "") : "";
+        var hasPick = Boolean(form.querySelector("input[name='pick']:checked"));
+        if (hasPick) {
+            hint.classList.add("is-hidden");
+            return;
+        }
+        if (style === "recall") {
+            hint.textContent = "Pick yes or no";
+        } else if (needsSourceOpen(form)) {
+            hint.textContent = "Open the source, then pick one";
+        } else {
+            hint.textContent = "Pick one";
+        }
+        hint.classList.remove("is-hidden");
+    }
+
     function syncOptionSelection(form) {
         if (!form || !form.querySelectorAll) {
             return;
@@ -27,6 +51,7 @@
             var radio = label.querySelector("input[name='pick']");
             label.classList.toggle("is-selected", Boolean(radio && radio.checked));
         });
+        syncSubmitHint(form);
     }
 
     function selectRadio(radio) {
@@ -142,7 +167,13 @@
                 builtInSpin.hidden = false;
             } else if (!dynSpin && typeof document.createElement === "function") {
                 var sp = document.createElement("span");
-                sp.className = "loading-spinner loading-spinner-sm loading-spinner-current";
+                var isCompact = Boolean(
+                    btn.getAttribute && (
+                        btn.getAttribute("data-pick") === "skip"
+                        || btn.getAttribute("data-testid") === "fg-skip"
+                    )
+                );
+                sp.className = "loading-spinner " + (isCompact ? "loading-spinner-xs" : "loading-spinner-sm") + " loading-spinner-current";
                 sp.setAttribute("data-fg-dyn-spin", "1");
                 sp.setAttribute("aria-hidden", "true");
                 if (typeof btn.insertBefore === "function") {
@@ -209,6 +240,7 @@
                 openLbl.textContent = "Source opened";
             }
         }
+        syncSubmitHint(form);
     }
 
     function remindOpenSource(form, onFallbackError) {
@@ -1100,6 +1132,10 @@
             if (card.querySelector("[data-testid='fg-result']")) {
                 lastResultHtml = body.card;
             }
+            var ansForm = card.querySelector("form[data-fg='answer']");
+            if (ansForm) {
+                syncOptionSelection(ansForm);
+            }
             syncBackButton();
             if (stage && stage.scrollTop > 0) {
                 stage.scrollTop = 0;
@@ -1968,6 +2004,10 @@
     if (card.getAttribute("data-fg-preloaded") === "1" && card.querySelector(".fg-card")) {
         shownAt = Date.now();
         readyAt = performance.now() + MASH_GUARD_MS;
+        var initForm = card.querySelector("form[data-fg='answer']");
+        if (initForm) {
+            syncOptionSelection(initForm);
+        }
     } else if (nextUrl) {
         sendNextOnly(stateForm);
     }

@@ -59,9 +59,9 @@
   <div class="fg-toolbar" data-testid="fg-toolbar">
     {% include "beetles/includes/game_mode_picker.html" with current_mode="source" %}
     {% if available %}
-    <button type="button" id="fg-back-btn" data-testid="fg-back" class="fg-back-btn" disabled aria-haspopup="dialog" aria-controls="fg-previous-dialog" title="Review previous answered card (B)">
+    <button type="button" id="fg-back-btn" data-testid="fg-back" class="fg-back-btn" disabled aria-haspopup="dialog" aria-controls="fg-previous-dialog" title="Last round (B)">
       <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
-      <span>Back</span>
+      <span>Last</span>
       <kbd class="kbd" aria-hidden="true">B</kbd>
     </button>
     <button type="button" id="fg-focus-btn" data-testid="fg-focus-btn" class="fg-focus-btn{% if focus_summary %} fg-focus-btn-active{% endif %}" aria-haspopup="dialog" aria-controls="fg-focus-dialog" title="Focus on a fact type or beetle group">
@@ -134,7 +134,7 @@
         </div>
         <div>
           <dt>Keyboard shortcuts</dt>
-          <dd>Use <strong>O</strong> to open the source, <strong>1 to 5</strong> or <strong>Arrows</strong> (<strong>W A S D</strong>) to pick an option, <strong>Enter</strong> to Submit, <strong>Enter</strong> or <strong>Space</strong> to continue to Next, <strong>X</strong> (or <strong>Backspace</strong>, <strong>Delete</strong>, <strong>End</strong>) to Skip, <strong>B</strong> (or <strong>Z</strong>, tap <strong>Ctrl</strong>) for Back, <strong>R</strong> (or <strong>PageDown</strong>) to flag a result, <strong>?</strong> for Keyboard shortcuts, and <strong>Esc</strong> to close or exit.</dd>
+          <dd>Use <strong>O</strong> to open the source, <strong>1 to 5</strong> or <strong>Arrows</strong> (<strong>W A S D</strong>) to pick an option, <strong>Enter</strong> to Submit, <strong>Enter</strong> or <strong>Space</strong> to continue to Next, <strong>X</strong> (or <strong>Backspace</strong>, <strong>Delete</strong>, <strong>End</strong>) to Skip, <strong>B</strong> (or <strong>Z</strong>, tap <strong>Ctrl</strong>) for Last, <strong>R</strong> (or <strong>PageDown</strong>) to flag a result, <strong>?</strong> for Keyboard shortcuts, and <strong>Esc</strong> to close or exit.</dd>
         </div>
       </dl>
     </div>

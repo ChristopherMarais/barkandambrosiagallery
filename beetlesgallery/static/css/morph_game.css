@@ -585,10 +585,21 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
 .mg-else[hidden] { display: none; }
 .mg-else input { display: block; width: 100%; min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff; font-size: 0.9375rem; color: #111827; }
 
-/* Uniform card action buttons (matching game_play.html 1fr/1fr/2fr Skip | Back | Submit rhythm) */
+/* Uniform card action buttons (matching game_play.html 1fr/1fr/2fr Skip | Last | Submit rhythm) */
+.mg-submit-hint {
+    margin: 0 0 0.35rem;
+    text-align: center;
+    font-size: 0.75rem;
+    line-height: 1.3;
+    color: #6b7280;
+}
+.mg-submit-hint.is-hidden {
+    visibility: hidden;
+}
 .mg-alt-actions { margin-bottom: 0.5rem; }
 .mg-alt-btn {
     width: 100%;
+    min-width: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -597,6 +608,8 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
     border-radius: 0.75rem;
     font-size: 0.9375rem;
     padding: 0 0.875rem;
+    overflow: hidden;
+    white-space: nowrap;
 }
 .mg-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0; }
 .mg-actions.mg-actions-bar {
@@ -616,12 +629,14 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.45rem;
+    gap: 0.35rem;
     min-width: 0;
     min-height: 3rem;
     border-radius: 0.75rem;
     font-size: 1rem;
-    padding: 0 0.75rem;
+    padding: 0 0.5rem;
+    overflow: hidden;
+    white-space: nowrap;
 }
 .mg-actions .btn-primary { flex: 1 1 100%; font-weight: 600; }
 .mg-actions.mg-actions-bar .btn-primary,
@@ -632,7 +647,18 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.4rem;
+    gap: 0.35rem;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+}
+#morph-game.has-kbd .mg-actions button[aria-busy="true"] .kbd,
+#game.has-kbd .mg-card .mg-actions button[aria-busy="true"] .kbd,
+#morph-game.has-kbd .mg-alt-btn[aria-busy="true"] .kbd,
+#game.has-kbd .mg-card .mg-alt-btn[aria-busy="true"] .kbd,
+.mg-actions button[aria-busy="true"] .kbd,
+.mg-alt-btn[aria-busy="true"] .kbd {
+    display: none;
 }
 .mg-actions .btn-primary:disabled {
     background: #e5e7eb;
@@ -730,7 +756,7 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
     .mg-focus-btn { max-width: 42%; padding: 0 0.625rem; font-size: 0.8125rem; }
     .mg-actions.mg-actions-bar { gap: 0.375rem; }
     .mg-actions .btn-primary,
-    .mg-actions .btn-secondary { padding: 0 0.5rem; font-size: 0.9375rem; }
+    .mg-actions .btn-secondary { padding: 0 0.375rem; gap: 0.3rem; font-size: 0.9375rem; }
     .mg-photo-tools { flex-wrap: wrap; }
     .mg-tool-btn { padding: 0 0.55rem; }
     .mg-match-grid--9 .mg-tile-nv,

@@ -107,7 +107,12 @@
       btn.setAttribute("aria-busy", "true");
       if (!existing && typeof document.createElement === "function") {
         const sp = document.createElement("span");
-        sp.className = "og-btn-spinner loading-spinner loading-spinner-sm loading-spinner-current";
+        const isCompact = Boolean(
+          (btn.classList && btn.classList.contains("og-skip-btn"))
+          || (btn.dataset && btn.dataset.choice === "skip")
+          || (btn.getAttribute && btn.getAttribute("data-choice") === "skip")
+        );
+        sp.className = `og-btn-spinner loading-spinner ${isCompact ? "loading-spinner-xs" : "loading-spinner-sm"} loading-spinner-current`;
         sp.setAttribute("aria-hidden", "true");
         if (typeof btn.prepend === "function") btn.prepend(sp);
         else if (typeof btn.insertBefore === "function") btn.insertBefore(sp, btn.firstChild);
