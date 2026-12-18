@@ -66,18 +66,21 @@ class AiPageTests(PageBehaviourCase):
         self.assertIn("text-sm", link)
         self.assertLess(marker, page.index('id="modelSelect"'))
 
-    def test_the_server_note_is_on_top_and_the_ibbi_text_under_the_tool(self):
-        # round 8: the note is the muted line under Classify, above the photo
+    def test_the_server_note_is_on_top_and_about_ibbi_lives_in_info_modal(self):
+        # round 8: the note is the muted line under Classify, above the photo; About IBBI-AI lives in the info dialog
         page = self.page()
-        tool, server, photo, results, about = (page.index(marker) for marker in (
-            'id="classifyForm"', 'data-testid="server-info"', 'id="canvasContainer"', 'id="analysisDetails"',
-            'data-testid="ibbi-about"'))
+        tool, server, photo, results = (page.index(marker) for marker in (
+            'id="classifyForm"', 'data-testid="server-info"', 'id="canvasContainer"', 'id="analysisDetails"'))
         self.assertLess(tool, server)
         self.assertLess(server, photo)
-        self.assertLess(results, about)
+        self.assertLess(photo, results)
+        dlg_start = page.index('<dialog id="classify-info-dialog"')
+        dlg = page[dlg_start:page.index("</dialog>", dlg_start) + len("</dialog>")]
+        self.assertIn('data-testid="ibbi-about"', dlg)
+        self.assertNotIn('data-testid="ibbi-about"', page[results:])
         for text in ("our open-source package", "Treat the answer as a screening tool"):
             self.assertEqual(page.count(text), 1, text)
-            self.assertGreater(page.index(text), about, text)
+            self.assertIn(text, dlg, text)
 
     def test_it_is_called_ibbi_ai_not_the_classifier(self):
         page = self.page()
