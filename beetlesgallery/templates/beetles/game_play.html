@@ -1454,11 +1454,10 @@
     $("lb-count").textContent = "Photo " + (galleryAt + 1) + " of " + gallery.length + (p.aspect ? " · " + p.aspect : "");
   }
   function showLightboxNames(p) {
-    const rev = lightboxReviewData || previous;
     const names = lightboxReview && !lightboxReview.orientRowId
-      ? ((p && p.beetle) || (rev && (rev.beetles || [])[lightboxImage]))
+      ? ((p && p.beetle) || (previous && (previous.beetles || [])[lightboxImage]))
       : null;
-    $("lb-names").replaceChildren(...(names ? [namesLabel(names, rev, true)] : []));
+    $("lb-names").replaceChildren(...(names ? [namesLabel(names, previous, true)] : []));
     $("lb-names").classList.toggle("hidden", !names);
     $("lightbox").classList.toggle("with-names", !!names);
     return names;
@@ -1475,16 +1474,13 @@
   // A photo opened from a review (after the answer, or under Back) is already answered: its Flag only sends the report,
   // it never skips or re-answers (#569). ``lightboxReview``: that answer's {round, index}, else null.
   let lightboxReview = null;
-  let lightboxReviewData = null;
   // Every photo of the beetle by default (#601): ``photos`` only to give them some other way; else they come from the
   // beetle on screen, or from the review the photo was opened from.
-  function openLightbox(url, box, which, photos, review, reviewData) {
-    const curLive = liveReview || previous;
-    lightboxReview = review || (phase === "review" || phase === "next" ? (curLive && curLive.where) || null : null);
-    lightboxReviewData = reviewData !== undefined ? reviewData : (lightboxReview ? curLive : null);
+  function openLightbox(url, box, which, photos, review) {
+    lightboxReview = review || (MODE !== "orient" && (phase === "review" || phase === "next") ? (previous && previous.where) || null : null);
     lightboxImage = which || 0;
     const from = lightboxReview && !lightboxReview.orientRowId
-      ? (lightboxReviewData && (lightboxReviewData.images || [])[lightboxImage])
+      ? (previous && (previous.images || [])[lightboxImage])
       : (item && item.images && item.images[lightboxImage]);
     const own = from && from.url === url ? from : null;
     gallery = photos || galleryOf(own);
@@ -3687,15 +3683,13 @@
   // With a mouse, pointing at the photo clears the names and a click opens the whole photo, as before.
   // Held down (about half a second, finger or mouse) a photo opens the whole photo as well; the tap after it is dropped.
   function openReviewPhoto(c) {
-    const inPrev = Boolean(c && c.closest && c.closest("#previous-photos"));
-    if (inPrev && viewingPreviousOrient) {
+    if (viewingPreviousOrient && c && c.closest && c.closest("#previous-photos")) {
       const oim = viewingPreviousOrient.image;
-      if (oim) openLightbox(oim.url, oim.box || null, 0, null, { orientRowId: viewingPreviousOrient.rowId }, null);
+      if (oim) openLightbox(oim.url, oim.box || null, 0, null, { orientRowId: viewingPreviousOrient.rowId });
       return;
     }
-    const rev = inPrev ? previous : (liveReview || previous);
-    const i = [...c.parentElement.querySelectorAll(".cell")].indexOf(c), im = rev && (rev.images || [])[i];
-    if (im) openLightbox(im.url, im.box, i, null, rev.where, rev);
+    const i = [...c.parentElement.querySelectorAll(".cell")].indexOf(c), im = previous && (previous.images || [])[i];
+    if (im) openLightbox(im.url, im.box, i, null, previous.where);
   }
   function reviewPhotos(box) {
     let byMouse = false;   // the press was a mouse's, not a finger's or a pen's
@@ -3708,11 +3702,11 @@
       if (!c || e.target.closest("button:not(.frame)")) return;
       e.stopPropagation();
       e.preventDefault();
-      if (!previous && !liveReview) return;
+      if (!previous) return;
       if (byMouse) openReviewPhoto(c);
       else c.classList.toggle("names-off");
     }, true);
-    window.onLongPress(box, ".cell.has-names", (c) => { if (previous || liveReview) openReviewPhoto(c); });
+    window.onLongPress(box, ".cell.has-names", (c) => { if (previous) openReviewPhoto(c); });
   }
   reviewPhotos($("photos"));
   reviewPhotos($("previous-photos"));
@@ -3807,6 +3801,7 @@
     const open = !$("previous").classList.contains("hidden");
     $("previous").classList.add("hidden");
     viewingPreviousOrient = null;
+    if (liveReview) previous = liveReview;
     return open;
   }
   $("back").addEventListener("click", showPrevious);
