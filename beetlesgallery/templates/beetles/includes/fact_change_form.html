@@ -1,11 +1,11 @@
-{% comment %}Correcting one fact, adding a source to it, or deleting it: part of its pop-up (fact_card.html).{% endcomment %}
+{% comment %}Modifying one fact, adding a source to it, or deleting it: part of its pop-up (fact_card.html).{% endcomment %}
 <div class="kg-edit" data-testid="edit-fact">
   <form method="post" action="{% url 'fact_edit' fact.fact_id %}" class="kg-form kg-edit-form" data-kg-form data-kg-edit-form data-kg-kind="{{ edit_kind|default:'correct' }}" data-kg-confirm="Are you sure you want to save this fact update?" data-kg-confirm-delete="Are you sure you want to delete this fact from the taxon page?">{% csrf_token %}<input type="hidden" name="seen" value="{{ code }}">
     <div class="kg-edit-tabs" role="tablist" aria-label="Edit fact action" data-testid="edit-fact-tabs">
       {% if boxes %}
       <label class="kg-edit-tab{% if edit_kind == 'correct' %} is-active{% endif %}" role="tab" aria-selected="{% if edit_kind == 'correct' %}true{% else %}false{% endif %}" tabindex="{% if edit_kind == 'correct' %}0{% else %}-1{% endif %}" data-kg-tab="correct" data-testid="edit-tab-correct">
         <input type="radio" name="kind" value="correct" class="sr-only" tabindex="-1"{% if edit_kind == "correct" %} checked{% endif %}>
-        <span>Correct</span>
+        <span>Modify</span>
       </label>
       {% endif %}
       <label class="kg-edit-tab{% if edit_kind == 'source' %} is-active{% endif %}" role="tab" aria-selected="{% if edit_kind == 'source' %}true{% else %}false{% endif %}" tabindex="{% if edit_kind == 'source' %}0{% else %}-1{% endif %}" data-kg-tab="source" data-testid="edit-tab-source">
@@ -19,7 +19,8 @@
     </div>
 
     <div class="kg-edit-panel" role="tabpanel">
-      {% if boxes %}<p class="kg-tab-help kg-for-correct">Edit the fields below. Only add a source if a new publication supports this change.</p>{% endif %}
+      {% if boxes %}<p class="kg-tab-help kg-for-correct">Edit the fields below. Only add a source if a new publication supports this change.</p>
+      <p class="kg-tab-tip kg-for-correct" data-testid="wrong-section-tip">Wrong section (for example, a pathogen listed under Host plants)? Switch to Delete, then use Add fact in the right section.</p>{% endif %}
       <p class="kg-tab-help kg-for-source-only">Attach another published source that supports this fact.</p>
       <div class="kg-danger-callout kg-for-remove" data-testid="delete-fact-warning">
         <i class="fi fi-rr-triangle-warning" aria-hidden="true"></i>
@@ -32,7 +33,7 @@
         <p class="kg-note kg-edit-foot-note">Your username is shown beside the update.</p>
         <div class="kg-form-end">
           <button type="submit" class="btn-primary kg-edit-submit" data-kg-edit-submit data-testid="edit-fact-submit">
-            {% if boxes %}<span class="kg-for-correct">Save correction</span>{% endif %}
+            {% if boxes %}<span class="kg-for-correct">Save modification</span>{% endif %}
             <span class="kg-for-source-only">Add source</span>
             <span class="kg-for-remove">Delete fact</span>
           </button>

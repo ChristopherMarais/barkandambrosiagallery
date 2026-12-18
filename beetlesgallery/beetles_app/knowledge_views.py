@@ -108,9 +108,24 @@ def species_page(request, species_id):
         context["names"] = taxon.synonyms.order_by("year", "described_scientific_name")
         context["above"] = [(rank, getattr(taxon, rank)) for rank in ("subfamily", "tribe", "genus") if getattr(taxon, rank)]
         context["before"], context["after"] = knowledge.beside("species", "", taxon)
+    contentious_filter = (request.GET.get("contentious") or "").strip().lower() in ("1", "true", "yes")
     if is_panel:
-        return _no_store_fragment(render(request, "beetles/includes/taxon_facts.html", {**context, "panel": True}))
-    response = render(request, "beetles/taxon_page.html", {**context, **tabs_of(reverse("species_page", args=[species_id]), mode, context["tree"])})
+        return _no_store_fragment(
+            render(
+                request,
+                "beetles/includes/taxon_facts.html",
+                {**context, "panel": True, "contentious_filter": contentious_filter},
+            )
+        )
+    response = render(
+        request,
+        "beetles/taxon_page.html",
+        {
+            **context,
+            "contentious_filter": contentious_filter,
+            **tabs_of(reverse("species_page", args=[species_id]), mode, context["tree"]),
+        },
+    )
     patch_vary_headers(response, ("X-Requested-With",))
     return response
 
@@ -131,7 +146,13 @@ def taxonomy_search_all(request):
     """Unified full-text search across taxa, synonyms, and loaded knowledge-graph facts/descriptions."""
     raw_flagged = (request.GET.get("flagged") or "").strip().lower()
     flagged_only = raw_flagged in ("1", "true", "yes")
-    results = knowledge.search_all(request.GET.get("q", ""), flagged_only=flagged_only)
+    raw_contentious = (request.GET.get("contentious") or "").strip().lower()
+    contentious_only = raw_contentious in ("1", "true", "yes")
+    results = knowledge.search_all(
+        request.GET.get("q", ""),
+        flagged_only=flagged_only,
+        contentious_only=contentious_only,
+    )
     return JsonResponse({"results": results})
 
 
@@ -268,8 +289,9 @@ def group_page(request, rank, name):
         context["above"] = [(r, getattr(first, r)) for r in ("subfamily", "tribe", "genus")
                             if people.RANKS.index(r) < people.RANKS.index(rank) and getattr(first, r)]
         context["tree"] = urlencode([*context["above"], (rank, name)])
+    contentious_filter = (request.GET.get("contentious") or "").strip().lower() in ("1", "true", "yes")
     template = "beetles/includes/taxon_group_panel.html" if is_panel else "beetles/taxon_page.html"
-    response = render(request, template, {**context, "panel": is_panel,
+    response = render(request, template, {**context, "panel": is_panel, "contentious_filter": contentious_filter,
                                           **tabs_of(reverse("group_page", args=[rank, name]), mode, context["tree"])})
     if is_panel:
         return _no_store_fragment(response)

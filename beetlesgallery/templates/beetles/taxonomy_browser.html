@@ -350,14 +350,14 @@
   </div>
   <dialog id="taxonomy-info-dialog" data-testid="taxonomy-info-dialog" aria-labelledby="taxonomy-info-title">
     <div class="kg-info-head">
-      <h2 id="taxonomy-info-title" class="kg-info-title">How the taxonomy browser works</h2>
+      <h2 id="taxonomy-info-title" class="kg-info-title">{% if edit_mode %}How to use Taxonomy Edit{% else %}How the taxonomy browser works{% endif %}</h2>
       <button type="button" class="kg-close hit-area" data-kg-info-close aria-label="Close"><i class="fi fi-rr-cross text-xs leading-none" aria-hidden="true"></i></button>
     </div>
     <div class="kg-info-body">
       <dl class="kg-info-list">
         <div>
           <dt>Browse &amp; search</dt>
-          <dd>Expand the tree or search across taxa, synonyms, authorities, host plants, distribution, morphology, and sources.{% if edit_mode %} Open <strong>Filters</strong> below the search box to show only taxa with facts flagged for editor review.{% endif %}</dd>
+          <dd>Expand the tree or search across taxa, synonyms, authorities, host plants, distribution, morphology, and sources.{% if edit_mode %} Open <strong>Filters</strong> below the search box to show only taxa with facts flagged for review or contentious facts where sources differ.{% endif %}</dd>
         </div>
         <div>
           <dt>Facts &amp; sources</dt>
@@ -370,7 +370,7 @@
         {% if edit_mode %}
         <div>
           <dt>Editing mode</dt>
-          <dd>Click the <strong>validate icon</strong> (<i class="fi fi-rr-check-circle text-xs text-gray-600 leading-none" aria-hidden="true"></i>) to mark a fact as validated, or click the <strong>edit icon</strong> (<i class="fi fi-rr-edit text-xs text-gray-600 leading-none" aria-hidden="true"></i>) beside any fact to correct it, add a source, or delete it. Selecting a taxon locks it while you edit or add facts so two editors do not overwrite each other. Switch to the <strong>Taxonomy browser</strong> tab for read-only browsing.</dd>
+          <dd>Click the <strong>validate icon</strong> (<i class="fi fi-rr-check-circle text-xs text-gray-600 leading-none" aria-hidden="true"></i>) to mark a fact as validated, or click the <strong>edit icon</strong> (<i class="fi fi-rr-edit text-xs text-gray-600 leading-none" aria-hidden="true"></i>) beside any fact to modify it, add a source, or delete it. Selecting a taxon locks it while you edit or add facts so two editors do not overwrite each other. Switch to the <strong>Taxonomy browser</strong> tab for read-only browsing.</dd>
         </div>
         {% else %}
         <div>
@@ -379,6 +379,76 @@
         </div>
         {% endif %}
       </dl>
+      {% if edit_mode %}
+      <section class="kg-info-faq" data-testid="taxonomy-edit-faq" aria-labelledby="taxonomy-edit-faq-heading">
+        <h3 id="taxonomy-edit-faq-heading" class="kg-info-faq-heading">Frequently asked questions</h3>
+        <div class="kg-faq-list">
+          <details class="kg-faq-item" data-testid="faq-wrong-section">
+            <summary class="kg-faq-summary">
+              <span>A fact is in the wrong section (for example, listed under Host plants when the source actually describes a pathogen or fungal associate). How do I fix it?</span>
+              <i class="fi fi-rr-angle-small-down kg-collapsible-chevron" aria-hidden="true"></i>
+            </summary>
+            <div class="kg-faq-body">
+              <ol class="kg-faq-steps">
+                <li>Open the misfiled fact, choose the <strong>Delete</strong> tab, and explain why (for example: <em>Source describes a pathogen or associate, not a host plant</em>).</li>
+                <li>Scroll to the correct section (such as <strong>Pathogens, parasites and predators</strong>, <strong>Fungi</strong>, <strong>Associated organisms</strong>, <strong>Distribution</strong>, or <strong>Morphology</strong>) and click <strong>+ Add</strong> (or <strong>+ Add a fact</strong> at the bottom of the panel).</li>
+                <li>Enter the organism or value and cite the same source (URL or DOI and page). Your deletion and new fact are both logged under your username and can be reversed from Updates if needed.</li>
+              </ol>
+            </div>
+          </details>
+          <details class="kg-faq-item" data-testid="faq-actions">
+            <summary class="kg-faq-summary">
+              <span>When should I use Validate, Modify, Add source, or Delete?</span>
+              <i class="fi fi-rr-angle-small-down kg-collapsible-chevron" aria-hidden="true"></i>
+            </summary>
+            <div class="kg-faq-body">
+              <ul class="kg-faq-bullets">
+                <li><strong>Validate</strong> (checkmark button): Confirm that an extracted fact matches its cited source as written.</li>
+                <li><strong>Modify</strong> tab: Fix a typo, organism name, value, measurement, or relationship within the same section.</li>
+                <li><strong>Add source</strong> tab: Attach an additional publication that independently confirms the fact.</li>
+                <li><strong>Delete</strong> tab: Remove an incorrect, duplicate, or misfiled fact (it stays recorded in edit history and can be undone).</li>
+              </ul>
+            </div>
+          </details>
+          <details class="kg-faq-item" data-testid="faq-contentious">
+            <summary class="kg-faq-summary">
+              <span>How do I review contentious facts where sources disagree?</span>
+              <i class="fi fi-rr-angle-small-down kg-collapsible-chevron" aria-hidden="true"></i>
+            </summary>
+            <div class="kg-faq-body">
+              <p>Open <strong>Filters</strong> above the taxonomy tree and enable <strong>Contentious (sources differ)</strong> to focus on taxa and facts with conflicting sources. Check each source's page reference, validate the accurate statement(s), or modify or delete any misread extraction.</p>
+            </div>
+          </details>
+          <details class="kg-faq-item" data-testid="faq-flagged">
+            <summary class="kg-faq-summary">
+              <span>How do I work through flagged facts?</span>
+              <i class="fi fi-rr-angle-small-down kg-collapsible-chevron" aria-hidden="true"></i>
+            </summary>
+            <div class="kg-faq-body">
+              <p>Open <strong>Filters</strong> and enable <strong>Flagged for review</strong> to see only taxa with facts players or readers questioned. Resolving or validating the fact updates its status.</p>
+            </div>
+          </details>
+          <details class="kg-faq-item" data-testid="faq-taxonomy-drafts">
+            <summary class="kg-faq-summary">
+              <span>How do I edit taxonomy names, synonyms, or classification?</span>
+              <i class="fi fi-rr-angle-small-down kg-collapsible-chevron" aria-hidden="true"></i>
+            </summary>
+            <div class="kg-faq-body">
+              <p>Select a species in the tree and use the inline <strong>Species taxonomy</strong> draft controls at the top of the right panel. Changes save as a draft until submitted and applied.</p>
+            </div>
+          </details>
+          <details class="kg-faq-item" data-testid="faq-locks">
+            <summary class="kg-faq-summary">
+              <span>Why is a taxon locked?</span>
+              <i class="fi fi-rr-angle-small-down kg-collapsible-chevron" aria-hidden="true"></i>
+            </summary>
+            <div class="kg-faq-body">
+              <p>Only one editor can edit a taxon at a time so edits do not overwrite each other. Locks release automatically when you switch taxa or close the page.</p>
+            </div>
+          </details>
+        </div>
+      </section>
+      {% endif %}
     </div>
     <div class="kg-info-foot">
       <button type="button" class="btn-secondary" data-kg-info-close>Close</button>
@@ -457,14 +527,26 @@
                 </span>
                 <span id="taxonomy-flagged-count" class="text-[11px] font-medium text-gray-500 tabular-nums hidden"></span>
               </label>
+              <label class="flex items-center justify-between gap-2 text-xs text-gray-700 cursor-pointer select-none">
+                <span class="flex items-center gap-2">
+                  <input type="checkbox" id="taxonomy-contentious-filter" data-testid="taxonomy-contentious-filter"
+                    class="h-4 w-4 rounded-sm border-gray-300 accent-gray-600 cursor-pointer">
+                  <span>Contentious (sources differ)</span>
+                </span>
+                <span id="taxonomy-contentious-count" class="text-[11px] font-medium text-gray-500 tabular-nums hidden"></span>
+              </label>
               <button type="button" id="taxonomy-apply-filters" data-testid="taxonomy-apply-filters" class="btn-primary flex w-full">
                 Apply filters
               </button>
             </div>
           </details>
           <div id="taxonomy-active-filters" class="hidden flex-wrap items-center gap-1.5 mt-2" data-testid="taxonomy-active-filters">
-            <button type="button" id="taxonomy-flagged-pill" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-2.5 py-0.5 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 transition" title="Remove filter">
+            <button type="button" id="taxonomy-flagged-pill" data-testid="taxonomy-flagged-pill" class="hidden items-center gap-1 rounded-full bg-gray-200 px-2.5 py-0.5 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 transition" title="Remove filter">
               <span>Flagged for review</span>
+              <i class="fi fi-rr-cross text-[10px] leading-none text-gray-600" aria-hidden="true"></i>
+            </button>
+            <button type="button" id="taxonomy-contentious-pill" data-testid="taxonomy-contentious-pill" class="hidden items-center gap-1 rounded-full bg-gray-200 px-2.5 py-0.5 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 transition" title="Remove filter">
+              <span>Contentious (sources differ)</span>
               <i class="fi fi-rr-cross text-[10px] leading-none text-gray-600" aria-hidden="true"></i>
             </button>
           </div>
@@ -541,6 +623,7 @@
   var TREE = [];
   var SPECIES_MAP = {};
   var FLAGGED_SUBJECTS = new Set();
+  var CONTENTIOUS_SUBJECTS = new Set();
   var treeLoaded = false;
   var pendingTreeFocus = null;
   var activeSpeciesId = null;
@@ -646,10 +729,13 @@
   const filtersDetailsEl = document.getElementById("taxonomy-filters-details");
   const filterCountEl = document.getElementById("taxonomy-filter-count");
   const flaggedCountEl = document.getElementById("taxonomy-flagged-count");
+  const contentiousCountEl = document.getElementById("taxonomy-contentious-count");
   const activeFiltersEl = document.getElementById("taxonomy-active-filters");
   const flaggedCheckboxEl = document.getElementById("taxonomy-flagged-filter");
+  const contentiousCheckboxEl = document.getElementById("taxonomy-contentious-filter");
   const applyFiltersBtn = document.getElementById("taxonomy-apply-filters");
   const flaggedPillBtn = document.getElementById("taxonomy-flagged-pill");
+  const contentiousPillBtn = document.getElementById("taxonomy-contentious-pill");
   const rootEl      = document.getElementById("taxonomy-tree-root");
   const detailPanel = document.getElementById("species-detail-panel");
   const detailPlaceholder = document.getElementById("species-detail-placeholder");
@@ -847,6 +933,9 @@
     url.searchParams.delete("partial");
     if (EDIT_MODE && flaggedOnly) {
       url.searchParams.set("flagged", "1");
+    }
+    if (EDIT_MODE && contentiousOnly) {
+      url.searchParams.set("contentious", "1");
     }
     if (rank === "species" && target) {
       url.searchParams.set("species", target);
@@ -1370,18 +1459,19 @@
   function openTaxonInBrowser(rank, target) {
     var base = activeBaseTree();
     var found = findTaxonPath(base, rank, target, []);
-    if (!found && flaggedOnly) {
-      setFlaggedFilter(false, true);
+    if (!found && (flaggedOnly || contentiousOnly)) {
+      setTaxonomyFilters({ flagged: false, contentious: false }, true);
       base = TREE;
       found = findTaxonPath(base, rank, target, []);
     }
     if (!found) return false;
 
-    // Ensure the active tree (full or flagged) is rendered cleanly if a text query pruned it
+    // Ensure the active tree (full or filtered) is rendered cleanly if a text query pruned it
+    var anyFilter = flaggedOnly || contentiousOnly;
     if (isTreeFiltered && filterInputEl.value.trim()) {
       filterInputEl.value = "";
-      isTreeFiltered = flaggedOnly;
-      renderTree(base, flaggedOnly);
+      isTreeFiltered = anyFilter;
+      renderTree(base, anyFilter);
     }
 
     var scope = rootEl;
@@ -1425,23 +1515,34 @@
   // ---------- unified search / tree filtering ----------
   var isTreeFiltered = false;
   var flaggedOnly = false;
+  var contentiousOnly = false;
 
-  function filterTreeFlagged(nodes) {
+  function subjectMatchesFilters(key) {
+    if (flaggedOnly && !FLAGGED_SUBJECTS.has(key)) return false;
+    if (contentiousOnly && !CONTENTIOUS_SUBJECTS.has(key)) return false;
+    return true;
+  }
+
+  function filterTreeByPredicate(nodes, predicate) {
     var result = [];
     nodes.forEach(function (node) {
       if (node.level === "species") {
-        if (FLAGGED_SUBJECTS.has("species:" + node.species_id)) {
+        if (predicate("species:" + node.species_id)) {
           result.push(node);
         }
       } else {
         var key = node.level + ":" + node.name;
-        var filteredChildren = filterTreeFlagged(node.children || []);
-        if (FLAGGED_SUBJECTS.has(key) || filteredChildren.length > 0) {
+        var filteredChildren = filterTreeByPredicate(node.children || [], predicate);
+        if (predicate(key) || filteredChildren.length > 0) {
+          var filteredCount = 0;
+          filteredChildren.forEach(function (child) {
+            filteredCount += child.level === "species" ? 1 : (child.speciesCount || 0);
+          });
           result.push({
             id: node.id,
             name: node.name,
             level: node.level,
-            speciesCount: node.speciesCount,
+            speciesCount: filteredChildren.length > 0 ? filteredCount : node.speciesCount,
             imageCount: node.imageCount,
             children: filteredChildren
           });
@@ -1451,8 +1552,12 @@
     return result;
   }
 
+  function filterTreeFlagged(nodes) {
+    return filterTreeByPredicate(nodes, function (key) { return FLAGGED_SUBJECTS.has(key); });
+  }
+
   function activeBaseTree() {
-    return flaggedOnly ? filterTreeFlagged(TREE) : TREE;
+    return (flaggedOnly || contentiousOnly) ? filterTreeByPredicate(TREE, subjectMatchesFilters) : TREE;
   }
 
   function queryTokens(query) {
@@ -1581,29 +1686,53 @@
   var currentResults = [];
   var ajaxAbortController = null;
 
-  function setFlaggedFilter(on, syncUrl) {
-    flaggedOnly = Boolean(EDIT_MODE && on);
+  function syncFilterUiState() {
     if (browserSection) {
       if (flaggedOnly) browserSection.setAttribute("data-kg-flagged-filter", "");
       else browserSection.removeAttribute("data-kg-flagged-filter");
+      if (contentiousOnly) browserSection.setAttribute("data-kg-contentious-filter", "");
+      else browserSection.removeAttribute("data-kg-contentious-filter");
     }
     if (flaggedCheckboxEl) {
       flaggedCheckboxEl.checked = flaggedOnly;
     }
+    if (contentiousCheckboxEl) {
+      contentiousCheckboxEl.checked = contentiousOnly;
+    }
+    var activeCount = (flaggedOnly ? 1 : 0) + (contentiousOnly ? 1 : 0);
     if (filterCountEl) {
-      filterCountEl.textContent = flaggedOnly ? "1" : "";
-      filterCountEl.classList.toggle("hidden", !flaggedOnly);
+      filterCountEl.textContent = activeCount > 0 ? String(activeCount) : "";
+      filterCountEl.classList.toggle("hidden", activeCount === 0);
     }
     if (activeFiltersEl) {
-      activeFiltersEl.classList.toggle("hidden", !flaggedOnly);
-      activeFiltersEl.classList.toggle("flex", flaggedOnly);
+      activeFiltersEl.classList.toggle("hidden", activeCount === 0);
+      activeFiltersEl.classList.toggle("flex", activeCount > 0);
     }
+    if (flaggedPillBtn) {
+      flaggedPillBtn.classList.toggle("hidden", !flaggedOnly);
+      flaggedPillBtn.classList.toggle("inline-flex", flaggedOnly);
+    }
+    if (contentiousPillBtn) {
+      contentiousPillBtn.classList.toggle("hidden", !contentiousOnly);
+      contentiousPillBtn.classList.toggle("inline-flex", contentiousOnly);
+    }
+  }
+
+  function setTaxonomyFilters(opts, syncUrl) {
+    if (opts && Object.prototype.hasOwnProperty.call(opts, "flagged")) {
+      flaggedOnly = Boolean(EDIT_MODE && opts.flagged);
+    }
+    if (opts && Object.prototype.hasOwnProperty.call(opts, "contentious")) {
+      contentiousOnly = Boolean(EDIT_MODE && opts.contentious);
+    }
+    syncFilterUiState();
     if (syncUrl !== false) {
       try {
         var url = new URL(window.location.href);
         url.searchParams.delete("panel");
         url.searchParams.delete("partial");
         if (flaggedOnly) url.searchParams.set("flagged", "1"); else url.searchParams.delete("flagged");
+        if (contentiousOnly) url.searchParams.set("contentious", "1"); else url.searchParams.delete("contentious");
         history.replaceState(history.state, "", url.pathname + url.search + url.hash);
       } catch (_) {}
     }
@@ -1611,17 +1740,28 @@
     if (flaggedOnly && window.highlightFlaggedSections) {
       window.highlightFlaggedSections(detailPanel);
     }
+    if (contentiousOnly && window.highlightContentiousSections) {
+      window.highlightContentiousSections(detailPanel);
+    }
   }
 
   if (applyFiltersBtn) {
     applyFiltersBtn.addEventListener("click", function () {
       if (filtersDetailsEl) filtersDetailsEl.open = false;
-      setFlaggedFilter(Boolean(flaggedCheckboxEl && flaggedCheckboxEl.checked), true);
+      setTaxonomyFilters({
+        flagged: Boolean(flaggedCheckboxEl && flaggedCheckboxEl.checked),
+        contentious: Boolean(contentiousCheckboxEl && contentiousCheckboxEl.checked)
+      }, true);
     });
   }
   if (flaggedPillBtn) {
     flaggedPillBtn.addEventListener("click", function () {
-      setFlaggedFilter(false, true);
+      setTaxonomyFilters({ flagged: false }, true);
+    });
+  }
+  if (contentiousPillBtn) {
+    contentiousPillBtn.addEventListener("click", function () {
+      setTaxonomyFilters({ contentious: false }, true);
     });
   }
 
@@ -1733,8 +1873,8 @@
   function highlightTaxonInTree(rank, target) {
     var base = activeBaseTree();
     var found = findTaxonPath(base, rank, target, []);
-    if (!found && flaggedOnly) {
-      setFlaggedFilter(false, true);
+    if (!found && (flaggedOnly || contentiousOnly)) {
+      setTaxonomyFilters({ flagged: false, contentious: false }, true);
       base = TREE;
       found = findTaxonPath(base, rank, target, []);
     }
@@ -1776,8 +1916,11 @@
   function initTreeAndParams() {
     var initParams = new URLSearchParams(window.location.search);
     var initFlagged = initParams.get("flagged");
-    if (EDIT_MODE && (initFlagged === "1" || initFlagged === "true")) {
-      setFlaggedFilter(true, false);
+    var initContentious = initParams.get("contentious");
+    var wantFlagged = EDIT_MODE && (initFlagged === "1" || initFlagged === "true");
+    var wantContentious = EDIT_MODE && (initContentious === "1" || initContentious === "true");
+    if (wantFlagged || wantContentious) {
+      setTaxonomyFilters({ flagged: wantFlagged, contentious: wantContentious }, false);
     } else if (filterInputEl && filterInputEl.value.trim()) {
       applyUnifiedSearch();
     } else {
@@ -1835,6 +1978,15 @@
 
   (function preloadDeepLinkPanel() {
     var params = new URLSearchParams(window.location.search);
+    if (EDIT_MODE) {
+      var initFlagged = params.get("flagged");
+      var initContentious = params.get("contentious");
+      flaggedOnly = (initFlagged === "1" || initFlagged === "true");
+      contentiousOnly = (initContentious === "1" || initContentious === "true");
+      if (flaggedOnly || contentiousOnly) {
+        syncFilterUiState();
+      }
+    }
     var focusSpecies = params.get("species");
     if (focusSpecies) {
       withHistoryMode("replace", function () {
@@ -1872,6 +2024,10 @@
           flaggedCountEl.textContent = groupDigits(data.flagged_count);
           flaggedCountEl.classList.remove("hidden");
         }
+        if (contentiousCountEl && data && data.contentious_count > 0) {
+          contentiousCountEl.textContent = groupDigits(data.contentious_count);
+          contentiousCountEl.classList.remove("hidden");
+        }
         renderSubfamilyCards((data && data.subfamilies) || []);
       })
       .catch(function () {
@@ -1901,6 +2057,7 @@
         TREE = (data && Array.isArray(data.tree)) ? data.tree : [];
         SPECIES_MAP = (data && data.species_map && typeof data.species_map === "object") ? data.species_map : {};
         FLAGGED_SUBJECTS = new Set((data && Array.isArray(data.flagged_subjects)) ? data.flagged_subjects : []);
+        CONTENTIOUS_SUBJECTS = new Set((data && Array.isArray(data.contentious_subjects)) ? data.contentious_subjects : []);
         treeLoaded = true;
         if (rootEl) rootEl.setAttribute("aria-busy", "false");
         initTreeAndParams();
@@ -2009,12 +2166,27 @@
     }
 
     var base = activeBaseTree();
+    var anyFilter = flaggedOnly || contentiousOnly;
+    var emptyBaseText = (flaggedOnly && contentiousOnly)
+      ? "No flagged and contentious taxa"
+      : flaggedOnly
+        ? "No flagged taxa"
+        : contentiousOnly
+          ? "No contentious taxa"
+          : "No matches";
+    var emptyMatchText = (flaggedOnly && contentiousOnly)
+      ? "No matching flagged and contentious taxa"
+      : flaggedOnly
+        ? "No matching flagged taxa"
+        : contentiousOnly
+          ? "No matching contentious taxa"
+          : "No matches";
 
     if (!query) {
-      isTreeFiltered = flaggedOnly;
+      isTreeFiltered = anyFilter;
       renderUnifiedResults([]);
       if (treeLoaded) {
-        renderTree(base, flaggedOnly, flaggedOnly ? "No flagged taxa" : "No matches");
+        renderTree(base, anyFilter, emptyBaseText);
       }
       return;
     }
@@ -2023,13 +2195,13 @@
     var tokens = queryTokens(query);
     var treeMatches = [];
     if (treeLoaded) {
-      if (!flaggedOnly && query.toLowerCase() === "flagged") {
+      if (!anyFilter && query.toLowerCase() === "flagged") {
         treeMatches = filterTreeFlagged(TREE);
       } else {
         treeMatches = filterTreeMerged(base, tokens, null, null);
       }
       isTreeFiltered = true;
-      renderTree(treeMatches, true, flaggedOnly ? "No matching flagged taxa" : "No matches");
+      renderTree(treeMatches, true, emptyMatchText);
     }
 
     if (query.length < 2) {
@@ -2040,7 +2212,9 @@
     // 2. Full-text backend search across taxa, authority, synonyms, and all KG text tables
     var controller = new AbortController();
     ajaxAbortController = controller;
-    var url = SEARCH_ALL_URL + "?q=" + encodeURIComponent(query) + (flaggedOnly ? "&flagged=1" : "");
+    var url = SEARCH_ALL_URL + "?q=" + encodeURIComponent(query) +
+      (flaggedOnly ? "&flagged=1" : "") +
+      (contentiousOnly ? "&contentious=1" : "");
     fetch(url, { signal: controller.signal })
       .then(function (res) { return res.ok ? res.json() : { results: [] }; })
       .then(function (data) {
@@ -2056,8 +2230,8 @@
             else if (item.rank && item.name) groupSet.add(item.rank + ":" + item.name);
           });
           if (!treeCoversResults(treeMatches, speciesSet, groupSet)) {
-            var mergeBase = (!flaggedOnly && query.toLowerCase() === "flagged") ? filterTreeFlagged(TREE) : base;
-            var mergeTokens = (!flaggedOnly && query.toLowerCase() === "flagged") ? [] : tokens;
+            var mergeBase = (!anyFilter && query.toLowerCase() === "flagged") ? filterTreeFlagged(TREE) : base;
+            var mergeTokens = (!anyFilter && query.toLowerCase() === "flagged") ? [] : tokens;
             var merged = filterTreeMerged(mergeBase, mergeTokens, speciesSet, groupSet);
             if (merged.length > 0) renderTree(merged, true);
           }
@@ -2231,8 +2405,9 @@
     var params = new URLSearchParams(window.location.search);
     if (EDIT_MODE) {
       var wantFlagged = params.get("flagged") === "1" || params.get("flagged") === "true";
-      if (wantFlagged !== flaggedOnly) {
-        setFlaggedFilter(wantFlagged, false);
+      var wantContentious = params.get("contentious") === "1" || params.get("contentious") === "true";
+      if (wantFlagged !== flaggedOnly || wantContentious !== contentiousOnly) {
+        setTaxonomyFilters({ flagged: wantFlagged, contentious: wantContentious }, false);
       }
     }
     var target = parseTaxonFromSearch(window.location.search);

@@ -395,13 +395,13 @@ def _conflict_topic_for_fact(fact):
     return fact.label or fact.statement
 
 
-def _subject_conflicts(subject, facts, removed=frozenset(), *, explicit_conflicts=None):
+def _subject_conflicts(subject, facts, removed=frozenset(), *, explicit_conflicts=None, contradicted_fact_ids=frozenset()):
     """All unresolved source disagreements for a single taxon subject:
       1. Explicit KnowledgeConflict rows for subject.
       2. has_host vs not_a_host for the same target.
       3. has_associated_organism / has_natural_enemy / has_fungal_associate vs not_associated_with for the same target.
       4. Multiple has_character_state facts on the same (target, sex) with 2+ distinct labels.
-      5. Any remaining unedited fact with disputed=True or against > 0.
+      5. Any remaining unedited fact with disputed=True or against > 0, or any fact with both supporting and contradicting evidence.
     """
     here = {f.fact_id: f for f in facts}
     out = []
@@ -497,16 +497,17 @@ def _subject_conflicts(subject, facts, removed=frozenset(), *, explicit_conflict
 
     # 5. Any remaining disputed or contradicted fact not already represented above
     for fact in facts:
-        if fact.fact_id in covered_fact_ids or fact.edited:
+        if fact.fact_id in covered_fact_ids:
             continue
-        if fact.disputed or fact.against > 0:
+        has_both_ev = fact.fact_id in contradicted_fact_ids
+        if has_both_ev or (not fact.edited and (fact.disputed or fact.against > 0)):
             covered_fact_ids.add(fact.fact_id)
             out.append({
                 "topic": _conflict_topic_for_fact(fact),
                 "kind": "disputed_fact",
                 "sides": [
                     {"says": "Supported", "facts": [fact]},
-                    {"says": "Contradicted", "facts": [], "fact_id": fact.fact_id, "against": fact.against},
+                    {"says": "Contradicted", "facts": [], "fact_id": fact.fact_id, "against": fact.against or (1 if has_both_ev else 0)},
                 ],
             })
 
@@ -524,11 +525,11 @@ def _member_species_map(rank, name):
     }
 
 
-def conflicts(subject, facts, removed=frozenset(), *, member_species=None, user=None):
+def conflicts(subject, facts, removed=frozenset(), *, member_species=None, user=None, contradicted_fact_ids=frozenset()):
     """Where sources differ at every taxon level (species, genus, tribe, subfamily).
     For higher taxa, combines direct group-level conflicts with unresolved member-species conflicts (bulk-loaded,
     capped cleanly at CONFLICTS_CAP)."""
-    direct = _subject_conflicts(subject, facts, removed)
+    direct = _subject_conflicts(subject, facts, removed, contradicted_fact_ids=contradicted_fact_ids)
     rank, _, name = subject.partition(":")
     if rank not in RANKS:
         return direct
@@ -548,9 +549,33 @@ def conflicts(subject, facts, removed=frozenset(), *, member_species=None, user=
         .annotate(n_labels=Count("label", distinct=True))
         .filter(n_labels__gt=1)[:60]
     )
+    sp_contradicted_ids = set(
+        KnowledgeEvidence.objects.filter(
+            fact__subject__in=sp_subjects,
+            fact__in_release=True,
+            supports=False,
+        )
+        .values_list("fact_id", flat=True)
+        .distinct()[:150]
+    )
+    sp_both_ev_ids = (
+        set(
+            KnowledgeEvidence.objects.filter(
+                fact_id__in=sp_contradicted_ids,
+                supports=True,
+            )
+            .values_list("fact_id", flat=True)
+            .distinct()
+        )
+        if sp_contradicted_ids
+        else set()
+    )
+    sp_fact_q = Q(disputed=True) | Q(against__gt=0) | Q(predicate__in=("not_a_host", "not_associated_with"))
+    if sp_both_ev_ids:
+        sp_fact_q |= Q(pk__in=sp_both_ev_ids)
     flagged_or_neg = list(
         KnowledgeFact.objects.filter(subject__in=sp_subjects, in_release=True)
-        .filter(Q(disputed=True) | Q(against__gt=0) | Q(predicate__in=("not_a_host", "not_associated_with")))
+        .filter(sp_fact_q)
         .defer("statement")
         .order_by("-works", "fact_id")[:150]
     )
@@ -619,6 +644,7 @@ def conflicts(subject, facts, removed=frozenset(), *, member_species=None, user=
             sp_facts_by_subj.get(sp_subj, ()),
             sp_removed_by_subj.get(sp_subj, frozenset()),
             explicit_conflicts=sp_explicit_by_subj.get(sp_subj, ()),
+            contradicted_fact_ids=sp_both_ev_ids,
         ):
             item["species_id"] = sid
             item["species_name"] = sci
@@ -1497,6 +1523,181 @@ def flagged_subjects():
     return set(_flagged_facts_qs().values_list("subject", flat=True).distinct())
 
 
+def contentious_facts_and_subjects():
+    """Return (contentious_fact_ids: set[str], contentious_subjects: set[str]) for active non-removed facts.
+
+    A fact or taxon is contentious ("sources differ") when any of the following holds:
+      1. An unsettled KnowledgeConflict row (subject, plus active non-removed facts in facts_a / facts_b).
+      2. A live non-removed KnowledgeFact with BOTH supporting (supports=True) and contradicting (supports=False)
+         KnowledgeEvidence rows.
+      3. A live non-removed unedited KnowledgeFact marked disputed=True or against > 0.
+      4. Opposing positive/negative live non-removed facts for the same (subject, target)
+         (has_host vs not_a_host, or has_associated_organism/has_natural_enemy/has_fungal_associate vs not_associated_with).
+      5. Live non-removed has_character_state facts on the same (subject, target, sex) with 2+ distinct labels.
+    """
+    removed_ids = set(
+        KnowledgeEdit.objects.filter(
+            kind=KnowledgeEdit.Kind.REMOVE,
+            status=KnowledgeEdit.Status.ACCEPTED,
+        ).values_list("fact_id", flat=True)
+    )
+    edited_ids = set(
+        KnowledgeEdit.objects.filter(
+            kind=KnowledgeEdit.Kind.CORRECT,
+            status=KnowledgeEdit.Status.ACCEPTED,
+        ).values_list("fact_id", flat=True)
+    )
+
+    fact_ids = set()
+    subjects = set()
+
+    # 1. Explicit KnowledgeConflict rows (skip conflicts already settled by removing all facts on one side)
+    conflict_candidate_fact_ids = set()
+    for subject, facts_a, facts_b in KnowledgeConflict.objects.values_list("subject", "facts_a", "facts_b"):
+        fa = [fid for fid in (facts_a or ()) if fid]
+        fb = [fid for fid in (facts_b or ()) if fid]
+        if (fa and removed_ids.issuperset(fa)) or (fb and removed_ids.issuperset(fb)):
+            continue
+        if subject:
+            subjects.add(subject)
+        for fid in fa + fb:
+            if fid not in removed_ids:
+                conflict_candidate_fact_ids.add(fid)
+
+    if conflict_candidate_fact_ids:
+        for fid, subj in KnowledgeFact.objects.filter(
+            pk__in=conflict_candidate_fact_ids,
+            in_release=True,
+        ).values_list("fact_id", "subject"):
+            fact_ids.add(fid)
+            if subj:
+                subjects.add(subj)
+
+    # 2. Active non-removed facts with BOTH supporting (supports=True) and contradicting (supports=False) evidence
+    contradicted_ev_fact_ids = (
+        set(
+            KnowledgeEvidence.objects.filter(
+                supports=False,
+                fact__in_release=True,
+            )
+            .values_list("fact_id", flat=True)
+            .distinct()
+        )
+        - removed_ids
+    )
+    if contradicted_ev_fact_ids:
+        for fid, subj in (
+            KnowledgeEvidence.objects.filter(
+                supports=True,
+                fact_id__in=contradicted_ev_fact_ids,
+            )
+            .values_list("fact_id", "fact__subject")
+            .distinct()
+        ):
+            fact_ids.add(fid)
+            if subj:
+                subjects.add(subj)
+
+    # 3 & 4. Live disputed / against > 0 facts (unedited) and negative-assertion pairs
+    neg_host_pairs = defaultdict(list)
+    neg_assoc_pairs = defaultdict(list)
+    for fid, subj, pred, target, disputed, against in (
+        KnowledgeFact.objects.filter(in_release=True)
+        .filter(Q(disputed=True) | Q(against__gt=0) | Q(predicate__in=("not_a_host", "not_associated_with")))
+        .values_list("fact_id", "subject", "predicate", "target", "disputed", "against")
+    ):
+        if fid in removed_ids:
+            continue
+        if (disputed or against > 0) and fid not in edited_ids:
+            fact_ids.add(fid)
+            if subj:
+                subjects.add(subj)
+        if target:
+            if pred == "not_a_host":
+                neg_host_pairs[(subj, target)].append(fid)
+            elif pred == "not_associated_with":
+                neg_assoc_pairs[(subj, target)].append(fid)
+
+    if neg_host_pairs:
+        host_subjs = {s for s, _ in neg_host_pairs}
+        for fid, subj, target in KnowledgeFact.objects.filter(
+            in_release=True,
+            section=S.HOSTS,
+            predicate="has_host",
+            subject__in=host_subjs,
+        ).values_list("fact_id", "subject", "target"):
+            if fid in removed_ids:
+                continue
+            neg_fids = neg_host_pairs.get((subj, target))
+            if neg_fids:
+                fact_ids.add(fid)
+                fact_ids.update(neg_fids)
+                if subj:
+                    subjects.add(subj)
+
+    if neg_assoc_pairs:
+        assoc_subjs = {s for s, _ in neg_assoc_pairs}
+        for fid, subj, target in KnowledgeFact.objects.filter(
+            in_release=True,
+            predicate__in=("has_associated_organism", "has_natural_enemy", "has_fungal_associate"),
+            subject__in=assoc_subjs,
+        ).values_list("fact_id", "subject", "target"):
+            if fid in removed_ids:
+                continue
+            neg_fids = neg_assoc_pairs.get((subj, target))
+            if neg_fids:
+                fact_ids.add(fid)
+                fact_ids.update(neg_fids)
+                if subj:
+                    subjects.add(subj)
+
+    # 5. Live non-removed has_character_state facts on the same (subject, target, sex) with 2+ distinct labels
+    removed_subq = KnowledgeEdit.objects.filter(
+        fact=OuterRef("pk"),
+        kind=KnowledgeEdit.Kind.REMOVE,
+        status=KnowledgeEdit.Status.ACCEPTED,
+    )
+    multi_char_groups = list(
+        KnowledgeFact.objects.filter(
+            ~Exists(removed_subq),
+            in_release=True,
+            section=S.TRAITS,
+            predicate="has_character_state",
+        )
+        .exclude(target="")
+        .values("subject", "target", "sex")
+        .annotate(n_labels=Count("label", distinct=True))
+        .filter(n_labels__gt=1)
+    )
+    if multi_char_groups:
+        multi_keys = {(g["subject"], g["target"], g["sex"]) for g in multi_char_groups}
+        multi_subjs = {g["subject"] for g in multi_char_groups}
+        for fid, subj, target, sex in KnowledgeFact.objects.filter(
+            in_release=True,
+            section=S.TRAITS,
+            predicate="has_character_state",
+            subject__in=multi_subjs,
+        ).values_list("fact_id", "subject", "target", "sex"):
+            if fid in removed_ids:
+                continue
+            if (subj, target, sex) in multi_keys:
+                fact_ids.add(fid)
+                if subj:
+                    subjects.add(subj)
+
+    return fact_ids, subjects
+
+
+def contentious_fact_ids():
+    """Set of active non-removed fact_ids that are contentious (sources differ)."""
+    return contentious_facts_and_subjects()[0]
+
+
+def contentious_subjects():
+    """Set of subject strings that currently have at least one contentious conflict or fact."""
+    return contentious_facts_and_subjects()[1]
+
+
 def game_signals(fact_ids):
     """Aggregate Fact Check answers from proven readers per fact_id (1 query).
     Returns {fact_id: {"yes", "no", "absent", "disagree", "total", "status", "tooltip"}} for facts with total > 0."""
@@ -1603,11 +1804,30 @@ def sections(subject, user, editing=False, species=None):
     fact_ids = [f.pk for f in facts]
     signals = game_signals(fact_ids)
     sources_by_fact = primary_sources(fact_ids)
+    contradicted_on_subject = (
+        set(
+            KnowledgeEvidence.objects.filter(fact_id__in=fact_ids, supports=False)
+            .values_list("fact_id", flat=True)
+            .distinct()
+        )
+        if fact_ids
+        else set()
+    )
+    both_ev_on_subject = (
+        set(
+            KnowledgeEvidence.objects.filter(fact_id__in=contradicted_on_subject, supports=True)
+            .values_list("fact_id", flat=True)
+            .distinct()
+        )
+        if contradicted_on_subject
+        else set()
+    )
     for fact in facts:
         fact.game_signal = signals.get(fact.pk)
         src = sources_by_fact.get(fact.pk)
         fact.primary_source_url = src[0] if src else ""
         fact.primary_source_label = src[1] if src else ""
+        fact.contentious = bool(fact.disputed or fact.against > 0 or fact.pk in both_ev_on_subject)
     sorted_in = defaultdict(list)
     for fact in by_support(facts):
         sorted_in[fact.section].append(fact)
@@ -1721,7 +1941,28 @@ def sections(subject, user, editing=False, species=None):
     shared_places = shared_lists_by_section.get(S.PLACES, [])
     keys = list(KnowledgeKey.objects.filter(subject=subject).order_by("-complete", "-year", "title"))
     described = descriptions_about(subject)
-    differ = conflicts(subject, facts, removed, member_species=member_sp, user=user)
+    differ = conflicts(
+        subject,
+        facts,
+        removed,
+        member_species=member_sp,
+        user=user,
+        contradicted_fact_ids=both_ev_on_subject,
+    )
+    differ_fact_ids = set()
+    for item in differ:
+        if item.get("species_id"):
+            continue
+        for side in item.get("sides") or ():
+            for df in side.get("facts") or ():
+                if getattr(df, "pk", None):
+                    differ_fact_ids.add(df.pk)
+            if side.get("fact_id"):
+                differ_fact_ids.add(side["fact_id"])
+    if differ_fact_ids:
+        for fact in facts:
+            if fact.pk in differ_fact_ids:
+                fact.contentious = True
     n_works = works_count(subject)
     if rank == "species" and name:
         publications_url = reverse("species_publications", args=[name])
@@ -1990,21 +2231,26 @@ def _bulk_resolve_subjects(subjects):
     return sp_lookup, group_lookup
 
 
-def search_all(query, limit=40, flagged_only=False):
+def search_all(query, limit=40, flagged_only=False, contentious_only=False):
     """
     Unified full-text search across Taxon ranks/names/authority, Synonyms (names & authority), and all loaded
     knowledge-graph text tables (facts including live accepted edits, descriptions, identification keys,
     conflicts, and publication sources/DOIs). Uses the precomputed versioned search index for fast responses,
-    falling back cleanly to live DB queries for ``flagged_only`` or if the index is unavailable.
+    falling back cleanly to live DB queries for ``flagged_only``/``contentious_only`` or if the index is unavailable.
     """
     from . import taxonomy_cache
-    return taxonomy_cache.search_all_fast(query, limit=limit, flagged_only=flagged_only)
+    return taxonomy_cache.search_all_fast(
+        query,
+        limit=limit,
+        flagged_only=flagged_only,
+        contentious_only=contentious_only,
+    )
 
 
-def _search_all_db(query, limit=40, flagged_only=False):
+def _search_all_db(query, limit=40, flagged_only=False, contentious_only=False):
     """
-    Live database fallback for unified full-text search (used for ``flagged_only=True`` or if the
-    precomputed index is unavailable).
+    Live database fallback for unified full-text search (used for ``flagged_only=True``,
+    ``contentious_only=True``, or if the precomputed index is unavailable).
     Returns up to ``limit`` ranked dicts:
       {"rank", "name", "species_id", "subfamily", "tribe", "genus", "match_reason", "snippet"}.
     """
@@ -2034,8 +2280,8 @@ def _search_all_db(query, limit=40, flagged_only=False):
             "snippet": snippet,
         }
 
-    # Empty query with flagged_only=True (or literal "flagged"): list taxa with active flagged facts directly
-    if flagged_only and not query:
+    # Empty query with flagged_only=True only (or literal "flagged"): list taxa with active flagged facts directly
+    if flagged_only and not contentious_only and not query:
         flagged_facts = list(_flagged_facts_qs().distinct().order_by("-works", "label")[: limit * 2])
         if not flagged_facts:
             return []
@@ -2065,10 +2311,50 @@ def _search_all_db(query, limit=40, flagged_only=False):
                         break
         return results
 
+    # Empty query with contentious_only=True (alone or combined with flagged_only=True): list matching taxa directly
+    if contentious_only and not query:
+        matching_subjects = contentious_subjects()
+        if flagged_only:
+            matching_subjects &= flagged_subjects()
+        if not matching_subjects:
+            return []
+        ordered_subjects = sorted(matching_subjects)
+        sp_lookup, group_lookup = _bulk_resolve_subjects(ordered_subjects)
+        reason_label = "Flagged & contentious" if flagged_only else "Sources differ"
+        results, seen = [], set()
+        for subj in ordered_subjects:
+            r_kind, _, r_val = subj.partition(":")
+            item = None
+            if r_kind == "species":
+                info = sp_lookup.get(r_val)
+                if info:
+                    sci, sf, tr, gn = info
+                    crumbs = " › ".join(p for p in (sf, tr, gn) if p)
+                    item = make_item("species", sci, r_val, sf, tr, gn, reason_label, crumbs or "Sources differ")
+            elif r_kind in RANKS:
+                info = group_lookup.get((r_kind, r_val))
+                if info:
+                    sf, tr, gn = info
+                    crumbs = " › ".join(p for p in (sf, tr) if p and p != r_val)
+                    item = make_item(r_kind, r_val, "", sf, tr, gn, reason_label, crumbs or r_kind.capitalize())
+            if item:
+                key = (item["rank"], item["species_id"] if item["rank"] == "species" else item["name"])
+                if key not in seen:
+                    seen.add(key)
+                    results.append(item)
+                    if len(results) >= limit:
+                        break
+        return results
+
     if len(query) < 2:
         return []
 
-    allowed_subjects = flagged_subjects() if flagged_only else None
+    allowed_subjects = None
+    if flagged_only:
+        allowed_subjects = flagged_subjects()
+    if contentious_only:
+        c_subjs = contentious_subjects()
+        allowed_subjects = c_subjs if allowed_subjects is None else (allowed_subjects & c_subjs)
     if allowed_subjects is not None and not allowed_subjects:
         return []
     allowed_species_ids = (
