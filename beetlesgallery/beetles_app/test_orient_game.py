@@ -547,7 +547,9 @@ class OrientGameViewsAndCuratorApiTests(OrientGameBaseCase):
         self.assertIn('data-testid="og-submit"', html)
         self.assertIn('data-testid="og-back-btn"', html)
         self.assertIn('data-testid="og-skip-btn"', html)
-        self.assertIn('data-testid="game-shortcuts-dialog"', html)
+        self.assertIn('data-testid="game-shortcuts-table"', html)
+        self.assertNotIn('data-testid="game-shortcuts-btn"', html)
+        self.assertNotIn('data-testid="game-shortcuts-dialog"', html)
         choices_start = html.index('data-testid="og-choices"')
         choices_end = html.index("</div>", choices_start)
         self.assertNotIn('<kbd class="kbd"', html[choices_start:choices_end])
@@ -1036,13 +1038,15 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
         self.assertIn('id="og-review"', html)
         self.assertIn('data-testid="og-review"', html)
 
-        # Info dialog documents Back shortcut cleanly without em-dashes, en-dashes, spaced hyphens, or <kbd>
+        # Info dialog embeds the standardized shortcuts table cleanly without prose em-dashes, en-dashes, or spaced hyphens
         dlg_start = html.index('id="og-info-dialog"')
         dlg_end = html.index("</dialog>", dlg_start) + len("</dialog>")
         dlg_html = html[dlg_start:dlg_end]
-        self.assertIn("B, Z, or tap Ctrl:", dlg_html)
-        self.assertIn("review previous answered photos", dlg_html)
-        self.assertNotIn("<kbd", dlg_html)
+        self.assertIn('data-testid="game-shortcuts-table"', dlg_html)
+        self.assertIn("<kbd>B</kbd>", dlg_html)
+        self.assertIn("<kbd>Z</kbd>", dlg_html)
+        self.assertIn("tap <kbd>Ctrl</kbd>", dlg_html)
+        self.assertIn("Back (review previous round)", dlg_html)
         self.assertIsNone(re.search(r"[\u2014\u2013]| - ", dlg_html))
 
     def test_answer_and_skip_return_complete_review_payload_without_skip_leakage(self):

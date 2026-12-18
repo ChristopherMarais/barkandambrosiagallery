@@ -1152,6 +1152,31 @@
     return true;
   }
 
+  let lightPointerInside = false;
+  function closeLightOnOutside(e) {
+    const root = activeRoot();
+    const panel = root ? root.querySelector("[data-og-light-panel]") : null;
+    if (!panel || panel.hidden) {
+      lightPointerInside = false;
+      return;
+    }
+    const lightBtn = root ? root.querySelector("[data-og-light-toggle]") : null;
+    const target = e.target;
+    const inside = Boolean(target && (panel.contains(target) || (lightBtn && lightBtn.contains(target))));
+    if (e.type === "pointerdown") {
+      lightPointerInside = inside;
+      if (!inside) toggleLightingPanel(false);
+      return;
+    }
+    const wasInside = lightPointerInside;
+    lightPointerInside = false;
+    if (!inside && !wasInside) toggleLightingPanel(false);
+  }
+  if (typeof document.addEventListener === "function") {
+    document.addEventListener("pointerdown", closeLightOnOutside, true);
+    document.addEventListener("click", closeLightOnOutside, true);
+  }
+
   function isTyping(target) {
     if (!target) return false;
     const tag = target.tagName || "";
