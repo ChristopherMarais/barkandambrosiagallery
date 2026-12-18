@@ -73,7 +73,7 @@ class Section:
     tabs: tuple = ()
     in_menu: bool = True  # Images, Taxonomy, AI and the game; Account sits in the menus' footer instead
     access: object = EVERYONE   # who sees the section in the menus and on the home page (may_open)
-    sidebar_submenu: bool = True  # False for Play: clicking Play goes straight to the game home screen
+    sidebar_submenu: bool = True  # False for Play and Account & settings: clicking goes straight to the section home
 
     @property
     def url_name(self):
@@ -121,7 +121,7 @@ SECTIONS = (
         # Who may use what (areas.py). Superusers only, and not a switch: nobody can give themselves more
         Tab("access", "Permissions", "access_switches", ("/tools/access/",), SUPERUSER),
         Tab("site_notice", "Notice", "site_notice", ("/tools/site-notice/",), NOTICE),
-    ), in_menu=False, access=ACCOUNT),
+    ), in_menu=False, access=ACCOUNT, sidebar_submenu=False),
 )
 
 BY_KEY = {section.key: section for section in SECTIONS}
