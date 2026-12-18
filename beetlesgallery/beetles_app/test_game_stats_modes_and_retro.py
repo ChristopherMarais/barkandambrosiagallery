@@ -620,6 +620,7 @@ class RetroactiveSummaryTests(ScoringCase):
             self.assertIn(f'data-testid="retro-bar-{key}"', stats_html)
         self.assertIn('bg-green-700" data-testid="retro-bar-facts"', stats_html)
         self.assertIn('bg-green-500" data-testid="retro-bar-beetles"', stats_html)
+        self.assertNotIn("monthly trend", stats_html)
         self.assertIn("<em>Xyleborus affinis</em>", stats_html)
 
         # Staff viewing another player's report sees expanded retroactive section and hides Play buttons in modals
