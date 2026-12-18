@@ -8,17 +8,27 @@ and taxonomy cache invalidation.
 """
 import csv
 import io
+import uuid
 
 from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import IntegrityError, transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.utils import timezone
 
-from .knowledge_models import KnowledgeFact, KnowledgeTaxon
-from .models import Beetles, Synonym, Taxon
+from .knowledge_models import (
+    KnowledgeConflict,
+    KnowledgeDescription,
+    KnowledgeEdit,
+    KnowledgeEvidence,
+    KnowledgeFact,
+    KnowledgeKey,
+    KnowledgeTaxon,
+)
+from .models import Beetles, SpeciesFeaturedImage, Synonym, Taxon, prune_stale_featured_for_species
 from .player_names import shown_name
+from .scoped_access_models import TaxonAssignment
 from .species_draft_models import SpeciesDraftChange, SpeciesDraftSession, SpeciesVersionLog
 
 Kind = SpeciesDraftChange.Kind
@@ -121,16 +131,18 @@ DESCRIBED_NAMES_COLUMNS = [
     "name_year",
 ]
 
-SPECIES_CHANGE_KINDS = (Kind.ADD_SPECIES, Kind.EDIT_SPECIES)
+SPECIES_CHANGE_KINDS = (Kind.ADD_SPECIES, Kind.EDIT_SPECIES, Kind.SPLIT_SPECIES, Kind.MERGE_SPECIES)
 SYNONYM_CHANGE_KINDS = (Kind.ADD_SYNONYM, Kind.EDIT_SYNONYM, Kind.DELETE_SYNONYM)
 SUPPORTED_KINDS = set(Kind.values)
 
 PUBLISH_ORDER = {
     Kind.ADD_SPECIES: 0,
-    Kind.EDIT_SPECIES: 1,
-    Kind.ADD_SYNONYM: 2,
-    Kind.EDIT_SYNONYM: 3,
-    Kind.DELETE_SYNONYM: 4,
+    Kind.SPLIT_SPECIES: 1,
+    Kind.EDIT_SPECIES: 2,
+    Kind.MERGE_SPECIES: 3,
+    Kind.ADD_SYNONYM: 4,
+    Kind.EDIT_SYNONYM: 5,
+    Kind.DELETE_SYNONYM: 6,
 }
 
 MAX_NOTE_LENGTH = 2000
@@ -181,14 +193,152 @@ def _clean_note(value) -> str:
     return str(value).replace("\x00", "").replace("\r\n", "\n").strip()
 
 
+def _compose_authority(authority: str, year: str) -> str:
+    auth = _clean_text(authority)
+    yr = _clean_text(year)
+    if not auth and not yr:
+        return ""
+    if auth and yr:
+        if yr in auth:
+            return auth
+        if auth.startswith("(") and auth.endswith(")"):
+            inner = auth[1:-1].strip().rstrip(",")
+            return f"({inner}, {yr})" if inner else yr
+        return f"{auth.rstrip(',')}, {yr}"
+    return auth or yr
+
+
+def _autofill_species_fields(raw_fields: dict, *, allow_genus_lookup: bool = True) -> dict:
+    """Derive genus/species/subspecies/scientific_name, authority string, and unambiguous lineage so users type less."""
+    out = dict(raw_fields or {})
+    sci = _clean_text(out.get("scientific_name"))
+    genus = _clean_text(out.get("genus"))
+    species = _clean_text(out.get("species"))
+    subspecies = _clean_text(out.get("subspecies"))
+
+    if sci:
+        parts = sci.split()
+        if not genus and parts:
+            genus = parts[0]
+            out["genus"] = genus
+        if not species and len(parts) >= 2:
+            species = parts[1]
+            out["species"] = species
+        if not subspecies and len(parts) >= 3:
+            subspecies = " ".join(parts[2:])
+            out["subspecies"] = subspecies
+    elif genus:
+        sci = " ".join(p for p in (genus, species, subspecies) if p)
+        out["scientific_name"] = sci
+
+    if allow_genus_lookup and genus and not _clean_text(out.get("subfamily")):
+        matches = list(
+            Taxon.objects.filter(genus__iexact=genus)
+            .exclude(subfamily="")
+            .values_list("subfamily", "tribe", "subtribe")
+            .distinct()[:5]
+        )
+        subfamilies = {m[0] for m in matches if m[0]}
+        if len(subfamilies) == 1:
+            out["subfamily"] = next(iter(subfamilies))
+            tribes = {m[1] for m in matches if m[1]}
+            if not _clean_text(out.get("tribe")) and len(tribes) == 1:
+                out["tribe"] = next(iter(tribes))
+            subtribes = {m[2] for m in matches if m[2]}
+            if not _clean_text(out.get("subtribe")) and len(subtribes) == 1:
+                out["subtribe"] = next(iter(subtribes))
+
+    if not _clean_text(out.get("scientific_name_authority")):
+        composed = _compose_authority(out.get("authority", ""), out.get("authority_year", ""))
+        if composed:
+            out["scientific_name_authority"] = composed
+
+    return out
+
+
+def _autofill_synonym_fields(raw_fields: dict) -> dict:
+    """Derive genus/species/subspecies and authority string on a synonym when left blank."""
+    out = dict(raw_fields or {})
+    sci = _clean_text(out.get("described_scientific_name"))
+    genus = _clean_text(out.get("genus"))
+    species = _clean_text(out.get("species"))
+    subspecies = _clean_text(out.get("subspecies"))
+    if sci:
+        parts = sci.split()
+        if not genus and parts:
+            out["genus"] = parts[0]
+        if not species and len(parts) >= 2:
+            out["species"] = parts[1]
+        if not subspecies and len(parts) >= 3:
+            out["subspecies"] = " ".join(parts[2:])
+    elif genus:
+        out["described_scientific_name"] = " ".join(p for p in (genus, species, subspecies) if p)
+    if not _clean_text(out.get("described_scientific_name_authority")):
+        composed = _compose_authority(out.get("authority", ""), out.get("year", ""))
+        if composed:
+            out["described_scientific_name_authority"] = composed
+    return out
+
+
+def _clean_id_list(raw_list) -> list:
+    if not raw_list:
+        return []
+    if isinstance(raw_list, (str, int)):
+        raw_list = [raw_list]
+    out = []
+    seen = set()
+    for item in raw_list:
+        val = _clean_text(item)
+        if val and val not in seen:
+            seen.add(val)
+            out.append(val)
+    return out
+
+
+def _clean_roi_id_list(raw_list) -> list:
+    if not raw_list:
+        return []
+    if isinstance(raw_list, (str, uuid.UUID)):
+        raw_list = [raw_list]
+    out = []
+    seen = set()
+    for item in raw_list:
+        try:
+            val = str(uuid.UUID(str(item).strip()))
+        except (TypeError, ValueError, AttributeError):
+            raise DraftValidationError("Specimen ROI IDs must be valid UUIDs.", code="invalid_roi_id")
+        if val not in seen:
+            seen.add(val)
+            out.append(val)
+    return out
+
+
+def _staged_new_species_ids(session: SpeciesDraftSession) -> list:
+    return list(
+        session.changes.filter(kind__in=(Kind.ADD_SPECIES, Kind.SPLIT_SPECIES)).values_list("target_id", flat=True)
+    )
+
+
+def _staged_merged_source_ids(session: SpeciesDraftSession) -> set:
+    return set(session.changes.filter(kind=Kind.MERGE_SPECIES).values_list("target_id", flat=True))
+
+
+def _staged_merge_dest_ids(session: SpeciesDraftSession) -> set:
+    return {
+        (ch.after or {}).get("merge_into_species_id", "")
+        for ch in session.changes.filter(kind=Kind.MERGE_SPECIES)
+        if (ch.after or {}).get("merge_into_species_id")
+    }
+
+
 def _validate_identifier(value, label: str) -> str:
     cleaned = _clean_text(value)
     if not cleaned:
-        raise DraftValidationError(f"{label} is required.")
+        raise DraftValidationError(f"{label} is required.", code="missing_identifier")
     if len(cleaned) > 255:
-        raise DraftValidationError(f"{label} must be 255 characters or fewer.")
+        raise DraftValidationError(f"{label} must be 255 characters or fewer.", code="invalid_identifier")
     if "/" in cleaned or "\\" in cleaned or ".." in cleaned:
-        raise DraftValidationError(f"{label} cannot contain '/', '\\', or '..'.")
+        raise DraftValidationError(f"{label} cannot contain '/', '\\', or '..'.", code="invalid_identifier")
     return cleaned
 
 
@@ -201,12 +351,15 @@ def _validate_fields(raw_fields, allowed_fields, max_lengths, required_fields, b
                 max_len = max_lengths[field]
                 if len(val) > max_len:
                     label = FIELD_LABELS.get(field, field)
-                    raise DraftValidationError(f"{label} must be {max_len} characters or fewer.")
+                    raise DraftValidationError(
+                        f"{label} must be {max_len} characters or fewer.",
+                        code="field_too_long",
+                    )
                 merged[field] = val
     for req in required_fields:
         if not merged.get(req):
             label = FIELD_LABELS.get(req, req)
-            raise DraftValidationError(f"{label} is required.")
+            raise DraftValidationError(f"{label} is required.", code=f"missing_{req}")
     return merged
 
 
@@ -341,6 +494,8 @@ def _cleanup_if_empty(session: SpeciesDraftSession):
 
 
 def _species_id_for_change(change: SpeciesDraftChange) -> str:
+    if change.kind == Kind.SPLIT_SPECIES:
+        return (change.after or {}).get("source_species_id") or (change.before or {}).get("source_species_id") or change.target_id
     if change.kind in SPECIES_CHANGE_KINDS:
         return change.target_id
     return (change.after or {}).get("valid_species_id") or (change.before or {}).get("valid_species_id") or ""
@@ -349,6 +504,33 @@ def _species_id_for_change(change: SpeciesDraftChange) -> str:
 def _compute_diffs(change: SpeciesDraftChange) -> list:
     before = change.before or {}
     after = change.after or {}
+    if change.kind == Kind.SPLIT_SPECIES:
+        diffs = []
+        src_name = before.get("source_scientific_name") or before.get("source_species_id") or ""
+        if src_name:
+            diffs.append({"field": "source_species_id", "label": "Split from", "before": src_name, "after": after.get("scientific_name", "")})
+        for f in ("valid_species_id", *SPECIES_FIELDS):
+            val = after.get(f, "")
+            if val:
+                diffs.append({"field": f, "label": FIELD_LABELS.get(f, f), "before": "", "after": val})
+        syn_names = after.get("move_synonym_names") or []
+        if syn_names:
+            diffs.append({"field": "move_synonym_ids", "label": "Move synonyms", "before": src_name, "after": ", ".join(syn_names)})
+        roi_ids = after.get("move_roi_ids") or []
+        if roi_ids:
+            noun = "specimen ROI" if len(roi_ids) == 1 else "specimen ROIs"
+            diffs.append({"field": "move_roi_ids", "label": "Reassign specimens", "before": src_name, "after": f"{len(roi_ids)} {noun}"})
+        return diffs
+    if change.kind == Kind.MERGE_SPECIES:
+        src_name = before.get("scientific_name") or change.target_id
+        dst_id = after.get("merge_into_species_id", "")
+        dst_name = after.get("merge_into_scientific_name") or dst_id
+        diffs = [
+            {"field": "merge_into_species_id", "label": "Merge into", "before": f"{src_name} (ID {change.target_id})", "after": f"{dst_name} (ID {dst_id})"},
+            {"field": "add_as_synonym", "label": "Record as synonym", "before": "", "after": "Yes" if after.get("add_as_synonym", True) else "No"},
+            {"field": "move_facts", "label": "Move literature facts", "before": "", "after": "Yes" if after.get("move_facts", True) else "No"},
+        ]
+        return diffs
     fields = ("valid_species_id", *SPECIES_FIELDS) if change.kind in SPECIES_CHANGE_KINDS else ("name_id", *SYNONYM_FIELDS)
     diffs = []
     if change.kind in (Kind.ADD_SPECIES, Kind.ADD_SYNONYM):
@@ -381,6 +563,19 @@ def _change_label(change: SpeciesDraftChange, species_names: dict) -> str:
         return f"Add species: {sp_name or change.target_id} (ID {change.target_id})"
     if change.kind == Kind.EDIT_SPECIES:
         return f"Edit species: {sp_name or change.target_id} (ID {change.target_id})"
+    if change.kind == Kind.SPLIT_SPECIES:
+        after = change.after or {}
+        before = change.before or {}
+        src_name = before.get("source_scientific_name") or species_names.get(sid, sid)
+        new_name = after.get("scientific_name") or change.target_id
+        return f"Split species: {src_name} -> new {new_name} (ID {change.target_id})"
+    if change.kind == Kind.MERGE_SPECIES:
+        before = change.before or {}
+        after = change.after or {}
+        src_name = before.get("scientific_name") or species_names.get(change.target_id, change.target_id)
+        dst_id = after.get("merge_into_species_id", "")
+        dst_name = after.get("merge_into_scientific_name") or species_names.get(dst_id, dst_id)
+        return f"Join / merge species: {src_name} (ID {change.target_id}) -> {dst_name} (ID {dst_id})"
     syn_name = (
         (change.after or {}).get("described_scientific_name")
         or (change.before or {}).get("described_scientific_name")
@@ -388,7 +583,7 @@ def _change_label(change: SpeciesDraftChange, species_names: dict) -> str:
     )
     target_desc = f"{sp_name} (ID {sid})" if sp_name else f"ID {sid}"
     if change.kind == Kind.ADD_SYNONYM:
-        return f"Add synonym: {syn_name} → {target_desc}"
+        return f"Add synonym: {syn_name} -> {target_desc}"
     if change.kind == Kind.EDIT_SYNONYM:
         return f"Edit synonym: {syn_name} ({target_desc})"
     if change.kind == Kind.DELETE_SYNONYM:
@@ -435,7 +630,16 @@ def review_draft(session=None) -> dict:
         return _empty_review()
 
     changes = list(session.changes.all().order_by("created_at", "id"))
-    species_ids = sorted({_species_id_for_change(c) for c in changes if _species_id_for_change(c)})
+    species_ids = set()
+    for c in changes:
+        sid = _species_id_for_change(c)
+        if sid:
+            species_ids.add(sid)
+        if c.kind == Kind.MERGE_SPECIES:
+            dst_id = (c.after or {}).get("merge_into_species_id")
+            if dst_id:
+                species_ids.add(dst_id)
+    species_ids = sorted(species_ids)
 
     roi_counts = {}
     fact_counts = {}
@@ -460,20 +664,34 @@ def review_draft(session=None) -> dict:
                 "valid_species_id", "scientific_name"
             )
         )
-        # Include staged new species names so synonym reviews show the new species name
+        # Include staged new/split species names so reviews show the new species name
         for ch in changes:
-            if ch.kind in SPECIES_CHANGE_KINDS and (ch.after or {}).get("scientific_name"):
+            if ch.kind in (Kind.ADD_SPECIES, Kind.EDIT_SPECIES, Kind.SPLIT_SPECIES) and (ch.after or {}).get("scientific_name"):
                 species_names[ch.target_id] = ch.after["scientific_name"]
 
     items = []
     species_changes_count = 0
     synonym_changes_count = 0
+    will_export_described_names = False
+    merge_source_ids = [ch.target_id for ch in changes if ch.kind == Kind.MERGE_SPECIES]
+    merge_sources_with_syns = set()
+    if merge_source_ids:
+        merge_sources_with_syns = set(
+            Synonym.objects.filter(taxon__valid_species_id__in=merge_source_ids)
+            .values_list("taxon__valid_species_id", flat=True)
+            .distinct()
+        )
     for ch in changes:
         sid = _species_id_for_change(ch)
         if ch.kind in SPECIES_CHANGE_KINDS:
             species_changes_count += 1
         elif ch.kind in SYNONYM_CHANGE_KINDS:
             synonym_changes_count += 1
+            will_export_described_names = True
+        if ch.kind == Kind.SPLIT_SPECIES and ((ch.after or {}).get("move_synonym_ids") or (ch.after or {}).get("promote_synonym_id")):
+            will_export_described_names = True
+        if ch.kind == Kind.MERGE_SPECIES and ((ch.after or {}).get("add_as_synonym", True) or ch.target_id in merge_sources_with_syns):
+            will_export_described_names = True
         items.append({
             "id": ch.id,
             "kind": ch.kind,
@@ -502,7 +720,7 @@ def review_draft(session=None) -> dict:
         "total_rois_affected": total_rois,
         "total_facts_affected": total_facts,
         "will_export_valid_species": species_changes_count > 0,
-        "will_export_described_names": synonym_changes_count > 0,
+        "will_export_described_names": will_export_described_names,
         "items": items,
     }
 
@@ -566,27 +784,54 @@ def get_status(user, species_id: str = "") -> dict:
                 _synonym_snapshot(syn)
                 for syn in Synonym.objects.filter(taxon=taxon).select_related("taxon").order_by("described_scientific_name", "name_id")
             ]
+            active_rois_qs = Beetles.objects.filter(is_deleted=False, depicts_valid_name_id=sid).select_related("image_asset").order_by("id")
+            payload["roi_count"] = active_rois_qs.count()
+            payload["rois"] = [
+                {
+                    "id": str(b.id),
+                    "alias_id": b.alias_id or f"ROI {str(b.id)[:8]}",
+                    "specimen_id": b.depicts_specimen or "",
+                    "aspect": b.aspect or "",
+                }
+                for b in active_rois_qs[:60]
+            ]
+            payload["fact_count"] = KnowledgeFact.objects.filter(subject=f"species:{sid}", in_release=True).count()
         else:
             payload["species"] = None
             payload["synonyms"] = []
+            payload["roi_count"] = 0
+            payload["rois"] = []
+            payload["fact_count"] = 0
 
     return payload
 
 
 @transaction.atomic
-def stage_change(user, kind: str, target_id: str = "", fields=None, valid_species_id: str = "") -> dict:
+def stage_change(
+    user,
+    kind: str,
+    target_id: str = "",
+    fields=None,
+    valid_species_id: str = "",
+    extra=None,
+) -> dict:
     """Stage a single species or synonym edit in the active draft without mutating live Taxon/Synonym."""
     kind = _clean_text(kind)
     if kind not in SUPPORTED_KINDS:
-        raise DraftValidationError(f"Unsupported change kind: '{kind or '(blank)'}'.")
+        raise DraftValidationError(f"Unsupported change kind: '{kind or '(blank)'}'.", code="unsupported_kind")
 
     fields = fields if isinstance(fields, dict) else {}
+    extra = extra if isinstance(extra, dict) else {}
     session = _acquire_session_for_write(user)
 
     if kind == Kind.EDIT_SPECIES:
         return _stage_edit_species(session, target_id, fields)
     if kind == Kind.ADD_SPECIES:
         return _stage_add_species(session, target_id, fields, valid_species_id)
+    if kind == Kind.SPLIT_SPECIES:
+        return _stage_split_species(session, target_id or valid_species_id, fields, extra)
+    if kind == Kind.MERGE_SPECIES:
+        return _stage_merge_species(session, target_id or valid_species_id, fields, extra)
     if kind == Kind.ADD_SYNONYM:
         return _stage_add_synonym(session, target_id, fields, valid_species_id)
     if kind == Kind.EDIT_SYNONYM:
@@ -600,13 +845,21 @@ def stage_change(user, kind: str, target_id: str = "", fields=None, valid_specie
 def _stage_edit_species(session: SpeciesDraftSession, target_id: str, fields: dict) -> dict:
     vid = _validate_identifier(target_id or fields.get("valid_species_id", ""), "Valid species ID")
 
-    # Editing a species that was newly added in this same draft session updates that staged add_species in place
-    staged_add = session.changes.filter(kind=Kind.ADD_SPECIES, target_id=vid).first()
+    if vid in _staged_merged_source_ids(session):
+        raise DraftValidationError(
+            f"Species '{vid}' is staged for merge. Unstage the merge first to edit it.",
+            code="species_staged_for_merge",
+        )
+
+    # Editing a species that was newly added or split in this same draft session updates that staged record in place
+    staged_add = session.changes.filter(kind__in=(Kind.ADD_SPECIES, Kind.SPLIT_SPECIES), target_id=vid).first()
     if staged_add is not None:
         updated_fields = _validate_fields(
             fields, SPECIES_FIELDS, SPECIES_FIELD_MAX_LEN, SPECIES_REQUIRED_FIELDS, base=staged_add.after
         )
-        staged_add.after = {"valid_species_id": vid, **updated_fields}
+        new_after = dict(staged_add.after or {})
+        new_after.update({"valid_species_id": vid, **updated_fields})
+        staged_add.after = new_after
         staged_add.save(update_fields=["after", "updated_at"])
         return {"change": serialize_change(staged_add), "noop": False}
 
@@ -647,19 +900,18 @@ def _stage_edit_species(session: SpeciesDraftSession, target_id: str, fields: di
 
 def _stage_add_species(session: SpeciesDraftSession, target_id: str, fields: dict, valid_species_id: str) -> dict:
     raw_vid = _clean_text(target_id or valid_species_id or fields.get("valid_species_id", ""))
-    staged_new_ids = list(
-        session.changes.filter(kind=Kind.ADD_SPECIES).values_list("target_id", flat=True)
-    )
+    staged_new_ids = _staged_new_species_ids(session)
     if raw_vid:
         vid = _validate_identifier(raw_vid, "Valid species ID")
         if Taxon.objects.filter(valid_species_id=vid).exists() or vid in staged_new_ids:
             _cleanup_if_empty(session)
-            raise DraftValidationError(f"Species ID '{vid}' already exists.")
+            raise DraftValidationError(f"Species ID '{vid}' already exists.", code="duplicate_species_id")
     else:
         existing_ids = list(Taxon.objects.values_list("valid_species_id", flat=True)) + staged_new_ids
         vid = _next_numeric_id(existing_ids)
 
-    validated = _validate_fields(fields, SPECIES_FIELDS, SPECIES_FIELD_MAX_LEN, SPECIES_REQUIRED_FIELDS)
+    prepared = _autofill_species_fields(fields, allow_genus_lookup=True)
+    validated = _validate_fields(prepared, SPECIES_FIELDS, SPECIES_FIELD_MAX_LEN, SPECIES_REQUIRED_FIELDS)
     after_snap = {"valid_species_id": vid, **validated}
 
     change = SpeciesDraftChange.objects.create(
@@ -672,13 +924,268 @@ def _stage_add_species(session: SpeciesDraftSession, target_id: str, fields: dic
     return {"change": serialize_change(change), "noop": False}
 
 
+def _stage_split_species(session: SpeciesDraftSession, source_species_id: str, fields: dict, extra: dict) -> dict:
+    source_vid = _validate_identifier(
+        source_species_id or extra.get("source_species_id", ""), "Source species ID"
+    )
+    if source_vid in _staged_merged_source_ids(session):
+        _cleanup_if_empty(session)
+        raise DraftValidationError(
+            f"Species '{source_vid}' is staged for merge and cannot be split.",
+            code="species_staged_for_merge",
+        )
+
+    source_taxon = Taxon.objects.filter(valid_species_id=source_vid).first()
+    if source_taxon is None:
+        _cleanup_if_empty(session)
+        raise DraftNotFoundError(f"Species '{source_vid}' was not found.")
+
+    promote_syn_id = _clean_text(extra.get("promote_synonym_id"))
+    move_syn_ids = _clean_id_list(extra.get("move_synonym_ids"))
+    move_roi_ids = _clean_roi_id_list(extra.get("move_roi_ids"))
+
+    promoted_syn = None
+    if promote_syn_id:
+        promoted_syn = Synonym.objects.filter(name_id=promote_syn_id, taxon=source_taxon).first()
+        if promoted_syn is None:
+            _cleanup_if_empty(session)
+            raise DraftValidationError(
+                f"Synonym '{promote_syn_id}' does not belong to species '{source_vid}'.",
+                code="split_invalid_synonym",
+            )
+        if promote_syn_id not in move_syn_ids:
+            move_syn_ids.insert(0, promote_syn_id)
+
+    move_syn_names = []
+    if move_syn_ids:
+        live_syns = {
+            s.name_id: s.described_scientific_name
+            for s in Synonym.objects.filter(name_id__in=move_syn_ids, taxon=source_taxon)
+        }
+        missing = [nid for nid in move_syn_ids if nid not in live_syns]
+        if missing:
+            _cleanup_if_empty(session)
+            raise DraftValidationError(
+                f"Synonym(s) {', '.join(missing)} do not belong to species '{source_vid}'.",
+                code="split_invalid_synonym",
+            )
+        already_claimed = set()
+        for existing_split in session.changes.filter(kind=Kind.SPLIT_SPECIES):
+            already_claimed.update((existing_split.after or {}).get("move_synonym_ids") or ())
+        overlap = [nid for nid in move_syn_ids if nid in already_claimed]
+        if overlap:
+            _cleanup_if_empty(session)
+            raise DraftValidationError(
+                f"Synonym(s) {', '.join(overlap)} are already staged to move in another split.",
+                code="split_synonym_conflict",
+            )
+        move_syn_names = [live_syns[nid] for nid in move_syn_ids]
+
+    if move_roi_ids:
+        live_roi_ids = {
+            str(uid)
+            for uid in Beetles.objects.filter(
+                is_deleted=False, depicts_valid_name_id=source_vid, id__in=move_roi_ids
+            ).values_list("id", flat=True)
+        }
+        missing_rois = [rid for rid in move_roi_ids if rid not in live_roi_ids]
+        if missing_rois:
+            _cleanup_if_empty(session)
+            raise DraftValidationError(
+                f"Selected specimen ROI(s) do not belong to species '{source_vid}'.",
+                code="split_invalid_roi",
+            )
+
+    # Inherit lineage defaults from source species (and promoted synonym if chosen) so users only fill the new name
+    merged_raw = {
+        "subfamily": source_taxon.subfamily or "",
+        "tribe": source_taxon.tribe or "",
+        "subtribe": source_taxon.subtribe or "",
+        "genus": source_taxon.genus or "",
+    }
+    if promoted_syn is not None:
+        merged_raw.update({
+            "scientific_name": promoted_syn.described_scientific_name or "",
+            "scientific_name_authority": promoted_syn.described_scientific_name_authority or "",
+            "genus": promoted_syn.genus or source_taxon.genus or "",
+            "species": promoted_syn.species or "",
+            "subspecies": promoted_syn.subspecies or "",
+            "authority": promoted_syn.authority or "",
+            "authority_year": promoted_syn.year or "",
+            "original_genus": promoted_syn.genus or "",
+        })
+    for k, v in (fields or {}).items():
+        if _clean_text(v):
+            merged_raw[k] = v
+
+    # When only a scientific_name was typed, let _autofill_species_fields parse its genus/species rather than forcing source's genus
+    typed_sci = _clean_text((fields or {}).get("scientific_name"))
+    if typed_sci and not _clean_text((fields or {}).get("genus")):
+        merged_raw["genus"] = ""
+    if typed_sci and not _clean_text((fields or {}).get("species")):
+        merged_raw["species"] = ""
+
+    prepared = _autofill_species_fields(merged_raw, allow_genus_lookup=True)
+    if not _clean_text(prepared.get("subfamily")):
+        prepared["subfamily"] = source_taxon.subfamily or ""
+    validated = _validate_fields(prepared, SPECIES_FIELDS, SPECIES_FIELD_MAX_LEN, SPECIES_REQUIRED_FIELDS)
+
+    if validated["scientific_name"].casefold() == (source_taxon.scientific_name or "").strip().casefold():
+        _cleanup_if_empty(session)
+        raise DraftValidationError(
+            "The new split species must have a different scientific name than the original species.",
+            code="split_same_name",
+        )
+
+    raw_new_vid = _clean_text(extra.get("new_valid_species_id") or fields.get("valid_species_id", ""))
+    staged_new_ids = _staged_new_species_ids(session)
+    if raw_new_vid:
+        new_vid = _validate_identifier(raw_new_vid, "New valid species ID")
+        if Taxon.objects.filter(valid_species_id=new_vid).exists() or new_vid in staged_new_ids:
+            _cleanup_if_empty(session)
+            raise DraftValidationError(f"Species ID '{new_vid}' already exists.", code="duplicate_species_id")
+    else:
+        existing_ids = list(Taxon.objects.values_list("valid_species_id", flat=True)) + staged_new_ids
+        new_vid = _next_numeric_id(existing_ids)
+
+    before_snap = {
+        "source_species_id": source_vid,
+        "source_scientific_name": source_taxon.scientific_name or "",
+    }
+    after_snap = {
+        "valid_species_id": new_vid,
+        "source_species_id": source_vid,
+        **validated,
+        "promote_synonym_id": promote_syn_id,
+        "move_synonym_ids": move_syn_ids,
+        "move_synonym_names": move_syn_names,
+        "move_roi_ids": move_roi_ids,
+    }
+
+    change = SpeciesDraftChange.objects.create(
+        session=session,
+        kind=Kind.SPLIT_SPECIES,
+        target_id=new_vid,
+        before=before_snap,
+        after=after_snap,
+    )
+    return {"change": serialize_change(change), "noop": False}
+
+
+def _stage_merge_species(session: SpeciesDraftSession, source_species_id: str, fields: dict, extra: dict) -> dict:
+    source_vid = _validate_identifier(
+        source_species_id or extra.get("source_species_id", ""), "Source species ID"
+    )
+    dest_vid = _validate_identifier(
+        extra.get("merge_into_species_id") or fields.get("merge_into_species_id", ""), "Target species ID"
+    )
+    if source_vid == dest_vid:
+        _cleanup_if_empty(session)
+        raise DraftValidationError(
+            "Cannot merge a species into itself. Choose a different target species.",
+            code="merge_same_species",
+        )
+
+    source_taxon = Taxon.objects.filter(valid_species_id=source_vid).first()
+    if source_taxon is None:
+        _cleanup_if_empty(session)
+        raise DraftNotFoundError(f"Species '{source_vid}' was not found.")
+
+    dest_taxon = Taxon.objects.filter(valid_species_id=dest_vid).first()
+    dest_staged = session.changes.filter(kind__in=(Kind.ADD_SPECIES, Kind.SPLIT_SPECIES), target_id=dest_vid).first()
+    if dest_taxon is None and dest_staged is None:
+        _cleanup_if_empty(session)
+        raise DraftNotFoundError(f"Target species '{dest_vid}' was not found.")
+
+    if dest_vid in _staged_merged_source_ids(session):
+        _cleanup_if_empty(session)
+        raise DraftValidationError(
+            f"Target species '{dest_vid}' is itself staged for merge. Pick a surviving target species.",
+            code="merge_target_staged_for_merge",
+        )
+
+    if source_vid in _staged_merge_dest_ids(session):
+        _cleanup_if_empty(session)
+        raise DraftValidationError(
+            f"Species '{source_vid}' is already the target of another staged merge.",
+            code="merge_source_is_target",
+        )
+
+    for split_ch in session.changes.filter(kind=Kind.SPLIT_SPECIES):
+        if (split_ch.after or {}).get("source_species_id") == source_vid:
+            _cleanup_if_empty(session)
+            raise DraftValidationError(
+                f"Unstage the split from species '{source_vid}' before merging it.",
+                code="merge_conflict_split",
+            )
+
+    for syn_ch in session.changes.filter(kind__in=SYNONYM_CHANGE_KINDS):
+        if _species_id_for_change(syn_ch) == source_vid:
+            _cleanup_if_empty(session)
+            raise DraftValidationError(
+                f"Unstage synonym changes on species '{source_vid}' before merging it.",
+                code="merge_conflict_synonym",
+            )
+
+    # Clear any pending edit_species on the species being retired so it does not conflict on publish
+    session.changes.filter(kind=Kind.EDIT_SPECIES, target_id=source_vid).delete()
+
+    add_as_synonym = extra.get("add_as_synonym", True)
+    if isinstance(add_as_synonym, str):
+        add_as_synonym = add_as_synonym.strip().lower() not in ("0", "false", "no", "off")
+    else:
+        add_as_synonym = bool(add_as_synonym)
+
+    move_facts = extra.get("move_facts", True)
+    if isinstance(move_facts, str):
+        move_facts = move_facts.strip().lower() not in ("0", "false", "no", "off")
+    else:
+        move_facts = bool(move_facts)
+
+    dest_name = (
+        dest_taxon.scientific_name
+        if dest_taxon is not None
+        else ((dest_staged.after or {}).get("scientific_name") or dest_vid)
+    )
+    before_snap = _taxon_snapshot(source_taxon)
+    after_snap = {
+        "merge_into_species_id": dest_vid,
+        "merge_into_scientific_name": dest_name,
+        "add_as_synonym": add_as_synonym,
+        "move_facts": move_facts,
+    }
+
+    existing = session.changes.filter(kind=Kind.MERGE_SPECIES, target_id=source_vid).first()
+    if existing is not None:
+        existing.before = before_snap
+        existing.after = after_snap
+        existing.save(update_fields=["before", "after", "updated_at"])
+        return {"change": serialize_change(existing), "noop": False}
+
+    change = SpeciesDraftChange.objects.create(
+        session=session,
+        kind=Kind.MERGE_SPECIES,
+        target_id=source_vid,
+        before=before_snap,
+        after=after_snap,
+    )
+    return {"change": serialize_change(change), "noop": False}
+
+
 def _stage_add_synonym(session: SpeciesDraftSession, target_id: str, fields: dict, valid_species_id: str) -> dict:
     vid = _validate_identifier(
         valid_species_id or fields.get("valid_species_id", ""), "Valid species ID"
     )
+    if vid in _staged_merged_source_ids(session):
+        _cleanup_if_empty(session)
+        raise DraftValidationError(
+            f"Species '{vid}' is staged for merge and cannot receive new synonyms.",
+            code="species_staged_for_merge",
+        )
+
     species_exists = (
         Taxon.objects.filter(valid_species_id=vid).exists()
-        or session.changes.filter(kind=Kind.ADD_SPECIES, target_id=vid).exists()
+        or session.changes.filter(kind__in=(Kind.ADD_SPECIES, Kind.SPLIT_SPECIES), target_id=vid).exists()
     )
     if not species_exists:
         _cleanup_if_empty(session)
@@ -692,12 +1199,13 @@ def _stage_add_synonym(session: SpeciesDraftSession, target_id: str, fields: dic
         nid = _validate_identifier(raw_nid, "Name ID")
         if Synonym.objects.filter(name_id=nid).exists() or nid in staged_new_nids:
             _cleanup_if_empty(session)
-            raise DraftValidationError(f"Synonym name ID '{nid}' already exists.")
+            raise DraftValidationError(f"Synonym name ID '{nid}' already exists.", code="duplicate_synonym_id")
     else:
         existing_nids = list(Synonym.objects.values_list("name_id", flat=True)) + staged_new_nids
         nid = _next_numeric_id(existing_nids)
 
-    validated = _validate_fields(fields, SYNONYM_FIELDS, SYNONYM_FIELD_MAX_LEN, SYNONYM_REQUIRED_FIELDS)
+    prepared = _autofill_synonym_fields(fields)
+    validated = _validate_fields(prepared, SYNONYM_FIELDS, SYNONYM_FIELD_MAX_LEN, SYNONYM_REQUIRED_FIELDS)
     after_snap = {"name_id": nid, "valid_species_id": vid, **validated}
 
     change = SpeciesDraftChange.objects.create(
@@ -725,7 +1233,10 @@ def _stage_edit_synonym(session: SpeciesDraftSession, target_id: str, fields: di
         return {"change": serialize_change(staged_add), "noop": False}
 
     if session.changes.filter(kind=Kind.DELETE_SYNONYM, target_id=nid).exists():
-        raise DraftValidationError("This synonym is staged for removal. Unstage the removal first to edit it.")
+        raise DraftValidationError(
+            "This synonym is staged for removal. Unstage the removal first to edit it.",
+            code="synonym_staged_for_delete",
+        )
 
     synonym = Synonym.objects.select_related("taxon").filter(name_id=nid).first()
     if synonym is None:
@@ -813,13 +1324,17 @@ def unstage_change(user, change_id: int) -> dict:
         raise DraftNotFoundError("Staged change was not found.")
 
     removed_ids = [change.id]
-    # If unstaging a newly added species, also drop any staged synonyms attached to it
-    if change.kind == Kind.ADD_SPECIES:
+    # If unstaging a newly added/split species, also drop any staged synonyms or merges targeting it
+    if change.kind in (Kind.ADD_SPECIES, Kind.SPLIT_SPECIES):
         new_vid = change.target_id
         for syn_ch in list(session.changes.filter(kind=Kind.ADD_SYNONYM)):
             if (syn_ch.after or {}).get("valid_species_id") == new_vid:
                 removed_ids.append(syn_ch.id)
                 syn_ch.delete()
+        for merge_ch in list(session.changes.filter(kind=Kind.MERGE_SPECIES)):
+            if (merge_ch.after or {}).get("merge_into_species_id") == new_vid:
+                removed_ids.append(merge_ch.id)
+                merge_ch.delete()
 
     change.delete()
     if session.changes.exists():
@@ -963,7 +1478,11 @@ def publish_draft(user, note: str) -> SpeciesVersionLog:
         ordered_changes = sorted(changes, key=lambda c: (PUBLISH_ORDER.get(c.kind, 99), c.created_at, c.id))
 
         has_species_changes = any(c.kind in SPECIES_CHANGE_KINDS for c in ordered_changes)
-        has_synonym_changes = any(c.kind in SYNONYM_CHANGE_KINDS for c in ordered_changes)
+        has_synonym_changes = any(c.kind in SYNONYM_CHANGE_KINDS for c in ordered_changes) or any(
+            (c.kind == Kind.SPLIT_SPECIES and ((c.after or {}).get("move_synonym_ids") or (c.after or {}).get("promote_synonym_id")))
+            or c.kind == Kind.MERGE_SPECIES
+            for c in ordered_changes
+        )
 
         valid_species_key = getattr(settings, "VALID_SPECIES_PATH", "reference/valid_species.csv")
         described_names_key = getattr(settings, "DESCRIBED_NAMES_PATH", "reference/described_names.csv")
@@ -978,6 +1497,9 @@ def publish_draft(user, note: str) -> SpeciesVersionLog:
 
         now = timezone.now()
         touched_taxon_pks = set()
+        synonym_mutated = any(c.kind in SYNONYM_CHANGE_KINDS for c in ordered_changes)
+        kg_refresh_subjects = {}
+        kg_refresh_groups = set()
 
         for ch in ordered_changes:
             after = ch.after or {}
@@ -996,6 +1518,49 @@ def publish_draft(user, note: str) -> SpeciesVersionLog:
                 # Keep any existing Beetles referencing this valid_species_id linked
                 Beetles.objects.filter(depicts_valid_name_id=vid, taxon__isnull=True).update(taxon=taxon)
 
+            elif ch.kind == Kind.SPLIT_SPECIES:
+                new_vid = ch.target_id
+                source_vid = after.get("source_species_id", "")
+                source_taxon = Taxon.objects.filter(valid_species_id=source_vid).first()
+                if source_taxon is None:
+                    raise DraftNotFoundError(f"Source species '{source_vid}' no longer exists.")
+                if Taxon.objects.filter(valid_species_id=new_vid).exists():
+                    raise DraftValidationError(f"Species ID '{new_vid}' already exists in the live taxonomy.")
+                validated = _validate_fields(after, SPECIES_FIELDS, SPECIES_FIELD_MAX_LEN, SPECIES_REQUIRED_FIELDS)
+                new_taxon = Taxon.objects.create(
+                    path=_next_taxon_root_path(),
+                    depth=1,
+                    numchild=0,
+                    valid_species_id=new_vid,
+                    **validated,
+                )
+                Beetles.objects.filter(depicts_valid_name_id=new_vid, taxon__isnull=True).update(taxon=new_taxon)
+
+                move_syn_ids = _clean_id_list(after.get("move_synonym_ids"))
+                promote_syn_id = _clean_text(after.get("promote_synonym_id"))
+                if promote_syn_id and promote_syn_id not in move_syn_ids:
+                    move_syn_ids.insert(0, promote_syn_id)
+                if move_syn_ids:
+                    moved_n = Synonym.objects.filter(name_id__in=move_syn_ids, taxon=source_taxon).update(taxon=new_taxon)
+                    if moved_n:
+                        synonym_mutated = True
+                        touched_taxon_pks.add(source_taxon.pk)
+                        touched_taxon_pks.add(new_taxon.pk)
+
+                move_roi_ids = _clean_roi_id_list(after.get("move_roi_ids"))
+                if move_roi_ids:
+                    affected_assets = list(
+                        Beetles.objects.filter(is_deleted=False, depicts_valid_name_id=source_vid, id__in=move_roi_ids)
+                        .exclude(image_asset_id__isnull=True)
+                        .values_list("image_asset_id", flat=True)
+                        .distinct()
+                    )
+                    Beetles.objects.filter(
+                        is_deleted=False, depicts_valid_name_id=source_vid, id__in=move_roi_ids
+                    ).update(taxon=new_taxon, depicts_valid_name_id=new_vid)
+                    for asset_id in affected_assets:
+                        prune_stale_featured_for_species(asset_id, source_vid)
+
             elif ch.kind == Kind.EDIT_SPECIES:
                 vid = ch.target_id
                 taxon = Taxon.objects.filter(valid_species_id=vid).first()
@@ -1008,6 +1573,130 @@ def publish_draft(user, note: str) -> SpeciesVersionLog:
                 taxon.save(update_fields=[*SPECIES_FIELDS, "updated_at"])
                 if validated["scientific_name"] != old_sci_name:
                     KnowledgeTaxon.objects.filter(subject=f"species:{vid}").update(name=validated["scientific_name"])
+
+            elif ch.kind == Kind.MERGE_SPECIES:
+                source_vid = ch.target_id
+                dest_vid = after.get("merge_into_species_id", "")
+                source_taxon = Taxon.objects.filter(valid_species_id=source_vid).first()
+                if source_taxon is None:
+                    raise DraftNotFoundError(f"Source species '{source_vid}' no longer exists.")
+                dest_taxon = Taxon.objects.filter(valid_species_id=dest_vid).first()
+                if dest_taxon is None:
+                    raise DraftNotFoundError(f"Target species '{dest_vid}' no longer exists.")
+
+                # 1. Move existing synonyms from source to destination
+                moved_syns = Synonym.objects.filter(taxon=source_taxon).update(taxon=dest_taxon)
+                if moved_syns:
+                    synonym_mutated = True
+
+                # 2. Optionally record source species' accepted name as a synonym of destination
+                if after.get("add_as_synonym", True) and source_taxon.scientific_name:
+                    already_syn = Synonym.objects.filter(
+                        taxon=dest_taxon,
+                        described_scientific_name__iexact=source_taxon.scientific_name,
+                    ).exists()
+                    if not already_syn:
+                        next_nid = _next_numeric_id(Synonym.objects.values_list("name_id", flat=True))
+                        Synonym.objects.create(
+                            taxon=dest_taxon,
+                            name_id=next_nid,
+                            described_scientific_name=source_taxon.scientific_name,
+                            described_scientific_name_authority=source_taxon.scientific_name_authority or "",
+                            genus=source_taxon.genus or "",
+                            species=source_taxon.species or "",
+                            subspecies=source_taxon.subspecies or "",
+                            authority=source_taxon.authority or "",
+                            year=source_taxon.authority_year or "",
+                        )
+                        synonym_mutated = True
+
+                # 3. Reassign all active specimen ROIs from source to destination
+                Beetles.objects.filter(
+                    Q(is_deleted=False) & (Q(taxon=source_taxon) | Q(depicts_valid_name_id=source_vid))
+                ).update(taxon=dest_taxon, depicts_valid_name_id=dest_vid)
+                Beetles.objects.filter(is_deleted=True, taxon=source_taxon).update(taxon=None)
+
+                # 4. Migrate or clean up SpeciesFeaturedImage
+                src_feat = SpeciesFeaturedImage.objects.filter(valid_species_id=source_vid).first()
+                if src_feat is not None:
+                    if SpeciesFeaturedImage.objects.filter(valid_species_id=dest_vid).exists():
+                        src_feat.delete()
+                    else:
+                        src_feat.valid_species_id = dest_vid
+                        src_feat.save(update_fields=["valid_species_id"])
+
+                # 5. Migrate scoped TaxonAssignment rows for the retired species
+                for ta in list(
+                    TaxonAssignment.objects.filter(rank=TaxonAssignment.Rank.SPECIES, taxon_value=source_vid)
+                ):
+                    existing_ta = TaxonAssignment.objects.filter(
+                        user_id=ta.user_id, rank=TaxonAssignment.Rank.SPECIES, taxon_value=dest_vid
+                    ).first()
+                    if existing_ta is not None:
+                        if not ta.sections or not existing_ta.sections:
+                            existing_ta.sections = []
+                        else:
+                            existing_ta.sections = sorted(set(existing_ta.sections) | set(ta.sections))
+                        existing_ta.save(update_fields=["sections"])
+                        ta.delete()
+                    else:
+                        ta.taxon_value = dest_vid
+                        ta.save(update_fields=["taxon_value"])
+
+                # 6. Optionally migrate knowledge-graph facts, descriptions, keys, conflicts, edits
+                src_subj = f"species:{source_vid}"
+                dst_subj = f"species:{dest_vid}"
+                for rank_col in ("subfamily", "tribe", "subtribe", "genus"):
+                    for t_obj in (source_taxon, dest_taxon):
+                        rval = getattr(t_obj, rank_col, "") or ""
+                        if rval:
+                            kg_refresh_groups.add(f"{rank_col}:{rval}")
+
+                if after.get("move_facts", True):
+                    dst_facts = {}
+                    for df in KnowledgeFact.objects.filter(subject=dst_subj, in_release=True):
+                        fkey = (df.predicate, df.target or "", (df.label or "").strip().casefold())
+                        dst_facts.setdefault(fkey, df)
+                    for sf in list(KnowledgeFact.objects.filter(subject=src_subj)):
+                        fkey = (sf.predicate, sf.target or "", (sf.label or "").strip().casefold())
+                        match_df = dst_facts.get(fkey) if sf.in_release else None
+                        if match_df is not None:
+                            existing_ev = set(
+                                KnowledgeEvidence.objects.filter(fact=match_df).values_list("source_id", "supports")
+                            )
+                            for ev in list(KnowledgeEvidence.objects.filter(fact=sf)):
+                                if (ev.source_id, ev.supports) in existing_ev:
+                                    ev.delete()
+                                else:
+                                    ev.fact = match_df
+                                    ev.save(update_fields=["fact"])
+                                    existing_ev.add((ev.source_id, ev.supports))
+                            sup_count = (
+                                KnowledgeEvidence.objects.filter(fact=match_df, supports=True)
+                                .values("source_id")
+                                .distinct()
+                                .count()
+                            )
+                            if sup_count > match_df.works:
+                                match_df.works = sup_count
+                                match_df.save(update_fields=["works"])
+                            sf.in_release = False
+                            sf.save(update_fields=["in_release"])
+                        else:
+                            sf.subject = dst_subj
+                            sf.save(update_fields=["subject"])
+                            if sf.in_release:
+                                dst_facts[fkey] = sf
+
+                    KnowledgeDescription.objects.filter(subject=src_subj).update(subject=dst_subj)
+                    KnowledgeKey.objects.filter(subject=src_subj).update(subject=dst_subj)
+                    KnowledgeConflict.objects.filter(subject=src_subj).update(subject=dst_subj)
+                    KnowledgeEdit.objects.filter(subject=src_subj).update(subject=dst_subj)
+                    kg_refresh_subjects[dst_subj] = dest_taxon.scientific_name or dest_vid
+
+                KnowledgeTaxon.objects.filter(subject=src_subj).delete()
+                touched_taxon_pks.add(dest_taxon.pk)
+                source_taxon.delete()
 
             elif ch.kind == Kind.ADD_SYNONYM:
                 nid = ch.target_id
@@ -1043,6 +1732,16 @@ def publish_draft(user, note: str) -> SpeciesVersionLog:
         if touched_taxon_pks:
             Taxon.objects.filter(pk__in=touched_taxon_pks).update(updated_at=now)
 
+        if kg_refresh_subjects or kg_refresh_groups:
+            from . import knowledge_edits
+
+            if kg_refresh_subjects:
+                sp_list = sorted(kg_refresh_subjects)
+                knowledge_edits._refresh_species(sp_list, set(sp_list), kg_refresh_subjects)
+            all_refresh = sorted(set(kg_refresh_subjects) | kg_refresh_groups)
+            if all_refresh:
+                knowledge_edits._later(all_refresh, all_refresh)
+
         valid_species_archive = ""
         if has_species_changes:
             valid_species_archive = _archive_and_write_csv(
@@ -1054,7 +1753,7 @@ def publish_draft(user, note: str) -> SpeciesVersionLog:
             )
 
         described_names_archive = ""
-        if has_synonym_changes:
+        if synonym_mutated:
             described_names_archive = _archive_and_write_csv(
                 "described_names",
                 described_names_key,
@@ -1086,11 +1785,12 @@ def publish_draft(user, note: str) -> SpeciesVersionLog:
         )
         session.delete()
 
-    from . import knowledge_key_builder
+    from . import knowledge_key_builder, taxonomy_cache
     from .context_processors import clear_species_ref_cache
     from .views import clear_taxonomy_browser_cache
 
     clear_taxonomy_browser_cache()
+    taxonomy_cache.bump_facts_version()
     clear_species_ref_cache()
     knowledge_key_builder.bump_key_version()
 

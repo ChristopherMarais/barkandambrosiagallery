@@ -82,6 +82,104 @@
   function initEditTabs(root) {
     if (!root || !root.querySelectorAll) return;
     root.querySelectorAll("[data-kg-edit-form]").forEach(syncEditTabs);
+    initSourceLookups(root);
+  }
+
+  function initSourceLookups(root) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll("[data-kg-source-lookup]").forEach(function (wrap) {
+      if (wrap.dataset.kgLookupBound === "1") return;
+      wrap.dataset.kgLookupBound = "1";
+      var baseUrl = wrap.getAttribute("data-sources-url") || "";
+      var input = wrap.querySelector("[data-kg-source-search]");
+      var listEl = wrap.querySelector("[data-kg-source-results]");
+      var pickedEl = wrap.querySelector("[data-kg-source-picked]");
+      if (!baseUrl || !input || !listEl) return;
+
+      var timer = null;
+      var seq = 0;
+
+      function hideResults() {
+        listEl.hidden = true;
+        listEl.replaceChildren();
+      }
+
+      function renderSources(items) {
+        listEl.replaceChildren();
+        if (!items || !items.length) {
+          var empty = document.createElement("div");
+          empty.className = "kg-source-empty";
+          empty.textContent = "No matching publications in our list. Enter the DOI/URL and citation below.";
+          listEl.appendChild(empty);
+          listEl.hidden = false;
+          return;
+        }
+        items.forEach(function (src) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "kg-source-option";
+          btn.setAttribute("role", "option");
+          var title = document.createElement("span");
+          title.className = "kg-source-option-citation";
+          title.textContent = src.citation || src.doi || src.url || src.source_id;
+          btn.appendChild(title);
+          if (src.doi || src.url) {
+            var meta = document.createElement("span");
+            meta.className = "kg-source-option-meta";
+            meta.textContent = src.doi ? ("DOI: " + src.doi) : src.url;
+            btn.appendChild(meta);
+          }
+          btn.addEventListener("click", function () {
+            var form = wrap.closest("form");
+            if (form) {
+              var srcInput = form.querySelector('input[name="source"]');
+              var citInput = form.querySelector('input[name="citation"]');
+              if (srcInput) srcInput.value = src.doi || src.url || "";
+              if (citInput) citInput.value = src.citation || "";
+            }
+            input.value = "";
+            hideResults();
+            if (pickedEl) {
+              pickedEl.textContent = "Filled from existing publication.";
+              pickedEl.hidden = false;
+            }
+          });
+          listEl.appendChild(btn);
+        });
+        listEl.hidden = false;
+      }
+
+      input.addEventListener("input", function () {
+        if (pickedEl) pickedEl.hidden = true;
+        var q = (input.value || "").trim();
+        if (timer) { clearTimeout(timer); timer = null; }
+        if (q.length < 2) {
+          hideResults();
+          return;
+        }
+        timer = setTimeout(function () {
+          var mySeq = ++seq;
+          fetch(baseUrl + encodeURIComponent(q), {
+            credentials: "same-origin",
+            headers: { "Accept": "application/json", "X-Requested-With": "XMLHttpRequest", "X-Silent-Loading": "1" }
+          })
+            .then(function (res) {
+              if (!res.ok) return null;
+              return res.json().catch(function () { return null; });
+            })
+            .then(function (data) {
+              if (mySeq !== seq || !data) return;
+              renderSources(data.sources || []);
+            })
+            .catch(function () {});
+        }, 180);
+      });
+
+      input.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape") hideResults();
+        if (ev.key === "Enter") ev.preventDefault();
+      });
+    });
   }
 
   function setDialogHeader(box, title, icon) {
