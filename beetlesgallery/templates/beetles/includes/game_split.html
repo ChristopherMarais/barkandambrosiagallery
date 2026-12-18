@@ -2,8 +2,8 @@
 <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" data-testid="game-split">
   {% if orient_card and link %}
   <div class="relative p-3 bg-gray-50 border border-gray-100 rounded-2xl hover:border-gray-300 hover:bg-gray-100" data-testid="game-card-orientation">
-    <a href="{% url 'orient_game' %}" class="absolute inset-0 rounded-2xl" aria-label="Play Orientation"></a>
-    <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi fi-rr-camera-viewfinder flex" aria-hidden="true"></i>Orientation</div>
+    <a href="{% url 'orient_game' %}" class="absolute inset-0 rounded-2xl" aria-label="Play Aspect"></a>
+    <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi fi-rr-camera-viewfinder flex" aria-hidden="true"></i>Aspect</div>
     {% if not orient_card.answers %}
     <div class="mt-1 text-sm font-semibold text-gray-500" data-testid="game-card-unplayed">Not played yet</div>
     <span class="inline-block text-xs text-gray-700 underline">Play</span>

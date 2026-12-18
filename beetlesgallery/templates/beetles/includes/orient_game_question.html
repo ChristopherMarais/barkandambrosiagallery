@@ -41,7 +41,7 @@
   <form class="og-panel" data-og-form="answer" novalidate>
     {% if note %}<p class="og-note" role="status">{{ note }}</p>{% endif %}
     <p class="og-error" data-og-error role="alert" hidden></p>
-    <p class="og-prompt">Which view is shown?</p>
+    <p class="og-prompt">Which aspect is shown?</p>
 
     <div class="og-orient-menu" data-testid="og-orient-menu">
       <div class="og-tilted-bar" data-og-tilted-bar>
@@ -63,7 +63,7 @@
         </button>
       </div>
 
-      <div class="og-choices" role="radiogroup" aria-label="Orientation choices" data-testid="og-choices">
+      <div class="og-choices" role="radiogroup" aria-label="Aspect choices" data-testid="og-choices">
         {% for c in q.choices %}
         <button
           type="button"
@@ -88,7 +88,7 @@
       </div>
     </div>
 
-    <p class="og-submit-hint" data-og-submit-hint data-testid="og-submit-hint">Choose a view angle</p>
+    <p class="og-submit-hint" data-og-submit-hint data-testid="og-submit-hint">Choose an aspect</p>
     <div class="og-panel-foot og-actions-bar">
       <button type="button" class="btn-secondary og-skip-btn" data-choice="skip" data-testid="og-skip-btn" title="Skip (X)">
         <span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd>

@@ -573,7 +573,7 @@ class OrientGameViewsAndCuratorApiTests(OrientGameBaseCase):
         bar_start = html.index('data-testid="gmp-list"')
         bar_end = html.index("</ul>", bar_start)
         mode_bar = html[bar_start:bar_end]
-        self.assertLess(mode_bar.index("Orientation"), mode_bar.index("Similarity"))
+        self.assertLess(mode_bar.index("Aspect"), mode_bar.index("Similarity"))
         self.assertLess(mode_bar.index("Similarity"), mode_bar.index("Odd One Out"))
         self.assertLess(mode_bar.index("Odd One Out"), mode_bar.index("Find Them All"))
         self.assertLess(mode_bar.index("Find Them All"), mode_bar.index("Naming"))
@@ -936,7 +936,7 @@ class OrientAuditHardeningAndProgressionTests(OrientGameBaseCase):
         events = game_rewards.play_events(
             self.player, before, now=after, answered_at=row.answered_at, source="orient",
         )
-        self.assertIn("First view", [e["title"] for e in events if e["kind"] == "badge"])
+        self.assertIn("First aspect", [e["title"] for e in events if e["kind"] == "badge"])
 
         # Playing Morphology too earns morph1 AND cross-game "both" (All-rounder)
         MorphGameAnswer.objects.create(

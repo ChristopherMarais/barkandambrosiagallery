@@ -2287,12 +2287,12 @@ function buildOrientSelectorInnerHtml(rawAspect, i, disabledAttr, savedAspect) {
 
   return `
     <input type="hidden" name="aspect" id="aspect-input-${i}" value="${escHtml(raw)}">
-    <label class="block text-xs text-gray-600 mb-1" for="orient-trigger-${i}">Orientation</label>
+    <label class="block text-xs text-gray-600 mb-1" for="orient-trigger-${i}">Aspect</label>
     ${savedRowHtml}
     <button type="button" id="orient-trigger-${i}" class="annot-orient-trigger${isOpen ? ' is-open' : ''}" data-testid="annotate-orient-trigger"
       aria-haspopup="listbox" aria-expanded="${isOpen ? 'true' : 'false'}" aria-controls="orient-menu-${i}"
       onclick="toggleAnnotOrientMenu(${i})" ${disabledAttr}>
-      <span class="truncate${triggerLabel ? ' font-medium text-gray-900' : ' annot-orient-placeholder'}" data-testid="annotate-orient-value">${escHtml(triggerLabel || 'Select orientation')}</span>
+      <span class="truncate${triggerLabel ? ' font-medium text-gray-900' : ' annot-orient-placeholder'}" data-testid="annotate-orient-value">${escHtml(triggerLabel || 'Select aspect')}</span>
       <i class="fi fi-rr-angle-small-down text-gray-400 shrink-0 transition-transform${isOpen ? ' rotate-180' : ''}" aria-hidden="true"></i>
     </button>
     <div id="orient-menu-${i}" class="annot-orient-menu${isOpen ? '' : ' hidden'}" data-testid="annotate-orient-menu">
@@ -2307,7 +2307,7 @@ function buildOrientSelectorInnerHtml(rawAspect, i, disabledAttr, savedAspect) {
           <span class="annot-orient-switch-thumb" aria-hidden="true"></span>
         </button>
       </div>
-      <div class="annot-orient-list${tiltedMode ? ' is-tilted-mode' : ''}" role="listbox" aria-label="Orientation choices" aria-multiselectable="${tiltedMode ? 'true' : 'false'}">
+      <div class="annot-orient-list${tiltedMode ? ' is-tilted-mode' : ''}" role="listbox" aria-label="Aspect choices" aria-multiselectable="${tiltedMode ? 'true' : 'false'}">
         ${cardinalBtns}
         ${extraBtns}
       </div>
@@ -2431,7 +2431,7 @@ function orientAppliedHtml(b, i) {
     : `<div class="text-[10px] text-gray-500 mt-1">Changed since.</div>`;
   return `
     <div class="rounded-lg border border-gray-200 bg-white p-3" data-testid="orient-applied">
-      <div class="flex items-center gap-1 text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-1"><i class="fi fi-rr-compass"></i> Orientation from the game</div>
+      <div class="flex items-center gap-1 text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-1"><i class="fi fi-rr-compass"></i> Aspect from the game</div>
       <div class="text-xs text-gray-700"><span class="font-semibold text-gray-900">${escHtml(a.label || formatAnnotOrientationLabel(a.aspect))}</span> applied ${who} on ${escHtml(when)}.</div>
       ${action}
     </div>`;
@@ -2440,11 +2440,11 @@ function orientAppliedHtml(b, i) {
 async function revertOrientApplied(idx) {
   if (state.isLockedByOther || !CAN_VALIDATE) return;
   const b = state.bboxes[idx];
-  if (!confirm('Restore the orientation this ROI had before the game set it?')) return;
+  if (!confirm('Restore the aspect this ROI had before the game set it?')) return;
   try {
     const res = await fetch(`/game/api/orient-applied/${b.id}/revert/`, { method: 'POST', headers: { 'X-CSRFToken': csrftoken } });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Could not revert the orientation.');
+    if (!res.ok) throw new Error(data.error || 'Could not revert the aspect.');
     const fresh = await fetch(`/api/v1/beetles/${b.id}/`, { headers: { 'X-CSRFToken': csrftoken } });
     if (fresh.ok) state.bboxes[idx] = await fresh.json();
     delete orientSelectorState[idx];
@@ -2483,7 +2483,7 @@ function orientProposalHtml(b, i) {
   return `
     <div class="rounded-lg border ${p.proven ? 'border-green-200 bg-green-50/40' : 'border-gray-200 bg-gray-50'} p-3" data-testid="orient-proposal">
       <div class="flex items-center justify-between gap-2 mb-1.5">
-        <span class="flex items-center gap-1 text-[11px] font-bold text-gray-500 uppercase tracking-wide"><i class="fi fi-rr-compass"></i> Orientation proposal</span>
+        <span class="flex items-center gap-1 text-[11px] font-bold text-gray-500 uppercase tracking-wide"><i class="fi fi-rr-compass"></i> Aspect proposal</span>
         ${badge}
       </div>
       <div class="text-xs text-gray-800">
@@ -2498,15 +2498,15 @@ async function reviewOrientProposal(idx, decision) {
   if (state.isLockedByOther || !CAN_VALIDATE) return;
   const b = state.bboxes[idx];
   const p = (state.orientProposals || {})[b.id];
-  const label = p ? (p.label || formatAnnotOrientationLabel(p.aspect)) : 'the proposed view';
-  if (decision === 'accept' && !confirm(`Set this ROI's orientation to ${label}?`)) return;
+  const label = p ? (p.label || formatAnnotOrientationLabel(p.aspect)) : 'the proposed aspect';
+  if (decision === 'accept' && !confirm(`Set this ROI's aspect to ${label}?`)) return;
   try {
     const res = await fetch(`/game/api/orient-proposals/${b.id}/review/`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
       body: JSON.stringify({ decision })
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Could not save the orientation decision.');
+    if (!res.ok) throw new Error(data.error || 'Could not save the aspect decision.');
     if (decision === 'accept') {
       const fresh = await fetch(`/api/v1/beetles/${b.id}/`, { headers: { 'X-CSRFToken': csrftoken } });
       if (fresh.ok) state.bboxes[idx] = await fresh.json();

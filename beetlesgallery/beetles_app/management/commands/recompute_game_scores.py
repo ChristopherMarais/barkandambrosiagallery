@@ -57,7 +57,7 @@ class Command(BaseCommand):
         # The visual anatomy game, Morphology: consensus pins and scores
         morph = morph_game_scores.rescore(players=ids)
         self.stdout.write(f"Morphology: {morph} answer{'s' if morph != 1 else ''} changed.")
-        # The beginner view-angle game, Orientation: consensus proposals, auto-apply, and scores
+        # The beginner view-angle game, Aspect: consensus proposals, auto-apply, and scores
         orient = orient_game_scores.rescore(players=ids)
-        self.stdout.write(f"Orientation: {orient} answer{'s' if orient != 1 else ''} changed.")
+        self.stdout.write(f"Aspect: {orient} answer{'s' if orient != 1 else ''} changed.")
         game_board.forget_board_cache()

@@ -867,7 +867,7 @@
         {% endfor %}
       </div>
       <div id="orient-panel" class="hidden" data-testid="mixed-orient-panel">
-        <p class="text-sm font-semibold text-gray-900 mb-2">Which view is shown?</p>
+        <p class="text-sm font-semibold text-gray-900 mb-2">Which aspect is shown?</p>
         <div class="orient-menu" data-testid="mixed-orient-menu">
           <div id="orient-tilted-bar" class="orient-tilted-bar">
             <span class="orient-tilted-label" id="orient-tilted-label">
@@ -878,7 +878,7 @@
               <span class="orient-switch-thumb" aria-hidden="true"></span>
             </button>
           </div>
-          <div id="orient-choices" role="radiogroup" aria-label="Orientation choices">
+          <div id="orient-choices" role="radiogroup" aria-label="Aspect choices">
             {% for key, label, hint in orientations %}
             <button type="button" role="radio" aria-checked="false" data-orient="{{ key }}" data-shortcut="{{ forloop.counter }}"{% if key == 'dorsal' or key == 'lateral' or key == 'ventral' or key == 'frontal' or key == 'posterior' %} data-cardinal="1"{% endif %} class="orient-opt">
               {% if key == 'dorsal' or key == 'lateral' or key == 'ventral' or key == 'frontal' or key == 'posterior' %}<span class="orient-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>{% endif %}
@@ -915,7 +915,7 @@
     </div>
     <div class="flex flex-col gap-3 max-w-sm mx-auto">
       <a id="review-link" href="#" class="btn-primary px-6 py-3.5 text-base rounded-xl"><i class="fi fi-rr-list-check"></i> See the answers</a>
-      {% if orient_on %}<a href="{% url 'orient_game' %}" id="caughtup-orient" class="btn-secondary px-6 py-3.5 text-base rounded-xl"><i class="fi fi-rr-camera-viewfinder"></i> Try Orientation</a>{% endif %}
+      {% if orient_on %}<a href="{% url 'orient_game' %}" id="caughtup-orient" class="btn-secondary px-6 py-3.5 text-base rounded-xl"><i class="fi fi-rr-camera-viewfinder"></i> Try Aspect</a>{% endif %}
       <a href="{% url 'game_home' %}" class="px-6 py-3.5 text-base font-medium text-gray-700 border border-gray-300 rounded-xl">Exit</a>
     </div>
   </div>
@@ -1050,7 +1050,7 @@
   const PAGE_MODE = root.dataset.mode;          // "mixed" (both games in one feed) or one game
   let MODE = PAGE_MODE === "mixed" ? "classify" : PAGE_MODE;   // the game of the beetle on screen
   const GAME_NAMES = { classify: "Naming", pair: "Similarity", odd: "Odd One Out", select: "Find Them All" };
-  Object.assign(GAME_NAMES, { orient: "Orientation", morph: "Morphology", fact: "Fact Check" });
+  Object.assign(GAME_NAMES, { orient: "Aspect", morph: "Morphology", fact: "Fact Check" });
   // The site's one scale (game_scale.py, the .scale-* classes of input.css): badges take "scale-" + their step, as on
   // the profile (includes/game_badge.html). The day streak's steps, the same as game_scale.STREAK_STEPS:
   const STREAK_STEPS = [[100, "excellent"], [30, "great"], [14, "good"], [7, "decent"], [3, "fair"]];
@@ -2291,7 +2291,7 @@
     if (r.detail) rv.append(node("p", "rv-line", r.detail));
     const meta = [];
     if (r.choice_label) meta.push("Your pick: " + r.choice_label);
-    if (r.expected_label) meta.push("Recorded view: " + r.expected_label);
+    if (r.expected_label) meta.push("Recorded aspect: " + r.expected_label);
     if (r.species_name) meta.push(r.species_name);
     if (meta.length) rv.append(node("p", "rv-line text-gray-500", meta.join(" · ")));
     rv.classList.remove("hidden");
@@ -4191,7 +4191,7 @@
   function submitHint() {
     if (MODE === "classify") return "Pick a subfamily first";
     if (MODE === "pair") return "Choose how closely related they are";
-    if (MODE === "orient") return orientTilted ? "Pick 2 or 3 angles" : "Choose a view angle";
+    if (MODE === "orient") return orientTilted ? "Pick 2 or 3 angles" : "Choose an aspect";
     if (MODE === "odd") return "Pick at least " + (oddWant > 1 ? oddWant : "one");
     if (MODE === "select") return "Select at least one";
     return "";

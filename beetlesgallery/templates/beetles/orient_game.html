@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static beetle_tags %}
-{% block title %}Orientation | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+{% block title %}Aspect | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {# Full-viewport immersive game shell: no site notice, mobile section tabs, or game home tab strip #}
 {% block site_notice %}{% endblock %}
@@ -36,7 +36,7 @@
       <kbd class="kbd" aria-hidden="true">Esc</kbd>
     </a>
     <div class="og-title-wrap">
-      <h1 class="page-title">Orientation</h1>
+      <h1 class="page-title">Aspect</h1>
     </div>
     <div class="og-header-right">
       <span
@@ -52,7 +52,7 @@
           <i class="fi fi-rr-flame" aria-hidden="true"></i><span id="og-streak-n">{{ chip.streak }}</span>
         </span>
       </span>
-      {% include "beetles/includes/info_button.html" with btn_id="og-info-btn" testid="og-info-btn" dialog_id="og-info-dialog" label="How Orientation works" %}
+      {% include "beetles/includes/info_button.html" with btn_id="og-info-btn" testid="og-info-btn" dialog_id="og-info-dialog" label="How Aspect works" %}
       {% include "beetles/includes/game_shortcuts_button.html" %}
     </div>
   </header>
@@ -77,7 +77,7 @@
     <div class="og-empty" data-testid="og-unavailable">
       <div class="og-empty-icon"><i class="fi fi-rr-camera-viewfinder" aria-hidden="true"></i></div>
       <h2>No specimen photos available yet</h2>
-      <p>Orientation questions appear here once specimen bounding boxes are added to the gallery.</p>
+      <p>Aspect questions appear here once specimen bounding boxes are added to the gallery.</p>
       <a href="{% url 'game_home' %}" class="btn-primary">Exit</a>
     </div>
     {% endif %}
@@ -85,7 +85,7 @@
 
   <dialog id="og-info-dialog" class="page-info-dialog" data-testid="og-info-dialog" aria-labelledby="og-info-title">
     <div class="page-info-head">
-      <h2 id="og-info-title" class="page-info-title">How Orientation works</h2>
+      <h2 id="og-info-title" class="page-info-title">How Aspect works</h2>
       <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close">
         <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
       </button>
@@ -97,7 +97,7 @@
           <dd>Select the camera angle of each beetle photo (or press keys 1 to 7), then click <strong>Submit</strong> (or press <strong>Enter</strong>). For an angled photo between views, turn on the <strong>Tilted</strong> toggle (or press <strong>T</strong>) and pick 2 or 3 non-opposite views. Every vote helps label unlabeled specimen photos for curators and morphology work.</dd>
         </div>
         <div>
-          <dt>View angles</dt>
+          <dt>Aspects</dt>
           <dd>
             <ul class="og-angle-list">
               {% for key, label, hint in orientations %}{% if hint %}
@@ -113,15 +113,15 @@
         </div>
         <div>
           <dt>Beginner starter mode</dt>
-          <dd>Orientation is open from Level 1 and included in All modes for beginners. Once you reach Level {{ beginner_max_level }}, prove reliable in Orientation ({{ proven_min_checks }}+ checks at {{ proven_accuracy_pct }}%+ accuracy), or become a Naming expert in any group, All modes focuses on harder games while Orientation stays available anytime from this tab.</dd>
+          <dd>Aspect is open from Level 1 and included in All modes for beginners. Once you reach Level {{ beginner_max_level }}, prove reliable in Aspect ({{ proven_min_checks }}+ checks at {{ proven_accuracy_pct }}%+ accuracy), or become a Naming expert in any group, All modes focuses on harder games while Aspect stays available anytime from this tab.</dd>
         </div>
         <div>
           <dt>Keyboard shortcuts</dt>
           <dd>
             <ul class="og-angle-list">
-              <li><strong>1 to 7:</strong> <span>Select an orientation</span></li>
+              <li><strong>1 to 7:</strong> <span>Select an aspect</span></li>
               <li><strong>T:</strong> <span>Toggle Tilted (2 or 3 angles)</span></li>
-              <li><strong>Arrows or WASD:</strong> <span>Move between orientations</span></li>
+              <li><strong>Arrows or WASD:</strong> <span>Move between aspects</span></li>
               <li><strong>Enter or Space:</strong> <span>Submit selected choice or continue to Next</span></li>
               <li><strong>X, Backspace, Delete, or End:</strong> <span>Skip the current photo</span></li>
               <li><strong>B, Z, or tap Ctrl:</strong> <span>Back (review previous answered photos; use Left and Right arrows to step, Enter or Esc to return)</span></li>

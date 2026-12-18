@@ -517,7 +517,7 @@
         }
       } else {
         hint.classList.remove("is-tilted-summary", "is-ready");
-        hint.textContent = "Choose a view angle";
+        hint.textContent = "Choose an aspect";
         hint.classList.toggle("is-hidden", Boolean(selectedChoice));
       }
     }

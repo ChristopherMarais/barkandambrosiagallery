@@ -640,13 +640,18 @@ def _parse_gallery_params(request):
         active_filter_count += 1
 
     # Human-readable active filter pills (matching Multi-validate: exact label + original value casing).
+    from .templatetags.beetle_tags import aspect_label as format_aspect_label
+
     filter_labels = {cfg["param"]: cfg["label"] for cfg in FILTERS_CONFIG}
     active_filter_pills = [
         {
             "param": param,
             "value": val,
             "field_label": filter_labels.get(param, param),
-            "label": f"{filter_labels.get(param, param)}: {val}",
+            "label": (
+                f"{filter_labels.get(param, param)}: "
+                f"{format_aspect_label(val) if param == 'aspect' and val != 'None' else val}"
+            ),
         }
         for param, vals in active_filters.items()
         for val in vals

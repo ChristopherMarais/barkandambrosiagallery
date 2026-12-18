@@ -291,10 +291,10 @@ BADGES = OrderedDict([
     ("weekend", ("Weekend naturalist", "Reach the daily goal on a Saturday and the Sunday after", "fi-rr-calendar-day", True)),
     ("leap", ("Leap beetle", "Play on 29 February", "fi-rr-frog", True)),
     ("fullmoon", ("Full moon", "Play on a night of the full moon", "fi-rr-moon-stars", True)),
-    # Orientation & Morphology badges
-    ("orient1", ("First view", "Classify your first beetle orientation", "fi-rr-eye", True)),
-    ("orient50", ("Sharp angle", "Classify 50 beetle orientations", "fi-rr-camera-rotate", True)),
-    ("orient_proven", ("Orientation spotter", "Become a proven Orientation player", "fi-rr-badge-check", False)),
+    # Aspect & Morphology badges
+    ("orient1", ("First aspect", "Classify your first beetle aspect", "fi-rr-eye", True)),
+    ("orient50", ("Aspect spotter", "Classify 50 beetle aspects", "fi-rr-camera-rotate", True)),
+    ("orient_proven", ("Proven aspect", "Become a proven Aspect player", "fi-rr-badge-check", False)),
     ("morph1", ("First trait", "Answer your first Morphology question", "fi-rr-marker", True)),
     ("morph50", ("Body mapper", "Answer 50 Morphology questions", "fi-rr-marker", True)),
     ("morph_proven", ("Anatomy spotter", "Become a proven Morphology player", "fi-rr-badge-check", False)),

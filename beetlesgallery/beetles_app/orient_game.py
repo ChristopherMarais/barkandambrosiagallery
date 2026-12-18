@@ -355,7 +355,7 @@ def answer(player, row_id, choice, seconds=None):
     """
     clean_choice = rules.normalize_choice(choice)
     if not clean_choice:
-        raise Refused("Unknown orientation choice.")
+        raise Refused("Unknown aspect choice.")
 
     pts_cfg = orient_game_scores.point_values()
     with transaction.atomic():
@@ -366,7 +366,7 @@ def answer(player, row_id, choice, seconds=None):
             .first()
         )
         if row is None:
-            raise Gone("Unknown orientation question.")
+            raise Gone("Unknown aspect question.")
         if row.choice:
             return row, False
 
@@ -454,7 +454,7 @@ def result(row):
     if verdict == "unclear":
         headline = "Marked as unclear"
         detail = (
-            f"Recorded orientation: {expected_label}. No points lost."
+            f"Recorded aspect: {expected_label}. No points lost."
             if expected_label
             else "Recorded your note. No points lost."
         )
@@ -481,7 +481,7 @@ def result(row):
         if row.kind == OrientGameAnswer.Kind.OPEN:
             detail = f"Partial overlap with community consensus ({expected_label}). Partial consensus bonus included."
         else:
-            detail = f"Recorded as {expected_label}. Partial credit awarded for overlapping view angle."
+            detail = f"Recorded as {expected_label}. Partial credit awarded for overlapping aspect."
     elif verdict == "wrong":
         headline = f"Recorded as {expected_label}"
         detail = f"You chose {choice_label}."
@@ -543,7 +543,7 @@ def report_image(player, row_id, reason, note=""):
             .first()
         )
         if row is None:
-            raise Gone("Unknown orientation question.")
+            raise Gone("Unknown aspect question.")
         was_pending = not bool(row.choice)
         report = game_feedback.create_report(player, row.beetle, clean_reason, clean_note)
         if was_pending:

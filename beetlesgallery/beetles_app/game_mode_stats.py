@@ -26,7 +26,7 @@ CLASSIC_MODES = game_levels.GAMES
 RANK_LABELS = {"subfamily": "Subfamily", "tribe": "Tribe", "genus": "Genus", "species": "Species"}
 
 _EXTRA_MODE_TIPS = {
-    "orient": "In Orientation, pick Unclear whenever the beetle's view angle is ambiguous rather than guessing.",
+    "orient": "In Aspect, pick Unclear whenever the beetle's aspect is ambiguous rather than guessing.",
     "morph_locate": "In Morphology Map, check the anatomical glossary and choose Part not visible when the angle hides the structure.",
     "morph_pair": "In Morphology Picker, select only beetles where you can clearly see the described trait.",
     "source": "In Fact Check, confirm both the species name and the exact value in the linked publication before submitting.",
@@ -493,12 +493,12 @@ def retroactive_summary(player):
         },
         {
             "key": "orient",
-            "label": "Validated orientations",
+            "label": "Validated aspects",
             "icon": "fi-rr-camera-viewfinder",
             "count": orient_count,
             "points": orient_points,
             "abs_points": abs(orient_points),
-            "detail": "Open orientation votes awarded a bonus after consensus or curator validation.",
+            "detail": "Open aspect votes awarded a bonus after consensus or curator validation.",
         },
         {
             "key": "morph",
@@ -846,7 +846,7 @@ def mode_summaries(player, *, fact_summary=None, report=None, losses=None):
                     detail = f"{_fmt_int(n)} ({round(c_acc * 100)}% right)"
                     scale_cls = f"scale-fill-{value_step(c_acc)}"
                 else:
-                    detail = _plural(n, "view")
+                    detail = _plural(n, "aspect")
                     scale_cls = "bg-gray-600"
                 bars.append({
                     "label": orientation_label(ckey),
@@ -855,15 +855,15 @@ def mode_summaries(player, *, fact_summary=None, report=None, losses=None):
                     "detail": detail,
                     "scale_class": scale_cls,
                 })
-            bars_heading = "Views & validated checks"
+            bars_heading = "Aspects & validated checks"
             if not played:
                 metric_label = "Not played yet" if unlocked else f"Unlocks at Level {level}"
             elif accuracy is not None:
-                metric_label = f"{round(accuracy * 100)}% \u00b7 {_plural(played, 'view')}"
+                metric_label = f"{round(accuracy * 100)}% \u00b7 {_plural(played, 'aspect')}"
             else:
-                metric_label = _plural(played, "view")
+                metric_label = _plural(played, "aspect")
             highlights = [
-                {"label": "Views labelled", "value": _fmt_int(played), "sub": "orientations", "value_class": "text-gray-900"},
+                {"label": "Aspects labelled", "value": _fmt_int(played), "sub": "aspects", "value_class": "text-gray-900"},
                 {
                     "label": "Accuracy",
                     "value": f"{round(accuracy * 100)}%" if accuracy is not None else "\u2014",

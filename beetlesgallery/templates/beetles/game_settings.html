@@ -177,18 +177,18 @@
   </details>
 
   <details class="group mb-8" data-testid="section" id="orientation" {% if request.GET.orient_page %}open{% endif %}>
-  <summary class="cursor-pointer list-none flex items-center gap-2 mb-2"><i class="fi fi-rr-angle-small-right group-open:rotate-90 transition-transform text-gray-400"></i><h3 class="inline text-lg font-semibold text-gray-900">Orientation proposals &amp; applied views <span class="text-sm font-normal text-gray-500">({{ orient_proposals_total|digit_groups }} pending, {{ orient_applied_rows|length|digit_groups }} applied)</span></h3></summary>
+  <summary class="cursor-pointer list-none flex items-center gap-2 mb-2"><i class="fi fi-rr-angle-small-right group-open:rotate-90 transition-transform text-gray-400"></i><h3 class="inline text-lg font-semibold text-gray-900">Aspect proposals &amp; applied aspects <span class="text-sm font-normal text-gray-500">({{ orient_proposals_total|digit_groups }} pending, {{ orient_applied_rows|length|digit_groups }} applied)</span></h3></summary>
   <p class="text-xs text-gray-500 mb-3">
-    Consensus view angles from the Orientation game. Pending proposals can be accepted or dismissed on the annotation page; applied orientations can be reverted here or on the annotation page.
+    Consensus aspects from the Aspect game. Pending proposals can be accepted or dismissed on the annotation page; applied aspects can be reverted here or on the annotation page.
   </p>
 
-  <h4 class="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">Pending orientation proposals</h4>
+  <h4 class="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">Pending aspect proposals</h4>
   <div class="table-scroll border border-gray-200 rounded-lg mb-6" data-testid="orient-proposals-table">
     <table class="w-full text-sm whitespace-nowrap">
       <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
         <tr>
           <th class="px-3 py-2 text-left">ROI</th>
-          <th class="px-3 py-2 text-left">Proposed view</th>
+          <th class="px-3 py-2 text-left">Proposed aspect</th>
           <th class="px-3 py-2 text-right">Agreement</th>
           <th class="px-3 py-2 text-right">Answers</th>
           <th class="px-3 py-2 text-left">Backing</th>
@@ -204,20 +204,20 @@
           <td class="px-3 py-2 text-xs">{% if entry.proven %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-green-50 text-green-800 border border-green-200"><i class="fi fi-rr-shield-check"></i>Expert-backed</span>{% else %}<span class="text-gray-500">Consensus</span>{% endif %}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="5">{% include "beetles/includes/empty_state.html" with icon="fi-rr-compass" text="No pending orientation proposals yet." compact=True %}</td></tr>
+        <tr><td colspan="5">{% include "beetles/includes/empty_state.html" with icon="fi-rr-compass" text="No pending aspect proposals yet." compact=True %}</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% include "beetles/includes/pager.html" with page=orient_proposals param="orient_page" anchor="orientation" %}
 
-  <h4 class="text-xs font-semibold uppercase tracking-wider text-gray-500 mt-4 mb-2">Applied orientations</h4>
+  <h4 class="text-xs font-semibold uppercase tracking-wider text-gray-500 mt-4 mb-2">Applied aspects</h4>
   <div class="table-scroll border border-gray-200 rounded-lg" data-testid="orient-applied-table">
     <table class="w-full text-sm whitespace-nowrap">
       <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
         <tr>
           <th class="px-3 py-2 text-left">ROI</th>
-          <th class="px-3 py-2 text-left">Orientation</th>
+          <th class="px-3 py-2 text-left">Aspect</th>
           <th class="px-3 py-2 text-left">Applied by</th>
           <th class="px-3 py-2 text-left">Date</th>
           <th class="px-3 py-2 text-right">Action</th>
@@ -241,7 +241,7 @@
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="5">{% include "beetles/includes/empty_state.html" with icon="fi-rr-compass" text="No orientations applied from the game yet." compact=True %}</td></tr>
+        <tr><td colspan="5">{% include "beetles/includes/empty_state.html" with icon="fi-rr-compass" text="No aspects applied from the game yet." compact=True %}</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -315,7 +315,7 @@
   const csrfToken = csrfMeta ? csrfMeta.getAttribute("content") : "";
   document.querySelectorAll("[data-orient-revert]").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      if (!confirm("Restore the orientation this ROI had before the game set it?")) return;
+      if (!confirm("Restore the aspect this ROI had before the game set it?")) return;
       btn.disabled = true;
       try {
         const res = await fetch(btn.dataset.orientRevert, {
@@ -323,7 +323,7 @@
           headers: { "X-CSRFToken": csrfToken },
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Could not revert the orientation.");
+        if (!res.ok) throw new Error(data.error || "Could not revert the aspect.");
         btn.outerHTML = '<span class="text-xs text-gray-500">Reverted</span>';
       } catch (err) {
         btn.disabled = false;

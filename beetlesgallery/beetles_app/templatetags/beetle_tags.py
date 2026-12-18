@@ -210,6 +210,24 @@ def game_label(key):
 
 
 @register.filter
+def aspect_label(value):
+    """Format a stored ROI aspect via canonical_orientation/orientation_label, leaving legacy text unchanged."""
+    if value is None:
+        return ""
+    raw = str(value).strip()
+    if not raw:
+        return ""
+    from beetlesgallery.beetles_app import orient_game_rules
+
+    canon = orient_game_rules.canonical_orientation(raw)
+    if canon:
+        return orient_game_rules.orientation_label(canon)
+    if raw.lower() == orient_game_rules.UNCLEAR:
+        return orient_game_rules.orientation_label(orient_game_rules.UNCLEAR)
+    return raw
+
+
+@register.filter
 def scale(value):
     """A 0-1 value's step on the site's scale ("none", "fair" ... "excellent"), for .scale-<step> / .scale-fill-<step>."""
     from beetlesgallery.beetles_app.game_scale import value_step

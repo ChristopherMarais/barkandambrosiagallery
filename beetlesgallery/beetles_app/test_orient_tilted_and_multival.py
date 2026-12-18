@@ -422,12 +422,12 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
                 },
             };
             """ + orient_js + r"""
-            // 1. Empty ROI: collapsed, no Saved line, Select orientation placeholder
+            // 1. Empty ROI: collapsed, no Saved line, Select aspect placeholder
             slot.innerHTML = buildOrientSelectorInnerHtml('', 0, '', '');
             const emptySnap = {
                 hasSaved: currentHtml.includes('annotate-orient-current'),
                 collapsed: currentHtml.includes('class="annot-orient-menu hidden"'),
-                hasPlaceholder: currentHtml.includes('Select orientation'),
+                hasPlaceholder: currentHtml.includes('Select aspect'),
                 val: currentInputVal,
             };
             // 2. Saved dorsal ROI: shows Saved: Dorsal above dropdown, collapsed by default
