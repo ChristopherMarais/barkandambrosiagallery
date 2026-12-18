@@ -189,8 +189,7 @@
     transition: background-color 0.12s ease, border-color 0.12s ease;
   }
   .annot-orient-opt:hover:not(:disabled):not(.is-disabled) { background: #f3f4f6; border-color: #9ca3af; color: #111827; }
-  .annot-orient-opt[data-orient-choice="label"] { margin-top: 0.25rem; background: #f9fafb; }
-  .annot-orient-opt[data-orient-choice="unclear"] { background: #f9fafb; }
+  .annot-orient-opt[data-orient-choice="unclear"] { margin-top: 0.25rem; background: #f9fafb; }
   .annot-orient-opt.is-selected, .annot-orient-opt.is-selected:hover {
     background: #e5e7eb; border-color: #4b5563; box-shadow: inset 0 0 0 0.5px #4b5563;
     color: #111827; font-weight: 600;
@@ -2284,7 +2283,7 @@ function buildOrientSelectorInnerHtml(rawAspect, i, disabledAttr, savedAspect) {
     </button>`;
   }).join('');
 
-  const extraBtns = ['label', 'unclear'].map((k) => {
+  const extraBtns = ['unclear'].map((k) => {
     const on = !tiltedMode && norm === k;
     const cls = ['annot-orient-opt', on ? 'is-selected' : ''].filter(Boolean).join(' ');
     return `<button type="button" role="option" aria-selected="${on ? 'true' : 'false'}" class="${cls}" data-orient-choice="${k}" onclick="onAnnotOrientPick(${i}, '${k}')" ${disabledAttr}>
