@@ -79,27 +79,15 @@
     </button>
     {% endif %}
 
-    {% if areas.taxonomy_download and morph_export %}
+    {% if areas.taxonomy_download and morph_export or areas.bulk_facts or areas.load_data %}
     <button type="button" onclick="openModal('modal-morph-alignments')" data-testid="open-morph-alignments"
       class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
-      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-bullseye"></i></span>
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-bullseye" aria-hidden="true"></i></span>
       <span class="flex-1 min-w-0">
         <span class="block text-sm font-semibold text-gray-900">Morphology alignments</span>
         <span id="morph-alignments-row-summary" class="block text-xs text-gray-500">
-          {{ morph_export.consensus|digit_groups }} consensus pins across {{ morph_export.species|digit_groups }} species{% if morph_export.curator %} ({{ morph_export.curator|digit_groups }} curator-verified){% endif %}.
+          Download or upload body-part pin coordinates{% if morph_export %} ({{ morph_export.total|digit_groups }} settled pin{{ morph_export.total|pluralize }} across {{ morph_export.species|digit_groups }} species){% endif %}.
         </span>
-      </span>
-      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0"></i>
-    </button>
-    {% endif %}
-
-    {% if areas.bulk_facts or areas.load_data %}
-    <button type="button" onclick="openModal('modal-morph-alignments-upload')" data-testid="open-morph-alignments-upload"
-      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
-      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-upload" aria-hidden="true"></i></span>
-      <span class="flex-1 min-w-0">
-        <span class="block text-sm font-semibold text-gray-900">Upload morphology alignments</span>
-        <span class="block text-xs text-gray-500">Bulk upload body-part pin coordinates from CSV, CSV.gz, or JSON.</span>
       </span>
       <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0" aria-hidden="true"></i>
     </button>
@@ -339,7 +327,7 @@
                     class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-800">
                 </div>
                 <div>
-                  <label for="bulk-update-where" class="block text-xs font-semibold text-gray-700 mb-1">Page</label>
+                  <label for="bulk-update-where" class="block text-xs font-semibold text-gray-700 mb-1">Page (optional)</label>
                   <input id="bulk-update-where" name="where" type="text" maxlength="120" placeholder="p. 12"
                     class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-800">
                 </div>
@@ -637,41 +625,52 @@
   </div>
 </div>
 
-{% if areas.taxonomy_download and morph_export %}
-{# --- MODAL 6: MORPHOLOGY ALIGNMENTS EXPORT --- #}
+{% if areas.taxonomy_download and morph_export or areas.bulk_facts or areas.load_data %}
+{# --- MODAL 6: MORPHOLOGY ALIGNMENTS (UNIFIED DOWNLOAD & UPLOAD) --- #}
 <div id="modal-morph-alignments" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="morph-alignments-heading" role="dialog" aria-modal="true" data-testid="morph-alignments-modal">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-morph-alignments')"></div>
   <div class="flex min-h-screen items-center justify-center p-4">
-    <div class="relative w-full max-w-2xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90vh]">
+    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90vh]">
       <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
-        <h2 id="morph-alignments-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
-          <i class="fi fi-rr-bullseye text-gray-500" aria-hidden="true"></i>
-          Morphology alignments
-        </h2>
-        <button type="button" onclick="closeModal('modal-morph-alignments')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
+        <h2 id="morph-alignments-heading" class="text-lg font-bold text-gray-900">Morphology alignments</h2>
+        <button type="button" onclick="closeModal('modal-morph-alignments')" aria-label="Close" class="text-gray-500 hover:text-gray-700 transition hit-area">
           <i class="fi fi-rr-cross text-lg" aria-hidden="true"></i>
         </button>
       </div>
-      <div class="p-6 overflow-y-auto space-y-5">
-        <p class="text-sm text-gray-600">Download settled anatomical landmark pins joined with specimen bounding boxes, whole-image coordinates, and recorded morphology traits.</p>
+      <div class="p-6 overflow-y-auto space-y-4">
+        <p class="text-sm text-gray-600 max-w-3xl">Settled anatomical landmark pin coordinates used across specimen pages and morphology tools.</p>
+
+        <details class="max-w-3xl text-sm text-gray-600" data-testid="morph-alignments-help">
+          <summary class="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">What are morphology alignments?</summary>
+          <div class="mt-2 space-y-2">
+            <p>Each settled alignment records normalized coordinates for a named body part on a specimen ROI, paired with its bounding box, whole-image coordinates, and recorded morphology descriptions.</p>
+            <p>Downloaded CSV or JSON files can be edited and uploaded back directly, with a dry-run preview before saving.</p>
+          </div>
+        </details>
+
+        {% if morph_export %}
         <div id="morph-alignments-export-summary" class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700" data-testid="morph-alignments-summary">
           <strong class="text-gray-900">{{ morph_export.total|digit_groups }}</strong> settled pin{{ morph_export.total|pluralize }}
           &middot; {{ morph_export.consensus|digit_groups }} player consensus
           &middot; {{ morph_export.curator|digit_groups }} curator-verified
           &middot; {{ morph_export.species|digit_groups }} species
         </div>
+        {% endif %}
+
         <div class="flex flex-wrap gap-3">
-          <a href="{% url 'morph_game_export_csv' %}" class="btn-secondary text-sm" data-testid="morph-export-csv">
+          {% if areas.taxonomy_download and morph_export %}
+          <a href="{% url 'morph_game_export_csv' %}" class="btn-secondary flex items-center gap-2 text-sm" data-testid="morph-export-csv">
             <i class="fi fi-rr-download" aria-hidden="true"></i>
             <span>Download CSV</span>
           </a>
-          <a href="{% url 'morph_game_export_json' %}" class="btn-secondary text-sm" data-testid="morph-export-json">
+          <a href="{% url 'morph_game_export_json' %}" class="btn-secondary flex items-center gap-2 text-sm" data-testid="morph-export-json">
             <i class="fi fi-rr-download" aria-hidden="true"></i>
             <span>Download JSON</span>
           </a>
+          {% endif %}
           {% if areas.bulk_facts or areas.load_data %}
           <button type="button" onclick="closeModal('modal-morph-alignments'); openModal('modal-morph-alignments-upload');"
-            class="btn-primary text-sm" data-testid="morph-export-open-upload">
+            class="btn-primary flex items-center gap-2 text-sm" data-testid="morph-export-open-upload">
             <i class="fi fi-rr-upload" aria-hidden="true"></i>
             <span>Upload alignments</span>
           </button>
@@ -1333,8 +1332,9 @@
         const rowSum = document.getElementById('morph-alignments-row-summary');
         if (rowSum) {
           rowSum.textContent =
-            fmtNum(exp.consensus) + ' consensus pins across ' + fmtNum(exp.species) + ' species' +
-            (exp.curator ? ' (' + fmtNum(exp.curator) + ' curator-verified)' : '') + '.';
+            'Download or upload body-part pin coordinates (' +
+            fmtNum(exp.total) + ' settled ' + (exp.total === 1 ? 'pin' : 'pins') +
+            ' across ' + fmtNum(exp.species) + ' species).';
         }
         const expSum = document.getElementById('morph-alignments-export-summary');
         if (expSum) {

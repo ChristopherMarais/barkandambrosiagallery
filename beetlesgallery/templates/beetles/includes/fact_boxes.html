@@ -16,14 +16,14 @@
   <div class="kg-fields kg-source-optional-body">
     <label class="kg-field"><span class="kg-field-label">DOI or URL</span><input name="source" value="{{ draft.source }}" maxlength="1000" autocomplete="off" placeholder="DOI or web address"></label>
     <label class="kg-field"><span class="kg-field-label">Citation</span><input name="citation" value="{{ draft.citation }}" maxlength="1500" autocomplete="off" placeholder="Authors, year, title, journal"><small class="kg-field-hint">Only needed if this source is not in our list yet</small></label>
-    <label class="kg-field"><span class="kg-field-label">Page</span><input name="where" value="{{ draft.where }}" maxlength="120" autocomplete="off" placeholder="p. 12"></label>
+    <label class="kg-field"><span class="kg-field-label">Page (optional)</span><input name="where" value="{{ draft.where }}" maxlength="120" autocomplete="off" placeholder="p. 12"></label>
   </div>
 </details>
 {% else %}
 <div class="kg-fields kg-for-source" data-testid="required-source-fields">
   <label class="kg-field"><span class="kg-field-label">DOI or URL</span><input name="source" value="{{ draft.source }}" maxlength="1000" autocomplete="off" placeholder="DOI or web address"></label>
   <label class="kg-field"><span class="kg-field-label">Citation</span><input name="citation" value="{{ draft.citation }}" maxlength="1500" autocomplete="off" placeholder="Authors, year, title, journal"><small class="kg-field-hint">Only needed if this source is not in our list yet</small></label>
-  <label class="kg-field"><span class="kg-field-label">Page</span><input name="where" value="{{ draft.where }}" maxlength="120" autocomplete="off" placeholder="p. 12"></label>
+  <label class="kg-field"><span class="kg-field-label">Page (optional)</span><input name="where" value="{{ draft.where }}" maxlength="120" autocomplete="off" placeholder="p. 12"></label>
 </div>
 {% endif %}
 <div class="kg-fields kg-field-note-wrap">
