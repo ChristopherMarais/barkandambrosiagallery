@@ -88,7 +88,7 @@ class PageTests(ReviewCase):
 
     def test_both_confidences_and_the_shared_rank(self):
         page = self.page()
-        self.assertIn("const cells = cols.map((k) => columnCell(k, (r.columns || {})[k], r.name));", page)
+        self.assertIn("const cells = cols.map((k) => columnCell(k, (r.columns || {})[k]));", page)
         self.assertIn(":is(.rv-names, .lb-names) .nm.shared { text-decoration: underline;", page)
         self.assertIn("function sharedRank(review)", page)
 

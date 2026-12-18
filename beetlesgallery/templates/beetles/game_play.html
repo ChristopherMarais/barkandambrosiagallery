@@ -412,8 +412,8 @@
      it; a tap opens the whole photo. */
   .rv-names { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; justify-content: center; gap: 0.25rem;
               padding: 2.25rem 1rem 2.25rem; pointer-events: none; background: rgba(107,114,128,.8); color: #fff;
-              font-size: 1.125rem; line-height: 1.25; text-shadow: 0 1px 1px rgba(17,24,39,.25); transition: opacity .15s; }
-  .rv-names > span { display: flex; align-items: center; gap: 0.5rem; min-width: 0; width: 100%; max-width: 24rem; align-self: center; }
+              font-size: 1.125rem; line-height: 1.25; text-shadow: 0 1px 1px rgba(17,24,39,.25); transition: opacity .15s; --col-scale: 0.9; }
+  .rv-names > span { display: flex; align-items: center; gap: 0.5rem; min-width: 0; width: 100%; max-width: 28rem; align-self: center; }
   .rv-names > span.rv-unnamed { justify-content: center; text-align: center; }
   .rv-names > span.rv-unnamed .nm { flex: 0 1 auto; min-width: 0; }
   .rv-names .nm { font-weight: 600; }
@@ -424,10 +424,9 @@
   /* the ID type after the name ("Validated ID", "AI ID", "Player ID"), then the two confidence columns (#615) */
   .rv-names .rka { flex: none; width: 1.375rem; font-size: 0.7em; font-weight: 700; letter-spacing: 0.02em; opacity: 0.75; }
   :is(.rv-names, .lb-names) .idl { flex: none; font-size: 0.75em; font-weight: 500; white-space: nowrap; opacity: 0.9; }
-  :is(.rv-names, .lb-names) .c { flex: none; min-width: 3.25rem; text-align: right; font-size: 0.8em; white-space: nowrap; }
-  :is(.rv-names, .lb-names) .c.players { min-width: 6.5rem; }
+  :is(.rv-names, .lb-names) .c { flex: none; min-width: calc(3.75rem * var(--col-scale, 1)); text-align: right; font-size: 0.8em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  :is(.rv-names, .lb-names) .c.players { min-width: min(calc(var(--pl-w, 7.5rem) * var(--col-scale, 1)), 100%); }
   :is(.rv-names, .lb-names) .c .rv-dot { margin-right: 0.125rem; }
-  :is(.rv-names, .lb-names) .c .alt { opacity: 0.85; }
   :is(.rv-names, .lb-names) .hdr { font-size: 0.6875em; font-weight: 600; opacity: 0.95; }
   :is(.rv-names, .lb-names) .hdr .spacer { flex: 1 1 auto; }
   /* Round 7 (owner): every name in full, never cut short ("Crossotar…") or its genus cut to a letter; a long one
@@ -435,14 +434,13 @@
      of their own that moves to the line under it, on the right, when the row is too narrow for both. */
   :is(.rv-names, .lb-names) > span { flex-wrap: wrap; row-gap: 0; }
   :is(.rv-names, .lb-names) .nm { flex: 1 1 0; min-width: min(8rem, 100% - 3.5rem); white-space: normal; overflow-wrap: break-word; }
-  :is(.rv-names, .lb-names) .cols { flex: none; display: flex; align-items: baseline; gap: 0.5rem; margin-left: auto; max-width: 100%; }
+  :is(.rv-names, .lb-names) .cols { flex: none; display: flex; align-items: baseline; gap: 0.875rem; margin-left: auto; max-width: 100%; }
   :is(.rv-names, .lb-names) .hdr .cols { align-items: center; }
-  /* a name IBBI-AI or the players give instead of the row's: on its own line in the column, in their colour (blue
-     IBBI-AI, purple the players): a light tint with a solid underline, readable on the grey and the black */
-  :is(.rv-names, .lb-names) .c .alt { display: block; max-width: 10rem; margin-left: auto; white-space: normal; overflow-wrap: break-word;
-      text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; }
-  :is(.rv-names, .lb-names) .c.ai .alt { color: #bfdbfe; text-decoration-color: #3b82f6; }
-  :is(.rv-names, .lb-names) .c.players .alt { color: #e9d5ff; text-decoration-color: #a855f7; }
+  /* when IBBI-AI and the players disagree at a rank, stack both names directly on top of each other in their source
+     colours (blue IBBI-AI, purple the players), paired tightly under the same rank */
+  :is(.rv-names, .lb-names) > span.rv-split-sub { margin-top: -0.125rem; }
+  :is(.rv-names, .lb-names) .nm.nm-ai { color: #bfdbfe; text-shadow: 0 1px 2px rgba(17,24,39,.45); }
+  :is(.rv-names, .lb-names) .nm.nm-players { color: #e9d5ff; text-shadow: 0 1px 2px rgba(17,24,39,.45); }
   /* Similarity: the rank the two share (the answer, or probably), underlined on both photos (#600) */
   :is(.rv-names, .lb-names) .nm.shared { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
   /* the whole photo opens from its own button on a reviewed photo, bottom left; a tap on the photo turns its names off (#600) */
@@ -452,11 +450,12 @@
   .cell > .rv-whole > i { display: flex; line-height: 1; }
   /* the whole photo opened from a review: its names under it, every rank in full (#600) */
   #lb-names.hidden { display: none; }
-  .lb-names { display: flex; flex-direction: column; gap: 0.125rem; width: min(94vw, 26rem); margin: 0.5rem auto 0; color: #fff; font-size: 0.9375rem; line-height: 1.3; }
+  .lb-names { display: flex; flex-direction: column; gap: 0.125rem; width: min(94vw, 32rem); margin: 0.5rem auto 0; color: #fff; font-size: 0.9375rem; line-height: 1.3; --col-scale: 0.78; }
   .lb-names > span { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
   .lb-names .rk { flex: 0 0 5rem; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6b7280; }
   .lb-names .nm { font-weight: 600; }
   .lb-names .none { color: #6b7280; font-weight: 400; }
+  @media (max-width: 639px) { .rv-names { --col-scale: 0.78; } }
   #lightbox.with-names #lightbox-img { max-height: calc(85vh - 7rem); }
   /* grids: smaller tiles, smaller text and corners; the text keeps clear of the rounded corners and the marks above */
   #game:is([data-mode="odd"], [data-mode="select"]) #photos .rv-names, #previous-photos:is([data-size="4"], [data-size="9"], [data-size="16"]) .rv-names {
@@ -634,8 +633,8 @@
     #game[data-mode="pair"] #photos[data-stack] { flex-direction: column; }
     #game[data-mode="pair"] #photos[data-stack] .cell { width: min(100%, (100cqh - 2 * var(--pad) - var(--light) - 0.75rem) / 2 * var(--ar, 1.3333)); }
     /* the names on a big photo: bigger, with room for both columns */
-    #game:is([data-mode="classify"], [data-mode="pair"]) #photos .rv-names { font-size: 1.25rem; }
-    #game:is([data-mode="classify"], [data-mode="pair"]) #photos .rv-names > span { max-width: 32rem; }
+    #game:is([data-mode="classify"], [data-mode="pair"]) #photos .rv-names { font-size: 1.25rem; --col-scale: 1; }
+    #game:is([data-mode="classify"], [data-mode="pair"]) #photos .rv-names > span { max-width: 38rem; }
     /* the grids: a little more room round the tiles than on a phone */
     #game:is([data-mode="odd"], [data-mode="select"]) #photos { --pad: 0.75rem; }
     #game #photos:is([data-size="16"], [data-size="25"]) { --pad: 0.5rem; }
@@ -3436,15 +3435,16 @@
   const ID_COLUMN = { ai: "AI ID", players: "Player ID" };
   // Each row starts with its rank, short (owner): SF subfamily, T tribe, G genus, S species; the whole photo spells it out
   const RANK_ABBR = { subfamily: "SF", tribe: "T", genus: "G", species: "S" };
-  // one column's cell: IBBI-AI's share, or the players' count, share and expert count; a name the other source
-  // gives at this level is shown in front of its share
-  function columnCell(kind, view, rowName) {
+  // one column's cell: strictly IBBI-AI's percentage, or the players' vote count, percentage and expert count
+  function playersText(view) {
+    if (!view) return "";
+    return view.votes + (view.votes === 1 ? " vote" : " votes") + " · " + view.sure + "%"
+      + (view.experts ? " · " + view.experts + (view.experts === 1 ? " expert" : " experts") : "");
+  }
+  function columnCell(kind, view) {
     const cell = node("span", "c " + kind);
     if (!view) return cell;
-    if (kind === "players") cell.append(view.votes + (view.votes === 1 ? " vote" : " votes") + " · ", view.sure + "%",
-                                        view.experts ? " · " + view.experts + (view.experts === 1 ? " expert" : " experts") : "");
-    else cell.append(view.sure + "%");
-    if ((view.name || "").trim().toLowerCase() !== (rowName || "").trim().toLowerCase()) cell.prepend(node("span", "alt", view.name));
+    cell.append(kind === "players" ? playersText(view) : view.sure + "%");
     return cell;
   }
   // The rank a Similarity pair shares, when it is the answer or probably is (#600): underlined on both photos, only
@@ -3467,17 +3467,47 @@
       return box;
     }
     const cols = b.columns || [];
-    if (cols.length) box.append(node("span", "hdr", node("span", "spacer"), node("span", "cols", ...cols.map((k) => node("span", "c " + k, sourceDot(k), ID_COLUMN[k])))));
+    if (cols.length) {
+      if (cols.includes("players")) {
+        const maxPl = Math.max(12, ...b.ranks.map((r) => playersText((r.columns || {}).players).length));
+        box.style.setProperty("--pl-w", (Math.ceil((maxPl * 0.5 + 0.75) * 4) / 4) + "rem");
+      }
+      box.append(node("span", "hdr", node("span", "spacer"), node("span", "cols", ...cols.map((k) => node("span", "c " + k, sourceDot(k), ID_COLUMN[k])))));
+    }
     const shared = sharedRank(review);
+    const norm = (s) => (s || "").trim().toLowerCase();
     b.ranks.forEach((r) => {
+      const rk = full ? node("span", "rk", r.rank) : node("span", "rka", RANK_ABBR[r.rank] || "");
+      if (!full) { rk.title = r.rank; rk.setAttribute("aria-label", r.rank); }
+      const aiView = (r.columns || {}).ai;
+      const plView = (r.columns || {}).players;
+      const split = !b.validated && aiView && plView && norm(aiView.name) && norm(plView.name) && norm(aiView.name) !== norm(plView.name);
+      if (split) {
+        const topSrc = r.source === "ai" ? "ai" : "players";
+        const subSrc = topSrc === "ai" ? "players" : "ai";
+        const views = { ai: aiView, players: plView };
+        const splitRow = (src, isTop) => {
+          const view = views[src];
+          const dotKind = src === "players" && view.experts ? "expert" : src;
+          const nm = node("span", "nm nm-" + src + (isTop && r.rank === shared ? " shared" : ""), taxonName(view.name, r.rank));
+          nm.title = r.rank + ": " + view.name + " (" + ID_COLUMN[src] + ")";
+          const rowRk = isTop ? rk : node("span", full ? "rk" : "rka");
+          if (!isTop) rowRk.setAttribute("aria-hidden", "true");
+          const rowId = !cols.length ? node("span", "idl", ID_COLUMN[src]) : null;
+          const rowCells = cols.map((k) => columnCell(k, k === src ? view : null));
+          return node("span", isTop ? "rv-split-top" : "rv-split-sub",
+                      node("span", "lead", sourceDot(dotKind)), rowRk, nm, rowId,
+                      rowCells.length ? node("span", "cols", ...rowCells) : null);
+        };
+        box.append(splitRow(topSrc, true), splitRow(subSrc, false));
+        return;
+      }
       const name = r.name;   // in full, the species with its whole genus (round 7)
       const nm = name ? node("span", "nm" + (r.rank === shared ? " shared" : ""), taxonName(name, r.rank)) : node("span", "nm none", "—");
       nm.title = r.rank + ": " + (r.name || "not known") + (r.label ? " (" + r.label + ")" : "");
       const dots = name ? (r.dots || []).map(sourceDot) : [];
       const idType = name && r.label && !cols.length ? node("span", "idl", r.label) : null;   // no repeat under the headings
-      const cells = cols.map((k) => columnCell(k, (r.columns || {})[k], r.name));
-      const rk = full ? node("span", "rk", r.rank) : node("span", "rka", RANK_ABBR[r.rank] || "");
-      if (!full) { rk.title = r.rank; rk.setAttribute("aria-label", r.rank); }
+      const cells = cols.map((k) => columnCell(k, (r.columns || {})[k]));
       // the columns as one group, which moves under the name when the row is narrow (round 7)
       box.append(node("span", "", node("span", "lead", ...dots), rk, nm, idType, cells.length ? node("span", "cols", ...cells) : null));
     });
