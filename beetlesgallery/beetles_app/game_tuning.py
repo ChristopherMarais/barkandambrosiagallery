@@ -129,7 +129,8 @@ GROUPS = [
            "for it. Fewer only lower its share of the vote.", 1, 50, 1),
         _t("GAME_AUTO_APPLY_MIN_EXPERTS", "Naming experts who must agree to write a name in", 2,
            "Naming experts who must give the same species before it is written onto an unnamed beetle as "
-           "an Expert ID (still unvalidated, for a curator to confirm).", 1, 10, 1),
+           "an Expert ID (still unvalidated, for a curator to confirm). Also sets the unanimous proven player "
+           "count for automatic Aspect updates.", 1, 10, 1),
     ]),
     ("Feeds: mistakes come back, hard beetles go to the easier games first", [
         _t("GAME_RETRY_PER_BATCH", "Mistakes back per batch", 2,
@@ -168,6 +169,70 @@ GROUPS = [
         _t("GAME_EXPERT_PERCENTILE", "Naming experts come from the top share of players", 0.25,
            "Only the most reliable players overall (this share, by rating) are trusted as Naming experts.",
            0.01, 1, 0.01),
+        _t("GAME_EXPERT_MIN_PLAYERS", "Rated players before the top-share filter applies", 10,
+           "The top-share filter turns on only once at least this many players have enough validated answers "
+           "to be rated.", 1, 500, 1),
+        _t("GAME_TRUST_SIBLINGS", "Related branches needed for an untestable taxon", 2,
+           "When a taxon has too few validated beetles to test directly, proof in at least this many sibling "
+           "branches (such as other genera of the same tribe) backs a curator proposal. Never used for "
+           "automatic Expert IDs.", 1, 20, 1),
+        _t("GAME_TRUST_MIN_VOTES", "Naming experts needed to mark a proposal expert-backed", 1,
+           "A consensus label becomes expert-backed for curators once at least this many trusted Naming "
+           "experts agree and none disagree.", 1, 10, 1),
+    ]),
+    ("Literature experts and proven readers (Fact Check)", [
+        _t("GAME_LIT_EXPERT_MIN_CHECKED", "Sources checked in a group for Literature expert", 20,
+           "Minimum source-shown Fact Check answers in a subfamily, tribe, or genus before a proven reader "
+           "can become a Literature expert in that group.", 1, 500, 1),
+        _t("GAME_LIT_EXPERT_MIN_JUDGED", "Reading checks in a group for Literature expert", 10,
+           "Minimum source-verified reading checks in a group for Literature expert (memory recall answers "
+           "never count). Uses the shared expert accuracy threshold.", 1, 500, 1),
+        _t("GAME_SOURCE_CHECKS_LAST", "Recent Fact Check checks in the reliability guardrail", 20,
+           "Number of latest source-verified checks inspected to keep Fact Check rewards and mismatch flags "
+           "active.", 1, 200, 1),
+        _t("GAME_SOURCE_CHECKS_RIGHT", "Guardrail accuracy for Fact Check", 0.8,
+           "Minimum share of those recent reading checks that must be right once past the grace period.",
+           0.5, 1, 0.01),
+        _t("GAME_SOURCE_CHECKS_GRACE", "Grace checks before Fact Check guardrail applies", 5,
+           "New readers stay eligible for rewards and flags during their first checks up to this count.",
+           0, 100, 1),
+    ]),
+    ("Aspect expertise and consensus (Aspect)", [
+        _t("GAME_ORIENT_PROVEN_MIN_CHECKS", "Known checks for a proven Aspect player", 8,
+           "Minimum known-aspect checks needed for a player to become a proven Aspect player.",
+           1, 500, 1),
+        _t("GAME_ORIENT_PROVEN_ACCURACY", "Accuracy for a proven Aspect player", 0.85,
+           "Minimum share of known-aspect checks answered correctly to earn proven Aspect status.",
+           0.5, 1, 0.01),
+        _t("GAME_ORIENT_MIN_AGREE", "Reliable players needed for Aspect consensus", 3,
+           "Minimum agreeing reliable players required to settle an open Aspect proposal (unanimous proven "
+           "players can settle earlier using the shared auto-apply count).", 1, 50, 1),
+        _t("GAME_ORIENT_MIN_SUPPORT", "Agreement share for Aspect consensus", 0.75,
+           "Minimum share of reliable Aspect votes supporting the winning aspect for consensus settlement.",
+           0.5, 1, 0.05),
+    ]),
+    ("Morphology expertise and pin consensus (Morphology Map and Picker)", [
+        _t("GAME_MORPH_PROVEN_MIN_CHECKS", "Verified checks for a proven Morphology annotator", 5,
+           "Minimum verified checks across Morphology Map and Morphology Picker combined to become a proven "
+           "Morphology annotator.", 1, 500, 1),
+        _t("GAME_MORPH_PROVEN_ACCURACY", "Accuracy for a proven Morphology annotator", 0.8,
+           "Minimum share of verified Morphology checks passed to count toward settling spatial landmarks.",
+           0.5, 1, 0.01),
+        _t("GAME_MORPH_MIN_PLAYERS", "Proven annotators needed to settle a landmark", 3,
+           "Minimum distinct proven Morphology annotators required to settle a body-part pin or not-visible "
+           "consensus.", 1, 50, 1),
+        _t("GAME_MORPH_CONSENSUS_SHARE", "Agreement share to settle a landmark", 0.75,
+           "Minimum share of proven Morphology annotators clustering within the part tolerance radius (or "
+           "agreeing not visible) to settle a landmark.", 0.5, 1, 0.05),
+        _t("GAME_MORPH_CHECKS_LAST", "Recent Morphology checks in the reliability guardrail", 20,
+           "Number of latest verified Morphology checks inspected to keep Morphology rewards and mismatch "
+           "flags active.", 1, 200, 1),
+        _t("GAME_MORPH_CHECKS_RIGHT", "Guardrail accuracy for Morphology", 0.8,
+           "Minimum share of those recent Morphology checks that must pass once past the grace period.",
+           0.5, 1, 0.01),
+        _t("GAME_MORPH_CHECKS_GRACE", "Grace checks before Morphology guardrail applies", 5,
+           "New Morphology players stay eligible for rewards and flags during their first checks up to this "
+           "count.", 0, 100, 1),
     ]),
     ("Difficulty: which beetles a player sees, and what they are worth", [
         _t("GAME_DIFFICULTY_START", "Where a new player starts", 0.15,

@@ -41,6 +41,7 @@ SITTING_GAP = timedelta(minutes=30)
 MERGE_BEFORE = timedelta(minutes=1)
 MERGE_AFTER = timedelta(minutes=2)
 
+NON_CLASSIC_MODES = ("orient", "morph_locate", "morph_pair", "source")
 SECTION_LABELS = dict(KnowledgeFact.Section.choices)
 _FACT_UNLABELLED = (FactGameAnswer.Choice.SKIP, FactGameAnswer.Choice.NO_ACCESS)
 
@@ -112,7 +113,7 @@ def orient_row(ans):
         else:
             headline = f"{choice_label} · {amount}"
         return {"verdict": "wrong", "headline": headline, "game": pill}
-    headline = f"{choice_label} · {amount} so far" if earned > 0 else f"{choice_label} · Not checked yet"
+    headline = f"{choice_label} · {amount} so far" if earned > 0 else f"{choice_label} · In review"
     return {"verdict": "none", "headline": headline, "game": pill}
 
 
@@ -138,7 +139,7 @@ def morph_locate_row(ans):
     if ans.pin_hit is False:
         return {"verdict": "wrong", "headline": f"{label} · {amount}", "game": pill}
     open_label = f"{part} pin review" if is_review else f"{part} pin"
-    headline = f"{open_label} · {amount} so far" if earned > 0 else f"{open_label} · Not checked yet"
+    headline = f"{open_label} · {amount} so far" if earned > 0 else f"{open_label} · In review"
     return {"verdict": "none", "headline": headline, "game": pill}
 
 
@@ -165,7 +166,7 @@ def morph_pair_row(ans):
         return {"verdict": "right", "headline": f"{label} · {amount}", "game": pill}
     if ans.right is False:
         return {"verdict": "wrong", "headline": f"{label} · {amount}", "game": pill}
-    headline = f"{label} · {amount} so far" if earned > 0 else f"{label} · Not checked yet"
+    headline = f"{label} · {amount} so far" if earned > 0 else f"{label} · In review"
     return {"verdict": "none", "headline": headline, "game": pill}
 
 
@@ -183,7 +184,7 @@ def fact_row(ans):
         return {"verdict": "right", "headline": f"{topic} · {amount}", "game": pill}
     if ans.proof is False or ans.right is False:
         return {"verdict": "wrong", "headline": f"{topic} · {amount}", "game": pill}
-    headline = f"{topic} · {amount} so far" if earned > 0 else f"{topic} · Not checked yet"
+    headline = f"{topic} · {amount} so far" if earned > 0 else f"{topic} · In review"
     return {"verdict": "none", "headline": headline, "game": pill}
 
 
@@ -315,6 +316,172 @@ def _review_url_for(rnd_id, game_key):
     return f"{base}?game={game_key}" if game_key else base
 
 
+def sitting_review_url(mode, anchor_id, game_key=""):
+    """Full visual review URL for a standalone non-classic sitting."""
+    base = reverse("game_sitting_review", args=[mode, anchor_id])
+    return f"{base}?game={game_key}" if game_key else base
+
+
+def _merge_extras_into_rounds(classic_rounds, extra_items):
+    """
+    Assign each non-classic _ExtraItem to the best overlapping finished GameRound sitting
+    (within [span_start - MERGE_BEFORE, span_end + MERGE_AFTER]), returning
+    ``(merged_by_round_id, standalone_items)``.
+    """
+    spans = [(rnd, *_round_span(rnd)) for rnd in classic_rounds]
+    merged_extras = {rnd.id: [] for rnd in classic_rounds}
+    standalone = []
+    for item in extra_items:
+        ts = item.answered_at
+        candidates = [
+            (rnd, start, end)
+            for rnd, start, end in spans
+            if (start - MERGE_BEFORE) <= ts <= (end + MERGE_AFTER)
+        ]
+        if candidates:
+            best_rnd, _, _ = min(
+                candidates,
+                key=lambda c: (
+                    0 if c[1] <= ts <= c[2] else 1,
+                    abs((ts - c[0].finished_at).total_seconds()),
+                ),
+            )
+            merged_extras[best_rnd.id].append(item)
+        else:
+            standalone.append(item)
+    return merged_extras, standalone
+
+
+def merged_extras_for_round(rnd):
+    """
+    Return the chronological list of non-classic _ExtraItem rows that belong to ``rnd``'s
+    Mixed sitting under the exact same merge rule used by /game/history/.
+    """
+    if rnd is None or rnd.finished_at is None:
+        return []
+    agg = rnd.answers.filter(skipped=False).aggregate(
+        first_ans_at=Min("answered_at"),
+        last_ans_at=Max("answered_at"),
+    )
+    rnd.first_ans_at = agg["first_ans_at"]
+    rnd.last_ans_at = agg["last_ans_at"]
+    span_start, span_end = _round_span(rnd)
+    search_window = {
+        "start": span_start - MERGE_BEFORE,
+        "end": span_end + MERGE_AFTER + timedelta(microseconds=1),
+    }
+    extra_items = _fetch_extra_items(rnd.player, NON_CLASSIC_MODES, search_window)
+    if not extra_items:
+        return []
+    # Include any nearby finished classic rounds of the same player so an extra item is never claimed twice
+    nearby_window = {
+        "start": span_start - timedelta(hours=1),
+        "end": span_end + timedelta(hours=1),
+    }
+    nearby_rounds = list(_classic_rounds_qs(rnd.player, "", nearby_window))
+    if not any(r.id == rnd.id for r in nearby_rounds):
+        nearby_rounds.append(rnd)
+    merged_map, _ = _merge_extras_into_rounds(nearby_rounds, extra_items)
+    mine = merged_map.get(rnd.id, [])
+    mine.sort(key=lambda it: (it.answered_at, it.mode, it.obj.pk))
+    return mine
+
+
+def _anchor_extra_item(player, mode, anchor_id):
+    """Fetch the anchor non-classic row strictly owned by ``player``, or None."""
+    if mode == "orient":
+        return (
+            OrientGameAnswer.objects.filter(pk=anchor_id, player=player, answered_at__isnull=False)
+            .exclude(choice="")
+            .only("id", "answered_at", "choice")
+            .first()
+        )
+    if mode in ("morph_locate", "morph_pair"):
+        fmt = MorphGameAnswer.Format.CHECK_PHOTO if mode == "morph_locate" else MorphGameAnswer.Format.MATCH_BEETLE
+        return (
+            MorphGameAnswer.objects.filter(pk=anchor_id, player=player, format=fmt, answered_at__isnull=False)
+            .exclude(choice="")
+            .only("id", "format", "answered_at", "choice")
+            .first()
+        )
+    if mode == "source":
+        return (
+            FactGameAnswer.objects.filter(pk=anchor_id, player=player, answered_at__isnull=False)
+            .exclude(choice="")
+            .only("id", "answered_at", "choice")
+            .first()
+        )
+    return None
+
+
+def standalone_sitting_items(player, mode, anchor_id, only=""):
+    """
+    Reconstruct the exact standalone non-classic sitting containing ``(mode, anchor_id)`` for ``player``.
+    Returns ``{"items": [...], "finished_at": dt, "modes_present": set, "all_modes": set}`` or None if not found.
+    """
+    if mode not in NON_CLASSIC_MODES:
+        return None
+    anchor = _anchor_extra_item(player, mode, anchor_id)
+    if anchor is None or anchor.answered_at is None:
+        return None
+
+    anchor_day = timezone.localdate(anchor.answered_at)
+    day_window = {
+        "start": filters._midnight(anchor_day),
+        "end": filters._midnight(anchor_day + timedelta(days=1)),
+    }
+
+    if only in NON_CLASSIC_MODES and only == mode:
+        extra_items = _fetch_extra_items(player, (only,), day_window)
+        groups = _group_standalone(extra_items)
+        chosen = next((g for g in groups if any(it.mode == mode and it.obj.pk == anchor.pk for it in g)), None)
+        if chosen is None:
+            # Anchor may be a skipped/no-access row in an otherwise ungrouped day; include it directly
+            anchor_it = next((it for it in extra_items if it.mode == mode and it.obj.pk == anchor.pk), None)
+            if anchor_it is None:
+                return None
+            chosen = [anchor_it]
+        all_modes = {it.mode for it in chosen if it.labelled} or {mode}
+        return {
+            "items": chosen,
+            "finished_at": chosen[-1].answered_at,
+            "modes_present": all_modes,
+            "all_modes": all_modes,
+        }
+
+    # Unfiltered (or filtered to a different non-classic mode): reconstruct the day's standalone sitting
+    all_extras = _fetch_extra_items(player, NON_CLASSIC_MODES, day_window)
+    classic_rounds = list(_classic_rounds_qs(player, "", day_window))
+    _, standalone = _merge_extras_into_rounds(classic_rounds, all_extras)
+    groups = _group_standalone(standalone)
+    chosen = next((g for g in groups if any(it.mode == mode and it.obj.pk == anchor.pk for it in g)), None)
+    if chosen is None:
+        # Fallback if anchor was adjacent to a classic round (e.g. player opened "Show all" from a mode-filtered link)
+        all_groups = _group_standalone(all_extras)
+        chosen = next((g for g in all_groups if any(it.mode == mode and it.obj.pk == anchor.pk for it in g)), None)
+    if chosen is None:
+        anchor_it = next((it for it in all_extras if it.mode == mode and it.obj.pk == anchor.pk), None)
+        if anchor_it is None:
+            return None
+        chosen = [anchor_it]
+
+    all_modes = {it.mode for it in chosen if it.labelled} or {it.mode for it in chosen}
+    if only in NON_CLASSIC_MODES:
+        filtered = [it for it in chosen if it.mode == only]
+        items = filtered
+        modes_present = {only}
+    else:
+        items = chosen
+        modes_present = all_modes
+    finished_at = items[-1].answered_at if items else chosen[-1].answered_at
+    return {
+        "items": items,
+        "finished_at": finished_at,
+        "modes_present": modes_present,
+        "all_modes": all_modes,
+    }
+
+
 def _classic_rounds_qs(player, game_key, window):
     kept = filters.answers_q(game_key, window, prefix="answers__")
     in_window = filters.answers_q("", window, prefix="answers__")
@@ -416,7 +583,7 @@ def _hydrate_page(page, game_key, window, rounds_shown=None):
                     review_rows=shown_rows,
                     extra_rows=extra_rows,
                     more_rounds=len(extra_rows),
-                    review_url=None,
+                    review_url=sitting_review_url(first_it.mode, first_it.obj.pk, game_key),
                 )
             )
     page.object_list = sessions
@@ -444,29 +611,8 @@ def build_sessions_page(player, game_key, window, page_number, per_page=20, roun
 
     # All 8 game modes: merge non-classic answers into overlapping finished GameRounds, group the rest
     classic_rounds = list(_classic_rounds_qs(player, "", window))
-    extra_items = _fetch_extra_items(player, ("orient", "morph_locate", "morph_pair", "source"), window)
-    spans = [(rnd, *_round_span(rnd)) for rnd in classic_rounds]
-    merged_extras = {rnd.id: [] for rnd in classic_rounds}
-    standalone = []
-    for item in extra_items:
-        ts = item.answered_at
-        candidates = [
-            (rnd, start, end)
-            for rnd, start, end in spans
-            if (start - MERGE_BEFORE) <= ts <= (end + MERGE_AFTER)
-        ]
-        if candidates:
-            # Prefer a sitting that strictly contains ts, then the closest finished_at
-            best_rnd, _, _ = min(
-                candidates,
-                key=lambda c: (
-                    0 if c[1] <= ts <= c[2] else 1,
-                    abs((ts - c[0].finished_at).total_seconds()),
-                ),
-            )
-            merged_extras[best_rnd.id].append(item)
-        else:
-            standalone.append(item)
+    extra_items = _fetch_extra_items(player, NON_CLASSIC_MODES, window)
+    merged_extras, standalone = _merge_extras_into_rounds(classic_rounds, extra_items)
 
     entries = []
     for rnd in classic_rounds:

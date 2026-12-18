@@ -473,7 +473,7 @@ class KeyLogicRulesUiAndAccessTests(PageBehaviourCase):
         AreaGrant.objects.create(user=self.predictor, area=areas.PREDICTIONS)
 
         self.key_holder = User.objects.create_user("keyrules-aikey", password="pw")
-        AreaGrant.objects.create(user=self.key_holder, area=areas.AI_KEY)
+        AreaGrant.objects.create(user=self.key_holder, area="ai_key")
         AreaGrant.objects.create(user=self.key_holder, area=areas.PREDICTIONS)
 
         self.sample_rule = KeyLogicRule.objects.filter(slug="incompat-sparse-dense").first()
@@ -513,7 +513,7 @@ class KeyLogicRulesUiAndAccessTests(PageBehaviourCase):
             resp = self.client.get(url) if method == "GET" else self.client.post(url, {})
             self.assertRedirectsToLogin(resp)
 
-        # Basic user, PREDICTIONS holder, AI_KEY+PREDICTIONS holder, and staff ALL denied
+        # Basic user, PREDICTIONS holder, legacy ai_key+PREDICTIONS holder, and staff ALL denied
         for actor in (self.user, self.predictor, self.key_holder, self.staff):
             self.client.force_login(actor)
             for method, url in endpoints:
@@ -522,6 +522,10 @@ class KeyLogicRulesUiAndAccessTests(PageBehaviourCase):
                     self.assertIn(resp.status_code, (302, 403))
                     if resp.status_code == 302:
                         self.assertIn(reverse("login"), resp["Location"])
+            # Identification key endpoints and tab are ALSO superuser-only for the same non-superusers
+            self.assertEqual(self.client.get(reverse("ai_key")).status_code, 403)
+            self.assertEqual(self.client.post(reverse("ai_key_step"), "{}", content_type="application/json").status_code, 403)
+            self.assertEqual(self.client.get(reverse("ai_key_tree")).status_code, 403)
 
         # Superuser allowed on GET page and section maps to AI identification -> Data tab
         self.client.force_login(self.superuser)

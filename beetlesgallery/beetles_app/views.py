@@ -31,7 +31,7 @@ from django.core.files.storage import default_storage
 from django.core.management import CommandError, call_command
 
 from beetlesgallery.cache_policy import MEDIA_IMAGE_CACHE
-from . import chunked_upload, image_previews, knowledge, knowledge_edits, knowledge_people, taxonomy_cache
+from . import chunked_upload, image_previews, knowledge, knowledge_edits, scoped_access, taxonomy_cache
 from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_RECOMMEND, ANNOTATE, BOXES,
                     BROWSE_IMAGES, BULK_FACTS, FACTS, FLAG_IMAGES, LOAD_DATA, MY_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE,
                     TAXONOMY_EDIT_AREAS, UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
@@ -607,29 +607,29 @@ GALLERY_SORTS = {
 }
 
 
-def _parse_gallery_params(request):
-    """Parse Image Browser query parameters and cache keys without hitting the database."""
+def _parse_gallery_query_dict(query_dict):
+    """Parse Image Browser QueryDict parameters and cache keys without hitting the database."""
     import hashlib
     from .utils import FILTERS_CONFIG
 
     try:
-        page_size = int(request.GET.get("per_page", 12))
+        page_size = int(query_dict.get("per_page", 12))
     except (ValueError, TypeError):
         page_size = 12
 
-    raw_q = request.GET.get("q", "").strip()
+    raw_q = query_dict.get("q", "").strip()
 
     active_filters = {}
     for cfg in FILTERS_CONFIG:
-        vals = request.GET.getlist(cfg["param"])
+        vals = query_dict.getlist(cfg["param"])
         clean_vals = [v.strip() for v in vals if v.strip()]
         if clean_vals:
             active_filters[cfg["param"]] = clean_vals
 
-    size_min = request.GET.get("size_min", "").strip()
-    size_max = request.GET.get("size_max", "").strip()
-    res_min = request.GET.get("res_min", "").strip()
-    res_max = request.GET.get("res_max", "").strip()
+    size_min = query_dict.get("size_min", "").strip()
+    size_max = query_dict.get("size_max", "").strip()
+    res_min = query_dict.get("res_min", "").strip()
+    res_max = query_dict.get("res_max", "").strip()
 
     # How many filters are active, for the "Filters" button's pill (#618 browser-filter). One per
     # category-checked value, plus one each for the size/resolution ranges when set.
@@ -640,20 +640,25 @@ def _parse_gallery_params(request):
         active_filter_count += 1
 
     # Human-readable active filter pills (matching Multi-validate: exact label + original value casing).
+    from .templatetags.beetle_tags import aspect_label as format_aspect_label
+
     filter_labels = {cfg["param"]: cfg["label"] for cfg in FILTERS_CONFIG}
     active_filter_pills = [
         {
             "param": param,
             "value": val,
             "field_label": filter_labels.get(param, param),
-            "label": f"{filter_labels.get(param, param)}: {val}",
+            "label": (
+                f"{filter_labels.get(param, param)}: "
+                f"{format_aspect_label(val) if param == 'aspect' and val != 'None' else val}"
+            ),
         }
         for param, vals in active_filters.items()
         for val in vals
     ]
 
     def _query_without(*params):
-        q_copy = request.GET.copy()
+        q_copy = query_dict.copy()
         for p in params:
             q_copy.pop(p, None)
         q_copy.pop("page", None)
@@ -663,7 +668,7 @@ def _parse_gallery_params(request):
     clear_size_query = _query_without("size_min", "size_max") if (size_min or size_max) else ""
     clear_res_query = _query_without("res_min", "res_max") if (res_min or res_max) else ""
 
-    sort = request.GET.get("sort", "")
+    sort = query_dict.get("sort", "")
     is_default_view = not raw_q and not active_filters and not any((size_min, size_max, res_min, res_max))
     query_sig_raw = f"q={raw_q}|f={sorted(active_filters.items())}|smin={size_min}|smax={size_max}|rmin={res_min}|rmax={res_max}"
     query_sig_hash = hashlib.md5(query_sig_raw.encode("utf-8")).hexdigest()
@@ -694,6 +699,42 @@ def _parse_gallery_params(request):
         "filters_cache_ttl": filters_cache_ttl,
         "count_cache_key": f"gallery:count:{query_sig_hash}",
     }
+
+
+def _parse_gallery_params(request):
+    """Parse Image Browser query parameters and cache keys without hitting the database."""
+    return _parse_gallery_query_dict(request.GET)
+
+
+def _filtered_gallery_beetles_queryset(params, *, base_qs=None):
+    """Apply Image Browser text search and facet/range filters to a Beetles queryset."""
+    from .utils import build_query_q, filter_beetles_queryset
+
+    if base_qs is None:
+        base_qs = Beetles.objects.filter(
+            is_deleted=False,
+            image_asset__is_deleted=False,
+            image_asset__isnull=False,
+        )
+
+    raw_q = params["raw_q"]
+    if raw_q:
+        q_obj, ignored_tokens = build_query_q(raw_q)
+        base_search_qs = base_qs.filter(q_obj)
+    else:
+        base_search_qs = base_qs
+        ignored_tokens = []
+
+    final_qs = filter_beetles_queryset(
+        base_search_qs,
+        params["active_filters"],
+        params["size_min"],
+        params["size_max"],
+        params["res_min"],
+        params["res_max"],
+        exclude_param=None,
+    )
+    return final_qs, ignored_tokens
 
 
 def _build_gallery_filter_shells(active_filters):
@@ -778,7 +819,6 @@ def gallery_filters(request):
 def gallery(request):
     from django.core.cache import cache
     from django.db.models import Prefetch
-    from .utils import build_query_q, filter_beetles_queryset
 
     WARN_IMAGE_SIZE_BYTES = getattr(settings, "WARN_IMAGE_SIZE_BYTES", 10 * 1024 * 1024)
     params = _parse_gallery_params(request)
@@ -805,6 +845,7 @@ def gallery(request):
         "clear_size_query": params["clear_size_query"],
         "clear_res_query": params["clear_res_query"],
         "active_filter_count": params["active_filter_count"],
+        "has_active_filters": not params["is_default_view"],
         "per_page": page_size,
         "sort": sort,
         "sort_options": [(k, v[0]) for k, v in GALLERY_SORTS.items()],
@@ -814,6 +855,14 @@ def gallery(request):
         "res_max": res_max,
         "filters_url": reverse("gallery_filters"),
     }
+    if request.user.is_superuser and not is_ajax:
+        base_context["assignable_users"] = list(
+            get_user_model()
+            .objects.filter(is_active=True)
+            .order_by("username")
+            .values("id", "username", "email")
+        )
+        base_context["max_bulk_assign_images"] = 5000
 
     # Fast-shell initial navigation: paint the full layout and skeleton cards immediately with zero
     # specimen/filter DB queries, then hydrate results via AJAX and preload filters lazily.
@@ -841,19 +890,8 @@ def gallery(request):
         sibling_prefetch
     ).order_by("-id")
 
-    # 3. Text Search
-    if raw_q:
-        q_obj, ignored = build_query_q(raw_q)
-        base_search_qs = base_qs.filter(q_obj)
-        ignored_tokens = ignored
-    else:
-        base_search_qs = base_qs
-        ignored_tokens = []
-
-    # 4. Final Results
-    final_qs = filter_beetles_queryset(
-        base_search_qs, active_filters, size_min, size_max, res_min, res_max, exclude_param=None
-    )
+    # 3-4. Shared text search and facet/range filters
+    final_qs, ignored_tokens = _filtered_gallery_beetles_queryset(params, base_qs=base_qs)
 
     # On AJAX requests, skip building the heavy filter dropdowns (loaded lazily via /beetles/filters/)
     filter_context = None
@@ -1092,8 +1130,8 @@ def beetle_detail(request, beetle_id):
             "photo_boxes": photo_boxes,
             "related_specimens": related_specimens,
             "ai_suggestions": suggestions_for([beetle]).get(beetle.id, []),
-            # Edit opens the annotation page: shown only to those who may open it (tool_annotate's own check)
-            "can_annotate": has_area(request.user, BOXES),
+            # Edit opens the annotation page: shown to global box curators or scoped users who can edit this unvalidated image
+            "can_annotate": has_area(request.user, BOXES) or scoped_access.can_edit_image(request.user, beetle.image_asset),
             # Deselect Browse in the Images tab strip so clicking Browse clearly returns to the Image Browser
             TAB_CURRENT_KEY: "__none__",
         },
@@ -2286,7 +2324,9 @@ def _render_taxonomy_browser(request, *, edit_mode=False):
         'has_taxa': Taxon.objects.exists(),
         'facts_loaded': knowledge.release() is not None,   # the empty panel says what will appear in it
         'edit_mode': edit_mode,
-        'can_edit_facts': edit_mode and knowledge_people.can_edit_any_facts(request.user),
+        'can_edit_facts': edit_mode and scoped_access.can_open_taxonomy_edit(request.user),
+        'is_scoped_taxonomy_editor': edit_mode and scoped_access.is_scoped_only_taxonomy_editor(request.user),
+        'assigned_taxon_branches': scoped_access.user_assigned_taxon_branches(request.user) if edit_mode else [],
         'tree_data_url': reverse('taxonomy_tree_data'),
         'overview_url': reverse('taxonomy_overview'),
     })
@@ -2315,14 +2355,14 @@ def _filter_tree_nodes(nodes, allowed_subjects):
     return result
 
 
-@area_required((TAXONOMY_BROWSE, *TAXONOMY_EDIT_AREAS))
+@scoped_access.area_or_scoped_required((TAXONOMY_BROWSE, *TAXONOMY_EDIT_AREAS), scoped_access.has_any_taxon_assignment)
 def taxonomy_overview(request):
     """Lightweight cached JSON endpoint for the Taxonomy Browser's subfamily overview cards."""
     if request.method != "GET":
         return HttpResponseNotAllowed(["GET"])
 
     subfamilies = _get_taxonomy_overview()
-    can_edit_tax = any(has_area(request.user, a) for a in TAXONOMY_EDIT_AREAS)
+    can_edit_tax = any(has_area(request.user, a) for a in TAXONOMY_EDIT_AREAS) or scoped_access.has_any_taxon_assignment(request.user)
     include_edit = request.GET.get("edit") == "1" and can_edit_tax
     flagged_count = len(taxonomy_cache.get_flagged_subjects()) if include_edit else 0
     contentious_count = len(taxonomy_cache.get_contentious_subjects()) if include_edit else 0
@@ -2336,14 +2376,14 @@ def taxonomy_overview(request):
     return response
 
 
-@area_required((TAXONOMY_BROWSE, *TAXONOMY_EDIT_AREAS))
+@scoped_access.area_or_scoped_required((TAXONOMY_BROWSE, *TAXONOMY_EDIT_AREAS), scoped_access.has_any_taxon_assignment)
 def taxonomy_tree_data(request):
     """Cached JSON endpoint returning the taxonomy tree and species metadata map."""
     if request.method != "GET":
         return HttpResponseNotAllowed(["GET"])
 
     tree_json, species_map_json = _get_taxonomy_browser_payload()
-    can_edit_tax = any(has_area(request.user, a) for a in TAXONOMY_EDIT_AREAS)
+    can_edit_tax = any(has_area(request.user, a) for a in TAXONOMY_EDIT_AREAS) or scoped_access.has_any_taxon_assignment(request.user)
     include_edit = request.GET.get("edit") == "1" and can_edit_tax
     want_flagged = (request.GET.get("flagged") or "").strip().lower() in ("1", "true", "yes")
     want_contentious = (request.GET.get("contentious") or "").strip().lower() in ("1", "true", "yes")
@@ -2381,7 +2421,7 @@ def taxonomy_browser(request):
     return _render_taxonomy_browser(request, edit_mode=False)
 
 
-@area_required(TAXONOMY_EDIT_AREAS)
+@scoped_access.area_or_scoped_required(TAXONOMY_EDIT_AREAS, scoped_access.has_any_taxon_assignment)
 def taxonomy_edit(request):
     """
     Display the dedicated Taxonomy Edit tab using the same browser template in persistent editing mode.
@@ -2489,10 +2529,10 @@ def _build_annotate_filter_context():
     return [(cat, grouped_filters[cat]) for cat in categories if grouped_filters[cat]]
 
 
-@area_required(BOXES)
+@scoped_access.area_or_scoped_required(BOXES, scoped_access.has_any_scoped_image_access)
 def tool_annotate(request):
     """
-    Data annotation tool page (staff only).
+    Data annotation tool page (global box curators and scoped image uploaders/assignees).
     """
     from django.core.cache import cache
 
@@ -2502,11 +2542,15 @@ def tool_annotate(request):
         filter_context = _build_annotate_filter_context()
         cache.set(filters_cache_key, filter_context, 60 * 30)
 
+    is_scoped = scoped_access.is_scoped_only_annotator(request.user)
     return render(request, 'beetles/tool_annotate.html', {
         # someone who may only edit boxes sees names and details read-only (the API refuses changes to them)
-        'can_edit_records': has_area(request.user, ANNOTATE),
+        'can_edit_records': scoped_access.can_edit_image_records(request.user),
         'can_validate': has_area(request.user, VALIDATE),
         'can_ai_recommend': has_area(request.user, AI_RECOMMEND),
+        'can_delete_image': has_area(request.user, ANNOTATE),
+        'can_feature_photo': has_area(request.user, ANNOTATE),
+        'is_scoped_annotator': is_scoped,
         'filter_groups': filter_context
     })
 

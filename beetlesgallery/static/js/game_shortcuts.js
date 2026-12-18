@@ -1,6 +1,14 @@
-/* Shared `?` Keyboard shortcuts dialog controller across game_play, orient_game, morph_game, and fact_game. */
+/* Shared `?` shortcut controller opening each game's Info / How to play modal across all 4 game shells. */
 (function () {
   "use strict";
+
+  var MODAL_IDS = [
+    "help-sheet",
+    "og-info-dialog",
+    "mg-info-dialog",
+    "fg-info-dialog",
+    "game-shortcuts-dialog",
+  ];
 
   function isTyping(target) {
     if (!target) return false;
@@ -14,33 +22,77 @@
     return false;
   }
 
-  function openDialog(dlg) {
-    if (!dlg) return;
-    if (typeof dlg.showModal === "function") {
-      if (!dlg.open) dlg.showModal();
-    } else {
-      dlg.setAttribute("open", "");
+  function isDialogElement(el) {
+    return Boolean(el && String(el.tagName || "").toUpperCase() === "DIALOG");
+  }
+
+  function isModalOpen(el) {
+    if (!el) return false;
+    if (isDialogElement(el)) return Boolean(el.open);
+    return !el.classList.contains("hidden");
+  }
+
+  function closeOverlaysBeforeOpen() {
+    try {
+      if (typeof CustomEvent === "function") {
+        document.dispatchEvent(new CustomEvent("game:close-overlays"));
+      }
+    } catch (_err) {
+      /* ignore in minimal test DOMs */
     }
   }
 
-  function closeDialog(dlg) {
-    if (!dlg) return;
-    if (typeof dlg.close === "function") {
-      if (dlg.open) dlg.close();
+  function openModal(el) {
+    if (!el || isModalOpen(el)) return;
+    closeOverlaysBeforeOpen();
+    if (isDialogElement(el)) {
+      if (typeof el.showModal === "function") {
+        el.showModal();
+      } else {
+        el.setAttribute("open", "");
+        el.open = true;
+      }
     } else {
-      dlg.removeAttribute("open");
+      el.classList.remove("hidden");
+      el.classList.add("flex");
     }
+  }
+
+  function closeModal(el) {
+    if (!el || !isModalOpen(el)) return;
+    if (isDialogElement(el)) {
+      if (typeof el.close === "function") {
+        el.close();
+      } else {
+        el.removeAttribute("open");
+        el.open = false;
+      }
+    } else {
+      el.classList.add("hidden");
+      el.classList.remove("flex");
+    }
+  }
+
+  function findModal() {
+    for (var i = 0; i < MODAL_IDS.length; i += 1) {
+      var el = document.getElementById(MODAL_IDS[i]);
+      if (el) return el;
+    }
+    return null;
   }
 
   function init() {
-    var dlg = document.getElementById("game-shortcuts-dialog");
-    if (!dlg) return;
+    var modal = findModal();
+    if (!modal) return;
 
     document.addEventListener("keydown", function (event) {
-      if (event.key === "Escape" && dlg.open) {
+      if (event.key === "Escape" && isModalOpen(modal)) {
+        if (!isDialogElement(modal) && document.querySelector("dialog[open]")) {
+          return;
+        }
         event.preventDefault();
         event.stopImmediatePropagation();
-        closeDialog(dlg);
+        closeModal(modal);
         return;
       }
       if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) {
@@ -56,9 +108,12 @@
       if (modePicker && modePicker.open) {
         return;
       }
-      if (dlg.open) {
+      if (isModalOpen(modal)) {
+        if (!isDialogElement(modal) && document.querySelector("dialog[open]")) {
+          return;
+        }
         event.preventDefault();
-        if (!event.repeat) closeDialog(dlg);
+        if (!event.repeat) closeModal(modal);
         return;
       }
       var otherOpen = document.querySelector("dialog[open]");
@@ -69,14 +124,22 @@
       if (classicLightbox && !classicLightbox.classList.contains("hidden")) {
         return;
       }
+      var focusSheet = document.getElementById("focus-sheet");
+      if (focusSheet && !focusSheet.classList.contains("hidden")) {
+        return;
+      }
+      var previousSheet = document.getElementById("previous");
+      if (previousSheet && !previousSheet.classList.contains("hidden")) {
+        return;
+      }
       event.preventDefault();
-      if (!event.repeat) openDialog(dlg);
+      if (!event.repeat) openModal(modal);
     }, true);
 
     window.GameShortcutsModal = {
-      open: function () { openDialog(dlg); },
-      close: function () { closeDialog(dlg); },
-      isOpen: function () { return Boolean(dlg.open); },
+      open: function () { openModal(modal); },
+      close: function () { closeModal(modal); },
+      isOpen: function () { return isModalOpen(modal); },
     };
   }
 

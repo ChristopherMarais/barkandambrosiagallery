@@ -8,7 +8,7 @@ from django.urls import resolve, reverse
 
 from beetlesgallery.beetles_app import areas, site_sections
 from beetlesgallery.beetles_app.areas import (
-    ACCESS_REQUESTS, AI_IDENTIFY, AI_KEY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, FACTS, FACTS_HOSTS,
+    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, FACTS, FACTS_HOSTS,
     GAME_ADMIN, GAME_EXPERTISE, GAME_HISTORY, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, LOAD_DATA, MY_DATA,
     NOTICE, PREDICTIONS, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD,
 )
@@ -46,7 +46,7 @@ class ListTests(SimpleTestCase):
 
     def test_every_access_rule_is_data(self):
         known = {site_sections.EVERYONE, site_sections.ACCOUNT, site_sections.SUPERUSER,
-                 BROWSE_IMAGES, BOXES, BULK_VALIDATE, TAXONOMY_BROWSE, FACTS, TAXONOMY_EDIT_AREAS, AI_IDENTIFY, AI_KEY,
+                 BROWSE_IMAGES, BOXES, BULK_VALIDATE, TAXONOMY_BROWSE, FACTS, TAXONOMY_EDIT_AREAS, AI_IDENTIFY,
                  PREDICTIONS, GAME_ADMIN, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, GAME_EXPERTISE, GAME_HISTORY,
                  MY_DATA, ACCESS_REQUESTS, NOTICE, (UPLOAD, UPDATE), (BULK_FACTS, SPECIES, LOAD_DATA)}
         for section in SECTIONS:
@@ -55,10 +55,11 @@ class ListTests(SimpleTestCase):
                 self.assertIn(tab.access, known, tab.key)
 
     def test_every_controllable_tab_is_backed_by_an_access_switch(self):
-        """Every tab except Profile (ACCOUNT) and Permissions (SUPERUSER) is gated by an access switch."""
+        """Every tab except Profile (ACCOUNT), Permissions (SUPERUSER), and AI Key (SUPERUSER) is gated by an access switch."""
         fixed_tabs = {
             ("account", "account"): site_sections.ACCOUNT,
             ("account", "access"): site_sections.SUPERUSER,
+            ("ai", "key"): site_sections.SUPERUSER,
         }
         for section in SECTIONS:
             for tab in section.tabs:
@@ -157,7 +158,6 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
             BULK_FACTS: ("/taxonomy/", ["browse", "data"]),
             SPECIES: ("/taxonomy/", ["browse", "edit", "data"]),
             LOAD_DATA: ("/taxonomy/", ["browse", "data"]),
-            AI_KEY: ("/tools/classify/", ["identify", "key"]),
             PREDICTIONS: ("/tools/classify/", ["identify", "predictions"]),
             ACCESS_REQUESTS: ("/accounts/me/", ["account", "data", "access_requests"]),
             NOTICE: ("/accounts/me/", ["account", "data", "site_notice"]),

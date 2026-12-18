@@ -10,6 +10,7 @@ from .models import (
     KnowledgeRelease, KnowledgeTaxon, KnowledgeSource, KnowledgeFact, KnowledgeEvidence, KnowledgeKey,
     KnowledgeDescription, KnowledgeConflict, KnowledgeOpenGroup, KnowledgeVote, KnowledgeComment, KnowledgeEdit, KnowledgeUpload, KnowledgeLoadJob, TaxonEditLock, KeyLogicRule,
     SpeciesFeaturedImage, UserActiveSession,
+    ImageAssignment, TaxonAssignment, AssignmentAuditLog,
 )
 from simple_history.admin import SimpleHistoryAdmin
 
@@ -426,6 +427,7 @@ class ImageAssetAdmin(admin.ModelAdmin):
         'is_validated',
         'last_updated_by',
         'added_by',
+        'upload_batch',
         'created_at',
         'updated_at',
         'is_deleted',
@@ -1372,5 +1374,61 @@ class KeyLogicRuleAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return bool(request.user.is_superuser)
+
+
+@admin.register(ImageAssignment)
+class ImageAssignmentAdmin(admin.ModelAdmin):
+    list_display = ("id", "user", "image_asset", "assigned_by", "assigned_at", "note")
+    list_filter = ("assigned_at",)
+    search_fields = ("=user__username", "user__email", "=image_asset__id", "note")
+    raw_id_fields = ("user", "image_asset", "assigned_by")
+    readonly_fields = ("assigned_at",)
+    ordering = ("-assigned_at", "-id")
+
+    def has_add_permission(self, request):
+        return bool(request.user.is_superuser)
+
+    def has_change_permission(self, request, obj=None):
+        return bool(request.user.is_superuser)
+
+    def has_delete_permission(self, request, obj=None):
+        return bool(request.user.is_superuser)
+
+
+@admin.register(TaxonAssignment)
+class TaxonAssignmentAdmin(admin.ModelAdmin):
+    list_display = ("id", "user", "rank", "taxon_value", "sections", "assigned_by", "assigned_at", "note")
+    list_filter = ("rank", "assigned_at")
+    search_fields = ("=user__username", "user__email", "taxon_value", "note")
+    raw_id_fields = ("user", "assigned_by")
+    readonly_fields = ("assigned_at",)
+    ordering = ("-assigned_at", "-id")
+
+    def has_add_permission(self, request):
+        return bool(request.user.is_superuser)
+
+    def has_change_permission(self, request, obj=None):
+        return bool(request.user.is_superuser)
+
+    def has_delete_permission(self, request, obj=None):
+        return bool(request.user.is_superuser)
+
+
+@admin.register(AssignmentAuditLog)
+class AssignmentAuditLogAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "actor", "target_user", "action", "count", "summary")
+    list_filter = ("action", "created_at")
+    search_fields = ("=actor__username", "=target_user__username", "summary")
+    readonly_fields = ("actor", "target_user", "action", "summary", "count", "created_at")
+    ordering = ("-created_at", "-id")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 

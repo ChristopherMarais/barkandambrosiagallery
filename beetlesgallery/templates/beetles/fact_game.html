@@ -41,13 +41,12 @@
       {% if available %}
       <button type="button" id="fg-history-btn" data-testid="fg-history-btn"
         data-info-dialog-open="fg-history-dialog" aria-haspopup="dialog" aria-controls="fg-history-dialog"
-        class="btn-secondary btn-info-icon h-9 w-9 p-0 justify-center hit-area"
+        class="btn-secondary h-9 w-9 p-0 justify-center shrink-0 hit-area"
         title="Reading stats and recent answers" aria-label="Reading stats and recent answers">
-        <i class="fi fi-rr-stats text-base" aria-hidden="true"></i>
+        <i class="fi fi-rr-stats text-base leading-none" aria-hidden="true"></i>
       </button>
       {% endif %}
       {% include "beetles/includes/info_button.html" with dialog_id="fg-info-dialog" btn_id="fg-info-btn" testid="fg-info-btn" label="How Fact Check works" %}
-      {% include "beetles/includes/game_shortcuts_button.html" %}
     </div>
   </header>
 
@@ -59,9 +58,9 @@
   <div class="fg-toolbar" data-testid="fg-toolbar">
     {% include "beetles/includes/game_mode_picker.html" with current_mode="source" %}
     {% if available %}
-    <button type="button" id="fg-back-btn" data-testid="fg-back" class="fg-back-btn" disabled aria-haspopup="dialog" aria-controls="fg-previous-dialog" title="Review previous answered card (B)">
+    <button type="button" id="fg-back-btn" data-testid="fg-back" class="fg-back-btn" disabled aria-haspopup="dialog" aria-controls="fg-previous-dialog" title="Last round (B)">
       <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
-      <span>Back</span>
+      <span>Last</span>
       <kbd class="kbd" aria-hidden="true">B</kbd>
     </button>
     <button type="button" id="fg-focus-btn" data-testid="fg-focus-btn" class="fg-focus-btn{% if focus_summary %} fg-focus-btn-active{% endif %}" aria-haspopup="dialog" aria-controls="fg-focus-dialog" title="Focus on a fact type or beetle group">
@@ -118,7 +117,7 @@
       <dl class="page-info-list">
         <div>
           <dt>Multiple choice</dt>
-          <dd>You get one publication and up to four fact statements. Open the source and pick the statement it supports, or choose <strong>None of the above are in the source</strong> when none match.</dd>
+          <dd>You get one publication and up to four fact statements. Open the source and pick the statement it supports, or choose <strong>None of the above are in the source</strong> when none match. You are checking whether the paper states the fact, not whether the paper's findings are true.</dd>
         </div>
         <div>
           <dt>When to use Skip</dt>
@@ -132,9 +131,9 @@
           <dt>Points, checks &amp; recall</dt>
           <dd>Reading earns {{ n.read }} pts (+{{ n.bonus }} pts when later validated your way). Some cards are checks (validated facts or decoys): missing a certain check costs {{ n.cost }} pts. Validated facts return after {{ n.recall_days }} day{{ n.recall_days|pluralize }} as memory checks (+{{ n.recall }} pts, no penalty if missed).</dd>
         </div>
-        <div>
+        <div data-testid="fg-info-shortcuts">
           <dt>Keyboard shortcuts</dt>
-          <dd>Use <strong>O</strong> to open the source, <strong>1 to 5</strong> or <strong>Arrows</strong> (<strong>W A S D</strong>) to pick an option, <strong>Enter</strong> to Submit, <strong>Enter</strong> or <strong>Space</strong> to continue to Next, <strong>X</strong> (or <strong>Backspace</strong>, <strong>Delete</strong>, <strong>End</strong>) to Skip, <strong>B</strong> (or <strong>Z</strong>, tap <strong>Ctrl</strong>) for Back, <strong>R</strong> (or <strong>PageDown</strong>) to flag a result, <strong>?</strong> for Keyboard shortcuts, and <strong>Esc</strong> to close or exit.</dd>
+          <dd>{% include "beetles/includes/game_shortcuts_content.html" %}</dd>
         </div>
       </dl>
     </div>
@@ -192,26 +191,16 @@
 
   <dialog id="fg-previous-dialog" class="fg-dialog fg-previous-dialog" data-testid="fg-previous-dialog" aria-labelledby="fg-previous-title">
     <div class="fg-dialog-head">
-      <h2 id="fg-previous-title">Previous answer</h2>
+      <h2 id="fg-previous-title">Previous round</h2>
       <button type="button" id="fg-previous-close" class="fg-dialog-close hit-area" aria-label="Close"><i class="fi fi-rr-cross text-xs" aria-hidden="true"></i></button>
     </div>
     <div id="fg-previous-body" class="fg-dialog-body fg-previous-body" data-testid="fg-previous-body"></div>
-    <div class="fg-dialog-foot fg-previous-foot">
-      <div id="fg-previous-pager" class="fg-previous-pager" hidden>
-        <button type="button" id="fg-previous-older" class="btn-secondary fg-tap" data-testid="fg-previous-older" aria-label="Older answer">
-          <i class="fi fi-rr-angle-left" aria-hidden="true"></i><span>Older</span>
-        </button>
-        <span id="fg-previous-pos" class="fg-previous-pos" data-testid="fg-previous-pos"></span>
-        <button type="button" id="fg-previous-newer" class="btn-secondary fg-tap" data-testid="fg-previous-newer" aria-label="Newer answer">
-          <span>Newer</span><i class="fi fi-rr-angle-right" aria-hidden="true"></i>
-        </button>
-      </div>
+    <div class="fg-dialog-foot">
       <button type="button" id="fg-previous-done" class="btn-primary fg-tap" data-testid="fg-previous-done">Back to game</button>
     </div>
   </dialog>
 
   {% if areas.game_flag %}{% include "beetles/includes/flag_fact_modal.html" %}{% endif %}
-  {% include "beetles/includes/game_shortcuts_modal.html" %}
   {% include "beetles/includes/game_exit_modal.html" %}
 </div>
 {% endblock %}

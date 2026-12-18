@@ -528,10 +528,14 @@ def game_history(request):
     })
 
 
+_LEADERBOARD_QUERY_PARAMS = ("q", "tab", "period", "sort", "rank", "branch")
+
+
 @area_required(GAME_STATISTICS)
 def game_leaderboard(request):
     """The full leaderboard: All, Images, or Reading tabs; by score, accuracy or volume; this week (default),
     this month, this year or all time; searchable, and per branch."""
+    leaderboard_open = any(param in request.GET for param in _LEADERBOARD_QUERY_PARAMS)
     tab = request.GET.get("tab") if request.GET.get("tab") in game_board.TABS else "all"
     sorts = game_board.READING_SORTS if tab == "reading" else game_board.SORTS
     raw_sort = request.GET.get("sort")
@@ -575,8 +579,13 @@ def game_leaderboard(request):
         losses=losses,
     )
     retro_summary = game_mode_stats.retroactive_summary(request.user)
+    submitted_for_review = game_mode_stats.submitted_for_review_counts(request.user)
+    my_board_rank = next((row["position"] for row in rows if row["player_id"] == request.user.id), None)
     return render(request, "beetles/game_leaderboard.html", {
         "rows": rows,
+        "leaderboard_open": leaderboard_open,
+        "period_label": game_board.PERIODS.get(period, ""),
+        "my_board_rank": my_board_rank,
         "tab": tab, "tabs": game_board.TABS,
         "sort": sort, "period": period, "q": q, "sorts": sorts, "periods": game_board.PERIODS,
         "resets_at": game_board.period_end(period),
@@ -588,6 +597,7 @@ def game_leaderboard(request):
         "fact_summary": fact_summary,
         "mode_stats": mode_stats,
         "retro_summary": retro_summary,
+        "submitted_for_review": submitted_for_review,
     })
 
 
@@ -778,6 +788,7 @@ def _render_report(request, player):
         losses=losses,
     )
     retro_summary = game_mode_stats.retroactive_summary(player)
+    submitted_for_review = game_mode_stats.submitted_for_review_counts(player)
     return render(request, "beetles/game_report.html", {
         "player": player,
         "is_self": player == request.user,
@@ -786,6 +797,7 @@ def _render_report(request, player):
         "fact_summary": fact_summary,
         "mode_stats": mode_stats,
         "retro_summary": retro_summary,
+        "submitted_for_review": submitted_for_review,
     })
 
 
@@ -801,7 +813,9 @@ def game_player_report(request, user_id):
 
 @area_required(GAME_HISTORY)
 def game_round_review(request, round_id):
-    """Feedback on a finished round: each answer next to what the database says."""
+    """Feedback on a finished round (plus any merged non-classic modes from the same Mixed sitting)."""
+    from . import game_session_review
+
     rnd = get_object_or_404(GameRound, id=round_id)
     if rnd.player != request.user and not request.user.is_staff:
         raise Http404("No such round")
@@ -809,14 +823,58 @@ def game_round_review(request, round_id):
         return redirect("game_play", mode=rnd.mode)
     # opened from History filtered to one game (#574): a mixed session shows that game's answers only
     only = request.GET.get("game") if request.GET.get("game") in game_levels.GAMES else ""
-    feedback = game_feedback.round_feedback(rnd, mode=only, viewer=request.user)
+    feedback = game_session_review.round_session_feedback(rnd, mode=only, viewer=request.user)
     return render(request, "beetles/game_round_review.html", {
-        "round": rnd, "only": only, "only_label": game_levels.GAME_NAMES.get(only, ""),
+        "round": rnd,
+        "only": only,
+        "only_label": game_levels.GAME_NAMES.get(only, ""),
+        "show_all_url": reverse("game_round_review", args=[rnd.id]),
+        "review_subtitle": feedback.get("subtitle_label") or GAME_NAMES.get(rnd.mode, ""),
+        "review_finished_at": feedback.get("finished_at") or rnd.finished_at,
+        "has_extra_modes": bool(feedback.get("has_extra_modes")),
+        "has_non_beetle": bool(feedback.get("has_non_beetle")),
+        "show_mode_pills": len(feedback.get("modes_present") or set()) > 1,
         "feedback": feedback,
         "feedback_json": feedback["items"],
         "is_self": rnd.player == request.user,
         "reasons": roi_reports.REASONS,
         # curators who may validate can open a verified beetle in the annotator, to un-validate or correct it (#380)
+        "can_revoke": has_area(request.user, BOXES) and has_area(request.user, VALIDATE),
+    })
+
+
+@area_required(GAME_HISTORY)
+@require_GET
+def game_sitting_review(request, mode, anchor_id):
+    """Full visual review for a standalone non-classic sitting (Aspect, Morphology Map/Picker, Fact Check)."""
+    from . import game_history_filters as filters
+    from . import game_history_unified as unified
+    from . import game_session_review
+
+    if mode not in unified.NON_CLASSIC_MODES:
+        raise Http404("No such sitting")
+    raw_only = request.GET.get("game") or ""
+    only = raw_only if raw_only in unified.NON_CLASSIC_MODES else ""
+    feedback = game_session_review.sitting_session_feedback(
+        request.user, mode, anchor_id, only=only, viewer=request.user,
+    )
+    if feedback is None:
+        raise Http404("No such sitting")
+    show_only = only if (only and len(feedback.get("all_modes") or set()) > 1) else ""
+    return render(request, "beetles/game_round_review.html", {
+        "round": None,
+        "only": show_only,
+        "only_label": filters.game_name(show_only),
+        "show_all_url": reverse("game_sitting_review", args=[mode, anchor_id]),
+        "review_subtitle": feedback.get("subtitle_label") or filters.game_name(mode),
+        "review_finished_at": feedback.get("finished_at"),
+        "has_extra_modes": True,
+        "has_non_beetle": bool(feedback.get("has_non_beetle")),
+        "show_mode_pills": len(feedback.get("modes_present") or set()) > 1,
+        "feedback": feedback,
+        "feedback_json": feedback["items"],
+        "is_self": True,
+        "reasons": roi_reports.REASONS,
         "can_revoke": has_area(request.user, BOXES) and has_area(request.user, VALIDATE),
     })
 
@@ -2168,14 +2226,28 @@ def _cell_accuracy(cell):
 @area_required(GAME_ADMIN, on_denied="404")
 def game_settings(request):
     """
-    Game admin switch: the game's settings page, in two sections. "Review game labels" (open reports, players, label
-    proposals) and "Unlocks" (grant players unlocks). Each section checks its own permission.
+    Game admin switch: the game's settings page, with "Review game labels" (open reports, players, label
+    proposals), "Unlocks" (grant players unlocks), and superuser-only "Expertise metrics".
     """
     if not has_area(request.user, GAME_ADMIN):
         raise Http404("Not found")
     if request.method == "POST":   # the only form that posts here: one player's unlocks
         return _save_unlocks(request)
-    return render(request, "beetles/game_settings.html", {**_review_context(request), **_unlocks_context(request)})
+    context = {**_review_context(request), **_unlocks_context(request)}
+    if request.user.is_superuser:
+        context["expertise_metrics"] = _expertise_metrics_context(request)
+    return render(request, "beetles/game_settings.html", context)
+
+
+def _expertise_metrics_context(request):
+    """Superuser-only cross-mode expertise thresholds, summary counts, and paginated player table."""
+    data = game_trust.superuser_expertise_metrics()
+    return {
+        "thresholds": data["thresholds"],
+        "summary": data["summary"],
+        "players": Paginator(data["players"], REVIEW_PER_PAGE).get_page(request.GET.get("expertise_page")),
+        "players_total": data["players_total"],
+    }
 
 
 @area_required(GAME_PLAY)
@@ -2267,7 +2339,11 @@ def _review_context(request):
         "only_trusted": only_trusted,
         "rounds": GameRound.objects.count(),
         "answers": GameAnswer.objects.count(),
-        "per_species": game_trust.per_species(), "children_share": game_trust.children_share(),
+        "per_species": game_trust.per_species(),
+        "children_share": game_trust.children_share(),
+        "min_judged": int(game.game_setting("GAME_TRUST_MIN_JUDGED", 10)),
+        "min_accuracy": game_trust.min_accuracy(),
+        "siblings": int(game.game_setting("GAME_TRUST_SIBLINGS", 2)),
     }
 
 

@@ -157,6 +157,8 @@ class FactValidationWorkflowTests(KnowledgeCase):
         self.assertIn("Validation removed.", html)
         self.assertIn("data-kg-changed", html)
         self.assertIn('data-testid="fact-card-validate-btn"', html)
+        self.assertIn('class="btn-secondary kg-validate-modal-btn" data-testid="fact-card-validate-btn"', html)
+        self.assertNotIn('class="btn-primary" data-testid="fact-card-validate-btn"', html)
         self.assertNotIn('data-testid="fact-card-validated-pill"', html)
         self.assertEqual(
             KnowledgeEdit.objects.filter(
@@ -165,13 +167,17 @@ class FactValidationWorkflowTests(KnowledgeCase):
             1,
         )
 
-        # Validate via plain HTML POST returns fact_card HTML with Validated pill + Undo button
+        # Validate via plain HTML POST returns fact_card HTML with Validated pill + green Undo button
         card_val = self.client.post(url + "?edit=1", {"action": "validate"})
         self.assertEqual(card_val.status_code, 200)
         val_html = card_val.content.decode("utf-8")
         self.assertIn("Validated.", val_html)
         self.assertIn('data-testid="fact-card-validated-pill"', val_html)
         self.assertIn('data-testid="fact-card-unvalidate-btn"', val_html)
+        self.assertIn(
+            'class="btn-secondary kg-validate-modal-btn kg-validate-modal-btn--active" data-testid="fact-card-unvalidate-btn"',
+            val_html,
+        )
         self.assertIn("Validated (Undo)", val_html)
 
     def test_slash_fact_id_can_be_validated_and_unvalidated(self):

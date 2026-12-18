@@ -23,7 +23,7 @@ from django.urls import reverse
 
 from beetlesgallery.beetles_app import site_sections
 from beetlesgallery.beetles_app.areas import (
-    BOXES, BULK_VALIDATE, GAME_STATISTICS, MY_DATA,
+    BOXES, BULK_VALIDATE, MY_DATA, PREDICTIONS, UPLOAD,
 )
 from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.site_sections import BY_KEY, section_menu_tabs
@@ -136,11 +136,8 @@ class SectionMenuTabsHelperTests(PageBehaviourCase):
         self.assertEqual(section_menu_tabs(BY_KEY["taxonomy"], self.user, "/taxonomy/"), [])
         self.assertEqual(section_menu_tabs(BY_KEY["ai"], self.user, "/tools/classify/"), [])
 
-        game_tabs = section_menu_tabs(BY_KEY["game"], self.user, "/game/leaderboard/")
-        self.assertEqual([t["key"] for t in game_tabs], ["play", "statistics", "unlocks", "expertise", "history"])
-        self.assertEqual([t["key"] for t in game_tabs if t["current"]], ["statistics"])
-        self.assertEqual(game_tabs[1]["testid"], "sidenav-tab-game-statistics")
-        self.assertEqual(game_tabs[1]["url"], reverse("game_leaderboard"))
+        # Play never renders a sidebar submenu (clicking Play goes straight to the game home screen)
+        self.assertEqual(section_menu_tabs(BY_KEY["game"], self.user, "/game/leaderboard/"), [])
 
         account_tabs = section_menu_tabs(BY_KEY["account"], self.user, "/accounts/me/")
         self.assertEqual([t["key"] for t in account_tabs], ["account", "data"])
@@ -149,29 +146,28 @@ class SectionMenuTabsHelperTests(PageBehaviourCase):
     def test_explicit_grant_and_deny_are_honored(self):
         target = User.objects.create_user("submenu-grant-user", password="pw")
         AreaGrant.objects.create(user=target, area=BOXES, allowed=True)
-        AreaGrant.objects.create(user=target, area=GAME_STATISTICS, allowed=False)
+        AreaGrant.objects.create(user=target, area=UPLOAD, allowed=True)
+        AreaGrant.objects.create(user=target, area=BULK_VALIDATE, allowed=False)
         AreaGrant.objects.create(user=target, area=MY_DATA, allowed=False)
         target = self._fresh(target)
 
         images_tabs = section_menu_tabs(BY_KEY["images"], target, "/tools/annotate/")
-        self.assertEqual([t["key"] for t in images_tabs], ["browse", "annotate"])
+        self.assertEqual([t["key"] for t in images_tabs], ["browse", "annotate", "data"])
+        self.assertNotIn("bulk_validate", [t["key"] for t in images_tabs])
         self.assertEqual([t["key"] for t in images_tabs if t["current"]], ["annotate"])
         self.assertEqual(images_tabs[1]["url"], reverse("tool_annotate"))
         self.assertEqual(images_tabs[1]["testid"], "sidenav-tab-images-annotate")
 
-        game_tabs = section_menu_tabs(BY_KEY["game"], target, "/game/")
-        self.assertNotIn("statistics", [t["key"] for t in game_tabs])
-        self.assertEqual([t["key"] for t in game_tabs], ["play", "unlocks", "expertise", "history"])
+        self.assertEqual(section_menu_tabs(BY_KEY["game"], target, "/game/"), [])
 
         # Account has only Profile left when MY_DATA is denied (< 2 tabs -> empty)
         self.assertEqual(section_menu_tabs(BY_KEY["account"], target, "/accounts/me/"), [])
 
-    def test_superuser_gets_all_tabs_in_every_section(self):
+    def test_superuser_gets_all_tabs_in_every_submenu_section_except_game(self):
         expected = {
             "images": ["browse", "annotate", "bulk_validate", "data"],
             "taxonomy": ["browse", "edit", "data"],
             "ai": ["identify", "key", "predictions"],
-            "game": ["play", "statistics", "unlocks", "expertise", "history", "settings"],
             "account": ["account", "data", "access_requests", "access", "site_notice"],
         }
         for key, tab_keys in expected.items():
@@ -179,6 +175,13 @@ class SectionMenuTabsHelperTests(PageBehaviourCase):
                 tabs = section_menu_tabs(BY_KEY[key], self.superuser, "/")
                 self.assertEqual([t["key"] for t in tabs], tab_keys)
                 self.assertTrue(all(not t["current"] for t in tabs))
+
+        # Play never exposes a sidebar submenu, even for superusers, while its in-page tab strip stays intact
+        self.assertEqual(section_menu_tabs(BY_KEY["game"], self.superuser, "/game/"), [])
+        self.assertEqual(
+            [t["key"] for t in site_sections.section_tabs("/game/", self.superuser)],
+            ["play", "statistics", "unlocks", "expertise", "history", "settings"],
+        )
 
 
 class RenderedSidebarFlyoutAndMobileDrawerTests(PageBehaviourCase):
@@ -198,32 +201,19 @@ class RenderedSidebarFlyoutAndMobileDrawerTests(PageBehaviourCase):
         html = self.client.get(reverse("beetles_image_browser")).content.decode("utf-8")
         parsed = _parse_nav(html)
 
-        # Images, Taxonomy, and AI each have only 1 permitted tab -> no flyout or mobile subnav
-        for single in ("images", "taxonomy", "ai"):
-            self.assertNotIn(single, parsed.flyouts)
-            self.assertNotIn(single, parsed.mobile_subnavs)
-            self.assertNotIn(single, parsed.mobile_toggles)
+        # Images, Taxonomy, and AI each have only 1 permitted tab, and Play disables sidebar submenus
+        for without_sub in ("images", "taxonomy", "ai", "game"):
+            self.assertNotIn(without_sub, parsed.flyouts)
+            self.assertNotIn(without_sub, parsed.mobile_subnavs)
+            self.assertNotIn(without_sub, parsed.mobile_toggles)
 
-        # Play and Account each have 2+ permitted tabs -> both desktop flyout and mobile subnav render
-        self.assertIn("game", parsed.flyouts)
+        # Account has 2+ permitted tabs -> both desktop flyout and mobile subnav render
         self.assertIn("account", parsed.flyouts)
-        self.assertEqual(
-            [l["testid"] for l in parsed.flyouts["game"]["links"]],
-            [
-                "sidenav-tab-game-play",
-                "sidenav-tab-game-statistics",
-                "sidenav-tab-game-unlocks",
-                "sidenav-tab-game-expertise",
-                "sidenav-tab-game-history",
-            ],
-        )
         self.assertEqual(
             [l["testid"] for l in parsed.flyouts["account"]["links"]],
             ["sidenav-tab-account-account", "sidenav-tab-account-data"],
         )
         # Non-active sections default collapsed in mobile drawer
-        self.assertIn("hidden", parsed.mobile_subnavs["game"]["attrs"])
-        self.assertEqual(parsed.mobile_toggles["game"].get("aria-expanded"), "false")
         self.assertIn("hidden", parsed.mobile_subnavs["account"]["attrs"])
         self.assertEqual(parsed.mobile_toggles["account"].get("aria-expanded"), "false")
 
@@ -273,35 +263,44 @@ class RenderedSidebarFlyoutAndMobileDrawerTests(PageBehaviourCase):
 
     def test_explicitly_denied_tab_is_absent_from_flyout_and_mobile_drawer(self):
         target = User.objects.create_user("deny-tab-user", password="pw")
-        AreaGrant.objects.create(user=target, area=GAME_STATISTICS, allowed=False)
+        AreaGrant.objects.create(user=target, area=BOXES, allowed=True)
+        AreaGrant.objects.create(user=target, area=UPLOAD, allowed=True)
+        AreaGrant.objects.create(user=target, area=BULK_VALIDATE, allowed=False)
         AreaGrant.objects.create(user=target, area=MY_DATA, allowed=False)
         self.client.force_login(self._fresh(target))
 
-        html = self.client.get(reverse("game_home")).content.decode("utf-8")
+        html = self.client.get(reverse("beetles_image_browser")).content.decode("utf-8")
         parsed = _parse_nav(html)
 
-        game_testids = [l["testid"] for l in parsed.flyouts["game"]["links"]]
-        self.assertNotIn("sidenav-tab-game-statistics", game_testids)
-        self.assertIn("sidenav-tab-game-play", game_testids)
-        self.assertIn("sidenav-tab-game-unlocks", game_testids)
+        img_testids = [l["testid"] for l in parsed.flyouts["images"]["links"]]
+        self.assertNotIn("sidenav-tab-images-bulk_validate", img_testids)
+        self.assertIn("sidenav-tab-images-browse", img_testids)
+        self.assertIn("sidenav-tab-images-annotate", img_testids)
+        self.assertIn("sidenav-tab-images-data", img_testids)
 
-        mobile_game_testids = [l["testid"] for l in parsed.mobile_subnavs["game"]["links"]]
-        self.assertNotIn("mobile-sidenav-tab-game-statistics", mobile_game_testids)
+        mobile_img_testids = [l["testid"] for l in parsed.mobile_subnavs["images"]["links"]]
+        self.assertNotIn("mobile-sidenav-tab-images-bulk_validate", mobile_img_testids)
 
         # Account now has only 1 permitted tab (Profile) -> NO flyout and NO mobile subnav
         self.assertNotIn("account", parsed.flyouts)
         self.assertNotIn("account", parsed.mobile_subnavs)
 
-    def test_superuser_sees_all_section_flyouts_and_account_permissions(self):
+    def test_superuser_sees_all_section_flyouts_except_game_and_account_permissions(self):
         self.client.force_login(self.superuser)
         html = self.client.get(reverse("tool_annotate")).content.decode("utf-8")
         parsed = _parse_nav(html)
 
-        for key in ("images", "taxonomy", "ai", "game", "account"):
+        for key in ("images", "taxonomy", "ai", "account"):
             self.assertIn(key, parsed.flyouts)
             self.assertIn(key, parsed.mobile_subnavs)
             self.assertEqual(parsed.flyouts[key]["attrs"].get("role"), "menu")
             self.assertIn("hidden", parsed.flyouts[key]["attrs"])
+
+        # Play links directly to /game/ with no sidebar flyout or mobile subnav
+        self.assertNotIn("game", parsed.flyouts)
+        self.assertNotIn("game", parsed.mobile_subnavs)
+        self.assertNotIn("game", parsed.mobile_toggles)
+        self.assertIn(f'href="{reverse("game_home")}"', html)
 
         # Current page (/tools/annotate/) marks Annotate as current inside Images flyout and mobile drawer
         img_current = [l["testid"] for l in parsed.flyouts["images"]["links"] if l["aria_current"] == "page"]
@@ -314,6 +313,25 @@ class RenderedSidebarFlyoutAndMobileDrawerTests(PageBehaviourCase):
         self.assertIn("sidenav-tab-account-access", acct_links)
         self.assertEqual(acct_links["sidenav-tab-account-access"]["label"], "Permissions")
         self.assertEqual(acct_links["sidenav-tab-account-access"]["href"], reverse("access_switches"))
+
+        # AI flyout includes Key for superusers
+        ai_testids = [l["testid"] for l in parsed.flyouts["ai"]["links"]]
+        self.assertEqual(ai_testids, ["sidenav-tab-ai-identify", "sidenav-tab-ai-key", "sidenav-tab-ai-predictions"])
+
+    def test_ai_key_is_never_shown_in_sidebar_flyout_for_non_superusers(self):
+        target = User.objects.create_user("pred-only-user", password="pw")
+        AreaGrant.objects.create(user=target, area=PREDICTIONS, allowed=True)
+        AreaGrant.objects.create(user=target, area="ai_key", allowed=True)
+        self.client.force_login(self._fresh(target))
+
+        html = self.client.get(reverse("tool_classify")).content.decode("utf-8")
+        parsed = _parse_nav(html)
+        self.assertEqual(
+            [l["testid"] for l in parsed.flyouts["ai"]["links"]],
+            ["sidenav-tab-ai-identify", "sidenav-tab-ai-predictions"],
+        )
+        self.assertNotIn("sidenav-tab-ai-key", html)
+        self.assertNotIn("mobile-sidenav-tab-ai-key", html)
 
     def test_account_page_expands_account_mobile_subnav_and_marks_active_tab(self):
         self.client.force_login(self.superuser)
@@ -334,7 +352,8 @@ class SidebarFlyoutAssetAndStyleGuardTests(SimpleTestCase):
         parsed = _parse_nav(base)
         combined_js = "\n".join(parsed.scripts)
 
-        # Fixed positioning + viewport z-index + hover bridge + expanded rail lock
+        # Fixed positioning + viewport z-index + hover bridge + expanded rail lock (no header title inside flyouts)
+        self.assertNotIn("sidenav-flyout-title", base)
         for marker in (
             ".sidenav-flyout {",
             "position: fixed;",

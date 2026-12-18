@@ -39,43 +39,64 @@
   </div>
 
   <form class="og-panel" data-og-form="answer" novalidate>
-    {% if note %}<p class="og-note" role="status">{{ note }}</p>{% endif %}
-    <p class="og-error" data-og-error role="alert" hidden></p>
-    <p class="og-prompt">Which view is shown?</p>
+    <div class="og-panel-body">
+      {% if note %}<p class="og-note" role="status">{{ note }}</p>{% endif %}
+      <p class="og-error" data-og-error role="alert" hidden></p>
+      <p class="og-prompt">Which aspect is shown?</p>
 
-    <div class="og-choices" role="radiogroup" aria-label="Orientation choices" data-testid="og-choices">
-      {% for c in q.choices %}
-      <button
-        type="button"
-        role="radio"
-        aria-checked="false"
-        class="og-choice-btn{% if c.key == 'tilted' %} og-choice-tilted{% endif %}"
-        data-choice="{{ c.key }}"
-        data-shortcut="{{ c.shortcut }}"{% if c.key == 'dorsal' or c.key == 'lateral' or c.key == 'ventral' or c.key == 'frontal' or c.key == 'posterior' %}
-        data-cardinal="1"{% endif %}
-        data-testid="og-choice-{{ c.key }}"
-      >
-        <span class="og-choice-text">
-          <span class="og-choice-label-row">
-            <span class="og-choice-label">{{ c.label }}</span>
-            {% if c.key == 'tilted' %}<span class="og-tilted-tag">2 or 3 views</span>{% endif %}
+      <div class="og-orient-menu" data-testid="og-orient-menu">
+        <div class="og-tilted-bar" data-og-tilted-bar>
+          <span class="og-tilted-label" id="og-tilted-label">
+            <span class="og-tilted-title">Tilted</span>
+            <span class="og-tilted-sub">2 or 3 angles</span>
           </span>
-          {% if c.hint %}<span class="og-choice-hint">{{ c.hint }}</span>{% endif %}
-        </span>
-        {% if c.key == 'dorsal' or c.key == 'lateral' or c.key == 'ventral' or c.key == 'frontal' or c.key == 'posterior' %}
-        <span class="og-choice-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
-        {% endif %}
-      </button>
-      {% endfor %}
+          <button
+            type="button"
+            role="switch"
+            aria-checked="false"
+            aria-labelledby="og-tilted-label"
+            class="og-switch"
+            data-og-tilted-toggle
+            data-testid="og-tilted-toggle"
+            title="Toggle tilted multi-angle mode (T)"
+          >
+            <span class="og-switch-thumb" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <div class="og-choices" role="radiogroup" aria-label="Aspect choices" data-testid="og-choices">
+          {% for c in q.choices %}
+          <button
+            type="button"
+            role="radio"
+            aria-checked="false"
+            class="og-choice-btn"
+            data-choice="{{ c.key }}"
+            data-shortcut="{{ c.shortcut }}"{% if c.key == 'dorsal' or c.key == 'lateral' or c.key == 'ventral' or c.key == 'frontal' or c.key == 'posterior' %}
+            data-cardinal="1"{% endif %}
+            data-testid="og-choice-{{ c.key }}"
+          >
+            {% if c.key == 'dorsal' or c.key == 'lateral' or c.key == 'ventral' or c.key == 'frontal' or c.key == 'posterior' %}
+            <span class="og-choice-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
+            {% endif %}
+            <span class="og-choice-text">
+              <span class="og-choice-label">{{ c.label }}</span>
+              {% if c.hint %}<span class="og-choice-hint">{{ c.hint }}</span>{% endif %}
+            </span>
+            <span class="og-choice-tick" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
+          </button>
+          {% endfor %}
+        </div>
+      </div>
     </div>
 
-    <p class="og-submit-hint" data-og-submit-hint data-testid="og-submit-hint">Choose a view angle</p>
+    <p class="og-submit-hint" data-og-submit-hint data-testid="og-submit-hint">Choose an aspect</p>
     <div class="og-panel-foot og-actions-bar">
       <button type="button" class="btn-secondary og-skip-btn" data-choice="skip" data-testid="og-skip-btn" title="Skip (X)">
         <span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd>
       </button>
-      <button type="button" class="btn-secondary og-back-btn" data-og-back data-testid="og-back-btn" disabled aria-disabled="true" title="Previous round (B)">
-        <span>Back</span><kbd class="kbd" aria-hidden="true">B</kbd>
+      <button type="button" class="btn-secondary og-back-btn" data-og-back data-testid="og-back-btn" disabled aria-disabled="true" title="Last round (B)">
+        <span>Last</span><kbd class="kbd" aria-hidden="true">B</kbd>
       </button>
       <button type="submit" class="btn-primary og-submit-btn" data-og-submit data-testid="og-submit" disabled>
         <span>Submit</span><kbd class="kbd" aria-hidden="true">Enter</kbd>
@@ -89,9 +110,9 @@
   <h2>You&rsquo;re all caught up</h2>
   <p>You have classified every available specimen photo. New photos appear here as specimens are added.</p>
   <div class="og-empty-actions">
-    <button type="button" class="btn-secondary og-back-btn og-empty-back" data-og-back data-testid="og-back-btn" hidden disabled aria-disabled="true" title="Review previous photo (B)">
+    <button type="button" class="btn-secondary og-back-btn og-empty-back" data-og-back data-testid="og-back-btn" hidden disabled aria-disabled="true" title="Last round (B)">
       <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
-      <span>Back</span>
+      <span>Last</span>
     </button>
     <a href="{% url 'game_home' %}" class="btn-primary">Exit</a>
   </div>

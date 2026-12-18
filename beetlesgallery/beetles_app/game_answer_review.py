@@ -700,7 +700,7 @@ def _headline(out):
     """
     One short line for the top of the card (#569): "Correct to species · +45 pts", "Correct · Same tribe · +3 pts",
     "Not quite · You said Same genus · It's Same tribe · −3 pts", "Found 2 of 3 · 1 wrong · +1.7 pts" (Select all, or
-    Odd One Out with several odd ones), "Not checked yet · +3 pts so far", "Skipped · −0.3 pts".
+    Odd One Out with several odd ones), "In review · +3 pts so far", "Skipped · −0.3 pts".
     """
     points = out["points"]
     amount = f"{_signed(points['earned'])} pts"
@@ -709,7 +709,7 @@ def _headline(out):
     if out["held"]:
         return "Not counted while its name is checked"
     if points["basis"] != "truth":
-        return "Not checked yet" + (f" · {amount} so far" if points["earned"] > 0 else "")
+        return "In review" + (f" · {amount} so far" if points["earned"] > 0 else "")
     if out["mode"] == "classify":
         deepest = None
         for cell in out["classify"]["ranks"]:   # correct down to the first mistake ("stopped" ranks are blank)

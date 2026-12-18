@@ -1,4 +1,6 @@
 from rest_framework import serializers
+from beetlesgallery.beetles_app import scoped_access
+from beetlesgallery.beetles_app.areas import BOXES, has_area
 from beetlesgallery.beetles_app.models import (
     ImageAsset,
     Beetles,
@@ -15,10 +17,19 @@ class ImageAssetSerializer(serializers.ModelSerializer):
     class Meta:
         model = ImageAsset
         fields = '__all__'
-        read_only_fields = ['added_by']   # who added the photo is provenance, not something to edit
+        read_only_fields = ['added_by', 'upload_batch']   # provenance is read-only, never editable via API
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
+        request = self.context.get("request")
+        if request is not None:
+            user = getattr(request, "user", None)
+            if has_area(user, BOXES):
+                data["can_edit"] = True
+            elif self.context.get("scoped_queryset_verified"):
+                data["can_edit"] = not instance.is_validated
+            else:
+                data["can_edit"] = scoped_access.can_edit_image(user, instance)
         if self.context.get("include_featured_species"):
             data["featured_species"] = featured_species_status_for_image(instance.id)
         return data
@@ -71,10 +82,23 @@ class BeetlesSerializer(serializers.ModelSerializer):
     # Taxonomy Browser manual representative-photo state for this ROI's depicted species
     is_featured_for_species = serializers.SerializerMethodField()
     other_featured_exists = serializers.SerializerMethodField()
+    can_edit = serializers.SerializerMethodField()
 
     class Meta:
         model = Beetles
         fields = '__all__'
+
+    def get_can_edit(self, obj):
+        request = self.context.get("request")
+        if request is None:
+            return True
+        user = getattr(request, "user", None)
+        if has_area(user, BOXES):
+            return True
+        if self.context.get("scoped_queryset_verified"):
+            img_validated = bool(obj.image_asset and obj.image_asset.is_validated)
+            return not obj.bbox_is_validated and not img_validated
+        return scoped_access.can_edit_roi(user, obj)
 
     def _featured_holder(self, obj):
         sid = (obj.depicts_valid_name_id or '').strip()

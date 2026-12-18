@@ -14,8 +14,8 @@ from django.db.models import OuterRef, Subquery
 from . import orient_game_rules as rules
 from .models import Beetles, OrientReview
 
-AUTO_APPLY_REASON = "Orientation applied from Beetle Detective"
-REVERT_REASON = "Reverted an orientation applied from the game"
+AUTO_APPLY_REASON = "Aspect applied from Beetle Detective"
+REVERT_REASON = "Reverted an aspect applied from the game"
 
 
 def _latest_decision():
@@ -71,8 +71,8 @@ class RevertError(Exception):
 
 
 REVERT_MESSAGES = {
-    "nothing": "No orientation from the game to revert on this beetle.",
-    "changed": "Its orientation has been changed since the game set it; edit it directly instead.",
+    "nothing": "No aspect from the game to revert on this beetle.",
+    "changed": "Its aspect has been changed since the game set it; edit it directly instead.",
 }
 
 

@@ -36,7 +36,7 @@ from . import (
 )
 from . import morph_game_rules as rules
 from . import morph_game_scores as morph_scores
-from .areas import GAME_FLAG, GAME_PLAY, TAXONOMY_DOWNLOAD, area_required, has_area
+from .areas import GAME_FLAG, GAME_HISTORY, GAME_PLAY, TAXONOMY_DOWNLOAD, area_required, has_area
 from .knowledge_people import Refused
 from .knowledge_sheet import cell
 from .models import Beetles, GamePreference, Taxon
@@ -659,7 +659,7 @@ def report_image(request):
     })
 
 
-@area_required(GAME_PLAY)
+@area_required((GAME_PLAY, GAME_HISTORY))
 @require_GET
 def crop(request, row_id, slot, size):
     """

@@ -266,7 +266,7 @@ class OrientGameEngineAndConsensusTests(OrientGameBaseCase):
         self.assertNotIn("Syntheticus", serialized)
         self.assertNotIn("expected", payload)
         self.assertNotIn("kind", payload)
-        self.assertEqual(len(payload["choices"]), 8)
+        self.assertEqual(len(payload["choices"]), 7)
 
     def test_gold_check_scoring_unclear_and_skip(self):
         gold_right = self.make_roi(aspect="lateral", validated=True)
@@ -547,7 +547,9 @@ class OrientGameViewsAndCuratorApiTests(OrientGameBaseCase):
         self.assertIn('data-testid="og-submit"', html)
         self.assertIn('data-testid="og-back-btn"', html)
         self.assertIn('data-testid="og-skip-btn"', html)
-        self.assertIn('data-testid="game-shortcuts-dialog"', html)
+        self.assertIn('data-testid="game-shortcuts-table"', html)
+        self.assertNotIn('data-testid="game-shortcuts-btn"', html)
+        self.assertNotIn('data-testid="game-shortcuts-dialog"', html)
         choices_start = html.index('data-testid="og-choices"')
         choices_end = html.index("</div>", choices_start)
         self.assertNotIn('<kbd class="kbd"', html[choices_start:choices_end])
@@ -559,17 +561,21 @@ class OrientGameViewsAndCuratorApiTests(OrientGameBaseCase):
             start = html.index(marker)
             end = html.index("</button>", start)
             self.assertNotIn('class="og-choice-hint"', html[start:end])
-        tilted_start = html.index('data-testid="og-choice-tilted"')
-        tilted_end = html.index("</button>", tilted_start)
-        self.assertIn('class="og-choice-hint"', html[tilted_start:tilted_end])
-        self.assertIn("2 or 3 views", html[tilted_start:tilted_end])
+        self.assertIn('data-testid="og-orient-menu"', html)
+        self.assertIn('data-testid="og-tilted-toggle"', html)
+        toggle_pos = html.index('data-testid="og-tilted-toggle"')
+        toggle_tag = html[html.rindex("<button", 0, toggle_pos):html.index(">", toggle_pos) + 1]
+        self.assertIn('role="switch"', toggle_tag)
+        self.assertIn('aria-checked="false"', toggle_tag)
+        self.assertIn("2 or 3 angles", html)
+        self.assertNotIn('data-testid="og-choice-tilted"', html)
         self.assertNotIn('data-testid="og-choice-oblique"', html)
         self.assertIn('data-testid="game-mode-picker"', html)
         self.assertIn('data-testid="gmp-item-orient"', html)
         bar_start = html.index('data-testid="gmp-list"')
         bar_end = html.index("</ul>", bar_start)
         mode_bar = html[bar_start:bar_end]
-        self.assertLess(mode_bar.index("Orientation"), mode_bar.index("Similarity"))
+        self.assertLess(mode_bar.index("Aspect"), mode_bar.index("Similarity"))
         self.assertLess(mode_bar.index("Similarity"), mode_bar.index("Odd One Out"))
         self.assertLess(mode_bar.index("Odd One Out"), mode_bar.index("Find Them All"))
         self.assertLess(mode_bar.index("Find Them All"), mode_bar.index("Naming"))
@@ -932,7 +938,7 @@ class OrientAuditHardeningAndProgressionTests(OrientGameBaseCase):
         events = game_rewards.play_events(
             self.player, before, now=after, answered_at=row.answered_at, source="orient",
         )
-        self.assertIn("First view", [e["title"] for e in events if e["kind"] == "badge"])
+        self.assertIn("First aspect", [e["title"] for e in events if e["kind"] == "badge"])
 
         # Playing Morphology too earns morph1 AND cross-game "both" (All-rounder)
         MorphGameAnswer.objects.create(
@@ -1026,19 +1032,21 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
         back_markup = html[back_tag_start:back_end]
         self.assertIn("disabled", back_markup)
         self.assertIn('aria-disabled="true"', back_markup)
-        self.assertIn(">Back<", back_markup)
+        self.assertIn(">Last<", back_markup)
 
         # Hidden read-only review host container present beside #og-card
         self.assertIn('id="og-review"', html)
         self.assertIn('data-testid="og-review"', html)
 
-        # Info dialog documents Back shortcut cleanly without em-dashes, en-dashes, spaced hyphens, or <kbd>
+        # Info dialog embeds the standardized shortcuts table cleanly without prose em-dashes, en-dashes, or spaced hyphens
         dlg_start = html.index('id="og-info-dialog"')
         dlg_end = html.index("</dialog>", dlg_start) + len("</dialog>")
         dlg_html = html[dlg_start:dlg_end]
-        self.assertIn("B, Z, or tap Ctrl:", dlg_html)
-        self.assertIn("review previous answered photos", dlg_html)
-        self.assertNotIn("<kbd", dlg_html)
+        self.assertIn('data-testid="game-shortcuts-table"', dlg_html)
+        self.assertIn("<kbd>B</kbd>", dlg_html)
+        self.assertIn("<kbd>Z</kbd>", dlg_html)
+        self.assertIn("tap <kbd>Ctrl</kbd>", dlg_html)
+        self.assertIn("Last (review previous round)", dlg_html)
         self.assertIsNone(re.search(r"[\u2014\u2013]| - ", dlg_html))
 
     def test_answer_and_skip_return_complete_review_payload_without_skip_leakage(self):
@@ -1156,31 +1164,30 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
             "function canStepBack(",
             "function syncBackButtons(",
             "function openReview(",
-            "function stepReview(",
             "function exitReview(",
             'back: ["b", "z"]',
             'st.dataset.ogPhase = "review"',
             'og-review-light-panel',
-            'og-review-prev',
-            'og-review-next',
             'og-review-return',
+            '"Back to game"',
             'og-review-bar',
-            'og-review-pos',
             'og-flagged-note',
             "wasReviewing || !(data && data.card)",
             "entry.flagged = true",
         ):
             self.assertIn(expected, og_js)
 
+        for removed in ("og-review-prev", "og-review-next", "og-review-pos", "Return to current"):
+            self.assertNotIn(removed, og_js)
+
         for css_rule in (
             "#og-card[hidden]",
             "#og-review[hidden]",
-            ".og-review-nav[hidden]",
-            ".og-review-pos[hidden]",
             ".og-empty-back[hidden]",
             ".og-back-btn",
             ".og-review-bar",
             ".og-flagged-note",
+            ".og-previous-dialog",
         ):
             self.assertIn(css_rule, og_css)
 

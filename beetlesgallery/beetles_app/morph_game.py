@@ -2356,6 +2356,7 @@ def look(row):
     picked_label = row.picked
 
     grid_size = 0
+    match_summary = None
     if row.format == Format.MATCH_BEETLE:
         slots = shown.get("slots") or []
         grid_size = len(slots)
@@ -2405,6 +2406,7 @@ def look(row):
                 "is_mine": idx in picked_set,
                 "is_picked": idx in picked_set,
                 "is_not_visible": idx in nv_set,
+                "is_missed": (idx in target_set) and (idx not in picked_set) and (idx not in nv_set) and (idx not in cons_nv_slots),
                 "consensus_not_visible": idx in cons_nv_slots,
                 "consensus_pin": slot_cons.get(s.get("beetle_id", "")),
             })
@@ -2416,6 +2418,27 @@ def look(row):
         visible_targets = target_set - nv_set - cons_nv_slots
         right_picks = picked_set & target_set
         wrong_picks = picked_set - target_set
+
+        def _slot_species_names(slot_indices):
+            names = []
+            for s_idx in slot_indices:
+                if 0 <= s_idx < len(slots) and isinstance(slots[s_idx], dict):
+                    nm = (slots[s_idx].get("species_name") or "").strip()
+                    if nm:
+                        names.append(nm)
+            return names
+
+        match_summary = {
+            "picked_count": len(picked_slots_list),
+            "target_count": len(target_slots),
+            "matched_count": len(right_picks),
+            "wrong_count": len(wrong_picks),
+            "not_visible_count": len(nv_slots_list),
+            "none_match": bool(none_match),
+            "target_names": _slot_species_names(target_slots),
+            "picked_names": _slot_species_names(picked_slots_list),
+            "not_visible_names": _slot_species_names(nv_slots_list),
+        }
         if none_match:
             if not visible_targets:
                 verdict = "open"
@@ -2615,6 +2638,7 @@ def look(row):
         "crop_large": photo.get("large", ""),
         "photos": match_photos,
         "match_photos": match_photos,
+        "match_summary": match_summary,
         "grid_size": grid_size,
         "sent": row.flag == Flag.SENT,
         "held": row.flag == Flag.HELD,

@@ -32,7 +32,7 @@ from . import (
     orient_game_scores,
 )
 from . import orient_game_rules as rules
-from .areas import ANNOTATE, GAME_FLAG, GAME_PLAY, VALIDATE, area_required
+from .areas import ANNOTATE, GAME_FLAG, GAME_HISTORY, GAME_PLAY, VALIDATE, area_required
 from .knowledge_people import Refused
 from .models import Beetles, ImageLock, OrientGameAnswer, OrientReview
 
@@ -131,6 +131,7 @@ def page(request):
         "q": initial_q,
         "note": "",
         "orientations": rules.ORIENTATIONS,
+        "tilted_hint": rules.TILTED_HINT,
         "report_reasons": orient_game.REPORT_REASONS,
         "play_modes": play_modes,
         "choose_game": choose_game,
@@ -187,7 +188,7 @@ def answer(request):
         html, q = _question_card(request, next_row, note=GONE_NOTE)
         return JsonResponse({"card": html, "q": q, "chip": _chip(request.user)})
     except Refused:
-        return JsonResponse({"error": "Please choose a valid orientation."}, status=400)
+        return JsonResponse({"error": "Please choose a valid aspect."}, status=400)
 
     if row.choice == rules.SKIP:
         skipped_card, skipped_res = _result_card(request, row)
@@ -242,7 +243,7 @@ def report_image(request):
             raise orient_game.Gone()
         report, _, was_pending = orient_game.report_image(request.user, int(sent), reason, note)
     except orient_game.Gone:
-        return JsonResponse({"error": "Unknown orientation question."}, status=404)
+        return JsonResponse({"error": "Unknown aspect question."}, status=404)
     except Refused:
         return JsonResponse({"error": "Please choose a reason."}, status=400)
 
@@ -256,7 +257,7 @@ def report_image(request):
     return JsonResponse(out)
 
 
-@area_required(GAME_PLAY)
+@area_required((GAME_PLAY, GAME_HISTORY))
 @require_GET
 def crop(request, row_id, size):
     """Serve one specimen crop belonging strictly to ``request.user``'s own OrientGameAnswer row."""
@@ -338,12 +339,12 @@ def api_review_orient_proposal(request, roi_id):
         found = orient_game_scores.orient_proposals(roi_ids=[roi.id], include_reviewed=True, only_settled=False)
         entry = found.get(roi.id)
         if entry is None:
-            return JsonResponse({"error": "There is no orientation proposal for this ROI."}, status=404)
+            return JsonResponse({"error": "There is no aspect proposal for this ROI."}, status=404)
 
         if decision == "accept":
             roi.aspect = entry["aspect"]
             roi.last_updated_by = request.user
-            roi._change_reason = "Orientation accepted from Beetle Detective"
+            roi._change_reason = "Aspect accepted from Beetle Detective"
             roi.save(update_fields=["aspect", "last_updated_by", "last_updated_at"])
             review = OrientReview.objects.create(
                 roi=roi,
@@ -385,7 +386,7 @@ def api_revert_orient_applied(request, roi_id):
         before = orient_applied.revert(roi, request.user)
     except orient_applied.RevertError as e:
         return JsonResponse(
-            {"error": orient_applied.REVERT_MESSAGES.get(e.code, "This orientation cannot be reverted.")},
+            {"error": orient_applied.REVERT_MESSAGES.get(e.code, "This aspect cannot be reverted.")},
             status=409,
         )
     return JsonResponse({

@@ -39,8 +39,7 @@
   gap: 0.625rem 0.875rem;
 }
 
-.tk-toolbar-left,
-.tk-toolbar-right {
+.tk-toolbar-left {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -249,15 +248,6 @@
   padding-left: 2rem;
 }
 
-.tk-view-switch {
-  flex-shrink: 0;
-}
-
-.tk-view-switch .tab-segment {
-  white-space: nowrap;
-  padding: 0.375rem 0.875rem;
-}
-
 /* Inline status / alert banners */
 .tk-status-row {
   display: flex;
@@ -448,17 +438,19 @@
   justify-content: center;
   width: 1.75rem;
   height: 1.75rem;
-  border-radius: 0.375rem;
-  border: 1px solid var(--color-gray-300);
-  background: #ffffff;
+  padding: 0;
+  border-radius: 9999px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   color: var(--color-gray-600);
   flex-shrink: 0;
-  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
-.tk-glossary-btn:hover {
+.tk-glossary-btn:hover,
+.tk-glossary-btn:focus-visible {
   background: var(--color-gray-100);
-  border-color: var(--color-gray-400);
   color: var(--color-gray-900);
 }
 
@@ -1065,179 +1057,6 @@
 
 .tk-runnerups-label {
   margin: 0;
-}
-
-/* Full bracketed tree view */
-.tk-tree-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.tk-tree-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.tk-tree-heading {
-  margin-bottom: 0.15rem;
-}
-
-.tk-tree-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.tk-tree-couplet {
-  border-radius: 0.75rem;
-  border: 1px solid var(--color-gray-200);
-  background: #ffffff;
-  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.04);
-  overflow: hidden;
-  scroll-margin-top: 5rem;
-  transition: border-color 180ms ease, box-shadow 180ms ease;
-}
-
-.tk-tree-couplet.is-highlighted {
-  border-color: var(--color-gray-600);
-  box-shadow: 0 0 0 2px var(--color-gray-300);
-}
-
-.tk-tree-couplet-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.65rem 1rem;
-  background: var(--color-gray-50);
-  border-bottom: 1px solid var(--color-gray-200);
-}
-
-.tk-tree-couplet-title {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: var(--color-gray-900);
-}
-
-.tk-tree-num {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.6rem;
-  padding: 0.1rem 0.4rem;
-  border-radius: 0.375rem;
-  background: var(--color-gray-200);
-  color: var(--color-gray-800);
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.tk-tree-leads {
-  display: flex;
-  flex-direction: column;
-}
-
-.tk-tree-lead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  padding: 0.7rem 1rem;
-  border-bottom: 1px solid var(--color-gray-100);
-  font-size: 0.875rem;
-}
-
-.tk-tree-lead:last-child {
-  border-bottom: 0;
-}
-
-.tk-tree-lead-text {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  min-width: 0;
-  flex: 1 1 18rem;
-  color: var(--color-gray-800);
-}
-
-.tk-tree-code {
-  font-weight: 700;
-  color: var(--color-gray-600);
-  white-space: nowrap;
-}
-
-.tk-tree-dest {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  justify-content: flex-end;
-  flex-shrink: 0;
-}
-
-.tk-jump-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.25rem 0.65rem;
-  border-radius: 0.5rem;
-  border: 1px solid var(--color-gray-300);
-  background: var(--color-gray-50);
-  color: var(--color-gray-800);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  transition: background-color 150ms ease, border-color 150ms ease;
-}
-
-.tk-jump-btn:hover {
-  background: var(--color-gray-200);
-  border-color: var(--color-gray-400);
-}
-
-.tk-species-leaf {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-weight: 600;
-  color: var(--color-gray-900);
-  text-decoration: underline;
-}
-
-.tk-species-leaf:hover {
-  color: var(--color-gray-700);
-}
-
-.tk-cluster-details {
-  font-size: 0.8125rem;
-  color: var(--color-gray-700);
-}
-
-.tk-cluster-details summary {
-  cursor: pointer;
-  font-weight: 600;
-  color: var(--color-amber-800);
-}
-
-.tk-cluster-list {
-  list-style: none;
-  margin: 0.45rem 0 0;
-  padding: 0.45rem 0.65rem;
-  border-radius: 0.5rem;
-  background: var(--color-gray-50);
-  border: 1px solid var(--color-gray-200);
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
 }
 
 /* Glossary modal internals */

@@ -4,6 +4,8 @@ from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from ..areas import AI_RECOMMEND, ANNOTATE, BOXES, VALIDATE, has_area
+from .. import scoped_access
+import uuid
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import FileResponse
 from django.db import transaction
@@ -30,12 +32,13 @@ class _RollBack(Exception):
 
 class IsStaffUser(IsAuthenticated):
     """
-    Permission class for the annotation API: the user may at least edit boxes (areas.BOXES; "edit names and
-    records" includes it). Everything beyond boxes also needs areas.ANNOTATE, checked with require_records().
+    Permission class for the annotation API: allows global box/record curators (areas.BOXES / ANNOTATE) as well as
+    active users with scoped access to their own uploaded images or assigned ImageAssets. Scoped users are strictly
+    isolated to their accessible queryset and unvalidated objects by each viewset method.
     """
     def has_permission(self, request, view):
         is_authenticated = super().has_permission(request, view)
-        return bool(is_authenticated and has_area(request.user, BOXES))
+        return bool(is_authenticated and scoped_access.can_open_annotate(request.user))
 
 
 # What someone who may only edit boxes can send for an ROI
@@ -88,8 +91,15 @@ class ImageAssetViewSet(viewsets.ModelViewSet):
     serializer_class = ImageAssetSerializer
     permission_classes = [IsStaffUser] # Required so only staff can validate/update
 
+    def get_queryset(self):
+        return scoped_access.filter_accessible_images(
+            ImageAsset.objects.filter(is_deleted=False),
+            self.request.user,
+        )
+
     def get_serializer_context(self):
         ctx = super().get_serializer_context()
+        ctx['scoped_queryset_verified'] = True
         if self.action in ('retrieve', 'update', 'partial_update'):
             ctx['include_featured_species'] = True
         return ctx
@@ -100,11 +110,18 @@ class ImageAssetViewSet(viewsets.ModelViewSet):
         instance.delete(deleted_by=self.request.user)
 
     def perform_update(self, serializer):
-        require_records(self.request)
-        if validation_change(serializer.initial_data, serializer.instance, "is_validated"):
+        user = self.request.user
+        instance = serializer.instance
+        if validation_change(serializer.initial_data, instance, "is_validated") or serializer.validated_data.get("is_validated") is True:
             require_validate(self.request)
+        if not has_area(user, ANNOTATE):
+            if not has_area(user, BOXES):
+                if not scoped_access.can_edit_image(user, instance):
+                    raise PermissionDenied("This image is validated and locked, or not assigned to you.")
+            elif not scoped_access.can_edit_image(user, instance):
+                require_records(self.request)
         # Automatically track who updated/validated the image
-        serializer.save(last_updated_by=self.request.user)
+        serializer.save(last_updated_by=user)
 
     def perform_create(self, serializer):
         require_records(self.request)
@@ -131,6 +148,8 @@ class ImageAssetViewSet(viewsets.ModelViewSet):
         if not has_area(request.user, AI_RECOMMEND):
             raise PermissionDenied("Your account cannot generate AI recommendations.")
         asset = self.get_object()
+        if not has_area(request.user, BOXES) and not scoped_access.can_edit_image(request.user, asset):
+            raise PermissionDenied("This image is validated and locked, or not assigned to you.")
         if not asset.image_file:
             return Response({'error': 'This image has no file.'}, status=400)
         lock = getattr(asset, 'active_lock', None)
@@ -159,6 +178,8 @@ class ImageAssetViewSet(viewsets.ModelViewSet):
         Called automatically by the frontend every 60 seconds.
         """
         asset = self.get_object()
+        if not scoped_access.can_lock_image(request.user, asset):
+            raise PermissionDenied("This image is validated and locked, or not assigned to you.")
         
         if hasattr(asset, 'active_lock') and asset.active_lock:
             lock = asset.active_lock
@@ -191,6 +212,8 @@ class ImageAssetViewSet(viewsets.ModelViewSet):
             - 409: Image already locked by another user (with lock details)
         """
         asset = self.get_object()
+        if not scoped_access.can_lock_image(request.user, asset):
+            raise PermissionDenied("This image is validated and locked, or not assigned to you.")
         user = request.user
 
         ImageLock.cleanup_expired_locks()
@@ -244,6 +267,8 @@ class ImageAssetViewSet(viewsets.ModelViewSet):
             - 404: No lock exists or not locked by current user
         """
         asset = self.get_object()
+        if not scoped_access.can_lock_image(request.user, asset):
+            raise PermissionDenied("This image is validated and locked, or not assigned to you.")
         user = request.user
 
         try:
@@ -297,6 +322,7 @@ class BeetlesViewSet(viewsets.ModelViewSet):
 
     def get_serializer_context(self):
         ctx = super().get_serializer_context()
+        ctx['scoped_queryset_verified'] = True
         holders = getattr(self, '_featured_holders', None)
         if holders is not None:
             ctx['featured_holders'] = holders
@@ -318,12 +344,15 @@ class BeetlesViewSet(viewsets.ModelViewSet):
             self._featured_holders = None
 
     def get_queryset(self):
-        queryset = Beetles.objects.select_related(
-            'image_asset',
-            'taxon',
-            'bbox_created_by',
-            'bbox_validated_by'
-        ).filter(is_deleted=False)
+        queryset = scoped_access.filter_accessible_beetles(
+            Beetles.objects.select_related(
+                'image_asset',
+                'taxon',
+                'bbox_created_by',
+                'bbox_validated_by',
+            ).filter(is_deleted=False),
+            self.request.user,
+        )
 
         subfamily = self.request.query_params.get('subfamily')
         if subfamily:
@@ -342,33 +371,45 @@ class BeetlesViewSet(viewsets.ModelViewSet):
         return queryset
 
     def perform_destroy(self, instance):
-        # Someone who edits boxes only may remove a box that is nothing more: no name, not validated.
-        if not has_area(self.request.user, ANNOTATE) and (instance.depicts_valid_name_id or instance.bbox_is_validated):
-            raise PermissionDenied("Your account can edit boxes only: this ROI has a name or is validated.")
-        instance.delete(deleted_by=self.request.user)
+        user = self.request.user
+        if not has_area(user, BOXES):
+            if not scoped_access.can_edit_roi(user, instance):
+                raise PermissionDenied("This ROI or image is validated and locked, or not assigned to you.")
+        elif not has_area(user, ANNOTATE) and not scoped_access.can_edit_roi(user, instance):
+            # Someone who edits boxes only may remove a box that is nothing more: no name, not validated.
+            if instance.depicts_valid_name_id or instance.bbox_is_validated:
+                raise PermissionDenied("Your account can edit boxes only: this ROI has a name or is validated.")
+        instance.delete(deleted_by=user)
 
     def perform_create(self, serializer):
         """
         Create a new bbox annotation or update an existing template beetle.
         Delegates all database writes strictly to serializer.save().
         """
-        require_box_fields_only(self.request, serializer.initial_data)
+        user = self.request.user
+        target_asset = serializer.validated_data.get('image_asset')
         if serializer.validated_data.get("bbox_is_validated") is True:
             require_validate(self.request)
+        if not has_area(user, BOXES):
+            if target_asset is None or not scoped_access.can_edit_image(user, target_asset):
+                raise PermissionDenied("You cannot create ROIs on this image (it is validated and locked, or not assigned to you).")
+        elif not has_area(user, ANNOTATE):
+            if not (target_asset is not None and scoped_access.can_edit_image(user, target_asset)):
+                require_box_fields_only(self.request, serializer.initial_data)
         # Base audit fields for any creation or update
         save_kwargs = {
-            'last_updated_by': self.request.user
+            'last_updated_by': user
         }
 
         # Determine if the payload contains bounding box geometry
         if serializer.validated_data.get('bbox_x') is not None:
             save_kwargs.update({
-                'bbox_created_by': self.request.user,
+                'bbox_created_by': user,
                 'bbox_created_at': timezone.now()
             })
 
             # Extract the resolved ImageAsset object injected by BeetlesSerializer.validate()
-            image_asset = serializer.validated_data.get('image_asset')
+            image_asset = target_asset
 
             if image_asset:
                 # 1. A "Template/Ghost" ROI (has metadata, but NULL bbox coordinates) is filled in;
@@ -377,6 +418,8 @@ class BeetlesViewSet(viewsets.ModelViewSet):
                 #    (The same rules give the classifier's boxes their metadata, see roi_defaults.py.)
                 template_beetle = roi_defaults.template_roi(image_asset)
                 if template_beetle:
+                    if not has_area(user, ANNOTATE) and template_beetle.bbox_is_validated:
+                        raise PermissionDenied("This ROI is validated and locked.")
                     serializer.instance = template_beetle
                 else:
                     save_kwargs.update(roi_defaults.inherited_fields(roi_defaults.latest_roi(image_asset)))
@@ -385,9 +428,29 @@ class BeetlesViewSet(viewsets.ModelViewSet):
         serializer.save(**save_kwargs)
 
     def perform_update(self, serializer):
-        require_box_fields_only(self.request, serializer.initial_data)
-        if validation_change(serializer.initial_data, serializer.instance, "bbox_is_validated"):
-            require_validate(self.request)
+        user = self.request.user
+        instance = serializer.instance
+        if not has_area(user, ANNOTATE):
+            if "image_asset" in serializer.validated_data:
+                new_asset = serializer.validated_data.get("image_asset")
+                if new_asset is None or new_asset.pk != instance.image_asset_id:
+                    raise PermissionDenied("You cannot move an ROI to a different image.")
+            raw_data = serializer.initial_data if isinstance(serializer.initial_data, dict) else {}
+            for asset_key in ("image_asset", "image_asset_id"):
+                if asset_key in raw_data:
+                    raw_val = raw_data.get(asset_key)
+                    if raw_val is None or str(raw_val).strip() != str(instance.image_asset_id or ""):
+                        raise PermissionDenied("You cannot move an ROI to a different image.")
+        if not has_area(user, BOXES):
+            if not scoped_access.can_edit_roi(user, instance):
+                raise PermissionDenied("This ROI or image is validated and locked, or not assigned to you.")
+            if validation_change(serializer.initial_data, instance, "bbox_is_validated") or serializer.validated_data.get("bbox_is_validated") is True:
+                require_validate(self.request)
+        else:
+            if not has_area(user, ANNOTATE) and not scoped_access.can_edit_roi(user, instance):
+                require_box_fields_only(self.request, serializer.initial_data)
+            if validation_change(serializer.initial_data, instance, "bbox_is_validated"):
+                require_validate(self.request)
         old_species_id = (serializer.instance.depicts_valid_name_id or "").strip()
         old_image_id = serializer.instance.image_asset_id
         old_beetle_id = serializer.instance.id
@@ -466,8 +529,10 @@ class BeetlesViewSet(viewsets.ModelViewSet):
         POST /api/v1/beetles/{uuid}/accept-ai-suggestion/  {"valid_species_id": "1733"}
         """
         from beetlesgallery.beetles_app.models import ModelPrediction, Taxon
-        require_records(request)
         beetle = self.get_object()
+        is_global_annotator = has_area(request.user, ANNOTATE)
+        if not is_global_annotator and not scoped_access.can_edit_roi(request.user, beetle):
+            raise PermissionDenied("Your account cannot edit names on this ROI.")
         lock = ImageLock.objects.filter(image_asset_id=beetle.image_asset_id).select_related('locked_by').first()
         if lock and lock.locked_by_id != request.user.id and not lock.is_expired():
             return Response({'error': f'{lock.locked_by.username} is editing this image.'},
@@ -483,7 +548,7 @@ class BeetlesViewSet(viewsets.ModelViewSet):
             return Response({'error': 'That species is not in the species list.'}, status=status.HTTP_400_BAD_REQUEST)
         old_species_id = (beetle.depicts_valid_name_id or '').strip()
         beetle.depicts_valid_name_id = species
-        beetle.label_source = Beetles.LabelSource.EXPERT
+        beetle.label_source = Beetles.LabelSource.EXPERT if is_global_annotator else Beetles.LabelSource.COMMUNITY
         beetle.label_source_detail = f'IBBI-AI suggestion accepted by {request.user.username}'[:255]
         beetle.last_updated_by = request.user
         beetle._name_by_hand = True   # a curator's choice always shows (identification.py)
@@ -504,11 +569,57 @@ class BeetlesViewSet(viewsets.ModelViewSet):
             return Response({"error": "Expected a list of objects."}, status=status.HTTP_400_BAD_REQUEST)
 
         # 1. Extract IDs and map existing instances from the database
-        ids = [item.get('id') for item in data if item.get('id')]
-        instances = Beetles.objects.filter(id__in=ids, is_deleted=False).select_related(
-            'image_asset', 'taxon', 'bbox_created_by', 'bbox_validated_by'
-        )
-        instance_map = {str(inst.id): inst for inst in instances}
+        is_global_boxer = has_area(request.user, BOXES)
+        if not is_global_boxer:
+            requested_ids = []
+            seen_ids = set()
+            for item in data:
+                if not isinstance(item, dict) or not item.get('id'):
+                    return Response({"error": "Each item must be an object with an id."}, status=status.HTTP_400_BAD_REQUEST)
+                try:
+                    parsed_id = uuid.UUID(str(item.get('id')).strip())
+                except (ValueError, TypeError, AttributeError):
+                    return Response({"error": "Invalid ROI id in batch."}, status=status.HTTP_400_BAD_REQUEST)
+                if parsed_id not in seen_ids:
+                    seen_ids.add(parsed_id)
+                    requested_ids.append(parsed_id)
+            instances = list(
+                Beetles.objects.filter(id__in=requested_ids, is_deleted=False).select_related(
+                    'image_asset', 'taxon', 'bbox_created_by', 'bbox_validated_by'
+                )
+            )
+            instance_map = {str(inst.id): inst for inst in instances}
+            if len(instance_map) != len(requested_ids):
+                return Response(
+                    {"error": "One or more ROIs are unavailable or not assigned to you. Nothing was saved."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            for item in data:
+                inst = instance_map.get(str(uuid.UUID(str(item.get('id')).strip())))
+                if inst is None or not scoped_access.can_edit_roi(request.user, inst):
+                    return Response(
+                        {"error": "One or more ROIs are validated and locked, or not assigned to you. Nothing was saved."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+                if validation_change(item, inst, "bbox_is_validated") or item.get("bbox_is_validated") is True:
+                    return Response(
+                        {"error": "Your account cannot validate records. Nothing was saved."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+                for asset_key in ("image_asset", "image_asset_id"):
+                    if asset_key in item:
+                        raw_val = item.get(asset_key)
+                        if raw_val is None or str(raw_val).strip() != str(inst.image_asset_id or ""):
+                            return Response(
+                                {"error": "You cannot move an ROI to a different image. Nothing was saved."},
+                                status=status.HTTP_403_FORBIDDEN,
+                            )
+        else:
+            ids = [item.get('id') for item in data if isinstance(item, dict) and item.get('id')]
+            instances = Beetles.objects.filter(id__in=ids, is_deleted=False).select_related(
+                'image_asset', 'taxon', 'bbox_created_by', 'bbox_validated_by'
+            )
+            instance_map = {str(inst.id): inst for inst in instances}
 
         saved_instances = []
         invalid = None
@@ -516,7 +627,12 @@ class BeetlesViewSet(viewsets.ModelViewSet):
             # 2. Open a single database transaction
             with transaction.atomic():
                 for item in data:
-                    inst = instance_map.get(str(item.get('id')))
+                    raw_id = item.get('id') if isinstance(item, dict) else None
+                    if not is_global_boxer and raw_id is not None:
+                        key_id = str(uuid.UUID(str(raw_id).strip()))
+                    else:
+                        key_id = str(raw_id).strip().lower() if raw_id is not None else ''
+                    inst = instance_map.get(key_id)
                     if inst:
                         # 3. Initialize serializer with partial=True for sparse updates
                         serializer = self.get_serializer(inst, data=item, partial=True)
@@ -568,7 +684,10 @@ class BeetlesViewSet(viewsets.ModelViewSet):
         ordering = request.GET.get('ordering', 'newest')
         search = request.GET.get('search', '').strip()
 
-        beetles_qs = Beetles.objects.filter(is_deleted=False)
+        beetles_qs = scoped_access.filter_accessible_beetles(
+            Beetles.objects.filter(is_deleted=False),
+            request.user,
+        )
 
         if search:
             q_obj, _ = build_query_q(search)
@@ -585,10 +704,13 @@ class BeetlesViewSet(viewsets.ModelViewSet):
         if active_filters:
             beetles_qs = filter_beetles_queryset(beetles_qs, active_filters, None, None, None, None)
 
-        # Enforce is_deleted=False across the board
+        # Enforce is_deleted=False and scoped visibility across the board
         valid_image_ids = beetles_qs.filter(is_deleted=False).values('image_asset_id')
 
-        base_image_qs = ImageAsset.objects.filter(id__in=valid_image_ids, is_deleted=False)
+        base_image_qs = scoped_access.filter_accessible_images(
+            ImageAsset.objects.filter(id__in=valid_image_ids, is_deleted=False),
+            request.user,
+        )
 
         # Game label proposals waiting for a curator (game_queue): only build the full database-wide
         # queue when filtering or sorting by it; otherwise read the cache or scope to the current page.
@@ -694,6 +816,7 @@ class BeetlesViewSet(viewsets.ModelViewSet):
         if queue is None:
             queue = self._page_game_proposals(page_images)
 
+        is_global_boxer = has_area(request.user, BOXES)
         images = []
         for img in page_images:
             lock_info = None
@@ -721,6 +844,7 @@ class BeetlesViewSet(viewsets.ModelViewSet):
                 'annotation_count': img.roi_count,
                 'has_unvalidated_boxes': img.has_unvalidated_boxes,
                 'is_validated': img.is_validated,
+                'can_edit': True if is_global_boxer else (not img.is_validated),
                 'species_name': species_name,
                 'created_at': img.created_at.isoformat() if img.created_at else None,
                 'lock': lock_info,

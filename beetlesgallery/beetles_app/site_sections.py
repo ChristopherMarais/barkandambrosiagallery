@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from django.urls import reverse
 
 from .areas import (
-    ACCESS_REQUESTS, AI_IDENTIFY, AI_KEY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, GAME_ADMIN,
+    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, GAME_ADMIN,
     GAME_EXPERTISE, GAME_HISTORY, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, LOAD_DATA, MY_DATA, NOTICE,
     PREDICTIONS, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD, has_area,
 )
@@ -37,6 +37,13 @@ def may_open(user, rule):
     `access` (or the tab or section itself): "everyone", "account" (signed in), "superuser", an area key (has_area,
     as @area_required), or a tuple of area keys of which any one is enough.
     """
+    if isinstance(rule, Tab):
+        if rule.url_name == "tool_annotate":
+            from . import scoped_access
+            return has_area(user, BOXES) or scoped_access.has_any_scoped_image_access(user, cached=True)
+        if rule.url_name == "taxonomy_edit":
+            from . import scoped_access
+            return any(has_area(user, key) for key in TAXONOMY_EDIT_AREAS) or scoped_access.has_any_taxon_assignment(user, cached=True)
     rule = getattr(rule, "access", rule)
     if rule == EVERYONE:
         return True
@@ -66,6 +73,7 @@ class Section:
     tabs: tuple = ()
     in_menu: bool = True  # Images, Taxonomy, AI and the game; Account sits in the menus' footer instead
     access: object = EVERYONE   # who sees the section in the menus and on the home page (may_open)
+    sidebar_submenu: bool = True  # False for Play: clicking Play goes straight to the game home screen
 
     @property
     def url_name(self):
@@ -92,7 +100,7 @@ SECTIONS = (
     )),
     Section("ai", "AI identification", "fi-rr-sparkles", "Identify a beetle from a photo with IBBI-AI.", (
         Tab("identify", "Identify", "tool_classify", ("/tools/classify/",), AI_IDENTIFY),
-        Tab("key", "Key", "ai_key", ("/tools/key/",), AI_KEY),
+        Tab("key", "Key", "ai_key", ("/tools/key/",), SUPERUSER),
         Tab("predictions", "Data", "upload_predictions", ("/tools/predictions/",), PREDICTIONS),
     )),
     # Play (Beetle Detective): sidebar says "Play"; tabs at the top switch between Play, Statistics, Unlocks,
@@ -104,7 +112,7 @@ SECTIONS = (
         Tab("expertise", "Expertise", "game_expertise", ("/game/expertise/",), GAME_EXPERTISE),
         Tab("history", "History", "game_history", ("/game/history/", "/game/rounds/"), GAME_HISTORY),
         Tab("settings", "Settings", "game_settings", ("/game/settings/", "/game/scoring/"), GAME_ADMIN),
-    )),
+    ), sidebar_submenu=False),
     # Signed out, the menus show Sign in here instead (the login and sign-up pages live under /accounts/ too)
     Section("account", "Account & settings", "fi-rr-user", "", (
         Tab("account", "Profile", "my_account", ("/accounts/",), ACCOUNT),
@@ -176,10 +184,10 @@ def menu_sections(user):
 def section_menu_tabs(section, user, path="", context=None):
     """
     The direct sub-tab links for `section` in the sidebar hover flyout and mobile drawer: a list of
-    {"key", "label", "url", "current", "testid", "badge"} when at least two tabs are permitted for `user`,
-    or [] when fewer than two tabs are visible (matching section_tabs).
+    {"key", "label", "url", "current", "testid", "badge"} when the section enables a sidebar submenu
+    and at least two tabs are permitted for `user`, or [] otherwise (matching section_tabs).
     """
-    if section is None:
+    if section is None or not section.sidebar_submenu:
         return []
     tabs = visible_tabs(section, user)
     if len(tabs) < 2:

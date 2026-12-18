@@ -91,7 +91,7 @@ class TwoColumnPageTests(SimpleTestCase):
         page, lg = self.check("game_round_review.html", "#review", "rv-cols", "rv-side", "rv-main")
         side, main = page.index('<div class="rv-side">'), page.index('<div class="rv-main">')
         self.assertTrue(side < page.index('data-testid="review-summary"') < main)
-        for right in ('data-testid="review-toc"', '<ul id="items"', 'data-testid="correct-group"', ">Keep playing</a>"):
+        for right in ('data-testid="review-toc"', '<ul id="items"', 'data-testid="correct-group"'):
             self.assertLess(main, page.index(right), right)
         self.assertIn("#review :is(#items, #items-correct) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));", lg)
         # in a half-width card the buttons keep one line

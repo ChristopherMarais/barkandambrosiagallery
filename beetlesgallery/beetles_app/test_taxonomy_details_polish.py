@@ -392,6 +392,9 @@ class MorphologyGlossaryDialogTests(KnowledgeCase):
         info_rule = re.search(r"\.kg-section-info-btn\s*\{([^}]*)\}", css)
         self.assertIsNotNone(info_rule)
         self.assertIn("color: #374151;", info_rule.group(1))
+        self.assertIn("border: 0;", info_rule.group(1))
+        self.assertIn("background: transparent;", info_rule.group(1))
+        self.assertIn("box-shadow: none;", info_rule.group(1))
         info_icon_rule = re.search(r"\.kg-section-info-btn i\s*\{([^}]*)\}", css)
         self.assertIsNotNone(info_icon_rule)
         self.assertIn("color: #374151;", info_icon_rule.group(1))
@@ -918,13 +921,15 @@ class GlanceOnlyOpenAndTaxonomyDetailsPlacementTests(KnowledgeCase):
             browser_html.index('id="synonyms-section"'),
         )
 
-        # In the species facts panel, only At a glance starts open; all other <details> start closed
+        # In the species facts panel, only Summary starts open; all other <details> start closed
         panel_html = self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"}).content.decode()
         open_details = [
             tag for tag in re.findall(r"<details\b[^>]*>", panel_html) if re.search(r"\bopen\b", tag)
         ]
         self.assertEqual(len(open_details), 1)
         self.assertIn('data-testid="glance-collapsible"', open_details[0])
+        self.assertIn('<span class="kg-collapsible-title">Summary</span>', panel_html)
+        self.assertNotIn("At a glance", panel_html)
 
         # loadTaxonFacts rescues both collapsibles AFTER element (never before), places them after glance when present,
         # and prepends them to .kg when glance is absent

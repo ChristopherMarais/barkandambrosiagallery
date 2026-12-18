@@ -130,6 +130,7 @@ class Command(BaseCommand):
         dry_run = opts["dry_run"]
 
         batch_id = opts.get("batch_id")
+        batch = None
         history_user = None
         reason = None
         if batch_id:
@@ -229,6 +230,9 @@ class Command(BaseCommand):
                 image_defaults["is_validated"] = _to_bool(row.get("is_validated")) or False
                 if history_user:
                     image_defaults["last_updated_by"] = history_user
+                    image_defaults["added_by"] = history_user
+                if batch is not None:
+                    image_defaults["upload_batch"] = batch
 
 
                 # B. Fields that belong to Beetles

@@ -608,9 +608,13 @@ class KeyCachingWarmAndFirstPaintTests(PageBehaviourCase):
         self.assertEqual(embedded["remaining_count"], 4)
         self.assertIsNotNone(embedded["couplet"])
 
-        # Tree view or candidate-subset handoff does NOT embed #tk-initial-step
+        # Legacy ?view=tree query param is ignored (Full tree UI removed) and still embeds #tk-initial-step
         tree_resp = self.client.get(url, {"view": "tree"})
-        self.assertNotIn('id="tk-initial-step"', tree_resp.content.decode("utf-8"))
+        tree_html = tree_resp.content.decode("utf-8")
+        self.assertIn('id="tk-initial-step"', tree_html)
+        self.assertNotIn('id="tk-tree-view"', tree_html)
+        self.assertNotIn('id="tk-mode-tree"', tree_html)
+        # Candidate-subset handoff does NOT embed #tk-initial-step
         cand_resp = self.client.get(url, {"candidates": "CKEY-1,CKEY-2"})
         self.assertNotIn('id="tk-initial-step"', cand_resp.content.decode("utf-8"))
 

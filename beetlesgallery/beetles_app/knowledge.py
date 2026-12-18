@@ -17,7 +17,7 @@ from django.db.models.functions import Cast, Coalesce
 from django.urls import reverse
 from django.utils.http import urlencode
 
-from . import fact_game_rules, image_previews
+from . import fact_game_rules, image_previews, scoped_access
 from .fact_game_models import FactGameAnswer
 from .knowledge_edits import LIVE, facts_of, put_on, waiting
 from .knowledge_glance import LOOKS, LOOKS_ORDER, OCEAN, TOP, main, split_name
@@ -2008,7 +2008,8 @@ def sections(subject, user, editing=False, species=None):
         ("traits", "morphology", sorted_in[S.TRAITS] or shared_trait_items),
         ("keys", "identification keys", keys),
         ("dna", "Genetic resources", sorted_in[S.DNA])) if not has]
-    allowed_edit_sections = editable_sections(user) if editing else set()
+    validatable_edit_sections = editable_sections(user) if editing else set()
+    allowed_edit_sections = scoped_access.editable_sections_for_subject(user, subject) if editing else set()
     can_add_any = bool(allowed_edit_sections & {one.section for one in ADDABLE})
     facts_by_id = {f.pk: f for f in facts}
     return {
@@ -2026,7 +2027,7 @@ def sections(subject, user, editing=False, species=None):
         "dna": dna, "keys": keys, "described": described,
         "n_works": n_works, "publications_url": publications_url, "conflicts": differ, "gaps": gaps, "shown": SHOWN,
         "n_voted": n_voted, "opened": opened(subject), "editing": editing, "n_waiting": waiting(subject),
-        "editable_sections": allowed_edit_sections, "can_add_any": can_add_any,
+        "editable_sections": allowed_edit_sections, "validatable_sections": validatable_edit_sections, "can_add_any": can_add_any,
     }
 
 

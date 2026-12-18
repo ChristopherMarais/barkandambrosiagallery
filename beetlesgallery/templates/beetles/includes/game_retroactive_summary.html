@@ -32,25 +32,27 @@
 {% endif %}
     <p class="text-xs text-gray-500">Points added or adjusted after curators or community consensus validated your earlier answers.</p>
 
-    <ul class="border border-gray-200 rounded-lg divide-y divide-gray-100 bg-white">
-      {% for s in retro_summary.sources %}
-      <li class="px-3.5 py-2.5 flex items-center justify-between gap-3" data-testid="retro-source-{{ s.key }}">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <i class="fi {{ s.icon }} text-gray-500 shrink-0" aria-hidden="true"></i>
-          <div class="min-w-0">
-            <div class="text-sm font-medium text-gray-900">{{ s.label }}</div>
-            <div class="text-xs text-gray-500">{{ s.detail }}</div>
+    <div class="p-3 bg-gray-50 border border-gray-200 rounded-xl" data-testid="retro-points-chart">
+      <div class="card-label mb-2">Points from validation</div>
+      <div class="space-y-1.5">
+        {% for s in retro_summary.sources %}
+        <div class="flex items-center gap-2 text-xs" data-testid="retro-source-{{ s.key }}" title="{{ s.detail }} ({{ s.count|digit_groups_text }} validated)">
+          <span class="inline-flex items-center gap-1.5 shrink-0 text-gray-700 truncate" style="width: clamp(8.5rem, 34%, 11.5rem);">
+            <i class="fi {{ s.icon }} text-gray-500 shrink-0" aria-hidden="true"></i>
+            <span class="truncate">{{ s.label }}</span>
+          </span>
+          <div class="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
+            {% if s.bar_width_pct %}
+            <div class="h-full rounded-full {% if s.is_top %}bg-green-700{% else %}bg-green-500{% endif %}" data-testid="retro-bar-{{ s.key }}" style="width: {{ s.bar_width_pct }}%"></div>
+            {% endif %}
           </div>
+          <span class="tabular-nums whitespace-nowrap text-right w-24 shrink-0 {% if s.points > 0 %}text-green-700 font-semibold{% elif s.points < 0 %}text-red-700 font-semibold{% else %}text-gray-700{% endif %}">
+            {% if s.points > 0 %}+{{ s.points|digit_groups }}{% elif s.points < 0 %}&minus;{{ s.abs_points|digit_groups }}{% else %}0{% endif %} pt{{ s.abs_points|pluralize }} <span class="font-normal text-gray-500">({{ s.share_pct }}%)</span>
+          </span>
         </div>
-        <div class="text-right shrink-0">
-          <div class="text-sm font-semibold tabular-nums {% if s.points > 0 %}text-green-700{% elif s.points < 0 %}text-red-700{% else %}text-gray-500{% endif %}">
-            {% if s.points > 0 %}+{{ s.points|digit_groups }}{% elif s.points < 0 %}&minus;{{ s.abs_points|digit_groups }}{% else %}0{% endif %} pt{{ s.abs_points|pluralize }}
-          </div>
-          <div class="text-xs text-gray-500 tabular-nums">{{ s.count|digit_groups }} validated</div>
-        </div>
-      </li>
-      {% endfor %}
-    </ul>
+        {% endfor %}
+      </div>
+    </div>
 
     {% if retro_summary.recent_beetles %}
     <div data-testid="retro-recent-beetles">

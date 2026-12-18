@@ -9,6 +9,7 @@
   <p class="text-gray-600 mb-6">
     Every switch decides who may use one part of the site. Its default says who has it without asking.
     To give a switch to one person, or take it away, click their name. Superusers always have everything.
+    Jump to <a href="#assignments" class="underline hover:text-black">scoped assignments</a> to assign specific images or taxonomy branches.
   </p>
 
   {% if question %}
@@ -146,5 +147,724 @@
   {% else %}
   {% include "beetles/includes/empty_state.html" with icon="fi-rr-time-past" text="No changes yet. Every change to a switch will be listed here." compact=True %}
   {% endif %}
+
+  {# --- SCOPED ASSIGNMENTS (Images & Per-Taxon-Branch Facts) --- #}
+  <div id="assignments" class="mt-12" data-testid="access-assignments-section">
+    <h2 class="section-heading">Scoped assignments</h2>
+    <p class="text-sm text-gray-600 mb-6">
+      Grant contributors editing access to specific unvalidated images or taxonomic branches without giving global curator switches.
+    </p>
+
+    {# 1. Image assignments #}
+    <div class="mb-10" data-testid="access-image-assignments">
+      <h3 class="text-base font-semibold text-gray-900 mb-3">Image assignments</h3>
+      {% if image_assignment_summaries %}
+      <div class="rounded-xl border border-gray-200 bg-white mb-6">
+        <table class="table-cards w-full text-sm" data-testid="image-assignments-table">
+          <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+            <tr>
+              <th class="px-4 py-2">Person</th>
+              <th class="px-4 py-2">Assigned images</th>
+              <th class="px-4 py-2">Uploaded images</th>
+              <th class="px-4 py-2">Latest note</th>
+              <th class="px-4 py-2 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            {% for row in image_assignment_summaries %}
+            <tr data-testid="image-assignment-user-row" data-user-id="{{ row.user.id }}">
+              <td class="px-4 py-2" data-label="Person">
+                <a href="{% url 'my_account' %}?edit={{ row.user.id }}" class="font-semibold text-gray-900 underline decoration-gray-300 underline-offset-2">{{ row.user.username }}</a>{% if not row.user.is_active %} <span class="text-xs text-gray-500">(switched off)</span>{% endif %}
+              </td>
+              <td class="px-4 py-2 text-gray-700" data-label="Assigned images">
+                {% if row.assigned_total %}
+                  <span class="font-semibold text-gray-900">{{ row.assigned_total|digit_groups }}</span>
+                  <span class="text-xs text-gray-500">({{ row.assigned_editable|digit_groups }} editable, {{ row.assigned_validated|digit_groups }} validated)</span>
+                {% else %}
+                  <span class="text-gray-500">0</span>
+                {% endif %}
+              </td>
+              <td class="px-4 py-2 text-gray-700" data-label="Uploaded images">
+                {% if row.uploaded_total %}
+                  <span class="font-semibold text-gray-900">{{ row.uploaded_total|digit_groups }}</span>
+                  <span class="text-xs text-gray-500">({{ row.uploaded_editable|digit_groups }} editable)</span>
+                {% else %}
+                  <span class="text-gray-500">0</span>
+                {% endif %}
+              </td>
+              <td class="px-4 py-2 text-gray-600" data-label="Latest note">{{ row.latest_note|dash }}</td>
+              <td class="px-4 py-2 text-right whitespace-nowrap" data-label="Actions">
+                {% if row.assigned_total %}
+                <div class="inline-flex flex-wrap items-center justify-end gap-2">
+                  <button type="button"
+                          class="btn-secondary text-xs px-3 py-1.5 access-inspect-btn"
+                          data-testid="inspect-user-images-{{ row.user.id }}"
+                          data-user-id="{{ row.user.id }}"
+                          data-username="{{ row.user.username }}"
+                          data-images-url="{% url 'scoped_user_images' user_id=row.user.id %}">
+                    Inspect
+                  </button>
+                  <form method="post" action="{% url 'scoped_revoke_images' %}" class="inline"
+                        onsubmit="return confirm('Revoke all assigned images for {{ row.user.username|escapejs }}?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="user_id" value="{{ row.user.id }}">
+                    <input type="hidden" name="revoke_all" value="1">
+                    <button type="submit" class="btn-secondary text-xs px-3 py-1.5" data-testid="revoke-all-images-{{ row.user.id }}">Revoke all</button>
+                  </form>
+                </div>
+                {% else %}
+                <span class="text-xs text-gray-500">Own uploads only</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="mb-6">
+        {% include "beetles/includes/empty_state.html" with icon="fi-rr-images" text="No users have assigned or uploaded images yet." compact=True %}
+      </div>
+      {% endif %}
+
+      <div class="card" data-testid="access-assign-images-form">
+        <h4 class="card-label mb-3">Assign images</h4>
+        <form method="post" action="{% url 'scoped_assign_images' %}" class="space-y-4">
+          {% csrf_token %}
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label class="block text-sm font-semibold text-gray-700">
+              Active user
+              <select name="user_id" required class="select-chevron mt-1 block h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
+                <option value="">Choose an active user</option>
+                {% for u in assignable_users %}
+                <option value="{{ u.id }}">{{ u.username }}{% if u.email %} ({{ u.email }}){% endif %}</option>
+                {% endfor %}
+              </select>
+            </label>
+
+            <label class="block text-sm font-semibold text-gray-700">
+              Image source
+              <select id="assign-images-mode" name="mode" class="select-chevron mt-1 block h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
+                <option value="batch">Upload batch</option>
+                <option value="ids">Image UUID list</option>
+                <option value="criteria">Institution or taxon filter</option>
+              </select>
+            </label>
+          </div>
+
+          <div data-assign-mode-panel="batch" class="space-y-1">
+            <label for="assign-upload-batch" class="block text-sm font-semibold text-gray-700">Upload batch</label>
+            <select id="assign-upload-batch" name="upload_batch_id" class="select-chevron block h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800">
+              <option value="">Choose an upload batch</option>
+              {% for batch in upload_batches %}
+              <option value="{{ batch.id }}">{{ batch.original_filename }} ({{ batch.live_image_count|digit_groups_text }} image{{ batch.live_image_count|pluralize }}{% if batch.uploaded_by %}, {{ batch.uploaded_by.username }}{% endif %}, {{ batch.created_at|date:"j M Y" }})</option>
+              {% endfor %}
+            </select>
+            {% if not upload_batches %}
+            <p class="text-xs text-gray-500">No imported upload batches with live images are available yet.</p>
+            {% endif %}
+          </div>
+
+          <div data-assign-mode-panel="ids" class="hidden space-y-1">
+            <label for="assign-image-ids" class="block text-sm font-semibold text-gray-700">Image UUIDs</label>
+            <textarea id="assign-image-ids" name="image_asset_ids_text" rows="3"
+                      placeholder="Paste one or more Image Asset UUIDs separated by commas or new lines"
+                      class="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-mono text-gray-900"></textarea>
+            <p class="text-xs text-gray-500">Up to {{ max_bulk_assign_images|digit_groups }} live images per request. Invalid or soft-deleted IDs are skipped safely.</p>
+          </div>
+
+          <div data-assign-mode-panel="criteria" class="hidden space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <label class="block text-sm font-semibold text-gray-700">
+                Institution (optional)
+                <select name="institution" class="select-chevron mt-1 block h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
+                  <option value="">Any institution</option>
+                  {% for inst in assignment_institutions %}
+                  <option value="{{ inst }}">{{ inst }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+
+              <label class="block text-sm font-semibold text-gray-700">
+                Taxon rank (optional)
+                <select id="criteria-taxon-rank" name="taxon_rank" class="select-chevron mt-1 block h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
+                  {% for rank_val, rank_label in taxon_rank_choices %}
+                  <option value="{{ rank_val }}" {% if rank_val == "genus" %}selected{% endif %}>{{ rank_label }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+
+              <div class="relative">
+                <label for="criteria-taxon-search" class="block text-sm font-semibold text-gray-700">Taxon value (optional)</label>
+                <input type="text" id="criteria-taxon-search" autocomplete="off"
+                       placeholder="Search genus, tribe, subfamily or species"
+                       class="mt-1 block h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800">
+                <input type="hidden" id="criteria-taxon-value" name="taxon_value" value="">
+                <div id="criteria-taxon-results" class="hidden absolute left-0 right-0 top-full z-40 mt-1 max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg"></div>
+              </div>
+            </div>
+            <label class="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+              <input type="checkbox" name="unvalidated_only" value="1" checked class="h-4 w-4 rounded-sm border-gray-300 accent-gray-600">
+              <span>Unvalidated images only</span>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+            <label class="block text-sm font-semibold text-gray-700">
+              Note (optional)
+              <input type="text" name="note" maxlength="255" placeholder="e.g. Curate batch 14"
+                     class="mt-1 block h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
+            </label>
+            <div class="flex justify-end">
+              <button type="submit" class="btn-primary">Assign images</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    {# 2. Taxonomy branch assignments #}
+    <div class="mb-10" data-testid="access-taxon-assignments">
+      <h3 class="text-base font-semibold text-gray-900 mb-3">Taxonomy branch assignments</h3>
+      {% if taxon_assignments %}
+      <div class="rounded-xl border border-gray-200 bg-white mb-6">
+        <table class="table-cards w-full text-sm" data-testid="taxon-assignments-table">
+          <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+            <tr>
+              <th class="px-4 py-2">Person</th>
+              <th class="px-4 py-2">Taxon branch</th>
+              <th class="px-4 py-2">Allowed sections</th>
+              <th class="px-4 py-2">Note</th>
+              <th class="px-4 py-2">Assigned</th>
+              <th class="px-4 py-2 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            {% for ta in taxon_assignments %}
+            <tr data-testid="taxon-assignment-row" data-assignment-id="{{ ta.id }}">
+              <td class="px-4 py-2" data-label="Person">
+                <a href="{% url 'my_account' %}?edit={{ ta.user.id }}" class="font-semibold text-gray-900 underline decoration-gray-300 underline-offset-2">{{ ta.user.username }}</a>
+              </td>
+              <td class="px-4 py-2 text-gray-900" data-label="Taxon branch">
+                <span class="text-xs font-semibold uppercase tracking-wide text-gray-500">{{ ta.rank_label }}:</span>
+                {% if ta.is_italic %}<i>{{ ta.taxon_display }}</i>{% else %}{{ ta.taxon_display }}{% endif %}
+              </td>
+              <td class="px-4 py-2 text-gray-700" data-label="Allowed sections">{{ ta.sections_display }}</td>
+              <td class="px-4 py-2 text-gray-600" data-label="Note">{{ ta.note|dash }}</td>
+              <td class="px-4 py-2 whitespace-nowrap text-gray-600" data-label="Assigned">
+                {{ ta.assigned_at|date:"j M Y H:i" }}{% if ta.assigned_by %} by {{ ta.assigned_by.username }}{% endif %}
+              </td>
+              <td class="px-4 py-2 text-right whitespace-nowrap" data-label="Actions">
+                <form method="post" action="{% url 'scoped_revoke_taxon' assignment_id=ta.id %}" class="inline">
+                  {% csrf_token %}
+                  <button type="submit" class="btn-secondary text-xs px-3 py-1.5" data-testid="revoke-taxon-{{ ta.id }}">Revoke</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="mb-6">
+        {% include "beetles/includes/empty_state.html" with icon="fi-rr-sitemap" text="No taxonomy branch assignments yet." compact=True %}
+      </div>
+      {% endif %}
+
+      <div class="card" data-testid="access-assign-taxon-form">
+        <h4 class="card-label mb-3">Assign taxon branch</h4>
+        <form method="post" action="{% url 'scoped_assign_taxon' %}" class="space-y-4">
+          {% csrf_token %}
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <label class="block text-sm font-semibold text-gray-700">
+              Active user
+              <select name="user_id" required class="select-chevron mt-1 block h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
+                <option value="">Choose an active user</option>
+                {% for u in assignable_users %}
+                <option value="{{ u.id }}">{{ u.username }}{% if u.email %} ({{ u.email }}){% endif %}</option>
+                {% endfor %}
+              </select>
+            </label>
+
+            <label class="block text-sm font-semibold text-gray-700">
+              Rank
+              <select id="taxon-assign-rank" name="rank" required class="select-chevron mt-1 block h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
+                {% for rank_val, rank_label in taxon_rank_choices %}
+                <option value="{{ rank_val }}" {% if rank_val == "genus" %}selected{% endif %}>{{ rank_label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+
+            <div class="relative">
+              <label for="taxon-assign-search" class="block text-sm font-semibold text-gray-700">Taxon</label>
+              <input type="text" id="taxon-assign-search" autocomplete="off" required
+                     placeholder="Type to search valid taxa"
+                     class="mt-1 block h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800">
+              <input type="hidden" id="taxon-assign-value" name="taxon_value" value="">
+              <div id="taxon-assign-results" class="hidden absolute left-0 right-0 top-full z-40 mt-1 max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg"></div>
+            </div>
+          </div>
+
+          <fieldset class="space-y-2">
+            <legend class="text-sm font-semibold text-gray-700">Allowed fact sections (optional)</legend>
+            <div class="flex flex-wrap gap-3">
+              {% for sec_val, sec_label in fact_section_choices %}
+              <label class="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 text-sm text-gray-800 cursor-pointer">
+                <input type="checkbox" name="sections" value="{{ sec_val }}" class="h-4 w-4 rounded-sm border-gray-300 accent-gray-600">
+                <span>{{ sec_label }}</span>
+              </label>
+              {% endfor %}
+            </div>
+            <p class="text-xs text-gray-500">Leave all unchecked to allow editing in every fact section within this branch.</p>
+          </fieldset>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+            <label class="block text-sm font-semibold text-gray-700">
+              Note (optional)
+              <input type="text" name="note" maxlength="255" placeholder="e.g. Ipini host review"
+                     class="mt-1 block h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
+            </label>
+            <div class="flex justify-end">
+              <button type="submit" class="btn-primary">Assign taxon branch</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    {# 3. Recent assignment changes #}
+    <div data-testid="access-assignment-audit">
+      <h3 class="text-base font-semibold text-gray-900 mb-3">Recent assignment changes</h3>
+      {% if assignment_audit_logs %}
+      <div class="rounded-xl border border-gray-200 bg-white">
+        <table class="table-cards w-full text-sm" data-testid="assignment-audit-table">
+          <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+            <tr>
+              <th class="px-4 py-2">When</th>
+              <th class="px-4 py-2">By</th>
+              <th class="px-4 py-2">For</th>
+              <th class="px-4 py-2">Action</th>
+              <th class="px-4 py-2">Count</th>
+              <th class="px-4 py-2">Summary</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            {% for entry in assignment_audit_logs %}
+            <tr data-testid="assignment-audit-row">
+              <td class="px-4 py-2 whitespace-nowrap text-gray-600" data-label="When">{{ entry.created_at|date:"j M Y H:i" }}</td>
+              <td class="px-4 py-2 text-gray-600" data-label="By">{% if entry.actor %}{{ entry.actor.username }}{% else %}{{ ""|dash }}{% endif %}</td>
+              <td class="px-4 py-2 text-gray-900" data-label="For">{% if entry.target_user %}{{ entry.target_user.username }}{% else %}{{ ""|dash }}{% endif %}</td>
+              <td class="px-4 py-2 text-gray-700" data-label="Action">{{ entry.get_action_display }}</td>
+              <td class="px-4 py-2 text-gray-700" data-label="Count">{{ entry.count|digit_groups }}</td>
+              <td class="px-4 py-2 text-gray-700" data-label="Summary">{{ entry.summary }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      {% include "beetles/includes/empty_state.html" with icon="fi-rr-time-past" text="No assignment changes yet. Every grant and revocation will be listed here." compact=True %}
+      {% endif %}
+    </div>
+  </div>
+
+  {# Inspect Assigned Images Dialog #}
+  <dialog id="access-inspect-dialog" class="page-info-dialog" data-testid="access-inspect-dialog" aria-labelledby="access-inspect-title">
+    <div class="page-info-head">
+      <h2 id="access-inspect-title" class="page-info-title">Assigned images</h2>
+      <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close"><i class="fi fi-rr-cross text-xs" aria-hidden="true"></i></button>
+    </div>
+    <div class="page-info-body space-y-3">
+      <div id="access-inspect-summary" class="text-sm text-gray-600"></div>
+      <div id="access-inspect-feedback" class="hidden rounded-lg border px-3 py-2 text-sm" role="status"></div>
+      <div id="access-inspect-list" class="divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white"></div>
+      <div id="access-inspect-pager" class="hidden flex items-center justify-between gap-2 pt-2">
+        <button type="button" id="access-inspect-prev" class="btn-secondary text-xs px-3 py-1.5">Previous</button>
+        <span id="access-inspect-page-label" class="text-xs text-gray-600"></span>
+        <button type="button" id="access-inspect-next" class="btn-secondary text-xs px-3 py-1.5">Next</button>
+      </div>
+    </div>
+    <div class="page-info-foot">
+      <button type="button" id="access-inspect-revoke-all" class="btn-secondary hidden">Revoke all</button>
+      <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
+    </div>
+  </dialog>
 </section>
+
+<script>
+(function () {
+  const TAXON_SEARCH_URL = "{% url 'scoped_taxon_search' %}";
+  const REVOKE_IMAGES_URL = "{% url 'scoped_revoke_images' %}";
+
+  function getCsrfToken() {
+    const input = document.querySelector('#assignments input[name="csrfmiddlewaretoken"]');
+    return input ? input.value : '';
+  }
+
+  function safeSameOriginUrl(raw) {
+    if (!raw) return '';
+    try {
+      const parsed = new URL(raw, window.location.href);
+      if (parsed.origin !== window.location.origin) return '';
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+      return parsed.href;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  // 1. Assign images source mode switcher
+  const modeSelect = document.getElementById('assign-images-mode');
+  const modePanels = document.querySelectorAll('[data-assign-mode-panel]');
+  function syncModePanels() {
+    if (!modeSelect) return;
+    const active = modeSelect.value;
+    modePanels.forEach(panel => {
+      panel.classList.toggle('hidden', panel.getAttribute('data-assign-mode-panel') !== active);
+    });
+  }
+  if (modeSelect) {
+    modeSelect.addEventListener('change', syncModePanels);
+    syncModePanels();
+  }
+
+  // 2. Reusable Taxon autocomplete backed by /tools/access/assignments/taxa/search/
+  function wireTaxonAutocomplete(rankId, searchId, hiddenId, resultsId) {
+    const rankEl = document.getElementById(rankId);
+    const searchEl = document.getElementById(searchId);
+    const hiddenEl = document.getElementById(hiddenId);
+    const resultsEl = document.getElementById(resultsId);
+    if (!rankEl || !searchEl || !hiddenEl || !resultsEl) return;
+
+    let timer = null;
+    let lastSeq = 0;
+
+    function closeResults() {
+      resultsEl.classList.add('hidden');
+      resultsEl.replaceChildren();
+    }
+
+    function renderResults(items) {
+      resultsEl.replaceChildren();
+      if (!items || items.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'px-3 py-2 text-xs text-gray-500';
+        empty.textContent = 'No matching taxa found.';
+        resultsEl.appendChild(empty);
+        resultsEl.classList.remove('hidden');
+        return;
+      }
+      items.forEach(item => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'block w-full px-3 py-2 text-left text-sm text-gray-800 hover:bg-gray-100 border-b border-gray-100';
+        const title = document.createElement('span');
+        title.className = 'block font-medium text-gray-900';
+        title.textContent = item.label || item.value;
+        btn.appendChild(title);
+        if (item.subtext) {
+          const sub = document.createElement('span');
+          sub.className = 'block text-xs text-gray-500';
+          sub.textContent = item.subtext;
+          btn.appendChild(sub);
+        }
+        btn.addEventListener('click', function () {
+          searchEl.value = item.label || item.value;
+          hiddenEl.value = item.value;
+          closeResults();
+        });
+        resultsEl.appendChild(btn);
+      });
+      resultsEl.classList.remove('hidden');
+    }
+
+    function fetchSuggestions() {
+      const seq = ++lastSeq;
+      const params = new URLSearchParams({
+        rank: rankEl.value,
+        q: searchEl.value.trim(),
+      });
+      fetch(`${TAXON_SEARCH_URL}?${params.toString()}`, {
+        credentials: 'same-origin',
+        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      })
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (seq !== lastSeq || !data || !data.ok) return;
+          renderResults(data.results || []);
+        })
+        .catch(() => closeResults());
+    }
+
+    searchEl.addEventListener('input', function () {
+      hiddenEl.value = searchEl.value.trim();
+      clearTimeout(timer);
+      timer = setTimeout(fetchSuggestions, 160);
+    });
+    searchEl.addEventListener('focus', function () {
+      clearTimeout(timer);
+      timer = setTimeout(fetchSuggestions, 60);
+    });
+    rankEl.addEventListener('change', function () {
+      searchEl.value = '';
+      hiddenEl.value = '';
+      closeResults();
+    });
+    document.addEventListener('click', function (e) {
+      if (!e.target.closest('#' + resultsId) && e.target !== searchEl) {
+        closeResults();
+      }
+    });
+  }
+
+  wireTaxonAutocomplete('taxon-assign-rank', 'taxon-assign-search', 'taxon-assign-value', 'taxon-assign-results');
+  wireTaxonAutocomplete('criteria-taxon-rank', 'criteria-taxon-search', 'criteria-taxon-value', 'criteria-taxon-results');
+
+  // 3. Inspect user assigned images modal
+  const inspectDialog = document.getElementById('access-inspect-dialog');
+  const inspectTitle = document.getElementById('access-inspect-title');
+  const inspectSummary = document.getElementById('access-inspect-summary');
+  const inspectFeedback = document.getElementById('access-inspect-feedback');
+  const inspectList = document.getElementById('access-inspect-list');
+  const inspectPager = document.getElementById('access-inspect-pager');
+  const inspectPrev = document.getElementById('access-inspect-prev');
+  const inspectNext = document.getElementById('access-inspect-next');
+  const inspectPageLabel = document.getElementById('access-inspect-page-label');
+  const inspectRevokeAll = document.getElementById('access-inspect-revoke-all');
+
+  let activeInspect = null;
+  let inspectMutated = false;
+
+  function showInspectFeedback(message, isSuccess) {
+    if (!inspectFeedback) return;
+    inspectFeedback.className = isSuccess
+      ? 'rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800'
+      : 'rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800';
+    inspectFeedback.textContent = message;
+  }
+
+  function clearInspectFeedback() {
+    if (!inspectFeedback) return;
+    inspectFeedback.className = 'hidden rounded-lg border px-3 py-2 text-sm';
+    inspectFeedback.textContent = '';
+  }
+
+  function revokeUserImages(userId, imageIds, revokeAll) {
+    const payload = { user_id: userId };
+    if (revokeAll) payload.revoke_all = true;
+    else payload.image_asset_ids = imageIds;
+    return fetch(REVOKE_IMAGES_URL, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-CSRFToken': getCsrfToken(),
+      },
+      body: JSON.stringify(payload),
+    }).then(res => res.json().then(body => ({ ok: res.ok, body })));
+  }
+
+  function renderInspectImages(data) {
+    inspectSummary.textContent =
+      `${data.total_count} assigned image${data.total_count === 1 ? '' : 's'} (${data.editable_count} editable, ${data.validated_count} validated and locked).`;
+    inspectRevokeAll.classList.toggle('hidden', data.total_count === 0);
+    inspectList.replaceChildren();
+
+    if (!data.images || data.images.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'p-4 text-center text-sm text-gray-500';
+      empty.textContent = 'No assigned images remaining for this user.';
+      inspectList.appendChild(empty);
+    } else {
+      data.images.forEach(img => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-3 p-3';
+
+        const thumbBox = document.createElement('div');
+        thumbBox.className = 'h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-gray-200 bg-gray-50 flex items-center justify-center';
+        const safeThumb = safeSameOriginUrl(img.thumb_url);
+        if (safeThumb) {
+          const thumbImg = document.createElement('img');
+          thumbImg.src = safeThumb;
+          thumbImg.alt = img.species || 'Specimen';
+          thumbImg.className = 'h-full w-full object-cover';
+          thumbBox.appendChild(thumbImg);
+        } else {
+          const ph = document.createElement('i');
+          ph.className = 'fi fi-rr-picture text-gray-500';
+          ph.setAttribute('aria-hidden', 'true');
+          thumbBox.appendChild(ph);
+        }
+        row.appendChild(thumbBox);
+
+        const info = document.createElement('div');
+        info.className = 'min-w-0 flex-1';
+
+        const topLine = document.createElement('div');
+        topLine.className = 'flex flex-wrap items-center gap-2';
+        const safeDetail = safeSameOriginUrl(img.detail_url);
+        if (safeDetail) {
+          const link = document.createElement('a');
+          link.href = safeDetail;
+          link.className = 'text-sm font-semibold text-gray-900 underline decoration-gray-300 underline-offset-2 truncate';
+          link.textContent = img.species || 'Unidentified';
+          topLine.appendChild(link);
+        } else {
+          const nameSpan = document.createElement('span');
+          nameSpan.className = 'text-sm font-semibold text-gray-900 truncate';
+          nameSpan.textContent = img.species || 'Unidentified';
+          topLine.appendChild(nameSpan);
+        }
+
+        const badge = document.createElement('span');
+        badge.className = img.is_validated
+          ? 'inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800'
+          : 'inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700';
+        const badgeIcon = document.createElement('i');
+        badgeIcon.className = img.is_validated ? 'fi fi-rr-lock text-xs' : 'fi fi-rr-unlock text-xs';
+        badgeIcon.setAttribute('aria-hidden', 'true');
+        const badgeText = document.createElement('span');
+        badgeText.textContent = img.is_validated ? 'Validated (locked)' : 'Editable';
+        badge.appendChild(badgeIcon);
+        badge.appendChild(badgeText);
+        topLine.appendChild(badge);
+        info.appendChild(topLine);
+
+        const meta = document.createElement('p');
+        meta.className = 'text-xs text-gray-500 truncate';
+        const parts = [`ID ${img.short_id}`];
+        if (img.institution) parts.push(img.institution);
+        if (img.assigned_at) parts.push(`Assigned ${img.assigned_at}`);
+        if (img.note) parts.push(img.note);
+        meta.textContent = parts.join(' | ');
+        info.appendChild(meta);
+        row.appendChild(info);
+
+        const revokeBtn = document.createElement('button');
+        revokeBtn.type = 'button';
+        revokeBtn.className = 'btn-secondary text-xs px-3 py-1.5 shrink-0';
+        revokeBtn.textContent = 'Revoke';
+        revokeBtn.addEventListener('click', function () {
+          revokeBtn.disabled = true;
+          clearInspectFeedback();
+          revokeUserImages(activeInspect.userId, [img.image_asset_id], false)
+            .then(({ ok, body }) => {
+              if (!ok || !body || !body.ok) {
+                showInspectFeedback((body && body.error) || 'Could not revoke image.', false);
+                revokeBtn.disabled = false;
+                return;
+              }
+              inspectMutated = true;
+              showInspectFeedback(body.message || 'Image revoked.', true);
+              loadInspectPage(activeInspect.page);
+            })
+            .catch(() => {
+              showInspectFeedback('Could not reach the server.', false);
+              revokeBtn.disabled = false;
+            });
+        });
+        row.appendChild(revokeBtn);
+
+        inspectList.appendChild(row);
+      });
+    }
+
+    if (data.num_pages > 1) {
+      inspectPager.classList.remove('hidden');
+      inspectPageLabel.textContent = `Page ${data.page} of ${data.num_pages}`;
+      inspectPrev.disabled = !data.has_previous;
+      inspectNext.disabled = !data.has_next;
+    } else {
+      inspectPager.classList.add('hidden');
+    }
+  }
+
+  function loadInspectPage(page) {
+    if (!activeInspect) return;
+    activeInspect.page = page;
+    inspectSummary.textContent = 'Loading';
+    inspectList.replaceChildren();
+    const safeBase = safeSameOriginUrl(activeInspect.url);
+    if (!safeBase) return;
+    const url = new URL(safeBase);
+    url.searchParams.set('page', String(page));
+    fetch(url.pathname + url.search, {
+      credentials: 'same-origin',
+      headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+    })
+      .then(res => res.json().then(body => ({ ok: res.ok, body })))
+      .then(({ ok, body }) => {
+        if (!ok || !body || !body.ok) {
+          showInspectFeedback((body && body.error) || 'Could not load assigned images.', false);
+          return;
+        }
+        renderInspectImages(body);
+      })
+      .catch(() => showInspectFeedback('Could not load assigned images.', false));
+  }
+
+  document.addEventListener('click', function (e) {
+    const btn = e.target.closest('.access-inspect-btn');
+    if (!btn || !inspectDialog) return;
+    e.preventDefault();
+    clearInspectFeedback();
+    inspectMutated = false;
+    activeInspect = {
+      userId: btn.getAttribute('data-user-id'),
+      username: btn.getAttribute('data-username') || '',
+      url: btn.getAttribute('data-images-url') || '',
+      page: 1,
+    };
+    inspectTitle.textContent = `Assigned images for ${activeInspect.username}`;
+    if (typeof inspectDialog.showModal === 'function') {
+      inspectDialog.showModal();
+    } else {
+      inspectDialog.setAttribute('open', '');
+    }
+    loadInspectPage(1);
+  });
+
+  if (inspectPrev) {
+    inspectPrev.addEventListener('click', function () {
+      if (activeInspect && activeInspect.page > 1) loadInspectPage(activeInspect.page - 1);
+    });
+  }
+  if (inspectNext) {
+    inspectNext.addEventListener('click', function () {
+      if (activeInspect) loadInspectPage(activeInspect.page + 1);
+    });
+  }
+  if (inspectRevokeAll) {
+    inspectRevokeAll.addEventListener('click', function () {
+      if (!activeInspect) return;
+      if (!confirm(`Revoke all assigned images for ${activeInspect.username}?`)) return;
+      inspectRevokeAll.disabled = true;
+      clearInspectFeedback();
+      revokeUserImages(activeInspect.userId, [], true)
+        .then(({ ok, body }) => {
+          if (!ok || !body || !body.ok) {
+            showInspectFeedback((body && body.error) || 'Could not revoke images.', false);
+            return;
+          }
+          inspectMutated = true;
+          showInspectFeedback(body.message || 'Revoked all assigned images.', true);
+          loadInspectPage(1);
+        })
+        .catch(() => showInspectFeedback('Could not reach the server.', false))
+        .finally(() => {
+          inspectRevokeAll.disabled = false;
+        });
+    });
+  }
+  if (inspectDialog) {
+    inspectDialog.addEventListener('close', function () {
+      if (inspectMutated) {
+        window.location.reload();
+      }
+    });
+  }
+})();
+</script>
 {% endblock %}

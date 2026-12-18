@@ -66,3 +66,14 @@ def game_player(request):
     so views.my_account loads PlayerScore instead of querying it on every authenticated page load.
     """
     return {"game_name": getattr(settings, "GAME_DISPLAY_NAME", "Beetle Detective")}
+
+
+def scoped_access_flags(request):
+    """Non-global UI flags for scoped image/taxonomy editors (never alters areas.*)."""
+    from beetlesgallery.beetles_app import scoped_access
+
+    user = getattr(request, "user", None)
+    return {
+        "scoped_can_annotate": scoped_access.can_open_annotate(user, cached=True),
+        "scoped_can_edit_taxonomy": scoped_access.can_open_taxonomy_edit(user, cached=True),
+    }

@@ -691,7 +691,12 @@ class PageTests(ReadingCase):
             self.assertNotIn("&mdash;", src)
             self.assertNotIn("\u2014", src)
             self.assertNotIn("fg-kbd-hint", src)
-        for cap in ('<kbd class="kbd" aria-hidden="true">Esc</kbd>', "Keyboard shortcuts", "1 to 5", "fg-history-dialog"):
+        for cap in (
+            '<kbd class="kbd" aria-hidden="true">Esc</kbd>',
+            "Keyboard shortcuts",
+            'include "beetles/includes/game_shortcuts_content.html"',
+            "fg-history-dialog",
+        ):
             self.assertIn(cap, tpl)
         for cap in ('<kbd class="kbd" aria-hidden="true">O</kbd>', '<kbd class="kbd" aria-hidden="true">Enter</kbd>', '<kbd class="kbd" aria-hidden="true">X</kbd>'):
             self.assertIn(cap, q_tpl)
@@ -710,7 +715,7 @@ class PageTests(ReadingCase):
         bar_start = html.index('data-testid="gmp-list"')
         bar_end = html.index("</ul>", bar_start)
         bar = html[bar_start:bar_end]
-        self.assertLess(bar.index(">Orientation<"), bar.index("Similarity"))
+        self.assertLess(bar.index(">Aspect<"), bar.index("Similarity"))
         self.assertLess(bar.index("Similarity"), bar.index(f">{game_levels.MORPH_LOCATE_NAME}<"))
         self.assertLess(bar.index(f">{game_levels.MORPH_LOCATE_NAME}<"), bar.index(">Fact Check<"))
         self.assertLess(bar.index(">Fact Check<"), bar.index(f">{game_levels.MORPH_PAIR_NAME}<"))

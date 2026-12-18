@@ -20,8 +20,7 @@
     .bag-skel { animation: none; }
   }
   /* Match beetles-page ROI box colors with sharp square corners (only specimen detail uses rounded corners). */
-  .bv-img-frame .roi-box,
-  .bv-modal-roi-box {
+  .bv-img-frame .roi-box {
     border-radius: 0;
   }
   .bv-thumb-stage {
@@ -129,264 +128,6 @@
     color: var(--color-gray-800);
     min-width: 0;
   }
-  .bv-check-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    border-radius: 0.5rem;
-    border: 1px solid var(--color-gray-300);
-    background: #ffffff;
-    padding: 0.55rem 0.75rem;
-    font-size: 0.875rem;
-    color: var(--color-gray-700);
-    cursor: pointer;
-    transition: border-color 150ms ease, background-color 150ms ease;
-  }
-  .bv-check-row:hover {
-    border-color: var(--color-gray-400);
-    background: var(--color-gray-50);
-  }
-  .bv-low-ai-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    border-radius: 0.5rem;
-    border: 1px solid var(--color-gray-300);
-    background: #ffffff;
-    padding: 0.45rem 0.75rem;
-    font-size: 0.875rem;
-    color: var(--color-gray-700);
-  }
-  .bv-low-ai-row select:disabled {
-    opacity: 0.55;
-    background: var(--color-gray-100);
-  }
-  /* Full ROI details popup modal */
-  .bv-modal-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 80;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1rem;
-    background: rgba(17, 24, 39, 0.5);
-    backdrop-filter: blur(4px);
-  }
-  .bv-modal-backdrop.hidden {
-    display: none;
-  }
-  .bv-modal-dialog {
-    width: 100%;
-    max-width: 68rem;
-    max-height: 90vh;
-    display: flex;
-    flex-direction: column;
-    border-radius: 0.75rem;
-    border: 1px solid var(--color-gray-200);
-    background: #ffffff;
-    box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.25);
-    overflow: hidden;
-  }
-  .bv-modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 1rem 1.25rem;
-    border-bottom: 1px solid var(--color-gray-200);
-    background: var(--color-gray-50);
-    flex-shrink: 0;
-  }
-  .bv-modal-body {
-    overflow-y: auto;
-    padding: 1.25rem;
-    flex: 1 1 auto;
-    min-height: 0;
-  }
-  .bv-modal-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 1.25rem;
-    align-items: start;
-  }
-  @media (min-width: 960px) {
-    .bv-modal-grid {
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    }
-  }
-  .bv-modal-stage {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 0.75rem;
-    border: 1px solid var(--color-gray-200);
-    background: var(--color-gray-50);
-    padding: 0.75rem;
-    min-height: 16rem;
-  }
-  .bv-modal-img-frame {
-    position: relative;
-    display: inline-block;
-    max-width: 100%;
-    line-height: 0;
-  }
-  .bv-modal-img-frame img {
-    display: block;
-    max-width: 100%;
-    max-height: 60vh;
-    width: auto;
-    height: auto;
-    border-radius: 0.5rem;
-    object-fit: contain;
-  }
-  .bv-modal-roi-box {
-    background: rgba(255, 255, 255, 0.06);
-    cursor: pointer;
-    padding: 0;
-    transition: background-color 120ms ease;
-  }
-  .bv-modal-roi-box:hover {
-    background: rgba(255, 255, 255, 0.18);
-  }
-  .bv-modal-roi-box.roi-box-current {
-    cursor: pointer;
-    z-index: 4;
-  }
-  .bv-modal-roi-tag {
-    position: absolute;
-    top: -1px;
-    left: -1px;
-    padding: 0.0625rem 0.35rem;
-    font-size: 0.6875rem;
-    font-weight: 700;
-    line-height: 1.25;
-    background: rgba(17, 24, 39, 0.85);
-    color: #ffffff;
-    border-bottom-right-radius: 0.25rem;
-    pointer-events: none;
-  }
-  .bv-modal-roi-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-top: 0.75rem;
-  }
-  .bv-modal-roi-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.35rem 0.7rem;
-    border-radius: 0.5rem;
-    border: 1px solid var(--color-gray-300);
-    background: #ffffff;
-    color: var(--color-gray-700);
-    font-size: 0.75rem;
-    font-weight: 600;
-    cursor: pointer;
-    max-width: 100%;
-  }
-  .bv-modal-roi-tab:hover {
-    background: var(--color-gray-50);
-    color: var(--color-gray-900);
-  }
-  .bv-modal-roi-tab.is-active {
-    border-color: var(--color-gray-700);
-    background: var(--color-gray-200);
-    color: var(--color-gray-900);
-  }
-  .bv-modal-card {
-    border-radius: 0.75rem;
-    border: 1px solid var(--color-gray-200);
-    background: var(--color-gray-50);
-    padding: 1rem;
-  }
-  .bv-modal-section + .bv-modal-section {
-    margin-top: 1rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--color-gray-200);
-  }
-  .bv-modal-dl {
-    display: grid;
-    grid-template-columns: minmax(6.75rem, 8.25rem) minmax(0, 1fr);
-    gap: 0.35rem 0.75rem;
-    font-size: 0.8125rem;
-    line-height: 1.4;
-    align-items: baseline;
-  }
-  .bv-modal-dl dt {
-    color: var(--color-gray-600);
-  }
-  .bv-modal-dl dd {
-    color: var(--color-gray-900);
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .bv-modal-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-top: 0.75rem;
-  }
-  .bv-orient-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-  }
-  .bv-orient-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.28rem 0.55rem;
-    border: 1px solid var(--color-gray-300);
-    border-radius: 0.5rem;
-    background: #ffffff;
-    color: var(--color-gray-700);
-    font-size: 0.75rem;
-    font-weight: 600;
-    line-height: 1.25;
-    cursor: pointer;
-    transition: background-color 120ms ease, border-color 120ms ease;
-  }
-  .bv-orient-pill:hover:not(:disabled):not(.is-disabled) {
-    background: var(--color-gray-50);
-    border-color: var(--color-gray-500);
-    color: var(--color-gray-900);
-  }
-  .bv-orient-pill.is-selected {
-    background: var(--color-gray-600);
-    border-color: var(--color-gray-600);
-    color: #ffffff;
-  }
-  .bv-orient-pill.is-tilted-toggle {
-    border-style: dashed;
-    border-color: var(--color-gray-400);
-    background: var(--color-gray-50);
-  }
-  .bv-orient-pill.is-tilted-toggle.is-tilted-active {
-    border-style: solid;
-    border-color: var(--color-gray-700);
-    background: var(--color-gray-800);
-    color: #ffffff;
-  }
-  .bv-orient-pills.is-tilted-mode .bv-orient-pill[data-cardinal="1"] {
-    border-style: dashed;
-    border-color: var(--color-gray-400);
-  }
-  .bv-orient-pills.is-tilted-mode .bv-orient-pill.is-multi-selected {
-    border-style: solid;
-    border-width: 2px;
-    border-color: var(--color-gray-700);
-    background: var(--color-gray-100);
-    color: var(--color-gray-900);
-  }
-  .bv-orient-pill.is-disabled,
-  .bv-orient-pill:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
 </style>
 
 <section id="bulk"
@@ -394,7 +135,7 @@
          data-filters-url="{% url 'bulk_validate_filters' %}"
          data-shell-mode="{% if shell_mode %}1{% else %}0{% endif %}"
          data-cache-ver="{{ bulk_cache_ver }}">
-  <div class="page-title-row mb-5">
+  <div class="page-title-row mb-2">
     <h1 class="page-title">Multi-validate</h1>
     {% include "beetles/includes/info_button.html" with dialog_id="bulk-info-dialog" testid="bulk-info-btn" label="How Multi-validate works" %}
   </div>
@@ -406,12 +147,12 @@
     <div class="page-info-body">
       <dl class="page-info-list">
         <div>
-          <dt>What's shown</dt>
-          <dd>Unvalidated images where every bounding box (ROI) has both a species name or suggestion and an orientation or orientation suggestion. Incomplete images stay in Image annotation and Beetle Detective until ready.</dd>
+          <dt>What appears here</dt>
+          <dd>Multi-validate only includes unvalidated images where every boxed ROI already has both a species name and an aspect (including settled Aspect game proposals). Use <strong>Annotate</strong> for images that still need boxes, species names, or aspects.</dd>
         </div>
         <div>
           <dt>Inspecting &amp; selecting</dt>
-          <dd>Inspect the bounding boxes, species names, and orientations on each card, or click <strong>Details</strong> to review full metadata, AI suggestions, and adjust ROI orientations inline. Tick the images that are right and click <strong>Validate</strong> to validate them together.</dd>
+          <dd>Inspect the bounding boxes, species names, and aspects on each card, or click <strong>Details</strong> to open the Specimen Detail page in a new tab. Tick the images that are right and click <strong>Validate</strong> to validate them together.</dd>
         </div>
         <div>
           <dt>Annotate locks</dt>
@@ -419,7 +160,7 @@
         </div>
         <div>
           <dt>Filters &amp; sorting</dt>
-          <dd>Search, change <strong>Sort by</strong>, or open <strong>Filters</strong> to narrow by taxonomy, specimen traits, ID tier, overlapping ROIs, or low AI confidence, then click <strong>Apply filters</strong>.</dd>
+          <dd>Search, change <strong>Sort by</strong>, or open <strong>Filters</strong> to narrow by taxonomy, type specimens, upload source, ROI count or overlap, aspect, or ID tier, then click <strong>Apply filters</strong>.</dd>
         </div>
       </dl>
     </div>
@@ -427,21 +168,27 @@
       <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
     </div>
   </dialog>
+  <p class="mb-5 text-xs text-gray-600" data-testid="bulk-eligibility-note">
+    Shows unvalidated images where every boxed ROI already has a species name and an aspect. Use {% if areas.boxes %}<a href="{% url 'tool_annotate' %}" class="font-medium text-gray-700 underline hover:text-gray-900">Annotate</a>{% else %}Annotate{% endif %} for the rest.
+  </p>
 
   {# Search bar, inline Sort dropdown, active filter pills, and unified collapsible Filters drawer. #}
   <form method="get" id="bulk-filter-form" class="w-full max-w-7xl mx-auto mb-6" data-testid="bulk-filters">
-    <div class="flex flex-col gap-3">
+    <div class="flex flex-col gap-4">
       {# 1. Search bar #}
       <div class="relative w-full">
-        <input type="search" name="q" value="{{ q }}" placeholder="Search species, specimen ID, institution, photographer, or file"
-               class="w-full rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 shadow-xs transition">
+        <input type="search" name="q" value="{{ q }}" placeholder="Search names or IDs"
+               class="w-full rounded-lg border border-gray-200 bg-white px-6 py-4 text-base text-gray-900 shadow-md transition">
+        <p class="mt-2 px-2 text-xs text-gray-600">
+          Searches species name, specimen ID, institution, photographer, country, type status, or file name.
+        </p>
       </div>
 
-      {# 2. Controls row: Search, Sort by, and Filters toggle #}
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-3">
-          <button type="submit" class="btn-primary px-6">Search</button>
+      {# 2. Controls row: Search on the left, Sort by and Filters toggle on the right #}
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <button type="submit" class="btn-main px-12">Search</button>
 
+        <div class="flex flex-wrap items-center gap-3">
           <div class="flex items-center gap-2">
             <label for="bv-sort" class="text-xs font-semibold text-gray-600 whitespace-nowrap">Sort by</label>
             <select id="bv-sort" name="sort" data-testid="bulk-sort"
@@ -451,12 +198,12 @@
               {% endfor %}
             </select>
           </div>
-        </div>
 
-        <button type="button" id="toggle-filters-btn" class="btn-secondary" aria-expanded="false" aria-controls="bulk-filters-panel">
-          <span id="bv-filters-btn-label">Filters{% if active_filter_count %} &middot; {{ active_filter_count }}{% endif %}</span>
-          <i id="chevron-icon" class="fi fi-rr-angle-small-down text-sm transition-transform duration-200" aria-hidden="true"></i>
-        </button>
+          <button type="button" id="toggle-filters-btn" class="btn-secondary" aria-expanded="false" aria-controls="bulk-filters-panel">
+            <span id="bv-filters-btn-label">Filters{% if active_filter_count %} &middot; {{ active_filter_count }}{% endif %}</span>
+            <i id="chevron-icon" class="fi fi-rr-angle-small-down text-sm transition-transform duration-200" aria-hidden="true"></i>
+          </button>
+        </div>
       </div>
 
       {# 3. Active filter pills #}
@@ -465,8 +212,8 @@
       </div>
     </div>
 
-    {# 4. Collapsible Filters Drawer: tick any combination and click Apply filters once #}
-    <div id="bulk-filters-panel" class="hidden mt-4 rounded-xl border border-gray-200 bg-gray-50 p-6 shadow-inner relative z-10">
+    {# 4. Collapsible Filters Drawer: pick any combination and click Apply filters once #}
+    <div id="bulk-filters-panel" class="hidden mt-6 rounded-xl border border-gray-200 bg-gray-50 p-6 shadow-inner relative z-10">
       <div class="w-full mb-6">
         <button type="submit" class="btn-primary w-full py-3 text-sm">Apply filters</button>
       </div>
@@ -478,52 +225,19 @@
         </div>
 
         <div class="space-y-1 self-start">
-          <span class="block text-xs font-semibold text-gray-600 mb-1 ml-1">Box overlap</span>
-          <label class="bv-check-row">
-            <input type="checkbox" name="overlapping_rois" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if overlapping_rois %}checked{% endif %}>
-            <span>Heavily overlapping ROIs</span>
-          </label>
-        </div>
-
-        <div class="space-y-1 self-start sm:col-span-2 lg:col-span-2">
-          <span class="block text-xs font-semibold text-gray-600 mb-1 ml-1">AI confidence</span>
-          <div class="bv-low-ai-row">
-            <label class="inline-flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" id="bv-low-ai-cb" name="low_ai_confidence" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if low_ai_confidence %}checked{% endif %}>
-              <span>Low AI confidence</span>
-            </label>
-            <select id="bv-ai-max-conf" name="ai_max_conf" aria-label="Max AI confidence threshold"
-                    class="select-chevron rounded-md border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700"
-                    {% if not low_ai_confidence %}disabled{% endif %}>
-              {% for val, label in ai_conf_choices %}
-                <option value="{{ val }}" {% if val == ai_max_conf_str %}selected{% endif %}>{{ label }}</option>
-              {% endfor %}
-            </select>
-          </div>
+          <label for="bv-roi-filter" class="block text-xs font-semibold text-gray-600 mb-1 ml-1">ROIs</label>
+          <select id="bv-roi-filter" name="roi_filter" class="select-chevron w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
+            <option value="">Any</option>
+            {% for key, label in roi_filter_choices %}<option value="{{ key }}" {% if key == roi_filter %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
         </div>
 
         <div class="space-y-1 self-start">
-          <span class="block text-xs font-semibold text-gray-600 mb-1 ml-1">Upload source</span>
-          <label class="bv-check-row">
-            <input type="checkbox" name="from_ai" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if from_ai %}checked{% endif %}>
-            <span>Added via AI identification</span>
-          </label>
-        </div>
-
-        <div class="space-y-1 self-start">
-          <span class="block text-xs font-semibold text-gray-600 mb-1 ml-1">Species naming</span>
-          <label class="bv-check-row">
-            <input type="checkbox" name="named" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if named_only %}checked{% endif %}>
-            <span>Has species name</span>
-          </label>
-        </div>
-
-        <div class="space-y-1 self-start">
-          <span class="block text-xs font-semibold text-gray-600 mb-1 ml-1">Type specimens</span>
-          <label class="bv-check-row">
-            <input type="checkbox" name="types" value="1" class="h-4 w-4 rounded-sm border-gray-300" {% if types_only %}checked{% endif %}>
-            <span>Type specimens only</span>
-          </label>
+          <label for="bv-upload-source" class="block text-xs font-semibold text-gray-600 mb-1 ml-1">Upload source</label>
+          <select id="bv-upload-source" name="upload_source" class="select-chevron w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
+            <option value="">Any</option>
+            {% for key, label in upload_source_choices %}<option value="{{ key }}" {% if key == upload_source %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
         </div>
 
         <div class="space-y-1 self-start">
@@ -570,8 +284,8 @@
                 <input type="text" placeholder="Search..." class="w-full rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5 text-sm focus:border-gray-400 text-gray-900" onkeyup="bvFilterDropdownOptions(this)">
               </div>
               <div class="flex items-center justify-between px-1 border-b border-gray-100 pb-2">
-                <button type="button" class="text-xs font-bold text-gray-500 hover:underline tracking-wide" onclick="bvSelectVisibleOptions(this)">Select All</button>
-                <button type="button" class="text-xs font-bold text-gray-500 hover:underline tracking-wide" onclick="bvClearFilterSelection(this)">Clear all</button>
+                <button type="button" class="text-xs font-bold text-gray-500 hover:text-gray-700 hover:underline tracking-wide" onclick="bvSelectVisibleOptions(this)">Select visible</button>
+                <button type="button" class="text-xs font-bold text-gray-500 hover:text-gray-700 hover:underline tracking-wide" onclick="bvClearFilterSelection(this)">Clear all</button>
               </div>
               <div class="dropdown-options-list max-h-60 overflow-y-auto flex flex-col gap-0.5">
                 <div class="no-results hidden px-2 py-4 text-center text-xs text-gray-600 italic">No matches found.</div>
@@ -655,22 +369,6 @@
       {% include "beetles/includes/pager.html" with page=page param="page" anchor="bulk" %}
     {% endif %}
   </div>
-
-  {# Full ROI details popup modal (keeps page scroll and checkbox selections intact). #}
-  <div id="bulk-roi-detail-modal" class="bv-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bv-modal-title" data-testid="bulk-roi-detail-modal">
-    <div class="bv-modal-dialog" role="document">
-      <div class="bv-modal-header">
-        <div class="min-w-0">
-          <h2 id="bv-modal-title" class="text-lg font-bold text-gray-900 truncate">Image details</h2>
-          <p id="bv-modal-subtitle" class="text-xs text-gray-600 mt-0.5"></p>
-        </div>
-        <button type="button" id="bv-modal-close" class="close-modal-btn shrink-0 text-gray-500 hover:text-gray-800 transition hit-area" aria-label="Close">
-          <i class="fi fi-rr-cross text-lg" aria-hidden="true"></i>
-        </button>
-      </div>
-      <div id="bv-modal-body" class="bv-modal-body"></div>
-    </div>
-  </div>
 </section>
 
 <script>
@@ -683,12 +381,9 @@
 
     const PAGE_CACHE_MAX = 6;
     const PAGE_CACHE_TTL_MS = 30000;
-    const DETAIL_CACHE_MAX = 40;
 
     const pageCache = new Map();
     const pageInflight = new Map();
-    const detailCache = new Map();
-    const detailInflight = new Map();
 
     let filtersLoaded = !SHELL_MODE;
     let filtersLoading = false;
@@ -699,6 +394,18 @@
 
     function fmtCount(n) {
       return window.digitGroupsText ? window.digitGroupsText(n) : String(n);
+    }
+
+    function el(tag, attrs, text) {
+      const node = document.createElement(tag);
+      if (attrs) {
+        Object.keys(attrs).forEach((k) => {
+          if (k === 'className') node.className = attrs[k];
+          else if (attrs[k] !== null && attrs[k] !== undefined) node.setAttribute(k, attrs[k]);
+        });
+      }
+      if (text !== undefined && text !== null) node.textContent = String(text);
+      return node;
     }
 
     function showLoadingOverlay() {
@@ -741,25 +448,9 @@
       return parsed.pathname + parsed.search;
     }
 
-    function normalizeDetailUrl(rawUrl) {
-      if (typeof rawUrl !== 'string' || !rawUrl) return null;
-      let parsed;
-      try {
-        parsed = new URL(rawUrl, window.location.origin);
-      } catch (_) {
-        return null;
-      }
-      if (parsed.origin !== window.location.origin) return null;
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
-      if (!parsed.pathname.startsWith(BASE_URL) || !parsed.pathname.endsWith('/details/')) return null;
-      return parsed.pathname;
-    }
-
     // --- 1. Unified Filters drawer, Sort bar, and AJAX navigation helpers ---
     const filterForm = document.getElementById('bulk-filter-form');
     const sortSelect = document.getElementById('bv-sort');
-    const lowAiCb = document.getElementById('bv-low-ai-cb');
-    const aiMaxConfSel = document.getElementById('bv-ai-max-conf');
     const photographerInput = document.getElementById('bv-photographer');
     const filtersBtnLabel = document.getElementById('bv-filters-btn-label');
     const activeFiltersWrap = document.getElementById('bulk-active-filters-wrap');
@@ -843,16 +534,25 @@
         sortSelect.value = hasSort ? targetSort : 'newest';
       }
 
-      ['overlapping_rois', 'low_ai_confidence', 'from_ai', 'named', 'types'].forEach((name) => {
-        const cb = filterForm.querySelector('input[name="' + name + '"]');
-        if (cb) cb.checked = sp.get(name) === '1';
-      });
+      const roiFilterSel = filterForm.querySelector('select[name="roi_filter"]');
+      if (roiFilterSel) {
+        let targetRoi = sp.get('roi_filter');
+        if (targetRoi === null && sp.get('overlapping_rois') === '1') {
+          targetRoi = 'overlapping';
+        }
+        const hasRoi = Array.from(roiFilterSel.options).some((o) => o.value === targetRoi);
+        roiFilterSel.value = hasRoi ? targetRoi : '';
+      }
 
-      if (lowAiCb && aiMaxConfSel) {
-        aiMaxConfSel.disabled = !lowAiCb.checked;
-        const targetConf = sp.get('ai_max_conf') || '0.70';
-        const hasConf = Array.from(aiMaxConfSel.options).some((o) => o.value === targetConf);
-        aiMaxConfSel.value = hasConf ? targetConf : '0.70';
+      const uploadSourceSel = filterForm.querySelector('select[name="upload_source"]');
+      if (uploadSourceSel) {
+        let targetUpload = sp.get('upload_source');
+        if (targetUpload === null) {
+          const legacyFromAi = sp.get('from_ai');
+          targetUpload = legacyFromAi === '1' ? 'only' : (legacyFromAi === '0' ? 'exclude' : '');
+        }
+        const hasUpload = Array.from(uploadSourceSel.options).some((o) => o.value === targetUpload);
+        uploadSourceSel.value = hasUpload ? targetUpload : '';
       }
 
       const lockSel = filterForm.querySelector('select[name="lock_status"]');
@@ -887,11 +587,6 @@
       });
     }
 
-    if (lowAiCb && aiMaxConfSel) {
-      lowAiCb.addEventListener('change', () => {
-        aiMaxConfSel.disabled = !lowAiCb.checked;
-      });
-    }
     if (photographerInput) {
       photographerInput.addEventListener('focus', () => {
         ensureFilterOptionsLoaded();
@@ -1291,8 +986,6 @@
         if (!confirm('Validate ' + n + ' image' + (n === 1 ? '' : 's') + ' and every boxed ROI on them?')) {
           e.preventDefault();
         } else {
-          detailCache.clear();
-          detailInflight.clear();
           pageCache.clear();
           pageInflight.clear();
           if (nextUrlInput) {
@@ -1557,7 +1250,6 @@
 
     // Handle browser Back / Forward without full reload
     window.addEventListener('popstate', (e) => {
-      closeModal();
       const rawUrl = (e.state && e.state.url) ? e.state.url : window.location.href;
       const cleanUrl = toCleanSameOriginUrl(rawUrl);
       if (!cleanUrl) {
@@ -1588,847 +1280,6 @@
             if (window.progressiveImages) window.progressiveImages(liveContainer);
           }
         }
-      }
-    });
-
-    // --- 5. Full ROI details popup modal ---
-    const modal = document.getElementById('bulk-roi-detail-modal');
-    const modalTitle = document.getElementById('bv-modal-title');
-    const modalSubtitle = document.getElementById('bv-modal-subtitle');
-    const modalBody = document.getElementById('bv-modal-body');
-    const modalClose = document.getElementById('bv-modal-close');
-    let lastTriggerBtn = null;
-    let fetchToken = 0;
-
-    function el(tag, attrs, text) {
-      const node = document.createElement(tag);
-      if (attrs) {
-        Object.keys(attrs).forEach((k) => {
-          if (k === 'className') node.className = attrs[k];
-          else if (attrs[k] !== null && attrs[k] !== undefined) node.setAttribute(k, attrs[k]);
-        });
-      }
-      if (text !== undefined && text !== null) node.textContent = String(text);
-      return node;
-    }
-
-    function isSafeSiteUrl(href) {
-      return typeof href === 'string' && /^\/(?!\/)/.test(href);
-    }
-
-    function normalizeOrientUpdateUrl(rawUrl) {
-      if (typeof rawUrl !== 'string' || !rawUrl) return null;
-      let parsed;
-      try {
-        parsed = new URL(rawUrl, window.location.origin);
-      } catch (_) {
-        return null;
-      }
-      if (parsed.origin !== window.location.origin) return null;
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
-      if (!parsed.pathname.startsWith(BASE_URL + 'roi/') || !parsed.pathname.endsWith('/orientation/')) return null;
-      return parsed.pathname;
-    }
-
-    function getCsrfToken() {
-      const inp = document.querySelector('#bulk-form input[name="csrfmiddlewaretoken"]');
-      if (inp && inp.value) return inp.value;
-      const meta = document.querySelector('meta[name="csrf-token"]');
-      if (meta && meta.content) return meta.content;
-      const m = document.cookie.match(/(?:^|;\s*)(?:staging_)?csrftoken=([^;]+)/);
-      return m ? decodeURIComponent(m[1]) : '';
-    }
-
-    const BV_CARDINALS = ['dorsal', 'lateral', 'ventral', 'frontal', 'posterior'];
-    const BV_CARDINAL_SET = new Set(BV_CARDINALS);
-    const BV_ORIENT_LABELS = {
-      dorsal: 'Dorsal',
-      lateral: 'Lateral',
-      ventral: 'Ventral',
-      frontal: 'Frontal',
-      posterior: 'Posterior',
-      tilted: 'Tilted',
-      oblique: 'Tilted (unspecified)',
-      label: 'Not a beetle',
-      unclear: 'Unclear',
-    };
-    const BV_ORIENT_OPPOSITES = {
-      dorsal: 'ventral',
-      ventral: 'dorsal',
-      frontal: 'posterior',
-      posterior: 'frontal',
-    };
-
-    function parseBvTilted(canon) {
-      const s = String(canon || '').trim().toLowerCase();
-      if (!s.includes('+')) return [];
-      const parts = s.split('+').map((p) => p.trim()).filter(Boolean);
-      if (parts.length < 2 || parts.length > 3) return [];
-      if (parts.some((p) => !BV_CARDINAL_SET.has(p))) return [];
-      return parts;
-    }
-
-    function formatBvTilted(picks) {
-      const ordered = BV_CARDINALS.filter((k) => picks.includes(k)).map((k) => BV_ORIENT_LABELS[k]);
-      return ordered.length ? ('Tilted: ' + ordered.join(' + ')) : 'Tilted';
-    }
-
-    function refreshCardOrientation(imageData) {
-      const dd = document.querySelector('[data-image-orient-id="' + String(imageData.id) + '"]');
-      if (!dd) return;
-      const rois = Array.isArray(imageData.rois) ? imageData.rois : [];
-      const items = [];
-      const seen = new Set();
-      rois.forEach((r) => {
-        if (r.bbox_x === null || r.bbox_x === undefined) return;
-        let label = '';
-        let badge = '';
-        if (r.aspect_canonical) {
-          label = r.aspect_label || r.aspect;
-        } else if (r.orient_proposal) {
-          label = r.orient_proposal.label || r.orient_proposal.aspect;
-          badge = r.orient_proposal.proven ? 'Expert-backed' : 'Player suggestion';
-        }
-        if (!label) return;
-        const k = label + '|' + badge;
-        if (seen.has(k)) return;
-        seen.add(k);
-        items.push({ label: label, badge: badge });
-      });
-      dd.textContent = '';
-      items.forEach((item, idx) => {
-        if (idx > 0) dd.appendChild(document.createTextNode(', '));
-        dd.appendChild(el('span', null, item.label));
-        if (item.badge) {
-          dd.appendChild(document.createTextNode(' '));
-          const bCls = item.badge === 'Expert-backed'
-            ? 'inline-block rounded-sm border border-green-200 bg-green-50 text-green-800 px-1.5 py-0.5 text-[10px] font-semibold leading-none align-middle'
-            : 'inline-block rounded-sm border border-gray-200 bg-gray-100 text-gray-600 px-1.5 py-0.5 text-[10px] font-semibold leading-none align-middle';
-          dd.appendChild(el('span', { className: bCls }, item.badge));
-        }
-      });
-    }
-
-    function buildOrientationSection(data, roi, onUpdated) {
-      const sec = makeSection('Orientation');
-      const card = el('div', {
-        className: 'rounded-lg border border-gray-200 bg-white p-3 space-y-2.5',
-        'data-testid': 'bv-modal-orient',
-      });
-      const updateUrl = normalizeOrientUpdateUrl(roi.orient_update_url);
-      const lockedByOther = Boolean(data.is_locked && data.lock_label && data.lock_label.indexOf('(you)') === -1);
-      const savedTilted = parseBvTilted(roi.aspect_canonical);
-      let tiltedMode = savedTilted.length >= 2;
-      let tiltedPicks = savedTilted.slice();
-      let saving = false;
-      let statusMsg = '';
-      let statusIsError = false;
-
-      const bodyWrap = el('div', { className: 'space-y-2.5' });
-      card.appendChild(bodyWrap);
-      sec.appendChild(card);
-
-      function isBlocked(k) {
-        if (!tiltedMode || !BV_CARDINAL_SET.has(k)) return false;
-        if (tiltedPicks.includes(k)) return false;
-        const opp = BV_ORIENT_OPPOSITES[k];
-        if (opp && tiltedPicks.includes(opp)) return true;
-        return tiltedPicks.length >= 3;
-      }
-
-      function saveOrient(payload) {
-        if (!updateUrl || saving || lockedByOther) return;
-        saving = true;
-        statusMsg = 'Saving...';
-        statusIsError = false;
-        renderOrientInner();
-        fetch(updateUrl, {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRFToken': getCsrfToken(),
-            Accept: 'application/json',
-          },
-          body: JSON.stringify(payload),
-        })
-          .then((res) => res.json().catch(() => ({})).then((body) => ({ ok: res.ok, body: body })))
-          .then(({ ok, body }) => {
-            saving = false;
-            if (!ok) {
-              statusMsg = (body && body.error) || 'Could not update orientation.';
-              statusIsError = true;
-              renderOrientInner();
-              return;
-            }
-            roi.aspect = body.aspect || '';
-            roi.aspect_canonical = body.aspect_canonical || '';
-            roi.aspect_label = body.aspect_label || '';
-            roi.orient_proposal = body.orient_proposal || null;
-            const nextTilted = parseBvTilted(roi.aspect_canonical);
-            tiltedMode = nextTilted.length >= 2;
-            tiltedPicks = nextTilted.slice();
-            statusMsg = 'Saved';
-            statusIsError = false;
-            detailCache.clear();
-            pageCache.clear();
-            refreshCardOrientation(data);
-            renderOrientInner();
-            if (typeof onUpdated === 'function') onUpdated();
-          })
-          .catch(() => {
-            saving = false;
-            statusMsg = 'Network error while saving orientation.';
-            statusIsError = true;
-            renderOrientInner();
-          });
-      }
-
-      function renderOrientInner() {
-        bodyWrap.textContent = '';
-
-        // Current saved orientation header
-        const topRow = el('div', { className: 'flex items-center justify-between gap-2 text-xs' });
-        const curLabel = roi.aspect_label || (roi.aspect ? roi.aspect : 'Not set');
-        const leftTxt = el('span', { className: 'text-gray-600' });
-        leftTxt.appendChild(document.createTextNode('Current view: '));
-        leftTxt.appendChild(el('strong', { className: 'text-gray-900', 'data-testid': 'bv-modal-orient-current' }, curLabel));
-        topRow.appendChild(leftTxt);
-        if (statusMsg) {
-          topRow.appendChild(el('span', {
-            className: statusIsError ? 'text-xs font-semibold text-red-700' : 'text-xs font-semibold text-green-700',
-            role: 'status',
-          }, statusMsg));
-        }
-        bodyWrap.appendChild(topRow);
-
-        // Pending proposal box (if any)
-        const prop = roi.orient_proposal;
-        if (prop) {
-          const propBox = el('div', {
-            className: 'rounded-lg border p-2.5 ' + (prop.proven ? 'border-green-200 bg-green-50' : 'border-gray-200 bg-gray-50'),
-            'data-testid': 'bv-modal-orient-proposal',
-          });
-          const pHead = el('div', { className: 'flex items-center justify-between gap-2 mb-1' });
-          const pTitle = el('span', { className: 'text-[11px] font-bold text-gray-600 uppercase tracking-wide' }, 'Orientation suggestion');
-          const pBadge = el('span', {
-            className: prop.proven
-              ? 'rounded-sm border border-green-200 bg-green-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-green-800'
-              : 'rounded-sm border border-gray-200 bg-white px-1.5 py-0.5 text-[10px] font-bold uppercase text-gray-600',
-          }, prop.proven ? 'Expert-backed' : 'Player suggestion');
-          pHead.appendChild(pTitle);
-          pHead.appendChild(pBadge);
-          propBox.appendChild(pHead);
-
-          const pct = Math.round((Number(prop.support) || 0) * 100);
-          const pText = el('div', { className: 'text-xs text-gray-800' });
-          pText.appendChild(el('strong', { className: 'text-gray-900' }, prop.label || prop.aspect));
-          pText.appendChild(document.createTextNode(' (' + pct + '% agreement, ' + fmtCount(prop.answers) + ' answer' + (prop.answers === 1 ? '' : 's') + ')'));
-          propBox.appendChild(pText);
-
-          const pActions = el('div', { className: 'flex flex-wrap items-center gap-2 mt-2' });
-          const acceptBtn = el('button', {
-            type: 'button',
-            className: 'btn-main px-2.5 py-1 text-xs rounded-md',
-            'data-testid': 'bv-orient-accept',
-            disabled: (saving || lockedByOther) ? 'disabled' : null,
-          }, 'Use ' + (prop.label || prop.aspect));
-          acceptBtn.addEventListener('click', () => saveOrient({ decision: 'accept' }));
-          const dismissBtn = el('button', {
-            type: 'button',
-            className: 'btn-secondary px-2.5 py-1 text-xs rounded-md',
-            'data-testid': 'bv-orient-dismiss',
-            disabled: (saving || lockedByOther) ? 'disabled' : null,
-          }, 'Dismiss');
-          dismissBtn.addEventListener('click', () => saveOrient({ decision: 'dismiss' }));
-          pActions.appendChild(acceptBtn);
-          pActions.appendChild(dismissBtn);
-          propBox.appendChild(pActions);
-          bodyWrap.appendChild(propBox);
-        }
-
-        // Inline selector pills
-        const pills = el('div', {
-          className: 'bv-orient-pills' + (tiltedMode ? ' is-tilted-mode' : ''),
-          role: 'group',
-          'aria-label': 'Set ROI orientation',
-        });
-
-        BV_CARDINALS.forEach((k) => {
-          const multiOn = tiltedMode && tiltedPicks.includes(k);
-          const singleOn = !tiltedMode && roi.aspect_canonical === k;
-          const blocked = isBlocked(k);
-          const cls = ['bv-orient-pill', multiOn ? 'is-multi-selected' : '', singleOn ? 'is-selected' : '', blocked ? 'is-disabled' : ''].filter(Boolean).join(' ');
-          const btn = el('button', {
-            type: 'button',
-            className: cls,
-            'data-cardinal': '1',
-            'data-orient-choice': k,
-            disabled: (saving || lockedByOther || blocked) ? 'disabled' : null,
-          });
-          if (multiOn) btn.appendChild(el('i', { className: 'fi fi-rr-check text-[10px]', 'aria-hidden': 'true' }));
-          btn.appendChild(el('span', null, BV_ORIENT_LABELS[k]));
-          btn.addEventListener('click', () => {
-            if (saving || lockedByOther || isBlocked(k)) return;
-            if (tiltedMode) {
-              const pos = tiltedPicks.indexOf(k);
-              if (pos >= 0) tiltedPicks.splice(pos, 1);
-              else if (tiltedPicks.length < 3) tiltedPicks.push(k);
-              statusMsg = '';
-              renderOrientInner();
-            } else {
-              saveOrient({ aspect: k });
-            }
-          });
-          pills.appendChild(btn);
-        });
-
-        const tiltedBtn = el('button', {
-          type: 'button',
-          className: 'bv-orient-pill is-tilted-toggle' + (tiltedMode ? ' is-tilted-active' : ''),
-          'data-orient-choice': 'tilted',
-          disabled: (saving || lockedByOther) ? 'disabled' : null,
-        }, 'Tilted (2 to 3)');
-        tiltedBtn.addEventListener('click', () => {
-          if (saving || lockedByOther) return;
-          if (!tiltedMode) {
-            tiltedMode = true;
-            tiltedPicks = BV_CARDINAL_SET.has(roi.aspect_canonical) ? [roi.aspect_canonical] : parseBvTilted(roi.aspect_canonical);
-          } else {
-            tiltedMode = false;
-            tiltedPicks = [];
-          }
-          statusMsg = '';
-          renderOrientInner();
-        });
-        pills.appendChild(tiltedBtn);
-
-        const labelBtn = el('button', {
-          type: 'button',
-          className: 'bv-orient-pill' + (!tiltedMode && roi.aspect_canonical === 'label' ? ' is-selected' : ''),
-          'data-orient-choice': 'label',
-          disabled: (saving || lockedByOther) ? 'disabled' : null,
-        }, 'Not a beetle');
-        labelBtn.addEventListener('click', () => {
-          if (saving || lockedByOther) return;
-          tiltedMode = false;
-          tiltedPicks = [];
-          saveOrient({ aspect: 'label' });
-        });
-        pills.appendChild(labelBtn);
-        bodyWrap.appendChild(pills);
-
-        if (tiltedMode) {
-          const bar = el('div', { className: 'flex flex-wrap items-center justify-between gap-2 pt-1' });
-          const txt = tiltedPicks.length >= 2
-            ? formatBvTilted(tiltedPicks)
-            : (tiltedPicks.length === 1 ? ('Tilted: ' + BV_ORIENT_LABELS[tiltedPicks[0]] + ' (pick 1 or 2 more)') : 'Tilted: pick 2 or 3 views');
-          bar.appendChild(el('span', { className: 'text-xs font-medium text-gray-700' }, txt));
-          const saveBtn = el('button', {
-            type: 'button',
-            className: 'btn-primary px-2.5 py-1 text-xs rounded-md',
-            'data-testid': 'bv-orient-save-tilted',
-            disabled: (saving || lockedByOther || tiltedPicks.length < 2) ? 'disabled' : null,
-          }, 'Save tilted');
-          saveBtn.addEventListener('click', () => {
-            if (tiltedPicks.length < 2 || tiltedPicks.length > 3) return;
-            saveOrient({ aspect: tiltedPicks.slice().sort().join('+') });
-          });
-          bar.appendChild(saveBtn);
-          bodyWrap.appendChild(bar);
-        }
-
-        if (lockedByOther) {
-          bodyWrap.appendChild(el('p', { className: 'text-xs text-amber-700' }, 'Locked in Annotate by another user.'));
-        }
-      }
-
-      renderOrientInner();
-      return sec;
-    }
-
-    function addRow(dl, label, value, opts) {
-      if (value === null || value === undefined || value === '') return false;
-      dl.appendChild(el('dt', null, label));
-      const dd = el('dd', opts && opts.className ? { className: opts.className } : null);
-      const hasLink = opts && isSafeSiteUrl(opts.href);
-      if (hasLink) {
-        const a = el('a', {
-          href: opts.href,
-          target: '_blank',
-          rel: 'noopener',
-          className: 'hover:underline hover:text-black',
-          title: opts.linkTitle || 'View this taxon in the Taxonomy Browser',
-        });
-        if (opts && opts.italic) a.appendChild(el('i', null, value));
-        else a.textContent = String(value);
-        dd.appendChild(a);
-      } else if (opts && opts.italic) {
-        dd.appendChild(el('i', null, value));
-      } else {
-        dd.textContent = String(value);
-      }
-      dl.appendChild(dd);
-      return true;
-    }
-
-    function addStatusRow(dl, label, dotClass, text) {
-      dl.appendChild(el('dt', null, label));
-      const dd = el('dd');
-      const wrap = el('span', { className: 'inline-flex items-center gap-2 text-gray-800' });
-      wrap.appendChild(el('span', { className: 'w-2 h-2 rounded-full shrink-0 ' + dotClass, 'aria-hidden': 'true' }));
-      wrap.appendChild(document.createTextNode(text));
-      dd.appendChild(wrap);
-      dl.appendChild(dd);
-    }
-
-    function addCopyIdRow(dl, label, value) {
-      if (!value) return false;
-      dl.appendChild(el('dt', null, label));
-      const dd = el('dd');
-      const wrap = el('span', { className: 'inline-flex items-center gap-1 font-mono text-xs text-gray-700 break-all' });
-      wrap.appendChild(el('span', null, String(value)));
-      const btn = el('button', {
-        type: 'button',
-        className: 'copy-id shrink-0 text-gray-400 hover:text-gray-800 transition p-1.5 -m-1.5 hit-area',
-        'data-copy-id': String(value),
-        title: 'Copy full ID',
-        'aria-label': 'Copy full ID',
-      });
-      btn.appendChild(el('i', { className: 'fi fi-rr-copy', 'data-copy-id-icon': '', 'aria-hidden': 'true' }));
-      wrap.appendChild(btn);
-      dd.appendChild(wrap);
-      dl.appendChild(dd);
-      return true;
-    }
-
-    function buildAiSuggestionCard(suggestions) {
-      if (!Array.isArray(suggestions) || !suggestions.length) return null;
-      const pct = (c) => Math.round((Number(c) || 0) * 100) + '%';
-      const card = el('div', {
-        className: 'rounded-lg border border-gray-200 bg-white p-3',
-        'data-testid': 'ai-suggestion',
-      });
-      const header = el('div', {
-        className: 'text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-2',
-      });
-      header.appendChild(el('i', { className: 'fi fi-rr-microchip-ai', 'aria-hidden': 'true' }));
-      header.appendChild(document.createTextNode(' AI suggestion'));
-      card.appendChild(header);
-
-      suggestions.forEach((s, sIdx) => {
-        if (sIdx > 0) {
-          card.appendChild(el('hr', { className: 'my-2 border-gray-200' }));
-        }
-        const table = el('table', { className: 'w-full text-xs' });
-        const tbody = el('tbody');
-        (Array.isArray(s.levels) ? s.levels : []).forEach((l) => {
-          const tr = el('tr', { 'data-rank': l.rank || '' });
-          const tdRank = el('td', { className: 'py-0.5 pr-2 text-gray-500 capitalize' }, l.rank || '');
-          tdRank.style.width = '4.75rem';
-          const isItal = l.rank === 'genus' || l.rank === 'species';
-          const tdVal = el('td', {
-            className: 'py-0.5 pr-2 text-gray-900' + (isItal ? ' italic' : ''),
-          }, l.value || '');
-          const tdBar = el('td', {
-            className: 'py-0.5',
-            title: l.source === 'species'
-              ? 'Added up from the species candidates (a lower bound)'
-              : "The model's confidence",
-          });
-          tdBar.style.width = '7rem';
-          const barRow = el('div');
-          barRow.style.display = 'flex';
-          barRow.style.alignItems = 'center';
-          barRow.style.gap = '0.4rem';
-          const track = el('div');
-          track.style.flex = '1';
-          track.style.height = '5px';
-          track.style.borderRadius = '9999px';
-          track.style.background = '#e5e7eb';
-          const fill = el('div');
-          fill.style.height = '5px';
-          fill.style.borderRadius = '9999px';
-          fill.style.background = '#4b5563';
-          fill.style.width = pct(l.confidence);
-          track.appendChild(fill);
-          const pctSpan = el('span', {
-            className: 'text-[10px] tabular-nums text-gray-600',
-          }, pct(l.confidence));
-          pctSpan.style.width = '2.25rem';
-          pctSpan.style.textAlign = 'right';
-          barRow.appendChild(track);
-          barRow.appendChild(pctSpan);
-          tdBar.appendChild(barRow);
-
-          const tdAgree = el('td', { className: 'py-0.5 pl-1 text-xs' });
-          tdAgree.style.width = '1rem';
-          if (l.agrees === true) {
-            const mark = el('span', { title: 'Matches the current label' }, '\u2713');
-            mark.style.color = '#16a34a';
-            tdAgree.appendChild(mark);
-          } else if (l.agrees === false) {
-            const mark = el('span', { title: 'Differs from the current label' }, '\u2260');
-            mark.style.color = '#b45309';
-            tdAgree.appendChild(mark);
-          }
-
-          tr.appendChild(tdRank);
-          tr.appendChild(tdVal);
-          tr.appendChild(tdBar);
-          tr.appendChild(tdAgree);
-          tbody.appendChild(tr);
-        });
-        table.appendChild(tbody);
-        card.appendChild(table);
-
-        if (Array.isArray(s.runners_up) && s.runners_up.length) {
-          const runners = el('div', { className: 'text-[10px] text-gray-500 mt-1' });
-          runners.appendChild(document.createTextNode('Also possible: '));
-          s.runners_up.forEach((r, rIdx) => {
-            if (rIdx > 0) runners.appendChild(document.createTextNode(', '));
-            runners.appendChild(el('i', null, r.value || ''));
-            runners.appendChild(document.createTextNode(' ' + pct(r.confidence)));
-          });
-          card.appendChild(runners);
-        }
-
-        const footerText = (s.model_name || '') + (s.model_version ? ' \u00b7 ' + s.model_version : '');
-        card.appendChild(el('div', { className: 'text-[10px] text-gray-500 mt-1 break-all' }, footerText));
-      });
-      return card;
-    }
-
-    function makeSection(heading) {
-      const wrap = el('div', { className: 'bv-modal-section' });
-      wrap.appendChild(el('h3', { className: 'section-heading' }, heading));
-      return wrap;
-    }
-
-    function closeModal() {
-      if (!modal || modal.classList.contains('hidden')) return;
-      fetchToken++;
-      if (window.setTabLoading) window.setTabLoading(false);
-      modal.classList.add('hidden');
-      document.body.style.overflow = '';
-      if (lastTriggerBtn && typeof lastTriggerBtn.focus === 'function') {
-        lastTriggerBtn.focus();
-      }
-    }
-
-    function renderModalData(data) {
-      const rois = Array.isArray(data.rois) ? data.rois : [];
-      let selectedIdx = 0;
-
-      const distinctNames = [];
-      rois.forEach((r) => {
-        const name = r.scientific_name || r.depicts_name_verbatim;
-        if (name && distinctNames.indexOf(name) === -1) distinctNames.push(name);
-      });
-      modalTitle.textContent = '';
-      if (distinctNames.length) {
-        modalTitle.appendChild(el('i', null, distinctNames.join(', ')));
-      } else {
-        modalTitle.textContent = 'Unnamed image';
-      }
-      const subParts = [rois.length + ' ROI' + (rois.length === 1 ? '' : 's')];
-      if (data.image_institution) subParts.push(data.image_institution);
-      if (data.lock_label) subParts.push(data.lock_label);
-      modalSubtitle.textContent = subParts.join(' \u00b7 ');
-
-      modalBody.textContent = '';
-      const grid = el('div', { className: 'bv-modal-grid' });
-      const leftCol = el('div', { className: 'min-w-0' });
-      const rightCol = el('div', { className: 'bv-modal-card min-w-0' });
-
-      // Left column: interactive image stage with clickable ROI boxes
-      const stage = el('div', { className: 'bv-modal-stage' });
-      const boxNodes = [];
-      if (data.display_url) {
-        const frame = el('div', { className: 'bv-modal-img-frame' });
-        const img = el('img', { src: data.display_url, alt: modalTitle.textContent });
-        frame.appendChild(img);
-        rois.forEach((roi, idx) => {
-          if (roi.bbox_x === null || roi.bbox_x === undefined) return;
-          const boxBtn = el('button', {
-            type: 'button',
-            className: 'roi-box bv-modal-roi-box' + (idx === 0 ? ' roi-box-current is-active' : ''),
-            'aria-label': 'Inspect ROI ' + (idx + 1) + ': ' + (roi.scientific_name || 'Unnamed'),
-            title: 'ROI ' + (idx + 1) + ': ' + (roi.scientific_name || 'Unnamed'),
-          });
-          boxBtn.style.left = (roi.bbox_x * 100) + '%';
-          boxBtn.style.top = (roi.bbox_y * 100) + '%';
-          boxBtn.style.width = (roi.bbox_width * 100) + '%';
-          boxBtn.style.height = (roi.bbox_height * 100) + '%';
-          boxBtn.appendChild(el('span', { className: 'bv-modal-roi-tag' }, String(idx + 1)));
-          boxBtn.addEventListener('click', () => selectRoi(idx));
-          frame.appendChild(boxBtn);
-          boxNodes.push({ idx: idx, node: boxBtn });
-        });
-        stage.appendChild(frame);
-      } else {
-        stage.appendChild(el('div', { className: 'text-sm text-gray-500' }, 'No preview available.'));
-      }
-      leftCol.appendChild(stage);
-
-      // ROI selector tabs (clickable to switch active ROI)
-      const tabNodes = [];
-      if (rois.length > 1) {
-        const tabs = el('div', { className: 'bv-modal-roi-tabs', role: 'tablist', 'aria-label': 'ROIs on this image' });
-        rois.forEach((roi, idx) => {
-          const tab = el('button', {
-            type: 'button',
-            role: 'tab',
-            'aria-selected': idx === 0 ? 'true' : 'false',
-            className: 'bv-modal-roi-tab' + (idx === 0 ? ' is-active' : ''),
-          }, 'ROI ' + (idx + 1) + ': ' + (roi.scientific_name || roi.depicts_name_verbatim || 'Unnamed'));
-          tab.addEventListener('click', () => selectRoi(idx));
-          tabs.appendChild(tab);
-          tabNodes.push({ idx: idx, node: tab });
-        });
-        leftCol.appendChild(tabs);
-      }
-
-      // Action links below image (updated for selected ROI)
-      const actions = el('div', { className: 'bv-modal-actions' });
-      leftCol.appendChild(actions);
-
-      function renderRightColumn(roi, idx) {
-        rightCol.textContent = '';
-        actions.textContent = '';
-
-        if (data.can_annotate && data.annotate_url) {
-          actions.appendChild(el('a', {
-            href: (roi && roi.annotate_url) ? roi.annotate_url : data.annotate_url,
-            target: '_blank',
-            rel: 'noopener',
-            className: 'btn-secondary text-xs',
-          }, 'Edit'));
-        }
-        if (roi && roi.detail_url) {
-          actions.appendChild(el('a', {
-            href: roi.detail_url,
-            target: '_blank',
-            rel: 'noopener',
-            className: 'btn-secondary text-xs',
-          }, 'Open specimen page'));
-        }
-
-        if (roi) {
-          // 1. Taxonomy
-          const urls = roi.taxonomy_urls || {};
-          const taxSec = makeSection(rois.length > 1 ? 'Taxonomy (ROI ' + (idx + 1) + ')' : 'Taxonomy');
-          const taxDl = el('dl', { className: 'bv-modal-dl' });
-          let taxCount = 0;
-          if (addRow(taxDl, 'Scientific name', roi.scientific_name || '\u2014', {
-            italic: Boolean(roi.scientific_name),
-            href: urls.scientific_name,
-          })) taxCount++;
-          if (addRow(taxDl, 'Authority', roi.authority)) taxCount++;
-          if (addRow(taxDl, 'Subfamily', roi.subfamily, { href: urls.subfamily })) taxCount++;
-          if (addRow(taxDl, 'Tribe', roi.tribe, { href: urls.tribe })) taxCount++;
-          if (addRow(taxDl, 'Subtribe', roi.subtribe)) taxCount++;
-          if (addRow(taxDl, 'Genus', roi.genus, { italic: true, href: urls.genus })) taxCount++;
-          if (addRow(taxDl, 'Species', roi.species, { italic: true, href: urls.species })) taxCount++;
-          if (addRow(taxDl, 'Subspecies', roi.subspecies, { italic: true, href: urls.subspecies })) taxCount++;
-          if (addRow(taxDl, 'As written on label', roi.depicts_name_verbatim)) taxCount++;
-          if (addRow(taxDl, 'Valid species ID', roi.valid_species_id)) taxCount++;
-          if (taxCount) taxSec.appendChild(taxDl);
-          rightCol.appendChild(taxSec);
-
-          // 2. Identification
-          const idSec = makeSection('Identification');
-          const idDl = el('dl', { className: 'bv-modal-dl' });
-          addRow(idDl, 'ID tier', roi.label_source_label || 'Not recorded');
-          addRow(idDl, 'ID detail', roi.label_source_detail);
-          if (roi.bbox_x === null || roi.bbox_x === undefined) {
-            addStatusRow(idDl, 'Bounding box', 'bg-gray-300', 'No bounding box');
-          } else if (roi.bbox_is_validated) {
-            addStatusRow(idDl, 'Bounding box', 'bg-green-500', 'Validated');
-          } else {
-            addStatusRow(idDl, 'Bounding box', 'bg-amber-500', 'Not validated');
-          }
-          idSec.appendChild(idDl);
-          rightCol.appendChild(idSec);
-
-          // 2b. AI suggestion card (same canonical card as Annotate & Specimen detail)
-          const aiCard = buildAiSuggestionCard(roi.ai_suggestions);
-          if (aiCard) {
-            const aiSec = el('div', { className: 'bv-modal-section' });
-            aiSec.appendChild(aiCard);
-            rightCol.appendChild(aiSec);
-          }
-
-          // 2c. Orientation review & inline selector
-          const orientSec = buildOrientationSection(data, roi);
-          rightCol.appendChild(orientSec);
-
-          // 3. Specimen & collection
-          const specSec = makeSection('Specimen & collection');
-          const specDl = el('dl', { className: 'bv-modal-dl' });
-          let specCount = 0;
-          if (addRow(specDl, 'Specimen ID', roi.depicts_specimen)) specCount++;
-          if (addRow(specDl, 'Alias ID', roi.alias_id)) specCount++;
-          if (addRow(specDl, 'Country', roi.collection_country)) specCount++;
-          if (addRow(specDl, 'State/province', roi.collection_stateProvince)) specCount++;
-          if (addRow(specDl, 'Sex', roi.specimen_sex)) specCount++;
-          if (addRow(specDl, 'Type status', roi.specimen_type_status)) specCount++;
-          if (addRow(specDl, 'Orientation', roi.aspect_label || roi.aspect)) specCount++;
-          if (addRow(specDl, 'Specimen notes', roi.specimen_notes)) specCount++;
-          if (specCount) specSec.appendChild(specDl);
-          else specSec.appendChild(el('p', { className: 'text-xs text-gray-600' }, 'No specimen details recorded.'));
-          rightCol.appendChild(specSec);
-        }
-
-        // 4. Image provenance
-        const provSec = makeSection('Image provenance');
-        const provDl = el('dl', { className: 'bv-modal-dl' });
-        addRow(provDl, 'Institution', data.image_institution);
-        addRow(provDl, 'Photographer', data.photographer);
-        addRow(provDl, 'Image date', data.image_date_taken);
-        if (data.image_width && data.image_height) {
-          addRow(provDl, 'Dimensions', fmtCount(data.image_width) + ' \u00d7 ' + fmtCount(data.image_height) + ' px');
-        }
-        if (data.max_box_overlap_pct !== null && data.max_box_overlap_pct !== undefined) {
-          addRow(provDl, 'Box overlap', data.max_box_overlap_pct + '% overlap', {
-            className: data.has_heavy_overlap ? 'font-semibold text-amber-700' : '',
-          });
-        }
-        addRow(provDl, 'Added by', data.added_by);
-        addStatusRow(
-          provDl,
-          'Status',
-          data.is_validated ? 'bg-green-500' : 'bg-amber-500',
-          data.is_validated ? 'Validated' : 'Not validated'
-        );
-        if (data.lock_label) addRow(provDl, 'Lock', data.lock_label, { className: 'font-semibold text-amber-700' });
-        addRow(provDl, 'Image notes', data.image_notes);
-        addRow(provDl, 'Import path', data.full_path_at_import, { className: 'font-mono text-xs text-gray-700' });
-        addCopyIdRow(provDl, 'Image ID', data.id);
-        if (roi) addCopyIdRow(provDl, 'Record ID', roi.id);
-        provSec.appendChild(provDl);
-        rightCol.appendChild(provSec);
-      }
-
-      function selectRoi(idx) {
-        selectedIdx = idx;
-        boxNodes.forEach((b) => {
-          const active = b.idx === idx;
-          b.node.classList.toggle('roi-box-current', active);
-          b.node.classList.toggle('is-active', active);
-        });
-        tabNodes.forEach((t) => {
-          t.node.classList.toggle('is-active', t.idx === idx);
-          t.node.setAttribute('aria-selected', t.idx === idx ? 'true' : 'false');
-        });
-        renderRightColumn(rois[idx] || null, idx);
-      }
-
-      grid.appendChild(leftCol);
-      grid.appendChild(rightCol);
-      modalBody.appendChild(grid);
-      selectRoi(selectedIdx);
-    }
-
-    function fetchDetailJson(rawUrl, silent) {
-      const safeUrl = normalizeDetailUrl(rawUrl);
-      if (!safeUrl) return Promise.reject(new Error('Invalid detail URL'));
-      if (detailCache.has(safeUrl)) {
-        const cached = detailCache.get(safeUrl);
-        setBoundedMap(detailCache, safeUrl, cached, DETAIL_CACHE_MAX);
-        return Promise.resolve(cached);
-      }
-      if (detailInflight.has(safeUrl)) return detailInflight.get(safeUrl);
-      const headers = { Accept: 'application/json' };
-      if (silent) headers['X-Background-Prefetch'] = '1';
-      const promise = fetch(safeUrl, { headers: headers, credentials: 'same-origin' })
-        .then((res) => {
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          return res.json();
-        })
-        .then((data) => {
-          setBoundedMap(detailCache, safeUrl, data, DETAIL_CACHE_MAX);
-          return data;
-        })
-        .finally(() => {
-          detailInflight.delete(safeUrl);
-        });
-      detailInflight.set(safeUrl, promise);
-      return promise;
-    }
-
-    function prefetchDetail(rawUrl) {
-      if (isSaveDataEnabled()) return;
-      const safeUrl = normalizeDetailUrl(rawUrl);
-      if (!safeUrl || detailCache.has(safeUrl) || detailInflight.has(safeUrl)) return;
-      fetchDetailJson(safeUrl, true).catch(() => {});
-    }
-
-    function openDetailModal(url, triggerBtn) {
-      const safeUrl = normalizeDetailUrl(url);
-      if (!modal || !safeUrl) return;
-      lastTriggerBtn = triggerBtn;
-      const token = ++fetchToken;
-      modal.classList.remove('hidden');
-      document.body.style.overflow = 'hidden';
-      if (modalClose) modalClose.focus();
-
-      if (detailCache.has(safeUrl)) {
-        const cached = detailCache.get(safeUrl);
-        setBoundedMap(detailCache, safeUrl, cached, DETAIL_CACHE_MAX);
-        renderModalData(cached);
-        return;
-      }
-
-      modalTitle.textContent = 'Image details';
-      modalSubtitle.textContent = '';
-      modalBody.textContent = '';
-      const loadWrap = el('div', { className: 'flex flex-col items-center justify-center gap-3 py-12' });
-      loadWrap.appendChild(el('span', { className: 'loading-spinner loading-spinner-md', 'aria-hidden': 'true' }));
-      loadWrap.appendChild(el('span', { className: 'text-sm font-medium text-gray-700' }, 'Loading'));
-      modalBody.appendChild(loadWrap);
-      if (window.setTabLoading) window.setTabLoading(true);
-
-      fetchDetailJson(safeUrl)
-        .then((data) => {
-          if (token !== fetchToken) return;
-          if (window.setTabLoading) window.setTabLoading(false);
-          renderModalData(data);
-        })
-        .catch(() => {
-          if (token !== fetchToken) return;
-          if (window.setTabLoading) window.setTabLoading(false);
-          modalBody.textContent = '';
-          modalBody.appendChild(el('p', { className: 'rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700' },
-            'Could not load image details. Please try again.'));
-        });
-    }
-
-    document.addEventListener('click', (e) => {
-      const btn = e.target && e.target.closest ? e.target.closest('.bv-details-btn') : null;
-      if (!btn) return;
-      e.preventDefault();
-      e.stopPropagation();
-      openDetailModal(btn.getAttribute('data-detail-url'), btn);
-    });
-
-    const onDetailHover = (e) => {
-      const btn = e.target && e.target.closest ? e.target.closest('.bv-details-btn') : null;
-      if (!btn) return;
-      prefetchDetail(btn.getAttribute('data-detail-url'));
-    };
-    document.addEventListener('mouseover', onDetailHover);
-    document.addEventListener('focusin', onDetailHover);
-
-    if (modalClose) modalClose.addEventListener('click', closeModal);
-    if (modal) {
-      modal.addEventListener('click', (e) => {
-        if (e.target === modal) closeModal();
-      });
-    }
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && modal && !modal.classList.contains('hidden')) {
-        closeModal();
       }
     });
 

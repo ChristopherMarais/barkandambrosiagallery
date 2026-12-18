@@ -62,11 +62,13 @@ class BulkValidateTests(PageBehaviourCase):
         self.assertIn('<h1 class="page-title">Multi-validate</h1>', page)
 
     def test_it_lists_unvalidated_images_with_boxes_and_edit_details_actions(self):
-        self.assertEqual(self.listed(), {str(self.open_image.pk), str(self.unnamed_image.pk)})
+        # Unnamed ROI (even with an AI prediction) is strictly excluded from Multi-validate
+        self.assertEqual(self.listed(), {str(self.open_image.pk)})
         page = self.client.get(reverse("bulk_validate"), {"ssr": "1"}).content.decode()
         self.assertIn("Xyleborus affinis", page)
         self.assertIn('data-testid="bulk-details-btn"', page)
-        self.assertIn(reverse("bulk_validate_image_detail", args=[self.open_image.pk]), page)
+        self.assertIn(f'href="{reverse("beetle_detail", args=[self.roi.pk])}"', page)
+        self.assertNotIn("bulk-roi-detail-modal", page)
         self.assertNotIn(f"?image={self.open_image.pk}", page)
         AreaGrant.objects.create(user=self.checker, area=areas.BOXES)
         page_with_boxes = self.client.get(reverse("bulk_validate"), {"ssr": "1"}).content.decode()
@@ -133,8 +135,9 @@ class BulkValidateTests(PageBehaviourCase):
     def test_unrecorded_id_tier_sets_not_recorded_on_object(self):
         res = self.client.get(reverse("bulk_validate"), {"partial": "1"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
         by_pk = {img.pk: img for img in res.context["page"].object_list}
-        self.assertEqual(by_pk[self.unnamed_image.pk].label_source_summary, "Not recorded")
-        self.assertEqual(by_pk[self.unnamed_image.pk].species_summary, "Unnamed")
+        self.assertEqual(by_pk[self.open_image.pk].label_source_summary, "Not recorded")
+        self.assertEqual(by_pk[self.open_image.pk].species_summary, "Xyleborus affinis")
+        self.assertNotIn(self.unnamed_image.pk, by_pk)
 
     def test_filters(self):
         self.assertEqual(self.listed(named="1"), {str(self.open_image.pk)})
@@ -153,17 +156,24 @@ class BulkValidateTests(PageBehaviourCase):
         panel_end = html.index('</form>', panel_start)
         panel_html = html[panel_start:panel_end]
         for expected in (
+            'name="roi_filter"',
+            'name="upload_source"',
+            'name="lock_status"',
+            'name="source"',
+            'name="type_status"',
+            'name="aspect"',
+            'name="photographer"',
+        ):
+            self.assertIn(expected, panel_html)
+        for removed in (
             'name="overlapping_rois"',
             'name="low_ai_confidence"',
             'name="ai_max_conf"',
             'name="from_ai"',
             'name="named"',
             'name="types"',
-            'name="lock_status"',
-            'name="source"',
-            'name="photographer"',
         ):
-            self.assertIn(expected, panel_html)
+            self.assertNotIn(removed, panel_html)
         self.assertIn("window.showPageLoading", html)
 
     def test_validating_the_ticked_images(self):
@@ -348,12 +358,17 @@ class BulkValidateFacetOverlapAISortTests(PageBehaviourCase):
             aspect="lateral",
         )
         img_c = make_image(image_institution="", photographer="")
-        roi_c = make_beetle(image=img_c, bbox="unvalidated", aspect="ventral")
-        ModelPrediction.objects.create(
-            roi=roi_c, valid_species_id="F-3", taxon=self.t_ips, confidence=0.82, model_name="ibbi",
+        t_no_genus = make_taxon(
+            valid_species_id="F-4",
+            subfamily="Scolytinae",
+            tribe="",
+            genus="",
+            species="",
+            scientific_name="Scolytinae sp.",
         )
+        make_beetle(image=img_c, bbox="unvalidated", taxon=t_no_genus, aspect="ventral")
 
-        self.assertEqual(self.listed({"subfamily": "Scolytinae"}), {str(img_a.pk)})
+        self.assertEqual(self.listed({"subfamily": "Scolytinae"}), {str(img_a.pk), str(img_c.pk)})
         self.assertEqual(self.listed({"tribe": "Platypodini"}), {str(img_b.pk)})
         self.assertEqual(self.listed({"genus": "Xyleborus"}), {str(img_a.pk)})
         self.assertEqual(self.listed({"species": "cylindrus"}), {str(img_b.pk)})
@@ -363,6 +378,7 @@ class BulkValidateFacetOverlapAISortTests(PageBehaviourCase):
         self.assertEqual(self.listed({"institution": "UF Forest Entomology"}), {str(img_a.pk)})
         self.assertEqual(self.listed({"institution": "None"}), {str(img_c.pk)})
         self.assertEqual(self.listed({"aspect": "lateral"}), {str(img_b.pk)})
+        self.assertEqual(self.listed({"aspect": "Lateral"}), {str(img_b.pk)})
         self.assertEqual(self.listed({"genus": "None"}), {str(img_c.pk)})
 
         # Active filter pills and Clear all render cleanly
@@ -391,9 +407,21 @@ class BulkValidateFacetOverlapAISortTests(PageBehaviourCase):
             self.listed({"from_ai": "1"}),
             {str(img_ai_path.pk), str(img_ai_inst.pk)},
         )
+        self.assertEqual(
+            self.listed({"upload_source": "only"}),
+            {str(img_ai_path.pk), str(img_ai_inst.pk)},
+        )
+        self.assertEqual(
+            self.listed({"upload_source": "exclude"}),
+            {str(img_regular.pk), str(img_misleading.pk)},
+        )
+        self.assertEqual(
+            self.listed({"from_ai": "0"}),
+            {str(img_regular.pk), str(img_misleading.pk)},
+        )
         res = self.client.get(reverse("bulk_validate"), {"from_ai": "1"})
         self.assertEqual(res.context["active_filter_count"], 1)
-        self.assertIn("Added via AI identification", res.content.decode())
+        self.assertIn("Upload source: Only AI identification", res.content.decode())
 
     def test_overlapping_rois_filter_and_per_card_overlap_percentage(self):
         # Exact boundary IoU = 0.50: [0.0, 0.3] x [0.0, 0.2] and [0.1, 0.4] x [0.0, 0.2] -> inter=0.04, union=0.08
@@ -500,18 +528,18 @@ class BulkValidateFacetOverlapAISortTests(PageBehaviourCase):
         ModelPrediction.objects.create(roi=r_unboxed_lo, valid_species_id="F-2", confidence=0.20, model_name="m1")
 
         self.assertEqual(
-            self.listed({"low_ai_confidence": "1"}),
+            {str(i.pk) for i in bulk_validate.unvalidated_images(low_ai_confidence=True)},
             {str(img_mid_low.pk), str(img_very_low.pk), str(img_two_rois.pk)},
         )
         self.assertEqual(
-            self.listed({"low_ai_confidence": "1", "ai_max_conf": "0.50"}),
+            {str(i.pk) for i in bulk_validate.unvalidated_images(low_ai_confidence=True, ai_max_conf=0.50)},
             {str(img_very_low.pk)},
         )
 
         # Verify card displays explicit "AI confidence" row with lowest percentage across ROIs
         html = self.client.get(
             reverse("bulk_validate"),
-            {"low_ai_confidence": "1", "partial": "1"},
+            {"sort": "ai_conf_asc", "partial": "1"},
             HTTP_X_REQUESTED_WITH="XMLHttpRequest",
         ).content.decode()
         self.assertIn("<dt>AI confidence</dt>", html)
@@ -520,6 +548,7 @@ class BulkValidateFacetOverlapAISortTests(PageBehaviourCase):
 
     def test_sorting_suite(self):
         base_time = timezone.now() - timedelta(days=5)
+        t_zed = make_taxon(valid_species_id="F-ZED", scientific_name="Zyloborus zed")
 
         # img1: oldest, filename c_file.jpg, 3 boxes, Xyleborus ferrugineus, AI best = 0.85 (multi-model 0.30 & 0.85)
         img1 = make_image(full_path_at_import="uploads/c_file.jpg")
@@ -542,11 +571,11 @@ class BulkValidateFacetOverlapAISortTests(PageBehaviourCase):
         make_beetle(image=img3, bbox="unvalidated", taxon=self.t_platypus, aspect="lateral")
         make_beetle(image=img3, bbox="unvalidated", taxon=self.t_platypus, aspect="lateral")
 
-        # img4: newest, filename d_file.jpg, 1 box, unnamed, AI = 0.96
+        # img4: newest, filename d_file.jpg, 1 box, Zyloborus zed, AI = 0.96
         img4 = make_image(full_path_at_import="uploads/d_file.jpg")
         ImageAsset.objects.filter(pk=img4.pk).update(created_at=base_time + timedelta(hours=4))
-        r4 = make_beetle(image=img4, bbox="unvalidated", taxon=None, aspect="dorsal")
-        ModelPrediction.objects.create(roi=r4, valid_species_id="F-1", confidence=0.96, model_name="m1")
+        r4 = make_beetle(image=img4, bbox="unvalidated", taxon=t_zed, aspect="dorsal")
+        ModelPrediction.objects.create(roi=r4, valid_species_id="F-ZED", confidence=0.96, model_name="m1")
 
         p1, p2, p3, p4 = str(img1.pk), str(img2.pk), str(img3.pk), str(img4.pk)
 
@@ -556,11 +585,13 @@ class BulkValidateFacetOverlapAISortTests(PageBehaviourCase):
         # AI confidence: nulls last in both directions; img1 uses best=0.85 (not 0.30)
         self.assertEqual(self.listed_order({"sort": "ai_conf_asc"}), [p2, p1, p4, p3])
         self.assertEqual(self.listed_order({"sort": "ai_conf_desc"}), [p4, p1, p2, p3])
-        # Species A-Z / Z-A: unnamed (p4) last in both directions
+        # Species A-Z / Z-A
         self.assertEqual(self.listed_order({"sort": "species_asc"}), [p2, p3, p1, p4])
-        self.assertEqual(self.listed_order({"sort": "species_desc"}), [p1, p3, p2, p4])
+        self.assertEqual(self.listed_order({"sort": "species_desc"}), [p4, p1, p3, p2])
         # Most ROIs first (3, 2, then 1 newest-first: p4 before p2)
         self.assertEqual(self.listed_order({"sort": "most_boxes"}), [p1, p3, p4, p2])
+        # Least ROIs first (1 newest-first: p4 before p2, then 2, then 3)
+        self.assertEqual(self.listed_order({"sort": "least_boxes"}), [p4, p2, p3, p1])
         # File name A-Z
         self.assertEqual(self.listed_order({"sort": "filename_asc"}), [p2, p3, p1, p4])
         # Invalid sort param falls back cleanly to newest

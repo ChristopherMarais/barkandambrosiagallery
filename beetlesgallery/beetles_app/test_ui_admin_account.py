@@ -162,13 +162,14 @@ class BulkValidateCardTests(PageBehaviourCase):
         self.assertIn("Xyleborinus saxesenii", page)
         self.assertIn("2 boxes, all named", page)
 
-    def test_an_unnamed_box_is_called_out(self):
-        unnamed = make_beetle(image=make_image(), bbox="unvalidated", aspect="dorsal")   # no taxon, has AI suggestion
+    def test_an_unnamed_box_with_only_ai_suggestion_is_excluded(self):
+        unnamed = make_beetle(image=make_image(), bbox="unvalidated", aspect="dorsal")   # no taxon, only AI suggestion
         ModelPrediction.objects.create(
             roi=unnamed, valid_species_id="bv-1", taxon=self.taxon, confidence=0.85, model_name="ibbi",
         )
         page = self.page()
-        self.assertIn("1 box (1 unnamed)", page)
+        self.assertNotIn("1 unnamed", page)
+        self.assertIn("2 boxes, all named", page)
 
     def test_the_checkbox_is_in_the_top_left_of_the_thumbnail(self):
         page = self.page()

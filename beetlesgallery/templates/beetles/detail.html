@@ -449,7 +449,7 @@
               <h3 class="section-heading">Technical</h3>
               <dl class="grid grid-cols-3 gap-x-3 gap-y-2 text-sm items-center">
                 <dt class="col-span-1 text-gray-600 {% if not beetle.aspect %}hidden field-hidden{% endif %}">Aspect</dt>
-                <dd class="col-span-2 {% if not beetle.aspect %}hidden field-hidden{% endif %}">{{ beetle.aspect|default:"—" }}</dd>
+                <dd class="col-span-2 {% if not beetle.aspect %}hidden field-hidden{% endif %}">{{ beetle.aspect|aspect_label|default:"—" }}</dd>
                 <dt class="col-span-1 text-gray-600 {% if not beetle.image_asset.resolution_in_ppmm %}hidden field-hidden{% endif %}">Resolution</dt>
                 <dd class="col-span-2 {% if not beetle.image_asset.resolution_in_ppmm %}hidden field-hidden{% endif %}">
                   {% if beetle.image_asset.resolution_in_ppmm %}<span title="{{ beetle.image_asset.resolution_in_ppmm }} px/mm">{{ beetle.image_asset.resolution_in_ppmm|floatformat:2 }} px/mm</span>{% else %}—{% endif %}

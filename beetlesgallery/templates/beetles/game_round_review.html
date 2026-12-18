@@ -5,12 +5,64 @@
 {% if areas.game_flag %}<link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">{% endif %}
 <style>
   .game-crop { display: block; margin: 0 auto; max-width: 100%; width: auto; height: auto; max-height: 30vh; border-radius: 0.5rem; background: #f3f4f6; }
+  .rv-extra-photo { display: block; margin: 0 auto; max-width: 100%; width: auto; height: auto; max-height: 30vh; border-radius: 0.5rem; background: #f3f4f6; object-fit: contain; }
   /* a photo is held to open the whole photo: no long-press menu or text selection on it */
   .review-photo { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   /* The beetle's box on the whole photo: the specimen page's box (white with a dark edge, so it shows on light and
      dark photos), and the rest of the photo dimmed so the beetle of this answer stands out, as on that page. */
 {% include "beetles/includes/roi_box_css.html" %}
   #lightbox-box { box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4), inset 0 0 0 1px rgb(0 0 0 / 0.4), 0 0 0 9999px rgb(0 0 0 / 0.35); }
+  #lightbox-box.hidden { display: none; }
+  #lightbox-pins { position: absolute; inset: 0; pointer-events: none; }
+  #lightbox-pins.hidden { display: none; }
+
+  /* Morphology Map pin overlays (positioned in crop % matching MorphPinOverlay pad=0.25) */
+  .rv-morph-wrap { display: flex; justify-content: center; }
+  .rv-morph-canvas { position: relative; display: inline-block; max-width: 100%; line-height: 0; border-radius: 0.5rem; overflow: visible; }
+  .rv-pin-overlay { position: absolute; inset: 0; pointer-events: none; }
+  .rv-pin { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
+  .rv-pin-ring { border-radius: 9999px; border: 2px dashed #16a34a; background: rgba(22, 163, 74, 0.12); aspect-ratio: 1; z-index: 2; }
+  .rv-pin-target { width: 0.75rem; height: 0.75rem; border-radius: 9999px; background: #16a34a; border: 2px solid #ffffff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); z-index: 3; }
+  .rv-pin-user { width: 1.375rem; height: 1.375rem; border-radius: 9999px; border: 2px solid #374151; background: rgba(255, 255, 255, 0.35); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 2px 6px rgba(0, 0, 0, 0.28); z-index: 4; }
+  .rv-pin-user::before { content: ""; position: absolute; left: 50%; top: 50%; width: 0.375rem; height: 0.375rem; transform: translate(-50%, -50%); border-radius: 9999px; background: #374151; }
+  .rv-pin-user.is-hit { border-color: #16a34a; background: rgba(22, 163, 74, 0.18); }
+  .rv-pin-user.is-hit::before { background: #16a34a; }
+  .rv-pin-user.is-miss { border-color: #dc2626; background: rgba(220, 38, 38, 0.16); }
+  .rv-pin-user.is-miss::before { background: #dc2626; }
+  .rv-pin-tag { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); padding: 0.1rem 0.35rem; border-radius: 0.25rem; font-size: 0.625rem; font-weight: 700; line-height: 1.1; white-space: nowrap; background: #1f2937; color: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
+  .rv-pin-tag.is-target { background: #15803d; }
+  .rv-pin-tag.is-miss { background: #b91c1c; }
+  .rv-pin-choice { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 9999px; font-size: 0.6875rem; font-weight: 700; line-height: 1; background: #ffffff; color: #374151; border: 2px solid #6b7280; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); z-index: 4; }
+  .rv-pin-choice.is-target { background: #dcfce7; color: #166534; border-color: #16a34a; }
+  .rv-pin-choice.is-chosen { background: #374151; color: #ffffff; border-color: #111827; z-index: 5; }
+  .rv-pin-choice.is-chosen.is-hit { background: #16a34a; border-color: #15803d; }
+  .rv-pin-choice.is-chosen.is-miss { background: #dc2626; border-color: #b91c1c; }
+  .rv-pin-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; margin-top: 0.5rem; font-size: 0.75rem; color: #4b5563; }
+  .rv-pin-legend-item { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .rv-pin-dot { width: 0.55rem; height: 0.55rem; border-radius: 9999px; display: inline-block; background: #374151; }
+  .rv-pin-dot.is-hit, .rv-pin-dot.is-target { background: #16a34a; }
+  .rv-pin-dot.is-miss { background: #dc2626; }
+
+  /* Morphology Picker specimen tiles */
+  .rv-mp-tile { border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 0.375rem; background: #f9fafb; display: flex; flex-direction: column; gap: 0.35rem; }
+  .rv-mp-tile.is-right { border-color: #16a34a; background: #f0fdf4; }
+  .rv-mp-tile.is-wrong { border-color: #dc2626; background: #fef2f2; }
+  .rv-mp-tile.is-missed { border-color: #16a34a; border-style: dashed; background: #f0fdf4; }
+  .rv-mp-img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 0.375rem; background: #f3f4f6; }
+  .rv-mp-badge { display: inline-flex; align-items: center; padding: 0.1rem 0.4rem; border-radius: 9999px; font-size: 0.6875rem; font-weight: 600; line-height: 1.25; }
+  .rv-mp-badge--target { background: #dcfce7; color: #166534; }
+  .rv-mp-badge--mine { background: #bbf7d0; color: #166534; }
+  .rv-mp-badge--wrong { background: #fee2e2; color: #991b1b; }
+  .rv-mp-badge--missed { background: #fef3c7; color: #92400e; }
+  .rv-mp-badge--nv { background: #e5e7eb; color: #374151; }
+
+  /* Fact Check options */
+  .rv-fc-opt { padding: 0.5rem 0.625rem; border-radius: 0.5rem; border: 1px solid #e5e7eb; background: #ffffff; font-size: 0.8125rem; line-height: 1.4; }
+  .rv-fc-opt.is-mine { border-color: #6b7280; background: #f9fafb; }
+  .rv-fc-opt.is-cand { border-color: #86efac; background: #f0fdf4; }
+  .rv-fc-tag { display: inline-flex; align-items: center; padding: 0.05rem 0.4rem; border-radius: 9999px; font-size: 0.6875rem; font-weight: 600; background: #e5e7eb; color: #374151; }
+  .rv-fc-tag.is-record { background: #dcfce7; color: #166534; }
+
   /* A computer (lg, 64rem and up): the summary and where points went in a column on the left, the answer cards two
      to a row on the right. Below lg the wrappers are plain blocks and the page is the phone's, one column. */
   @media (min-width: 64rem) {
@@ -26,43 +78,54 @@
 {% endblock %}
 
 {% block content %}
-<div id="review" class="max-w-2xl mx-auto" data-report-url="{% url 'game_report_roi' %}" data-round="{{ round.id }}">
+<div
+  id="review"
+  class="max-w-2xl mx-auto"
+  data-report-url="{% url 'game_report_roi' %}"
+  data-orient-report-url="{% url 'orient_game_report_image' %}"
+  data-morph-report-url="{% url 'morph_game_report_image' %}"
+  data-round="{% if round %}{{ round.id }}{% endif %}"
+>
 
-  {% url 'game_history' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="History" %}
   <div class="rv-cols">
   <div class="rv-side">
   <div class="mb-4">
     <div>
       <h1 class="page-title">Your answers</h1>
-      <p class="text-sm text-gray-500">{% if round.mode == 'classify' %}Naming{% elif round.mode == 'pair' %}Similarity{% elif round.mode == 'odd' %}Odd One Out{% elif round.mode == 'select' %}Find Them All{% else %}{{ game_name }}{% endif %} · {{ round.finished_at|date:"M j, Y H:i" }}</p>
+      <p class="text-sm text-gray-500">{{ review_subtitle }} &middot; {{ review_finished_at|date:"M j, Y H:i" }}</p>
     </div>
   </div>
 
   {% if only %}
-  <p class="mb-4 text-sm text-gray-600" data-testid="only-game">Only your {{ only_label }} answers. <a href="{% url 'game_round_review' round.id %}" class="underline hover:text-gray-900">Show all</a></p>
+  <p class="mb-4 text-sm text-gray-600" data-testid="only-game">Only your {{ only_label }} answers. <a href="{{ show_all_url }}" class="underline hover:text-gray-900">Show all</a></p>
   {% endif %}
 
   <div class="p-4 mb-4 bg-gray-50 border border-gray-200 rounded-lg">
     {% if feedback.scored %}
-    <p class="text-gray-900"><span class="text-2xl font-semibold tabular-nums">{{ feedback.right|digit_groups }}</span> of {{ feedback.scored|digit_groups }} verified beetles fully correct.</p>
+    <p class="text-gray-900"><span class="text-2xl font-semibold tabular-nums">{{ feedback.right|digit_groups }}</span> of {{ feedback.scored|digit_groups }} {% if has_non_beetle %}checked items{% elif has_extra_modes %}checked beetles{% else %}verified beetles{% endif %} fully correct.</p>
     {% else %}
-    <p class="text-gray-900">None of these beetles has a verified name yet, so there's nothing to score.</p>
+    <p class="text-gray-900">{% if has_non_beetle %}None of these items has been checked yet, so there's nothing to score.{% elif has_extra_modes %}None of these beetles has been checked yet, so there's nothing to score.{% else %}None of these beetles has a verified name yet, so there's nothing to score.{% endif %}</p>
     {% endif %}
     <p class="mt-1 text-xs text-gray-500">
+      {% if has_extra_modes %}
+      Checked answers are compared against verified records or settled consensus. Open answers stay in review until curators or other players settle them.
+      {% else %}
       &ldquo;Verified&rdquo; names have been checked by our curators. Others show the name we have so far, which may be wrong;
       your answers help fix them. If a verified name looks wrong to you, report it: it won't count against you while we check.
+      {% endif %}
     </p>
     <p id="review-summary" class="mt-2 text-sm text-gray-700" data-testid="review-summary"></p>
   </div>
 
-  {% if feedback.losses.answers %}<div class="mb-4">{% include "beetles/includes/game_losses.html" with losses=feedback.losses %}</div>{% endif %}
+  {% if feedback.losses.answers or feedback.losses.lost or feedback.losses.wrong %}<div class="mb-4">{% include "beetles/includes/game_losses.html" with losses=feedback.losses %}</div>{% endif %}
   </div>
   <div class="rv-main">
 
   {% comment %}
-  A long round (site-long, #618): the box above sums it up, the answers to look at come first as full cards, the
-  fully correct ones fold into one list below them, and a contents bar stays at the top once there are more than a
-  few: numbered chips on a wider screen, a "Jump to" select on a phone (static/js/jump_to.js opens the fold).
+  A long round (site-long, #618): the box above sums it up, answers to inspect come first as full cards, fully
+  correct answers sit in the open "Fully correct" section below with all their photos visible, and a contents bar
+  stays at the top once there are more than a few: numbered chips on a wider screen, a "Jump to" select on a phone
+  (static/js/jump_to.js opens the fold if collapsed).
   {% endcomment %}
   <div id="review-nav" class="hidden sticky top-14 lg:top-0 z-10 bg-white/95 backdrop-blur py-2 mb-4 -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-gray-100" data-testid="review-toc">
     <nav id="review-chips" class="hidden sm:flex flex-wrap gap-1.5 text-xs" aria-label="Answers"></nav>
@@ -73,20 +136,13 @@
 
   <ul id="items" class="space-y-4"></ul>
 
-  <details id="correct-group" class="hidden group mt-4 border border-gray-200 rounded-lg bg-white scroll-mt-16" data-testid="correct-group">
+  <details id="correct-group" open class="hidden group mt-4 border border-gray-200 rounded-lg bg-white scroll-mt-16" data-testid="correct-group">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
       <span class="text-sm font-semibold text-gray-900">Fully correct <span id="correct-count" class="font-normal text-gray-500"></span></span>
       <i class="fi fi-rr-angle-small-down text-lg text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
     </summary>
     <ul id="items-correct" class="px-4 pb-4 space-y-4"></ul>
   </details>
-
-  <div class="flex flex-col sm:flex-row gap-3 mt-6">
-    {% if is_self %}
-    <a href="{% url 'game_play' round.mode %}" class="btn-main px-6 py-3.5 text-base">Keep playing</a>
-    {% endif %}
-    <a href="{% url 'game_report' %}" class="inline-flex items-center justify-center px-6 py-3.5 text-center text-base font-medium text-gray-700 border border-gray-200 rounded-xl">My performance</a>
-  </div>
   </div>
   </div>
 </div>
@@ -100,6 +156,7 @@
   <div class="relative inline-block overflow-hidden">
     <img id="lightbox-img" alt="Whole image" draggable="false" class="block max-w-[94vw] max-h-[85vh] object-contain">
     <div id="lightbox-box" class="roi-box pointer-events-none" data-testid="lightbox-box"></div>
+    <div id="lightbox-pins" class="hidden" aria-hidden="true"></div>
   </div>
 </div>
 
@@ -113,12 +170,13 @@
 (function () {
   const root = document.getElementById("review");
   const items = JSON.parse(document.getElementById("feedback-data").textContent);
-  const csrf = document.querySelector('meta[name="csrf-token"]').content;
   const RANKS = ["subfamily", "tribe", "genus", "species"];
   const IS_SELF = {{ is_self|yesno:"true,false" }};
   const CAN_FLAG = {% if areas.game_flag %}true{% else %}false{% endif %};
   const CAN_REVOKE = {{ can_revoke|yesno:"true,false" }};   // curators who may validate (#380)
+  const SHOW_MODE_PILLS = {{ show_mode_pills|yesno:"true,false" }};
   const ANNOTATE_URL = "{% url 'tool_annotate' %}";
+  const MORPH_CROP_PAD = 0.25;
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const safeImageUrl = (raw) => {
@@ -128,11 +186,21 @@
     } catch (_) {}
     return "";
   };
+  const safeHttpUrl = (raw) => {
+    const s = String(raw ?? "").trim();
+    if (!s) return "";
+    try {
+      const parsed = new URL(s, window.location.origin);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") return parsed.href;
+    } catch (_) {}
+    return "";
+  };
+  const safeHsl = (raw) => (/^hsl\(\d{1,3},\s*\d{1,3}%,\s*\d{1,3}%\)$/.test(String(raw || "")) ? String(raw) : "");
 
   const VERDICT = {
-    right: ['<i class="fi fi-rr-check"></i> Correct', "bg-green-100 text-green-800 border-green-200"],
-    partly: ['<i class="fi fi-rr-minus"></i> Partly correct', "bg-gray-100 text-gray-800 border-gray-300"],
-    wrong: ['<i class="fi fi-rr-cross-small"></i> Not quite', "bg-red-100 text-red-800 border-red-200"],
+    right: ['<i class="fi fi-rr-check" aria-hidden="true"></i> Correct', "bg-green-100 text-green-800 border-green-200"],
+    partly: ['<i class="fi fi-rr-minus" aria-hidden="true"></i> Partly correct', "bg-gray-100 text-gray-800 border-gray-300"],
+    wrong: ['<i class="fi fi-rr-cross-small" aria-hidden="true"></i> Not quite', "bg-red-100 text-red-800 border-red-200"],
   };
 
   function selectVerdictColor(review) {
@@ -172,10 +240,11 @@
 
   function chip(item) {
     let html, cls;
-    if (item.held) [html, cls] = ['<i class="fi fi-rr-flag"></i> Reported · not counted', "bg-gray-100 text-gray-700 border-gray-200"];
-    else if (item.skipped) [html, cls] = ["Skipped", "bg-gray-100 text-gray-600 border-gray-200"];
+    if (item.held) [html, cls] = ['<i class="fi fi-rr-flag" aria-hidden="true"></i> Reported · not counted', "bg-gray-100 text-gray-700 border-gray-200"];
+    else if (item.skipped) [html, cls] = [esc(item.status_label || "Skipped"), "bg-gray-100 text-gray-600 border-gray-200"];
     else if (item.verdict) {
-      const selectColor = selectVerdictColor(item);
+      const orientColor = item.mode === "orient" && item.verdict === "partly" ? safeHsl(item.verdict_color) : "";
+      const selectColor = orientColor || selectVerdictColor(item);
       if (selectColor) {
         const label = item.verdict === "right" ? "Correct" : item.verdict === "partly" ? "Partly correct" : "Not quite";
         html = `<span class="rv-verdict" style="background-color:${selectColor}" aria-hidden="true"></span> ${label}`;
@@ -183,19 +252,22 @@
       } else {
         [html, cls] = VERDICT[item.verdict];
       }
-    } else [html, cls] = ["Not verified yet", "bg-gray-100 text-gray-600 border-gray-200"];
+    } else [html, cls] = [esc(item.status_label || "In review"), "bg-gray-100 text-gray-600 border-gray-200"];
     return `<span class="inline-flex items-center justify-center gap-1 text-[11px] font-semibold leading-none px-2 py-1 rounded-sm border ${cls}">${html}</span>`;
   }
 
-  // Points for a checked beetle: what it earned, and where the rest went
+  // Points for a checked item: what it earned, and where the rest went
   const fmt = (n) => (n > 0 ? "+" : n < 0 ? "\u2212" : "") + Math.abs(n).toFixed(1).replace(/\.0$/, "");
   function pointsLine(item) {
     const l = item.losses;
-    return l ? `<span class="text-sm font-semibold tabular-nums text-gray-900" data-testid="item-points">${fmt(l.earned)} pts</span>` : "";
+    if (!l) return "";
+    const unit = Math.abs(Number(l.earned) || 0) === 1 ? "pt" : "pts";
+    const cls = l.earned > 0 ? "text-green-700" : l.earned < 0 ? "text-red-700" : "text-gray-900";
+    return `<span class="text-sm font-semibold tabular-nums ${cls}" data-testid="item-points">${fmt(l.earned)} ${unit}</span>`;
   }
   function pointsSub(item) {
     const l = item.losses;
-    if (!l) return "";
+    if (!l || !["classify", "pair", "odd", "select"].includes(l.kind)) return "";
     const lost = l.lost > 0 ? `${fmt(-l.lost)} pts missed` : "";
     // how hard the beetle was (#492): a gain × m, a loss × (2 − m)
     const m = l.multiplier ? (l.earned < 0 ? 2 - l.multiplier : l.multiplier) : 1;
@@ -233,46 +305,76 @@
   }
 
   function sideStatus(side) {
-    const v = side.verified
+    return side.verified
       ? '<span class="inline-flex items-center justify-center text-[10px] uppercase tracking-wider font-semibold leading-none px-1.5 py-1 rounded-sm bg-green-100 text-green-800 border border-green-200">Verified</span>'
       : '<span class="inline-flex items-center justify-center text-[10px] uppercase tracking-wider font-semibold leading-none px-1.5 py-1 rounded-sm bg-gray-100 text-gray-600 border border-gray-200">Unverified</span>';
-    return v;
   }
   // Naming has one name to check: its verification status sits once in the card header, not inside a table's
-  // column header (#rev-verified: a VERIFIED pill used to live in the DATABASE <th>, which could wrap awkwardly).
-  // The other modes already show it beside each beetle's own name.
+  // column header (#rev-verified). Mixed sittings also show each card's mode pill.
   function headerBadge(item) {
-    return item.mode === "classify" && item.sides[0] ? sideStatus(item.sides[0]) : "";
+    const parts = [];
+    if (SHOW_MODE_PILLS && item.mode_label) {
+      parts.push(`<span class="rv-pill">${esc(item.mode_label)}</span>`);
+    }
+    if (item.mode === "classify" && item.sides && item.sides[0]) {
+      parts.push(sideStatus(item.sides[0]));
+    }
+    return parts.join("");
   }
 
-  // Curators: a verified name that looks wrong can be un-validated or corrected on the annotation page. Two small
-  // secondary buttons with icons (#rev-links: "Report a problem"/"Open in annotator" used to be small links
-  // squeezed at the right), not underlined text.
+  // Compact icon-only curator edit button and flag button (clear tooltips + aria-labels, 44px touch hit-area).
   function curatorLink(side) {
     if (!CAN_REVOKE || !side.verified || !side.image_id) return "";
     return `<a href="${ANNOTATE_URL}?image=${encodeURIComponent(side.image_id)}&roi=${encodeURIComponent(side.roi_id)}" target="_blank" rel="noopener"
-              class="btn-secondary h-8 px-2.5 gap-1.5 text-xs" data-testid="open-in-annotator"
-              title="Un-validate or correct it on the annotation page"><i class="fi fi-rr-edit" aria-hidden="true"></i> Open in annotator</a>`;
+              class="btn-secondary h-8 w-8 p-0 justify-center hit-area" data-testid="open-in-annotator"
+              aria-label="Open in annotator" title="Un-validate or correct it on the annotation page"><i class="fi fi-rr-edit" aria-hidden="true"></i></a>`;
+  }
+
+  function reportStatusBadge(report) {
+    const label = report.status === "open" ? "Reported · being checked" : report.status === "corrected" ? "Reported · corrected, thanks!" : "Reported · name confirmed";
+    return `<span class="inline-flex items-center gap-1 text-xs text-gray-500"><i class="fi fi-rr-flag" aria-hidden="true"></i> ${label}</span>`;
   }
 
   function reportControl(item, side) {
     const link = curatorLink(side);
-    if (!link) return reportOnly(item, side);
-    // two buttons: stacked on a phone, side by side on a wider screen
-    return `<span class="flex flex-col items-end gap-1.5 sm:flex-row sm:items-center">${reportOnly(item, side)}${link}</span>`;
+    const btn = reportOnly(item, side);
+    if (!link) return btn;
+    if (!btn) return link;
+    return `<span class="inline-flex items-center gap-1.5 shrink-0">${btn}${link}</span>`;
   }
 
   function reportOnly(item, side) {
     if (!IS_SELF) return side.report ? `<span class="text-xs text-gray-500">Reported</span>` : "";
-    if (side.report) {
-      const label = side.report.status === "open" ? "Reported · being checked" : side.report.status === "corrected" ? "Reported · corrected, thanks!" : "Reported · name confirmed";
-      return `<span class="text-xs text-gray-500"><i class="fi fi-rr-flag"></i> ${label}</span>`;
-    }
+    if (side.report) return reportStatusBadge(side.report);
     if (!CAN_FLAG) return "";
     const safeIndex = esc(item.index);
     const safeRoiId = esc(side.roi_id);
-    return `<button type="button" class="btn-secondary h-8 px-2.5 gap-1.5 text-xs"
-              data-report="${safeIndex}" data-roi="${safeRoiId}"><i class="fi fi-rr-flag" aria-hidden="true"></i> Report a problem</button>`;
+    return `<button type="button" class="btn-secondary h-8 w-8 p-0 justify-center hit-area"
+              data-report="${safeIndex}" data-roi="${safeRoiId}"
+              aria-label="Report a problem" title="Report a problem"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>`;
+  }
+
+  function extraReportControl(kind, rowId, slot, obj) {
+    const link = curatorLink(obj);
+    let btn = "";
+    if (!IS_SELF) {
+      btn = obj.report ? `<span class="text-xs text-gray-500">Reported</span>` : "";
+    } else if (obj.report) {
+      btn = reportStatusBadge(obj.report);
+    } else if (CAN_FLAG && obj.roi_id) {
+      if (kind === "orient") {
+        btn = `<button type="button" class="btn-secondary h-8 w-8 p-0 justify-center hit-area"
+                  data-report-orient="${esc(rowId)}"
+                  aria-label="Report a problem" title="Report a problem"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>`;
+      } else if (kind === "morph") {
+        btn = `<button type="button" class="btn-secondary h-8 w-8 p-0 justify-center hit-area"
+                  data-report-morph="${esc(rowId)}" data-slot="${esc(slot)}"
+                  aria-label="Report a problem" title="Report a problem"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>`;
+      }
+    }
+    if (!link) return btn;
+    if (!btn) return link;
+    return `<span class="inline-flex items-center gap-1.5 shrink-0">${btn}${link}</span>`;
   }
 
   function classifyBody(item) {
@@ -301,7 +403,7 @@
         </tr></thead>
         <tbody>${rows}</tbody>
       </table>${others}
-      <div class="mt-2">${reportControl(item, side)}</div>`;
+      <div class="mt-2 flex justify-end">${reportControl(item, side)}</div>`;
   }
 
   function pairBody(item) {
@@ -362,6 +464,140 @@
       <div class="mt-3 space-y-2">${names}</div>`;
   }
 
+  function roiToCropPct(rx, ry) {
+    const denom = 1 + 2 * MORPH_CROP_PAD;
+    return {
+      left: (((MORPH_CROP_PAD + rx) / denom) * 100).toFixed(3) + "%",
+      top: (((MORPH_CROP_PAD + ry) / denom) * 100).toFixed(3) + "%",
+      span: 1 / denom,
+    };
+  }
+
+  function orientBody(item) {
+    const o = item.orient || {};
+    const rows = [];
+    rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">Your pick</dt><dd class="text-sm font-semibold text-gray-900">${esc(o.choice_label || "")}</dd></div>`);
+    if (o.expected_label) {
+      rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">Recorded aspect</dt><dd class="text-sm font-medium text-gray-800">${esc(o.expected_label)}</dd></div>`);
+    }
+    if (o.species_name) {
+      rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">Species</dt><dd class="text-sm italic text-gray-700">${esc(o.species_name)}</dd></div>`);
+    }
+    const detail = o.detail ? `<p class="mt-2 text-xs text-gray-500">${esc(o.detail)}</p>` : "";
+    const actions = extraReportControl("orient", o.row_id, 0, o);
+    return `
+      <dl class="mt-3 space-y-1.5 border-t border-gray-100 pt-3">${rows.join("")}</dl>
+      ${detail}
+      ${actions ? `<div class="mt-2 flex justify-end">${actions}</div>` : ""}`;
+  }
+
+  function morphLocateBody(item) {
+    const m = item.morph_locate || {};
+    const spHref = safeHttpUrl(m.species_url);
+    const spHtml = m.species_name
+      ? (spHref
+        ? `<a href="${esc(spHref)}" target="_blank" rel="noopener" class="italic underline hover:text-gray-900">${esc(m.species_name)}</a>`
+        : `<span class="italic">${esc(m.species_name)}</span>`)
+      : "";
+    const rows = [];
+    if (m.body_part) {
+      rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">Body part</dt><dd class="text-sm font-semibold text-gray-900">${esc(m.body_part)}</dd></div>`);
+    }
+    if (spHtml) {
+      rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">Species</dt><dd class="text-sm text-gray-800">${spHtml}</dd></div>`);
+    }
+    if (m.picked_label) {
+      rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">Your answer</dt><dd class="text-sm font-medium text-gray-900">${esc(m.picked_label)}</dd></div>`);
+    }
+    if (m.recorded_state && !m.is_pin_only && !m.is_pin_review) {
+      rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">Recorded state</dt><dd class="text-sm text-gray-700">${esc(m.recorded_state)}</dd></div>`);
+    }
+    const legend = [];
+    if (m.user_pin && Number.isFinite(Number(m.user_pin.x))) {
+      const dotCls = m.pin_hit === true ? "is-hit" : m.pin_hit === false ? "is-miss" : "";
+      legend.push(`<span class="rv-pin-legend-item"><span class="rv-pin-dot ${dotCls}" aria-hidden="true"></span><span>${m.is_pin_review ? "Your choice" : "Your pin"}</span></span>`);
+    }
+    if (m.consensus_pin && Number.isFinite(Number(m.consensus_pin.x))) {
+      legend.push(`<span class="rv-pin-legend-item"><span class="rv-pin-dot is-target" aria-hidden="true"></span><span>${m.consensus_pin.curator_verified ? "Curator target" : "Consensus target"}</span></span>`);
+    }
+    const legendHtml = legend.length ? `<div class="rv-pin-legend" data-testid="rv-pin-legend">${legend.join("")}</div>` : "";
+    const detail = m.verdict_text ? `<p class="mt-2 text-xs text-gray-500">${esc(m.verdict_text)}</p>` : "";
+    const actions = extraReportControl("morph", m.row_id, 0, m);
+    return `
+      ${legendHtml}
+      <dl class="mt-3 space-y-1.5 border-t border-gray-100 pt-3">${rows.join("")}</dl>
+      ${detail}
+      ${actions ? `<div class="mt-2 flex justify-end">${actions}</div>` : ""}`;
+  }
+
+  function morphPairBody(item) {
+    const mp = item.morph_pair || {};
+    const title = mp.trait_title ? `<p class="text-sm font-semibold text-gray-900 mb-2">${esc(mp.trait_title)}</p>` : "";
+    const detail = mp.verdict_text ? `<p class="mt-2 text-xs text-gray-500">${esc(mp.verdict_text)}</p>` : "";
+    const picked = mp.picked_label && !item.skipped
+      ? `<p class="mt-2 text-xs text-gray-600">Your pick: <span class="font-medium text-gray-900">${esc(mp.picked_label)}</span></p>` : "";
+    return `${title}<div data-mp-grid></div>${picked}${detail}`;
+  }
+
+  function formatFactOption(opt) {
+    if (opt.is_none) return esc(opt.text);
+    const sp = opt.species ? `<em>${esc(opt.species)}</em>` : "";
+    const sex = opt.sex ? ` (${esc(opt.sex)})` : "";
+    const rel = opt.relation ? ` ${esc(opt.relation)} ` : " ";
+    const val = opt.italic ? `<em>${esc(opt.value)}</em>` : esc(opt.value);
+    return `${sp}${sex}${rel}${val}`.trim();
+  }
+
+  function factBody(item) {
+    const f = item.fact || {};
+    const spHref = safeHttpUrl(f.species_url);
+    const srcHref = safeHttpUrl(f.source_link);
+    const headingParts = [];
+    if (f.is_recall) headingParts.push("Memory check");
+    if (f.section_label) headingParts.push(f.section_label);
+    const eyebrow = headingParts.length ? `<div class="card-label mb-1">${esc(headingParts.join(" · "))}</div>` : "";
+    const spTitle = f.species_name
+      ? `<p class="text-sm font-semibold text-gray-900">${spHref ? `<a href="${esc(spHref)}" target="_blank" rel="noopener" class="italic underline hover:text-gray-900">${esc(f.species_name)}</a>` : `<em>${esc(f.species_name)}</em>`}</p>`
+      : "";
+    const sourceBox = (!f.is_recall && (f.citation || srcHref))
+      ? `<div class="mt-2 p-3 rounded-lg bg-gray-50 border border-gray-200 space-y-1.5" data-testid="rv-fact-source">
+          ${f.citation ? `<p class="text-xs text-gray-700 leading-relaxed">${esc(f.citation)}</p>` : ""}
+          ${f.where ? `<p class="text-xs text-gray-500">Where: ${esc(f.where)}</p>` : ""}
+          ${srcHref ? `<a href="${esc(srcHref)}" target="_blank" rel="noopener noreferrer" class="btn-secondary h-8 px-2.5 text-xs inline-flex items-center gap-1.5" data-testid="rv-fact-open-source"><i class="fi fi-rr-arrow-up-right-from-square" aria-hidden="true"></i><span>Open the source</span></a>` : ""}
+        </div>`
+      : "";
+
+    let bodyHtml = "";
+    if (f.is_mcq && Array.isArray(f.mcq_options) && f.mcq_options.length) {
+      const optsHtml = f.mcq_options.map((opt) => {
+        const cls = ["rv-fc-opt"];
+        if (opt.mine) cls.push("is-mine");
+        if (opt.is_candidate) cls.push("is-cand");
+        const tags = [];
+        if (opt.mine) tags.push('<span class="rv-fc-tag">Your answer</span>');
+        if (opt.is_candidate) {
+          const recLabel = f.made ? "All decoys" : (f.settled ? "Validated" : "Our record");
+          tags.push(`<span class="rv-fc-tag is-record">${recLabel}</span>`);
+        }
+        return `<li class="${cls.join(" ")}"><span>${formatFactOption(opt)}</span>${tags.length ? ` <span class="inline-flex flex-wrap gap-1 align-middle">${tags.join("")}</span>` : ""}</li>`;
+      }).join("");
+      bodyHtml = `<ul class="mt-3 space-y-1.5" data-testid="rv-fact-options">${optsHtml}</ul>`;
+    } else {
+      const stmtVal = f.statement_value
+        ? (f.statement_italic ? `<em>${esc(f.statement_value)}</em>` : esc(f.statement_value))
+        : "";
+      const stmtHtml = stmtVal
+        ? `<p class="mt-2 text-sm text-gray-900"><span class="text-gray-500">${esc(f.statement_what)}:</span> <strong>${stmtVal}</strong></p>`
+        : "";
+      const ansHtml = f.your_answer
+        ? `<p class="mt-1.5 text-sm text-gray-700">Your answer: <span class="font-semibold text-gray-900">${esc(f.your_answer)}</span></p>`
+        : "";
+      bodyHtml = stmtHtml + ansHtml;
+    }
+    const detail = f.verdict_text ? `<p class="mt-2 text-xs text-gray-500">${esc(f.verdict_text)}</p>` : "";
+    return `${eyebrow}${spTitle}${sourceBox}${bodyHtml}${detail}`;
+  }
+
   function drawCrop(canvas, img, box) {
     const W = img.naturalWidth, H = img.naturalHeight;
     const [bx, by, bw, bh] = box;
@@ -375,10 +611,200 @@
     canvas.getContext("2d").drawImage(img, x0 * W, y0 * H, sw, sh, 0, 0, canvas.width, canvas.height);
   }
 
-  // A fully correct answer needs no second look: one line, not a whole card with its photos and table (#rev-collapse:
-  // every answer used to be a full card, ~33 screens for a round of beetles). Anything wrong, partly right, reported,
-  // skipped or not verified yet stays a full card, so the mistakes are what you actually see.
-  // The fully correct cards' photos, loaded the first time the fold opens
+  function buildMorphPinOverlay(m) {
+    const overlay = document.createElement("div");
+    overlay.className = "rv-pin-overlay";
+    let hasAny = false;
+    if (m.consensus_pin && Number.isFinite(Number(m.consensus_pin.x)) && Number.isFinite(Number(m.consensus_pin.y))) {
+      const pos = roiToCropPct(Number(m.consensus_pin.x), Number(m.consensus_pin.y));
+      const r = Number(m.consensus_pin.radius) || 0.14;
+      const diamPct = (r * 2 * pos.span * 100).toFixed(3) + "%";
+      const ring = document.createElement("span");
+      ring.className = "rv-pin rv-pin-ring";
+      ring.style.left = pos.left;
+      ring.style.top = pos.top;
+      ring.style.width = diamPct;
+      overlay.appendChild(ring);
+
+      const dot = document.createElement("span");
+      dot.className = "rv-pin rv-pin-target";
+      dot.style.left = pos.left;
+      dot.style.top = pos.top;
+      dot.dataset.testid = "rv-consensus-pin";
+      const tag = document.createElement("span");
+      tag.className = "rv-pin-tag is-target";
+      tag.textContent = m.consensus_pin.curator_verified ? "Curator" : "Consensus";
+      dot.appendChild(tag);
+      overlay.appendChild(dot);
+      hasAny = true;
+    }
+    if (m.is_pin_review && Array.isArray(m.review_pins) && m.review_pins.length) {
+      m.review_pins.forEach((p) => {
+        if (!Number.isFinite(Number(p.x)) || !Number.isFinite(Number(p.y))) return;
+        const pos = roiToCropPct(Number(p.x), Number(p.y));
+        const pin = document.createElement("span");
+        pin.className = "rv-pin rv-pin-choice"
+          + (p.is_chosen ? " is-chosen" + (m.pin_hit === true ? " is-hit" : m.pin_hit === false ? " is-miss" : "") : "")
+          + (p.is_target ? " is-target" : "");
+        pin.style.left = pos.left;
+        pin.style.top = pos.top;
+        pin.textContent = p.label || String(Number(p.slot) + 1);
+        pin.dataset.testid = `rv-review-pin-${p.slot}`;
+        overlay.appendChild(pin);
+        hasAny = true;
+      });
+    } else if (m.user_pin && Number.isFinite(Number(m.user_pin.x)) && Number.isFinite(Number(m.user_pin.y))) {
+      const pos = roiToCropPct(Number(m.user_pin.x), Number(m.user_pin.y));
+      const pin = document.createElement("span");
+      pin.className = "rv-pin rv-pin-user" + (m.pin_hit === true ? " is-hit" : m.pin_hit === false ? " is-miss" : "");
+      pin.style.left = pos.left;
+      pin.style.top = pos.top;
+      pin.dataset.testid = "rv-user-pin";
+      const tag = document.createElement("span");
+      tag.className = "rv-pin-tag" + (m.pin_hit === false ? " is-miss" : "");
+      tag.textContent = "You";
+      pin.appendChild(tag);
+      overlay.appendChild(pin);
+      hasAny = true;
+    }
+    return hasAny ? overlay : null;
+  }
+
+  function attachCropOrCanvas(container, smallUrl, largeUrl, wholeUrl, box, altText, right, overlayNode) {
+    const safeSmall = safeImageUrl(smallUrl);
+    const safeLarge = safeImageUrl(largeUrl) || safeSmall;
+    const safeWhole = safeImageUrl(wholeUrl);
+    if (!safeSmall && !(safeWhole && Array.isArray(box) && box.length === 4)) return;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "review-photo relative block mx-auto rounded-lg";
+    btn.setAttribute("aria-label", "Inspect specimen photo");
+
+    if (safeSmall) {
+      const canvasWrap = document.createElement("div");
+      canvasWrap.className = "rv-morph-canvas";
+      const img = document.createElement("img");
+      img.className = "rv-extra-photo";
+      img.alt = altText || "Beetle specimen photo";
+      img.draggable = false;
+      img.loading = "lazy";
+      if (right) correctPhotos.push(() => { img.src = safeSmall; });
+      else img.src = safeSmall;
+      canvasWrap.appendChild(img);
+      if (overlayNode) canvasWrap.appendChild(overlayNode);
+      btn.appendChild(canvasWrap);
+      const open = () => openCropLightbox(safeLarge, overlayNode);
+      btn.addEventListener("click", open);
+      openers.set(btn, open);
+    } else {
+      const canvas = document.createElement("canvas");
+      canvas.className = "game-crop";
+      btn.appendChild(canvas);
+      const img = new Image();
+      img.onload = () => drawCrop(canvas, img, box);
+      if (right) correctPhotos.push(() => { img.src = safeWhole; });
+      else img.src = safeWhole;
+      const open = () => openLightbox(safeWhole, box);
+      btn.addEventListener("click", open);
+      openers.set(btn, open);
+    }
+    container.appendChild(btn);
+  }
+
+  function mountMorphPairGrid(li, item, right) {
+    const mp = item.morph_pair || {};
+    const tiles = Array.isArray(mp.tiles) ? mp.tiles : [];
+    const holder = li.querySelector("[data-mp-grid]");
+    if (!holder || !tiles.length) return;
+    const grid = document.createElement("div");
+    grid.className = tiles.length > 4 ? "grid grid-cols-3 gap-2" : "grid grid-cols-2 gap-2";
+    grid.dataset.testid = "rv-morph-pair-grid";
+
+    tiles.forEach((t) => {
+      const tileEl = document.createElement("div");
+      let stateCls = "";
+      if (t.is_target && t.is_mine) stateCls = " is-right";
+      else if (!t.is_target && t.is_mine) stateCls = " is-wrong";
+      else if (t.is_missed) stateCls = " is-missed";
+      tileEl.className = "rv-mp-tile" + stateCls;
+      tileEl.dataset.testid = `rv-mp-slot-${t.slot}`;
+
+      const safeSmall = safeImageUrl(t.crop_small);
+      const safeLarge = safeImageUrl(t.crop_large) || safeSmall;
+      const safeWhole = safeImageUrl(t.whole_url);
+      if (safeSmall || (safeWhole && Array.isArray(t.box) && t.box.length === 4)) {
+        const photoBtn = document.createElement("button");
+        photoBtn.type = "button";
+        photoBtn.className = "review-photo relative block w-full rounded-md overflow-hidden";
+        photoBtn.setAttribute("aria-label", `Inspect ${t.species_name || "specimen"} photo`);
+        let dotOverlay = null;
+        if (t.consensus_pin && Number.isFinite(Number(t.consensus_pin.x)) && Number.isFinite(Number(t.consensus_pin.y))) {
+          const pos = roiToCropPct(Number(t.consensus_pin.x), Number(t.consensus_pin.y));
+          dotOverlay = document.createElement("div");
+          dotOverlay.className = "rv-pin-overlay";
+          const dot = document.createElement("span");
+          dot.className = "rv-pin rv-pin-target";
+          dot.style.left = pos.left;
+          dot.style.top = pos.top;
+          dotOverlay.appendChild(dot);
+        }
+        if (safeSmall) {
+          const img = document.createElement("img");
+          img.className = "rv-mp-img";
+          img.alt = t.species_name || "Beetle specimen";
+          img.draggable = false;
+          img.loading = "lazy";
+          if (right) correctPhotos.push(() => { img.src = safeSmall; });
+          else img.src = safeSmall;
+          photoBtn.appendChild(img);
+          if (dotOverlay) photoBtn.appendChild(dotOverlay);
+          const open = () => openCropLightbox(safeLarge, dotOverlay);
+          photoBtn.addEventListener("click", open);
+          openers.set(photoBtn, open);
+        } else {
+          const canvas = document.createElement("canvas");
+          canvas.className = "rv-mp-img";
+          photoBtn.appendChild(canvas);
+          const img = new Image();
+          img.onload = () => drawCrop(canvas, img, t.box);
+          if (right) correctPhotos.push(() => { img.src = safeWhole; });
+          else img.src = safeWhole;
+          const open = () => openLightbox(safeWhole, t.box);
+          photoBtn.addEventListener("click", open);
+          openers.set(photoBtn, open);
+        }
+        tileEl.appendChild(photoBtn);
+      }
+
+      const meta = document.createElement("div");
+      meta.className = "space-y-1";
+      const spHref = safeHttpUrl(t.species_url);
+      const spHtml = t.species_name
+        ? (spHref
+          ? `<a href="${esc(spHref)}" target="_blank" rel="noopener" class="text-xs italic font-medium text-gray-900 underline">${esc(t.species_name)}</a>`
+          : `<span class="text-xs italic font-medium text-gray-900">${esc(t.species_name)}</span>`)
+        : "";
+      const stateHtml = t.recorded_state ? `<div class="text-[11px] text-gray-600">${esc(t.recorded_state)}</div>` : "";
+      const badges = [];
+      if (t.is_target) badges.push('<span class="rv-mp-badge rv-mp-badge--target">Match</span>');
+      if (t.is_mine) badges.push(`<span class="rv-mp-badge ${t.is_target ? "rv-mp-badge--mine" : "rv-mp-badge--wrong"}">Your pick</span>`);
+      if (t.is_missed) badges.push('<span class="rv-mp-badge rv-mp-badge--missed">Missed</span>');
+      if (t.is_not_visible) badges.push('<span class="rv-mp-badge rv-mp-badge--nv">Not visible</span>');
+      const flagHtml = extraReportControl("morph", mp.row_id, t.slot, t);
+      meta.innerHTML = `
+        <div class="flex items-start justify-between gap-1">
+          <div class="min-w-0">${spHtml}${stateHtml}</div>
+          ${flagHtml}
+        </div>
+        ${badges.length ? `<div class="flex flex-wrap gap-1">${badges.join("")}</div>` : ""}`;
+      tileEl.appendChild(meta);
+      grid.appendChild(tileEl);
+    });
+    holder.appendChild(grid);
+  }
+
+  // Fully correct answers stay in their open section with all photos visible, and can still be collapsed on long sessions.
   let correctPhotos = [];
   function loadCorrectPhotos() {
     correctPhotos.forEach((load) => load());
@@ -398,12 +824,12 @@
   function summarize(toLook, correct) {
     const parts = [`${items.length} answer${items.length === 1 ? "" : "s"}`];
     if (correct) parts.push(`${correct} fully correct`);
-    if (toLook) parts.push(`${toLook} to look at below`);
+    if (toLook) parts.push(`${toLook} to review`);
     $("review-summary").textContent = parts.join(" · ") + ".";
   }
 
   // A long review gets a contents bar: one chip (wider screens) or option (phones) per answer card, and one for the
-  // folded list of fully correct answers.
+  // fully correct section.
   const NAV_FROM = 6;
   function buildNav(cards, correct) {
     const show = items.length >= NAV_FROM;
@@ -424,6 +850,18 @@
     if (correct) add("correct-group", `Fully correct (${correct})`);
   }
 
+  function cardBody(item) {
+    if (item.mode === "classify") return classifyBody(item);
+    if (item.mode === "odd") return oddBody(item);
+    if (item.mode === "select") return selectBody(item);
+    if (item.mode === "pair") return pairBody(item);
+    if (item.mode === "orient") return orientBody(item);
+    if (item.mode === "morph_locate") return morphLocateBody(item);
+    if (item.mode === "morph_pair") return morphPairBody(item);
+    if (item.mode === "source") return factBody(item);
+    return "";
+  }
+
   function render() {
     const list = $("items");
     const correctList = $("items-correct");
@@ -435,13 +873,18 @@
     items.forEach((item, n) => {
       const li = document.createElement("li");
       li.id = `answer-${n + 1}`;
-      // a fully correct answer is the same card, with its photos, inside the "Fully correct" fold (its photos load
-      // when the fold opens)
       const right = isCorrect(item);
       if (right) correct += 1;
       else cards.push({ n, item });
       li.className = "p-4 border border-gray-200 rounded-lg bg-white scroll-mt-16";
       li.dataset.testid = right ? "item-row-correct" : "item-card";
+      li.dataset.mode = item.mode;
+
+      const isClassic = ["classify", "pair", "odd", "select"].includes(item.mode);
+      const imagesHtml = isClassic
+        ? `<div class="${item.mode === "select" || item.mode === "odd" ? (item.sides.length > 16 ? "grid grid-cols-5 gap-1 items-center" : item.sides.length > 9 ? "grid grid-cols-4 gap-2 items-center" : item.sides.length > 4 ? "grid grid-cols-3 gap-2 items-center" : "grid grid-cols-2 gap-2 items-center") : item.sides.length > 1 ? "grid grid-cols-2 gap-2 items-center" : ""}" data-images></div>`
+        : (item.mode === "orient" || item.mode === "morph_locate" ? '<div class="rv-morph-wrap" data-images></div>' : "");
+
       li.innerHTML = `
         <div class="mb-3">
           <div class="flex items-center justify-between gap-2">
@@ -453,47 +896,76 @@
           </div>
           ${pointsSub(item)}
         </div>
-        <div class="${item.mode === "select" || item.mode === "odd" ? (item.sides.length > 16 ? "grid grid-cols-5 gap-1 items-center" : item.sides.length > 9 ? "grid grid-cols-4 gap-2 items-center" : item.sides.length > 4 ? "grid grid-cols-3 gap-2 items-center" : "grid grid-cols-2 gap-2 items-center") : item.sides.length > 1 ? "grid grid-cols-2 gap-2 items-center" : ""}" data-images></div>
-        ${item.mode === "classify" ? classifyBody(item) : item.mode === "odd" ? oddBody(item) : item.mode === "select" ? selectBody(item) : pairBody(item)}`;
-      const holder = li.querySelector("[data-images]");
-      item.sides.forEach((side, i) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "review-photo relative block mx-auto rounded-lg" + (item.mode === "select"
-          ? ({ right: " ring-4 ring-green-600", wrong: " ring-4 ring-red-600", missed: " outline-dashed outline-4 outline-green-600 -outline-offset-4",
-               vote: " ring-4 ring-gray-700" }[side.state] || "")
-          : side.odd ? " ring-4 ring-green-600" : side.picked ? " ring-4 ring-gray-700" : "") + (side.flagged ? " opacity-40" : "");
-        btn.setAttribute("aria-label", "See the whole image");
-        const canvas = document.createElement("canvas");
-        canvas.className = "game-crop";
-        btn.appendChild(canvas);
-        if (item.sides.length > 1) {
-          const tag = document.createElement("span");
-          tag.className = "absolute top-1.5 left-1.5 inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 text-xs font-bold leading-none bg-white/90 rounded-sm";
-          tag.textContent = item.mode === "odd" || item.mode === "select"
-            ? (item.sides.length > 9 ? "#" + (i + 1) : "Image #" + (i + 1))
-            : (i === 0 ? "Image A" : "Image B");
-          btn.appendChild(tag);
-        }
-        btn.addEventListener("click", () => openLightbox(side.url, side.box));
-        openers.set(btn, () => openLightbox(side.url, side.box));
-        holder.appendChild(btn);
-        const img = new Image();
-        img.onload = () => drawCrop(canvas, img, side.box);
-        if (right) correctPhotos.push(() => { img.src = side.url; });
-        else img.src = side.url;
-      });
+        ${imagesHtml}
+        ${cardBody(item)}`;
+
+      if (isClassic) {
+        const holder = li.querySelector("[data-images]");
+        item.sides.forEach((side, i) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "review-photo relative block mx-auto rounded-lg" + (item.mode === "select"
+            ? ({ right: " ring-4 ring-green-600", wrong: " ring-4 ring-red-600", missed: " outline-dashed outline-4 outline-green-600 -outline-offset-4",
+                 vote: " ring-4 ring-gray-700" }[side.state] || "")
+            : side.odd ? " ring-4 ring-green-600" : side.picked ? " ring-4 ring-gray-700" : "") + (side.flagged ? " opacity-40" : "");
+          btn.setAttribute("aria-label", "See the whole image");
+          const canvas = document.createElement("canvas");
+          canvas.className = "game-crop";
+          btn.appendChild(canvas);
+          if (item.sides.length > 1) {
+            const tag = document.createElement("span");
+            tag.className = "absolute top-1.5 left-1.5 inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 text-xs font-bold leading-none bg-white/90 rounded-sm";
+            tag.textContent = item.mode === "odd" || item.mode === "select"
+              ? (item.sides.length > 9 ? "#" + (i + 1) : "Image #" + (i + 1))
+              : (i === 0 ? "Image A" : "Image B");
+            btn.appendChild(tag);
+          }
+          btn.addEventListener("click", () => openLightbox(side.url, side.box));
+          openers.set(btn, () => openLightbox(side.url, side.box));
+          holder.appendChild(btn);
+          const img = new Image();
+          img.onload = () => drawCrop(canvas, img, side.box);
+          if (right) correctPhotos.push(() => { img.src = side.url; });
+          else img.src = side.url;
+        });
+      } else if (item.mode === "orient" && item.orient) {
+        const o = item.orient;
+        attachCropOrCanvas(
+          li.querySelector("[data-images]"),
+          o.crop_small, o.crop_large, o.whole_url, o.box,
+          o.species_name ? `${o.species_name} specimen photo` : "Beetle specimen photo",
+          right,
+          null
+        );
+      } else if (item.mode === "morph_locate" && item.morph_locate) {
+        const m = item.morph_locate;
+        const overlay = buildMorphPinOverlay(m);
+        attachCropOrCanvas(
+          li.querySelector("[data-images]"),
+          m.crop_small, m.crop_large, m.whole_url, m.box,
+          m.species_name ? `${m.species_name} ${m.body_part || ""}`.trim() : "Beetle specimen photo",
+          right,
+          overlay
+        );
+      } else if (item.mode === "morph_pair") {
+        mountMorphPairGrid(li, item, right);
+      }
+
       (right ? correctList : list).appendChild(li);
     });
     const group = $("correct-group");
     group.classList.toggle("hidden", !correct);
     $("correct-count").textContent = `(${correct})`;
-    if (!cards.length) group.open = true;   // nothing else to look at: show them
+    if (correct) group.open = true;   // show all answers with photos right away (user can still collapse)
     if (group.open) loadCorrectPhotos();
     summarize(cards.length, correct);
     buildNav(cards, correct);
     [list, correctList].forEach((ul) => ul.querySelectorAll("[data-report]").forEach((b) =>
       b.addEventListener("click", () => openSheet(Number(b.dataset.report), b.dataset.roi))));
+    [list, correctList].forEach((ul) => ul.querySelectorAll("[data-report-orient]").forEach((b) =>
+      b.addEventListener("click", () => openOrientSheet(Number(b.dataset.reportOrient)))));
+    [list, correctList].forEach((ul) => ul.querySelectorAll("[data-report-morph]").forEach((b) =>
+      b.addEventListener("click", () => openMorphSheet(Number(b.dataset.reportMorph), Number(b.dataset.slot)))));
   }
 
   function openLightbox(url, box) {
@@ -501,8 +973,28 @@
     if (!safeUrl) return;
     $("lightbox-img").src = safeUrl;
     const b = $("lightbox-box");
+    b.classList.remove("hidden");
     b.style.left = box[0] * 100 + "%"; b.style.top = box[1] * 100 + "%";
     b.style.width = box[2] * 100 + "%"; b.style.height = box[3] * 100 + "%";
+    const pins = $("lightbox-pins");
+    pins.replaceChildren();
+    pins.classList.add("hidden");
+    $("lightbox").classList.remove("hidden");
+  }
+
+  function openCropLightbox(url, overlayNode) {
+    const safeUrl = safeImageUrl(url);
+    if (!safeUrl) return;
+    $("lightbox-img").src = safeUrl;
+    $("lightbox-box").classList.add("hidden");
+    const pins = $("lightbox-pins");
+    pins.replaceChildren();
+    if (overlayNode) {
+      Array.from(overlayNode.children).forEach((child) => pins.appendChild(child.cloneNode(true)));
+      pins.classList.remove("hidden");
+    } else {
+      pins.classList.add("hidden");
+    }
     $("lightbox").classList.remove("hidden");
   }
   $("lightbox").addEventListener("click", () => $("lightbox").classList.add("hidden"));
@@ -526,6 +1018,45 @@
       },
     });
   }
+
+  function openOrientSheet(rowId) {
+    if (!window.FlagRoiModal) return;
+    window.FlagRoiModal.open({
+      url: root.dataset.orientReportUrl,
+      payload: { id: rowId },
+      contentType: "json",
+      includeWrongName: false,
+      onSuccess: (data) => {
+        const item = items.find((it) => it.mode === "orient" && it.orient && it.orient.row_id === rowId);
+        if (!item) return;
+        item.orient.report = { status: data.status || "open", reason: data.reason || "" };
+        render();
+      },
+    });
+  }
+
+  function openMorphSheet(rowId, slot) {
+    if (!window.FlagRoiModal) return;
+    window.FlagRoiModal.open({
+      url: root.dataset.morphReportUrl,
+      payload: { id: rowId, slot },
+      contentType: "json",
+      includeWrongName: true,
+      onSuccess: (data) => {
+        const item = items.find((it) => (it.mode === "morph_locate" || it.mode === "morph_pair") && it.row_id === rowId);
+        if (!item) return;
+        if (item.mode === "morph_locate" && item.morph_locate) {
+          item.morph_locate.report = { status: "open", reason: data.reason || "" };
+        } else if (item.mode === "morph_pair" && item.morph_pair && Array.isArray(item.morph_pair.tiles)) {
+          item.morph_pair.tiles.forEach((t) => {
+            if (t.slot === slot) t.report = { status: "open", reason: data.reason || "" };
+          });
+        }
+        render();
+      },
+    });
+  }
+
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { $("lightbox").classList.add("hidden"); }
   });

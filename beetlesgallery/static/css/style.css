@@ -869,9 +869,6 @@
   .min-h-0 {
     min-height: 0px;
   }
-  .min-h-4 {
-    min-height: calc(var(--spacing) * 4);
-  }
   .min-h-14 {
     min-height: calc(var(--spacing) * 14);
   }
@@ -1071,6 +1068,9 @@
     --tw-translate-y: calc(var(--spacing) * 2);
     translate: var(--tw-translate-x) var(--tw-translate-y);
   }
+  .rotate-180 {
+    rotate: 180deg;
+  }
   .transform {
     transform: var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,) var(--tw-skew-y,);
   }
@@ -1248,6 +1248,9 @@
   }
   .gap-x-0\.5 {
     column-gap: calc(var(--spacing) * 0.5);
+  }
+  .gap-x-1\.5 {
+    column-gap: calc(var(--spacing) * 1.5);
   }
   .gap-x-2 {
     column-gap: calc(var(--spacing) * 2);
@@ -1763,9 +1766,6 @@
   }
   .py-10 {
     padding-block: calc(var(--spacing) * 10);
-  }
-  .py-12 {
-    padding-block: calc(var(--spacing) * 12);
   }
   .pt-0\.5 {
     padding-top: calc(var(--spacing) * 0.5);
@@ -2737,9 +2737,6 @@
     .lg\:left-20 {
       left: calc(var(--spacing) * 20);
     }
-    .lg\:col-span-2 {
-      grid-column: span 2 / span 2;
-    }
     .lg\:col-span-4 {
       grid-column: span 4 / span 4;
     }
@@ -3295,26 +3292,23 @@
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    border-radius: var(--radius-lg);
-    border-style: var(--tw-border-style);
-    border-width: 1px;
-    border-color: var(--color-gray-300);
-    background-color: var(--color-white);
-    color: var(--color-gray-700);
-    --tw-shadow: 0 1px 2px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.05));
-    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+    border-radius: calc(infinity * 1px);
+    background-color: transparent;
+    color: var(--color-gray-600);
     transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to, opacity, box-shadow, transform, translate, scale, rotate, filter, -webkit-backdrop-filter, backdrop-filter, display, content-visibility, overlay, pointer-events;
     transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
     transition-duration: var(--tw-duration, var(--default-transition-duration));
     &:hover {
-      background-color: var(--color-gray-50);
+      background-color: var(--color-gray-100);
     }
     &:hover {
-      color: var(--color-black);
+      color: var(--color-gray-900);
     }
     width: 2.25rem;
     height: 2.25rem;
     padding: 0;
+    border: 0;
+    box-shadow: none;
   }
   .btn-info-icon i {
     display: flex;

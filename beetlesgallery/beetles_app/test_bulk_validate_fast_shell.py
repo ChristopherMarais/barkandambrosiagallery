@@ -305,22 +305,22 @@ class BulkValidateFastShellTests(PageBehaviourCase):
         self.assertIn("top: 0.5rem;", pick_css)
         self.assertIn("right: 0.5rem;", pick_css)
 
-        # Required client-side architecture hooks & zero innerHTML
+        # Required client-side architecture hooks & zero innerHTML / modal leftovers
         for token in (
             "AbortController",
             "popstate",
             "pageshow",
             "e.persisted",
             "loading-spinner-sm",
-            "detailCache",
             "pageCache",
-            "prefetchDetail",
             "prefetchPage",
             "toPartialFetchUrl",
             "toCleanSameOriginUrl",
             "X-Requested-With",
         ):
             self.assertIn(token, shell_src, token)
+        self.assertNotIn("bulk-roi-detail-modal", shell_src)
+        self.assertNotIn("openDetailModal", shell_src)
         self.assertNotIn("innerHTML", shell_src)
         self.assertNotIn("innerHTML", results_src)
 

@@ -87,8 +87,9 @@ class SharedInfoButtonIncludeTests(SimpleTestCase):
         self.assertEqual(btn["attrs"].get("title"), "How this page works")
         self.assertEqual(btn["visible_text"], "")
         classes = set(btn["attrs"].get("class", "").split())
-        for expected in ("btn-secondary", "btn-info-icon", "h-9", "w-9", "p-0", "justify-center", "hit-area"):
+        for expected in ("btn-info-icon", "hit-area"):
             self.assertIn(expected, classes)
+        self.assertNotIn("btn-secondary", classes)
         self.assertEqual(len(btn["children"]), 1)
         icon_tag, icon_attrs = btn["children"][0]
         self.assertEqual(icon_tag, "i")
@@ -182,7 +183,7 @@ class ComplexPagesInfoButtonsTests(PageBehaviourCase):
             dialog_id="bulk-info-dialog",
             expected_terms=(
                 "How Multi-validate works",
-                "What's shown",
+                "What appears here",
                 "Inspecting & selecting",
                 "Annotate locks",
                 "Filters & sorting",
@@ -196,8 +197,8 @@ class ComplexPagesInfoButtonsTests(PageBehaviourCase):
         self.assertNotIn("Unvalidated images with bounding boxes.", html[h1_end:dlg_start])
         self.assertNotIn('class="text-gray-600 mb-6 max-w-3xl"', html)
 
-        # Provenance modal uses "Record ID" consistently instead of "ROI ID"
-        self.assertIn("addCopyIdRow(provDl, 'Record ID', roi.id)", html)
+        # Legacy popup modal removed completely; Details links straight to Specimen Detail
+        self.assertNotIn("bulk-roi-detail-modal", html)
         self.assertNotIn("addCopyIdRow(provDl, 'ROI ID', roi.id)", html)
 
         # Lock badge uses unified UIcon (fi-rr-lock), not an inline SVG padlock

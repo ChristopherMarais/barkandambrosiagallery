@@ -12,6 +12,7 @@ from django.utils import timezone
 from beetlesgallery.beetles_app import game_levels
 from beetlesgallery.beetles_app.fact_game_models import FactGameAnswer
 from beetlesgallery.beetles_app.middleware import TIMEZONE_COOKIE
+from beetlesgallery.beetles_app.models import GameRound
 from beetlesgallery.beetles_app.morph_game_models import MorphGameAnswer
 from beetlesgallery.beetles_app.orient_game_models import OrientGameAnswer
 from beetlesgallery.beetles_app.test_game_history_filters import HistoryFilterCase
@@ -22,6 +23,8 @@ from beetlesgallery.beetles_app.test_game_visual_ux_polish import _SummaryIntera
 class AllModesHistoryCase(HistoryFilterCase):
     def setUp(self):
         super().setUp()
+        timezone.deactivate()
+        self.addCleanup(timezone.deactivate)
         self._seq = 0
 
     def _next_seq(self):
@@ -217,8 +220,8 @@ class TimePeriodFilterTests(AllModesHistoryCase):
             ("?day=year", "Nothing here yet this year. Rounds you play will appear here."),
             (f"?day={day}", "Nothing here yet on this day. Rounds you play will appear here."),
             ("?day=all", "No sessions yet. Each round you play will appear here."),
-            ("?game=orient&day=all", "Nothing here yet for Orientation. Rounds you play will appear here."),
-            ("?game=orient&day=month", "Nothing here yet for Orientation this month. Rounds you play will appear here."),
+            ("?game=orient&day=all", "Nothing here yet for Aspect. Rounds you play will appear here."),
+            ("?game=orient&day=month", "Nothing here yet for Aspect this month. Rounds you play will appear here."),
         ]
         for query, expected_copy in cases:
             with self.subTest(query=query):
@@ -254,7 +257,7 @@ class AllEightModesFilterTests(AllModesHistoryCase):
 
     def test_orientation_filter_verdicts_points_skips_and_summary(self):
         base = timezone.now().replace(microsecond=0)
-        self.orient_answer(choice="dorsal", expected="dorsal", correct=True, points=2.0, when=base)
+        first = self.orient_answer(choice="dorsal", expected="dorsal", correct=True, points=2.0, when=base)
         self.orient_answer(choice="lateral", expected="dorsal", correct=False, points=-4.5, when=base + timedelta(seconds=10))
         self.orient_answer(choice="ventral", expected="", kind=OrientGameAnswer.Kind.OPEN, correct=None, points=1.0, when=base + timedelta(seconds=20))
         self.orient_answer(choice="unclear", expected="", kind=OrientGameAnswer.Kind.OPEN, correct=None, points=0.0, when=base + timedelta(seconds=30))
@@ -266,22 +269,24 @@ class AllEightModesFilterTests(AllModesHistoryCase):
         s = sessions[0]
         self.assertEqual(s.labelled, 4)  # skip excluded
         self.assertAlmostEqual(s.points, -1.5)
-        self.assertEqual(s.games_label, "Orientation")
-        self.assertIsNone(s.review_url)
+        self.assertEqual(s.games_label, "Aspect")
+        expected_review_url = reverse("game_sitting_review", args=["orient", first.pk]) + "?game=orient"
+        self.assertEqual(s.review_url, expected_review_url)
         self.assertEqual(
             [(r["verdict"], r["headline"]) for r in s.review_rows],
             [
                 ("right", "Dorsal · +2 pts"),
                 ("wrong", "Lateral (expected Dorsal) · −4.5 pts"),
                 ("none", "Ventral · +1 pt so far"),
-                ("none", "Unclear · Not checked yet"),
+                ("none", "Unclear · In review"),
                 ("none", "Skipped · 0 pts"),
             ],
         )
         html = res.content.decode()
-        self.assertIn('data-testid="session-header-static"', html)
+        self.assertNotIn('data-testid="session-header-static"', html)
+        self.assertIn(f'href="{expected_review_url}"', html)
         self.assertIn('data-testid="game-summary"', html)
-        self.assertIn("Orientation all time: 50% accuracy", html)
+        self.assertIn("Aspect all time: 50% accuracy", html)
         self.assertNotIn("rv-pill", html)  # single-mode filter hides pill
 
     def test_all_skip_non_classic_sitting_is_hidden(self):
@@ -358,7 +363,7 @@ class AllEightModesFilterTests(AllModesHistoryCase):
             [
                 ("right", "Pronotum shape: quadrate · +20 pts"),
                 ("wrong", "Frons surface: concave · −5 pts"),
-                ("none", "Elytra · Not checked yet"),
+                ("none", "Elytra · In review"),
             ],
         )
         html = res.content.decode()
@@ -397,19 +402,22 @@ class AllEightModesFilterTests(AllModesHistoryCase):
 
 class UnifiedGroupingAndInterleavingTests(AllModesHistoryCase):
     def test_mixed_sitting_interleaves_classic_and_all_four_new_modes_chronologically(self):
-        # Pin mid-day so offsets never cross midnight
-        tz = timezone.get_current_timezone()
-        base = timezone.make_aware(datetime.combine(timezone.localdate(), time(12, 0)), tz)
+        # Pin a past mid-day date in default timezone so timestamps are always in the past and never cross midnight
+        pinned = date(2025, 6, 15)
+        tz = timezone.get_default_timezone()
+        base = timezone.make_aware(datetime.combine(pinned, time(12, 0)), tz)
 
         # Classic round finished at 12:00:00, with 1 Naming answer at 12:00:00
         rnd = self.session(["classify"], when=base, points=10.0)
+        GameRound.objects.filter(pk=rnd.pk).update(started_at=base - timedelta(seconds=45))
         # Interleave all 4 new modes inside [base - 1 min, base + 2 min]
         self.orient_answer(choice="dorsal", expected="dorsal", correct=True, points=2.0, when=base - timedelta(seconds=30))
         self.morph_locate_answer(body_part="pronotum", right=True, pin_hit=True, points=5.0, when=base + timedelta(seconds=15))
         self.morph_pair_answer(body_part="frons", char_label="", recorded_state="flat", right=True, points=20.0, when=base + timedelta(seconds=45))
         self.fact_answer(section="hosts", proof=True, right=True, points=45.0, when=base + timedelta(seconds=75))
 
-        res = self.history()
+        with mock.patch("beetlesgallery.beetles_app.game_history_filters.timezone.localdate", return_value=pinned):
+            res = self.history()
         sessions = list(res.context["sessions"])
         self.assertEqual(len(sessions), 1)
         s = sessions[0]
@@ -418,16 +426,16 @@ class UnifiedGroupingAndInterleavingTests(AllModesHistoryCase):
         self.assertEqual(s.labelled, 5)
         self.assertAlmostEqual(s.points, 82.0)
         self.assertEqual(s.games_label, "5 game types")
-        # Interleaved chronologically: Orientation (-30s), Naming (0s), Morphology Map (+15s), Morphology Picker (+45s), Fact Check (+75s)
+        # Interleaved chronologically: Aspect (-30s), Naming (0s), Morphology Map (+15s), Morphology Picker (+45s), Fact Check (+75s)
         self.assertEqual(
             [r["game"] for r in s.review_rows],
-            ["Orientation", "Naming", "Morphology Map", "Morphology Picker", "Fact Check"],
+            ["Aspect", "Naming", "Morphology Map", "Morphology Picker", "Fact Check"],
         )
         # Today summary reflects all 5 rounds and 82 pts across all modes
         self.assertEqual(res.context["summary"]["beetles"], 5)
         self.assertAlmostEqual(res.context["summary"]["points"], 82.0)
         html = res.content.decode()
-        for pill in ("Orientation", "Naming", "Morphology Map", "Morphology Picker", "Fact Check"):
+        for pill in ("Aspect", "Naming", "Morphology Map", "Morphology Picker", "Fact Check"):
             self.assertIn(f'<span class="rv-pill">{pill}</span>', html)
 
     def test_standalone_sittings_group_by_30_minute_gap_and_calendar_day(self):
@@ -451,18 +459,20 @@ class UnifiedGroupingAndInterleavingTests(AllModesHistoryCase):
             [
                 (1, "Fact Check"),
                 (2, "2 game types"),
-                (1, "Orientation"),
-                (1, "Orientation"),
+                (1, "Aspect"),
+                (1, "Aspect"),
             ],
         )
 
     def test_standalone_session_over_ten_rounds_expands_cleanly_with_details(self):
+        pinned = date(2025, 6, 15)
         tz = timezone.get_current_timezone()
-        base = timezone.make_aware(datetime.combine(timezone.localdate(), time(14, 0)), tz)
+        base = timezone.make_aware(datetime.combine(pinned, time(14, 0)), tz)
         for i in range(12):
             self.orient_answer(choice="dorsal", expected="dorsal", correct=True, points=2.0, when=base + timedelta(seconds=i * 5))
 
-        res = self.history("?game=orient")
+        with mock.patch("beetlesgallery.beetles_app.game_history_filters.timezone.localdate", return_value=pinned):
+            res = self.history("?game=orient")
         sessions = list(res.context["sessions"])
         self.assertEqual(len(sessions), 1)
         s = sessions[0]
@@ -481,23 +491,26 @@ class UnifiedGroupingAndInterleavingTests(AllModesHistoryCase):
         self.assertEqual(finder.violations, [])
 
     def test_rendered_history_has_zero_prose_dashes(self):
+        pinned = date(2025, 6, 15)
         tz = timezone.get_current_timezone()
-        base = timezone.make_aware(datetime.combine(timezone.localdate(), time(13, 0)), tz)
-        self.session(["classify"], when=base, points=10.0)
+        base = timezone.make_aware(datetime.combine(pinned, time(13, 0)), tz)
+        rnd = self.session(["classify"], when=base, points=10.0)
+        GameRound.objects.filter(pk=rnd.pk).update(started_at=base - timedelta(seconds=30))
         self.orient_answer(choice="lateral", expected="dorsal", correct=False, points=-4.5, when=base + timedelta(seconds=10))
         self.morph_locate_answer(body_part="pronotum", right=True, points=5.0, when=base + timedelta(seconds=20))
         self.morph_pair_answer(body_part="frons", right=False, points=-5.0, when=base + timedelta(seconds=30))
         self.fact_answer(section="hosts", proof=True, right=True, points=45.0, when=base + timedelta(seconds=40))
 
-        for query in ("", "?day=month", "?day=year", "?day=all", "?game=orient", "?game=morph_locate", "?game=morph_pair", "?game=source"):
-            with self.subTest(query=query):
-                html = self.history(query).content.decode()
-                main = html[html.index('<div id="game-history"'):html.index("</main>") if "</main>" in html else len(html)]
-                self.assertNotIn("\u2014", main)
-                self.assertNotIn("&mdash;", main)
-                self.assertNotIn("\u2013", main)
-                self.assertNotIn("&ndash;", main)
-                self.assertNotRegex(main, r">\s*[^<]* - [^<]*<")
+        with mock.patch("beetlesgallery.beetles_app.game_history_filters.timezone.localdate", return_value=pinned):
+            for query in ("", "?day=month", "?day=year", "?day=all", "?game=orient", "?game=morph_locate", "?game=morph_pair", "?game=source"):
+                with self.subTest(query=query):
+                    html = self.history(query).content.decode()
+                    main = html[html.index('<div id="game-history"'):html.index("</main>") if "</main>" in html else len(html)]
+                    self.assertNotIn("\u2014", main)
+                    self.assertNotIn("&mdash;", main)
+                    self.assertNotIn("\u2013", main)
+                    self.assertNotIn("&ndash;", main)
+                    self.assertNotRegex(main, r">\s*[^<]* - [^<]*<")
 
     def test_tilted_orientation_partial_credit_and_morph_pin_review_in_history(self):
         base = timezone.now().replace(microsecond=0)

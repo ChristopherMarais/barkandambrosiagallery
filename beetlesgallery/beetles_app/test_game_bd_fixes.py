@@ -88,11 +88,10 @@ class TemplateAndUXTests(SimpleTestCase):
 
     def test_top_level_tabs_drop_redundant_back_links_and_child_links_back_to_history(self):
         for name in ("game_leaderboard.html", "game_unlocks.html", "game_expertise.html",
-                     "game_history.html", "game_settings.html"):
+                     "game_history.html", "game_settings.html", "game_round_review.html"):
             html = (TEMPLATES / name).read_text(encoding="utf-8")
             self.assertNotIn("fi-rr-arrow-left", html, f"Redundant back arrow left in {name}")
-        review_html = (TEMPLATES / "game_round_review.html").read_text(encoding="utf-8")
-        self.assertIn("{% url 'game_history' as back_url %}", review_html)
+            self.assertNotIn("back_link.html", html, f"Redundant back_link.html left in {name}")
 
 
 class GameHomeAndUnlocksTests(GameCase):

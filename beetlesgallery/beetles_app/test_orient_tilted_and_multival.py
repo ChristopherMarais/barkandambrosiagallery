@@ -12,6 +12,8 @@ Comprehensive tests for PR #3:
 from html.parser import HTMLParser
 import json
 from pathlib import Path
+import shutil
+import subprocess
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -50,6 +52,31 @@ class _TagCollector(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         self.tags.append((tag, dict(attrs)))
+
+
+class _InlineScriptExtractor(HTMLParser):
+    """Safe HTMLParser extractor for inline <script> blocks (no regexes on <script> tags)."""
+
+    def __init__(self):
+        super().__init__()
+        self._in_script = False
+        self._chunks = []
+        self.scripts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() == "script" and not dict(attrs).get("src"):
+            self._in_script = True
+            self._chunks = []
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "script" and self._in_script:
+            self.scripts.append("".join(self._chunks))
+            self._in_script = False
+            self._chunks = []
+
+    def handle_data(self, data):
+        if self._in_script:
+            self._chunks.append(data)
 
 
 class TiltedOrientationRulesTests(SimpleTestCase):
@@ -287,15 +314,35 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
 
         self.client.force_login(self.player)
         standalone = self.client.get(reverse("orient_game")).content.decode()
-        self.assertIn('data-testid="og-choice-tilted"', standalone)
-        self.assertIn("2 or 3 views", standalone)
+        self.assertIn('data-testid="og-orient-menu"', standalone)
+        self.assertIn('data-testid="og-tilted-toggle"', standalone)
+        self.assertIn('role="switch"', standalone)
+        self.assertIn("2 or 3 angles", standalone)
+        self.assertNotIn('data-testid="og-choice-tilted"', standalone)
         self.assertNotIn('data-testid="og-choice-oblique"', standalone)
         self.assertNotIn(">Oblique<", standalone)
+        # Game never leaks the saved orientation before answering
+        self.assertNotIn("Saved:", standalone)
+        self.assertNotIn("Tilted: Dorsal + Lateral", standalone)
 
         mixed = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
-        self.assertIn('data-orient="tilted"', mixed)
+        self.assertIn('data-testid="mixed-orient-menu"', mixed)
+        self.assertIn('data-testid="mixed-orient-tilted-toggle"', mixed)
         self.assertIn('data-testid="mixed-orient-summary"', mixed)
+        self.assertNotIn('data-orient="tilted"', mixed)
         self.assertNotIn('data-orient="oblique"', mixed)
+        # Verify 7 view options inside #orient-choices using HTMLParser
+        mixed_parser = _TagCollector()
+        mixed_parser.feed(mixed)
+        mixed_opts = [attrs.get("data-orient") for tag, attrs in mixed_parser.tags if tag == "button" and attrs.get("data-orient")]
+        self.assertEqual(mixed_opts, ["dorsal", "lateral", "ventral", "frontal", "posterior", "label", "unclear"])
+        mixed_switches = [
+            attrs for tag, attrs in mixed_parser.tags
+            if tag == "button" and attrs.get("data-testid") == "mixed-orient-tilted-toggle"
+        ]
+        self.assertEqual(len(mixed_switches), 1)
+        self.assertEqual(mixed_switches[0].get("role"), "switch")
+        self.assertEqual(mixed_switches[0].get("aria-checked"), "false")
 
         # Bare "tilted" and opposite pairs are rejected with 400
         pending = OrientGameAnswer.objects.get(player=self.player, beetle=roi)
@@ -303,15 +350,30 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
             bad = self.client.post(reverse("orient_game_answer"), {"id": str(pending.pk), "choice": bad_choice})
             self.assertEqual(bad.status_code, 400, bad_choice)
 
-    def test_annotate_template_uses_interactive_orientation_selector_instead_of_text_input(self):
+    def test_annotate_template_uses_unified_dropdown_and_tilted_toggle(self):
         src = (TEMPLATES / "tool_annotate.html").read_text(encoding="utf-8")
-        self.assertIn('data-testid="annotate-orient-selector"', src)
-        self.assertIn('name="aspect" id="aspect-input-', src)
-        self.assertIn("onAnnotOrientPick(", src)
-        self.assertIn("clearAnnotOrient(", src)
-        self.assertIn("Orientation (photography angle)", src)
-        # Ensure plain text aspect input was replaced
+        for expected in (
+            'data-testid="annotate-orient-selector"',
+            'data-testid="annotate-orient-trigger"',
+            'data-testid="annotate-orient-menu"',
+            'data-testid="annotate-orient-tilted-toggle"',
+            'data-testid="annotate-orient-current"',
+            'role="switch"',
+            'name="aspect" id="aspect-input-',
+            "toggleAnnotOrientMenu(",
+            "toggleAnnotOrientTilted(",
+            "onAnnotOrientPick(",
+            "clearAnnotOrient(",
+        ):
+            self.assertIn(expected, src)
+        # Redundant copy and old pill/text inputs removed; no near-black #1f2937 in orientation styles
+        self.assertNotIn("Orientation (photography angle)", src)
         self.assertNotIn('<input type="text" name="aspect"', src)
+        self.assertNotIn("annot-orient-pills", src)
+        style_block = src[src.index("<style>"):src.index("</style>")]
+        orient_css = style_block[style_block.index(".annot-orient-trigger"):]
+        self.assertNotIn("#1f2937", orient_css)
+
         # Parse rendered HTML via HTMLParser (no regex on HTML/script)
         annotator = User.objects.create_user("annot_orient_user", password="pw")
         AreaGrant.objects.create(user=annotator, area=areas.ANNOTATE)
@@ -325,6 +387,110 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
             if tag == "input" and attrs.get("name") == "aspect" and attrs.get("type") == "text"
         ]
         self.assertEqual(text_aspect_inputs, [])
+
+        # Functional Node check of collapsed dropdown, saved-orientation readout, and Tilted multi-angle toggle
+        node = shutil.which("node")
+        if node:
+            extractor = _InlineScriptExtractor()
+            extractor.feed(src)
+            main_js = max(extractor.scripts, key=len)
+            orient_js = main_js[
+                main_js.index("const ANNOT_CARDINALS ="):main_js.index("function orientAppliedHtml(")
+            ]
+            probe = r"""
+            function escHtml(s) {
+                return String(s == null ? '' : s)
+                    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            }
+            const state = { bboxes: [{ aspect: '' }], isLockedByOther: false };
+            const CAN_EDIT_RECORDS = true;
+            function isRoiScopedLocked() { return false; }
+            let currentHtml = '';
+            let currentInputVal = '';
+            const slot = {
+                set innerHTML(v) {
+                    currentHtml = v;
+                    const m = v.match(/id="aspect-input-0" value="([^"]*)"/);
+                    currentInputVal = m ? m[1] : '';
+                },
+                get innerHTML() { return currentHtml; },
+            };
+            const document = {
+                getElementById(id) {
+                    if (id === 'orient-selector-slot-0') return slot;
+                    if (id === 'aspect-input-0') return { value: currentInputVal };
+                    return null;
+                },
+            };
+            """ + orient_js + r"""
+            // 1. Empty ROI: collapsed, no Saved line, Select aspect placeholder
+            slot.innerHTML = buildOrientSelectorInnerHtml('', 0, '', '');
+            const emptySnap = {
+                hasSaved: currentHtml.includes('annotate-orient-current'),
+                collapsed: currentHtml.includes('class="annot-orient-menu hidden"'),
+                hasPlaceholder: currentHtml.includes('Select aspect'),
+                val: currentInputVal,
+            };
+            // 2. Saved dorsal ROI: shows Saved: Dorsal above dropdown, collapsed by default
+            state.bboxes[0].aspect = 'dorsal';
+            slot.innerHTML = buildOrientSelectorInnerHtml('dorsal', 0, '', 'dorsal');
+            const savedSnap = {
+                hasSaved: currentHtml.includes('Saved: <span class="font-semibold text-gray-900">Dorsal</span>'),
+                collapsed: currentHtml.includes('class="annot-orient-menu hidden"'),
+                val: currentInputVal,
+            };
+            // 3. Open dropdown, toggle Tilted ON (preserves Dorsal), pick Lateral & Posterior -> sorted 3-angle key
+            toggleAnnotOrientMenu(0);
+            const openAfterClick = !currentHtml.includes('class="annot-orient-menu hidden"');
+            toggleAnnotOrientTilted(0);
+            const ventralBlocked = currentHtml.includes('data-orient-choice="ventral" data-cardinal="1" onclick="onAnnotOrientPick(0, \'ventral\')" disabled');
+            onAnnotOrientPick(0, 'lateral');
+            onAnnotOrientPick(0, 'posterior');
+            const tiltedSnap = {
+                stillOpen: !currentHtml.includes('class="annot-orient-menu hidden"'),
+                switchOn: currentHtml.includes('aria-checked="true"'),
+                val: currentInputVal,
+                label: currentHtml.includes('Tilted: Dorsal + Lateral + Posterior'),
+                frontalBlocked: currentHtml.includes('data-orient-choice="frontal" data-cardinal="1" onclick="onAnnotOrientPick(0, \'frontal\')" disabled'),
+            };
+            // 4. Pick Not a beetle exits Tilted and closes dropdown
+            onAnnotOrientPick(0, 'label');
+            const labelSnap = {
+                closed: currentHtml.includes('class="annot-orient-menu hidden"'),
+                switchOff: currentHtml.includes('aria-checked="false"'),
+                val: currentInputVal,
+            };
+            // 5. Clear resets hidden input and closes dropdown
+            clearAnnotOrient(0);
+            const clearSnap = {
+                closed: currentHtml.includes('class="annot-orient-menu hidden"'),
+                val: currentInputVal,
+            };
+            process.stdout.write(JSON.stringify({
+                emptySnap, savedSnap, openAfterClick, ventralBlocked, tiltedSnap, labelSnap, clearSnap,
+            }));
+            """
+            run = subprocess.run([node, "-e", probe], check=True, capture_output=True, text=True)
+            out = json.loads(run.stdout)
+            self.assertFalse(out["emptySnap"]["hasSaved"])
+            self.assertTrue(out["emptySnap"]["collapsed"])
+            self.assertTrue(out["emptySnap"]["hasPlaceholder"])
+            self.assertEqual(out["emptySnap"]["val"], "")
+            self.assertTrue(out["savedSnap"]["hasSaved"])
+            self.assertTrue(out["savedSnap"]["collapsed"])
+            self.assertEqual(out["savedSnap"]["val"], "dorsal")
+            self.assertTrue(out["openAfterClick"])
+            self.assertTrue(out["ventralBlocked"])
+            self.assertTrue(out["tiltedSnap"]["stillOpen"])
+            self.assertTrue(out["tiltedSnap"]["switchOn"])
+            self.assertEqual(out["tiltedSnap"]["val"], "dorsal+lateral+posterior")
+            self.assertTrue(out["tiltedSnap"]["label"])
+            self.assertTrue(out["tiltedSnap"]["frontalBlocked"])
+            self.assertTrue(out["labelSnap"]["closed"])
+            self.assertTrue(out["labelSnap"]["switchOff"])
+            self.assertEqual(out["labelSnap"]["val"], "label")
+            self.assertTrue(out["clearSnap"]["closed"])
+            self.assertEqual(out["clearSnap"]["val"], "")
 
 
 class MultiValidateStrictGatingAndOrientationTests(PageBehaviourCase):
@@ -362,19 +528,24 @@ class MultiValidateStrictGatingAndOrientationTests(PageBehaviourCase):
         return {str(i.pk) for i in res.context["page"].object_list}, res
 
     def test_strict_gating_requires_both_species_and_orientation_on_every_boxed_roi(self):
-        # 1. Species + saved orientation -> INCLUDED
+        # 1. Real species + saved aspect -> INCLUDED
         img_saved = make_image(image_institution="UF")
         make_beetle(image=img_saved, bbox="unvalidated", taxon=self.taxon, aspect="dorsal+lateral")
 
-        # 2. AI species prediction (no roi.taxon) + settled orientation proposal (blank aspect) -> INCLUDED
-        img_suggested = make_image(image_institution="BYU")
-        roi_suggested = make_beetle(image=img_suggested, bbox="unvalidated", taxon=None, aspect="")
-        ModelPrediction.objects.create(
-            roi=roi_suggested, valid_species_id="MV-1", taxon=self.taxon, confidence=0.91, model_name="ibbi",
-        )
-        self._settle_orient(roi_suggested, "dorsal+lateral")
+        # 1b. Real species + settled Aspect game proposal (blank aspect) -> INCLUDED
+        img_settled_aspect = make_image(image_institution="BYU")
+        roi_settled_aspect = make_beetle(image=img_settled_aspect, bbox="unvalidated", taxon=self.taxon, aspect="")
+        self._settle_orient(roi_settled_aspect, "dorsal+lateral")
 
-        # 3. Trusted game species proposal (no taxon, no AI pred) + saved orientation -> INCLUDED
+        # 2. Unnamed ROI with AI species prediction + settled aspect proposal -> EXCLUDED (strict species baseline)
+        img_ai_only = make_image(image_institution="BYU")
+        roi_ai_only = make_beetle(image=img_ai_only, bbox="unvalidated", taxon=None, aspect="")
+        ModelPrediction.objects.create(
+            roi=roi_ai_only, valid_species_id="MV-1", taxon=self.taxon, confidence=0.91, model_name="ibbi",
+        )
+        self._settle_orient(roi_ai_only, "dorsal+lateral")
+
+        # 3. Unnamed ROI with trusted game species proposal + saved aspect -> EXCLUDED (strict species baseline)
         img_game_sp = make_image(image_institution="FSCA")
         roi_game_sp = make_beetle(image=img_game_sp, bbox="unvalidated", taxon=None, aspect="lateral")
         expert = User.objects.create_user("mv_species_expert", password="pw")
@@ -404,15 +575,20 @@ class MultiValidateStrictGatingAndOrientationTests(PageBehaviourCase):
             species="affinis",
         )
 
-        # 4. Species ONLY (no orientation, no proposal) -> EXCLUDED
+        # 4. Species ONLY (no aspect, no proposal) -> EXCLUDED
         img_no_orient = make_image()
         make_beetle(image=img_no_orient, bbox="unvalidated", taxon=self.taxon, aspect="")
 
-        # 5. Orientation ONLY (no species, no AI pred, no game proposal) -> EXCLUDED
+        # 5. Aspect ONLY (no species) -> EXCLUDED
         img_no_species = make_image()
         make_beetle(image=img_no_species, bbox="unvalidated", taxon=None, aspect="dorsal")
 
-        # 6. 2 boxed ROIs: ROI 1 has both, ROI 2 lacks orientation -> EXCLUDED
+        # 5b. Taxon with blank scientific_name -> EXCLUDED
+        blank_taxon = make_taxon(valid_species_id="MV-BLANK", scientific_name="")
+        img_blank_sci = make_image()
+        make_beetle(image=img_blank_sci, bbox="unvalidated", taxon=blank_taxon, aspect="dorsal")
+
+        # 6. 2 boxed ROIs: ROI 1 has both, ROI 2 lacks aspect -> EXCLUDED
         img_partial_orient = make_image()
         make_beetle(image=img_partial_orient, bbox="unvalidated", taxon=self.taxon, aspect="dorsal")
         make_beetle(image=img_partial_orient, bbox="unvalidated", taxon=self.taxon, aspect="")
@@ -431,16 +607,15 @@ class MultiValidateStrictGatingAndOrientationTests(PageBehaviourCase):
         listed_ids, res = self._listed()
         self.assertEqual(
             listed_ids,
-            {str(img_saved.pk), str(img_suggested.pk), str(img_game_sp.pk)},
+            {str(img_saved.pk), str(img_settled_aspect.pk)},
         )
         html = res.content.decode("utf-8")
         self.assertIn("ready to validate", html)
-        self.assertIn('<dt>Orientation</dt>', html)
-        self.assertIn('data-testid="bulk-orientation"', html)
+        self.assertIn("<dt>Aspect</dt>", html)
+        self.assertNotIn("<dt>Orientation</dt>", html)
+        self.assertIn('data-testid="bulk-aspect"', html)
         self.assertIn("Tilted: Dorsal + Lateral", html)
         self.assertIn("Player suggestion", html)
-        self.assertIn('data-testid="bulk-species-suggestion"', html)
-        self.assertIn("AI suggestion", html)
 
     def test_mass_validate_applies_settled_orientation_proposal_and_records_review(self):
         long_tilted = "lateral+posterior+ventral"
@@ -515,6 +690,10 @@ class MultiValidateStrictGatingAndOrientationTests(PageBehaviourCase):
         roi.refresh_from_db()
         self.assertEqual(roi.aspect, "dorsal+posterior")
         self.assertTrue(OrientReview.objects.filter(roi=roi, decision=OrientReview.Decision.ACCEPTED).exists())
+        self.assertEqual(
+            roi.history.first().history_change_reason,
+            "Multi-validate: confirmed Aspect game proposal",
+        )
 
         # Direct inline update to 25-char tilted angle and cardinal angle
         upd_res = self.client.post(
@@ -532,3 +711,25 @@ class MultiValidateStrictGatingAndOrientationTests(PageBehaviourCase):
         self.assertEqual(card_res.json()["aspect_label"], "Frontal")
         roi.refresh_from_db()
         self.assertEqual(roi.aspect, "frontal")
+
+    def test_bulk_validate_details_opens_specimen_page_directly_without_modal(self):
+        src = (TEMPLATES / "bulk_validate.html").read_text(encoding="utf-8")
+        results_src = (TEMPLATES / "includes" / "bulk_validate_results.html").read_text(encoding="utf-8")
+        # Legacy Details modal and inline orientation editing UI are completely gone; zero innerHTML
+        for forbidden in (
+            "bulk-roi-detail-modal",
+            "bv-modal-backdrop",
+            "formatModalOrientation",
+            "bv-modal-orient-current",
+            "buildOrientationSection",
+            "bv-orient-pills",
+            "bv-orient-pill",
+            "bv-orient-accept",
+            "bv-orient-dismiss",
+            "bv-orient-save-tilted",
+            "data-orient-choice",
+            "innerHTML",
+        ):
+            self.assertNotIn(forbidden, src, f"bulk_validate.html must not render Details modal or editable orientation UI: {forbidden}")
+        self.assertIn("{% url 'beetle_detail' image.primary_roi.pk %}", results_src)
+        self.assertIn('target="_blank" rel="noopener"', results_src)

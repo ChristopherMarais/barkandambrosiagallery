@@ -40,23 +40,30 @@ TILTED_SET = frozenset(TILTED_COMBINATIONS)
 # Legacy single-key fallback kept for backward compatibility with existing DB rows and unspecified free text.
 LEGACY_KEYS = ("oblique",)
 TILTED_UI_KEY = "tilted"
+TILTED_LABEL = "Tilted"
+TILTED_HINT = "Angled view between 2 or 3 views"
 
-# UI orientation choice buttons in display order: (key, label, short_hint).
-# Keyboard shortcuts 1-8 map directly to this order.
+# Selectable orientation options in display order: (key, label, short_hint).
+# Keyboard shortcuts 1-7 map directly to this order; Tilted multi-angle mode is toggled separately (T).
 ORIENTATIONS = (
     ("dorsal", "Dorsal", "Top view (back of the beetle)"),
     ("lateral", "Lateral", "Side profile view"),
     ("ventral", "Ventral", "Underside / belly view"),
     ("frontal", "Frontal", "Head-on / face view"),
     ("posterior", "Posterior", "Rear / declivity view"),
-    ("tilted", "Tilted", "Angled view between 2 or 3 views"),
     ("label", "Not a beetle", ""),
     ("unclear", "Unclear", ""),
 )
 
 ORIENTATION_KEYS = tuple(key for key, _, _ in ORIENTATIONS)
-ORIENTATION_LABELS = {key: label for key, label, _ in ORIENTATIONS}
-ORIENTATION_HINTS = {key: hint for key, _, hint in ORIENTATIONS}
+ORIENTATION_LABELS = {
+    **{key: label for key, label, _ in ORIENTATIONS},
+    TILTED_UI_KEY: TILTED_LABEL,
+}
+ORIENTATION_HINTS = {
+    **{key: hint for key, _, hint in ORIENTATIONS},
+    TILTED_UI_KEY: TILTED_HINT,
+}
 
 UNCLEAR = "unclear"
 SKIP = "skip"

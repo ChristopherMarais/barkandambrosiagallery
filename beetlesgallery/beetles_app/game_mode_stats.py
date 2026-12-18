@@ -26,7 +26,7 @@ CLASSIC_MODES = game_levels.GAMES
 RANK_LABELS = {"subfamily": "Subfamily", "tribe": "Tribe", "genus": "Genus", "species": "Species"}
 
 _EXTRA_MODE_TIPS = {
-    "orient": "In Orientation, pick Unclear whenever the beetle's view angle is ambiguous rather than guessing.",
+    "orient": "In Aspect, pick Unclear whenever the beetle's aspect is ambiguous rather than guessing.",
     "morph_locate": "In Morphology Map, check the anatomical glossary and choose Part not visible when the angle hides the structure.",
     "morph_pair": "In Morphology Picker, select only beetles where you can clearly see the described trait.",
     "source": "In Fact Check, confirm both the species name and the exact value in the linked publication before submitting.",
@@ -385,8 +385,16 @@ def all_mode_losses(player, *, days=30, since=None, until=None, include_items=Fa
     total_lost = _clean_loss(sum(float(row["lost"]) for row in by_mode))
     total_answers = sum(row["checked"] for row in by_mode)
     total_wrong = sum(row["wrong"] for row in by_mode)
+    max_lost = max((float(row["lost"]) for row in by_mode), default=0.0)
+    top_marked = False
     for row in by_mode:
-        row["share_pct"] = round(100 * float(row["lost"]) / float(total_lost)) if total_lost > 0 else 0
+        lost_val = float(row["lost"])
+        row["share_pct"] = round(100 * lost_val / float(total_lost)) if total_lost > 0 and lost_val > 0 else 0
+        row["bar_width_pct"] = max(4, round(100 * lost_val / max_lost)) if max_lost > 0 and lost_val > 0 else 0
+        is_top = bool(max_lost > 0 and lost_val == max_lost and not top_marked)
+        if is_top:
+            top_marked = True
+        row["is_top"] = is_top
 
     worst_mode = next((row for row in by_mode if row["lost"] > 0), None)
     top_loss_mode = worst_mode["name"] if worst_mode else None
@@ -414,6 +422,59 @@ def all_mode_losses(player, *, days=30, since=None, until=None, include_items=Fa
         "has_select_losses": has_select_losses,
         "items": items,
         "tip": tip,
+    }
+
+
+def submitted_for_review_counts(player):
+    """
+    Count non-test answers/data points submitted for curation or consensus review across all 8 game modes
+    using 4 fast indexed COUNT(*) queries:
+      - beetles: open (non-check, non-skipped) classic answers (Naming, Similarity, Odd One Out, Find Them All)
+      - aspects: open Aspect votes (excluding known/settled checks and skips)
+      - morphology: open Morphology Map pins/reviews/MCQs and open Morphology Picker grids
+      - facts: open Fact Check source-reading answers (excluding checks, memory recall, and skips)
+    """
+    beetles = GameAnswer.objects.filter(
+        player=player,
+        is_check=False,
+        skipped=False,
+    ).count()
+    aspects = OrientGameAnswer.objects.filter(
+        player=player,
+        kind=OrientGameAnswer.Kind.OPEN,
+        choice__in=ORIENT_JUDGED,
+    ).count()
+    morphology = (
+        MorphGameAnswer.objects.filter(
+            player=player,
+            choice__in=MORPH_JUDGED,
+        )
+        .filter(
+            (
+                Q(format=MorphGameAnswer.Format.CHECK_PHOTO, pin_check=False)
+                & (
+                    ~Q(kind__in=(MorphGameAnswer.Kind.SETTLED, MorphGameAnswer.Kind.SURE))
+                    | ~Q(shown__has_key="mode")
+                    | ~Q(shown__mode="mcq")
+                )
+            )
+            | Q(format=MorphGameAnswer.Format.MATCH_BEETLE, kind=MorphGameAnswer.Kind.REAL)
+        )
+        .count()
+    )
+    facts = FactGameAnswer.objects.filter(
+        player=player,
+        kind=FactGameAnswer.Kind.REAL,
+        source_shown=True,
+        choice__in=FACT_JUDGED,
+    ).count()
+    total = beetles + aspects + morphology + facts
+    return {
+        "beetles": beetles,
+        "aspects": aspects,
+        "morphology": morphology,
+        "facts": facts,
+        "total": total,
     }
 
 
@@ -493,12 +554,12 @@ def retroactive_summary(player):
         },
         {
             "key": "orient",
-            "label": "Validated orientations",
+            "label": "Validated aspects",
             "icon": "fi-rr-camera-viewfinder",
             "count": orient_count,
             "points": orient_points,
             "abs_points": abs(orient_points),
-            "detail": "Open orientation votes awarded a bonus after consensus or curator validation.",
+            "detail": "Open aspect votes awarded a bonus after consensus or curator validation.",
         },
         {
             "key": "morph",
@@ -519,6 +580,18 @@ def retroactive_summary(player):
             "detail": "Literature checks awarded a bonus after editor or reader validation.",
         },
     ]
+
+    total_pos = sum(max(0, s["points"]) for s in sources)
+    max_pos = max((max(0, s["points"]) for s in sources), default=0)
+    top_marked = False
+    for s in sources:
+        pos = max(0, s["points"])
+        s["share_pct"] = round(100 * pos / total_pos) if total_pos > 0 and pos > 0 else 0
+        s["bar_width_pct"] = max(4, round(100 * pos / max_pos)) if max_pos > 0 and pos > 0 else 0
+        is_top = bool(max_pos > 0 and pos == max_pos and not top_marked)
+        if is_top:
+            top_marked = True
+        s["is_top"] = is_top
 
     total_items = sum(s["count"] for s in sources)
     total_points = sum(s["points"] for s in sources)
@@ -846,7 +919,7 @@ def mode_summaries(player, *, fact_summary=None, report=None, losses=None):
                     detail = f"{_fmt_int(n)} ({round(c_acc * 100)}% right)"
                     scale_cls = f"scale-fill-{value_step(c_acc)}"
                 else:
-                    detail = _plural(n, "view")
+                    detail = _plural(n, "aspect")
                     scale_cls = "bg-gray-600"
                 bars.append({
                     "label": orientation_label(ckey),
@@ -855,15 +928,15 @@ def mode_summaries(player, *, fact_summary=None, report=None, losses=None):
                     "detail": detail,
                     "scale_class": scale_cls,
                 })
-            bars_heading = "Views & validated checks"
+            bars_heading = "Aspects & validated checks"
             if not played:
                 metric_label = "Not played yet" if unlocked else f"Unlocks at Level {level}"
             elif accuracy is not None:
-                metric_label = f"{round(accuracy * 100)}% \u00b7 {_plural(played, 'view')}"
+                metric_label = f"{round(accuracy * 100)}% \u00b7 {_plural(played, 'aspect')}"
             else:
-                metric_label = _plural(played, "view")
+                metric_label = _plural(played, "aspect")
             highlights = [
-                {"label": "Views labelled", "value": _fmt_int(played), "sub": "orientations", "value_class": "text-gray-900"},
+                {"label": "Aspects labelled", "value": _fmt_int(played), "sub": "aspects", "value_class": "text-gray-900"},
                 {
                     "label": "Accuracy",
                     "value": f"{round(accuracy * 100)}%" if accuracy is not None else "\u2014",

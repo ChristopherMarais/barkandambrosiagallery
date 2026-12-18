@@ -3,7 +3,7 @@ Tests for the Game Statistics overhaul:
 1. "Kind" -> "Fact type" in fact_kind_accuracy.html; "Labelled" -> "Labelled beetles" on Statistics & Report.
 2. Per-mode summaries across all 8 game modes (game_mode_stats.mode_summaries): top_earning_mode,
    Points-by-mode comparison bar, 8 mode buttons + <dialog> modals (inline Fact Check table moved into modal).
-3. All-8-mode loss breakdown (game_mode_stats.all_mode_losses): worst_mode callout + losses-by-mode table.
+3. All-8-mode loss breakdown (game_mode_stats.all_mode_losses): red horizontal bar plot + borderless info modal.
 4. Retroactive validation credits summary (game_mode_stats.retroactive_summary) across validated beetles,
    validated orientations, validated morphology pins, and validated facts.
 5. Theme/accessibility guardrails: zero prose dashes, no text-gray-400 on <button>, no interactive elements
@@ -22,6 +22,7 @@ from beetlesgallery.beetles_app.fact_game_models import FactGameAnswer
 from beetlesgallery.beetles_app.models import (
     GameAnswer,
     GamePreference,
+    GameRound,
     MorphGameAnswer,
     MorphGamePlayer,
     OrientGameAnswer,
@@ -102,7 +103,7 @@ class _HtmlStructureInspector(HTMLParser):
 
 
 class TerminologyAndModalLayoutTests(ReadingCase):
-    """Verify Fact type / Labelled beetles wording and modalized Fact Check table on Statistics."""
+    """Verify Fact type / Submitted for review / Difficulty level wording and modalized Fact Check table on Statistics."""
 
     def setUp(self):
         super().setUp()
@@ -114,8 +115,10 @@ class TerminologyAndModalLayoutTests(ReadingCase):
         self.ask(self.anna, "no", kind="made", says=ALBA)
 
         stats_html = self.client.get(reverse("game_leaderboard")).content.decode()
-        self.assertIn("Labelled beetles", stats_html)
+        self.assertIn("Submitted for review", stats_html)
+        self.assertIn('data-testid="stats-submitted-for-review"', stats_html)
         self.assertNotIn('<div class="card-label">Labelled</div>', stats_html)
+        self.assertNotIn('<div class="card-label">Labelled beetles</div>', stats_html)
         self.assertNotIn('data-testid="stats-fact-kinds"', stats_html)
         self.assertIn('data-testid="stats-game-modes"', stats_html)
         self.assertIn(">Fact type</th>", stats_html)
@@ -147,8 +150,10 @@ class TerminologyAndModalLayoutTests(ReadingCase):
             self.assertNotIn(">Kind</th>", html)
 
         report_html = self.client.get(reverse("game_report")).content.decode()
-        self.assertIn("Labelled beetles", report_html)
+        self.assertIn("Submitted for review", report_html)
+        self.assertIn('data-testid="stats-submitted-for-review"', report_html)
         self.assertNotIn('<div class="card-label">Labelled</div>', report_html)
+        self.assertNotIn('<div class="card-label">Labelled beetles</div>', report_html)
 
     def test_zero_prose_dashes_and_valid_button_contrast_in_new_assets(self):
         template_paths = [
@@ -156,6 +161,7 @@ class TerminologyAndModalLayoutTests(ReadingCase):
             TEMPLATES_DIR / "beetles" / "includes" / "game_mode_summaries.html",
             TEMPLATES_DIR / "beetles" / "includes" / "game_retroactive_summary.html",
             TEMPLATES_DIR / "beetles" / "includes" / "game_losses.html",
+            TEMPLATES_DIR / "beetles" / "includes" / "game_losses_info_dialog.html",
             TEMPLATES_DIR / "beetles" / "game_leaderboard.html",
             TEMPLATES_DIR / "beetles" / "game_report.html",
         ]
@@ -363,11 +369,31 @@ class AllModeLossesTests(ScoringCase):
         self.assertFalse(losses["has_non_beetle"])
         self.assertEqual(losses["worst_mode"]["key"], "classify")
         self.assertEqual(losses["ranks"][0]["rank"], "species")
+        self.assertEqual(losses["by_mode"][0]["bar_width_pct"], 100)
+        self.assertTrue(losses["by_mode"][0]["is_top"])
+        self.assertEqual(losses["by_mode"][0]["share_pct"], 100)
 
         html = self.client.get(reverse("game_leaderboard")).content.decode()
-        self.assertIn('data-testid="losses-worst-mode"', html)
         self.assertIn('data-testid="losses-by-mode"', html)
+        self.assertIn('data-testid="loss-mode-classify"', html)
+        self.assertIn('bg-red-700" data-testid="loss-bar-classify"', html)
+        self.assertIn("Points lost by game mode", html)
+        self.assertIn('data-testid="losses-info-btn"', html)
+        self.assertIn('data-testid="losses-info-dialog"', html)
+        self.assertEqual(html.count('<dialog id="losses-info-dialog"'), 1)
+        self.assertIn("How points can be lost", html)
+        self.assertIn("Stopping before species also counts", html)
         self.assertIn("checked beetle", html)
+        for removed in (
+            'data-testid="losses-worst-mode"',
+            "Most points lost in:",
+            'data-testid="losses-items"',
+            'data-testid="losses-odd"',
+            'data-testid="losses-select"',
+            ">Validated</th>",
+            ">Wrong</th>",
+        ):
+            self.assertNotIn(removed, html)
 
     def test_all_eight_modes_losses_and_worst_mode_ranking(self):
         now = timezone.now()
@@ -475,19 +501,58 @@ class AllModeLossesTests(ScoringCase):
         self.assertEqual(losses_30["answers"], 6)
         self.assertEqual(losses_30["lost"], 45 + 20 + 15 + 9 + 8)
         self.assertIn("Fact Check", losses_30["tip"])
+        by_mode_30 = {m["key"]: m for m in losses_30["by_mode"]}
+        self.assertEqual(by_mode_30["source"]["bar_width_pct"], 100)
+        self.assertTrue(by_mode_30["source"]["is_top"])
+        self.assertEqual(by_mode_30["morph_pair"]["bar_width_pct"], round(100 * 20 / 45))
+        self.assertFalse(by_mode_30["morph_pair"]["is_top"])
+        self.assertEqual(by_mode_30["morph_locate"]["bar_width_pct"], round(100 * 15 / 45))
+        self.assertEqual(by_mode_30["orient"]["bar_width_pct"], round(100 * 9 / 45))
+        self.assertEqual(by_mode_30["classify"]["bar_width_pct"], round(100 * 8 / 45))
 
         # All-time includes the 60-day-old Fact Check loss too
         losses_all = game_mode_stats.all_mode_losses(self.user, days=None)
         self.assertEqual(losses_all["worst_mode"]["lost"], 90)
         self.assertEqual(losses_all["answers"], 7)
 
-        # Rendered Statistics & Report show worst-mode callout, losses-by-mode, and "checked item"
+        # Rendered Statistics & Report show clean red horizontal bar plot, borderless (i) info modal, and "checked item"
         for url in (reverse("game_leaderboard"), reverse("game_report")):
             html = self.client.get(url).content.decode()
-            self.assertIn('data-testid="losses-worst-mode"', html)
-            self.assertIn("Most points lost in:", html)
             self.assertIn('data-testid="losses-by-mode"', html)
+            self.assertIn("Points lost by game mode", html)
             self.assertIn("checked item", html)
+            for key in ("source", "morph_pair", "morph_locate", "orient", "classify"):
+                self.assertIn(f'data-testid="loss-mode-{key}"', html)
+                self.assertIn(f'data-testid="loss-bar-{key}"', html)
+            self.assertIn('bg-red-700" data-testid="loss-bar-source"', html)
+            self.assertIn('bg-red-500" data-testid="loss-bar-morph_pair"', html)
+            self.assertIn('data-testid="losses-info-btn"', html)
+            self.assertIn('data-testid="losses-info-dialog"', html)
+            self.assertEqual(html.count('<dialog id="losses-info-dialog"'), 1)
+            for info_term in (
+                "How points can be lost",
+                "Stopping before species",
+                "Similarity",
+                "Odd One Out",
+                "Find Them All",
+                "Aspect",
+                "Morphology Map",
+                "Morphology Picker",
+                "Fact Check",
+                "Skipping",
+            ):
+                self.assertIn(info_term, html)
+            for removed in (
+                'data-testid="losses-worst-mode"',
+                "Most points lost in:",
+                'data-testid="losses-items"',
+                'data-testid="losses-odd"',
+                'data-testid="losses-select"',
+                ">Validated</th>",
+                ">Wrong</th>",
+                "You often stopped before",
+            ):
+                self.assertNotIn(removed, html)
 
 
 class RetroactiveSummaryTests(ScoringCase):
@@ -599,14 +664,28 @@ class RetroactiveSummaryTests(ScoringCase):
         self.assertEqual(retro["total_items"], 6)
         self.assertEqual(retro["total_points"], 34)
         self.assertEqual(len(retro["recent_beetles"]), 2)
+        # Share and bar-width percentages for the green horizontal validation bar plot
+        self.assertEqual(by_key["facts"]["share_pct"], round(100 * 15 / 34))
+        self.assertEqual(by_key["facts"]["bar_width_pct"], 100)
+        self.assertTrue(by_key["facts"]["is_top"])
+        self.assertEqual(by_key["beetles"]["share_pct"], round(100 * 10 / 34))
+        self.assertEqual(by_key["beetles"]["bar_width_pct"], round(100 * 10 / 15))
+        self.assertFalse(by_key["beetles"]["is_top"])
+        self.assertEqual(by_key["morph"]["share_pct"], round(100 * 6 / 34))
+        self.assertEqual(by_key["orient"]["share_pct"], round(100 * 3 / 34))
 
         stats_html = self.client.get(reverse("game_leaderboard")).content.decode()
         self.assertIn('data-testid="stats-retroactive"', stats_html)
+        self.assertIn('data-testid="retro-points-chart"', stats_html)
         self.assertIn('data-testid="retro-badge"', stats_html)
         self.assertIn("+<span class=\"digit-group\">34</span> pts", stats_html)
         self.assertIn("6</span> validated", stats_html)
         for key in ("beetles", "orient", "morph", "facts"):
             self.assertIn(f'data-testid="retro-source-{key}"', stats_html)
+            self.assertIn(f'data-testid="retro-bar-{key}"', stats_html)
+        self.assertIn('bg-green-700" data-testid="retro-bar-facts"', stats_html)
+        self.assertIn('bg-green-500" data-testid="retro-bar-beetles"', stats_html)
+        self.assertNotIn("monthly trend", stats_html)
         self.assertIn("<em>Xyleborus affinis</em>", stats_html)
 
         # Staff viewing another player's report sees expanded retroactive section and hides Play buttons in modals
@@ -706,3 +785,237 @@ class CrossPrTiltedAndPinReviewStatsTests(ScoringCase):
         morph_items = [it for it in losses["items"] if it["mode"] == "morph_locate"]
         self.assertEqual(len(morph_items), 1)
         self.assertEqual(morph_items[0]["detail"], "Pronotum: picked point missed target area")
+
+
+class LeaderboardDropdownAndHeadlineCardsTests(ScoringCase):
+    """Verify collapsible top Leaderboard dropdown, removed Full report link, Difficulty level, and Submitted for review."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.user)
+
+    def _details_open_tag(self, html):
+        body = html[html.index('<div id="game-board"'):]
+        idx = body.index('data-testid="stats-leaderboard-details"')
+        start = body.rindex("<details", 0, idx)
+        return body[start:body.index(">", idx) + 1]
+
+    def test_leaderboard_dropdown_at_top_closed_by_default_and_auto_opens_on_query_params(self):
+        res = self.client.get(reverse("game_leaderboard"))
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.context["leaderboard_open"])
+        html = res.content.decode()
+        body = html[html.index('<div id="game-board"'):]
+
+        # Positioned at the top of Statistics (after page title, before Your performance / plots)
+        self.assertLess(body.index('<h1 class="page-title">Statistics</h1>'), body.index('data-testid="stats-leaderboard-details"'))
+        self.assertLess(body.index('data-testid="stats-leaderboard-details"'), body.index('data-testid="stats-personal"'))
+        self.assertLess(body.index('data-testid="board-table"'), body.index('data-testid="stats-personal"'))
+
+        # Closed by default; no class="group" on outer <details> so inner row chevrons stay independent
+        opening = self._details_open_tag(html)
+        self.assertNotIn(" open", opening)
+        self.assertIn('id="board"', opening)
+        self.assertNotIn('class="group', opening)
+        self.assertIn("lb-chevron", html)
+
+        # Unrelated query parameter keeps it closed
+        res_other = self.client.get(reverse("game_leaderboard"), {"utm": "1"})
+        self.assertFalse(res_other.context["leaderboard_open"])
+        self.assertNotIn(" open", self._details_open_tag(res_other.content.decode()))
+
+        # Each leaderboard query parameter auto-opens the dropdown
+        for params in (
+            {"q": "ann"},
+            {"q": ""},
+            {"tab": "reading"},
+            {"period": "all"},
+            {"sort": "identification"},
+            {"rank": "genus"},
+            {"branch": "Xyleborus"},
+        ):
+            with self.subTest(params=params):
+                qres = self.client.get(reverse("game_leaderboard"), params)
+                self.assertEqual(qres.status_code, 200)
+                self.assertTrue(qres.context["leaderboard_open"])
+                self.assertIn(" open", self._details_open_tag(qres.content.decode()))
+
+    def test_board_pin_me_guards_collapsed_details_and_listens_to_toggle(self):
+        lb = (TEMPLATES_DIR / "beetles" / "game_leaderboard.html").read_text(encoding="utf-8")
+        self.assertIn('const boardDetails = document.querySelector(\'[data-testid="stats-leaderboard-details"]\');', lb)
+        self.assertIn("if (boardDetails && !boardDetails.open)", lb)
+        self.assertIn("br.height > 0 && br.top < vh - 64 && br.bottom > 64", lb)
+        self.assertIn('boardDetails.addEventListener("toggle", updatePin)', lb)
+
+    def test_full_report_link_removed_from_statistics_while_report_route_remains_intact(self):
+        stats_html = self.client.get(reverse("game_leaderboard")).content.decode()
+        self.assertNotIn("Full report", stats_html)
+        self.assertNotIn(f'href="{reverse("game_report")}"', stats_html)
+
+        report_res = self.client.get(reverse("game_report"))
+        self.assertEqual(report_res.status_code, 200)
+        self.assertIn("My performance", report_res.content.decode())
+
+    def test_difficulty_level_renames_challenge_across_statistics_and_report(self):
+        stats_html = self.client.get(reverse("game_leaderboard")).content.decode()
+        self.assertIn('data-testid="stats-difficulty-level"', stats_html)
+        self.assertIn('<div class="card-label">Difficulty level</div>', stats_html)
+        self.assertIn(" / 100", stats_html)
+        self.assertIn("15 to 90 out of 100", stats_html)
+        self.assertNotIn('<div class="card-label">Challenge</div>', stats_html)
+
+        report_html = self.client.get(reverse("game_report")).content.decode()
+        self.assertIn(">Difficulty level</h2>", report_html)
+        self.assertIn('aria-label="Difficulty level"', report_html)
+        self.assertNotIn("Challenge level", report_html)
+
+    def test_submitted_for_review_counts_only_open_non_test_answers_across_all_eight_modes(self):
+        # Empty player starts at 0 with 4 fast indexed COUNT(*) queries
+        with self.assertNumQueries(4):
+            empty = game_mode_stats.submitted_for_review_counts(self.user)
+        self.assertEqual(empty, {"beetles": 0, "aspects": 0, "morphology": 0, "facts": 0, "total": 0})
+
+        now = timezone.now()
+        other = self.player("other_submitter")
+        roi_open = self.roi(self.t_affinis, validated=False)
+        roi_val = self.roi(self.t_ferr, validated=True)
+
+        # 1. Classic 4 modes: 5 counted (open classify, pair, odd, select, and open classify validated_later)
+        for mode in ("classify", "pair", "odd", "select"):
+            rnd = GameRound.objects.create(player=self.user, mode=mode, items=[])
+            GameAnswer.objects.create(round=rnd, player=self.user, mode=mode, index=0, roi=roi_open, is_check=False, skipped=False)
+        rnd_later = GameRound.objects.create(player=self.user, mode="classify", items=[])
+        GameAnswer.objects.create(
+            round=rnd_later, player=self.user, mode="classify", index=0, roi=roi_val,
+            is_check=False, validated_later=True, skipped=False,
+        )
+        # Excluded classic: check answer, skipped open answer, another player's open answer
+        rnd_excl = GameRound.objects.create(player=self.user, mode="classify", items=[])
+        GameAnswer.objects.create(round=rnd_excl, player=self.user, mode="classify", index=0, roi=roi_val, is_check=True, skipped=False)
+        GameAnswer.objects.create(round=rnd_excl, player=self.user, mode="classify", index=1, roi=roi_open, is_check=False, skipped=True)
+        rnd_other = GameRound.objects.create(player=other, mode="classify", items=[])
+        GameAnswer.objects.create(round=rnd_other, player=other, mode="classify", index=0, roi=roi_open, is_check=False, skipped=False)
+
+        # 2. Aspect (orient): 3 counted (OPEN with judged choices including tilted & unclear)
+        for choice in ("dorsal", "dorsal+lateral", "unclear"):
+            OrientGameAnswer.objects.create(
+                player=self.user, beetle=self.roi(self.t_affinis, validated=False),
+                kind=OrientGameAnswer.Kind.OPEN, choice=choice, answered_at=now,
+            )
+        # Excluded aspects: CHECK, SETTLED, skipped OPEN, pending OPEN
+        OrientGameAnswer.objects.create(
+            player=self.user, beetle=self.roi(self.t_ferr),
+            kind=OrientGameAnswer.Kind.CHECK, expected="dorsal", choice="dorsal", correct=True, answered_at=now,
+        )
+        OrientGameAnswer.objects.create(
+            player=self.user, beetle=self.roi(self.t_ferr),
+            kind=OrientGameAnswer.Kind.SETTLED, expected="lateral", choice="lateral", correct=True, answered_at=now,
+        )
+        OrientGameAnswer.objects.create(
+            player=self.user, beetle=self.roi(self.t_affinis, validated=False),
+            kind=OrientGameAnswer.Kind.OPEN, choice="skip", answered_at=now,
+        )
+        OrientGameAnswer.objects.create(
+            player=self.user, beetle=self.roi(self.t_affinis, validated=False),
+            kind=OrientGameAnswer.Kind.OPEN, choice="",
+        )
+
+        # 3. Morphology (Morphology Map + Morphology Picker): 7 counted
+        morph_included = [
+            # Open pin (REAL fact)
+            dict(question="m-in-1", format=MorphGameAnswer.Format.CHECK_PHOTO, kind=MorphGameAnswer.Kind.REAL,
+                 pin_check=False, shown={"mode": "pin"}, choice=MorphGameAnswer.Choice.MATCH),
+            # Open pin on unsettled photo (SETTLED fact)
+            dict(question="m-in-2", format=MorphGameAnswer.Format.CHECK_PHOTO, kind=MorphGameAnswer.Kind.SETTLED,
+                 pin_check=False, shown={"mode": "pin"}, choice=MorphGameAnswer.Choice.MATCH),
+            # Open pin_review on unsettled photo (SURE fact)
+            dict(question="m-in-3", format=MorphGameAnswer.Format.CHECK_PHOTO, kind=MorphGameAnswer.Kind.SURE,
+                 pin_check=False, shown={"mode": "pin_review"}, choice=MorphGameAnswer.Choice.MATCH),
+            # Open MCQ (REAL fact)
+            dict(question="m-in-4", format=MorphGameAnswer.Format.CHECK_PHOTO, kind=MorphGameAnswer.Kind.REAL,
+                 pin_check=False, shown={"mode": "mcq"}, choice=MorphGameAnswer.Choice.MATCH),
+            # Legacy/minimal shown={} with SETTLED fact & pin_check=False (must not drop under SQL NULL logic)
+            dict(question="m-in-5", format=MorphGameAnswer.Format.CHECK_PHOTO, kind=MorphGameAnswer.Kind.SETTLED,
+                 pin_check=False, shown={}, choice=MorphGameAnswer.Choice.NOT_VISIBLE),
+            # Open Morphology Picker (MATCH_BEETLE, REAL)
+            dict(question="m-in-6", format=MorphGameAnswer.Format.MATCH_BEETLE, kind=MorphGameAnswer.Kind.REAL,
+                 pin_check=False, shown={}, choice=MorphGameAnswer.Choice.MATCH),
+            dict(question="m-in-7", format=MorphGameAnswer.Format.MATCH_BEETLE, kind=MorphGameAnswer.Kind.REAL,
+                 pin_check=False, shown={}, choice=MorphGameAnswer.Choice.NOT_VISIBLE),
+        ]
+        morph_excluded = [
+            # Settled pin check
+            dict(question="m-ex-1", format=MorphGameAnswer.Format.CHECK_PHOTO, kind=MorphGameAnswer.Kind.REAL,
+                 pin_check=True, shown={"mode": "pin"}, choice=MorphGameAnswer.Choice.MATCH),
+            # Settled pin_review check
+            dict(question="m-ex-2", format=MorphGameAnswer.Format.CHECK_PHOTO, kind=MorphGameAnswer.Kind.SETTLED,
+                 pin_check=True, shown={"mode": "pin_review"}, choice=MorphGameAnswer.Choice.MATCH),
+            # Settled MCQ check
+            dict(question="m-ex-3", format=MorphGameAnswer.Format.CHECK_PHOTO, kind=MorphGameAnswer.Kind.SETTLED,
+                 pin_check=False, shown={"mode": "mcq"}, choice=MorphGameAnswer.Choice.MATCH),
+            # High-confidence MCQ check
+            dict(question="m-ex-4", format=MorphGameAnswer.Format.CHECK_PHOTO, kind=MorphGameAnswer.Kind.SURE,
+                 pin_check=False, shown={"mode": "mcq"}, choice=MorphGameAnswer.Choice.MATCH),
+            # Skipped & pending open pin
+            dict(question="m-ex-5", format=MorphGameAnswer.Format.CHECK_PHOTO, kind=MorphGameAnswer.Kind.REAL,
+                 pin_check=False, shown={"mode": "pin"}, choice=MorphGameAnswer.Choice.SKIP),
+            dict(question="m-ex-6", format=MorphGameAnswer.Format.CHECK_PHOTO, kind=MorphGameAnswer.Kind.REAL,
+                 pin_check=False, shown={"mode": "pin"}, choice=""),
+            # Morphology Picker checks, skips, pending
+            dict(question="m-ex-7", format=MorphGameAnswer.Format.MATCH_BEETLE, kind=MorphGameAnswer.Kind.SETTLED,
+                 pin_check=False, shown={}, choice=MorphGameAnswer.Choice.MATCH),
+            dict(question="m-ex-8", format=MorphGameAnswer.Format.MATCH_BEETLE, kind=MorphGameAnswer.Kind.SURE,
+                 pin_check=False, shown={}, choice=MorphGameAnswer.Choice.MATCH),
+            dict(question="m-ex-9", format=MorphGameAnswer.Format.MATCH_BEETLE, kind=MorphGameAnswer.Kind.REAL,
+                 pin_check=False, shown={}, choice=MorphGameAnswer.Choice.SKIP),
+            dict(question="m-ex-10", format=MorphGameAnswer.Format.MATCH_BEETLE, kind=MorphGameAnswer.Kind.REAL,
+                 pin_check=False, shown={}, choice=""),
+        ]
+        for spec in (*morph_included, *morph_excluded):
+            MorphGameAnswer.objects.create(
+                player=self.user,
+                subject="species:T-1",
+                body_part="pronotum",
+                beetle_id=str(roi_open.id),
+                answered_at=now if spec["choice"] else None,
+                **spec,
+            )
+
+        # 4. Fact Check: 3 counted (REAL, source_shown=True, judged choice)
+        for i, choice in enumerate((FactGameAnswer.Choice.YES, FactGameAnswer.Choice.NO, FactGameAnswer.Choice.ABSENT)):
+            FactGameAnswer.objects.create(
+                player=self.user, question=f"f-in-{i}", round=1, source_shown=True,
+                kind=FactGameAnswer.Kind.REAL, subject="species:T-1", section="hosts",
+                predicate="has_host", source_id="src:1", choice=choice, answered_at=now,
+            )
+        # Excluded facts: MADE/SETTLED/SURE checks, memory recall (source_shown=False), SKIP, NO_ACCESS, pending
+        fact_excluded = [
+            dict(question="f-ex-1", round=1, source_shown=True, kind=FactGameAnswer.Kind.MADE, choice=FactGameAnswer.Choice.NO),
+            dict(question="f-ex-2", round=1, source_shown=True, kind=FactGameAnswer.Kind.SETTLED, choice=FactGameAnswer.Choice.YES),
+            dict(question="f-ex-3", round=1, source_shown=True, kind=FactGameAnswer.Kind.SURE, choice=FactGameAnswer.Choice.YES),
+            dict(question="f-ex-4", round=2, source_shown=False, kind=FactGameAnswer.Kind.REAL, choice=FactGameAnswer.Choice.YES),
+            dict(question="f-ex-5", round=1, source_shown=True, kind=FactGameAnswer.Kind.REAL, choice=FactGameAnswer.Choice.SKIP),
+            dict(question="f-ex-6", round=1, source_shown=True, kind=FactGameAnswer.Kind.REAL, choice=FactGameAnswer.Choice.NO_ACCESS),
+            dict(question="f-ex-7", round=1, source_shown=True, kind=FactGameAnswer.Kind.REAL, choice=""),
+        ]
+        for spec in fact_excluded:
+            FactGameAnswer.objects.create(
+                player=self.user, subject="species:T-1", section="hosts",
+                predicate="has_host", source_id="src:1",
+                answered_at=now if spec["choice"] else None,
+                **spec,
+            )
+
+        with self.assertNumQueries(4):
+            counts = game_mode_stats.submitted_for_review_counts(self.user)
+        self.assertEqual(counts, {"beetles": 5, "aspects": 3, "morphology": 7, "facts": 3, "total": 18})
+
+        # Verify rendered headline card + breakdown tooltip on both Statistics and Report
+        for url in (reverse("game_leaderboard"), reverse("game_report")):
+            with self.subTest(url=url):
+                html = self.client.get(url).content.decode()
+                start = html.index('data-testid="stats-submitted-for-review"')
+                card = html[start:html.index('<div class="card-label">Accuracy</div>', start)]
+                self.assertIn("Submitted for review", card)
+                self.assertIn(">18<", card)
+                self.assertIn("5 beetles, 3 aspects, 7 morphology, 3 facts", card)

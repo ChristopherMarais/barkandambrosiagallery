@@ -82,8 +82,18 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
 
     <div class="mg-play-media mg-area-media">
       {% if format == "match_beetle" or match_list %}
+      <div class="mg-match-toolbar">
+        <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast (L)">
+          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
+        </button>
+        <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
+          <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
+          <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
+          <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
+        </div>
+      </div>
       {% with res_grid_n=match_list|length %}
-      <div class="mg-match-grid mg-match-grid--{{ res_grid_n }}" data-grid-size="{{ res_grid_n }}" data-testid="mg-match-results">
+      <div class="mg-match-grid mg-match-grid--{{ res_grid_n }} mg-match-grid--results" data-grid-size="{{ res_grid_n }}" data-testid="mg-match-results">
         {% for p in match_list %}
         {% with p_small=p.small|default:p.crop_small p_large=p.large|default:p.crop_large p_state=p.recorded_state|default:p.state %}
         <div class="mg-match-result-tile{% if p.is_target %} is-target{% endif %}{% if p.is_mine or p.is_picked %} is-mine{% endif %}{% if p.is_not_visible %} is-not-visible{% endif %}" data-testid="mg-result-slot-{{ p.slot }}">
@@ -121,6 +131,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
               {% if p.is_target %}<span class="mg-pill mg-pill--target">Match</span>{% endif %}
               {% if p.is_mine or p.is_picked %}<span class="mg-pill {% if p.is_target %}mg-pill--mine{% else %}mg-pill--mine-wrong{% endif %}">Your pick</span>{% endif %}
               {% if p.is_not_visible %}<span class="mg-pill mg-pill--nv">Marked not visible</span>{% endif %}
+              {% if p.is_missed %}<span class="mg-pill mg-pill--missed">Missed</span>{% endif %}
             </div>
           </div>
         </div>
@@ -230,70 +241,87 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
     </div>
 
     <div class="mg-play-side mg-area-side">
-      {% if format != "match_beetle" and not match_list %}
-        {% if is_pin_review %}
+      {% if format == "match_beetle" or match_list %}
+        <dl class="mg-summary-box" data-testid="mg-result-summary">
+          <div class="mg-summary-row">
+            <dt>{% if match_summary and match_summary.picked_count > 1 %}Your picks{% else %}Your pick{% endif %}</dt>
+            <dd data-testid="mg-picked-label">{% if match_summary and match_summary.none_match %}None of the visible beetles match{% elif match_summary and match_summary.picked_names %}{% for name in match_summary.picked_names %}<i>{{ name }}</i>{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}{{ picked_label|default:"None" }}{% endif %}</dd>
+          </div>
+          {% if match_summary and match_summary.target_names %}
+          <div class="mg-summary-row">
+            <dt>{% if match_summary.target_count == 1 %}Matching beetle{% else %}Matching beetles{% endif %}</dt>
+            <dd data-testid="mg-match-targets">{% for name in match_summary.target_names %}<i>{{ name }}</i>{% if not forloop.last %}, {% endif %}{% endfor %}</dd>
+          </div>
+          {% endif %}
+          {% if match_summary and match_summary.not_visible_count %}
+          <div class="mg-summary-row">
+            <dt>Marked not visible</dt>
+            <dd data-testid="mg-match-nv-count">{{ match_summary.not_visible_count }} beetle{{ match_summary.not_visible_count|pluralize }}</dd>
+          </div>
+          {% endif %}
+        </dl>
+      {% elif is_pin_review %}
+        {% if picked_label %}
+        <dl class="mg-summary-box" data-testid="mg-result-summary">
+          <div class="mg-summary-row"><dt>Your choice</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
+        </dl>
+        {% endif %}
+      {% elif not is_pin_only %}
+        {% if recorded_state or picked_label %}
+        <dl class="mg-summary-box" data-testid="mg-result-summary">
+          {% if character_label %}
+          <div class="mg-summary-row"><dt>Character</dt><dd>{{ part_label|capfirst }}{% if character_label != part_label %} &middot; {{ character_label }}{% endif %}</dd></div>
+          {% endif %}
+          {% if recorded_state %}
+          <div class="mg-summary-row"><dt>Recorded state</dt><dd data-testid="mg-recorded-state">{{ recorded_state }}</dd></div>
+          {% endif %}
           {% if picked_label %}
-          <dl class="mg-summary-box" data-testid="mg-result-summary">
-            <div class="mg-summary-row"><dt>Your choice</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
-          </dl>
+          <div class="mg-summary-row"><dt>Your answer</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
           {% endif %}
-        {% elif not is_pin_only %}
-          {% if recorded_state or picked_label %}
-          <dl class="mg-summary-box" data-testid="mg-result-summary">
-            {% if character_label %}
-            <div class="mg-summary-row"><dt>Character</dt><dd>{{ part_label|capfirst }}{% if character_label != part_label %} &middot; {{ character_label }}{% endif %}</dd></div>
-            {% endif %}
-            {% if recorded_state %}
-            <div class="mg-summary-row"><dt>Recorded state</dt><dd data-testid="mg-recorded-state">{{ recorded_state }}</dd></div>
-            {% endif %}
-            {% if picked_label %}
-            <div class="mg-summary-row"><dt>Your answer</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
-            {% endif %}
-          </dl>
-          {% endif %}
-        {% endif %}
-
-        {% if sent %}
-        <p class="mg-sent-banner" data-testid="mg-sent">Your report was sent to the curators and shows beside the fact on its species page.</p>
-        {% elif held %}
-        <p class="mg-hint" data-testid="mg-held">Your report is saved and will be shared with curators once confirmed by review or other players.</p>
-        {% endif %}
-
-        {% if can_flag and areas.game_flag %}
-        <div class="mg-flag-row" data-mg="flag-box">
-          <button
-            type="button"
-            class="btn-secondary mg-tap mg-flag-btn"
-            data-flag-fact-open
-            data-flag-url="{% url 'morph_game_flag' %}"
-            data-flag-row-id="{{ row.pk|default:answer_id }}"
-            data-flag-fact="{{ flag_fact_text }}"
-            data-flag-reason="{{ reason }}"
-            data-flag-note="{{ row.text|default:'' }}"
-            aria-haspopup="dialog"
-            aria-controls="flag-fact-dialog"
-            data-testid="mg-flag"
-          >
-            <i class="fi fi-rr-flag" aria-hidden="true"></i>
-            <span data-flag-fact-label>Flag this fact for review</span>
-          </button>
-        </div>
-        {% elif sent and areas.game_flag %}
-        <div class="mg-flag-row" data-mg="flag-box">
-          <span class="ffm-flagged-pill" data-testid="mg-flagged-pill">
-            <i class="fi fi-rr-flag" aria-hidden="true"></i>
-            <span>Flagged for review</span>
-          </span>
-        </div>
+        </dl>
         {% endif %}
       {% endif %}
 
-      <div class="mg-side-footer">
-        <form method="post" action="{% url 'morph_game_next' %}" data-mg="next" class="mg-actions mg-actions-result">{% csrf_token %}
-          <button type="button" data-mg="back" class="btn-secondary mg-tap mg-back-btn" data-testid="mg-back" aria-disabled="true" title="Previous round (B)"><span>Back</span><kbd class="kbd" aria-hidden="true">B</kbd></button>
-          <button type="submit" class="btn-primary mg-tap" data-testid="mg-next"><span>Next</span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
-        </form>
+      {% if sent %}
+      <p class="mg-sent-banner" data-testid="mg-sent">Your report was sent to the curators and shows beside the fact on its species page.</p>
+      {% elif held %}
+      <p class="mg-hint" data-testid="mg-held">Your report is saved and will be shared with curators once confirmed by review or other players.</p>
+      {% endif %}
+
+      {% if can_flag and areas.game_flag %}
+      <div class="mg-flag-row" data-mg="flag-box">
+        <button
+          type="button"
+          class="btn-secondary mg-tap mg-flag-btn"
+          data-flag-fact-open
+          data-flag-url="{% url 'morph_game_flag' %}"
+          data-flag-row-id="{{ row.pk|default:answer_id }}"
+          data-flag-fact="{{ flag_fact_text }}"
+          data-flag-reason="{{ reason }}"
+          data-flag-note="{{ row.text|default:'' }}"
+          aria-haspopup="dialog"
+          aria-controls="flag-fact-dialog"
+          data-testid="mg-flag"
+        >
+          <i class="fi fi-rr-flag" aria-hidden="true"></i>
+          <span data-flag-fact-label>Flag this fact for review</span>
+        </button>
       </div>
+      {% elif sent and areas.game_flag %}
+      <div class="mg-flag-row" data-mg="flag-box">
+        <span class="ffm-flagged-pill" data-testid="mg-flagged-pill">
+          <i class="fi fi-rr-flag" aria-hidden="true"></i>
+          <span>Flagged for review</span>
+        </span>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="mg-side-footer">
+      <form method="post" action="{% url 'morph_game_next' %}" data-mg="next" class="mg-actions mg-actions-result">{% csrf_token %}
+        <button type="button" data-mg="back" class="btn-secondary mg-tap mg-back-btn" data-testid="mg-back" aria-disabled="true" title="Last round (B)"><span>Last</span><kbd class="kbd" aria-hidden="true">B</kbd></button>
+        <button type="submit" class="btn-primary mg-tap" data-testid="mg-next"><span>Next</span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
+      </form>
     </div>
   </div>
 </div>

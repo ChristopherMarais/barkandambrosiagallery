@@ -4,7 +4,7 @@ game_play.html (Classic + All Modes), orient_game, morph_game, and fact_game.
 Verifies:
 1. Mixed / All-game-modes visual and interactive parity with solo Morphology and Fact Check.
 2. Working Submit button in every game mode (including Orientation) and zero "Answer" submit buttons.
-3. Canonical shared keyboard shortcuts and identical `?` Keyboard shortcuts modal across all 4 shells.
+3. Canonical shared keyboard shortcuts embedded inside each game's Info / How to play modal across all 4 shells.
 4. Consistent chrome, action footers (Skip | Back | Submit), touch-hidden kbd caps, and clean copy.
 """
 import re
@@ -181,7 +181,7 @@ class SubmitButtonAndWordingStandardizationTests(SimpleTestCase):
             "includes/morph_game_dialogs.html",
             "fact_game.html",
             "includes/fact_game_question.html",
-            "includes/game_shortcuts_modal.html",
+            "includes/game_shortcuts_content.html",
         ):
             src = _read(TEMPLATES / rel)
             self.assertNotIn("Return to Play home", src, rel)
@@ -220,18 +220,18 @@ class CanonicalKeyboardShortcutsStaticTests(SimpleTestCase):
             self.assertIn('photo: ["Home", "q", "v"]', sources[name], name)
             self.assertIn('light: ["PageUp", "e", "l"]', sources[name], name)
 
-    def test_shortcuts_modal_and_button_included_in_all_four_shells(self):
+    def test_shortcuts_content_merged_into_info_modal_in_all_four_shells(self):
         for rel in ("game_play.html", "orient_game.html", "morph_game.html", "fact_game.html"):
             src = _read(TEMPLATES / rel)
-            self.assertIn('include "beetles/includes/game_shortcuts_button.html"', src, rel)
-            self.assertIn('include "beetles/includes/game_shortcuts_modal.html"', src, rel)
+            self.assertNotIn('include "beetles/includes/game_shortcuts_button.html"', src, rel)
+            self.assertNotIn('include "beetles/includes/game_shortcuts_modal.html"', src, rel)
+            self.assertIn('include "beetles/includes/game_shortcuts_content.html"', src, rel)
             self.assertIn("css/game_shortcuts.css", src, rel)
             self.assertIn("js/game_shortcuts.js", src, rel)
 
     def test_no_prose_dashes_in_new_and_updated_ui_copy(self):
         for path in (
-            TEMPLATES / "includes/game_shortcuts_modal.html",
-            TEMPLATES / "includes/game_shortcuts_button.html",
+            TEMPLATES / "includes/game_shortcuts_content.html",
             TEMPLATES / "includes/morph_game_dialogs.html",
             TEMPLATES / "includes/orient_game_question.html",
             TEMPLATES / "includes/orient_game_result.html",
@@ -321,8 +321,10 @@ class AllFourGameShellsRenderedParityTests(GameCase):
                 resp = self.client.get(url)
                 self.assertEqual(resp.status_code, 200, name)
                 html = resp.content.decode()
-                self.assertIn('data-testid="game-shortcuts-btn"', html, name)
-                self.assertIn('data-testid="game-shortcuts-dialog"', html, name)
+                self.assertNotIn('data-testid="game-shortcuts-btn"', html, name)
+                self.assertNotIn('data-testid="game-shortcuts-dialog"', html, name)
+                self.assertNotIn('id="game-shortcuts-dialog"', html, name)
+                self.assertIn('data-testid="game-shortcuts-content"', html, name)
                 self.assertIn('data-testid="game-mode-picker"', html, name)
                 self.assertIn('data-testid="game-exit-modal"', html, name)
                 # Extract the rendered shortcuts table verbatim and assert all 4 shells match identically

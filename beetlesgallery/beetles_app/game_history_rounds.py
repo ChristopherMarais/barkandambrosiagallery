@@ -34,7 +34,7 @@ def _row(answer):
     elif held:
         headline, verdict = "Not counted while its name is checked", None
     elif basis != "truth":
-        headline = "Not checked yet" + (f" · {amount} so far" if earned > 0 else "")
+        headline = "In review" + (f" · {amount} so far" if earned > 0 else "")
         verdict = None
     else:
         verdict = game_feedback._verdict(answer)
