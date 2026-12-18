@@ -425,6 +425,59 @@ def all_mode_losses(player, *, days=30, since=None, until=None, include_items=Fa
     }
 
 
+def submitted_for_review_counts(player):
+    """
+    Count non-test answers/data points submitted for curation or consensus review across all 8 game modes
+    using 4 fast indexed COUNT(*) queries:
+      - beetles: open (non-check, non-skipped) classic answers (Naming, Similarity, Odd One Out, Find Them All)
+      - aspects: open Aspect votes (excluding known/settled checks and skips)
+      - morphology: open Morphology Map pins/reviews/MCQs and open Morphology Picker grids
+      - facts: open Fact Check source-reading answers (excluding checks, memory recall, and skips)
+    """
+    beetles = GameAnswer.objects.filter(
+        player=player,
+        is_check=False,
+        skipped=False,
+    ).count()
+    aspects = OrientGameAnswer.objects.filter(
+        player=player,
+        kind=OrientGameAnswer.Kind.OPEN,
+        choice__in=ORIENT_JUDGED,
+    ).count()
+    morphology = (
+        MorphGameAnswer.objects.filter(
+            player=player,
+            choice__in=MORPH_JUDGED,
+        )
+        .filter(
+            (
+                Q(format=MorphGameAnswer.Format.CHECK_PHOTO, pin_check=False)
+                & (
+                    ~Q(kind__in=(MorphGameAnswer.Kind.SETTLED, MorphGameAnswer.Kind.SURE))
+                    | ~Q(shown__has_key="mode")
+                    | ~Q(shown__mode="mcq")
+                )
+            )
+            | Q(format=MorphGameAnswer.Format.MATCH_BEETLE, kind=MorphGameAnswer.Kind.REAL)
+        )
+        .count()
+    )
+    facts = FactGameAnswer.objects.filter(
+        player=player,
+        kind=FactGameAnswer.Kind.REAL,
+        source_shown=True,
+        choice__in=FACT_JUDGED,
+    ).count()
+    total = beetles + aspects + morphology + facts
+    return {
+        "beetles": beetles,
+        "aspects": aspects,
+        "morphology": morphology,
+        "facts": facts,
+        "total": total,
+    }
+
+
 def retroactive_summary(player):
     """
     Aggregate retroactive points awarded or adjusted after validation and consensus review
