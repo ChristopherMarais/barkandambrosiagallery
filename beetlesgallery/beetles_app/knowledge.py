@@ -1209,6 +1209,51 @@ def glance(taxon, rank=None, *, facts_by_id=None, facts_by_section=None):
         if rank and not continents and have_facts:
             continents, high_conf_countries = _high_confidence_continents(facts_by_section.get(S.PLACES, ()))
 
+    live_country_facts = {}
+    if not rank and have_facts:
+        for f in facts_by_section.get(S.PLACES, ()):
+            if f.predicate != "occurs_in":
+                continue
+            c_code = (f.target or "").partition(":")[2].split("-")[0]
+            if not c_code:
+                continue
+            cand = ((f.target or "").startswith("country:"), f.works or 0, f.fact_id)
+            if c_code not in live_country_facts or cand > live_country_facts[c_code]:
+                live_country_facts[c_code] = cand
+
+    group_shared_url = ""
+    if rank in RANKS:
+        raw_subj = getattr(taxon, "subject", "") or ""
+        group_name = raw_subj.partition(":")[2] if ":" in raw_subj else (getattr(taxon, "name", "") or "")
+        if group_name:
+            group_shared_url = reverse("group_shared", args=[rank, group_name])
+
+    map_countries = []
+    for code, (fact, name, n, *_) in countries.items():
+        if rank:
+            country_fact = fact or ""
+            country_link = (
+                f"{group_shared_url}?{urlencode({'kind': 'places', 'level': 'country', 'value': name, 'code': code})}"
+                if group_shared_url and (name or code)
+                else ""
+            )
+        else:
+            country_fact = fact
+            if have_facts and (not country_fact or country_fact not in facts_by_id):
+                fallback = live_country_facts.get(code)
+                if fallback:
+                    country_fact = fallback[2]
+            country_link = ""
+        map_countries.append({
+            "code": code,
+            "name": name,
+            "fact": country_fact,
+            "link": country_link,
+            "species": n if rank else 0,
+            # four greys for a group: one species, ..., as many as anywhere
+            "look": f"shade-{1 + round(3 * math.log(n) / math.log(most)) if most > 1 else 4}" if rank else n or "recorded",
+        })
+
     return {
         "length": length_text,
         "length_fact_id": length_fact.fact_id if length_fact is not None else "",
@@ -1221,10 +1266,7 @@ def glance(taxon, rank=None, *, facts_by_id=None, facts_by_section=None):
         "continents": continents,
         "high_conf_countries": high_conf_countries,
         "n_countries": len(countries),
-        "countries": [{"code": code, "name": name, "fact": fact, "species": n if rank else 0,
-                       # four greys for a group: one species, ..., as many as anywhere
-                       "look": f"shade-{1 + round(3 * math.log(n) / math.log(most)) if most > 1 else 4}" if rank else n or "recorded"}
-                      for code, (fact, name, n, *_) in countries.items()],
+        "countries": map_countries,
         "any_introduced": "introduced" in status, "any_few": "few" in status,
     }
 
@@ -1405,8 +1447,9 @@ def _enrich_unanimous_sources(rank, name, member_subjects, shared_lists_by_secti
         apply(t)
 
 
-def sharing(rank, name, kind, level, value, character="", sex=""):
-    """The species and deduplicated supporting sources behind one unanimous higher-taxon fact."""
+def sharing(rank, name, kind, level, value, character="", sex="", code=""):
+    """The species and deduplicated supporting sources behind a higher-taxon shared fact or country map record."""
+    code = (code or "").strip().upper()
     names = {
         species_subject(i): n
         for i, n in Taxon.objects.filter(**{rank: name}).values_list("valid_species_id", "scientific_name")
@@ -1416,19 +1459,53 @@ def sharing(rank, name, kind, level, value, character="", sex=""):
     matching_fact_ids = set()
     if kind == "places":
         for subject, box in KnowledgeTaxon.objects.filter(pk__in=names).values_list("subject", "glance"):
-            at = next((one[0] for one in box.get("countries", {}).values() if one[2] != "few" and value == one[1 if level == "country" else 3]), None)
+            box_countries = (box or {}).get("countries", {})
+            at = None
+            if level == "country" and code and code in box_countries and box_countries[code][2] != "few":
+                at = box_countries[code][0]
+            if not at:
+                at = next(
+                    (one[0] for one in box_countries.values()
+                     if one[2] != "few" and value == one[1 if level == "country" else 3]),
+                    None,
+                )
             if at:
                 has[subject] = at
                 matching_fact_ids.add(at)
-            elif place_steps(box):
+            elif place_steps(box or {}):
                 others.add(subject)
         if has:
-            for fact in facts_of(list(has), predicate="occurs_in"):
+            place_filter = Q(pk__in=list(has.values()))
+            if level == "country":
+                if value:
+                    place_filter |= Q(group=value)
+                if code:
+                    place_filter |= Q(target__endswith=f":{code}") | Q(target__contains=f":{code}-")
+            elif value:
+                place_filter |= Q(region=OCEAN if value == "Ocean islands" else value)
+            place_qs = KnowledgeFact.objects.filter(
+                subject__in=list(has), in_release=True, predicate="occurs_in",
+            ).filter(place_filter)
+            for fact in put_on(place_qs, subject__in=list(has)):
                 if fact.level == "doubted":
                     continue
                 continent = "Ocean islands" if fact.region == OCEAN else fact.region
-                if (level == "country" and fact.group == value) or (level == "continent" and continent == value):
+                f_code = (fact.target or "").partition(":")[2].split("-")[0].upper()
+                if (
+                    (level == "country" and ((code and f_code == code) or (value and fact.group == value)))
+                    or (level == "continent" and continent == value)
+                ):
                     matching_fact_ids.add(fact.pk)
+        for fact in facts_of([f"{rank}:{name}"], predicate="occurs_in"):
+            if fact.level == "doubted":
+                continue
+            continent = "Ocean islands" if fact.region == OCEAN else fact.region
+            f_code = (fact.target or "").partition(":")[2].split("-")[0].upper()
+            if (
+                (level == "country" and ((code and f_code == code) or (value and fact.group == value)))
+                or (level == "continent" and continent == value)
+            ):
+                matching_fact_ids.add(fact.pk)
     else:
         only = {"predicate": TRAIT, "target": character, "sex": sex} if kind == "traits" else {
             "predicate": next((predicate for predicate, one in KINDS.items() if one == kind), "")}

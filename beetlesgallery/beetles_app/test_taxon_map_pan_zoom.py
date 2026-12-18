@@ -13,7 +13,7 @@ from django.conf import settings
 from django.test import SimpleTestCase
 from django.urls import reverse
 
-from beetlesgallery.beetles_app.test_knowledge import KnowledgeCase, small_release
+from beetlesgallery.beetles_app.test_knowledge import KnowledgeCase, evidence, small_release
 
 REPO_ROOT = Path(settings.BASE_DIR)
 STATIC = REPO_ROOT / "beetlesgallery" / "static"
@@ -89,7 +89,15 @@ class TaxonMapPanZoomTemplateTests(KnowledgeCase):
 
     def setUp(self):
         super().setUp()
-        self.load(small_release())
+        tables = small_release()
+        for sp in tables["species"]:
+            sp["subfamily"] = "Scolytinae"
+        tables["higher_taxa"].extend([
+            {"node_id": "tribe:Testini", "name": "Testini", "size_min_mm": "1", "size_median_mm": "2", "size_max_mm": "3"},
+            {"node_id": "subfamily:Scolytinae", "name": "Scolytinae", "size_min_mm": "1", "size_median_mm": "2", "size_max_mm": "3"},
+        ])
+        tables["evidence"].append(evidence("f4"))
+        self.load(tables)
 
     def _assert_controls_markup(self, parsed):
         self.assertIsNotNone(parsed.viewport)
@@ -138,13 +146,43 @@ class TaxonMapPanZoomTemplateTests(KnowledgeCase):
                 self.assertIn("Recorded", "".join(parsed.figcaption_text))
 
     def test_group_page_and_panel_render_pan_zoom_map_with_species_legend(self):
-        for query in ({}, {"panel": "1"}):
-            with self.subTest(query=query):
-                resp = self.client.get(reverse("group_page", args=["genus", "Testus"]), query)
-                self.assertEqual(resp.status_code, 200)
-                parsed = _parse_map(resp.content.decode("utf-8"))
-                self._assert_controls_markup(parsed)
-                self.assertIn("Darker: more species", "".join(parsed.figcaption_text))
+        for rank, name in (("genus", "Testus"), ("tribe", "Testini"), ("subfamily", "Scolytinae")):
+            for query in ({}, {"panel": "1"}):
+                with self.subTest(rank=rank, query=query):
+                    resp = self.client.get(reverse("group_page", args=[rank, name]), query)
+                    self.assertEqual(resp.status_code, 200)
+                    parsed = _parse_map(resp.content.decode("utf-8"))
+                    self._assert_controls_markup(parsed)
+                    self.assertIn("Darker: more species", "".join(parsed.figcaption_text))
+                    mx_uses = [u for u in parsed.uses if "world.svg#MX" in u.get("href", "")]
+                    self.assertEqual(len(mx_uses), 1)
+                    load_url = mx_uses[0].get("data-kg-load", "")
+                    self.assertIn(f"/taxonomy/{rank}/{name}/shared/", load_url)
+                    self.assertIn("kind=places", load_url)
+                    self.assertIn("level=country", load_url)
+                    self.assertIn("code=MX", load_url)
+                    popup = self.client.get(load_url)
+                    self.assertEqual(popup.status_code, 200)
+                    popup_html = popup.content.decode("utf-8")
+                    self.assertIn('data-testid="sharing"', popup_html)
+                    self.assertIn("Mexico", popup_html)
+                    self.assertIn('data-testid="sharing-sources"', popup_html)
+                    self.assertIn('data-fact="f4"', popup_html)
+                    self.assertIn("Testus unus", popup_html)
+
+    def test_species_map_recovers_live_fact_id_when_stored_glance_fact_is_missing(self):
+        from beetlesgallery.beetles_app.knowledge_models import KnowledgeTaxon
+
+        kt = KnowledgeTaxon.objects.get(pk="species:T-1")
+        kt.glance["countries"]["MX"][0] = ""
+        kt.save()
+
+        resp = self.page("T-1", panel=1)
+        self.assertEqual(resp.status_code, 200)
+        parsed = _parse_map(resp.content.decode("utf-8"))
+        fact_uses = [u for u in parsed.uses if "world.svg#MX" in u.get("href", "")]
+        self.assertEqual(len(fact_uses), 1)
+        self.assertEqual(fact_uses[0].get("data-fact"), "f4")
 
     def test_taxon_map_template_has_no_prose_dashes_or_text_gray_400_buttons(self):
         src = (TEMPLATES / "beetles" / "includes" / "taxon_map.html").read_text(encoding="utf-8")
@@ -164,7 +202,10 @@ class TaxonMapPanZoomAssetsTests(SimpleTestCase):
             "--kg-map-scale: 1;",
             '.kg-map-viewport[data-zoomed="1"] { cursor: grab; touch-action: none; }',
             '.kg-map-viewport[data-dragging="1"] { cursor: grabbing; }',
+            '.kg-map [data-fact] { cursor: pointer; }',
+            '.kg-map [data-kg-load] { cursor: pointer; }',
             '.kg-map-viewport[data-dragging="1"] [data-fact] { cursor: grabbing; }',
+            '.kg-map-viewport[data-dragging="1"] [data-kg-load] { cursor: grabbing; }',
             "stroke-width: calc(0.6px / var(--kg-map-scale, 1));",
             "stroke-width: calc(1.2px / var(--kg-map-scale, 1));",
             ".kg-map-controls {",
@@ -192,6 +233,10 @@ class TaxonMapPanZoomAssetsTests(SimpleTestCase):
             "initTaxonMaps(document);",
             "initTaxonMaps(element);",
             'el.closest("#fact-dialog, .kg-glance, .kg-map")',
+            'fact.getAttribute("data-fact")',
+            'form.getAttribute("data-kg-load")',
+            "function isCountryTarget(",
+            'e.pointerType === "touch" ? 8 : MAP_DRAG_THRESHOLD',
         ):
             self.assertIn(expected, js)
         self.assertNotIn("MutationObserver", js)

@@ -261,6 +261,33 @@ class GenusTests(UnanimousFamilyCase):
         self.assertContains(page, 'data-testid="sharing-sources"')
         self.assertContains(page, "https://example.org/a")
 
+    def test_clicking_map_country_matches_by_iso_code_and_includes_direct_group_sources(self):
+        from beetlesgallery.beetles_app.knowledge_models import KnowledgeEvidence, KnowledgeSource
+
+        # Rename one species' stored country label while keeping ISO code MX to verify code-based lookup
+        kt3 = KnowledgeTaxon.objects.get(pk="species:T-3")
+        kt3.glance["countries"]["MX"][1] = "United Mexican States"
+        kt3.save()
+
+        # Add a direct higher-taxon country fact with its own source so direct group citations also appear
+        direct_src = KnowledgeSource.objects.create(
+            source_id="doi:mx-group", citation="Atkinson (2024). Bark beetles of Mexico.", doi="10.1000/mx-group", year=2024
+        )
+        direct_fact = KnowledgeFact.objects.create(
+            fact_id="g-mx-direct", subject="genus:Testus", section=KnowledgeFact.Section.PLACES,
+            predicate="occurs_in", target="country:MX", label="Mexico", group="Mexico", region="North America",
+            level="high", works=1, in_release=True,
+        )
+        KnowledgeEvidence.objects.create(
+            fact=direct_fact, source=direct_src, supports=True, url="https://example.org/mx-group", year=2024,
+        )
+
+        page = self.behind(kind="places", level="country", value="Mexico", code="MX")
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.context["n_has"], 4)
+        self.assertContains(page, "Atkinson (2024). Bark beetles of Mexico.")
+        self.assertContains(page, "https://example.org/mx-group")
+
     def test_every_line_on_the_page_leads_to_all_species(self):
         shown = self.genus().context["shared"]
         lines = [one for row in shown["lists"] for one in row["all"]] + [one for _, some in shown["parts"] for one in some]
