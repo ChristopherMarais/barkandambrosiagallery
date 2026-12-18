@@ -182,7 +182,7 @@ class ComplexPagesInfoButtonsTests(PageBehaviourCase):
             dialog_id="bulk-info-dialog",
             expected_terms=(
                 "How Multi-validate works",
-                "What's shown",
+                "What appears here",
                 "Inspecting & selecting",
                 "Annotate locks",
                 "Filters & sorting",
@@ -196,8 +196,8 @@ class ComplexPagesInfoButtonsTests(PageBehaviourCase):
         self.assertNotIn("Unvalidated images with bounding boxes.", html[h1_end:dlg_start])
         self.assertNotIn('class="text-gray-600 mb-6 max-w-3xl"', html)
 
-        # Provenance modal uses "Record ID" consistently instead of "ROI ID"
-        self.assertIn("addCopyIdRow(provDl, 'Record ID', roi.id)", html)
+        # Legacy popup modal removed completely; Details links straight to Specimen Detail
+        self.assertNotIn("bulk-roi-detail-modal", html)
         self.assertNotIn("addCopyIdRow(provDl, 'ROI ID', roi.id)", html)
 
         # Lock badge uses unified UIcon (fi-rr-lock), not an inline SVG padlock

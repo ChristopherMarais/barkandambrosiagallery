@@ -26,8 +26,6 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
 from . import (
-    game,
-    game_levels,
     identification,
     orient_game,
     orient_game_rules,
@@ -39,10 +37,8 @@ from .areas import BOXES, BULK_VALIDATE, area_required, has_area
 from .models import (
     IMAGE_VALIDATED,
     Beetles,
-    GameAnswer,
     ImageAsset,
     ImageLock,
-    LabelReview,
     ModelPrediction,
     OrientReview,
     record_roi_history,
@@ -59,12 +55,18 @@ BULK_VALIDATE_VERSION_KEY = "bulk_validate:ver"
 BULK_VALIDATE_FILTERS_TTL = 300
 BULK_VALIDATE_COUNT_TTL = 60
 
-AI_CONF_CHOICES = (
-    ("0.50", "< 50%"),
-    ("0.70", "< 70%"),
-    ("0.80", "< 80%"),
-    ("0.90", "< 90%"),
+UPLOAD_SOURCE_CHOICES = (
+    ("only", "Only AI identification"),
+    ("exclude", "Exclude AI identification"),
 )
+UPLOAD_SOURCE_KEYS = {key for key, _ in UPLOAD_SOURCE_CHOICES}
+
+ROI_FILTER_CHOICES = (
+    ("single", "Single ROI"),
+    ("multiple", "Multiple ROIs"),
+    ("overlapping", "Heavily overlapping ROIs"),
+)
+ROI_FILTER_KEYS = {key for key, _ in ROI_FILTER_CHOICES}
 
 LOCK_STATUS_CHOICES = (
     ("available", "Available (not locked)"),
@@ -79,6 +81,7 @@ SORT_CHOICES = (
     ("species_asc", "Species A\u2013Z"),
     ("species_desc", "Species Z\u2013A"),
     ("most_boxes", "Most ROIs first"),
+    ("least_boxes", "Least ROIs first"),
     ("filename_asc", "File name A\u2013Z"),
 )
 DEFAULT_SORT = "newest"
@@ -91,7 +94,7 @@ FACET_FILTERS = (
     {"category": "Taxonomy", "param": "species", "scope": "taxon", "field": "species", "label": "Species"},
     {"category": "Collection", "param": "country", "scope": "roi", "field": "collection_country", "label": "Country"},
     {"category": "Collection", "param": "sex", "scope": "roi", "field": "specimen_sex", "label": "Sex"},
-    {"category": "Collection", "param": "type_status", "scope": "roi", "field": "specimen_type_status", "label": "Type status"},
+    {"category": "Collection", "param": "type_status", "scope": "roi", "field": "specimen_type_status", "label": "Type specimens"},
     {"category": "Image & ROI Details", "param": "institution", "scope": "image", "field": "image_institution", "label": "Institution"},
     {"category": "Image & ROI Details", "param": "aspect", "scope": "roi", "field": "aspect", "label": "Aspect"},
 )
@@ -111,16 +114,26 @@ def _ai_uploaded_asset_q():
     return Q(full_path_at_import__startswith="classifier/") | Q(image_institution=AI_PAGE_INSTITUTION)
 
 
-def _parse_ai_max_conf(raw):
-    if raw in (None, ""):
-        return DEFAULT_AI_MAX_CONF
-    try:
-        val = float(raw)
-    except (TypeError, ValueError):
-        return DEFAULT_AI_MAX_CONF
-    if 0.0 < val <= 1.0:
-        return val
-    return DEFAULT_AI_MAX_CONF
+def _canonical_aspect_label(raw):
+    """Canonical display label for an ROI aspect string (or stripped raw text when unrecognized)."""
+    canon = orient_game_rules.canonical_orientation(raw)
+    if canon and orient_game_rules.is_propagatable(canon):
+        return orient_game_rules.orientation_label(canon)
+    return str(raw or "").strip()
+
+
+def _aspect_option_sort_key(label):
+    """Sort Aspect dropdown options: cardinal views first, then tilted combos, unspecified, label, fallback."""
+    canon = orient_game_rules.canonical_orientation(label)
+    if canon in orient_game_rules.CARDINAL_ORDER:
+        return (0, orient_game_rules.CARDINAL_ORDER[canon], "")
+    if canon in orient_game_rules.TILTED_SET:
+        return (1, 0, label.lower())
+    if canon == "oblique":
+        return (2, 0, "")
+    if canon == "label":
+        return (3, 0, "")
+    return (4, 0, label.lower())
 
 
 def _box_iou(b1, b2):
@@ -235,51 +248,13 @@ def _min_roi_best_ai_conf_subquery():
     )
 
 
-def _settled_species_proposals_for_unvalidated(roi_ids=None):
-    """
-    Return ``{roi_id: consensus_entry}`` for unvalidated boxed ROIs without a ``taxon`` that have
-    a non-dismissed trusted game species proposal (``trusted_rank == 'species'`` and resolved ``taxon``).
-    Short-circuits in one lightweight query when no unnamed unvalidated ROIs have game answers.
-    """
-    ans_qs = GameAnswer.objects.filter(
-        is_check=False,
-        skipped=False,
-        roi__is_deleted=False,
-        roi__bbox_x__isnull=False,
-        roi__taxon__isnull=True,
-        roi__image_asset__is_deleted=False,
-        roi__image_asset__is_validated=False,
-    ).exclude(mode__in=["odd", "select"])
-    if roi_ids is not None:
-        ids = list(roi_ids)
-        if not ids:
-            return {}
-        ans_qs = ans_qs.filter(roi_id__in=ids)
-    candidate_ids = list(ans_qs.values_list("roi_id", flat=True).distinct())
-    if not candidate_ids:
-        return {}
-
-    latest_decision = {}
-    for rid, dec in LabelReview.objects.filter(roi_id__in=candidate_ids).values_list("roi_id", "decision"):
-        latest_decision.setdefault(rid, dec)  # Meta.ordering = ["-reviewed_at"]
-    active_ids = [rid for rid in candidate_ids if latest_decision.get(rid) != LabelReview.Decision.DISMISSED]
-    if not active_ids:
-        return {}
-
-    out = {}
-    for entry in game.consensus(roi_ids=active_ids, voters=game_levels.suggestion_voters()):
-        if entry.get("trusted_rank") == "species" and entry.get("taxon") is not None:
-            out[entry["roi"].id] = entry
-    return out
-
-
 def _eligible_unvalidated_images():
     """
     Base queryset of unvalidated images ready for Multi-validate:
     - Has at least one active boxed ROI (``is_deleted=False``, ``bbox_x__isnull=False``), AND
     - EVERY active boxed ROI on the image has BOTH:
-      1. A species label (``taxon_id``) OR an AI prediction (``ModelPrediction``) OR a trusted game species proposal.
-      2. A valid propagatable orientation (``canonical_orientation(aspect)``) OR a settled Orientation game proposal.
+      1. A real linked species name (``taxon__isnull=False`` and non-blank ``taxon__scientific_name``).
+      2. A valid propagatable ROI aspect (``canonical_orientation(aspect)``) OR a settled Aspect game proposal.
     Uses constant O(1) batched queries regardless of how many images are listed.
     """
     boxed_rois = Beetles.objects.filter(is_deleted=False, bbox_x__isnull=False)
@@ -302,19 +277,15 @@ def _eligible_unvalidated_images():
     if not valid_aspect_values and not settled_orient_ids:
         return ImageAsset.objects.none()
 
-    species_props = _settled_species_proposals_for_unvalidated()
-    species_prop_ids = list(species_props.keys())
-
     images = ImageAsset.objects.filter(is_deleted=False, is_validated=False).filter(
         Exists(boxed_rois.filter(image_asset=OuterRef("pk")))
     )
 
-    missing_species = boxed_rois.filter(
-        image_asset=OuterRef("pk"),
-        taxon__isnull=True,
-    ).exclude(Exists(ModelPrediction.objects.filter(roi_id=OuterRef("pk"))))
-    if species_prop_ids:
-        missing_species = missing_species.exclude(pk__in=species_prop_ids)
+    missing_species = boxed_rois.filter(image_asset=OuterRef("pk")).filter(
+        Q(taxon__isnull=True)
+        | Q(taxon__scientific_name__isnull=True)
+        | Q(taxon__scientific_name="")
+    )
     images = images.exclude(Exists(missing_species))
 
     has_orient_q = Q()
@@ -336,7 +307,9 @@ def unvalidated_images(
     *,
     filters=None,
     lock_status="",
+    upload_source="",
     from_ai=False,
+    roi_filter="",
     overlapping_rois=False,
     low_ai_confidence=False,
     ai_max_conf=DEFAULT_AI_MAX_CONF,
@@ -344,10 +317,11 @@ def unvalidated_images(
     now=None,
 ):
     """
-    Unvalidated images ready for Multi-validate (every boxed ROI has both a species label/suggestion and an
-    orientation value/suggestion). Supports backwards-compatible params (``q``, ``source``, ``named_only``,
-    ``types_only``, ``photographer``), ROI-oriented facets, annotation lock status, AI-uploaded filter,
-    overlap & low-AI-confidence review filters, and sorting.
+    Unvalidated images ready for Multi-validate (every boxed ROI has both a species name and an
+    aspect or settled Aspect game proposal). Supports backwards-compatible params (``q``, ``source``,
+    ``named_only``, ``types_only``, ``photographer``, ``from_ai``, ``overlapping_rois``,
+    ``low_ai_confidence``), ROI-oriented facets, annotation lock status, AI upload source
+    include/exclude, ROI count/overlap filters, and sorting.
     """
     rois = Beetles.objects.filter(is_deleted=False)
     images = _eligible_unvalidated_images()
@@ -384,8 +358,14 @@ def unvalidated_images(
         images = images.filter(Exists(typed))
     if photographer:
         images = images.filter(photographer__icontains=photographer)
-    if from_ai:
+
+    effective_upload_source = (
+        upload_source if upload_source in UPLOAD_SOURCE_KEYS else ("only" if from_ai else "")
+    )
+    if effective_upload_source == "only":
         images = images.filter(_ai_uploaded_asset_q())
+    elif effective_upload_source == "exclude":
+        images = images.exclude(_ai_uploaded_asset_q())
 
     for param, vals in (filters or {}).items():
         cfg = FACET_BY_PARAM.get(param)
@@ -410,6 +390,46 @@ def unvalidated_images(
                 q_part |= Q(taxon__isnull=True) | Q(**{f"{field}__isnull": True}) | Q(**{field: ""})
             if q_part:
                 images = images.filter(Exists(rois.filter(image_asset=OuterRef("pk")).filter(q_part)))
+        elif param == "aspect":
+            wanted_canons = set()
+            raw_fallbacks = []
+            for v in real_vals:
+                canon = orient_game_rules.canonical_orientation(v)
+                if canon and orient_game_rules.is_propagatable(canon):
+                    wanted_canons.add(canon)
+                else:
+                    raw_fallbacks.append(v)
+            matched_raw_aspects = []
+            matched_prop_roi_ids = []
+            if wanted_canons:
+                candidate_aspects = (
+                    rois.filter(image_asset__is_deleted=False, image_asset__is_validated=False)
+                    .exclude(Q(aspect__isnull=True) | Q(aspect=""))
+                    .values_list("aspect", flat=True)
+                    .distinct()
+                )
+                matched_raw_aspects = [
+                    raw for raw in candidate_aspects
+                    if orient_game_rules.canonical_orientation(raw) in wanted_canons
+                ]
+                settled_props = orient_game_scores.orient_proposals(include_reviewed=False, only_settled=True)
+                matched_prop_roi_ids = [
+                    rid for rid, entry in settled_props.items()
+                    if orient_game_rules.canonical_orientation(entry.get("aspect")) in wanted_canons
+                ]
+            q_part = Q()
+            if matched_raw_aspects:
+                q_part |= Q(aspect__in=matched_raw_aspects)
+            for raw_val in raw_fallbacks:
+                q_part |= Q(aspect__iexact=raw_val)
+            if matched_prop_roi_ids:
+                q_part |= Q(pk__in=matched_prop_roi_ids, bbox_x__isnull=False)
+            if has_na:
+                q_part |= Q(aspect__isnull=True) | Q(aspect="")
+            if q_part:
+                images = images.filter(Exists(rois.filter(image_asset=OuterRef("pk")).filter(q_part)))
+            else:
+                images = images.none()
         else:
             field = cfg["field"]
             q_part = Q()
@@ -425,9 +445,29 @@ def unvalidated_images(
     elif lock_status == "available":
         images = images.exclude(Exists(active_locks_qs(now).filter(image_asset=OuterRef("pk"))))
 
-    if overlapping_rois:
+    effective_roi_filter = (
+        roi_filter if roi_filter in ROI_FILTER_KEYS else ("overlapping" if overlapping_rois else "")
+    )
+    if effective_roi_filter == "single":
+        images = images.annotate(
+            _roi_box_cnt=Count(
+                "specimens",
+                filter=Q(specimens__is_deleted=False, specimens__bbox_x__isnull=False),
+                distinct=True,
+            )
+        ).filter(_roi_box_cnt=1)
+    elif effective_roi_filter == "multiple":
+        images = images.annotate(
+            _roi_box_cnt=Count(
+                "specimens",
+                filter=Q(specimens__is_deleted=False, specimens__bbox_x__isnull=False),
+                distinct=True,
+            )
+        ).filter(_roi_box_cnt__gte=2)
+    elif effective_roi_filter == "overlapping":
         overlap_ids = _overlapping_image_ids(images)
         images = images.filter(pk__in=overlap_ids) if overlap_ids else images.none()
+
     if low_ai_confidence:
         low_ids = _low_ai_image_ids(images, ai_max_conf)
         images = images.filter(pk__in=low_ids) if low_ids else images.none()
@@ -462,8 +502,17 @@ def unvalidated_images(
             _sort_box_count=Count(
                 "specimens",
                 filter=Q(specimens__is_deleted=False, specimens__bbox_x__isnull=False),
+                distinct=True,
             )
         ).order_by("-_sort_box_count", "-created_at", "pk")
+    if sort_key == "least_boxes":
+        return images.annotate(
+            _sort_box_count=Count(
+                "specimens",
+                filter=Q(specimens__is_deleted=False, specimens__bbox_x__isnull=False),
+                distinct=True,
+            )
+        ).order_by("_sort_box_count", "-created_at", "pk")
     if sort_key == "filename_asc":
         return images.order_by(Lower("full_path_at_import").asc(nulls_last=True), "pk")
     return images.order_by("-created_at", "pk")
@@ -472,7 +521,7 @@ def unvalidated_images(
 def _build_filter_groups(active_facets):
     """
     Build collapsible filter drawer options across all currently eligible Multi-validate images in one SQL
-    aggregate query (plus photographer autocomplete suggestions).
+    aggregate query (plus photographer autocomplete suggestions and canonical Aspect proposal labels).
     """
     base_pool = _eligible_unvalidated_images()
     pool_rois = Beetles.objects.filter(is_deleted=False, image_asset__in=base_pool)
@@ -502,15 +551,39 @@ def _build_filter_groups(active_facets):
 
     stats = pool_rois.aggregate(**aggregates)
 
+    settled_props = orient_game_scores.orient_proposals(include_reviewed=False, only_settled=True)
+    eligible_prop_aspects = []
+    if settled_props:
+        eligible_prop_ids = set(
+            pool_rois.filter(pk__in=settled_props.keys(), bbox_x__isnull=False)
+            .values_list("pk", flat=True)
+        )
+        for rid in eligible_prop_ids:
+            prop_aspect = settled_props[rid].get("aspect") or ""
+            if prop_aspect:
+                eligible_prop_aspects.append(prop_aspect)
+
     grouped = defaultdict(list)
     for cfg in FACET_FILTERS:
         param = cfg["param"]
         selected = active_facets.get(param, [])
-        options = []
-        for raw in stats.get(f"o_{param}") or []:
-            val = str(raw).strip()
-            if val and val not in options:
-                options.append(val)
+        if param == "aspect":
+            aspect_labels = set()
+            for raw in stats.get("o_aspect") or []:
+                lbl = _canonical_aspect_label(raw)
+                if lbl:
+                    aspect_labels.add(lbl)
+            for raw in eligible_prop_aspects:
+                lbl = _canonical_aspect_label(raw)
+                if lbl:
+                    aspect_labels.add(lbl)
+            options = sorted(aspect_labels, key=_aspect_option_sort_key)
+        else:
+            options = []
+            for raw in stats.get(f"o_{param}") or []:
+                val = str(raw).strip()
+                if val and val not in options:
+                    options.append(val)
         if stats.get(f"n_{param}"):
             options.insert(0, NA_VALUE)
         for sel in selected:
@@ -579,6 +652,15 @@ def _strip_partial_from_url(url):
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(pairs), parts.fragment))
 
 
+def _strip_params_query(request, *keys):
+    """Copy request.GET with ``partial``, ``page``, and ``keys`` removed."""
+    query = _clean_query_dict(request)
+    query.pop("page", None)
+    for k in keys:
+        query.pop(k, None)
+    return query.urlencode()
+
+
 def _parse_active_facets(request):
     active_facets = {}
     for cfg in FACET_FILTERS:
@@ -594,18 +676,34 @@ def _parse_bulk_validate_params(request):
     source = request.GET.get("source") or ""
     if source not in Beetles.LabelSource.values:
         source = ""
-    named_only = request.GET.get("named") == "1"
     types_only = request.GET.get("types") == "1"
-    from_ai = request.GET.get("from_ai") == "1"
+
+    raw_upload_source = (request.GET.get("upload_source") or "").strip().lower()
+    if raw_upload_source in UPLOAD_SOURCE_KEYS:
+        upload_source = raw_upload_source
+    elif "upload_source" not in request.GET:
+        raw_from_ai = (request.GET.get("from_ai") or "").strip()
+        if raw_from_ai == "1":
+            upload_source = "only"
+        elif raw_from_ai == "0":
+            upload_source = "exclude"
+        else:
+            upload_source = ""
+    else:
+        upload_source = ""
+
+    raw_roi_filter = (request.GET.get("roi_filter") or "").strip().lower()
+    if raw_roi_filter in ROI_FILTER_KEYS:
+        roi_filter = raw_roi_filter
+    elif "roi_filter" not in request.GET and request.GET.get("overlapping_rois") == "1":
+        roi_filter = "overlapping"
+    else:
+        roi_filter = ""
+
     photographer = (request.GET.get("photographer") or "").strip()[:100]
     lock_status = request.GET.get("lock_status") or ""
     if lock_status not in ("available", "locked"):
         lock_status = ""
-    overlapping_rois = request.GET.get("overlapping_rois") == "1"
-    low_ai_confidence = request.GET.get("low_ai_confidence") == "1"
-    ai_max_conf = _parse_ai_max_conf(request.GET.get("ai_max_conf"))
-    ai_max_conf_str = f"{ai_max_conf:.2f}"
-    ai_max_conf_pct = round(ai_max_conf * 100)
     sort = request.GET.get("sort") or DEFAULT_SORT
     if sort not in SORT_KEYS:
         sort = DEFAULT_SORT
@@ -613,16 +711,13 @@ def _parse_bulk_validate_params(request):
     return {
         "q": q,
         "source": source,
-        "named_only": named_only,
         "types_only": types_only,
-        "from_ai": from_ai,
+        "upload_source": upload_source,
+        "upload_source_has_legacy": "from_ai" in request.GET,
+        "roi_filter": roi_filter,
+        "roi_filter_has_legacy": "overlapping_rois" in request.GET,
         "photographer": photographer,
         "lock_status": lock_status,
-        "overlapping_rois": overlapping_rois,
-        "low_ai_confidence": low_ai_confidence,
-        "ai_max_conf": ai_max_conf,
-        "ai_max_conf_str": ai_max_conf_str,
-        "ai_max_conf_pct": ai_max_conf_pct,
         "sort": sort,
         "active_facets": active_facets,
     }
@@ -658,14 +753,11 @@ def _count_cache_key(ver, params):
     sig_parts = (
         params["q"],
         params["source"],
-        params["named_only"],
         params["types_only"],
-        params["from_ai"],
+        params["upload_source"],
+        params["roi_filter"],
         params["photographer"],
         params["lock_status"],
-        params["overlapping_rois"],
-        params["low_ai_confidence"],
-        params["ai_max_conf_str"] if params["low_ai_confidence"] else "",
         tuple(sorted((k, tuple(v)) for k, v in params["active_facets"].items())),
     )
     digest = hashlib.sha256(repr(sig_parts).encode("utf-8")).hexdigest()[:24]
@@ -731,11 +823,12 @@ def _distinct_clean(values):
 def annotate_caption(image, ai_max_conf=DEFAULT_AI_MAX_CONF, orient_proposals=None, species_proposals=None):
     """
     Attach card display metadata from prefetched ``image.active_rois`` (zero extra queries):
-    species summary, species suggestion summary for unnamed ROIs, box/unnamed counts, orientation labels &
-    proposal badges, per-card pairwise box overlap percentage, lowest AI prediction confidence,
-    structured specimen/country/aspect/type-status/ID-tier summaries, and thumbnail aspect ratio.
+    primary ROI link target, species summary, box/unnamed counts, aspect labels & proposal badges,
+    per-card pairwise box overlap percentage, lowest AI prediction confidence, structured
+    specimen/country/aspect/type-status/ID-tier summaries, and thumbnail aspect ratio.
     """
     boxes = [roi for roi in image.active_rois if roi.bbox_x is not None]
+    image.primary_roi = boxes[0] if boxes else (image.active_rois[0] if image.active_rois else None)
     taxon_names = sorted({roi.taxon.scientific_name for roi in boxes if roi.taxon_id and roi.taxon.scientific_name})
     verbatim_names = sorted({
         (roi.depicts_name_verbatim or "").strip()
@@ -1054,12 +1147,12 @@ def _orient_payload(request):
 @area_required(BULK_VALIDATE, on_denied="json")
 @require_POST
 def bulk_validate_roi_orientation(request, roi_id):
-    """Inline orientation annotation or orientation proposal decision from the Multi-validate Details popup."""
+    """Inline aspect annotation or Aspect proposal decision endpoint."""
     data = _orient_payload(request)
     has_decision = "decision" in data and str(data.get("decision") or "").strip() != ""
     has_aspect = "aspect" in data
     if not has_decision and not has_aspect:
-        return JsonResponse({"error": "Provide an orientation or proposal decision."}, status=400)
+        return JsonResponse({"error": "Provide an aspect or proposal decision."}, status=400)
 
     now = timezone.now()
     with transaction.atomic():
@@ -1079,11 +1172,11 @@ def bulk_validate_roi_orientation(request, roi_id):
             found = orient_game_scores.orient_proposals(roi_ids=[roi.id], include_reviewed=True, only_settled=False)
             entry = found.get(roi.id)
             if entry is None:
-                return JsonResponse({"error": "There is no orientation proposal for this ROI."}, status=404)
+                return JsonResponse({"error": "There is no Aspect proposal for this ROI."}, status=404)
             if decision == "accept":
                 roi.aspect = entry["aspect"]
                 roi.last_updated_by = request.user
-                roi._change_reason = "Orientation accepted in Multi-validate"
+                roi._change_reason = "Multi-validate: confirmed Aspect game proposal"
                 roi.save(update_fields=["aspect", "last_updated_by", "last_updated_at"])
                 OrientReview.objects.create(
                     roi=roi,
@@ -1109,11 +1202,11 @@ def bulk_validate_roi_orientation(request, roi_id):
             else:
                 norm = orient_game_rules.normalize_choice(raw_aspect)
                 if not norm or norm == orient_game_rules.SKIP:
-                    return JsonResponse({"error": "Please choose a valid orientation."}, status=400)
+                    return JsonResponse({"error": "Please choose a valid aspect."}, status=400)
                 new_aspect = norm
             roi.aspect = new_aspect
             roi.last_updated_by = request.user
-            roi._change_reason = "Orientation updated in Multi-validate"
+            roi._change_reason = "Aspect updated in Multi-validate"
             roi.save(update_fields=["aspect", "last_updated_by", "last_updated_at"])
 
         orient_game_scores.settle_roi(roi.id)
@@ -1267,16 +1360,13 @@ def bulk_validate(request):
     params = _parse_bulk_validate_params(request)
     q = params["q"]
     source = params["source"]
-    named_only = params["named_only"]
     types_only = params["types_only"]
-    from_ai = params["from_ai"]
+    upload_source = params["upload_source"]
+    upload_source_has_legacy = params["upload_source_has_legacy"]
+    roi_filter = params["roi_filter"]
+    roi_filter_has_legacy = params["roi_filter_has_legacy"]
     photographer = params["photographer"]
     lock_status = params["lock_status"]
-    overlapping_rois = params["overlapping_rois"]
-    low_ai_confidence = params["low_ai_confidence"]
-    ai_max_conf = params["ai_max_conf"]
-    ai_max_conf_str = params["ai_max_conf_str"]
-    ai_max_conf_pct = params["ai_max_conf_pct"]
     sort = params["sort"]
     active_facets = params["active_facets"]
 
@@ -1285,36 +1375,36 @@ def bulk_validate(request):
         + int(bool(photographer))
         + int(bool(source))
         + int(bool(lock_status))
-        + int(named_only)
-        + int(types_only)
-        + int(from_ai)
-        + int(overlapping_rois)
-        + int(low_ai_confidence)
+        + int(bool(upload_source))
+        + int(bool(roi_filter))
     )
     active_pills = []
     for param, vals in active_facets.items():
         label = FACET_BY_PARAM[param]["label"]
         for val in vals:
-            active_pills.append({"param": param, "value": val, "label": f"{label}: {val}"})
+            display_val = _canonical_aspect_label(val) if (param == "aspect" and val != NA_VALUE) else val
+            active_pills.append({"param": param, "value": val, "label": f"{label}: {display_val}"})
     source_labels = dict(Beetles.LabelSource.choices)
     lock_labels = dict(LOCK_STATUS_CHOICES)
+    upload_source_labels = dict(UPLOAD_SOURCE_CHOICES)
+    roi_filter_labels = dict(ROI_FILTER_CHOICES)
     has_active_filters = bool(
         q
         or active_pills
         or photographer
         or source
         or lock_status
-        or named_only
-        or types_only
-        or from_ai
-        or overlapping_rois
-        or low_ai_confidence
+        or upload_source
+        or roi_filter
     )
-    ai_conf_choices = list(AI_CONF_CHOICES)
-    if all(choice_val != ai_max_conf_str for choice_val, _ in ai_conf_choices):
-        ai_conf_choices.append((ai_max_conf_str, f"< {ai_max_conf_pct}%"))
 
     clean_full_path = _clean_full_path(request)
+    clear_upload_source_query = (
+        _strip_params_query(request, "upload_source", "from_ai") if upload_source_has_legacy else ""
+    )
+    clear_roi_filter_query = (
+        _strip_params_query(request, "roi_filter", "overlapping_rois") if roi_filter_has_legacy else ""
+    )
     ssr_query = _clean_query_dict(request)
     ssr_query["ssr"] = "1"
     ssr_fallback_url = f"{request.path}?{ssr_query.urlencode()}"
@@ -1330,19 +1420,21 @@ def bulk_validate(request):
         "q": q,
         "source": source,
         "source_label": source_labels.get(source, ""),
-        "named_only": named_only,
         "types_only": types_only,
-        "from_ai": from_ai,
+        "upload_source": upload_source,
+        "upload_source_label": upload_source_labels.get(upload_source, ""),
+        "upload_source_choices": UPLOAD_SOURCE_CHOICES,
+        "upload_source_has_legacy": upload_source_has_legacy,
+        "clear_upload_source_query": clear_upload_source_query,
+        "roi_filter": roi_filter,
+        "roi_filter_label": roi_filter_labels.get(roi_filter, ""),
+        "roi_filter_choices": ROI_FILTER_CHOICES,
+        "roi_filter_has_legacy": roi_filter_has_legacy,
+        "clear_roi_filter_query": clear_roi_filter_query,
         "photographer": photographer,
         "lock_status": lock_status,
         "lock_status_label": lock_labels.get(lock_status, ""),
         "lock_status_choices": LOCK_STATUS_CHOICES,
-        "overlapping_rois": overlapping_rois,
-        "low_ai_confidence": low_ai_confidence,
-        "ai_max_conf": ai_max_conf,
-        "ai_max_conf_str": ai_max_conf_str,
-        "ai_max_conf_pct": ai_max_conf_pct,
-        "ai_conf_choices": ai_conf_choices,
         "sort": sort,
         "sort_choices": SORT_CHOICES,
         "active_filter_count": drawer_filter_count,
@@ -1376,15 +1468,13 @@ def bulk_validate(request):
     images = unvalidated_images(
         q,
         source,
-        named_only,
+        False,
         types_only,
         photographer,
         filters=active_facets,
         lock_status=lock_status,
-        from_ai=from_ai,
-        overlapping_rois=overlapping_rois,
-        low_ai_confidence=low_ai_confidence,
-        ai_max_conf=ai_max_conf,
+        upload_source=upload_source,
+        roi_filter=roi_filter,
         sort=sort,
         now=now,
     )
@@ -1410,7 +1500,7 @@ def bulk_validate(request):
                 top_ai_species_name=Subquery(top_pred_qs.values("taxon__scientific_name")[:1]),
                 top_ai_species_id=Subquery(top_pred_qs.values("valid_species_id")[:1]),
             )
-            .order_by("bbox_y", "bbox_x")
+            .order_by("bbox_y", "bbox_x", "pk")
         )
         page.object_list = list(
             page.object_list.prefetch_related(Prefetch("specimens", queryset=roi_qs, to_attr="active_rois"))
@@ -1430,26 +1520,10 @@ def bulk_validate(request):
             if missing_aspect_roi_ids
             else {}
         )
-        unnamed_no_ai_roi_ids = [
-            roi.id
-            for image in page.object_list
-            for roi in image.active_rois
-            if roi.bbox_x is not None
-            and not roi.taxon_id
-            and not getattr(roi, "top_ai_species_name", None)
-            and not getattr(roi, "top_ai_species_id", None)
-        ]
-        page_species_props = (
-            _settled_species_proposals_for_unvalidated(roi_ids=unnamed_no_ai_roi_ids)
-            if unnamed_no_ai_roi_ids
-            else {}
-        )
         for image in page.object_list:
             annotate_caption(
                 image,
-                ai_max_conf=ai_max_conf,
                 orient_proposals=page_orient_props,
-                species_proposals=page_species_props,
             )
     else:
         page.object_list = []

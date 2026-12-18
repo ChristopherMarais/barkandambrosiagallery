@@ -68,8 +68,8 @@
           {% endif %}
 
           {% if image.orientation_items %}
-          <dt>Orientation</dt>
-          <dd data-testid="bulk-orientation" data-image-orient-id="{{ image.pk }}" class="wrap-break-word">{% for item in image.orientation_items %}{% if not forloop.first %}, {% endif %}<span>{{ item.label }}</span>{% if item.badge %} <span class="inline-block rounded-sm border {% if item.badge == 'Expert-backed' %}border-green-200 bg-green-50 text-green-800{% else %}border-gray-200 bg-gray-100 text-gray-600{% endif %} px-1.5 py-0.5 text-[10px] font-semibold leading-none align-middle">{{ item.badge }}</span>{% endif %}{% endfor %}</dd>
+          <dt>Aspect</dt>
+          <dd data-testid="bulk-aspect" data-image-orient-id="{{ image.pk }}" class="wrap-break-word">{% for item in image.orientation_items %}{% if not forloop.first %}, {% endif %}<span>{{ item.label }}</span>{% if item.badge %} <span class="inline-block rounded-sm border {% if item.badge == 'Expert-backed' %}border-green-200 bg-green-50 text-green-800{% else %}border-gray-200 bg-gray-100 text-gray-600{% endif %} px-1.5 py-0.5 text-[10px] font-semibold leading-none align-middle">{{ item.badge }}</span>{% endif %}{% endfor %}</dd>
           {% endif %}
 
           {% if image.min_ai_conf_pct is not None %}
@@ -113,10 +113,9 @@
           {% endif %}
         </dl>
 
-        {# Card action footer: inline Details popup and Edit link to Annotate. #}
+        {# Card action footer: Specimen Detail link and Edit link to Annotate. #}
         <div class="mt-auto pt-2 border-t border-gray-100 flex items-center justify-between gap-2 text-xs" style="margin-top: 0.75rem;">
-          <button type="button" class="bv-details-btn font-medium text-gray-700 underline hover:text-gray-900 hit-area"
-                  data-testid="bulk-details-btn" data-detail-url="{% url 'bulk_validate_image_detail' image.pk %}">Details</button>
+          {% if image.primary_roi %}<a href="{% url 'beetle_detail' image.primary_roi.pk %}" target="_blank" rel="noopener" class="font-medium text-gray-700 underline hover:text-gray-900 hit-area" data-testid="bulk-details-btn" onclick="event.stopPropagation();">Details</a>{% endif %}
           {% if areas.boxes %}<a href="{% url 'tool_annotate' %}?image={{ image.pk }}" target="_blank" rel="noopener" class="shrink-0 font-medium text-gray-700 underline hover:text-gray-900 hit-area" onclick="event.stopPropagation();">Edit</a>{% endif %}
         </div>
       </div>
