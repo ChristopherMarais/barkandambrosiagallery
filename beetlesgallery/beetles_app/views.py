@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from beetlesgallery.tools import ibbi_models
 from datetime import date, timedelta
 
-from django.db.models import Q, F
+from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 from django.utils.cache import patch_vary_headers
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
@@ -38,7 +38,8 @@ from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_R
 from .csv_columns import modern_columns
 from .models import (
     Beetles, UploadBatch, DownloadJob, UpdateBatch, ImageAsset, ImageLock,
-    KnowledgeEdit, KnowledgeRelease, SpeciesFeaturedImage, live_featured_asset_id_for_species,
+    KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeRelease, SpeciesFeaturedImage,
+    live_featured_asset_id_for_species,
 )
 from .schema import REQUIRED_COLS, MAX_ROWS
 from .forms import TailwindUserCreationForm, PasswordChangeFormStyled, ValidSpeciesUploadForm, DescribedNamesUploadForm
@@ -285,7 +286,7 @@ class PostOnlyLogoutView(LogoutView):
 def landing(request):
     from django.core.cache import cache
 
-    stats_cache_key = "landing:stats:v1"
+    stats_cache_key = "landing:stats:v2"
     context = cache.get(stats_cache_key)
     if context is None:
         total_images = ImageAsset.objects.filter(is_deleted=False).count()
@@ -302,11 +303,43 @@ def landing(request):
                                            .distinct()\
                                            .count()
 
+        # Count active literature records and distinct backing publications consistently with the Taxonomy Browser
+        # (in_release=True covers both active release facts and active community-added facts; accepted removals excluded).
+        removed_fact_edits = KnowledgeEdit.objects.filter(
+            fact_id=OuterRef("pk"),
+            kind=KnowledgeEdit.Kind.REMOVE,
+            status=KnowledgeEdit.Status.ACCEPTED,
+        )
+        cited_records_count = KnowledgeFact.objects.filter(
+            ~Exists(removed_fact_edits),
+            in_release=True,
+        ).count()
+
+        if cited_records_count:
+            removed_evidence_fact_edits = KnowledgeEdit.objects.filter(
+                fact_id=OuterRef("fact_id"),
+                kind=KnowledgeEdit.Kind.REMOVE,
+                status=KnowledgeEdit.Status.ACCEPTED,
+            )
+            scientific_publications_count = (
+                KnowledgeEvidence.objects.filter(
+                    ~Exists(removed_evidence_fact_edits),
+                    fact__in_release=True,
+                )
+                .values("source_id")
+                .distinct()
+                .count()
+            )
+        else:
+            scientific_publications_count = 0
+
         context = {
             'total_images': total_images,
             'total_species': total_species,
             'total_genera': total_genera,
             'type_status_count': type_status_count,
+            'cited_records_count': cited_records_count,
+            'scientific_publications_count': scientific_publications_count,
         }
         cache.set(stats_cache_key, context, 60 * 10)
 

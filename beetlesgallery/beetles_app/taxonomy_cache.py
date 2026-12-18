@@ -36,6 +36,8 @@ VER_MEDIA_KEY = "taxonomy:ver:media"
 VER_FACTS_KEY = "taxonomy:ver:facts"
 VER_TAXA_KEY = "taxonomy:ver:taxa"
 
+LANDING_STATS_CACHE_KEY = "landing:stats:v2"
+
 LEGACY_TREE_KEY = "taxonomy:browser_payload:v2"
 LEGACY_OVERVIEW_KEY = "taxonomy:overview:v1"
 
@@ -198,8 +200,12 @@ def bump_media_version(*, warm=True):
 
 
 def bump_facts_version(*, warm=True):
-    """Invalidate cached taxon fact panels and the taxonomy search index."""
+    """Invalidate cached taxon fact panels, landing page literature counts, and the taxonomy search index."""
     token = _set_version(VER_FACTS_KEY)
+    try:
+        cache.delete(LANDING_STATS_CACHE_KEY)
+    except Exception:
+        pass
     clear_local_cache(tree=False, overview=False, search=True)
     if warm:
         schedule_warm()
