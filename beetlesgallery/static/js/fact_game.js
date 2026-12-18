@@ -92,6 +92,87 @@
         return meta ? meta.getAttribute("content") || "" : "";
     }
 
+    function startTabLoading() {
+        if (typeof window.beginTabLoading === "function") {
+            window.beginTabLoading();
+        } else if (typeof window.setTabLoading === "function") {
+            window.setTabLoading(true);
+        }
+    }
+
+    function stopTabLoading() {
+        if (typeof window.endTabLoading === "function") {
+            window.endTabLoading();
+        } else if (typeof window.setTabLoading === "function") {
+            window.setTabLoading(false);
+        }
+    }
+
+    function resolveAnswerTrigger(form, extra, triggerBtn) {
+        if (triggerBtn) {
+            return triggerBtn;
+        }
+        if (!form || !form.querySelector) {
+            return null;
+        }
+        var pickVal = extra && extra.pick ? String(extra.pick) : "";
+        if (pickVal === "skip") {
+            return form.querySelector("[data-testid='fg-skip'], button[data-pick='skip']");
+        }
+        if (pickVal === "no_access") {
+            return form.querySelector("[data-testid='fg-no-access'], button[data-pick='no_access']");
+        }
+        return form.querySelector("[data-testid='fg-answer']");
+    }
+
+    function setButtonBusy(btn, on) {
+        if (!btn || btn.isConnected === false) {
+            return;
+        }
+        var builtInSpin = btn.querySelector ? btn.querySelector("[data-fg-spin]") : null;
+        var dynSpin = btn.querySelector ? btn.querySelector("[data-fg-dyn-spin]") : null;
+        if (on) {
+            if (btn._fgBusyCount === undefined || btn._fgBusyCount === 0) {
+                btn._fgWasDisabled = Boolean(btn.disabled);
+            }
+            btn._fgBusyCount = (btn._fgBusyCount || 0) + 1;
+            btn.setAttribute("aria-busy", "true");
+            btn.disabled = true;
+            if (builtInSpin) {
+                builtInSpin.hidden = false;
+            } else if (!dynSpin && typeof document.createElement === "function") {
+                var sp = document.createElement("span");
+                sp.className = "loading-spinner loading-spinner-sm loading-spinner-current";
+                sp.setAttribute("data-fg-dyn-spin", "1");
+                sp.setAttribute("aria-hidden", "true");
+                if (typeof btn.insertBefore === "function") {
+                    btn.insertBefore(sp, btn.firstChild);
+                } else if (typeof btn.appendChild === "function") {
+                    btn.appendChild(sp);
+                }
+            }
+        } else {
+            if (btn._fgBusyCount && btn._fgBusyCount > 1) {
+                btn._fgBusyCount -= 1;
+                return;
+            }
+            btn._fgBusyCount = 0;
+            btn.removeAttribute("aria-busy");
+            if (btn._fgWasDisabled !== undefined) {
+                btn.disabled = Boolean(btn._fgWasDisabled);
+                delete btn._fgWasDisabled;
+            }
+            if (builtInSpin) {
+                builtInSpin.hidden = true;
+            }
+            if (dynSpin && dynSpin.parentNode) {
+                dynSpin.parentNode.removeChild(dynSpin);
+            } else if (dynSpin && typeof dynSpin.remove === "function") {
+                dynSpin.remove();
+            }
+        }
+    }
+
     var SOURCE_REMINDER = "Open the source first before choosing an answer.";
 
     function needsSourceOpen(form) {
@@ -306,7 +387,30 @@
             return true;
         }
 
-        function submitAnswerForm(form, extra) {
+        function triggerNext(triggerBtn) {
+            if (busy) return;
+            if (performance.now() < readyAt) return;
+            if (typeof opts.onNext !== "function") return;
+            var nextBtn = triggerBtn || cardEl.querySelector("[data-testid='fg-next']");
+            busy = true;
+            cardEl.setAttribute("aria-busy", "true");
+            if (nextBtn) setButtonBusy(nextBtn, true);
+            else setSpin(cardEl, true);
+            startTabLoading();
+            Promise.resolve().then(function () {
+                return opts.onNext();
+            }).catch(function () {
+                // Host handles transition error display
+            }).then(function () {
+                busy = false;
+                if (nextBtn) setButtonBusy(nextBtn, false);
+                else setSpin(cardEl, false);
+                cardEl.removeAttribute("aria-busy");
+                stopTabLoading();
+            });
+        }
+
+        function submitAnswerForm(form, extra, triggerBtn) {
             if (busy || !form) return;
             if (performance.now() < readyAt) return;
             var fd = new FormData(form);
@@ -315,9 +419,12 @@
             var pickVal = String(fd.get("pick") || "");
             var targetUrl = form.getAttribute("action") || opts.answerUrl || "";
             if (!targetUrl) return;
+            var activeBtn = resolveAnswerTrigger(form, extra || { pick: pickVal }, triggerBtn);
             busy = true;
-            setSpin(form, true);
+            if (activeBtn) setButtonBusy(activeBtn, true);
+            else setSpin(form, true);
             cardEl.setAttribute("aria-busy", "true");
+            startTabLoading();
             fetch(targetUrl, {
                 method: "POST",
                 body: fd,
@@ -349,13 +456,15 @@
                     opts.onAnswered(payload, { skipped: skipped, pick: pickVal, rowId: rowId });
                 }
                 if (skipped) {
-                    if (typeof opts.onNext === "function") opts.onNext();
+                    if (typeof opts.onNext === "function") {
+                        return Promise.resolve(opts.onNext());
+                    }
                     return;
                 }
                 if (payload.card) {
                     syncBackButton();
                 } else if (typeof opts.onNext === "function") {
-                    opts.onNext();
+                    return Promise.resolve(opts.onNext());
                 }
             }).catch(function () {
                 var errEl = form.querySelector(".fg-error");
@@ -365,8 +474,10 @@
                 }
             }).then(function () {
                 busy = false;
-                setSpin(form, false);
+                if (activeBtn) setButtonBusy(activeBtn, false);
+                else setSpin(form, false);
                 cardEl.removeAttribute("aria-busy");
+                stopTabLoading();
             });
         }
 
@@ -400,12 +511,13 @@
                 if (dataPick !== "skip" && dataPick !== "no_access") return;
                 ev.preventDefault();
                 var form = pickBtn.closest("form[data-fg='answer']");
-                if (form) submitAnswerForm(form, { pick: dataPick });
+                if (form) submitAnswerForm(form, { pick: dataPick }, pickBtn);
                 return;
             }
-            if (ev.target.closest && ev.target.closest("[data-fg='clear-focus']")) {
+            var clearFocusBtn = ev.target.closest ? ev.target.closest("[data-fg='clear-focus']") : null;
+            if (clearFocusBtn) {
                 ev.preventDefault();
-                if (typeof opts.onNext === "function") opts.onNext();
+                triggerNext(clearFocusBtn);
             }
         });
 
@@ -438,10 +550,9 @@
                     return;
                 }
                 if (!form.querySelector("input[name='pick']:checked")) return;
-                submitAnswerForm(form, {});
+                submitAnswerForm(form, {}, ev.submitter || form.querySelector("[data-testid='fg-answer']"));
             } else if (kind === "next") {
-                if (performance.now() < readyAt) return;
-                if (typeof opts.onNext === "function") opts.onNext();
+                triggerNext(ev.submitter || form.querySelector("[data-testid='fg-next']"));
             } else if (kind === "flag") {
                 var flagUrl = form.getAttribute("action") || "";
                 if (!flagUrl) return;
@@ -544,7 +655,7 @@
                     var skipBtn = answerForm.querySelector("[data-testid='fg-skip']");
                     if (skipBtn) {
                         event.preventDefault();
-                        if (!event.repeat && performance.now() >= readyAt) submitAnswerForm(answerForm, { pick: "skip" });
+                        if (!event.repeat && performance.now() >= readyAt) submitAnswerForm(answerForm, { pick: "skip" }, skipBtn);
                     }
                     return true;
                 }
@@ -565,7 +676,9 @@
                         }
                         if (answerForm.querySelector("input[name='pick']:checked")) {
                             event.preventDefault();
-                            if (!event.repeat && performance.now() >= readyAt) submitAnswerForm(answerForm, {});
+                            if (!event.repeat && performance.now() >= readyAt) {
+                                submitAnswerForm(answerForm, {}, answerForm.querySelector("[data-testid='fg-answer']"));
+                            }
                         }
                     }
                     return true;
@@ -600,7 +713,7 @@
             var nextBtn = cardEl.querySelector("[data-testid='fg-next']");
             if (nextBtn && isKey("next", key) && !isInteractive(target)) {
                 event.preventDefault();
-                if (!event.repeat && performance.now() >= readyAt && typeof opts.onNext === "function") opts.onNext();
+                if (!event.repeat) triggerNext(nextBtn);
                 return true;
             }
             return false;
@@ -1016,10 +1129,13 @@
         }
     }
 
-    function consumeNext(form) {
+    function consumeNext(form, triggerBtn) {
         if (busy) {
             return;
         }
+        var activeBtn = triggerBtn
+            || (form && form.querySelector ? form.querySelector("[data-testid='fg-next']") : null)
+            || (card ? card.querySelector("[data-testid='fg-next']") : null);
         if (prefetchedBody) {
             var ready = prefetchedBody;
             clearPrefetch();
@@ -1030,20 +1146,24 @@
             var pending = prefetchedPromise;
             var gen = prefetchGen;
             busy = true;
-            setFormSpin(form, true);
-            if (window.setTabLoading) {
-                window.setTabLoading(true);
+            if (activeBtn) {
+                setButtonBusy(activeBtn, true);
+            } else {
+                setFormSpin(form, true);
             }
+            startTabLoading();
             card.setAttribute("aria-busy", "true");
             if (form && form.setAttribute) {
                 form.setAttribute("aria-busy", "true");
             }
             pending.then(function (result) {
                 busy = false;
-                setFormSpin(form, false);
-                if (window.setTabLoading) {
-                    window.setTabLoading(false);
+                if (activeBtn) {
+                    setButtonBusy(activeBtn, false);
+                } else {
+                    setFormSpin(form, false);
                 }
+                stopTabLoading();
                 card.removeAttribute("aria-busy");
                 if (form && form.removeAttribute) {
                     form.removeAttribute("aria-busy");
@@ -1055,29 +1175,34 @@
                     clearPrefetch();
                     show(result);
                 } else {
-                    sendNextOnly(form);
+                    sendNextOnly(form, activeBtn);
                 }
             });
             return;
         }
-        sendNextOnly(form);
+        sendNextOnly(form, activeBtn);
     }
 
-    function sendNextOnly(form) {
+    function sendNextOnly(form, triggerBtn) {
         if (busy || !nextUrl) {
             return;
         }
+        var activeBtn = triggerBtn
+            || (form && form.querySelector ? form.querySelector("[data-testid='fg-next']") : null)
+            || (card ? card.querySelector("[data-testid='fg-next']") : null);
         busy = true;
-        setFormSpin(form, true);
-        if (window.setTabLoading) {
-            window.setTabLoading(true);
+        if (activeBtn) {
+            setButtonBusy(activeBtn, true);
+        } else {
+            setFormSpin(form, true);
         }
+        startTabLoading();
         card.setAttribute("aria-busy", "true");
         if (form && form.setAttribute) {
             form.setAttribute("aria-busy", "true");
         }
         function retry() {
-            sendNextOnly(form);
+            sendNextOnly(form, activeBtn);
         }
         postNextOnly(null).then(function (body) {
             if (body.ok) {
@@ -1089,10 +1214,12 @@
             fail(form, "", retry);
         }).then(function () {
             busy = false;
-            setFormSpin(form, false);
-            if (window.setTabLoading) {
-                window.setTabLoading(false);
+            if (activeBtn) {
+                setButtonBusy(activeBtn, false);
+            } else {
+                setFormSpin(form, false);
             }
+            stopTabLoading();
             card.removeAttribute("aria-busy");
             if (form && form.removeAttribute) {
                 form.removeAttribute("aria-busy");
@@ -1147,21 +1274,24 @@
         card.appendChild(panel);
     }
 
-    function send(form, extra, done) {
+    function send(form, extra, done, triggerBtn) {
         if (busy) {
             return;
         }
+        var activeBtn = triggerBtn || (form && form.getAttribute && form.getAttribute("data-fg") === "answer" ? resolveAnswerTrigger(form, extra, null) : null);
         busy = true;
-        setFormSpin(form, true);
-        if (window.setTabLoading) {
-            window.setTabLoading(true);
+        if (activeBtn) {
+            setButtonBusy(activeBtn, true);
+        } else {
+            setFormSpin(form, true);
         }
+        startTabLoading();
         card.setAttribute("aria-busy", "true");
         if (form && form.setAttribute) {
             form.setAttribute("aria-busy", "true");
         }
         function retry() {
-            send(form, extra, done);
+            send(form, extra, done, activeBtn);
         }
         post(form, extra).then(function (body) {
             if (body.ok) {
@@ -1175,10 +1305,12 @@
             fail(form, "", retry);
         }).then(function () {
             busy = false;
-            setFormSpin(form, false);
-            if (window.setTabLoading) {
-                window.setTabLoading(false);
+            if (activeBtn) {
+                setButtonBusy(activeBtn, false);
+            } else {
+                setFormSpin(form, false);
             }
+            stopTabLoading();
             card.removeAttribute("aria-busy");
             if (form && form.removeAttribute) {
                 form.removeAttribute("aria-busy");
@@ -1268,7 +1400,7 @@
             updateFocusButton("", "");
             clearPrefetch();
             if (stateForm) {
-                send(stateForm, { focus: "", group: "" }, show);
+                send(stateForm, { focus: "", group: "" }, show, clearBtn);
             }
             return;
         }
@@ -1291,7 +1423,7 @@
             if (pickForm && performance.now() >= readyAt) {
                 pressed = pickBtn;
                 clearPrefetch();
-                send(pickForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)), pick: dataPick }, show);
+                send(pickForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)), pick: dataPick }, show, pickBtn);
                 pressed = null;
             }
             return;
@@ -1327,13 +1459,13 @@
             return;
         }
         event.preventDefault();
+        var by = event.submitter || (pressed && form.contains && form.contains(pressed) ? pressed : null);
+        pressed = null;
         if (kind === "answer") {
             var extra = { seconds: String(Math.round((Date.now() - shownAt) / 1000)) };
-            var by = event.submitter || pressed;
             var isSkipSubmit = Boolean(by && by.name === "pick" && (by.value === "skip" || by.value === "no_access"));
             if (!isSkipSubmit && needsSourceOpen(form)) {
                 remindOpenSource(form);
-                pressed = null;
                 return;
             }
             if (by && by.name) {
@@ -1342,14 +1474,13 @@
                 return;
             }
             clearPrefetch();
-            send(form, extra, show);
+            send(form, extra, show, by || resolveAnswerTrigger(form, extra, null));
         } else if (kind === "next") {
-            consumeNext(form);
+            consumeNext(form, by || form.querySelector("[data-testid='fg-next']"));
         } else {
             clearPrefetch();
-            send(form, {}, show);
+            send(form, {}, show, by);
         }
-        pressed = null;
     });
 
     // Lone Ctrl tap toggles Back (previous round), matching game_play.html
@@ -1496,7 +1627,7 @@
                     }
                     pressed = skipBtn;
                     clearPrefetch();
-                    send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)), pick: "skip" }, show);
+                    send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)), pick: "skip" }, show, skipBtn);
                     pressed = null;
                 }
                 return;
@@ -1525,7 +1656,7 @@
                             return;
                         }
                         clearPrefetch();
-                        send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)) }, show);
+                        send(answerForm, { seconds: String(Math.round((Date.now() - shownAt) / 1000)) }, show, answerForm.querySelector("[data-testid='fg-answer']"));
                     }
                 }
             }
@@ -1567,7 +1698,7 @@
                 return;
             }
             var nextForm = nextBtn.form || card.querySelector("form[data-fg='next']");
-            consumeNext(nextForm);
+            consumeNext(nextForm, nextBtn);
         }
     });
 

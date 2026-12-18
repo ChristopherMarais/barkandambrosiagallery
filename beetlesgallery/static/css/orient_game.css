@@ -811,6 +811,22 @@ body.consent-showing #og-shell {
   cursor: not-allowed;
 }
 
+.og-submit-btn[aria-busy="true"]:disabled,
+.og-next-btn[aria-busy="true"]:disabled {
+  background: #6b7280;
+  border-color: #6b7280;
+  color: #ffffff;
+  opacity: 1;
+  cursor: progress;
+}
+
+.og-skip-btn[aria-busy="true"]:disabled {
+  color: #374151;
+  border-color: #9ca3af;
+  opacity: 1;
+  cursor: progress;
+}
+
 .og-panel-foot-result .og-back-btn {
   min-height: 3rem;
 }

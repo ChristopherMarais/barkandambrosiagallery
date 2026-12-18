@@ -628,12 +628,32 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
 .mg-actions.mg-actions-bar .btn-secondary,
 .mg-actions.mg-actions-result .btn-primary,
 .mg-actions.mg-actions-result .btn-secondary { width: 100%; }
+.mg-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+}
 .mg-actions .btn-primary:disabled {
     background: #e5e7eb;
     border-color: #e5e7eb;
     color: #6b7280;
     opacity: 1;
     cursor: not-allowed;
+}
+.mg-actions .btn-primary[aria-busy="true"]:disabled {
+    background: #6b7280;
+    border-color: #6b7280;
+    color: #ffffff;
+    opacity: 1;
+    cursor: progress;
+}
+.mg-actions .btn-secondary[aria-busy="true"]:disabled,
+.mg-alt-btn[aria-busy="true"]:disabled {
+    color: #374151;
+    border-color: #9ca3af;
+    opacity: 1;
+    cursor: progress;
 }
 .mg-actions .btn-secondary { flex: 1 1 auto; }
 .mg-back-btn[aria-disabled="true"] {

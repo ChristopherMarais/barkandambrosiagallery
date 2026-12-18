@@ -400,6 +400,19 @@ body.consent-showing #fact-game.fg-page { bottom: var(--consent-h, 0px); }
     opacity: 1;
     cursor: not-allowed;
 }
+.fg-actions .btn-primary[aria-busy="true"]:disabled {
+    background: #6b7280;
+    border-color: #6b7280;
+    color: #ffffff;
+    opacity: 1;
+    cursor: progress;
+}
+.fg-actions .btn-secondary[aria-busy="true"]:disabled {
+    color: #374151;
+    border-color: #9ca3af;
+    opacity: 1;
+    cursor: progress;
+}
 .fg-actions .btn-secondary {
     flex: 1 1 auto;
     min-width: 0;
@@ -429,7 +442,8 @@ body.consent-showing #fact-game.fg-page { bottom: var(--consent-h, 0px); }
     cursor: default;
 }
 .fg-previous-body { padding: 0.75rem; background: #f9fafb; }
-.fg-actions [data-fg-spin][hidden] { display: none; }
+.fg-actions [data-fg-spin][hidden],
+[data-fg-spin][hidden] { display: none; }
 .fg-hint { margin: 0.5rem 0 0; font-size: 0.875rem; color: #6b7280; line-height: 1.45; overflow-wrap: anywhere; }
 .fg-error { margin: 0.75rem 0 0; font-size: 0.875rem; font-weight: 600; color: #b91c1c; overflow-wrap: anywhere; }
 .fg-retry-wrap { margin-top: 0.5rem; }
