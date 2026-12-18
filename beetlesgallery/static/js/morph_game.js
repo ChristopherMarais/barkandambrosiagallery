@@ -77,24 +77,83 @@
         return docInp ? docInp.value || "" : "";
     }
 
+    function startTabLoading() {
+        if (typeof window.beginTabLoading === "function") {
+            window.beginTabLoading();
+        } else if (typeof window.setTabLoading === "function") {
+            window.setTabLoading(true);
+        }
+    }
+
+    function stopTabLoading() {
+        if (typeof window.endTabLoading === "function") {
+            window.endTabLoading();
+        } else if (typeof window.setTabLoading === "function") {
+            window.setTabLoading(false);
+        }
+    }
+
+    function resolveAnswerTrigger(form, extra, triggerBtn) {
+        if (triggerBtn) {
+            return triggerBtn;
+        }
+        if (!form || !form.querySelector) {
+            return null;
+        }
+        var pickVal = extra && extra.pick ? String(extra.pick) : "";
+        if (pickVal === "skip") {
+            return form.querySelector("[data-testid='mg-skip']");
+        }
+        if (pickVal === "not_visible") {
+            return form.querySelector("[data-testid='mg-not-visible'], [data-testid='mg-cant-tell']");
+        }
+        return form.querySelector("[data-testid='mg-answer']");
+    }
+
     function setButtonBusy(btn, on) {
-        if (!btn || !btn.isConnected) {
+        if (!btn || btn.isConnected === false) {
             return;
         }
-        var existing = btn.querySelector("[data-mg-spinner]");
+        var existing = btn.querySelector ? btn.querySelector("[data-mg-spinner]") : null;
         if (on) {
+            if (btn._mgBusyCount === undefined || btn._mgBusyCount === 0) {
+                btn._mgWasDisabled = Boolean(btn.disabled);
+            }
+            btn._mgBusyCount = (btn._mgBusyCount || 0) + 1;
             btn.setAttribute("aria-busy", "true");
-            if (!existing) {
+            btn.disabled = true;
+            if (!existing && typeof document.createElement === "function") {
                 var sp = document.createElement("span");
-                sp.className = "loading-spinner loading-spinner-sm loading-spinner-current";
+                var isCompact = Boolean(
+                    btn.getAttribute && (
+                        btn.getAttribute("data-pick") === "skip"
+                        || btn.getAttribute("data-testid") === "mg-skip"
+                    )
+                );
+                sp.className = "loading-spinner " + (isCompact ? "loading-spinner-xs" : "loading-spinner-sm") + " loading-spinner-current";
                 sp.setAttribute("data-mg-spinner", "1");
                 sp.setAttribute("aria-hidden", "true");
-                btn.insertBefore(sp, btn.firstChild);
+                if (typeof btn.insertBefore === "function") {
+                    btn.insertBefore(sp, btn.firstChild);
+                } else if (typeof btn.appendChild === "function") {
+                    btn.appendChild(sp);
+                }
             }
         } else {
+            if (btn._mgBusyCount && btn._mgBusyCount > 1) {
+                btn._mgBusyCount -= 1;
+                return;
+            }
+            btn._mgBusyCount = 0;
             btn.removeAttribute("aria-busy");
+            if (btn._mgWasDisabled !== undefined) {
+                btn.disabled = Boolean(btn._mgWasDisabled);
+                delete btn._mgWasDisabled;
+            }
             if (existing && existing.parentNode) {
                 existing.parentNode.removeChild(existing);
+            } else if (existing && typeof existing.remove === "function") {
+                existing.remove();
             }
         }
     }
@@ -336,26 +395,31 @@
         if (!submitBtn) {
             return;
         }
+        var ready = false;
         if (form.getAttribute("data-format") === "match_beetle") {
             var checkedTiles = form.querySelectorAll("input[name='pick_slots']:checked").length;
             var noneMatch = form.querySelector("[data-mg='none-match']");
-            var hasMultiPick = checkedTiles > 0 || Boolean(noneMatch && noneMatch.checked);
-            submitBtn.disabled = !hasMultiPick;
-            return;
+            ready = checkedTiles > 0 || Boolean(noneMatch && noneMatch.checked);
+        } else {
+            var reviewPick = form.querySelector("input[data-mg='review-pick']");
+            if (reviewPick) {
+                ready = Boolean(reviewPick.value);
+            } else {
+                var wrap = form.querySelector("[data-mg='photo-wrap']");
+                var needsPin = wrap && wrap.getAttribute("data-needs-pin") === "1";
+                var pinX = form.querySelector("[data-mg='pin-x']");
+                var pinY = form.querySelector("[data-mg='pin-y']");
+                var hasPin = !needsPin || Boolean(pinX && pinX.value !== "" && pinY && pinY.value !== "");
+                var radios = form.querySelectorAll("input[type='radio'][name='pick']");
+                var hasPick = radios.length === 0 ? true : Boolean(form.querySelector("input[type='radio'][name='pick']:checked"));
+                ready = hasPick && hasPin;
+            }
         }
-        var reviewPick = form.querySelector("input[data-mg='review-pick']");
-        if (reviewPick) {
-            submitBtn.disabled = !reviewPick.value;
-            return;
+        submitBtn.disabled = !ready;
+        var hintEl = form.querySelector("[data-mg='submit-hint']");
+        if (hintEl) {
+            hintEl.classList.toggle("is-hidden", ready);
         }
-        var wrap = form.querySelector("[data-mg='photo-wrap']");
-        var needsPin = wrap && wrap.getAttribute("data-needs-pin") === "1";
-        var pinX = form.querySelector("[data-mg='pin-x']");
-        var pinY = form.querySelector("[data-mg='pin-y']");
-        var hasPin = !needsPin || Boolean(pinX && pinX.value !== "" && pinY && pinY.value !== "");
-        var radios = form.querySelectorAll("input[type='radio'][name='pick']");
-        var hasPick = radios.length === 0 ? true : Boolean(form.querySelector("input[type='radio'][name='pick']:checked"));
-        submitBtn.disabled = !(hasPick && hasPin);
     }
 
     // Smooth pan & zoom matching game_play.html's makeZoomable (wheel 1x-5x, two-finger pinch, drag pan, resize clamp)
@@ -1237,6 +1301,27 @@
             return true;
         }
 
+        function triggerNext(triggerBtn) {
+            if (busy) return;
+            if (Date.now() < readyAt) return;
+            if (typeof opts.onNext !== "function") return;
+            var nextBtn = triggerBtn || cardEl.querySelector("[data-testid='mg-next']");
+            busy = true;
+            cardEl.setAttribute("aria-busy", "true");
+            setButtonBusy(nextBtn, true);
+            startTabLoading();
+            Promise.resolve().then(function () {
+                return opts.onNext();
+            }).catch(function () {
+                // Host handles transition error display
+            }).then(function () {
+                busy = false;
+                setButtonBusy(nextBtn, false);
+                cardEl.removeAttribute("aria-busy");
+                stopTabLoading();
+            });
+        }
+
         function submitAnswerForm(form, extra, triggerBtn) {
             if (busy || !form) return;
             if (Date.now() < readyAt) return;
@@ -1249,9 +1334,11 @@
             var pickVal = String(fd.get("pick") || "");
             var actionUrl = safeSameOriginUrl(form.getAttribute("action") || opts.answerUrl || "");
             if (!actionUrl) return;
+            var activeBtn = resolveAnswerTrigger(form, extra || { pick: pickVal }, triggerBtn);
             busy = true;
             cardEl.setAttribute("aria-busy", "true");
-            setButtonBusy(triggerBtn, true);
+            setButtonBusy(activeBtn, true);
+            startTabLoading();
             fetch(actionUrl, {
                 method: "POST",
                 body: fd,
@@ -1279,13 +1366,15 @@
                     opts.onAnswered(payload, { skipped: skipped, pick: pickVal });
                 }
                 if (skipped) {
-                    if (typeof opts.onNext === "function") opts.onNext();
+                    if (typeof opts.onNext === "function") {
+                        return Promise.resolve(opts.onNext());
+                    }
                     return;
                 }
                 if (payload.card) {
                     mountHtml(payload.card, { keepFilter: true });
                 } else if (typeof opts.onNext === "function") {
-                    opts.onNext();
+                    return Promise.resolve(opts.onNext());
                 }
             }).catch(function () {
                 var errEl = form.querySelector(".mg-error");
@@ -1295,8 +1384,9 @@
                 }
             }).then(function () {
                 busy = false;
-                setButtonBusy(triggerBtn, false);
+                setButtonBusy(activeBtn, false);
                 cardEl.removeAttribute("aria-busy");
+                stopTabLoading();
             });
         }
 
@@ -1474,9 +1564,10 @@
                 if (form) submitAnswerForm(form, { pick: pickBtn.getAttribute("data-pick") }, pickBtn);
                 return;
             }
-            if (ev.target.closest && ev.target.closest("[data-mg='clear-focus']")) {
+            var clearBtn = ev.target.closest ? ev.target.closest("[data-mg='clear-focus']") : null;
+            if (clearBtn) {
                 ev.preventDefault();
-                if (typeof opts.onNext === "function") opts.onNext();
+                triggerNext(clearBtn);
             }
         });
 
@@ -1533,18 +1624,19 @@
             if (!kind) return;
             ev.preventDefault();
             if (kind === "answer") {
+                var by = ev.submitter || null;
                 if (form.getAttribute("data-format") === "match_beetle") {
                     syncNotVisibleSlots(form);
                     var pickedSlots = form.querySelectorAll("input[name='pick_slots']:checked").length;
                     var noneMatchBox = form.querySelector("[data-mg='none-match']");
                     if (pickedSlots === 0 && !(noneMatchBox && noneMatchBox.checked)) return;
-                    submitAnswerForm(form, {}, form.querySelector("[data-testid='mg-answer']"));
+                    submitAnswerForm(form, {}, by || form.querySelector("[data-testid='mg-answer']"));
                     return;
                 }
                 var reviewPick = form.querySelector("input[data-mg='review-pick']");
                 if (reviewPick) {
                     if (!reviewPick.value) return;
-                    submitAnswerForm(form, {}, form.querySelector("[data-testid='mg-answer']"));
+                    submitAnswerForm(form, {}, by || form.querySelector("[data-testid='mg-answer']"));
                     return;
                 }
                 var radios = form.querySelectorAll("input[type='radio'][name='pick']");
@@ -1555,15 +1647,15 @@
                 var pinX = form.querySelector("[data-mg='pin-x']");
                 var pinY = form.querySelector("[data-mg='pin-y']");
                 if (needsPin && (!pinX || pinX.value === "" || !pinY || pinY.value === "")) return;
-                submitAnswerForm(form, {}, form.querySelector("[data-testid='mg-answer']"));
+                submitAnswerForm(form, {}, by || form.querySelector("[data-testid='mg-answer']"));
             } else if (kind === "next") {
-                if (Date.now() < readyAt) return;
-                if (typeof opts.onNext === "function") opts.onNext();
+                triggerNext(ev.submitter || form.querySelector("[data-testid='mg-next']"));
             } else if (kind === "flag") {
                 var flagUrl = safeSameOriginUrl(form.getAttribute("action") || "");
                 if (!flagUrl) return;
                 var flagBtn = form.querySelector("[data-testid='mg-flag-send']");
                 setButtonBusy(flagBtn, true);
+                startTabLoading();
                 fetch(flagUrl, {
                     method: "POST",
                     body: new FormData(form),
@@ -1584,7 +1676,10 @@
                               box.appendChild(note);
                           }
                       }
-                  }).finally(function () { setButtonBusy(flagBtn, false); });
+                  }).finally(function () {
+                      setButtonBusy(flagBtn, false);
+                      stopTabLoading();
+                  });
             }
         });
 
@@ -1747,7 +1842,7 @@
                     return true;
                 }
                 if (isKey("notVisible", key)) {
-                    var nvBtn = answerForm.querySelector("[data-testid='mg-not-visible']");
+                    var nvBtn = answerForm.querySelector("[data-testid='mg-not-visible'], [data-testid='mg-cant-tell']");
                     if (nvBtn && !nvBtn.disabled) {
                         event.preventDefault();
                         if (!event.repeat && Date.now() >= readyAt) submitAnswerForm(answerForm, { pick: "not_visible" }, nvBtn);
@@ -1775,8 +1870,8 @@
             var nextBtn = cardEl.querySelector("[data-testid='mg-next']");
             if (nextBtn && isKey("next", key) && !isInteractive(target)) {
                 event.preventDefault();
-                if (!event.repeat && Date.now() >= readyAt && typeof opts.onNext === "function") {
-                    opts.onNext();
+                if (!event.repeat) {
+                    triggerNext(nextBtn);
                 }
                 return true;
             }
@@ -2580,19 +2675,18 @@
         if (busy || !form) {
             return;
         }
+        var activeBtn = triggerBtn || (form.getAttribute && form.getAttribute("data-mg") === "answer" ? resolveAnswerTrigger(form, extra, null) : null);
         busy = true;
-        if (window.setTabLoading) {
-            window.setTabLoading(true);
-        }
+        startTabLoading();
         if (card) {
             card.setAttribute("aria-busy", "true");
         }
         if (form.setAttribute) {
             form.setAttribute("aria-busy", "true");
         }
-        setButtonBusy(triggerBtn, true);
+        setButtonBusy(activeBtn, true);
         function retry() {
-            send(form, extra, done, triggerBtn);
+            send(form, extra, done, activeBtn);
         }
         post(form, extra).then(function (body) {
             if (body.ok) {
@@ -2604,10 +2698,8 @@
             fail(form, "", retry);
         }).then(function () {
             busy = false;
-            setButtonBusy(triggerBtn, false);
-            if (window.setTabLoading) {
-                window.setTabLoading(false);
-            }
+            setButtonBusy(activeBtn, false);
+            stopTabLoading();
             if (card) {
                 card.removeAttribute("aria-busy");
             }
@@ -2629,6 +2721,7 @@
         if (busy) {
             return;
         }
+        var activeBtn = triggerBtn || (card ? card.querySelector("[data-testid='mg-next']") : null);
         if (prefetchedBody) {
             var ready = prefetchedBody;
             clearPrefetch();
@@ -2639,19 +2732,15 @@
             var pending = prefetchedPromise;
             var gen = prefetchGen;
             busy = true;
-            setButtonBusy(triggerBtn, true);
-            if (window.setTabLoading) {
-                window.setTabLoading(true);
-            }
+            setButtonBusy(activeBtn, true);
+            startTabLoading();
             if (card) {
                 card.setAttribute("aria-busy", "true");
             }
             pending.then(function (result) {
                 busy = false;
-                setButtonBusy(triggerBtn, false);
-                if (window.setTabLoading) {
-                    window.setTabLoading(false);
-                }
+                setButtonBusy(activeBtn, false);
+                stopTabLoading();
                 if (card) {
                     card.removeAttribute("aria-busy");
                 }
@@ -2662,12 +2751,12 @@
                     clearPrefetch();
                     show(result);
                 } else {
-                    requestNextCard({}, triggerBtn);
+                    requestNextCard({}, activeBtn);
                 }
             });
             return;
         }
-        requestNextCard({}, triggerBtn);
+        requestNextCard({}, activeBtn);
     }
 
     function syncFocusButtonLabel(regionVal, regionText, focusObj) {
@@ -2828,7 +2917,7 @@
             if (regionSel) regionSel.value = "";
             resetActiveFocus();
             syncFocusButtonLabel("", "", null);
-            requestNextCard({ submode: routeSubmode, region: "", group: "" });
+            requestNextCard({ submode: routeSubmode, region: "", group: "" }, clearFocusBtn);
             return;
         }
 
@@ -2940,7 +3029,8 @@
             return;
         }
         event.preventDefault();
-        var by = event.submitter || pressed;
+        var by = event.submitter || (pressed && form.contains && form.contains(pressed) ? pressed : null);
+        pressed = null;
         if (kind === "answer") {
             if (Date.now() < readyAt) {
                 return;
@@ -2978,7 +3068,7 @@
                 }
             }
             clearPrefetch();
-            send(form, extra, show, by || form.querySelector("[data-testid='mg-answer']"));
+            send(form, extra, show, by || resolveAnswerTrigger(form, extra, null));
         } else if (kind === "flag") {
             send(form, {}, function (body) {
                 var box = form.closest("[data-mg='flag-box']");
@@ -3004,7 +3094,6 @@
             clearPrefetch();
             send(form, {}, show, by);
         }
-        pressed = null;
     });
 
     function closeOpenLightPanel() {
@@ -3324,7 +3413,7 @@
                 return;
             }
             if (isKey("notVisible", key)) {
-                var nvBtn = answerForm.querySelector("[data-testid='mg-not-visible']");
+                var nvBtn = answerForm.querySelector("[data-testid='mg-not-visible'], [data-testid='mg-cant-tell']");
                 if (nvBtn && !nvBtn.disabled) {
                     event.preventDefault();
                     if (!event.repeat && Date.now() >= readyAt) {

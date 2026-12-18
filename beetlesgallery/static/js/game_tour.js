@@ -19,7 +19,7 @@
     { el: "rank-lock", text: "Start with the big groups. Tribe, genus and species open one by one after a few beetles." },
     { el: "find-btn-genus", text: "Long list? Tap the magnifier, or just start typing, to search it." },
     { el: "skip", text: "Not sure? Skip it. It costs very little." },
-    { el: "back", text: "Back shows your previous round and what you answered." },
+    { el: "back", text: "Last shows your previous round and what you answered." },
     { el: "submit", text: "Submit locks in your answer and shows what it earned; Next brings the next beetle. Naming a beetle earns the most points, but a sure tribe beats a wrong genus." },
     { el: "chip", text: "Beetles today against your daily goal. The flame is your streak: days in a row you reached the goal." },
     { el: "progress-btn", text: "Your level, points, streak, and any unlocks or badges earned in this session. Tap here any time." },

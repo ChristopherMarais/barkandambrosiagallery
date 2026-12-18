@@ -79,26 +79,56 @@
     return match ? decodeURIComponent(match[1]) : "";
   }
 
+  let tabLoadingActive = false;
   function setLoadingState(on) {
-    if (typeof window.setTabLoading === "function") {
-      window.setTabLoading(Boolean(on));
+    const want = Boolean(on);
+    if (want === tabLoadingActive) return;
+    tabLoadingActive = want;
+    if (want) {
+      if (typeof window.beginTabLoading === "function") {
+        window.beginTabLoading();
+      } else if (typeof window.setTabLoading === "function") {
+        window.setTabLoading(true);
+      }
+    } else if (typeof window.endTabLoading === "function") {
+      window.endTabLoading();
+    } else if (typeof window.setTabLoading === "function") {
+      window.setTabLoading(false);
     }
   }
 
   function setButtonSpinner(btn, on) {
     if (!btn) return;
-    const existing = btn.querySelector(".og-btn-spinner");
+    const existing = btn.querySelector ? btn.querySelector(".og-btn-spinner") : null;
     if (on) {
-      if (!existing) {
+      if (!btn.getAttribute || btn.getAttribute("aria-busy") !== "true") {
+        btn._ogWasDisabled = Boolean(btn.disabled);
+      }
+      btn.setAttribute("aria-busy", "true");
+      if (!existing && typeof document.createElement === "function") {
         const sp = document.createElement("span");
-        sp.className = "og-btn-spinner loading-spinner loading-spinner-sm loading-spinner-current";
+        const isCompact = Boolean(
+          (btn.classList && btn.classList.contains("og-skip-btn"))
+          || (btn.dataset && btn.dataset.choice === "skip")
+          || (btn.getAttribute && btn.getAttribute("data-choice") === "skip")
+        );
+        sp.className = `og-btn-spinner loading-spinner ${isCompact ? "loading-spinner-xs" : "loading-spinner-sm"} loading-spinner-current`;
         sp.setAttribute("aria-hidden", "true");
-        btn.prepend(sp);
+        if (typeof btn.prepend === "function") btn.prepend(sp);
+        else if (typeof btn.insertBefore === "function") btn.insertBefore(sp, btn.firstChild);
+        else if (typeof btn.appendChild === "function") btn.appendChild(sp);
       }
       btn.disabled = true;
     } else {
-      if (existing) existing.remove();
-      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
+      if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+      else if (existing && typeof existing.remove === "function") existing.remove();
+      if (btn._ogWasDisabled !== undefined) {
+        btn.disabled = Boolean(btn._ogWasDisabled);
+        delete btn._ogWasDisabled;
+      } else {
+        btn.disabled = false;
+      }
     }
   }
 
@@ -858,11 +888,16 @@
     const rowId = currentRowId();
     if (!rowId) return;
 
+    const btn = triggerBtn || (
+      choice === "skip"
+        ? card.querySelector('[data-choice="skip"]')
+        : card.querySelector("[data-testid='og-submit']")
+    );
     busy = true;
     syncBackButtons();
     card.setAttribute("aria-busy", "true");
     setLoadingState(true);
-    setButtonSpinner(triggerBtn, true);
+    setButtonSpinner(btn, true);
     showInlineError("");
     const seconds = Math.max(0, Math.round((Date.now() - shownAt) / 1000));
 
@@ -906,7 +941,7 @@
     } finally {
       busy = false;
       setLoadingState(false);
-      setButtonSpinner(triggerBtn, false);
+      setButtonSpinner(btn, false);
       card.removeAttribute("aria-busy");
       syncBackButtons();
     }
@@ -922,11 +957,12 @@
       return;
     }
 
+    const btn = triggerBtn || card.querySelector("[data-og-next]");
     busy = true;
     syncBackButtons();
     card.setAttribute("aria-busy", "true");
     setLoadingState(true);
-    setButtonSpinner(triggerBtn, true);
+    setButtonSpinner(btn, true);
     try {
       const pending = prefetchPromise;
       const gen = prefetchGen;
@@ -940,10 +976,12 @@
       if (res.ok && res.data && res.data.card) {
         mountCard(res.data.card, { resetLight: true });
       }
+    } catch (_err) {
+      showInlineError("Network error while loading the next photo. Please try again.");
     } finally {
       busy = false;
       setLoadingState(false);
-      setButtonSpinner(triggerBtn, false);
+      setButtonSpinner(btn, false);
       card.removeAttribute("aria-busy");
       syncBackButtons();
     }

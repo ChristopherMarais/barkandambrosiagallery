@@ -1032,7 +1032,7 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
         back_markup = html[back_tag_start:back_end]
         self.assertIn("disabled", back_markup)
         self.assertIn('aria-disabled="true"', back_markup)
-        self.assertIn(">Back<", back_markup)
+        self.assertIn(">Last<", back_markup)
 
         # Hidden read-only review host container present beside #og-card
         self.assertIn('id="og-review"', html)
