@@ -12,9 +12,11 @@ import uuid
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.views import redirect_to_login
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
+from django.db.models.signals import post_delete, post_save
 from django.http import Http404, JsonResponse
 from django.shortcuts import render
 
@@ -26,6 +28,10 @@ from .models import AssignmentAuditLog, ImageAsset, ImageAssignment, Taxon, Taxo
 _VALID_SUBJECT_RANKS = frozenset({"subfamily", "tribe", "subtribe", "genus", "species"})
 _VALID_SECTION_KEYS = tuple(KnowledgeFact.Section.values)
 _VALID_SECTION_SET = frozenset(_VALID_SECTION_KEYS)
+
+SCOPED_NAV_CACHE_PREFIX = "scoped_access:nav:v1:"
+SCOPED_NAV_CACHE_TTL = 300
+_signals_registered = False
 
 
 # ---------------------------------------------------------------------------
@@ -95,17 +101,92 @@ def _clear_scoped_presence(user) -> None:
         user.__dict__.pop("_scoped_presence", None)
 
 
+def scoped_nav_cache_key(user_id) -> str:
+    return f"{SCOPED_NAV_CACHE_PREFIX}{user_id}"
+
+
+def invalidate_scoped_nav_cache(user_ids) -> None:
+    """Invalidate the nav-display-only scoped tab cache for one or more user IDs (or User instances)."""
+    if user_ids is None:
+        return
+    if isinstance(user_ids, (int, str)) or hasattr(user_ids, "pk"):
+        items = (user_ids,)
+    else:
+        items = user_ids
+    keys = []
+    seen = set()
+    for item in items:
+        if hasattr(item, "pk"):
+            _clear_scoped_presence(item)
+            uid = item.pk
+        else:
+            uid = item
+        if uid is not None and uid not in seen:
+            seen.add(uid)
+            keys.append(scoped_nav_cache_key(uid))
+    if not keys:
+        return
+    try:
+        cache.delete_many(keys)
+    except Exception:
+        pass
+
+
+def _on_image_asset_changed(sender, instance, **kwargs):
+    user_ids = []
+    if instance.added_by_id:
+        user_ids.append(instance.added_by_id)
+    if getattr(instance, "is_deleted", False) and instance.pk:
+        user_ids.extend(
+            ImageAssignment.objects.filter(image_asset_id=instance.pk).values_list("user_id", flat=True)
+        )
+    if user_ids:
+        invalidate_scoped_nav_cache(user_ids)
+
+
+def _on_assignment_changed(sender, instance, **kwargs):
+    if instance.user_id:
+        invalidate_scoped_nav_cache([instance.user_id])
+
+
+def register_signals() -> None:
+    """Register post_save/post_delete receivers to keep nav-display scoped flags fresh immediately."""
+    global _signals_registered
+    if _signals_registered:
+        return
+    _signals_registered = True
+    post_save.connect(_on_image_asset_changed, sender=ImageAsset, dispatch_uid="scoped_access.image_asset_save")
+    post_delete.connect(_on_image_asset_changed, sender=ImageAsset, dispatch_uid="scoped_access.image_asset_delete")
+    post_save.connect(_on_assignment_changed, sender=ImageAssignment, dispatch_uid="scoped_access.image_assign_save")
+    post_delete.connect(_on_assignment_changed, sender=ImageAssignment, dispatch_uid="scoped_access.image_assign_delete")
+    post_save.connect(_on_assignment_changed, sender=TaxonAssignment, dispatch_uid="scoped_access.taxon_assign_save")
+    post_delete.connect(_on_assignment_changed, sender=TaxonAssignment, dispatch_uid="scoped_access.taxon_assign_delete")
+
+
 def _scoped_presence(user, *, cached: bool = False) -> tuple[bool, bool]:
     """
     Return ``(has_image_access, has_taxon_assignment)`` in a single lightweight EXISTS query.
-    When ``cached=True`` (used by nav / context processors per request), remembers the result on ``user``.
+    When ``cached=True`` (used ONLY by nav/context processors for tab display, NEVER for authorization checks),
+    reads and writes a short-lived per-user Django cache entry in addition to the per-request user attribute.
     """
     if not is_active_user(user):
         return False, False
+    cache_key = scoped_nav_cache_key(user.pk)
     if cached:
         hit = getattr(user, "_scoped_presence", None)
         if hit is not None:
             return hit
+        try:
+            remote_hit = cache.get(cache_key)
+        except Exception:
+            remote_hit = None
+        if isinstance(remote_hit, (tuple, list)) and len(remote_hit) == 2:
+            result = (bool(remote_hit[0]), bool(remote_hit[1]))
+            try:
+                user._scoped_presence = result
+            except AttributeError:
+                pass
+            return result
     User = get_user_model()
     row = (
         User.objects.filter(pk=user.pk)
@@ -127,6 +208,10 @@ def _scoped_presence(user, *, cached: bool = False) -> tuple[bool, bool]:
         try:
             user._scoped_presence = result
         except AttributeError:
+            pass
+        try:
+            cache.set(cache_key, result, SCOPED_NAV_CACHE_TTL)
+        except Exception:
             pass
     return result
 
@@ -489,7 +574,7 @@ def assign_images(actor, target_user, image_asset_ids, note: str = "") -> int:
             summary=summary[:500],
             count=len(new_ids),
         )
-        _clear_scoped_presence(target_user)
+        invalidate_scoped_nav_cache(target_user)
         return len(new_ids)
 
 
@@ -518,7 +603,7 @@ def revoke_images(actor, target_user, image_asset_ids=None) -> int:
                 summary=f"Revoked {scope} from {target_user.username}"[:500],
                 count=deleted_count,
             )
-            _clear_scoped_presence(target_user)
+            invalidate_scoped_nav_cache(target_user)
         return deleted_count
 
 
@@ -582,7 +667,7 @@ def assign_taxon(actor, target_user, rank: str, taxon_value: str, sections=None,
             summary=summary[:500],
             count=1,
         )
-        _clear_scoped_presence(target_user)
+        invalidate_scoped_nav_cache(target_user)
         return assignment
 
 
@@ -603,5 +688,5 @@ def revoke_taxon(actor, assignment_id) -> bool:
             summary=summary[:500],
             count=1,
         )
-        _clear_scoped_presence(target_user)
+        invalidate_scoped_nav_cache(target_user)
         return True

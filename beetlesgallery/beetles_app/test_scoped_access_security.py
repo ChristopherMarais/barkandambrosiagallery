@@ -276,6 +276,54 @@ class ScopedAccessHelperAndServiceTests(PageTestCase):
             ],
         )
 
+    def test_nav_cache_invalidates_immediately_and_never_bypasses_live_auth(self):
+        cache.clear()
+        nav_key = scoped_access.scoped_nav_cache_key(self.alice.pk)
+
+        # Prime nav cache as False/False
+        self.assertFalse(scoped_access.can_open_annotate(self.alice, cached=True))
+        self.assertFalse(scoped_access.can_open_taxonomy_edit(self.alice, cached=True))
+        self.assertEqual(cache.get(nav_key), (False, False))
+
+        # Uploading an image invalidates the nav cache immediately via post_save signal
+        uploaded = make_image(added_by=self.alice)
+        self.assertIsNone(cache.get(nav_key))
+        scoped_access._clear_scoped_presence(self.alice)
+        self.assertTrue(scoped_access.can_open_annotate(self.alice, cached=True))
+        self.assertEqual(cache.get(nav_key), (True, False))
+
+        # Soft-deleting the image invalidates the nav cache immediately
+        uploaded.delete(deleted_by=self.superuser)
+        self.assertIsNone(cache.get(nav_key))
+        scoped_access._clear_scoped_presence(self.alice)
+        self.assertFalse(scoped_access.can_open_annotate(self.alice, cached=True))
+
+        # Assigning/revoking image and taxon immediately invalidate the nav cache
+        scoped_access.assign_images(self.superuser, self.alice, [self.img1.id])
+        self.assertIsNone(cache.get(nav_key))
+        self.assertTrue(scoped_access.can_open_annotate(self.alice, cached=True))
+        scoped_access.revoke_images(self.superuser, self.alice, [self.img1.id])
+        self.assertIsNone(cache.get(nav_key))
+        self.assertFalse(scoped_access.can_open_annotate(self.alice, cached=True))
+
+        t_assign = scoped_access.assign_taxon(self.superuser, self.alice, TaxonAssignment.Rank.GENUS, "Ips")
+        self.assertIsNone(cache.get(nav_key))
+        self.assertTrue(scoped_access.can_open_taxonomy_edit(self.alice, cached=True))
+        scoped_access.revoke_taxon(self.superuser, t_assign.pk)
+        self.assertIsNone(cache.get(nav_key))
+        scoped_access._clear_scoped_presence(self.alice)
+        self.assertFalse(scoped_access.can_open_taxonomy_edit(self.alice, cached=True))
+
+        # Poisoning the nav-display cache to (True, True) MUST NEVER bypass live authorization checks
+        cache.set(nav_key, (True, True), 300)
+        self.client.force_login(self.alice)
+        self.assertFalse(scoped_access.can_open_annotate(self.alice))
+        self.assertFalse(scoped_access.can_open_taxonomy_edit(self.alice))
+        self.assertEqual(self.client.get(reverse("tool_annotate")).status_code, 403)
+        self.assertEqual(self.client.get("/api/v1/image-assets/").status_code, 403)
+        self.assertEqual(self.client.get(reverse("taxonomy_edit")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("taxon_edit_lock"), {"subject": "genus:Ips"}).status_code, 403)
+
 
 class UploadOwnershipAndBackfillTests(PageBehaviourCase):
     def setUp(self):

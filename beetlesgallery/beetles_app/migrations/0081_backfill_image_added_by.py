@@ -55,6 +55,10 @@ def backfill_image_added_by(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
+    DATA_MIGRATION_REVIEWED = (
+        "Reads HistoricalImageAsset creation rows (history_type='+') and backfills "
+        "ImageAsset.added_by only where currently NULL; reverse is a no-op."
+    )
 
     dependencies = [
         ("beetles_app", "0080_scoped_assignments_and_upload_ownership"),
