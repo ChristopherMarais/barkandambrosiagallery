@@ -33,7 +33,7 @@ class HeadlineTests(ReviewCase):
         review = self.classify(self.roi(self.t_affinis), AFFINIS)
         self.assertEqual(review["headline"], "Correct to species · +45 pts")
         review = self.classify(self.roi(validated=False), AFFINIS)
-        self.assertEqual(review["headline"], "Not checked yet")
+        self.assertEqual(review["headline"], "In review")
 
 
 class GridNoteTests(ReviewCase):
