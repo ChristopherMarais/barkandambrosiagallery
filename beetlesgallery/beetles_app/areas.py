@@ -159,7 +159,7 @@ SWITCHES = (
            "taxonomy", "data", TICKED, EDITING),
     Switch(SPECIES, "Species tables", "Upload and download the accepted species and the synonyms and old names.",
            "taxonomy", "data", TICKED, SITE_TOOLS, site_tool=True),
-    Switch(LOAD_DATA, "Upload bulk facts", "Upload and load bulk facts from an edge-list CSV (.csv or .csv.gz) or a legacy release ZIP.",
+    Switch(LOAD_DATA, "Bulk upload facts", "Bulk upload and load facts from an edge-list CSV (.csv or .csv.gz) or a legacy release ZIP.",
            "taxonomy", "data", TICKED, SITE_TOOLS, site_tool=True),
     Switch(AI_IDENTIFY, "Identify with IBBI-AI", "Upload or choose a photo to identify beetles with IBBI-AI.",
            "ai", "identify", VISITORS, PUBLIC),

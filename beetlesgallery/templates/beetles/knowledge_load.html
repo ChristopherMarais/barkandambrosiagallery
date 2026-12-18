@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% load beetle_tags %}
 
-{% block title %}Upload bulk facts | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+{% block title %}Bulk upload facts | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
 <section class="max-w-4xl space-y-6" data-testid="knowledge-load-page">
   <div>
-    <h1 class="page-title">Upload bulk facts</h1>
+    <h1 class="page-title">Bulk upload facts</h1>
     <p class="page-intro">Upload an edge-list CSV (.csv or .csv.gz) or legacy knowledge-graph release ZIP.</p>
   </div>
 
@@ -43,7 +43,7 @@
       </div>
       <p id="progress-text-kg" class="text-sm text-gray-500 mt-2 text-center">Starting upload...</p>
     </div>
-    <button type="submit" id="btn-upload-bulk-facts" class="btn-primary text-sm" data-testid="submit-bulk-facts-btn">Upload bulk facts</button>
+    <button type="submit" id="btn-upload-bulk-facts" class="btn-primary text-sm" data-testid="submit-bulk-facts-btn">Bulk upload facts</button>
   </form>
 </section>
 {% endblock %}

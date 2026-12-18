@@ -1046,8 +1046,13 @@ class DataHubDescriptionStandardizationTests(SimpleTestCase):
         self.assertIn("parasite-beetle", preview)
         self.assertNotIn("parasite\u2013beetle", preview)
 
-        # Updated areas.py switch labels/descriptions
-        self.assertEqual(areas.BY_KEY[areas.LOAD_DATA].label, "Upload bulk facts")
+        # Updated areas.py switch labels/descriptions and parallel Bulk upload / Bulk update naming
+        self.assertEqual(areas.BY_KEY[areas.LOAD_DATA].label, "Bulk upload facts")
+        self.assertIn("Bulk upload facts", tax)
+        self.assertIn("Bulk update facts", tax)
+        self.assertNotIn("Upload bulk facts", tax)
+        self.assertIn("Bulk upload facts", load)
+        self.assertNotIn("Upload bulk facts", load)
         self.assertIn("morphology alignment", areas.BY_KEY[areas.TAXONOMY_DOWNLOAD].description.lower())
         self.assertIn("morphology alignment", areas.BY_KEY[areas.BULK_FACTS].description.lower())
 

@@ -16,7 +16,7 @@
 <section class="max-w-4xl space-y-6" data-testid="taxonomy-data-page">
   <div>
     <h1 class="page-title">Taxonomy data</h1>
-    <p class="page-intro max-w-2xl">Upload bulk facts, edit facts from a spreadsheet, manage species reference tables, download or upload morphology alignments, and review edit history.</p>
+    <p class="page-intro max-w-2xl">Bulk upload facts, bulk update facts from a spreadsheet, manage species reference tables, download or upload morphology alignments, and review edit history.</p>
   </div>
 
   {% if areas.load_data %}
@@ -45,7 +45,7 @@
       class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
       <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-database"></i></span>
       <span class="flex-1 min-w-0">
-        <span class="block text-sm font-semibold text-gray-900">Upload bulk facts</span>
+        <span class="block text-sm font-semibold text-gray-900">Bulk upload facts</span>
         <span class="block text-xs text-gray-500">
           Upload an edge-list CSV (.csv or .csv.gz) or legacy release ZIP.
           {% if latest_release %}Loaded: <strong>{{ latest_release.version }}</strong> ({{ latest_release.facts|digit_groups }} facts).{% endif %}
@@ -108,7 +108,7 @@
 </section>
 
 {% if areas.load_data %}
-{# --- MODAL 1: UPLOAD BULK FACTS --- #}
+{# --- MODAL 1: BULK UPLOAD FACTS --- #}
 <div id="modal-upload-bulk-facts" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="upload-bulk-facts-heading" role="dialog" aria-modal="true" data-testid="upload-bulk-facts-modal">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-upload-bulk-facts')"></div>
   <div class="flex min-h-screen items-center justify-center p-4">
@@ -116,7 +116,7 @@
       <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
         <h2 id="upload-bulk-facts-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
           <i class="fi fi-rr-database text-gray-500"></i>
-          Upload bulk facts
+          Bulk upload facts
         </h2>
         <button type="button" onclick="closeModal('modal-upload-bulk-facts')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
           <i class="fi fi-rr-cross text-lg"></i>
@@ -226,7 +226,7 @@
           </div>
 
           <div class="flex flex-wrap items-center justify-end gap-3">
-            <button type="submit" id="btn-submit-bulk-facts" class="btn-primary" data-testid="submit-bulk-facts-btn" {% if active_load_job %}disabled{% endif %}>Upload bulk facts</button>
+            <button type="submit" id="btn-submit-bulk-facts" class="btn-primary" data-testid="submit-bulk-facts-btn" {% if active_load_job %}disabled{% endif %}>Bulk upload facts</button>
           </div>
         </form>
 
@@ -892,7 +892,7 @@
       }
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Upload bulk facts';
+        submitBtn.textContent = 'Bulk upload facts';
       }
 
       function tick() {
