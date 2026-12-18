@@ -2219,18 +2219,19 @@ def stream_updates(request):
         }
 
     # --- C. UPDATE BATCHES ---
-    upd_filter = ~Q(status__in=FINAL_STATES) | Q(updated_at__gte=recent_cutoff)
-    if tracked_updates:
-        upd_filter |= Q(id__in=tracked_updates)
-    updates = UpdateBatch.objects.filter(uploaded_by=request.user).filter(upd_filter).order_by('-created_at')
+    if has_area(request.user, UPDATE):
+        upd_filter = ~Q(status__in=FINAL_STATES) | Q(updated_at__gte=recent_cutoff)
+        if tracked_updates:
+            upd_filter |= Q(id__in=tracked_updates)
+        updates = UpdateBatch.objects.filter(uploaded_by=request.user).filter(upd_filter).order_by('-created_at')
 
-    for batch in updates:
-        data[f"update_{batch.id}"] = {
-            "status": batch.status,
-            "status_display": batch.get_status_display(),
-            "report_url": batch.report_file.url if batch.report_file else None,
-            "error_message": batch.error_message,
-        }
+        for batch in updates:
+            data[f"update_{batch.id}"] = {
+                "status": batch.status,
+                "status_display": batch.get_status_display(),
+                "report_url": batch.report_file.url if batch.report_file else None,
+                "error_message": batch.error_message,
+            }
 
     return JsonResponse(data)
 
