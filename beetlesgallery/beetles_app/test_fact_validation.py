@@ -218,7 +218,8 @@ class FactValidationWorkflowTests(KnowledgeCase):
         ro_panel = self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"}).content.decode("utf-8")
         self.assertIn('data-testid="fact-validated-badge"', ro_panel)
         self.assertIn("kg-validated-badge", ro_panel)
-        self.assertIn("curator@…", ro_panel)
+        self.assertIn("Validated by curator", ro_panel)
+        self.assertNotIn("curator@…", ro_panel)
         self.assertNotIn("curator@example.org", ro_panel)
         self.assertNotIn('data-testid="fact-validate-btn"', ro_panel)
         self.assertNotIn("data-fact-validate=", ro_panel)
@@ -230,7 +231,8 @@ class FactValidationWorkflowTests(KnowledgeCase):
         # Read-only Fact Card shows the green Validated status pill without editor action bar
         ro_card = self.client.get(reverse("fact_card", args=["f1"])).content.decode("utf-8")
         self.assertIn('data-testid="fact-card-validated-pill"', ro_card)
-        self.assertIn("curator@…", ro_card)
+        self.assertIn("Validated by curator", ro_card)
+        self.assertNotIn("curator@…", ro_card)
         self.assertNotIn("curator@example.org", ro_card)
         self.assertNotIn('data-testid="fact-validate-bar"', ro_card)
 
@@ -256,7 +258,7 @@ class FactValidationWorkflowTests(KnowledgeCase):
         after = edits.put_on([KnowledgeFact.objects.get(pk="f1")], fact="f1")[0]
         self.assertIsNotNone(after.validated)
         self.assertTrue(after.is_validated)
-        self.assertEqual(after.validated_by_name, "curator@…")
+        self.assertEqual(after.validated_by_name, "curator")
 
     def test_validating_supersedes_prior_flags_and_undo_restores_them(self):
         # Flag f1 BEFORE validation
