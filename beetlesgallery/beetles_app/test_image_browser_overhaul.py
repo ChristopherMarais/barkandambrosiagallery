@@ -242,6 +242,8 @@ class ImageBrowserToolbarAndThemeTests(PageBehaviourCase):
 
         top_actions = html[top_actions_idx:top_nav_idx]
         self.assertIn('data-testid="gallery-top-count"', top_actions)
+        self.assertIn('data-testid="select-page-btn"', top_actions)
+        self.assertIn("Select page", top_actions)
         self.assertIn('data-testid="download-selected"', top_actions)
         self.assertIn('data-testid="download-all"', top_actions)
         self.assertIn("Deselect all", top_actions)
@@ -260,9 +262,164 @@ class ImageBrowserToolbarAndThemeTests(PageBehaviourCase):
         self.assertLess(bottom_nav.index("pagination-nav"), bottom_nav.index('data-testid="gallery-bottom-count"'))
 
         bottom_actions = html[bottom_actions_idx:]
+        self.assertIn('data-testid="select-page-btn-bottom"', bottom_actions)
         self.assertIn('data-testid="download-selected"', bottom_actions)
         self.assertIn('data-testid="download-all"', bottom_actions)
         self.assertIn("Deselect all", bottom_actions)
+
+    def test_select_page_button_hidden_on_empty_results_and_visible_for_all_users(self):
+        # Visible for anonymous, basic user, and superuser when matches exist; omitted when 0 matches
+        for actor in (None, self.user, self.superuser):
+            self.client.logout()
+            if actor is not None:
+                self.client.force_login(actor)
+            non_empty = self.client.get(
+                "/beetles/?per_page=10", HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+            ).content.decode()
+            self.assertIn('data-testid="select-page-btn"', non_empty)
+            self.assertIn('data-testid="select-page-btn-bottom"', non_empty)
+
+            empty = self.client.get(
+                "/beetles/?q=definitely-no-matching-beetle-xyz", HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+            ).content.decode()
+            self.assertNotIn('data-testid="select-page-btn"', empty)
+            self.assertNotIn('data-testid="select-page-btn-bottom"', empty)
+
+    def test_select_page_runtime_toggles_download_and_assign_selection(self):
+        import json
+        import shutil
+        import subprocess
+
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+
+        src = (TEMPLATES / "image_browser.html").read_text(encoding="utf-8")
+        start = src.index("// --- 4. Selection Persistence (Existing Logic) ---")
+        end = src.index("// --- 5. Copy a record id:")
+        sel_js = src[start:end]
+
+        probe = r"""
+        const store = {};
+        const sessionStorage = {
+          getItem: (k) => (k in store ? store[k] : null),
+          setItem: (k, v) => { store[k] = String(v); },
+        };
+        const digitGroupsText = (n) => String(n);
+        const makeClassList = (initial = []) => {
+          const s = new Set(initial);
+          return {
+            add: (...c) => c.forEach(x => s.add(x)),
+            remove: (...c) => c.forEach(x => s.delete(x)),
+            toggle: (c, force) => { if (force === undefined) { s.has(c) ? s.delete(c) : s.add(c); } else if (force) s.add(c); else s.delete(c); },
+            contains: (c) => s.has(c),
+          };
+        };
+        const makeCheckbox = (id, assetId) => ({
+          value: id,
+          checked: false,
+          assetId,
+          classList: makeClassList(['row-select']),
+          hasAttribute: (a) => a === 'data-assign-checkbox' && Boolean(assetId),
+          getAttribute: (a) => (a === 'data-image-asset-id' ? assetId : null),
+        });
+        let pageCheckboxes = [
+          makeCheckbox('b1', 'a1'), makeCheckbox('b1', 'a1'),
+          makeCheckbox('b2', 'a2'), makeCheckbox('b2', 'a2'),
+          makeCheckbox('b3', 'a3'), makeCheckbox('b3', 'a3'),
+        ];
+        const selectLabel = { textContent: 'Select page' };
+        const selectBtn = {
+          classList: makeClassList(['select-page-btn']),
+          attrs: { 'aria-pressed': 'false' },
+          setAttribute(k, v) { this.attrs[k] = v; },
+          querySelector(sel) { return sel === '.select-page-label' ? selectLabel : null; },
+          closest(sel) { return sel.includes('.select-page-btn') ? this : null; },
+        };
+        const clearBtn = {
+          classList: makeClassList(['clear-selection-btn', 'hidden']),
+          closest(sel) { return sel.includes('.clear-selection-btn') ? this : null; },
+        };
+        const downloadBtn = { disabled: true };
+        const countSpan = { textContent: '0' };
+        const listeners = {};
+        const document = {
+          addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+          getElementById(id) { return id === 'global-selection-count' ? countSpan : null; },
+          querySelectorAll(sel) {
+            if (sel === '#gallery-results-container .row-select' || sel === '.row-select') return pageCheckboxes;
+            if (sel === '.select-page-btn') return [selectBtn];
+            if (sel === '.selected-count') return [countSpan];
+            if (sel === '.download-selected-btn') return [downloadBtn];
+            if (sel === '.clear-selection-btn, #clear-selection-btn') return [clearBtn];
+            return [];
+          },
+        };
+        const trackedAssets = {};
+        const window = {
+          _trackAssignCheckbox(cb) {
+            if (cb.checked && cb.assetId) trackedAssets[cb.value] = cb.assetId;
+            else delete trackedAssets[cb.value];
+          },
+          _clearAssignSelection() {
+            Object.keys(trackedAssets).forEach(k => delete trackedAssets[k]);
+          },
+          _syncAssignSelectionUI() {},
+        };
+        """ + sel_js + r"""
+        const click = (target) => (listeners.click || []).forEach(fn => fn({ target, preventDefault() {} }));
+        const change = (target) => (listeners.change || []).forEach(fn => fn({ target }));
+
+        // 1. Initial state
+        const s0 = { label: selectLabel.textContent, pressed: selectBtn.attrs['aria-pressed'], count: countSpan.textContent, dlDisabled: downloadBtn.disabled };
+
+        // 2. Click Select page -> selects all 3 unique beetles + tracks asset IDs
+        click(selectBtn);
+        const s1 = { label: selectLabel.textContent, pressed: selectBtn.attrs['aria-pressed'], count: countSpan.textContent, dlDisabled: downloadBtn.disabled, clearHidden: clearBtn.classList.contains('hidden'), assets: Object.assign({}, trackedAssets), allChecked: pageCheckboxes.every(c => c.checked) };
+
+        // 3. Untick 1 beetle -> 2 left, button reverts to Select page
+        pageCheckboxes[2].checked = false;
+        change(pageCheckboxes[2]);
+        const s2 = { label: selectLabel.textContent, pressed: selectBtn.attrs['aria-pressed'], count: countSpan.textContent, assets: Object.assign({}, trackedAssets) };
+
+        // 4. Click Select page again -> re-selects the unticked one (back to 3)
+        click(selectBtn);
+        const s3 = { label: selectLabel.textContent, pressed: selectBtn.attrs['aria-pressed'], count: countSpan.textContent, assets: Object.assign({}, trackedAssets) };
+
+        // 5. Simulate moving to page 2 while page 1 stays selected, select page 2, then deselect only page 2
+        pageCheckboxes = [makeCheckbox('b4', 'a4'), makeCheckbox('b4', 'a4')];
+        updateUI();
+        const s4_before = { label: selectLabel.textContent, pressed: selectBtn.attrs['aria-pressed'], count: countSpan.textContent };
+        click(selectBtn);
+        const s4_after = { label: selectLabel.textContent, pressed: selectBtn.attrs['aria-pressed'], count: countSpan.textContent, assets: Object.assign({}, trackedAssets) };
+        click(selectBtn);
+        const s5_deselect_p2 = { label: selectLabel.textContent, pressed: selectBtn.attrs['aria-pressed'], count: countSpan.textContent, assets: Object.assign({}, trackedAssets) };
+
+        process.stdout.write(JSON.stringify({ s0, s1, s2, s3, s4_before, s4_after, s5_deselect_p2 }));
+        """
+        run = subprocess.run([node, "-e", probe], check=True, capture_output=True, text=True)
+        out = json.loads(run.stdout)
+        self.assertEqual(out["s0"], {"label": "Select page", "pressed": "false", "count": "0", "dlDisabled": True})
+        self.assertEqual(out["s1"]["label"], "Deselect page")
+        self.assertEqual(out["s1"]["pressed"], "true")
+        self.assertEqual(out["s1"]["count"], "3")
+        self.assertFalse(out["s1"]["dlDisabled"])
+        self.assertFalse(out["s1"]["clearHidden"])
+        self.assertTrue(out["s1"]["allChecked"])
+        self.assertEqual(out["s1"]["assets"], {"b1": "a1", "b2": "a2", "b3": "a3"})
+        self.assertEqual(out["s2"]["label"], "Select page")
+        self.assertEqual(out["s2"]["pressed"], "false")
+        self.assertEqual(out["s2"]["count"], "2")
+        self.assertEqual(out["s2"]["assets"], {"b1": "a1", "b3": "a3"})
+        self.assertEqual(out["s3"]["label"], "Deselect page")
+        self.assertEqual(out["s3"]["count"], "3")
+        self.assertEqual(out["s4_before"], {"label": "Select page", "pressed": "false", "count": "3"})
+        self.assertEqual(out["s4_after"]["label"], "Deselect page")
+        self.assertEqual(out["s4_after"]["count"], "4")
+        self.assertEqual(out["s4_after"]["assets"], {"b1": "a1", "b2": "a2", "b3": "a3", "b4": "a4"})
+        self.assertEqual(out["s5_deselect_p2"]["label"], "Select page")
+        self.assertEqual(out["s5_deselect_p2"]["count"], "3")
+        self.assertEqual(out["s5_deselect_p2"]["assets"], {"b1": "a1", "b2": "a2", "b3": "a3"})
 
     def test_image_browser_title_single_loading_overlay_and_dark_grey_ticks(self):
         html = self.client.get("/beetles/").content.decode()

@@ -7,6 +7,12 @@
          </div>
 
          <div class="flex flex-wrap items-center gap-3">
+            {% if beetles %}
+              <button type="button" class="select-page-btn btn-secondary text-sm" data-testid="select-page-btn" aria-pressed="false">
+                <i class="fi fi-rr-list-check text-sm" aria-hidden="true"></i>
+                <span class="select-page-label">Select page</span>
+              </button>
+            {% endif %}
             {% include "beetles/includes/_gallery_download_buttons.html" with form_suffix="selected" %}
             {% if total_matches > 0 and request.user.is_authenticated %}
                 {% include "beetles/includes/_gallery_download_buttons.html" with form_suffix="all" %}
@@ -236,6 +242,12 @@
     </div>
 
     <div class="w-full max-w-7xl mx-auto flex flex-wrap items-center gap-3 mt-4" data-testid="gallery-bottom-actions">
+         {% if beetles %}
+           <button type="button" class="select-page-btn btn-secondary text-sm" data-testid="select-page-btn-bottom" aria-pressed="false">
+             <i class="fi fi-rr-list-check text-sm" aria-hidden="true"></i>
+             <span class="select-page-label">Select page</span>
+           </button>
+         {% endif %}
          {% include "beetles/includes/_gallery_download_buttons.html" with form_suffix="selected" menu_up=True %}
          {% if total_matches > 0 and request.user.is_authenticated %}
              {% include "beetles/includes/_gallery_download_buttons.html" with form_suffix="all" menu_up=True %}
