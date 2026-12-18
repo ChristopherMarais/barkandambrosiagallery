@@ -38,16 +38,7 @@
   </form>
 
   <h2 class="section-heading">How to fill it in</h2>
-  <dl class="kg-how-to">
-    <div><dt>Correct</dt><dd>Change the cells <b>what</b>, <b>how</b>, <b>group</b> or <b>sex</b>. An empty cell changes nothing; write CLEAR to empty one.</dd></div>
-    <div><dt>Remove</dt><dd>Write <b>remove</b> in the column <b>action</b>. Deleting a row does nothing.</dd></div>
-    <div><dt>Add a source</dt><dd>Fill in <b>source</b> (a DOI or web address), <b>page</b>, and for a source that is new here the full <b>citation</b>.</dd></div>
-    <div><dt>Add a fact</dt><dd>Use a new row and leave <b>fact_id</b> and <b>check</b> empty. Fill in <b>taxon</b>, <b>kind</b>, <b>what</b> and a source. The kinds are: {{ kinds|join:", " }}.</dd></div>
-    <div><dt>Morphology</dt><dd><b>group</b> is the body part, <b>how</b> the character, and <b>what</b> what it is like: frons, shape, flat.</dd></div>
-    <div><dt>Once</dt><dd>A sheet can be used once. To go on after applying it, download a new one.</dd></div>
-    <div><dt>Leave alone</dt><dd><b>fact_id</b>, <b>check</b>, <b>works</b> and <b>statement</b>. Rows you do not change are skipped.</dd></div>
-    <div><dt>Excel</dt><dd>Save as “CSV UTF-8 (Comma delimited)”. Write a range as “4.5 to 5”, because Excel makes a date of 4-5. At most {{ max_changes|digit_groups }} updates in one file.</dd></div>
-  </dl>
+  {% include "beetles/includes/bulk_update_facts_columns_help.html" with kinds=kinds max_changes=max_changes %}
 
   {% if uploads %}
   <h2 class="section-heading mt-8">Earlier uploads</h2>

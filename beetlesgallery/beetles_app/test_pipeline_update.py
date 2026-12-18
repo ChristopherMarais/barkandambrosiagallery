@@ -105,7 +105,7 @@ class ProcessSingleUpdateTests(PageBehaviourCase):
             beetle,
             resolution_in_ppmm="12.34565", image_has_multiple_individuals="yes", is_validated="True",
             bbox_x="0.25", bbox_y="0.5", bbox_width="0.125", bbox_height="0.2", bbox_is_validated="true",
-            specimen_sex="F?",
+            specimen_sex="f",
         ))
 
         beetle = fresh(beetle)
@@ -114,7 +114,15 @@ class ProcessSingleUpdateTests(PageBehaviourCase):
         self.assertIs(beetle.image_asset.is_validated, True)
         self.assertEqual((beetle.bbox_x, beetle.bbox_y, beetle.bbox_width, beetle.bbox_height), (0.25, 0.5, 0.125, 0.2))
         self.assertIs(beetle.bbox_is_validated, True)
-        self.assertEqual(beetle.specimen_sex, "F?", "sex is stored as written, without validation")
+        self.assertEqual(beetle.specimen_sex, "Female", "valid sex shorthand is normalized")
+
+    def test_invalid_specimen_sex_is_rejected(self):
+        beetle = make_beetle(specimen_sex="Male")
+
+        batch = self.run_rows(download_row(beetle, specimen_sex="F?"))
+
+        self.assertFailed(batch, "Row 2: specimen_sex 'F?' must be M, Male, F, or Female (or CLEAR).")
+        self.assertEqual(fresh(beetle).specimen_sex, "Male")
 
     def test_dates_are_applied_and_unchanged_dates_are_kept(self):
         dated = make_beetle(image=make_image(image_date_taken=date(2020, 1, 1)))
@@ -203,15 +211,15 @@ class ProcessSingleUpdateTests(PageBehaviourCase):
             ("+", self.staff, f"Created via Batch {batch.id}"),
         )
 
-    def test_soft_deleted_record_is_still_updated_and_stays_deleted(self):
+    def test_soft_deleted_record_is_rejected(self):
         beetle = make_beetle(collection_country="USA")
         beetle.delete()
 
         batch = self.run_rows(download_row(beetle, collection_country="Peru"))
 
+        self.assertFailed(batch, f"Row 2: Record ID '{beetle.id}' not found.")
         beetle = fresh(beetle)
-        self.assertEqual(batch.status, UpdateBatch.Status.APPLIED)
-        self.assertEqual(beetle.collection_country, "Peru")
+        self.assertEqual(beetle.collection_country, "USA")
         self.assertTrue(beetle.is_deleted)
 
     # --- invalid input: the batch fails and nothing is written --------------
@@ -246,7 +254,7 @@ class ProcessSingleUpdateTests(PageBehaviourCase):
         # A value the column cannot hold gets past the row checks and fails in the database.
         batch = self.run_rows(
             download_row(first, collection_country="Peru"),
-            download_row(second, collection_country="Peru", specimen_sex="x" * 60),
+            download_row(second, collection_country="x" * 120),
         )
 
         self.assertFailed(batch, "Database error during apply")

@@ -36,8 +36,21 @@ class MediaCachePolicyTests(SimpleTestCase):
             self.assertEqual(media_cache_control(path), PRIVATE_YEAR, path)
             self.assertEqual(media_cache_control("/" + path), PRIVATE_YEAR, path)
 
+    def test_private_download_upload_and_log_media_are_never_cached(self):
+        for path in (
+            "downloads/results/2026/12/export.zip",
+            "downloads/export.zip",
+            "upload_error_logs/import_errors_1.txt",
+            "uploads/staging/batch.csv",
+            "updates/staging/update.csv",
+            "prediction_uploads/preds.csv",
+            "tmp_uploads/part.bin",
+        ):
+            self.assertEqual(media_cache_control(path), "private, no-store", path)
+            self.assertEqual(media_cache_control("/" + path), "private, no-store", path)
+
     def test_other_media_keeps_the_thirty_day_cache(self):
-        for path in ("downloads/export.zip", "uploads/photo.jpg", "reference/valid_species.csv"):
+        for path in ("reference/valid_species.csv", "thumbs/beetle.jpg"):
             self.assertEqual(media_cache_control(path), "public, max-age=2592000, immutable", path)
 
     def test_hashed_static_files_cache_for_a_year_and_others_for_five_minutes(self):

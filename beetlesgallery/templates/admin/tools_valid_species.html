@@ -34,20 +34,20 @@
       <table>
         {{ form.as_table }}
       </table>
-      <p class="help">The CSV must contain these headers:</p>
+      <p class="help"><strong>Formatting rules:</strong> Upload a comma-delimited UTF-8 CSV (up to 100 MB) using the exact case-sensitive headers below. Uploading replaces the active accepted species table, archives the previous CSV automatically, and re-links all specimen records.</p>
       <ul class="help" data-testid="required-headers">
-        <li><code>valid_species_id</code></li>
-        <li><code>scientificName</code></li>
-        <li><code>scientificNameAuthority</code></li>
-        <li><code>subfamily</code></li>
-        <li><code>tribe</code></li>
-        <li><code>subtribe</code></li>
-        <li><code>genus</code></li>
-        <li><code>species</code></li>
-        <li><code>subspecies</code></li>
-        <li><code>authority</code></li>
-        <li><code>authorityYear</code></li>
-        <li><code>originalGenus</code></li>
+        <li><code>valid_species_id</code> (<strong>required</strong>): unique stable ID for each accepted species (rows with a blank ID are skipped).</li>
+        <li><code>scientificName</code>: accepted scientific name without authority (e.g. <code>Ips typographus</code>).</li>
+        <li><code>scientificNameAuthority</code>: accepted scientific name with author and year (e.g. <code>Ips typographus (Linnaeus, 1758)</code>).</li>
+        <li><code>subfamily</code>: subfamily rank name.</li>
+        <li><code>tribe</code>: tribe rank name.</li>
+        <li><code>subtribe</code>: optional subtribe rank name (leave blank if none).</li>
+        <li><code>genus</code>: accepted genus name.</li>
+        <li><code>species</code>: accepted species epithet.</li>
+        <li><code>subspecies</code>: optional subspecies epithet (leave blank if none).</li>
+        <li><code>authority</code>: taxonomic author name(s).</li>
+        <li><code>authorityYear</code>: 4-digit year of original publication.</li>
+        <li><code>originalGenus</code>: genus of original description (blank if unchanged).</li>
       </ul>
       <input type="submit" class="default" value="Publish">
     </form>
