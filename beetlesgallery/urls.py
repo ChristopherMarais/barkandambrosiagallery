@@ -220,6 +220,7 @@ urlpatterns = [
     path('game/api/warm/', game_views.game_warm_others, name='game_warm'),
     path('game/checked/', game_views.game_checked_page, name='game_checked'),
     path('game/history/', game_views.game_history, name='game_history'),
+    path('game/history/review/<str:mode>/<int:anchor_id>/', game_views.game_sitting_review, name='game_sitting_review'),
     path('game/api/report-item/', game_views.game_report_item, name='game_report_item'),
     path('game/staff/unlocks/', game_views.game_staff_unlocks, name='game_staff_unlocks'),
     path('game/leaderboard/', game_views.game_leaderboard, name='game_leaderboard'),

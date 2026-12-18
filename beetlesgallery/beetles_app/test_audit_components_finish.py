@@ -100,9 +100,8 @@ class ButtonRoleTests(SimpleTestCase):
         self.assertIn("btn-main", opening_tag(source, ">Search</button>"))
 
     def test_one_main_button_on_the_game_pages(self):
-        for name in ("beetles/game_home.html", "beetles/game_round_review.html"):
-            with self.subTest(name=name):
-                self.assertEqual(template(name).count("btn-main"), 1)
+        self.assertEqual(template("beetles/game_home.html").count("btn-main"), 1)
+        self.assertEqual(template("beetles/game_round_review.html").count("btn-main"), 0)
 
     def test_account_forms_use_the_house_buttons(self):
         self.assertIn("btn-primary", opening_tag(template("accounts/signin.html"), 'value="Sign in"'))
@@ -115,11 +114,12 @@ class BackLinkTests(SimpleTestCase):
     """site-back: a small "<- Parent page" link above the title, never a bare chevron beside it."""
 
     def test_no_bare_chevron_beside_a_title(self):
-        for name in ("beetles/game_report.html", "beetles/game_round_review.html"):
-            with self.subTest(name=name):
-                source = template(name)
-                self.assertNotIn("fi-rr-angle-left", source)
-                self.assertIn('{% include "beetles/includes/back_link.html"', source)
+        report = template("beetles/game_report.html")
+        self.assertNotIn("fi-rr-angle-left", report)
+        self.assertIn('{% include "beetles/includes/back_link.html"', report)
+        review = template("beetles/game_round_review.html")
+        self.assertNotIn("fi-rr-angle-left", review)
+        self.assertNotIn("back_link.html", review)
 
     def test_every_back_link_is_the_shared_one(self):
         hand_made = re.compile(r'<a href="[^"]*" class="inline-block py-2 text-sm text-gray-500 hover:text-gray-800">&larr;')

@@ -229,6 +229,10 @@
   justify-content: space-between;
 }
 
+.gem-losses-foot [data-recap-losses-close] {
+  margin-left: auto;
+}
+
 .gem-report-link {
   font-size: 0.875rem;
   color: #4b5563;

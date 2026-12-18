@@ -813,7 +813,9 @@ def game_player_report(request, user_id):
 
 @area_required(GAME_HISTORY)
 def game_round_review(request, round_id):
-    """Feedback on a finished round: each answer next to what the database says."""
+    """Feedback on a finished round (plus any merged non-classic modes from the same Mixed sitting)."""
+    from . import game_session_review
+
     rnd = get_object_or_404(GameRound, id=round_id)
     if rnd.player != request.user and not request.user.is_staff:
         raise Http404("No such round")
@@ -821,14 +823,58 @@ def game_round_review(request, round_id):
         return redirect("game_play", mode=rnd.mode)
     # opened from History filtered to one game (#574): a mixed session shows that game's answers only
     only = request.GET.get("game") if request.GET.get("game") in game_levels.GAMES else ""
-    feedback = game_feedback.round_feedback(rnd, mode=only, viewer=request.user)
+    feedback = game_session_review.round_session_feedback(rnd, mode=only, viewer=request.user)
     return render(request, "beetles/game_round_review.html", {
-        "round": rnd, "only": only, "only_label": game_levels.GAME_NAMES.get(only, ""),
+        "round": rnd,
+        "only": only,
+        "only_label": game_levels.GAME_NAMES.get(only, ""),
+        "show_all_url": reverse("game_round_review", args=[rnd.id]),
+        "review_subtitle": feedback.get("subtitle_label") or GAME_NAMES.get(rnd.mode, ""),
+        "review_finished_at": feedback.get("finished_at") or rnd.finished_at,
+        "has_extra_modes": bool(feedback.get("has_extra_modes")),
+        "has_non_beetle": bool(feedback.get("has_non_beetle")),
+        "show_mode_pills": len(feedback.get("modes_present") or set()) > 1,
         "feedback": feedback,
         "feedback_json": feedback["items"],
         "is_self": rnd.player == request.user,
         "reasons": roi_reports.REASONS,
         # curators who may validate can open a verified beetle in the annotator, to un-validate or correct it (#380)
+        "can_revoke": has_area(request.user, BOXES) and has_area(request.user, VALIDATE),
+    })
+
+
+@area_required(GAME_HISTORY)
+@require_GET
+def game_sitting_review(request, mode, anchor_id):
+    """Full visual review for a standalone non-classic sitting (Aspect, Morphology Map/Picker, Fact Check)."""
+    from . import game_history_filters as filters
+    from . import game_history_unified as unified
+    from . import game_session_review
+
+    if mode not in unified.NON_CLASSIC_MODES:
+        raise Http404("No such sitting")
+    raw_only = request.GET.get("game") or ""
+    only = raw_only if raw_only in unified.NON_CLASSIC_MODES else ""
+    feedback = game_session_review.sitting_session_feedback(
+        request.user, mode, anchor_id, only=only, viewer=request.user,
+    )
+    if feedback is None:
+        raise Http404("No such sitting")
+    show_only = only if (only and len(feedback.get("all_modes") or set()) > 1) else ""
+    return render(request, "beetles/game_round_review.html", {
+        "round": None,
+        "only": show_only,
+        "only_label": filters.game_name(show_only),
+        "show_all_url": reverse("game_sitting_review", args=[mode, anchor_id]),
+        "review_subtitle": feedback.get("subtitle_label") or filters.game_name(mode),
+        "review_finished_at": feedback.get("finished_at"),
+        "has_extra_modes": True,
+        "has_non_beetle": bool(feedback.get("has_non_beetle")),
+        "show_mode_pills": len(feedback.get("modes_present") or set()) > 1,
+        "feedback": feedback,
+        "feedback_json": feedback["items"],
+        "is_self": True,
+        "reasons": roi_reports.REASONS,
         "can_revoke": has_area(request.user, BOXES) and has_area(request.user, VALIDATE),
     })
 

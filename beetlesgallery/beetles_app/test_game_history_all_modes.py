@@ -257,7 +257,7 @@ class AllEightModesFilterTests(AllModesHistoryCase):
 
     def test_orientation_filter_verdicts_points_skips_and_summary(self):
         base = timezone.now().replace(microsecond=0)
-        self.orient_answer(choice="dorsal", expected="dorsal", correct=True, points=2.0, when=base)
+        first = self.orient_answer(choice="dorsal", expected="dorsal", correct=True, points=2.0, when=base)
         self.orient_answer(choice="lateral", expected="dorsal", correct=False, points=-4.5, when=base + timedelta(seconds=10))
         self.orient_answer(choice="ventral", expected="", kind=OrientGameAnswer.Kind.OPEN, correct=None, points=1.0, when=base + timedelta(seconds=20))
         self.orient_answer(choice="unclear", expected="", kind=OrientGameAnswer.Kind.OPEN, correct=None, points=0.0, when=base + timedelta(seconds=30))
@@ -270,7 +270,8 @@ class AllEightModesFilterTests(AllModesHistoryCase):
         self.assertEqual(s.labelled, 4)  # skip excluded
         self.assertAlmostEqual(s.points, -1.5)
         self.assertEqual(s.games_label, "Aspect")
-        self.assertIsNone(s.review_url)
+        expected_review_url = reverse("game_sitting_review", args=["orient", first.pk]) + "?game=orient"
+        self.assertEqual(s.review_url, expected_review_url)
         self.assertEqual(
             [(r["verdict"], r["headline"]) for r in s.review_rows],
             [
@@ -282,7 +283,8 @@ class AllEightModesFilterTests(AllModesHistoryCase):
             ],
         )
         html = res.content.decode()
-        self.assertIn('data-testid="session-header-static"', html)
+        self.assertNotIn('data-testid="session-header-static"', html)
+        self.assertIn(f'href="{expected_review_url}"', html)
         self.assertIn('data-testid="game-summary"', html)
         self.assertIn("Aspect all time: 50% accuracy", html)
         self.assertNotIn("rv-pill", html)  # single-mode filter hides pill

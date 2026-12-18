@@ -54,8 +54,7 @@ class ThemeButtonTests(SimpleTestCase):
         for name, marker in (("beetles/image_browser.html", ">Search</button>"),
                              ("beetles/tool_classify.html", 'data-testid="classify-button"'),
                              ("beetles/game_home.html", 'data-testid="play"'),
-                             ("beetles/bulk_validate.html", 'data-testid="validate-selected"'),
-                             ("beetles/game_round_review.html", ">Keep playing</a>")):
+                             ("beetles/bulk_validate.html", 'data-testid="validate-selected"')):
             with self.subTest(name=name, marker=marker):
                 self.assertIn("btn-main", opening_tag(template(name), marker))
 

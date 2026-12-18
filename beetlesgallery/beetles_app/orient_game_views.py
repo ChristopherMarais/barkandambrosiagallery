@@ -32,7 +32,7 @@ from . import (
     orient_game_scores,
 )
 from . import orient_game_rules as rules
-from .areas import ANNOTATE, GAME_FLAG, GAME_PLAY, VALIDATE, area_required
+from .areas import ANNOTATE, GAME_FLAG, GAME_HISTORY, GAME_PLAY, VALIDATE, area_required
 from .knowledge_people import Refused
 from .models import Beetles, ImageLock, OrientGameAnswer, OrientReview
 
@@ -257,7 +257,7 @@ def report_image(request):
     return JsonResponse(out)
 
 
-@area_required(GAME_PLAY)
+@area_required((GAME_PLAY, GAME_HISTORY))
 @require_GET
 def crop(request, row_id, size):
     """Serve one specimen crop belonging strictly to ``request.user``'s own OrientGameAnswer row."""
