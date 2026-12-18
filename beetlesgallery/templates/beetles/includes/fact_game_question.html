@@ -19,12 +19,14 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
     </div>
     <div class="fg-side fg-play-main">
       <div class="fg-side-body">
-        <fieldset class="fg-options">
-          <legend class="fg-legend">Does the source state this? Answer from memory.</legend>
-          <label class="fg-option"><input type="radio" name="pick" value="yes"><span>Yes, this holds</span><kbd class="kbd" aria-hidden="true">1</kbd></label>
-          <label class="fg-option"><input type="radio" name="pick" value="no"><span>No, that is not right</span><kbd class="kbd" aria-hidden="true">2</kbd></label>
-        </fieldset>
-        <p class="fg-error" role="alert" hidden></p>
+        <div class="fg-side-content">
+          <fieldset class="fg-options">
+            <legend class="fg-legend">Does the source state this? Answer from memory.</legend>
+            <label class="fg-option"><input type="radio" name="pick" value="yes"><span>Yes, this holds</span><kbd class="kbd" aria-hidden="true">1</kbd></label>
+            <label class="fg-option"><input type="radio" name="pick" value="no"><span>No, that is not right</span><kbd class="kbd" aria-hidden="true">2</kbd></label>
+          </fieldset>
+          <p class="fg-error" role="alert" hidden></p>
+        </div>
       </div>
       <div class="fg-side-footer">
         <div class="fg-actions fg-actions-bar">
@@ -54,20 +56,22 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
     </div>
     <div class="fg-side fg-play-main">
       <div class="fg-side-body">
-        <p class="fg-source-reminder" role="alert" data-fg="source-reminder" data-testid="fg-source-reminder" hidden></p>
-        <fieldset class="fg-options" data-testid="fg-mcq-options" data-fg-source-locked="1">
-          <legend class="fg-legend">Which of these does the source state?</legend>
-          {% for opt in q.options %}
-          <label class="fg-option" data-testid="fg-opt-{{ opt.index }}"><input type="radio" name="pick" value="opt:{{ opt.index }}"><span><i>{{ opt.species }}</i>{% if opt.sex %} ({{ opt.sex }}){% endif %} {{ opt.relation }} {% if opt.italic %}<i>{{ opt.value }}</i>{% else %}{{ opt.value }}{% endif %}</span><kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd></label>
-          {% endfor %}
-          <label class="fg-option fg-option-none" data-testid="fg-opt-none"><input type="radio" name="pick" value="none"><span>None of the above are in the source</span><kbd class="kbd" aria-hidden="true">{{ q.options|length|add:1 }}</kbd></label>
-          <div class="fg-else" data-fg="else" hidden>
-            <label class="fg-sr" for="fg-text">What does it say instead?</label>
-            <input type="text" id="fg-text" name="text" maxlength="300" autocomplete="off" placeholder="What does it say instead? (optional)">
-            <p class="fg-hint">Choosing this on one of our facts flags the fact and source for editor review.</p>
-          </div>
-        </fieldset>
-        <p class="fg-error" role="alert" hidden></p>
+        <div class="fg-side-content">
+          <p class="fg-source-reminder" role="alert" data-fg="source-reminder" data-testid="fg-source-reminder" hidden></p>
+          <fieldset class="fg-options" data-testid="fg-mcq-options" data-fg-source-locked="1">
+            <legend class="fg-legend">Which of these does the source state?</legend>
+            {% for opt in q.options %}
+            <label class="fg-option" data-testid="fg-opt-{{ opt.index }}"><input type="radio" name="pick" value="opt:{{ opt.index }}"><span><i>{{ opt.species }}</i>{% if opt.sex %} ({{ opt.sex }}){% endif %} {{ opt.relation }} {% if opt.italic %}<i>{{ opt.value }}</i>{% else %}{{ opt.value }}{% endif %}</span><kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd></label>
+            {% endfor %}
+            <label class="fg-option fg-option-none" data-testid="fg-opt-none"><input type="radio" name="pick" value="none"><span>None of the above are in the source</span><kbd class="kbd" aria-hidden="true">{{ q.options|length|add:1 }}</kbd></label>
+            <div class="fg-else" data-fg="else" hidden>
+              <label class="fg-sr" for="fg-text">What does it say instead?</label>
+              <input type="text" id="fg-text" name="text" maxlength="300" autocomplete="off" placeholder="What does it say instead? (optional)">
+              <p class="fg-hint">Choosing this on one of our facts flags the fact and source for editor review.</p>
+            </div>
+          </fieldset>
+          <p class="fg-error" role="alert" hidden></p>
+        </div>
       </div>
       <div class="fg-side-footer">
         <div class="fg-actions fg-actions-bar">
@@ -100,20 +104,22 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
     </div>
     <div class="fg-side fg-play-main">
       <div class="fg-side-body">
-        <p class="fg-source-reminder" role="alert" data-fg="source-reminder" data-testid="fg-source-reminder" hidden></p>
-        <fieldset class="fg-options" data-fg-source-locked="1">
-          <legend class="fg-legend">What does the source say?</legend>
-          <label class="fg-option"><input type="radio" name="pick" value="yes"><span>Yes, it says this</span><kbd class="kbd" aria-hidden="true">1</kbd></label>
-          <label class="fg-option"><input type="radio" name="pick" value="no"><span>No, it says something else</span><kbd class="kbd" aria-hidden="true">2</kbd></label>
-          <div class="fg-else" data-fg="else" hidden>
-            <label class="fg-sr" for="fg-text">What does it say instead?</label>
-            <input type="text" id="fg-text" name="text" maxlength="300" autocomplete="off" placeholder="What does it say instead? (optional)">
-          </div>
-          <label class="fg-option"><input type="radio" name="pick" value="absent"><span>It does not mention this</span><kbd class="kbd" aria-hidden="true">3</kbd></label>
-        </fieldset>
-        <p class="fg-hint">If you answer &ldquo;No&rdquo; or &ldquo;It does not mention this&rdquo; about one of our facts, your answer and your note go to the editors and show beside the fact on its species page.</p>
-        <p class="fg-hint">Skipping costs nothing.</p>
-        <p class="fg-error" role="alert" hidden></p>
+        <div class="fg-side-content">
+          <p class="fg-source-reminder" role="alert" data-fg="source-reminder" data-testid="fg-source-reminder" hidden></p>
+          <fieldset class="fg-options" data-fg-source-locked="1">
+            <legend class="fg-legend">What does the source say?</legend>
+            <label class="fg-option"><input type="radio" name="pick" value="yes"><span>Yes, it says this</span><kbd class="kbd" aria-hidden="true">1</kbd></label>
+            <label class="fg-option"><input type="radio" name="pick" value="no"><span>No, it says something else</span><kbd class="kbd" aria-hidden="true">2</kbd></label>
+            <div class="fg-else" data-fg="else" hidden>
+              <label class="fg-sr" for="fg-text">What does it say instead?</label>
+              <input type="text" id="fg-text" name="text" maxlength="300" autocomplete="off" placeholder="What does it say instead? (optional)">
+            </div>
+            <label class="fg-option"><input type="radio" name="pick" value="absent"><span>It does not mention this</span><kbd class="kbd" aria-hidden="true">3</kbd></label>
+          </fieldset>
+          <p class="fg-hint">If you answer &ldquo;No&rdquo; or &ldquo;It does not mention this&rdquo; about one of our facts, your answer and your note go to the editors and show beside the fact on its species page.</p>
+          <p class="fg-hint">Skipping costs nothing.</p>
+          <p class="fg-error" role="alert" hidden></p>
+        </div>
       </div>
       <div class="fg-side-footer">
         <div class="fg-actions fg-actions-bar">

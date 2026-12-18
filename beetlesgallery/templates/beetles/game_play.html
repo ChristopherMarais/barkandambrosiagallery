@@ -648,11 +648,21 @@
     #panel > :is(#odd, #select) { position: static; height: auto; padding: 0 0 0.75rem; margin-bottom: 0.75rem; background: none;
         border-bottom: 1px solid #e5e7eb; justify-content: flex-start; }
     #panel > :is(#odd, #select) p { white-space: normal; font-size: 1.25rem; line-height: 1.4; }
+    /* Center the active prompt/options vertically above the bottom-pinned actions; auto margins clamp to 0 when
+       results appear or content grows tall, sliding upward cleanly with zero top scroll clipping. */
+    #panel:not(.reviewing) > :is(#odd, #select, #ranks, #ladder, #orient-panel):not(.hidden) { margin-top: auto; }
+    #panel:not(.reviewing) > :is(#odd, #select) { padding-bottom: 0; margin-bottom: 0; border-bottom-color: transparent; }
+    #panel > :is(#odd, #select):not(.hidden) ~ #break-nudge:not(.hidden) { margin-top: 0.75rem; }
+    #panel.reviewing > :is(#odd, #select):not(.hidden) { margin-top: auto; }
+    #panel.reviewing > #review:not(.hidden) { margin-top: 0; padding-bottom: 0.75rem; }
+    #panel.reviewing:not(:has(> :is(#odd, #select):not(.hidden))) > #review:not(.hidden) { margin-top: auto; }
     /* Back: the photos on the left and the card on the right, as in play */
     #previous:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1fr) var(--side); grid-template-rows: auto minmax(0, 1fr); }
     #previous > :first-child { grid-column: 1 / -1; }
     #previous-photos { gap: 0.75rem; padding: 0.75rem; }
-    #previous #previous-side { max-height: none; border-left: 1px solid #e5e7eb; }
+    #previous #previous-side { max-height: none; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column; }
+    #previous #previous-review { margin-block: auto; }
+    #previous #previous-done { flex: none; margin-top: 0.75rem; }
     /* How to play: centered modal card on desktop (matching other game dialogs); Focus keeps a readable column */
     #help-sheet { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); align-items: center; justify-content: center; padding: 1.5rem; }
     #help-card { width: min(36rem, 100%); max-height: min(85vh, 42rem); border-radius: 0.75rem; background: #ffffff; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); overflow: hidden; display: flex; flex-direction: column; }

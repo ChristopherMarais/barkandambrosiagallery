@@ -38,36 +38,38 @@
   </div>
 
   <div class="og-panel og-verdict-{{ r.verdict }}" data-testid="og-result-card" data-verdict="{{ r.verdict }}">
-    <div class="og-result-head">
-      {% if r.verdict == 'partly' %}
-      <span class="og-verdict-dot" data-testid="og-partly-dot" style="background: {{ r.verdict_color }};" aria-hidden="true"></span>
-      {% else %}
-      <i class="fi {% if r.verdict == 'right' %}fi-rr-check-circle{% elif r.verdict == 'wrong' %}fi-rr-cross-circle{% else %}fi-rr-info{% endif %} og-verdict-icon" aria-hidden="true"></i>
-      {% endif %}
-      <h2 class="og-result-title" data-testid="og-result-headline">{{ r.headline }}</h2>
-      <span class="og-points-pill{% if r.points > 0 %} is-gain{% elif r.points < 0 %} is-loss{% endif %}" data-testid="og-result-points">{{ r.points_text }}</span>
+    <div class="og-panel-body">
+      <div class="og-result-head">
+        {% if r.verdict == 'partly' %}
+        <span class="og-verdict-dot" data-testid="og-partly-dot" style="background: {{ r.verdict_color }};" aria-hidden="true"></span>
+        {% else %}
+        <i class="fi {% if r.verdict == 'right' %}fi-rr-check-circle{% elif r.verdict == 'wrong' %}fi-rr-cross-circle{% else %}fi-rr-info{% endif %} og-verdict-icon" aria-hidden="true"></i>
+        {% endif %}
+        <h2 class="og-result-title" data-testid="og-result-headline">{{ r.headline }}</h2>
+        <span class="og-points-pill{% if r.points > 0 %} is-gain{% elif r.points < 0 %} is-loss{% endif %}" data-testid="og-result-points">{{ r.points_text }}</span>
+      </div>
+
+      <p class="og-result-detail">{{ r.detail }}</p>
+
+      <dl class="og-result-meta">
+        <div class="og-result-row">
+          <dt>Your pick</dt>
+          <dd>{{ r.choice_label }}</dd>
+        </div>
+        {% if r.expected_label %}
+        <div class="og-result-row">
+          <dt>Recorded view</dt>
+          <dd>{{ r.expected_label }}</dd>
+        </div>
+        {% endif %}
+        {% if r.species_name %}
+        <div class="og-result-row">
+          <dt>Species</dt>
+          <dd><em>{{ r.species_name }}</em></dd>
+        </div>
+        {% endif %}
+      </dl>
     </div>
-
-    <p class="og-result-detail">{{ r.detail }}</p>
-
-    <dl class="og-result-meta">
-      <div class="og-result-row">
-        <dt>Your pick</dt>
-        <dd>{{ r.choice_label }}</dd>
-      </div>
-      {% if r.expected_label %}
-      <div class="og-result-row">
-        <dt>Recorded view</dt>
-        <dd>{{ r.expected_label }}</dd>
-      </div>
-      {% endif %}
-      {% if r.species_name %}
-      <div class="og-result-row">
-        <dt>Species</dt>
-        <dd><em>{{ r.species_name }}</em></dd>
-      </div>
-      {% endif %}
-    </dl>
 
     <div class="og-panel-foot og-panel-foot-result">
       <button type="button" class="btn-secondary og-back-btn" data-og-back data-testid="og-back-btn" disabled aria-disabled="true" title="Review previous photo (B)">

@@ -290,6 +290,10 @@ body.consent-showing #fact-game.fg-page { bottom: var(--consent-h, 0px); }
     min-width: 0;
     padding: 0.875rem 0.75rem 0.625rem;
 }
+.fg-side-content {
+    min-width: 0;
+    width: 100%;
+}
 .fg-side-footer {
     flex: none;
     position: sticky;
@@ -574,7 +578,15 @@ body.consent-showing #fact-game.fg-page { bottom: var(--consent-h, 0px); }
         min-height: 0;
         overflow-y: auto;
         overscroll-behavior: contain;
+        display: flex;
+        flex-direction: column;
         padding: 1rem 1.25rem;
+    }
+    .fg-side-content {
+        flex: none;
+        margin-block: auto;
+        width: 100%;
+        min-width: 0;
     }
     .fg-side-footer {
         position: static;
@@ -621,7 +633,11 @@ body.consent-showing #fact-game.fg-page { bottom: var(--consent-h, 0px); }
     border-left: 0;
 }
 .fg-previous-dialog .fg-side-body {
+    display: block;
     flex: none;
     overflow: visible;
     padding: 0.875rem;
+}
+.fg-previous-dialog .fg-side-content {
+    margin: 0;
 }
