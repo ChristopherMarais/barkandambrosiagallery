@@ -5,7 +5,6 @@
 
 {% block content %}
 <section class="max-w-4xl space-y-6" data-testid="knowledge-load-page">
-  {% url 'taxonomy_data' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Taxonomy data" %}
   <div>
     <h1 class="page-title">Upload bulk facts</h1>
     <p class="page-intro">Upload an edge-list CSV (.csv or .csv.gz) or legacy knowledge-graph release ZIP.</p>

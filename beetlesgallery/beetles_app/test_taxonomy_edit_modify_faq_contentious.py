@@ -215,7 +215,7 @@ class ModifyWordingAndEditFaqTests(KnowledgeCase):
         self.assertIn("Host plants", by_testid["faq-wrong-section"]["text"])
         self.assertIn("pathogen", by_testid["faq-wrong-section"]["text"])
         self.assertIn("Delete", by_testid["faq-wrong-section"]["text"])
-        self.assertIn("Updates", by_testid["faq-wrong-section"]["text"])
+        self.assertIn("Edit history", by_testid["faq-wrong-section"]["text"])
 
         for action_word in ("Validate", "Modify", "Add source", "Delete"):
             self.assertIn(action_word, by_testid["faq-actions"]["text"])
