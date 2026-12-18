@@ -498,3 +498,60 @@ class UnifiedGroupingAndInterleavingTests(AllModesHistoryCase):
                 self.assertNotIn("\u2013", main)
                 self.assertNotIn("&ndash;", main)
                 self.assertNotRegex(main, r">\s*[^<]* - [^<]*<")
+
+    def test_tilted_orientation_partial_credit_and_morph_pin_review_in_history(self):
+        base = timezone.now().replace(microsecond=0)
+        # Exact compound tilted match, 50% partial credit (correct=True), 33% partial credit (correct=None), open tilted
+        self.orient_answer(choice="dorsal+lateral", expected="dorsal+lateral", correct=True, points=2.0, when=base)
+        self.orient_answer(choice="dorsal+lateral", expected="dorsal", correct=True, points=1.0, when=base + timedelta(seconds=5))
+        self.orient_answer(choice="dorsal", expected="dorsal+lateral+posterior", correct=None, points=0.67, when=base + timedelta(seconds=10))
+        self.orient_answer(choice="dorsal+lateral+posterior", expected="", kind=OrientGameAnswer.Kind.OPEN, correct=None, points=1.0, when=base + timedelta(seconds=15))
+
+        res_orient = self.history("?game=orient")
+        orient_rows = list(res_orient.context["sessions"])[0].review_rows
+        self.assertEqual(
+            [(r["verdict"], r["headline"]) for r in orient_rows],
+            [
+                ("right", "Tilted: Dorsal + Lateral · +2 pts"),
+                ("partly", "Tilted: Dorsal + Lateral (partial · Dorsal) · +1 pt"),
+                ("partly", "Dorsal (partial · Tilted: Dorsal + Lateral + Posterior) · +0.7 pts"),
+                ("none", "Tilted: Dorsal + Lateral + Posterior · +1 pt so far"),
+            ],
+        )
+
+        # Morphology Map pin_review answers (checked right, checked wrong, open review)
+        self.morph_locate_answer(
+            body_part="pronotum",
+            right=True,
+            pin_hit=True,
+            points=5.0,
+            when=base + timedelta(seconds=20),
+            shown={"mode": "pin_review", "body_part_display": "pronotum", "chosen_slot": 0},
+        )
+        self.morph_locate_answer(
+            body_part="scutellum",
+            right=False,
+            pin_hit=False,
+            points=-5.0,
+            when=base + timedelta(seconds=25),
+            shown={"mode": "pin_review", "body_part_display": "scutellum", "chosen_slot": 1},
+        )
+        self.morph_locate_answer(
+            body_part="frons",
+            right=None,
+            pin_hit=None,
+            points=3.0,
+            when=base + timedelta(seconds=30),
+            shown={"mode": "pin_review", "body_part_display": "frons", "chosen_slot": 2},
+        )
+
+        res_morph = self.history("?game=morph_locate")
+        morph_rows = list(res_morph.context["sessions"])[0].review_rows
+        self.assertEqual(
+            [(r["verdict"], r["headline"]) for r in morph_rows],
+            [
+                ("right", "Pronotum pin review · +5 pts"),
+                ("wrong", "Scutellum pin review · −5 pts"),
+                ("none", "Frons pin review · +3 pts so far"),
+            ],
+        )

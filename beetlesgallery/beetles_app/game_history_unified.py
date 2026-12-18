@@ -97,6 +97,13 @@ def orient_row(ans):
         return {"verdict": "none", "headline": f"Skipped · {amount}", "game": pill}
     choice_label = orient_game_rules.orientation_label(ans.choice) or _capitalize_label(ans.choice)
     expected_label = orient_game_rules.orientation_label(ans.expected) if ans.expected else ""
+    overlap = orient_game_rules.angle_overlap(ans.choice, ans.expected) if ans.expected else 0.0
+    if ans.expected and 0.0 < overlap < 1.0:
+        if expected_label and expected_label != choice_label:
+            headline = f"{choice_label} (partial · {expected_label}) · {amount}"
+        else:
+            headline = f"{choice_label} (partial) · {amount}"
+        return {"verdict": "partly", "headline": headline, "game": pill}
     if ans.correct is True:
         return {"verdict": "right", "headline": f"{choice_label} · {amount}", "game": pill}
     if ans.correct is False:
@@ -110,25 +117,28 @@ def orient_row(ans):
 
 
 def morph_locate_row(ans):
-    """Format one Morphology Map (check_photo) MorphGameAnswer row."""
+    """Format one Morphology Map (check_photo) MorphGameAnswer row, including pin_review rounds."""
     earned, amount = _points_amount(ans.points)
     pill = filters.game_name("morph_locate")
     if ans.choice == MorphGameAnswer.Choice.SKIP:
         return {"verdict": "none", "headline": f"Skipped · {amount}", "game": pill}
     shown = ans.shown if isinstance(ans.shown, dict) else {}
     part = _capitalize_label(shown.get("body_part_display") or ans.body_part or ans.body_region) or "Anatomy"
+    is_review = shown.get("mode") == "pin_review"
     if ans.choice == MorphGameAnswer.Choice.NOT_VISIBLE:
-        verdict = "right" if ans.right is True else "none"
+        verdict = "right" if ans.right is True else ("wrong" if ans.right is False else "none")
         return {"verdict": verdict, "headline": f"{part} not visible · {amount}", "game": pill}
+    label = f"{part} pin review" if is_review else part
     if ans.right is True:
-        return {"verdict": "right", "headline": f"{part} · {amount}", "game": pill}
+        return {"verdict": "right", "headline": f"{label} · {amount}", "game": pill}
     if ans.right is False:
-        return {"verdict": "wrong", "headline": f"{part} · {amount}", "game": pill}
+        return {"verdict": "wrong", "headline": f"{label} · {amount}", "game": pill}
     if ans.pin_hit is True:
-        return {"verdict": "right", "headline": f"{part} · {amount}", "game": pill}
+        return {"verdict": "right", "headline": f"{label} · {amount}", "game": pill}
     if ans.pin_hit is False:
-        return {"verdict": "wrong", "headline": f"{part} · {amount}", "game": pill}
-    headline = f"{part} pin · {amount} so far" if earned > 0 else f"{part} pin · Not checked yet"
+        return {"verdict": "wrong", "headline": f"{label} · {amount}", "game": pill}
+    open_label = f"{part} pin review" if is_review else f"{part} pin"
+    headline = f"{open_label} · {amount} so far" if earned > 0 else f"{open_label} · Not checked yet"
     return {"verdict": "none", "headline": headline, "game": pill}
 
 

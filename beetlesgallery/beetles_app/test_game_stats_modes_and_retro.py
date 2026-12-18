@@ -615,3 +615,94 @@ class RetroactiveSummaryTests(ScoringCase):
         self.assertIn('data-testid="stats-retroactive"', staff_report)
         self.assertIn("Validated morphology pins", staff_report)
         self.assertNotIn('data-testid="mode-modal-play-orient"', staff_report)
+
+
+class CrossPrTiltedAndPinReviewStatsTests(ScoringCase):
+    """Verify #809 Tilted multi-angle orientation & #810 Morphology Map pin_review integrate with stats & losses."""
+
+    def setUp(self):
+        super().setUp()
+        GamePreference.objects.update_or_create(player=self.user, defaults={"granted_perks": ["all"]})
+        self.client.force_login(self.user)
+
+    def test_tilted_compound_labels_partial_credit_and_pin_review_in_stats_and_losses(self):
+        now = timezone.now()
+        since = now - timedelta(minutes=5)
+        roi = self.roi(self.t_affinis)
+
+        # Partial credit Tilted answer (0 < overlap < 0.5 -> correct=None, positive points): MUST NOT count as loss
+        OrientGameAnswer.objects.create(
+            player=self.user,
+            beetle=roi,
+            kind=OrientGameAnswer.Kind.CHECK,
+            expected="dorsal+lateral+posterior",
+            choice="dorsal",
+            correct=None,
+            points=0.67,
+            answered_at=now,
+        )
+        # Exact compound Tilted answer: MUST appear in Orientation mode breakdown bars with human label
+        OrientGameAnswer.objects.create(
+            player=self.user,
+            beetle=self.roi(self.t_ferr),
+            kind=OrientGameAnswer.Kind.CHECK,
+            expected="dorsal+lateral",
+            choice="dorsal+lateral",
+            correct=True,
+            points=2.0,
+            answered_at=now,
+        )
+        # Wrong compound Tilted check: MUST format both labels cleanly in session loss items
+        OrientGameAnswer.objects.create(
+            player=self.user,
+            beetle=self.roi(self.t_affinis),
+            kind=OrientGameAnswer.Kind.CHECK,
+            expected="ventral",
+            choice="dorsal+lateral",
+            correct=False,
+            points=-4.5,
+            answered_at=now,
+        )
+        # Morphology Map pin_review miss: MUST appear under Morphology Map in summaries & session losses
+        MorphGameAnswer.objects.create(
+            player=self.user,
+            question="pr-810-miss",
+            format=MorphGameAnswer.Format.CHECK_PHOTO,
+            kind=MorphGameAnswer.Kind.SETTLED,
+            subject="species:T-1",
+            body_part="pronotum",
+            beetle_id=str(roi.id),
+            shown={"mode": "pin_review", "body_part_display": "pronotum", "chosen_slot": 1},
+            pin_x=0.2,
+            pin_y=0.2,
+            pin_check=True,
+            pin_hit=False,
+            choice=MorphGameAnswer.Choice.MATCH,
+            right=False,
+            points_first=-5.0,
+            points=-5.0,
+            answered_at=now,
+        )
+
+        summaries = game_mode_stats.mode_summaries(self.user)
+        by_key = {m["key"]: m for m in summaries["modes"]}
+        orient_bar_labels = [b["label"] for b in by_key["orient"]["bars"]]
+        self.assertIn("Tilted: Dorsal + Lateral", orient_bar_labels)
+        self.assertEqual(by_key["morph_locate"]["played"], 1)
+        self.assertEqual(by_key["morph_locate"]["points_lost"], 5)
+
+        losses = game_mode_stats.all_mode_losses(self.user, since=since, include_items=True)
+        loss_by_mode = {m["key"]: m for m in losses["by_mode"]}
+        self.assertEqual(loss_by_mode["orient"]["wrong"], 1)
+        self.assertEqual(loss_by_mode["orient"]["lost"], 4.5)
+        self.assertEqual(loss_by_mode["morph_locate"]["wrong"], 1)
+        self.assertEqual(loss_by_mode["morph_locate"]["lost"], 5)
+
+        orient_items = [it for it in losses["items"] if it["mode"] == "orient"]
+        self.assertEqual(len(orient_items), 1)
+        self.assertIn("You said Tilted: Dorsal + Lateral", orient_items[0]["detail"])
+        self.assertIn("Validated: Ventral", orient_items[0]["detail"])
+
+        morph_items = [it for it in losses["items"] if it["mode"] == "morph_locate"]
+        self.assertEqual(len(morph_items), 1)
+        self.assertEqual(morph_items[0]["detail"], "Pronotum: picked point missed target area")

@@ -20,7 +20,7 @@ from .morph_game_rules import CHECK_PHOTO, MATCH, MATCH_BEETLE, NOT_VISIBLE, WRO
 from .morph_game_rules import JUDGED as MORPH_JUDGED
 from .orient_game_models import OrientGameAnswer, OrientGamePlayer
 from .orient_game_rules import JUDGED as ORIENT_JUDGED
-from .orient_game_rules import ORIENTATIONS, orientation_label
+from .orient_game_rules import orientation_label
 
 CLASSIC_MODES = game_levels.GAMES
 RANK_LABELS = {"subfamily": "Subfamily", "tribe": "Tribe", "genus": "Genus", "species": "Species"}
@@ -178,18 +178,20 @@ def _session_loss_items(player, wq, extra_stats, mode_meta, limit=20):
 
     if extra_stats["morph_locate"][1] > 0 or extra_stats["morph_locate"][2] > 0:
         ml_name, ml_icon = mode_meta["morph_locate"]
-        for body_part, choice, pin_hit, pts in (
+        for body_part, choice, pin_hit, shown, pts in (
             MorphGameAnswer.objects.filter(player=player, format=CHECK_PHOTO, choice__in=MORPH_JUDGED)
             .filter(wq)
             .filter(Q(right=False) | Q(pin_hit=False) | Q(points__lt=0))
             .order_by("points", "-answered_at", "-pk")
-            .values_list("body_part", "choice", "pin_hit", "points")[:limit]
+            .values_list("body_part", "choice", "pin_hit", "shown", "points")[:limit]
         ):
             part = (body_part or "").strip().capitalize()
+            shown_d = shown if isinstance(shown, dict) else {}
+            is_review = shown_d.get("mode") == "pin_review"
             if choice == NOT_VISIBLE:
                 msg = "marked not visible (part was visible)"
             elif pin_hit is False:
-                msg = "pin missed target area"
+                msg = "picked point missed target area" if is_review else "pin missed target area"
             elif choice == WRONG_OPT:
                 msg = "wrong trait option"
             else:
@@ -440,15 +442,16 @@ def retroactive_summary(player):
             "date": vat or cat,
         })
 
-    # 2. Validated orientations (OPEN votes settled in agreement with consensus/curator bonus)
+    # 2. Validated orientations (OPEN votes settled in agreement or partial overlap with consensus/curator bonus)
     open_vote_pts = float(orient_game_scores.point_values()["open_vote"])
     o_agg = (
         OrientGameAnswer.objects.filter(
             player=player,
             kind=OrientGameAnswer.Kind.OPEN,
-            correct=True,
             points__gt=open_vote_pts,
-        ).aggregate(n=Count("id"), total=Sum("points"))
+        )
+        .exclude(correct=False)
+        .aggregate(n=Count("id"), total=Sum("points"))
     )
     orient_count = int(o_agg["n"] or 0)
     orient_points = round(max(0.0, float(o_agg["total"] or 0.0) - orient_count * open_vote_pts))
@@ -830,7 +833,7 @@ def mode_summaries(player, *, fact_summary=None, report=None, losses=None):
                     "scale_class": f"scale-fill-{value_step(accuracy)}",
                 })
             max_view = max((int(c["n"] or 0) for c in orient_choices), default=0)
-            valid_orient_keys = {k for k, _, _ in ORIENTATIONS}
+            valid_orient_keys = set(ORIENT_JUDGED)
             for c in orient_choices:
                 ckey = c["choice"]
                 if ckey not in valid_orient_keys:
