@@ -159,6 +159,6 @@ class LeaderboardTests(FindThemAllNamingCase):
 
     def test_the_profile_shows_every_game(self):
         page = self.client.get(reverse("game_profile", args=[self.ann.id])).content.decode()
-        self.assertIn('data-testid="game-split"', page)
+        self.assertIn('data-testid="stats-game-modes"', page)
         for name in ("Naming", "Similarity", "Odd One Out", "Find Them All"):
             self.assertIn(name, page)
