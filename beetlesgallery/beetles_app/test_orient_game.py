@@ -1046,7 +1046,7 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
         self.assertIn("<kbd>B</kbd>", dlg_html)
         self.assertIn("<kbd>Z</kbd>", dlg_html)
         self.assertIn("tap <kbd>Ctrl</kbd>", dlg_html)
-        self.assertIn("Back (review previous round)", dlg_html)
+        self.assertIn("Last (review previous round)", dlg_html)
         self.assertIsNone(re.search(r"[\u2014\u2013]| - ", dlg_html))
 
     def test_answer_and_skip_return_complete_review_payload_without_skip_leakage(self):
@@ -1164,31 +1164,30 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
             "function canStepBack(",
             "function syncBackButtons(",
             "function openReview(",
-            "function stepReview(",
             "function exitReview(",
             'back: ["b", "z"]',
             'st.dataset.ogPhase = "review"',
             'og-review-light-panel',
-            'og-review-prev',
-            'og-review-next',
             'og-review-return',
+            '"Back to game"',
             'og-review-bar',
-            'og-review-pos',
             'og-flagged-note',
             "wasReviewing || !(data && data.card)",
             "entry.flagged = true",
         ):
             self.assertIn(expected, og_js)
 
+        for removed in ("og-review-prev", "og-review-next", "og-review-pos", "Return to current"):
+            self.assertNotIn(removed, og_js)
+
         for css_rule in (
             "#og-card[hidden]",
             "#og-review[hidden]",
-            ".og-review-nav[hidden]",
-            ".og-review-pos[hidden]",
             ".og-empty-back[hidden]",
             ".og-back-btn",
             ".og-review-bar",
             ".og-flagged-note",
+            ".og-previous-dialog",
         ):
             self.assertIn(css_rule, og_css)
 

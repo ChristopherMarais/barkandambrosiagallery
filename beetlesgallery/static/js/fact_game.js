@@ -287,6 +287,43 @@
         }
     }
 
+    var flaggedRowIds = {};
+
+    function applyFlaggedStateIn(container) {
+        if (!container || !container.querySelectorAll) {
+            return;
+        }
+        container.querySelectorAll("[data-flag-fact-open]").forEach(function (btn) {
+            var rid = String(btn.getAttribute("data-flag-row-id") || "");
+            if (rid && flaggedRowIds[rid]) {
+                btn.disabled = true;
+                btn.setAttribute("data-flag-done", "1");
+                btn.classList.add("ffm-flagged-btn");
+                var lbl = btn.querySelector ? btn.querySelector("[data-flag-fact-label]") : null;
+                if (lbl) {
+                    lbl.textContent = "Flagged for review";
+                } else {
+                    btn.textContent = "Flagged for review";
+                }
+                btn.setAttribute("aria-label", "Flagged for review");
+            }
+        });
+    }
+
+    if (typeof document.addEventListener === "function") {
+        document.addEventListener("flagfact:submitted", function (event) {
+            var detail = event && event.detail ? event.detail : null;
+            if (!detail || !detail.rowId) {
+                return;
+            }
+            flaggedRowIds[String(detail.rowId)] = true;
+            applyFlaggedStateIn(document.getElementById("fg-card"));
+            applyFlaggedStateIn(document.getElementById("fg-reading"));
+            applyFlaggedStateIn(document.getElementById("fg-previous-body"));
+            applyFlaggedStateIn(document.getElementById("mixed-extra-inner"));
+        });
+    }
+
     function openPreviousDialogWith(html) {
         var prevDlg = document.getElementById("fg-previous-dialog");
         var prevBody = document.getElementById("fg-previous-body");
@@ -297,10 +334,14 @@
         prevBody.querySelectorAll(".fg-side-footer, form[data-fg='next']").forEach(function (el) {
             el.remove();
         });
+        applyFlaggedStateIn(prevBody);
         if (typeof prevDlg.showModal === "function") {
             if (!prevDlg.open) prevDlg.showModal();
         } else {
             prevDlg.setAttribute("open", "");
+        }
+        if (prevBody.scrollTop > 0) {
+            prevBody.scrollTop = 0;
         }
         return true;
     }
@@ -325,7 +366,7 @@
         }
 
         var MASH_MS = 400;
-        var MAX_HISTORY = 25;
+        var MAX_HISTORY = 2;
         var shownAt = Date.now();
         var readyAt = performance.now() + MASH_MS;
         var busy = false;
@@ -412,6 +453,7 @@
             readyAt = performance.now() + MASH_MS;
             var ansForm = cardEl.querySelector("form[data-fg='answer']");
             if (ansForm) syncOptionSelection(ansForm);
+            applyFlaggedStateIn(cardEl);
             syncBackButton();
             if (hostEl.scrollTop > 0) hostEl.scrollTop = 0;
             var nextBtn = cardEl.querySelector("[data-testid='fg-next']");
@@ -628,7 +670,7 @@
             var target = event.target;
             var key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
             if (prevDialog && prevDialog.open) {
-                if (isKey("back", key) || isKey("next", key)) {
+                if (isKey("back", key) || (isKey("next", key) && !isInteractive(target))) {
                     event.preventDefault();
                     if (!event.repeat) closePreviousDialog();
                 }
@@ -789,7 +831,7 @@
     var levelBar = document.getElementById("fg-level-bar");
     var nextUrl = root.getAttribute("data-next") || (stateForm ? stateForm.action : "");
     var MASH_GUARD_MS = 400;
-    var MAX_SESSION_HISTORY = 25;
+    var MAX_SESSION_HISTORY = 2;
     var STREAK_STEPS = [[100, "excellent"], [30, "great"], [14, "good"], [7, "decent"], [3, "fair"]];
     var shownAt = Date.now();
     var readyAt = performance.now() + MASH_GUARD_MS;
@@ -801,15 +843,9 @@
     var prefetchController = null;
     var resetActiveFocus = null;
     var sessionHistory = [];
-    var flaggedRowIds = {};
-    var previousIndex = -1;
     var backBtn = document.getElementById("fg-back-btn");
     var previousDialog = document.getElementById("fg-previous-dialog");
     var previousBody = document.getElementById("fg-previous-body");
-    var previousPager = document.getElementById("fg-previous-pager");
-    var previousOlder = document.getElementById("fg-previous-older");
-    var previousNewer = document.getElementById("fg-previous-newer");
-    var previousPos = document.getElementById("fg-previous-pos");
     var previousClose = document.getElementById("fg-previous-close");
     var previousDone = document.getElementById("fg-previous-done");
 
@@ -995,36 +1031,23 @@
         });
     }
 
-    function applyFlaggedStateIn(container) {
-        if (!container || !container.querySelectorAll) {
-            return;
-        }
-        container.querySelectorAll("[data-flag-fact-open]").forEach(function (btn) {
-            var rid = String(btn.getAttribute("data-flag-row-id") || "");
-            if (rid && flaggedRowIds[rid]) {
-                btn.disabled = true;
-                btn.setAttribute("data-flag-done", "1");
-                btn.classList.add("ffm-flagged-btn");
-                var lbl = btn.querySelector("[data-flag-fact-label]");
-                if (lbl) {
-                    lbl.textContent = "Flagged for review";
-                }
-            }
-        });
-    }
-
-    function hasEarlierReview() {
+    function earlierHistoryEntry() {
         var currentRes = card.querySelector("[data-testid='fg-result']");
-        if (sessionHistory.length === 0) {
-            return Boolean(lastResultHtml && !currentRes);
+        if (!sessionHistory.length) {
+            return (!currentRes && lastResultHtml) ? { rowId: "", html: lastResultHtml } : null;
         }
         if (currentRes) {
             var curId = String(currentRes.getAttribute("data-fg-row-id") || "");
-            if (curId && sessionHistory.length === 1 && sessionHistory[0].rowId === curId) {
-                return false;
+            var last = sessionHistory[sessionHistory.length - 1];
+            if (!curId || last.rowId === curId) {
+                return sessionHistory.length > 1 ? sessionHistory[sessionHistory.length - 2] : null;
             }
         }
-        return true;
+        return sessionHistory[sessionHistory.length - 1];
+    }
+
+    function hasEarlierReview() {
+        return Boolean(earlierHistoryEntry());
     }
 
     function syncBackButton() {
@@ -1065,61 +1088,15 @@
         syncBackButton();
     }
 
-    function renderPreviousCard(idx) {
-        if (!previousBody || !sessionHistory.length) {
-            return;
-        }
-        var clamped = Math.max(0, Math.min(sessionHistory.length - 1, idx));
-        previousIndex = clamped;
-        var entry = sessionHistory[clamped];
-        previousBody.innerHTML = entry.html;
-        // Read-only review: strip the live action footer while keeping Open source and Flag fact live
-        previousBody.querySelectorAll(".fg-side-footer, form[data-fg='next']").forEach(function (nextForm) {
-            if (nextForm.parentNode) {
-                nextForm.parentNode.removeChild(nextForm);
-            }
-        });
-        applyFlaggedStateIn(previousBody);
-        if (previousPager) {
-            previousPager.hidden = sessionHistory.length <= 1;
-        }
-        if (previousPos) {
-            previousPos.textContent = String(clamped + 1) + " of " + String(sessionHistory.length);
-        }
-        if (previousOlder) {
-            previousOlder.disabled = clamped <= 0;
-        }
-        if (previousNewer) {
-            previousNewer.disabled = clamped >= sessionHistory.length - 1;
-        }
-    }
-
     function openPreviousDialog() {
-        if (!previousDialog || !hasEarlierReview()) {
+        if (!previousDialog) {
             return;
         }
-        if (!sessionHistory.length) {
-            if (lastResultHtml) {
-                openPreviousDialogWith(lastResultHtml);
-            }
+        var entry = earlierHistoryEntry();
+        if (!entry || !entry.html) {
             return;
         }
-        var targetIdx = sessionHistory.length - 1;
-        var currentRes = card.querySelector("[data-testid='fg-result']");
-        if (currentRes && sessionHistory.length > 1) {
-            var curId = String(currentRes.getAttribute("data-fg-row-id") || "");
-            if (curId && sessionHistory[targetIdx].rowId === curId) {
-                targetIdx = sessionHistory.length - 2;
-            }
-        }
-        renderPreviousCard(targetIdx);
-        if (typeof previousDialog.showModal === "function") {
-            if (!previousDialog.open) {
-                previousDialog.showModal();
-            }
-        } else {
-            previousDialog.setAttribute("open", "");
-        }
+        openPreviousDialogWith(entry.html);
     }
 
     function show(body) {
@@ -1576,7 +1553,7 @@
         if (previousDialog && previousDialog.open) {
             if (!event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target)) {
                 var pkey = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-                if (isKey("back", pkey) || isKey("next", pkey)) {
+                if (isKey("back", pkey) || (isKey("next", pkey) && !isInteractive(event.target))) {
                     event.preventDefault();
                     if (!event.repeat) closePreviousDialog();
                 }
@@ -1957,30 +1934,19 @@
         });
     }
 
-    // Session Back review modal & cross-view flag sync
-    if (backBtn && previousDialog) {
+    // Session Back review modal
+    if (backBtn) {
         backBtn.addEventListener("click", function () {
             openPreviousDialog();
         });
+    }
+    if (previousDialog && !previousDialog._fgBound) {
+        previousDialog._fgBound = true;
         if (previousClose) {
             previousClose.addEventListener("click", closePreviousDialog);
         }
         if (previousDone) {
             previousDone.addEventListener("click", closePreviousDialog);
-        }
-        if (previousOlder) {
-            previousOlder.addEventListener("click", function () {
-                if (previousIndex > 0) {
-                    renderPreviousCard(previousIndex - 1);
-                }
-            });
-        }
-        if (previousNewer) {
-            previousNewer.addEventListener("click", function () {
-                if (previousIndex < sessionHistory.length - 1) {
-                    renderPreviousCard(previousIndex + 1);
-                }
-            });
         }
         previousDialog.addEventListener("click", function (event) {
             if (event.target === previousDialog) {
@@ -1988,17 +1954,6 @@
             }
         });
     }
-
-    document.addEventListener("flagfact:submitted", function (event) {
-        var detail = event && event.detail ? event.detail : null;
-        if (!detail || !detail.rowId) {
-            return;
-        }
-        flaggedRowIds[String(detail.rowId)] = true;
-        applyFlaggedStateIn(card);
-        applyFlaggedStateIn(reading);
-        applyFlaggedStateIn(previousBody);
-    });
 
     // The first statement: already server-rendered on GET, or fetched if not preloaded
     if (card.getAttribute("data-fg-preloaded") === "1" && card.querySelector(".fg-card")) {

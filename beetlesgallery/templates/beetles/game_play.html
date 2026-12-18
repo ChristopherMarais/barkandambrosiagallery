@@ -575,6 +575,10 @@
   #previous-photos .frame { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   #previous-photos .frame.zoomed { cursor: grab; }
   #previous-photos .frame.dragging { cursor: grabbing; }
+  .rv-orient-meta { display: grid; gap: 0.4rem; margin: 0.625rem 0 0; padding: 0.75rem; border: 1px solid #e5e7eb; border-radius: 0.75rem; background: #f9fafb; font-size: 0.8125rem; }
+  .rv-orient-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+  .rv-orient-row dt { color: #6b7280; }
+  .rv-orient-row dd { margin: 0; font-weight: 600; color: #111827; text-align: right; }
   /* After a long session: a gentle, dismissible suggestion to take a break */
   #break-nudge { margin-bottom: 0.5rem; padding: 0.625rem 0.75rem; border: 1px solid #e5e7eb; border-radius: 0.75rem; background: #f9fafb; color: #374151; font-size: 0.8125rem; }
   #break-nudge.hidden { display: none; }
@@ -659,11 +663,21 @@
     #panel > :is(#odd, #select) { position: static; height: auto; padding: 0 0 0.75rem; margin-bottom: 0.75rem; background: none;
         border-bottom: 1px solid #e5e7eb; justify-content: flex-start; }
     #panel > :is(#odd, #select) p { white-space: normal; font-size: 1.25rem; line-height: 1.4; }
+    /* Center the active prompt/options vertically above the bottom-pinned actions; auto margins clamp to 0 when
+       results appear or content grows tall, sliding upward cleanly with zero top scroll clipping. */
+    #panel:not(.reviewing) > :is(#odd, #select, #ranks, #ladder, #orient-panel):not(.hidden) { margin-top: auto; }
+    #panel:not(.reviewing) > :is(#odd, #select) { padding-bottom: 0; margin-bottom: 0; border-bottom-color: transparent; }
+    #panel > :is(#odd, #select):not(.hidden) ~ #break-nudge:not(.hidden) { margin-top: 0.75rem; }
+    #panel.reviewing > :is(#odd, #select):not(.hidden) { margin-top: auto; }
+    #panel.reviewing > #review:not(.hidden) { margin-top: 0; padding-bottom: 0.75rem; }
+    #panel.reviewing:not(:has(> :is(#odd, #select):not(.hidden))) > #review:not(.hidden) { margin-top: auto; }
     /* Back: the photos on the left and the card on the right, as in play */
     #previous:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1fr) var(--side); grid-template-rows: auto minmax(0, 1fr); }
     #previous > :first-child { grid-column: 1 / -1; }
     #previous-photos { gap: 0.75rem; padding: 0.75rem; }
-    #previous #previous-side { max-height: none; border-left: 1px solid #e5e7eb; }
+    #previous #previous-side { max-height: none; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column; }
+    #previous #previous-review { margin-block: auto; }
+    #previous #previous-done { flex: none; margin-top: 0.75rem; }
     /* How to play: centered modal card on desktop (matching other game dialogs); Focus keeps a readable column */
     #help-sheet { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); align-items: center; justify-content: center; padding: 1.5rem; }
     #help-card { width: min(36rem, 100%); max-height: min(85vh, 42rem); border-radius: 0.75rem; background: #ffffff; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); overflow: hidden; display: flex; flex-direction: column; }
@@ -1006,7 +1020,7 @@
   </div>
   <div id="fg-previous-body" class="fg-dialog-body fg-previous-body" data-testid="fg-previous-body"></div>
   <div class="fg-dialog-foot">
-    <button type="button" id="fg-previous-done" class="btn-primary fg-tap">Back to game</button>
+    <button type="button" id="fg-previous-done" class="btn-primary fg-tap" data-testid="fg-previous-done">Back to game</button>
   </div>
 </dialog>
 
@@ -1138,12 +1152,14 @@
   // is the whole photo, cut here.
   const CROP_PAD = 0.25;   // context around the box, as a share of the box on each side
   function drawCrop(canvas, img, box, cut) {
-    if (cut) {
+    if (cut || !box) {
       canvas.width = img.naturalWidth;
       canvas.height = img.naturalHeight;
       canvas.getContext("2d").drawImage(img, 0, 0);
-      const at = CROP_PAD / (1 + 2 * CROP_PAD);
-      outlineBox(canvas, [at * canvas.width, at * canvas.height, (1 - 2 * at) * canvas.width, (1 - 2 * at) * canvas.height]);
+      if (cut) {
+        const at = CROP_PAD / (1 + 2 * CROP_PAD);
+        outlineBox(canvas, [at * canvas.width, at * canvas.height, (1 - 2 * at) * canvas.width, (1 - 2 * at) * canvas.height]);
+      }
       return;
     }
     const W = img.naturalWidth, H = img.naturalHeight;
@@ -1464,14 +1480,16 @@
     lbZoom.reset();
     const token = ++photoShown, img = $("lightbox-img"), b = $("lightbox-box"), photo = $("lb-photo");
     b.classList.add("hidden");
-    b.style.left = p.box[0] * 100 + "%";
-    b.style.top = p.box[1] * 100 + "%";
-    b.style.width = p.box[2] * 100 + "%";
-    b.style.height = p.box[3] * 100 + "%";
+    if (p.box) {
+      b.style.left = p.box[0] * 100 + "%";
+      b.style.top = p.box[1] * 100 + "%";
+      b.style.width = p.box[2] * 100 + "%";
+      b.style.height = p.box[3] * 100 + "%";
+    }
     photo.classList.add("loading");
     photo.classList.remove("soft");
     let sharp = false;
-    const onScreen = () => { b.classList.remove("hidden"); photo.classList.remove("loading"); };
+    const onScreen = () => { if (p.box) b.classList.remove("hidden"); photo.classList.remove("loading"); };
     // the thumbnail first, already at the photo's full size, its box drawn, a blurred copy over it
     const soft = (pic) => {
       if (token !== photoShown || sharp) return;
@@ -1503,7 +1521,7 @@
     $("lb-count").textContent = "Photo " + (galleryAt + 1) + " of " + gallery.length + (p.aspect ? " · " + p.aspect : "");
   }
   function showLightboxNames(p) {
-    const names = lightboxReview
+    const names = lightboxReview && !lightboxReview.orientRowId
       ? ((p && p.beetle) || (previous && (previous.beetles || [])[lightboxImage]))
       : null;
     $("lb-names").replaceChildren(...(names ? [namesLabel(names, previous, true)] : []));
@@ -1526,9 +1544,11 @@
   // Every photo of the beetle by default (#601): ``photos`` only to give them some other way; else they come from the
   // beetle on screen, or from the review the photo was opened from.
   function openLightbox(url, box, which, photos, review) {
-    lightboxReview = review || (phase === "review" || phase === "next" ? (previous && previous.where) || null : null);
+    lightboxReview = review || (MODE !== "orient" && (phase === "review" || phase === "next") ? (previous && previous.where) || null : null);
     lightboxImage = which || 0;
-    const from = lightboxReview ? previous && (previous.images || [])[lightboxImage] : item && item.images[lightboxImage];
+    const from = lightboxReview && !lightboxReview.orientRowId
+      ? (previous && (previous.images || [])[lightboxImage])
+      : (item && item.images && item.images[lightboxImage]);
     const own = from && from.url === url ? from : null;
     gallery = photos || galleryOf(own);
     galleryAt = 0;
@@ -1584,7 +1604,10 @@
   });
   $("lightbox").addEventListener("click", () => $("lightbox").classList.add("hidden"));
   // ---------- Flag photo modal: one canonical <dialog> for every Flag (photos in play, grid tiles, lightbox, review) ----------
-  function reviewWhere() { return phase === "review" || phase === "next" ? (previous && previous.where) || null : null; }
+  function reviewWhere() {
+    const curLive = liveReview || previous;
+    return phase === "review" || phase === "next" ? (curLive && curLive.where) || null : null;
+  }
   function flagModalOpen() { return Boolean(window.FlagRoiModal && window.FlagRoiModal.isOpen()); }
   function closeReportMenu() {
     if (window.FlagRoiModal) window.FlagRoiModal.close();
@@ -1592,7 +1615,20 @@
   function openReportMenu(anchor, target, toggle) {
     if (!window.FlagRoiModal || !target) return;
     if (toggle && flagModalOpen()) { closeReportMenu(); return; }
-    if (MODE === "orient" && orientRowId && prefs && prefs.all_modes && prefs.all_modes.orient_report_url) {
+    if (target.review && target.review.orientRowId && prefs && prefs.all_modes && prefs.all_modes.orient_report_url) {
+      window.FlagRoiModal.open({
+        url: prefs.all_modes.orient_report_url,
+        payload: { id: target.review.orientRowId },
+        contentType: "json",
+        includeWrongName: false,
+        onSuccess: () => {
+          $("lightbox").classList.add("hidden");
+          toast({ kind: "report", title: "Thanks!", text: "Sent to the curators to check." });
+        },
+      });
+      return;
+    }
+    if (!target.review && MODE === "orient" && orientRowId && prefs && prefs.all_modes && prefs.all_modes.orient_report_url) {
       window.FlagRoiModal.open({
         url: prefs.all_modes.orient_report_url,
         payload: { id: orientRowId },
@@ -2330,7 +2366,7 @@
     const rv = $("review");
     rv.replaceChildren();
     const head = node("div", "rv-head");
-    const dot = node("span", "rv-verdict " + (r.verdict === "right" ? "right" : r.verdict === "wrong" ? "wrong" : ""));
+    const dot = node("span", "rv-verdict " + (r.verdict === "right" ? "right" : r.verdict === "wrong" ? "wrong" : r.verdict === "partly" ? "partly" : ""));
     if (r.verdict === "partly" && r.verdict_color) dot.style.background = r.verdict_color;
     head.append(dot, node("span", "", r.headline || "Recorded"), node("span", "ml-auto text-sm font-bold tabular-nums", r.points_text || ""));
     rv.append(head);
@@ -2342,23 +2378,40 @@
     if (meta.length) rv.append(node("p", "rv-line text-gray-500", meta.join(" · ")));
     rv.classList.remove("hidden");
     $("panel").classList.add("reviewing");
+    const orientImg = (item && item.images && item.images[0])
+      || ((r.crop_small || r.crop_large)
+        ? { url: r.crop_large || r.crop_small, small: r.crop_small, large: r.crop_large, box: null, ar: r.aspect_ratio || 1.3333 }
+        : null);
+    lastMixedReviewKind = "orient";
+    pushMixedHistory({
+      kind: "orient",
+      rowId: String(r.id || orientRowId || ""),
+      result: r,
+      image: orientImg,
+    });
     readyAt = performance.now() + MASH_GUARD_MS;
     setPhase("review");
   }
 
   let lastMixedReviewKind = "";
   const mixedReviewHistory = [];
-  const MAX_MIXED_HISTORY = 25;
+  // Keep a 2-slot buffer [older, latest] so Back always shows the single immediately previous round
+  // (on a Result card it opens the round before it; on a Question card it opens the latest answered round).
+  const MAX_MIXED_HISTORY = 2;
+  let viewingPreviousOrient = null;
   function pushMixedHistory(entry) {
     if (!entry) return;
     mixedReviewHistory.push(entry);
     if (mixedReviewHistory.length > MAX_MIXED_HISTORY) mixedReviewHistory.shift();
   }
+  function mixedReviewableCount(ctx) {
+    const onResult = Boolean(ctx && ctx.onResult);
+    return onResult ? Math.max(0, mixedReviewHistory.length - 1) : mixedReviewHistory.length;
+  }
   function findMixedPreviousEntry(ctx) {
     const onResult = Boolean(ctx && ctx.onResult);
-    let idx = mixedReviewHistory.length - 1;
-    if (onResult && idx >= 0) idx -= 1;
-    if (idx >= 0) return mixedReviewHistory[idx];
+    const total = mixedReviewableCount(ctx);
+    if (total > 0) return mixedReviewHistory[total - 1];
     if (!onResult && (previous || previousUrl)) return { kind: "classic-fallback" };
     if (onResult && previousUrl) return { kind: "classic-fallback" };
     if (!onResult && mixedMorphHost && mixedMorphHost.hasPrevious()) return { kind: "morph-fallback" };
@@ -2368,34 +2421,106 @@
   function hasMixedPrevious(ctx) {
     return Boolean(findMixedPreviousEntry(ctx));
   }
+  function closeOtherPreviousDialogs(keepKind) {
+    if (keepKind !== "classic" && keepKind !== "orient") {
+      hidePrevious();
+    }
+    if (keepKind !== "morph") {
+      if (window.MorphGameCard && typeof window.MorphGameCard.closePrevious === "function") {
+        window.MorphGameCard.closePrevious();
+      } else if (mixedMorphHost) {
+        mixedMorphHost.closePrevious();
+      }
+    }
+    if (keepKind !== "fact") {
+      if (window.FactGameCard && typeof window.FactGameCard.closePrevious === "function") {
+        window.FactGameCard.closePrevious();
+      } else if (mixedFactHost) {
+        mixedFactHost.closePrevious();
+      }
+    }
+  }
+  function showOrientPrevious(entry) {
+    if (!entry || !entry.result) return false;
+    const r = entry.result;
+    viewingPreviousOrient = entry;
+    const box = $("previous-photos");
+    box.style.setProperty("--cols", 1);
+    box.dataset.size = "1";
+    if (entry.image) {
+      const cell = reviewCell(entry.image, 0, 1, false);
+      box.replaceChildren(cell);
+    } else {
+      box.replaceChildren();
+    }
+    const rv = $("previous-review");
+    rv.replaceChildren();
+    const head = node("div", "rv-head");
+    const verdictCls = r.verdict === "right" ? "right" : r.verdict === "wrong" ? "wrong" : r.verdict === "partly" ? "partly" : "none";
+    const dot = node("span", "rv-verdict " + verdictCls);
+    if (r.verdict === "partly" && r.verdict_color) dot.style.background = r.verdict_color;
+    dot.setAttribute("aria-hidden", "true");
+    head.append(dot, node("span", "", r.headline || "Recorded"));
+    if (r.points_text) {
+      head.append(node("span", "ml-auto text-sm font-bold tabular-nums", r.points_text));
+    }
+    rv.append(head);
+    if (r.detail) rv.append(node("p", "rv-line", r.detail));
+    const dl = node("dl", "rv-orient-meta");
+    if (r.choice_label) {
+      dl.append(node("div", "rv-orient-row", node("dt", "", "Your pick"), node("dd", "", r.choice_label)));
+    }
+    if (r.expected_label) {
+      dl.append(node("div", "rv-orient-row", node("dt", "", "Recorded aspect"), node("dd", "", r.expected_label)));
+    }
+    if (r.species_name) {
+      dl.append(node("div", "rv-orient-row", node("dt", "", "Species"), node("dd", "", node("em", "", r.species_name))));
+    }
+    if (dl.childNodes.length) rv.append(dl);
+    $("previous").classList.remove("hidden");
+    if ($("previous-side")) $("previous-side").scrollTop = 0;
+    return true;
+  }
   function openMixedPrevious(ctx) {
     const entry = findMixedPreviousEntry(ctx);
     if (!entry) return false;
     if (entry.kind === "classic") {
+      closeOtherPreviousDialogs("classic");
+      viewingPreviousOrient = null;
       previous = entry.review;
       showClassicPrevious();
       return true;
     }
-    if (entry.kind === "classic-fallback") {
-      showClassicPrevious();
-      return true;
+    if (entry.kind === "orient") {
+      closeOtherPreviousDialogs("orient");
+      return showOrientPrevious(entry);
     }
     if (entry.kind === "morph") {
+      closeOtherPreviousDialogs("morph");
       if (window.MorphGameCard && typeof window.MorphGameCard.openPrevious === "function") {
         return window.MorphGameCard.openPrevious(entry.html);
       }
       return mixedMorphHost ? mixedMorphHost.openPrevious() : false;
     }
-    if (entry.kind === "morph-fallback") {
-      return mixedMorphHost ? mixedMorphHost.openPrevious() : false;
-    }
     if (entry.kind === "fact") {
+      closeOtherPreviousDialogs("fact");
       if (window.FactGameCard && typeof window.FactGameCard.openPrevious === "function") {
         return window.FactGameCard.openPrevious(entry.html);
       }
       return mixedFactHost ? mixedFactHost.openPrevious() : false;
     }
+    if (entry.kind === "classic-fallback") {
+      closeOtherPreviousDialogs("classic");
+      viewingPreviousOrient = null;
+      showClassicPrevious();
+      return true;
+    }
+    if (entry.kind === "morph-fallback") {
+      closeOtherPreviousDialogs("morph");
+      return mixedMorphHost ? mixedMorphHost.openPrevious() : false;
+    }
     if (entry.kind === "fact-fallback") {
+      closeOtherPreviousDialogs("fact");
       return mixedFactHost ? mixedFactHost.openPrevious() : false;
     }
     return false;
@@ -2413,7 +2538,7 @@
       saveSessionStats();
       if (payload && payload.card) {
         lastMixedReviewKind = kind;
-        pushMixedHistory({ kind, rowId: (info && info.rowId) || "", html: payload.card });
+        pushMixedHistory({ kind, rowId: (info && info.rowId) || (payload.row_id || payload.id) || "", html: payload.card });
       }
       if (payload && payload.celebrate) {
         confetti(payload.celebrate.kind, payload.celebrate.size, payload.celebrate.colour);
@@ -2430,6 +2555,8 @@
     noteAnswerForBreak();
     bumpCombo(!skipped);
     updateBack();
+    if (mixedMorphHost && typeof mixedMorphHost.syncBackButton === "function") mixedMorphHost.syncBackButton();
+    if (mixedFactHost && typeof mixedFactHost.syncBackButton === "function") mixedFactHost.syncBackButton();
     ((payload && payload.events) || []).forEach((ev) => { recordSessionEvent(ev); toast(ev); });
   }
   const mixedMorphHost = (window.MorphGameCard && $("mixed-extra") && $("mixed-extra-inner"))
@@ -3192,6 +3319,7 @@
   }
 
   function showReview(review) {
+    liveReview = review;
     renderReview(review, $("review"));
     $("review").classList.remove("hidden");
     $("panel").classList.add("reviewing");
@@ -3219,6 +3347,7 @@
     swipeHint("next", $("photo-area"), "Swipe left for the next beetle");
   }
   function endReview() {
+    liveReview = null;
     $("review").classList.add("hidden");
     $("review").replaceChildren();
     $("panel").classList.remove("reviewing");
@@ -3709,6 +3838,11 @@
   // With a mouse, pointing at the photo clears the names and a click opens the whole photo, as before.
   // Held down (about half a second, finger or mouse) a photo opens the whole photo as well; the tap after it is dropped.
   function openReviewPhoto(c) {
+    if (viewingPreviousOrient && c && c.closest && c.closest("#previous-photos")) {
+      const oim = viewingPreviousOrient.image;
+      if (oim) openLightbox(oim.url, oim.box || null, 0, null, { orientRowId: viewingPreviousOrient.rowId });
+      return;
+    }
     const i = [...c.parentElement.querySelectorAll(".cell")].indexOf(c), im = previous && (previous.images || [])[i];
     if (im) openLightbox(im.url, im.box, i, null, previous.where);
   }
@@ -3751,16 +3885,22 @@
   });
 
   // ---------- Back: your last beetle's review ----------
+  let liveReview = null;                                // the live review currently displayed on #photos
   let previous = null;                                  // the last answer's review, from memory...
   let previousUrl = root.dataset.lastReviewUrl || "";   // ...or, after a reload, where to fetch it
   function rememberPrevious(review) {
+    liveReview = review;
     previous = review;
     previousUrl = "";
     lastMixedReviewKind = "classic";
     pushMixedHistory({ kind: "classic", review });
   }
-  function updateBack() { setOff($("back"), busy || !hasMixedPrevious()); }
+  function updateBack() {
+    const waiting = phase === "send" || phase === "next";
+    setOff($("back"), waiting || !hasMixedPrevious({ onResult: phase === "review" }));
+  }
   async function showClassicPrevious() {
+    viewingPreviousOrient = null;
     if (!previous && previousUrl) {
       try {
         previous = (await api(previousUrl)).review;
@@ -3780,11 +3920,12 @@
     nameTiles(cells, previous);
     renderReview(previous, $("previous-review"));
     $("previous").classList.remove("hidden");
+    if ($("previous-side")) $("previous-side").scrollTop = 0;
     return true;
   }
   async function showPrevious() {
-    if (busy) return false;   // never over a review in progress
-    return openMixedPrevious();
+    if (phase === "send" || phase === "next") return false;   // never while a request is in flight
+    return openMixedPrevious({ onResult: phase === "review" });
   }
   // One of Back's photos (round 7): built as the review's own, in a frame that zooms (scroll, pinch, double-click,
   // drag), the small crop first and the sharp one after it; the names, marks, hover and whole photo are the review's.
@@ -3814,6 +3955,8 @@
   function hidePrevious() {
     const open = !$("previous").classList.contains("hidden");
     $("previous").classList.add("hidden");
+    viewingPreviousOrient = null;
+    if (liveReview) previous = liveReview;
     return open;
   }
   $("back").addEventListener("click", showPrevious);
@@ -4459,6 +4602,9 @@
     if (e.key !== "Control" || !ctrlAlone) return;
     ctrlAlone = false;
     if (isTyping(e.target) || recapIsOpen() || flagModalOpen() || (window.FlagFactModal && window.FlagFactModal.isOpen()) || !$("lightbox").classList.contains("hidden")) return;
+    const mgLb = $("mg-lightbox");
+    const mgTerm = $("mg-term-dialog");
+    if ((mgLb && mgLb.open) || (mgTerm && mgTerm.open)) return;
     const mgPrev = $("mg-previous-dialog");
     if (mgPrev && mgPrev.open) { if (mixedMorphHost) mixedMorphHost.closePrevious(); return; }
     const fgPrev = $("fg-previous-dialog");
@@ -4472,7 +4618,7 @@
       openMixedPrevious(prevOpts);
       return;
     }
-    if (!$("back").disabled) showPrevious();
+    if ($("back").getAttribute("aria-disabled") !== "true") showPrevious();
   });
   window.addEventListener("blur", () => { ctrlAlone = false; });
   document.addEventListener("keydown", (e) => {
@@ -4503,7 +4649,10 @@
     }
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (!$("previous").classList.contains("hidden")) {
-      if (is("back", key) || is("next", key)) { e.preventDefault(); if (!e.repeat) hidePrevious(); }
+      if (is("back", key) || is("next", key)) {
+        e.preventDefault();
+        if (!e.repeat) hidePrevious();
+      }
       return;
     }
     if ($("mg-previous-dialog") && $("mg-previous-dialog").open && mixedMorphHost) {
@@ -4584,7 +4733,7 @@
     }
     if (pressed === "next") { if (!$("submit").disabled) $("submit").click(); }
     else if (pressed === "skip") { if (!$("skip").disabled) $("skip").click(); }
-    else if (pressed === "back") { if (!$("back").disabled) showPrevious(); }
+    else if (pressed === "back") { if ($("back").getAttribute("aria-disabled") !== "true") showPrevious(); }
     else if (pressed === "photo" || pressed === "report") {
       // the photo on screen; in Odd One Out with one odd one the one you picked (or the first)
       const lone = MODE === "odd" && !multiPick() && oddPicks.size ? Array.from(oddPicks)[0] : null;

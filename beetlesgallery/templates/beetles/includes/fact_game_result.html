@@ -23,6 +23,7 @@ what other readers answered (numbers only), and where the answer went. Only ever
     </div>
     <div class="fg-side fg-play-main">
       <div class="fg-side-body">
+        <div class="fg-side-content">
         {% if not is_recall and question.link %}
         <div class="card-label">{{ question.kind }}</div>
         <h2 class="fg-ask"><i>{{ question.name }}</i></h2>
@@ -101,6 +102,7 @@ what other readers answered (numbers only), and where the answer went. Only ever
           </span>
         </div>
         {% endif %}
+        </div>
       </div>
       <div class="fg-side-footer">
         <form method="post" action="{% url 'fact_game_next' %}" data-fg="next" class="fg-actions fg-actions-result">{% csrf_token %}
