@@ -270,6 +270,12 @@
           {% if request.user.is_authenticated %}
             {% include "beetles/includes/_gallery_download_buttons.html" with form_suffix="all" %}
           {% endif %}
+          {% if request.user.is_superuser %}
+            <button type="button" class="ib-assign-open-btn btn-secondary text-sm" data-testid="ib-assign-open">
+              <i class="fi fi-rr-user-add text-sm" aria-hidden="true"></i>
+              <span class="ib-assign-btn-label">Assign to user</span>
+            </button>
+          {% endif %}
           <button type="button" id="clear-selection-btn" class="clear-selection-btn hidden text-sm text-gray-600 hover:underline">
             &times; Deselect all (<span id="global-selection-count" class="selected-count">0</span>)
           </button>
@@ -387,6 +393,66 @@
     <input type="hidden" name="res_min" value="{{ res_min }}">
     <input type="hidden" name="res_max" value="{{ res_max }}">
   </form>
+
+  {% if request.user.is_superuser %}
+  <dialog id="ib-assign-dialog" class="page-info-dialog" data-testid="ib-assign-dialog" aria-labelledby="ib-assign-title">
+    <form id="ib-assign-form" method="post" action="{% url 'scoped_assign_images' %}">
+      {% csrf_token %}
+      <div class="page-info-head">
+        <h2 id="ib-assign-title" class="page-info-title">Assign images to user</h2>
+        <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close"><i class="fi fi-rr-cross text-xs" aria-hidden="true"></i></button>
+      </div>
+      <div class="page-info-body space-y-4">
+        <p class="text-sm text-gray-600">
+          Assigned users can annotate and edit unvalidated images in their workspace. Validated images stay read-only.
+        </p>
+
+        <fieldset class="space-y-2">
+          <legend class="text-xs font-semibold text-gray-700 mb-1">Which images</legend>
+          <label id="ib-scope-ids-row" class="flex items-start gap-2.5 rounded-lg border border-gray-200 bg-gray-50 p-3 cursor-pointer">
+            <input type="radio" id="ib-scope-ids" name="ib_assign_scope" value="ids" class="mt-0.5 h-4 w-4 accent-gray-600">
+            <span class="text-sm text-gray-800">
+              <span class="font-semibold block" id="ib-scope-ids-label">Selected images (0 images)</span>
+              <span class="text-xs text-gray-600" id="ib-scope-ids-hint">Tick images in the results to assign specific photos.</span>
+            </span>
+          </label>
+          <label id="ib-scope-filter-row" class="flex items-start gap-2.5 rounded-lg border border-gray-200 bg-gray-50 p-3 cursor-pointer">
+            <input type="radio" id="ib-scope-filter" name="ib_assign_scope" value="browser_filter" class="mt-0.5 h-4 w-4 accent-gray-600">
+            <span class="text-sm text-gray-800">
+              <span class="font-semibold block" id="ib-scope-filter-label">All images matching current filters</span>
+              <span class="text-xs text-gray-600" id="ib-scope-filter-hint">Apply at least one search or filter first.</span>
+            </span>
+          </label>
+        </fieldset>
+
+        <div class="space-y-2">
+          <label for="ib-assign-user-filter" class="block text-xs font-semibold text-gray-700">Target active user</label>
+          <input type="search" id="ib-assign-user-filter" placeholder="Filter users by name or email"
+                 class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
+          <select id="ib-assign-user" name="user_id" required
+                  class="select-chevron w-full h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
+            <option value="">Choose an active user</option>
+            {% for u in assignable_users %}
+              <option value="{{ u.id }}" data-search="{{ u.username|lower }} {{ u.email|default:''|lower }}">{{ u.username }}{% if u.email %} ({{ u.email }}){% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="space-y-1">
+          <label for="ib-assign-note" class="block text-xs font-semibold text-gray-700">Note (optional)</label>
+          <input type="text" id="ib-assign-note" name="note" maxlength="255" placeholder="e.g. Ips batch review"
+                 class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
+        </div>
+
+        <div id="ib-assign-feedback" class="hidden rounded-lg border px-3 py-2 text-sm" role="status"></div>
+      </div>
+      <div class="page-info-foot">
+        <button type="button" class="btn-secondary" data-info-dialog-close>Cancel</button>
+        <button type="submit" id="ib-assign-submit" class="btn-primary">Assign</button>
+      </div>
+    </form>
+  </dialog>
+  {% endif %}
 
 </section>
 
@@ -791,6 +857,10 @@
       if (count > 0) clearBtn.classList.remove('hidden');
       else clearBtn.classList.add('hidden');
     });
+
+    if (typeof window._syncAssignSelectionUI === 'function') {
+      window._syncAssignSelectionUI();
+    }
   }
 
   // Delegated event listener for row selection checkboxes (works across AJAX pagination)
@@ -798,6 +868,9 @@
     if (e.target && e.target.classList.contains('row-select')) {
       if (e.target.checked) selectedIds.add(e.target.value);
       else selectedIds.delete(e.target.value);
+      if (typeof window._trackAssignCheckbox === 'function') {
+        window._trackAssignCheckbox(e.target);
+      }
       saveSelection();
       updateUI();
     }
@@ -808,6 +881,9 @@
     if (e.target.closest('.clear-selection-btn, #clear-selection-btn')) {
       e.preventDefault();
       selectedIds.clear();
+      if (typeof window._clearAssignSelection === 'function') {
+        window._clearAssignSelection();
+      }
       saveSelection();
       updateUI();
     }
@@ -953,6 +1029,8 @@
   document.addEventListener('keydown', function(e) {
     // Check if Enter key was pressed
     if (e.key === 'Enter') {
+      // Never hijack Enter while a native dialog modal is open
+      if (document.querySelector('dialog[open]')) return;
       // Don't trigger if user is typing in a textarea or if Ctrl/Cmd is held
       const target = e.target;
       const isTextarea = target.tagName === 'TEXTAREA';
@@ -974,9 +1052,16 @@
   function syncDownloadAllCount(newContainer) {
     if (!newContainer) return;
     const total = newContainer.getAttribute('data-total-matches');
-    if (total === null) return;
-    const input = document.querySelector('#download-all-form input[name="total_matches"]');
-    if (input) input.value = total;
+    const liveContainer = document.getElementById('gallery-results-container');
+    if (total !== null) {
+      if (liveContainer) liveContainer.setAttribute('data-total-matches', total);
+      const input = document.querySelector('#download-all-form input[name="total_matches"]');
+      if (input) input.value = total;
+    }
+    const hasFilters = newContainer.getAttribute('data-has-filters');
+    if (hasFilters !== null && liveContainer) {
+      liveContainer.setAttribute('data-has-filters', hasFilters);
+    }
   }
 
   function scheduleIdleFilterPreload() {
@@ -1153,6 +1238,270 @@
       if (!hasStyles) window.location.reload();
     }
   });
+
+  {% if request.user.is_superuser %}
+  // --- 10. Superuser Scoped Image Assignment Dialog ---
+  (function () {
+    const ASSET_MAP_KEY = 'beetles_selected_asset_map';
+    const ASSIGN_URL = "{% url 'scoped_assign_images' %}";
+    const ACCESS_ASSIGNMENTS_URL = "{% url 'access_switches' %}#assignments";
+    const MAX_BULK_ASSIGN = {{ max_bulk_assign_images|default:5000 }};
+    const INITIAL_HAS_FILTERS = {% if has_active_filters %}true{% else %}false{% endif %};
+
+    let selectedAssetMap = {};
+    try {
+      const rawMap = sessionStorage.getItem(ASSET_MAP_KEY);
+      if (rawMap) {
+        const parsed = JSON.parse(rawMap);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          selectedAssetMap = parsed;
+        }
+      }
+    } catch (_) {
+      selectedAssetMap = {};
+    }
+
+    function saveAssetMap() {
+      try {
+        sessionStorage.setItem(ASSET_MAP_KEY, JSON.stringify(selectedAssetMap));
+      } catch (_) {}
+    }
+
+    function getSelectedAssetIds() {
+      const unique = new Set();
+      Object.keys(selectedAssetMap).forEach(beetleId => {
+        if (selectedIds.has(beetleId) && selectedAssetMap[beetleId]) {
+          unique.add(selectedAssetMap[beetleId]);
+        } else if (!selectedIds.has(beetleId)) {
+          delete selectedAssetMap[beetleId];
+        }
+      });
+      return Array.from(unique);
+    }
+
+    window._trackAssignCheckbox = function (cb) {
+      if (!cb || !cb.hasAttribute('data-assign-checkbox')) return;
+      const assetId = cb.getAttribute('data-image-asset-id');
+      if (cb.checked && assetId) {
+        selectedAssetMap[cb.value] = assetId;
+      } else {
+        delete selectedAssetMap[cb.value];
+      }
+      saveAssetMap();
+    };
+
+    window._clearAssignSelection = function () {
+      selectedAssetMap = {};
+      saveAssetMap();
+    };
+
+    window._syncAssignSelectionUI = function () {
+      let changed = false;
+      document.querySelectorAll('input[data-assign-checkbox]').forEach(cb => {
+        const assetId = cb.getAttribute('data-image-asset-id');
+        if (selectedIds.has(cb.value) && assetId && selectedAssetMap[cb.value] !== assetId) {
+          selectedAssetMap[cb.value] = assetId;
+          changed = true;
+        }
+      });
+      if (changed) saveAssetMap();
+      const assetIds = getSelectedAssetIds();
+      const labelText = assetIds.length > 0
+        ? `Assign to user (${digitGroupsText(assetIds.length)})`
+        : 'Assign to user';
+      document.querySelectorAll('.ib-assign-btn-label').forEach(span => {
+        span.textContent = labelText;
+      });
+    };
+
+    const dialog = document.getElementById('ib-assign-dialog');
+    const form = document.getElementById('ib-assign-form');
+    const scopeIdsRadio = document.getElementById('ib-scope-ids');
+    const scopeFilterRadio = document.getElementById('ib-scope-filter');
+    const scopeIdsLabel = document.getElementById('ib-scope-ids-label');
+    const scopeIdsHint = document.getElementById('ib-scope-ids-hint');
+    const scopeFilterLabel = document.getElementById('ib-scope-filter-label');
+    const scopeFilterHint = document.getElementById('ib-scope-filter-hint');
+    const userFilterInput = document.getElementById('ib-assign-user-filter');
+    const userSelect = document.getElementById('ib-assign-user');
+    const noteInput = document.getElementById('ib-assign-note');
+    const feedbackEl = document.getElementById('ib-assign-feedback');
+    const submitBtn = document.getElementById('ib-assign-submit');
+
+    function getCurrentFilterState() {
+      const container = document.getElementById('gallery-results-container');
+      const rawTotal = container ? container.getAttribute('data-total-matches') : null;
+      const totalMatches = rawTotal !== null && rawTotal !== '' ? parseInt(rawTotal, 10) : 0;
+      const attrHasFilters = container ? container.getAttribute('data-has-filters') : null;
+      const hasFilters = attrHasFilters !== null ? (attrHasFilters === '1') : INITIAL_HAS_FILTERS;
+      return { totalMatches: isNaN(totalMatches) ? 0 : totalMatches, hasFilters };
+    }
+
+    function clearFeedback() {
+      if (!feedbackEl) return;
+      feedbackEl.className = 'hidden rounded-lg border px-3 py-2 text-sm';
+      feedbackEl.replaceChildren();
+    }
+
+    function showFeedback(message, isSuccess, includeAccessLink) {
+      if (!feedbackEl) return;
+      feedbackEl.className = isSuccess
+        ? 'rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800'
+        : 'rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800';
+      feedbackEl.replaceChildren();
+      const textSpan = document.createElement('span');
+      textSpan.textContent = message;
+      feedbackEl.appendChild(textSpan);
+      if (isSuccess && includeAccessLink) {
+        const space = document.createTextNode(' ');
+        const link = document.createElement('a');
+        link.href = ACCESS_ASSIGNMENTS_URL;
+        link.className = 'font-semibold underline hover:text-black';
+        link.textContent = 'Manage in Account > Access';
+        feedbackEl.appendChild(space);
+        feedbackEl.appendChild(link);
+      }
+    }
+
+    function refreshDialogState() {
+      const selectedAssetIds = getSelectedAssetIds();
+      const selectedCount = selectedAssetIds.length;
+      const { totalMatches, hasFilters } = getCurrentFilterState();
+
+      scopeIdsLabel.textContent = `Selected images (${digitGroupsText(selectedCount)} ${selectedCount === 1 ? 'image' : 'images'})`;
+      const canIds = selectedCount > 0;
+      scopeIdsRadio.disabled = !canIds;
+      scopeIdsHint.textContent = canIds
+        ? 'Assign the exact images currently ticked across pages.'
+        : 'Tick one or more images in the results to use this option.';
+
+      scopeFilterLabel.textContent = hasFilters
+        ? `All images matching current filters (${digitGroupsText(totalMatches)} ${totalMatches === 1 ? 'image' : 'images'})`
+        : 'All images matching current filters';
+
+      let canFilter = false;
+      if (!hasFilters) {
+        scopeFilterHint.textContent = 'Apply at least one search or filter before assigning all matching images.';
+      } else if (totalMatches <= 0) {
+        scopeFilterHint.textContent = 'No images match the current filters.';
+      } else if (totalMatches > MAX_BULK_ASSIGN) {
+        scopeFilterHint.textContent = `Matches more than ${digitGroupsText(MAX_BULK_ASSIGN)} images. Narrow your filters first.`;
+      } else {
+        canFilter = true;
+        scopeFilterHint.textContent = `Assign all ${digitGroupsText(totalMatches)} live matching ${totalMatches === 1 ? 'image' : 'images'}.`;
+      }
+      scopeFilterRadio.disabled = !canFilter;
+
+      if (canIds) {
+        scopeIdsRadio.checked = true;
+      } else if (canFilter) {
+        scopeFilterRadio.checked = true;
+      } else {
+        scopeIdsRadio.checked = false;
+        scopeFilterRadio.checked = false;
+      }
+
+      submitBtn.disabled = !canIds && !canFilter;
+    }
+
+    if (userFilterInput && userSelect) {
+      userFilterInput.addEventListener('input', function () {
+        const needle = userFilterInput.value.trim().toLowerCase();
+        for (let i = 0; i < userSelect.options.length; i++) {
+          const opt = userSelect.options[i];
+          if (!opt.value) {
+            opt.hidden = false;
+            continue;
+          }
+          const haystack = (opt.getAttribute('data-search') || opt.textContent || '').toLowerCase();
+          opt.hidden = Boolean(needle) && !haystack.includes(needle);
+        }
+      });
+    }
+
+    document.addEventListener('click', function (e) {
+      const openBtn = e.target.closest('.ib-assign-open-btn');
+      if (!openBtn || !dialog) return;
+      e.preventDefault();
+      clearFeedback();
+      window._syncAssignSelectionUI();
+      refreshDialogState();
+      if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
+      }
+    });
+
+    if (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        clearFeedback();
+        const userId = userSelect ? userSelect.value : '';
+        if (!userId) {
+          showFeedback('Choose an active user first.', false, false);
+          return;
+        }
+        const mode = scopeFilterRadio && scopeFilterRadio.checked ? 'browser_filter' : 'ids';
+        const payload = {
+          user_id: userId,
+          mode: mode,
+          note: noteInput ? noteInput.value.trim() : '',
+        };
+        if (mode === 'ids') {
+          const ids = getSelectedAssetIds();
+          if (ids.length === 0) {
+            showFeedback('Tick at least one image first.', false, false);
+            return;
+          }
+          payload.image_asset_ids = ids;
+        } else {
+          const cleanLoc = stripPartialParam(window.location.href);
+          cleanLoc.searchParams.delete('page');
+          cleanLoc.searchParams.delete('per_page');
+          cleanLoc.searchParams.delete('sort');
+          cleanLoc.searchParams.delete('ssr');
+          payload.filter_query = cleanLoc.searchParams.toString();
+        }
+
+        const csrfInput = form.querySelector('input[name="csrfmiddlewaretoken"]');
+        const csrfToken = csrfInput ? csrfInput.value : '';
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Assigning...';
+
+        fetch(ASSIGN_URL, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRFToken': csrfToken,
+          },
+          body: JSON.stringify(payload),
+        })
+          .then(res => res.json().then(body => ({ ok: res.ok, body })))
+          .then(({ ok, body }) => {
+            if (!ok || !body || !body.ok) {
+              showFeedback((body && body.error) || 'Could not assign images.', false, false);
+              return;
+            }
+            showFeedback(body.message || 'Images assigned.', true, true);
+            if (noteInput) noteInput.value = '';
+          })
+          .catch(() => {
+            showFeedback('Could not reach the server. Try again.', false, false);
+          })
+          .finally(() => {
+            submitBtn.textContent = 'Assign';
+            refreshDialogState();
+          });
+      });
+    }
+
+    window._syncAssignSelectionUI();
+  })();
+  {% endif %}
 
 </script>
 

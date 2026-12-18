@@ -607,29 +607,29 @@ GALLERY_SORTS = {
 }
 
 
-def _parse_gallery_params(request):
-    """Parse Image Browser query parameters and cache keys without hitting the database."""
+def _parse_gallery_query_dict(query_dict):
+    """Parse Image Browser QueryDict parameters and cache keys without hitting the database."""
     import hashlib
     from .utils import FILTERS_CONFIG
 
     try:
-        page_size = int(request.GET.get("per_page", 12))
+        page_size = int(query_dict.get("per_page", 12))
     except (ValueError, TypeError):
         page_size = 12
 
-    raw_q = request.GET.get("q", "").strip()
+    raw_q = query_dict.get("q", "").strip()
 
     active_filters = {}
     for cfg in FILTERS_CONFIG:
-        vals = request.GET.getlist(cfg["param"])
+        vals = query_dict.getlist(cfg["param"])
         clean_vals = [v.strip() for v in vals if v.strip()]
         if clean_vals:
             active_filters[cfg["param"]] = clean_vals
 
-    size_min = request.GET.get("size_min", "").strip()
-    size_max = request.GET.get("size_max", "").strip()
-    res_min = request.GET.get("res_min", "").strip()
-    res_max = request.GET.get("res_max", "").strip()
+    size_min = query_dict.get("size_min", "").strip()
+    size_max = query_dict.get("size_max", "").strip()
+    res_min = query_dict.get("res_min", "").strip()
+    res_max = query_dict.get("res_max", "").strip()
 
     # How many filters are active, for the "Filters" button's pill (#618 browser-filter). One per
     # category-checked value, plus one each for the size/resolution ranges when set.
@@ -653,7 +653,7 @@ def _parse_gallery_params(request):
     ]
 
     def _query_without(*params):
-        q_copy = request.GET.copy()
+        q_copy = query_dict.copy()
         for p in params:
             q_copy.pop(p, None)
         q_copy.pop("page", None)
@@ -663,7 +663,7 @@ def _parse_gallery_params(request):
     clear_size_query = _query_without("size_min", "size_max") if (size_min or size_max) else ""
     clear_res_query = _query_without("res_min", "res_max") if (res_min or res_max) else ""
 
-    sort = request.GET.get("sort", "")
+    sort = query_dict.get("sort", "")
     is_default_view = not raw_q and not active_filters and not any((size_min, size_max, res_min, res_max))
     query_sig_raw = f"q={raw_q}|f={sorted(active_filters.items())}|smin={size_min}|smax={size_max}|rmin={res_min}|rmax={res_max}"
     query_sig_hash = hashlib.md5(query_sig_raw.encode("utf-8")).hexdigest()
@@ -694,6 +694,42 @@ def _parse_gallery_params(request):
         "filters_cache_ttl": filters_cache_ttl,
         "count_cache_key": f"gallery:count:{query_sig_hash}",
     }
+
+
+def _parse_gallery_params(request):
+    """Parse Image Browser query parameters and cache keys without hitting the database."""
+    return _parse_gallery_query_dict(request.GET)
+
+
+def _filtered_gallery_beetles_queryset(params, *, base_qs=None):
+    """Apply Image Browser text search and facet/range filters to a Beetles queryset."""
+    from .utils import build_query_q, filter_beetles_queryset
+
+    if base_qs is None:
+        base_qs = Beetles.objects.filter(
+            is_deleted=False,
+            image_asset__is_deleted=False,
+            image_asset__isnull=False,
+        )
+
+    raw_q = params["raw_q"]
+    if raw_q:
+        q_obj, ignored_tokens = build_query_q(raw_q)
+        base_search_qs = base_qs.filter(q_obj)
+    else:
+        base_search_qs = base_qs
+        ignored_tokens = []
+
+    final_qs = filter_beetles_queryset(
+        base_search_qs,
+        params["active_filters"],
+        params["size_min"],
+        params["size_max"],
+        params["res_min"],
+        params["res_max"],
+        exclude_param=None,
+    )
+    return final_qs, ignored_tokens
 
 
 def _build_gallery_filter_shells(active_filters):
@@ -778,7 +814,6 @@ def gallery_filters(request):
 def gallery(request):
     from django.core.cache import cache
     from django.db.models import Prefetch
-    from .utils import build_query_q, filter_beetles_queryset
 
     WARN_IMAGE_SIZE_BYTES = getattr(settings, "WARN_IMAGE_SIZE_BYTES", 10 * 1024 * 1024)
     params = _parse_gallery_params(request)
@@ -805,6 +840,7 @@ def gallery(request):
         "clear_size_query": params["clear_size_query"],
         "clear_res_query": params["clear_res_query"],
         "active_filter_count": params["active_filter_count"],
+        "has_active_filters": not params["is_default_view"],
         "per_page": page_size,
         "sort": sort,
         "sort_options": [(k, v[0]) for k, v in GALLERY_SORTS.items()],
@@ -814,6 +850,14 @@ def gallery(request):
         "res_max": res_max,
         "filters_url": reverse("gallery_filters"),
     }
+    if request.user.is_superuser and not is_ajax:
+        base_context["assignable_users"] = list(
+            get_user_model()
+            .objects.filter(is_active=True)
+            .order_by("username")
+            .values("id", "username", "email")
+        )
+        base_context["max_bulk_assign_images"] = 5000
 
     # Fast-shell initial navigation: paint the full layout and skeleton cards immediately with zero
     # specimen/filter DB queries, then hydrate results via AJAX and preload filters lazily.
@@ -841,19 +885,8 @@ def gallery(request):
         sibling_prefetch
     ).order_by("-id")
 
-    # 3. Text Search
-    if raw_q:
-        q_obj, ignored = build_query_q(raw_q)
-        base_search_qs = base_qs.filter(q_obj)
-        ignored_tokens = ignored
-    else:
-        base_search_qs = base_qs
-        ignored_tokens = []
-
-    # 4. Final Results
-    final_qs = filter_beetles_queryset(
-        base_search_qs, active_filters, size_min, size_max, res_min, res_max, exclude_param=None
-    )
+    # 3-4. Shared text search and facet/range filters
+    final_qs, ignored_tokens = _filtered_gallery_beetles_queryset(params, base_qs=base_qs)
 
     # On AJAX requests, skip building the heavy filter dropdowns (loaded lazily via /beetles/filters/)
     filter_context = None

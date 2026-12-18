@@ -1,4 +1,4 @@
-{% load beetle_tags %}  <div id="gallery-results-container" class="transition-opacity duration-150" data-total-matches="{{ total_matches|default:0 }}">
+{% load beetle_tags %}  <div id="gallery-results-container" class="transition-opacity duration-150" data-total-matches="{{ total_matches|default:0 }}"{% if request.user.is_superuser %} data-has-filters="{% if has_active_filters %}1{% else %}0{% endif %}"{% endif %}>
 
     {# --- TOP BAR ROW 1: RESULT COUNT + DOWNLOAD / DESELECT ACTIONS --- #}
     <div class="w-full max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4 mb-4" data-testid="gallery-top-actions">
@@ -10,6 +10,12 @@
             {% include "beetles/includes/_gallery_download_buttons.html" with form_suffix="selected" %}
             {% if total_matches > 0 and request.user.is_authenticated %}
                 {% include "beetles/includes/_gallery_download_buttons.html" with form_suffix="all" %}
+            {% endif %}
+            {% if request.user.is_superuser %}
+              <button type="button" class="ib-assign-open-btn btn-secondary text-sm" data-testid="ib-assign-open">
+                <i class="fi fi-rr-user-add text-sm" aria-hidden="true"></i>
+                <span class="ib-assign-btn-label">Assign to user</span>
+              </button>
             {% endif %}
             <button type="button" id="clear-selection-btn" class="clear-selection-btn hidden text-sm text-gray-600 hover:underline">
                 &times; Deselect all (<span id="global-selection-count" class="selected-count">0</span>)
@@ -75,11 +81,11 @@
                      {% include "beetles/includes/short_id.html" with value=b.id %}
                  </div>
                </div>
-               <div class="shrink-0 pt-0.5">
-                   <label class="flex items-center gap-1.5 cursor-pointer select-none group/check">
-                    <input type="checkbox" class="row-select h-4 w-4 rounded-sm border-gray-300 text-gray-800 accent-gray-600 cursor-pointer" value="{{ b.id }}">
-                  </label>
-               </div>
+                <div class="shrink-0 pt-0.5">
+                    <label class="flex items-center gap-1.5 cursor-pointer select-none group/check">
+                     <input type="checkbox" class="row-select h-4 w-4 rounded-sm border-gray-300 text-gray-800 accent-gray-600 cursor-pointer" value="{{ b.id }}"{% if request.user.is_superuser and b.image_asset_id %} data-assign-checkbox data-image-asset-id="{{ b.image_asset_id }}"{% endif %}>
+                   </label>
+                </div>
              </div>
 
              {# --- All fields (browser-density skipped, #618); stack cleanly on mobile and use 3-column label/value grid from sm upward. --- #}
@@ -199,11 +205,11 @@
             {% endif %}
 
             {# Checkbox in the top-left corner: shown on hover for a mouse, always shown for touch (#618 browser-grid-select) #}
-            <div class="grid-select-overlay absolute top-2 left-2 opacity-0 group-hover:opacity-100 transition-opacity">
-              <label class="flex items-center cursor-pointer" onclick="event.preventDefault(); event.stopPropagation();">
-                <input type="checkbox" class="row-select h-5 w-5 rounded-sm border-gray-300 bg-white shadow-xs text-gray-800 accent-gray-600 cursor-pointer" value="{{ b.id }}" onclick="event.stopPropagation();">
-              </label>
-            </div>
+             <div class="grid-select-overlay absolute top-2 left-2 opacity-0 group-hover:opacity-100 transition-opacity">
+               <label class="flex items-center cursor-pointer" onclick="event.preventDefault(); event.stopPropagation();">
+                 <input type="checkbox" class="row-select h-5 w-5 rounded-sm border-gray-300 bg-white shadow-xs text-gray-800 accent-gray-600 cursor-pointer" value="{{ b.id }}"{% if request.user.is_superuser and b.image_asset_id %} data-assign-checkbox data-image-asset-id="{{ b.image_asset_id }}"{% endif %} onclick="event.stopPropagation();">
+               </label>
+             </div>
           </a>
           {# Optional: Show scientific name on hover #}
           <div class="mt-1 text-xs text-center truncate text-gray-600">
@@ -233,6 +239,12 @@
          {% include "beetles/includes/_gallery_download_buttons.html" with form_suffix="selected" menu_up=True %}
          {% if total_matches > 0 and request.user.is_authenticated %}
              {% include "beetles/includes/_gallery_download_buttons.html" with form_suffix="all" menu_up=True %}
+         {% endif %}
+         {% if request.user.is_superuser %}
+           <button type="button" class="ib-assign-open-btn btn-secondary text-sm" data-testid="ib-assign-open-bottom">
+             <i class="fi fi-rr-user-add text-sm" aria-hidden="true"></i>
+             <span class="ib-assign-btn-label">Assign to user</span>
+           </button>
          {% endif %}
          <button type="button" class="clear-selection-btn hidden text-sm text-gray-600 hover:underline">
              &times; Deselect all (<span class="selected-count">0</span>)

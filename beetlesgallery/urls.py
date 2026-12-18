@@ -27,6 +27,7 @@ from beetlesgallery.beetles_app import interaction_upload_views
 from beetlesgallery.beetles_app import interaction_downloads
 from beetlesgallery.beetles_app import access_views
 from beetlesgallery.beetles_app import access_tab_views
+from beetlesgallery.beetles_app import scoped_access_views
 from beetlesgallery.beetles_app import auth_sessions
 from beetlesgallery.beetles_app import privacy_views
 from beetlesgallery.beetles_app import (
@@ -174,6 +175,12 @@ urlpatterns = [
     path('tools/access-requests/', access_views.access_requests, name='access_requests'),
     path('tools/access/', access_tab_views.access_tab, name='access_switches'),
     path('tools/access/who-has-what.csv', access_tab_views.access_csv, name='access_csv'),
+    path('tools/access/assignments/images/assign/', scoped_access_views.scoped_assign_images, name='scoped_assign_images'),
+    path('tools/access/assignments/images/revoke/', scoped_access_views.scoped_revoke_images, name='scoped_revoke_images'),
+    path('tools/access/assignments/taxa/assign/', scoped_access_views.scoped_assign_taxon, name='scoped_assign_taxon'),
+    path('tools/access/assignments/taxa/<int:assignment_id>/revoke/', scoped_access_views.scoped_revoke_taxon, name='scoped_revoke_taxon'),
+    path('tools/access/assignments/taxa/search/', scoped_access_views.scoped_taxon_search, name='scoped_taxon_search'),
+    path('tools/access/assignments/users/<int:user_id>/images/', scoped_access_views.scoped_user_images, name='scoped_user_images'),
     path('tools/site-notice/', site_notice.edit, name='site_notice'),
 
     # --- Beetle ID game ---

@@ -17,7 +17,7 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
-from . import access_switches, areas
+from . import access_switches, areas, scoped_access_views
 from .views import superuser_required
 
 CSV_COLUMNS = ["username", "role", "active", "switch", "label", "section", "has_it", "why"]
@@ -71,6 +71,7 @@ def access_tab(request):
         "switches": areas.SWITCHES,
         "csv_url": f"{reverse('access_csv')}?{request.GET.urlencode()}" if request.GET else reverse("access_csv"),
         "changes": access_switches.recent_changes(),
+        **scoped_access_views.build_access_assignments_context(),
     })
 
 

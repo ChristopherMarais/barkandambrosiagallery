@@ -366,6 +366,18 @@ request_access,GET,page,page,page,page,page,page,page,page,page,page,page,page,p
 request_access,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 request_access_sent,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 request_access_sent,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+scoped_assign_images,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+scoped_assign_images,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to access_switches
+scoped_assign_taxon,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+scoped_assign_taxon,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to access_switches
+scoped_revoke_images,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+scoped_revoke_images,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to access_switches
+scoped_revoke_taxon,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+scoped_revoke_taxon,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to access_switches
+scoped_taxon_search,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+scoped_taxon_search,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+scoped_user_images,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+scoped_user_images,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
 sign_out_devices,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 sign_out_devices,POST,sign in,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account,to my_account
 signup,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
