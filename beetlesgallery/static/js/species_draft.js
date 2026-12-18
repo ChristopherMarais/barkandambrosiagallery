@@ -1502,8 +1502,9 @@
         if (origEl && chosen.genus) origEl.value = chosen.genus;
         autofill.syncFromSciName();
         if (sciAuthEl) sciAuthEl.value = chosen.described_scientific_name_authority || composeAuthority(chosen.authority, chosen.year);
-        var cb = form.querySelector('input[name="move_synonym_ids"][value="' + synId.replace(/"/g, '\\"') + '"]');
-        if (cb) cb.checked = true;
+        form.querySelectorAll('input[name="move_synonym_ids"]').forEach(function (cb) {
+          if (cb.value === synId) cb.checked = true;
+        });
       });
     }
 
