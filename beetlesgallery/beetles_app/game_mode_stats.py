@@ -520,6 +520,18 @@ def retroactive_summary(player):
         },
     ]
 
+    total_pos = sum(max(0, s["points"]) for s in sources)
+    max_pos = max((max(0, s["points"]) for s in sources), default=0)
+    top_marked = False
+    for s in sources:
+        pos = max(0, s["points"])
+        s["share_pct"] = round(100 * pos / total_pos) if total_pos > 0 and pos > 0 else 0
+        s["bar_width_pct"] = max(4, round(100 * pos / max_pos)) if max_pos > 0 and pos > 0 else 0
+        is_top = bool(max_pos > 0 and pos == max_pos and not top_marked)
+        if is_top:
+            top_marked = True
+        s["is_top"] = is_top
+
     total_items = sum(s["count"] for s in sources)
     total_points = sum(s["points"] for s in sources)
     return {

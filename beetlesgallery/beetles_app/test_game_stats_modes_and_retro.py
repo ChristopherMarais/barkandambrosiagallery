@@ -599,14 +599,27 @@ class RetroactiveSummaryTests(ScoringCase):
         self.assertEqual(retro["total_items"], 6)
         self.assertEqual(retro["total_points"], 34)
         self.assertEqual(len(retro["recent_beetles"]), 2)
+        # Share and bar-width percentages for the green horizontal validation bar plot
+        self.assertEqual(by_key["facts"]["share_pct"], round(100 * 15 / 34))
+        self.assertEqual(by_key["facts"]["bar_width_pct"], 100)
+        self.assertTrue(by_key["facts"]["is_top"])
+        self.assertEqual(by_key["beetles"]["share_pct"], round(100 * 10 / 34))
+        self.assertEqual(by_key["beetles"]["bar_width_pct"], round(100 * 10 / 15))
+        self.assertFalse(by_key["beetles"]["is_top"])
+        self.assertEqual(by_key["morph"]["share_pct"], round(100 * 6 / 34))
+        self.assertEqual(by_key["orient"]["share_pct"], round(100 * 3 / 34))
 
         stats_html = self.client.get(reverse("game_leaderboard")).content.decode()
         self.assertIn('data-testid="stats-retroactive"', stats_html)
+        self.assertIn('data-testid="retro-points-chart"', stats_html)
         self.assertIn('data-testid="retro-badge"', stats_html)
         self.assertIn("+<span class=\"digit-group\">34</span> pts", stats_html)
         self.assertIn("6</span> validated", stats_html)
         for key in ("beetles", "orient", "morph", "facts"):
             self.assertIn(f'data-testid="retro-source-{key}"', stats_html)
+            self.assertIn(f'data-testid="retro-bar-{key}"', stats_html)
+        self.assertIn('bg-green-700" data-testid="retro-bar-facts"', stats_html)
+        self.assertIn('bg-green-500" data-testid="retro-bar-beetles"', stats_html)
         self.assertIn("<em>Xyleborus affinis</em>", stats_html)
 
         # Staff viewing another player's report sees expanded retroactive section and hides Play buttons in modals
