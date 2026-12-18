@@ -420,6 +420,50 @@ def attach_suggestions(asset, result, user):
     return attached
 
 
+# More forgiving IoU threshold when matching AI detections back to existing ROIs purely for flagging (read-only).
+FLAG_MATCH_IOU = 0.2
+
+
+def link_existing_rois(asset, result):
+    """
+    Populate ``det["roi_id"]`` on every detection in ``result`` that matches an existing active ROI on ``asset``
+    (read-only: never creates or modifies records). Covers detections below KEEP_THRESHOLD, detections whose box
+    only partially overlaps a human-drawn ROI (>= FLAG_MATCH_IOU), duplicate detections on the same ROI, and
+    already-in-gallery uploads so the Flag ROI control appears for every matching ROI.
+    """
+    detections = result.get("detections") or []
+    if asset is None or not detections:
+        return
+    rw, rh = result.get("image_width"), result.get("image_height")
+    width, height = (int(rw), int(rh)) if (rw and rh) else _image_size(asset)
+    if not (width and height):
+        return
+    rois = list(Beetles.objects.filter(image_asset=asset, is_deleted=False))
+    if not rois:
+        return
+    boxed = _boxed(rois)
+    boxless = [r for r in rois if r.bbox_x is None]
+    only_boxless = boxless[0] if len(boxless) == 1 else None
+    for det in detections:
+        if not isinstance(det, dict) or det.get("roi_id"):
+            continue
+        raw_box = det.get("box")
+        if not isinstance(raw_box, (list, tuple)) or len(raw_box) < 4:
+            continue
+        box = to_fractions(raw_box[:4], width, height)
+        if box is None:
+            continue
+        roi = None
+        if boxed:
+            best = max(boxed, key=lambda item: iou(box, item[0]))
+            if iou(box, best[0]) >= FLAG_MATCH_IOU:
+                roi = best[1]
+        if roi is None:
+            roi = only_boxless
+        if roi is not None:
+            det["roi_id"] = str(roi.id)
+
+
 # --- Images submitted to the public classifier page ----------------------------------------------------------------
 SAVED, DUPLICATE, NOT_SAVED, OPTED_OUT = "saved", "already_on_platform", "not_saved", "opted_out"
 # A photo already in the gallery (from its specimen page): the AI's names were kept on its ROIs, or there was nothing new

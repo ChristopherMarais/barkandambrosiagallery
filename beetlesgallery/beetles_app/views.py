@@ -2056,10 +2056,19 @@ def tool_classify(request):
                     else "detector"
                 )
             )
-            # Only users allowed to flag images get roi_id for kept boxes on the AI page
+            # Only users allowed to flag images get roi_id for kept / existing ROIs on the AI page
             if example_asset is not None or not has_area(request.user, FLAG_IMAGES):
                 for det in data.get("detections") or []:
                     det.pop("roi_id", None)
+            else:
+                flag_asset = asset
+                if flag_asset is None and data.get("saved") == classify_assist.DUPLICATE:
+                    import hashlib
+
+                    digest = hashlib.sha256(image_bytes).hexdigest()
+                    flag_asset = ImageAsset.objects.filter(image_sha256=digest, is_deleted=False).first()
+                if flag_asset is not None:
+                    classify_assist.link_existing_rois(flag_asset, data)
             from . import taxon_links
             taxon_links.add_links(data)   # each name that is in our species list leads to it; never fails the answer
             return JsonResponse(data)
