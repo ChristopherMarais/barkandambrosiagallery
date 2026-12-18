@@ -38,6 +38,25 @@ _PAIR_KIND_LABELS = {
     "wrong": "Related beetles called strangers, or vice versa",
 }
 
+_FACT_SECTION_LABELS = {
+    "hosts": "Host plant",
+    "places": "Distribution",
+    "fungi": "Fungal associate",
+    "organisms": "Associated organism",
+    "size": "Body size",
+}
+
+
+def _clean_loss(value):
+    """Positive point loss preserving 1 decimal when fractional (e.g. 4.5), returning int when whole (e.g. 9)."""
+    raw = abs(float(value or 0.0))
+    if raw <= 1e-9:
+        return 0
+    rounded = round(raw, 1)
+    if rounded <= 0.0:
+        rounded = 0.1
+    return int(rounded) if rounded.is_integer() else rounded
+
 
 def _fmt_int(value):
     """Format an integer with thin-space thousands grouping (matching digit_groups_text)."""
@@ -88,10 +107,18 @@ def _mode_play_url(key):
     return reverse("game_play", args=["mixed"])
 
 
-def _window_q(since):
-    if since is None:
+def _window_q(since, until=None):
+    if since is None and until is None:
         return Q()
-    return Q(answered_at__gte=since) | Q(answered_at__isnull=True, created_at__gte=since)
+    q_ans = Q(answered_at__isnull=False)
+    q_cre = Q(answered_at__isnull=True)
+    if since is not None:
+        q_ans &= Q(answered_at__gte=since)
+        q_cre &= Q(created_at__gte=since)
+    if until is not None:
+        q_ans &= Q(answered_at__lt=until)
+        q_cre &= Q(created_at__lt=until)
+    return q_ans | q_cre
 
 
 def _classic_judged_q():
@@ -125,16 +152,125 @@ def _build_monthly_list(rows, *, label_key="month", played_key="played", ok_key=
     return out if len(out) >= 2 else []
 
 
-def all_mode_losses(player, *, days=30):
+def _session_loss_items(player, wq, extra_stats, mode_meta, limit=20):
+    """Per-item loss details for non-classic game modes in a session window, ordered worst loss first."""
+    items = []
+
+    if extra_stats["orient"][1] > 0 or extra_stats["orient"][2] > 0:
+        o_name, o_icon = mode_meta["orient"]
+        for choice, expected, pts in (
+            OrientGameAnswer.objects.filter(player=player, choice__in=ORIENT_JUDGED)
+            .filter(wq)
+            .filter(Q(correct=False) | Q(points__lt=0))
+            .order_by("points", "-answered_at", "-pk")
+            .values_list("choice", "expected", "points")[:limit]
+        ):
+            said = orientation_label(choice) or choice
+            exp = orientation_label(expected) if expected else ""
+            detail = f"You said {said} \u00b7 Validated: {exp}" if exp else f"You said {said}"
+            items.append({
+                "mode": "orient",
+                "mode_name": o_name,
+                "icon": o_icon,
+                "detail": detail,
+                "lost": _clean_loss(pts) if (pts or 0.0) < 0 else 0,
+            })
+
+    if extra_stats["morph_locate"][1] > 0 or extra_stats["morph_locate"][2] > 0:
+        ml_name, ml_icon = mode_meta["morph_locate"]
+        for body_part, choice, pin_hit, pts in (
+            MorphGameAnswer.objects.filter(player=player, format=CHECK_PHOTO, choice__in=MORPH_JUDGED)
+            .filter(wq)
+            .filter(Q(right=False) | Q(pin_hit=False) | Q(points__lt=0))
+            .order_by("points", "-answered_at", "-pk")
+            .values_list("body_part", "choice", "pin_hit", "points")[:limit]
+        ):
+            part = (body_part or "").strip().capitalize()
+            if choice == NOT_VISIBLE:
+                msg = "marked not visible (part was visible)"
+            elif pin_hit is False:
+                msg = "pin missed target area"
+            elif choice == WRONG_OPT:
+                msg = "wrong trait option"
+            else:
+                msg = "check missed"
+            detail = f"{part}: {msg}" if part else msg.capitalize()
+            items.append({
+                "mode": "morph_locate",
+                "mode_name": ml_name,
+                "icon": ml_icon,
+                "detail": detail,
+                "lost": _clean_loss(pts) if (pts or 0.0) < 0 else 0,
+            })
+
+    if extra_stats["morph_pair"][1] > 0 or extra_stats["morph_pair"][2] > 0:
+        mp_name, mp_icon = mode_meta["morph_pair"]
+        for body_part, shown, pts in (
+            MorphGameAnswer.objects.filter(player=player, format=MATCH_BEETLE, choice__in=MORPH_JUDGED)
+            .filter(wq)
+            .filter(Q(right=False) | Q(points__lt=0))
+            .order_by("points", "-answered_at", "-pk")
+            .values_list("body_part", "shown", "points")[:limit]
+        ):
+            part = (body_part or "").strip().capitalize()
+            shown_d = shown if isinstance(shown, dict) else {}
+            trait = str(shown_d.get("trait") or shown_d.get("label") or "").strip()
+            label = f"{part} ({trait})" if part and trait else (part or trait)
+            msg = "picked no match when a beetle matched" if shown_d.get("none_match") else "wrong beetle picked"
+            detail = f"{label}: {msg}" if label else msg.capitalize()
+            items.append({
+                "mode": "morph_pair",
+                "mode_name": mp_name,
+                "icon": mp_icon,
+                "detail": detail,
+                "lost": _clean_loss(pts) if (pts or 0.0) < 0 else 0,
+            })
+
+    if extra_stats["source"][1] > 0 or extra_stats["source"][2] > 0:
+        s_name, s_icon = mode_meta["source"]
+        for section, kind, source_shown, shown, pts in (
+            FactGameAnswer.objects.filter(player=player, choice__in=FACT_JUDGED)
+            .filter(wq)
+            .filter(Q(proof=False) | Q(right=False) | Q(points__lt=0))
+            .order_by("points", "-answered_at", "-pk")
+            .values_list("section", "kind", "source_shown", "shown", "points")[:limit]
+        ):
+            shown_d = shown if isinstance(shown, dict) else {}
+            species = str(shown_d.get("name") or "").strip()
+            sec = _FACT_SECTION_LABELS.get(section, (section or "Fact").capitalize())
+            if not source_shown:
+                msg = "memory recall missed"
+            elif kind == FactGameAnswer.Kind.MADE:
+                msg = "decoy statement confirmed"
+            else:
+                msg = "validated check missed"
+            detail = f"{species} ({sec}): {msg}" if species else f"{sec}: {msg}"
+            items.append({
+                "mode": "source",
+                "mode_name": s_name,
+                "icon": s_icon,
+                "detail": detail,
+                "lost": _clean_loss(pts) if (pts or 0.0) < 0 else 0,
+            })
+
+    items.sort(key=lambda item: (-float(item["lost"]), item["mode_name"]))
+    return items[:limit]
+
+
+def all_mode_losses(player, *, days=30, since=None, until=None, include_items=False):
     """
-    Extend game_feedback.loss_summary() across all 8 game modes over the last ``days`` days
-    (or all time when ``days=None``). Preserves all classic keys (ranks, pair, odd, select, tip)
-    while adding ``by_mode``, ``worst_mode``, and ``has_non_beetle``.
+    Extend game_feedback.loss_summary() across all 8 game modes over the last ``days`` days,
+    an explicit ``[since, until)`` session window, or all time (``days=None, since=None``).
+    Preserves all classic keys (ranks, pair, odd, select, tip) while adding ``by_mode`` / ``modes``,
+    ``worst_mode``, ``top_loss_mode``, ``wrong``, ``has_non_beetle``, and optional session ``items``.
     """
-    since = timezone.now() - timedelta(days=days) if days is not None else None
+    if since is None and days is not None:
+        since = timezone.now() - timedelta(days=days)
     classic_qs = GameAnswer.objects.filter(player=player).select_related("points")
     if since is not None:
         classic_qs = classic_qs.filter(answered_at__gte=since)
+    if until is not None:
+        classic_qs = classic_qs.filter(answered_at__lt=until)
     classic_answers = list(classic_qs)
     base = game_feedback.loss_summary(classic_answers)
 
@@ -166,7 +302,7 @@ def all_mode_losses(player, *, days=30):
         "select": sum(row["lost"] for row in base["select"]),
     }
 
-    wq = _window_q(since)
+    wq = _window_q(since, until)
 
     # Orientation losses
     o_agg = (
@@ -182,7 +318,7 @@ def all_mode_losses(player, *, days=30):
         "orient": (
             int(o_agg["checked"] or 0),
             int(o_agg["wrong"] or 0),
-            round(abs(float(o_agg["neg_pts"] or 0.0))),
+            _clean_loss(o_agg["neg_pts"]),
         ),
         "morph_locate": (0, 0, 0),
         "morph_pair": (0, 0, 0),
@@ -204,7 +340,7 @@ def all_mode_losses(player, *, days=30):
             extra_stats[key] = (
                 int(row["checked"] or 0),
                 int(row["wrong"] or 0),
-                round(abs(float(row["neg_pts"] or 0.0))),
+                _clean_loss(row["neg_pts"]),
             )
 
     # Fact Check losses
@@ -212,7 +348,7 @@ def all_mode_losses(player, *, days=30):
         FactGameAnswer.objects.filter(player=player, choice__in=FACT_JUDGED)
         .filter(wq)
         .aggregate(
-            checked=Count("id", filter=Q(proof__isnull=False) | Q(source_shown=False, right__isnull=False) | Q(points__lt=0)),
+            checked=Count("id", filter=Q(proof__isnull=False) | Q(right__isnull=False) | Q(points__lt=0)),
             wrong=Count("id", filter=Q(proof=False) | Q(right=False) | Q(points__lt=0)),
             neg_pts=Sum("points", filter=Q(points__lt=0)),
         )
@@ -220,9 +356,10 @@ def all_mode_losses(player, *, days=30):
     extra_stats["source"] = (
         int(f_agg["checked"] or 0),
         int(f_agg["wrong"] or 0),
-        round(abs(float(f_agg["neg_pts"] or 0.0))),
+        _clean_loss(f_agg["neg_pts"]),
     )
 
+    mode_meta = {key: (name, icon) for key, name, _lvl, _perk, icon in game_levels.ALL_GAME_MODES}
     by_mode = []
     for key, name, _lvl, _perk, icon in game_levels.ALL_GAME_MODES:
         if key in CLASSIC_MODES:
@@ -242,24 +379,38 @@ def all_mode_losses(player, *, days=30):
                 "share_pct": 0,
             })
 
-    by_mode.sort(key=lambda row: (-row["lost"], -row["wrong"], row["name"]))
-    total_lost = sum(row["lost"] for row in by_mode)
+    by_mode.sort(key=lambda row: (-float(row["lost"]), -row["wrong"], row["name"]))
+    total_lost = _clean_loss(sum(float(row["lost"]) for row in by_mode))
     total_answers = sum(row["checked"] for row in by_mode)
+    total_wrong = sum(row["wrong"] for row in by_mode)
     for row in by_mode:
-        row["share_pct"] = round(100 * row["lost"] / total_lost) if total_lost > 0 else 0
+        row["share_pct"] = round(100 * float(row["lost"]) / float(total_lost)) if total_lost > 0 else 0
 
     worst_mode = next((row for row in by_mode if row["lost"] > 0), None)
+    top_loss_mode = worst_mode["name"] if worst_mode else None
     tip = base["tip"]
     if worst_mode and worst_mode["key"] in _EXTRA_MODE_TIPS:
         tip = _EXTRA_MODE_TIPS[worst_mode["key"]]
 
+    items = _session_loss_items(player, wq, extra_stats, mode_meta) if include_items else []
+    has_rank_losses = any(r["lost"] > 0 or r["wrong"] > 0 or r["stopped"] > 0 for r in base["ranks"])
+    has_odd_losses = any(r["lost"] > 0 or r["wrong"] > 0 for r in base["odd"])
+    has_select_losses = any(r["lost"] > 0 or r["wrong"] > 0 or r["missed"] > 0 for r in base["select"])
+
     return {
         **base,
         "answers": total_answers,
+        "wrong": total_wrong,
         "lost": total_lost,
         "by_mode": by_mode,
+        "modes": by_mode,
         "worst_mode": worst_mode,
+        "top_loss_mode": top_loss_mode,
         "has_non_beetle": any(row["key"] == "source" for row in by_mode),
+        "has_rank_losses": has_rank_losses,
+        "has_odd_losses": has_odd_losses,
+        "has_select_losses": has_select_losses,
+        "items": items,
         "tip": tip,
     }
 

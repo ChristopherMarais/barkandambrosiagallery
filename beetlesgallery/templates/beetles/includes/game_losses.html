@@ -1,5 +1,5 @@
 {% load beetle_tags %}{# Where points were lost on validated items. Needs ``losses`` from game_feedback.loss_summary or game_mode_stats.all_mode_losses; optional ``period`` and ``embedded`` (inside a modal). #}
-{% if losses.answers %}
+{% if losses.answers or losses.lost or losses.wrong %}
 {% if embedded %}
 <div data-testid="losses">
   <p class="text-xs text-gray-500 mb-3">{% if losses.has_non_beetle %}{{ losses.answers|digit_groups }} checked item{{ losses.answers|pluralize }}{% else %}{{ losses.answers|digit_groups }} checked beetle{{ losses.answers|pluralize }}{% endif %}{% if period %} &middot; {{ period }}{% endif %}</p>
@@ -10,16 +10,19 @@
     <span class="text-xs text-gray-500">{% if losses.has_non_beetle %}{{ losses.answers|digit_groups }} checked item{{ losses.answers|pluralize }}{% else %}{{ losses.answers|digit_groups }} checked beetle{{ losses.answers|pluralize }}{% endif %}{% if period %} &middot; {{ period }}{% endif %}</span>
   </div>
 {% endif %}
-  {% if not losses.lost %}
+  {% if not losses.lost and not losses.wrong %}
   <p class="text-sm text-green-700"><i class="fi fi-rr-check"></i> {% if losses.has_non_beetle %}Nothing lost: every checked item was fully correct.{% else %}Nothing lost: every checked beetle was fully correct.{% endif %}</p>
   {% else %}
+  {% if not losses.lost and losses.wrong %}
+  <p class="text-xs sm:text-sm text-gray-600 mb-3">No points were deducted, though {{ losses.wrong|digit_groups }} checked {% if losses.has_non_beetle %}item{{ losses.wrong|pluralize }}{% else %}beetle{{ losses.wrong|pluralize }}{% endif %} {% if losses.wrong == 1 %}was{% else %}were{% endif %} missed.</p>
+  {% endif %}
   {% if losses.worst_mode %}
   <div class="mb-3 px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-xs sm:text-sm text-red-900 flex items-center justify-between gap-2" data-testid="losses-worst-mode">
     <span class="inline-flex items-center gap-1.5 min-w-0">
       <i class="fi {{ losses.worst_mode.icon }} text-red-700 shrink-0" aria-hidden="true"></i>
       <span class="truncate">Most points lost in: <strong>{{ losses.worst_mode.name }}</strong></span>
     </span>
-    <span class="tabular-nums font-semibold text-red-700 shrink-0">&minus;{{ losses.worst_mode.lost|digit_groups }} pt{{ losses.worst_mode.lost|pluralize }}</span>
+    <span class="tabular-nums font-semibold text-red-700 shrink-0">&minus;{{ losses.worst_mode.lost|digit_groups_pts }} pt{{ losses.worst_mode.lost|pluralize }}</span>
   </div>
   {% endif %}
   {% if losses.by_mode %}
@@ -50,15 +53,25 @@
             </div>
             {% else %}<span class="text-gray-500">&mdash;</span>{% endif %}
           </td>
-          <td class="py-1.5 text-right tabular-nums font-semibold {% if m.lost %}text-red-700{% else %}text-gray-500{% endif %}">{% if m.lost %}&minus;{{ m.lost|digit_groups }}{% else %}0{% endif %}</td>
+          <td class="py-1.5 text-right tabular-nums font-semibold {% if m.lost %}text-red-700{% else %}text-gray-500{% endif %}">{% if m.lost %}&minus;{{ m.lost|digit_groups_pts }}{% else %}0{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% endif %}
-  {% if losses.ranks %}
-  <table class="w-full text-sm">
+  {% if losses.items %}
+  <ul class="mt-3 pt-2 border-t border-gray-100 space-y-1 text-sm" data-testid="losses-items">
+    {% for item in losses.items %}
+    <li class="flex items-baseline justify-between gap-2">
+      <span class="text-gray-700">{{ item.mode_name }}: {{ item.detail }}</span>
+      <span class="tabular-nums shrink-0 {% if item.lost %}font-semibold text-red-700{% else %}text-gray-500{% endif %}">{% if item.lost %}&minus;{{ item.lost|digit_groups_pts }} pt{{ item.lost|pluralize }}{% else %}0 pts{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if losses.ranks and not losses.by_mode or losses.ranks and losses.has_rank_losses %}
+  <table class="w-full text-sm{% if losses.items %} mt-3{% endif %}">
     <thead class="text-[11px] uppercase tracking-wider text-gray-500">
       <tr><th class="text-left font-semibold pb-1">Naming</th><th class="text-right font-semibold pb-1 px-2">Correct</th><th class="text-right font-semibold pb-1 px-2">Wrong</th><th class="text-right font-semibold pb-1 px-2 hidden sm:table-cell" title="Left blank though the beetle has one">Stopped</th><th class="text-right font-semibold pb-1">Lost (pts)</th></tr>
     </thead>
@@ -75,8 +88,8 @@
     </tbody>
   </table>
   {% endif %}
-  {% if losses.odd %}
-  <table class="w-full text-sm{% if losses.ranks %} mt-3{% endif %}" data-testid="losses-odd">
+  {% if losses.odd and not losses.by_mode or losses.odd and losses.has_odd_losses %}
+  <table class="w-full text-sm{% if losses.items or losses.ranks %} mt-3{% endif %}" data-testid="losses-odd">
     <thead class="text-[11px] uppercase tracking-wider text-gray-500">
       <tr><th class="text-left font-semibold pb-1">Odd One Out</th><th class="text-right font-semibold pb-1 px-2">Correct</th><th class="text-right font-semibold pb-1 px-2">Wrong</th><th class="text-right font-semibold pb-1">Lost (pts)</th></tr>
     </thead>
@@ -92,8 +105,8 @@
     </tbody>
   </table>
   {% endif %}
-  {% if losses.select %}
-  <table class="w-full text-sm{% if losses.ranks or losses.odd %} mt-3{% endif %}" data-testid="losses-select">
+  {% if losses.select and not losses.by_mode or losses.select and losses.has_select_losses %}
+  <table class="w-full text-sm{% if losses.items or losses.ranks or losses.odd %} mt-3{% endif %}" data-testid="losses-select">
     <thead class="text-[11px] uppercase tracking-wider text-gray-500">
       <tr><th class="text-left font-semibold pb-1">Find Them All</th><th class="text-right font-semibold pb-1 px-2">Correct</th><th class="text-right font-semibold pb-1 px-2">Wrong</th><th class="text-right font-semibold pb-1 px-2" title="In the group, but not tapped">Missed</th><th class="text-right font-semibold pb-1">Lost (pts)</th></tr>
     </thead>

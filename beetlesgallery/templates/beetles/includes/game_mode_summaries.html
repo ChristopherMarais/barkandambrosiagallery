@@ -168,7 +168,7 @@
               <div class="font-medium text-gray-900">{{ lr.label }}</div>
               <div class="text-gray-500">{{ lr.detail }}</div>
             </div>
-            <span class="tabular-nums font-semibold shrink-0 {% if lr.lost %}text-red-700{% else %}text-gray-500{% endif %}">{% if lr.lost %}&minus;{{ lr.lost|digit_groups }} pt{{ lr.lost|pluralize }}{% else %}0 pts{% endif %}</span>
+            <span class="tabular-nums font-semibold shrink-0 {% if lr.lost %}text-red-700{% else %}text-gray-500{% endif %}">{% if lr.lost %}&minus;{{ lr.lost|digit_groups_pts }} pt{{ lr.lost|pluralize }}{% else %}0 pts{% endif %}</span>
           </li>
           {% endfor %}
         </ul>
