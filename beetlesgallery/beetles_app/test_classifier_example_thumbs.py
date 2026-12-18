@@ -350,9 +350,13 @@ class ClassifyBenchmarkLinkAndInfoModalTests(PageBehaviourCase):
         self.assertIn(f'href="{ibbi_models.IBBI_BENCHMARK_URL}"', link)
         self.assertIn("Compare models", link)
 
-        about_start = page.index('data-testid="ibbi-about"')
-        about = page[about_start:page.index("</section>", about_start)]
+        dlg_start = page.index('<dialog id="classify-info-dialog"')
+        dlg = page[dlg_start:page.index("</dialog>", dlg_start) + len("</dialog>")]
+        about_start = dlg.index('data-testid="ibbi-about"')
+        about = dlg[about_start:dlg.index("</div>", about_start)]
         self.assertIn(f'href="{ibbi_models.IBBI_DOCS_URL}"', about)
+        self.assertIn("https://joss.theoj.org/papers/10.21105/joss.08796", about)
+        self.assertIn("https://github.com/ChristopherMarais/IBBI", about)
 
     def test_classify_info_dialog_explains_confidence_vs_uncertain_species_without_dashes(self):
         self.client.logout()
