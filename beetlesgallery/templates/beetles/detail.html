@@ -97,7 +97,8 @@
   a.roi-box:focus-visible { outline: 3px solid rgb(107 114 128); outline-offset: 1px; }
   #roi-frame { isolation: isolate; }   /* the boxes stack inside the photo, under the switch and the flag */
   #roi-photo[data-box="hidden"] #roi-boxes { display: none; }
-  #roi-boxes-btn[aria-pressed="true"] .boxes-off { display: none; }
+  #roi-boxes-btn[aria-pressed="true"] .boxes-off,
+  #pv-boxes-btn[aria-pressed="true"] .boxes-off { display: none; }
 
   /* #618 detail-overflow: the image card never pushes the page wider than the screen. A grid/flex cell's default
      min-width is its content's own size, which a large photo can exceed; min-width: 0 lets it shrink instead. */
@@ -576,6 +577,12 @@
     <span id="pv-zoom-level" aria-live="polite">100%</span>
     <button type="button" id="pv-zoom-in" class="pv-btn" aria-label="Zoom in" title="Zoom in (+)"><i class="fi fi-rr-zoom-in" aria-hidden="true"></i></button>
     <button type="button" id="pv-light-btn" class="pv-pill" aria-expanded="false" aria-controls="pv-light-panel" title="Make the photo brighter or sharper"><i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span></button>
+    {% if photo_boxes %}
+    <button type="button" id="pv-boxes-btn" class="pv-pill" aria-pressed="true" aria-label="Hide the boxes" title="Hide the boxes" data-testid="photo-viewer-boxes">
+      <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="11" height="9" rx="1.5"/><rect x="10" y="10" width="11" height="9" rx="1.5"/><path class="boxes-off" stroke-linecap="round" d="M3 3l18 18"/></svg>
+      <span class="pv-boxes-label">Hide boxes</span>
+    </button>
+    {% endif %}
     {% if beetle.bbox_x is not None and areas.flag_images %}
     <button type="button" id="pv-flag-btn" class="pv-btn" aria-haspopup="dialog" aria-controls="flag-roi-dialog" aria-label="Flag this" title="Flag this" data-testid="photo-viewer-flag" data-url="{% url 'report_roi' beetle.id %}"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>
     {% endif %}
