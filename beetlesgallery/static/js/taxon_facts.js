@@ -1180,6 +1180,468 @@
   initLeadMorphPins(document);
   initEditTabs(document);
 
+  // Interactive SVG viewBox zoom and drag (pan) on world distribution maps (includes/taxon_map.html)
+  var MAP_BASE_W = 1000;
+  var MAP_BASE_H = 453;
+  var MAP_MIN_ZOOM = 1;
+  var MAP_MAX_ZOOM = 8;
+  var MAP_BUTTON_STEP = 1.6;
+  var MAP_DRAG_THRESHOLD = 4;
+
+  function formatMapNum(n) {
+    return String(Math.round(n * 1000) / 1000);
+  }
+
+  function clampMapView(zoom, x, y) {
+    var z = Number(zoom);
+    if (!isFinite(z) || z <= MAP_MIN_ZOOM + 1e-4) {
+      return { zoom: MAP_MIN_ZOOM, x: 0, y: 0, w: MAP_BASE_W, h: MAP_BASE_H };
+    }
+    if (z > MAP_MAX_ZOOM) z = MAP_MAX_ZOOM;
+    var w = MAP_BASE_W / z;
+    var h = MAP_BASE_H / z;
+    var maxX = Math.max(0, MAP_BASE_W - w);
+    var maxY = Math.max(0, MAP_BASE_H - h);
+    var cx = Number(x);
+    var cy = Number(y);
+    if (!isFinite(cx)) cx = 0;
+    if (!isFinite(cy)) cy = 0;
+    if (cx < 0) cx = 0;
+    else if (cx > maxX) cx = maxX;
+    if (cy < 0) cy = 0;
+    else if (cy > maxY) cy = maxY;
+    return { zoom: z, x: cx, y: cy, w: w, h: h };
+  }
+
+  function zoomMapAt(view, targetZoom, fx, fy) {
+    var clampedFx = Math.max(0, Math.min(1, isFinite(fx) ? fx : 0.5));
+    var clampedFy = Math.max(0, Math.min(1, isFinite(fy) ? fy : 0.5));
+    var nextZ = Number(targetZoom);
+    if (!isFinite(nextZ) || nextZ <= MAP_MIN_ZOOM + 1e-4) {
+      return clampMapView(MAP_MIN_ZOOM, 0, 0);
+    }
+    if (nextZ > MAP_MAX_ZOOM) nextZ = MAP_MAX_ZOOM;
+    var svgX = view.x + clampedFx * view.w;
+    var svgY = view.y + clampedFy * view.h;
+    var nextW = MAP_BASE_W / nextZ;
+    var nextH = MAP_BASE_H / nextZ;
+    return clampMapView(nextZ, svgX - clampedFx * nextW, svgY - clampedFy * nextH);
+  }
+
+  function panMapByPixels(view, dx, dy, rectW, rectH) {
+    if (!rectW || !rectH || view.zoom <= MAP_MIN_ZOOM + 1e-4) return view;
+    var nextX = view.x - (dx / rectW) * view.w;
+    var nextY = view.y - (dy / rectH) * view.h;
+    return clampMapView(view.zoom, nextX, nextY);
+  }
+
+  function pinchMapStep(view, prevDist, nextDist, prevFx, prevFy, nextFx, nextFy) {
+    if (!(prevDist >= 1) || !(nextDist >= 1)) return view;
+    var pFx = Math.max(0, Math.min(1, isFinite(prevFx) ? prevFx : 0.5));
+    var pFy = Math.max(0, Math.min(1, isFinite(prevFy) ? prevFy : 0.5));
+    var nFx = Math.max(0, Math.min(1, isFinite(nextFx) ? nextFx : pFx));
+    var nFy = Math.max(0, Math.min(1, isFinite(nextFy) ? nextFy : pFy));
+    var nextZ = view.zoom * (nextDist / prevDist);
+    if (!isFinite(nextZ) || nextZ <= MAP_MIN_ZOOM + 1e-4) {
+      return clampMapView(MAP_MIN_ZOOM, 0, 0);
+    }
+    if (nextZ > MAP_MAX_ZOOM) nextZ = MAP_MAX_ZOOM;
+    var svgMidX = view.x + pFx * view.w;
+    var svgMidY = view.y + pFy * view.h;
+    var nextW = MAP_BASE_W / nextZ;
+    var nextH = MAP_BASE_H / nextZ;
+    return clampMapView(nextZ, svgMidX - nFx * nextW, svgMidY - nFy * nextH);
+  }
+
+  function initTaxonMap(mapEl) {
+    if (!mapEl) return;
+    var viewport = mapEl.querySelector("[data-map-viewport]") || mapEl.querySelector(".kg-map-viewport");
+    var svg = viewport ? viewport.querySelector("svg") : null;
+    if (!viewport || !svg) return;
+    if (viewport.dataset.mapPanZoomBound === "1") return;
+    viewport.dataset.mapPanZoomBound = "1";
+
+    var btnIn = viewport.querySelector('[data-map-zoom="in"]');
+    var btnOut = viewport.querySelector('[data-map-zoom="out"]');
+    var btnReset = viewport.querySelector('[data-map-zoom="reset"]');
+
+    var state = clampMapView(MAP_MIN_ZOOM, 0, 0);
+    var activePointers = new Map();
+    var drag = null;
+    var pinch = null;
+    var suppressNextClick = false;
+    var suppressTimer = null;
+    var windowBound = false;
+
+    function isZoomed() {
+      return state.zoom > MAP_MIN_ZOOM + 1e-4;
+    }
+
+    function armSuppressClick() {
+      suppressNextClick = true;
+      clearTimeout(suppressTimer);
+      suppressTimer = setTimeout(function () { suppressNextClick = false; }, 120);
+    }
+
+    function clearSuppressClick() {
+      suppressNextClick = false;
+      clearTimeout(suppressTimer);
+      suppressTimer = null;
+    }
+
+    function isInControls(target) {
+      return Boolean(target && target.closest && target.closest(".kg-map-controls"));
+    }
+
+    function restoreFocusIfControlDisabled() {
+      var active = document.activeElement;
+      if (active && active.disabled && isInControls(active) && viewport.contains(active)) {
+        viewport.focus();
+      }
+    }
+
+    function render() {
+      svg.setAttribute(
+        "viewBox",
+        formatMapNum(state.x) + " " + formatMapNum(state.y) + " " + formatMapNum(state.w) + " " + formatMapNum(state.h)
+      );
+      viewport.style.setProperty("--kg-map-scale", formatMapNum(state.zoom));
+      var zoomed = isZoomed();
+      if (zoomed) viewport.setAttribute("data-zoomed", "1");
+      else viewport.removeAttribute("data-zoomed");
+      if (btnIn) btnIn.disabled = state.zoom >= MAP_MAX_ZOOM - 1e-4;
+      if (btnOut) btnOut.disabled = !zoomed;
+      if (btnReset) btnReset.disabled = !zoomed;
+      restoreFocusIfControlDisabled();
+    }
+
+    function applyState(next) {
+      state = next;
+      render();
+    }
+
+    function clientToFrac(clientX, clientY) {
+      var rect = svg.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+      return {
+        fx: (clientX - rect.left) / rect.width,
+        fy: (clientY - rect.top) / rect.height,
+        width: rect.width,
+        height: rect.height
+      };
+    }
+
+    function readTwoPointers() {
+      var iter = activePointers.values();
+      var p1 = iter.next().value;
+      var p2 = iter.next().value;
+      if (!p1 || !p2) return null;
+      return {
+        dist: Math.hypot(p2.x - p1.x, p2.y - p1.y),
+        midX: (p1.x + p2.x) / 2,
+        midY: (p1.y + p2.y) / 2
+      };
+    }
+
+    function releaseCaptureSafe(pointerId) {
+      try {
+        if (viewport.hasPointerCapture && viewport.hasPointerCapture(pointerId)) {
+          viewport.releasePointerCapture(pointerId);
+        }
+      } catch (err) {}
+    }
+
+    function bindWindowPointerEnd() {
+      if (windowBound) return;
+      windowBound = true;
+      window.addEventListener("pointerup", endPointer);
+      window.addEventListener("pointercancel", endPointer);
+    }
+
+    function unbindWindowPointerEnd() {
+      if (!windowBound) return;
+      windowBound = false;
+      window.removeEventListener("pointerup", endPointer);
+      window.removeEventListener("pointercancel", endPointer);
+    }
+
+    if (btnIn) {
+      btnIn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        applyState(zoomMapAt(state, state.zoom * MAP_BUTTON_STEP, 0.5, 0.5));
+      });
+    }
+    if (btnOut) {
+      btnOut.addEventListener("click", function (e) {
+        e.stopPropagation();
+        applyState(zoomMapAt(state, state.zoom / MAP_BUTTON_STEP, 0.5, 0.5));
+      });
+    }
+    if (btnReset) {
+      btnReset.addEventListener("click", function (e) {
+        e.stopPropagation();
+        applyState(clampMapView(MAP_MIN_ZOOM, 0, 0));
+      });
+    }
+
+    viewport.addEventListener("dragstart", function (e) {
+      e.preventDefault();
+    });
+
+    // Suppress the click immediately following a drag or pinch so releasing over a country does not open its Fact Card
+    viewport.addEventListener("click", function (e) {
+      if (!suppressNextClick) return;
+      clearSuppressClick();
+      if (isInControls(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+
+    viewport.addEventListener("wheel", function (e) {
+      var dy = Number(e.deltaY || 0);
+      if (!dy) return;
+      if (e.deltaMode === 1) dy *= 16;
+      else if (e.deltaMode === 2) dy *= 100;
+      // At 1x zoom, scrolling out/down must not trap normal page scrolling
+      if (!isZoomed() && dy > 0) return;
+      e.preventDefault();
+      var pt = clientToFrac(e.clientX, e.clientY);
+      if (!pt) return;
+      var clampedDy = Math.max(-240, Math.min(240, dy));
+      var intensity = e.ctrlKey ? 0.01 : 0.0025;
+      var factor = Math.exp(-clampedDy * intensity);
+      applyState(zoomMapAt(state, state.zoom * factor, pt.fx, pt.fy));
+    }, { passive: false });
+
+    viewport.addEventListener("dblclick", function (e) {
+      if (isInControls(e.target)) return;
+      e.preventDefault();
+      if (state.zoom >= MAP_MAX_ZOOM - 1e-2) {
+        applyState(clampMapView(MAP_MIN_ZOOM, 0, 0));
+        return;
+      }
+      var pt = clientToFrac(e.clientX, e.clientY);
+      if (!pt) return;
+      applyState(zoomMapAt(state, Math.min(MAP_MAX_ZOOM, state.zoom * 2), pt.fx, pt.fy));
+    });
+
+    viewport.addEventListener("pointerdown", function (e) {
+      if (isInControls(e.target)) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      clearSuppressClick();
+      if (e.pointerType === "mouse") activePointers.clear();
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      bindWindowPointerEnd();
+
+      if (activePointers.size === 2) {
+        var pair = readTwoPointers();
+        if (pair) {
+          pinch = { dist: pair.dist, midX: pair.midX, midY: pair.midY };
+          drag = { pointerId: null, startX: pair.midX, startY: pair.midY, prevX: pair.midX, prevY: pair.midY, moved: true };
+          viewport.setAttribute("data-dragging", "1");
+          activePointers.forEach(function (_, pid) {
+            try { viewport.setPointerCapture(pid); } catch (err) {}
+          });
+        }
+        return;
+      }
+
+      if (activePointers.size === 1) {
+        pinch = null;
+        drag = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          prevX: e.clientX,
+          prevY: e.clientY,
+          moved: false
+        };
+      }
+    });
+
+    viewport.addEventListener("pointermove", function (e) {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size >= 2) {
+        var pair = readTwoPointers();
+        if (!pair) return;
+        if (!pinch) {
+          pinch = { dist: pair.dist, midX: pair.midX, midY: pair.midY };
+          return;
+        }
+        var rect = svg.getBoundingClientRect();
+        if (rect && rect.width > 0 && rect.height > 0) {
+          var prevFx = (pinch.midX - rect.left) / rect.width;
+          var prevFy = (pinch.midY - rect.top) / rect.height;
+          var nextFx = (pair.midX - rect.left) / rect.width;
+          var nextFy = (pair.midY - rect.top) / rect.height;
+          applyState(pinchMapStep(state, pinch.dist, pair.dist, prevFx, prevFy, nextFx, nextFy));
+        }
+        pinch = { dist: pair.dist, midX: pair.midX, midY: pair.midY };
+        if (drag) drag.moved = true;
+        return;
+      }
+
+      if (!drag || drag.pointerId !== e.pointerId) return;
+      if (!isZoomed()) return;
+
+      if (!drag.moved) {
+        if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) <= MAP_DRAG_THRESHOLD) return;
+        drag.moved = true;
+        viewport.setAttribute("data-dragging", "1");
+        try { viewport.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+
+      var box = svg.getBoundingClientRect();
+      if (box && box.width > 0 && box.height > 0) {
+        var dx = e.clientX - drag.prevX;
+        var dy = e.clientY - drag.prevY;
+        applyState(panMapByPixels(state, dx, dy, box.width, box.height));
+      }
+      drag.prevX = e.clientX;
+      drag.prevY = e.clientY;
+    });
+
+    function endPointer(e) {
+      if (!viewport.isConnected) {
+        activePointers.clear();
+        unbindWindowPointerEnd();
+        return;
+      }
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.delete(e.pointerId);
+      releaseCaptureSafe(e.pointerId);
+
+      if (activePointers.size >= 2) {
+        var pair = readTwoPointers();
+        pinch = pair ? { dist: pair.dist, midX: pair.midX, midY: pair.midY } : null;
+        return;
+      }
+
+      if (activePointers.size === 1) {
+        // Transition smoothly from two-finger pinch to single-finger drag without a position jump
+        pinch = null;
+        var remainingId = activePointers.keys().next().value;
+        var remainingPt = activePointers.get(remainingId);
+        drag = {
+          pointerId: remainingId,
+          startX: remainingPt.x,
+          startY: remainingPt.y,
+          prevX: remainingPt.x,
+          prevY: remainingPt.y,
+          moved: true
+        };
+        if (!isZoomed()) viewport.removeAttribute("data-dragging");
+        return;
+      }
+
+      unbindWindowPointerEnd();
+      var wasDrag = Boolean(drag && drag.moved);
+      pinch = null;
+      drag = null;
+      viewport.removeAttribute("data-dragging");
+      if (wasDrag) armSuppressClick();
+    }
+
+    viewport.addEventListener("pointerup", endPointer);
+    viewport.addEventListener("pointercancel", endPointer);
+
+    viewport.addEventListener("keydown", function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        applyState(zoomMapAt(state, state.zoom * MAP_BUTTON_STEP, 0.5, 0.5));
+        return;
+      }
+      if (e.key === "-" || e.key === "_") {
+        e.preventDefault();
+        applyState(zoomMapAt(state, state.zoom / MAP_BUTTON_STEP, 0.5, 0.5));
+        return;
+      }
+      if (e.key === "0") {
+        e.preventDefault();
+        applyState(clampMapView(MAP_MIN_ZOOM, 0, 0));
+        return;
+      }
+      if (!isZoomed()) return;
+      var stepX = state.w * 0.15;
+      var stepY = state.h * 0.15;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        applyState(clampMapView(state.zoom, state.x - stepX, state.y));
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        applyState(clampMapView(state.zoom, state.x + stepX, state.y));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        applyState(clampMapView(state.zoom, state.x, state.y - stepY));
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        applyState(clampMapView(state.zoom, state.x, state.y + stepY));
+      }
+    });
+
+    render();
+  }
+
+  function initTaxonMaps(root) {
+    var scope = root || document;
+    if (!scope) return;
+    if (scope.matches && scope.matches(".kg-map")) {
+      initTaxonMap(scope);
+      return;
+    }
+    if (scope.querySelectorAll) {
+      scope.querySelectorAll(".kg-map").forEach(initTaxonMap);
+    }
+  }
+
+  initTaxonMaps.math = {
+    BASE_W: MAP_BASE_W,
+    BASE_H: MAP_BASE_H,
+    MIN_ZOOM: MAP_MIN_ZOOM,
+    MAX_ZOOM: MAP_MAX_ZOOM,
+    BUTTON_STEP: MAP_BUTTON_STEP,
+    DRAG_THRESHOLD: MAP_DRAG_THRESHOLD,
+    formatNum: formatMapNum,
+    clampView: clampMapView,
+    zoomAt: zoomMapAt,
+    panByPixels: panMapByPixels,
+    pinchStep: pinchMapStep
+  };
+  window.initTaxonMaps = initTaxonMaps;
+
+  function watchTaxonMaps() {
+    if (typeof MutationObserver !== "function" || !document.body) return;
+    var observer = new MutationObserver(function (mutations) {
+      for (var i = 0; i < mutations.length; i++) {
+        var added = mutations[i].addedNodes;
+        for (var j = 0; j < added.length; j++) {
+          var node = added[j];
+          if (node && node.nodeType === 1) {
+            if (node.matches && node.matches(".kg-map")) {
+              initTaxonMap(node);
+            } else if (node.querySelector && node.querySelector(".kg-map")) {
+              initTaxonMaps(node);
+            }
+          }
+        }
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  initTaxonMaps(document);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () {
+      initTaxonMaps(document);
+      watchTaxonMaps();
+    });
+  } else {
+    watchTaxonMaps();
+  }
+
   // Intercept AJAX forms inside #fact-dialog AND full-page fact-update forms with confirmation modal
   document.addEventListener("submit", function (e) {
     var ajaxForm = e.target.closest("[data-kg-form]");
@@ -1360,6 +1822,7 @@
       window.highlightFlaggedSections(element);
       window.highlightContentiousSections(element);
       initLeadMorphPins(element);
+      initTaxonMaps(element);
       if (window.progressiveImages) window.progressiveImages(element);   // its large photos, sharp
     }
 
