@@ -315,7 +315,7 @@ class MorphologyPickerReviewCssAndTemplateInvariantTests(SimpleTestCase):
         play_html = (TEMPLATES / "game_play.html").read_text(encoding="utf-8")
         self.assertIn('hasMixedPrevious({ onResult: phase === "review" })', play_html)
         self.assertIn('openMixedPrevious({ onResult: phase === "review" })', play_html)
-        self.assertIn("if (busy) return false;   // never over a review in progress", play_html)
+        self.assertIn('if (phase === "send" || phase === "next") return false;   // never while a request is in flight', play_html)
 
         mg_js = (STATIC_JS / "morph_game.js").read_text(encoding="utf-8")
         self.assertNotIn("MutationObserver", mg_js)

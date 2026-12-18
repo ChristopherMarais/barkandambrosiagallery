@@ -722,7 +722,7 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
 .mg-species-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.35rem; font-size: 0.9375rem; color: #374151; }
 .mg-species-link { font-weight: 600; color: #111827; text-decoration: underline; text-underline-offset: 2px; }
 .mg-species-link:hover { color: #374151; }
-.mg-pin-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0.5rem 0 0; font-size: 0.75rem; color: #4b5563; }
+.mg-pin-legend { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0.5rem 0 0; font-size: 0.75rem; color: #4b5563; }
 .mg-legend-item { display: inline-flex; align-items: center; gap: 0.35rem; }
 .mg-legend-dot { width: 0.625rem; height: 0.625rem; border-radius: 9999px; display: inline-block; }
 .mg-legend-dot--user { background: #374151; }
@@ -876,12 +876,11 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
     .mg-play-grid--locate .mg-photo-wrap {
         flex: 1 1 0;
         min-height: 0;
-        height: 100%;
         width: 100%;
     }
     .mg-play-grid--locate .mg-photo-img {
-        max-height: calc(100vh - 14rem);
-        max-height: calc(100dvh - 14rem);
+        max-height: calc(100vh - 15rem);
+        max-height: calc(100dvh - 15rem);
     }
     .mg-play-grid--match .mg-area-media {
         overflow-y: auto;
@@ -994,11 +993,27 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
     max-height: 15rem;
     width: 100%;
 }
+.mg-previous-body .mg-area-side[hidden] {
+    display: none;
+}
 .mg-previous-body .mg-play-grid--locate .mg-photo-wrap {
     flex: none;
     height: auto;
     min-height: 14rem;
+    width: 100%;
+}
+.mg-previous-body .mg-play-grid--locate .mg-photo-viewport {
+    height: auto;
+    min-height: 14rem;
+}
+.mg-previous-body .mg-play-grid--locate .mg-photo-canvas {
+    max-width: 100%;
 }
 .mg-previous-body .mg-play-grid--locate .mg-photo-img {
-    max-height: 22rem;
+    max-height: 24rem;
+    width: auto;
+    height: auto;
+}
+.mg-previous-body .mg-pin-legend {
+    margin-top: 0.5rem;
 }

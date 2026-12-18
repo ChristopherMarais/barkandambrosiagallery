@@ -1037,7 +1037,7 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
         dlg_end = html.index("</dialog>", dlg_start) + len("</dialog>")
         dlg_html = html[dlg_start:dlg_end]
         self.assertIn("B, Z, or tap Ctrl:", dlg_html)
-        self.assertIn("review previous answered photos", dlg_html)
+        self.assertIn("review the previous answered photo", dlg_html)
         self.assertNotIn("<kbd", dlg_html)
         self.assertIsNone(re.search(r"[\u2014\u2013]| - ", dlg_html))
 
@@ -1156,31 +1156,30 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
             "function canStepBack(",
             "function syncBackButtons(",
             "function openReview(",
-            "function stepReview(",
             "function exitReview(",
             'back: ["b", "z"]',
             'st.dataset.ogPhase = "review"',
             'og-review-light-panel',
-            'og-review-prev',
-            'og-review-next',
             'og-review-return',
+            '"Back to game"',
             'og-review-bar',
-            'og-review-pos',
             'og-flagged-note',
             "wasReviewing || !(data && data.card)",
             "entry.flagged = true",
         ):
             self.assertIn(expected, og_js)
 
+        for removed in ("og-review-prev", "og-review-next", "og-review-pos", "Return to current"):
+            self.assertNotIn(removed, og_js)
+
         for css_rule in (
             "#og-card[hidden]",
             "#og-review[hidden]",
-            ".og-review-nav[hidden]",
-            ".og-review-pos[hidden]",
             ".og-empty-back[hidden]",
             ".og-back-btn",
             ".og-review-bar",
             ".og-flagged-note",
+            ".og-previous-dialog",
         ):
             self.assertIn(css_rule, og_css)
 

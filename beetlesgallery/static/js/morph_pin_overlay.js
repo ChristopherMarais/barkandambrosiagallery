@@ -351,7 +351,18 @@
             renderCommunityPins(wrap, 1);
             var canvas = wrap.querySelector("[data-mg='photo-canvas']");
             var img = wrap.querySelector("[data-mg='photo-img']");
-            if (img && (!img.complete || !(canvas && canvas.offsetWidth))) {
+            var needsMeasure = !(canvas && canvas.offsetWidth);
+            if (needsMeasure && typeof requestAnimationFrame === "function") {
+                requestAnimationFrame(function () {
+                    if (!wrap.isConnected) {
+                        return;
+                    }
+                    var vp = wrap.querySelector(".mg-photo-viewport");
+                    var curZoom = vp && vp._mgZoom && typeof vp._mgZoom.scale === "function" ? vp._mgZoom.scale() : 1;
+                    renderCommunityPins(wrap, curZoom);
+                });
+            }
+            if (img && (!img.complete || needsMeasure)) {
                 img.addEventListener("load", function () {
                     if (!wrap.isConnected) {
                         return;

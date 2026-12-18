@@ -532,8 +532,6 @@ body.consent-showing #og-shell {
 .og-skip-btn:focus-visible,
 .og-submit-btn:focus-visible,
 .og-next-btn:focus-visible,
-.og-review-prev:focus-visible,
-.og-review-next:focus-visible,
 .og-review-return:focus-visible {
   outline: 2px solid #4b5563;
   outline-offset: 2px;
@@ -747,9 +745,7 @@ body.consent-showing #og-shell {
 
 .og-skip-btn,
 .og-back-btn,
-.og-submit-btn,
-.og-review-prev,
-.og-review-next {
+.og-submit-btn {
   width: 100%;
   min-height: 3rem;
   border-radius: 0.75rem;
@@ -777,9 +773,7 @@ body.consent-showing #og-shell {
   min-height: 3rem;
 }
 
-.og-back-btn > i,
-.og-review-prev > i,
-.og-review-next > i {
+.og-back-btn > i {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -788,11 +782,7 @@ body.consent-showing #og-shell {
 }
 
 .og-back-btn:disabled,
-.og-back-btn[aria-disabled="true"],
-.og-review-prev:disabled,
-.og-review-prev[aria-disabled="true"],
-.og-review-next:disabled,
-.og-review-next[aria-disabled="true"] {
+.og-back-btn[aria-disabled="true"] {
   color: #9ca3af;
   border-color: #e5e7eb;
   background: #ffffff;
@@ -813,7 +803,7 @@ body.consent-showing #og-shell {
   gap: 0.5rem;
 }
 
-/* Read-only session review banner and stepper */
+/* Read-only session review banner */
 .og-review-bar {
   display: flex;
   align-items: center;
@@ -845,30 +835,6 @@ body.consent-showing #og-shell {
   color: #6b7280;
 }
 
-.og-review-pos {
-  flex: none;
-  padding: 0.1rem 0.5rem;
-  border-radius: 9999px;
-  background: #e5e7eb;
-  color: #374151;
-  font-variant-numeric: tabular-nums;
-}
-
-.og-review-pos[hidden] {
-  display: none;
-}
-
-.og-review-nav {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem;
-  width: 100%;
-}
-
-.og-review-nav[hidden] {
-  display: none;
-}
-
 .og-flagged-note {
   display: flex;
   align-items: center;
@@ -889,30 +855,6 @@ body.consent-showing #og-shell {
   align-items: center;
   justify-content: center;
   line-height: 1;
-}
-
-.og-previous-dialog {
-  width: min(46rem, calc(100vw - 1.5rem));
-  max-height: min(88vh, 46rem);
-}
-
-.og-previous-body {
-  padding: 0;
-}
-
-.og-previous-body .og-stage {
-  min-height: 0;
-}
-
-.og-previous-body .og-photo-area {
-  min-height: 14rem;
-  max-height: 22rem;
-}
-
-.og-previous-body .og-panel {
-  max-height: none;
-  border-left: 0;
-  padding: 1rem 1.25rem;
 }
 
 /* Result feedback panel */
@@ -1296,6 +1238,36 @@ body.consent-showing #og-shell {
     min-height: 3.375rem;
     padding: 0.5rem 0.75rem;
   }
+}
+
+/* Previous round dialog overrides: sit after .og-dialog and @media (min-width: 64rem) so
+   #og-previous-dialog keeps its wide width and stacks cleanly in one column */
+.og-previous-dialog {
+  width: min(46rem, calc(100vw - 1.5rem));
+  max-height: min(88vh, 46rem);
+}
+
+.og-previous-body {
+  padding: 0;
+}
+
+.og-previous-body .og-stage {
+  flex-direction: column;
+  min-height: 0;
+}
+
+.og-previous-body .og-photo-area {
+  flex: none;
+  min-height: 14rem;
+  max-height: 22rem;
+}
+
+.og-previous-body .og-panel {
+  flex: none;
+  width: 100%;
+  max-height: none;
+  border-left: 0;
+  padding: 1rem 1.25rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -197,6 +197,17 @@
             loadDecoded(safeLarge).then(function (loaded) {
                 if (loaded && img.isConnected) {
                     img.src = safeLarge;
+                    var wrap = img.closest ? img.closest("[data-mg='photo-wrap'], .mg-match-frame") : null;
+                    if (wrap) {
+                        positionServerPins(wrap);
+                        if (typeof requestAnimationFrame === "function") {
+                            requestAnimationFrame(function () {
+                                if (wrap.isConnected) {
+                                    positionServerPins(wrap);
+                                }
+                            });
+                        }
+                    }
                 }
             });
         });
@@ -878,6 +889,81 @@
         return true;
     }
 
+    var flaggedRowIds = {};
+    var flaggedPhotoSlots = {};
+
+    function markFactButtonFlagged(btn) {
+        if (!btn) {
+            return;
+        }
+        btn.disabled = true;
+        btn.setAttribute("data-flag-done", "1");
+        btn.classList.add("ffm-flagged-btn");
+        var lbl = btn.querySelector ? btn.querySelector("[data-flag-fact-label]") : null;
+        if (lbl) {
+            lbl.textContent = "Flagged for review";
+        } else {
+            btn.textContent = "Flagged for review";
+        }
+        btn.setAttribute("aria-label", "Flagged for review");
+    }
+
+    function markPhotoButtonFlagged(btn) {
+        if (!btn) {
+            return;
+        }
+        btn.disabled = true;
+        btn.classList.add("is-flagged");
+        btn.setAttribute("title", "Photo flagged");
+        btn.setAttribute("aria-label", "Photo flagged");
+        var label = btn.querySelector ? btn.querySelector("span") : null;
+        if (label) {
+            label.textContent = "Flagged";
+        }
+    }
+
+    function applyFlaggedStateIn(container) {
+        if (!container || !container.querySelectorAll) {
+            return;
+        }
+        container.querySelectorAll("[data-flag-fact-open]").forEach(function (btn) {
+            var rid = String(btn.getAttribute("data-flag-row-id") || "");
+            if (rid && flaggedRowIds[rid]) {
+                markFactButtonFlagged(btn);
+            }
+        });
+        container.querySelectorAll("[data-mg-report-open]").forEach(function (btn) {
+            var rid = String(btn.getAttribute("data-row-id") || "");
+            var slot = String(btn.getAttribute("data-slot") || "0");
+            if (rid && flaggedPhotoSlots[rid + ":" + slot]) {
+                markPhotoButtonFlagged(btn);
+            }
+        });
+    }
+
+    function recordFlaggedPhotoSlot(trigger, slot, scopeEl) {
+        var rid = trigger && trigger.getAttribute ? String(trigger.getAttribute("data-row-id") || "") : "";
+        if (!rid && scopeEl && scopeEl.getAttribute) {
+            rid = String(scopeEl.getAttribute("data-mg-row-id") || "");
+        }
+        if (rid) {
+            flaggedPhotoSlots[rid + ":" + String(slot !== undefined && slot !== null ? slot : "0")] = true;
+        }
+    }
+
+    if (typeof document.addEventListener === "function") {
+        document.addEventListener("flagfact:submitted", function (event) {
+            var detail = event && event.detail ? event.detail : null;
+            if (!detail || !detail.rowId) {
+                return;
+            }
+            flaggedRowIds[String(detail.rowId)] = true;
+            applyFlaggedStateIn(document.getElementById("mg-previous-body"));
+            applyFlaggedStateIn(document.getElementById("mg-card"));
+            applyFlaggedStateIn(document.getElementById("mixed-extra-inner"));
+        });
+    }
+
     function openPreviousDialogWith(html) {
         var prevDlg = document.getElementById("mg-previous-dialog");
         var prevBody = document.getElementById("mg-previous-body");
@@ -885,12 +971,15 @@
             return false;
         }
         prevBody.innerHTML = html;
-        prevBody.querySelectorAll(".mg-side-footer, .mg-match-toolbar, [data-mg='next'], [data-mg='flag'], [data-mg='light-panel']").forEach(function (el) {
+        prevBody.querySelectorAll(".mg-side-footer, .mg-match-toolbar, [data-mg='next'], [data-mg='flag'], [data-mg='light-panel'], [data-mg='light-toggle']").forEach(function (el) {
             el.remove();
         });
-        upgradeProgressivePhotos(prevBody);
-        positionServerPins(prevBody);
-        initCardZoomables(prevBody);
+        var prevSide = prevBody.querySelector(".mg-area-side");
+        if (prevSide && prevSide.children && prevSide.children.length === 0) {
+            prevSide.hidden = true;
+        }
+        applyFlaggedStateIn(prevBody);
+        // Open dialog BEFORE pin/zoom measurement so community pin clustering sees real dimensions instead of 0x0
         if (typeof prevDlg.showModal === "function") {
             if (!prevDlg.open) {
                 prevDlg.showModal();
@@ -898,6 +987,27 @@
         } else {
             prevDlg.setAttribute("open", "");
         }
+        if (prevBody.scrollTop > 0) {
+            prevBody.scrollTop = 0;
+        }
+        upgradeProgressivePhotos(prevBody);
+        positionServerPins(prevBody);
+        initCardZoomables(prevBody);
+        if (typeof requestAnimationFrame === "function") {
+            requestAnimationFrame(function () {
+                if (prevDlg.open && prevBody.isConnected) {
+                    positionServerPins(prevBody);
+                }
+            });
+        }
+        prevBody.querySelectorAll("[data-mg='photo-img']").forEach(function (img) {
+            img.addEventListener("load", function () {
+                var inBody = prevBody.contains ? prevBody.contains(img) : img.isConnected;
+                if (prevDlg.open && inBody) {
+                    positionServerPins(prevBody);
+                }
+            }, { once: true });
+        });
         return true;
     }
 
@@ -949,7 +1059,7 @@
         var activeLightboxScope = null;
         var lastResultHtml = "";
         var history = [];
-        var MAX_HISTORY = 20;
+        var MAX_HISTORY = 2;
 
         function applyFilter() {
             var val = (brightness === 100 && contrast === 100)
@@ -1031,6 +1141,19 @@
             if (lightboxOverlay && window.MorphPinOverlay) {
                 if (activeLightboxSourceWrap) {
                     window.MorphPinOverlay.syncLightboxOverlay(activeLightboxSourceWrap, lightboxCanvas, lightboxOverlay, 1);
+                    if (typeof requestAnimationFrame === "function") {
+                        requestAnimationFrame(function () {
+                            if (lightbox.open && activeLightboxSourceWrap && lightboxOverlay && window.MorphPinOverlay) {
+                                var scale = lightboxZoom && typeof lightboxZoom.scale === "function" ? lightboxZoom.scale() : 1;
+                                window.MorphPinOverlay.updateLightboxCommunityPins(
+                                    activeLightboxSourceWrap,
+                                    lightboxCanvas,
+                                    lightboxOverlay,
+                                    scale
+                                );
+                            }
+                        });
+                    }
                 } else {
                     window.MorphPinOverlay.clearLightboxOverlay(lightboxOverlay);
                 }
@@ -1136,6 +1259,7 @@
 
         function markTriggerFlagged(trigger, slot, scopeEl) {
             var scope = scopeEl || (trigger && trigger.closest ? trigger.closest(".mg-card") : null) || cardEl;
+            recordFlaggedPhotoSlot(trigger, slot, scope);
             var targets = [];
             if (trigger && trigger.isConnected) targets.push(trigger);
             if (scope) {
@@ -1145,14 +1269,7 @@
                     }
                 });
             }
-            targets.forEach(function (btn) {
-                btn.disabled = true;
-                btn.classList.add("is-flagged");
-                btn.setAttribute("title", "Photo flagged");
-                btn.setAttribute("aria-label", "Photo flagged");
-                var label = btn.querySelector("span");
-                if (label) label.textContent = "Flagged";
-            });
+            targets.forEach(markPhotoButtonFlagged);
         }
 
         function closeOpenLightPanel() {
@@ -1237,6 +1354,7 @@
             upgradeProgressivePhotos(cardEl);
             positionServerPins(cardEl);
             initCardZoomables(cardEl);
+            applyFlaggedStateIn(cardEl);
             if (cardEl.querySelector("[data-testid='mg-result']")) {
                 recordLocalResult(html || "");
             }
@@ -1904,7 +2022,7 @@
     var contrast = 100;
     var lastResultHtml = "";
     var resultHistory = [];
-    var MAX_RESULT_HISTORY = 20;
+    var MAX_RESULT_HISTORY = 2;
     var resetActiveFocus = function () {};
 
     var prefetchGen = 0;
@@ -2084,6 +2202,19 @@
         if (lightboxOverlay && window.MorphPinOverlay) {
             if (activeLightboxSourceWrap) {
                 window.MorphPinOverlay.syncLightboxOverlay(activeLightboxSourceWrap, lightboxCanvas, lightboxOverlay, 1);
+                if (typeof requestAnimationFrame === "function") {
+                    requestAnimationFrame(function () {
+                        if (lightbox.open && activeLightboxSourceWrap && lightboxOverlay && window.MorphPinOverlay) {
+                            var scale = lightboxZoom && typeof lightboxZoom.scale === "function" ? lightboxZoom.scale() : 1;
+                            window.MorphPinOverlay.updateLightboxCommunityPins(
+                                activeLightboxSourceWrap,
+                                lightboxCanvas,
+                                lightboxOverlay,
+                                scale
+                            );
+                        }
+                    });
+                }
             } else {
                 window.MorphPinOverlay.clearLightboxOverlay(lightboxOverlay);
             }
@@ -2327,6 +2458,7 @@
 
     function markTriggerFlagged(trigger, slot, scopeEl) {
         var scope = scopeEl || (trigger && trigger.closest ? trigger.closest(".mg-card") : null) || card;
+        recordFlaggedPhotoSlot(trigger, slot, scope);
         var targets = [];
         if (trigger && trigger.isConnected) {
             targets.push(trigger);
@@ -2338,16 +2470,7 @@
                 }
             });
         }
-        targets.forEach(function (btn) {
-            btn.disabled = true;
-            btn.classList.add("is-flagged");
-            btn.setAttribute("title", "Photo flagged");
-            btn.setAttribute("aria-label", "Photo flagged");
-            var label = btn.querySelector("span");
-            if (label) {
-                label.textContent = "Flagged";
-            }
-        });
+        targets.forEach(markPhotoButtonFlagged);
     }
 
     function showToast(ev, delay) {
@@ -2466,12 +2589,23 @@
         lastResultHtml = html;
     }
 
-    function earlierResultHtml() {
+    function reviewableHistoryLength() {
         var onResult = Boolean(card && card.querySelector("[data-testid='mg-result']"));
-        if (onResult) {
-            return resultHistory.length > 1 ? resultHistory[resultHistory.length - 2].html : "";
+        return onResult ? Math.max(0, resultHistory.length - 1) : resultHistory.length;
+    }
+
+    function earlierResultHtml() {
+        var total = reviewableHistoryLength();
+        if (total > 0) {
+            return resultHistory[total - 1].html;
         }
-        return resultHistory.length > 0 ? resultHistory[resultHistory.length - 1].html : lastResultHtml;
+        var onResult = Boolean(card && card.querySelector("[data-testid='mg-result']"));
+        return onResult ? "" : lastResultHtml;
+    }
+
+    function openStandalonePrevious() {
+        var html = earlierResultHtml();
+        return html ? openPreviousDialogWith(html) : false;
     }
 
     function syncBackButton() {
@@ -2492,6 +2626,7 @@
             upgradeProgressivePhotos(card);
             positionServerPins(card);
             initCardZoomables(card);
+            applyFlaggedStateIn(card);
             if (card.querySelector("[data-testid='mg-result']")) {
                 recordResultHtml(body.card);
             }
@@ -2852,10 +2987,7 @@
         if (backBtn) {
             event.preventDefault();
             if (backBtn.getAttribute("aria-disabled") !== "true") {
-                var prevHtml = earlierResultHtml();
-                if (prevHtml) {
-                    openPreviousDialogWith(prevHtml);
-                }
+                openStandalonePrevious();
             }
             return;
         }
@@ -3063,10 +3195,7 @@
         if (modePicker && modePicker.open) {
             return;
         }
-        var earlier = earlierResultHtml();
-        if (earlier) {
-            openPreviousDialogWith(earlier);
-        }
+        openStandalonePrevious();
     });
     window.addEventListener("blur", function () { ctrlAlone = false; });
 
@@ -3079,6 +3208,11 @@
             if (flagModalOpen()) {
                 event.preventDefault();
                 window.FlagRoiModal.close();
+                return;
+            }
+            if (window.FlagFactModal && window.FlagFactModal.isOpen()) {
+                event.preventDefault();
+                window.FlagFactModal.close();
                 return;
             }
             if (termDialog && termDialog.open) {
@@ -3220,11 +3354,10 @@
         }
 
         if (isKey("back", key)) {
-            var prevRoundHtml = earlierResultHtml();
-            if (prevRoundHtml) {
+            if (earlierResultHtml()) {
                 event.preventDefault();
                 if (!event.repeat) {
-                    openPreviousDialogWith(prevRoundHtml);
+                    openStandalonePrevious();
                 }
             }
             return;
@@ -3616,6 +3749,7 @@
             upgradeProgressivePhotos(card);
             positionServerPins(card);
             initCardZoomables(card);
+            applyFlaggedStateIn(card);
             if (card.querySelector("[data-mg='next']")) {
                 prefetchNext();
             }

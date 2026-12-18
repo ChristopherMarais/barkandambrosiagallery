@@ -32,7 +32,7 @@
 
   const MASH_GUARD_MS = 400;
   const MAX_DECODED = 16;
-  const MAX_HISTORY = 50;
+  const MAX_HISTORY = 2;
 
   let busy = false;
   let shownAt = Date.now();
@@ -450,12 +450,6 @@
     err.hidden = !msg;
   }
 
-  function syncBackButton() {
-    const backBtn = card ? card.querySelector("[data-og-back]") : null;
-    if (!backBtn) return;
-    backBtn.setAttribute("aria-disabled", lastResultHtml ? "false" : "true");
-  }
-
   function isCardinalDisabledInTilted(key) {
     if (!tiltedMode || !CARDINAL_SET.has(key)) return false;
     if (tiltedPicks.includes(key)) return false;
@@ -569,7 +563,7 @@
   function openPreviousDialog() {
     if (!prevDlg || !prevBody || !lastResultHtml) return;
     prevBody.innerHTML = lastResultHtml;
-    prevBody.querySelectorAll(".og-panel-foot, [data-og-next], [data-og-light-panel]").forEach((el) => el.remove());
+    prevBody.querySelectorAll(".og-panel-foot, [data-og-next], [data-og-light-panel], [data-og-light-toggle]").forEach((el) => el.remove());
     prevBody.querySelectorAll("[data-og-img]").forEach((img) => {
       const large = img.dataset.srcLarge;
       if (large) img.src = large;
@@ -620,7 +614,7 @@
     return note;
   }
 
-  function buildReviewBar(idx, total) {
+  function buildReviewBar() {
     const bar = document.createElement("div");
     bar.className = "og-review-bar";
     bar.dataset.testid = "og-review-bar";
@@ -631,61 +625,17 @@
     icon.className = "fi fi-rr-time-past";
     icon.setAttribute("aria-hidden", "true");
     const text = document.createElement("span");
-    text.textContent = "Previous photo";
+    text.textContent = "Previous round";
     badge.append(icon, text);
 
-    const pos = document.createElement("span");
-    pos.className = "og-review-pos";
-    pos.dataset.testid = "og-review-pos";
-    pos.textContent = `${idx + 1} of ${total}`;
-    if (total <= 1) pos.hidden = true;
-
-    bar.append(badge, pos);
+    bar.append(badge);
     return bar;
   }
 
-  function buildReviewFoot(idx, total) {
+  function buildReviewFoot() {
     const foot = document.createElement("div");
     foot.className = "og-panel-foot og-panel-foot-review";
     foot.dataset.testid = "og-review-foot";
-
-    const nav = document.createElement("div");
-    nav.className = "og-review-nav";
-    nav.dataset.testid = "og-review-nav";
-    if (total <= 1) nav.hidden = true;
-
-    const prevBtn = document.createElement("button");
-    prevBtn.type = "button";
-    prevBtn.className = "btn-secondary og-review-prev";
-    prevBtn.dataset.ogReviewPrev = "";
-    prevBtn.dataset.testid = "og-review-prev";
-    prevBtn.title = "Older photo (B or Left)";
-    prevBtn.setAttribute("aria-label", "Previous answered photo");
-    const atOldest = idx <= 0;
-    prevBtn.disabled = atOldest;
-    prevBtn.setAttribute("aria-disabled", atOldest ? "true" : "false");
-    const prevIcon = document.createElement("i");
-    prevIcon.className = "fi fi-rr-angle-left";
-    prevIcon.setAttribute("aria-hidden", "true");
-    const prevSpan = document.createElement("span");
-    prevSpan.textContent = "Previous";
-    prevBtn.append(prevIcon, prevSpan);
-
-    const nextBtn = document.createElement("button");
-    nextBtn.type = "button";
-    nextBtn.className = "btn-secondary og-review-next";
-    nextBtn.dataset.ogReviewNext = "";
-    nextBtn.dataset.testid = "og-review-next";
-    nextBtn.title = "Newer photo (Right)";
-    nextBtn.setAttribute("aria-label", "Next answered photo");
-    const nextSpan = document.createElement("span");
-    nextSpan.textContent = "Next";
-    const nextIcon = document.createElement("i");
-    nextIcon.className = "fi fi-rr-angle-right";
-    nextIcon.setAttribute("aria-hidden", "true");
-    nextBtn.append(nextSpan, nextIcon);
-
-    nav.append(prevBtn, nextBtn);
 
     const returnBtn = document.createElement("button");
     returnBtn.type = "button";
@@ -693,14 +643,14 @@
     returnBtn.dataset.ogReviewReturn = "";
     returnBtn.dataset.testid = "og-review-return";
     const returnSpan = document.createElement("span");
-    returnSpan.textContent = "Return to current";
+    returnSpan.textContent = "Back to game";
     returnBtn.append(returnSpan);
 
-    foot.append(nav, returnBtn);
+    foot.append(returnBtn);
     return foot;
   }
 
-  function renderReviewEntry(idx, focusTarget) {
+  function renderReviewEntry(idx) {
     if (!reviewEl || !card) return;
     const total = reviewableLength();
     if (total <= 0) return;
@@ -728,13 +678,13 @@
 
       const panel = st.querySelector(".og-panel");
       if (panel) {
-        const bar = buildReviewBar(clamped, total);
+        const bar = buildReviewBar();
         panel.prepend(bar);
         if (entry.flagged) {
           bar.after(buildReviewFlagNote());
         }
         const oldFoot = panel.querySelector(".og-panel-foot");
-        const newFoot = buildReviewFoot(clamped, total);
+        const newFoot = buildReviewFoot();
         if (oldFoot) oldFoot.replaceWith(newFoot);
         else panel.append(newFoot);
       }
@@ -746,36 +696,17 @@
     resetLighting();
     upgradeLargeCrop();
 
-    const prevBtn = reviewEl.querySelector("[data-og-review-prev]");
-    const nextBtn = reviewEl.querySelector("[data-og-review-next]");
     const returnBtn = reviewEl.querySelector("[data-og-review-return]");
-    if (focusTarget === "prev" && prevBtn && !prevBtn.disabled) {
-      prevBtn.focus();
-    } else if (focusTarget === "next" && nextBtn && !nextBtn.closest("[hidden]")) {
-      nextBtn.focus();
-    } else if (returnBtn) {
+    if (returnBtn) {
       returnBtn.focus();
     }
   }
 
-  function openReview(idx, focusTarget) {
+  function openReview() {
     if (busy || !reviewEl || !card) return;
     const total = reviewableLength();
     if (total <= 0) return;
-    const targetIdx = typeof idx === "number" ? idx : total - 1;
-    renderReviewEntry(targetIdx, focusTarget);
-  }
-
-  function stepReview(delta, focusTarget) {
-    if (!isReviewing()) return;
-    const total = reviewableLength();
-    const nextIdx = reviewIndex + delta;
-    if (nextIdx >= total) {
-      exitReview();
-      return;
-    }
-    if (nextIdx < 0) return;
-    renderReviewEntry(nextIdx, focusTarget);
+    renderReviewEntry(total - 1);
   }
 
   function exitReview() {
@@ -949,7 +880,7 @@
     card.addEventListener("click", (e) => {
       const backBtn = e.target.closest("[data-og-back]");
       if (backBtn) {
-        if (canStepBack()) openReview(reviewableLength() - 1);
+        if (canStepBack()) openReview();
         else if (backBtn.getAttribute("aria-disabled") !== "true") openPreviousDialog();
         return;
       }
@@ -1008,14 +939,6 @@
   // Click and lighting delegation inside the read-only review stage
   if (reviewEl) {
     reviewEl.addEventListener("click", (e) => {
-      if (e.target.closest("[data-og-review-prev]")) {
-        stepReview(-1, "prev");
-        return;
-      }
-      if (e.target.closest("[data-og-review-next]")) {
-        stepReview(1, "next");
-        return;
-      }
       if (e.target.closest("[data-og-review-return]")) {
         exitReview();
         return;
@@ -1181,7 +1104,7 @@
     if (anyDialogOpen()) return;
     const modePicker = document.getElementById("game-mode-picker");
     if (modePicker && modePicker.open) return;
-    if (canStepBack()) openReview(reviewableLength() - 1);
+    if (canStepBack()) openReview();
   });
   window.addEventListener("blur", () => { ctrlAlone = false; });
 
@@ -1252,7 +1175,7 @@
     if (!phase) {
       if (isKey("back", key) && !e.repeat && canStepBack()) {
         e.preventDefault();
-        openReview(reviewableLength() - 1);
+        openReview();
       }
       return;
     }
@@ -1274,7 +1197,7 @@
       action === "next"
       && e.target
       && e.target.closest
-      && e.target.closest("[data-og-back], [data-og-review-prev], [data-og-review-next]")
+      && e.target.closest("[data-og-back]")
     ) {
       return;
     }
@@ -1312,14 +1235,7 @@
 
     if (phase === "review") {
       if (e.repeat) return;
-      if (action === "left") {
-        stepReview(-1);
-      } else if (action === "right") {
-        stepReview(1);
-      } else if (action === "back") {
-        if (reviewIndex > 0) stepReview(-1);
-        else if (reviewableLength() === 1) exitReview();
-      } else if (action === "next") {
+      if (action === "back" || action === "next") {
         exitReview();
       }
       return;
@@ -1327,7 +1243,7 @@
 
     if (phase === "question") {
       if (action === "back") {
-        if (!e.repeat && canStepBack()) openReview(reviewableLength() - 1);
+        if (!e.repeat && canStepBack()) openReview();
         return;
       }
       if (action === "skip") {
@@ -1359,7 +1275,7 @@
       else selectChoice(btns[wrapped].dataset.choice);
     } else if (phase === "result") {
       if (action === "back") {
-        if (!e.repeat && canStepBack()) openReview(reviewableLength() - 1);
+        if (!e.repeat && canStepBack()) openReview();
         return;
       }
       if (action === "next" && !e.repeat) {

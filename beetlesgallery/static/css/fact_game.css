@@ -227,10 +227,6 @@ body.consent-showing #fact-game.fg-page { bottom: var(--consent-h, 0px); }
 .fg-info-foot { align-items: center; justify-content: space-between; gap: 0.75rem; }
 .fg-history-dialog { width: min(44rem, calc(100vw - 1.5rem)); }
 .fg-previous-dialog { width: min(52rem, calc(100vw - 1.5rem)); max-height: min(90vh, 52rem); }
-.fg-previous-foot { justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; }
-.fg-previous-pager { display: inline-flex; align-items: center; gap: 0.5rem; }
-.fg-previous-pager[hidden] { display: none; }
-.fg-previous-pos { font-size: 0.8125rem; font-weight: 600; color: #4b5563; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Flattened edge-to-edge card container for play stage (empty/wait cards keep centered box) */
 .fg-card {
