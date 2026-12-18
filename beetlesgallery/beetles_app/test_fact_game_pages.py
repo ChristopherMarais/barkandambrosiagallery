@@ -691,7 +691,12 @@ class PageTests(ReadingCase):
             self.assertNotIn("&mdash;", src)
             self.assertNotIn("\u2014", src)
             self.assertNotIn("fg-kbd-hint", src)
-        for cap in ('<kbd class="kbd" aria-hidden="true">Esc</kbd>', "Keyboard shortcuts", "1 to 5", "fg-history-dialog"):
+        for cap in (
+            '<kbd class="kbd" aria-hidden="true">Esc</kbd>',
+            "Keyboard shortcuts",
+            'include "beetles/includes/game_shortcuts_content.html"',
+            "fg-history-dialog",
+        ):
             self.assertIn(cap, tpl)
         for cap in ('<kbd class="kbd" aria-hidden="true">O</kbd>', '<kbd class="kbd" aria-hidden="true">Enter</kbd>', '<kbd class="kbd" aria-hidden="true">X</kbd>'):
             self.assertIn(cap, q_tpl)

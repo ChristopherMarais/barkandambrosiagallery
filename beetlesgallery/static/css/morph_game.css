@@ -428,7 +428,7 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
     height: 2rem;
     padding: 0;
     border-radius: 9999px;
-    border: 2px solid #1f2937;
+    border: 2px solid #4b5563;
     background: #fff;
     color: #111827;
     font-size: 0.875rem;
@@ -444,21 +444,21 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
     transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
 }
 .mg-review-pin:hover {
-    border-color: #111827;
+    border-color: #4b5563;
     background: #f9fafb;
     transform: translate(-50%, -50%) scale(calc(1.12 / var(--mg-zoom, 1)));
     z-index: 7;
 }
 .mg-review-pin:focus-visible {
-    outline: 2px solid #374151;
+    outline: 2px solid #4b5563;
     outline-offset: 2px;
     z-index: 8;
 }
 .mg-review-pin.is-selected {
-    background: #374151;
-    border-color: #111827;
+    background: #6b7280;
+    border-color: #4b5563;
     color: #fff;
-    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.95), 0 0 0 5px rgba(55, 65, 81, 0.45), 0 2px 8px rgba(0, 0, 0, 0.32);
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.95), 0 0 0 5px rgba(107, 114, 128, 0.45), 0 2px 8px rgba(0, 0, 0, 0.25);
     transform: translate(-50%, -50%) scale(calc(1.14 / var(--mg-zoom, 1)));
     z-index: 8;
 }
@@ -528,7 +528,7 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
     border-color: #9ca3af;
 }
 .mg-review-choice:focus-visible {
-    outline: 2px solid #374151;
+    outline: 2px solid #4b5563;
     outline-offset: 2px;
 }
 .mg-review-choice-badge {
@@ -539,7 +539,7 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
     width: 1.5rem;
     height: 1.5rem;
     border-radius: 9999px;
-    border: 1.5px solid #374151;
+    border: 1.5px solid #6b7280;
     background: #f9fafb;
     color: #111827;
     font-size: 0.8125rem;
@@ -555,18 +555,18 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
 }
 .mg-review-choice .kbd { margin-left: auto; }
 .mg-review-choice.is-selected {
-    background: #374151;
-    border-color: #374151;
+    background: #6b7280;
+    border-color: #6b7280;
     color: #fff;
 }
 .mg-review-choice.is-selected:hover {
-    background: #1f2937;
-    border-color: #1f2937;
+    background: #4b5563;
+    border-color: #4b5563;
 }
 .mg-review-choice.is-selected .mg-review-choice-badge {
     background: #fff;
     border-color: #fff;
-    color: #111827;
+    color: #374151;
 }
 .mg-review-choice.is-selected .kbd {
     opacity: 0.8;
@@ -663,7 +663,7 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
 }
 .mg-match-tile { position: relative; display: flex; flex-direction: column; border: 2px solid #e5e7eb; border-radius: 0.75rem; background: #fff; overflow: hidden; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s; }
 .mg-match-tile:hover { border-color: #9ca3af; }
-.mg-match-tile:has(input:checked) { border-color: #4b5563; box-shadow: 0 0 0 2px rgba(75, 85, 99, 0.2); }
+.mg-match-tile:has(input:checked) { border-color: #6b7280; box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.25); }
 .mg-match-tile.is-not-visible { border-style: dashed; border-color: #9ca3af; background: #f9fafb; }
 .mg-match-tile.is-not-visible .mg-match-frame > img { opacity: 0.35; filter: grayscale(0.85); }
 .mg-match-tile input[type="radio"],
@@ -674,15 +674,15 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
 /* Shrink-wrapped canvas on Match result tiles so consensus pins stay on the beetle, not grey letterbox bars */
 .mg-match-canvas { position: relative; display: inline-flex; align-items: center; justify-content: center; max-width: 100%; max-height: 100%; line-height: 0; }
 .mg-match-canvas img { display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; filter: var(--mg-photo-filter, none); }
-.mg-match-check { position: absolute; right: 0.45rem; bottom: 0.45rem; z-index: 3; display: none; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 9999px; background: #4b5563; color: #fff; font-size: 0.75rem; pointer-events: none; }
+.mg-match-check { position: absolute; right: 0.45rem; bottom: 0.45rem; z-index: 3; display: none; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 9999px; background: #6b7280; color: #fff; font-size: 0.75rem; pointer-events: none; }
 .mg-match-tile:has(input:checked) .mg-match-check { display: inline-flex; }
 .mg-tile-nv-badge { display: inline-flex; align-items: center; padding: 0.1rem 0.4rem; border-radius: 9999px; background: rgba(55, 65, 81, 0.9); color: #fff; font-size: 0.625rem; font-weight: 600; line-height: 1.25; white-space: nowrap; }
 .mg-tile-nv-badge[hidden] { display: none; }
 .mg-tile-tools-left { position: absolute; left: 0.45rem; bottom: 0.45rem; z-index: 4; display: inline-flex; align-items: center; gap: 0.3rem; }
 .mg-tile-nv { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.92); border: 1px solid #d1d5db; color: #374151; font-size: 0.75rem; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); cursor: pointer; transition: border-color 0.15s, background-color 0.15s, color 0.15s; }
 .mg-tile-nv:hover { background: #fff; border-color: #6b7280; color: #111827; }
-.mg-tile-nv.is-active { background: #4b5563; border-color: #4b5563; color: #fff; }
-.mg-tile-nv.is-active:hover { background: #374151; border-color: #374151; color: #fff; }
+.mg-tile-nv.is-active { background: #6b7280; border-color: #6b7280; color: #fff; }
+.mg-tile-nv.is-active:hover { background: #4b5563; border-color: #4b5563; color: #fff; }
 .mg-tile-flag { position: absolute; left: 0.45rem; bottom: 0.45rem; z-index: 4; display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.92); border: 1px solid #d1d5db; color: #374151; font-size: 0.75rem; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); transition: border-color 0.15s, color 0.15s; }
 .mg-tile-tools-left > .mg-tile-flag { position: static; }
 .mg-tile-flag:hover:not(:disabled) { background: #fff; border-color: #6b7280; color: #111827; }
@@ -692,7 +692,7 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
 /* Selectable "None of the visible beetles match" toggle directly below the grid */
 .mg-none-match { flex: none; display: flex; align-items: center; gap: 0.65rem; min-height: 2.75rem; margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff; color: #111827; font-size: 0.9375rem; font-weight: 500; cursor: pointer; transition: background-color 0.12s, border-color 0.12s; }
 .mg-none-match:hover { background: #f9fafb; border-color: #9ca3af; }
-.mg-none-match:has(input:checked) { border-color: #4b5563; background: #f3f4f6; font-weight: 600; }
+.mg-none-match:has(input:checked) { border-color: #6b7280; background: #f3f4f6; font-weight: 600; }
 .mg-none-match input[type="checkbox"] { flex: none; width: 1.125rem; height: 1.125rem; margin: 0; accent-color: #4b5563; }
 .mg-none-match .kbd { margin-left: auto; }
 
@@ -810,7 +810,8 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
 .mg-rank-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr)); gap: 0.5rem; }
 .mg-rank-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; min-height: 2.75rem; padding: 0.35rem 0.5rem; border: 1px solid #d1d5db; border-radius: 0.5rem; background: #fff; color: #1f2937; font-size: 0.8125rem; font-weight: 600; cursor: pointer; text-align: center; line-height: 1.2; white-space: nowrap; }
 .mg-rank-btn:hover:not(.mg-rank-locked):not(.mg-rank-active) { background: #f9fafb; }
-.mg-rank-btn.mg-rank-active { background: #4b5563; border-color: #4b5563; color: #fff; }
+.mg-rank-btn.mg-rank-active { background: #6b7280; border-color: #6b7280; color: #fff; }
+.mg-rank-btn.mg-rank-active:hover { background: #4b5563; border-color: #4b5563; }
 .mg-rank-btn.mg-rank-locked { border-color: #e5e7eb; background: #f9fafb; color: #6b7280; cursor: not-allowed; }
 
 /* Lightbox modal with pan & zoom, lighting, and flag tools */

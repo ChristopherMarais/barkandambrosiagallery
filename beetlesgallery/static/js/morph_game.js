@@ -1794,6 +1794,46 @@
         };
     }
 
+    var mgLightPointerInside = false;
+    function closeMorphLightPanelsOnOutside(event) {
+        if (typeof document.querySelectorAll !== "function") {
+            return;
+        }
+        var openPanels = document.querySelectorAll("[data-mg='light-panel']:not([hidden])");
+        if (!openPanels.length) {
+            mgLightPointerInside = false;
+            return;
+        }
+        var target = event.target;
+        var inside = Boolean(target && target.closest && target.closest("[data-mg='light-panel'], [data-mg='light-toggle']"));
+        if (event.type === "pointerdown") {
+            mgLightPointerInside = inside;
+            if (!inside) {
+                openPanels.forEach(function (panel) {
+                    panel.hidden = true;
+                    var scope = panel.closest(".mg-photo-wrap, .mg-match-toolbar, .mg-lightbox-body") || panel.parentElement || document;
+                    var toggle = scope.querySelector("[data-mg='light-toggle']");
+                    if (toggle) toggle.setAttribute("aria-expanded", "false");
+                });
+            }
+            return;
+        }
+        var wasInside = mgLightPointerInside;
+        mgLightPointerInside = false;
+        if (!inside && !wasInside) {
+            openPanels.forEach(function (panel) {
+                panel.hidden = true;
+                var scope = panel.closest(".mg-photo-wrap, .mg-match-toolbar, .mg-lightbox-body") || panel.parentElement || document;
+                var toggle = scope.querySelector("[data-mg='light-toggle']");
+                if (toggle) toggle.setAttribute("aria-expanded", "false");
+            });
+        }
+    }
+    if (typeof document.addEventListener === "function") {
+        document.addEventListener("pointerdown", closeMorphLightPanelsOnOutside, true);
+        document.addEventListener("click", closeMorphLightPanelsOnOutside, true);
+    }
+
     window.MorphGameCard = {
         createHost: createEmbeddedHost,
         openPrevious: openPreviousDialogWith,

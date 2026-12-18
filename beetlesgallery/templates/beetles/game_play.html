@@ -760,8 +760,7 @@
       <i class="fi fi-rr-stats text-lg"></i>
       <span id="progress-dot" class="hidden" aria-hidden="true" data-testid="progress-dot"></span>
     </button>
-    <button type="button" id="open-help" class="icon-btn" aria-label="How to play" title="How to play" data-testid="open-help"><i class="fi fi-rr-info text-lg"></i></button>
-    {% include "beetles/includes/game_shortcuts_button.html" %}
+    <button type="button" id="open-help" class="icon-btn" aria-label="How to play" title="How to play and shortcuts (?)" data-testid="open-help"><i class="fi fi-rr-info text-lg"></i></button>
   </header>
   <div id="progress-pop" class="hidden absolute right-2 top-14 z-10 flex flex-col gap-2.5 p-3 rounded-xl border border-gray-200 bg-white shadow-lg" role="group" aria-label="Session stats, unlocks and badges" data-testid="progress-pop">
     <div class="pp-level-box">
@@ -928,7 +927,7 @@
         <button type="button" id="close-help" class="icon-btn" aria-label="Close"><i class="fi fi-rr-cross text-lg"></i></button>
         <h2 class="font-semibold text-gray-900">How to play</h2>
       </div>
-      <div class="p-5 text-gray-700 space-y-4 overflow-y-auto">
+      <div class="p-5 text-gray-700 space-y-4 overflow-y-auto flex-1 min-h-0">
         <p class="hidden" data-help-mode="orient">Select the camera angle of the beetle photo (or press keys 1 to 7; press T for Tilted), then <strong>Submit</strong>.</p>
         <p class="hidden" data-help-mode="classify">Name it as far as you're sure: subfamily, tribe, genus, species.</p>
         <p class="hidden" data-help-mode="pair">How related are <strong>A</strong> and <strong>B</strong>? Pick the lowest line you're sure of.</p>
@@ -943,6 +942,10 @@
           <li>No timer: keys and references are welcome.</li>
           <li>On beetles nobody has checked yet, you earn points when strong players agree with you. Once a curator checks one, it is scored again.</li>
         </ul>
+        <div class="gks-help-section" data-testid="help-shortcuts">
+          <h3 class="gks-help-heading">Keyboard shortcuts</h3>
+          {% include "beetles/includes/game_shortcuts_content.html" %}
+        </div>
         <a href="{% url 'game_how' %}" target="_blank" rel="noopener" class="inline-block text-sm text-gray-600 underline hover:text-gray-900" data-testid="help-how">All the rules and scoring</a>
         {% if ga_measurement_id %}
         <button type="button" class="block text-sm text-gray-600 underline hover:text-gray-900" data-open-consent>Cookie settings</button>
@@ -987,7 +990,6 @@
 <!-- When you leave: unified Session summary modal -->
 {% include "beetles/includes/game_exit_modal.html" %}
 {% if areas.game_flag %}{% include "beetles/includes/flag_fact_modal.html" %}{% endif %}
-{% include "beetles/includes/game_shortcuts_modal.html" %}
 {% include "beetles/includes/morph_game_dialogs.html" %}
 
 <dialog id="fg-previous-dialog" class="fg-dialog fg-previous-dialog" data-testid="fg-previous-dialog" aria-labelledby="fg-previous-title">
@@ -1318,6 +1320,25 @@
   $("light-panel").addEventListener("click", (e) => e.stopPropagation());
   ["light-brightness", "light-contrast"].forEach((id) => $(id).addEventListener("input", applyLight));
   $("light-reset").addEventListener("click", resetLight);
+  let lightPointerInside = false;
+  function closeLightOnOutside(e) {
+    const panel = $("light-panel");
+    if (!panel || panel.classList.contains("hidden")) { lightPointerInside = false; return; }
+    const target = e.target;
+    const btn = $("light-btn");
+    const lbBtn = $("lb-light");
+    const inside = Boolean(target && (panel.contains(target) || (btn && btn.contains(target)) || (lbBtn && lbBtn.contains(target))));
+    if (e.type === "pointerdown") {
+      lightPointerInside = inside;
+      if (!inside) toggleLight(false);
+      return;
+    }
+    const wasInside = lightPointerInside;
+    lightPointerInside = false;
+    if (!inside && !wasInside) toggleLight(false);
+  }
+  document.addEventListener("pointerdown", closeLightOnOutside, true);
+  document.addEventListener("click", closeLightOnOutside, true);
   document.addEventListener("game:close-overlays", () => toggleLight(false));   // Esc
 
   // Swipes on a phone (#603), only where they are obvious: one finger (never a mouse, never two fingers: that is a
@@ -3878,6 +3899,24 @@
   }
   $("progress-btn").addEventListener("click", () => toggleProgress());
   $("progress-pop").addEventListener("click", (e) => e.stopPropagation());
+  let progressPointerInside = false;
+  function closeProgressOnOutside(e) {
+    const pop = $("progress-pop");
+    const btn = $("progress-btn");
+    if (!pop || pop.classList.contains("hidden")) { progressPointerInside = false; return; }
+    const target = e.target;
+    const inside = Boolean(target && (pop.contains(target) || (btn && btn.contains(target))));
+    if (e.type === "pointerdown") {
+      progressPointerInside = inside;
+      if (!inside) toggleProgress(false);
+      return;
+    }
+    const wasInside = progressPointerInside;
+    progressPointerInside = false;
+    if (!inside && !wasInside) toggleProgress(false);
+  }
+  document.addEventListener("pointerdown", closeProgressOnOutside, true);
+  document.addEventListener("click", closeProgressOnOutside, true);
   document.addEventListener("game:close-overlays", () => toggleProgress(false));
 
   // ---------- Name That Beetle: four stacked lists, broad to specific ----------
@@ -4392,8 +4431,6 @@
     if (flagModalOpen() || document.querySelector("[data-overlay-open]")) return;
     if ($("stage").classList.contains("hidden") || ($("focus-sheet") && $("focus-sheet").classList.contains("flex"))) return;
     if ($("help-sheet") && !$("help-sheet").classList.contains("hidden")) return;
-    const shortcutsDlg = $("game-shortcuts-dialog");
-    if (shortcutsDlg && shortcutsDlg.open) return;
     if (MODE === "morph" && mixedMorphHost) {
       mixedMorphHost.handleKeydown(e);
       return;
