@@ -10,14 +10,31 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
   <input type="hidden" name="seconds" value="">
   <input type="hidden" name="pin_x" value="" data-mg="pin-x">
   <input type="hidden" name="pin_y" value="" data-mg="pin-y">
-  {% if q.needs_pin %}<input type="hidden" name="pick" value="pin">{% endif %}
+  {% if q.needs_pin %}<input type="hidden" name="pick" value="pin">{% elif q.is_pin_review %}<input type="hidden" name="pick" value="" data-mg="review-pick">{% endif %}
   {% if q.terms %}<div hidden data-mg-terms-json>{{ q.terms|json_script:"mg-card-terms" }}</div>{% endif %}
 
   <div class="mg-play-grid mg-play-grid--locate">
     <div class="mg-step-bar mg-area-prompt">
       {% if note %}<p class="mg-note" role="status">{{ note }}</p>{% endif %}
       <div class="card-label">{{ q.mode_label|default:"Morphology Map" }}</div>
-      {% if q.needs_pin %}
+      {% if q.is_pin_review %}
+      <p class="mg-step-prompt" data-testid="mg-pin-review-prompt">
+        Pick the point closest to the
+        {% if q.terms %}
+        <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
+          aria-haspopup="dialog" aria-controls="mg-term-dialog">{{ part_label }}</button>
+        {% else %}
+        <strong>{{ part_label }}</strong>
+        {% endif %}
+        {% if q.terms %}
+        <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
+          title="What do these morphology terms mean? (I)" aria-label="Morphology term meanings"
+          aria-haspopup="dialog" aria-controls="mg-term-dialog">
+          <i class="fi fi-rr-info" aria-hidden="true"></i>
+        </button>
+        {% endif %}
+      </p>
+      {% elif q.needs_pin %}
       <p class="mg-step-prompt" data-testid="mg-pin-prompt">
         Tap {{ q.part_article|default:"a" }}
         {% if q.terms %}
@@ -57,7 +74,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
     </div>
 
     <div class="mg-play-media mg-area-media">
-      <div class="mg-photo-wrap" data-mg="photo-wrap" data-crop-pad="0.25" data-needs-pin="{% if q.needs_pin %}1{% else %}0{% endif %}">
+      <div class="mg-photo-wrap" data-mg="photo-wrap" data-crop-pad="0.25" data-needs-pin="{% if q.needs_pin %}1{% else %}0{% endif %}" data-pin-review="{% if q.is_pin_review %}1{% else %}0{% endif %}">
         <div class="mg-photo-top-right">
           <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" hidden>
             <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
@@ -77,7 +94,18 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
               {% if q.photo.ar %}style="aspect-ratio:{{ q.photo.ar }};"{% endif %}
               alt="Beetle specimen photo" draggable="false" data-mg="photo-img">
             <div class="mg-pin-overlay" data-mg="pin-overlay">
-              {% if q.needs_pin %}
+              {% if q.is_pin_review %}
+              {% for p in q.review_pins %}
+              <button type="button" class="mg-review-pin"
+                data-mg="review-pin"
+                data-slot="{{ p.slot }}"
+                data-roi-x="{{ p.x }}"
+                data-roi-y="{{ p.y }}"
+                data-testid="mg-review-pin-{{ p.slot }}"
+                aria-label="Point {{ p.label }}"
+                aria-pressed="false">{{ p.label }}</button>
+              {% endfor %}
+              {% elif q.needs_pin %}
               <span id="mg-user-pin" class="mg-pin mg-pin-user" data-mg="user-pin" hidden aria-hidden="true"></span>
               {% elif q.spotlight_pin %}
               <span class="mg-pin mg-pin-spotlight" data-mg="spotlight-pin"
@@ -114,7 +142,23 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
     </div>
 
     <div class="mg-play-side mg-area-side">
-      {% if not q.needs_pin and q.options %}
+      {% if q.is_pin_review and q.review_pins %}
+      <div class="mg-review-panel" data-mg="review-panel">
+        <div class="mg-review-choices" role="group" aria-label="Candidate points">
+          {% for p in q.review_pins %}
+          <button type="button" class="mg-review-choice mg-tap"
+            data-mg="review-choice"
+            data-slot="{{ p.slot }}"
+            data-testid="mg-review-choice-{{ p.slot }}"
+            aria-pressed="false">
+            <span class="mg-review-choice-badge" aria-hidden="true">{{ p.label }}</span>
+            <span class="mg-review-choice-label">Point {{ p.label }}</span>
+            <kbd class="kbd" aria-hidden="true">{{ p.label }}</kbd>
+          </button>
+          {% endfor %}
+        </div>
+      </div>
+      {% elif not q.needs_pin and q.options %}
       <div class="mg-step2" data-mg="step2">
         <fieldset class="mg-options">
           <legend class="mg-legend">

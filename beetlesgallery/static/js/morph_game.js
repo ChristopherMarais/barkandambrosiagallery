@@ -303,6 +303,31 @@
         updateAnswerButton(form);
     }
 
+    function selectReviewPin(form, slot) {
+        if (!form || slot === null || slot === undefined || slot === "") {
+            return false;
+        }
+        var targetSlot = String(slot);
+        var matched = false;
+        form.querySelectorAll("[data-mg='review-pin'], [data-mg='review-choice']").forEach(function (el) {
+            var isThis = String(el.getAttribute("data-slot")) === targetSlot;
+            if (isThis) {
+                matched = true;
+            }
+            el.classList.toggle("is-selected", isThis);
+            el.setAttribute("aria-pressed", isThis ? "true" : "false");
+        });
+        if (!matched) {
+            return false;
+        }
+        var hiddenPick = form.querySelector("input[data-mg='review-pick']");
+        if (hiddenPick) {
+            hiddenPick.value = "pin_slot:" + targetSlot;
+        }
+        updateAnswerButton(form);
+        return true;
+    }
+
     function updateAnswerButton(form) {
         if (!form) {
             return;
@@ -316,6 +341,11 @@
             var noneMatch = form.querySelector("[data-mg='none-match']");
             var hasMultiPick = checkedTiles > 0 || Boolean(noneMatch && noneMatch.checked);
             submitBtn.disabled = !hasMultiPick;
+            return;
+        }
+        var reviewPick = form.querySelector("input[data-mg='review-pick']");
+        if (reviewPick) {
+            submitBtn.disabled = !reviewPick.value;
             return;
         }
         var wrap = form.querySelector("[data-mg='photo-wrap']");
@@ -812,6 +842,24 @@
             boxes[nextBox].focus();
             return true;
         }
+        var reviewChoices = Array.prototype.slice.call(answerForm.querySelectorAll("[data-mg='review-choice']"));
+        if (reviewChoices.length) {
+            var curRev = -1;
+            for (var rIdx = 0; rIdx < reviewChoices.length; rIdx += 1) {
+                if (reviewChoices[rIdx].classList.contains("is-selected")) {
+                    curRev = rIdx;
+                    break;
+                }
+            }
+            var revStep = dir === "left" ? -1 : dir === "right" ? 1 : dir === "up" ? -2 : 2;
+            var nextRev = curRev === -1 ? 0 : (curRev + revStep + reviewChoices.length) % reviewChoices.length;
+            var nextSlot = reviewChoices[nextRev].getAttribute("data-slot");
+            if (nextSlot !== null) {
+                selectReviewPin(answerForm, nextSlot);
+                reviewChoices[nextRev].focus();
+                return true;
+            }
+        }
         var radios = Array.prototype.slice.call(answerForm.querySelectorAll("input[type='radio'][name='pick']"));
         if (!radios.length) {
             return false;
@@ -898,6 +946,8 @@
         var activeLightboxSlot = null;
         var activeLightboxSourceWrap = null;
         var lastResultHtml = "";
+        var history = [];
+        var MAX_HISTORY = 20;
 
         function applyFilter() {
             var val = (brightness === 100 && contrast === 100)
@@ -957,9 +1007,11 @@
             activeLightboxSlot = slot !== undefined && slot !== null ? String(slot) : "0";
             activeLightboxSourceWrap = (
                 sourceWrap
-                && sourceWrap.closest
-                && sourceWrap.closest("[data-testid='mg-result']")
                 && !sourceWrap.classList.contains("mg-match-frame")
+                && (
+                    (sourceWrap.closest && sourceWrap.closest("[data-testid='mg-result']"))
+                    || sourceWrap.getAttribute("data-pin-review") === "1"
+                )
             ) ? sourceWrap : null;
             lightboxImg.src = safe;
             if (lightboxTitle) lightboxTitle.textContent = title || "Inspect specimen";
@@ -1103,18 +1155,60 @@
             return true;
         }
 
+        function getBackContext() {
+            var resEl = cardEl.querySelector("[data-testid='mg-result']");
+            return {
+                onResult: Boolean(resEl),
+                rowId: resEl ? String(resEl.getAttribute("data-mg-row-id") || "") : "",
+            };
+        }
+
+        function recordLocalResult(html) {
+            if (!html) return;
+            var resEl = cardEl.querySelector("[data-testid='mg-result']");
+            var rowId = resEl ? String(resEl.getAttribute("data-mg-row-id") || "") : "";
+            var existingIdx = -1;
+            if (rowId) {
+                for (var i = 0; i < history.length; i += 1) {
+                    if (history[i].rowId === rowId) {
+                        existingIdx = i;
+                        break;
+                    }
+                }
+            }
+            if (existingIdx !== -1) {
+                history[existingIdx].html = html;
+            } else {
+                history.push({ rowId: rowId, html: html });
+                if (history.length > MAX_HISTORY) history.shift();
+            }
+            lastResultHtml = html;
+        }
+
+        function getLocalEarlierHtml(ctx) {
+            if (ctx && ctx.onResult) {
+                return history.length > 1 ? history[history.length - 2].html : "";
+            }
+            return history.length > 0 ? history[history.length - 1].html : lastResultHtml;
+        }
+
         function syncBackButton() {
             var backBtn = cardEl.querySelector("[data-testid='mg-back']");
             if (!backBtn) return;
-            var hasBack = Boolean(lastResultHtml || (typeof opts.canBack === "function" && opts.canBack()));
+            var ctx = getBackContext();
+            var hasBack = typeof opts.canBack === "function"
+                ? Boolean(opts.canBack(ctx))
+                : Boolean(getLocalEarlierHtml(ctx));
             backBtn.setAttribute("aria-disabled", hasBack ? "false" : "true");
         }
 
         function triggerBack() {
-            if (typeof opts.onBack === "function" && opts.onBack()) {
-                return true;
+            var ctx = getBackContext();
+            if (typeof opts.onBack === "function") {
+                return Boolean(opts.onBack(ctx));
             }
-            return openPreviousDialogWith(lastResultHtml);
+            var html = getLocalEarlierHtml(ctx);
+            return html ? openPreviousDialogWith(html) : false;
         }
 
         function mountHtml(html, mountOpts) {
@@ -1133,6 +1227,9 @@
             upgradeProgressivePhotos(cardEl);
             positionServerPins(cardEl);
             initCardZoomables(cardEl);
+            if (cardEl.querySelector("[data-testid='mg-result']")) {
+                recordLocalResult(html || "");
+            }
             syncBackButton();
             if (hostEl.scrollTop > 0) hostEl.scrollTop = 0;
             var nextBtn = cardEl.querySelector("[data-testid='mg-next']");
@@ -1356,6 +1453,14 @@
                 resetFilter();
                 return;
             }
+            var reviewBtn = ev.target.closest ? ev.target.closest("[data-mg='review-pin'], [data-mg='review-choice']") : null;
+            if (reviewBtn) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                var reviewForm = reviewBtn.closest("form[data-mg='answer']");
+                if (reviewForm) selectReviewPin(reviewForm, reviewBtn.getAttribute("data-slot"));
+                return;
+            }
             var backBtn = ev.target.closest ? ev.target.closest("[data-mg='back']") : null;
             if (backBtn) {
                 ev.preventDefault();
@@ -1433,6 +1538,12 @@
                     var pickedSlots = form.querySelectorAll("input[name='pick_slots']:checked").length;
                     var noneMatchBox = form.querySelector("[data-mg='none-match']");
                     if (pickedSlots === 0 && !(noneMatchBox && noneMatchBox.checked)) return;
+                    submitAnswerForm(form, {}, form.querySelector("[data-testid='mg-answer']"));
+                    return;
+                }
+                var reviewPick = form.querySelector("input[data-mg='review-pick']");
+                if (reviewPick) {
+                    if (!reviewPick.value) return;
                     submitAnswerForm(form, {}, form.querySelector("[data-testid='mg-answer']"));
                     return;
                 }
@@ -1603,8 +1714,18 @@
                         return true;
                     }
                 } else if (/^[1-9]$/.test(key)) {
-                    var radios = answerForm.querySelectorAll("input[type='radio'][name='pick']");
                     var idx = parseInt(key, 10) - 1;
+                    var revChoices = answerForm.querySelectorAll("[data-mg='review-choice']");
+                    if (revChoices.length) {
+                        if (revChoices[idx]) {
+                            event.preventDefault();
+                            if (!event.repeat) {
+                                selectReviewPin(answerForm, revChoices[idx].getAttribute("data-slot"));
+                            }
+                        }
+                        return true;
+                    }
+                    var radios = answerForm.querySelectorAll("input[type='radio'][name='pick']");
                     if (radios[idx]) {
                         event.preventDefault();
                         radios[idx].checked = true;
@@ -1635,9 +1756,10 @@
                 }
                 if (isKey("next", key)) {
                     var isCheckboxTarget = target && target.tagName === "INPUT" && target.type === "checkbox";
+                    var isReviewTarget = Boolean(target && target.closest && target.closest("[data-mg='review-pin'], [data-mg='review-choice']"));
                     var canSubmitHere = !isInteractive(target)
                         || (target.tagName === "INPUT" && target.type === "radio")
-                        || (isCheckboxTarget && key === "Enter");
+                        || ((isCheckboxTarget || isReviewTarget) && key === "Enter");
                     if (canSubmitHere) {
                         event.preventDefault();
                         if (!event.repeat && Date.now() >= readyAt) {
@@ -1731,6 +1853,8 @@
     var brightness = 100;
     var contrast = 100;
     var lastResultHtml = "";
+    var resultHistory = [];
+    var MAX_RESULT_HISTORY = 20;
     var resetActiveFocus = function () {};
 
     var prefetchGen = 0;
@@ -1884,9 +2008,11 @@
         activeLightboxSlot = slot !== undefined && slot !== null ? String(slot) : "0";
         activeLightboxSourceWrap = (
             sourceWrap
-            && sourceWrap.closest
-            && sourceWrap.closest("[data-testid='mg-result']")
             && !sourceWrap.classList.contains("mg-match-frame")
+            && (
+                (sourceWrap.closest && sourceWrap.closest("[data-testid='mg-result']"))
+                || sourceWrap.getAttribute("data-pin-review") === "1"
+            )
         ) ? sourceWrap : null;
         lightboxImg.src = safe;
         if (lightboxTitle) {
@@ -2271,11 +2397,45 @@
         });
     }
 
+    function recordResultHtml(html) {
+        if (!html || !card) {
+            return;
+        }
+        var resEl = card.querySelector("[data-testid='mg-result']");
+        var rowId = resEl ? String(resEl.getAttribute("data-mg-row-id") || "") : "";
+        var existingIdx = -1;
+        if (rowId) {
+            for (var i = 0; i < resultHistory.length; i += 1) {
+                if (resultHistory[i].rowId === rowId) {
+                    existingIdx = i;
+                    break;
+                }
+            }
+        }
+        if (existingIdx !== -1) {
+            resultHistory[existingIdx].html = html;
+        } else {
+            resultHistory.push({ rowId: rowId, html: html });
+            if (resultHistory.length > MAX_RESULT_HISTORY) {
+                resultHistory.shift();
+            }
+        }
+        lastResultHtml = html;
+    }
+
+    function earlierResultHtml() {
+        var onResult = Boolean(card && card.querySelector("[data-testid='mg-result']"));
+        if (onResult) {
+            return resultHistory.length > 1 ? resultHistory[resultHistory.length - 2].html : "";
+        }
+        return resultHistory.length > 0 ? resultHistory[resultHistory.length - 1].html : lastResultHtml;
+    }
+
     function syncBackButton() {
         if (!card) return;
         var backBtn = card.querySelector("[data-testid='mg-back']");
         if (backBtn) {
-            backBtn.setAttribute("aria-disabled", lastResultHtml ? "false" : "true");
+            backBtn.setAttribute("aria-disabled", earlierResultHtml() ? "false" : "true");
         }
     }
 
@@ -2290,7 +2450,7 @@
             positionServerPins(card);
             initCardZoomables(card);
             if (card.querySelector("[data-testid='mg-result']")) {
-                lastResultHtml = body.card;
+                recordResultHtml(body.card);
             }
             syncBackButton();
             if (stage && stage.scrollTop > 0) {
@@ -2632,12 +2792,27 @@
             return;
         }
 
+        // 6a. Peer-review numbered candidate pins (photo pin or sidebar choice)
+        var reviewChoiceBtn = event.target.closest ? event.target.closest("[data-mg='review-pin'], [data-mg='review-choice']") : null;
+        if (reviewChoiceBtn) {
+            event.preventDefault();
+            event.stopPropagation();
+            var reviewForm = reviewChoiceBtn.closest("form[data-mg='answer']");
+            if (reviewForm) {
+                selectReviewPin(reviewForm, reviewChoiceBtn.getAttribute("data-slot"));
+            }
+            return;
+        }
+
         // 6b. Back (previous round) button
         var backBtn = event.target.closest ? event.target.closest("[data-mg='back']") : null;
         if (backBtn) {
             event.preventDefault();
             if (backBtn.getAttribute("aria-disabled") !== "true") {
-                openPreviousDialogWith(lastResultHtml);
+                var prevHtml = earlierResultHtml();
+                if (prevHtml) {
+                    openPreviousDialogWith(prevHtml);
+                }
             }
             return;
         }
@@ -2742,17 +2917,24 @@
                     return;
                 }
             } else {
-                var radios = form.querySelectorAll("input[type='radio'][name='pick']");
-                var chosen = form.querySelector("input[type='radio'][name='pick']:checked");
-                if (radios.length > 0 && !chosen) {
-                    return;
-                }
-                var wrap = form.querySelector("[data-mg='photo-wrap']");
-                var needsPin = wrap && wrap.getAttribute("data-needs-pin") === "1";
-                var pinX = form.querySelector("[data-mg='pin-x']");
-                var pinY = form.querySelector("[data-mg='pin-y']");
-                if (needsPin && (!pinX || pinX.value === "" || !pinY || pinY.value === "")) {
-                    return;
+                var reviewPickInput = form.querySelector("input[data-mg='review-pick']");
+                if (reviewPickInput) {
+                    if (!reviewPickInput.value) {
+                        return;
+                    }
+                } else {
+                    var radios = form.querySelectorAll("input[type='radio'][name='pick']");
+                    var chosen = form.querySelector("input[type='radio'][name='pick']:checked");
+                    if (radios.length > 0 && !chosen) {
+                        return;
+                    }
+                    var wrap = form.querySelector("[data-mg='photo-wrap']");
+                    var needsPin = wrap && wrap.getAttribute("data-needs-pin") === "1";
+                    var pinX = form.querySelector("[data-mg='pin-x']");
+                    var pinY = form.querySelector("[data-mg='pin-y']");
+                    if (needsPin && (!pinX || pinX.value === "" || !pinY || pinY.value === "")) {
+                        return;
+                    }
                 }
             }
             clearPrefetch();
@@ -2830,8 +3012,9 @@
         if (modePicker && modePicker.open) {
             return;
         }
-        if (lastResultHtml) {
-            openPreviousDialogWith(lastResultHtml);
+        var earlier = earlierResultHtml();
+        if (earlier) {
+            openPreviousDialogWith(earlier);
         }
     });
     window.addEventListener("blur", function () { ctrlAlone = false; });
@@ -2984,10 +3167,11 @@
         }
 
         if (isKey("back", key)) {
-            if (lastResultHtml) {
+            var prevRoundHtml = earlierResultHtml();
+            if (prevRoundHtml) {
                 event.preventDefault();
                 if (!event.repeat) {
-                    openPreviousDialogWith(lastResultHtml);
+                    openPreviousDialogWith(prevRoundHtml);
                 }
             }
             return;
@@ -3052,6 +3236,16 @@
                     }
                     return;
                 }
+                var revChoiceBtns = answerForm.querySelectorAll("[data-mg='review-choice']");
+                if (revChoiceBtns.length) {
+                    if (revChoiceBtns[idx]) {
+                        event.preventDefault();
+                        if (!event.repeat) {
+                            selectReviewPin(answerForm, revChoiceBtns[idx].getAttribute("data-slot"));
+                        }
+                    }
+                    return;
+                }
                 var radios = answerForm.querySelectorAll("input[type='radio'][name='pick']");
                 if (radios[idx]) {
                     event.preventDefault();
@@ -3104,9 +3298,10 @@
             }
             if (isKey("next", key)) {
                 var isCheckboxTarget = target && target.tagName === "INPUT" && target.type === "checkbox";
+                var isReviewTarget = Boolean(target && target.closest && target.closest("[data-mg='review-pin'], [data-mg='review-choice']"));
                 var canSubmitHere = !isInteractive(target)
                     || (target.tagName === "INPUT" && target.type === "radio")
-                    || (isCheckboxTarget && key === "Enter");
+                    || ((isCheckboxTarget || isReviewTarget) && key === "Enter");
                 if (canSubmitHere) {
                     event.preventDefault();
                     if (!event.repeat && Date.now() >= readyAt) {
