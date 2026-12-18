@@ -441,14 +441,16 @@ def _unlocks_context(request):
     page = Paginator(users.distinct().order_by("username"), UNLOCKS_PER_PAGE).get_page(request.GET.get("unlocks_page"))
     people = list(page.object_list)
     grants = dict(GamePreference.objects.filter(player__in=people).values_list("player_id", "granted_perks"))
-    # one query for the page's scores + bulk extra ratings, not one per player (r7 D2)
-    scores = {pid: (score, rating) for pid, score, rating in
-              PlayerScore.objects.filter(player__in=people).values_list("player_id", "score", "rating")}
-    extra_ratings = game_levels.level_ratings_for([u.id for u in people])
+    # one query for the page's scores + bulk extra checks, not one per player (r7 D2)
+    scores = {pid: (score, accuracy, judged) for pid, score, accuracy, judged in
+              PlayerScore.objects.filter(player__in=people).values_list("player_id", "score", "accuracy", "judged")}
+    extra_checks = game_levels.level_checks_for([u.id for u in people])
     rows = []
     for u in people:
-        sc, rt = scores.get(u.id, (0.0, 0.0))
-        info = game_levels.describe(sc, max(rt, extra_ratings.get(u.id, 0.0)))
+        sc, img_acc, img_judged = scores.get(u.id, (0.0, None, 0))
+        er, ec = extra_checks.get(u.id, (0, 0))
+        acc, total_checks = game_levels.combine_accuracy(img_acc, img_judged, er, ec)
+        info = game_levels.describe(sc, acc, checks=total_checks)
         mine = grants.get(u.id) or []
         rows.append({"user": u, "level": info["level"], "name": info["name"], "all": "all" in mine,
                      "perks": [{"key": k, "title": t, "level": game_levels.perk_level(k), "on": "all" in mine or k in mine,
@@ -668,6 +670,8 @@ def game_unlocks(request):
         "badges": badges,
         "badges_earned": sum(1 for b in badges if b["earned"]),
         "proposal_level": game_levels.proposal_level(),
+        "proposal_accuracy": game_levels.LEVELS[game_levels.proposal_level() - 1][1],
+        "proposal_min_checks": game_levels.min_checks_for_level(game_levels.proposal_level()),
         "per_species": game_trust.per_species(), "children_share": game_trust.children_share(),
         "trust_accuracy": game_trust.min_accuracy(),
         "min_experts": game.game_setting("GAME_AUTO_APPLY_MIN_EXPERTS", 2),

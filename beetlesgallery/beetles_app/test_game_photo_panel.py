@@ -40,7 +40,7 @@ class LightUnlockTests(GameCase):
         self.client.force_login(self.user)
         from beetlesgallery.beetles_app.game_views import _prefs
         self.assertFalse(_prefs(self.user)["light"])
-        PlayerScore.objects.create(player=self.user, score=450, rating=0.6)
+        PlayerScore.objects.create(player=self.user, score=450, rating=0.6, accuracy=0.65, judged=25)
         self.assertTrue(_prefs(self.user)["light"])
 
 

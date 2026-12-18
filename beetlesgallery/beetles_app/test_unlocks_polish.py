@@ -38,7 +38,8 @@ class NextLevelLineTests(GameCase):
         from beetlesgallery.beetles_app import game_levels
 
         top_points = game_levels.LEVELS[-1][0]
-        PlayerScore.objects.create(player=self.user, score=top_points + 1000, rating=1.0)
+        top_checks = game_levels.LEVEL_MIN_CHECKS[-1]
+        PlayerScore.objects.create(player=self.user, score=top_points + 1000, rating=1.0, accuracy=1.0, judged=top_checks)
         self.client.force_login(self.user)
         page = self.client.get(reverse("game_unlocks")).content.decode()
         self.assertNotIn('data-testid="level-next"', page)

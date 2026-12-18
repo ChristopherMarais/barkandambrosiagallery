@@ -86,7 +86,7 @@
         </div>
         <div>
           <dt>Levels, unlocks &amp; badges</dt>
-          <dd>Build points and reliability to level up, unlock new modes and taxon Focus, and earn badges on the <strong>Unlocks</strong> tab.</dd>
+          <dd>Build points and accuracy to level up, unlock new modes and taxon Focus, and earn badges on the <strong>Unlocks</strong> tab.</dd>
         </div>
         <div>
           <dt>Expertise &amp; curator review</dt>
@@ -186,7 +186,7 @@
           {% if rewards.next %}<span class="text-xs font-semibold text-gray-500 whitespace-nowrap tabular-nums" data-testid="level-progress-to">Level {{ rewards.next.level }}</span>{% endif %}
         </div>
         <div class="mt-1.5 text-xs text-gray-500" data-testid="level-progress-next">
-          {% if not rewards.next %}Top level{% elif rewards.to_next %}{{ rewards.to_next|digit_groups }} pts {{ rewards.next.transition }}{% elif rewards.next.rating_short %}{% widthratio rewards.next.rating_needed 1 100 %}% reliability {{ rewards.next.transition }}{% else %}Almost there{% endif %}
+          {% if not rewards.next %}Top level{% elif rewards.to_next %}{{ rewards.to_next|digit_groups }} pts {{ rewards.next.transition }}{% elif rewards.next.accuracy_short and rewards.next.checks_short %}{% widthratio rewards.next.accuracy_needed 1 100 %}% accuracy and {{ rewards.next.checks_needed|digit_groups }} more check{{ rewards.next.checks_needed|pluralize }} {{ rewards.next.transition }}{% elif rewards.next.accuracy_short %}{% widthratio rewards.next.accuracy_needed 1 100 %}% accuracy {{ rewards.next.transition }}{% elif rewards.next.checks_short %}{{ rewards.next.checks_needed|digit_groups }} more check{{ rewards.next.checks_needed|pluralize }} {{ rewards.next.transition }}{% else %}Almost there{% endif %}
         </div>
       </a>
 

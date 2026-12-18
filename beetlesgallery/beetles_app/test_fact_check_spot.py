@@ -668,7 +668,9 @@ class SkipDeferralFocusAndInfoTests(ReadingCase):
         self.assertEqual(self.client.session.get(fact_game_views.FOCUS), "")
 
         # With both taxon focus and topic focus active, Focus button summarizes both
-        PlayerScore.objects.update_or_create(player=self.anna, defaults={"score": 5000.0, "rating": 0.9})
+        PlayerScore.objects.update_or_create(
+            player=self.anna, defaults={"score": 5000.0, "rating": 0.9, "accuracy": 0.9, "judged": 80},
+        )
         GamePreference.objects.update_or_create(
             player=self.anna, defaults={"focus_rank": "genus", "focus_value": "Testus"},
         )

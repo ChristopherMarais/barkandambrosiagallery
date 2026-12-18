@@ -61,7 +61,7 @@
     <ul class="space-y-1 mb-1.5">
       <li class="flex items-center gap-2"><span class="tree-dot mark-expert" aria-hidden="true"></span><span><strong>Naming expert</strong>: names a taxon&rsquo;s beetles in Naming and Find Them All.</span></li>
       <li class="flex items-center gap-2"><span class="tree-tri mark-expert" aria-hidden="true"></span><span><strong>Distinction expert</strong>: tells them apart in Similarity and Odd One Out.</span></li>
-      <li class="flex items-center gap-2"><span class="tree-lit mark-expert" aria-hidden="true"></span><span><strong>Literature expert</strong>: checks sources reliably in Fact Check.</span></li>
+      <li class="flex items-center gap-2"><span class="tree-lit mark-expert" aria-hidden="true"></span><span><strong>Literature expert</strong>: checks sources accurately in Fact Check.</span></li>
       <li class="flex items-center gap-2"><i class="fi fi-rr-crown text-gray-900" aria-hidden="true"></i><span><strong>Complete expert</strong>: Naming, Distinction and Literature expert in one group.</span></li>
     </ul>
     <p>Naming or Distinction expert, in a taxon: at least {% widthratio tree.min_accuracy 1 100 %}% correct over {{ tree.min_judged|digit_groups }} or more checked answers, covering {% widthratio tree.children_share 1 100 %}% of its members (a tribe&rsquo;s genera, a genus&rsquo;s species) with at least {{ tree.per_species|digit_groups }} answers each.</p>

@@ -104,7 +104,7 @@ class DistinctionUnlocksNothingTests(ExpertCase):
     def distinction_expert(self, name):
         """A player whose labels reach the curators, a Distinction expert on Xyleborus and above, naming nothing."""
         player = self.player(name)
-        PlayerScore.objects.create(player=player, score=1600, rating=0.75)
+        PlayerScore.objects.create(player=player, score=1600, rating=0.75, accuracy=0.80, judged=45)
         self.tell_apart(player, 12)
         recompute_skills(player)
         return player
@@ -261,8 +261,8 @@ class WordingTests(ExpertCase):
     def test_how_it_works_defines_both_kinds(self):
         faq = text_of(self.page("game_how").split('id="faq"')[1])
         self.assertIn("What is an expert? Expertise is earned one taxon at a time. A Naming expert names "
-                      "its beetles reliably, proven on checked beetles across most of its members", faq)
-        self.assertIn("A Distinction expert tells its beetles apart just as reliably but may not know their names; "
+                      "its beetles accurately, proven on checked beetles across most of its members", faq)
+        self.assertIn("A Distinction expert tells its beetles apart just as accurately but may not know their names; "
                       "it doesn’t unlock anything.", faq)
 
     def test_only_identification_experts_skip_review(self):

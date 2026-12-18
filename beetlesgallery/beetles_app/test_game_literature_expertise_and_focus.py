@@ -198,7 +198,9 @@ class LiteratureFocusTests(ReadingCase):
 
     def test_focus_set_on_unlocks_page_appears_and_applies_on_check_the_source_page(self):
         # Elevate Anna so all focus ranks are unlocked
-        PlayerScore.objects.update_or_create(player=self.anna, defaults={"score": 5000.0, "rating": 0.9})
+        PlayerScore.objects.update_or_create(
+            player=self.anna, defaults={"score": 5000.0, "rating": 0.9, "accuracy": 0.9, "judged": 80},
+        )
 
         # Set focus to tribe:Otherini via the standard /game/unlocks/ form
         post_resp = self.client.post(reverse("game_unlocks"), {"focus_rank": "tribe", "focus_value": "Otherini"})

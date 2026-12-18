@@ -29,9 +29,13 @@ class RewardsCase(GameCase):
 
 
 class LevelAndGoalTests(RewardsCase):
-    def set_score(self, score, rating=0.0):
+    def set_score(self, score, accuracy=0.0, judged=None):
         from beetlesgallery.beetles_app.models import PlayerScore
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": score, "rating": rating})
+        n = judged if judged is not None else (60 if accuracy > 0 else 0)
+        acc = accuracy if n > 0 else None
+        PlayerScore.objects.update_or_create(
+            player=self.user, defaults={"score": score, "rating": accuracy, "accuracy": acc, "judged": n},
+        )
 
     def test_progress_counts_labelled_beetles_and_not_skips(self):
         self.answers(3)
@@ -140,9 +144,13 @@ class PlayEventsTests(RewardsCase):
         [event] = rewards.play_events(self.user, before, badges=False)   # on a Sunday this also earns the weekend badge
         self.assertEqual((event["kind"], event["text"]), ("goal", "2 beetles today. 2-day streak!"))
 
-    def set_score(self, score, rating=0.0):
+    def set_score(self, score, accuracy=0.0, judged=None):
         from beetlesgallery.beetles_app.models import PlayerScore
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": score, "rating": rating})
+        n = judged if judged is not None else (60 if accuracy > 0 else 0)
+        acc = accuracy if n > 0 else None
+        PlayerScore.objects.update_or_create(
+            player=self.user, defaults={"score": score, "rating": accuracy, "accuracy": acc, "judged": n},
+        )
 
     def test_a_level_up_and_a_milestone(self):
         self.answers(9)
@@ -205,7 +213,9 @@ class RecapTests(RewardsCase):
         from beetlesgallery.beetles_app.orient_game_models import OrientGameAnswer, OrientGamePlayer
 
         # Existing player already owns non-timestamped badges: Trusted expert, King, proven readers/orient/morph
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 30000.0, "rating": 0.95})
+        PlayerScore.objects.update_or_create(
+            player=self.user, defaults={"score": 30000.0, "rating": 0.95, "accuracy": 0.96, "judged": 160},
+        )
         PlayerSkill.objects.create(player=self.user, rank="genus", branch="xyleborini", proven=True, correct=20, judged=20)
         FactGameReader.objects.create(player=self.user, points=500.0, answers=30, checks=20, checks_right=19, proven=True)
         MorphGamePlayer.objects.create(player=self.user, points=500.0, answers=30, checks=20, checks_right=19, proven=True)

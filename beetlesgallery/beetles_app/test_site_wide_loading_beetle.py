@@ -116,7 +116,9 @@ class SiteWideRenderedRouteFaviconTests(PageBehaviourCase):
                 self.assertIn("page_tabs.js", html)
 
         self.client.force_login(self.superuser)
-        PlayerScore.objects.update_or_create(player=self.superuser, defaults={"score": 100000, "rating": 0.99})
+        PlayerScore.objects.update_or_create(
+            player=self.superuser, defaults={"score": 100000, "rating": 0.99, "accuracy": 0.99, "judged": 200},
+        )
         authed_routes = [
             ("detail", reverse("beetle_detail", args=[roi.id])),
             ("images_data", reverse("images_data")),

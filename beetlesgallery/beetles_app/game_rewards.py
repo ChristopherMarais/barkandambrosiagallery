@@ -232,6 +232,8 @@ def progress(player):
         "streak": streak_days(achieved_days, today=today_date),
         "level": level["level"], "level_name": level["name"], "proposals": level["proposals"],
         "perks": sorted(level["perks"]),
+        "accuracy": level["accuracy"],
+        "checks": level["checks"],
         "to_next": level["next"]["points_needed"] if level["next"] else None,
         "next": level["next"],
         "level_progress": round(level["progress"], 3),

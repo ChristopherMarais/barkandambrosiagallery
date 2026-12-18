@@ -5,14 +5,14 @@
 {% block content %}
 <div class="max-w-3xl">
   <h1 class="page-title">Levels and unlocks</h1>
-  <p class="text-gray-500 mb-5">Levels need points and reliability (how often you're correct).</p>
+  <p class="text-gray-500 mb-5">Levels need points and accuracy across enough checked answers.</p>
 
   <!-- Where you are -->
   <div class="p-4 bg-gray-50 border border-gray-200 rounded-2xl mb-5">
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
       {% include "beetles/includes/game_level_badge.html" with level=info.level name=info.name size="lg" %}
       <span class="text-xl font-bold text-gray-900">{{ info.name }}</span>
-      <span class="ml-auto text-sm text-gray-600 tabular-nums"><strong class="text-gray-900">{{ info.score|digit_groups }}</strong> pts &middot; <strong class="text-gray-900">{% widthratio info.rating 1 100 %}%</strong> reliability</span>
+      <span class="ml-auto text-sm text-gray-600 tabular-nums" data-testid="unlocks-summary-stats"><strong class="text-gray-900">{{ info.score|digit_groups }}</strong> pts &middot; {% if info.accuracy is not None %}<strong class="text-gray-900">{% widthratio info.accuracy 1 100 %}%</strong> accuracy{% if info.checks %} <span class="text-gray-500">({{ info.checks|digit_groups }} check{{ info.checks|pluralize }})</span>{% endif %}{% else %}<span class="text-gray-500">no checks yet</span>{% endif %}</span>
     </div>
     {% if info.next %}
     <div class="mt-3 flex items-center gap-2" data-testid="level-progress-row">
@@ -22,8 +22,8 @@
       </div>
       <span class="text-xs font-semibold text-gray-500 whitespace-nowrap tabular-nums" data-testid="level-progress-to">Level {{ info.next.level }}</span>
     </div>
-    <p class="mt-1.5 text-xs text-gray-500">
-      Level {{ info.next.level }}: {% if info.next.points_needed %}{{ info.next.points_needed|digit_groups }} pts{% endif %}{% if info.next.points_needed and info.next.rating_short %} + {% endif %}{% if info.next.rating_short %}{% widthratio info.next.rating_needed 1 100 %}% reliability{% endif %}{% if not info.next.points_needed and not info.next.rating_short %}almost there{% endif %}
+    <p class="mt-1.5 text-xs text-gray-500" data-testid="level-progress-detail">
+      Level {{ info.next.level }}: {% if info.next.points_needed %}{{ info.next.points_needed|digit_groups }} pts{% endif %}{% if info.next.points_needed and info.next.accuracy_short %} + {% elif info.next.points_needed and info.next.checks_short %} + {% endif %}{% if info.next.accuracy_short %}{% widthratio info.next.accuracy_needed 1 100 %}% accuracy{% endif %}{% if info.next.accuracy_short and info.next.checks_short %} + {% endif %}{% if info.next.checks_short %}{{ info.next.checks_needed|digit_groups }} more check{{ info.next.checks_needed|pluralize }}{% endif %}{% if not info.next.points_needed and not info.next.accuracy_short and not info.next.checks_short %}almost there{% endif %}
     </p>
     {% endif %}
     {% if ranks.next %}<p class="mt-2 text-xs text-gray-500" data-testid="rank-next"><i class="fi fi-rr-lock"></i> You name up to the {{ ranks.rank }} for now. The {{ ranks.next.rank }} opens after {{ ranks.next.needed }} more beetle{{ ranks.next.needed|pluralize }}.</p>{% endif %}
@@ -33,7 +33,7 @@
   {% if info.next %}
   <p class="text-sm text-gray-600 mb-2" data-testid="level-next">
     <i class="fi fi-rr-arrow-small-up text-gray-400"></i> Next: <strong class="text-gray-900">{{ info.next.name }}</strong>
-    ({% if info.next.points_needed %}{{ info.next.points_needed|digit_groups }} pts to go{% endif %}{% if info.next.points_needed and info.next.rating_short %} &middot; {% endif %}{% if info.next.rating_short %}{% widthratio info.next.rating_needed 1 100 %}% reliability needed{% endif %}{% if not info.next.points_needed and not info.next.rating_short %}almost there{% endif %})
+    ({% if info.next.points_needed %}{{ info.next.points_needed|digit_groups }} pts to go{% endif %}{% if info.next.points_needed and info.next.accuracy_short %} &middot; {% elif info.next.points_needed and info.next.checks_short %} &middot; {% endif %}{% if info.next.accuracy_short %}{% widthratio info.next.accuracy_needed 1 100 %}% accuracy needed{% endif %}{% if info.next.accuracy_short and info.next.checks_short %} &middot; {% endif %}{% if info.next.checks_short %}{{ info.next.checks_needed|digit_groups }} more check{{ info.next.checks_needed|pluralize }}{% if not info.next.accuracy_short %} needed{% endif %}{% endif %}{% if not info.next.points_needed and not info.next.accuracy_short and not info.next.checks_short %}almost there{% endif %})
   </p>
   {% endif %}
   <ol class="border border-gray-200 rounded-2xl divide-y divide-gray-100 mb-5">
@@ -49,7 +49,7 @@
         {% endif %}
         {% for perk in row.perks %}<div class="text-xs {% if row.level <= info.level %}text-gray-700{% endif %}"><i class="fi {% if row.level <= info.level %}fi-rr-unlock{% else %}fi-rr-lock{% endif %}"></i> {{ perk.title }}</div>{% endfor %}
       </div>
-      <div class="text-xs text-right tabular-nums whitespace-nowrap">{{ row.points|digit_groups }} pts{% if row.rating %}<br>{% widthratio row.rating 1 100 %}% reliability{% endif %}</div>
+      <div class="text-xs text-right tabular-nums whitespace-nowrap">{{ row.points|digit_groups }} pts{% if row.accuracy %}<br>{% widthratio row.accuracy 1 100 %}% accuracy{% if row.min_checks %}<span class="hidden sm:inline"> ({{ row.min_checks|digit_groups }}+ checks)</span><span class="block sm:hidden text-gray-500">{{ row.min_checks|digit_groups }}+ checks</span>{% endif %}{% endif %}</div>
     </li>
     {% endfor %}
   </ol>
@@ -104,12 +104,12 @@
   <!-- Your labels: short, with the details for those who want them -->
   <div id="labels" class="p-4 border border-gray-200 bg-white rounded-2xl mb-8{% if labels_new %} labels-new{% endif %}" data-testid="labels-status">
     <h2 class="text-base font-semibold text-gray-900 mb-1">Your labels</h2>
-    <p class="text-sm text-gray-700">{% if info.proposals %}Your labels go to the curators as suggestions.{% else %}From level {{ proposal_level }}, your labels go to the curators as suggestions.{% endif %} Only Naming experts skip review.</p>
+    <p class="text-sm text-gray-700">{% if info.proposals %}Your labels go to the curators as suggestions.{% elif info.level >= proposal_level %}Reach {% widthratio proposal_accuracy 1 100 %}% accuracy across {{ proposal_min_checks|digit_groups }}+ image checks for your labels to go to the curators as suggestions.{% else %}From level {{ proposal_level }}, your labels go to the curators as suggestions.{% endif %} Only Naming experts skip review.</p>
     <details class="mt-2 text-sm text-gray-700" data-testid="expert-rule">
       <summary class="cursor-pointer text-gray-500 underline">How Naming experts are proven</summary>
       <ul class="mt-2 list-disc pl-5 space-y-1">
         <li>Expertise is per taxon: answer {{ per_species }} checked images each of at least {% widthratio children_share 1 100 %}% of its species, genera or tribes, and get at least {% widthratio trust_accuracy 1 100 %}% correct.</li>
-        <li>Be among the most reliable players overall.</li>
+        <li>Be among the most accurate players overall.</li>
         <li>Being good in neighbouring taxa is not enough to skip review.</li>
         <li>{{ min_experts }} Naming experts must agree, and no other Naming expert disagree.</li>
         <li>Expertise can be lost. See your <a href="{% url 'game_expertise' %}" class="underline">expertise tree</a>.</li>
