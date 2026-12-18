@@ -266,7 +266,7 @@ class OrientGameEngineAndConsensusTests(OrientGameBaseCase):
         self.assertNotIn("Syntheticus", serialized)
         self.assertNotIn("expected", payload)
         self.assertNotIn("kind", payload)
-        self.assertEqual(len(payload["choices"]), 8)
+        self.assertEqual(len(payload["choices"]), 7)
 
     def test_gold_check_scoring_unclear_and_skip(self):
         gold_right = self.make_roi(aspect="lateral", validated=True)
@@ -559,17 +559,21 @@ class OrientGameViewsAndCuratorApiTests(OrientGameBaseCase):
             start = html.index(marker)
             end = html.index("</button>", start)
             self.assertNotIn('class="og-choice-hint"', html[start:end])
-        tilted_start = html.index('data-testid="og-choice-tilted"')
-        tilted_end = html.index("</button>", tilted_start)
-        self.assertIn('class="og-choice-hint"', html[tilted_start:tilted_end])
-        self.assertIn("2 or 3 views", html[tilted_start:tilted_end])
+        self.assertIn('data-testid="og-orient-menu"', html)
+        self.assertIn('data-testid="og-tilted-toggle"', html)
+        toggle_pos = html.index('data-testid="og-tilted-toggle"')
+        toggle_tag = html[html.rindex("<button", 0, toggle_pos):html.index(">", toggle_pos) + 1]
+        self.assertIn('role="switch"', toggle_tag)
+        self.assertIn('aria-checked="false"', toggle_tag)
+        self.assertIn("2 or 3 angles", html)
+        self.assertNotIn('data-testid="og-choice-tilted"', html)
         self.assertNotIn('data-testid="og-choice-oblique"', html)
         self.assertIn('data-testid="game-mode-picker"', html)
         self.assertIn('data-testid="gmp-item-orient"', html)
         bar_start = html.index('data-testid="gmp-list"')
         bar_end = html.index("</ul>", bar_start)
         mode_bar = html[bar_start:bar_end]
-        self.assertLess(mode_bar.index("Orientation"), mode_bar.index("Similarity"))
+        self.assertLess(mode_bar.index("Aspect"), mode_bar.index("Similarity"))
         self.assertLess(mode_bar.index("Similarity"), mode_bar.index("Odd One Out"))
         self.assertLess(mode_bar.index("Odd One Out"), mode_bar.index("Find Them All"))
         self.assertLess(mode_bar.index("Find Them All"), mode_bar.index("Naming"))
@@ -932,7 +936,7 @@ class OrientAuditHardeningAndProgressionTests(OrientGameBaseCase):
         events = game_rewards.play_events(
             self.player, before, now=after, answered_at=row.answered_at, source="orient",
         )
-        self.assertIn("First view", [e["title"] for e in events if e["kind"] == "badge"])
+        self.assertIn("First aspect", [e["title"] for e in events if e["kind"] == "badge"])
 
         # Playing Morphology too earns morph1 AND cross-game "both" (All-rounder)
         MorphGameAnswer.objects.create(

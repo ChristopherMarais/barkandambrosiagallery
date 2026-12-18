@@ -156,7 +156,7 @@ GAME_NAMES = {"pair": "Similarity", "odd": "Odd One Out", "select": "Find Them A
 
 # All 8 distinct playable game modes, ordered easiest -> hardest: (key, name, level, perk_or_none, icon)
 ALL_GAME_MODES = (
-    ("orient", "Orientation", 1, None, "fi-rr-camera-viewfinder"),
+    ("orient", "Aspect", 1, None, "fi-rr-camera-viewfinder"),
     ("pair", "Similarity", 1, None, "fi-rr-copy-alt"),
     ("morph_locate", MORPH_LOCATE_NAME, 1, None, "fi-rr-marker"),
     ("odd", "Odd One Out", 2, ODD_ONE_OUT, "fi-rr-apps"),

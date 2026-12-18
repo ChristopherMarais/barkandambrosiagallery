@@ -710,7 +710,7 @@ class PageTests(ReadingCase):
         bar_start = html.index('data-testid="gmp-list"')
         bar_end = html.index("</ul>", bar_start)
         bar = html[bar_start:bar_end]
-        self.assertLess(bar.index(">Orientation<"), bar.index("Similarity"))
+        self.assertLess(bar.index(">Aspect<"), bar.index("Similarity"))
         self.assertLess(bar.index("Similarity"), bar.index(f">{game_levels.MORPH_LOCATE_NAME}<"))
         self.assertLess(bar.index(f">{game_levels.MORPH_LOCATE_NAME}<"), bar.index(">Fact Check<"))
         self.assertLess(bar.index(">Fact Check<"), bar.index(f">{game_levels.MORPH_PAIR_NAME}<"))

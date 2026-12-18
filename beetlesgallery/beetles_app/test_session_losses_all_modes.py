@@ -134,14 +134,14 @@ class SessionLossesAllModesApiTests(ScoringCase):
         self.assertEqual(losses["wrong"], 1)
         self.assertGreaterEqual(losses["lost"], 4.5)
         self.assertEqual(losses["lost"], 4.5)
-        self.assertEqual(losses["top_loss_mode"], "Orientation")
+        self.assertEqual(losses["top_loss_mode"], "Aspect")
         self.assertEqual(losses["worst_mode"]["key"], "orient")
         self.assertEqual(losses["worst_mode"]["lost"], 4.5)
         self.assertFalse(losses["has_non_beetle"])
         self.assertFalse(losses["has_rank_losses"])
 
         mode_names = [m["name"] for m in losses["modes"]]
-        self.assertEqual(mode_names, ["Orientation", "Naming"])
+        self.assertEqual(mode_names, ["Aspect", "Naming"])
         self.assertEqual(losses["modes"][0]["lost"], 4.5)
         self.assertEqual(losses["modes"][0]["wrong"], 1)
         self.assertEqual(losses["modes"][1]["lost"], 0)
@@ -153,11 +153,11 @@ class SessionLossesAllModesApiTests(ScoringCase):
         self.assertIn("Validated: Dorsal", losses["items"][0]["detail"])
         self.assertEqual(losses["items"][0]["lost"], 4.5)
 
-        # Play home last_session modal shows Orientation loss and NEVER claims "Nothing lost"
+        # Play home last_session modal shows Aspect loss and NEVER claims "Nothing lost"
         home_html = self._beacon_and_home_html(since, round_id=a1.round_id)
         self.assertIn('data-testid="last-session"', home_html)
         self.assertIn('data-testid="losses-worst-mode"', home_html)
-        self.assertIn("Orientation", home_html)
+        self.assertIn("Aspect", home_html)
         self.assertIn("You said Lateral", home_html)
         self.assertIn("4</span>.5", home_html)
         self.assertNotIn("Nothing lost:", home_html)
@@ -187,7 +187,7 @@ class SessionLossesAllModesApiTests(ScoringCase):
         self.assertEqual(losses["answers"], 1)
         self.assertEqual(losses["wrong"], 1)
         self.assertEqual(losses["lost"], 4.5)
-        self.assertEqual(losses["top_loss_mode"], "Orientation")
+        self.assertEqual(losses["top_loss_mode"], "Aspect")
         self.assertEqual([m["key"] for m in losses["modes"]], ["orient"])
         self.assertEqual(losses["ranks"], [])
         self.assertEqual(len(losses["items"]), 1)
@@ -198,7 +198,7 @@ class SessionLossesAllModesApiTests(ScoringCase):
         self.assertIn('data-testid="last-session"', home_html)
         self.assertIn('data-testid="losses-worst-mode"', home_html)
         self.assertIn('data-testid="losses-by-mode"', home_html)
-        self.assertIn("Orientation", home_html)
+        self.assertIn("Aspect", home_html)
         self.assertNotIn("Nothing lost:", home_html)
         self.assertNotIn("No points were lost, well done!", home_html)
 
@@ -330,7 +330,7 @@ class SessionLossesAllModesApiTests(ScoringCase):
             "Fact Check",
             "Morphology Map",
             "Morphology Picker",
-            "Orientation",
+            "Aspect",
             "Naming",
             "checked item",
         ):
@@ -632,7 +632,7 @@ const modal = sandbox.window.GameExitModal;
 assert(modal && typeof modal.renderLossesModal === "function", "GameExitModal.renderLossesModal missing");
 const body = byId["recap-losses-body"];
 
-// Case 1: Orientation-only loss (-4.5 pts) with empty ranks -> NEVER says "Nothing lost"
+// Case 1: Aspect-only loss (-4.5 pts) with empty ranks -> NEVER says "Nothing lost"
 modal.renderLossesModal(body, {
   answers: 1,
   wrong: 1,
@@ -641,17 +641,17 @@ modal.renderLossesModal(body, {
   pair: [],
   odd: [],
   select: [],
-  by_mode: [{ key: "orient", name: "Orientation", icon: "fi-rr-camera-viewfinder", checked: 1, wrong: 1, lost: 4.5, share_pct: 100 }],
-  modes: [{ key: "orient", name: "Orientation", icon: "fi-rr-camera-viewfinder", checked: 1, wrong: 1, lost: 4.5, share_pct: 100 }],
-  worst_mode: { key: "orient", name: "Orientation", icon: "fi-rr-camera-viewfinder", checked: 1, wrong: 1, lost: 4.5, share_pct: 100 },
-  top_loss_mode: "Orientation",
+  by_mode: [{ key: "orient", name: "Aspect", icon: "fi-rr-camera-viewfinder", checked: 1, wrong: 1, lost: 4.5, share_pct: 100 }],
+  modes: [{ key: "orient", name: "Aspect", icon: "fi-rr-camera-viewfinder", checked: 1, wrong: 1, lost: 4.5, share_pct: 100 }],
+  worst_mode: { key: "orient", name: "Aspect", icon: "fi-rr-camera-viewfinder", checked: 1, wrong: 1, lost: 4.5, share_pct: 100 },
+  top_loss_mode: "Aspect",
   has_non_beetle: false,
-  items: [{ mode: "orient", mode_name: "Orientation", icon: "fi-rr-camera-viewfinder", detail: "You said Lateral \u00b7 Validated: Dorsal", lost: 4.5 }],
-  tip: "In Orientation, pick Unclear whenever the beetle's view angle is ambiguous rather than guessing.",
+  items: [{ mode: "orient", mode_name: "Aspect", icon: "fi-rr-camera-viewfinder", detail: "You said Lateral \u00b7 Validated: Dorsal", lost: 4.5 }],
+  tip: "In Aspect, pick Unclear whenever the beetle's aspect is ambiguous rather than guessing.",
 });
 const t1 = body.textContent;
 assert(t1.includes("1 checked beetle"), "Case 1 subtitle: " + t1);
-assert(t1.includes("Most points lost in: Orientation"), "Case 1 worst mode: " + t1);
+assert(t1.includes("Most points lost in: Aspect"), "Case 1 worst mode: " + t1);
 assert(t1.includes("\u22124.5 pts"), "Case 1 -4.5 pts: " + t1);
 assert(t1.includes("You said Lateral"), "Case 1 item detail: " + t1);
 assert(!t1.includes("Nothing lost"), "Case 1 must not say Nothing lost: " + t1);
@@ -660,7 +660,7 @@ assert(findByTestId(body, "losses-worst-mode"), "Case 1 missing worst-mode banne
 assert(findByTestId(body, "losses-by-mode"), "Case 1 missing by-mode table");
 assert(findByTestId(body, "losses-items"), "Case 1 missing items list");
 
-// Case 2: 2 right Naming + 1 wrong Orientation (-4.5 pts) -> shows Orientation loss, omits all-zero Naming rank table
+// Case 2: 2 right Naming + 1 wrong Aspect (-4.5 pts) -> shows Aspect loss, omits all-zero Naming rank table
 modal.renderLossesModal(body, {
   answers: 3,
   wrong: 1,
@@ -673,18 +673,18 @@ modal.renderLossesModal(body, {
   odd: [],
   select: [],
   by_mode: [
-    { key: "orient", name: "Orientation", icon: "fi-rr-camera-viewfinder", checked: 1, wrong: 1, lost: 4.5, share_pct: 100 },
+    { key: "orient", name: "Aspect", icon: "fi-rr-camera-viewfinder", checked: 1, wrong: 1, lost: 4.5, share_pct: 100 },
     { key: "classify", name: "Naming", icon: "fi-rr-search-alt", checked: 2, wrong: 0, lost: 0, share_pct: 0 },
   ],
-  worst_mode: { key: "orient", name: "Orientation", icon: "fi-rr-camera-viewfinder", checked: 1, wrong: 1, lost: 4.5, share_pct: 100 },
-  top_loss_mode: "Orientation",
+  worst_mode: { key: "orient", name: "Aspect", icon: "fi-rr-camera-viewfinder", checked: 1, wrong: 1, lost: 4.5, share_pct: 100 },
+  top_loss_mode: "Aspect",
   has_non_beetle: false,
-  items: [{ mode: "orient", mode_name: "Orientation", icon: "fi-rr-camera-viewfinder", detail: "You said Lateral \u00b7 Validated: Dorsal", lost: 4.5 }],
-  tip: "In Orientation, pick Unclear whenever the beetle's view angle is ambiguous rather than guessing.",
+  items: [{ mode: "orient", mode_name: "Aspect", icon: "fi-rr-camera-viewfinder", detail: "You said Lateral \u00b7 Validated: Dorsal", lost: 4.5 }],
+  tip: "In Aspect, pick Unclear whenever the beetle's aspect is ambiguous rather than guessing.",
 });
 const t2 = body.textContent;
 assert(t2.includes("3 checked beetles"), "Case 2 subtitle: " + t2);
-assert(t2.includes("Orientation") && t2.includes("Naming"), "Case 2 modes: " + t2);
+assert(t2.includes("Aspect") && t2.includes("Naming"), "Case 2 modes: " + t2);
 assert(!t2.includes("Nothing lost"), "Case 2 must not say Nothing lost: " + t2);
 assert.strictEqual(allTags(body, "table").length, 1, "Case 2 should only render the by-mode table when Naming lost 0");
 
@@ -723,10 +723,10 @@ modal.renderLossesModal(body, {
   answers: 1,
   wrong: 1,
   lost: 0,
-  by_mode: [{ key: "orient", name: "Orientation", icon: "fi-rr-camera-viewfinder", checked: 1, wrong: 1, lost: 0, share_pct: 0 }],
+  by_mode: [{ key: "orient", name: "Aspect", icon: "fi-rr-camera-viewfinder", checked: 1, wrong: 1, lost: 0, share_pct: 0 }],
   worst_mode: null,
   has_non_beetle: false,
-  items: [{ mode: "orient", mode_name: "Orientation", detail: "You said Lateral \u00b7 Validated: Dorsal", lost: 0 }],
+  items: [{ mode: "orient", mode_name: "Aspect", detail: "You said Lateral \u00b7 Validated: Dorsal", lost: 0 }],
 });
 const t4 = body.textContent;
 assert(t4.includes("No points were deducted"), "Case 4 note: " + t4);
@@ -739,7 +739,7 @@ modal.renderLossesModal(body, {
   lost: 0,
   by_mode: [
     { key: "source", name: "Fact Check", icon: "fi-rr-book-alt", checked: 1, wrong: 0, lost: 0, share_pct: 0 },
-    { key: "orient", name: "Orientation", icon: "fi-rr-camera-viewfinder", checked: 2, wrong: 0, lost: 0, share_pct: 0 },
+    { key: "orient", name: "Aspect", icon: "fi-rr-camera-viewfinder", checked: 2, wrong: 0, lost: 0, share_pct: 0 },
   ],
   worst_mode: null,
   has_non_beetle: true,
@@ -750,7 +750,7 @@ assert(body.textContent.includes("Nothing lost: every checked item was fully cor
 modal.renderLossesModal(body, { answers: 0, wrong: 0, lost: 0, by_mode: [] });
 assert(body.textContent.includes("No points were lost, well done!"), "Case 6 empty: " + body.textContent);
 
-// Case 7: Full open() -> POST exit -> click #recap-learn flow for Orientation-only session
+// Case 7: Full open() -> POST exit -> click #recap-learn flow for Aspect-only session
 mockRecapResponse = {
   url: "/game/",
   recap: {
@@ -771,12 +771,12 @@ mockRecapResponse = {
       answers: 1,
       wrong: 1,
       lost: 4.5,
-      by_mode: [{ key: "orient", name: "Orientation", icon: "fi-rr-camera-viewfinder", checked: 1, wrong: 1, lost: 4.5, share_pct: 100 }],
-      worst_mode: { key: "orient", name: "Orientation", icon: "fi-rr-camera-viewfinder", checked: 1, wrong: 1, lost: 4.5, share_pct: 100 },
-      top_loss_mode: "Orientation",
+      by_mode: [{ key: "orient", name: "Aspect", icon: "fi-rr-camera-viewfinder", checked: 1, wrong: 1, lost: 4.5, share_pct: 100 }],
+      worst_mode: { key: "orient", name: "Aspect", icon: "fi-rr-camera-viewfinder", checked: 1, wrong: 1, lost: 4.5, share_pct: 100 },
+      top_loss_mode: "Aspect",
       has_non_beetle: false,
-      items: [{ mode: "orient", mode_name: "Orientation", detail: "You said Lateral \u00b7 Validated: Dorsal", lost: 4.5 }],
-      tip: "In Orientation, pick Unclear whenever the beetle's view angle is ambiguous rather than guessing.",
+      items: [{ mode: "orient", mode_name: "Aspect", detail: "You said Lateral \u00b7 Validated: Dorsal", lost: 4.5 }],
+      tip: "In Aspect, pick Unclear whenever the beetle's aspect is ambiguous rather than guessing.",
     },
   },
 };
@@ -789,7 +789,7 @@ setImmediate(() => {
     assert(!byId["recap-learn"].classList.contains("hidden"), "Where I lost points button must be visible");
     byId["recap-learn"].click();
     assert.strictEqual(byId["recap-losses-dialog"].open, true, "Losses dialog must open");
-    assert(byId["recap-losses-body"].textContent.includes("Most points lost in: Orientation"), "Flow worst mode");
+    assert(byId["recap-losses-body"].textContent.includes("Most points lost in: Aspect"), "Flow worst mode");
     assert(byId["recap-losses-body"].textContent.includes("\u22124.5 pts"), "Flow -4.5 pts");
     assert(!byId["recap-losses-body"].textContent.includes("Nothing lost"), "Flow must not say Nothing lost");
     console.log(JSON.stringify({ ok: true }));

@@ -94,7 +94,7 @@ class TemplateVisualPolishStaticTests(SimpleTestCase):
         # Updated modal copy with full mode ladder (easiest to hardest) and zero prose em-dashes
         modal = home[home.index('id="game-info-dialog"'):home.index("</dialog>")]
         for mode in (
-            "Orientation", "Similarity", "morph_locate_card", "Odd One Out",
+            "Aspect", "Similarity", "morph_locate_card", "Odd One Out",
             "Fact Check", "Find Them All", "morph_pair_card", "Naming",
         ):
             self.assertIn(mode, modal)
@@ -109,12 +109,12 @@ class TemplateVisualPolishStaticTests(SimpleTestCase):
         how = read_template("beetles", "game_how.html")
         quick = how[how.index('data-testid="quick-start"'):how.index("</section>", how.index('data-testid="quick-start"'))]
         ordered = [
-            "Orientation", "Similarity", "{{ morph_locate_name }}", "Odd One Out",
+            "Aspect", "Similarity", "{{ morph_locate_name }}", "Odd One Out",
             "Fact Check", "Find Them All", "{{ morph_pair_name }}", "Naming",
         ]
         positions = [quick.index(name) for name in ordered]
         self.assertEqual(positions, sorted(positions))
-        self.assertIn("Orientation, Similarity, and {{ morph_locate_name }} at level 1", quick)
+        self.assertIn("Aspect, Similarity, and {{ morph_locate_name }} at level 1", quick)
         self.assertIn("Fact Check", quick)
         self.assertIn("Find Them All and {{ morph_pair_name }} at level {{ select_level }}", quick)
         # Unchecked section has no prose em-dash
@@ -254,7 +254,7 @@ class HistoryPolishTests(HistoryFilterCase):
         start = html.index('data-testid="game-filter"')
         nav = html[start:html.index("</nav>", start)]
         for mode in (
-            "Orientation",
+            "Aspect",
             "Similarity",
             "Morphology Map",
             "Odd One Out",
