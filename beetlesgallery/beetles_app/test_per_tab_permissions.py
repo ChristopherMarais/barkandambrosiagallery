@@ -1,10 +1,11 @@
 """
-Superuser per-tab permissions control across every section and tab of the site.
+Superuser per-tab permissions control across every controllable section and tab of the site.
 
 Verifies that superusers can individually grant, revoke, and configure defaults for every
-controllable tab (including AI: Key, Game: Statistics/Unlocks/Expertise/History, and
-Account: My data) via Account -> Profile -> Edit user and Account -> Permissions, and that
-both the rendered tab strip and the underlying endpoints enforce each switch cleanly.
+controllable tab (including Game: Statistics/Unlocks/Expertise/History and Account: My data)
+via Account -> Profile -> Edit user and Account -> Permissions, that AI: Key stays strictly
+superuser-only and never appears as a grantable checkbox, and that both the rendered tab strip
+and the underlying endpoints enforce each rule cleanly.
 """
 from django.contrib.auth import get_user_model
 from django.urls import reverse
@@ -13,7 +14,7 @@ from django.utils import timezone
 from beetlesgallery.beetles_app import access_switches, areas, site_sections
 from beetlesgallery.beetles_app.access_switches import EVERYONE, GIVEN, TAKEN
 from beetlesgallery.beetles_app.areas import ACCOUNTS, TICKED, VISITORS
-from beetlesgallery.beetles_app.models import GameRound
+from beetlesgallery.beetles_app.models import AreaGrant, GameRound
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image, make_taxon
 
 User = get_user_model()
@@ -49,7 +50,6 @@ class PerTabPermissionsTests(PageBehaviourCase):
             "Taxonomy: Edit",
             "Taxonomy: Data",
             "AI: Identify",
-            "AI: Key",
             "AI: Data",
             "Game: Play",
             "Game: Statistics",
@@ -72,8 +72,10 @@ class PerTabPermissionsTests(PageBehaviourCase):
                 self.assertIn(heading, account_html)
                 self.assertIn(heading, permissions_html)
 
-        # AI: Key is a checkbox (default TICKED); the 5 new ACCOUNTS switches are 3-way selects
-        self.assertIn('name="areas" value="ai_key"', account_html)
+        # AI: Key is superuser-only and never appears as a grantable switch; the 5 READING switches are 3-way selects
+        self.assertNotIn('name="areas" value="ai_key"', account_html)
+        self.assertNotIn("AI: Key", account_html)
+        self.assertNotIn("AI: Key", permissions_html)
         for key in (
             areas.GAME_STATISTICS,
             areas.GAME_UNLOCKS,
@@ -83,31 +85,33 @@ class PerTabPermissionsTests(PageBehaviourCase):
         ):
             self.assertIn(f'name="switch_{key}"', account_html)
 
-    def test_superuser_can_grant_and_revoke_ai_key_via_edit_user_form(self):
-        # Default: standard user does not see Key tab and gets 403 on all Key endpoints
+    def test_ai_key_is_superuser_only_and_not_grantable_via_edit_user_form(self):
+        # Standard user does not see Key tab and gets 403 on all Key endpoints
         self.client.force_login(self.target)
         self.assertNotIn('data-testid="tab-ai-key"', self.client.get(reverse("tool_classify")).content.decode("utf-8"))
         self.assertEqual(self.client.get(reverse("ai_key")).status_code, 403)
         self.assertEqual(self.client.post(reverse("ai_key_step"), "{}", content_type="application/json").status_code, 403)
         self.assertEqual(self.client.get(reverse("ai_key_tree")).status_code, 403)
 
-        # Superuser ticks Identification key in Edit user
-        self._edit_user(self.target, areas=[areas.AI_KEY])
-        self.client.force_login(self._fresh(self.target))
-        classify_html = self.client.get(reverse("tool_classify")).content.decode("utf-8")
-        self.assertIn('data-testid="tab-ai-key"', classify_html)
-        self.assertNotIn('data-testid="tab-ai-predictions"', classify_html)
-        self.assertEqual(self.client.get(reverse("ai_key")).status_code, 200)
-        self.assertEqual(self.client.post(reverse("ai_key_step"), "{}", content_type="application/json").status_code, 200)
-        self.assertEqual(self.client.get(reverse("ai_key_tree")).status_code, 200)
+        # Submitting ai_key through Edit user is ignored and grants nothing
+        self._edit_user(self.target, areas=["ai_key"])
+        self.assertFalse(AreaGrant.objects.filter(user=self.target, area="ai_key").exists())
 
-        # Superuser unticks Identification key in Edit user
-        self._edit_user(self.target)
+        # Even a stale legacy AreaGrant(area="ai_key") does not unlock the tab or endpoints
+        AreaGrant.objects.create(user=self.target, area="ai_key", allowed=True, granted_by=self.superuser)
         self.client.force_login(self._fresh(self.target))
         self.assertNotIn('data-testid="tab-ai-key"', self.client.get(reverse("tool_classify")).content.decode("utf-8"))
         self.assertEqual(self.client.get(reverse("ai_key")).status_code, 403)
         self.assertEqual(self.client.post(reverse("ai_key_step"), "{}", content_type="application/json").status_code, 403)
         self.assertEqual(self.client.get(reverse("ai_key_tree")).status_code, 403)
+
+        # Superuser sees Key tab and opens all Key endpoints
+        self.client.force_login(self.superuser)
+        classify_html = self.client.get(reverse("tool_classify")).content.decode("utf-8")
+        self.assertIn('data-testid="tab-ai-key"', classify_html)
+        self.assertEqual(self.client.get(reverse("ai_key")).status_code, 200)
+        self.assertEqual(self.client.post(reverse("ai_key_step"), "{}", content_type="application/json").status_code, 200)
+        self.assertEqual(self.client.get(reverse("ai_key_tree")).status_code, 200)
 
     def test_superuser_can_toggle_each_play_tab_independently_via_edit_user_form(self):
         taxon = make_taxon(valid_species_id="TAB-1", scientific_name="Tabula prima", genus="Tabula")
@@ -231,10 +235,10 @@ class PerTabPermissionsTests(PageBehaviourCase):
     def test_permissions_tab_sitewide_defaults_for_new_switches(self):
         self.client.force_login(self.superuser)
 
-        # AI_KEY is a site tool and cannot be opened wider
-        for forbidden_level in (ACCOUNTS, VISITORS):
+        # ai_key is no longer a switch and cannot be configured as a sitewide default
+        for level in (TICKED, ACCOUNTS, VISITORS):
             with self.assertRaises(access_switches.Refused):
-                access_switches.set_default(areas.AI_KEY, forbidden_level, self.superuser)
+                access_switches.set_default("ai_key", level, self.superuser)
 
         # Each of the 5 new READING switches can be narrowed sitewide to TICKED and opened back to ACCOUNTS
         reading_switches = [
@@ -288,7 +292,6 @@ class PerTabPermissionsTests(PageBehaviourCase):
             ("taxonomy", "edit", areas.FACTS, "taxonomy_edit", False),
             ("taxonomy", "data", areas.BULK_FACTS, "taxonomy_data", False),
             ("ai", "identify", areas.AI_IDENTIFY, "tool_classify", True),
-            ("ai", "key", areas.AI_KEY, "ai_key", False),
             ("ai", "predictions", areas.PREDICTIONS, "upload_predictions", False),
             ("game", "play", areas.GAME_PLAY, "game_home", True),
             ("game", "statistics", areas.GAME_STATISTICS, "game_leaderboard", True),
@@ -306,7 +309,7 @@ class PerTabPermissionsTests(PageBehaviourCase):
             (section.key, tab.key)
             for section in site_sections.SECTIONS
             for tab in section.tabs
-            if (section.key, tab.key) not in {("account", "account"), ("account", "access")}
+            if (section.key, tab.key) not in {("account", "account"), ("account", "access"), ("ai", "key")}
         }
         self.assertEqual(covered, all_controllable)
 

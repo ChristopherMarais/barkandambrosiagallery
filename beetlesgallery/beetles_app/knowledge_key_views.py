@@ -1,14 +1,16 @@
 """
-Views for the global Hybrid Matrix + Error-Tolerant Bayesian identification Key, gated by the AI_KEY access switch.
+Superuser-only views for the global Hybrid Matrix + Error-Tolerant Bayesian identification Key.
 
 Lives under the AI identification section (/tools/key/) so Phase 4 can hand off
 confident IBBI-AI candidate predictions directly into the identification key:
-  GET  /tools/key/        Interactive identification key page (Identify + Full tree)
+  GET  /tools/key/        Interactive identification key page
   POST /tools/key/step/   Evaluate observations, Bayesian rankings, matrix traits, and next couplet (JSON)
   GET|POST /tools/key/tree/ Build numbered bracketed bifurcating tree for a scope (JSON)
 """
+from functools import wraps
 import json
 
+from django.contrib.auth.views import redirect_to_login
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
@@ -16,7 +18,31 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from . import knowledge_key_builder as builder
 from . import morph_glossary
-from .areas import AI_KEY, area_required
+
+
+def _superuser_only(json_response=False):
+    """Strict superuser gate: visitors go to login (302); non-superusers receive 403."""
+
+    def decorator(view_func):
+        @wraps(view_func)
+        def wrapped(request, *args, **kwargs):
+            user = getattr(request, "user", None)
+            if not getattr(user, "is_authenticated", False):
+                return redirect_to_login(request.get_full_path(), "login")
+            if not (getattr(user, "is_active", False) and getattr(user, "is_superuser", False)):
+                if json_response:
+                    return JsonResponse({"error": "Superuser access is required."}, status=403)
+                return render(
+                    request,
+                    "accounts/needs_access.html",
+                    {"area": "Identification key", "can_request": False},
+                    status=403,
+                )
+            return view_func(request, *args, **kwargs)
+
+        return wrapped
+
+    return decorator
 
 
 def _parse_bool(value):
@@ -51,23 +77,22 @@ def _parse_candidate_subjects(raw):
     return None
 
 
-@area_required(AI_KEY)
+@_superuser_only(json_response=False)
 @require_GET
 @never_cache
 def key_page(request):
-    """Render the Identification key workspace under AI identification."""
+    """Render the superuser-only Identification key workspace under AI identification."""
     scope, scope_rank, scope_name = builder.normalize_scope(request.GET.get("scope", ""))
     sex = builder.normalize_sex(request.GET.get("sex", ""))
     source_mode = builder.normalize_source_mode(request.GET.get("source_mode", "all"))
     include_unrecorded = _parse_bool(request.GET.get("include_unrecorded", "1"))
-    initial_view = "tree" if request.GET.get("view") == "tree" else "step"
     candidate_subjects = _parse_candidate_subjects(request.GET.get("candidates"))
 
     scopes = builder.available_scopes()
     initial_scope_label = f"{scope_rank.capitalize()}: {scope_name}" if scope_rank and scope_name else "All taxa"
     initial_candidates_csv = ",".join(candidate_subjects) if candidate_subjects else ""
     initial_step_payload = None
-    if initial_view == "step" and not candidate_subjects:
+    if not candidate_subjects:
         initial_step_payload = builder.peek_cached_initial_step(
             scope=scope,
             sex=sex,
@@ -87,17 +112,15 @@ def key_page(request):
             "initial_sex": sex,
             "initial_source_mode": source_mode,
             "initial_include_unrecorded": include_unrecorded,
-            "initial_view": initial_view,
             "initial_candidates_csv": initial_candidates_csv,
             "initial_step_payload": initial_step_payload,
             "matrix_regions": builder.MATRIX_REGION_LABELS,
             "glossary_sources": morph_glossary.MORPH_GLOSSARY_SOURCES,
-            "max_tree_species": builder.MAX_TREE_SPECIES,
         },
     )
 
 
-@area_required(AI_KEY, on_denied="json")
+@_superuser_only(json_response=True)
 @require_POST
 @never_cache
 def key_step(request):
@@ -128,7 +151,7 @@ def key_step(request):
     return JsonResponse(payload)
 
 
-@area_required(AI_KEY, on_denied="json")
+@_superuser_only(json_response=True)
 @require_http_methods(["GET", "POST"])
 @never_cache
 def key_tree(request):

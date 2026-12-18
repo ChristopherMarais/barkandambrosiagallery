@@ -26,7 +26,7 @@ User = get_user_model()
 MIGRATION = "0065_access_switches"   # renumber here too when it moves behind another migration
 
 # What the site did before there were switches, written out: the code's defaults must stay this.
-TICKED_TODAY = ["boxes", "annotate", "validate", "ai_recommend", "upload", "update", "bulk_validate", "ai_key", "predictions",
+TICKED_TODAY = ["boxes", "annotate", "validate", "ai_recommend", "upload", "update", "bulk_validate", "predictions",
                 "species_tables", "interactions", "site_notice", "facts",
                 "facts_hosts", "facts_fungi", "facts_organisms", "facts_places", "facts_size", "facts_traits", "facts_dna",
                 "bulk_facts", "load_data",
@@ -39,7 +39,7 @@ VISITORS_TODAY = ["browse_images", "ai_identify", "ai_keep_photo", "pathogens_vi
 REQUESTABLE_TODAY = ["boxes", "annotate", "validate", "ai_recommend", "upload", "update", "bulk_validate", "bulk_facts",
                      "interactions", "facts",
                      "facts_hosts", "facts_fungi", "facts_organisms", "facts_places", "facts_size", "facts_traits", "facts_dna"]
-SITE_TOOLS = ["site_notice", "species_tables", "ai_key", "predictions", "load_data",
+SITE_TOOLS = ["site_notice", "species_tables", "predictions", "load_data",
               "game_admin", "access_requests", "pathogens_proposals"]
 
 
@@ -546,6 +546,15 @@ class SectionsTests(SwitchCase):
             self.assertFalse(site_sections.may_open(user, tab))
         self.assertEqual(site_sections.find("/tools/access/")[1].key, "access")
         self.assertEqual(site_sections.find("/tools/access-requests/")[1].key, "access_requests")
+
+    def test_the_ai_key_tab_is_for_superusers_and_not_a_switch(self):
+        tab = next(tab for tab in site_sections.BY_KEY["ai"].tabs if tab.key == "key")
+        self.assertEqual((tab.url_name, tab.access), ("ai_key", site_sections.SUPERUSER))
+        self.assertNotIn("ai_key", areas.BY_KEY)
+        self.assertTrue(site_sections.may_open(self.superuser, tab))
+        for user in (self.basic, self.staff, AnonymousUser(), None):
+            self.assertFalse(site_sections.may_open(user, tab))
+        self.assertEqual(site_sections.find("/tools/key/")[1].key, "key")
 
     def test_a_tab_on_a_switch_asks_has_area_for_visitors_too(self):
         tab = next(tab for tab in site_sections.BY_KEY["images"].tabs if tab.key == "annotate")

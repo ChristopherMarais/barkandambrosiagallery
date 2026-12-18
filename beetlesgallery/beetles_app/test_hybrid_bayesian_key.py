@@ -435,21 +435,37 @@ class MinimalistKeyUiTests(PageBehaviourCase):
         self.assertIn('data-testid="tk-preview-badge">In development</span>', html)
         self.assertIn('data-testid="tk-scope-picker"', html)
         self.assertIn('data-testid="tk-options"', html)
-        self.assertIn('data-testid="tk-mode-step">Identify</button>', html)
-        self.assertIn('data-testid="tk-mode-tree">Full tree</button>', html)
+        self.assertIn('data-testid="tk-step-view"', html)
         self.assertIn('data-testid="tk-matrix-panel"', html)
         self.assertIn("Filter by description", html)
         self.assertIn("Likely species", html)
 
-        # Clutter elements intentionally removed
-        self.assertNotIn("Published key", html)
-        self.assertNotIn("tk-source-mode", html)
-        self.assertNotIn("tk-include-unrecorded", html)
-        self.assertNotIn("Keep unrecorded", html)
-        self.assertNotIn("Scope diagnostics", html)
-        self.assertNotIn("Contributing published keys", html)
-        self.assertNotIn("tk-diagnostics-card", html)
-        self.assertNotIn("exclusive species", html)
+        # Filter by description starts collapsed by default (no open attribute on <details>)
+        matrix_start = html.index('id="tk-matrix-details"')
+        matrix_tag = html[html.rfind("<details", 0, matrix_start) : html.index(">", matrix_start) + 1]
+        self.assertNotIn(" open", matrix_tag)
+
+        # Full tree UI and clutter elements intentionally removed
+        for removed in (
+            "tk-view-switch",
+            "tk-mode-step",
+            "tk-mode-tree",
+            "tk-tree-view",
+            "tk-copy-tree-btn",
+            "Full tree",
+            "Full bracketed key",
+            "data-tree-url",
+            "data-initial-view",
+            "Published key",
+            "tk-source-mode",
+            "tk-include-unrecorded",
+            "Keep unrecorded",
+            "Scope diagnostics",
+            "Contributing published keys",
+            "tk-diagnostics-card",
+            "exclusive species",
+        ):
+            self.assertNotIn(removed, html)
 
         # Zero forbidden dashes in the rendered key workspace section and template source
         section_match = re.search(
@@ -466,12 +482,24 @@ class MinimalistKeyUiTests(PageBehaviourCase):
 
     def test_js_and_python_files_contain_no_removed_clutter_or_forbidden_dashes(self):
         js = (ROOT / "static" / "js" / "taxonomy_key.js").read_text(encoding="utf-8")
-        self.assertNotIn("Published key", js)
-        self.assertNotIn("exclusive species", js)
-        self.assertNotIn("in both leads", js)
-        self.assertNotIn("Choose another character", js)
-        self.assertNotIn("Keep unrecorded", js)
-        self.assertNotIn("Scope diagnostics", js)
+        for removed_js in (
+            "Published key",
+            "exclusive species",
+            "in both leads",
+            "Choose another character",
+            "Keep unrecorded",
+            "Scope diagnostics",
+            "matrixDetails.open = true",
+            "matrixTouched",
+            "tk-mode-tree",
+            "tk-tree-view",
+            "Full bracketed key",
+            "Copy key as text",
+        ):
+            self.assertNotIn(removed_js, js)
+        key_css = (ROOT / "static" / "css" / "taxonomy_key.css").read_text(encoding="utf-8")
+        self.assertNotIn(".tk-view-switch", key_css)
+        self.assertNotIn(".tk-tree-panel", key_css)
         for forbidden in ("\u2014", "&mdash;", "\u2013", "&ndash;"):
             self.assertNotIn(forbidden, js)
         for match in re.finditer(r'"([^"]*)"|\'([^\']*)\'', js):

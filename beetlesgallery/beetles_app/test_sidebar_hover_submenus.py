@@ -23,7 +23,7 @@ from django.urls import reverse
 
 from beetlesgallery.beetles_app import site_sections
 from beetlesgallery.beetles_app.areas import (
-    BOXES, BULK_VALIDATE, MY_DATA, UPLOAD,
+    BOXES, BULK_VALIDATE, MY_DATA, PREDICTIONS, UPLOAD,
 )
 from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.site_sections import BY_KEY, section_menu_tabs
@@ -313,6 +313,25 @@ class RenderedSidebarFlyoutAndMobileDrawerTests(PageBehaviourCase):
         self.assertIn("sidenav-tab-account-access", acct_links)
         self.assertEqual(acct_links["sidenav-tab-account-access"]["label"], "Permissions")
         self.assertEqual(acct_links["sidenav-tab-account-access"]["href"], reverse("access_switches"))
+
+        # AI flyout includes Key for superusers
+        ai_testids = [l["testid"] for l in parsed.flyouts["ai"]["links"]]
+        self.assertEqual(ai_testids, ["sidenav-tab-ai-identify", "sidenav-tab-ai-key", "sidenav-tab-ai-predictions"])
+
+    def test_ai_key_is_never_shown_in_sidebar_flyout_for_non_superusers(self):
+        target = User.objects.create_user("pred-only-user", password="pw")
+        AreaGrant.objects.create(user=target, area=PREDICTIONS, allowed=True)
+        AreaGrant.objects.create(user=target, area="ai_key", allowed=True)
+        self.client.force_login(self._fresh(target))
+
+        html = self.client.get(reverse("tool_classify")).content.decode("utf-8")
+        parsed = _parse_nav(html)
+        self.assertEqual(
+            [l["testid"] for l in parsed.flyouts["ai"]["links"]],
+            ["sidenav-tab-ai-identify", "sidenav-tab-ai-predictions"],
+        )
+        self.assertNotIn("sidenav-tab-ai-key", html)
+        self.assertNotIn("mobile-sidenav-tab-ai-key", html)
 
     def test_account_page_expands_account_mobile_subnav_and_marks_active_tab(self):
         self.client.force_login(self.superuser)

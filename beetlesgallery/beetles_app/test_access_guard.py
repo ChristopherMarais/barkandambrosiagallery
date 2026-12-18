@@ -15,7 +15,7 @@ from django.urls import URLResolver, get_resolver, reverse
 from beetlesgallery.beetles_app import access_switches, areas
 from beetlesgallery.beetles_app.access_switches import GIVEN, TAKEN
 from beetlesgallery.beetles_app.areas import ACCOUNTS, TICKED
-from beetlesgallery.beetles_app.models import AccessDefault, KnowledgeFact, KnowledgeOpenGroup
+from beetlesgallery.beetles_app.models import AccessDefault, AreaGrant, KnowledgeFact, KnowledgeOpenGroup
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image, make_taxon
 
 User = get_user_model()
@@ -57,6 +57,9 @@ SUPERUSER_ONLY = {
     "scoped_revoke_taxon",
     "scoped_taxon_search",
     "scoped_user_images",
+    "ai_key",
+    "ai_key_step",
+    "ai_key_tree",
     "ai_key_rules",
     "ai_key_rule_save",
     "ai_key_rule_toggle",
@@ -158,14 +161,24 @@ class RolloutBehaviourTests(PageBehaviourCase):
         self.assertEqual(self.client.get(reverse("tool_classify")).status_code, 403)
         self.assertEqual(self.client.post(reverse("tool_classify_warm")).status_code, 403)
 
+        # Identification key is superuser-only (never a grantable switch, even with legacy AreaGrant)
+        self.assertNotIn("ai_key", areas.BY_KEY)
+        self.assertNotIn("ai_key", areas.requestable())
+        AreaGrant.objects.create(user=self.basic, area="ai_key", allowed=True, granted_by=self.superuser)
+        self.client.force_login(User.objects.get(pk=self.basic.pk))
         self.assertEqual(self.client.get(reverse("ai_key")).status_code, 403)
         self.assertEqual(self.client.post(reverse("ai_key_step"), "{}", content_type="application/json").status_code, 403)
         self.assertEqual(self.client.get(reverse("ai_key_tree")).status_code, 403)
-        access_switches.set_person(self.basic, {areas.AI_KEY: GIVEN}, self.superuser, access_switches.ACCOUNT)
+
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get(reverse("ai_key")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("ai_key_step"), "{}", content_type="application/json").status_code, 403)
+        self.assertEqual(self.client.get(reverse("ai_key_tree")).status_code, 403)
+
+        self.client.force_login(self.superuser)
         self.assertEqual(self.client.get(reverse("ai_key")).status_code, 200)
         self.assertEqual(self.client.post(reverse("ai_key_step"), "{}", content_type="application/json").status_code, 200)
         self.assertEqual(self.client.get(reverse("ai_key_tree")).status_code, 200)
-        self.assertNotIn(areas.AI_KEY, areas.requestable())
 
     def test_pathogens_switches(self):
         AccessDefault.objects.update_or_create(key=areas.PATHOGENS_VIEW, defaults={"level": ACCOUNTS})
