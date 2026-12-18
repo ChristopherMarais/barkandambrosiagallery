@@ -485,8 +485,8 @@ def species_csv(request, species_id):
 @area_required(TAXONOMY_BROWSE)
 @require_GET
 def group_shared(request, rank, name):
-    """Supporting sources and species records behind a unanimous higher-taxon fact, for the pop-up."""
-    name, asked = _group(rank, name), {one: request.GET.get(one, "") for one in ("kind", "level", "value", "character", "sex")}
+    """Supporting sources and species records behind a higher-taxon shared fact or map country, for the pop-up."""
+    name, asked = _group(rank, name), {one: request.GET.get(one, "") for one in ("kind", "level", "value", "character", "sex", "code")}
     found = knowledge.sharing(rank, name, **asked)
     if not found["has"]:
         raise Http404("Nothing shared")
@@ -506,7 +506,7 @@ def group_shared(request, rank, name):
     shared_section = {"hosts": "hosts", "fungi": "fungi", "enemies": "organisms", "places": "places", "traits": "traits"}.get(asked["kind"], "")
     can_edit_shared = mode and shared_section in scoped_access.editable_sections_for_subject(request.user, f"{rank}:{name}")
     return _no_store_fragment(render(request, "beetles/includes/fact_sharing.html", {
-        "rank": rank, "name": name, "about": found["about"], "value": asked["value"], "italic": asked["level"] in ("genus", "species"), "sex": asked["sex"],
+        "rank": rank, "name": name, "about": found["about"], "value": asked["value"] or asked["code"], "italic": asked["level"] in ("genus", "species"), "sex": asked["sex"],
         "sources": found["sources"], "n_sources": len(found["sources"]),
         "has": shown_has, "has_items": has_items, "n_has": len(found["has"]), "others": found["others"][:shown], "n_others": len(found["others"]),
         "editing": mode, "can_edit_shared": can_edit_shared}))

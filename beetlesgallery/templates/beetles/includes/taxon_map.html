@@ -6,7 +6,7 @@
       <button type="button" class="kg-map-btn" data-map-zoom="out" aria-label="Zoom out" title="Zoom out (-)" disabled><i class="fi fi-rr-minus" aria-hidden="true"></i></button>
       <button type="button" class="kg-map-btn" data-map-zoom="reset" aria-label="Reset map view" title="Reset map view (0)" disabled><i class="fi fi-rr-refresh" aria-hidden="true"></i></button>
     </div>
-    <svg viewBox="0 0 1000 453" role="img" aria-label="Map: recorded in {{ glance.n_countries }} countr{{ glance.n_countries|pluralize:"y,ies" }}"><use href="{{ world }}#world"/>{% for c in glance.countries %}<use href="{{ world }}#{{ c.code }}" class="kg-{{ c.look }}"{% if c.fact %} data-fact="{{ c.fact }}"{% endif %}><title>{{ c.name }}{% if c.species %}: {{ c.species }} species{% elif c.look == "introduced" %} (introduced){% elif c.look == "few" %} (few sources){% endif %}</title></use>{% endfor %}</svg>
+    <svg viewBox="0 0 1000 453" role="img" aria-label="Map: recorded in {{ glance.n_countries }} countr{{ glance.n_countries|pluralize:"y,ies" }}"><use href="{{ world }}#world"/>{% for c in glance.countries %}<use href="{{ world }}#{{ c.code }}" class="kg-{{ c.look }}"{% if c.fact %} data-fact="{{ c.fact }}"{% elif c.link %} data-kg-load="{{ c.link }}"{% endif %}><title>{{ c.name }}{% if c.species %}: {{ c.species }} species{% elif c.look == "introduced" %} (introduced){% elif c.look == "few" %} (few sources){% endif %}</title></use>{% endfor %}</svg>
   </div>
   <figcaption>{% if rank %}Darker: more species{% else %}<i class="kg-key kg-recorded"></i> Recorded{% if glance.any_introduced %}<i class="kg-key kg-introduced"></i> Introduced{% endif %}{% if glance.any_few %}<i class="kg-key kg-few"></i> Few sources{% endif %}{% endif %}</figcaption>
 </figure>
