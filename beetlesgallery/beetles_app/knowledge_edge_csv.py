@@ -594,9 +594,30 @@ def _rebuild_all_taxa(lookup, size_summaries, subject_names):
         active_subjects.add(row[1])
         if row[3] != "occurs_in" or ":" in row[4]:
             glances.add(row)
-        shared.add(*(row[i] for i in shared_idx))
+        shared.add_row(tuple(row[i] for i in shared_idx))
         if row[3] == "occurs_in" and ":" in row[4]:
             place_fact_ids.add(row[0])
+
+    supporting_fids = set(
+        KnowledgeEvidence.objects.filter(fact__in_release=True, supports=True)
+        .values_list("fact_id", flat=True)
+        .distinct()
+    )
+    disputing_fids = set(
+        KnowledgeEvidence.objects.filter(fact__in_release=True, supports=False)
+        .values_list("fact_id", flat=True)
+        .distinct()
+    )
+    conflict_fids = {
+        fid
+        for fa, fb in KnowledgeConflict.objects.values_list("facts_a", "facts_b")
+        for fid in (*(fa or ()), *(fb or ()))
+        if fid
+    }
+    glances.mark_sourced(supporting_fids)
+    glances.mark_contested(disputing_fids | conflict_fids)
+    shared.mark_sourced(supporting_fids)
+    shared.mark_contested(disputing_fids | conflict_fids)
 
     if place_fact_ids:
         ev_qs = KnowledgeEvidence.objects.filter(
@@ -606,6 +627,7 @@ def _rebuild_all_taxa(lookup, size_summaries, subject_names):
             glances.source(fid, rel)
 
     members = defaultdict(dict)
+    daughter_groups = defaultdict(set)
     taxa_objects = []
     seen_subjects = set()
 
@@ -614,9 +636,12 @@ def _rebuild_all_taxa(lookup, size_summaries, subject_names):
         seen_subjects.add(subj)
         glance = glances.species(subj)
         if not is_placeholder_name(sci_name):
-            for rank, rname in zip(RANKS, ranks):
-                if rname:
-                    members[f"{rank}:{rname}"][subj] = glance
+            present = [(rank, rname) for rank, rname in zip(RANKS, ranks) if rname]
+            for idx, (rank, rname) in enumerate(present):
+                parent_subj = f"{rank}:{rname}"
+                members[parent_subj][subj] = glance
+                for sub_rank, sub_name in present[idx + 1:]:
+                    daughter_groups[parent_subj].add(f"{sub_rank}:{sub_name}")
         sz = size_summaries.get(subj, (None, None, None))
         taxa_objects.append(KnowledgeTaxon(
             subject=subj,
@@ -660,7 +685,10 @@ def _rebuild_all_taxa(lookup, size_summaries, subject_names):
             length_mm=sz[0],
             length_min=sz[1],
             length_max=sz[2],
-            glance={**glances.group(subj, species_boxes.values()), "shared": shared.group(species_boxes)},
+            glance={
+                **glances.group(subj, species_boxes.values()),
+                "shared": shared.group(species_boxes, daughter_subjects=daughter_groups.get(subj)),
+            },
         ))
 
     knowledge_load.replace(KnowledgeTaxon, taxa_objects)
@@ -720,7 +748,8 @@ def _refresh_merged_taxa(affected_subjects, affected_looks, size_summaries, subj
     usual_looks = None
     for start in range(0, len(affected_species), CHUNK):
         batch = affected_species[start:start + CHUNK]
-        glances = Glances()
+        contested_ids, sourced_ids = knowledge_edits._live_contested_and_sourced(batch)
+        glances = Glances(contested_fact_ids=contested_ids, sourced_fact_ids=sourced_ids)
         place_fact_ids = set()
         has_looks = False
         for row in KnowledgeFact.objects.filter(
