@@ -1534,6 +1534,9 @@ async function selectImage(img) {
   let fitted = false, full = false;
   const reveal = (source, w, h) => {
     if (state.selectedImageId !== wanted) return;   // another image was chosen meanwhile
+    if (source.naturalWidth > 0 && source.naturalHeight > 0 && ((w > h) !== (source.naturalWidth > source.naturalHeight))) {
+      [w, h] = [h, w];
+    }
     const resized = canvas.width !== w || canvas.height !== h;
     state.currentImageObj = source;
     if (resized) { canvas.width = w; canvas.height = h; }
@@ -1605,19 +1608,11 @@ async function selectImage(img) {
     const thumbUrl = img.thumbnail_url || state.currentImageDetails.thumb_small;
     const fullW = state.currentImageDetails.image_width, fullH = state.currentImageDetails.image_height;
     if (!full && thumbUrl && fullW && fullH) {
-      const revealThumb = (thumb) => {
-        if (full) return;
-        let tw = fullW, th = fullH;
-        if (thumb.naturalWidth > 0 && thumb.naturalHeight > 0 && ((tw > th) !== (thumb.naturalWidth > thumb.naturalHeight))) {
-          [tw, th] = [th, tw];
-        }
-        reveal(thumb, tw, th);
-      };
       const thumb = preloadedThumb || new Image();
       thumb.crossOrigin = 'anonymous';
-      thumb.onload = () => revealThumb(thumb);
+      thumb.onload = () => { if (!full) reveal(thumb, fullW, fullH); };
       if (!preloadedThumb) thumb.src = thumbUrl;
-      else if (thumb.complete && thumb.naturalWidth > 0 && !full) revealThumb(thumb);
+      else if (thumb.complete && thumb.naturalWidth > 0 && !full) reveal(thumb, fullW, fullH);
     }
     // full_image_url comes from the normal image list; when deep-linked straight to an
     // image_asset_id (see the ?image= handling below) we only have that id, so fall back

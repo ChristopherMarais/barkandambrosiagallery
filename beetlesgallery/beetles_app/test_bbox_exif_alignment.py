@@ -319,5 +319,5 @@ class FrontendBoxAlignmentContractTests(SimpleTestCase):
 
         annotate = (ROOT / "templates" / "beetles" / "tool_annotate.html").read_text(encoding="utf-8")
         self.assertIn("imageObj.naturalWidth || imageObj.width", annotate)
-        self.assertIn("const revealThumb = (thumb) =>", annotate)
+        self.assertIn("(w > h) !== (source.naturalWidth > source.naturalHeight)", annotate)
 
