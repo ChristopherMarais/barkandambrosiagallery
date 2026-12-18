@@ -131,6 +131,7 @@ def page(request):
         "q": initial_q,
         "note": "",
         "orientations": rules.ORIENTATIONS,
+        "tilted_hint": rules.TILTED_HINT,
         "report_reasons": orient_game.REPORT_REASONS,
         "play_modes": play_modes,
         "choose_game": choose_game,

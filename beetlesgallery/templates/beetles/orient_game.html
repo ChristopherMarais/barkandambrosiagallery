@@ -94,7 +94,7 @@
       <dl class="page-info-list">
         <div>
           <dt>Goal</dt>
-          <dd>Select the camera angle of each beetle photo (or press keys 1 to 8), then click <strong>Submit</strong> (or press <strong>Enter</strong>). For an angled photo between views, click <strong>Tilted</strong> and pick 2 or 3 non-opposite views. Every vote helps label unlabeled specimen photos for curators and morphology work.</dd>
+          <dd>Select the camera angle of each beetle photo (or press keys 1 to 7), then click <strong>Submit</strong> (or press <strong>Enter</strong>). For an angled photo between views, turn on the <strong>Tilted</strong> toggle (or press <strong>T</strong>) and pick 2 or 3 non-opposite views. Every vote helps label unlabeled specimen photos for curators and morphology work.</dd>
         </div>
         <div>
           <dt>View angles</dt>
@@ -103,6 +103,7 @@
               {% for key, label, hint in orientations %}{% if hint %}
               <li><strong>{{ label }}:</strong> <span>{{ hint }}</span></li>
               {% endif %}{% endfor %}
+              <li><strong>Tilted:</strong> <span>{{ tilted_hint }}</span></li>
             </ul>
           </dd>
         </div>
@@ -118,7 +119,8 @@
           <dt>Keyboard shortcuts</dt>
           <dd>
             <ul class="og-angle-list">
-              <li><strong>1 to 8:</strong> <span>Select an orientation</span></li>
+              <li><strong>1 to 7:</strong> <span>Select an orientation</span></li>
+              <li><strong>T:</strong> <span>Toggle Tilted (2 or 3 angles)</span></li>
               <li><strong>Arrows or WASD:</strong> <span>Move between orientations</span></li>
               <li><strong>Enter or Space:</strong> <span>Submit selected choice or continue to Next</span></li>
               <li><strong>X, Backspace, Delete, or End:</strong> <span>Skip the current photo</span></li>

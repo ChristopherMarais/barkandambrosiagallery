@@ -470,22 +470,29 @@
 
   function syncChoiceUi() {
     const grid = card ? card.querySelector(".og-choices") : null;
-    if (grid) grid.classList.toggle("is-tilted-mode", tiltedMode);
+    if (grid) {
+      grid.classList.toggle("is-tilted-mode", tiltedMode);
+      grid.setAttribute("role", tiltedMode ? "group" : "radiogroup");
+    }
+    const toggleBtn = card ? card.querySelector("[data-og-tilted-toggle]") : null;
+    if (toggleBtn) {
+      toggleBtn.classList.toggle("is-on", tiltedMode);
+      toggleBtn.setAttribute("aria-checked", tiltedMode ? "true" : "false");
+    }
     const btns = choiceButtons();
     btns.forEach((btn, idx) => {
       const k = btn.dataset.choice;
-      const isTiltedBtn = k === "tilted";
       const isCard = CARDINAL_SET.has(k);
       const multiOn = tiltedMode && isCard && tiltedPicks.includes(k);
       const singleOn = !tiltedMode && k === selectedChoice;
       const disabledOpt = isCardinalDisabledInTilted(k);
 
-      btn.classList.toggle("is-tilted-active", tiltedMode && isTiltedBtn);
+      btn.setAttribute("role", (tiltedMode && isCard) ? "checkbox" : "radio");
       btn.classList.toggle("is-multi-selected", multiOn);
       btn.classList.toggle("is-selected", singleOn);
       btn.classList.toggle("is-disabled-opt", disabledOpt);
       btn.classList.toggle("is-key-focus", idx === choiceCursor);
-      btn.setAttribute("aria-checked", (multiOn || singleOn || (tiltedMode && isTiltedBtn)) ? "true" : "false");
+      btn.setAttribute("aria-checked", (multiOn || singleOn) ? "true" : "false");
       if (disabledOpt) btn.setAttribute("aria-disabled", "true");
       else btn.removeAttribute("aria-disabled");
     });
@@ -503,10 +510,10 @@
           hint.textContent = `Tilted: ${formatTiltedDisplay(tiltedPicks)}`;
         } else if (tiltedPicks.length === 1) {
           hint.classList.remove("is-ready");
-          hint.textContent = `Tilted: ${formatTiltedDisplay(tiltedPicks)} (pick 1 or 2 more views)`;
+          hint.textContent = `Tilted: ${formatTiltedDisplay(tiltedPicks)} (pick 1 or 2 more)`;
         } else {
           hint.classList.remove("is-ready");
-          hint.textContent = "Tilted: pick 2 or 3 views";
+          hint.textContent = "Pick 2 or 3 angles";
         }
       } else {
         hint.classList.remove("is-tilted-summary", "is-ready");
@@ -517,6 +524,20 @@
     showInlineError("");
   }
 
+  function toggleTiltedMode() {
+    if (busy || currentPhase() !== "question") return;
+    if (!tiltedMode) {
+      tiltedMode = true;
+      tiltedPicks = CARDINAL_SET.has(selectedChoice) ? [selectedChoice] : [];
+      selectedChoice = "";
+    } else {
+      tiltedMode = false;
+      selectedChoice = tiltedPicks.length === 1 ? tiltedPicks[0] : "";
+      tiltedPicks = [];
+    }
+    syncChoiceUi();
+  }
+
   function selectChoice(choiceKey) {
     if (busy || currentPhase() !== "question") return;
     const btns = choiceButtons();
@@ -524,22 +545,6 @@
     if (!key) return;
 
     const btnIdx = btns.findIndex((b) => b.dataset.choice === key);
-    if (key === "tilted") {
-      if (!tiltedMode) {
-        tiltedMode = true;
-        tiltedPicks = CARDINAL_SET.has(selectedChoice) ? [selectedChoice] : [];
-        selectedChoice = "";
-      } else {
-        tiltedMode = false;
-        tiltedPicks = [];
-        selectedChoice = "";
-      }
-      choiceCursor = btnIdx;
-      syncChoiceUi();
-      if (btnIdx >= 0) btns[btnIdx].scrollIntoView({ block: "nearest" });
-      return;
-    }
-
     if (tiltedMode && CARDINAL_SET.has(key)) {
       if (isCardinalDisabledInTilted(key)) return;
       const existingIdx = tiltedPicks.indexOf(key);
@@ -953,6 +958,11 @@
         else if (backBtn.getAttribute("aria-disabled") !== "true") openPreviousDialog();
         return;
       }
+      const tiltedToggle = e.target.closest("[data-og-tilted-toggle], [data-og-tilted-bar]");
+      if (tiltedToggle) {
+        toggleTiltedMode();
+        return;
+      }
       const choiceBtn = e.target.closest("[data-choice]");
       if (choiceBtn) {
         if (choiceBtn.dataset.choice === "skip") {
@@ -1086,7 +1096,9 @@
   function choiceColumns() {
     const grid = card ? card.querySelector(".og-choices") : null;
     if (!grid) return 1;
-    const cols = getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length;
+    const cs = getComputedStyle(grid);
+    if (cs.display !== "grid") return 1;
+    const cols = cs.gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length;
     return Math.max(1, cols);
   }
 
@@ -1257,13 +1269,18 @@
       return;
     }
 
-    // 1-8 numeric shortcuts select an orientation (Submit or Enter commits)
-    if (phase === "question" && e.key >= "1" && e.key <= "8") {
+    // 1-7 numeric shortcuts select an orientation; T toggles Tilted multi-angle mode (Submit or Enter commits)
+    if (phase === "question" && e.key >= "1" && e.key <= "7") {
       const btn = card ? card.querySelector(`[data-shortcut="${e.key}"]`) : null;
       if (btn) {
         e.preventDefault();
         if (!e.repeat) selectChoice(btn.dataset.choice);
       }
+      return;
+    }
+    if (phase === "question" && key === "t") {
+      e.preventDefault();
+      if (!e.repeat) toggleTiltedMode();
       return;
     }
 
