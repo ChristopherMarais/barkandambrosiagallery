@@ -115,7 +115,65 @@ class AiPageFlagBackendTests(PageBehaviourCase):
                 HTTP_X_REQUESTED_WITH="XMLHttpRequest",
             )
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.json()["detections"][0].get("roi_id"), str(roi.id))
+        dets = res.json()["detections"]
+        self.assertEqual(dets[0].get("roi_id"), str(roi.id))
+        self.assertNotIn("roi_id", dets[1])  # non-overlapping corner box does not falsely point to roi
+
+    def test_gallery_photo_links_all_matching_rois_including_partial_iou_and_low_score(self):
+        image = make_image(image_width=200, image_height=200)
+        image.image_file.save("multi.jpg", ContentFile(jpeg_bytes((15, 25, 35))), save=True)
+        roi_exact = make_beetle(image=image, bbox_x=0.05, bbox_y=0.05, bbox_width=0.3, bbox_height=0.3)
+        roi_partial = make_beetle(image=image, bbox_x=0.50, bbox_y=0.05, bbox_width=0.35, bbox_height=0.35)
+        roi_low = make_beetle(image=image, bbox_x=0.05, bbox_y=0.55, bbox_width=0.35, bbox_height=0.35)
+        answer = {
+            "status": "success",
+            "model_used": "dinov3",
+            "class_names": ["Ips typographus"],
+            "detections": [
+                # Exact match >= KEEP_THRESHOLD
+                {"box": [10, 10, 70, 70], "score": 0.92, "confidence": 0.9, "label": "Ips typographus", "depth": 4, "candidates": []},
+                # Partial overlap (~0.35 IoU, below SAME_BOX_IOU=0.5 but >= FLAG_MATCH_IOU=0.2)
+                {"box": [110, 10, 195, 105], "score": 0.85, "confidence": 0.8, "label": "Ips typographus", "depth": 4, "candidates": []},
+                # Low-score detection (< KEEP_THRESHOLD=0.25) overlapping existing ROI
+                {"box": [10, 110, 80, 180], "score": 0.12, "confidence": 0.5, "label": "Ips typographus", "depth": 4, "candidates": []},
+            ],
+        }
+        self.client.force_login(self.user)
+        with mock.patch.object(classify_assist, "call_classifier", return_value=answer):
+            res = self.client.post(
+                reverse("tool_classify"),
+                {"architecture": "dinov3", "asset": str(image.id)},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+        self.assertEqual(res.status_code, 200)
+        dets = res.json()["detections"]
+        self.assertEqual(dets[0].get("roi_id"), str(roi_exact.id))
+        self.assertEqual(dets[1].get("roi_id"), str(roi_partial.id))
+        self.assertEqual(dets[2].get("roi_id"), str(roi_low.id))
+
+    def test_reuploading_existing_gallery_photo_links_existing_rois_for_flagging(self):
+        self.client.force_login(self.user)
+        raw = jpeg_bytes((77, 88, 99))
+        # First upload saves the photo and creates the ROI
+        with mock.patch.object(classify_assist, "call_classifier", return_value=fake_answer()):
+            first = self.client.post(
+                reverse("tool_classify"),
+                {"architecture": "dinov3", "image": SimpleUploadedFile("dup.jpg", raw, content_type="image/jpeg")},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+        self.assertEqual(first.status_code, 200)
+        saved_roi_id = first.json()["detections"][0]["roi_id"]
+
+        # Second upload is DUPLICATE (already_on_platform) and must still link the existing ROI for flagging
+        with mock.patch.object(classify_assist, "call_classifier", return_value=fake_answer()):
+            second = self.client.post(
+                reverse("tool_classify"),
+                {"architecture": "dinov3", "image": SimpleUploadedFile("dup.jpg", raw, content_type="image/jpeg")},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(second.json()["saved"], classify_assist.DUPLICATE)
+        self.assertEqual(second.json()["detections"][0].get("roi_id"), saved_roi_id)
 
 
 class AiPageTemplateA3Tests(SimpleTestCase):
@@ -126,6 +184,8 @@ class AiPageTemplateA3Tests(SimpleTestCase):
     def test_flag_controls_are_guarded_by_authentication_and_use_canonical_modal(self):
         self.assertIn('data-testid="ai-flag"', TEMPLATE)
         self.assertIn('data-testid="ai-flag-btn"', TEMPLATE)
+        self.assertIn('<span>Flag region of interest (ROI)</span>', TEMPLATE)
+        self.assertNotIn('<span>Flag wrong box or name</span>', TEMPLATE)
         self.assertIn('aria-controls="flag-roi-dialog"', TEMPLATE)
         self.assertIn('beetles/includes/flag_roi_modal.html', TEMPLATE)
         self.assertIn('window.FlagRoiModal.open', TEMPLATE)
