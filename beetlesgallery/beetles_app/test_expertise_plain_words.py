@@ -113,16 +113,21 @@ class KeyAndIntroTests(PlainWordsCase):
                       '<span class="tree-tri mark-expert"></span><span class="tree-lit mark-expert"></span>Expert</span>', page)
         self.assertIn('<span class="tree-lit mark-unknown"></span>Not yet: fewer than 5 answers', page)
 
-    def test_the_intro_is_short_and_says_how_it_works(self):
-        intro = self.section(self.page(), "expertise-intro")
-        self.assertEqual(intro, "Your answers on beetles whose names curators have checked count toward every taxon "
-                                "the beetle belongs to. Play beetles from a taxon to light it up; a focus helps.")
+    def test_expertise_intro_removed_and_explained_in_game_home_info_modal(self):
+        page = self.page()
+        self.assertNotIn('data-testid="expertise-intro"', page)
+        self.assertNotIn("whose names curators have checked", page)
 
-    def test_someone_elses_page_speaks_of_them(self):
+        home = self.client.get(reverse("game_home")).content.decode()
+        modal = home[home.index('id="game-info-dialog"'):home.index("</dialog>")]
+        self.assertIn("Your answers on validated beetles count toward every taxon the beetle belongs to", modal)
+        self.assertIn("focus", modal)
+
+    def test_someone_elses_page_has_no_cluttering_intro(self):
         other = self.player("other")
         page = self.client.get(reverse("game_player_expertise", args=[other.id])).content.decode()
-        self.assertTrue(self.section(page, "expertise-intro").startswith("Their answers"))
-        self.assertNotIn("focus", self.section(page, "expertise-intro"))
+        self.assertNotIn('data-testid="expertise-intro"', page)
+        self.assertIn(f"{other.username}&rsquo;s expertise", page)
 
 
 class TriangleMarkerTests(PlainWordsCase):
