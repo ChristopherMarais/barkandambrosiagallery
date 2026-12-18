@@ -343,7 +343,7 @@ def nav_section_title(context):
 
 @register.filter
 def player_name(username):
-    """A username as other players see it: an email address is cut after the "@" (player_names.shown_name)."""
+    """A username as other players see it: an email address's "@domain" is removed (player_names.shown_name)."""
     from ..player_names import shown_name
     return shown_name(username)
 
