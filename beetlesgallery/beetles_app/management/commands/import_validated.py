@@ -499,7 +499,11 @@ class Command(BaseCommand):
                                 'image_height': img_h,
                                 'thumb_width': tw,
                                 'thumb_height': th,
+                                'upload_batch': batch,
                             }
+                            if batch.uploaded_by is not None:
+                                image_defaults['added_by'] = batch.uploaded_by
+                                image_defaults['last_updated_by'] = batch.uploaded_by
 
                             # 2. Get or Create ImageAsset
                             # The photo itself (its sha256) is the key: rows listing the same photo share one

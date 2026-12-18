@@ -37,6 +37,13 @@ def may_open(user, rule):
     `access` (or the tab or section itself): "everyone", "account" (signed in), "superuser", an area key (has_area,
     as @area_required), or a tuple of area keys of which any one is enough.
     """
+    if isinstance(rule, Tab):
+        if rule.url_name == "tool_annotate":
+            from . import scoped_access
+            return has_area(user, BOXES) or scoped_access.has_any_scoped_image_access(user, cached=True)
+        if rule.url_name == "taxonomy_edit":
+            from . import scoped_access
+            return any(has_area(user, key) for key in TAXONOMY_EDIT_AREAS) or scoped_access.has_any_taxon_assignment(user, cached=True)
     rule = getattr(rule, "access", rule)
     if rule == EVERYONE:
         return True

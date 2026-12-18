@@ -84,7 +84,16 @@ class ImageAsset(models.Model):
         null=True,
         blank=True,
         related_name="added_images",
-        help_text="Who added this photo to the gallery, when known (the AI page sets it for a signed-in visitor).",
+        help_text="Who added this photo to the gallery, when known (the AI page and upload pipeline set it).",
+    )
+    upload_batch = models.ForeignKey(
+        "UploadBatch",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="image_assets",
+        db_index=True,
+        help_text="Upload batch that imported this image, when known.",
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -2407,3 +2416,5 @@ from .species_draft_models import *   # noqa: E402,F401,F403
 from .morph_game_models import MorphGameAnswer, MorphGamePlayer, MorphPartConsensus   # noqa: E402,F401
 # Orientation game: view-angle classification & curator/expert orientation reviews (its own file too)
 from .orient_game_models import OrientGameAnswer, OrientGamePlayer, OrientReview   # noqa: E402,F401
+# Scoped object-level assignments & audit log (its own file too)
+from .scoped_access_models import AssignmentAuditLog, ImageAssignment, TaxonAssignment   # noqa: E402,F401

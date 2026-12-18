@@ -31,7 +31,7 @@ from django.core.files.storage import default_storage
 from django.core.management import CommandError, call_command
 
 from beetlesgallery.cache_policy import MEDIA_IMAGE_CACHE
-from . import chunked_upload, image_previews, knowledge, knowledge_edits, knowledge_people, taxonomy_cache
+from . import chunked_upload, image_previews, knowledge, knowledge_edits, scoped_access, taxonomy_cache
 from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_RECOMMEND, ANNOTATE, BOXES,
                     BROWSE_IMAGES, BULK_FACTS, FACTS, FLAG_IMAGES, LOAD_DATA, MY_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE,
                     TAXONOMY_EDIT_AREAS, UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
@@ -1092,8 +1092,8 @@ def beetle_detail(request, beetle_id):
             "photo_boxes": photo_boxes,
             "related_specimens": related_specimens,
             "ai_suggestions": suggestions_for([beetle]).get(beetle.id, []),
-            # Edit opens the annotation page: shown only to those who may open it (tool_annotate's own check)
-            "can_annotate": has_area(request.user, BOXES),
+            # Edit opens the annotation page: shown to global box curators or scoped users who can edit this unvalidated image
+            "can_annotate": has_area(request.user, BOXES) or scoped_access.can_edit_image(request.user, beetle.image_asset),
             # Deselect Browse in the Images tab strip so clicking Browse clearly returns to the Image Browser
             TAB_CURRENT_KEY: "__none__",
         },
@@ -2286,7 +2286,9 @@ def _render_taxonomy_browser(request, *, edit_mode=False):
         'has_taxa': Taxon.objects.exists(),
         'facts_loaded': knowledge.release() is not None,   # the empty panel says what will appear in it
         'edit_mode': edit_mode,
-        'can_edit_facts': edit_mode and knowledge_people.can_edit_any_facts(request.user),
+        'can_edit_facts': edit_mode and scoped_access.can_open_taxonomy_edit(request.user),
+        'is_scoped_taxonomy_editor': edit_mode and scoped_access.is_scoped_only_taxonomy_editor(request.user),
+        'assigned_taxon_branches': scoped_access.user_assigned_taxon_branches(request.user) if edit_mode else [],
         'tree_data_url': reverse('taxonomy_tree_data'),
         'overview_url': reverse('taxonomy_overview'),
     })
@@ -2315,14 +2317,14 @@ def _filter_tree_nodes(nodes, allowed_subjects):
     return result
 
 
-@area_required((TAXONOMY_BROWSE, *TAXONOMY_EDIT_AREAS))
+@scoped_access.area_or_scoped_required((TAXONOMY_BROWSE, *TAXONOMY_EDIT_AREAS), scoped_access.has_any_taxon_assignment)
 def taxonomy_overview(request):
     """Lightweight cached JSON endpoint for the Taxonomy Browser's subfamily overview cards."""
     if request.method != "GET":
         return HttpResponseNotAllowed(["GET"])
 
     subfamilies = _get_taxonomy_overview()
-    can_edit_tax = any(has_area(request.user, a) for a in TAXONOMY_EDIT_AREAS)
+    can_edit_tax = any(has_area(request.user, a) for a in TAXONOMY_EDIT_AREAS) or scoped_access.has_any_taxon_assignment(request.user)
     include_edit = request.GET.get("edit") == "1" and can_edit_tax
     flagged_count = len(taxonomy_cache.get_flagged_subjects()) if include_edit else 0
     contentious_count = len(taxonomy_cache.get_contentious_subjects()) if include_edit else 0
@@ -2336,14 +2338,14 @@ def taxonomy_overview(request):
     return response
 
 
-@area_required((TAXONOMY_BROWSE, *TAXONOMY_EDIT_AREAS))
+@scoped_access.area_or_scoped_required((TAXONOMY_BROWSE, *TAXONOMY_EDIT_AREAS), scoped_access.has_any_taxon_assignment)
 def taxonomy_tree_data(request):
     """Cached JSON endpoint returning the taxonomy tree and species metadata map."""
     if request.method != "GET":
         return HttpResponseNotAllowed(["GET"])
 
     tree_json, species_map_json = _get_taxonomy_browser_payload()
-    can_edit_tax = any(has_area(request.user, a) for a in TAXONOMY_EDIT_AREAS)
+    can_edit_tax = any(has_area(request.user, a) for a in TAXONOMY_EDIT_AREAS) or scoped_access.has_any_taxon_assignment(request.user)
     include_edit = request.GET.get("edit") == "1" and can_edit_tax
     want_flagged = (request.GET.get("flagged") or "").strip().lower() in ("1", "true", "yes")
     want_contentious = (request.GET.get("contentious") or "").strip().lower() in ("1", "true", "yes")
@@ -2381,7 +2383,7 @@ def taxonomy_browser(request):
     return _render_taxonomy_browser(request, edit_mode=False)
 
 
-@area_required(TAXONOMY_EDIT_AREAS)
+@scoped_access.area_or_scoped_required(TAXONOMY_EDIT_AREAS, scoped_access.has_any_taxon_assignment)
 def taxonomy_edit(request):
     """
     Display the dedicated Taxonomy Edit tab using the same browser template in persistent editing mode.
@@ -2489,10 +2491,10 @@ def _build_annotate_filter_context():
     return [(cat, grouped_filters[cat]) for cat in categories if grouped_filters[cat]]
 
 
-@area_required(BOXES)
+@scoped_access.area_or_scoped_required(BOXES, scoped_access.has_any_scoped_image_access)
 def tool_annotate(request):
     """
-    Data annotation tool page (staff only).
+    Data annotation tool page (global box curators and scoped image uploaders/assignees).
     """
     from django.core.cache import cache
 
@@ -2502,11 +2504,15 @@ def tool_annotate(request):
         filter_context = _build_annotate_filter_context()
         cache.set(filters_cache_key, filter_context, 60 * 30)
 
+    is_scoped = scoped_access.is_scoped_only_annotator(request.user)
     return render(request, 'beetles/tool_annotate.html', {
         # someone who may only edit boxes sees names and details read-only (the API refuses changes to them)
-        'can_edit_records': has_area(request.user, ANNOTATE),
+        'can_edit_records': scoped_access.can_edit_image_records(request.user),
         'can_validate': has_area(request.user, VALIDATE),
         'can_ai_recommend': has_area(request.user, AI_RECOMMEND),
+        'can_delete_image': has_area(request.user, ANNOTATE),
+        'can_feature_photo': has_area(request.user, ANNOTATE),
+        'is_scoped_annotator': is_scoped,
         'filter_groups': filter_context
     })
 

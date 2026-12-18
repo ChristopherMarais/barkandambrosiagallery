@@ -217,9 +217,22 @@ def listed(facts):
 def suggest(user, kind, *, fact=None, subject="", seen="", **what):
     """Save what somebody wants to change. An editor's is accepted at once; anyone else's waits for an editor. ``seen`` is the
     code_of the fact when the form was opened."""
+    from . import scoped_access
+
     subject = fact.subject if fact else subject
     section = fact.section if fact is not None else SECTIONS.get(what.get("predicate", ""))
-    editor = can_edit_section(user, section) if section else is_editor(user)
+    if fact is not None:
+        editor = scoped_access.can_edit_fact(user, fact, check_db=True)
+        if (
+            not editor
+            and scoped_access.is_fact_validated(fact, check_db=True)
+            and scoped_access.can_edit_subject_section(user, fact.subject, fact.section)
+        ):
+            raise Refused("This fact has been validated and is locked for editing.")
+    elif section:
+        editor = scoped_access.can_edit_subject_section(user, subject, section)
+    else:
+        editor = is_editor(user)
     if kind not in (Kind.CORRECT, Kind.SOURCE, Kind.REMOVE, Kind.ADD) or (fact is None) != (kind == Kind.ADD):
         raise Refused("Please pick what you want to update.")
     if fact is not None and (not fact.in_release or fact.removed):

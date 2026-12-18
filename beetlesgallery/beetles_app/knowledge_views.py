@@ -27,7 +27,7 @@ from django.utils.http import urlencode
 from django.utils.text import slugify
 from django.views.decorators.http import require_GET, require_POST
 
-from . import knowledge, knowledge_edits as edits, knowledge_people as people, morph_game, morph_glossary, taxonomy_cache
+from . import knowledge, knowledge_edits as edits, knowledge_people as people, morph_game, morph_glossary, scoped_access, taxonomy_cache
 from .areas import FACTS, FACTS_COMMENT, FACTS_VOTE, TAXONOMY_BROWSE, TAXONOMY_DOWNLOAD, TAXONOMY_EDIT_AREAS, area_required
 from .knowledge_models import (KnowledgeComment, KnowledgeConflict, KnowledgeEvidence, KnowledgeFact, KnowledgeOpenGroup,
                                KnowledgeTaxon, KnowledgeVote, TaxonEditLock)
@@ -54,8 +54,8 @@ def _group(rank, name):
 
 
 def editing(request):
-    """The Edit view was asked for (?edit=1), by an editor. The address alone never gives it."""
-    return bool(request.GET.get("edit")) and people.can_edit_any_facts(request.user)
+    """The Edit view was asked for (?edit=1), by a global or scoped fact editor. The address alone never gives it."""
+    return bool(request.GET.get("edit")) and scoped_access.can_open_taxonomy_edit(request.user)
 
 
 def tree_at(subject):
@@ -349,9 +349,14 @@ def card(request, fact, **more):
         holder = TaxonEditLock.active_holder(fact.subject)
         if holder and holder.locked_by_id != request.user.pk:
             locked_by = people.shown_name(holder.locked_by.username)
-    can_edit_this = people.can_edit_section(request.user, fact.section)
-    can_see_flags = people.is_editor(request.user) or can_edit_this
-    can_edit = mode and can_edit_this and fact.in_release and not fact.removed and not locked_by
+    can_validate_this = people.can_edit_section(request.user, fact.section)
+    can_edit_branch = scoped_access.can_edit_subject_section(request.user, fact.subject, fact.section)
+    can_edit_this = scoped_access.can_edit_fact(request.user, fact)
+    can_see_flags = people.is_editor(request.user) or can_validate_this or can_edit_branch
+    live_and_unlocked = mode and fact.in_release and not fact.removed and not locked_by
+    can_validate = live_and_unlocked and can_validate_this
+    can_edit = live_and_unlocked and can_edit_this
+    validated_locked_for_user = live_and_unlocked and can_edit_branch and not can_validate_this and bool(fact.validated)
     open_flag = bool(request.GET.get("flag") or more.get("draft_reason"))
     fact_boxes = (
         boxes(fact.predicate, fact.section, {**edits.parts_of(fact), **draft})
@@ -371,7 +376,8 @@ def card(request, fact, **more):
         "shown": SOURCES_SHOWN if every and not request.GET.get("all") else max(n.values(), default=0), "every": every,
         "sources": listed[True], "n_sources": n.get(True, 0), "against": listed[False], "n_against": n.get(False, 0),
         "by_computer": evidence.filter(by_computer=True).exists(), **said, "editing": mode, "edits": edits.about(fact, request.user, mode),
-        "locked_by": locked_by, "can_edit": can_edit, "can_see_flags": can_see_flags, "open_flag": open_flag,
+        "locked_by": locked_by, "can_edit": can_edit, "can_validate": can_validate,
+        "validated_locked_for_user": validated_locked_for_user, "can_see_flags": can_see_flags, "open_flag": open_flag,
         "code": edits.code_of(fact),
         "boxes": fact_boxes,
         "edit_kind": edit_kind,
@@ -498,7 +504,7 @@ def group_shared(request, rank, name):
     ]
     mode = editing(request)
     shared_section = {"hosts": "hosts", "fungi": "fungi", "enemies": "organisms", "places": "places", "traits": "traits"}.get(asked["kind"], "")
-    can_edit_shared = mode and shared_section in people.editable_sections(request.user)
+    can_edit_shared = mode and shared_section in scoped_access.editable_sections_for_subject(request.user, f"{rank}:{name}")
     return _no_store_fragment(render(request, "beetles/includes/fact_sharing.html", {
         "rank": rank, "name": name, "about": found["about"], "value": asked["value"], "italic": asked["level"] in ("genus", "species"), "sex": asked["sex"],
         "sources": found["sources"], "n_sources": len(found["sources"]),

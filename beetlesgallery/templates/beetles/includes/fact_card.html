@@ -15,7 +15,7 @@
   {% if fact.game_signal %}<p class="kg-game-breakdown kg-game-breakdown--{{ fact.game_signal.status }}" data-testid="fact-game-breakdown">Fact Check (proven readers): {{ fact.game_signal.yes }} confirmed &middot; {{ fact.game_signal.absent }} not in source &middot; {{ fact.game_signal.no }} says otherwise</p>{% endif %}
 
   {% include "beetles/includes/fact_vote.html" %}
-  {% if can_edit %}
+  {% if can_validate %}
   <div class="kg-validate-bar" data-testid="fact-validate-bar">
     <form method="post" action="{% url 'fact_validate' fact.fact_id %}" class="kg-validate-form" data-kg-form>
       {% csrf_token %}
@@ -31,7 +31,11 @@
       {% endif %}
     </form>
   </div>
+  {% endif %}
+  {% if can_edit %}
   {% include "beetles/includes/fact_change_form.html" %}
+  {% elif validated_locked_for_user %}
+  <p class="kg-note" data-testid="fact-validated-locked-note">This fact has been validated by a curator and is locked for editing.</p>
   {% endif %}
   {% if edits %}
   <section class="kg-changes" data-testid="fact-changes">

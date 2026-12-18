@@ -25,10 +25,10 @@ from django.utils import dateformat, timezone
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_GET, require_POST
 
-from . import knowledge_edits as edits
+from . import knowledge_edits as edits, scoped_access
 from .areas import FACT_EDIT_AREAS, FACTS, LABELS, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, area_required
 from .knowledge_models import KnowledgeComment, KnowledgeEdit, KnowledgeVote, TaxonEditLock
-from .knowledge_people import Refused, SECTION_AREAS, can_edit_section, editable_sections, is_editor, shown_name
+from .knowledge_people import Refused, SECTION_AREAS, can_edit_any_facts, can_edit_section, is_editor, shown_name
 from .knowledge_sheet import cell
 from .knowledge_views import Echo, _no_store_fragment, card, get_fact, tree_at
 from .knowledge_words import ADD, ADDABLE, WRITTEN, boxes
@@ -67,12 +67,14 @@ def _lock_payload(request):
     return {}
 
 
-@area_required(FACT_EDIT_AREAS, on_denied="json")
+@scoped_access.area_or_scoped_required(FACT_EDIT_AREAS, scoped_access.has_any_taxon_assignment, on_denied="json")
 @require_POST
 def taxon_edit_lock(request):
     """Acquire or refresh an editing lock for a taxon subject, or return 409 if another editor holds it."""
     payload = _lock_payload(request)
     subject = payload.get("subject", "")
+    if not can_edit_any_facts(request.user) and not scoped_access.can_edit_subject_any(request.user, subject):
+        return JsonResponse({"ok": False, "error": "You do not have permission to edit this taxon."}, status=403)
     if not subject or edits.taxon_name(subject) is None:
         return JsonResponse({"ok": False, "error": "Invalid taxon."}, status=400)
     for _ in range(2):
@@ -106,7 +108,7 @@ def taxon_edit_lock(request):
     return JsonResponse({"ok": False, "error": "Could not acquire editing lock. Please try again."}, status=409)
 
 
-@area_required(FACT_EDIT_AREAS, on_denied="json")
+@scoped_access.area_or_scoped_required(FACT_EDIT_AREAS, scoped_access.has_any_taxon_assignment, on_denied="json")
 @require_POST
 def taxon_edit_unlock(request):
     """Release the current user's editing lock for a taxon subject (or all their locks)."""
@@ -119,12 +121,12 @@ def taxon_edit_unlock(request):
     return JsonResponse({"ok": True})
 
 
-@area_required(FACT_EDIT_AREAS, IN_POPUP)
+@scoped_access.area_or_scoped_required(FACT_EDIT_AREAS, scoped_access.has_any_taxon_assignment, page=IN_POPUP)
 @require_POST
 def fact_edit(request, fact_id):
-    """An editor corrects a fact, adds a source to it or removes it. It is on the page at once."""
+    """An editor (global or scoped taxon branch) corrects a fact, adds a source to it, or removes it."""
     fact, kind = get_fact(fact_id), request.POST.get("kind", "")
-    if not can_edit_section(request.user, fact.section):
+    if not scoped_access.can_edit_fact(request.user, fact, check_db=True):
         area_key = SECTION_AREAS.get(fact.section, FACTS)
         return _no_store_fragment(render(
             request, IN_POPUP,
@@ -233,23 +235,29 @@ def fact_validate(request, fact_id):
     return card(request, fresh, changed=True, done=done)
 
 
-@area_required(FACT_EDIT_AREAS, IN_POPUP)
+@scoped_access.area_or_scoped_required(FACT_EDIT_AREAS, scoped_access.has_any_taxon_assignment, page=IN_POPUP)
 def fact_add(request):
     """An editor adds a fact. Two steps in one pop-up: which kind of fact, then the form for it."""
     sent = _plain(request.POST if request.method == "POST" else request.GET)
     subject = sent.get("taxon", "")
+    allowed_sections = scoped_access.editable_sections_for_subject(request.user, subject)
+    if not can_edit_any_facts(request.user) and not allowed_sections:
+        return _no_store_fragment(render(
+            request, IN_POPUP,
+            {"area": LABELS.get(FACTS, FACTS), "can_request": True},
+            status=403,
+        ))
     name = edits.taxon_name(subject)
     if name is None:
         raise Http404("No such species or group")
     kind = ADD.get(sent.get("predicate", ""))
-    if kind and not can_edit_section(request.user, kind.section):
+    if kind and kind.section not in allowed_sections:
         area_key = SECTION_AREAS.get(kind.section, FACTS)
         return _no_store_fragment(render(
             request, IN_POPUP,
             {"area": LABELS.get(area_key, area_key), "can_request": True},
             status=403,
         ))
-    allowed_sections = editable_sections(request.user)
     allowed_kinds = [one for one in ADDABLE if one.section in allowed_sections]
     holder = TaxonEditLock.active_holder(subject)
     locked_by = shown_name(holder.locked_by.username) if (holder and holder.locked_by_id != request.user.pk) else ""

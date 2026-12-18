@@ -467,6 +467,12 @@
     </div>
     <span class="text-xs text-amber-900">Click the <strong>Taxonomy browser</strong> tab for read-only browsing</span>
   </div>
+  {% if is_scoped_taxonomy_editor %}
+  <div data-testid="scoped-taxonomy-banner" role="status"
+    class="mb-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700">
+    Scoped taxonomy access: you can edit unvalidated facts only within your assigned taxa ({% for rank, value, secs in assigned_taxon_branches %}{% if not forloop.first %}, {% endif %}{{ rank }}: {{ value }}{% endfor %}). Validated facts and other taxa are read-only.
+  </div>
+  {% endif %}
   {% endif %}
 
   {% if not has_taxa %}
@@ -867,6 +873,12 @@
           if (browserSection) browserSection.setAttribute("data-kg-locked-other", who);
           setLockStatus("Locked by " + who + " (view only)", "other");
           showLockWarningInPanel(who);
+        } else if (result.status === 403) {
+          activeLockSubject = null;
+          stopHeartbeat();
+          if (browserSection) browserSection.removeAttribute("data-kg-locked-other");
+          clearLockWarningInPanel();
+          setLockStatus("View only (outside assigned taxa)", "other");
         }
       })
       .catch(function () {});
