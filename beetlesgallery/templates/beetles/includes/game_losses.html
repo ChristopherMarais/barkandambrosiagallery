@@ -56,15 +56,17 @@
     </div>
     <div class="space-y-1.5">
       {% for m in losses.by_mode %}{% if m.lost %}
-      <div class="flex items-center gap-2 text-xs" data-testid="loss-mode-{{ m.key }}">
-        <span class="inline-flex items-center gap-1.5 w-32 sm:w-36 shrink-0 text-gray-700 truncate">
+      <div class="flex items-center {% if hide_bars %}justify-between {% endif %}gap-2 text-xs" data-testid="loss-mode-{{ m.key }}">
+        <span class="inline-flex items-center gap-1.5 {% if hide_bars %}min-w-0{% else %}w-32 sm:w-36 shrink-0{% endif %} text-gray-700 truncate">
           <i class="fi {{ m.icon }} text-gray-500 shrink-0" aria-hidden="true"></i>
           <span class="truncate">{{ m.name }}</span>
         </span>
+        {% if not hide_bars %}
         <div class="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
           <div class="h-full rounded-full {% if m.is_top %}bg-red-700{% else %}bg-red-500{% endif %}" data-testid="loss-bar-{{ m.key }}" style="width: {{ m.bar_width_pct }}%"></div>
         </div>
-        <span class="tabular-nums text-red-700 font-semibold whitespace-nowrap text-right w-24 shrink-0">&minus;{{ m.lost|digit_groups_pts }} pt{{ m.lost|pluralize }} <span class="font-normal text-gray-500">({{ m.share_pct }}%)</span></span>
+        {% endif %}
+        <span class="tabular-nums text-red-700 font-semibold whitespace-nowrap text-right {% if not hide_bars %}w-24 {% endif %}shrink-0">&minus;{{ m.lost|digit_groups_pts }} pt{{ m.lost|pluralize }} <span class="font-normal text-gray-500">({{ m.share_pct }}%)</span></span>
       </div>
       {% endif %}{% endfor %}
     </div>
