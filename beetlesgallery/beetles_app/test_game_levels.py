@@ -418,7 +418,7 @@ class AccuracyStandardizationTests(ScoringCase):
 
         PlayerScore.objects.create(player=self.superuser, score=500.0, rating=0.65, accuracy=0.80, judged=25)
         self.client.force_login(self.superuser)
-        for path in ("/game/", "/game/unlocks/", "/game/me/", "/game/leaderboard/", "/game/how-it-works/", "/game/expertise/", "/game/scoring/"):
+        for path in ("/game/", "/game/unlocks/", "/game/me/", "/game/leaderboard/", "/game/how-it-works/", "/game/expertise/?panel=1", "/game/scoring/"):
             res = self.client.get(path)
             self.assertEqual(res.status_code, 200, path)
             body = res.content.decode().lower()
