@@ -541,7 +541,7 @@ def combine_accuracy(img_accuracy, img_judged, extra_right=0, extra_checks=0):
     return (img_ok + float(extra_right or 0)) / total_n, total_n
 
 
-def for_player(player):
+def for_player(player, pref=None):
     """
     describe() for this player, plus any unlocks a superuser granted them, and any they kept from before the levels
     changed (those count as unlocks, but unlike a grant they don't open every rank).
@@ -576,7 +576,10 @@ def for_player(player):
     level_acc, total_checks = combine_accuracy(img_acc, img_checks, extra_right, extra_checks)
     info = describe(s.score, level_acc, checks=total_checks)
     info["image_level"] = level_index(s.score, img_acc, checks=img_checks) + 1
-    granted_perks, kept_perks = _preference_perks(player)
+    if pref is not None:
+        granted_perks, kept_perks = (pref.granted_perks or [], pref.kept_perks or [])
+    else:
+        granted_perks, kept_perks = _preference_perks(player)
     extra = _granted_from(granted_perks)
     kept = {p for p in kept_perks if p in PERKS}
     # Image label proposals always require image-only accuracy and checks (unless explicitly granted/kept)
@@ -638,9 +641,12 @@ def rank_for(player, info=None, answered=None):
 
     info = for_player(player) if info is None else info
     image_level = info["image_level"]
+    granted_any = bool(info.get("granted"))
+    if image_level >= RANKS_ALL_FROM_LEVEL or granted_any:
+        return {"rank": "species", "next": None}
     if answered is None:
         answered = GameAnswer.objects.filter(player=player, skipped=False).count()
-    return rank_unlock(image_level, answered, bool(info.get("granted")))
+    return rank_unlock(image_level, answered, granted_any)
 
 
 def table():

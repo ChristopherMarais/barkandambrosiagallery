@@ -5,13 +5,13 @@ Everything is worked out from the player's answers (nothing new is stored), and 
 *accurate* they are. A count, a streak or a level can be shown while they play; accuracy-based badges are only
 shown once they leave (see recap) so the score stays out of sight during play.
 """
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
 
 from django.conf import settings
 from django.db.models import Count, F, Q
-from django.db.models.functions import TruncDate
+from django.db.models.functions import ExtractHour, TruncDate
 from django.utils import timezone
 
 from .game_scale import HEX, level_classes, level_hex, level_step, value_step
@@ -340,52 +340,176 @@ def _extra_answer_querysets(player, before=None):
     return o_qs, m_qs, f_qs
 
 
-def _orient_badges(player, o_qs, before=None):
+def _day_hour_rows(qs, tz):
+    """[(day, hour, count)] grouped by local calendar day and hour in one query."""
+    return list(
+        qs.annotate(
+            day=TruncDate("answered_at", tzinfo=tz),
+            h=ExtractHour("answered_at", tzinfo=tz),
+        )
+        .values("day", "h")
+        .annotate(n=Count("id"))
+        .values_list("day", "h", "n")
+    )
+
+
+def _orient_badges(player, o_qs, before=None, *, o_count=None, proven=None):
     """Orientation count and proven badges."""
     from .orient_game_models import OrientGamePlayer
 
     have = set()
-    n = o_qs.count()
+    n = o_qs.count() if o_count is None else o_count
     if n >= 1:
         have.add("orient1")
     if n >= 50:
         have.add("orient50")
-    if before is None and OrientGamePlayer.objects.filter(pk=player.pk, proven=True).exists():
-        have.add("orient_proven")
+    if before is None:
+        is_proven = (
+            OrientGamePlayer.objects.filter(pk=player.pk, proven=True).exists()
+            if proven is None
+            else bool(proven)
+        )
+        if is_proven:
+            have.add("orient_proven")
     return have
 
 
-def _morph_badges(player, m_qs, before=None):
+def _morph_badges(player, m_qs, before=None, *, m_count=None, proven=None):
     """Morphology count and proven badges."""
     from .morph_game_models import MorphGamePlayer
 
     have = set()
-    n = m_qs.count()
+    n = m_qs.count() if m_count is None else m_count
     if n >= 1:
         have.add("morph1")
     if n >= 50:
         have.add("morph50")
-    if before is None and MorphGamePlayer.objects.filter(pk=player.pk, proven=True).exists():
-        have.add("morph_proven")
+    if before is None:
+        is_proven = (
+            MorphGamePlayer.objects.filter(pk=player.pk, proven=True).exists()
+            if proven is None
+            else bool(proven)
+        )
+        if is_proven:
+            have.add("morph_proven")
     return have
 
 
-def earned_badges(player, before=None):
+def earned_badges(player, before=None, info=None):
     """The set of badge keys the player has earned, counting only answers before ``before`` if given."""
+    from .fact_game_models import FactGameAnswer
+    from .fact_game_rules import JUDGED as FACT_JUDGED
+
+    tz = timezone.get_current_timezone()
     answers = GameAnswer.objects.filter(player=player)
     if before is not None:
         answers = answers.filter(answered_at__lt=before)
     done = answers.filter(skipped=False)
-    total = done.count()
     o_qs, m_qs, f_qs = _extra_answer_querysets(player, before=before)
-    # each day is judged against that day's own goal (it adapts, see goal_history)
-    counts = _day_counts(player, before=before)
+
+    # Batched (day, hour) counts across all four answer tables in 4 single GROUP BY queries
+    # (replaces 12+ separate day, hour, full-moon, and count queries).
+    img_rows = _day_hour_rows(done, tz)
+    o_rows = _day_hour_rows(o_qs, tz)
+    m_rows = _day_hour_rows(m_qs, tz)
+    f_base = FactGameAnswer.objects.filter(player=player, choice__in=FACT_JUDGED)
+    if before is not None:
+        f_base = f_base.filter(answered_at__lt=before)
+    f_rows = list(
+        f_base.annotate(
+            day=TruncDate("answered_at", tzinfo=tz),
+            h=ExtractHour("answered_at", tzinfo=tz),
+        )
+        .values("day", "h", "source_shown", "section")
+        .annotate(n=Count("id"))
+        .values_list("day", "h", "source_shown", "section", "n")
+    )
+
+    counts = {}
+    hours = set()
+    day_hours = set()
+    total = 0
+    for day, h, n in img_rows:
+        total += n
+        if day is not None:
+            counts[day] = counts.get(day, 0) + n
+            if h is not None:
+                hours.add(h)
+                day_hours.add((day, h))
+    o_count = 0
+    for day, h, n in o_rows:
+        o_count += n
+        if day is not None:
+            counts[day] = counts.get(day, 0) + n * ORIENT_BEETLE_WEIGHT
+            if h is not None:
+                hours.add(h)
+                day_hours.add((day, h))
+    m_count = 0
+    for day, h, n in m_rows:
+        m_count += n
+        if day is not None:
+            counts[day] = counts.get(day, 0) + n * MORPH_BEETLE_WEIGHT
+            if h is not None:
+                hours.add(h)
+                day_hours.add((day, h))
+    f_any = 0
+    f_dated_count = 0
+    f_section_counts = Counter()
+    f_recall_total = 0
+    for day, h, src_shown, sec, n in f_rows:
+        f_any += n
+        if src_shown:
+            f_section_counts[sec] += n
+        else:
+            f_recall_total += n
+        if day is not None:
+            f_dated_count += n
+            if src_shown:
+                counts[day] = counts.get(day, 0) + n * SOURCE_BEETLE_WEIGHT
+            if h is not None:
+                hours.add(h)
+                day_hours.add((day, h))
+
+    # Each day is judged against that day's own goal (it adapts, see goal_history)
     goals = goal_history(counts, max(counts)) if counts else {}
     per_day = [{"day": day, "n": n, "goal": goals.get(day, daily_goal())} for day, n in counts.items()]
-    goal_days = any(row["n"] >= row["goal"] for row in per_day)
-    # the longest run of days with the goal reached, up to the cut-off (only goal days make a streak, #423)
+    goal_days_any = any(row["n"] >= row["goal"] for row in per_day)
+    # The longest run of days with the goal reached, up to the cut-off (only goal days make a streak, #423)
     best = _best_streak({row["day"] for row in per_day if row["n"] >= row["goal"]})
-    right_species = answers.filter(is_check=True, is_retry=False, correct_species=True, score_hold=False).count()
+
+    # One conditional aggregate over GameAnswer replaces 10+ separate count/distinct/exists queries
+    # and provides exact short-circuit gates for flawless, fullhouse, imposters, machine, and lonewolf.
+    known_q = (Q(is_check=True) | Q(validated_later=True)) & Q(skipped=False, score_hold=False)
+    first_q = known_q & Q(is_retry=False)
+    right_species_q = first_q & Q(mode="classify", correct_species=True)
+    exact_pair_q = (
+        first_q
+        & Q(mode="pair")
+        & (Q(correct_subfamily__isnull=True) | Q(correct_subfamily=True))
+        & (Q(correct_tribe__isnull=True) | Q(correct_tribe=True))
+        & (Q(correct_genus__isnull=True) | Q(correct_genus=True))
+        & (Q(correct_species__isnull=True) | Q(correct_species=True))
+    )
+    comeback_q = (
+        Q(is_retry=True, correct_species=True)
+        | Q(is_retry=True, mode="classify", correct_genus=True, species="")
+    )
+    agg = answers.aggregate(
+        distinct_modes=Count("mode", filter=Q(skipped=False), distinct=True),
+        species_checks=Count("id", filter=Q(is_check=True, is_retry=False, correct_species=True, score_hold=False)),
+        genera=Count("ref_genus", filter=right_species_q, distinct=True),
+        platypod=Count("id", filter=right_species_q & Q(ref_subfamily__iexact="Platypodinae")),
+        fungus=Count("id", filter=right_species_q & Q(ref_tribe__iexact="Xyleborini")),
+        exact_pairs=Count("id", filter=exact_pair_q),
+        twins=Count("id", filter=exact_pair_q & Q(pair_answer="species")),
+        comeback=Count("id", filter=comeback_q),
+        ahead=Count("id", filter=Q(validated_later=True, correct_species=True)),
+        classify_first=Count("id", filter=first_q & Q(mode="classify")),
+        right_species_n=Count("id", filter=right_species_q),
+        select_first=Count("id", filter=first_q & Q(mode="select")),
+        odd_first=Count("id", filter=first_q & Q(mode="odd")),
+    )
+
     have = set()
     for key, needed in (("first", 1), ("ten", 10), ("hundred", 100), ("thousand", 1000)):
         if total >= needed:
@@ -393,32 +517,46 @@ def earned_badges(player, before=None):
     for key, needed in (("streak3", 3), ("streak7", 7), ("streak30", 30)):
         if best >= needed:
             have.add(key)
-    if goal_days:
+    if goal_days_any:
         have.add("goal")
-    distinct_modes = done.values("mode").distinct().count()
-    if distinct_modes < 2:
-        for qs in (o_qs, m_qs, f_qs):
-            if qs.exists():
-                distinct_modes += 1
-                if distinct_modes >= 2:
-                    break
+    distinct_modes = (agg["distinct_modes"] or 0) + int(o_count > 0) + int(m_count > 0) + int(f_dated_count > 0)
     if distinct_modes >= 2:
         have.add("both")
+    right_species = agg["species_checks"] or 0
     if right_species >= 1:
         have.add("species1")
     if right_species >= 25:
         have.add("species25")
     if right_species >= 100:
         have.add("species100")
-    extra_qss = (o_qs, m_qs, f_qs)
-    have |= _harder_badges(player, answers, done, total, best, per_day, extra_qss=extra_qss)
-    have |= _calendar_badges(done, per_day, extra_qss=extra_qss)
-    have |= _orient_badges(player, o_qs, before=before)
-    have |= _morph_badges(player, m_qs, before=before)
-    have |= _fact_badges(player, before=before)
+
+    have |= _harder_badges(
+        player, answers, done, total, best, per_day, hours=hours, agg=agg,
+    )
+    have |= _calendar_badges(done, per_day, day_hours=day_hours)
+
     if before is None:
+        from django.contrib.auth import get_user_model
+
         from .game_levels import for_player
         from .game_trust import distinction_experts, skills_for
+
+        proven_row = (
+            get_user_model()
+            .objects.filter(pk=player.pk)
+            .values_list(
+                "orient_game_player__proven",
+                "morph_game_player__proven",
+                "fact_game_reader__proven",
+            )
+            .first()
+        )
+        orient_proven, morph_proven, fact_reader_proven = (
+            tuple(bool(v) for v in proven_row) if proven_row else (False, False, False)
+        )
+        have |= _orient_badges(player, o_qs, before=None, o_count=o_count, proven=orient_proven)
+        have |= _morph_badges(player, m_qs, before=None, m_count=m_count, proven=morph_proven)
+
         proven = {(s.rank, s.branch.lower()) for s in skills_for(player) if s.proven}
         if proven:
             have.add("expert")
@@ -429,6 +567,10 @@ def earned_badges(player, before=None):
             have.add("splitter")
         if apart & proven:
             have.add("lumpsplit")
+        have |= _fact_badges(
+            player, before=None, f_any=f_any, section_counts=f_section_counts,
+            recall_total=f_recall_total, proven_reader=fact_reader_proven, naming=proven, apart=apart,
+        )
         finds = player.species_discoveries.count()
         if finds:
             have.add("discovery")
@@ -436,16 +578,20 @@ def earned_badges(player, before=None):
             have.add("discovery3")
         if player.game_reports.filter(status="corrected").count() >= 3:
             have.add("curator")
-        if for_player(player)["next"] is None:
+        level_info = for_player(player) if info is None else info
+        if level_info["next"] is None:
             have.add("king")
+    else:
+        have |= _orient_badges(player, o_qs, before=before, o_count=o_count)
+        have |= _morph_badges(player, m_qs, before=before, m_count=m_count)
+        have |= _fact_badges(
+            player, before=before, f_any=f_any, section_counts=f_section_counts, recall_total=f_recall_total,
+        )
     return have
 
 
-def _harder_badges(player, answers, done, total, best, per_day, extra_qss=()):
+def _harder_badges(player, answers, done, total, best, per_day, extra_qss=(), *, hours=None, agg=None):
     """The harder badges that come from answers (see BADGES)."""
-    from django.db.models import Q
-    from django.db.models.functions import ExtractHour
-
     have = set()
     for key, needed in (("fivehundred", 500), ("tenthousand", 10000)):
         if total >= needed:
@@ -458,10 +604,11 @@ def _harder_badges(player, answers, done, total, best, per_day, extra_qss=()):
         have.add("marathon")
     if sum(1 for row in per_day if row["n"] >= row["goal"]) >= 7:
         have.add("goal7")
-    tz = timezone.get_current_timezone()
-    hours = set()
-    for qs in (done, *extra_qss):
-        hours |= set(qs.annotate(h=ExtractHour("answered_at", tzinfo=tz)).values_list("h", flat=True).distinct())
+    if hours is None:
+        tz = timezone.get_current_timezone()
+        hours = set()
+        for qs in (done, *extra_qss):
+            hours |= set(qs.annotate(h=ExtractHour("answered_at", tzinfo=tz)).values_list("h", flat=True).distinct())
     if hours & {0, 1, 2, 3}:
         have.add("nightowl")
     if 5 in hours:
@@ -469,69 +616,110 @@ def _harder_badges(player, answers, done, total, best, per_day, extra_qss=()):
     known = answers.filter(Q(is_check=True) | Q(validated_later=True), skipped=False, score_hold=False)
     first = known.filter(is_retry=False)
     right_species = first.filter(mode="classify", correct_species=True)
-    genera = right_species.values("ref_genus").distinct().count()
+
+    if agg is not None:
+        genera = agg["genera"] or 0
+        platypod = agg["platypod"] or 0
+        fungus = agg["fungus"] or 0
+        exact_pairs_n = agg["exact_pairs"] or 0
+        twins_n = agg["twins"] or 0
+        comeback_ok = (agg["comeback"] or 0) > 0
+        ahead_n = agg["ahead"] or 0
+        classify_first_n = agg["classify_first"] or 0
+        select_first_n = agg["select_first"] or 0
+        odd_first_n = agg["odd_first"] or 0
+        right_species_n = agg["right_species_n"] or 0
+    else:
+        genera = right_species.values("ref_genus").distinct().count()
+        platypod = right_species.filter(ref_subfamily__iexact="Platypodinae").count()
+        fungus = right_species.filter(ref_tribe__iexact="Xyleborini").count()
+        exact_pairs = first.filter(mode="pair").exclude(
+            Q(correct_subfamily=False) | Q(correct_tribe=False) | Q(correct_genus=False) | Q(correct_species=False)
+        )
+        exact_pairs_n = exact_pairs.count()
+        twins_n = exact_pairs.filter(pair_answer="species").count()
+        comeback_ok = (
+            answers.filter(is_retry=True, correct_species=True).exists()
+            or answers.filter(is_retry=True, mode="classify", correct_genus=True, species="").exists()
+        )
+        ahead_n = answers.filter(validated_later=True, correct_species=True).count()
+        classify_first_n = select_first_n = odd_first_n = right_species_n = None
+
     if genera >= 10:
         have.add("genera10")
     if genera >= 50:
         have.add("genera50")
-    if right_species.filter(ref_subfamily__iexact="Platypodinae").count() >= 25:
+    if platypod >= 25:
         have.add("platypod")
-    if right_species.filter(ref_tribe__iexact="Xyleborini").count() >= 25:
+    if fungus >= 25:
         have.add("fungus")
-    have |= _skill_badges(player, first, right_species)
-    exact_pairs = first.filter(mode="pair").exclude(Q(correct_subfamily=False) | Q(correct_tribe=False)
-                                                    | Q(correct_genus=False) | Q(correct_species=False))
-    if exact_pairs.count() >= 50:
+    have |= _skill_badges(
+        player, first, right_species,
+        select_first=select_first_n, odd_first=odd_first_n, right_species_n=right_species_n,
+    )
+    if exact_pairs_n >= 50:
         have.add("similar50")
-    if exact_pairs.filter(pair_answer="species").count() >= 10:
+    if twins_n >= 10:
         have.add("twins")
-    if answers.filter(is_retry=True, correct_species=True).exists() or answers.filter(
-            is_retry=True, mode="classify", correct_genus=True, species="").exists():
+    if comeback_ok:
         have.add("comeback")
-    if answers.filter(validated_later=True, correct_species=True).count() >= 10:
+    if ahead_n >= 10:
         have.add("ahead")
-    run = longest = 0
-    for oks in first.filter(mode="classify").order_by("answered_at").values_list(
-            "correct_subfamily", "correct_tribe", "correct_genus", "correct_species"):
-        judged = [ok for ok in oks if ok is not None]
-        run = run + 1 if judged and all(judged) else 0
-        longest = max(longest, run)
-    if longest >= 20:
-        have.add("flawless")
+    if classify_first_n is None or classify_first_n >= 20:
+        run = longest = 0
+        for oks in first.filter(mode="classify").order_by("answered_at").values_list(
+                "correct_subfamily", "correct_tribe", "correct_genus", "correct_species"):
+            judged = [ok for ok in oks if ok is not None]
+            run = run + 1 if judged and all(judged) else 0
+            longest = max(longest, run)
+        if longest >= 20:
+            have.add("flawless")
     return have
 
 
-def _skill_badges(player, first, right_species):
+def _skill_badges(player, first, right_species, *, select_first=None, odd_first=None, right_species_n=None):
     """Full house, Odd one hunter, Beat the machine and Lone wolf (#608), from scored answers."""
-    from django.db.models import Exists, OuterRef, Subquery
-    from django.db.models.functions import Coalesce
-
     from .game import game_setting
     from .models import AnswerPoints, ModelPrediction
 
     have = set()
     points = AnswerPoints.objects.filter(answer__in=first)
-    full = points.filter(answer__mode="select", detail__perfect=True).values_list("answer__tiles", flat=True)
-    if any(len(tiles or []) >= 25 for tiles in full):
-        have.add("fullhouse")
-    grids = points.filter(answer__mode="odd").values_list("detail", flat=True)
-    if sum(1 for d in grids if d.get("right") is True and "missed" not in (d.get("tiles") or [])) >= 50:
-        have.add("imposters")
-    # IBBI-AI sure of another species than the one the beetle is (GAME_AI_SURE_FROM, as the grids' "sure")
-    sure = game_setting("GAME_AI_SURE_FROM", 0.9)
-    fooled = ModelPrediction.objects.filter(roi=OuterRef("roi"), confidence__gte=sure).exclude(
-        valid_species_id=OuterRef("roi__depicts_valid_name_id"))
-    if right_species.filter(Exists(fooled)).count() >= 5:
-        have.add("machine")
-    # most of the other players who named the beetle got its species wrong (at least two of them)
-    others = GameAnswer.objects.filter(roi=OuterRef("roi"), mode="classify", skipped=False).exclude(player=player)
-
-    def tally(**judged):
-        return Coalesce(Subquery(others.filter(**judged).values("roi").annotate(n=Count("id")).values("n")[:1]), 0)
-
-    alone = right_species.annotate(others_wrong=tally(correct_species=False), others_right=tally(correct_species=True))
-    if alone.filter(others_wrong__gte=2, others_wrong__gt=F("others_right")).count() >= 5:
-        have.add("lonewolf")
+    if select_first is None or select_first > 0:
+        full = points.filter(answer__mode="select", detail__perfect=True).values_list("answer__tiles", flat=True)
+        if any(len(tiles or []) >= 25 for tiles in full):
+            have.add("fullhouse")
+    if odd_first is None or odd_first >= 50:
+        grids = points.filter(answer__mode="odd", detail__right=True).values_list("detail", flat=True)
+        if sum(1 for d in grids if d.get("right") is True and "missed" not in (d.get("tiles") or [])) >= 50:
+            have.add("imposters")
+    if right_species_n is None or right_species_n >= 5:
+        roi_counts = Counter(rid for rid in right_species.values_list("roi_id", flat=True) if rid is not None)
+        if sum(roi_counts.values()) >= 5:
+            roi_ids = list(roi_counts)
+            # IBBI-AI sure of another species than the one the beetle is (GAME_AI_SURE_FROM, as the grids' "sure")
+            sure = game_setting("GAME_AI_SURE_FROM", 0.9)
+            fooled_rois = set(
+                ModelPrediction.objects.filter(roi_id__in=roi_ids, confidence__gte=sure)
+                .exclude(valid_species_id=F("roi__depicts_valid_name_id"))
+                .values_list("roi_id", flat=True)
+                .distinct()
+            )
+            if sum(roi_counts[rid] for rid in fooled_rois) >= 5:
+                have.add("machine")
+            # Most of the other players who named the beetle got its species wrong (at least two of them)
+            lone_rois = (
+                GameAnswer.objects.filter(roi_id__in=roi_ids, mode="classify", skipped=False)
+                .exclude(player=player)
+                .values("roi_id")
+                .annotate(
+                    others_wrong=Count("id", filter=Q(correct_species=False)),
+                    others_right=Count("id", filter=Q(correct_species=True)),
+                )
+                .filter(others_wrong__gte=2, others_wrong__gt=F("others_right"))
+                .values_list("roi_id", flat=True)
+            )
+            if sum(roi_counts[rid] for rid in lone_rois) >= 5:
+                have.add("lonewolf")
     return have
 
 
@@ -551,10 +739,8 @@ def full_moon_night(when):
     return (local.hour >= 18 or local.hour < 6) and abs(moon_age(when) - SYNODIC_DAYS / 2) <= 1.0
 
 
-def _calendar_badges(done, per_day, extra_qss=()):
+def _calendar_badges(done, per_day, extra_qss=(), *, day_hours=None):
     """Weekend naturalist, Leap beetle and Full moon (#608), from the days and nights the player played."""
-    from django.db.models.functions import ExtractHour
-
     have = set()
     days = {row["day"] for row in per_day}
     goal_days = {row["day"] for row in per_day if row["n"] >= row["goal"]}
@@ -563,71 +749,101 @@ def _calendar_badges(done, per_day, extra_qss=()):
     if any((d.month, d.day) == (2, 29) for d in days):
         have.add("leap")
     zone = timezone.get_current_timezone()
-    near_full = [d for d in days if abs(moon_age(datetime(d.year, d.month, d.day, 12, tzinfo=zone)) - SYNODIC_DAYS / 2) <= 2]
+    near_full = {d for d in days if abs(moon_age(datetime(d.year, d.month, d.day, 12, tzinfo=zone)) - SYNODIC_DAYS / 2) <= 2}
     if near_full:   # only then is it worth looking at the hours
-        nights = set()
-        for qs in (done, *extra_qss):
-            nights |= set(
-                qs.annotate(day=TruncDate("answered_at", tzinfo=zone), h=ExtractHour("answered_at", tzinfo=zone))
-                .filter(day__in=near_full)
-                .values_list("day", "h")
-                .distinct()
-            )
+        if day_hours is not None:
+            nights = {(d, h) for d, h in day_hours if d in near_full}
+        else:
+            nights = set()
+            for qs in (done, *extra_qss):
+                nights |= set(
+                    qs.annotate(day=TruncDate("answered_at", tzinfo=zone), h=ExtractHour("answered_at", tzinfo=zone))
+                    .filter(day__in=near_full)
+                    .values_list("day", "h")
+                    .distinct()
+                )
         if any(full_moon_night(datetime(d.year, d.month, d.day, h, 30, tzinfo=zone)) for d, h in nights):
             have.add("fullmoon")
     return have
 
 
-def _fact_badges(player, before=None):
+def _fact_badges(
+    player, before=None, *, f_any=None, section_counts=None, recall_total=None,
+    proven_reader=None, naming=None, apart=None,
+):
     """Fact Check, recall, Literature expert, and Complete expert badges (G5/G6)."""
     from . import fact_game
     from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
     from .fact_game_rules import JUDGED, SECTIONS
 
+    if f_any is not None and f_any == 0:
+        return set()
     qs = FactGameAnswer.objects.filter(player=player, choice__in=JUDGED)
     if before is not None:
         qs = qs.filter(answered_at__lt=before)
-    if not qs.exists():
+    if f_any is None and not qs.exists():
         return set()
     have = set()
-    reading_qs = qs.filter(source_shown=True)
-    sources = reading_qs.count()
+    if section_counts is None:
+        section_counts = dict(
+            qs.filter(source_shown=True).values("section").annotate(n=Count("id")).values_list("section", "n")
+        )
+    sources = sum(section_counts.values())
     for key, needed in (("source1", 1), ("source10", 10), ("source50", 50), ("source250", 250)):
         if sources >= needed:
             have.add(key)
-    sections_done = set(reading_qs.values_list("section", flat=True).distinct())
-    if set(SECTIONS).issubset(sections_done):
+    if set(SECTIONS).issubset(sec for sec, n in section_counts.items() if n > 0):
         have.add("fact_all_kinds")
-    if reading_qs.filter(section="hosts").count() >= 25:
+    if section_counts.get("hosts", 0) >= 25:
         have.add("fact_hosts25")
-    if reading_qs.filter(section="places").count() >= 25:
+    if section_counts.get("places", 0) >= 25:
         have.add("fact_places25")
 
-    recall_rows = list(qs.filter(source_shown=False, right__isnull=False).order_by("answered_at", "pk").values_list("right", flat=True))
-    recall_ok = sum(1 for ok in recall_rows if ok)
-    if recall_ok >= 1:
-        have.add("recall1")
-    if recall_ok >= 25:
-        have.add("recall25")
-    run = best_run = 0
-    for ok in recall_rows:
-        run = run + 1 if ok else 0
-        best_run = max(best_run, run)
-    if best_run >= 10:
-        have.add("recall_streak10")
+    if recall_total is None or recall_total > 0:
+        recall_rows = list(
+            qs.filter(source_shown=False, right__isnull=False)
+            .order_by("answered_at", "pk")
+            .values_list("right", flat=True)
+        )
+        recall_ok = sum(1 for ok in recall_rows if ok)
+        if recall_ok >= 1:
+            have.add("recall1")
+        if recall_ok >= 25:
+            have.add("recall25")
+        run = best_run = 0
+        for ok in recall_rows:
+            run = run + 1 if ok else 0
+            best_run = max(best_run, run)
+        if best_run >= 10:
+            have.add("recall_streak10")
 
     if before is None:
-        if FactGameReader.objects.filter(pk=player.pk, proven=True).exists():
+        is_reader_proven = (
+            FactGameReader.objects.filter(pk=player.pk, proven=True).exists()
+            if proven_reader is None
+            else bool(proven_reader)
+        )
+        if is_reader_proven:
             have.add("source_proven")
         flags = fact_game.flags_that_led_to_update([player.pk]).get(player.pk, 0)
         if flags >= 1:
             have.add("source_flag1")
         if flags >= 10:
             have.add("source_flag10")
-        if PlayerFactSkill.objects.filter(player=player, proven=True).exists():
+        lit_proven = list(PlayerFactSkill.objects.filter(player=player, proven=True).values_list("rank", "branch"))
+        if lit_proven:
             have.add("fact_lit_expert")
-        if fact_game.complete_experts(player):
-            have.add("complete_expert")
+            if naming is not None and apart is not None:
+                branch_to_child = {"subfamily": "tribe", "tribe": "genus", "genus": "species"}
+                if any(
+                    branch_to_child.get(rank)
+                    and (branch_to_child[rank], branch.lower()) in naming
+                    and (branch_to_child[rank], branch.lower()) in apart
+                    for rank, branch in lit_proven
+                ):
+                    have.add("complete_expert")
+            elif fact_game.complete_experts(player, naming=naming, distinction=apart):
+                have.add("complete_expert")
     return have
 
 
@@ -667,9 +883,9 @@ def badge_tier(key):
     return BADGE_TIER.get(key, "fair")
 
 
-def badge_cards(player):
+def badge_cards(player, info=None):
     """All badges for display: earned or not, with their step on the scale."""
-    have = earned_badges(player)
+    have = earned_badges(player, info=info)
     return [
         {"key": key, "name": name, "how": how, "icon": icon, "earned": key in have, "tier": badge_tier(key)}
         for key, (name, how, icon, _) in BADGES.items()

@@ -618,8 +618,8 @@ def game_unlocks(request):
     from . import fact_game_views
     from .models import GamePreference
 
-    info = game_levels.for_player(request.user)
     pref, _ = GamePreference.objects.get_or_create(player=request.user)
+    info = game_levels.for_player(request.user, pref=pref)
     source_on = fact_game.available()
     fact_unlocks = fact_game.unlocks_for(request.user, info=info) if source_on else None
     error = ""
@@ -649,13 +649,13 @@ def game_unlocks(request):
                     raw_fact if raw_fact in fact_unlocks["unlocked_sections"] else ""
                 )
             return redirect("game_unlocks")
-    badges = game_rewards.badge_cards(request.user)
+    badges = game_rewards.badge_cards(request.user, info=info)
     saved_fact_focus = request.session.get(fact_game_views.FOCUS, "") if source_on else ""
     if source_on and saved_fact_focus not in fact_unlocks["unlocked_sections"]:
         saved_fact_focus = ""
     return render(request, "beetles/game_unlocks.html", {
         "info": info, "ladder": game_levels.table(), "pref": pref, "error": error,
-        "focus_active": game.player_focus(request.user),
+        "focus_active": game.player_focus(request.user, info=info, pref=pref),
         "focus_ranks": [(r, label, game_levels.FOCUS_PERK[r] in info["perks"]) for r, label in
                         (("subfamily", "Subfamily"), ("tribe", "Tribe"), ("genus", "Genus"))],
         "source_on": source_on,
@@ -675,8 +675,8 @@ def game_unlocks(request):
         "per_species": game_trust.per_species(), "children_share": game_trust.children_share(),
         "trust_accuracy": game_trust.min_accuracy(),
         "min_experts": game.game_setting("GAME_AUTO_APPLY_MIN_EXPERTS", 2),
-        "ranks": game_levels.rank_for(request.user),
-        # opened from the "your labels now go to the curators" notice: the box lights up briefly, then looks normal
+        "ranks": game_levels.rank_for(request.user, info=info),
+        # opened from the "your labels now go to the curators" notice: opens the info modal and highlights briefly
         "labels_new": bool(info["proposals"]) and request.GET.get("new") == "labels",
     })
 

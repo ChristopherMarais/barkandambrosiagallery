@@ -4,8 +4,39 @@
 
 {% block content %}
 <div class="max-w-3xl">
-  <h1 class="page-title">Levels and unlocks</h1>
+  <div class="page-title-row mb-1">
+    <h1 class="page-title">Levels and unlocks</h1>
+    {% include "beetles/includes/info_button.html" with dialog_id="unlocks-info-dialog" testid="unlocks-info-btn" label="About your labels and Naming experts" %}
+  </div>
   <p class="text-gray-500 mb-5">Levels need points and accuracy across enough checked answers.</p>
+
+  <dialog id="unlocks-info-dialog" class="page-info-dialog" data-testid="unlocks-info-dialog" aria-labelledby="unlocks-info-title"{% if labels_new %} data-auto-open="1"{% endif %}>
+    <div class="page-info-head">
+      <h2 id="unlocks-info-title" class="page-info-title">Your labels</h2>
+      <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close">
+        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="page-info-body">
+      <div id="labels"{% if labels_new %} class="labels-new"{% endif %} data-testid="labels-status">
+        <p class="text-sm text-gray-700">{% if info.proposals %}Your labels go to the curators as suggestions.{% elif info.level >= proposal_level %}Reach {% widthratio proposal_accuracy 1 100 %}% accuracy across {{ proposal_min_checks|digit_groups }}+ image checks for your labels to go to the curators as suggestions.{% else %}From level {{ proposal_level }}, your labels go to the curators as suggestions.{% endif %} Only Naming experts skip review.</p>
+        <details class="mt-3 text-sm text-gray-700" data-testid="expert-rule" open>
+          <summary class="cursor-pointer font-medium text-gray-700 underline">How Naming experts are proven</summary>
+          <ul class="mt-2 list-disc pl-5 space-y-1">
+            <li>Expertise is per taxon: answer {{ per_species }} checked images each of at least {% widthratio children_share 1 100 %}% of its species, genera or tribes, and get at least {% widthratio trust_accuracy 1 100 %}% correct.</li>
+            <li>Be among the most accurate players overall.</li>
+            <li>Being good in neighbouring taxa is not enough to skip review.</li>
+            <li>{{ min_experts }} Naming experts must agree, and no other Naming expert disagree.</li>
+            <li>Expertise can be lost. See your <a href="{% url 'game_expertise' %}" class="underline">expertise tree</a>.</li>
+          </ul>
+        </details>
+        <p class="mt-3 text-xs text-gray-500"><a href="{% url 'privacy' %}" class="underline hover:text-gray-800">Privacy notice</a></p>
+      </div>
+    </div>
+    <div class="page-info-foot">
+      <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
+    </div>
+  </dialog>
 
   <!-- Where you are -->
   <div class="p-4 bg-gray-50 border border-gray-200 rounded-2xl mb-5">
@@ -90,7 +121,7 @@
   </div>
 
   <!-- Badges -->
-  <section id="badges" class="mb-5" data-testid="unlocks-badges">
+  <section id="badges" class="mb-8" data-testid="unlocks-badges">
     <div class="flex items-baseline justify-between gap-2 mb-2.5">
       <h2 class="text-base font-semibold text-gray-900">Badges</h2>
       <span class="text-xs text-gray-500 tabular-nums">{{ badges_earned|digit_groups }} of {{ badges|length|digit_groups }} earned</span>
@@ -100,30 +131,14 @@
       {% for b in badges %}{% if not b.earned %}{% include "beetles/includes/game_badge.html" %}{% endif %}{% endfor %}
     </div>
   </section>
-
-  <!-- Your labels: short, with the details for those who want them -->
-  <div id="labels" class="p-4 border border-gray-200 bg-white rounded-2xl mb-8{% if labels_new %} labels-new{% endif %}" data-testid="labels-status">
-    <h2 class="text-base font-semibold text-gray-900 mb-1">Your labels</h2>
-    <p class="text-sm text-gray-700">{% if info.proposals %}Your labels go to the curators as suggestions.{% elif info.level >= proposal_level %}Reach {% widthratio proposal_accuracy 1 100 %}% accuracy across {{ proposal_min_checks|digit_groups }}+ image checks for your labels to go to the curators as suggestions.{% else %}From level {{ proposal_level }}, your labels go to the curators as suggestions.{% endif %} Only Naming experts skip review.</p>
-    <details class="mt-2 text-sm text-gray-700" data-testid="expert-rule">
-      <summary class="cursor-pointer text-gray-500 underline">How Naming experts are proven</summary>
-      <ul class="mt-2 list-disc pl-5 space-y-1">
-        <li>Expertise is per taxon: answer {{ per_species }} checked images each of at least {% widthratio children_share 1 100 %}% of its species, genera or tribes, and get at least {% widthratio trust_accuracy 1 100 %}% correct.</li>
-        <li>Be among the most accurate players overall.</li>
-        <li>Being good in neighbouring taxa is not enough to skip review.</li>
-        <li>{{ min_experts }} Naming experts must agree, and no other Naming expert disagree.</li>
-        <li>Expertise can be lost. See your <a href="{% url 'game_expertise' %}" class="underline">expertise tree</a>.</li>
-      </ul>
-    </details>
-  </div>
 </div>
 {% endblock %}
 
 {% block extra_css %}
 <style>
-  /* Just unlocked and opened from the notice: green for a moment, then the normal look */
-  .labels-new { animation: labels-new 3s ease-out 0.4s both; }
-  @keyframes labels-new { from { background: #f0fdf4; border-color: #86efac; } to { background: #fff; border-color: #e5e7eb; } }
+  /* Just unlocked and opened from the notice: green for a moment inside the info modal, then normal */
+  .labels-new { padding: 0.75rem; border-radius: 0.75rem; border: 1px solid transparent; animation: labels-new 3s ease-out 0.4s both; }
+  @keyframes labels-new { from { background: #f0fdf4; border-color: #86efac; } to { background: transparent; border-color: transparent; } }
   @media (prefers-reduced-motion: reduce) { .labels-new { animation: none; } }
 </style>
 {% endblock %}
@@ -153,6 +168,12 @@
   }
   rank.addEventListener("change", () => { value.dataset.current = ""; load(); });
   load();
+  const infoDialog = document.getElementById("unlocks-info-dialog");
+  if (infoDialog && typeof infoDialog.showModal === "function" && !infoDialog.open) {
+    if (infoDialog.dataset.autoOpen === "1" || window.location.hash === "#labels") {
+      infoDialog.showModal();
+    }
+  }
 })();
 </script>
 {% endblock %}
