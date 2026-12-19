@@ -1,4 +1,5 @@
 """Regression tests for Previous (Backspace), all-8-mode Walkthrough, and all-8-mode Confetti."""
+from html.parser import HTMLParser
 import json
 import re
 import shutil
@@ -8,27 +9,18 @@ from pathlib import Path
 from unittest import mock
 
 from django.conf import settings
-from django.core.cache import cache
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase
 from django.urls import reverse
 
 from beetlesgallery.beetles_app import (
     fact_game,
     fact_game_views,
-    game_answer_review,
     morph_game,
     orient_game,
 )
-from beetlesgallery.beetles_app.fact_game_models import FactGameAnswer
-from beetlesgallery.beetles_app.models import (
-    GameRound,
-    KnowledgeEvidence,
-    KnowledgeFact,
-    KnowledgeSource,
-    OrientGameAnswer,
-)
+from beetlesgallery.beetles_app.models import OrientGameAnswer
 from beetlesgallery.beetles_app.morph_game_models import MorphGameAnswer, MorphPartConsensus
-from beetlesgallery.beetles_app.test_game import AFFINIS, GameCase
+from beetlesgallery.beetles_app.test_game import GameCase
 
 BASE = Path(settings.BASE_DIR) / "beetlesgallery"
 TEMPLATES = BASE / "templates" / "beetles"
@@ -116,13 +108,33 @@ class PreviousButtonAndBackspaceStaticTests(SimpleTestCase):
                 self.assertNotIn('back: ["b"', src)
 
     def test_zero_prose_dashes_in_updated_ui_copy_and_tour_assets(self):
+        class _VisibleTextExtractor(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self._skip_depth = 0
+                self.chunks = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag.lower() in ("style", "script"):
+                    self._skip_depth += 1
+
+            def handle_endtag(self, tag):
+                if tag.lower() in ("style", "script") and self._skip_depth > 0:
+                    self._skip_depth -= 1
+
+            def handle_data(self, data):
+                if self._skip_depth == 0:
+                    self.chunks.append(data)
+
         for path in (
             TEMPLATES / "includes/game_shortcuts_content.html",
             TEMPLATES / "includes/game_tour.html",
         ):
             with self.subTest(file=path.name):
                 src = path.read_text(encoding="utf-8")
-                visible = re.sub(r"<style\b[^>]*>.*?</style>|<script\b[^>]*>.*?</script>", "", src, flags=re.S | re.I)
+                parser = _VisibleTextExtractor()
+                parser.feed(src)
+                visible = "".join(parser.chunks)
                 self.assertIsNone(PROSE_DASH_RE.search(visible), f"Prose dash found in {path.name}")
         for path in (
             STATIC_JS / "game_tour.js",
