@@ -35,15 +35,15 @@ class NamingPhotoTests(SimpleTestCase):   # C2
 
 class KeyTests(SimpleTestCase):   # C3
     def test_b_is_back_and_backspace_is_skip(self):
-        # Tab is never the game's: it moves between the buttons (owner), so Back is B (or Z)
-        self.assertIn('skip: ["Backspace", "Delete", "End", "x"], back: ["b", "z"],', PAGE)
+        # Tab is never the game's: it moves between the buttons (owner), while Previous uses Backspace (or Z) and Skip uses X
+        self.assertIn('skip: ["Delete", "End", "x"], back: ["Backspace", "z"],', PAGE)
         keys = between("const KEYS = {", "};")
         self.assertNotIn('"Tab"', keys)
 
     def test_the_buttons_show_the_new_keys(self):
         actions = between('<div id="actions">', 'id="submit"')
-        self.assertIn('<span id="skip-text">Skip</span><kbd class="kbd" title="Backspace">&#9003;</kbd>', actions)
-        self.assertIn('Last<kbd class="kbd">B</kbd>', actions)
+        self.assertIn('<span id="skip-text">Skip</span><kbd class="kbd" aria-hidden="true">X</kbd>', actions)
+        self.assertIn('<span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd>', actions)
         self.assertNotIn(">Del</kbd>", PAGE)
 
     def test_a_lone_ctrl_tap_is_back_and_shortcuts_are_untouched(self):

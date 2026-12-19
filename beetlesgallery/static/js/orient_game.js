@@ -643,6 +643,9 @@
     readyAt = livePhase() === "result" ? performance.now() + MASH_GUARD_MS : 0;
     syncBackButtons();
     upgradeLargeCrop();
+    if (typeof document.dispatchEvent === "function" && typeof CustomEvent === "function") {
+      document.dispatchEvent(new CustomEvent("game:item-shown"));
+    }
     const nextBtn = card.querySelector("[data-og-next]");
     if (nextBtn) nextBtn.focus();
   }
@@ -1309,8 +1312,8 @@
     left: ["ArrowLeft", "a"],
     right: ["ArrowRight", "d"],
     next: ["Enter", " "],
-    skip: ["Backspace", "Delete", "End", "x"],
-    back: ["b", "z"],
+    skip: ["Delete", "End", "x"],
+    back: ["Backspace", "z"],
     photo: ["Home", "q", "v"],
     light: ["PageUp", "e", "l"],
     report: ["PageDown", "r"],
@@ -1326,6 +1329,7 @@
     if (e.key !== "Control" || !ctrlAlone) return;
     ctrlAlone = false;
     if (isTyping(e.target)) return;
+    if (document.querySelector("[data-overlay-open]")) return;
     if (isReviewing()) {
       exitReview();
       return;
@@ -1384,7 +1388,10 @@
     }
 
     if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    if (document.querySelector("[data-overlay-open]")) return;
     if (isTyping(e.target)) return;
+    if (e.target && e.target.tagName === "OPTION") return;
+    if (e.key === "Backspace" && e.shiftKey) return;
     const modePicker = document.getElementById("game-mode-picker");
     if (modePicker && modePicker.open) return;
 
@@ -1541,4 +1548,7 @@
   bindStageZoom(card);
   syncBackButtons();
   upgradeLargeCrop();
+  if (typeof document.dispatchEvent === "function" && typeof CustomEvent === "function") {
+    document.dispatchEvent(new CustomEvent("game:item-shown"));
+  }
 })();

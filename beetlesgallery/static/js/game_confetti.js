@@ -48,6 +48,7 @@
   }
 
   function styleCanvas(canvas) {
+    canvas.style.display = "block";
     canvas.style.position = "fixed";
     canvas.style.inset = "0";
     canvas.style.width = "100%";
@@ -94,6 +95,9 @@
             canvas.hidePopover();
           }
           canvas.showPopover();
+          if (canvas.matches && !canvas.matches(":popover-open")) {
+            canvas.removeAttribute("popover");
+          }
         } catch (_err) {
           /* fall back to fixed z-index and never leave popover attribute hiding the canvas */
           canvas.removeAttribute("popover");
@@ -310,6 +314,7 @@
     prefersReducedMotion: prefersReducedMotion,
     sizeForPoints: sizeForPoints,
     prepareCanvas: prepareCanvas,
+    scheduleCleanup: scheduleCleanup,
     burst: burst,
     celebrateForPoints: celebrateForPoints,
     forEvent: forEvent,

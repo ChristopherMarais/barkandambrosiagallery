@@ -1048,7 +1048,8 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
         back_markup = html[back_tag_start:back_end]
         self.assertIn("disabled", back_markup)
         self.assertIn('aria-disabled="true"', back_markup)
-        self.assertIn(">Last<", back_markup)
+        self.assertIn(">Previous<", back_markup)
+        self.assertIn("&#9003;", back_markup)
 
         # Hidden read-only review host container present beside #og-card
         self.assertIn('id="og-review"', html)
@@ -1059,10 +1060,10 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
         dlg_end = html.index("</dialog>", dlg_start) + len("</dialog>")
         dlg_html = html[dlg_start:dlg_end]
         self.assertIn('data-testid="game-shortcuts-table"', dlg_html)
-        self.assertIn("<kbd>B</kbd>", dlg_html)
+        self.assertIn("<kbd>Backspace</kbd>", dlg_html)
         self.assertIn("<kbd>Z</kbd>", dlg_html)
         self.assertIn("tap <kbd>Ctrl</kbd>", dlg_html)
-        self.assertIn("Last (review previous round)", dlg_html)
+        self.assertIn("Previous (review previous round)", dlg_html)
         self.assertIsNone(re.search(r"[\u2014\u2013]| - ", dlg_html))
 
     def test_answer_and_skip_return_complete_review_payload_without_skip_leakage(self):
@@ -1181,7 +1182,7 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
             "function syncBackButtons(",
             "function openReview(",
             "function exitReview(",
-            'back: ["b", "z"]',
+            'back: ["Backspace", "z"]',
             'st.dataset.ogPhase = "review"',
             'og-review-light-panel',
             'og-review-return',

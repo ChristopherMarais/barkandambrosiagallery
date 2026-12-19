@@ -205,8 +205,8 @@ class CanonicalKeyboardShortcutsStaticTests(SimpleTestCase):
             'left: ["ArrowLeft", "a"]',
             'right: ["ArrowRight", "d"]',
             'next: ["Enter", " "]',
-            'skip: ["Backspace", "Delete", "End", "x"]',
-            'back: ["b", "z"]',
+            'skip: ["Delete", "End", "x"]',
+            'back: ["Backspace", "z"]',
             'report: ["PageDown", "r"]',
         )
         for name, src in sources.items():

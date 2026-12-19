@@ -20,8 +20,8 @@
         left: ["ArrowLeft", "a"],
         right: ["ArrowRight", "d"],
         next: ["Enter", " "],
-        skip: ["Backspace", "Delete", "End", "x"],
-        back: ["b", "z"],
+        skip: ["Delete", "End", "x"],
+        back: ["Backspace", "z"],
         notVisible: ["n"],
         photo: ["Home", "q", "v"],
         light: ["PageUp", "e", "l"],
@@ -2176,6 +2176,8 @@
                 return false;
             }
             var target = event.target;
+            if (isTyping(target) || (target && target.tagName === "OPTION")) return false;
+            if (event.key === "Backspace" && (event.shiftKey || (target && target.tagName === "SELECT"))) return false;
             var key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
             if (embeddedFlagModalOpen() || (window.FlagFactModal && window.FlagFactModal.isOpen())) return true;
             if (termDialog && termDialog.open) {
@@ -3176,6 +3178,9 @@
             if (card.querySelector("[data-mg='next']")) {
                 prefetchNext();
             }
+            if (typeof document.dispatchEvent === "function" && typeof CustomEvent === "function") {
+                document.dispatchEvent(new CustomEvent("game:item-shown"));
+            }
         }
         var statsHtml = body.stats !== undefined ? body.stats : body.stats_html;
         if (typeof statsHtml === "string" && statsEl) {
@@ -3727,6 +3732,9 @@
         if (isTyping(event.target)) {
             return;
         }
+        if (document.querySelector("[data-overlay-open]")) {
+            return;
+        }
         if (
             (termDialog && termDialog.open)
             || (lightbox && lightbox.open)
@@ -3941,7 +3949,7 @@
             }
             return;
         }
-        if (document.querySelector("dialog[open]")) {
+        if (document.querySelector("dialog[open]") || document.querySelector("[data-overlay-open]")) {
             return;
         }
         if (busy || !card) {
@@ -4347,6 +4355,9 @@
             applyFlaggedStateIn(card);
             if (card.querySelector("[data-mg='next']")) {
                 prefetchNext();
+            }
+            if (typeof document.dispatchEvent === "function" && typeof CustomEvent === "function") {
+                document.dispatchEvent(new CustomEvent("game:item-shown"));
             }
         } else if (filterForm) {
             requestNextCard();

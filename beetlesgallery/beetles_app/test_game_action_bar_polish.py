@@ -50,7 +50,7 @@ def _run_node(script: str, *args: str) -> dict:
 
 
 class LastButtonNamingTests(SimpleTestCase):
-    """Previous-round action button says 'Last' across all 4 game shells; modal close keeps 'Back to game'."""
+    """Previous-round action button says 'Previous' with Backspace across all 4 game shells; modal close keeps 'Back to game'."""
 
     def test_previous_round_action_button_is_labeled_last_across_all_four_shells(self):
         # 1. Classic / Mixed (game_play.html)
@@ -58,19 +58,25 @@ class LastButtonNamingTests(SimpleTestCase):
         actions_start = play.index('<div id="actions">')
         actions_end = play.index("</div>", actions_start) + len("</div>")
         actions_html = play[actions_start:actions_end]
-        self.assertIn('id="back" aria-disabled="true" title="Last round (B)">Last<kbd class="kbd">B</kbd>', actions_html)
+        self.assertIn(
+            'id="back" aria-disabled="true" title="Previous round (Backspace)"><span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd>',
+            actions_html,
+        )
         self.assertNotIn("Back<kbd", actions_html)
+        self.assertNotIn(">Last<", actions_html)
 
         # 2. Aspect (orient_game_question.html, orient_game_result.html, orient_game.html)
         og_q = _read(TEMPLATES / "includes/orient_game_question.html")
         self.assertEqual(og_q.count("data-og-back"), 2)
-        self.assertEqual(og_q.count("<span>Last</span>"), 2)
+        self.assertEqual(og_q.count("<span>Previous</span>"), 2)
         self.assertNotIn("<span>Back</span>", og_q)
+        self.assertNotIn("<span>Last</span>", og_q)
 
         og_r = _read(TEMPLATES / "includes/orient_game_result.html")
         self.assertIn("data-og-back", og_r)
-        self.assertIn("<span>Last</span>", og_r)
+        self.assertIn("<span>Previous</span>", og_r)
         self.assertNotIn("<span>Back</span>", og_r)
+        self.assertNotIn("<span>Last</span>", og_r)
 
         og_page = _read(TEMPLATES / "orient_game.html")
         self.assertIn('{% include "beetles/includes/game_shortcuts_content.html" %}', og_page)
@@ -78,13 +84,15 @@ class LastButtonNamingTests(SimpleTestCase):
         # 3. Morphology (morph_game_question.html, morph_game_result.html, morph_game.html)
         mg_q = _read(TEMPLATES / "includes/morph_game_question.html")
         self.assertEqual(mg_q.count('data-testid="mg-back"'), 2)
-        self.assertEqual(mg_q.count("<span>Last</span>"), 2)
+        self.assertEqual(mg_q.count("<span>Previous</span>"), 2)
         self.assertNotIn("<span>Back</span>", mg_q)
+        self.assertNotIn("<span>Last</span>", mg_q)
 
         mg_r = _read(TEMPLATES / "includes/morph_game_result.html")
         self.assertIn('data-testid="mg-back"', mg_r)
-        self.assertIn("<span>Last</span>", mg_r)
+        self.assertIn("<span>Previous</span>", mg_r)
         self.assertNotIn("<span>Back</span>", mg_r)
+        self.assertNotIn("<span>Last</span>", mg_r)
 
         mg_page = _read(TEMPLATES / "morph_game.html")
         self.assertIn('{% include "beetles/includes/game_shortcuts_content.html" %}', mg_page)
@@ -92,27 +100,31 @@ class LastButtonNamingTests(SimpleTestCase):
         # 4. Fact Check (fact_game.html, fact_game_question.html, fact_game_result.html)
         fg_page = _read(TEMPLATES / "fact_game.html")
         self.assertIn('id="fg-back-btn"', fg_page)
-        self.assertIn("<span>Last</span>", fg_page)
+        self.assertIn("<span>Previous</span>", fg_page)
         self.assertNotIn("<span>Back</span>", fg_page)
+        self.assertNotIn("<span>Last</span>", fg_page)
         self.assertIn('{% include "beetles/includes/game_shortcuts_content.html" %}', fg_page)
 
         fg_q = _read(TEMPLATES / "includes/fact_game_question.html")
         self.assertEqual(fg_q.count('data-testid="fg-back"'), 3)
-        self.assertEqual(fg_q.count("<span>Last</span>"), 3)
+        self.assertEqual(fg_q.count("<span>Previous</span>"), 3)
         self.assertNotIn("<span>Back</span>", fg_q)
+        self.assertNotIn("<span>Last</span>", fg_q)
 
         fg_r = _read(TEMPLATES / "includes/fact_game_result.html")
         self.assertIn('data-testid="fg-back"', fg_r)
-        self.assertIn("<span>Last</span>", fg_r)
+        self.assertIn("<span>Previous</span>", fg_r)
         self.assertNotIn("<span>Back</span>", fg_r)
+        self.assertNotIn("<span>Last</span>", fg_r)
 
         # 5. Shared shortcuts table + onboarding tour
         shortcuts = _read(TEMPLATES / "includes/game_shortcuts_content.html")
-        self.assertIn("<td>Last (review previous round)</td>", shortcuts)
+        self.assertIn("<td>Previous (review previous round)</td>", shortcuts)
         self.assertNotIn("<td>Back (review previous round)</td>", shortcuts)
+        self.assertNotIn("<td>Last (review previous round)</td>", shortcuts)
 
         tour = _read(STATIC_JS / "game_tour.js")
-        self.assertIn("Last shows your previous round and what you answered.", tour)
+        self.assertIn("Previous (Backspace) shows your previous round and what you answered.", tour)
 
     def test_previous_round_modal_close_buttons_keep_back_to_game(self):
         for rel in (
@@ -333,7 +345,7 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
                 self.assertNotIn("<p", html[bar_end:], f"{label}: zero instructions allowed below action buttons")
                 self.assertNotIn("Select every matching beetle", html)
                 self.assertNotIn("Skipping costs nothing", html)
-                self.assertIn("<span>Last</span>", html)
+                self.assertIn("<span>Previous</span>", html)
                 self.assertNotIn("<span>Back</span>", html)
 
     def test_fact_check_rendered_questions_have_minimal_hint_strictly_above_actions(self):
@@ -393,7 +405,7 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
                 self.assertNotIn("Skipping costs nothing", html)
                 self.assertNotIn("Memory checks earn bonus points", html)
                 self.assertNotIn("If you answer", html)
-                self.assertIn("<span>Last</span>", html)
+                self.assertIn("<span>Previous</span>", html)
                 self.assertNotIn("<span>Back</span>", html)
 
     def test_zero_prose_dashes_in_updated_copy(self):
