@@ -50,7 +50,7 @@ def _run_node(script: str, *args: str) -> dict:
 
 
 class LastButtonNamingTests(SimpleTestCase):
-    """Previous-round action button says 'Last' across all 4 game shells; modal close keeps 'Back to game'."""
+    """Previous-round action button says 'Previous' with Backspace across all 4 game shells; modal close keeps 'Back to game'."""
 
     def test_previous_round_action_button_is_labeled_last_across_all_four_shells(self):
         # 1. Classic / Mixed (game_play.html)
@@ -58,19 +58,25 @@ class LastButtonNamingTests(SimpleTestCase):
         actions_start = play.index('<div id="actions">')
         actions_end = play.index("</div>", actions_start) + len("</div>")
         actions_html = play[actions_start:actions_end]
-        self.assertIn('id="back" aria-disabled="true" title="Last round (B)">Last<kbd class="kbd">B</kbd>', actions_html)
+        self.assertIn(
+            'id="back" aria-disabled="true" title="Previous round (Backspace)"><span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd>',
+            actions_html,
+        )
         self.assertNotIn("Back<kbd", actions_html)
+        self.assertNotIn(">Last<", actions_html)
 
         # 2. Aspect (orient_game_question.html, orient_game_result.html, orient_game.html)
         og_q = _read(TEMPLATES / "includes/orient_game_question.html")
         self.assertEqual(og_q.count("data-og-back"), 2)
-        self.assertEqual(og_q.count("<span>Last</span>"), 2)
+        self.assertEqual(og_q.count("<span>Previous</span>"), 2)
         self.assertNotIn("<span>Back</span>", og_q)
+        self.assertNotIn("<span>Last</span>", og_q)
 
         og_r = _read(TEMPLATES / "includes/orient_game_result.html")
         self.assertIn("data-og-back", og_r)
-        self.assertIn("<span>Last</span>", og_r)
+        self.assertIn("<span>Previous</span>", og_r)
         self.assertNotIn("<span>Back</span>", og_r)
+        self.assertNotIn("<span>Last</span>", og_r)
 
         og_page = _read(TEMPLATES / "orient_game.html")
         self.assertIn('{% include "beetles/includes/game_shortcuts_content.html" %}', og_page)
@@ -78,13 +84,15 @@ class LastButtonNamingTests(SimpleTestCase):
         # 3. Morphology (morph_game_question.html, morph_game_result.html, morph_game.html)
         mg_q = _read(TEMPLATES / "includes/morph_game_question.html")
         self.assertEqual(mg_q.count('data-testid="mg-back"'), 2)
-        self.assertEqual(mg_q.count("<span>Last</span>"), 2)
+        self.assertEqual(mg_q.count("<span>Previous</span>"), 2)
         self.assertNotIn("<span>Back</span>", mg_q)
+        self.assertNotIn("<span>Last</span>", mg_q)
 
         mg_r = _read(TEMPLATES / "includes/morph_game_result.html")
         self.assertIn('data-testid="mg-back"', mg_r)
-        self.assertIn("<span>Last</span>", mg_r)
+        self.assertIn("<span>Previous</span>", mg_r)
         self.assertNotIn("<span>Back</span>", mg_r)
+        self.assertNotIn("<span>Last</span>", mg_r)
 
         mg_page = _read(TEMPLATES / "morph_game.html")
         self.assertIn('{% include "beetles/includes/game_shortcuts_content.html" %}', mg_page)
@@ -92,27 +100,31 @@ class LastButtonNamingTests(SimpleTestCase):
         # 4. Fact Check (fact_game.html, fact_game_question.html, fact_game_result.html)
         fg_page = _read(TEMPLATES / "fact_game.html")
         self.assertIn('id="fg-back-btn"', fg_page)
-        self.assertIn("<span>Last</span>", fg_page)
+        self.assertIn("<span>Previous</span>", fg_page)
         self.assertNotIn("<span>Back</span>", fg_page)
+        self.assertNotIn("<span>Last</span>", fg_page)
         self.assertIn('{% include "beetles/includes/game_shortcuts_content.html" %}', fg_page)
 
         fg_q = _read(TEMPLATES / "includes/fact_game_question.html")
         self.assertEqual(fg_q.count('data-testid="fg-back"'), 3)
-        self.assertEqual(fg_q.count("<span>Last</span>"), 3)
+        self.assertEqual(fg_q.count("<span>Previous</span>"), 3)
         self.assertNotIn("<span>Back</span>", fg_q)
+        self.assertNotIn("<span>Last</span>", fg_q)
 
         fg_r = _read(TEMPLATES / "includes/fact_game_result.html")
         self.assertIn('data-testid="fg-back"', fg_r)
-        self.assertIn("<span>Last</span>", fg_r)
+        self.assertIn("<span>Previous</span>", fg_r)
         self.assertNotIn("<span>Back</span>", fg_r)
+        self.assertNotIn("<span>Last</span>", fg_r)
 
         # 5. Shared shortcuts table + onboarding tour
         shortcuts = _read(TEMPLATES / "includes/game_shortcuts_content.html")
-        self.assertIn("<td>Last (review previous round)</td>", shortcuts)
+        self.assertIn("<td>Previous (review previous round)</td>", shortcuts)
         self.assertNotIn("<td>Back (review previous round)</td>", shortcuts)
+        self.assertNotIn("<td>Last (review previous round)</td>", shortcuts)
 
         tour = _read(STATIC_JS / "game_tour.js")
-        self.assertIn("Last shows your previous round and what you answered.", tour)
+        self.assertIn("Previous (Backspace) shows your previous round and what you answered.", tour)
 
     def test_previous_round_modal_close_buttons_keep_back_to_game(self):
         for rel in (
@@ -184,20 +196,31 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
 
     def test_classic_and_mixed_instructions_are_brief_and_above_actions(self):
         play = _read(TEMPLATES / "game_play.html")
+        review_pos = play.index('id="review"')
         hint_pos = play.index('id="submit-hint"')
+        ranks_pos = play.index('id="ranks"')
         actions_pos = play.index('<div id="actions">')
         actions_end = play.index("</div>", actions_pos) + len("</div>")
         panel_end = play.index("</div>\n  </div>", actions_end)
+        self.assertLess(review_pos, hint_pos)
+        self.assertLess(hint_pos, ranks_pos)
         self.assertLess(hint_pos, actions_pos)
         after_actions = play[actions_end:panel_end].strip()
         self.assertEqual(after_actions, "", "No instructions or filler may appear below #actions in game_play.html")
 
-        self.assertIn('return "Pick a subfamily first";', play)
-        self.assertIn('return "Pick how closely related";', play)
+        # Embedded Aspect instruction sits directly below its prompt and above its choice menu
+        orient_prompt_pos = play.index("Which aspect is shown?")
+        orient_hint_pos = play.index('id="orient-tilted-summary"')
+        orient_menu_pos = play.index('data-testid="mixed-orient-menu"')
+        self.assertLess(orient_prompt_pos, orient_hint_pos)
+        self.assertLess(orient_hint_pos, orient_menu_pos)
+        self.assertIn(">Pick up to 3 angles.</p>", play)
+
+        self.assertIn('return "Pick a subfamily first.";', play)
+        self.assertIn('return "Pick how closely related.";', play)
         self.assertNotIn("Choose how closely related they are", play)
-        self.assertIn('return "Pick 1 to 3 angles";', play)
-        self.assertIn('return "Pick at least " + (oddWant > 1 ? oddWant : "one");', play)
-        self.assertIn('return "Select at least one";', play)
+        self.assertIn('return "Pick at least " + (oddWant > 1 ? oddWant : "one") + ".";', play)
+        self.assertIn('return "Pick all that match.";', play)
 
     def test_aspect_rendered_question_has_brief_hint_above_actions_and_none_below(self):
         html = render_to_string(
@@ -212,11 +235,15 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
                 },
             },
         )
+        prompt_pos = html.index('class="og-prompt"')
         hint_pos = html.index('data-testid="og-submit-hint"')
+        menu_pos = html.index('data-testid="og-orient-menu"')
         bar_pos = html.index("og-actions-bar")
         bar_end = html.index("</div>", bar_pos) + len("</div>")
+        self.assertLess(prompt_pos, hint_pos)
+        self.assertLess(hint_pos, menu_pos)
         self.assertLess(hint_pos, bar_pos)
-        self.assertIn(">Pick 1 to 3 angles</p>", html)
+        self.assertIn(">Pick up to 3 angles.</p>", html)
         self.assertNotIn("<p", html[bar_end:])
 
     def test_morphology_map_and_picker_rendered_questions_have_minimal_hint_strictly_above_actions(self):
@@ -232,7 +259,8 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
                     "crop_large": "/media/l.jpg",
                     "photo": {"small": "/media/s.jpg", "large": "/media/l.jpg"},
                 },
-                "Tap the body part",
+                'data-testid="mg-pin-prompt"',
+                "Tap/click the body part.",
             ),
             (
                 "locate_pin_review",
@@ -246,7 +274,8 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
                     "photo": {"small": "/media/s.jpg", "large": "/media/l.jpg"},
                     "review_pins": [{"slot": 0, "label": "1", "x": 0.4, "y": 0.4}],
                 },
-                "Pick the closest point",
+                'data-testid="mg-pin-review-prompt"',
+                "Pick the closest point.",
             ),
             (
                 "locate_pin_review_eight_points",
@@ -264,7 +293,8 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
                         for idx in range(8)
                     ],
                 },
-                "Pick 1 or 2 points",
+                'data-testid="mg-pin-review-prompt"',
+                "Pick 1 or 2 points.",
             ),
             (
                 "locate_spotlight_mcq",
@@ -278,7 +308,8 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
                     "photo": {"small": "/media/s.jpg", "large": "/media/l.jpg"},
                     "options": [{"value": "opt:0", "label": "Smooth"}],
                 },
-                "Pick one option",
+                'data-testid="mg-spotlight-prompt"',
+                "Pick one option.",
             ),
             (
                 "match_beetle_picker",
@@ -292,24 +323,29 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
                         {"slot": 1, "small": "/media/2.jpg", "large": "/media/2l.jpg", "crop_small": "/media/2.jpg", "crop_large": "/media/2l.jpg"},
                     ],
                 },
-                "Pick all that match, or none",
+                'data-testid="mg-trait-chip"',
+                "Pick all that match, or none.",
             ),
         ]
-        for label, q_ctx, expected_hint in cases:
+        for label, q_ctx, prompt_marker, expected_hint in cases:
             with self.subTest(case=label):
                 html = render_to_string(
                     "beetles/includes/morph_game_question.html",
                     {"q": q_ctx, "areas": {"game_flag": True}},
                 )
+                prompt_pos = html.index(prompt_marker)
                 hint_pos = html.index('data-testid="mg-submit-hint"')
+                media_pos = html.index("mg-area-media")
                 bar_pos = html.index("mg-actions-bar")
                 bar_end = html.index("</div>", bar_pos) + len("</div>")
+                self.assertLess(prompt_pos, hint_pos, f"{label}: hint must sit below prompt")
+                self.assertLess(hint_pos, media_pos, f"{label}: hint must sit inside prompt area above media/controls")
                 self.assertLess(hint_pos, bar_pos, f"{label}: hint must precede action buttons")
                 self.assertIn(f">{expected_hint}</p>", html)
                 self.assertNotIn("<p", html[bar_end:], f"{label}: zero instructions allowed below action buttons")
                 self.assertNotIn("Select every matching beetle", html)
                 self.assertNotIn("Skipping costs nothing", html)
-                self.assertIn("<span>Last</span>", html)
+                self.assertIn("<span>Previous</span>", html)
                 self.assertNotIn("<span>Back</span>", html)
 
     def test_fact_check_rendered_questions_have_minimal_hint_strictly_above_actions(self):
@@ -323,7 +359,7 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
                     "name": "Ips typographus",
                     "says": {"what": "Host", "value": "Picea abies", "italic": True},
                 },
-                "Pick yes or no",
+                "Pick yes or no.",
             ),
             (
                 "mcq",
@@ -334,7 +370,7 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
                     "link": "https://example.org/p1",
                     "options": [{"index": 0, "species": "Ips typographus", "relation": "feeds on", "value": "Picea abies", "italic": True}],
                 },
-                "Open the source, then pick one",
+                "Open the source, then pick one.",
             ),
             (
                 "verify",
@@ -347,7 +383,7 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
                     "citation": "Smith (2026)",
                     "link": "https://example.org/p2",
                 },
-                "Open the source, then pick one",
+                "Open the source, then pick one.",
             ),
         ]
         for label, q_ctx, expected_hint in cases:
@@ -356,16 +392,20 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
                     "beetles/includes/fact_game_question.html",
                     {"q": q_ctx},
                 )
+                legend_pos = html.index('class="fg-legend"')
                 hint_pos = html.index('data-testid="fg-submit-hint"')
+                option_pos = html.index('<label class="fg-option')
                 bar_pos = html.index("fg-actions-bar")
                 bar_end = html.index("</div>", bar_pos) + len("</div>")
+                self.assertLess(legend_pos, hint_pos, f"{label}: hint must sit directly below legend prompt")
+                self.assertLess(hint_pos, option_pos, f"{label}: hint must sit above radio options")
                 self.assertLess(hint_pos, bar_pos, f"{label}: hint must precede action buttons")
                 self.assertIn(f">{expected_hint}</p>", html)
                 self.assertNotIn("<p", html[bar_end:], f"{label}: zero instructions allowed below action buttons")
                 self.assertNotIn("Skipping costs nothing", html)
                 self.assertNotIn("Memory checks earn bonus points", html)
                 self.assertNotIn("If you answer", html)
-                self.assertIn("<span>Last</span>", html)
+                self.assertIn("<span>Previous</span>", html)
                 self.assertNotIn("<span>Back</span>", html)
 
     def test_zero_prose_dashes_in_updated_copy(self):
@@ -497,7 +537,7 @@ async function runMorph() {
   const form = makeEl("form", { "data-mg": "answer", "data-format": "match_beetle", action: "/game/morphology/answer/" }, card);
   const cb = makeEl("input", { type: "checkbox", name: "pick_slots", value: "0" }, form);
   cb.form = form;
-  const hint = makeEl("p", { class: "mg-submit-hint", "data-mg": "submit-hint", text: "Pick all that match, or none" }, form);
+  const hint = makeEl("p", { class: "mg-submit-hint", "data-mg": "submit-hint", text: "Pick all that match, or none." }, form);
   const skipBtn = makeEl("button", { type: "button", "data-pick": "skip", "data-testid": "mg-skip" }, form);
   const submitBtn = makeEl("button", { type: "submit", "data-testid": "mg-answer", disabled: true }, form);
   form.append(cb, hint, skipBtn, submitBtn);
@@ -506,7 +546,8 @@ async function runMorph() {
   const hintBefore = !hint.classList.contains("is-hidden");
   cb.checked = true;
   cb.dispatchEvent({ type: "change", bubbles: true, target: cb });
-  const hintAfterPick = hint.classList.contains("is-hidden");
+  const hintVisibleAfterPick = !hint.classList.contains("is-hidden");
+  const submitEnabledAfterPick = !submitBtn.disabled;
   cb.checked = false;
   cb.dispatchEvent({ type: "change", bubbles: true, target: cb });
   const hintAfterUnpick = !hint.classList.contains("is-hidden");
@@ -518,7 +559,7 @@ async function runMorph() {
   const skipAriaBusy = skipBtn.getAttribute("aria-busy");
   skipDef.resolve({ ok: true, status: 200, json: async () => ({ skipped: true }) });
   await flushMicrotasks();
-  return { hintBefore, hintAfterPick, hintAfterUnpick, skipHasXs, skipHasSm, skipAriaBusy, embOk: Boolean(emb) };
+  return { hintBefore, hintVisibleAfterPick, submitEnabledAfterPick, hintAfterUnpick, skipHasXs, skipHasSm, skipAriaBusy, embOk: Boolean(emb) };
 }
 
 async function runFact() {
@@ -567,7 +608,7 @@ async function runFact() {
   openLink.append(openLbl);
   const radio = makeEl("input", { type: "radio", name: "pick", value: "opt:0" }, form);
   radio.form = form;
-  const hint = makeEl("p", { class: "fg-submit-hint", "data-fg": "submit-hint", text: "Open the source, then pick one" }, form);
+  const hint = makeEl("p", { class: "fg-submit-hint", "data-fg": "submit-hint", text: "Open the source, then pick one." }, form);
   const skipBtn = makeEl("button", { type: "button", "data-pick": "skip", "data-testid": "fg-skip" }, form);
   const submitBtn = makeEl("button", { type: "submit", "data-testid": "fg-answer", disabled: true }, form);
   form.append(openedInp, openLink, radio, hint, skipBtn, submitBtn);
@@ -579,7 +620,7 @@ async function runFact() {
   const hintVisibleAfterOpen = !hint.classList.contains("is-hidden");
   radio.checked = true;
   radio.dispatchEvent({ type: "change", bubbles: true, target: radio });
-  const hintHiddenAfterPick = hint.classList.contains("is-hidden");
+  const hintVisibleAfterPick = !hint.classList.contains("is-hidden");
 
   skipBtn.click();
   const skipSp = skipBtn.querySelector("[data-fg-dyn-spin]");
@@ -588,7 +629,7 @@ async function runFact() {
   const skipAriaBusy = skipBtn.getAttribute("aria-busy");
   skipDef.resolve({ ok: true, status: 200, json: async () => ({ card: "" }) });
   await flushMicrotasks();
-  return { hintInitial, hintAfterOpen, hintVisibleAfterOpen, hintHiddenAfterPick, skipHasXs, skipHasSm, skipAriaBusy, embOk: Boolean(emb) };
+  return { hintInitial, hintAfterOpen, hintVisibleAfterOpen, hintVisibleAfterPick, skipHasXs, skipHasSm, skipAriaBusy, embOk: Boolean(emb) };
 }
 
 (async () => {
@@ -609,21 +650,22 @@ async function runFact() {
         self.assertFalse(out["orient"]["hasSm"])
         self.assertEqual(out["orient"]["ariaBusy"], "true")
 
-        # Morphology Picker hint toggles cleanly on pick/unpick; Skip uses compact xs spinner
+        # Morphology Picker prompt-adjacent hint stays visible on pick/unpick while Submit enables; Skip uses compact xs spinner
         self.assertTrue(out["morph"]["embOk"])
         self.assertTrue(out["morph"]["hintBefore"])
-        self.assertTrue(out["morph"]["hintAfterPick"])
+        self.assertTrue(out["morph"]["hintVisibleAfterPick"])
+        self.assertTrue(out["morph"]["submitEnabledAfterPick"])
         self.assertTrue(out["morph"]["hintAfterUnpick"])
         self.assertTrue(out["morph"]["skipHasXs"])
         self.assertFalse(out["morph"]["skipHasSm"])
         self.assertEqual(out["morph"]["skipAriaBusy"], "true")
 
-        # Fact Check hint updates on source open, hides on radio pick; Skip uses compact xs spinner
+        # Fact Check prompt-adjacent hint updates on source open and stays visible cleanly; Skip uses compact xs spinner
         self.assertTrue(out["fact"]["embOk"])
-        self.assertEqual(out["fact"]["hintInitial"], "Open the source, then pick one")
-        self.assertEqual(out["fact"]["hintAfterOpen"], "Pick one")
+        self.assertEqual(out["fact"]["hintInitial"], "Open the source, then pick one.")
+        self.assertEqual(out["fact"]["hintAfterOpen"], "Pick one.")
         self.assertTrue(out["fact"]["hintVisibleAfterOpen"])
-        self.assertTrue(out["fact"]["hintHiddenAfterPick"])
+        self.assertTrue(out["fact"]["hintVisibleAfterPick"])
         self.assertTrue(out["fact"]["skipHasXs"])
         self.assertFalse(out["fact"]["skipHasSm"])
         self.assertEqual(out["fact"]["skipAriaBusy"], "true")

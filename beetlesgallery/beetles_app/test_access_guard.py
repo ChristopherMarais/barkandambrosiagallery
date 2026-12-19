@@ -51,6 +51,7 @@ ALWAYS_OPEN = {
 SUPERUSER_ONLY = {
     "access_switches",
     "access_csv",
+    "my_account_users",
     "scoped_assign_images",
     "scoped_revoke_images",
     "scoped_assign_taxon",

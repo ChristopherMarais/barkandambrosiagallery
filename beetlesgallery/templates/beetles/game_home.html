@@ -151,7 +151,7 @@
   {# Play-first hero: Play CTA beside compact Level, Streak, and Daily goal #}
   <div class="gh-hero mb-6">
     <div class="gh-play-col mb-4 lg:mb-0">
-      <a href="{% url 'game_play' 'mixed' %}" data-testid="play"
+      <a href="{% url 'game_play' 'mixed' %}?new_session=1" data-testid="play"
         class="btn-main gh-play-btn flex w-full py-5 text-2xl rounded-2xl">
         <i class="fi fi-rr-play"></i> Play
       </a>

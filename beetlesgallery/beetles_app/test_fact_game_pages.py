@@ -211,7 +211,7 @@ class PickingTests(ReadingCase):
 
     def test_the_list_of_open_species_is_kept_and_follows_the_open_groups(self):
         self.assertTrue(fact_game.available())
-        with self.assertNumQueries(1):   # only which groups are open
+        with self.assertNumQueries(0):   # versioned cache hit, invalidated when open groups or facts change
             self.assertTrue(fact_game.available())
         KnowledgeOpenGroup.objects.create(subject="genus:Otherus")
         self.assertIn("species:O-1", fact_game._Index().sections["hosts"])
@@ -644,7 +644,8 @@ class PageTests(ReadingCase):
         self.assertIn('up: ["ArrowUp", "w"]', js)
         self.assertIn('down: ["ArrowDown", "s"]', js)
         self.assertIn('next: ["Enter", " "]', js)
-        self.assertIn('skip: ["Backspace", "Delete", "End", "x"]', js)
+        self.assertIn('skip: ["Delete", "End", "x"]', js)
+        self.assertIn('back: ["Backspace", "z"]', js)
         self.assertIn('open: ["o"]', js)
         self.assertIn("event.repeat", js)
         self.assertIn("function stepPick(", js)

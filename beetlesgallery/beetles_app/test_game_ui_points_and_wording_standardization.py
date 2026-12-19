@@ -285,9 +285,9 @@ class VerdictWordingAndChromeStandardizationTests(SimpleTestCase):
             self.assertIn("background: #f9fafb;", css, css_name)
             self.assertIn("max-width: 46vw;", css, css_name)
 
-        # Aspect result Last button uses standard <span>Last</span><kbd>B</kbd> without stray arrow icon
+        # Aspect result Previous button uses standard <span>Previous</span><kbd>&#9003;</kbd> without stray arrow icon
         og_res = _read(TEMPLATES / "includes/orient_game_result.html")
-        self.assertIn('<span>Last</span><kbd class="kbd" aria-hidden="true">B</kbd>', og_res)
+        self.assertIn('<span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd>', og_res)
         self.assertNotIn("fi-rr-angle-left", og_res)
 
     def test_zero_prose_dashes_in_standardized_templates(self):

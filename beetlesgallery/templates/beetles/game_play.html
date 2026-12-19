@@ -120,8 +120,7 @@
   #orient-choices { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.375rem; }
   .orient-opt { display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 2.45rem; padding: 0.4rem 0.65rem; border: 1px solid #e5e7eb; border-radius: 0.5rem; background: #fff; color: #374151; text-align: left; font-size: 0.875rem; font-weight: 600; transition: background-color 0.12s ease, border-color 0.12s ease; }
   .orient-opt:hover { background: #f3f4f6; border-color: #9ca3af; color: #111827; }
-  .orient-opt[data-orient="label"] { margin-top: 0.25rem; background: #f9fafb; }
-  .orient-opt[data-orient="unclear"] { background: #f9fafb; }
+  .orient-opt[data-orient="unclear"] { margin-top: 0.25rem; background: #f9fafb; }
   .orient-opt.is-key-focus { border-color: #4b5563; background: #f3f4f6; box-shadow: 0 0 0 2px rgba(75, 85, 99, 0.22); }
   .orient-check { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 1.0625rem; height: 1.0625rem; border: 1.5px solid #9ca3af; border-radius: 0.25rem; background: #fff; color: transparent; font-size: 0.625rem; line-height: 1; }
   .orient-opt.multi-selected, .orient-opt.multi-selected:hover { border-color: #4b5563; box-shadow: inset 0 0 0 0.5px #4b5563; background: #e5e7eb; color: #111827; }
@@ -134,7 +133,8 @@
   .orient-opt small { display: block; font-size: 0.72rem; font-weight: 400; color: #6b7280; line-height: 1.2; }
   .orient-tick { display: none; flex: none; margin-left: auto; align-items: center; justify-content: center; color: #4b5563; font-size: 0.75rem; line-height: 1; }
   .orient-opt.selected .orient-tick { display: inline-flex; }
-  .orient-tilted-summary { margin: 0.45rem 0 0; text-align: center; font-size: 0.75rem; font-weight: 600; color: #374151; }
+  .orient-tilted-summary { margin: 0 0 0.5rem; text-align: left; font-size: 0.8125rem; line-height: 1.35; font-weight: 400; color: #6b7280; }
+  .orient-tilted-summary.is-tilted-summary { font-weight: 600; color: #374151; }
   .orient-tilted-summary.is-ready { color: #111827; }
   /* Mixed extra host uses morph_game.css (.mg-stage / .mg-card-host) and fact_game.css (.fg-stage / .fg-stage-inner) directly */
   #mixed-extra { flex: 1 1 0; min-width: 0; min-height: 0; width: 100%; display: flex; flex-direction: column; overflow-x: hidden; }
@@ -153,7 +153,7 @@
   .rung.selected small { color: #d1d5db; }
   .rung.selected::before { background: #fff; border-color: #fff; }
 
-  /* Skip, Last and Submit in one grid, 1fr/1fr/2fr, the same gap between each pair (#play-buttons: they used to be
+  /* Skip, Previous and Submit in one grid, 1fr/1fr/2fr, the same gap between each pair (#play-buttons: they used to be
      three different widths with an uneven gap) */
   #actions { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0.5rem; margin-top: 0.5rem; padding: 0 0 calc(0.625rem + env(safe-area-inset-bottom)); background: #fff; }
   #actions button { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-width: 0; overflow: hidden; height: 3rem; padding: 0 0.5rem; border-radius: 0.75rem; font-size: 1rem; white-space: nowrap; }
@@ -432,6 +432,7 @@
   /* The review after an answer (#488): it takes the answer's place in the panel until Next; the photos get marks */
   #review.hidden { display: none; }
   #panel.reviewing :is(#ranks, #ladder, #orient-panel, #rank-lock) { display: none; }
+  .rv-mode-label { margin-bottom: 0.3rem; }
   .rv-head { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9375rem; font-weight: 600; color: #111827; }
   .rv-points { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; padding: 0.2rem 0.625rem; border-radius: 9999px; background: #f3f4f6; color: #374151; font-size: 0.8125rem; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .rv-points.is-gain { background: #dcfce7; color: #166534; }
@@ -489,6 +490,10 @@
   .rv-names > span { display: flex; align-items: center; gap: 0.5rem; min-width: 0; width: 100%; max-width: 28rem; align-self: center; }
   .rv-names > span.rv-unnamed { justify-content: center; text-align: center; }
   .rv-names > span.rv-unnamed .nm { flex: 0 1 auto; min-width: 0; }
+  .rv-names.is-orient { text-align: center; align-items: center; gap: 0.35rem; }
+  .rv-names.is-orient > span { justify-content: center; width: auto; max-width: 92%; }
+  .rv-names.is-orient .rv-orient-main { font-size: 1.25rem; font-weight: 700; gap: 0.4rem; }
+  .rv-names.is-orient .rv-orient-sub { font-size: 0.8125rem; font-weight: 500; opacity: 0.92; }
   .rv-names .nm { font-weight: 600; }
   .rv-names .none { color: #e5e7eb; font-weight: 400; }
   /* each taxon level's dots sit in a slot of their own before its name, so the names stay in line (#615) */
@@ -696,10 +701,8 @@
     #photo-area { flex: 1 1 0; min-width: 0; }
     #panel, #game #stage:has(#photos) #panel { flex: 0 0 var(--side); width: var(--side); max-height: none; display: flex; flex-direction: column;
              padding: 1rem 1rem 0; border-top: 0; border-left: 1px solid #e5e7eb; }
-    /* the tip and the buttons at the foot of the column, whether the tip is there (answering) or not (the review) */
-    #submit-hint { margin-top: auto; padding-top: 0.75rem; }
-    #submit-hint.hidden + #actions { margin-top: auto; }
-    #actions { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+    /* Prompt-adjacent instruction sits just below the prompt (or above the controls); actions stay pinned to the foot */
+    #actions { margin-top: auto; padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
     /* Naming, Orientation, and Similarity: the photos as big as the room allows, a strip at the bottom kept for Lighting */
     #game:is([data-mode="classify"], [data-mode="orient"], [data-mode="pair"]) #photos { --pad: 0.75rem; --light: 2.25rem; padding: var(--pad) var(--pad) calc(var(--pad) + var(--light)); }
     #game[data-mode="classify"] #photos { flex: 1 1 0; max-height: none; height: 100%; }
@@ -729,6 +732,9 @@
     /* Center the active prompt/options vertically above the bottom-pinned actions; auto margins clamp to 0 when
        results appear or content grows tall, sliding upward cleanly with zero top scroll clipping. */
     #panel:not(.reviewing) > :is(#odd, #select, #ranks, #ladder, #orient-panel):not(.hidden) { margin-top: auto; }
+    #panel:not(.reviewing) > #submit-hint:not(.hidden) { margin-top: auto; margin-bottom: 0.5rem; font-size: 0.8125rem; line-height: 1.35; }
+    #panel:not(.reviewing) > :is(#odd, #select):not(.hidden) ~ #submit-hint:not(.hidden) { margin-top: 0.35rem; margin-bottom: 0; }
+    #panel:not(.reviewing) > #submit-hint:not(.hidden) ~ :is(#ranks, #ladder) { margin-top: 0; }
     #panel:not(.reviewing) > :is(#odd, #select) { padding-bottom: 0; margin-bottom: 0; border-bottom-color: transparent; }
     #panel > :is(#odd, #select):not(.hidden) ~ #break-nudge:not(.hidden) { margin-top: 0.75rem; }
     #panel.reviewing > :is(#odd, #select):not(.hidden) { margin-top: auto; }
@@ -778,7 +784,7 @@
     #toolbar { gap: 0.375rem; }
     #focus-btn { padding: 0 0.625rem; font-size: 0.8125rem; }
     #actions { gap: 0.375rem; }
-    #actions button { font-size: 0.9375rem; padding: 0 0.375rem; gap: 0.3rem; }
+    #actions button { font-size: 0.875rem; padding: 0 0.3rem; gap: 0.25rem; }
   }
 </style>
 {% endblock %}
@@ -911,7 +917,9 @@
         <button type="button" id="break-done">Done for today</button><button type="button" id="break-more">Keep going</button>
       </div>
       <div id="review" class="hidden" role="status" aria-live="polite" data-testid="review"></div>
+      <p id="submit-hint" class="hidden text-left text-xs text-gray-500 mb-2" data-testid="submit-hint"></p>
       <div class="space-y-2 hidden" id="ranks">
+        <p id="naming-instruction" class="text-xs text-gray-500 text-center" data-testid="naming-instruction">Stop at the rank you are sure of. Being sure beats guessing.</p>
         {% for rank, label in ranks %}
         <div class="rank-row relative" data-row="{{ rank }}">
           <label for="pick-{{ rank }}">{{ label }}</label>
@@ -930,7 +938,8 @@
         {% endfor %}
       </div>
       <div id="orient-panel" class="hidden" data-testid="mixed-orient-panel">
-        <p class="text-sm font-semibold text-gray-900 mb-2">Which aspect is shown?</p>
+        <p class="text-sm font-semibold text-gray-900 mb-0.5">Which aspect is shown?</p>
+        <p id="orient-tilted-summary" class="orient-tilted-summary" data-testid="mixed-orient-summary">Pick up to 3 angles.</p>
         <div class="orient-menu" data-testid="mixed-orient-menu">
           <div id="orient-choices" role="group" aria-label="Aspect choices">
             {% for key, label, hint in orientations %}
@@ -948,14 +957,12 @@
             {% endfor %}
           </div>
         </div>
-        <p id="orient-tilted-summary" class="orient-tilted-summary hidden" data-testid="mixed-orient-summary"></p>
       </div>
       <p id="rank-lock" class="rank-lock hidden" data-testid="rank-lock"><i class="fi fi-rr-lock"></i><span id="rank-lock-text"></span></p>
 
-      <p id="submit-hint" class="hidden text-center text-xs text-gray-500 mt-1" data-testid="submit-hint"></p>
       <div id="actions">
-        <button type="button" id="skip"><span id="skip-text">Skip</span><kbd class="kbd" title="Backspace">&#9003;</kbd><span id="skip-spin" class="loading-spinner loading-spinner-xs loading-spinner-current hidden" aria-hidden="true"></span></button>
-        <button type="button" id="back" aria-disabled="true" title="Last round (B)">Last<kbd class="kbd">B</kbd></button>
+        <button type="button" title="Skip (X)" id="skip"><span id="skip-text">Skip</span><kbd class="kbd" aria-hidden="true">X</kbd><span id="skip-spin" class="loading-spinner loading-spinner-xs loading-spinner-current hidden" aria-hidden="true"></span></button>
+        <button type="button" id="back" aria-disabled="true" title="Previous round (Backspace)"><span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd></button>
         <button type="button" id="submit" disabled><span id="submit-text">Submit</span><span id="submit-spin" class="loading-spinner loading-spinner-sm loading-spinner-current hidden" aria-hidden="true"></span><kbd class="kbd">Enter</kbd></button>
       </div>
     </div>
@@ -989,7 +996,7 @@
         <h2 class="font-semibold text-gray-900">How to play</h2>
       </div>
       <div class="p-5 text-gray-700 space-y-4 overflow-y-auto flex-1 min-h-0">
-        <p class="hidden" data-help-mode="orient">Tick 1 to 3 non-opposite camera angles of the beetle photo (or press keys 1 to 7), then <strong>Submit</strong>.</p>
+        <p class="hidden" data-help-mode="orient">Tick 1 to 3 non-opposite camera angles of the beetle photo (or press keys 1 to 6), then <strong>Submit</strong>. Use <strong>Flag</strong> if a photo does not show a beetle.</p>
         <p class="hidden" data-help-mode="classify">Name it as far as you're sure: subfamily, tribe, genus, species.</p>
         <p class="hidden" data-help-mode="pair">How related are <strong>A</strong> and <strong>B</strong>? Pick the lowest line you're sure of.</p>
         <p class="hidden" data-help-mode="odd">All but one share a name (bigger grids hide up to four). Select the ones that don't, at least as many as the question says, then <strong>Submit</strong>. The grid grows as you get better. A photo's corner button shows it whole, with its Flag.</p>
@@ -1577,10 +1584,59 @@
     }
     $("lb-count").textContent = "Photo " + (galleryAt + 1) + " of " + gallery.length + (p.aspect ? " · " + p.aspect : "");
   }
+  function taxonomyToBeetleNames(tax, fallbackResult) {
+    if (tax && tax.has_any && Array.isArray(tax.ranks)) {
+      const ranks = RANKS.map((rk) => {
+        const entry = tax.ranks.find((x) => x && x.rank === rk) || {};
+        const name = String(entry.name || "").trim();
+        const dots = tax.validated ? (name ? ["truth"] : []) : (Array.isArray(entry.dots) ? entry.dots : []);
+        const src = entry.source || (tax.validated ? "truth" : "");
+        const url = entry.url || (rk === "species" ? tax.species_url || "" : "");
+        return {
+          rank: rk,
+          name,
+          url,
+          source: src,
+          sure: entry.sure ?? null,
+          dots,
+          label: name ? (tax.validated ? "Validated ID" : (SOURCE_DOT[src] || tax.source_label || "")) : "",
+          columns: { ai: null, players: null },
+        };
+      });
+      return { validated: Boolean(tax.validated), source: tax.source || "", columns: [], ranks };
+    }
+    const sp = fallbackResult && String(fallbackResult.species_name || "").trim();
+    if (!sp) return null;
+    const ranks = RANKS.map((rk) => ({
+      rank: rk,
+      name: rk === "species" ? sp : "",
+      url: rk === "species" ? (fallbackResult.species_url || "") : "",
+      source: rk === "species" ? "truth" : "",
+      sure: null,
+      dots: rk === "species" ? ["truth"] : [],
+      label: rk === "species" ? "Validated ID" : "",
+      columns: { ai: null, players: null },
+    }));
+    return { validated: true, source: "truth", columns: [], ranks };
+  }
+  function resolveOrientReviewResult(rowId) {
+    if (viewingPreviousOrient && viewingPreviousOrient.rowId === rowId) return viewingPreviousOrient.result || null;
+    if (liveOrientReview && liveOrientReview.rowId === rowId) return liveOrientReview.result || null;
+    return null;
+  }
   function showLightboxNames(p) {
-    const names = lightboxReview && !lightboxReview.orientRowId
-      ? ((p && p.beetle) || (previous && (previous.beetles || [])[lightboxImage]))
-      : null;
+    if (lightboxReview && lightboxReview.orientRowId) {
+      const orientRes = resolveOrientReviewResult(lightboxReview.orientRowId);
+      const orientNames = taxonomyToBeetleNames(
+        lightboxReview.orientTaxonomy || (orientRes && orientRes.taxonomy) || null,
+        orientRes
+      );
+      $("lb-names").replaceChildren(...(orientNames ? [namesLabel(orientNames, null, true)] : []));
+      $("lb-names").classList.toggle("hidden", !orientNames);
+      $("lightbox").classList.toggle("with-names", !!orientNames);
+      return orientNames;
+    }
+    const names = lightboxReview && ((p && p.beetle) || (previous && (previous.beetles || [])[lightboxImage]));
     $("lb-names").replaceChildren(...(names ? [namesLabel(names, previous, true)] : []));
     $("lb-names").classList.toggle("hidden", !names);
     $("lightbox").classList.toggle("with-names", !!names);
@@ -1601,7 +1657,16 @@
   // Every photo of the beetle by default (#601): ``photos`` only to give them some other way; else they come from the
   // beetle on screen, or from the review the photo was opened from.
   function openLightbox(url, box, which, photos, review) {
-    lightboxReview = review || (MODE !== "orient" && (phase === "review" || phase === "next") ? (previous && previous.where) || null : null);
+    lightboxReview = review || (
+      (phase === "review" || phase === "next")
+        ? (MODE === "orient" && liveOrientReview
+            ? {
+                orientRowId: liveOrientReview.rowId,
+                orientTaxonomy: liveOrientReview.result ? liveOrientReview.result.taxonomy : null,
+              }
+            : (MODE !== "orient" ? (previous && previous.where) || null : null))
+        : null
+    );
     lightboxImage = which || 0;
     const from = lightboxReview && !lightboxReview.orientRowId
       ? (previous && (previous.images || [])[lightboxImage])
@@ -1663,7 +1728,15 @@
     if (e.key === "ArrowLeft") { e.preventDefault(); stepGallery(-1); }
     if (e.key === "ArrowRight") { e.preventDefault(); stepGallery(1); }
   });
-  $("lightbox").addEventListener("click", () => $("lightbox").classList.add("hidden"));
+  $("lightbox").addEventListener("click", (e) => {
+    if (e.target && e.target.closest && e.target.closest("a[href]")) return;
+    $("lightbox").classList.add("hidden");
+  });
+  if ($("lb-names")) {
+    $("lb-names").addEventListener("click", (e) => {
+      if (e.target && e.target.closest && e.target.closest("a[href]")) e.stopPropagation();
+    });
+  }
   // ---------- Flag photo modal: one canonical <dialog> for every Flag (photos in play, grid tiles, lightbox, review) ----------
   function reviewWhere() {
     const curLive = liveReview || previous;
@@ -1805,6 +1878,7 @@
     if (reduceMotion || !window.beetleConfetti) return;
     if (window.GameConfetti && window.GameConfetti.prepareCanvas) window.GameConfetti.prepareCanvas($("confetti"));
     window.beetleConfetti($("confetti"), kind || "validated", size, null, colour);
+    if (window.GameConfetti && window.GameConfetti.scheduleCleanup) window.GameConfetti.scheduleCleanup($("confetti"));
   }
 
   // ---------- the chip and the toasts: counts and celebrations, never the score ----------
@@ -2083,6 +2157,7 @@
     if (event.kind === "level" || event.kind === "badge") {
       if (window.GameConfetti && window.GameConfetti.prepareCanvas) window.GameConfetti.prepareCanvas($("confetti"));
       if (!reduceMotion && window.beetleConfetti) window.beetleConfetti($("confetti"), "level", 1, event.colour);
+      if (window.GameConfetti && window.GameConfetti.scheduleCleanup) window.GameConfetti.scheduleCleanup($("confetti"), 4000);
     } else if (event.kind === "goal" || event.kind === "milestone") {
       confetti("validated");
     }
@@ -2292,11 +2367,10 @@
         const ordered = ORIENT_CARDINAL_ORDER.filter((k) => orientPicks.includes(k)).map((k) => ORIENT_CARDINAL_LABELS[k]);
         summary.classList.remove("hidden");
         summary.textContent = "Tilted: " + ordered.join(" + ");
-        summary.classList.add("is-ready");
+        summary.classList.add("is-tilted-summary", "is-ready");
       } else {
-        summary.classList.add("hidden");
-        summary.classList.remove("is-ready");
-        summary.textContent = "";
+        summary.classList.remove("hidden", "is-tilted-summary", "is-ready");
+        summary.textContent = "Pick up to 3 angles.";
       }
     }
     updateSubmit();
@@ -2446,28 +2520,14 @@
       return;
     }
     const r = data.result;
-    const rv = $("review");
-    rv.replaceChildren();
-    const head = node("div", "rv-head");
-    const isOrientCommunity = r.consensus_source === "players" && (r.verdict === "right" || r.verdict === "partly");
-    const dot = node("span", "rv-verdict " + (r.verdict === "right" ? "right" : r.verdict === "wrong" ? "wrong" : r.verdict === "partly" ? "partly" : ""));
-    const orientColor = safeHsl(r.verdict_color);
-    if (isOrientCommunity) dot.style.backgroundColor = "#9333ea";
-    else if (orientColor) dot.style.backgroundColor = orientColor;
-    head.append(dot, node("span", "", r.headline || "Recorded"), pointsPill(r.points_text || "", r.points));
-    rv.append(head);
-    if (r.detail) rv.append(node("p", "rv-line", r.detail));
-    const meta = [];
-    if (r.choice_label) meta.push("Your pick: " + r.choice_label);
-    if (r.expected_label) meta.push((r.consensus_source === "players" ? "Community consensus: " : "Recorded aspect: ") + r.expected_label);
-    if (!r.taxonomy && r.species_name) meta.push(r.species_name);
-    if (meta.length) rv.append(node("p", "rv-line text-gray-500", meta.join(" · ")));
-    const taxBlock = buildTaxonomyBlock(r.taxonomy, true, "og-taxonomy");
-    if (taxBlock) rv.append(taxBlock);
-    rv.classList.remove("hidden");
-    $("panel").classList.add("reviewing");
     const orientImg = (item && item.images && item.images[0])
       || ((r.crop_small || r.crop_large) ? buildOrientImage(r) : null);
+    liveOrientReview = { rowId: String(r.id || orientRowId || ""), result: r, image: orientImg };
+    const orientCell = $("photos").querySelector(".cell");
+    if (orientCell) applyOrientTileReview(orientCell, r);
+    renderOrientReviewPanel(r, $("review"), false);
+    $("review").classList.remove("hidden");
+    $("panel").classList.add("reviewing");
     lastMixedReviewKind = "orient";
     pushMixedHistory({
       kind: "orient",
@@ -2477,6 +2537,111 @@
     });
     readyAt = performance.now() + MASH_GUARD_MS;
     setPhase("review");
+  }
+
+  let liveOrientReview = null;
+  function orientResultOverlay(r) {
+    const box = node("div", "rv-names is-orient");
+    box.dataset.testid = "og-photo-overlay";
+    const mainLabel = r.overlay_label || r.expected_label || "Unknown";
+    const dotKind = r.expected_label
+      ? (r.consensus_source === "players" ? "players" : "truth")
+      : "unknown";
+    const mainDot = node("span", "gtax-dot gtax-dot--" + dotKind);
+    mainDot.setAttribute("aria-hidden", "true");
+    box.append(node("span", "rv-orient-main", mainDot, node("span", "", mainLabel)));
+    const subParts = [];
+    if (r.expected_label) {
+      subParts.push(r.consensus_source === "players" ? "Community consensus" : "Recorded aspect");
+      if (r.verdict === "wrong" && r.choice_label) subParts.push("Your pick: " + r.choice_label);
+    } else if (r.choice_label) {
+      subParts.push("Your pick: " + r.choice_label);
+    } else {
+      subParts.push("In review");
+    }
+    if (subParts.length) {
+      box.append(node("span", "rv-orient-sub", subParts.join(" · ")));
+    }
+    return box;
+  }
+  function applyOrientTileReview(cellEl, r) {
+    if (!cellEl || !r) return;
+    cellEl.querySelectorAll(":scope > .rv-names").forEach((old) => old.remove());
+    cellEl.classList.remove("ring-right", "ring-wrong", "ring-partly", "ring-open", "names-off");
+    cellEl.style.removeProperty("--ring");
+    const isComm = r.consensus_source === "players" && (r.verdict === "right" || r.verdict === "partly");
+    const color = isComm ? "#9333ea" : safeHsl(r.verdict_color);
+    if (color) {
+      cellEl.classList.add(r.verdict === "wrong" ? "ring-wrong" : "ring-right");
+      cellEl.style.setProperty("--ring", color);
+    } else {
+      cellEl.classList.add(VERDICT_RING[r.verdict] || "ring-open");
+    }
+    cellEl.appendChild(orientResultOverlay(r));
+    cellEl.classList.add("has-names", "has-orient-review");
+    if (!cellEl.querySelector(".zoom-chip")) {
+      const whole = node("button", "zoom-chip rv-whole", node("i", "fi fi-rr-expand"));
+      whole.type = "button";
+      whole.dataset.testid = "review-whole-photo";
+      whole.setAttribute("aria-label", "Inspect specimen");
+      whole.title = "Inspect specimen (Q)";
+      whole.addEventListener("click", (e) => { e.stopPropagation(); openReviewPhoto(cellEl); });
+      cellEl.appendChild(whole);
+    }
+  }
+  function buildClickHint(singlePhoto, testid) {
+    const p = node(
+      "p",
+      "grv-click-hint",
+      node("i", "fi fi-rr-expand"),
+      node("span", "", singlePhoto ? "Click image to inspect taxonomy." : "Click an image to inspect taxonomy.")
+    );
+    p.dataset.testid = testid || "rv-click-hint";
+    return p;
+  }
+  function renderOrientReviewPanel(r, rv, useDl) {
+    rv.replaceChildren();
+    rv.append(node("div", "card-label rv-mode-label", "Aspect"));
+    const head = node("div", "rv-head");
+    const verdictCls = r.verdict === "right" ? "right" : r.verdict === "wrong" ? "wrong" : r.verdict === "partly" ? "partly" : "none";
+    const isOrientCommunity = r.consensus_source === "players" && (r.verdict === "right" || r.verdict === "partly");
+    const dot = node("span", "rv-verdict " + verdictCls);
+    const orientColor = safeHsl(r.verdict_color);
+    if (isOrientCommunity) dot.style.backgroundColor = "#9333ea";
+    else if (orientColor) dot.style.backgroundColor = orientColor;
+    dot.setAttribute("aria-hidden", "true");
+    head.append(dot, node("span", "", r.headline || "Recorded"));
+    if (r.points_text) head.append(pointsPill(r.points_text || "", r.points));
+    rv.append(head);
+    if (r.detail) rv.append(node("p", "rv-line", r.detail));
+    if (useDl) {
+      const dl = node("dl", "rv-orient-meta");
+      if (r.choice_label) {
+        dl.append(node("div", "rv-orient-row", node("dt", "", "Your pick"), node("dd", "", r.choice_label)));
+      }
+      const expLabel = r.expected_label
+        ? (r.consensus_source === "players" ? "Community consensus" : "Recorded aspect")
+        : "Recorded aspect";
+      const expDd = node("dd", "");
+      if (r.expected_label && (r.consensus_source === "players" || r.consensus_source === "truth")) {
+        expDd.append(node("span", "gtax-dot gtax-dot--" + r.consensus_source), " ");
+      }
+      expDd.append(r.expected_label || "Unknown");
+      dl.append(node("div", "rv-orient-row", node("dt", "", expLabel), expDd));
+      if (dl.childNodes.length) rv.append(dl);
+    } else {
+      const meta = [];
+      if (r.choice_label) meta.push("Your pick: " + r.choice_label);
+      if (r.expected_label) {
+        meta.push((r.consensus_source === "players" ? "Community consensus: " : "Recorded aspect: ") + r.expected_label);
+      } else {
+        meta.push("Recorded aspect: Unknown");
+      }
+      if (meta.length) rv.append(node("p", "rv-line text-gray-500", meta.join(" · ")));
+    }
+    if (r.expected !== "label") {
+      rv.append(buildClickHint(true, "og-click-hint"));
+    }
   }
 
   let lastMixedReviewKind = "";
@@ -2535,45 +2700,12 @@
     box.dataset.size = "1";
     if (entry.image) {
       const cell = reviewCell(entry.image, 0, 1, false);
+      applyOrientTileReview(cell, r);
       box.replaceChildren(cell);
     } else {
       box.replaceChildren();
     }
-    const rv = $("previous-review");
-    rv.replaceChildren();
-    const head = node("div", "rv-head");
-    const verdictCls = r.verdict === "right" ? "right" : r.verdict === "wrong" ? "wrong" : r.verdict === "partly" ? "partly" : "none";
-    const isOrientCommunity = r.consensus_source === "players" && (r.verdict === "right" || r.verdict === "partly");
-    const dot = node("span", "rv-verdict " + verdictCls);
-    const orientColor = safeHsl(r.verdict_color);
-    if (isOrientCommunity) dot.style.backgroundColor = "#9333ea";
-    else if (orientColor) dot.style.backgroundColor = orientColor;
-    dot.setAttribute("aria-hidden", "true");
-    head.append(dot, node("span", "", r.headline || "Recorded"));
-    if (r.points_text) {
-      head.append(pointsPill(r.points_text, r.points));
-    }
-    rv.append(head);
-    if (r.detail) rv.append(node("p", "rv-line", r.detail));
-    const dl = node("dl", "rv-orient-meta");
-    if (r.choice_label) {
-      dl.append(node("div", "rv-orient-row", node("dt", "", "Your pick"), node("dd", "", r.choice_label)));
-    }
-    if (r.expected_label) {
-      const expLabel = r.consensus_source === "players" ? "Community consensus" : "Recorded aspect";
-      const expDd = node("dd", "");
-      if (r.consensus_source === "players" || r.consensus_source === "truth") {
-        expDd.append(node("span", "gtax-dot gtax-dot--" + r.consensus_source), " ");
-      }
-      expDd.append(r.expected_label);
-      dl.append(node("div", "rv-orient-row", node("dt", "", expLabel), expDd));
-    }
-    if (!r.taxonomy && r.species_name) {
-      dl.append(node("div", "rv-orient-row", node("dt", "", "Species"), node("dd", "", node("em", "", r.species_name))));
-    }
-    if (dl.childNodes.length) rv.append(dl);
-    const prevTaxBlock = buildTaxonomyBlock(r.taxonomy, true, "og-taxonomy");
-    if (prevTaxBlock) rv.append(prevTaxBlock);
+    renderOrientReviewPanel(r, $("previous-review"), true);
     $("previous").classList.remove("hidden");
     if ($("previous-side")) $("previous-side").scrollTop = 0;
     return true;
@@ -2735,6 +2867,7 @@
       shownAt = Date.now();
       show("stage");
       if (!wireExtraCard(kind, data.card)) return false;
+      document.dispatchEvent(new CustomEvent("game:item-shown"));
       return true;
     } catch (_err) {
       extraExhausted[kind] = true;
@@ -3126,7 +3259,7 @@
     });
     return out;
   }
-  function buildTaxonomyPopNodes(entries, targetRank) {
+  function buildTaxonomyPopNodes(entries, targetRank, lineageUrls) {
     const head = document.createElement("div");
     head.className = "select-tax-head";
     head.textContent = "Taxonomy from subfamily";
@@ -3141,7 +3274,20 @@
       dt.textContent = RANK_TITLE[entry.rank] || entry.rank;
       const dd = document.createElement("dd");
       dd.className = "select-tax-name";
-      dd.append(buildTaxonWord(entry.name, entry.rank));
+      const rawUrl = lineageUrls && lineageUrls[entry.rank] ? lineageUrls[entry.rank] : "";
+      const href = rawUrl && typeof safeTaxUrl === "function" ? safeTaxUrl(rawUrl) : "";
+      if (href) {
+        const a = document.createElement("a");
+        a.className = "gtax-link";
+        a.href = href;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.append(buildTaxonWord(entry.name, entry.rank));
+        a.addEventListener("click", (e) => e.stopPropagation());
+        dd.append(a);
+      } else {
+        dd.append(buildTaxonWord(entry.name, entry.rank));
+      }
       row.append(dt, dd);
       list.append(row);
     });
@@ -3286,7 +3432,7 @@
       pop.setAttribute("role", "region");
       pop.setAttribute("aria-label", "Taxonomic lineage");
       pop.dataset.testid = "previous-select-taxonomy-pop";
-      pop.append(...buildTaxonomyPopNodes(entries, rank));
+      pop.append(...buildTaxonomyPopNodes(entries, rank, grid.lineage_urls || null));
       wrap.append(line, pop);
     } else {
       line.append("Select every ", buildTaxonWord(target, rank));
@@ -3704,6 +3850,7 @@
   }
   function endReview() {
     liveReview = null;
+    liveOrientReview = null;
     $("review").classList.add("hidden");
     $("review").replaceChildren();
     $("panel").classList.remove("reviewing");
@@ -3742,7 +3889,24 @@
     el.append(...kids.filter((k) => k !== null && k !== undefined && k !== ""));
     return el;
   }
-  const taxonName = (name, rank) => node(rank === "genus" || rank === "species" ? "em" : "span", "", name);
+  const REVIEW_MODE_LABELS = {
+    classify: "Naming",
+    pair: "Similarity",
+    odd: "Odd One Out",
+    select: "Find Them All",
+    orient: "Aspect",
+  };
+  function taxonName(name, rank, url) {
+    const inner = node(rank === "genus" || rank === "species" ? "em" : "span", "", name);
+    const href = url ? safeTaxUrl(url) : "";
+    if (!href) return inner;
+    const a = node("a", "rv-taxon-link", inner);
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.addEventListener("click", (e) => e.stopPropagation());
+    return a;
+  }
   const pts = (n) => {
     const raw = Number(n) || 0;
     const abs = Math.round(Math.abs(raw) * 10) / 10;
@@ -3893,9 +4057,10 @@
         rk.dots.forEach((d) => rd.append(node("span", "gtax-dot gtax-dot--" + d)));
         dd.append(rd);
       }
-      if (rk.rank === "species" && safeUrl) {
-        const a = node("a", "gtax-link", node("i", "", rk.name));
-        a.href = safeUrl;
+      const rkUrl = safeTaxUrl(rk.url || (rk.rank === "species" ? safeUrl : ""));
+      if (rkUrl) {
+        const a = node("a", "gtax-link", rk.italic ? node("i", "", rk.name) : rk.name);
+        a.href = rkUrl;
         a.target = "_blank";
         a.rel = "noopener";
         dd.append(a);
@@ -3913,52 +4078,6 @@
     if (!dl.childNodes.length) return null;
     wrap.append(dl);
     return wrap;
-  }
-  function buildGridTaxonomyDetails(review) {
-    if (!review || !review.grid || !Array.isArray(review.beetles)) return null;
-    const rows = [];
-    review.beetles.forEach((b, i) => {
-      if (!b || !Array.isArray(b.ranks)) return;
-      const filled = b.ranks.filter((rk) => rk && rk.name);
-      const li = node("li", "gtax-grid-item");
-      li.append(node("span", "gtax-grid-num", "#" + (i + 1)));
-      const lineage = node("span", "gtax-grid-lineage");
-      if (!filled.length) {
-        lineage.append(node("span", "text-gray-500", "Not named yet"));
-      } else {
-        const deepest = filled[filled.length - 1];
-        const dots = b.validated ? ["truth"] : (deepest.dots || (deepest.source ? [deepest.source] : []));
-        if (dots.length) {
-          const dWrap = node("span", "gtax-inline-dots");
-          dots.forEach((d) => {
-            const dot = node("span", "gtax-dot gtax-dot--" + d);
-            const lbl = SOURCE_DOT[d] || "ID";
-            dot.title = lbl;
-            dot.setAttribute("aria-label", lbl);
-            dWrap.append(dot);
-          });
-          lineage.append(dWrap);
-        }
-        filled.forEach((rk, idx) => {
-          if (idx) lineage.append(" · ");
-          lineage.append(taxonName(rk.name, rk.rank));
-        });
-        if (!b.validated && deepest.sure != null && deepest.source) {
-          lineage.append(node("span", "gtax-sure gtax-sure--" + deepest.source, deepest.sure + "%"));
-        }
-      }
-      li.append(lineage);
-      rows.push(li);
-    });
-    if (!rows.length) return null;
-    const details = document.createElement("details");
-    details.className = "gtax-grid-details";
-    details.dataset.testid = "rv-grid-taxonomy";
-    if (rows.length <= 9) details.open = true;
-    const sum = node("summary", "", node("span", "", "Full taxonomy (" + rows.length + ")"), node("i", "fi fi-rr-angle-small-down"));
-    const ul = node("ul", "gtax-grid-list", ...rows);
-    details.append(sum, ul);
-    return details;
   }
 
   function renderReview(r, holder) {
@@ -4006,8 +4125,19 @@
     const prevSelectPrompt = holder && holder.id === "previous-review" && r && r.mode === "select" && r.grid && r.grid.target
       ? [buildReviewSelectPrompt(r.grid)]
       : [];
-    const gridTax = !r.skipped && !r.held ? buildGridTaxonomyDetails(r) : null;
-    holder.replaceChildren(...prevSelectPrompt, head, ...(line.length ? [node("p", "rv-line", ...line)] : []), ...voted, ...(gridTax ? [gridTax] : []));
+    const modeTitle = REVIEW_MODE_LABELS[r.mode] || "";
+    const modeLabel = modeTitle ? [node("div", "card-label rv-mode-label", modeTitle)] : [];
+    const clickHint = !r.skipped && !r.held
+      ? [buildClickHint(r.mode === "classify" || r.mode === "orient", "rv-click-hint")]
+      : [];
+    holder.replaceChildren(
+      ...modeLabel,
+      ...prevSelectPrompt,
+      head,
+      ...(line.length ? [node("p", "rv-line", ...line)] : []),
+      ...voted,
+      ...clickHint
+    );
   }
 
   // Where a name comes from, as a coloured dot (#569): green validated, blue IBBI-AI, purple the players, glowing
@@ -4037,7 +4167,7 @@
   function classifyLine(c) {
     if (c.truth) {
       const wrong = c.ranks.filter((r) => r.yours && (r.state === "wrong" || r.state === "after"));
-      return wrong.length ? ["You said ", ...joinDots(wrong.map((r) => [taxonName(r.yours, r.rank), " ", tick(false, "", "not correct")]))] : [];
+      return wrong.length ? ["You said ", ...joinDots(wrong.map((r) => [taxonName(r.yours, r.rank, r.yours_url), " ", tick(false, "", "not correct")]))] : [];
     }
     const players = c.ranks.map((r) => r.players);
     const bits = [sourceSays(playersDot(players.some((v) => v && v.experts)), "Players", verdictOf(players), true),
@@ -4055,9 +4185,9 @@
     return joinDots(bits);
   }
 
-  // Odd One Out and Find Them All: the grid's one line from game_answer_review._explain, text and names ({name, rank})
+  // Odd One Out and Find Them All: the grid's one line from game_answer_review._explain, text and names ({name, rank, url})
   function parts(list) {
-    return list.map((p) => typeof p === "string" ? p : taxonName(p.name, p.rank));
+    return list.map((p) => typeof p === "string" ? p : taxonName(p.name, p.rank, p.url));
   }
 
   // The marks on the grid tiles (live, or under Back): the colours, each tile's number and points
@@ -4273,7 +4403,7 @@
         const splitRow = (src, isTop) => {
           const view = views[src];
           const dotKind = src === "players" && view.experts ? "expert" : src;
-          const nm = node("span", "nm nm-" + src + (isTop && r.rank === shared ? " shared" : ""), taxonName(view.name, r.rank));
+          const nm = node("span", "nm nm-" + src + (isTop && r.rank === shared ? " shared" : ""), taxonName(view.name, r.rank, view.url));
           nm.title = r.rank + ": " + view.name + " (" + ID_COLUMN[src] + ")";
           const rowRk = isTop ? rk : node("span", full ? "rk" : "rka");
           if (!isTop) rowRk.setAttribute("aria-hidden", "true");
@@ -4287,7 +4417,7 @@
         return;
       }
       const name = r.name;   // in full, the species with its whole genus (round 7)
-      const nm = name ? node("span", "nm" + (r.rank === shared ? " shared" : ""), taxonName(name, r.rank)) : node("span", "nm none", "—");
+      const nm = name ? node("span", "nm" + (r.rank === shared ? " shared" : ""), taxonName(name, r.rank, r.url)) : node("span", "nm none", "—");
       nm.title = r.rank + ": " + (r.name || "not known") + (r.label ? " (" + r.label + ")" : "");
       const dots = name ? (r.dots || []).map(sourceDot) : [];
       const idType = name && r.label && !cols.length ? node("span", "idl", r.label) : null;   // no repeat under the headings
@@ -4310,7 +4440,7 @@
       box.append(node("span", "rv-unnamed", node("span", "nm none", "Not named yet")));
       return box;
     }
-    const line = node("span", "", node("span", "nm", taxonName(r.name, rank)));
+    const line = node("span", "", node("span", "nm", taxonName(r.name, rank, r.url)));
     line.title = rank + ": " + r.name + (b.validated ? " (validated)" : "");
     if (!b.validated && SURE_BY[r.source]) line.prepend(sourceDot(r.source));
     if (!b.validated && r.sure != null && SURE_BY[r.source]) {
@@ -4354,6 +4484,11 @@
       if (oim) openLightbox(oim.url, oim.box || null, 0, galleryOf(oim), { orientRowId: viewingPreviousOrient.rowId });
       return;
     }
+    if (liveOrientReview && c && c.closest && c.closest("#photos")) {
+      const oim = liveOrientReview.image;
+      if (oim) openLightbox(oim.url, oim.box || null, 0, galleryOf(oim), { orientRowId: liveOrientReview.rowId });
+      return;
+    }
     const i = [...c.parentElement.querySelectorAll(".cell")].indexOf(c), im = previous && (previous.images || [])[i];
     if (im) openLightbox(im.url, im.box, i, null, previous.where);
   }
@@ -4365,14 +4500,15 @@
     box.addEventListener("contextmenu", (e) => { if (e.target.closest(".cell.has-names")) e.preventDefault(); });
     box.addEventListener("click", (e) => {
       const c = e.target.closest(".cell.has-names");
-      if (!c || e.target.closest("button:not(.frame)")) return;
+      if (!c || e.target.closest("button:not(.frame), a[href]")) return;
       e.stopPropagation();
       e.preventDefault();
-      if (!previous) return;
+      if (!previous && !liveOrientReview && !viewingPreviousOrient) return;
       if (byMouse) openReviewPhoto(c);
       else c.classList.toggle("names-off");
     }, true);
     window.onLongPress(box, ".cell.has-names", (c) => { if (previous) openReviewPhoto(c); });
+    window.onLongPress(box, ".cell.has-orient-review", (c) => { if (!previous && (liveOrientReview || viewingPreviousOrient)) openReviewPhoto(c); });
   }
   reviewPhotos($("photos"));
   reviewPhotos($("previous-photos"));
@@ -4675,7 +4811,9 @@
   document.querySelectorAll("select[data-rank]").forEach((s) => { selects[s.dataset.rank] = s; });
   let pick = { subfamily: "", tribe: "", genus: "", species: "" };
   const optionCache = new Map();
+  let tribeInfo = {};
   let genusInfo = {};
+  let speciesInfo = {};
 
   async function options(rank, parents) {
     const params = new URLSearchParams(Object.assign({ rank }, parents));
@@ -4688,29 +4826,48 @@
   }
 
   const FIND_MIN = 0;   // every list gets its own search box, whatever its length
-  const listed = {};     // rank -> [{value, label}] as last shown in that list
+  const FIND_RENDER_LIMIT = 150;
+  const NATIVE_OPTION_CAP = 500;
+  const listed = {};     // rank -> [{key, value, label, subfamily, tribe, genus}] as last shown in that list
 
   function fill(rank, opts, value, labelFn) {
     const select = selects[rank];
-    listed[rank] = opts.map((o) => ({ value: o.value, label: labelFn ? labelFn(o) : o.value }));
+    listed[rank] = opts.map((o) => ({
+      key: o._key !== undefined ? o._key : o.value,
+      value: o.value,
+      label: labelFn ? labelFn(o) : o.value,
+      subfamily: o.subfamily || "",
+      tribe: o.tribe || "",
+      genus: o.genus || "",
+    }));
     select.innerHTML = "";
+    const target = document.createDocumentFragment ? document.createDocumentFragment() : select;
     const none = document.createElement("option");
     none.value = "";
-    none.textContent = opts.length ? "Not sure" : (rank === "species" ? "Pick a genus first" : "—");
-    select.appendChild(none);
-    opts.forEach((o) => {
+    none.textContent = opts.length ? "Not sure" : "-";
+    target.appendChild(none);
+    let nativeOpts = opts.length > NATIVE_OPTION_CAP ? opts.slice(0, NATIVE_OPTION_CAP) : opts;
+    if (value && opts.length > NATIVE_OPTION_CAP && !nativeOpts.some((o) => (o._key !== undefined ? o._key : o.value) === value)) {
+      const selectedOpt = opts.find((o) => (o._key !== undefined ? o._key : o.value) === value);
+      if (selectedOpt) nativeOpts = nativeOpts.concat([selectedOpt]);
+    }
+    nativeOpts.forEach((o) => {
       const el = document.createElement("option");
-      el.value = o.value;
+      el.value = o._key !== undefined ? o._key : o.value;
       el.textContent = labelFn ? labelFn(o) : o.value;
-      select.appendChild(el);
+      target.appendChild(el);
     });
+    if (target !== select) select.appendChild(target);
     select.value = value;
     select.disabled = !opts.length;
     const row = select.closest(".rank-row");
     row.classList.toggle("has-value", !!value);
     row.classList.toggle("is-disabled", !opts.length);
     row.classList.toggle("findable", opts.length > FIND_MIN);
-    if (finding === rank && opts.length <= FIND_MIN) closeFinder();
+    if (finding === rank) {
+      if (opts.length <= FIND_MIN) closeFinder();
+      else renderFinder();
+    }
   }
 
   // Reload every list for the current picks. The token drops stale responses.
@@ -4721,37 +4878,73 @@
     try {
       const [subfamilies, tribes, genera, species] = await Promise.all([
         options("subfamily", {}),
-        pick.subfamily ? options("tribe", { subfamily: pick.subfamily }) : Promise.resolve([]),
+        options("tribe", { subfamily: pick.subfamily }),
         options("genus", { subfamily: pick.subfamily, tribe: pick.tribe }),
-        pick.genus ? options("species", { genus: pick.genus }) : Promise.resolve([]),
+        options("species", { subfamily: pick.subfamily, tribe: pick.tribe, genus: pick.genus }),
       ]);
       if (token !== renderToken) return;
+      tribeInfo = {};
+      tribes.forEach((t) => { tribeInfo[t.value] = t; });
       genusInfo = {};
       genera.forEach((g) => { genusInfo[g.value] = g; });
+      speciesInfo = {};
+      const speciesKey = (o) => (pick.genus ? o.value : (o.genus ? o.genus + "\t" + o.value : o.value));
+      const speciesOpts = species.map((s) => {
+        const key = speciesKey(s);
+        speciesInfo[key] = s;
+        return Object.assign({}, s, { _key: key });
+      });
       fill("subfamily", subfamilies, pick.subfamily);
       fill("tribe", tribes, pick.tribe);
       fill("genus", genera, pick.genus);
-      fill("species", species, pick.species, (o) => pick.genus + " " + o.value);
+      fill("species", speciesOpts, pick.species, (o) => {
+        const g = o.genus || pick.genus;
+        return g ? g + " " + o.value : o.value;
+      });
     } catch (e) {
       showError(e.message);
     }
     updateSubmit();
   }
 
+  function applyPick(rank, rawVal, opt) {
+    if (busy || RANKS.indexOf(rank) > RANKS.indexOf(rankCap)) return;
+    if (rank === "subfamily") {
+      pick = { subfamily: rawVal, tribe: "", genus: "", species: "" };
+    } else if (rank === "tribe") {
+      const info = opt || tribeInfo[rawVal];
+      pick = rawVal && info && info.subfamily
+        ? { subfamily: info.subfamily, tribe: rawVal, genus: "", species: "" }
+        : { subfamily: pick.subfamily, tribe: rawVal, genus: "", species: "" };
+    } else if (rank === "genus") {
+      const info = opt || genusInfo[rawVal];
+      pick = rawVal && info
+        ? { subfamily: info.subfamily || "", tribe: info.tribe || "", genus: rawVal, species: "" }
+        : { subfamily: pick.subfamily, tribe: pick.tribe, genus: rawVal, species: "" };
+    } else if (rank === "species") {
+      if (!rawVal) {
+        pick = Object.assign({}, pick, { species: "" });
+      } else {
+        const info = opt || speciesInfo[rawVal];
+        if (info && info.genus) {
+          pick = {
+            subfamily: info.subfamily || "",
+            tribe: info.tribe || "",
+            genus: info.genus,
+            species: info.value,
+          };
+        } else {
+          pick = Object.assign({}, pick, { species: rawVal });
+        }
+      }
+    }
+    renderPickers();
+  }
+
   Object.entries(selects).forEach(([rank, select]) => {
     select.addEventListener("change", () => {
       if (busy) { select.value = pick[rank]; return; }   // locked in after Submit
-      const v = select.value;
-      if (rank === "subfamily") pick = { subfamily: v, tribe: "", genus: "", species: "" };
-      if (rank === "tribe") pick = { subfamily: pick.subfamily, tribe: v, genus: "", species: "" };
-      if (rank === "genus") {
-        const info = genusInfo[v];
-        pick = v && info
-          ? { subfamily: info.subfamily, tribe: info.tribe, genus: v, species: "" }
-          : { subfamily: pick.subfamily, tribe: pick.tribe, genus: v, species: "" };
-      }
-      if (rank === "species") pick = Object.assign({}, pick, { species: v });
-      renderPickers();
+      applyPick(rank, select.value, null);
     });
   });
 
@@ -4761,46 +4954,82 @@
   function findParts(rank) {
     return { row: selects[rank].closest(".rank-row"), input: document.querySelector(`[data-find="${rank}"]`), list: $("find-" + rank) };
   }
+  function findMatchScore(o, q, tokens) {
+    const val = (o.value || "").toLowerCase();
+    const lbl = (o.label || "").toLowerCase();
+    if (val.startsWith(q)) return 0;
+    if (lbl.startsWith(q)) return 1;
+    if (lbl.includes(" " + q)) return 2;
+    if (lbl.includes(q)) return 3;
+    if (tokens.length > 1 && tokens.every((tok) => lbl.includes(tok))) return 4;
+    return -1;
+  }
   function renderFinder() {
     if (!finding) return;
     const { input, list } = findParts(finding);
     const q = input.value.trim().toLowerCase();
-    const matches = (listed[finding] || []).filter((o) => !q || o.label.toLowerCase().includes(q));
-    findActive = Math.min(findActive, Math.max(0, matches.length - 1));
+    const all = listed[finding] || [];
+    let matches;
+    if (!q) {
+      matches = all;
+    } else {
+      const tokens = q.split(/\s+/).filter(Boolean);
+      const scored = [];
+      all.forEach((o, idx) => {
+        const score = findMatchScore(o, q, tokens);
+        if (score >= 0) scored.push({ o, score, idx });
+      });
+      scored.sort((a, b) => a.score - b.score || a.idx - b.idx);
+      matches = scored.map((entry) => entry.o);
+    }
+    const shown = matches.slice(0, FIND_RENDER_LIMIT);
+    findActive = Math.min(findActive, Math.max(0, shown.length - 1));
     list.innerHTML = "";
-    if (!matches.length) {
+    if (!shown.length) {
       const li = document.createElement("li");
       li.className = "none";
       li.textContent = "No matches in this list";
       list.appendChild(li);
     }
-    matches.forEach((o, i) => {
+    const highlightTerm = q ? (q.split(/\s+/).filter(Boolean)[0] || q) : "";
+    shown.forEach((o, i) => {
       const li = document.createElement("li");
       const btn = document.createElement("button");
       btn.type = "button";
       btn.setAttribute("role", "option");
-      btn.dataset.value = o.value;
+      btn.setAttribute("aria-selected", i === findActive ? "true" : "false");
+      btn.dataset.value = o.key;
       if (i === findActive) btn.classList.add("active");
-      const at = q ? o.label.toLowerCase().indexOf(q) : -1;
+      const lower = o.label.toLowerCase();
+      const term = q && lower.includes(q) ? q : highlightTerm;
+      const at = term ? lower.indexOf(term) : -1;
       if (at >= 0) {
         const mark = document.createElement("mark");
-        mark.textContent = o.label.slice(at, at + q.length);
-        btn.append(o.label.slice(0, at), mark, o.label.slice(at + q.length));
+        mark.textContent = o.label.slice(at, at + term.length);
+        btn.append(o.label.slice(0, at), mark, o.label.slice(at + term.length));
       } else {
         btn.textContent = o.label;
       }
       btn.addEventListener("mousedown", (e) => e.preventDefault());   // keep focus in the box until the pick lands
-      btn.addEventListener("click", () => choose(finding, o.value));
+      btn.addEventListener("click", () => choose(finding, o));
       li.appendChild(btn);
       list.appendChild(li);
     });
+    if (matches.length > shown.length) {
+      const more = document.createElement("li");
+      more.className = "none";
+      more.textContent = "Showing first " + shown.length + " of " + matches.length + " matches. Type to narrow.";
+      list.appendChild(more);
+    }
   }
   function openFinder(rank, text) {
     if (busy) return;
+    const row = selects[rank] && selects[rank].closest(".rank-row");
+    if (!row || row.classList.contains("locked") || !row.classList.contains("findable")) return;
     if (finding && finding !== rank) closeFinder();
     finding = rank;
     findActive = 0;
-    const { row, input, list } = findParts(rank);
+    const { input, list } = findParts(rank);
     row.classList.add("finding");
     list.classList.remove("hidden");
     input.setAttribute("aria-expanded", "true");
@@ -4818,11 +5047,12 @@
     input.value = "";
     finding = null;
   }
-  function choose(rank, value) {
+  function choose(rank, optOrVal) {
     closeFinder();
+    const isObj = optOrVal && typeof optOrVal === "object";
+    const key = isObj ? (optOrVal.key !== undefined ? optOrVal.key : optOrVal.value) : optOrVal;
     const select = selects[rank];
-    select.value = value;
-    select.dispatchEvent(new Event("change"));
+    applyPick(rank, key, isObj ? optOrVal : null);
     select.focus();
   }
   document.querySelectorAll("[data-open-find]").forEach((btn) => {
@@ -4977,13 +5207,16 @@
     return MODE === "classify" ? Object.assign({}, pick) : { pair_answer: pairChoice };
   }
 
-  // Why Submit is still off (#play-submit): a disabled button with no reason given is a dead end
+  // Prompt-adjacent instruction line shown while answering each mode (hidden on review and in orient, which renders its own)
   function submitHint() {
-    if (MODE === "classify") return "Pick a subfamily first";
-    if (MODE === "pair") return "Pick how closely related";
-    if (MODE === "orient") return "Pick 1 to 3 angles";
-    if (MODE === "odd") return "Pick at least " + (oddWant > 1 ? oddWant : "one");
-    if (MODE === "select") return "Select at least one";
+    if (MODE === "classify") {
+      if (rankCap === "subfamily") return "Pick a subfamily first.";
+      return "Pick any rank.";
+    }
+    if (MODE === "pair") return "Pick how closely related.";
+    if (MODE === "orient") return "";
+    if (MODE === "odd") return "Pick at least " + (oddWant > 1 ? oddWant : "one") + ".";
+    if (MODE === "select") return "Pick all that match.";
     return "";
   }
 
@@ -5004,12 +5237,13 @@
     const waitingSkip = waitingNext && skipBusy;
     if ($("skip-spin")) $("skip-spin").classList.toggle("hidden", !waitingSkip);
     if ($("skip")) $("skip").setAttribute("aria-busy", waitingSkip ? "true" : "false");
-    // While answering, its line stays when there is nothing to say (a pick made, the photos still coming), so the
-    // photos above never move as it comes and goes; on the review it is gone
-    const hint = !onReview && !busy && !ready ? submitHint() : "";
+    // While answering, its line stays when there is nothing to say (e.g. while busy), so the
+    // photos above never move; on the review (or in orient, which shows its own line below the prompt) it is gone
+    const hideHint = onReview || MODE === "orient";
+    const hint = !hideHint && !busy ? submitHint() : "";
     $("submit-hint").textContent = hint || "\u00a0";
-    $("submit-hint").classList.toggle("hidden", onReview);
-    $("submit-hint").classList.toggle("invisible", !onReview && !hint);
+    $("submit-hint").classList.toggle("hidden", hideHint);
+    $("submit-hint").classList.toggle("invisible", !hideHint && !hint);
   }
 
   function resetAnswer() {
@@ -5075,12 +5309,12 @@
   //   arrows                     WASD
   //   Up/Down: rank or line      W/S: rank or line
   //   Left/Right: change it      A/D: change it
-  //   Enter or Space: Submit, then Next (on the review)    Backspace (or Delete, End, X): Skip    Ctrl (or B, Z): Back, your last beetle
+  //   Enter or Space: Submit, then Next (on the review)    X (or Delete, End): Skip    Backspace (or Z, tap Ctrl): Previous round
   //   Home (or Q, V): whole photo    Page Up (or E, L): Lighting    Page Down (or R): Flag    Esc: close, or exit
-  // A letter typed on a focused list still searches it (the lists keep their own keys). Backspace is the game's only
-  // away from the form fields: in a search box and on a list it still deletes a letter. Tab is never the game's: it
-  // always moves between the buttons (owner), so Back is a tap of Ctrl (owner's choice), or B or Z. Ctrl counts only
-  // when it is let go with no other key pressed meanwhile, so Ctrl+C and the other shortcuts are untouched.
+  // A letter typed on a focused list still searches it (the lists keep their own keys). Backspace only triggers Previous
+  // away from form fields: in a search box and on a list it still deletes a letter. Tab is never the game's: it
+  // always moves between the buttons (owner), while Ctrl counts only when released with no other key pressed meanwhile,
+  // so Ctrl+C and other shortcuts are untouched.
   function isTyping(el) {
     if (!el) return false;
     if (el.isContentEditable || el.tagName === "TEXTAREA") return true;
@@ -5109,11 +5343,11 @@
   }
   const KEYS = {
     up: ["ArrowUp", "w"], down: ["ArrowDown", "s"], left: ["ArrowLeft", "a"], right: ["ArrowRight", "d"],
-    next: ["Enter", " "], skip: ["Backspace", "Delete", "End", "x"], back: ["b", "z"],
+    next: ["Enter", " "], skip: ["Delete", "End", "x"], back: ["Backspace", "z"],
     photo: ["Home", "q", "v"], light: ["PageUp", "e", "l"], report: ["PageDown", "r"],
   };
   const is = (name, key) => KEYS[name].includes(key);
-  // Ctrl on its own, tapped and let go: Back (or close Back again), as B and Z do
+  // Ctrl on its own, tapped and let go: Previous (or close Previous again), as Backspace and Z do
   let ctrlAlone = false;
   document.addEventListener("keydown", (e) => { ctrlAlone = e.key === "Control" && !e.repeat ? true : (e.key === "Control" && ctrlAlone); }, true);
   document.addEventListener("keyup", (e) => {

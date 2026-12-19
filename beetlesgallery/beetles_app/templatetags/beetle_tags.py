@@ -330,20 +330,32 @@ def nav_home_active(context):
 @register.simple_tag(takes_context=True)
 def site_menu(context):
     """The sections in the side menus and on the home page, in order: {"key", "label", "icon", "url", "classes", "blurb", "active", "tabs"}."""
-    from ..site_sections import find, label, menu_sections, section_menu_tabs, section_url
+    from django.urls import reverse
+    from ..site_sections import SECTIONS, find, label, may_open, section_menu_tabs, visible_tabs
     path = _path(context)
     current, _ = find(path)
     user = _user(context)
-    return [{
-        "key": section.key,
-        "label": label(section, context.get("game_name")),
-        "icon": section.icon,
-        "url": section_url(section, user),
-        "blurb": section.blurb,
-        "classes": ACTIVE if current is section else INACTIVE,
-        "active": current is section,
-        "tabs": section_menu_tabs(section, user, path, context),
-    } for section in menu_sections(user)]
+    signed_in = bool(getattr(user, "is_authenticated", False))
+    game_name = context.get("game_name")
+    items = []
+    for section in SECTIONS:
+        if not section.in_menu or not may_open(user, section):
+            continue
+        tabs = visible_tabs(section, user)
+        if signed_in and not tabs:
+            continue
+        landing_tab = tabs[0] if tabs else section.tabs[0]
+        items.append({
+            "key": section.key,
+            "label": label(section, game_name),
+            "icon": section.icon,
+            "url": reverse(landing_tab.url_name),
+            "blurb": section.blurb,
+            "classes": ACTIVE if current is section else INACTIVE,
+            "active": current is section,
+            "tabs": section_menu_tabs(section, user, path, context, tabs=tabs),
+        })
+    return items
 
 
 @register.simple_tag(takes_context=True)

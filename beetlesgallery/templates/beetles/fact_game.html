@@ -64,10 +64,10 @@
   <div class="fg-toolbar" data-testid="fg-toolbar">
     {% include "beetles/includes/game_mode_picker.html" with current_mode="source" %}
     {% if available %}
-    <button type="button" id="fg-back-btn" data-testid="fg-back" class="fg-back-btn" disabled aria-controls="fg-previous-dialog" title="Last round (B)">
+    <button type="button" id="fg-back-btn" data-testid="fg-back" class="fg-back-btn" disabled aria-controls="fg-previous-dialog" title="Previous round (Backspace)">
       <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
-      <span>Last</span>
-      <kbd class="kbd" aria-hidden="true">B</kbd>
+      <span>Previous</span>
+      <kbd class="kbd" aria-hidden="true">&#9003;</kbd>
     </button>
     <button type="button" id="fg-focus-btn" data-testid="fg-focus-btn" class="fg-focus-btn{% if focus_summary %} fg-focus-btn-active{% endif %}" aria-haspopup="dialog" aria-controls="fg-focus-dialog" title="Focus on a fact type or beetle group">
       <i class="fi fi-rr-bullseye" aria-hidden="true"></i>
@@ -192,6 +192,7 @@
   {% include "beetles/includes/game_exit_modal.html" %}
 </div>
 <canvas id="confetti" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:120"></canvas>
+{% include "beetles/includes/game_tour.html" %}
 {% endblock %}
 
 {% block extra_js %}

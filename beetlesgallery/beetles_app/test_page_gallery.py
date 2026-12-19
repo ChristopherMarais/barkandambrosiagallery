@@ -198,7 +198,10 @@ class LandingPageTests(GalleryTestCase):
         self.assertEqual(response.context["scientific_publications_count"], 0)
         html = response.content.decode()
         self.assertIn('data-testid="home-stat-cited-records"', html)
-        self.assertIn('data-testid="home-stat-publications"', html)
+        self.assertIn('data-testid="home-stat-sources"', html)
+        self.assertIn("Scientific Sources", html)
+        self.assertNotIn("Scientific Publications", html)
+        self.assertNotIn("Type Specimens", html)
 
     def test_deleted_images_are_not_counted(self):
         self.brazil.image_asset.delete()

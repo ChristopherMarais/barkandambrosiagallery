@@ -249,6 +249,8 @@ CURATOR_AREAS = [BOXES, ANNOTATE, VALIDATE, AI_RECOMMEND, UPLOAD, UPDATE, INTERA
 # cache. The cache is cleared when one changes (models.py); the short life covers a clearing that did not get through.
 DEFAULTS_CACHE_KEY = "access:defaults:v1"
 DEFAULTS_CACHE_SECONDS = 60
+PERSON_CACHE_PREFIX = "access:person:v1:"
+PERSON_CACHE_SECONDS = 300
 
 
 def stored_defaults():
@@ -276,7 +278,48 @@ def stored_defaults():
 
 
 def clear_defaults_cache():
-    cache.delete(DEFAULTS_CACHE_KEY)
+    try:
+        cache.delete(DEFAULTS_CACHE_KEY)
+    except Exception:
+        pass
+
+
+def person_cache_key(user_id):
+    return f"{PERSON_CACHE_PREFIX}{user_id}"
+
+
+def clear_person_cache(user_or_ids):
+    """Invalidate cached per-user AreaGrant switches (both in-memory attributes and Django cache)."""
+    if user_or_ids is None:
+        return
+    if isinstance(user_or_ids, (int, str)) or hasattr(user_or_ids, "pk"):
+        items = (user_or_ids,)
+    else:
+        items = user_or_ids
+    keys = []
+    seen = set()
+    for item in items:
+        if hasattr(item, "pk"):
+            wrapped = getattr(item, "_wrapped", None)
+            for target in (wrapped, item):
+                if target is not None and hasattr(target, "__dict__"):
+                    target.__dict__.pop("_granted_areas", None)
+                    target.__dict__.pop("_removed_areas", None)
+            uid = item.pk
+        else:
+            uid = item
+        if uid is not None and uid not in seen:
+            seen.add(uid)
+            keys.append(person_cache_key(uid))
+    if not keys:
+        return
+    try:
+        if len(keys) == 1:
+            cache.delete(keys[0])
+        else:
+            cache.delete_many(keys)
+    except Exception:
+        pass
 
 
 def current_levels(user=None):
@@ -301,15 +344,37 @@ def _signed_in(user):
 
 
 def person_switches(user):
-    """(given, taken away): the switches set for this one account, read once per user object."""
+    """(given, taken away): the switches set for this one account, read once per request and cached per user."""
     if not getattr(user, "is_authenticated", False):
         return set(), set()
     given, taken = getattr(user, "_granted_areas", None), getattr(user, "_removed_areas", None)
-    if given is None or taken is None:
+    if given is not None and taken is not None:
+        return given, taken
+    uid = getattr(user, "pk", None)
+    cached = None
+    if uid is not None:
+        try:
+            cached = cache.get(person_cache_key(uid))
+        except Exception:
+            cached = None
+    if isinstance(cached, (tuple, list)) and len(cached) == 2:
+        given = set(cached[0])
+        taken = set(cached[1])
+    else:
         from .models import AreaGrant
         rows = list(AreaGrant.objects.filter(user=user).values_list("area", "allowed"))
-        given = user._granted_areas = {area for area, allowed in rows if allowed}
-        taken = user._removed_areas = {area for area, allowed in rows if not allowed}
+        given = {area for area, allowed in rows if allowed}
+        taken = {area for area, allowed in rows if not allowed}
+        if uid is not None:
+            try:
+                cache.set(person_cache_key(uid), (tuple(sorted(given)), tuple(sorted(taken))), PERSON_CACHE_SECONDS)
+            except Exception:
+                pass
+    try:
+        user._granted_areas = given
+        user._removed_areas = taken
+    except AttributeError:
+        pass
     return given, taken
 
 

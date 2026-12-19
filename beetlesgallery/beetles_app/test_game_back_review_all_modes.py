@@ -1017,12 +1017,16 @@ vm.runInNewContext(payload.playJs, sandbox);
   const r3QBackOpenedOrient = {
     open: !prevOverlay.classList.contains("hidden"),
     text: byId["previous-review"].textContent,
+    photoOverlayText: byId["previous-photos"].textContent,
     hasPhotoCell: Boolean(byId["previous-photos"].querySelector(".cell")),
   };
-  // Clicking the historical Aspect photo opens lightbox without crashing (box: null) & Flag targets orientRowId 201
-  const prevOrientFrame = byId["previous-photos"].querySelector("button.frame");
-  prevOrientFrame.click();
+  // Clicking the historical Aspect photo opens lightbox with full taxonomy in #lb-names
+  const prevOrientWhole = byId["previous-photos"].querySelector("[data-testid='review-whole-photo']");
+  if (prevOrientWhole) prevOrientWhole.click();
   await flush(2);
+  r3QBackOpenedOrient.lightboxNames = byId["lb-names"].textContent;
+  fireDocKey("keydown", "Escape");
+  await flush(1);
   // Simulate click delay / direct lightbox open via report-cog
   byId["previous-done"].click();
 
@@ -1168,7 +1172,10 @@ vm.runInNewContext(payload.playJs, sandbox);
         self.assertTrue(res["r3QBackOpenedOrient"]["hasPhotoCell"])
         self.assertIn("Right on aspect!", res["r3QBackOpenedOrient"]["text"])
         self.assertIn("Recorded aspect", res["r3QBackOpenedOrient"]["text"])
-        self.assertIn("Ips typographus", res["r3QBackOpenedOrient"]["text"])
+        self.assertIn("Click image to inspect taxonomy.", res["r3QBackOpenedOrient"]["text"])
+        self.assertNotIn("Ips typographus", res["r3QBackOpenedOrient"]["text"])
+        self.assertIn("Dorsal", res["r3QBackOpenedOrient"]["photoOverlayText"])
+        self.assertIn("Ips typographus", res["r3QBackOpenedOrient"]["lightboxNames"])
         self.assertEqual(res["r3ResBackDisabled"], "false")
         self.assertTrue(res["r3ResBackOpenedOrient"])
         self.assertTrue(res["r4QBackOpenedMorphMap"]["open"])
@@ -2073,10 +2080,10 @@ function fireKey(type, key) {
   await flush();
   card.querySelector("[data-og-back]").click();
   const rev12RowId = reviewEl.querySelector(".og-stage").dataset.rowId;
-  // ArrowLeft does NOT step back to Row 11; B exits back to game!
+  // ArrowLeft does NOT step back to Row 11; Backspace exits back to game!
   fireKey("keydown", "ArrowLeft");
   const rev12AfterArrowLeft = reviewEl.querySelector(".og-stage").dataset.rowId;
-  fireKey("keydown", "b");
+  fireKey("keydown", "Backspace");
   const bExitedReview = reviewEl.hidden && !card.hidden;
 
   // Answer Question 13 -> on Result 13, Back opens Row 12!

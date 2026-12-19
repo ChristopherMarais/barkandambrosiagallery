@@ -198,15 +198,18 @@ def streak_days(days, today=None):
     return n
 
 
-def progress(player):
+def progress(player, info=None, day_counts=None):
     """What the home page and the feed's little chip show."""
     from . import game_levels
 
     today_date = timezone.localdate()
-    image_counts = _image_day_counts(player)
-    source_counts = _source_day_counts(player)
-    morph_counts = _morph_day_counts(player)
-    orient_counts = _orient_day_counts(player)
+    if day_counts is None:
+        image_counts = _image_day_counts(player)
+        source_counts = _source_day_counts(player)
+        morph_counts = _morph_day_counts(player)
+        orient_counts = _orient_day_counts(player)
+    else:
+        image_counts, source_counts, morph_counts, orient_counts = day_counts
     total = sum(image_counts.values())
     counts = dict(image_counts)
     for day, weighted in source_counts.items():
@@ -224,7 +227,7 @@ def progress(player):
         achieved_days = {day for day, n in counts.items() if n >= goals.get(day, daily_goal())}
     else:
         achieved_days = set()
-    level = game_levels.for_player(player)
+    level = game_levels.for_player(player) if info is None else info
     ranks = game_levels.rank_for(player, info=level, answered=total)
     return {
         "rank": ranks["rank"], "rank_next": ranks["next"],

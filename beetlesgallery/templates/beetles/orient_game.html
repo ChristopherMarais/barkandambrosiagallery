@@ -111,7 +111,7 @@
       <dl class="page-info-list">
         <div>
           <dt>Goal</dt>
-          <dd>Tick 1 to 3 non-opposite camera angles of each beetle photo (or press keys 1 to 7), then click <strong>Submit</strong> (or press <strong>Enter</strong>). Tick 1 angle for a straight-on view, or 2 to 3 non-opposite angles for a tilted view. Every vote helps label unlabeled specimen photos for curators and morphology work.</dd>
+          <dd>Tick 1 to 3 non-opposite camera angles of each beetle photo (or press keys 1 to 6), then click <strong>Submit</strong> (or press <strong>Enter</strong>). Tick 1 angle for a straight-on view, or 2 to 3 non-opposite angles for a tilted view. Use <strong>Flag</strong> if a photo does not show a beetle. Every vote helps label unlabeled specimen photos for curators and morphology work.</dd>
         </div>
         <div>
           <dt>Aspects</dt>
@@ -204,6 +204,7 @@
         <i class="fi fi-rr-angle-right" aria-hidden="true"></i>
       </button>
     </div>
+    <div id="og-lb-taxonomy" class="grv-lb-taxonomy" data-testid="og-lb-taxonomy" hidden></div>
     <div class="og-dialog-foot">
       <button type="button" class="btn-secondary" data-og-lightbox-close>Close</button>
     </div>
@@ -225,6 +226,7 @@
   {% include "beetles/includes/game_exit_modal.html" %}
 </div>
 <canvas id="confetti" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:120"></canvas>
+{% include "beetles/includes/game_tour.html" %}
 {% endblock %}
 
 {% block extra_js %}

@@ -2,8 +2,15 @@
   {% if r.extra_photos %}
   <div hidden data-og-extra-photos-json>{{ r.extra_photos|json_script:"og-card-extra-photos" }}</div>
   {% endif %}
+  {% if r.taxonomy %}
+  <div hidden data-og-taxonomy-json>{{ r.taxonomy|json_script:"og-card-taxonomy" }}</div>
+  {% endif %}
   <div class="og-photo-area">
-    <div class="og-photo-frame" data-og-frame{% if r.aspect_ratio %} style="--og-ar: {{ r.aspect_ratio }}"{% endif %}>
+    <div
+      class="og-photo-frame og-photo-frame--result{% if r.consensus_source == 'players' and r.verdict == 'right' %} is-ring-community{% elif r.consensus_source == 'players' and r.verdict == 'partly' %} is-ring-community{% elif r.verdict == 'right' %} is-ring-right{% elif r.verdict == 'wrong' %} is-ring-wrong{% elif r.verdict == 'partly' %} is-ring-partly{% else %} is-ring-open{% endif %}"
+      data-og-frame
+      style="{% if r.aspect_ratio %}--og-ar: {{ r.aspect_ratio }};{% endif %}{% if r.consensus_source == 'players' and r.verdict == 'right' %} --og-ring: #9333ea;{% elif r.consensus_source == 'players' and r.verdict == 'partly' %} --og-ring: #9333ea;{% elif r.verdict_color %} --og-ring: {{ r.verdict_color }};{% endif %}"
+    >
       <img
         src="{{ r.crop_small }}"
         data-src-large="{{ r.crop_large }}"
@@ -12,6 +19,21 @@
         data-og-img
         decoding="async"
       >
+      <div class="og-result-overlay" data-og-overlay data-testid="og-photo-overlay">
+        <div class="og-overlay-main">
+          <span class="gtax-dot gtax-dot--{% if r.expected_label %}{% if r.consensus_source == 'players' %}players{% else %}truth{% endif %}{% else %}unknown{% endif %}" aria-hidden="true"></span>
+          <span data-testid="og-overlay-answer">{{ r.overlay_label|default:r.expected_label|default:"Unknown" }}</span>
+        </div>
+        <div class="og-overlay-sub">
+          {% if r.expected_label %}
+            {% if r.consensus_source == 'players' %}Community consensus{% else %}Recorded aspect{% endif %}{% if r.verdict == 'wrong' and r.choice_label %} &middot; Your pick: {{ r.choice_label }}{% endif %}
+          {% elif r.choice_label %}
+            Your pick: {{ r.choice_label }}
+          {% else %}
+            In review
+          {% endif %}
+        </div>
+      </div>
     </div>
     <div class="og-photo-top-right">
       <button type="button" class="og-zoom-reset hit-area" data-og-zoom-reset hidden aria-label="Reset zoom" title="Reset zoom">
@@ -58,6 +80,7 @@
 
   <div class="og-panel og-verdict-{{ r.verdict }}{% if r.consensus_source == 'players' and r.verdict == 'right' %} og-consensus-players{% elif r.consensus_source == 'players' and r.verdict == 'partly' %} og-consensus-players{% endif %}" data-testid="og-result-card" data-verdict="{{ r.verdict }}" data-consensus-source="{{ r.consensus_source|default:'' }}">
     <div class="og-panel-body">
+      <div class="card-label og-mode-label">Aspect</div>
       <div class="og-result-head">
         <span class="og-verdict-dot" data-testid="{% if r.verdict == 'partly' %}og-partly-dot{% else %}og-verdict-dot{% endif %}"{% if r.consensus_source == 'players' and r.verdict == 'right' %} style="background: #9333ea;"{% elif r.consensus_source == 'players' and r.verdict == 'partly' %} style="background: #9333ea;"{% elif r.verdict_color %} style="background: {{ r.verdict_color }};"{% endif %} aria-hidden="true"></span>
         <h2 class="og-result-title" data-testid="og-result-headline">{{ r.headline }}</h2>
@@ -71,27 +94,20 @@
           <dt>Your pick</dt>
           <dd>{{ r.choice_label }}</dd>
         </div>
-        {% if r.expected_label %}
         <div class="og-result-row">
-          <dt>{% if r.consensus_source == 'players' %}Community consensus{% else %}Recorded aspect{% endif %}</dt>
-          <dd>{% if r.consensus_source == 'players' %}<span class="gtax-dot gtax-dot--players" title="Community consensus" aria-hidden="true"></span> {% elif r.consensus_source == 'truth' %}<span class="gtax-dot gtax-dot--truth" title="Curator recorded" aria-hidden="true"></span> {% endif %}{{ r.expected_label }}</dd>
+          <dt>{% if r.expected_label and r.consensus_source == 'players' %}Community consensus{% else %}Recorded aspect{% endif %}</dt>
+          <dd>{% if r.expected_label %}{% if r.consensus_source == 'players' %}<span class="gtax-dot gtax-dot--players" title="Community consensus" aria-hidden="true"></span> {% elif r.consensus_source == 'truth' %}<span class="gtax-dot gtax-dot--truth" title="Curator recorded" aria-hidden="true"></span> {% endif %}{{ r.expected_label }}{% else %}Unknown{% endif %}</dd>
         </div>
-        {% endif %}
-        {% if not r.taxonomy and r.species_name %}
-        <div class="og-result-row">
-          <dt>Species</dt>
-          <dd><em>{{ r.species_name }}</em></dd>
-        </div>
-        {% endif %}
       </dl>
-      {% if r.taxonomy %}
-      {% include "beetles/includes/game_taxonomy_block.html" with taxonomy=r.taxonomy show_source=True taxonomy_testid="og-taxonomy" %}
+
+      {% if r.expected != 'label' %}
+      <p class="grv-click-hint" data-testid="og-click-hint"><i class="fi fi-rr-expand" aria-hidden="true"></i><span>Click image to inspect taxonomy.</span></p>
       {% endif %}
     </div>
 
     <div class="og-panel-foot og-panel-foot-result">
-      <button type="button" class="btn-secondary og-back-btn" data-og-back data-testid="og-back-btn" disabled aria-disabled="true" title="Last round (B)">
-        <span>Last</span><kbd class="kbd" aria-hidden="true">B</kbd>
+      <button type="button" class="btn-secondary og-back-btn" data-og-back data-testid="og-back-btn" disabled aria-disabled="true" title="Previous round (Backspace)">
+        <span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd>
       </button>
       <button type="button" class="btn-primary og-next-btn" data-og-next data-testid="og-next-btn" autofocus>
         <span>Next</span><kbd class="kbd" aria-hidden="true">Enter</kbd>

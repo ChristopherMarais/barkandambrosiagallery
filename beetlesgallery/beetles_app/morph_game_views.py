@@ -55,7 +55,7 @@ _MAP_BODY_GROUP_LABELS = dict(rules.MAP_BODY_GROUPS)
 # Explicit allowlist of safe, static user-actionable Refused validation messages (never reflects raw exceptions)
 _SAFE_REFUSED_MESSAGES = frozenset({
     "Please pick an answer.",
-    "Please click on the beetle photo to mark the body part first.",
+    "Please tap/click on the beetle photo to mark the body part first.",
     "Please pick one of the numbered points on the photo.",
     "Invalid pin coordinates.",
     "Pin coordinates must be finite numbers.",
@@ -405,6 +405,8 @@ def _render_page(request, *, forced_submode=None):
         "report_reasons": morph_game.IMAGE_REPORT_REASONS,
         "review_report_reasons": morph_game.IMAGE_REVIEW_REPORT_REASONS,
         "report_note_max": game_views.REPORT_NOTE_MAX,
+        "tour": request.GET.get("tour") == "1",
+        "report_tip": False,
         **morph_game.player_stats(request.user),
     }
     return render(request, "beetles/morph_game.html", context)
@@ -488,18 +490,25 @@ def _morph_celebrate(row, points_val):
     if row.format == MorphGameAnswer.Format.CHECK_PHOTO and (
         row.pin_hit is True or (row.choice == MorphGameAnswer.Choice.NOT_VISIBLE and row.right is True)
     ):
+        beetle_id = row.beetle_id or (row.shown.get("beetle_id") if isinstance(row.shown, dict) else None)
         cons = (
             MorphPartConsensus.objects.filter(
-                beetle_id=row.beetle_id,
+                beetle_id=beetle_id,
                 body_part=row.body_part,
                 settled=True,
             ).first()
-            if (row.beetle_id and row.body_part)
+            if (beetle_id and row.body_part)
             else None
         )
         curator_gold = bool(cons is not None and cons.curator_verified)
+        is_pin_mode = morph_scores.is_pin_only(row) or morph_scores.is_pin_review(row)
         # Community-settled pin/not-visible matches celebrate in player purple; curator gold targets celebrate in green
-        is_verified_win = curator_gold or (row.choice == MorphGameAnswer.Choice.MATCH and row.right is True and not row.pin_check)
+        is_verified_win = curator_gold or (
+            row.choice == MorphGameAnswer.Choice.MATCH
+            and row.right is True
+            and not row.pin_check
+            and not is_pin_mode
+        )
         if (
             morph_scores.is_pin_review(row)
             and row.choice == MorphGameAnswer.Choice.MATCH

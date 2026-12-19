@@ -1,7 +1,7 @@
 """Views for reviewing proposed interactions and for showing accepted ones on the interactions page."""
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.http import JsonResponse
+from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import urlencode
@@ -78,18 +78,24 @@ def interaction_review(request):
 @require_GET
 def interactions_records(request):
     """Every interaction in the database, for the interactions page's table."""
-    return JsonResponse(data.master_records(), safe=False)
+    response = HttpResponse(data.master_records_json(), content_type="application/json")
+    response["Cache-Control"] = "private, max-age=60"
+    return response
 
 
 @area_required(PATHOGENS_VIEW, on_denied="json")
 @require_GET
 def interactions_hosts(request):
     """One line per beetle, for the page's Beetle Hosts tab."""
-    return JsonResponse(data.hosts_summary(), safe=False)
+    response = HttpResponse(data.hosts_summary_json(), content_type="application/json")
+    response["Cache-Control"] = "private, max-age=60"
+    return response
 
 
 @area_required(PATHOGENS_VIEW, on_denied="json")
 @require_GET
 def interactions_references(request):
     """The publications cited, for the page's References tab."""
-    return JsonResponse(data.references(), safe=False)
+    response = HttpResponse(data.references_json(), content_type="application/json")
+    response["Cache-Control"] = "private, max-age=60"
+    return response

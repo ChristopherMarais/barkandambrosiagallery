@@ -233,13 +233,22 @@ class OrientGameBaseCase(PageBehaviourCase):
 
 
 class OrientGameEngineAndConsensusTests(OrientGameBaseCase):
-    def test_available_without_kg_or_species_validation_and_includes_labels(self):
+    def test_available_without_kg_or_species_validation_and_excludes_labels(self):
         self.assertFalse(orient_game.available())
-        # An unvalidated ROI with no taxon and aspect="label" still makes Orientation playable
+        # Known specimen-label / non-beetle ROIs are excluded from Aspect play (players use Flag)
         label_roi = self.make_roi(aspect="label", validated=False, taxon=None)
+        not_beetle_roi = self.make_roi(aspect="not_a_beetle", validated=False, taxon=None)
+        orient_game.clear_cache()
+        self.assertFalse(orient_game.available())
+        live_ids_before = set(orient_game.playable_orient_rois().values_list("id", flat=True))
+        self.assertNotIn(label_roi.id, live_ids_before)
+        self.assertNotIn(not_beetle_roi.id, live_ids_before)
+
+        # An unvalidated ROI with no taxon and blank aspect makes Aspect playable
+        open_roi = self.make_roi(aspect="", validated=False, taxon=None)
         orient_game.clear_cache()
         self.assertTrue(orient_game.available())
-        self.assertIn(label_roi.id, set(orient_game.playable_orient_rois().values_list("id", flat=True)))
+        self.assertIn(open_roi.id, set(orient_game.playable_orient_rois().values_list("id", flat=True)))
 
         # Deleted or reported ROIs are excluded
         deleted_roi = self.make_roi(aspect="", deleted=True)
@@ -266,7 +275,9 @@ class OrientGameEngineAndConsensusTests(OrientGameBaseCase):
         self.assertNotIn("Syntheticus", serialized)
         self.assertNotIn("expected", payload)
         self.assertNotIn("kind", payload)
-        self.assertEqual(len(payload["choices"]), 7)
+        self.assertEqual(len(payload["choices"]), 6)
+        self.assertNotIn("label", [c["key"] for c in payload["choices"]])
+        self.assertNotIn("not_a_beetle", [c["key"] for c in payload["choices"]])
 
     def test_gold_check_scoring_unclear_and_skip(self):
         gold_right = self.make_roi(aspect="lateral", validated=True)
@@ -554,17 +565,16 @@ class OrientGameViewsAndCuratorApiTests(OrientGameBaseCase):
         choices_end = html.index("</div>", choices_start)
         self.assertNotIn('<kbd class="kbd"', html[choices_start:choices_end])
         self.assertIn("Keyboard shortcuts", html)
-        self.assertIn("Not a beetle", html)
+        self.assertNotIn("Not a beetle", html)
+        self.assertNotIn('data-testid="og-choice-label"', html)
         self.assertNotIn("Specimen label", html)
-        for no_hint_key in ("label", "unclear"):
-            marker = f'data-testid="og-choice-{no_hint_key}"'
-            start = html.index(marker)
-            end = html.index("</button>", start)
-            self.assertNotIn('class="og-choice-hint"', html[start:end])
+        unclear_start = html.index('data-testid="og-choice-unclear"')
+        unclear_end = html.index("</button>", unclear_start)
+        self.assertNotIn('class="og-choice-hint"', html[unclear_start:unclear_end])
         self.assertIn('data-testid="og-orient-menu"', html)
         self.assertNotIn('data-testid="og-tilted-toggle"', html)
         self.assertNotIn('role="switch"', html)
-        self.assertIn("Pick 1 to 3 angles", html)
+        self.assertIn("Pick up to 3 angles.", html)
         for cardinal in ("dorsal", "lateral", "ventral", "frontal", "posterior"):
             marker = f'data-testid="og-choice-{cardinal}"'
             pos = html.index(marker)
@@ -586,9 +596,10 @@ class OrientGameViewsAndCuratorApiTests(OrientGameBaseCase):
 
         pending = OrientGameAnswer.objects.get(player=self.player, choice="")
 
-        # Invalid choice -> 400
-        bad = self.client.post(reverse("orient_game_answer"), {"id": str(pending.pk), "choice": "upside_down"})
-        self.assertEqual(bad.status_code, 400)
+        # Invalid choice and removed non-beetle choices -> 400
+        for bad_choice in ("upside_down", "label", "not_a_beetle"):
+            bad = self.client.post(reverse("orient_game_answer"), {"id": str(pending.pk), "choice": bad_choice})
+            self.assertEqual(bad.status_code, 400, f"Expected 400 for {bad_choice}")
 
         # Valid answer -> 200 result card + chip (OrientGamePlayer updated)
         ans_res = self.client.post(
@@ -1037,7 +1048,8 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
         back_markup = html[back_tag_start:back_end]
         self.assertIn("disabled", back_markup)
         self.assertIn('aria-disabled="true"', back_markup)
-        self.assertIn(">Last<", back_markup)
+        self.assertIn(">Previous<", back_markup)
+        self.assertIn("&#9003;", back_markup)
 
         # Hidden read-only review host container present beside #og-card
         self.assertIn('id="og-review"', html)
@@ -1048,10 +1060,10 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
         dlg_end = html.index("</dialog>", dlg_start) + len("</dialog>")
         dlg_html = html[dlg_start:dlg_end]
         self.assertIn('data-testid="game-shortcuts-table"', dlg_html)
-        self.assertIn("<kbd>B</kbd>", dlg_html)
+        self.assertIn("<kbd>Backspace</kbd>", dlg_html)
         self.assertIn("<kbd>Z</kbd>", dlg_html)
         self.assertIn("tap <kbd>Ctrl</kbd>", dlg_html)
-        self.assertIn("Last (review previous round)", dlg_html)
+        self.assertIn("Previous (review previous round)", dlg_html)
         self.assertIsNone(re.search(r"[\u2014\u2013]| - ", dlg_html))
 
     def test_answer_and_skip_return_complete_review_payload_without_skip_leakage(self):
@@ -1170,7 +1182,7 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
             "function syncBackButtons(",
             "function openReview(",
             "function exitReview(",
-            'back: ["b", "z"]',
+            'back: ["Backspace", "z"]',
             'st.dataset.ogPhase = "review"',
             'og-review-light-panel',
             'og-review-return',

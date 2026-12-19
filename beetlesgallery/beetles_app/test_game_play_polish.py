@@ -66,7 +66,7 @@ class NotSureSearchesTests(SimpleTestCase):
         self.assertIn("Math.abs(t.clientX - touchAt[0]) < 10 && Math.abs(t.clientY - touchAt[1]) < 10", PAGE)
 
     def test_the_rest_of_not_sure_is_unchanged(self):
-        self.assertIn('none.textContent = opts.length ? "Not sure" : (rank === "species" ? "Pick a genus first" : "—");', PAGE)
+        self.assertIn('none.textContent = opts.length ? "Not sure" : "-";', PAGE)
         self.assertIn('btn.addEventListener("click", () => (finding === btn.dataset.openFind ? closeFinder() : openFinder(btn.dataset.openFind)));', PAGE)
 
 

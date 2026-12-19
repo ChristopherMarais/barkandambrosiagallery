@@ -27,9 +27,12 @@ def find(player_ids=None):
     ).select_related("roi__taxon")
     if player_ids is not None:
         answers = answers.filter(player_id__in=list(player_ids))
-    have = set(SpeciesDiscovery.objects.filter(answer__in=answers).values_list("player_id", "roi_id"))
+    answer_rows = list(answers)
+    if not answer_rows:
+        return []
+    have = set(SpeciesDiscovery.objects.filter(answer_id__in=[a.pk for a in answer_rows]).values_list("player_id", "roi_id"))
     made = []
-    for ans in answers:
+    for ans in answer_rows:
         taxon = ans.roi.taxon
         if (ans.player_id, ans.roi_id) in have or taxon is None:
             continue

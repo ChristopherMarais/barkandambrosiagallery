@@ -23,7 +23,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.core.cache import cache
 from django.db.models import Q
 
-from . import game, game_agreement, game_crops, game_feedback, game_scoring, image_previews
+from . import game, game_agreement, game_crops, game_feedback, game_scoring, image_previews, taxon_links
 from .game import RANKS, game_setting
 from .models import AnswerPoints, Beetles, GameAnswer, ModelPrediction
 from .predictions import best_predictions, rank_tips
@@ -76,6 +76,7 @@ def review(answer, item):
             if image is not None and image.get("photos") and more:
                 for photo_dict, m in zip(image["photos"], more):
                     photo_dict["beetle"] = _beetle_entry(m, opinions)
+        _attach_taxon_urls(out, shown, other_rois)
         seen = game.seen_recently_ids(answer.player, [t.id for t in shown if t is not None],
                                       now=answer.answered_at, exclude=answer.pk)
         if answer.mode in ("odd", "select"):   # which tiles the player had seen before, each marked (#600)
@@ -366,8 +367,9 @@ def _beetle_entry(roi, opinions):
         return None
     if game_scoring.is_truth(roi):
         label = game_feedback._label(roi.taxon)
+        urls = taxon_links.taxon_urls_for_taxon(roi.taxon)
         return {"validated": True, "tier": roi.get_label_source_display() or "Verified", "source": "truth",
-                "expert": False, "columns": [], "ranks": [_validated(r, label[r]) for r in RANKS]}
+                "expert": False, "columns": [], "ranks": [_validated(r, label[r], urls.get(r, "")) for r in RANKS]}
     said = (opinions.said(roi.id) or {}).get("ranks") or {}
     tips = opinions.tips(roi.id)
     ranks = [_likeliest(r, said.get(r), tips.get(r)) for r in RANKS]
@@ -388,10 +390,123 @@ def _beetles(answer, shown, opinions):
     return [None if (roi is None or i in flagged) else _beetle_entry(roi, opinions) for i, roi in enumerate(shown)]
 
 
-def _validated(rank, name):
+def _validated(rank, name, url=""):
     """A validated beetle's name at one rank: its ID type is "Validated ID" (green), no confidence columns."""
-    return {"rank": rank, "name": name, "source": "truth", "sure": None, "expert": False, "dots": ["truth"],
-            "label": ID_LABEL["truth"], "columns": {"ai": None, "players": None}}
+    return {"rank": rank, "name": name, "url": url if name else "", "source": "truth", "sure": None, "expert": False,
+            "dots": ["truth"], "label": ID_LABEL["truth"], "columns": {"ai": None, "players": None}}
+
+
+def _attach_taxon_urls(out, shown, other_rois):
+    """
+    Attach Taxonomy Browser URLs to every displayed taxon rank across ``out`` (beetles, gallery beetles,
+    classify rank rows, grid note parts, and Find Them All lineage_urls). Reuses already-loaded ``roi.taxon``
+    objects first so validated reviews add zero extra DB queries, and resolves any remaining names in one batch.
+    """
+    known = {}
+    all_rois = list(shown or ()) + [m for more in (other_rois or ()) for m in (more or ())]
+    for roi in all_rois:
+        taxon = getattr(roi, "taxon", None)
+        if taxon is None:
+            continue
+        label = game_feedback._label(taxon) or {}
+        urls = taxon_links.taxon_urls_for_taxon(taxon)
+        for rank in RANKS:
+            nm = label.get(rank, "")
+            u = urls.get(rank, "")
+            if nm and u:
+                known.setdefault((rank, taxon_links._key(nm)), u)
+
+    def _entry_list():
+        entries = []
+        for b in out.get("beetles") or ():
+            if b:
+                entries.append(b)
+        for im in out.get("images") or ():
+            if im and im.get("photos"):
+                for ph in im["photos"]:
+                    if ph and ph.get("beetle"):
+                        entries.append(ph["beetle"])
+        return entries
+
+    entries = _entry_list()
+    missing = []
+
+    def _need(rank, name):
+        if not name or rank not in RANKS:
+            return
+        k = (rank, taxon_links._key(name))
+        if k[1] and k not in known:
+            missing.append((rank, name))
+
+    for b in entries:
+        for rk in b.get("ranks") or ():
+            rank = rk.get("rank")
+            if rk.get("name") and not rk.get("url"):
+                _need(rank, rk["name"])
+            cols = rk.get("columns") or {}
+            for src in ("ai", "players"):
+                view = cols.get(src)
+                if view and view.get("name") and not view.get("url"):
+                    _need(rank, view["name"])
+
+    cls_data = out.get("classify")
+    if isinstance(cls_data, dict):
+        for rk in cls_data.get("ranks") or ():
+            rank = rk.get("rank")
+            if rk.get("truth"):
+                _need(rank, rk["truth"])
+            if rk.get("yours"):
+                _need(rank, rk["yours"])
+
+    grid = out.get("grid")
+    if isinstance(grid, dict):
+        for part in grid.get("note") or ():
+            if isinstance(part, dict) and part.get("name") and part.get("rank"):
+                _need(part["rank"], part["name"])
+        for lin in grid.get("lineage") or ():
+            if isinstance(lin, dict) and lin.get("name") and lin.get("rank"):
+                _need(lin["rank"], lin["name"])
+
+    if missing:
+        known.update(taxon_links.resolve_rank_urls(missing))
+
+    def _get(rank, name):
+        if not name or rank not in RANKS:
+            return ""
+        return known.get((rank, taxon_links._key(name)), "")
+
+    for b in entries:
+        for rk in b.get("ranks") or ():
+            rank = rk.get("rank")
+            if rk.get("name") and not rk.get("url"):
+                rk["url"] = _get(rank, rk["name"])
+            elif not rk.get("name"):
+                rk["url"] = ""
+            cols = rk.get("columns") or {}
+            for src in ("ai", "players"):
+                view = cols.get(src)
+                if view and view.get("name"):
+                    view["url"] = view.get("url") or _get(rank, view["name"])
+
+    if isinstance(cls_data, dict):
+        for rk in cls_data.get("ranks") or ():
+            rank = rk.get("rank")
+            if rk.get("truth"):
+                rk["truth_url"] = _get(rank, rk["truth"])
+            if rk.get("yours"):
+                rk["yours_url"] = _get(rank, rk["yours"])
+
+    if isinstance(grid, dict):
+        for part in grid.get("note") or ():
+            if isinstance(part, dict) and part.get("name") and part.get("rank"):
+                part["url"] = _get(part["rank"], part["name"])
+        lineage = grid.get("lineage") or ()
+        if lineage:
+            grid["lineage_urls"] = {
+                lin["rank"]: _get(lin["rank"], lin["name"])
+                for lin in lineage
+                if isinstance(lin, dict) and lin.get("rank") and lin.get("name")
+            }
 
 
 def _likeliest(rank, vote, tip):

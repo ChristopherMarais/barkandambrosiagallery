@@ -13,7 +13,10 @@
     #landing-section > div > header { padding-top: 1.25rem; padding-bottom: 1.5rem; }
     #landing-section .home-hero-grid { padding-bottom: 1.5rem; }
   }
-  /* Scale the 6-column stats bar smoothly across tablet and desktop widths so large grouped numbers never crowd or wrap. */
+  /* Scale the 5-column stats bar smoothly across tablet and desktop widths so large grouped numbers never crowd or wrap. */
+  @media (min-width: 768px) {
+    .home-stats-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  }
   @media (min-width: 768px) and (max-width: 1279px) {
     .home-stat-value { font-size: clamp(1.125rem, 2.2vw, 1.875rem); letter-spacing: 0.05em; }
     .home-stat-label { font-size: 0.75rem; letter-spacing: 0.06em; }
@@ -46,7 +49,7 @@
       {% comment %}
       Better data, open to everyone, for studying bark and ambrosia beetles: each line names one thing the site does
       and links to it, and they take turns (#660, #665). They pause while pointed at or focused, so a link
-      can be used. The Pathogens page joins them once it is out of preview.
+      can be used.
       {% endcomment %}
       <div class="home-slogans" data-testid="home-slogans">
         <p data-on><a href="{% url 'team' %}">Better beetle data, open to everyone who studies bark and ambrosia beetles.</a></p>
@@ -84,8 +87,7 @@
           </div>
         </a>
         {% endfor %}
-        <a href="{% url 'interactions_preview' %}" class="group relative flex items-center gap-3 p-4 bg-white border border-gray-200 rounded-2xl hover:border-gray-300 hover:bg-gray-50 transition-colors overflow-hidden" data-testid="home-pathogens-link">
-          <span class="absolute top-0 right-0 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-gray-100 text-gray-600 border-b border-l border-gray-200 rounded-bl-lg" data-testid="home-pathogens-preview-banner">Preview</span>
+        <a href="{% url 'interactions_preview' %}" class="group relative flex items-center gap-3 p-4 bg-white border border-gray-200 rounded-2xl hover:border-gray-300 hover:bg-gray-50 transition-colors" data-testid="home-pathogens-link">
           <div class="flex items-center justify-center w-10 h-10 shrink-0 bg-gray-100 text-gray-700 rounded-xl">
             <i class="fi fi-rr-bug-slash flex text-xl"></i>
           </div>
@@ -98,9 +100,9 @@
     </div>
   </div>
 
-  {# Images and Type Specimens link to the image browser; Genera, Species, Cited Records, and Scientific Publications link to the taxonomy browser (#618 home-stats-link) #}
+  {# Images links to the image browser; Genera, Species, Cited Records, and Scientific Sources link to the taxonomy browser (#618 home-stats-link) #}
   <div class="border-t border-b border-gray-100 bg-gray-50/50 py-5 w-full">
-    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-x-4 gap-y-6 max-w-7xl mx-auto px-4">
+    <div class="home-stats-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-4 gap-y-6 max-w-7xl mx-auto px-4">
       <a href="{% url 'beetles_image_browser' %}" class="flex flex-col items-center text-center hover:opacity-75 transition-opacity">
         <span class="home-stat-value text-2xl md:text-4xl font-black text-gray-800 tracking-widest whitespace-nowrap">{{ total_images|default:0|digit_groups }}</span>
         <span class="home-stat-label text-xs md:text-sm font-bold text-gray-600 uppercase tracking-widest mt-1">Images</span>
@@ -113,17 +115,13 @@
         <span class="home-stat-value text-2xl md:text-4xl font-black text-gray-800 tracking-widest whitespace-nowrap">{{ total_species|default:0|digit_groups }}</span>
         <span class="home-stat-label text-xs md:text-sm font-bold text-gray-600 uppercase tracking-widest mt-1">Species</span>
       </a>
-      <a href="{% url 'beetles_image_browser' %}?has_type_status=Yes" class="flex flex-col items-center text-center hover:opacity-75 transition-opacity">
-        <span class="home-stat-value text-2xl md:text-4xl font-black text-gray-800 tracking-widest whitespace-nowrap">{{ type_status_count|default:0|digit_groups }}</span>
-        <span class="home-stat-label text-xs md:text-sm font-bold text-gray-600 uppercase tracking-widest mt-1">Type Specimens</span>
-      </a>
       <a href="{% url 'taxonomy_browser' %}" class="flex flex-col items-center text-center hover:opacity-75 transition-opacity" title="Structured host, distribution, morphology, size, and ecological records from scientific literature" data-testid="home-stat-cited-records">
         <span class="home-stat-value text-2xl md:text-4xl font-black text-gray-800 tracking-widest whitespace-nowrap">{{ cited_records_count|default:0|digit_groups }}</span>
         <span class="home-stat-label text-xs md:text-sm font-bold text-gray-600 uppercase tracking-widest mt-1">Cited Records</span>
       </a>
-      <a href="{% url 'taxonomy_browser' %}" class="flex flex-col items-center text-center hover:opacity-75 transition-opacity" title="Peer-reviewed papers, taxonomic monographs, and curated scientific sources cited in the taxonomy browser" data-testid="home-stat-publications">
+      <a href="{% url 'taxonomy_browser' %}" class="col-span-2 sm:col-span-1 flex flex-col items-center text-center hover:opacity-75 transition-opacity" title="Peer-reviewed papers, taxonomic monographs, and curated scientific sources cited in the taxonomy browser" data-testid="home-stat-sources">
         <span class="home-stat-value text-2xl md:text-4xl font-black text-gray-800 tracking-widest whitespace-nowrap">{{ scientific_publications_count|default:0|digit_groups }}</span>
-        <span class="home-stat-label text-xs md:text-sm font-bold text-gray-600 uppercase tracking-widest mt-1">Scientific Publications</span>
+        <span class="home-stat-label text-xs md:text-sm font-bold text-gray-600 uppercase tracking-widest mt-1">Scientific Sources</span>
       </a>
     </div>
   </div>

@@ -541,7 +541,7 @@ def combine_accuracy(img_accuracy, img_judged, extra_right=0, extra_checks=0):
     return (img_ok + float(extra_right or 0)) / total_n, total_n
 
 
-def for_player(player, pref=None):
+def for_player(player, pref=None, score=None, extra_checks=None):
     """
     describe() for this player, plus any unlocks a superuser granted them, and any they kept from before the levels
     changed (those count as unlocks, but unlike a grant they don't open every rank).
@@ -552,28 +552,31 @@ def for_player(player, pref=None):
 
     from .game_scoring import score_for
 
-    s = score_for(player)
-    row = (
-        get_user_model()
-        .objects.filter(pk=player.pk)
-        .values_list(
-            "fact_game_reader__checks_right",
-            "fact_game_reader__checks",
-            "morph_game_player__checks_right",
-            "morph_game_player__checks",
-            "orient_game_player__checks_right",
-            "orient_game_player__checks",
+    s = score_for(player) if score is None else score
+    if extra_checks is None:
+        row = (
+            get_user_model()
+            .objects.filter(pk=player.pk)
+            .values_list(
+                "fact_game_reader__checks_right",
+                "fact_game_reader__checks",
+                "morph_game_player__checks_right",
+                "morph_game_player__checks",
+                "orient_game_player__checks_right",
+                "orient_game_player__checks",
+            )
+            .first()
         )
-        .first()
-    )
-    fr_right, fr_checks, mg_right, mg_checks, og_right, og_checks = (
-        row if row else (None, None, None, None, None, None)
-    )
+        fr_right, fr_checks, mg_right, mg_checks, og_right, og_checks = (
+            row if row else (None, None, None, None, None, None)
+        )
+        extra_right = int(fr_right or 0) + int(mg_right or 0) + int(og_right or 0)
+        extra_checks_n = int(fr_checks or 0) + int(mg_checks or 0) + int(og_checks or 0)
+    else:
+        extra_right, extra_checks_n = extra_checks
     img_checks = int(s.judged or 0)
     img_acc = s.accuracy if img_checks > 0 else None
-    extra_right = int(fr_right or 0) + int(mg_right or 0) + int(og_right or 0)
-    extra_checks = int(fr_checks or 0) + int(mg_checks or 0) + int(og_checks or 0)
-    level_acc, total_checks = combine_accuracy(img_acc, img_checks, extra_right, extra_checks)
+    level_acc, total_checks = combine_accuracy(img_acc, img_checks, extra_right, extra_checks_n)
     info = describe(s.score, level_acc, checks=total_checks)
     info["image_level"] = level_index(s.score, img_acc, checks=img_checks) + 1
     if pref is not None:

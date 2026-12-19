@@ -39,9 +39,9 @@ class Locked(Exception):
 
 def playable_orient_rois():
     """
-    All live, non-deleted boxed specimen ROIs with a live image file and no open GameReport.
-    Unlike game.playable_rois(), specimen-label photos ARE included so players can classify
-    them as "Specimen label" (helping keep them out of species-ID games).
+    All live, non-deleted boxed beetle ROIs with a live image file and no open GameReport.
+    Known specimen-label and non-beetle ROIs are excluded; players use Flag to report any
+    non-beetle photo they encounter.
     """
     return (
         Beetles.objects.filter(
@@ -55,6 +55,9 @@ def playable_orient_rois():
         )
         .exclude(image_asset__image_file="")
         .exclude(image_asset__image_file__isnull=True)
+        .exclude(game.LABEL_PHOTO)
+        .exclude(aspect__icontains="not a beetle")
+        .exclude(aspect__icontains="not_a_beetle")
         .filter(~game.reported())
     )
 
@@ -73,7 +76,7 @@ def available():
     return ok
 
 
-def is_beginner_for_orientation(player, info=None):
+def is_beginner_for_orientation(player, info=None, proven=None, has_proven_skill=None):
     """
     True while the player is still a beginner: below Level 4, not yet proven in Orientation,
     and not yet proven in any taxonomic rank (PlayerSkill). Once skilled or expert, Orientation
@@ -85,16 +88,29 @@ def is_beginner_for_orientation(player, info=None):
         info = game_levels.for_player(player)
     if info.get("level", 1) >= rules.BEGINNER_MAX_LEVEL:
         return False
-    if OrientGamePlayer.objects.filter(pk=player.pk, proven=True).exists():
+    is_orient_proven = (
+        OrientGamePlayer.objects.filter(pk=player.pk, proven=True).exists()
+        if proven is None
+        else bool(proven)
+    )
+    if is_orient_proven:
         return False
-    if PlayerSkill.objects.filter(player=player, proven=True).exists():
+    is_skill_proven = (
+        PlayerSkill.objects.filter(player=player, proven=True).exists()
+        if has_proven_skill is None
+        else bool(has_proven_skill)
+    )
+    if is_skill_proven:
         return False
     return True
 
 
-def include_in_all_modes(player, info=None):
+def include_in_all_modes(player, info=None, is_available=None, proven=None, has_proven_skill=None):
     """Whether Orientation is active in All modes for this player (beginner-only)."""
-    return available() and is_beginner_for_orientation(player, info=info)
+    avail = available() if is_available is None else bool(is_available)
+    return avail and is_beginner_for_orientation(
+        player, info=info, proven=proven, has_proven_skill=has_proven_skill
+    )
 
 
 def _sample_from_qs(qs, limit=40):
@@ -143,7 +159,7 @@ def _pick_gold_check(player, exclude_ids=None, target_difficulty=None):
         valid = []
         for roi in _sample_from_qs(qs.select_related("image_asset", "taxon"), limit=40):
             canon = rules.canonical_orientation(roi.aspect)
-            if canon and rules.is_propagatable(canon):
+            if canon and rules.is_propagatable(canon) and canon not in rules.NON_BEETLE_KEYS:
                 valid.append((roi, canon))
         if valid:
             if target_difficulty is not None and len(valid) > 1:
@@ -197,7 +213,13 @@ def _pick_unlabeled(player, exclude_ids=None, target_difficulty=None):
         if unsettled:
             chosen = _choose_roi([rois_map[rid] for rid in unsettled[:15]])
             return chosen, OrientGameAnswer.Kind.OPEN, ""
-        settled = [rid for rid in in_progress_ids if rid in rois_map and verdicts.get(rid) and verdicts[rid].settled]
+        settled = [
+            rid for rid in in_progress_ids
+            if rid in rois_map
+            and verdicts.get(rid)
+            and verdicts[rid].settled
+            and verdicts[rid].aspect not in rules.NON_BEETLE_KEYS
+        ]
         if settled:
             chosen = _choose_roi([rois_map[rid] for rid in settled[:15]])
             return chosen, OrientGameAnswer.Kind.SETTLED, verdicts[chosen.id].aspect
@@ -250,7 +272,10 @@ def next_question(player, *, exclude_ids=None):
             .first()
         )
         if pending is not None:
-            still_live = playable_orient_rois().filter(pk=pending.beetle_id).exists()
+            still_live = (
+                pending.expected not in rules.NON_BEETLE_KEYS
+                and playable_orient_rois().filter(pk=pending.beetle_id).exists()
+            )
             if still_live and (not exclude_ids or pending.beetle_id not in exclude_ids):
                 _prepare_crops(pending.beetle, info)
                 return pending
@@ -398,7 +423,7 @@ def answer(player, row_id, choice, seconds=None):
     Returns ``(row, fresh)``.
     """
     clean_choice = rules.normalize_choice(choice)
-    if not clean_choice:
+    if not clean_choice or clean_choice not in rules.PLAYABLE_CHOICES:
         raise Refused("Unknown aspect choice.")
 
     pts_cfg = orient_game_scores.point_values()
@@ -536,7 +561,7 @@ def result(row, *, info=None):
             headline = f"Correct · {choice_label}"
             detail = (
                 "Matches the recorded non-beetle label."
-                if expected_key == "label"
+                if expected_key in rules.NON_BEETLE_KEYS
                 else f"Matches the recorded {expected_label.lower()} view."
             )
     elif verdict == "partly":
@@ -576,7 +601,7 @@ def result(row, *, info=None):
             detail = f"First vote on this photo. You earn a {bonus_text} bonus once other players agree with your pick."
 
     taxon = roi.taxon if roi else None
-    taxonomy = None if expected_key == "label" else game_taxonomy.roi_taxonomy(roi, player_id=row.player_id)
+    taxonomy = None if expected_key in rules.NON_BEETLE_KEYS else game_taxonomy.roi_taxonomy(roi, player_id=row.player_id)
     species_name = (
         (taxonomy["species"] or taxonomy["genus"])
         if taxonomy
@@ -598,6 +623,8 @@ def result(row, *, info=None):
         "choice_label": choice_label,
         "expected": expected_key,
         "expected_label": expected_label,
+        "overlay_label": expected_label or "Unknown",
+        "overlay_known": bool(expected_label),
         "kind": row.kind,
         "correct": row.correct,
         "verdict": verdict,

@@ -7,11 +7,13 @@ label, or whether the item is a check, so the player cannot tell which answers a
 """
 import contextvars
 import csv
+import hashlib
 import json
 import logging
 import time
 from datetime import datetime, timedelta, timezone as dt_timezone
 from functools import wraps
+from types import SimpleNamespace
 
 from django.conf import settings
 from django.contrib.admin.views.decorators import staff_member_required
@@ -19,13 +21,14 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Count, F, Max, Q, Sum
+from django.db.models import Count, Exists, F, Max, OuterRef, Q, Sum
 from django.db.models.functions import Lower
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
+from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_GET, require_POST
 
 from . import fact_game, fact_game_scores, game, game_board, game_checked, game_discoveries, game_feedback, game_mode_stats, game_queue, game_levels, game_rewards, game_scoring, game_tips, game_trust, morph_game
@@ -37,7 +40,7 @@ from .areas import (
     ANNOTATE, BOXES, GAME_ADMIN, GAME_EXPERTISE, GAME_FLAG, GAME_HISTORY, GAME_PLAY, GAME_STATISTICS,
     GAME_UNLOCKS, VALIDATE, area_required, has_area,
 )
-from .models import Beetles, FactGameReader, GameAnswer, GameReport, GameRound, ImageLock, LabelReview, MorphGamePlayer, PlayerScore, RetroCredit, Taxon
+from .models import Beetles, GameAnswer, GameReport, GameRound, ImageLock, LabelReview, MorphGamePlayer, PlayerScore, RetroCredit, Taxon
 from .predictions import suggestions_for
 
 logger = logging.getLogger(__name__)
@@ -166,12 +169,15 @@ def mode_picker_context(player, current_mode="mixed", *, orient_on=None, morph_o
     }
 
 
-def _morph_home_cards(player, morph_pair_locked):
+_UNSET = object()
+
+
+def _morph_home_cards(player, morph_pair_locked, *, morph_player=_UNSET, by_fmt=_UNSET):
     """Return (morph_card, morph_locate_card, morph_pair_card) for Game Home."""
     from . import morph_game_rules
     from .morph_game_models import MorphGameAnswer
 
-    p = MorphGamePlayer.objects.filter(pk=player.pk).first()
+    p = MorphGamePlayer.objects.filter(pk=player.pk).first() if morph_player is _UNSET else morph_player
     locate_unlock_level = game_levels.morph_locate_level()
     pair_unlock_level = game_levels.morph_pair_level()
     morph_card = {
@@ -183,19 +189,20 @@ def _morph_home_cards(player, morph_pair_locked):
         "locked": False,
         "unlock_level": locate_unlock_level,
     }
-    by_fmt = {}
-    for row in (
-        MorphGameAnswer.objects.filter(player=player, choice__in=morph_game_rules.JUDGED)
-        .values("format")
-        .annotate(
-            answers=Count("id"),
-            pins=Count("id", filter=Q(pin_x__isnull=False)),
-            checks=Count("id", filter=Q(right__isnull=False)),
-            checks_right=Count("id", filter=Q(right=True)),
-            points=Sum("points"),
-        )
-    ):
-        by_fmt[row["format"]] = row
+    if by_fmt is _UNSET:
+        by_fmt = {}
+        for row in (
+            MorphGameAnswer.objects.filter(player=player, choice__in=morph_game_rules.JUDGED)
+            .values("format")
+            .annotate(
+                answers=Count("id"),
+                pins=Count("id", filter=Q(pin_x__isnull=False)),
+                checks=Count("id", filter=Q(right__isnull=False)),
+                checks_right=Count("id", filter=Q(right=True)),
+                points=Sum("points"),
+            )
+        ):
+            by_fmt[row["format"]] = row
 
     loc = by_fmt.get(MorphGameAnswer.Format.CHECK_PHOTO)
     pair = by_fmt.get(MorphGameAnswer.Format.MATCH_BEETLE)
@@ -253,49 +260,345 @@ def discussions_url():
     return game.game_setting("GAME_DISCUSSIONS_URL", DISCUSSIONS_URL)
 
 
+def _game_home_snapshot(player):
+    """
+    Load all per-player OneToOne summary rows and lightweight Exists flags for Play Home in a single query.
+    Eliminates duplicate PlayerScore / GamePreference / OrientGamePlayer / MorphGamePlayer / FactGameReader lookups
+    and skips idle-round, retro-credit, discovery, and empty-table aggregate queries when none exist.
+    """
+    from .fact_game_models import FactGameAnswer
+    from .fact_game_rules import JUDGED as FACT_JUDGED
+    from .models import AnswerPoints, PlayerSkill, SpeciesDiscovery
+    from .morph_game_models import MorphGameAnswer
+    from .morph_game_rules import JUDGED as MORPH_JUDGED
+    from .orient_game_models import OrientGameAnswer
+    from .orient_game_rules import JUDGED as ORIENT_JUDGED, PROPAGATABLE_ORIENTATIONS
+
+    cutoff = timezone.now() - timedelta(minutes=game.IDLE_MINUTES)
+    return (
+        get_user_model()
+        .objects.filter(pk=player.pk)
+        .annotate(
+            has_idle_round=Exists(
+                GameRound.objects.filter(player_id=OuterRef("pk"), finished_at__isnull=True, started_at__lt=cutoff)
+            ),
+            has_unseen_retro=Exists(
+                RetroCredit.objects.filter(player_id=OuterRef("pk"), seen_at__isnull=True)
+            ),
+            has_discovery_candidate=Exists(
+                GameAnswer.objects.filter(
+                    player_id=OuterRef("pk"),
+                    new_species=True,
+                    mode="classify",
+                    skipped=False,
+                    roi__bbox_is_validated=True,
+                    roi__is_deleted=False,
+                )
+            ),
+            has_unseen_discovery=Exists(
+                SpeciesDiscovery.objects.filter(player_id=OuterRef("pk"), seen_at__isnull=True)
+            ),
+            has_proven_skill=Exists(
+                PlayerSkill.objects.filter(player_id=OuterRef("pk"), proven=True)
+            ),
+            has_any_game_answer=Exists(GameAnswer.objects.filter(player_id=OuterRef("pk"))),
+            has_labelled_game_answer=Exists(GameAnswer.objects.filter(player_id=OuterRef("pk"), skipped=False)),
+            has_answer_points=Exists(AnswerPoints.objects.filter(answer__player_id=OuterRef("pk"))),
+            has_fact_judged=Exists(FactGameAnswer.objects.filter(player_id=OuterRef("pk"), choice__in=FACT_JUDGED)),
+            has_fact_day=Exists(
+                FactGameAnswer.objects.filter(
+                    player_id=OuterRef("pk"), source_shown=True, choice__in=FACT_JUDGED, answered_at__isnull=False
+                )
+            ),
+            has_morph_judged=Exists(MorphGameAnswer.objects.filter(player_id=OuterRef("pk"), choice__in=MORPH_JUDGED)),
+            has_morph_day=Exists(
+                MorphGameAnswer.objects.filter(
+                    player_id=OuterRef("pk"), choice__in=MORPH_JUDGED, answered_at__isnull=False
+                )
+            ),
+            has_orient_judged=Exists(
+                OrientGameAnswer.objects.filter(player_id=OuterRef("pk"), choice__in=ORIENT_JUDGED)
+            ),
+            has_orient_day=Exists(
+                OrientGameAnswer.objects.filter(
+                    player_id=OuterRef("pk"), choice__in=PROPAGATABLE_ORIENTATIONS, answered_at__isnull=False
+                )
+            ),
+        )
+        .values(
+            "game_score__player_id",
+            "game_score__score",
+            "game_score__rating",
+            "game_score__accuracy",
+            "game_score__judged",
+            "game_score__viewed",
+            "game_score__labelled",
+            "game_score__updated_at",
+            "game_preference__player_id",
+            "game_preference__granted_perks",
+            "game_preference__kept_perks",
+            "game_preference__play_mode",
+            "game_preference__selected_modes",
+            "game_preference__focus_rank",
+            "game_preference__focus_value",
+            "game_preference__proposals_notice_seen_at",
+            "fact_game_reader__player_id",
+            "fact_game_reader__answers",
+            "fact_game_reader__checks",
+            "fact_game_reader__checks_right",
+            "fact_game_reader__points",
+            "fact_game_reader__proven",
+            "morph_game_player__player_id",
+            "morph_game_player__answers",
+            "morph_game_player__pins",
+            "morph_game_player__checks",
+            "morph_game_player__checks_right",
+            "morph_game_player__points",
+            "morph_game_player__proven",
+            "orient_game_player__player_id",
+            "orient_game_player__answers",
+            "orient_game_player__checks",
+            "orient_game_player__checks_right",
+            "orient_game_player__settled_right",
+            "orient_game_player__points",
+            "orient_game_player__proven",
+            "has_idle_round",
+            "has_unseen_retro",
+            "has_discovery_candidate",
+            "has_unseen_discovery",
+            "has_proven_skill",
+            "has_any_game_answer",
+            "has_labelled_game_answer",
+            "has_answer_points",
+            "has_fact_judged",
+            "has_fact_day",
+            "has_morph_judged",
+            "has_morph_day",
+            "has_orient_judged",
+            "has_orient_day",
+        )
+        .first()
+    )
+
+
+def _empty_games_stats():
+    return {m: {"correct": 0, "judged": 0, "points": 0.0, "accuracy": None} for m in game_board.GAMES}
+
+
+def _game_home_aggregates(player, snap, morph_on):
+    """
+    Return (day_counts_tuple, games_stats, morph_by_fmt) for Play Home.
+    Skips empty tables via snapshot Exists flags and caches per-player aggregates under
+    write-invalidated version keys so repeat visits cost zero aggregate queries.
+    """
+    from . import morph_game_rules
+    from .morph_game_models import MorphGameAnswer
+
+    need_img_days = bool(snap["has_labelled_game_answer"])
+    need_fact_days = bool(snap["has_fact_day"])
+    need_morph_days = bool(snap["has_morph_day"])
+    need_orient_days = bool(snap["has_orient_day"])
+    need_mode_stats = bool(snap["has_labelled_game_answer"] or snap["has_answer_points"])
+    need_morph_fmt = bool(morph_on and snap["has_morph_judged"])
+
+    if not (need_img_days or need_fact_days or need_morph_days or need_orient_days or need_mode_stats or need_morph_fmt):
+        return ({}, {}, {}, {}), _empty_games_stats(), {}
+
+    tz_name = str(timezone.get_current_timezone())
+    min_judged = game.game_setting("GAME_MIN_JUDGED_FOR_ACCURACY", 10)
+    board_ver = game_board._board_cache_version()
+    user_ver = game_board.home_agg_version(player.pk)
+    score_ts = snap["game_score__updated_at"].isoformat() if snap["game_score__updated_at"] else "0"
+    sig = (
+        f"{board_ver}:{user_ver}:{score_ts}:"
+        f"{snap['fact_game_reader__answers'] or 0}:"
+        f"{snap['morph_game_player__answers'] or 0}:"
+        f"{snap['orient_game_player__answers'] or 0}:"
+        f"{int(need_img_days)}{int(need_fact_days)}{int(need_morph_days)}"
+        f"{int(need_orient_days)}{int(need_mode_stats)}{int(need_morph_fmt)}:"
+        f"{min_judged}:{tz_name}"
+    )
+    cache_key = f"game:home_agg:v1:{player.pk}:{hashlib.sha1(sig.encode()).hexdigest()[:20]}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        day_counts, cached_games_stats, cached_morph_fmt = cached
+        return (
+            day_counts,
+            {m: dict(v) for m, v in cached_games_stats.items()},
+            {k: dict(v) for k, v in cached_morph_fmt.items()},
+        )
+
+    image_counts = game_rewards._image_day_counts(player) if need_img_days else {}
+    source_counts = game_rewards._source_day_counts(player) if need_fact_days else {}
+    morph_counts = game_rewards._morph_day_counts(player) if need_morph_days else {}
+    orient_counts = game_rewards._orient_day_counts(player) if need_orient_days else {}
+    day_counts = (image_counts, source_counts, morph_counts, orient_counts)
+
+    games_stats = (
+        dict(game_board.mode_stats([player.id])[player.id])
+        if need_mode_stats
+        else _empty_games_stats()
+    )
+    morph_by_fmt = {}
+    if need_morph_fmt:
+        for row in (
+            MorphGameAnswer.objects.filter(player=player, choice__in=morph_game_rules.JUDGED)
+            .values("format")
+            .annotate(
+                answers=Count("id"),
+                pins=Count("id", filter=Q(pin_x__isnull=False)),
+                checks=Count("id", filter=Q(right__isnull=False)),
+                checks_right=Count("id", filter=Q(right=True)),
+                points=Sum("points"),
+            )
+        ):
+            morph_by_fmt[row["format"]] = dict(row)
+
+    cache.set(cache_key, (day_counts, games_stats, morph_by_fmt), 300)
+    return (
+        day_counts,
+        {m: dict(v) for m, v in games_stats.items()},
+        {k: dict(v) for k, v in morph_by_fmt.items()},
+    )
+
+
 # ---------------------------------------------------------------------------
 # Pages
 # ---------------------------------------------------------------------------
 @area_required(GAME_PLAY)
 def game_home(request):
-    game_warm.warm_later(request.user, game_warm.MIXED)   # signed in: the first batches are built while they look around
-    left_at = game.close_idle_rounds(request.user)   # anything they left open counts now
+    snap = _game_home_snapshot(request.user)
+    left_at = game.close_idle_rounds(request.user) if snap and snap["has_idle_round"] else None
+    if left_at is not None:
+        _reset_session_mode_selection(request.user)
+        snap = _game_home_snapshot(request.user)
     last_session = _pop_last_session(request, left_at)
-    game_discoveries.find([request.user.id])
-    checked, checked_new, checked_change = game_checked.pop_unseen(request.user)
-    rewards = game_rewards.progress(request.user)
+
+    has_unseen_discovery = bool(snap and snap["has_unseen_discovery"])
+    if snap and snap["has_discovery_candidate"]:
+        if game_discoveries.find([request.user.id]):
+            has_unseen_discovery = True
+
+    if snap and snap["has_unseen_retro"]:
+        checked, checked_new, checked_change = game_checked.pop_unseen(request.user)
+    else:
+        checked, checked_new, checked_change = [], 0, 0.0
+
+    discoveries = game_discoveries.pop_unseen(request.user) if has_unseen_discovery else []
+
+    if snap and snap["game_score__player_id"] is not None:
+        score = PlayerScore(
+            player=request.user,
+            score=snap["game_score__score"] or 0.0,
+            rating=snap["game_score__rating"] or 0.0,
+            accuracy=snap["game_score__accuracy"],
+            judged=snap["game_score__judged"] or 0,
+            viewed=snap["game_score__viewed"] or 0,
+            labelled=snap["game_score__labelled"] or 0,
+            updated_at=snap["game_score__updated_at"],
+        )
+    elif snap and (
+        snap["has_any_game_answer"]
+        or snap["has_fact_judged"]
+        or snap["has_morph_judged"]
+        or snap["has_orient_judged"]
+    ):
+        score = game_scoring.score_for(request.user)
+        snap = _game_home_snapshot(request.user)
+    else:
+        score = PlayerScore(player=request.user)
+
+    pref = SimpleNamespace(
+        granted_perks=(snap["game_preference__granted_perks"] or []) if snap else [],
+        kept_perks=(snap["game_preference__kept_perks"] or []) if snap else [],
+        play_mode=(snap["game_preference__play_mode"] or "both") if snap and snap["game_preference__player_id"] is not None else "both",
+        selected_modes=(snap["game_preference__selected_modes"] or []) if snap else [],
+        focus_rank=(snap["game_preference__focus_rank"] or "") if snap else "",
+        focus_value=(snap["game_preference__focus_value"] or "") if snap else "",
+        proposals_notice_seen_at=snap["game_preference__proposals_notice_seen_at"] if snap else None,
+    )
+    extra_right = (
+        int((snap["fact_game_reader__checks_right"] if snap else 0) or 0)
+        + int((snap["morph_game_player__checks_right"] if snap else 0) or 0)
+        + int((snap["orient_game_player__checks_right"] if snap else 0) or 0)
+    )
+    extra_checks = (
+        int((snap["fact_game_reader__checks"] if snap else 0) or 0)
+        + int((snap["morph_game_player__checks"] if snap else 0) or 0)
+        + int((snap["orient_game_player__checks"] if snap else 0) or 0)
+    )
+    level_info = game_levels.for_player(
+        request.user, pref=pref, score=score, extra_checks=(extra_right, extra_checks)
+    )
+    game_warm.warm_later(request.user, game_warm.MIXED, info=level_info, pref=pref)
+
+    orient_on = orient_game.available()
+    morph_on = morph_game.available()
+    source_on = fact_game.available()
+
+    day_counts, games_stats, morph_by_fmt = _game_home_aggregates(request.user, snap, morph_on)
+    rewards = game_rewards.progress(request.user, info=level_info, day_counts=day_counts)
+
     # Locked games (not yet unlocked by level) look the same as unplayed ones without this: both show "–"
     # and "0 pts" (gh-locked). Mark each game's stats so the card can tell the two apart.
-    games_stats = game_board.mode_stats([request.user.id])[request.user.id]
     unlocked_games = set(game_levels.games(rewards["perks"]))
     for g in game_levels.GAMES:
         games_stats[g]["locked"] = g not in unlocked_games
         games_stats[g]["unlock_level"] = game_levels.game_level(g)
+
     orient_card = None
-    if orient_game.available():
-        st = orient_game.player_stats(request.user)
-        orient_card = {
-            "answers": st["answers"],
-            "checks": st["checks"],
-            "accuracy": st["accuracy"],
-            "points": st["points"],
-            "locked": False,
-            "unlock_level": 1,
-        }
+    if orient_on:
+        if snap and snap["orient_game_player__player_id"] is not None:
+            og_checks = snap["orient_game_player__checks"] or 0
+            og_right = snap["orient_game_player__checks_right"] or 0
+            orient_card = {
+                "answers": snap["orient_game_player__answers"] or 0,
+                "checks": og_checks,
+                "accuracy": (og_right / og_checks) if og_checks else None,
+                "points": round(snap["orient_game_player__points"] or 0.0),
+                "locked": False,
+                "unlock_level": 1,
+            }
+        else:
+            orient_card = {
+                "answers": 0,
+                "checks": 0,
+                "accuracy": None,
+                "points": 0,
+                "locked": False,
+                "unlock_level": 1,
+            }
+
     morph_pair_locked = game_levels.MORPH_PAIR not in rewards["perks"]
     morph_card = morph_locate_card = morph_pair_card = None
-    if morph_game.available():
-        morph_card, morph_locate_card, morph_pair_card = _morph_home_cards(request.user, morph_pair_locked)
+    if morph_on:
+        morph_player = (
+            SimpleNamespace(
+                answers=snap["morph_game_player__answers"] or 0,
+                pins=snap["morph_game_player__pins"] or 0,
+                checks=snap["morph_game_player__checks"] or 0,
+                checks_right=snap["morph_game_player__checks_right"] or 0,
+                points=snap["morph_game_player__points"] or 0.0,
+                proven=bool(snap["morph_game_player__proven"]),
+            )
+            if snap and snap["morph_game_player__player_id"] is not None
+            else None
+        )
+        morph_card, morph_locate_card, morph_pair_card = _morph_home_cards(
+            request.user, morph_pair_locked, morph_player=morph_player, by_fmt=morph_by_fmt
+        )
+
     source_locked = game_levels.FACT_CHECK not in rewards["perks"]
     source_card = None
-    if fact_game.available():
-        reader = FactGameReader.objects.filter(pk=request.user.pk).first()
-        if reader is not None:
+    if source_on:
+        if snap and snap["fact_game_reader__player_id"] is not None:
+            fr_checks = snap["fact_game_reader__checks"] or 0
+            fr_right = snap["fact_game_reader__checks_right"] or 0
             source_card = {
-                "answers": reader.answers,
-                "checks": reader.checks,
-                "accuracy": (reader.checks_right / reader.checks) if reader.checks else None,
-                "points": round(reader.points),
+                "answers": snap["fact_game_reader__answers"] or 0,
+                "checks": fr_checks,
+                "accuracy": (fr_right / fr_checks) if fr_checks else None,
+                "points": round(snap["fact_game_reader__points"] or 0.0),
                 "locked": source_locked,
                 "unlock_level": game_levels.fact_check_level(),
             }
@@ -308,18 +611,33 @@ def game_home(request):
                 "locked": source_locked,
                 "unlock_level": game_levels.fact_check_level(),
             }
+
+    proposals_notice = False
+    if rewards["proposals"] and not pref.proposals_notice_seen_at:
+        proposals_notice = _first_sight_of_proposals(request.user)
+
+    orient_proven = bool(snap["orient_game_player__proven"]) if snap else False
+    has_proven_skill = bool(snap["has_proven_skill"]) if snap else False
+    orient_in_mixed = orient_game.include_in_all_modes(
+        request.user,
+        info=level_info,
+        is_available=orient_on,
+        proven=orient_proven,
+        has_proven_skill=has_proven_skill,
+    )
+
     return render(request, "beetles/game_home.html", {
         "last_session": last_session,
         "checked": checked, "checked_new": checked_new, "checked_change": checked_change,
-        "proposals_notice": rewards["proposals"] and _first_sight_of_proposals(request.user),
-        "discoveries": game_discoveries.pop_unseen(request.user),
-        "score": game_scoring.score_for(request.user),
+        "proposals_notice": proposals_notice,
+        "discoveries": discoveries,
+        "score": score,
         "rewards": rewards,
         "goal_floor": game_rewards.daily_goal(),
         "games": games_stats,
         "orient_card": orient_card,
-        "orient_on": orient_card is not None,
-        "orient_in_mixed": orient_game.include_in_all_modes(request.user),
+        "orient_on": orient_on,
+        "orient_in_mixed": orient_in_mixed,
         "morph_card": morph_card,
         "morph_locate_card": morph_locate_card,
         "morph_pair_card": morph_pair_card,
@@ -328,7 +646,9 @@ def game_home(request):
         "share_url": (request.build_absolute_uri(reverse("game_home")) if settings.DEBUG
                       else settings.SITE_URL.rstrip("/") + reverse("game_home")),
         "discussions": discussions_url(),
-        "game_how_modal_html": _render_game_how_modal(request),
+        "game_how_modal_html": _render_game_how_modal(
+            request, orient_on=orient_on, morph_on=morph_on, source_on=source_on
+        ),
     })
 
 
@@ -757,7 +1077,7 @@ def _weight_label(weight):
     return int(weight) if float(weight).is_integer() else weight
 
 
-def _game_how_context():
+def _game_how_context(*, orient_on=None, morph_on=None, source_on=None):
     """Shared live-settings context for 'How the game works' (standalone page and info button modals)."""
     lit_min_checked, lit_min_judged, lit_min_accuracy = fact_game_scores.lit_expert_thresholds()
     return {
@@ -784,23 +1104,66 @@ def _game_how_context():
         "odd_skip": game.game_setting("GAME_POINTS_ODD_SKIP", 0.0),
         "difficulty_spread": round(game_scoring.difficulty_spread() * 100),
         "recall_days": _weight_label(game.game_setting("GAME_EXPERTISE_RECALL_DAYS", 30)),
-        "orient_on": orient_game.available(),
-        "morph_on": morph_game.available(),
+        "orient_on": orient_game.available() if orient_on is None else bool(orient_on),
+        "morph_on": morph_game.available() if morph_on is None else bool(morph_on),
+        "source_on": fact_game.available() if source_on is None else bool(source_on),
     }
 
 
-def _render_game_how_modal(request):
-    """Render the full 'How the game works' content for embedding inside an info button modal."""
-    ctx = _game_how_context()
+def _render_game_how_modal(request, *, orient_on=None, morph_on=None, source_on=None):
+    """Render and cache the 'How the game works' modal HTML keyed on live settings and admin visibility."""
+    from .templatetags.fact_game_tags import source_game_numbers
+
+    ctx = _game_how_context(orient_on=orient_on, morph_on=morph_on, source_on=source_on)
+    is_game_admin = has_area(request.user, GAME_ADMIN)
+    game_name = getattr(settings, "GAME_DISPLAY_NAME", "Beetle Detective")
+    key_payload = {
+        "ctx": ctx,
+        "source_nums": source_game_numbers() if ctx["source_on"] else None,
+        "is_game_admin": is_game_admin,
+        "game_name": game_name,
+    }
+    digest = hashlib.sha1(json.dumps(key_payload, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:20]
+    cache_key = f"game:how_modal:v1:{digest}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return mark_safe(cached)
+
     ctx["game_how_base"] = "beetles/includes/game_how_bare.html"
     ctx["in_modal"] = True
-    return render_to_string("beetles/game_how.html", ctx, request=request)
+    ctx["areas"] = {"game_admin": is_game_admin}
+    ctx["game_name"] = game_name
+    rendered = render_to_string("beetles/game_how.html", ctx)
+    cache.set(cache_key, str(rendered), 3600)
+    return rendered
 
 
 @area_required(GAME_PLAY)
 def game_how(request):
     """How the game works and how it is scored, in plain words."""
     return render(request, "beetles/game_how.html", _game_how_context())
+
+
+def _reset_session_mode_selection(player):
+    """Reset narrowed game mode selections back to All unlocked modes for a new session."""
+    from .models import GamePreference
+
+    pref = GamePreference.objects.filter(player=player).only("player_id", "play_mode", "selected_modes").first()
+    if pref is None:
+        return False
+    if not pref.selected_modes and pref.play_mode == GamePreference.PlayMode.BOTH:
+        return False
+    GamePreference.objects.filter(pk=pref.pk).update(
+        selected_modes=[],
+        play_mode=GamePreference.PlayMode.BOTH,
+        updated_at=timezone.now(),
+    )
+    cache.delete(game_warm.KEY.format(player.pk, GamePreference.PlayMode.BOTH))
+    rnd = game.resumable_round(player, GameRound.Mode.MIXED)
+    if rnd is not None:
+        _drop_ahead(rnd)
+        game.finish_round_later(rnd)
+    return True
 
 
 @area_required(GAME_PLAY)
@@ -810,6 +1173,14 @@ def game_play(request, mode):
     info = game_levels.for_player(request.user)
     if mode in game_levels.GAME_PERK and mode not in game_levels.games(info["perks"]):
         return redirect("game_unlocks")
+    if mode == GameRound.Mode.MIXED and request.GET.get("new_session") == "1":
+        _reset_session_mode_selection(request.user)
+        params = request.GET.copy()
+        params.pop("new_session", None)
+        target = reverse("game_play", args=[mode])
+        if params:
+            target = f"{target}?{params.urlencode()}"
+        return redirect(target)
     game_warm.warm_later(request.user, game_warm.MIXED)   # the first batch is ready by the time the feed starts (#round5)
     return render(request, "beetles/game_play.html", {
         "discussions": discussions_url(),
@@ -2063,8 +2434,11 @@ def game_exit(request):
             until = int(body["until"]) / 1000
         except (KeyError, TypeError, ValueError):
             until = None
+        if until is not None:
+            _reset_session_mode_selection(request.user)
         request.session[LAST_SESSION] = {"since": since.timestamp(), "until": until}
         return HttpResponse(status=204)
+    _reset_session_mode_selection(request.user)
     # This recap is seen on the page, so the home doesn't repeat it; an earlier sitting's, left idle, it still shows
     stored = request.session.get(LAST_SESSION)
     if not isinstance(stored, dict) or (_stamp(stored.get("since")) or since) >= since:
@@ -2081,16 +2455,14 @@ def game_exit(request):
 def game_taxa(request):
     """
     Options for one picker. ``rank`` is the list wanted; the chosen higher ranks
-    narrow it. Genus options also carry their subfamily and tribe so picking a genus
-    can fill those in. Only names that belong at that rank are offered (see game_taxa.py).
+    narrow it. Tribe, genus, and species options also carry their parent ranks so
+    picking at any rank can fill higher ranks in. Only names that belong at that
+    rank are offered (see game_taxa.py).
     """
     rank = request.GET.get("rank")
     if rank not in game.RANKS:
         return JsonResponse({"error": "Unknown rank."}, status=400)
     parents = {r: (request.GET.get(r) or "").strip() for r in game.RANKS[: game.RANKS.index(rank)]}
-    if rank == "species" and not parents.get("genus"):
-        return JsonResponse({"options": []})
-
     return JsonResponse({"options": taxa_tree.options(rank, parents)})
 
 

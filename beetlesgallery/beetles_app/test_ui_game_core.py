@@ -190,8 +190,8 @@ class PlaySubmitTests(GameCase):
     def test_a_hint_says_why_submit_is_off(self):
         page = self.page()
         self.assertIn('id="submit-hint"', page)
-        self.assertIn('return "Pick a subfamily first"', page)
-        self.assertIn('return "Select at least one"', page)
+        self.assertIn('return "Pick a subfamily first."', page)
+        self.assertIn('return "Pick all that match."', page)
 
 
 class PlaySpaceTests(GameCase):

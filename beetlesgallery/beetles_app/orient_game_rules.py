@@ -46,24 +46,31 @@ TILTED_LABEL = "Tilted"
 TILTED_HINT = "Angled view between 2 or 3 views"
 
 # Selectable orientation options in display order: (key, label, short_hint).
-# Keyboard shortcuts 1-7 map directly to this order; 1 to 3 non-opposite cardinal angles can be ticked directly.
+# Keyboard shortcuts 1-6 map directly to this order; 1 to 3 non-opposite cardinal angles can be ticked directly.
 ORIENTATIONS = (
     ("dorsal", "Dorsal", "Top view (back of the beetle)"),
     ("lateral", "Lateral", "Side profile view"),
     ("ventral", "Ventral", "Underside / belly view"),
     ("frontal", "Frontal", "Head-on / face view"),
     ("posterior", "Posterior", "Rear / declivity view"),
-    ("label", "Not a beetle", ""),
     ("unclear", "Unclear", ""),
 )
+
+# Historical non-beetle keys removed from active Aspect play (players use Flag instead),
+# retained for rendering legacy DB rows and curator metadata without crashing.
+NON_BEETLE_KEYS = frozenset(("label", "not_a_beetle"))
 
 ORIENTATION_KEYS = tuple(key for key, _, _ in ORIENTATIONS)
 ORIENTATION_LABELS = {
     **{key: label for key, label, _ in ORIENTATIONS},
+    "label": "Not a beetle",
+    "not_a_beetle": "Not a beetle",
     TILTED_UI_KEY: TILTED_LABEL,
 }
 ORIENTATION_HINTS = {
     **{key: hint for key, _, hint in ORIENTATIONS},
+    "label": "",
+    "not_a_beetle": "",
     TILTED_UI_KEY: TILTED_HINT,
 }
 
@@ -77,6 +84,7 @@ _PROPAGATABLE_SET = frozenset(PROPAGATABLE_ORIENTATIONS)
 JUDGED = PROPAGATABLE_ORIENTATIONS + (UNCLEAR,)
 _JUDGED_SET = frozenset(JUDGED)
 VALID_CHOICES = _JUDGED_SET | {SKIP}
+PLAYABLE_CHOICES = VALID_CHOICES - NON_BEETLE_KEYS
 
 # Question kinds (mirrored with OrientGameAnswer.Kind)
 KIND_CHECK = "check"
@@ -131,7 +139,7 @@ _AXIS_MORPHEME_RE = re.compile(
     re.I,
 )
 _GENERIC_OBLIQUE_RE = re.compile(r"(?:\b(?:oblique|tilted|three[\s\-]*quarter|angled)\b|3\s*/\s*4)", re.I)
-_LABEL_RE = re.compile(r"\b(?:labels?|not a beetle)\b", re.I)
+_LABEL_RE = re.compile(r"\b(?:labels?|not[\s_]+a[\s_]+beetle)\b", re.I)
 _DORSAL_RE = re.compile(r"\b(?:dorsal|top|above)\b", re.I)
 _LATERAL_RE = re.compile(r"\b(?:lateral|side|profile)\b", re.I)
 _VENTRAL_RE = re.compile(r"\b(?:ventral|underside|bottom|belly)\b", re.I)
@@ -212,6 +220,8 @@ def normalize_choice(raw_choice):
     clean = str(raw_choice or "").strip().lower()
     if not clean:
         return ""
+    if clean == "not_a_beetle":
+        return "label"
     if clean in VALID_CHOICES:
         return clean
     if "+" in clean:

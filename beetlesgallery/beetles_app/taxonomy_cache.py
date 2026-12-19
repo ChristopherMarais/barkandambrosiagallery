@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
 VER_MEDIA_KEY = "taxonomy:ver:media"
 VER_FACTS_KEY = "taxonomy:ver:facts"
 VER_TAXA_KEY = "taxonomy:ver:taxa"
+VER_FACT_AVAIL_KEY = "fact_game:ver:avail"
 
 LANDING_STATS_CACHE_KEY = "landing:stats:v2"
 
@@ -159,6 +160,29 @@ def get_facts_version():
 
 def get_taxa_version():
     return get_versions()[2]
+
+
+def get_fact_avail_version():
+    """Version stamp bumped only when models affecting fact_game.available() change."""
+    try:
+        val = cache.get(VER_FACT_AVAIL_KEY)
+    except Exception:
+        val = None
+    if val is None:
+        fresh = _new_token()
+        try:
+            if cache.add(VER_FACT_AVAIL_KEY, fresh, None):
+                val = fresh
+            else:
+                val = cache.get(VER_FACT_AVAIL_KEY) or fresh
+        except Exception:
+            val = fresh
+    return str(val)
+
+
+def bump_fact_avail_version():
+    """Invalidate fact_game.available() version stamp without disturbing other taxonomy caches."""
+    return _set_version(VER_FACT_AVAIL_KEY)
 
 
 def clear_local_cache(*, tree=True, overview=True, search=True):
@@ -426,6 +450,79 @@ def get_contentious_fact_ids():
 def get_contentious_subjects():
     """Return sorted list of subjects with active contentious conflicts or facts, cached under facts_ver."""
     return get_contentious_data()[1]
+
+
+def has_taxa():
+    """Return True if at least one Taxon exists, cached under taxa_ver (0 DB queries on hit)."""
+    taxa_ver = get_taxa_version()
+    cache_key = f"taxonomy:has_taxa:{taxa_ver}"
+    try:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return bool(cached)
+    except Exception:
+        pass
+
+    from .models import Taxon
+
+    exists = Taxon.objects.exists()
+    try:
+        cache.set(cache_key, exists, CACHE_TTL)
+    except Exception:
+        pass
+    return exists
+
+
+def has_facts_release():
+    """Return True if a KnowledgeRelease is loaded, cached under facts_ver (0 DB queries on hit)."""
+    facts_ver = get_facts_version()
+    cache_key = f"taxonomy:has_facts_release:{facts_ver}"
+    try:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return bool(cached)
+    except Exception:
+        pass
+
+    from . import knowledge
+
+    loaded = knowledge.release() is not None
+    try:
+        cache.set(cache_key, loaded, CACHE_TTL)
+    except Exception:
+        pass
+    return loaded
+
+
+def get_browser_shell_flags():
+    """Return (has_taxa, has_facts_release) with one cache round-trip and zero DB queries when warm."""
+    _, facts_ver, taxa_ver = get_versions()
+    taxa_key = f"taxonomy:has_taxa:{taxa_ver}"
+    facts_key = f"taxonomy:has_facts_release:{facts_ver}"
+    try:
+        found = cache.get_many((taxa_key, facts_key)) or {}
+    except Exception:
+        found = {}
+
+    taxa_flag = found.get(taxa_key)
+    facts_flag = found.get(facts_key)
+    to_set = {}
+    if taxa_flag is None:
+        from .models import Taxon
+
+        taxa_flag = Taxon.objects.exists()
+        to_set[taxa_key] = taxa_flag
+    if facts_flag is None:
+        from . import knowledge
+
+        facts_flag = knowledge.release() is not None
+        to_set[facts_key] = facts_flag
+    if to_set:
+        try:
+            cache.set_many(to_set, CACHE_TTL)
+        except Exception:
+            pass
+    return bool(taxa_flag), bool(facts_flag)
 
 
 # --- Species images (per-species cached + single-query batch warmer) ---------------------------------
@@ -2069,6 +2166,16 @@ def _on_facts_changed(sender, **kwargs):
         pass
 
 
+def _on_fact_avail_source_changed(sender, **kwargs):
+    bump_fact_avail_version()
+    bump_facts_version(warm=False)
+    try:
+        transaction.on_commit(bump_fact_avail_version)
+        transaction.on_commit(bump_facts_version)
+    except Exception:
+        pass
+
+
 def _on_fact_game_answer_changed(sender, instance=None, **kwargs):
     # Unanswered pending cards never alter proven-reader signals on taxonomy pages.
     if instance is not None and not getattr(instance, "choice", ""):
@@ -2106,22 +2213,29 @@ def register_signals():
     post_save.connect(_on_synonym_changed, sender=Synonym, dispatch_uid="taxonomy_cache_synonym_save")
     post_delete.connect(_on_synonym_changed, sender=Synonym, dispatch_uid="taxonomy_cache_synonym_delete")
 
-    fact_models = (
+    fact_avail_models = (
         KnowledgeRelease,
-        KnowledgeTaxon,
         KnowledgeFact,
+        KnowledgeOpenGroup,
+        KnowledgeSource,
+        KnowledgeEvidence,
+    )
+    for model in fact_avail_models:
+        label = model.__name__.lower()
+        post_save.connect(_on_fact_avail_source_changed, sender=model, dispatch_uid=f"taxonomy_cache_{label}_save")
+        post_delete.connect(_on_fact_avail_source_changed, sender=model, dispatch_uid=f"taxonomy_cache_{label}_delete")
+
+    fact_only_models = (
+        KnowledgeTaxon,
         KnowledgeEdit,
         KnowledgeVote,
-        KnowledgeOpenGroup,
         KnowledgeDescription,
         KnowledgeKey,
         KnowledgeConflict,
-        KnowledgeSource,
-        KnowledgeEvidence,
         MorphPartConsensus,
         FactGameReader,
     )
-    for model in fact_models:
+    for model in fact_only_models:
         label = model.__name__.lower()
         post_save.connect(_on_facts_changed, sender=model, dispatch_uid=f"taxonomy_cache_{label}_save")
         post_delete.connect(_on_facts_changed, sender=model, dispatch_uid=f"taxonomy_cache_{label}_delete")
