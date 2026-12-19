@@ -60,7 +60,7 @@ class GuidanceTests(ScoringCase):
     def test_why_links_lead_to_scoring_and_to_what_experts_do(self):
         how = reverse("game_how")
         self.assertIn(f'href="{how}#scoring"', self.page("game_play", "mixed"))   # next to the points in the recap
-        self.assertIn(f'href="{how}#labels"', self.page("game_expertise"))
+        self.assertIn(f'href="{how}#labels"', self.client.get(f"{reverse('game_expertise')}?panel=1").content.decode())
         page = self.page("game_how")
         for anchor in ('id="scoring"', 'id="labels"', 'id="unchecked"', 'id="faq"'):
             self.assertIn(anchor, page)
