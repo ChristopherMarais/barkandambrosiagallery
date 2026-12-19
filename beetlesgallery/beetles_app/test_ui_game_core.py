@@ -254,11 +254,11 @@ class RoundReviewTests(GameCase):
         self.assertIn('<th class="text-left font-semibold pb-1 px-2">Database</th>', page)
         self.assertNotIn("Database ${sideStatus(side)}", page)
 
-    def test_report_and_annotator_are_small_secondary_buttons(self):
-        # compact icon-only secondary buttons with tooltips and 44px touch hit-areas
+    def test_report_button_is_a_small_secondary_button_without_edit_button(self):
+        # compact icon-only secondary flag button with tooltip and 44px touch hit-area (no edit button in History)
         page = self.page()
         self.assertIn('class="btn-secondary h-8 w-8 p-0 justify-center hit-area"', page)
         self.assertIn("fi-rr-flag", page)
-        self.assertIn("fi-rr-edit", page)
+        self.assertNotIn("fi-rr-edit", page)
         self.assertIn('aria-label="Report a problem"', page)
         self.assertNotIn("> Report a problem</button>", page)
