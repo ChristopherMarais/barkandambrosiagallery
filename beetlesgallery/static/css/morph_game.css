@@ -323,11 +323,13 @@ body.consent-showing #morph-game.mg-page { bottom: var(--consent-h, 0px); }
 }
 #morph-game.has-kbd .kbd,
 #game.has-kbd .mg-card .kbd,
-body.has-kbd .mg-dialog .kbd { display: inline-flex; }
+body.has-kbd .mg-dialog .kbd,
+body.has-kbd .mg-previous-page .kbd { display: inline-flex; }
 @media (pointer: coarse) {
     #morph-game.has-kbd .kbd,
     #game.has-kbd .mg-card .kbd,
-    body.has-kbd .mg-dialog .kbd { display: none; }
+    body.has-kbd .mg-dialog .kbd,
+    body.has-kbd .mg-previous-page .kbd { display: none; }
 }
 @media (pointer: fine) {
     #morph-game.has-kbd .mg-exit { gap: 0.375rem; padding: 0 0.625rem 0 0.375rem; }
@@ -1007,89 +1009,113 @@ body.has-kbd .mg-dialog .kbd { display: inline-flex; }
     }
 }
 
-/* Previous round modal overrides: sit after .mg-dialog and @media (min-width: 64rem) so
-   #mg-previous-dialog keeps its wide width and stacks cleanly in one column with visible 4:3 photos */
-.mg-previous-dialog {
-    width: min(50rem, calc(100vw - 1.5rem));
-    max-height: min(88vh, 46rem);
+/* Full-viewport in-game Previous round page (matches game_play.html #previous and orient_game #og-review) */
+.mg-previous-page {
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    background: #fff;
+    color: #111827;
+    overflow: hidden;
+}
+.mg-previous-page[hidden] {
+    display: none;
+}
+body.consent-showing .mg-previous-page {
+    bottom: var(--consent-h, 0px);
+    height: auto;
+}
+.mg-previous-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 3.5rem;
+    padding: 0 0.5rem;
+    border-bottom: 1px solid #e5e7eb;
+    background: #fff;
+}
+.mg-previous-head h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: #111827;
+}
+.mg-previous-close {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: 9999px;
+    background: transparent;
+    color: #374151;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+.mg-previous-close:hover {
+    background: #f3f4f6;
+    color: #111827;
+}
+.mg-previous-close:focus-visible {
+    outline: 2px solid #4b5563;
+    outline-offset: 2px;
 }
 .mg-previous-body {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
     padding: 0;
-    gap: 0;
+    background: #fff;
 }
-.mg-previous-body .mg-card {
-    flex: none;
-    height: auto;
-}
-.mg-previous-body .mg-play-grid,
-.mg-previous-body .mg-play-grid--locate,
-.mg-previous-body .mg-play-grid--match {
-    flex: none;
-    height: auto;
-    min-height: 0;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto auto;
-    grid-template-areas:
-        "prompt"
-        "media"
-        "side"
-        "footer";
-    align-content: start;
-}
-.mg-previous-body .mg-area-prompt,
-.mg-previous-body .mg-area-media,
-.mg-previous-body .mg-area-side {
-    border-left: 0;
-    border-right: 0;
-    height: auto;
-    min-height: 0;
-    overflow: visible;
-    padding: 0.75rem 1.25rem;
-}
-.mg-previous-body .mg-play-grid--match .mg-match-grid,
-.mg-previous-body .mg-play-grid--match .mg-match-grid--results,
-.mg-previous-body .mg-play-grid--match .mg-match-grid--4,
-.mg-previous-body .mg-play-grid--match .mg-match-grid--6,
-.mg-previous-body .mg-play-grid--match .mg-match-grid--9,
-.mg-previous-body .mg-play-grid--match .mg-match-grid--9.mg-match-grid--results {
-    flex: none;
-    grid-template-rows: auto;
-}
-.mg-previous-body .mg-play-grid--match .mg-match-result-tile {
-    height: auto;
-}
-.mg-previous-body .mg-play-grid--match .mg-match-frame,
-.mg-previous-body .mg-play-grid--match .mg-match-grid--9 .mg-match-frame,
-.mg-previous-body .mg-play-grid--match .mg-match-result-tile .mg-match-frame,
-.mg-previous-body .mg-play-grid--match .mg-match-grid--9 .mg-match-result-tile .mg-match-frame {
-    flex: 0 0 auto;
-    aspect-ratio: 4 / 3;
-    height: auto;
-    min-height: 7.5rem;
-    max-height: 15rem;
-    width: 100%;
+.mg-previous-body > .mg-card {
+    flex: 1 0 auto;
 }
 .mg-previous-body .mg-area-side[hidden] {
     display: none;
 }
-.mg-previous-body .mg-play-grid--locate .mg-photo-wrap {
-    flex: none;
-    height: auto;
-    min-height: 14rem;
+.mg-previous-return {
     width: 100%;
+    min-height: 3rem;
+    border-radius: 0.75rem;
+    font-size: 1rem;
+    font-weight: 600;
 }
-.mg-previous-body .mg-play-grid--locate .mg-photo-viewport {
-    height: auto;
-    min-height: 14rem;
+.mg-previous-foot {
+    flex: none;
+    padding: 0.625rem 0.75rem calc(0.625rem + env(safe-area-inset-bottom));
+    border-top: 1px solid #e5e7eb;
+    background: #fff;
 }
-.mg-previous-body .mg-play-grid--locate .mg-photo-canvas {
-    max-width: 100%;
+.mg-previous-foot[hidden] {
+    display: none;
 }
-.mg-previous-body .mg-play-grid--locate .mg-photo-img {
-    max-height: 24rem;
-    width: auto;
-    height: auto;
+.mg-previous-foot .btn-primary {
+    width: 100%;
+    min-height: 3rem;
+    border-radius: 0.75rem;
+    font-size: 1rem;
+    font-weight: 600;
 }
-.mg-previous-body .mg-pin-legend {
-    margin-top: 0.5rem;
+@media (min-width: 64rem) {
+    .mg-previous-body {
+        overflow: hidden;
+    }
+    .mg-previous-body > .mg-card {
+        flex: 1 1 0;
+        min-height: 0;
+        height: 100%;
+    }
 }
