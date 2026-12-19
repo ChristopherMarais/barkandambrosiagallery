@@ -71,8 +71,8 @@
     #review .rv-side { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
     #review :is(#items, #items-correct) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
     #review :is(#items, #items-correct) > li { margin: 0; }
-    /* a half-width card: the buttons keep their one line, the beetle's name wraps instead */
-    #review #items :is([data-report], [data-testid="open-in-annotator"]) { white-space: nowrap; flex-shrink: 0; }
+    /* a half-width card: the flag button keeps its one line, the beetle's name wraps instead */
+    #review #items [data-report] { white-space: nowrap; flex-shrink: 0; }
   }
 </style>
 {% endblock %}
@@ -173,9 +173,7 @@
   const RANKS = ["subfamily", "tribe", "genus", "species"];
   const IS_SELF = {{ is_self|yesno:"true,false" }};
   const CAN_FLAG = {% if areas.game_flag %}true{% else %}false{% endif %};
-  const CAN_REVOKE = {{ can_revoke|yesno:"true,false" }};   // curators who may validate (#380)
   const SHOW_MODE_PILLS = {{ show_mode_pills|yesno:"true,false" }};
-  const ANNOTATE_URL = "{% url 'tool_annotate' %}";
   const MORPH_CROP_PAD = 0.25;
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -322,25 +320,14 @@
     return parts.join("");
   }
 
-  // Compact icon-only curator edit button and flag button (clear tooltips + aria-labels, 44px touch hit-area).
-  function curatorLink(side) {
-    if (!CAN_REVOKE || !side.verified || !side.image_id) return "";
-    return `<a href="${ANNOTATE_URL}?image=${encodeURIComponent(side.image_id)}&roi=${encodeURIComponent(side.roi_id)}" target="_blank" rel="noopener"
-              class="btn-secondary h-8 w-8 p-0 justify-center hit-area" data-testid="open-in-annotator"
-              aria-label="Open in annotator" title="Un-validate or correct it on the annotation page"><i class="fi fi-rr-edit" aria-hidden="true"></i></a>`;
-  }
-
+  // Compact icon-only flag button (clear tooltip + aria-label, 44px touch hit-area); no edit button in History.
   function reportStatusBadge(report) {
     const label = report.status === "open" ? "Reported · being checked" : report.status === "corrected" ? "Reported · corrected, thanks!" : "Reported · name confirmed";
     return `<span class="inline-flex items-center gap-1 text-xs text-gray-500"><i class="fi fi-rr-flag" aria-hidden="true"></i> ${label}</span>`;
   }
 
   function reportControl(item, side) {
-    const link = curatorLink(side);
-    const btn = reportOnly(item, side);
-    if (!link) return btn;
-    if (!btn) return link;
-    return `<span class="inline-flex items-center gap-1.5 shrink-0">${btn}${link}</span>`;
+    return reportOnly(item, side);
   }
 
   function reportOnly(item, side) {
@@ -355,26 +342,25 @@
   }
 
   function extraReportControl(kind, rowId, slot, obj) {
-    const link = curatorLink(obj);
-    let btn = "";
     if (!IS_SELF) {
-      btn = obj.report ? `<span class="text-xs text-gray-500">Reported</span>` : "";
-    } else if (obj.report) {
-      btn = reportStatusBadge(obj.report);
-    } else if (CAN_FLAG && obj.roi_id) {
+      return obj.report ? `<span class="text-xs text-gray-500">Reported</span>` : "";
+    }
+    if (obj.report) {
+      return reportStatusBadge(obj.report);
+    }
+    if (CAN_FLAG && obj.roi_id) {
       if (kind === "orient") {
-        btn = `<button type="button" class="btn-secondary h-8 w-8 p-0 justify-center hit-area"
+        return `<button type="button" class="btn-secondary h-8 w-8 p-0 justify-center hit-area"
                   data-report-orient="${esc(rowId)}"
                   aria-label="Report a problem" title="Report a problem"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>`;
-      } else if (kind === "morph") {
-        btn = `<button type="button" class="btn-secondary h-8 w-8 p-0 justify-center hit-area"
+      }
+      if (kind === "morph") {
+        return `<button type="button" class="btn-secondary h-8 w-8 p-0 justify-center hit-area"
                   data-report-morph="${esc(rowId)}" data-slot="${esc(slot)}"
                   aria-label="Report a problem" title="Report a problem"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>`;
       }
     }
-    if (!link) return btn;
-    if (!btn) return link;
-    return `<span class="inline-flex items-center gap-1.5 shrink-0">${btn}${link}</span>`;
+    return "";
   }
 
   function classifyBody(item) {

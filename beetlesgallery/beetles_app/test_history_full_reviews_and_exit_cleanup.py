@@ -141,10 +141,12 @@ class RoundReviewCleanupAndMixedVisualTests(GameCase):
         self.assertNotIn(">Keep playing</a>", html)
         self.assertNotIn(">My performance</a>", html)
 
-        # Compact icon-only flag button (no verbose "Report a problem" button label text)
+        # Compact icon-only flag button only (no verbose label and no edit / Open in annotator button in History)
         self.assertIn('aria-label="Report a problem" title="Report a problem"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>', html)
         self.assertNotIn("> Report a problem</button>", html)
-        self.assertNotIn("Open in annotator</a>", html)
+        self.assertNotIn("Open in annotator", html)
+        self.assertNotIn("open-in-annotator", html)
+        self.assertNotIn("fi-rr-edit", html)
 
         # Fully correct group is open by default so all answers show with images immediately
         self.assertIn('<details id="correct-group" open ', html)
