@@ -315,34 +315,46 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
         self.client.force_login(self.player)
         standalone = self.client.get(reverse("orient_game")).content.decode()
         self.assertIn('data-testid="og-orient-menu"', standalone)
-        self.assertIn('data-testid="og-tilted-toggle"', standalone)
-        self.assertIn('role="switch"', standalone)
-        self.assertIn("2 or 3 angles", standalone)
+        self.assertNotIn('data-testid="og-tilted-toggle"', standalone)
+        self.assertNotIn('role="switch"', standalone)
+        self.assertIn("Pick 1 to 3 angles", standalone)
         self.assertNotIn('data-testid="og-choice-tilted"', standalone)
         self.assertNotIn('data-testid="og-choice-oblique"', standalone)
         self.assertNotIn(">Oblique<", standalone)
         # Game never leaks the saved orientation before answering
         self.assertNotIn("Saved:", standalone)
         self.assertNotIn("Tilted: Dorsal + Lateral", standalone)
+        standalone_parser = _TagCollector()
+        standalone_parser.feed(standalone)
+        standalone_cardinals = [
+            attrs for tag, attrs in standalone_parser.tags
+            if tag == "button" and attrs.get("data-cardinal") == "1"
+        ]
+        self.assertEqual([a.get("data-choice") for a in standalone_cardinals], ["dorsal", "lateral", "ventral", "frontal", "posterior"])
+        self.assertTrue(all(a.get("role") == "checkbox" and a.get("aria-checked") == "false" for a in standalone_cardinals))
 
         mixed = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         self.assertIn('data-testid="mixed-orient-menu"', mixed)
-        self.assertIn('data-testid="mixed-orient-tilted-toggle"', mixed)
+        self.assertNotIn('data-testid="mixed-orient-tilted-toggle"', mixed)
         self.assertIn('data-testid="mixed-orient-summary"', mixed)
         self.assertNotIn('data-orient="tilted"', mixed)
         self.assertNotIn('data-orient="oblique"', mixed)
-        # Verify 7 view options inside #orient-choices using HTMLParser
+        # Verify 7 view options inside #orient-choices with direct checkboxes on cardinals and no Tilted switch
         mixed_parser = _TagCollector()
         mixed_parser.feed(mixed)
         mixed_opts = [attrs.get("data-orient") for tag, attrs in mixed_parser.tags if tag == "button" and attrs.get("data-orient")]
         self.assertEqual(mixed_opts, ["dorsal", "lateral", "ventral", "frontal", "posterior", "label", "unclear"])
+        mixed_cardinals = [
+            attrs for tag, attrs in mixed_parser.tags
+            if tag == "button" and attrs.get("data-orient") and attrs.get("data-cardinal") == "1"
+        ]
+        self.assertEqual(len(mixed_cardinals), 5)
+        self.assertTrue(all(a.get("role") == "checkbox" and a.get("aria-checked") == "false" for a in mixed_cardinals))
         mixed_switches = [
             attrs for tag, attrs in mixed_parser.tags
-            if tag == "button" and attrs.get("data-testid") == "mixed-orient-tilted-toggle"
+            if tag == "button" and attrs.get("role") == "switch"
         ]
-        self.assertEqual(len(mixed_switches), 1)
-        self.assertEqual(mixed_switches[0].get("role"), "switch")
-        self.assertEqual(mixed_switches[0].get("aria-checked"), "false")
+        self.assertEqual(mixed_switches, [])
 
         # Bare "tilted" and opposite pairs are rejected with 400
         pending = OrientGameAnswer.objects.get(player=self.player, beetle=roi)
@@ -350,23 +362,304 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
             bad = self.client.post(reverse("orient_game_answer"), {"id": str(pending.pk), "choice": bad_choice})
             self.assertEqual(bad.status_code, 400, bad_choice)
 
-    def test_annotate_template_uses_unified_dropdown_and_tilted_toggle(self):
+    def test_orient_game_js_direct_checkbox_selection_blocks_opposites_and_caps_at_three(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not available")
+        og_js_path = Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "js" / "orient_game.js"
+        probe = r"""
+        const fs = require('fs');
+        const vm = require('vm');
+        const js = fs.readFileSync(process.argv[1], 'utf8');
+
+        function makeClassList(initial) {
+          const set = new Set((initial || '').split(/\s+/).filter(Boolean));
+          return {
+            add: (...c) => c.forEach((x) => set.add(x)),
+            remove: (...c) => c.forEach((x) => set.delete(x)),
+            toggle: (x, force) => {
+              if (force === undefined) { if (set.has(x)) set.delete(x); else set.add(x); }
+              else if (force) set.add(x); else set.delete(x);
+            },
+            contains: (x) => set.has(x),
+            toString: () => Array.from(set).join(' '),
+          };
+        }
+
+        function makeEl(tag, attrs = {}) {
+          const el = {
+            tagName: tag.toUpperCase(),
+            attrs: Object.assign({}, attrs),
+            dataset: {},
+            children: [],
+            parentElement: null,
+            classList: makeClassList(attrs.class || ''),
+            style: { setProperty() {} },
+            disabled: Boolean(attrs.disabled),
+            hidden: Boolean(attrs.hidden),
+            textContent: attrs.text || '',
+            listeners: {},
+            setAttribute(k, v) {
+              this.attrs[k] = String(v);
+              if (k === 'disabled') this.disabled = true;
+            },
+            getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+            removeAttribute(k) { delete this.attrs[k]; if (k === 'disabled') this.disabled = false; },
+            addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); },
+            scrollIntoView() {},
+            focus() {},
+            blur() {},
+            matches(sel) {
+              if (sel === "[data-testid='og-submit']") return this.dataset.testid === 'og-submit';
+              if (sel === '.og-choice-btn') return this.classList.contains('og-choice-btn');
+              return false;
+            },
+            closest(sel) {
+              let cur = this;
+              while (cur) {
+                if (sel === '[data-choice]' && cur.dataset.choice) return cur;
+                if (sel === "[data-og-form='answer']" && cur.dataset.ogForm === 'answer') return cur;
+                if (sel === '.og-choice-btn' && cur.classList.contains('og-choice-btn')) return cur;
+                if (sel === 'button, a' && (cur.tagName === 'BUTTON' || cur.tagName === 'A')) return cur;
+                cur = cur.parentElement;
+              }
+              return null;
+            },
+            append(...nodes) {
+              nodes.forEach((n) => { n.parentElement = this; this.children.push(n); });
+            },
+            querySelectorAll(sel) {
+              const out = [];
+              const walk = (n) => {
+                for (const c of n.children) {
+                  if (
+                    (sel === '.og-choice-btn' && c.classList.contains('og-choice-btn'))
+                    || (sel === '[data-og-back]' && 'ogBack' in c.dataset)
+                    || (sel === '[data-og-img]' && 'ogImg' in c.dataset)
+                  ) out.push(c);
+                  walk(c);
+                }
+              };
+              walk(this);
+              return out;
+            },
+            querySelector(sel) {
+              if (sel.startsWith('[data-shortcut="')) {
+                const sc = sel.slice(16, -2);
+                return this.querySelectorAll('.og-choice-btn').find((b) => b.dataset.shortcut === sc) || null;
+              }
+              const walk = (n) => {
+                for (const c of n.children) {
+                  if (
+                    (sel === '.og-stage' && c.classList.contains('og-stage'))
+                    || (sel === '.og-choices' && c.classList.contains('og-choices'))
+                    || (sel === "[data-testid='og-submit']" && c.dataset.testid === 'og-submit')
+                    || (sel === '[data-og-submit-hint]' && 'ogSubmitHint' in c.dataset)
+                    || (sel === '[data-og-error]' && 'ogError' in c.dataset)
+                  ) return c;
+                  const found = walk(c);
+                  if (found) return found;
+                }
+                return null;
+              };
+              return walk(this);
+            },
+          };
+          Object.entries(attrs).forEach(([k, v]) => {
+            if (k.startsWith('data-')) {
+              const camel = k.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+              el.dataset[camel] = String(v);
+            }
+          });
+          return el;
+        }
+
+        const shell = makeEl('div', { id: 'og-shell', 'data-next-url': '/next', 'data-answer-url': '/answer', 'data-report-url': '/report', 'data-home-url': '/home' });
+        const card = makeEl('div', { id: 'og-card' });
+        const stage = makeEl('div', { class: 'og-stage', 'data-og-phase': 'question', 'data-row-id': '42' });
+        const form = makeEl('form', { 'data-og-form': 'answer' });
+        const choices = makeEl('div', { class: 'og-choices', role: 'group' });
+        const btnDefs = [
+          ['dorsal', '1', true],
+          ['lateral', '2', true],
+          ['ventral', '3', true],
+          ['frontal', '4', true],
+          ['posterior', '5', true],
+          ['label', '6', false],
+          ['unclear', '7', false],
+        ];
+        const btns = {};
+        btnDefs.forEach(([k, sc, isCard]) => {
+          const b = makeEl('button', {
+            class: 'og-choice-btn',
+            role: isCard ? 'checkbox' : 'radio',
+            'aria-checked': 'false',
+            'data-choice': k,
+            'data-shortcut': sc,
+            ...(isCard ? { 'data-cardinal': '1' } : {}),
+          });
+          btns[k] = b;
+          choices.append(b);
+        });
+        const hint = makeEl('p', { 'data-og-submit-hint': '', text: 'Pick 1 to 3 angles' });
+        const submitBtn = makeEl('button', { 'data-testid': 'og-submit', disabled: true });
+        const errEl = makeEl('p', { 'data-og-error': '', hidden: true });
+        form.append(errEl, choices, hint, submitBtn);
+        stage.append(form);
+        card.append(stage);
+        shell.append(card);
+
+        const byId = { 'og-shell': shell, 'og-card': card };
+        const docListeners = {};
+        let lastPosted = null;
+
+        const sandbox = {
+          console,
+          Date,
+          Map,
+          Set,
+          Array,
+          Number,
+          Boolean,
+          String,
+          Math,
+          performance: { now: () => 1000 },
+          setTimeout,
+          clearTimeout,
+          fetch: async (_url, opts) => {
+            lastPosted = JSON.parse(opts.body);
+            return { ok: true, status: 200, json: async () => ({ ok: true }) };
+          },
+          getComputedStyle: () => ({ display: 'flex', gridTemplateColumns: '' }),
+          document: {
+            cookie: '',
+            activeElement: null,
+            getElementById: (id) => byId[id] || null,
+            querySelector: () => null,
+            createElement: (tag) => makeEl(tag),
+            addEventListener: (ev, fn) => { (docListeners[ev] = docListeners[ev] || []).push(fn); },
+          },
+          window: {
+            matchMedia: () => ({ matches: true }),
+            addEventListener: () => {},
+          },
+        };
+        sandbox.globalThis = sandbox;
+        vm.runInNewContext(js, sandbox);
+
+        const clickBtn = (key) => {
+          (card.listeners.click || []).forEach((fn) => fn({ target: btns[key] }));
+        };
+        const fireKey = (key) => {
+          (docListeners.keydown || []).forEach((fn) => fn({
+            key, repeat: false, ctrlKey: false, metaKey: false, altKey: false,
+            defaultPrevented: false, target: card, preventDefault() {},
+          }));
+        };
+        const submitForm = () => {
+          (card.listeners.submit || []).forEach((fn) => fn({ target: form, preventDefault() {} }));
+        };
+
+        // 1. Tick dorsal directly -> enabled Submit, ventral disabled
+        clickBtn('dorsal');
+        const snap1 = {
+          submitDisabled: submitBtn.disabled,
+          dorsalChecked: btns.dorsal.getAttribute('aria-checked'),
+          ventralDisabled: btns.ventral.getAttribute('aria-disabled'),
+          hintHidden: hint.classList.contains('is-hidden'),
+        };
+
+        // 2. Trying to tick opposite ventral is blocked
+        clickBtn('ventral');
+        const ventralStillUnchecked = btns.ventral.getAttribute('aria-checked') === 'false';
+
+        // 3. Tick lateral -> tilted summary appears
+        clickBtn('lateral');
+        const snap2 = {
+          hintText: hint.textContent,
+          hintHidden: hint.classList.contains('is-hidden'),
+          lateralChecked: btns.lateral.getAttribute('aria-checked'),
+        };
+
+        // 4. Tick posterior -> 3-angle tilted summary, frontal disabled
+        clickBtn('posterior');
+        const snap3 = {
+          hintText: hint.textContent,
+          frontalDisabled: btns.frontal.getAttribute('aria-disabled'),
+        };
+
+        // 5. Trying to tick 4th angle (frontal) is ignored; submit posts sorted 3-angle key
+        clickBtn('frontal');
+        const frontalStillUnchecked = btns.frontal.getAttribute('aria-checked') === 'false';
+
+        // 6. Click unclear clears cardinals and re-enables all 5 cardinals
+        clickBtn('unclear');
+        const snapUnclear = {
+          dorsalChecked: btns.dorsal.getAttribute('aria-checked'),
+          ventralDisabled: btns.ventral.getAttribute('aria-disabled'),
+          unclearChecked: btns.unclear.getAttribute('aria-checked'),
+          submitDisabled: submitBtn.disabled,
+        };
+
+        // 7. Click unclear again unselects -> Submit disabled, hint visible
+        clickBtn('unclear');
+        const snapCleared = {
+          submitDisabled: submitBtn.disabled,
+          hintText: hint.textContent,
+          hintHidden: hint.classList.contains('is-hidden'),
+        };
+
+        // 8. Keyboard: '1' + '2' ticks dorsal + lateral; 't' does nothing; Submit sends dorsal+lateral
+        fireKey('1');
+        fireKey('t');
+        fireKey('2');
+        submitForm();
+
+        process.stdout.write(JSON.stringify({
+          snap1, ventralStillUnchecked, snap2, snap3, frontalStillUnchecked, snapUnclear, snapCleared, lastPosted,
+        }));
+        """
+        run = subprocess.run([node, "-e", probe, str(og_js_path)], check=True, capture_output=True, text=True)
+        out = json.loads(run.stdout)
+        self.assertFalse(out["snap1"]["submitDisabled"])
+        self.assertEqual(out["snap1"]["dorsalChecked"], "true")
+        self.assertEqual(out["snap1"]["ventralDisabled"], "true")
+        self.assertTrue(out["snap1"]["hintHidden"])
+        self.assertTrue(out["ventralStillUnchecked"])
+        self.assertEqual(out["snap2"]["hintText"], "Tilted: Dorsal + Lateral")
+        self.assertFalse(out["snap2"]["hintHidden"])
+        self.assertEqual(out["snap2"]["lateralChecked"], "true")
+        self.assertEqual(out["snap3"]["hintText"], "Tilted: Dorsal + Lateral + Posterior")
+        self.assertEqual(out["snap3"]["frontalDisabled"], "true")
+        self.assertTrue(out["frontalStillUnchecked"])
+        self.assertEqual(out["snapUnclear"]["dorsalChecked"], "false")
+        self.assertIsNone(out["snapUnclear"]["ventralDisabled"])
+        self.assertEqual(out["snapUnclear"]["unclearChecked"], "true")
+        self.assertFalse(out["snapUnclear"]["submitDisabled"])
+        self.assertTrue(out["snapCleared"]["submitDisabled"])
+        self.assertEqual(out["snapCleared"]["hintText"], "Pick 1 to 3 angles")
+        self.assertFalse(out["snapCleared"]["hintHidden"])
+        self.assertEqual(out["lastPosted"]["choice"], "dorsal+lateral")
+
+    def test_annotate_template_uses_unified_dropdown_with_direct_checkboxes(self):
         src = (TEMPLATES / "tool_annotate.html").read_text(encoding="utf-8")
         for expected in (
             'data-testid="annotate-orient-selector"',
             'data-testid="annotate-orient-trigger"',
             'data-testid="annotate-orient-menu"',
-            'data-testid="annotate-orient-tilted-toggle"',
             'data-testid="annotate-orient-current"',
-            'role="switch"',
+            'role="checkbox"',
+            'aria-multiselectable="true"',
             'name="aspect" id="aspect-input-',
             "toggleAnnotOrientMenu(",
-            "toggleAnnotOrientTilted(",
             "onAnnotOrientPick(",
             "clearAnnotOrient(",
         ):
             self.assertIn(expected, src)
-        # Redundant copy and old pill/text inputs removed; no near-black #1f2937 in orientation styles
+        # Tilted switch toggle, redundant copy, and old pill/text inputs removed; no near-black #1f2937 in orientation styles
+        self.assertNotIn('data-testid="annotate-orient-tilted-toggle"', src)
+        self.assertNotIn("toggleAnnotOrientTilted(", src)
+        self.assertNotIn('role="switch"', src)
         self.assertNotIn("Orientation (photography angle)", src)
         self.assertNotIn('<input type="text" name="aspect"', src)
         self.assertNotIn("annot-orient-pills", src)
@@ -388,7 +681,7 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
         ]
         self.assertEqual(text_aspect_inputs, [])
 
-        # Functional Node check of collapsed dropdown, saved-orientation readout, and Tilted multi-angle toggle
+        # Functional Node check of collapsed dropdown, saved-orientation readout, and direct cardinal checkboxes (up to 3 non-opposing)
         node = shutil.which("node")
         if node:
             extractor = _InlineScriptExtractor()
@@ -423,15 +716,17 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
                 },
             };
             """ + orient_js + r"""
-            // 1. Empty ROI: collapsed, no Saved line, Select aspect placeholder
+            // 1. Empty ROI: collapsed, no Saved line, Select aspect placeholder, direct checkboxes without Tilted toggle
             slot.innerHTML = buildOrientSelectorInnerHtml('', 0, '', '');
             const emptySnap = {
                 hasSaved: currentHtml.includes('annotate-orient-current'),
                 collapsed: currentHtml.includes('class="annot-orient-menu hidden"'),
                 hasPlaceholder: currentHtml.includes('Select aspect'),
+                hasSwitch: currentHtml.includes('role="switch"'),
+                hasCheckbox: currentHtml.includes('role="checkbox"'),
                 val: currentInputVal,
             };
-            // 2. Saved dorsal ROI: shows Saved: Dorsal above dropdown, collapsed by default
+            // 2. Saved dorsal ROI: shows Saved: Dorsal above dropdown, collapsed by default, ventral blocked
             state.bboxes[0].aspect = 'dorsal';
             slot.innerHTML = buildOrientSelectorInnerHtml('dorsal', 0, '', 'dorsal');
             const savedSnap = {
@@ -439,35 +734,48 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
                 collapsed: currentHtml.includes('class="annot-orient-menu hidden"'),
                 val: currentInputVal,
             };
-            // 3. Open dropdown, toggle Tilted ON (preserves Dorsal), pick Lateral & Posterior -> sorted 3-angle key
+            // 3. Open dropdown, directly tick Lateral & Posterior (no toggle!) -> sorted 3-angle key, opposites blocked
             toggleAnnotOrientMenu(0);
             const openAfterClick = !currentHtml.includes('class="annot-orient-menu hidden"');
-            toggleAnnotOrientTilted(0);
             const ventralBlocked = currentHtml.includes('data-orient-choice="ventral" data-cardinal="1" onclick="onAnnotOrientPick(0, \'ventral\')" disabled');
             onAnnotOrientPick(0, 'lateral');
-            onAnnotOrientPick(0, 'posterior');
-            const tiltedSnap = {
+            const twoAnglesSnap = {
                 stillOpen: !currentHtml.includes('class="annot-orient-menu hidden"'),
-                switchOn: currentHtml.includes('aria-checked="true"'),
+                val: currentInputVal,
+                label: currentHtml.includes('Tilted: Dorsal + Lateral'),
+            };
+            onAnnotOrientPick(0, 'posterior');
+            const threeAnglesSnap = {
+                stillOpen: !currentHtml.includes('class="annot-orient-menu hidden"'),
                 val: currentInputVal,
                 label: currentHtml.includes('Tilted: Dorsal + Lateral + Posterior'),
                 frontalBlocked: currentHtml.includes('data-orient-choice="frontal" data-cardinal="1" onclick="onAnnotOrientPick(0, \'frontal\')" disabled'),
             };
-            // 4. Pick Not a beetle exits Tilted and closes dropdown
-            onAnnotOrientPick(0, 'label');
-            const labelSnap = {
+            // Trying to tick blocked frontal is ignored
+            onAnnotOrientPick(0, 'frontal');
+            const afterBlockedPick = currentInputVal;
+            // 4. Untick dorsal & lateral -> cleanly drops back to single cardinal 'posterior' and re-enables ventral
+            onAnnotOrientPick(0, 'dorsal');
+            onAnnotOrientPick(0, 'lateral');
+            const singleBackSnap = {
+                val: currentInputVal,
+                ventralEnabled: !currentHtml.includes('data-orient-choice="ventral" data-cardinal="1" onclick="onAnnotOrientPick(0, \'ventral\')" disabled'),
+            };
+            // 5. Pick Unclear clears cardinals and closes dropdown
+            onAnnotOrientPick(0, 'unclear');
+            const unclearSnap = {
                 closed: currentHtml.includes('class="annot-orient-menu hidden"'),
-                switchOff: currentHtml.includes('aria-checked="false"'),
                 val: currentInputVal,
             };
-            // 5. Clear resets hidden input and closes dropdown
+            // 6. Clear resets hidden input and closes dropdown
             clearAnnotOrient(0);
             const clearSnap = {
                 closed: currentHtml.includes('class="annot-orient-menu hidden"'),
                 val: currentInputVal,
             };
             process.stdout.write(JSON.stringify({
-                emptySnap, savedSnap, openAfterClick, ventralBlocked, tiltedSnap, labelSnap, clearSnap,
+                emptySnap, savedSnap, openAfterClick, ventralBlocked, twoAnglesSnap,
+                threeAnglesSnap, afterBlockedPick, singleBackSnap, unclearSnap, clearSnap,
             }));
             """
             run = subprocess.run([node, "-e", probe], check=True, capture_output=True, text=True)
@@ -475,20 +783,26 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
             self.assertFalse(out["emptySnap"]["hasSaved"])
             self.assertTrue(out["emptySnap"]["collapsed"])
             self.assertTrue(out["emptySnap"]["hasPlaceholder"])
+            self.assertFalse(out["emptySnap"]["hasSwitch"])
+            self.assertTrue(out["emptySnap"]["hasCheckbox"])
             self.assertEqual(out["emptySnap"]["val"], "")
             self.assertTrue(out["savedSnap"]["hasSaved"])
             self.assertTrue(out["savedSnap"]["collapsed"])
             self.assertEqual(out["savedSnap"]["val"], "dorsal")
             self.assertTrue(out["openAfterClick"])
             self.assertTrue(out["ventralBlocked"])
-            self.assertTrue(out["tiltedSnap"]["stillOpen"])
-            self.assertTrue(out["tiltedSnap"]["switchOn"])
-            self.assertEqual(out["tiltedSnap"]["val"], "dorsal+lateral+posterior")
-            self.assertTrue(out["tiltedSnap"]["label"])
-            self.assertTrue(out["tiltedSnap"]["frontalBlocked"])
-            self.assertTrue(out["labelSnap"]["closed"])
-            self.assertTrue(out["labelSnap"]["switchOff"])
-            self.assertEqual(out["labelSnap"]["val"], "label")
+            self.assertTrue(out["twoAnglesSnap"]["stillOpen"])
+            self.assertEqual(out["twoAnglesSnap"]["val"], "dorsal+lateral")
+            self.assertTrue(out["twoAnglesSnap"]["label"])
+            self.assertTrue(out["threeAnglesSnap"]["stillOpen"])
+            self.assertEqual(out["threeAnglesSnap"]["val"], "dorsal+lateral+posterior")
+            self.assertTrue(out["threeAnglesSnap"]["label"])
+            self.assertTrue(out["threeAnglesSnap"]["frontalBlocked"])
+            self.assertEqual(out["afterBlockedPick"], "dorsal+lateral+posterior")
+            self.assertEqual(out["singleBackSnap"]["val"], "posterior")
+            self.assertTrue(out["singleBackSnap"]["ventralEnabled"])
+            self.assertTrue(out["unclearSnap"]["closed"])
+            self.assertEqual(out["unclearSnap"]["val"], "unclear")
             self.assertTrue(out["clearSnap"]["closed"])
             self.assertEqual(out["clearSnap"]["val"], "")
 
