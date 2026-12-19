@@ -119,7 +119,7 @@ GROUPS = [
         _t("GAME_TIP_MIN_VOTES", "Players needed for a name tip", 3,
            "Curators see 'N reliable players say genus X' once at least this many players agree...", 1, 50, 1),
         _t("GAME_TIP_MIN_SUPPORT", "Share of the weighted vote for a tip", 0.75,
-           "...and their name has at least this share of the reliability-weighted vote at that rank. The same share "
+           "...and their name has at least this share of the accuracy-weighted vote at that rank. The same share "
            "applies to 'not in' tips.", 0.5, 1, 0.05),
         _t("GAME_TIP_MIN_NOT_VOTES", "Players needed for a 'not in' tip", 2,
            "Curators see 'Players are confident it is not in genus X' once at least this many say so.", 1, 50, 1),
@@ -167,7 +167,7 @@ GROUPS = [
         _t("GAME_TRUST_MIN_JUDGED", "Fewest answers in a taxon for a Naming expert", 10,
            "Also the fewest validated images a taxon needs before anyone can be proven in it.", 1, 500, 1),
         _t("GAME_EXPERT_PERCENTILE", "Naming experts come from the top share of players", 0.25,
-           "Only the most reliable players overall (this share, by rating) are trusted as Naming experts.",
+           "Only the most accurate players overall (this share, ranked by internal Wilson rating) are trusted as Naming experts.",
            0.01, 1, 0.01),
         _t("GAME_EXPERT_MIN_PLAYERS", "Rated players before the top-share filter applies", 10,
            "The top-share filter turns on only once at least this many players have enough validated answers "
@@ -187,7 +187,7 @@ GROUPS = [
         _t("GAME_LIT_EXPERT_MIN_JUDGED", "Reading checks in a group for Literature expert", 10,
            "Minimum source-verified reading checks in a group for Literature expert (memory recall answers "
            "never count). Uses the shared expert accuracy threshold.", 1, 500, 1),
-        _t("GAME_SOURCE_CHECKS_LAST", "Recent Fact Check checks in the reliability guardrail", 20,
+        _t("GAME_SOURCE_CHECKS_LAST", "Recent Fact Check checks in the accuracy guardrail", 20,
            "Number of latest source-verified checks inspected to keep Fact Check rewards and mismatch flags "
            "active.", 1, 200, 1),
         _t("GAME_SOURCE_CHECKS_RIGHT", "Guardrail accuracy for Fact Check", 0.8,
@@ -204,11 +204,11 @@ GROUPS = [
         _t("GAME_ORIENT_PROVEN_ACCURACY", "Accuracy for a proven Aspect player", 0.85,
            "Minimum share of known-aspect checks answered correctly to earn proven Aspect status.",
            0.5, 1, 0.01),
-        _t("GAME_ORIENT_MIN_AGREE", "Reliable players needed for Aspect consensus", 3,
-           "Minimum agreeing reliable players required to settle an open Aspect proposal (unanimous proven "
+        _t("GAME_ORIENT_MIN_AGREE", "Accurate players needed for Aspect consensus", 3,
+           "Minimum agreeing accurate players required to settle an open Aspect proposal (unanimous proven "
            "players can settle earlier using the shared auto-apply count).", 1, 50, 1),
         _t("GAME_ORIENT_MIN_SUPPORT", "Agreement share for Aspect consensus", 0.75,
-           "Minimum share of reliable Aspect votes supporting the winning aspect for consensus settlement.",
+           "Minimum share of accurate Aspect votes supporting the winning aspect for consensus settlement.",
            0.5, 1, 0.05),
     ]),
     ("Morphology expertise and pin consensus (Morphology Map and Picker)", [
@@ -224,7 +224,7 @@ GROUPS = [
         _t("GAME_MORPH_CONSENSUS_SHARE", "Agreement share to settle a landmark", 0.75,
            "Minimum share of proven Morphology annotators clustering within the part tolerance radius (or "
            "agreeing not visible) to settle a landmark.", 0.5, 1, 0.05),
-        _t("GAME_MORPH_CHECKS_LAST", "Recent Morphology checks in the reliability guardrail", 20,
+        _t("GAME_MORPH_CHECKS_LAST", "Recent Morphology checks in the accuracy guardrail", 20,
            "Number of latest verified Morphology checks inspected to keep Morphology rewards and mismatch "
            "flags active.", 1, 200, 1),
         _t("GAME_MORPH_CHECKS_RIGHT", "Guardrail accuracy for Morphology", 0.8,
@@ -239,8 +239,8 @@ GROUPS = [
            "The difficulty (0 easy, 1 hard) a new player's beetles sit around.", 0, 1, 0.01),
         _t("GAME_DIFFICULTY_PER_ROUND", "Rise per finished batch", 0.005,
            "Added for every batch the player has finished, so it keeps creeping up.", 0, 0.1, 0.001),
-        _t("GAME_DIFFICULTY_SKILL_WEIGHT", "How much reliability raises it", 0.7,
-           "Times the player's rating (0 to 1): reliable players get harder beetles.", 0, 2, 0.05),
+        _t("GAME_DIFFICULTY_SKILL_WEIGHT", "How much internal rating raises it", 0.7,
+           "Times the player's internal Wilson rating (0 to 1): more accurate players get harder beetles.", 0, 2, 0.05),
         _t("GAME_DIFFICULTY_MAX", "Hardest it goes", 0.9,
            "The target never goes above this.", 0, 1, 0.01),
         _t("GAME_DIFFICULTY_RECENT", "Recent answers looked at", 10,
@@ -260,10 +260,10 @@ GROUPS = [
            "beetle is among all beetles (0 easiest, 1 hardest), and a loss by 1 − spread × (2p − 1). So the hardest "
            "pay up to this share more and cost this share less when missed. 0 turns it off.", 0, 0.95, 0.05),
         _t("GAME_CHECK_RATIO_NEW", "Check share while calibrating", 0.6,
-           "Share of known check items across games while a player is calibrating reliability or recovering from "
+           "Share of known check items across games while a player is calibrating accuracy or recovering from "
            "low check accuracy.", 0.05, 0.95, 0.05),
         _t("GAME_CHECK_RATIO_KNOWN", "Check share once calibrated", 0.2,
-           "Share of known check items once calibrated and reliable, leaving most answers for open scientific work.",
+           "Share of known check items once calibrated and accurate, leaving most answers for open scientific work.",
            0.05, 0.9, 0.05),
         _t("GAME_CHECK_RATIO_EXPERT", "Check share for proven experts", 0.1,
            "Share of known spot-check items for proven experts so about 90% of their effort goes to open work.",

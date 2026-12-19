@@ -1,0 +1,35 @@
+{% load beetle_tags %}
+<details class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600" data-testid="bulk-update-columns-help">
+  <summary class="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">What do the columns mean?</summary>
+  <div class="mt-3 space-y-3 text-xs text-gray-600">
+    <p><strong>Formatting rules:</strong> Save as <strong>CSV UTF-8 (Comma delimited)</strong>. In Excel, write ranges as <code>4.5 to 5</code> (not <code>4-5</code>, which Excel turns into a date). Each downloaded sheet can be applied once (download a fresh sheet for further edits), with at most {{ max_changes|digit_groups }} updates per file. Every row is checked before anything changes.</p>
+    <div class="space-y-1.5">
+      <p class="font-semibold text-gray-800">How actions work</p>
+      <ul class="list-disc pl-5 space-y-1">
+        <li><strong>Correct a fact:</strong> Edit <code>what</code>, <code>how</code>, <code>group</code>, or <code>sex</code> on an existing row. An empty cell leaves that field unchanged; write <code>CLEAR</code> to empty it.</li>
+        <li><strong>Remove a fact:</strong> Write <code>remove</code> (or <code>delete</code>) in the <code>action</code> column. Deleting a row from the CSV does nothing.</li>
+        <li><strong>Add a new fact:</strong> Append a new row with <code>fact_id</code> and <code>check</code> left blank. Fill in <code>taxon</code> (or <code>taxon_id</code>), <code>kind</code>, <code>what</code>, and a source (in the row or in the shared source box above). Allowed <code>kind</code> values: {{ kinds|join:", " }}.</li>
+      </ul>
+    </div>
+    <div class="space-y-1.5">
+      <p class="font-semibold text-gray-800">Column reference</p>
+      <ul class="list-disc pl-5 space-y-1">
+        <li><code>action</code>: leave blank to edit or add; write <code>remove</code> (or <code>delete</code>) to remove an existing fact.</li>
+        <li><code>fact_id</code>: existing fact identifier. Leave alone on existing rows; leave blank to add a new fact.</li>
+        <li><code>taxon_id</code>: canonical taxon ID (e.g. <code>species:1733</code>, <code>genus:Ips</code>). Leave alone on existing rows; required on new rows only when <code>taxon</code> could match more than one species.</li>
+        <li><code>taxon</code>: accepted scientific name, synonym, or higher taxon name. Required on new rows when <code>taxon_id</code> is blank.</li>
+        <li><code>kind</code>: fact category (required on new rows; e.g. <code>Host plant</code>, <code>Occurs in</code>, <code>Morphology</code>).</li>
+        <li><code>what</code>: main value (host plant, organism, place, measurement, or morphology state such as <code>flat</code>).</li>
+        <li><code>how</code>: relationship detail or morphology character (e.g. <code>shape</code> for morphology). Write <code>CLEAR</code> to empty.</li>
+        <li><code>group</code>: category or anatomical body part (e.g. <code>frons</code> for morphology). Write <code>CLEAR</code> to empty.</li>
+        <li><code>sex</code>: <code>female</code> or <code>male</code> (optional). Write <code>CLEAR</code> to empty.</li>
+        <li><code>source</code>: DOI (<code>10.xxxx/...</code>) or <code>http(s)://</code> URL when adding a fact or attaching a new source to an existing fact.</li>
+        <li><code>citation</code>: full bibliographic citation (authors, year, title, journal) when <code>source</code> is not already in the gallery.</li>
+        <li><code>page</code>: optional page or figure reference (e.g. <code>p. 12</code>).</li>
+        <li><code>note</code>: optional row-specific reason for the edit (falls back to the form's default <code>Why</code> note).</li>
+        <li><code>works</code>, <code>statement</code>, <code>check</code>: read-only reference and version-check columns. Leave alone; unchanged rows are skipped automatically.</li>
+      </ul>
+    </div>
+  </div>
+</details>
+

@@ -12,21 +12,22 @@ Used by both /game/rounds/<uuid:round_id>/ (classic & mixed sittings) and
 from collections import defaultdict
 from urllib.parse import urlsplit
 
-from django.urls import reverse
-
 from . import (
     fact_game,
     fact_game_rules,
+    game_agreement,
     game_crops,
     game_feedback,
     game_history_filters as filters,
     game_history_unified as unified,
     game_levels,
+    game_taxonomy,
     image_previews,
     morph_game,
     orient_game,
     orient_game_rules,
     orient_game_scores,
+    taxon_links,
 )
 from .fact_game_models import FactGameAnswer
 from .knowledge_models import KnowledgeFact
@@ -79,7 +80,7 @@ def _report_dict(report):
     return {"status": report.status, "reason": report.get_reason_display()}
 
 
-def _orient_item(ans, player_reports, viewer_user, verdicts_map, decisions_map):
+def _orient_item(ans, player_reports, viewer_user, verdicts_map, decisions_map, opinions=None, peer_votes_map=None):
     """Serialize one OrientGameAnswer for the full visual review."""
     roi = ans.beetle
     is_owner = viewer_user is not None and viewer_user.pk == ans.player_id
@@ -101,6 +102,7 @@ def _orient_item(ans, player_reports, viewer_user, verdicts_map, decisions_map):
             "scored": False,
             "held": False,
             "verdict": None,
+            "agreement_score": None,
             "verdict_color": "",
             "status_label": "",
             "points": 0.0,
@@ -111,6 +113,8 @@ def _orient_item(ans, player_reports, viewer_user, verdicts_map, decisions_map):
                 "choice_label": "Skipped",
                 "expected_label": "",
                 "species_name": species_name,
+                "taxonomy": None,
+                "consensus_source": "",
                 "headline": "Skipped",
                 "detail": "No points lost.",
                 "crop_small": crop_small,
@@ -138,8 +142,8 @@ def _orient_item(ans, player_reports, viewer_user, verdicts_map, decisions_map):
         if expected_key and ans.choice not in (orient_game_rules.SKIP, orient_game_rules.UNCLEAR)
         else 0.0
     )
-    verdict_color = orient_game_rules.partly_verdict_color(overlap) if raw_verdict == "partly" else ""
-
+    agreement_score = None
+    verdict_color = ""
     if raw_verdict == "unclear":
         detail = f"Recorded aspect: {expected_label}. No points lost." if expected_label else "Marked as unclear. No points lost."
         verdict = None
@@ -151,6 +155,8 @@ def _orient_item(ans, player_reports, viewer_user, verdicts_map, decisions_map):
             else ("Matches the recorded non-beetle label." if expected_key == "label" else f"Matches the recorded {expected_label.lower()} view.")
         )
         verdict = "right"
+        agreement_score = 1.0
+        verdict_color = game_agreement.VIBRANT_GREEN
         status_label = ""
     elif raw_verdict == "partly":
         detail = (
@@ -159,15 +165,40 @@ def _orient_item(ans, player_reports, viewer_user, verdicts_map, decisions_map):
             else "Partial overlap with consensus."
         )
         verdict = "partly"
+        agreement_score = overlap
+        verdict_color = orient_game_rules.partly_verdict_color(overlap)
         status_label = ""
     elif raw_verdict == "wrong":
         detail = f"Recorded as {expected_label}." if expected_label else ""
         verdict = "wrong"
+        agreement_score = 0.0
+        verdict_color = game_agreement.VIBRANT_RED
         status_label = ""
     else:
         detail = "Saved for review. Bonus points arrive once consensus settles."
         verdict = None
         status_label = "In review"
+        p_agree, p_disagree = orient_game_scores.peer_agreement_for_answer(
+            ans.beetle_id,
+            ans.player_id,
+            ans.choice,
+            peer_votes_map=peer_votes_map,
+            for_points=False,
+        )
+        agreement_score = game_agreement.agreement_score(p_agree, p_disagree)
+        verdict_color = game_agreement.gradient_color(agreement_score)
+
+    taxonomy = None if expected_key == "label" else game_taxonomy.roi_taxonomy(
+        roi, player_id=ans.player_id, opinions=opinions,
+    )
+    if taxonomy and not species_name:
+        species_name = taxonomy.get("species") or taxonomy.get("genus") or ""
+    if ans.kind == OrientGameAnswer.Kind.CHECK:
+        consensus_source = "truth"
+    elif expected_key or (verdict_obj and verdict_obj.answers > 1):
+        consensus_source = "players"
+    else:
+        consensus_source = ""
 
     scored = verdict in ("right", "partly", "wrong")
     lost_val = abs(pts) if pts < 0 else 0.0
@@ -182,7 +213,9 @@ def _orient_item(ans, player_reports, viewer_user, verdicts_map, decisions_map):
         "scored": scored,
         "held": False,
         "verdict": verdict,
+        "agreement_score": agreement_score,
         "verdict_color": verdict_color,
+        "consensus_source": consensus_source,
         "status_label": status_label,
         "points": pts,
         "losses": losses,
@@ -192,6 +225,8 @@ def _orient_item(ans, player_reports, viewer_user, verdicts_map, decisions_map):
             "choice_label": choice_label,
             "expected_label": expected_label,
             "species_name": species_name,
+            "taxonomy": taxonomy,
+            "consensus_source": consensus_source,
             "headline": choice_label,
             "detail": detail,
             "crop_small": crop_small,
@@ -269,6 +304,7 @@ def _morph_locate_item(ans, player_reports, beetles_by_id, viewer_user):
             "y": float(p["y"]),
             "is_chosen": bool(p.get("is_chosen")),
             "is_target": bool(p.get("is_target")),
+            "is_hit": p.get("is_hit"),
         }
         for p in (looked.get("review_pins") or ())
     ]
@@ -282,7 +318,9 @@ def _morph_locate_item(ans, player_reports, beetles_by_id, viewer_user):
         "scored": scored,
         "held": False,
         "verdict": verdict,
-        "verdict_color": "",
+        "agreement_score": None if skipped else looked.get("agreement_score"),
+        "verdict_color": "" if skipped else (looked.get("verdict_color") or ""),
+        "consensus_source": "players" if looked.get("consensus_is_community") else ("truth" if verdict == "right" else ""),
         "status_label": status_label,
         "points": pts,
         "losses": losses,
@@ -292,6 +330,8 @@ def _morph_locate_item(ans, player_reports, beetles_by_id, viewer_user):
             "body_part": _capitalize(looked.get("body_part_display") or ans.body_part or ans.body_region) or "Anatomy",
             "species_name": species_name,
             "species_url": looked.get("species_url") or "",
+            "taxonomy": looked.get("taxonomy"),
+            "consensus_is_community": bool(looked.get("consensus_is_community")),
             "character_label": looked.get("character_label") or "",
             "recorded_state": looked.get("recorded_state") or "",
             "picked_label": looked.get("picked_label") or "",
@@ -338,7 +378,11 @@ def _morph_pair_item(ans, player_reports, beetles_by_id, viewer_user):
         cons_nv = bool(p.get("consensus_not_visible"))
         cons_pin = p.get("consensus_pin")
         cons_dot = (
-            {"x": float(cons_pin["x"]), "y": float(cons_pin["y"])}
+            {
+                "x": float(cons_pin["x"]),
+                "y": float(cons_pin["y"]),
+                "curator_verified": bool(cons_pin.get("curator_verified")),
+            }
             if isinstance(cons_pin, dict) and not cons_pin.get("not_visible") and cons_pin.get("x") is not None and cons_pin.get("y") is not None
             else None
         )
@@ -346,6 +390,7 @@ def _morph_pair_item(ans, player_reports, beetles_by_id, viewer_user):
             "slot": slot_idx,
             "species_name": p.get("species_name") or "",
             "species_url": p.get("species_url") or "",
+            "taxonomy": p.get("taxonomy"),
             "recorded_state": p.get("recorded_state") or "",
             "crop_small": p.get("small", "") if (is_owner and bid) else "",
             "crop_large": p.get("large", "") if (is_owner and bid) else "",
@@ -412,7 +457,8 @@ def _morph_pair_item(ans, player_reports, beetles_by_id, viewer_user):
         "scored": scored,
         "held": False,
         "verdict": verdict,
-        "verdict_color": "",
+        "agreement_score": None if skipped else looked.get("agreement_score"),
+        "verdict_color": "" if skipped else (looked.get("verdict_color") or ""),
         "status_label": status_label,
         "points": pts,
         "losses": losses,
@@ -432,13 +478,9 @@ def _morph_pair_item(ans, player_reports, beetles_by_id, viewer_user):
 def _fact_species_url(ans):
     if not ans.subject:
         return ""
-    rank, _, ident = ans.subject.partition(":")
-    if not ident:
-        return ""
     try:
-        if rank in ("genus", "subtribe", "tribe", "subfamily"):
-            return reverse("group_page", kwargs={"rank": rank, "name": ident}) + f"#kg-{ans.section}"
-        return reverse("species_page", args=[ident]) + f"#kg-{ans.section}"
+        anchor = f"kg-{ans.section}" if ans.section else ""
+        return taxon_links.subject_browser_url(ans.subject, anchor=anchor)
     except Exception:
         return ""
 
@@ -473,7 +515,7 @@ def _fact_verdict_text(verdict, made, settled, is_mcq, is_recall):
     return "Saved for review while other readers check this source."
 
 
-def _fact_item(ans):
+def _fact_item(ans, fact_tax_map=None):
     """Serialize one FactGameAnswer defensively for the full visual review."""
     shown = ans.shown if isinstance(ans.shown, dict) else {}
     pts = round(float(ans.points or 0.0), 1)
@@ -499,6 +541,8 @@ def _fact_item(ans):
     made = ans.kind == FactGameAnswer.Kind.MADE
     settled = ans.settled or ""
     verdict_text = ""
+    looked_agreement_score = None
+    looked_verdict_color = ""
 
     if (
         not skipped
@@ -520,6 +564,8 @@ def _fact_item(ans):
         is_mcq = bool(looked.get("is_mcq"))
         made = bool(looked.get("made"))
         settled = looked.get("settled") or settled
+        looked_agreement_score = looked.get("agreement_score")
+        looked_verdict_color = looked.get("verdict_color") or ""
         verdict_text = _fact_verdict_text(looked.get("verdict"), made, settled, is_mcq, is_recall)
         for opt in looked.get("mcq_options") or ():
             mcq_options.append({
@@ -573,6 +619,25 @@ def _fact_item(ans):
     lost_val = abs(pts) if pts < 0 else 0.0
     losses = {"kind": "source", "earned": pts, "lost": round(lost_val, 1)} if (scored or abs(pts) > 1e-9) else None
 
+    sp_url = _fact_species_url(ans)
+    fact_tax = (fact_tax_map or {}).get(ans.subject) or game_taxonomy.subject_taxonomy(ans.subject, species_url=sp_url)
+    is_reader_consensus = settled == fact_game_rules.READERS
+    if skipped:
+        fact_agr_score = None
+        fact_v_color = ""
+    elif looked_verdict_color:
+        fact_agr_score = looked_agreement_score
+        fact_v_color = looked_verdict_color
+    elif verdict == "right":
+        fact_agr_score = 1.0
+        fact_v_color = game_agreement.VIBRANT_GREEN
+    elif verdict == "wrong":
+        fact_agr_score = 0.0
+        fact_v_color = game_agreement.VIBRANT_RED
+    else:
+        fact_agr_score = looked_agreement_score
+        fact_v_color = game_agreement.gradient_color(fact_agr_score)
+
     return {
         "id": f"source-{ans.pk}",
         "row_id": ans.pk,
@@ -582,7 +647,9 @@ def _fact_item(ans):
         "scored": scored,
         "held": False,
         "verdict": verdict,
-        "verdict_color": "",
+        "agreement_score": fact_agr_score,
+        "verdict_color": fact_v_color,
+        "consensus_source": "players" if (is_reader_consensus and verdict == "right") else ("truth" if verdict == "right" else ""),
         "status_label": status_label,
         "points": pts,
         "losses": losses,
@@ -592,7 +659,9 @@ def _fact_item(ans):
             "is_recall": is_recall,
             "section_label": section_label,
             "species_name": species_name,
-            "species_url": _fact_species_url(ans),
+            "species_url": sp_url,
+            "taxonomy": fact_tax,
+            "is_reader_consensus": is_reader_consensus,
             "citation": citation,
             "where": where,
             "source_link": source_link,
@@ -667,13 +736,20 @@ def _serialize_extra_items(extra_items, player, viewer_user):
 
     verdicts_map = orient_game_scores._verdicts_for_rois(orient_beetle_ids) if orient_beetle_ids else {}
     decisions_map = orient_game_scores._latest_review_decisions(orient_beetle_ids) if orient_beetle_ids else {}
+    opinions = game_taxonomy.batch_opinions(beetles_by_id.values(), player_id=player.pk) if beetles_by_id else None
+    fact_tax_map = (
+        game_taxonomy.subjects_taxonomy_map([r.subject for r in fact_map.values()])
+        if fact_map
+        else {}
+    )
+    orient_peers_map = orient_game_scores.peer_votes_by_roi(orient_beetle_ids) if orient_beetle_ids else {}
 
     out = []
     for it in extra_items:
         if it.mode == "orient":
             row = orient_map.get(it.obj.pk)
             if row is not None:
-                out.append((it.answered_at, 1, row.pk, _orient_item(row, player_reports, viewer_user, verdicts_map, decisions_map)))
+                out.append((it.answered_at, 1, row.pk, _orient_item(row, player_reports, viewer_user, verdicts_map, decisions_map, opinions=opinions, peer_votes_map=orient_peers_map)))
         elif it.mode == "morph_locate":
             row = morph_map.get(it.obj.pk)
             if row is not None:
@@ -685,7 +761,7 @@ def _serialize_extra_items(extra_items, player, viewer_user):
         elif it.mode == "source":
             row = fact_map.get(it.obj.pk)
             if row is not None:
-                out.append((it.answered_at, 1, row.pk, _fact_item(row)))
+                out.append((it.answered_at, 1, row.pk, _fact_item(row, fact_tax_map=fact_tax_map)))
     return out
 
 
@@ -772,10 +848,18 @@ def round_session_feedback(rnd, mode="", viewer=None):
     for item in fb["items"]:
         item["mode_label"] = filters.game_name(item["mode"])
 
+    ans_qs = rnd.answers.filter(mode=mode) if mode else rnd.answers.all()
+    classic_times = dict(ans_qs.values_list("index", "answered_at"))
+    starts = [t for t in (*classic_times.values(), rnd.finished_at) if t is not None]
+    if rnd.started_at is not None and rnd.finished_at is not None and rnd.started_at <= rnd.finished_at:
+        starts.append(rnd.started_at)
+    base_started_at = min(starts) if starts else rnd.finished_at
+
     if mode:
         fb["has_extra_modes"] = False
         fb["has_non_beetle"] = False
         fb["modes_present"] = {mode}
+        fb["started_at"] = base_started_at
         fb["finished_at"] = rnd.finished_at
         fb["subtitle_label"] = filters.game_name(mode)
         return fb
@@ -786,13 +870,13 @@ def round_session_feedback(rnd, mode="", viewer=None):
         fb["has_extra_modes"] = False
         fb["has_non_beetle"] = False
         fb["modes_present"] = classic_modes
+        fb["started_at"] = base_started_at
         fb["finished_at"] = rnd.finished_at
         fallback = game_levels.GAME_NAMES.get(rnd.mode, "")
         fb["subtitle_label"] = _subtitle_for_modes(classic_modes, fallback)
         return fb
 
     # Interleave classic items with merged non-classic items chronologically
-    classic_times = dict(rnd.answers.values_list("index", "answered_at"))
     timeline = []
     for item in fb["items"]:
         ts = classic_times.get(item["index"]) or rnd.finished_at
@@ -808,6 +892,7 @@ def round_session_feedback(rnd, mode="", viewer=None):
     right = sum(1 for it in all_items if it.get("verdict") == "right")
     modes_present = {it["mode"] for it in all_items if not it.get("skipped")} or {it["mode"] for it in all_items}
     has_non_beetle = any(it["mode"] == "source" for it in all_items)
+    started_at = min([base_started_at, *(it.answered_at for it in extras)])
     finished_at = max([rnd.finished_at, *(it.answered_at for it in extras)])
 
     fb["items"] = all_items
@@ -817,6 +902,7 @@ def round_session_feedback(rnd, mode="", viewer=None):
     fb["has_extra_modes"] = True
     fb["has_non_beetle"] = has_non_beetle
     fb["modes_present"] = modes_present
+    fb["started_at"] = started_at
     fb["finished_at"] = finished_at
     fb["subtitle_label"] = _subtitle_for_modes(modes_present, "Mixed")
     return fb
@@ -858,6 +944,7 @@ def sitting_session_feedback(player, mode, anchor_id, only="", viewer=None):
         "has_non_beetle": has_non_beetle,
         "modes_present": modes_present,
         "all_modes": sitting["all_modes"],
+        "started_at": sitting["started_at"],
         "finished_at": sitting["finished_at"],
         "subtitle_label": _subtitle_for_modes(modes_present, filters.game_name(mode)),
     }

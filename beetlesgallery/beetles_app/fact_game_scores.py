@@ -22,6 +22,7 @@ from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
 from . import fact_game_rules as rules
+from . import game_agreement
 from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
 from .game import game_setting
 from .game_scoring import wrong_cost
@@ -53,6 +54,11 @@ def settled_bonus():
 def recall_points_worth():
     """What answering a recall check correctly without the source earns."""
     return float(game_setting("GAME_POINTS_SOURCE_RECALL", 12))
+
+
+def agreement_cap():
+    """Share of settled bonus available via progressive proven-reader agreement before settlement."""
+    return float(game_setting("GAME_POINTS_CONSENSUS_CAP", game_agreement.DEFAULT_AGREEMENT_CAP))
 
 
 def lit_expert_thresholds():
@@ -254,6 +260,51 @@ def lit_weights_for(players, subjects):
     return _lit_weights(players, _subject_groups(subjects))
 
 
+def peer_agreement_scores_for_rows(rows):
+    """
+    Batch-compute normalized peer agreement scores in ``[0.0, 1.0]`` (or ``None`` when no peers)
+    for open reading FactGameAnswer rows (keyed by ``row.pk``) in 2 queries total.
+    """
+    settling = (rules.YES, rules.NO, rules.ABSENT)
+    open_rows = [
+        r for r in rows
+        if r.source_shown and r.choice in settling and r.proof is None and r.right is None
+    ]
+    if not open_rows:
+        return {}
+    questions = sorted({r.question for r in open_rows if r.question})
+    if not questions:
+        return {}
+    peers_by_q = defaultdict(list)
+    peer_pids = set()
+    for other in (
+        FactGameAnswer.objects.filter(question__in=questions, choice__in=settling, source_shown=True)
+        .only("question", "player_id", "choice")
+    ):
+        peers_by_q[other.question].append(other)
+        peer_pids.add(other.player_id)
+    proven = (
+        set(FactGameReader.objects.filter(proven=True, player_id__in=peer_pids).values_list("player_id", flat=True))
+        if peer_pids
+        else set()
+    )
+    lit_w = lit_weights_for(proven, {r.subject for r in open_rows if r.subject}) if proven else {}
+    out = {}
+    for row in open_rows:
+        weights = lit_w.get(row.subject) or {}
+        visual_peers = []
+        seen = {row.player_id}
+        for other in peers_by_q.get(row.question, ()):
+            if other.player_id in seen:
+                continue
+            seen.add(other.player_id)
+            w = weights.get(other.player_id, 1.0) if other.player_id in proven else 0.5
+            visual_peers.append((other.choice == rules.YES, w))
+        p_agree, p_disagree = rules.peer_agreement_weights(row.choice, visual_peers)
+        out[row.pk] = game_agreement.agreement_score(p_agree, p_disagree)
+    return out
+
+
 def score(rows, cause="", others=None):
     """Judge these answers again and save what changed. The caller holds their rows (select_for_update), so two runs at
     once cannot write over each other. ``others``: every answer to their statements, when the caller has them at hand.
@@ -275,16 +326,38 @@ def score(rows, cause="", others=None):
     proven = set(FactGameReader.objects.filter(proven=True, player__in=players).values_list("player_id", flat=True))
     sub_groups = _subject_groups({row.subject for row in rows})
     lit_w = _lit_weights(proven, sub_groups)
-    work, bonus, recall_worth, cost, changed = work_points(), settled_bonus(), recall_points_worth(), wrong_cost(), []
+    work, bonus, recall_worth, cost, cap, changed = (
+        work_points(),
+        settled_bonus(),
+        recall_points_worth(),
+        wrong_cost(),
+        agreement_cap(),
+        [],
+    )
     for row in rows:
-        outcome = pages.judge(
+        stated, readers, gone = pages.case(
             row,
             [other for other in others[row.question] if other.player_id != row.player_id],
             proven,
             weights=lit_w.get(row.subject),
         )
+        outcome = (
+            rules.judge(row.choice, row.kind, stated, readers, gone)
+            if row.source_shown
+            else rules.judge_recall(row.choice, row.kind, stated, readers, gone)
+        )
+        peer_agr = rules.peer_agreement_weights(row.choice, readers) if row.source_shown else None
         pts = (
-            rules.points(row.choice, outcome, row.paid, work, bonus, cost)
+            rules.points(
+                row.choice,
+                outcome,
+                row.paid,
+                work,
+                bonus,
+                cost,
+                peer_agreement=peer_agr,
+                agreement_cap=cap,
+            )
             if row.source_shown
             else rules.recall_points(row.choice, outcome, recall_worth, cost, paid=row.paid)
         )

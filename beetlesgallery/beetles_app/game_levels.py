@@ -1,30 +1,31 @@
 """
 Levels and the perks they unlock in the Beetle ID game.
 
-A level needs two things: **points** (they grow the more you play, see game_scoring.py) and **reliability**
-(how often you are right about beetles we know, the rating in PlayerScore). So a level says both how much a
-player has played and how far their answers can be trusted. Reliability can go down as well as up, so the higher
-levels are kept only while the answers stay good.
+A level needs three things from level 3 upward: **points** (they grow the more you play, see game_scoring.py),
+**accuracy** (share of checked answers correct), and a **minimum number of checked answers** so a few lucky
+answers never skip straight up the ladder. Accuracy can go down as well as up, so higher levels are kept only
+while your answers stay accurate.
 
-    level  name                         points  reliability  unlocks
-    1      Egg                               0       -       Orientation, Similarity, Morphology Map
-    2      Larva                            50       -       Odd One Out, Fact Check, and choosing your game
-    3      Pupa                            150      35%      Find Them All, Morphology Picker; focus on one subfamily; more photos of each beetle
-    4      Teneral                         400      50%      Naming; focus on one tribe; lighting
-    5      Tunnel master                   800      60%      focus on one genus
-    6      Gallery engineer               1500      70%      your labels go to curators as suggestions
-    7      Fungus farmer                  3000      75%
-    8      Brood guardian                 6000      80%
-    9      Colony founder                10000      85%
-    10     King of Bark and Ambrosia     25000      92%
+    level  name                         points  accuracy  checks  unlocks
+    1      Egg                               0       -         -  Aspect, Similarity, Morphology Map
+    2      Larva                            50       -         -  Odd One Out, Fact Check, and choosing your game
+    3      Pupa                            150      50%      10+  Find Them All, Morphology Picker; focus on one subfamily; more photos of each beetle
+    4      Teneral                         400      60%      20+  Naming; focus on one tribe; lighting
+    5      Tunnel master                   800      70%      30+  focus on one genus
+    6      Gallery engineer               1500      75%      40+  your labels go to curators as suggestions
+    7      Fungus farmer                  3000      80%      60+
+    8      Brood guardian                 6000      85%      80+
+    9      Colony founder                10000      90%     100+
+    10     King of Bark and Ambrosia     25000      95%     150+
 
-Separately from levels, a player who proves themselves on one part of the tree is an *Naming expert* there
+Separately from levels, a player who proves themselves on one part of the tree is a *Naming expert* there
 (game_trust.py: GAME_TRUST_IMAGES_PER_SPECIES validated images named in each of at least GAME_TRUST_CHILDREN_SHARE of
 its members, at least GAME_TRUST_MIN_JUDGED answers in all, and at least GAME_TRUST_MIN_ACCURACY of them right, 90%
 by default). When at least GAME_AUTO_APPLY_MIN_EXPERTS (two) of them, each proven directly in the label's genus and
-among the most reliable players overall, agree on a beetle that has no name yet, their name is written straight into
-the database (game_trust.auto_apply_expert_labels), still marked unvalidated so a curator can confirm it. Nobody
-else's labels skip review: a *Distinction expert*, who tells a taxon's beetles apart as reliably, unlocks nothing.
+among the top players overall (ranked internally by Wilson lower bound), agree on a beetle that has no name yet,
+their name is written straight into the database (game_trust.auto_apply_expert_labels), still marked unvalidated so
+a curator can confirm it. Nobody else's labels skip review: a *Distinction expert*, who tells a taxon's beetles apart
+just as accurately, unlocks nothing.
 """
 from .game import game_setting
 from .game_difficulty import dynamic_check_ratio  # noqa: F401
@@ -68,22 +69,24 @@ PERKS = {
     ),
 }
 
-# (points, reliability, name, perks). Games open easiest first: Orientation, Similarity, and Morphology Map at
+# (points, accuracy, name, perks). Games open easiest first: Aspect, Similarity, and Morphology Map at
 # Level 1; Odd One Out and Fact Check at Level 2; Find Them All and Morphology Picker at Level 3; Naming at Level 4.
 LEVELS = [
     (0, 0.0, "Egg", []),
     (50, 0.0, "Larva", [ODD_ONE_OUT, FACT_CHECK, CHOOSE_GAME]),
-    (150, 0.35, "Pupa", [SELECT_ALL, MORPH_PAIR, "focus_subfamily", SPECIMEN_PHOTOS]),
-    (400, 0.5, "Teneral", [IDENTIFY, "focus_tribe", LIGHT]),
+    (150, 0.5, "Pupa", [SELECT_ALL, MORPH_PAIR, "focus_subfamily", SPECIMEN_PHOTOS]),
+    (400, 0.6, "Teneral", [IDENTIFY, "focus_tribe", LIGHT]),
     # After the teneral adult, a bark beetle's life: it bores in, carves its galleries, farms its fungus, guards its
     # brood and founds a colony. (Not "Taxonomist": that word is kept for real taxonomists' identifications.)
-    (800, 0.6, "Tunnel master", ["focus_genus"]),
-    (1500, 0.7, "Gallery engineer", [PROPOSALS]),
-    (3000, 0.75, "Fungus farmer", []),
-    (6000, 0.8, "Brood guardian", []),
-    (10000, 0.85, "Colony founder", []),
-    (25000, 0.92, "King of Bark and Ambrosia", []),
+    (800, 0.7, "Tunnel master", ["focus_genus"]),
+    (1500, 0.75, "Gallery engineer", [PROPOSALS]),
+    (3000, 0.8, "Fungus farmer", []),
+    (6000, 0.85, "Brood guardian", []),
+    (10000, 0.9, "Colony founder", []),
+    (25000, 0.95, "King of Bark and Ambrosia", []),
 ]
+# Minimum checked answers required at each level (parallel to LEVELS) so a few lucky answers never skip the ladder.
+LEVEL_MIN_CHECKS = (0, 0, 10, 20, 30, 40, 60, 80, 100, 150)
 FOCUS_PERK = {"subfamily": "focus_subfamily", "tribe": "focus_tribe", "genus": "focus_genus"}
 # One icon per level (Flaticon uicons, regular rounded), from egg to crown
 LEVEL_ICONS = ["fi-rr-egg", "fi-rr-worm", "fi-rr-hourglass", "fi-rr-bug", "fi-rr-pickaxe", "fi-rr-route",
@@ -123,11 +126,22 @@ def level_transition(target_level):
     return ""
 
 
-def level_index(score, rating):
-    """0-based index of the highest level whose points and reliability are both reached."""
+def min_checks_for_level(level):
+    """Minimum checked answers required for a 1-based level."""
+    try:
+        return LEVEL_MIN_CHECKS[max(1, min(int(level), len(LEVEL_MIN_CHECKS))) - 1]
+    except (TypeError, ValueError):
+        return LEVEL_MIN_CHECKS[0]
+
+
+def level_index(score, accuracy, checks=None):
+    """0-based index of the highest level whose points, accuracy, and minimum checks are all reached."""
+    acc = float(accuracy) if accuracy is not None else 0.0
     reached = 0
-    for i, (points, reliability, _, _) in enumerate(LEVELS):
-        if score >= points and rating >= reliability:
+    for i, ((points, min_accuracy, _, _), min_checks) in enumerate(zip(LEVELS, LEVEL_MIN_CHECKS)):
+        checks_ok = True if checks is None else (checks >= min_checks)
+        acc_ok = (min_accuracy <= 0) or (accuracy is not None and (acc + 1e-9) >= min_accuracy)
+        if score >= points and acc_ok and checks_ok:
             reached = i
         else:
             break
@@ -445,24 +459,31 @@ def all_mode_shares(
     return {k: v / total for k, v in weights.items() if v > 0}
 
 
-def describe(score, rating):
+def describe(score, accuracy, checks=None):
     """Everything the game home, the feed and the unlocks page show about a player's level."""
-    index = level_index(score, rating)
-    points, reliability, name, _ = LEVELS[index]
+    index = level_index(score, accuracy, checks=checks)
+    points, _min_accuracy, name, _ = LEVELS[index]
     nxt = LEVELS[index + 1] if index + 1 < len(LEVELS) else None
     shown_score = round(score)
+    acc_val = float(accuracy) if accuracy is not None else None
+    checks_count = None if checks is None else max(0, int(checks))
     info = {
-        "level": index + 1, "name": name, "score": score, "rating": rating,
+        "level": index + 1, "name": name, "score": score, "accuracy": acc_val, "checks": checks_count,
         "perks": unlocked_perks(index), "proposals": PROPOSALS in unlocked_perks(index),
         "next": None, "progress": 1.0,
     }
     if nxt:
-        need_points, need_rating, next_name, next_perks = nxt
+        need_points, need_accuracy, next_name, next_perks = nxt
+        need_checks = LEVEL_MIN_CHECKS[index + 1]
         span = max(1.0, need_points - points)
+        checks_needed = 0 if checks_count is None else max(0, need_checks - checks_count)
+        checks_short = checks_needed > 0
+        accuracy_short = need_accuracy > 0 and (acc_val is None or (acc_val + 1e-9) < need_accuracy)
         info["next"] = {
             "level": index + 2, "name": next_name, "points": need_points,
             "points_needed": max(0, int(need_points) - shown_score),
-            "rating_needed": need_rating, "rating_short": rating < need_rating,
+            "accuracy_needed": need_accuracy, "accuracy_short": accuracy_short,
+            "min_checks": need_checks, "checks_needed": checks_needed, "checks_short": checks_short,
             "perks": [PERKS[p][0] for p in next_perks],
             "transition": level_transition(index + 2),
         }
@@ -488,37 +509,48 @@ def granted(player_or_id):
     return _granted_from(_preference_perks(player_or_id)[0])
 
 
-def level_ratings_for(player_ids):
-    """{player_id: best extra reliability (Wilson lower bound)} across Fact Check, Morphology, and Orientation."""
+def level_checks_for(player_ids):
+    """{player_id: (checks_right, checks)} summed across Fact Check, Morphology, and Aspect."""
     from .fact_game_models import FactGameReader
-    from .game_scoring import wilson
     from .morph_game_models import MorphGamePlayer
     from .orient_game_models import OrientGamePlayer
 
     ids = list(player_ids)
     if not ids:
         return {}
-    best = {}
+    totals = {}
     for model in (FactGameReader, MorphGamePlayer, OrientGamePlayer):
         for pid, right, checks in model.objects.filter(pk__in=ids, checks__gt=0).values_list(
             "player_id", "checks_right", "checks"
         ):
-            r = wilson(right, checks)
-            if r > best.get(pid, 0.0):
-                best[pid] = r
-    return best
+            prev_r, prev_c = totals.get(pid, (0, 0))
+            totals[pid] = (prev_r + int(right or 0), prev_c + int(checks or 0))
+    return totals
 
 
-def for_player(player):
+def combine_accuracy(img_accuracy, img_judged, extra_right=0, extra_checks=0):
+    """Return ``(accuracy_or_none, total_checks)`` combining image checks with extra game checks."""
+    img_n = max(0, int(img_judged or 0))
+    ext_n = max(0, int(extra_checks or 0))
+    total_n = img_n + ext_n
+    if total_n <= 0:
+        return None, 0
+    if ext_n == 0:
+        return (float(img_accuracy) if img_accuracy is not None else 0.0), img_n
+    img_ok = float(img_accuracy) * img_n if (img_accuracy is not None and img_n > 0) else 0.0
+    return (img_ok + float(extra_right or 0)) / total_n, total_n
+
+
+def for_player(player, pref=None):
     """
     describe() for this player, plus any unlocks a superuser granted them, and any they kept from before the levels
     changed (those count as unlocks, but unlike a grant they don't open every rank).
-    Fact Check, Morphology, and Orientation reliability can help raise a player's level, while image-label proposals
-    stay gated by image-only rating (PlayerScore.rating) or an explicit grant.
+    Fact Check, Morphology, and Aspect checked answers contribute to a player's level accuracy and check count,
+    while image-label proposals stay gated on image-only accuracy and image checks (or an explicit grant).
     """
     from django.contrib.auth import get_user_model
 
-    from .game_scoring import score_for, wilson
+    from .game_scoring import score_for
 
     s = score_for(player)
     row = (
@@ -537,17 +569,29 @@ def for_player(player):
     fr_right, fr_checks, mg_right, mg_checks, og_right, og_checks = (
         row if row else (None, None, None, None, None, None)
     )
-    fact_rating = wilson(fr_right, fr_checks) if fr_checks else 0.0
-    morph_rating = wilson(mg_right, mg_checks) if mg_checks else 0.0
-    orient_rating = wilson(og_right, og_checks) if og_checks else 0.0
-    level_rating = max(s.rating, fact_rating, morph_rating, orient_rating)
-    info = describe(s.score, level_rating)
-    info["image_level"] = level_index(s.score, s.rating) + 1
-    granted_perks, kept_perks = _preference_perks(player)
+    img_checks = int(s.judged or 0)
+    img_acc = s.accuracy if img_checks > 0 else None
+    extra_right = int(fr_right or 0) + int(mg_right or 0) + int(og_right or 0)
+    extra_checks = int(fr_checks or 0) + int(mg_checks or 0) + int(og_checks or 0)
+    level_acc, total_checks = combine_accuracy(img_acc, img_checks, extra_right, extra_checks)
+    info = describe(s.score, level_acc, checks=total_checks)
+    info["image_level"] = level_index(s.score, img_acc, checks=img_checks) + 1
+    if pref is not None:
+        granted_perks, kept_perks = (pref.granted_perks or [], pref.kept_perks or [])
+    else:
+        granted_perks, kept_perks = _preference_perks(player)
     extra = _granted_from(granted_perks)
     kept = {p for p in kept_perks if p in PERKS}
-    # Image label proposals always require image-only rating (unless explicitly granted/kept)
-    if PROPOSALS in info["perks"] and s.rating < LEVELS[proposal_level() - 1][1] and PROPOSALS not in (extra | kept):
+    # Image label proposals always require image-only accuracy and checks (unless explicitly granted/kept)
+    prop_idx = proposal_level() - 1
+    prop_acc = LEVELS[prop_idx][1]
+    prop_checks = LEVEL_MIN_CHECKS[prop_idx]
+    image_meets_proposals = (
+        img_checks >= prop_checks
+        and img_acc is not None
+        and (float(img_acc) + 1e-9) >= prop_acc
+    )
+    if PROPOSALS in info["perks"] and not image_meets_proposals and PROPOSALS not in (extra | kept):
         info["perks"] = info["perks"] - {PROPOSALS}
         info["proposals"] = False
     if extra or kept:
@@ -592,31 +636,35 @@ def rank_unlock(level, answered, granted_any=False):
 
 
 def rank_for(player, info=None, answered=None):
-    """rank_unlock() for this player. Uses image-only reliability so Fact Check never unlocks image ranks."""
+    """rank_unlock() for this player. Uses image-only accuracy and checks so Fact Check never unlocks image ranks."""
     from .models import GameAnswer
 
     info = for_player(player) if info is None else info
     image_level = info["image_level"]
+    granted_any = bool(info.get("granted"))
+    if image_level >= RANKS_ALL_FROM_LEVEL or granted_any:
+        return {"rank": "species", "next": None}
     if answered is None:
         answered = GameAnswer.objects.filter(player=player, skipped=False).count()
-    return rank_unlock(image_level, answered, bool(info.get("granted")))
+    return rank_unlock(image_level, answered, granted_any)
 
 
 def table():
     """The level ladder for the unlocks page."""
     return [
-        {"level": i + 1, "name": name, "points": points, "rating": reliability,
+        {"level": i + 1, "name": name, "points": points, "accuracy": accuracy, "min_checks": min_checks,
          "perks": [{"key": p, "title": PERKS[p][0], "text": PERKS[p][1]} for p in perks]}
-        for i, (points, reliability, name, perks) in enumerate(LEVELS)
+        for i, ((points, accuracy, name, perks), min_checks) in enumerate(zip(LEVELS, LEVEL_MIN_CHECKS))
     ]
 
 
 def players_at_or_above(level):
-    """Ids of players whose current level is at least ``level`` (1-based)."""
+    """Ids of players whose current image level is at least ``level`` (1-based)."""
     from .models import PlayerScore
     return {
-        pid for pid, score, rating in PlayerScore.objects.values_list("player_id", "score", "rating")
-        if level_index(score, rating) + 1 >= level
+        pid
+        for pid, score, accuracy, judged in PlayerScore.objects.values_list("player_id", "score", "accuracy", "judged")
+        if level_index(score, accuracy, checks=judged) + 1 >= level
     }
 
 

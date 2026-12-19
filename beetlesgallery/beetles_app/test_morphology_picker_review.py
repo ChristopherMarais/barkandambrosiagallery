@@ -285,31 +285,32 @@ class MorphologyPickerReviewCssAndTemplateInvariantTests(SimpleTestCase):
         self.assertIn("flex: none;", meta_line)
         self.assertIn(".mg-pill--missed {", css)
 
-        # Bug A: desktop media query exists, and .mg-previous-dialog + .mg-previous-body overrides sit AFTER it
+        # Full-viewport in-game Previous round page sits AFTER desktop media query and preserves 2-column layout
+        dialogs_html = (TEMPLATES / "includes" / "morph_game_dialogs.html").read_text(encoding="utf-8")
+        self.assertIn('<div id="mg-previous-dialog" class="mg-previous-page"', dialogs_html)
+        self.assertNotIn('<dialog id="mg-previous-dialog"', dialogs_html)
+
         media_idx = css.index("@media (min-width: 64rem)")
-        dialog_idx = css.index(".mg-dialog {")
-        prev_dialog_idx = css.index(".mg-previous-dialog {")
-        prev_body_grid_idx = css.index(".mg-previous-body .mg-play-grid,")
-        prev_frame_idx = css.index(".mg-previous-body .mg-play-grid--match .mg-match-frame,")
+        prev_page_idx = css.index(".mg-previous-page {")
+        self.assertGreater(prev_page_idx, media_idx)
+        self.assertNotIn(".mg-previous-dialog", css)
 
-        self.assertGreater(prev_dialog_idx, dialog_idx, ".mg-previous-dialog must override .mg-dialog width")
-        self.assertGreater(prev_dialog_idx, media_idx)
-        self.assertGreater(prev_body_grid_idx, media_idx)
-        self.assertGreater(prev_frame_idx, media_idx)
-
-        desktop_chunk = css[media_idx:prev_dialog_idx]
+        desktop_chunk = css[media_idx:prev_page_idx]
         self.assertIn(".mg-play-grid--match .mg-area-media", desktop_chunk)
         self.assertIn("overflow-y: auto;", desktop_chunk)
         self.assertIn("min-height: 6.5rem;", desktop_chunk)
         self.assertIn("min-height: 5.25rem;", desktop_chunk)
 
-        prev_chunk = css[prev_dialog_idx:]
-        self.assertIn("grid-template-columns: minmax(0, 1fr);", prev_chunk)
-        self.assertIn("flex: 0 0 auto;", prev_chunk)
-        self.assertIn("aspect-ratio: 4 / 3;", prev_chunk)
-        self.assertIn("min-height: 7.5rem;", prev_chunk)
-        self.assertIn(".mg-previous-body .mg-play-grid--match .mg-match-result-tile", prev_chunk)
-        self.assertIn(".mg-previous-body .mg-play-grid--locate .mg-photo-wrap", prev_chunk)
+        prev_chunk = css[prev_page_idx:]
+        self.assertIn("position: fixed;", prev_chunk)
+        self.assertIn("inset: 0;", prev_chunk)
+        self.assertIn("z-index: 65;", prev_chunk)
+        self.assertIn("height: 100dvh;", prev_chunk)
+        self.assertIn(".mg-previous-page[hidden]", prev_chunk)
+        self.assertIn(".mg-previous-body", prev_chunk)
+        self.assertIn(".mg-previous-return", prev_chunk)
+        self.assertIn("overflow: hidden;", prev_chunk)
+        self.assertNotIn("grid-template-columns: minmax(0, 1fr);", prev_chunk)
 
     def test_game_play_back_uses_review_phase_and_morph_js_has_no_mutation_observer(self):
         play_html = (TEMPLATES / "game_play.html").read_text(encoding="utf-8")
@@ -319,7 +320,8 @@ class MorphologyPickerReviewCssAndTemplateInvariantTests(SimpleTestCase):
 
         mg_js = (STATIC_JS / "morph_game.js").read_text(encoding="utf-8")
         self.assertNotIn("MutationObserver", mg_js)
-        self.assertIn(".mg-match-toolbar", mg_js)
+        self.assertIn("data-mg-previous-close", mg_js)
+        self.assertIn("mg-previous-return", mg_js)
         self.assertIn("initCardZoomables(prevBody)", mg_js)
 
 
@@ -434,11 +436,14 @@ function makeEl(tag, attrs = {}, parent = null) {
         if (part === "[data-mg-report-open]") return el.getAttribute("data-mg-report-open") !== null;
         if (part === "[data-mg-terms-open]") return el.getAttribute("data-mg-terms-open") !== null;
         if (part === "[data-mg-spinner]") return el.getAttribute("data-mg-spinner") !== null;
+        if (part === "[data-mg-previous-close]") return el.getAttribute("data-mg-previous-close") !== null;
+        if (part === "[data-mg-previous-foot]") return el.getAttribute("data-mg-previous-foot") !== null;
         if (part === "[data-flag-fact-open]") return el.getAttribute("data-flag-fact-open") !== null;
         if (part === "[data-testid='mg-result']") return el.getAttribute("data-testid") === "mg-result";
         if (part === "[data-testid='mg-answer']") return el.getAttribute("data-testid") === "mg-answer";
         if (part === "[data-testid='mg-back']") return el.getAttribute("data-testid") === "mg-back";
         if (part === "[data-testid='mg-next']") return el.getAttribute("data-testid") === "mg-next";
+        if (part === "[data-testid='mg-previous-return']") return el.getAttribute("data-testid") === "mg-previous-return";
         if (part === "[data-testid='mg-nothing-left']") return el.getAttribute("data-testid") === "mg-nothing-left";
         if (part === "img[data-large]") return el.tagName === "IMG" && el.getAttribute("data-large") !== null;
         if (part === "[data-roi-x][data-roi-y]") return el.getAttribute("data-roi-x") !== null && el.getAttribute("data-roi-y") !== null;
@@ -633,10 +638,13 @@ function createSandbox({ standalone }) {
   const termList = makeEl("dl", { id: "mg-term-list" }, termDialog);
   termDialog.appendChild(termList);
 
-  const prevDialog = makeDialog("mg-previous-dialog", {}, dialogParent);
+  const prevDialog = makeEl("div", { id: "mg-previous-dialog", class: "mg-previous-page", hidden: "" }, dialogParent);
+  prevDialog.hidden = true;
   dialogParent.appendChild(prevDialog);
   const prevBody = makeEl("div", { id: "mg-previous-body" }, prevDialog);
   prevDialog.appendChild(prevBody);
+  const prevFoot = makeEl("div", { "data-mg-previous-foot": "" }, prevDialog);
+  prevDialog.appendChild(prevFoot);
 
   let cardDom = null;
   let prevDom = null;
@@ -712,7 +720,7 @@ function createSandbox({ standalone }) {
       },
       querySelector(sel) {
         if (sel === "dialog[open]") {
-          return [lightbox, termDialog, prevDialog].find((d) => d.open) || null;
+          return [lightbox, termDialog].find((d) => d.open) || null;
         }
         return null;
       },
@@ -735,6 +743,7 @@ function createSandbox({ standalone }) {
     termList,
     prevDialog,
     prevBody,
+    prevFoot,
     flagModalCalls,
     docListeners,
     advanceClock(ms) { nowMs += ms; },
@@ -772,10 +781,14 @@ function createSandbox({ standalone }) {
   // Open Back (#mg-previous-dialog) with Round 1's HTML (as game_play.html openMixedPrevious does) while isActive() === false
   mix.sandbox.window.MorphGameCard.openPrevious("__R:101:Elytra");
   const prev1 = mix.getPrevDom();
+  const mixInlineReturn = mix.prevBody.querySelector("[data-testid='mg-previous-return']");
   const mixStripped = {
-    toolbarRemoved: mix.prevBody.querySelector(".mg-match-toolbar") === null,
-    footerRemoved: mix.prevBody.querySelector(".mg-side-footer") === null,
+    toolbarPreserved: mix.prevBody.querySelector(".mg-match-toolbar") !== null,
+    nextFormRemoved: mix.prevBody.querySelector("form[data-mg='next']") === null,
+    inlineReturnMounted: Boolean(mixInlineReturn && mixInlineReturn.textContent === "Back to game"),
+    fallbackFootHidden: Boolean(mix.prevFoot.hidden),
     factFlagPreserved: mix.prevBody.querySelector("[data-flag-fact-open]") !== null,
+    pageVisible: !mix.prevDialog.hidden && mix.sandbox.window.MorphGameCard.isPreviousOpen(),
   };
 
   // Click terms inside #mg-previous-dialog -> opens Round 1's term ("Elytra"), NOT Round 2's ("Pronotum")
@@ -784,7 +797,7 @@ function createSandbox({ standalone }) {
   const mixTermText = mix.termList.children[0] && mix.termList.children[0].children[0].textContent;
   // Press 'i' via handleKeydown -> closes termDialog while prevDialog stays open!
   host.handleKeydown({ key: "i", target: mix.termDialog, repeat: false, preventDefault() {} });
-  const mixTermClosedOnly = !mix.termDialog.open && mix.prevDialog.open;
+  const mixTermClosedOnly = !mix.termDialog.open && !mix.prevDialog.hidden;
 
   // Click Zoom on slot 1 inside #mg-previous-dialog -> opens lightbox -> click Flag inside lightbox -> targets row 101 slot 1!
   prev1.tiles[1].zoomBtn.click();
@@ -800,6 +813,10 @@ function createSandbox({ standalone }) {
   const mixDirectFlagPayload = mix.flagModalCalls[1] && mix.flagModalCalls[1].payload;
   const mixRound1Slot2Disabled = prev1.tiles[2].reportBtn.disabled;
   const mixRound2Slot2StillEnabled = !round2Dom.tiles[2].reportBtn.disabled;
+
+  // Click inline "Back to game" inside #mg-previous-dialog -> closes inline page cleanly
+  mixInlineReturn.click();
+  const mixClosedByInlineReturn = Boolean(mix.prevDialog.hidden) && !mix.sandbox.window.MorphGameCard.isPreviousOpen();
 
   // === 2. Standalone #morph-game mode ===
   const solo = createSandbox({ standalone: true });
@@ -835,6 +852,10 @@ function createSandbox({ standalone }) {
   const soloLightboxFlagPayload = solo.flagModalCalls[0] && solo.flagModalCalls[0].payload;
   const soloRound1Slot0Disabled = soloPrev1.tiles[0].reportBtn.disabled;
   const soloRound2Slot0StillEnabled = !soloRound2.tiles[0].reportBtn.disabled;
+  const soloInlineReturn = solo.prevBody.querySelector("[data-testid='mg-previous-return']");
+  const soloPrevOpened = !solo.prevDialog.hidden && solo.sandbox.window.MorphGameCard.isPreviousOpen();
+  if (soloInlineReturn) soloInlineReturn.click();
+  const soloClosedByInlineReturn = Boolean(solo.prevDialog.hidden) && !solo.sandbox.window.MorphGameCard.isPreviousOpen();
 
   console.log(JSON.stringify({
     answeredRowId: answeredInfos[0] && answeredInfos[0].rowId,
@@ -850,7 +871,9 @@ function createSandbox({ standalone }) {
     mixDirectFlagPayload,
     mixRound1Slot2Disabled,
     mixRound2Slot2StillEnabled,
-    soloPrevOpened: solo.prevDialog.open,
+    mixClosedByInlineReturn,
+    soloPrevOpened,
+    soloClosedByInlineReturn,
     soloRound2BackDisabled,
     soloTermText,
     soloLightboxFlagPayload,
@@ -871,7 +894,14 @@ function createSandbox({ standalone }) {
         self.assertEqual(out["answeredRowId"], "101")
         self.assertEqual(
             out["mixStripped"],
-            {"toolbarRemoved": True, "footerRemoved": True, "factFlagPreserved": True},
+            {
+                "toolbarPreserved": True,
+                "nextFormRemoved": True,
+                "inlineReturnMounted": True,
+                "fallbackFootHidden": True,
+                "factFlagPreserved": True,
+                "pageVisible": True,
+            },
         )
         self.assertTrue(out["mixTermsOpened"])
         self.assertEqual(out["mixTermText"], "Elytra")
@@ -884,8 +914,10 @@ function createSandbox({ standalone }) {
         self.assertEqual(out["mixDirectFlagPayload"], {"id": "101", "slot": "2"})
         self.assertTrue(out["mixRound1Slot2Disabled"])
         self.assertTrue(out["mixRound2Slot2StillEnabled"])
+        self.assertTrue(out["mixClosedByInlineReturn"])
 
         self.assertTrue(out["soloPrevOpened"])
+        self.assertTrue(out["soloClosedByInlineReturn"])
         self.assertEqual(out["soloRound2BackDisabled"], "false")
         self.assertEqual(out["soloTermText"], "Declivity")
         self.assertEqual(out["soloLightboxFlagPayload"], {"id": "301", "slot": "0"})

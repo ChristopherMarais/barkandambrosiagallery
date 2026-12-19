@@ -3304,8 +3304,8 @@
     &:hover {
       color: var(--color-gray-900);
     }
-    width: 2.25rem;
-    height: 2.25rem;
+    width: 2.75rem;
+    height: 2.75rem;
     padding: 0;
     border: 0;
     box-shadow: none;
@@ -3314,6 +3314,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    font-size: 1.25rem;
     line-height: 1;
   }
   .page-info-dialog {
@@ -3418,6 +3419,10 @@
     background: rgba(17, 24, 39, 0.5);
     backdrop-filter: blur(2px);
   }
+}
+.btn-info-icon > i {
+  font-size: 1.25rem;
+  line-height: 1;
 }
 @media (max-width: 639px) {
   .table-cards, .table-cards > tbody, .table-cards > tbody > tr:not(.hidden), .table-cards > tbody > tr > td:not(.hidden) {
@@ -3724,7 +3729,7 @@
   background: #ef4444;
 }
 .rv-verdict.partly {
-  background: #f97316;
+  background: hsl(142, 26%, 47%);
 }
 .rv-verdict.right {
   background: #22c55e;

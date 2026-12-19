@@ -96,7 +96,7 @@ class DataManagementIntroTests(PageBehaviourCase):
         start = page.index('data-testid="data-actions-intro"')
         intro = page[start:page.index("</p>", start)]
         words = re.sub(r"<[^>]+>", "", intro.split(">", 1)[1])
-        self.assertIn("To download images, use the Image Browser.", " ".join(words.split()))
+        self.assertIn("To download images, use the Image browser.", " ".join(words.split()))
         self.assertIn(f'<a href="{reverse("beetles_image_browser")}"', intro)
         for gone in ("Upload New Data</strong>", "Update Metadata</strong>"):
             self.assertNotIn(gone, intro)   # the rows below say what each action does

@@ -7,15 +7,15 @@ the points they have now. The first points are shown beside them when an update 
 <h2 class="section-heading">Your reading</h2>
 <dl class="fg-totals{% if recall_total %} fg-totals-4{% endif %}" data-testid="fg-totals">
   <div><dt>Read</dt><dd>{{ reader.answers|digit_groups }}</dd></div>
-  <div><dt>Checks right</dt><dd>{{ reader.checks_right|digit_groups }} of {{ reader.checks|digit_groups }}</dd></div>
-  {% if recall_total %}<div><dt>Memory right</dt><dd>{{ recall_right|digit_groups }} of {{ recall_total|digit_groups }}</dd></div>{% endif %}
-  <div><dt>Source points</dt><dd>{{ reader.points|signed_points }}</dd></div>
+  <div><dt>Checks correct</dt><dd>{{ reader.checks_right|digit_groups }} of {{ reader.checks|digit_groups }}</dd></div>
+  {% if recall_total %}<div><dt>Memory correct</dt><dd>{{ recall_right|digit_groups }} of {{ recall_total|digit_groups }}</dd></div>{% endif %}
+  <div><dt>Source points</dt><dd>{{ reader.points|signed_points }} pts</dd></div>
 </dl>
 {% if lit_experts %}
 <p class="fg-hint" data-testid="fg-lit-experts">Literature expert in: {% for e in lit_experts %}<strong>{% if e.rank == "genus" %}<i>{{ e.branch }}</i>{% else %}{{ e.branch }}{% endif %}</strong> ({{ e.rank }}){% if not forloop.last %}, {% endif %}{% endfor %}.</p>
 {% endif %}
-{% if not reliable %}<p class="fg-note" data-testid="fg-unreliable">{{ recent_right }} of your latest {{ recent }} checks were right. Until {{ needs }} of them are, your answers earn nothing and your flags are not sent to the editors. Every check you get right brings that closer; take your time with the source.</p>{% endif %}
-<p class="fg-hint" data-testid="fg-proven">{% if reader.proven %}You are a proven reader: your answers count toward validating a fact.{% else %}Not a proven reader yet. That takes {{ least }} checks, nearly all of them right; you have {{ reader.checks }}.{% endif %}</p>
+{% if not reliable %}<p class="fg-note" data-testid="fg-unreliable">{{ recent_right }} of your latest {{ recent }} checks were correct. Until {{ needs }} of them are, your answers earn nothing and your flags are not sent to the editors. Every check you get correct brings that closer; take your time with the source.</p>{% endif %}
+<p class="fg-hint" data-testid="fg-proven">{% if reader.proven %}You are a proven reader: your answers count toward validating a fact.{% else %}Not a proven reader yet. That takes {{ least }} checks, nearly all of them correct; you have {{ reader.checks }}.{% endif %}</p>
 <ul class="fg-last" data-testid="fg-last">
   {% for one in last %}
   <li>

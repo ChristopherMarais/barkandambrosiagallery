@@ -10,8 +10,9 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
   <input type="hidden" name="seconds" value="">
   <input type="hidden" name="pin_x" value="" data-mg="pin-x">
   <input type="hidden" name="pin_y" value="" data-mg="pin-y">
-  {% if q.needs_pin %}<input type="hidden" name="pick" value="pin">{% elif q.is_pin_review %}<input type="hidden" name="pick" value="" data-mg="review-pick">{% endif %}
+  {% if q.needs_pin %}<input type="hidden" name="pick" value="pin">{% elif q.is_pin_review %}<input type="hidden" name="pick" value="" data-mg="review-pick" data-max-picks="{{ q.review_max_picks|default:'1' }}">{% endif %}
   {% if q.terms %}<div hidden data-mg-terms-json>{{ q.terms|json_script:"mg-card-terms" }}</div>{% endif %}
+  {% if q.extra_photos_by_slot %}<div hidden data-mg-extra-photos-json>{{ q.extra_photos_by_slot|json_script:"mg-card-extra-photos" }}</div>{% endif %}
 
   <div class="mg-play-grid mg-play-grid--locate">
     <div class="mg-step-bar mg-area-prompt">
@@ -19,7 +20,11 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
       <div class="card-label">{{ q.mode_label|default:"Morphology Map" }}</div>
       {% if q.is_pin_review %}
       <p class="mg-step-prompt" data-testid="mg-pin-review-prompt">
+        {% if q.review_max_picks and q.review_max_picks > 1 %}
+        Pick up to {{ q.review_max_picks }} points closest to the
+        {% else %}
         Pick the point closest to the
+        {% endif %}
         {% if q.terms %}
         <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
           aria-haspopup="dialog" aria-controls="mg-term-dialog">{{ part_label }}</button>
@@ -76,9 +81,21 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
     <div class="mg-play-media mg-area-media">
       <div class="mg-photo-wrap" data-mg="photo-wrap" data-crop-pad="0.25" data-needs-pin="{% if q.needs_pin %}1{% else %}0{% endif %}" data-pin-review="{% if q.is_pin_review %}1{% else %}0{% endif %}">
         <div class="mg-photo-top-right">
-          <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" hidden>
+          <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" aria-label="Reset zoom" title="Reset zoom" hidden>
             <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
           </button>
+          {% if q.extra_photos %}
+          <button type="button" class="mg-more-chip hit-area" data-mg="more-photos"
+            data-zoom-src="{{ large_url|default:small_url }}"
+            data-zoom-slot="0"
+            data-zoom-label="{{ part_label|capfirst }}"
+            data-testid="more-photos"
+            title="More photos of this specimen (Q)" aria-label="More photos of this specimen (+{{ q.extra_photos|length }})">
+            <i class="fi fi-rr-images" aria-hidden="true"></i>
+            <span class="mg-more-word">More photos</span>
+            <span class="mg-more-badge">+{{ q.extra_photos|length }}</span>
+          </button>
+          {% endif %}
           <button type="button" class="mg-tool-btn mg-tool-icon-only mg-expand-btn hit-area" data-mg="zoom-open"
             data-zoom-src="{{ large_url|default:small_url }}"
             data-zoom-slot="0"
@@ -128,7 +145,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
             </button>
             {% endif %}
           </div>
-          <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast (L)">
+          <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
             <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
           </button>
         </div>
@@ -194,7 +211,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
       <div class="mg-alt-actions">
         <button type="button" data-pick="not_visible" class="btn-secondary mg-tap mg-alt-btn" data-testid="mg-not-visible"><span>Not visible in this photo</span><kbd class="kbd" aria-hidden="true">N</kbd></button>
       </div>
-      <p class="mg-submit-hint" data-mg="submit-hint" data-testid="mg-submit-hint">{% if q.is_pin_review %}Pick the closest point{% elif q.needs_pin %}Tap the body part{% else %}Pick one option{% endif %}</p>
+      <p class="mg-submit-hint" data-mg="submit-hint" data-testid="mg-submit-hint">{% if q.is_pin_review %}{% if q.review_max_picks and q.review_max_picks > 1 %}Pick 1 or {{ q.review_max_picks }} points{% else %}Pick the closest point{% endif %}{% elif q.needs_pin %}Tap the body part{% else %}Pick one option{% endif %}</p>
       <div class="mg-actions mg-actions-bar">
         <button type="button" data-pick="skip" class="btn-secondary mg-tap" data-testid="mg-skip" title="Skip (X)"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
         <button type="button" data-mg="back" class="btn-secondary mg-tap mg-back-btn" data-testid="mg-back" aria-disabled="true" title="Last round (B)"><span>Last</span><kbd class="kbd" aria-hidden="true">B</kbd></button>
@@ -212,6 +229,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
   <input type="hidden" name="seconds" value="">
   <input type="hidden" name="not_visible_slots" value="" data-mg="not-visible-slots">
   {% if q.terms %}<div hidden data-mg-terms-json>{{ q.terms|json_script:"mg-card-terms" }}</div>{% endif %}
+  {% if q.extra_photos_by_slot %}<div hidden data-mg-extra-photos-json>{{ q.extra_photos_by_slot|json_script:"mg-card-extra-photos" }}</div>{% endif %}
 
   <div class="mg-play-grid mg-play-grid--match">
     <div class="mg-area-prompt">
@@ -241,7 +259,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
 
     <div class="mg-play-media mg-area-media">
       <div class="mg-match-toolbar">
-        <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast (L)">
+        <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
           <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
         </button>
         <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
@@ -281,13 +299,28 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
               </button>
               {% endif %}
             </span>
-            <button type="button" class="mg-tile-zoom hit-area" data-mg="zoom-open"
-              data-zoom-src="{{ p_large|default:p_small }}"
-              data-zoom-slot="{{ p.slot }}"
-              data-zoom-label="Candidate {{ forloop.counter }}"
-              title="Inspect specimen (Q)" aria-label="Inspect candidate {{ forloop.counter }}">
-              <i class="fi fi-rr-expand" aria-hidden="true"></i>
-            </button>
+            <span class="mg-tile-tools-right">
+              {% if p.extra_photos %}
+              <button type="button" class="mg-tile-more hit-area" data-mg="more-photos"
+                data-zoom-src="{{ p_large|default:p_small }}"
+                data-zoom-slot="{{ p.slot }}"
+                data-zoom-label="Candidate {{ forloop.counter }}"
+                data-testid="mg-tile-more-{{ p.slot }}"
+                data-slot="{{ p.slot }}"
+                title="More photos of this specimen"
+                aria-label="More photos of candidate {{ forloop.counter }} (+{{ p.extra_photos|length }})">
+                <i class="fi fi-rr-images" aria-hidden="true"></i>
+                <span class="mg-tile-more-count">+{{ p.extra_photos|length }}</span>
+              </button>
+              {% endif %}
+              <button type="button" class="mg-tile-zoom hit-area" data-mg="zoom-open"
+                data-zoom-src="{{ p_large|default:p_small }}"
+                data-zoom-slot="{{ p.slot }}"
+                data-zoom-label="Candidate {{ forloop.counter }}"
+                title="Inspect specimen (Q)" aria-label="Inspect candidate {{ forloop.counter }}">
+                <i class="fi fi-rr-expand" aria-hidden="true"></i>
+              </button>
+            </span>
           </span>
         </label>
         {% endwith %}

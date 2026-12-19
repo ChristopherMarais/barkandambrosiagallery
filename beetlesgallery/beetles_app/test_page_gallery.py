@@ -194,10 +194,156 @@ class LandingPageTests(GalleryTestCase):
         self.assertEqual(response.context["total_images"], 2)
         self.assertEqual(response.context["total_species"], 2)
         self.assertEqual(response.context["total_genera"], 2)
+        self.assertEqual(response.context["cited_records_count"], 0)
+        self.assertEqual(response.context["scientific_publications_count"], 0)
+        html = response.content.decode()
+        self.assertIn('data-testid="home-stat-cited-records"', html)
+        self.assertIn('data-testid="home-stat-publications"', html)
 
     def test_deleted_images_are_not_counted(self):
         self.brazil.image_asset.delete()
         self.assertEqual(self.client.get(reverse("image_browser")).context["total_images"], 1)
+
+    def test_literature_counts_exclude_inactive_removed_facts_and_unreferenced_sources(self):
+        from django.core.cache import cache
+        from beetlesgallery.beetles_app.knowledge_models import (
+            KnowledgeEdit,
+            KnowledgeEvidence,
+            KnowledgeFact,
+            KnowledgeSource,
+        )
+
+        # Populate cache at zero-state first, then verify writes invalidate landing:stats:v2 cleanly
+        zero_resp = self.client.get(reverse("image_browser"))
+        self.assertEqual(zero_resp.context["cited_records_count"], 0)
+        self.assertEqual(zero_resp.context["scientific_publications_count"], 0)
+
+        src_shared = KnowledgeSource.objects.create(
+            source_id="synth-src-shared",
+            citation="Synthetic Author (2020) Beetles of Testland.",
+            year=2020,
+            kind="paper",
+        )
+        src_second = KnowledgeSource.objects.create(
+            source_id="synth-src-second",
+            citation="Synthetic Editor (2021) Beetle Notes.",
+            year=2021,
+            kind="paper",
+        )
+        src_monograph = KnowledgeSource.objects.create(
+            source_id="synth-src-monograph",
+            citation="Synthetic Monograph (2019) Scolytinae Review.",
+            year=2019,
+            kind="monograph",
+        )
+        src_only_inactive = KnowledgeSource.objects.create(
+            source_id="synth-src-inactive",
+            citation="Synthetic Old Release Source (2015).",
+            year=2015,
+            kind="paper",
+        )
+        src_only_removed = KnowledgeSource.objects.create(
+            source_id="synth-src-removed",
+            citation="Synthetic Removed Fact Source (2018).",
+            year=2018,
+            kind="paper",
+        )
+        KnowledgeSource.objects.create(
+            source_id="synth-src-unreferenced",
+            citation="Synthetic Unreferenced Paper (2022).",
+            year=2022,
+            kind="paper",
+        )
+
+        f_release = KnowledgeFact.objects.create(
+            fact_id="synth-f-release",
+            subject="species:T-IPS",
+            section=KnowledgeFact.Section.HOSTS,
+            predicate="has_host",
+            label="Testus arbor",
+            in_release=True,
+            by_people=False,
+        )
+        f_people = KnowledgeFact.objects.create(
+            fact_id="synth-f-people",
+            subject="species:T-IPS",
+            section=KnowledgeFact.Section.PLACES,
+            predicate="occurs_in",
+            label="Testland",
+            in_release=True,
+            by_people=True,
+        )
+        f_pending_remove = KnowledgeFact.objects.create(
+            fact_id="synth-f-pending-remove",
+            subject="species:T-XYL",
+            section=KnowledgeFact.Section.SIZE,
+            predicate="has_measurement",
+            label="2.5 mm",
+            in_release=True,
+            by_people=False,
+        )
+        f_inactive = KnowledgeFact.objects.create(
+            fact_id="synth-f-inactive",
+            subject="species:T-IPS",
+            section=KnowledgeFact.Section.HOSTS,
+            predicate="has_host",
+            label="Dropped host",
+            in_release=False,
+            by_people=False,
+        )
+        KnowledgeFact.objects.create(
+            fact_id="synth-f-undone-people",
+            subject="species:T-IPS",
+            section=KnowledgeFact.Section.HOSTS,
+            predicate="has_host",
+            label="Undone addition",
+            in_release=False,
+            by_people=True,
+        )
+        f_removed = KnowledgeFact.objects.create(
+            fact_id="synth-f-removed",
+            subject="species:T-XYL",
+            section=KnowledgeFact.Section.HOSTS,
+            predicate="has_host",
+            label="Removed host",
+            in_release=True,
+            by_people=False,
+        )
+
+        # Accepted removal hides f_removed; waiting removal keeps f_pending_remove active
+        KnowledgeEdit.objects.create(
+            kind=KnowledgeEdit.Kind.REMOVE,
+            status=KnowledgeEdit.Status.ACCEPTED,
+            fact=f_removed,
+            subject=f_removed.subject,
+            name="Xyleborus affinis",
+            predicate=f_removed.predicate,
+        )
+        KnowledgeEdit.objects.create(
+            kind=KnowledgeEdit.Kind.REMOVE,
+            status=KnowledgeEdit.Status.WAITING,
+            fact=f_pending_remove,
+            subject=f_pending_remove.subject,
+            name="Xyleborus affinis",
+            predicate=f_pending_remove.predicate,
+        )
+
+        # Backing evidence across active, inactive, and removed facts
+        KnowledgeEvidence.objects.create(fact=f_release, source=src_shared, supports=True)
+        KnowledgeEvidence.objects.create(fact=f_people, source=src_shared, supports=True)
+        KnowledgeEvidence.objects.create(fact=f_release, source=src_second, supports=True)
+        KnowledgeEvidence.objects.create(fact=f_removed, source=src_second, supports=True)
+        KnowledgeEvidence.objects.create(fact=f_people, source=src_monograph, supports=False)
+        KnowledgeEvidence.objects.create(fact=f_inactive, source=src_only_inactive, supports=True)
+        KnowledgeEvidence.objects.create(fact=f_removed, source=src_only_removed, supports=True)
+
+        resp = self.client.get(reverse("image_browser"))
+        self.assertEqual(resp.status_code, 200)
+        # 3 active facts: f_release, f_people, f_pending_remove
+        self.assertEqual(resp.context["cited_records_count"], 3)
+        # 3 distinct backing sources on active facts: src_shared, src_second, src_monograph
+        self.assertEqual(resp.context["scientific_publications_count"], 3)
+        self.assertIsNotNone(cache.get("landing:stats:v2"))
 
 
 class DetailHeadingTests(PageBehaviourCase):

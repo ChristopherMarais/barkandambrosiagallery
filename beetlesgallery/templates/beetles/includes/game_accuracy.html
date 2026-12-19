@@ -6,11 +6,11 @@ One number, one colour (#site-meaning-85): the accuracy is coloured only by its 
 (game_scale.value_step); the comparison with other players is only a grey rank chip ("Top 20%", r7 E12).
 {% endcomment %}
 {% with me=standing.me %}
-<div class="{% if compact %}p-3{% else %}p-4{% endif %} bg-gray-50 border border-gray-100 rounded-2xl" data-testid="accuracy-standing"{% if standing.rank %} data-rank="{{ standing.rank }}"{% endif %}>
+<div class="{% if compact %}p-3{% else %}p-4{% endif %} bg-gray-50 rounded-2xl" data-testid="accuracy-standing"{% if standing.rank %} data-rank="{{ standing.rank }}"{% endif %}>
   <div class="flex items-center gap-2 {% if compact %}mb-1{% else %}mb-3{% endif %}">
     <span class="font-semibold text-gray-900">{{ title|default:"Accuracy" }}</span>
     {% if me %}
-    {% if me.rank %}<span class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-[11px] leading-none text-center font-semibold bg-gray-100 text-gray-700 border border-gray-200" data-testid="accuracy-rank">{{ me.rank }}</span>{% endif %}
+    {% if me.rank %}<span class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-[11px] leading-none text-center font-semibold bg-gray-100 text-gray-700" data-testid="accuracy-rank">{{ me.rank }}</span>{% endif %}
     <span class="ml-auto text-sm font-semibold tabular-nums scale-{{ me.step }}" data-testid="accuracy-value">{% widthratio me.accuracy 1 100 %}%</span>
     {% endif %}
   </div>
@@ -18,7 +18,7 @@ One number, one colour (#site-meaning-85): the accuracy is coloured only by its 
   {# The labels sit above the plot; the average and You lines run the plot's full height (5% bins, ticks every 20%). #}
   <div class="relative h-8">
     {% if standing.average is not None %}<span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-[11px] font-medium text-gray-500" style="left: {% widthratio standing.average 1 100 %}%" data-testid="accuracy-average-label">average {% widthratio standing.average 1 100 %}%</span>{% endif %}
-    {% if me %}<span class="absolute top-4 -translate-x-1/2 whitespace-nowrap text-[11px] font-semibold text-gray-900" style="left: {% widthratio me.accuracy 1 100 %}%" data-testid="accuracy-you-label">You</span>{% endif %}
+    {% if me %}<span class="absolute top-4 -translate-x-1/2 whitespace-nowrap text-[11px] font-semibold text-gray-900" style="left: {% widthratio me.accuracy 1 100 %}%" data-testid="accuracy-you-label">{{ player_label|default:"You" }}</span>{% endif %}
   </div>
   <div class="relative {% if compact %}h-16{% else %}h-24{% endif %} border-b border-gray-500" data-testid="accuracy-plot">
     <div class="absolute inset-0 flex items-end gap-0.5" aria-hidden="true">
@@ -44,7 +44,7 @@ One number, one colour (#site-meaning-85): the accuracy is coloured only by its 
     {% if me and me.percentile is not None %}{% if standing.average is not None %}<span data-testid="accuracy-average">Average {% widthratio standing.average 1 100 %}%</span>{% endif %}
     {% elif me %}Not enough players yet to compare.
     {% elif standing.empty %}<span data-testid="accuracy-empty">No checked answers at this rank yet.</span>
-    {% else %}{{ standing.needed }} more answers on checked beetles to see where you stand.{% endif %}
+    {% else %}{{ standing.needed }} more answers on checked beetles to see where {% if is_self == False %}they{% else %}you{% endif %} stand.{% endif %}
   </p>
 </div>
 {% endwith %}

@@ -25,7 +25,11 @@ class TaxonPhotoTests(PageBehaviourCase):
         self.assertIn("/preview/", photos[0]["full"])
         self.assertNotIn("originals/", photos[0]["full"])
         self.assertEqual(photos[1]["full"], "")
-        self.assertContains(self.client.get(reverse("species_page", args=["T-1"])), "data-full-src=", count=1)
+        self.assertRedirects(
+            self.client.get(reverse("species_page", args=["T-1"])),
+            f"{reverse('taxonomy_browser')}?species=T-1",
+            fetch_redirect_response=False,
+        )
 
     def test_the_photos_of_a_group_are_shown_as_daughter_taxa_cards(self):
         for query in ({}, {"panel": 1}):
@@ -42,7 +46,12 @@ class TaxonPhotoTests(PageBehaviourCase):
             self.assertNotContains(resp, "#kg-children")
 
     def test_the_link_to_the_images_has_no_loose_ends(self):
-        self.assertContains(self.client.get(reverse("species_page", args=["T-1"])), '?genus=Testus&amp;species=unus"')
+        self.assertRedirects(
+            self.client.get(reverse("species_page", args=["T-1"])),
+            f"{reverse('taxonomy_browser')}?species=T-1",
+            fetch_redirect_response=False,
+        )
+        self.assertContains(self.client.get(reverse("group_page", args=["genus", "Testus"])), '?genus=Testus"')
 
 
 class BackLinkTests(PageBehaviourCase):

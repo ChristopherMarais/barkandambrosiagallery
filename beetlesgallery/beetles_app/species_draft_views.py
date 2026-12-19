@@ -53,6 +53,28 @@ _VALIDATION_MESSAGES = {
     "note_too_long": "Version note is too long.",
     "no_active_draft": "There is no active species draft to publish.",
     "no_staged_changes": "No staged changes to publish.",
+    "missing_scientific_name": "Scientific name is required.",
+    "missing_genus": "Genus is required.",
+    "missing_subfamily": "Subfamily is required.",
+    "missing_described_scientific_name": "Described scientific name is required.",
+    "missing_identifier": "A required species or synonym ID is missing.",
+    "invalid_identifier": "IDs cannot contain '/', '\\', or '..' and must be 255 characters or fewer.",
+    "field_too_long": "One or more fields exceed the maximum allowed length.",
+    "duplicate_species_id": "That species ID already exists.",
+    "duplicate_synonym_id": "That synonym name ID already exists.",
+    "unsupported_kind": "Unsupported draft change type.",
+    "split_same_name": "The new split species must have a different scientific name than the original species.",
+    "split_invalid_synonym": "One or more selected synonyms do not belong to this species.",
+    "split_synonym_conflict": "One or more selected synonyms are already staged to move in another split.",
+    "split_invalid_roi": "One or more selected specimen ROIs do not belong to this species.",
+    "merge_same_species": "Cannot merge a species into itself. Choose a different target species.",
+    "merge_target_staged_for_merge": "The selected target species is already staged for merge. Choose a surviving species.",
+    "merge_source_is_target": "This species is already the target of another staged merge.",
+    "merge_conflict_split": "Unstage the split from this species before merging it.",
+    "merge_conflict_synonym": "Unstage synonym changes on this species before merging it.",
+    "species_staged_for_merge": "This species is staged for merge. Unstage the merge first to edit it.",
+    "synonym_staged_for_delete": "This synonym is staged for removal. Unstage the removal first to edit it.",
+    "invalid_roi_id": "Specimen ROI IDs must be valid identifiers.",
 }
 
 
@@ -95,12 +117,24 @@ def species_draft_stage(request):
         target_id = payload.get("target_id", "")
         valid_species_id = payload.get("valid_species_id", "")
         fields = _extract_fields(payload)
+        extra_keys = (
+            "source_species_id",
+            "new_valid_species_id",
+            "promote_synonym_id",
+            "move_synonym_ids",
+            "move_roi_ids",
+            "merge_into_species_id",
+            "add_as_synonym",
+            "move_facts",
+        )
+        extra = {k: payload[k] for k in extra_keys if k in payload}
         result = draft.stage_change(
             request.user,
             kind=kind,
             target_id=target_id,
             fields=fields,
             valid_species_id=valid_species_id,
+            extra=extra,
         )
     except draft.DraftError as exc:
         return _error_response(exc)

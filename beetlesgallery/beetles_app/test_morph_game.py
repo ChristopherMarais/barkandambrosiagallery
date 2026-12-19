@@ -858,7 +858,7 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         self.assertFalse(MorphPartConsensus.objects.get(beetle_id=str(beetle.id), body_part="pronotum").settled)
 
         a2, _ = morph_game.answer(p2, r2.pk, "pin", pin_x=0.52, pin_y=0.36)
-        self.assertEqual(a2.points, 2.0)
+        self.assertEqual(a2.points, 2.6)  # 2.0 open + progressive agreement credit with proven p1
         self.assertFalse(MorphPartConsensus.objects.get(beetle_id=str(beetle.id), body_part="pronotum").settled)
 
         # Third tight pin settles geometric-median consensus and retroactively awards +2.0 to all three (4.0 total on pronotum)!
@@ -875,7 +875,7 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
             self.assertTrue(row.pin_hit)
             self.assertEqual(row.points, 4.0)
         self.assertEqual(a1.points_first, 2.0)
-        self.assertEqual(a2.points_first, 2.0)
+        self.assertEqual(a2.points_first, 2.6)
 
     def test_three_proven_players_settle_not_visible_consensus(self):
         data = self._seed_four_species()
@@ -1008,21 +1008,20 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
             {"total": 2, "consensus": 1, "curator": 1, "species": 2},
         )
 
-        # Species page exposes morph_pins (settled visible only) & lead_bbox; panel omits photos
+        # Direct legacy species URL redirects to Taxonomy Browser; panel exposes morph_pins (settled visible only) & lead_bbox
         photos, n_photos = knowledge.images("M-1")
         self.assertEqual(n_photos, 1)
         self.assertEqual(photos[0]["beetle_id"], str(beetle.id))
         self.assertEqual(photos[0]["bbox"], {"x": 0.1, "y": 0.2, "w": 0.5, "h": 0.5})
 
         res_sp = self.client.get(reverse("species_page", args=["M-1"]))
-        self.assertEqual(res_sp.status_code, 200)
-        self.assertEqual(len(res_sp.context["morph_pins"]), 1)
-        self.assertEqual(res_sp.context["morph_pins"][0]["body_part"], "pronotum")
-        self.assertEqual(res_sp.context["lead_bbox"], {"x": 0.1, "y": 0.2, "w": 0.5, "h": 0.5})
-        self.assertContains(res_sp, 'data-testid="taxon-lead-pins"')
+        self.assertRedirects(res_sp, f"{reverse('taxonomy_browser')}?species=M-1", fetch_redirect_response=False)
 
         res_panel = self.client.get(reverse("species_page", args=["M-1"]), {"panel": "1"})
         self.assertEqual(res_panel.status_code, 200)
+        self.assertEqual(len(res_panel.context["morph_pins"]), 1)
+        self.assertEqual(res_panel.context["morph_pins"][0]["body_part"], "pronotum")
+        self.assertEqual(res_panel.context["lead_bbox"], {"x": 0.1, "y": 0.2, "w": 0.5, "h": 0.5})
         self.assertNotContains(res_panel, 'data-testid="taxon-images"')
 
         # Game navigation pages receive morph_on=True
@@ -1119,7 +1118,8 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
             'data-testid="mg-level-bar"',
             'data-testid="mg-goal-chip"',
             'data-testid="mg-history-btn"',
-            'data-testid="mg-history-dialog"',
+            'data-testid="progress-pop"',
+            'data-testid="mg-mode-stats-section"',
             'data-mg-preloaded="1"',
             "0 today &middot; goal 20",
         ):
@@ -1151,7 +1151,13 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         self.assertIn("stats", body_ans)
         self.assertIn("events", body_ans)
         self.assertIn("progress", body_ans)
-        self.assertEqual(set(body_ans["progress"]), {"today", "goal", "goal_met", "streak", "streak_step", "level_pct"})
+        self.assertEqual(
+            set(body_ans["progress"]),
+            {
+                "today", "goal", "goal_met", "streak", "streak_step", "level_pct",
+                "level", "level_name", "level_icon", "level_progress", "score", "next_at",
+            },
+        )
 
         # Also exercise Match the Beetle question + result rendering end-to-end
         res_match = self.client.post(reverse("morph_game_next"), {"submode": "match", "region": "thorax"})
@@ -1968,7 +1974,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         self.assertLess(idx_locate, idx_fact)
         self.assertLess(idx_fact, idx_pair)
 
-        # Stats partial inside #mg-history-dialog uses Verified checks + pts labels
+        # Stats partial inside #progress-pop uses Verified checks + pts labels
         row = MorphGameAnswer.objects.filter(player=self.player, choice="").latest("pk")
         if row.format == MorphGameAnswer.Format.CHECK_PHOTO:
             if row.shown.get("mode") == "pin_review":
@@ -1990,7 +1996,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         for token in (
             "prefetchNext", "consumeNext", "clearPrefetch", "AbortController", "loadDecoded",
             "MASH_GUARD_MS", "makeZoomable", "updateProgressBar", "setButtonBusy",
-            "scrollIntoView", "HAS_KEYBOARD", "mg-history-dialog", "Level ",
+            "scrollIntoView", "HAS_KEYBOARD", "GameProgressPopover", "Level ",
         ):
             self.assertIn(token, js_src)
         self.assertIn('\\u00b7 Level "', js_src)

@@ -53,6 +53,10 @@
     noveltyAlert: document.getElementById("tk-novelty-alert"),
     resultCard: document.getElementById("tk-result-card"),
     coupletCard: document.getElementById("tk-couplet-card"),
+    choicesPanel: document.getElementById("tk-choices-panel"),
+    choicesCountPill: document.getElementById("tk-choices-count-pill"),
+    choicesSummaryHint: document.getElementById("tk-choices-summary-hint"),
+    choicesBody: document.getElementById("tk-choices-body"),
     matrixDetails: document.getElementById("tk-matrix-details"),
     matrixCount: document.getElementById("tk-matrix-count"),
     matrixSearch: document.getElementById("tk-matrix-search"),
@@ -90,6 +94,13 @@
     fullGlossaryTerms: null,
     requestSeq: 0,
     activeController: null,
+    choicesSort: "order",
+    choicesOrderKeys: null,
+    choicesPanelUserToggled: false,
+    choicesPanelOpen: false,
+    suppressPanelToggle: false,
+    confTimer: null,
+    pendingFocusKey: "",
   };
 
   function fmtNum(n) {
@@ -144,11 +155,6 @@
   function speciesBrowserHref(sp) {
     var spId = sp && sp.species_id ? String(sp.species_id) : "";
     return spId ? "/taxonomy/?species=" + encodeURIComponent(spId) : "/taxonomy/";
-  }
-
-  function speciesPageHref(sp) {
-    var spId = sp && sp.species_id ? String(sp.species_id) : "";
-    return spId ? "/taxonomy/species/" + encodeURIComponent(spId) + "/" : "/taxonomy/";
   }
 
   function setLoading(isLoading) {
@@ -277,7 +283,40 @@
     });
   }
 
+  function serializeObservationsForRequest(obsList) {
+    return (obsList || []).map(function (obs) {
+      var out = {
+        char_id: obs.char_id,
+        char_label: obs.char_label,
+        kind: obs.kind,
+        label: obs.label,
+        source: obs.source || "matrix",
+        branch: obs.branch || "a",
+        enabled: obs.enabled !== false,
+        confidence: typeof obs.confidence === "number" && isFinite(obs.confidence) ? obs.confidence : 1.0,
+      };
+      if (obs.kind === "categorical") {
+        out.states = Array.isArray(obs.states) ? obs.states : [];
+        out.exclude_states = Array.isArray(obs.exclude_states) ? obs.exclude_states : [];
+      } else {
+        out.op = obs.op || "eq";
+        if (obs.op === "range") {
+          out.min_value = obs.min_value;
+          out.max_value = obs.max_value;
+        } else {
+          out.value = obs.value;
+          out.threshold = obs.threshold;
+        }
+      }
+      return out;
+    });
+  }
+
   function fetchStep() {
+    if (state.confTimer) {
+      window.clearTimeout(state.confTimer);
+      state.confTimer = null;
+    }
     if (state.activeController) {
       try {
         state.activeController.abort();
@@ -297,7 +336,7 @@
       sex: state.sex,
       source_mode: "all",
       include_unrecorded: true,
-      observations: state.observations,
+      observations: serializeObservationsForRequest(state.observations),
       skipped: state.skipped,
       include_matrix: needMatrix,
     };
@@ -364,6 +403,10 @@
   function resetObservations() {
     state.observations = [];
     state.skipped = [];
+    state.choicesOrderKeys = null;
+    state.choicesPanelUserToggled = false;
+    state.choicesPanelOpen = false;
+    state.pendingFocusKey = "";
     fetchStep();
   }
 
@@ -372,6 +415,52 @@
       return i !== idx;
     });
     state.skipped = [];
+    state.pendingFocusKey = "";
+    fetchStep();
+  }
+
+  function toggleObservationAt(idx, focusKey) {
+    if (idx < 0 || idx >= state.observations.length) return;
+    var obs = state.observations[idx];
+    var nextEnabled = obs.enabled === false;
+    obs.enabled = nextEnabled;
+    if (nextEnabled && Number(obs.confidence || 0) <= 0) {
+      obs.confidence = 1.0;
+    }
+    state.pendingFocusKey = focusKey || "";
+    fetchStep();
+  }
+
+  function updateObservationConfidence(idx, pctVal, immediate, focusKey) {
+    if (idx < 0 || idx >= state.observations.length) return;
+    var clampedPct = Math.max(0, Math.min(100, Math.round(Number(pctVal) || 0)));
+    var confFrac = Math.round(clampedPct) / 100;
+    var obs = state.observations[idx];
+    obs.confidence = confFrac;
+    if (clampedPct > 0 && obs.enabled === false) {
+      obs.enabled = true;
+    }
+    state.pendingFocusKey = focusKey || "";
+    if (state.confTimer) {
+      window.clearTimeout(state.confTimer);
+      state.confTimer = null;
+    }
+    if (immediate) {
+      fetchStep();
+    } else {
+      state.confTimer = window.setTimeout(function () {
+        state.confTimer = null;
+        fetchStep();
+      }, 160);
+    }
+  }
+
+  function restoreAllObservations() {
+    state.observations.forEach(function (obs) {
+      obs.enabled = true;
+      obs.confidence = 1.0;
+    });
+    state.pendingFocusKey = "";
     fetchStep();
   }
 
@@ -392,11 +481,23 @@
     });
 
     obsList.forEach(function (obs, idx) {
-      var isConflict = Boolean(obs.suspected_conflict || suspectedSet[obs.char_id]);
-      var chip = el("button", "tk-obs-chip" + (isConflict ? " tk-obs-chip--conflict" : ""));
+      var isEnabled = obs.enabled !== false;
+      var confFrac = typeof obs.confidence === "number" && isFinite(obs.confidence) ? obs.confidence : 1.0;
+      var confPct = Math.round(confFrac * 100);
+      var isActive = isEnabled && confPct > 0;
+      var isConflict = isActive && Boolean(obs.suspected_conflict || suspectedSet[obs.char_id]);
+      var chipClass = "tk-obs-chip";
+      if (!isActive) {
+        chipClass += " tk-obs-chip--disabled";
+      } else if (isConflict) {
+        chipClass += " tk-obs-chip--conflict";
+      }
+      var chip = el("button", chipClass);
       chip.type = "button";
       chip.setAttribute("data-testid", "tk-obs-chip");
-      if (isConflict) {
+      if (!isActive) {
+        chip.title = "Paused; click to remove " + (obs.char_label || "description");
+      } else if (isConflict) {
         chip.setAttribute("data-conflict", "true");
         chip.title = "Conflicts with top candidates; click to clear";
       } else {
@@ -404,6 +505,11 @@
       }
       chip.appendChild(el("span", "tk-obs-chip-char", (obs.char_label || obs.char_id) + ":"));
       chip.appendChild(el("span", "tk-obs-chip-val", obs.label || ""));
+      if (!isActive) {
+        chip.appendChild(el("span", "tk-obs-chip-conf", "Off"));
+      } else if (confPct < 100) {
+        chip.appendChild(el("span", "tk-obs-chip-conf", String(confPct) + "%"));
+      }
       chip.appendChild(icon("fi-rr-cross", "tk-obs-chip-x"));
       chip.addEventListener("click", function () {
         removeObservationAt(idx);
@@ -416,6 +522,385 @@
     resetBtn.setAttribute("data-testid", "tk-reset-btn");
     resetBtn.addEventListener("click", resetObservations);
     els.selectedBar.appendChild(resetBtn);
+  }
+
+  function obsOrderKey(obs) {
+    return (obs.char_id || "") + "|" + (obs.kind || "") + "|" + (obs.label || "");
+  }
+
+  function sortChoiceEntries(indexed, sortKey) {
+    var copyList = indexed.slice();
+    if (sortKey === "impact") {
+      copyList.sort(function (a, b) {
+        var ra = a.obs.impact_rank !== null && a.obs.impact_rank !== undefined ? a.obs.impact_rank : 9999;
+        var rb = b.obs.impact_rank !== null && b.obs.impact_rank !== undefined ? b.obs.impact_rank : 9999;
+        if (ra !== rb) return ra - rb;
+        return a.idx - b.idx;
+      });
+    } else if (sortKey === "confidence") {
+      copyList.sort(function (a, b) {
+        var wa = a.obs.enabled === false ? -1 : Number(a.obs.confidence !== undefined ? a.obs.confidence : 1.0);
+        var wb = b.obs.enabled === false ? -1 : Number(b.obs.confidence !== undefined ? b.obs.confidence : 1.0);
+        if (wa !== wb) return wa - wb;
+        return a.idx - b.idx;
+      });
+    }
+    return copyList;
+  }
+
+  function renderChoicesPanel(data) {
+    if (!els.choicesPanel || !els.choicesBody) return;
+    var obsList = Array.isArray(data.observations) ? data.observations : [];
+    if (!obsList.length) {
+      els.choicesPanel.classList.add("hidden");
+      clearNode(els.choicesBody);
+      state.choicesOrderKeys = null;
+      state.choicesPanelUserToggled = false;
+      state.choicesPanelOpen = false;
+      return;
+    }
+    els.choicesPanel.classList.remove("hidden");
+
+    var summary = data.choices_summary || {};
+    var totalPicked = Number(summary.total_picked || obsList.length);
+    var activeCount = Number(summary.active_count !== undefined ? summary.active_count : totalPicked);
+    var disabledCount = Number(summary.disabled_count || 0);
+    var uncertainCount = Number(summary.uncertain_count || 0);
+
+    if (els.choicesCountPill) {
+      var countTxt = plural(totalPicked, "choice", "choices");
+      if (disabledCount > 0) {
+        countTxt += " · " + fmtNum(disabledCount) + " off";
+      } else if (uncertainCount > 0) {
+        countTxt += " · " + fmtNum(uncertainCount) + " adjusted";
+      }
+      els.choicesCountPill.textContent = countTxt;
+    }
+    if (els.choicesSummaryHint) {
+      if (summary.highest_impact_label) {
+        els.choicesSummaryHint.textContent = "Top driver: " + summary.highest_impact_label;
+      } else if (activeCount === 0) {
+        els.choicesSummaryHint.textContent = "All choices paused";
+      } else {
+        els.choicesSummaryHint.textContent = "";
+      }
+    }
+
+    var shouldOpen = state.choicesPanelUserToggled
+      ? state.choicesPanelOpen
+      : Boolean(
+          data.is_terminal ||
+            data.top_match ||
+            data.has_conflicts ||
+            data.has_soft_weights ||
+            disabledCount > 0
+        );
+    if (els.choicesPanel.open !== shouldOpen) {
+      state.suppressPanelToggle = true;
+      els.choicesPanel.open = shouldOpen;
+      state.suppressPanelToggle = false;
+    }
+    state.choicesPanelOpen = els.choicesPanel.open;
+
+    clearNode(els.choicesBody);
+
+    var controls = el("div", "tk-choices-controls");
+    var sortGroup = el("div", "tk-choices-sort");
+    sortGroup.setAttribute("role", "group");
+    sortGroup.setAttribute("aria-label", "Sort picked choices");
+    [
+      { key: "order", label: "Order asked" },
+      { key: "impact", label: "Most impact" },
+      { key: "confidence", label: "Lowest confidence" },
+    ].forEach(function (opt) {
+      var btn = el("button", "tk-sort-pill" + (state.choicesSort === opt.key ? " is-active" : ""), opt.label);
+      btn.type = "button";
+      btn.setAttribute("aria-pressed", String(state.choicesSort === opt.key));
+      btn.setAttribute("data-testid", "tk-choices-sort-" + opt.key);
+      btn.addEventListener("click", function () {
+        state.choicesSort = opt.key;
+        state.choicesOrderKeys = null;
+        state.pendingFocusKey = "";
+        renderChoicesPanel(state.stepData || data);
+      });
+      sortGroup.appendChild(btn);
+    });
+    controls.appendChild(sortGroup);
+
+    var actionRight = el("div", "tk-action-group");
+    if (disabledCount > 0 || uncertainCount > 0) {
+      var restoreBtn = el("button", "tk-reset-link", "Restore all to 100%");
+      restoreBtn.type = "button";
+      restoreBtn.setAttribute("data-testid", "tk-restore-all-choices");
+      restoreBtn.addEventListener("click", restoreAllObservations);
+      actionRight.appendChild(restoreBtn);
+    }
+    controls.appendChild(actionRight);
+    els.choicesBody.appendChild(controls);
+
+    els.choicesBody.appendChild(
+      el(
+        "p",
+        "tk-muted",
+        "Toggle any choice off or slide its confidence down to deflate its influence on the predicted species."
+      )
+    );
+
+    var indexed = obsList.map(function (obs, idx) {
+      return { obs: obs, idx: idx, key: obsOrderKey(obs) };
+    });
+    if (state.choicesSort === "order") {
+      state.choicesOrderKeys = null;
+    } else {
+      var canKeepFrozen =
+        Array.isArray(state.choicesOrderKeys) &&
+        state.choicesOrderKeys.length === indexed.length &&
+        indexed.every(function (entry) {
+          return state.choicesOrderKeys.indexOf(entry.key) !== -1;
+        });
+      if (canKeepFrozen) {
+        var posByKey = {};
+        state.choicesOrderKeys.forEach(function (k, pos) {
+          posByKey[k] = pos;
+        });
+        indexed.sort(function (a, b) {
+          return posByKey[a.key] - posByKey[b.key];
+        });
+      } else {
+        indexed = sortChoiceEntries(indexed, state.choicesSort);
+        state.choicesOrderKeys = indexed.map(function (entry) {
+          return entry.key;
+        });
+      }
+    }
+
+    var list = el("ul", "tk-choices-list");
+    list.setAttribute("data-testid", "tk-choices-list");
+
+    indexed.forEach(function (entry) {
+      var obs = entry.obs;
+      var origIdx = entry.idx;
+      var imp = obs.impact || {};
+      var isEnabled = obs.enabled !== false;
+      var confFrac = typeof obs.confidence === "number" && isFinite(obs.confidence) ? obs.confidence : 1.0;
+      var confPct = Math.round(confFrac * 100);
+      var isActive = isEnabled && confPct > 0;
+      var isConflict = isActive && Boolean(obs.suspected_conflict);
+
+      var rowClass = "tk-choice-row";
+      if (!isActive) {
+        rowClass += " tk-choice-row--disabled";
+      } else if (isConflict) {
+        rowClass += " tk-choice-row--conflict";
+      }
+      var row = el("li", rowClass);
+      row.setAttribute("data-testid", "tk-choice-row");
+      row.setAttribute("data-char-id", obs.char_id || "");
+
+      var top = el("div", "tk-choice-top");
+      var checkLabel = el("label", "tk-choice-check-label");
+
+      var toggleKey = "toggle:" + String(origIdx);
+      var checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.className = "tk-choice-toggle";
+      checkbox.checked = isActive;
+      checkbox.setAttribute("data-testid", "tk-choice-toggle");
+      checkbox.setAttribute("data-focus-key", toggleKey);
+      checkbox.setAttribute("aria-label", "Include " + (obs.char_label || "choice") + " in prediction");
+      checkbox.addEventListener("change", function () {
+        toggleObservationAt(origIdx, toggleKey);
+      });
+      checkLabel.appendChild(checkbox);
+
+      var info = el("div", "tk-choice-info");
+      var headline = el("div", "tk-choice-headline");
+      var charSpan = el("span", "tk-choice-char", (obs.char_label || obs.char_id) + ":");
+      if (obs.ratio_explanation) {
+        charSpan.title = obs.ratio_explanation;
+      }
+      headline.appendChild(charSpan);
+      headline.appendChild(el("span", "tk-choice-val", obs.label || ""));
+      info.appendChild(headline);
+
+      var badges = el("div", "tk-choice-badges");
+      if (!isActive) {
+        badges.appendChild(el("span", "tk-pill tk-pill-neutral", "Paused"));
+      } else {
+        if (isConflict) {
+          badges.appendChild(el("span", "tk-pill tk-pill-amber", "Conflicts with top candidates"));
+        }
+        if (imp.changes_top_species) {
+          badges.appendChild(el("span", "tk-pill tk-pill-neutral", "Switches top match"));
+        }
+        if (activeCount >= 2 && imp.impact_rank === 1 && Number(imp.posterior_shift_pct || 0) >= 15) {
+          badges.appendChild(el("span", "tk-pill tk-pill-neutral", "Most impact"));
+        } else if (
+          activeCount >= 2 &&
+          imp.impact_rank === activeCount &&
+          Number(imp.posterior_shift_pct || 0) < 10 &&
+          !imp.changes_top_species
+        ) {
+          badges.appendChild(el("span", "tk-pill tk-pill-neutral", "Least impact"));
+        }
+      }
+      if (badges.childNodes.length) {
+        info.appendChild(badges);
+      }
+      checkLabel.appendChild(info);
+      top.appendChild(checkLabel);
+
+      var removeBtn = el("button", "tk-choice-remove hit-area");
+      removeBtn.type = "button";
+      removeBtn.title = "Remove " + (obs.char_label || "choice");
+      removeBtn.setAttribute("aria-label", "Remove " + (obs.char_label || "choice"));
+      removeBtn.appendChild(icon("fi-rr-cross"));
+      removeBtn.addEventListener("click", function () {
+        removeObservationAt(origIdx);
+      });
+      top.appendChild(removeBtn);
+      row.appendChild(top);
+
+      var ctrls = el("div", "tk-choice-controls-row");
+
+      // Left column: impact bar + narrowing breakdown
+      var impactCol = el("div", "tk-choice-impact");
+      var sharePct = Number(imp.impact_share_pct || 0);
+      var shiftPct = Number(imp.posterior_shift_pct || 0);
+      var barRow = el("div", "tk-impact-bar-row");
+      var track = el("div", "tk-impact-bar-track");
+      var fillClass = "tk-impact-bar-fill";
+      if (isConflict) {
+        fillClass += " tk-impact-bar-fill--conflict";
+      } else if (imp.impact_level === "high") {
+        fillClass += " tk-impact-bar-fill--high";
+      }
+      var fill = el("div", fillClass);
+      var fillWidth = isActive ? Math.min(100, Math.max(sharePct, shiftPct > 0 ? 4 : 0)) : 0;
+      fill.style.width = String(fillWidth) + "%";
+      track.appendChild(fill);
+      barRow.appendChild(track);
+      barRow.appendChild(
+        el(
+          "span",
+          "tk-impact-share",
+          isActive ? String(Math.round(sharePct)) + "% of outcome" : "0% influence"
+        )
+      );
+      impactCol.appendChild(barRow);
+
+      var detailParts = [];
+      var stElim = Number(imp.standalone_eliminated || 0);
+      var stElimPct = Number(imp.standalone_eliminated_pct || 0);
+      var narrowed = Number(imp.narrowed_species || 0);
+      var resolves = Number(imp.resolves_conflict_matches || 0);
+      var topDelta = Number(imp.top_prob_delta_pct || 0);
+
+      if (!isActive) {
+        if (stElim > 0) {
+          detailParts.push("Eliminates " + String(Math.round(stElimPct)) + "% of scope when on");
+        } else {
+          detailParts.push("Excluded from ranking");
+        }
+      } else {
+        if (resolves > 0) {
+          detailParts.push("Turning off unlocks " + plural(resolves, "exact match", "exact matches"));
+        } else if (narrowed > 0) {
+          detailParts.push("Narrows out " + plural(narrowed, "species", "species"));
+        }
+        if (stElim > 0) {
+          detailParts.push("Eliminates " + String(Math.round(stElimPct)) + "% of scope alone");
+        }
+        if (topDelta >= 2) {
+          detailParts.push("Boosts top match +" + String(Math.round(topDelta)) + "%");
+        } else if (topDelta <= -2) {
+          detailParts.push("Lowers top match " + String(Math.round(topDelta)) + "%");
+        }
+        if (!detailParts.length) {
+          detailParts.push("Minimal effect on current ranking");
+        }
+      }
+      impactCol.appendChild(el("div", "tk-impact-detail", detailParts.join(" · ")));
+
+      if (isActive && imp.changes_top_species && imp.alt_top_species) {
+        var altWrap = el("div", "tk-impact-alt");
+        altWrap.appendChild(document.createTextNode("Without this: "));
+        var altEm = document.createElement("i");
+        altEm.textContent = imp.alt_top_species.scientific_name || "";
+        altWrap.appendChild(altEm);
+        if (imp.alt_top_species.score_pct) {
+          altWrap.appendChild(
+            document.createTextNode(" (" + String(Math.round(imp.alt_top_species.score_pct)) + "%)")
+          );
+        }
+        impactCol.appendChild(altWrap);
+      }
+
+      if (Array.isArray(imp.drives_labels) && imp.drives_labels.length) {
+        impactCol.appendChild(
+          el("div", "tk-impact-detail", "Auto-calculates: " + imp.drives_labels.join(", "))
+        );
+      }
+      ctrls.appendChild(impactCol);
+
+      // Right column: interactive probabilistic confidence bar
+      var confCol = el("div", "tk-choice-conf");
+      var sliderKey = "conf:" + String(origIdx);
+      var sliderId = "tk-conf-slider-" + String(origIdx);
+      var confLbl = el("label", "tk-conf-label", "Confidence");
+      confLbl.setAttribute("for", sliderId);
+      confCol.appendChild(confLbl);
+
+      var slider = document.createElement("input");
+      slider.id = sliderId;
+      slider.type = "range";
+      slider.min = "0";
+      slider.max = "100";
+      slider.step = "5";
+      var shownPct = isEnabled ? confPct : 0;
+      slider.value = String(shownPct);
+      slider.className = "tk-conf-slider";
+      slider.style.setProperty("--tk-conf-pct", String(shownPct) + "%");
+      slider.setAttribute("data-testid", "tk-choice-confidence");
+      slider.setAttribute("data-focus-key", sliderKey);
+      slider.setAttribute("aria-label", "Confidence for " + (obs.char_label || "choice"));
+      confCol.appendChild(slider);
+
+      var confValEl = el("span", "tk-conf-val", isEnabled ? String(confPct) + "%" : "Off");
+      confValEl.setAttribute("data-testid", "tk-choice-confidence-value");
+      confCol.appendChild(confValEl);
+
+      slider.addEventListener("input", function () {
+        var nextPct = Number(slider.value || 0);
+        slider.style.setProperty("--tk-conf-pct", String(nextPct) + "%");
+        confValEl.textContent = nextPct > 0 ? String(nextPct) + "%" : "0%";
+        updateObservationConfidence(origIdx, nextPct, false, sliderKey);
+      });
+      slider.addEventListener("change", function () {
+        var nextPct = Number(slider.value || 0);
+        slider.style.setProperty("--tk-conf-pct", String(nextPct) + "%");
+        confValEl.textContent = nextPct > 0 ? String(nextPct) + "%" : "0%";
+        updateObservationConfidence(origIdx, nextPct, true, sliderKey);
+      });
+
+      ctrls.appendChild(confCol);
+      row.appendChild(ctrls);
+      list.appendChild(row);
+    });
+
+    els.choicesBody.appendChild(list);
+
+    if (state.pendingFocusKey) {
+      var wantKey = state.pendingFocusKey;
+      state.pendingFocusKey = "";
+      var focusables = els.choicesBody.querySelectorAll("[data-focus-key]");
+      for (var fi = 0; fi < focusables.length; fi += 1) {
+        if (focusables[fi].getAttribute("data-focus-key") === wantKey) {
+          focusables[fi].focus();
+          break;
+        }
+      }
+    }
   }
 
   function renderNoveltyAlert(data) {
@@ -455,7 +940,9 @@
 
       var statusOk = el("div", "tk-result-status tk-result-status--ok");
       statusOk.appendChild(icon("fi-rr-check-circle"));
-      statusOk.appendChild(el("span", "", "Top match"));
+      statusOk.appendChild(
+        el("span", "", Number(topMatch.mismatch_count || 0) > 0 ? "Most likely match" : "Top match")
+      );
       left.appendChild(statusOk);
 
       var nameWrap = el("h2", "tk-terminal-name");
@@ -488,11 +975,6 @@
       browserLink.href = speciesBrowserHref(topMatch);
       browserLink.textContent = "Taxonomy browser";
       links.appendChild(browserLink);
-
-      var pageLink = el("a", "btn-secondary");
-      pageLink.href = speciesPageHref(topMatch);
-      pageLink.textContent = "Species page";
-      links.appendChild(pageLink);
 
       if (obsList.length > 0) {
         var resetBtn = el("button", "btn-secondary", "Reset");
@@ -527,6 +1009,16 @@
         if (evList.childNodes.length) {
           els.resultCard.appendChild(evList);
         }
+      }
+      if (topMatch.conflicts && topMatch.conflicts.length) {
+        var softDiffs = topMatch.conflicts.map(function (cf) {
+          var lbl = cf.char_label || cf.char_id || "";
+          var pct = typeof cf.confidence === "number" ? " (" + String(Math.round(cf.confidence * 100)) + "% confidence)" : "";
+          return lbl + pct;
+        });
+        els.resultCard.appendChild(
+          el("p", "tk-muted", "Soft difference on: " + softDiffs.join(", "))
+        );
       }
       return;
     }
@@ -596,6 +1088,9 @@
     titleRow.appendChild(el("h2", "tk-couplet-title", couplet.char_label));
     titleRow.appendChild(createGlossaryButton(couplet.char_label, couplet.glossary));
     left.appendChild(titleRow);
+    if (couplet.ratio_explanation) {
+      left.appendChild(el("p", "tk-couplet-subtitle", couplet.ratio_explanation));
+    }
     head.appendChild(left);
 
     if (!couplet.is_visible) {
@@ -701,6 +1196,8 @@
   // --- Matrix Filter rendering ---
   function isMatrixStateSelected(charId, stateValue, isNegated) {
     return state.observations.some(function (obs) {
+      if (obs.enabled === false) return false;
+      if (typeof obs.confidence === "number" && obs.confidence <= 0) return false;
       if (obs.char_id !== charId || obs.kind !== "categorical") return false;
       if (isNegated) {
         return Array.isArray(obs.exclude_states) && obs.exclude_states.length === 1 && obs.exclude_states[0] === stateValue;
@@ -729,6 +1226,15 @@
     }
 
     if (existingIdx !== -1) {
+      var existingObs = state.observations[existingIdx];
+      if (existingObs.enabled === false || (typeof existingObs.confidence === "number" && existingObs.confidence <= 0)) {
+        existingObs.enabled = true;
+        if (typeof existingObs.confidence === "number" && existingObs.confidence <= 0) {
+          existingObs.confidence = 1.0;
+        }
+        fetchStep();
+        return;
+      }
       removeObservationAt(existingIdx);
       return;
     }
@@ -796,11 +1302,11 @@
     };
 
     if (vals["size:body length"] && vals["size:body width"] && hasDerive("val:body|ratio")) {
-      parts.push("Body ratio " + fmtRatio(vals["size:body length"] / vals["size:body width"]));
+      parts.push("Body length / width ratio " + fmtRatio(vals["size:body length"] / vals["size:body width"]));
     }
     if (vals["val:pronotum|length"] && vals["val:pronotum|width"]) {
       if (hasDerive("val:pronotum|ratio")) {
-        parts.push("Pronotum ratio " + fmtRatio(vals["val:pronotum|length"] / vals["val:pronotum|width"]));
+        parts.push("Pronotum length / width ratio " + fmtRatio(vals["val:pronotum|length"] / vals["val:pronotum|width"]));
       } else if (hasDerive("cmp:pronotum length|pronotum width")) {
         var pl = vals["val:pronotum|length"];
         var pw = vals["val:pronotum|width"];
@@ -810,7 +1316,7 @@
     }
     if (vals["val:elytra|length"] && vals["val:elytra|width"]) {
       if (hasDerive("val:elytra|ratio")) {
-        parts.push("Elytra ratio " + fmtRatio(vals["val:elytra|length"] / vals["val:elytra|width"]));
+        parts.push("Elytra length / width ratio " + fmtRatio(vals["val:elytra|length"] / vals["val:elytra|width"]));
       } else if (hasDerive("cmp:elytra length|elytra width")) {
         var elen = vals["val:elytra|length"];
         var ewid = vals["val:elytra|width"];
@@ -819,7 +1325,7 @@
       }
     }
     if (vals["val:elytral declivity|length"] && vals["val:elytra|length"] && hasDerive("val:elytral declivity|ratio")) {
-      parts.push("Declivity ratio " + fmtRatio(vals["val:elytral declivity|length"] / vals["val:elytra|length"]));
+      parts.push("Elytral declivity / elytra length ratio " + fmtRatio(vals["val:elytral declivity|length"] / vals["val:elytra|length"]));
     }
     if (vals["val:elytra|length"] && vals["val:pronotum|length"] && hasDerive("cmp:elytra length|pronotum length")) {
       var eL = vals["val:elytra|length"];
@@ -1087,6 +1593,9 @@
         rHead.appendChild(el("span", "tk-muted", String(c.min_value) + " to " + String(c.max_value) + unitTxt));
       }
       row.appendChild(rHead);
+      if (c.ratio_explanation) {
+        row.appendChild(el("div", "tk-matrix-char-hint", c.ratio_explanation));
+      }
 
       if (c.kind === "categorical") {
         var pillsWrap = el("div", "tk-matrix-states");
@@ -1138,22 +1647,22 @@
   }
 
   // --- Right column: Likely species ---
-  function renderCandidateItem(sp, obsCount) {
+  function renderCandidateItem(sp, activeObsCount, hasSoftWeights) {
     var row = el("li", "tk-candidate-row");
     var main = el("div", "tk-candidate-main");
     main.appendChild(createSpeciesLink(sp, "tk-candidate-link"));
 
     var meta = el("span", "tk-candidate-meta");
-    if (obsCount > 0) {
-      var evalC = Number(sp.evaluated_count || 0);
-      var matchC = Number(sp.matched_count || 0);
-      var mmC = Number(sp.mismatch_count || 0);
-      var pct = Number(sp.score_pct || 0);
+    var pct = Number(sp.score_pct || 0);
+    var mmC = Number(sp.mismatch_count || 0);
+    var evalC = Number(sp.evaluated_count || 0);
+    var matchC = Number(sp.matched_count || 0);
 
+    if (activeObsCount > 0) {
       if (evalC > 0) {
         var pillClass = mmC > 0 ? "tk-pill tk-pill-amber" : (matchC === evalC && pct >= 50 ? "tk-pill tk-pill-ok" : "tk-pill tk-pill-neutral");
         var badgeTxt = fmtNum(matchC) + "/" + fmtNum(evalC);
-        if (pct >= 5) {
+        if (pct >= 5 || (hasSoftWeights && pct >= 1)) {
           badgeTxt += " · " + String(Math.round(pct)) + "%";
         }
         meta.appendChild(el("span", pillClass, badgeTxt));
@@ -1163,6 +1672,20 @@
     }
     main.appendChild(meta);
     row.appendChild(main);
+
+    if (activeObsCount > 0 && pct >= 1) {
+      var pTrack = el("div", "tk-candidate-prob-track");
+      var pFillClass = "tk-candidate-prob-fill";
+      if (mmC > 0) {
+        pFillClass += " tk-candidate-prob-fill--amber";
+      } else if (evalC > 0 && matchC === evalC && pct >= 50) {
+        pFillClass += " tk-candidate-prob-fill--ok";
+      }
+      var pFill = el("div", pFillClass);
+      pFill.style.width = String(Math.min(100, Math.max(2, Math.round(pct)))) + "%";
+      pTrack.appendChild(pFill);
+      row.appendChild(pTrack);
+    }
 
     if (sp.conflicts && sp.conflicts.length) {
       var diffLabels = [];
@@ -1184,7 +1707,13 @@
     var q = (els.candidateSearch ? els.candidateSearch.value : "").trim().toLowerCase();
     var allCands = Array.isArray(data.candidates) ? data.candidates : [];
     var remainingCount = Number(data.remaining_count || 0);
-    var obsCount = Array.isArray(data.observations) ? data.observations.length : 0;
+    var summary = data.choices_summary || {};
+    var activeObsCount = Number(
+      summary.active_count !== undefined
+        ? summary.active_count
+        : (Array.isArray(data.observations) ? data.observations.length : 0)
+    );
+    var hasSoftWeights = Boolean(data.has_soft_weights);
 
     var filtered = q
       ? allCands.filter(function (sp) {
@@ -1207,7 +1736,7 @@
     } else {
       filtered.forEach(function (sp) {
         if (!sp) return;
-        els.candidateList.appendChild(renderCandidateItem(sp, obsCount));
+        els.candidateList.appendChild(renderCandidateItem(sp, activeObsCount, hasSoftWeights));
       });
     }
 
@@ -1222,7 +1751,7 @@
       if (filteredRunners.length) {
         els.runnerupsWrap.classList.remove("hidden");
         filteredRunners.forEach(function (sp) {
-          els.runnerupsList.appendChild(renderCandidateItem(sp, obsCount));
+          els.runnerupsList.appendChild(renderCandidateItem(sp, activeObsCount, hasSoftWeights));
         });
       } else {
         els.runnerupsWrap.classList.add("hidden");
@@ -1256,6 +1785,7 @@
     renderNoveltyAlert(data);
     renderTopMatchCard(data);
     renderCoupletCard(data);
+    renderChoicesPanel(data);
     renderMatrixPanel();
     renderCandidatesList(data);
   }
@@ -1342,6 +1872,10 @@
   }
 
   function onScopeOrOptionChange() {
+    if (state.confTimer) {
+      window.clearTimeout(state.confTimer);
+      state.confTimer = null;
+    }
     state.observations = [];
     state.skipped = [];
     state.matrixCharacters = [];
@@ -1350,6 +1884,10 @@
     state.matrixCatalogSig = "";
     state.matrixRegion = "all";
     state.stepData = null;
+    state.choicesOrderKeys = null;
+    state.choicesPanelUserToggled = false;
+    state.choicesPanelOpen = false;
+    state.pendingFocusKey = "";
     updateOptionsSummary();
     syncUrl();
     fetchStep();
@@ -1430,6 +1968,14 @@
     if (els.matrixSearch) {
       els.matrixSearch.addEventListener("input", function () {
         renderMatrixPanel();
+      });
+    }
+
+    if (els.choicesPanel) {
+      els.choicesPanel.addEventListener("toggle", function () {
+        if (state.suppressPanelToggle) return;
+        state.choicesPanelUserToggled = true;
+        state.choicesPanelOpen = els.choicesPanel.open;
       });
     }
 

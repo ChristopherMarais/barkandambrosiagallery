@@ -41,8 +41,11 @@ def ensure_thumbnail(beetle, size: int = 96) -> str:
         return ""
 
     # Open original from storage (local or S3)
-    with beetle.image_file.storage.open(beetle.image_file.name, "rb") as fh:
-        im = Image.open(fh)
+    with beetle.image_file.storage.open(beetle.image_file.name, "rb") as fh, Image.open(fh) as opened:
+        try:
+            im = ImageOps.exif_transpose(opened)
+        except Exception:
+            im = opened
         if im.mode not in ("RGB", "RGBA"):
             im = im.convert("RGB")
         im.thumbnail((size, size), Image.LANCZOS)

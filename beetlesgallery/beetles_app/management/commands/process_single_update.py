@@ -34,7 +34,7 @@ BEETLE_FIELDS = {
     "depicts_name_verbatim", "collection_country", 
     "collection_stateProvince", "specimen_sex", 
     "specimen_type_status", "specimen_notes",
-    "bbox_x", "bbox_y", "bbox_width", "bbox_height", "bbox_label",
+    "bbox_x", "bbox_y", "bbox_width", "bbox_height",
     "bbox_is_validated", "label_source", "label_source_detail",
 }
 # label_source: an identification tier (key or label, any case, or an older source name); blank is No ID
@@ -177,6 +177,16 @@ def _to_decimal(v):
         return None
     return value if value.is_finite() else None
 
+
+def _normalize_sex(v):
+    """Normalize valid sex input (M/Male/F/Female, case-insensitive) to Male/Female, or None if invalid."""
+    s = str(v).strip().lower()
+    if s in {"m", "male"}:
+        return "Male"
+    if s in {"f", "female"}:
+        return "Female"
+    return None
+
 class Command(BaseCommand):
     help = "Process a single UpdateBatch (validate + apply) with split schema support."
 
@@ -241,14 +251,14 @@ class Command(BaseCommand):
             if raw_id and raw_id != "new":
                 try:
                     # uuid.UUID: an id that isn't a UUID at all is "not found" too, not a crash (#350)
-                    beetle_obj = Beetles.objects.get(pk=uuid.UUID(raw_id))
+                    beetle_obj = Beetles.objects.get(pk=uuid.UUID(raw_id), is_deleted=False)
                 except (Beetles.DoesNotExist, ValueError):
                     errors.append(f"Row {row_num}: Record ID '{raw_id}' not found.")
                     continue
             elif target_image_id:
                 # CREATION MODE
                 try:
-                    image_asset = ImageAsset.objects.get(pk=uuid.UUID(target_image_id))
+                    image_asset = ImageAsset.objects.get(pk=uuid.UUID(target_image_id), is_deleted=False)
                     beetle_obj = Beetles(image_asset=image_asset)
                     is_new = True
                 except (ImageAsset.DoesNotExist, ValueError):
@@ -294,6 +304,20 @@ class Command(BaseCommand):
             if problems:
                 errors.append(f"Row {row_num}: {problems[0]}.")
                 continue
+
+            if b_updates.get("specimen_sex") is not None:
+                raw_sex = str(b_updates["specimen_sex"]).strip()
+                current_sex = "" if is_new else (beetle_obj.specimen_sex or "").strip()
+                norm_sex = _normalize_sex(raw_sex)
+                if norm_sex is None:
+                    if is_new or raw_sex != current_sex:
+                        errors.append(
+                            f"Row {row_num}: specimen_sex '{raw_sex}' must be M, Male, F, or Female (or CLEAR)."
+                        )
+                        continue
+                else:
+                    # Keep untouched downloaded values (e.g. 'f' == 'f') to avoid spurious diffs; normalize new/changed ones.
+                    b_updates["specimen_sex"] = current_sex if (not is_new and raw_sex == current_sex) else norm_sex
 
             if b_updates.get("label_source") is not None:
                 source, ok = parse_tier(b_updates["label_source"])
@@ -396,7 +420,10 @@ class Command(BaseCommand):
                 )
 
         if errors:
-            self._fail(batch, "\n".join(errors[:20])) # Limit error msg size
+            shown = errors[:20]
+            if len(errors) > 20:
+                shown.append(f"...and {len(errors) - 20} more errors")
+            self._fail(batch, "\n".join(shown))
             return
 
         # --- APPLY PHASE ---

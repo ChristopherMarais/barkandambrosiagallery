@@ -16,8 +16,18 @@ HASHED_STATIC_NAME = re.compile(r"\.[0-9a-f]{12}\.")
 PUBLIC_CONTENT_ADDRESSED_MEDIA = ("thumbnails/", "crops/", "previews/")
 # High-resolution originals and TIFF display JPEGs are access-gated: NEVER "public", so CDNs cannot leak them.
 GATED_MEDIA = ("originals/", "display/")
+# Private user-owned downloads, logs, and upload staging areas: NEVER CDN-cached, NEVER publicly accessible.
+PRIVATE_NO_STORE_MEDIA = (
+    "downloads/",
+    "upload_error_logs/",
+    "uploads/",
+    "updates/",
+    "prediction_uploads/",
+    "tmp_uploads/",
+)
 MEDIA_IMAGE_CACHE = f"public, max-age={ONE_YEAR}, immutable"
 MEDIA_PRIVATE_IMAGE_CACHE = f"private, max-age={ONE_YEAR}, immutable"
+MEDIA_PRIVATE_NO_STORE_CACHE = "private, no-store"
 MEDIA_OTHER_CACHE = "public, max-age=2592000, immutable"
 
 
@@ -33,11 +43,20 @@ def is_gated_media(path: str) -> bool:
     return rel in ("originals", "display") or rel.startswith(GATED_MEDIA)
 
 
+def is_private_no_store_media(path: str) -> bool:
+    """Return True when the normalized /media/ path targets private download, log, or upload dirs."""
+    rel = normalize_media_path(path).lower()
+    roots = tuple(prefix.rstrip("/") for prefix in PRIVATE_NO_STORE_MEDIA)
+    return rel in roots or rel.startswith(PRIVATE_NO_STORE_MEDIA)
+
+
 def media_cache_control(path: str) -> str:
     """The Cache-Control value for a file served from MEDIA_ROOT, given its path under /media/."""
     rel = normalize_media_path(path).lower()
     if rel in ("originals", "display") or rel.startswith(GATED_MEDIA):
         return MEDIA_PRIVATE_IMAGE_CACHE
+    if is_private_no_store_media(rel):
+        return MEDIA_PRIVATE_NO_STORE_CACHE
     if rel.startswith(PUBLIC_CONTENT_ADDRESSED_MEDIA):
         return MEDIA_IMAGE_CACHE
     return MEDIA_OTHER_CACHE

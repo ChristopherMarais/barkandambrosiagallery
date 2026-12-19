@@ -54,7 +54,7 @@ class QuestionedTests(QuestionedCase):
         self.assertIn("Flagged for review 2", self.text())   # the tab counts the facts
         self.assertContains(page, 'data-fact="s2"')   # opens its pop-up, with the forms: this is the Edit side
         self.assertContains(page, "Picea abies (L.) H.Karst.")
-        self.assertContains(page, f'href="{reverse("species_page", args=["T-2"])}?edit=1#fact=s2"')
+        self.assertContains(page, f'href="{reverse("taxonomy_edit")}?species=T-2#fact=s2"')
         self.assertContains(page, 'data-testid="questioned-browser-link"')
 
     def test_only_editors_have_it(self):

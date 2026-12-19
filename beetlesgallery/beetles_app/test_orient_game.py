@@ -437,11 +437,11 @@ class OrientProgressionAndBeginnerGatingTests(OrientGameBaseCase):
         self.assertTrue(game.mixed_includes_orientation(self.player))
 
         # Level 3 player (still beginner < 4) -> still included
-        PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 200, "rating": 0.4})
+        PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 200, "rating": 0.4, "accuracy": 0.55, "judged": 15})
         self.assertTrue(orient_game.include_in_all_modes(self.player))
 
         # Level 4+ player -> excluded from All modes
-        PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 450, "rating": 0.55})
+        PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 450, "rating": 0.55, "accuracy": 0.65, "judged": 25})
         self.assertFalse(orient_game.include_in_all_modes(self.player))
         self.assertFalse(game.mixed_includes_orientation(self.player))
 
@@ -470,13 +470,13 @@ class OrientProgressionAndBeginnerGatingTests(OrientGameBaseCase):
         self.assertEqual(game_levels.game_level("classify"), 4)
         self.assertEqual(game_levels.proposal_level(), 6)
 
-        self.assertIn(game_levels.FACT_CHECK, game_levels.describe(60, 0.0)["perks"])
-        self.assertNotIn(game_levels.FACT_CHECK, game_levels.describe(0, 0.0)["perks"])
-        self.assertIn(game_levels.MORPHOLOGY, game_levels.describe(200, 0.40)["perks"])
-        self.assertNotIn(game_levels.MORPHOLOGY, game_levels.describe(60, 0.0)["perks"])
+        self.assertIn(game_levels.FACT_CHECK, game_levels.describe(60, None, checks=0)["perks"])
+        self.assertNotIn(game_levels.FACT_CHECK, game_levels.describe(0, None, checks=0)["perks"])
+        self.assertIn(game_levels.MORPHOLOGY, game_levels.describe(200, 0.50, checks=10)["perks"])
+        self.assertNotIn(game_levels.MORPHOLOGY, game_levels.describe(60, None, checks=0)["perks"])
 
-        # Orientation reliability contributes to level progression while PROPOSALS remains gated on image rating
-        PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 1600, "rating": 0.0})
+        # Orientation accuracy & checks contribute to level progression while PROPOSALS remains gated on image checks
+        PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 1600, "rating": 0.0, "accuracy": None, "judged": 0})
         OrientGamePlayer.objects.update_or_create(
             player=self.player,
             defaults={"answers": 40, "checks": 40, "checks_right": 40, "points": 200, "proven": True},
@@ -484,7 +484,7 @@ class OrientProgressionAndBeginnerGatingTests(OrientGameBaseCase):
         info = game_levels.for_player(self.player)
         self.assertGreaterEqual(info["level"], 6)
         self.assertIn(game_levels.FACT_CHECK, info["perks"])
-        self.assertFalse(info["proposals"])   # image rating is still 0.0
+        self.assertFalse(info["proposals"])   # image checks are still 0
 
     def test_game_home_and_unlocks_order_and_level_locking(self):
         self.make_roi(aspect="dorsal", validated=True, taxon=self.taxon)
@@ -562,12 +562,16 @@ class OrientGameViewsAndCuratorApiTests(OrientGameBaseCase):
             end = html.index("</button>", start)
             self.assertNotIn('class="og-choice-hint"', html[start:end])
         self.assertIn('data-testid="og-orient-menu"', html)
-        self.assertIn('data-testid="og-tilted-toggle"', html)
-        toggle_pos = html.index('data-testid="og-tilted-toggle"')
-        toggle_tag = html[html.rindex("<button", 0, toggle_pos):html.index(">", toggle_pos) + 1]
-        self.assertIn('role="switch"', toggle_tag)
-        self.assertIn('aria-checked="false"', toggle_tag)
-        self.assertIn("2 or 3 angles", html)
+        self.assertNotIn('data-testid="og-tilted-toggle"', html)
+        self.assertNotIn('role="switch"', html)
+        self.assertIn("Pick 1 to 3 angles", html)
+        for cardinal in ("dorsal", "lateral", "ventral", "frontal", "posterior"):
+            marker = f'data-testid="og-choice-{cardinal}"'
+            pos = html.index(marker)
+            btn_html = html[html.rindex("<button", 0, pos):html.index("</button>", pos)]
+            self.assertIn('role="checkbox"', btn_html)
+            self.assertIn('data-cardinal="1"', btn_html)
+            self.assertIn('class="og-choice-check"', btn_html)
         self.assertNotIn('data-testid="og-choice-tilted"', html)
         self.assertNotIn('data-testid="og-choice-oblique"', html)
         self.assertIn('data-testid="game-mode-picker"', html)
@@ -899,15 +903,15 @@ class OrientAuditHardeningAndProgressionTests(OrientGameBaseCase):
         desc = game_levels.describe(27.4, 0.0)
         self.assertEqual(round(desc["score"]) + desc["next"]["points_needed"], 50)
 
-        # MorphGamePlayer reliability lifts level while keeping PROPOSALS gated on image rating
-        PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 1600.0, "rating": 0.0})
+        # MorphGamePlayer accuracy & checks lift level while keeping PROPOSALS gated on image checks
+        PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 1600.0, "rating": 0.0, "accuracy": None, "judged": 0})
         MorphGamePlayer.objects.update_or_create(
             player=self.player, defaults={"answers": 40, "checks": 40, "checks_right": 40, "points": 200.0, "proven": True},
         )
         info = game_levels.for_player(self.player)
         self.assertGreaterEqual(info["level"], 6)
         self.assertFalse(info["proposals"])
-        self.assertGreater(game_levels.level_ratings_for([self.player.id])[self.player.id], 0.7)
+        self.assertEqual(game_levels.level_checks_for([self.player.id])[self.player.id], (40, 40))
 
         # Orientation-only player with score > 0 appears on both weekly and all-time leaderboards + weekly_wins
         only_orient = _make_user("orient_board_user")
@@ -992,7 +996,7 @@ class OrientAuditHardeningAndProgressionTests(OrientGameBaseCase):
         self.assertGreaterEqual(s2["fact"], 0.14)
 
         # Level 3 tapers Orientation further and introduces Morpho Pair (easing down on low accuracy)
-        PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 200.0, "rating": 0.4})
+        PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 200.0, "rating": 0.4, "accuracy": 0.70, "judged": 20})
         s3 = game_levels.all_mode_shares(self.player, available_extra=extra)
         self.assertGreater(s2["orient"], s3["orient"])
         self.assertIn("morph_pair", s3)
@@ -1003,7 +1007,8 @@ class OrientAuditHardeningAndProgressionTests(OrientGameBaseCase):
         self.assertLess(s3_low["morph_pair"], s3["morph_pair"])
 
         # Level 4+: Orientation drops out completely (0.0)
-        PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 450.0, "rating": 0.55})
+        MorphGamePlayer.objects.filter(player=self.player).delete()
+        PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 450.0, "rating": 0.55, "accuracy": 0.65, "judged": 25})
         s4 = game_levels.all_mode_shares(self.player, available_extra=extra)
         self.assertNotIn("orient", s4)
 

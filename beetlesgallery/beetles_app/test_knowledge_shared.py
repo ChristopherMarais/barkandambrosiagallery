@@ -1,13 +1,26 @@
 """Strict taxonomic fact rules (knowledge_shared.py): 100% unanimous upward aggregation only, zero downward inheritance."""
+from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 
 from beetlesgallery.beetles_app import knowledge, knowledge_edits as edits
 from beetlesgallery.beetles_app.knowledge_shared import Shared, common, steps
-from beetlesgallery.beetles_app.models import KnowledgeFact, KnowledgeTaxon, Taxon
+from beetlesgallery.beetles_app.models import (
+    FactGameAnswer,
+    FactGameReader,
+    KnowledgeConflict,
+    KnowledgeEvidence,
+    KnowledgeFact,
+    KnowledgeSource,
+    KnowledgeTaxon,
+    KnowledgeVote,
+    Taxon,
+)
 from beetlesgallery.beetles_app.test_knowledge import KnowledgeCase, evidence, fact, small_release
 from beetlesgallery.beetles_app.test_knowledge_edits import EditCase
 from beetlesgallery.beetles_app.testing import make_taxon
+
+User = get_user_model()
 
 PINE, SPRUCE = (("species", "Pinus radiata"), ("genus", "Pinus"), ("family", "Pinaceae")), (("genus", "Picea"), ("family", "Pinaceae"))
 
@@ -66,12 +79,29 @@ class RuleTests(SimpleTestCase):
         self.assertEqual(grouped["hosts"], {"of": 4, "all": [["species", "Pinus radiata", 4]], "most": []})
         self.assertEqual(grouped["traits"], [["frons.shape", "", "head", "frons", "shape", "flat", 4, 4]])
 
-    def test_doubted_facts_and_facts_about_groups_are_left_out(self):
+    def test_doubted_unsourced_and_contested_facts_are_blocked_from_shared(self):
         shared = Shared()
         for i in range(3):
             shared.add(f"species:{i}", "has_host", "gbif:1", "Pinus radiata D.Don", "Pinaceae", "", "", "", "doubted")
+            shared.add(f"species:{i}", "has_host", "gbif:2", "Abies alba Mill.", "Pinaceae", "", "", "", "high", works=0)
             shared.add(f"genus:{i}", "has_host", "gbif:1", "Pinus radiata D.Don", "Pinaceae", "", "", "", "high")
         self.assertEqual(shared.partners, {})
+
+        # Disputed / against / opposing not_a_host on even ONE species blocks the claim for the whole group
+        s2 = Shared()
+        for i in range(2):
+            s2.add(f"species:{i}", "has_host", "gbif:1", "Pinus radiata D.Don", "Pinaceae", "", "", "", "high", works=2, fact_id=f"h{i}")
+            s2.add(f"species:{i}", "has_character_state", "frons.shape", "flat", "frons", "head", "shape", "", "high", works=2, fact_id=f"t{i}")
+        s2.add("species:1", "not_a_host", "gbif:1", "Pinus radiata D.Don", "Pinaceae", "", "", "", "medium", works=1, fact_id="nh1")
+        s2.add("species:1", "has_character_state", "frons.shape", "convex", "frons", "head", "shape", "", "medium", works=1, fact_id="tc1")
+        self.assertEqual(s2.group({"species:0": {}, "species:1": {}}), {})
+
+        # Conflict on an intermediate daughter taxon (e.g. a genus inside a tribe) also blocks parent rollup
+        s3 = Shared()
+        for i in range(2):
+            s3.add(f"species:{i}", "has_host", "gbif:1", "Pinus radiata D.Don", "Pinaceae", "", "", "", "high", works=2)
+        s3.add("genus:A", "has_host", "gbif:1", "Pinus radiata D.Don", "Pinaceae", "", "", "", "high", works=2, disputed=True)
+        self.assertEqual(s3.group({"species:0": {}, "species:1": {}}, daughter_subjects={"genus:A"}), {})
 
     def test_a_country_hardly_any_work_names_does_not_count(self):
         boxes = {f"species:{i}": {"countries": {"MX": ["f", "Mexico", "few" if i == 0 else "", "North America"]}} for i in range(3)}
@@ -92,10 +122,17 @@ class RuleTests(SimpleTestCase):
 
 
 def unanimous_release():
-    """Testus with 4 real species (T-1..T-4): ALL 4 share Pinaceae host, Mexico place, and flat frons."""
+    """Testus with 4 real species (T-1..T-4): ALL 4 share uncontested sourced Pinaceae host, Mexico place, and flat frons."""
     tables = small_release()
     tables["nodes"].append({"node_id": "gbif:3", "node_type": "plant", "props": '{"gbif_family": "Pinaceae"}'})
-    tables["facts"] = [f for f in tables["facts"] if f["fact_id"] != "f8"]   # T-1's frons is not convex as well
+    # Clear f1 dispute / opposing f2 and f8 so all 4 species genuinely agree with sources & zero conflicts
+    tables["facts"] = [f for f in tables["facts"] if f["fact_id"] not in ("f2", "f8")]
+    for row in tables["facts"]:
+        if row["fact_id"] == "f1":
+            row["disputed"] = "False"
+    tables["evidence"] = [
+        ev for ev in tables["evidence"] if not (ev["fact_id"] == "f1" and ev["role"] != "support") and ev["fact_id"] != "f2"
+    ]
     tables["conflicts"], tables["conflict_links"] = tables["conflicts"][1:], [
         {"conflict_id": "c3", "role": "flagged", "fact_id": "s1"}]
     # Give T-2 the same frons.shape=flat and Mexico occurrence so all 4 species agree 100%
@@ -261,6 +298,33 @@ class GenusTests(UnanimousFamilyCase):
         self.assertContains(page, 'data-testid="sharing-sources"')
         self.assertContains(page, "https://example.org/a")
 
+    def test_clicking_map_country_matches_by_iso_code_and_includes_direct_group_sources(self):
+        from beetlesgallery.beetles_app.knowledge_models import KnowledgeEvidence, KnowledgeSource
+
+        # Rename one species' stored country label while keeping ISO code MX to verify code-based lookup
+        kt3 = KnowledgeTaxon.objects.get(pk="species:T-3")
+        kt3.glance["countries"]["MX"][1] = "United Mexican States"
+        kt3.save()
+
+        # Add a direct higher-taxon country fact with its own source so direct group citations also appear
+        direct_src = KnowledgeSource.objects.create(
+            source_id="doi:mx-group", citation="Atkinson (2024). Bark beetles of Mexico.", doi="10.1000/mx-group", year=2024
+        )
+        direct_fact = KnowledgeFact.objects.create(
+            fact_id="g-mx-direct", subject="genus:Testus", section=KnowledgeFact.Section.PLACES,
+            predicate="occurs_in", target="country:MX", label="Mexico", group="Mexico", region="North America",
+            level="high", works=1, in_release=True,
+        )
+        KnowledgeEvidence.objects.create(
+            fact=direct_fact, source=direct_src, supports=True, url="https://example.org/mx-group", year=2024,
+        )
+
+        page = self.behind(kind="places", level="country", value="Mexico", code="MX")
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.context["n_has"], 4)
+        self.assertContains(page, "Atkinson (2024). Bark beetles of Mexico.")
+        self.assertContains(page, "https://example.org/mx-group")
+
     def test_every_line_on_the_page_leads_to_all_species(self):
         shown = self.genus().context["shared"]
         lines = [one for row in shown["lists"] for one in row["all"]] + [one for _, some in shown["parts"] for one in some]
@@ -416,3 +480,58 @@ class UpdateTests(UnanimousFamilyCase, EditCase):
         # After refresh, stored glance["shared"] is also empty
         edits.refresh_groups(["species:T-1"], [])
         self.assertEqual(self.shared(), {})
+
+    def test_live_daughter_contest_conflict_or_missing_source_blocks_parent_immediately(self):
+        # Baseline: all 4 species unanimously share Pinaceae, Mexico, and flat frons
+        self.assertContains(self.genus(panel=1), 'data-testid="shared-section-hosts"')
+        self.assertContains(self.genus(panel=1), 'data-testid="shared-section-places"')
+        self.assertContains(self.genus(panel=1), 'data-testid="shared-trait-pill"')
+
+        # 1. Contradicting evidence (supports=False) on ONE daughter species blocks Pinaceae immediately (even before refresh!)
+        src_c = KnowledgeSource.objects.get(pk="doi:c")
+        dispute_ev = KnowledgeEvidence.objects.create(fact_id="h3", source=src_c, supports=False)
+        self.assertNotContains(self.genus(panel=1), 'data-testid="shared-section-hosts"')
+        dispute_ev.delete()
+        self.assertContains(self.genus(panel=1), 'data-testid="shared-section-hosts"')
+
+        # 2. Unresolved user flag (KnowledgeVote agrees=False) on ONE daughter species blocks Mexico immediately
+        flagger = User.objects.create_user("shared_flagger", password="pw")
+        vote = KnowledgeVote.objects.create(fact_id="p3", user=flagger, agrees=False, reason="doubtful")
+        self.assertNotContains(self.genus(panel=1), 'data-testid="shared-section-places"')
+        vote.delete()
+        self.assertContains(self.genus(panel=1), 'data-testid="shared-section-places"')
+
+        # 3. Proven-reader Fact Check contested signal on ONE daughter species blocks flat frons immediately
+        r1 = User.objects.create_user("shared_reader_1", password="pw")
+        r2 = User.objects.create_user("shared_reader_2", password="pw")
+        FactGameReader.objects.create(player=r1, proven=True)
+        FactGameReader.objects.create(player=r2, proven=True)
+        a1 = FactGameAnswer.objects.create(
+            player=r1, question="sq-1", fact_id="t3", subject="species:T-3",
+            section="traits", predicate="has_character_state", source_id="doi:a", choice=FactGameAnswer.Choice.NO,
+        )
+        a2 = FactGameAnswer.objects.create(
+            player=r2, question="sq-2", fact_id="t3", subject="species:T-3",
+            section="traits", predicate="has_character_state", source_id="doi:a", choice=FactGameAnswer.Choice.ABSENT,
+        )
+        self.assertNotContains(self.genus(panel=1), 'data-testid="shared-trait-pill"')
+        a1.delete()
+        a2.delete()
+        self.assertContains(self.genus(panel=1), 'data-testid="shared-trait-pill"')
+
+        # 4. Unsettled KnowledgeConflict referencing ONE daughter species' fact blocks it immediately
+        conf = KnowledgeConflict.objects.create(
+            conflict_id="c-live-host", subject="species:T-4", kind="host conflict", topic="Picea abies",
+            side_a="host", side_b="not host", facts_a=["h4"], facts_b=[],
+        )
+        self.assertNotContains(self.genus(panel=1), 'data-testid="shared-section-hosts"')
+        conf.delete()
+        self.assertContains(self.genus(panel=1), 'data-testid="shared-section-hosts"')
+
+        # 5. Missing source (works=0 and zero supporting evidence) on ONE daughter species blocks it immediately
+        KnowledgeEvidence.objects.filter(fact_id="h4").delete()
+        KnowledgeFact.objects.filter(pk="h4").update(works=0)
+        self.assertNotContains(self.genus(panel=1), 'data-testid="shared-section-hosts"')
+        # Refresh also persists the exclusion
+        edits.refresh_groups(["species:T-4"], [])
+        self.assertNotIn("hosts", self.shared())

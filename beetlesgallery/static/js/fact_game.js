@@ -324,6 +324,17 @@
         });
     }
 
+    function isPreviousViewOpen(el) {
+        var target = el || document.getElementById("fg-previous-dialog");
+        if (!target) {
+            return false;
+        }
+        if (typeof target.showModal === "function") {
+            return Boolean(target.open);
+        }
+        return !target.hidden;
+    }
+
     function openPreviousDialogWith(html) {
         var prevDlg = document.getElementById("fg-previous-dialog");
         var prevBody = document.getElementById("fg-previous-body");
@@ -331,17 +342,40 @@
             return false;
         }
         prevBody.innerHTML = html;
-        prevBody.querySelectorAll(".fg-side-footer, form[data-fg='next']").forEach(function (el) {
+        prevBody.querySelectorAll("form[data-fg='next']").forEach(function (el) {
             el.remove();
         });
+        var prevFoot = prevDlg.querySelector ? prevDlg.querySelector("[data-fg-previous-foot]") : null;
+        var sideFooter = prevBody.querySelector(".fg-side-footer");
+        if (sideFooter && typeof document.createElement === "function") {
+            while (sideFooter.firstChild) {
+                sideFooter.removeChild(sideFooter.firstChild);
+            }
+            var retBtn = document.createElement("button");
+            retBtn.type = "button";
+            retBtn.className = "btn-primary fg-tap fg-previous-return";
+            retBtn.setAttribute("data-fg-previous-close", "1");
+            retBtn.setAttribute("data-testid", "fg-previous-return");
+            retBtn.textContent = "Back to game";
+            sideFooter.appendChild(retBtn);
+            if (prevFoot) prevFoot.hidden = true;
+        } else if (prevFoot) {
+            prevFoot.hidden = false;
+        }
         applyFlaggedStateIn(prevBody);
         if (typeof prevDlg.showModal === "function") {
             if (!prevDlg.open) prevDlg.showModal();
         } else {
-            prevDlg.setAttribute("open", "");
+            prevDlg.hidden = false;
+            prevDlg.open = true;
+            prevDlg.setAttribute("data-open", "1");
         }
         if (prevBody.scrollTop > 0) {
             prevBody.scrollTop = 0;
+        }
+        var focusTarget = prevBody.querySelector("[data-fg-previous-close]") || document.getElementById("fg-previous-done");
+        if (focusTarget && typeof focusTarget.focus === "function") {
+            focusTarget.focus();
         }
         return true;
     }
@@ -351,9 +385,15 @@
         if (!prevDlg) {
             return false;
         }
-        var wasOpen = Boolean(prevDlg.open);
-        if (typeof prevDlg.close === "function" && prevDlg.open) prevDlg.close();
-        else prevDlg.removeAttribute("open");
+        var wasOpen = isPreviousViewOpen(prevDlg);
+        if (typeof prevDlg.close === "function" && prevDlg.open) {
+            prevDlg.close();
+        } else {
+            prevDlg.hidden = true;
+            prevDlg.open = false;
+            prevDlg.removeAttribute("data-open");
+            prevDlg.removeAttribute("open");
+        }
         return wasOpen;
     }
 
@@ -380,7 +420,16 @@
             var pDone = document.getElementById("fg-previous-done");
             if (pClose) pClose.addEventListener("click", closePreviousDialog);
             if (pDone) pDone.addEventListener("click", closePreviousDialog);
-            prevDialog.addEventListener("click", function (ev) { if (ev.target === prevDialog) closePreviousDialog(); });
+            prevDialog.addEventListener("click", function (ev) {
+                if (ev.target === prevDialog && typeof prevDialog.showModal === "function") {
+                    closePreviousDialog();
+                    return;
+                }
+                if (ev.target && ev.target.closest && ev.target.closest("[data-fg-previous-close]")) {
+                    ev.preventDefault();
+                    closePreviousDialog();
+                }
+            });
         }
 
         function setSpin(form, on) {
@@ -649,7 +698,7 @@
                 window.FlagFactModal.close();
                 return true;
             }
-            if (prevDialog && prevDialog.open) {
+            if (isPreviousViewOpen(prevDialog)) {
                 closePreviousDialog();
                 return true;
             }
@@ -669,10 +718,23 @@
             }
             var target = event.target;
             var key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-            if (prevDialog && prevDialog.open) {
+            if (isPreviousViewOpen(prevDialog)) {
+                var prevBodyEl = document.getElementById("fg-previous-body") || prevDialog;
                 if (isKey("back", key) || (isKey("next", key) && !isInteractive(target))) {
                     event.preventDefault();
                     if (!event.repeat) closePreviousDialog();
+                } else if (isKey("open", key)) {
+                    var prevOpenLink = prevBodyEl.querySelector("[data-testid='fg-open']");
+                    if (prevOpenLink) {
+                        event.preventDefault();
+                        if (!event.repeat) prevOpenLink.click();
+                    }
+                } else if (isKey("report", key)) {
+                    var prevFlagBtn = prevBodyEl.querySelector("[data-flag-fact-open]:not(:disabled)");
+                    if (prevFlagBtn) {
+                        event.preventDefault();
+                        if (!event.repeat) prevFlagBtn.click();
+                    }
                 }
                 return true;
             }
@@ -799,6 +861,7 @@
             handleEscape: handleEscape,
             openPrevious: function () { return openPreviousDialogWith(lastResultHtml); },
             closePrevious: closePreviousDialog,
+            isPreviousOpen: function () { return isPreviousViewOpen(prevDialog); },
             hasPrevious: function () { return Boolean(lastResultHtml); },
             syncBackButton: syncBackButton,
         };
@@ -808,6 +871,7 @@
         createHost: createEmbeddedHost,
         openPrevious: openPreviousDialogWith,
         closePrevious: closePreviousDialog,
+        isPreviousOpen: isPreviousViewOpen,
     };
 
     var root = document.getElementById("fact-game");
@@ -913,6 +977,9 @@
             var pct = Math.max(0, Math.min(100, prog.level_pct));
             levelBar.style.width = pct + "%";
         }
+        if (window.GameProgressPopover && typeof window.GameProgressPopover.update === "function") {
+            window.GameProgressPopover.update(prog);
+        }
     }
 
     function csrfToken() {
@@ -995,6 +1062,9 @@
     function showEvents(events) {
         if (!Array.isArray(events) || !events.length) {
             return;
+        }
+        if (window.GameProgressPopover && typeof window.GameProgressPopover.recordEvents === "function") {
+            window.GameProgressPopover.recordEvents(events);
         }
         if (window.GamePopups) {
             window.GamePopups.showAll(events, { container: toasts });
@@ -1133,7 +1203,7 @@
         if (window.GameConfetti) {
             if (body.celebrate) {
                 window.GameConfetti.burst(body.celebrate);
-            } else if (typeof body.points === "number" && body.points > 0) {
+            } else if (body.celebrate === undefined && typeof body.points === "number" && body.points > 0) {
                 window.GameConfetti.celebrateForPoints({ points: body.points });
             }
         }
@@ -1308,6 +1378,19 @@
         }
         post(form, extra).then(function (body) {
             if (body.ok) {
+                if (
+                    form
+                    && form.getAttribute
+                    && form.getAttribute("data-fg") === "answer"
+                    && window.GameProgressPopover
+                    && typeof window.GameProgressPopover.recordAnswer === "function"
+                ) {
+                    if (body.progress) {
+                        window.GameProgressPopover.recordAnswer(true);
+                    } else if (extra && (extra.pick === "skip" || extra.pick === "no_access")) {
+                        window.GameProgressPopover.recordAnswer(false);
+                    }
+                }
                 done(body);
             } else if (body.requires_source) {
                 remindOpenSource(form);
@@ -1505,7 +1588,8 @@
         if (event.key !== "Control" || !ctrlAlone) return;
         ctrlAlone = false;
         if (isTyping(event.target)) return;
-        if (prevDialog && prevDialog.open) {
+        if (window.FlagFactModal && window.FlagFactModal.isOpen()) return;
+        if (isPreviousViewOpen(prevDialog)) {
             closePreviousDialog();
             return;
         }
@@ -1526,6 +1610,16 @@
                 } else {
                     openDialog.removeAttribute("open");
                 }
+                return;
+            }
+            if (window.GameProgressPopover && typeof window.GameProgressPopover.isOpen === "function" && window.GameProgressPopover.isOpen()) {
+                event.preventDefault();
+                window.GameProgressPopover.close();
+                return;
+            }
+            if (isPreviousViewOpen(previousDialog)) {
+                event.preventDefault();
+                closePreviousDialog();
                 return;
             }
             if (!event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target)) {
@@ -1550,12 +1644,25 @@
         if (window.FlagFactModal && window.FlagFactModal.isOpen()) {
             return;
         }
-        if (previousDialog && previousDialog.open) {
+        if (isPreviousViewOpen(previousDialog)) {
             if (!event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target)) {
                 var pkey = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+                var prevBodyEl = document.getElementById("fg-previous-body") || previousDialog;
                 if (isKey("back", pkey) || (isKey("next", pkey) && !isInteractive(event.target))) {
                     event.preventDefault();
                     if (!event.repeat) closePreviousDialog();
+                } else if (isKey("open", pkey)) {
+                    var prevOpenLink = prevBodyEl.querySelector("[data-testid='fg-open']");
+                    if (prevOpenLink) {
+                        event.preventDefault();
+                        if (!event.repeat) prevOpenLink.click();
+                    }
+                } else if (isKey("report", pkey)) {
+                    var prevFlagBtn = prevBodyEl.querySelector("[data-flag-fact-open]:not(:disabled)");
+                    if (prevFlagBtn) {
+                        event.preventDefault();
+                        if (!event.repeat) prevFlagBtn.click();
+                    }
                 }
             }
             return;
@@ -1949,7 +2056,12 @@
             previousDone.addEventListener("click", closePreviousDialog);
         }
         previousDialog.addEventListener("click", function (event) {
-            if (event.target === previousDialog) {
+            if (event.target === previousDialog && typeof previousDialog.showModal === "function") {
+                closePreviousDialog();
+                return;
+            }
+            if (event.target && event.target.closest && event.target.closest("[data-fg-previous-close]")) {
+                event.preventDefault();
                 closePreviousDialog();
             }
         });

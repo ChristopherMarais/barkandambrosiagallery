@@ -130,15 +130,28 @@ class ListTests(GlanceCase):
         fact = self.add("has_host", "conifers", target="unmatched:plant:conifers")
         self.assertEqual(self.glances.species("one")["hosts"]["top"], [["conifers", fact]])
 
-    def test_a_group_counts_its_species(self):
+    def test_a_group_only_includes_unanimous_all_daughters_hosts_and_enemies(self):
         for subject, plants in (("one", ("Pinus radiata", "Pinus patula")), ("two", ("Pinus taeda", "Picea abies"))):
             for plant in plants:
                 self.add("has_host", plant, subject=subject)
         self.add("has_natural_enemy", "Thanasimus formicarius", group="predatory beetles")
-        group = self.group("one", "two", "three")
-        self.assertEqual(group["species"], 3)
-        self.assertEqual(group["hosts"]["top"], [["Pinus", 2], ["Picea", 1]])
-        self.assertEqual(group["enemies"]["top"], [["predatory beetles", 1]])
+        # 2 of 3 species on Pinus and 1 of 3 on Picea / predatory beetles -> NONE reach 100% of all 3 daughters
+        partial_group = self.group("one", "two", "three")
+        self.assertEqual(partial_group["species"], 3)
+        self.assertNotIn("hosts", partial_group)
+        self.assertNotIn("enemies", partial_group)
+        # Once the 3rd species also has Pinus (sourced, uncontested), 3 of 3 (100%) on Pinus qualifies, still not Picea
+        self.add("has_host", "Pinus sylvestris", subject="three")
+        full_group = self.group("one", "two", "three")
+        self.assertEqual(full_group["species"], 3)
+        self.assertEqual(full_group["hosts"]["top"], [["Pinus", 3]])
+        self.assertNotIn("enemies", full_group)
+
+    def test_unsourced_zero_works_facts_are_excluded_from_glances(self):
+        self.add("has_host", "Pinus sylvestris L.", 0, level="high")
+        self.add("has_character_state", "brown", 0, target="body.colour", level="high")
+        self.place("DE", 0, name="Germany", region="Europe", level="high")
+        self.assertEqual(self.glances.species("one"), {})
 
     def test_lists_exclude_non_high_confidence_and_disputed_facts(self):
         for bad_kwargs in (
@@ -232,7 +245,17 @@ class PlaceTests(GlanceCase):
         self.assertEqual(group["high_conf_countries"], 1)
 
     def test_is_high_confidence_rules(self):
-        base = dict(level="high", disputed=False, against=0, question=0, by_people=False, corrected_at=None, game_signal=None)
+        base = dict(
+            level="high",
+            works=1,
+            disputed=False,
+            against=0,
+            contentious=False,
+            question=0,
+            by_people=False,
+            corrected_at=None,
+            game_signal=None,
+        )
         self.assertTrue(knowledge.is_high_confidence(SimpleNamespace(**base)))
         self.assertTrue(knowledge.is_high_confidence(SimpleNamespace(**{**base, "level": "", "by_people": True})))
         self.assertTrue(knowledge.is_high_confidence(SimpleNamespace(**{**base, "level": "medium", "corrected_at": timezone.now()})))
@@ -240,16 +263,20 @@ class PlaceTests(GlanceCase):
             knowledge.is_high_confidence(SimpleNamespace(**{**base, "level": "low", "game_signal": {"status": "confirmed"}}))
         )
         for bad in (
+            {"works": 0},
+            {"by_people": True, "works": 0},
             {"level": "medium"},
             {"level": "low"},
             {"level": "doubted"},
             {"level": ""},
             {"disputed": True},
             {"against": 1},
+            {"contentious": True},
             {"question": 1},
             {"game_signal": {"status": "contested"}},
             {"by_people": True, "question": 1},
             {"by_people": True, "disputed": True},
+            {"by_people": True, "contentious": True},
             {"game_signal": {"status": "contested"}, "by_people": True},
         ):
             with self.subTest(bad=bad):
@@ -259,8 +286,12 @@ class PlaceTests(GlanceCase):
 
 class GlancePageTests(KnowledgeCase):
     def _undisputed_release(self):
-        """small_release() keeps f1 disputed for CSV download tests; flip f1 to undisputed when testing glance display."""
+        """small_release() keeps f1 disputed (and opposed by f2 + doi:c); clear those when testing uncontested Summary display."""
         tables = small_release()
+        tables["facts"] = [row for row in tables["facts"] if row["fact_id"] != "f2"]
+        tables["evidence"] = [
+            ev for ev in tables["evidence"] if not (ev["fact_id"] == "f1" and ev["role"] != "support") and ev["fact_id"] != "f2"
+        ]
         for row in tables["facts"]:
             if row["fact_id"] == "f1":
                 row["disputed"] = "False"
@@ -297,20 +328,142 @@ class GlancePageTests(KnowledgeCase):
                     glance_collapsible = _extract_section(html, 'data-testid="glance-collapsible"')
                     self.assertNotIn('data-testid="map"', glance_collapsible)
 
-    def test_a_group_shows_how_many_of_its_species_and_map_in_distribution(self):
+    def test_a_group_shows_only_unanimous_or_direct_facts_in_summary_and_keeps_map_in_distribution(self):
         self.load(self._undisputed_release())
         for query in ({}, {"panel": "1"}):
             with self.subTest(query=query):
                 page = self.group(**query)
                 html = page.content.decode()
+                # Both T-1 and T-2 (100% of Testus) have high-confidence sourced uncontested Pinus -> shown in Summary with sources
                 hosts = page.context["glance"]["lists"][0]
-                self.assertEqual((hosts["title"], hosts["top"]), ("Host plants", [{"name": "Pinus", "italic": True, "species": 2}]))
+                self.assertEqual(hosts["title"], "Host plants")
+                self.assertEqual(len(hosts["top"]), 1)
+                self.assertEqual(hosts["top"][0]["name"], "Pinus")
+                self.assertTrue(hosts["top"][0]["italic"])
+                self.assertTrue(hosts["top"][0]["link"])
+                self.assertEqual(hosts["top"][0]["works"], 2)
+                # Distribution and Length are NOT unanimous across T-1 & T-2 -> omitted from Summary
+                self.assertEqual(page.context["glance"]["continents"], [])
+                self.assertEqual(page.context["glance"]["length"], "")
                 places_chunk = _extract_section(html, 'id="kg-places"')
                 self.assertIn('data-testid="map"', places_chunk)
                 self.assertIn("Darker: more species", places_chunk)
                 self.assertIn('<span class="digit-group">1</span> country', places_chunk)
                 glance_start = html.index('data-testid="glance"')
                 self.assertNotIn('data-testid="map"', html[glance_start:html.index('id="kg-places"')])
+
+    def test_higher_taxon_summary_strictly_rejects_partial_contested_and_unsourced_data_even_over_stale_glance(self):
+        """Render-time Summary for genus/tribe/subfamily rejects stale partial, contested, or unsourced facts."""
+        self.load(self._undisputed_release())
+        # Pollute genus:Testus KnowledgeTaxon.glance with stale partial hosts, continents, looks, and length
+        kt_g = KnowledgeTaxon.objects.get(pk="genus:Testus")
+        kt_g.length_min = 1.0
+        kt_g.length_max = 3.0
+        kt_g.length_mm = 2.0
+        kt_g.glance = {
+            **kt_g.glance,
+            "hosts": {"n": 2, "top": [["Pinus", 2], ["Quercus", 1]], "genera": ["Pinus", "Quercus"]},
+            "fungi": {"n": 1, "top": [["Ophiostoma", 1]], "genera": ["Ophiostoma"]},
+            "continents": ["North America", "Europe"],
+            "looks": [["body", ["purple"]]],
+        }
+        kt_g.save()
+
+        # Polluted partial values NEVER render in Summary; only unanimous Pinus survives
+        panel = self.group(panel=1)
+        g_ctx = panel.context["glance"]
+        g_html = _extract_section(panel.content.decode(), 'data-testid="glance-collapsible"')
+        self.assertEqual([it["name"] for it in g_ctx["lists"][0]["top"]], ["Pinus"])
+        self.assertEqual(len(g_ctx["lists"]), 1)
+        self.assertEqual(g_ctx["continents"], [])
+        self.assertEqual(g_ctx["length"], "")
+        self.assertEqual(g_ctx["looks"], "")
+        for leaked in ("Quercus", "Ophiostoma", "North America", "Europe", "purple", "1.0–3.0 mm", "2 species", "1 species"):
+            self.assertNotIn(leaked, g_html)
+
+        # Flagging f1 on ONE daughter species immediately removes Pinus from genus:Testus Summary!
+        flagger = User.objects.create_user("summary_flagger", password="pw")
+        KnowledgeVote.objects.create(fact_id="f1", user=flagger, agrees=False, reason="doubtful")
+        panel_flagged = self.group(panel=1)
+        self.assertEqual(panel_flagged.context["glance"]["lists"], [])
+        self.assertNotIn("Pinus", _extract_section(panel_flagged.content.decode(), 'data-testid="glance-collapsible"'))
+
+        # Direct sourced high-confidence facts on genus:Testus itself DO appear in Summary (even when daughters lack them)
+        src = KnowledgeSource.objects.get(pk="doi:a")
+        direct_host = KnowledgeFact.objects.create(
+            fact_id="g-direct-host", subject="genus:Testus", section=KnowledgeFact.Section.HOSTS,
+            predicate="has_host", target="gbif:901", label="Abies alba Mill.", group="Pinaceae",
+            level="high", works=1, in_release=True,
+        )
+        KnowledgeEvidence.objects.create(fact=direct_host, source=src, supports=True, url="https://example.org/direct-host")
+        KnowledgeFact.objects.create(
+            fact_id="g-direct-unsourced", subject="genus:Testus", section=KnowledgeFact.Section.HOSTS,
+            predicate="has_host", target="gbif:902", label="Betula unsourced L.", group="Betulaceae",
+            level="high", works=0, in_release=True,
+        )
+        KnowledgeFact.objects.create(
+            fact_id="g-direct-len", subject="genus:Testus", section=KnowledgeFact.Section.SIZE,
+            predicate="has_measurement", label="2.0–3.0 mm", aspect="body length",
+            level="high", works=1, in_release=True,
+        )
+        KnowledgeFact.objects.create(
+            fact_id="g-direct-place", subject="genus:Testus", section=KnowledgeFact.Section.PLACES,
+            predicate="occurs_in", target="country:DE", label="Germany", group="Germany", region="Europe",
+            level="high", works=1, in_release=True,
+        )
+        panel_direct = self.group(panel=1)
+        d_html = _extract_section(panel_direct.content.decode(), 'data-testid="glance-collapsible"')
+        self.assertIn("Abies alba", d_html)
+        self.assertNotIn("Betula unsourced", d_html)
+        self.assertEqual(panel_direct.context["glance"]["length"], "2.0–3.0 mm")
+        self.assertEqual(panel_direct.context["glance"]["continents"], ["Europe"])
+        self.assertEqual(panel_direct.context["glance"]["high_conf_countries"], 1)
+
+    def test_higher_taxon_summary_includes_unanimous_high_conf_length_appearance_and_distribution(self):
+        """When ALL real daughter species share high-confidence sourced uncontested length, appearance, and distribution,
+        all three render in the higher taxon's Summary."""
+        tables = self._undisputed_release()
+        # Remove T-2 size_outlier conflict c3 and add matching high-conf sourced length, body.colour, and country on T-1 & T-2
+        tables["conflicts"] = [c for c in tables["conflicts"] if c["conflict_id"] != "c3"]
+        tables["facts"] += [
+            {"fact_id": "t2-len", "subject": "species:T-2", "predicate": "has_measurement", "object": "", "object_label": "",
+             "measurement": "body_length||None|2.6|3.0", "statement": "", "relations": "", "level": "high",
+             "n_independent": "1", "n_disputing": "0", "disputed": "False"},
+            {"fact_id": "t1-col", "subject": "species:T-1", "predicate": "has_character_state", "object": "state:c",
+             "object_label": "black", "measurement": "", "statement": "", "relations": "body.colour", "level": "high",
+             "n_independent": "1", "n_disputing": "0", "disputed": "False"},
+            {"fact_id": "t2-col", "subject": "species:T-2", "predicate": "has_character_state", "object": "state:c",
+             "object_label": "black", "measurement": "", "statement": "", "relations": "body.colour", "level": "high",
+             "n_independent": "1", "n_disputing": "0", "disputed": "False"},
+            {"fact_id": "t2-mx", "subject": "species:T-2", "predicate": "occurs_in", "object": "country:MX",
+             "object_label": "Mexico", "measurement": "", "statement": "", "relations": "recorded", "level": "high",
+             "n_independent": "1", "n_disputing": "0", "disputed": "False"},
+        ]
+        tables["morph_entities"].append({"entity_id": "body", "label": "body", "region": "body"})
+        tables["morph_attributes"].append({"attribute_id": "colour", "label": "colour"})
+        tables["morph_characters"].append({"character_id": "body.colour", "entity_id": "body", "subpart_id": "", "attribute_id": "colour"})
+        self.load(tables)
+
+        panel = self.group(panel=1)
+        g_ctx = panel.context["glance"]
+        g_html = _extract_section(panel.content.decode(), 'data-testid="glance-collapsible"')
+        self.assertEqual(g_ctx["length"], "2.0–3.0 mm")
+        self.assertIn("2.0–3.0 mm", g_html)
+        self.assertIn("black", g_html)
+        self.assertEqual(g_ctx["continents"], ["North America"])
+        self.assertEqual(g_ctx["high_conf_countries"], 1)
+        self.assertIn("North America", g_html)
+        self.assertIn('<span class="digit-group">1</span> country', g_html)
+
+        # Adding a conflicting body.colour on ONE daughter species immediately blocks Appearance from Summary!
+        KnowledgeFact.objects.create(
+            fact_id="t2-col-conflict", subject="species:T-2", section=KnowledgeFact.Section.TRAITS,
+            predicate="has_character_state", target="body.colour", label="brown", group="body",
+            region="body", aspect="colour", level="high", works=1, in_release=True,
+        )
+        panel_conf = self.group(panel=1)
+        self.assertEqual(panel_conf.context["glance"]["looks"], "")
+        self.assertNotIn("black", _extract_section(panel_conf.content.decode(), 'data-testid="glance-collapsible"'))
 
     def test_a_species_without_a_glance_still_opens(self):
         self.load()
@@ -345,7 +498,11 @@ class GlancePageTests(KnowledgeCase):
     def test_the_panel_leaves_the_photos_to_the_taxonomy_browser(self):
         self.load()
         self.photo(self.one, "unus")
-        self.assertContains(self.page(), 'data-testid="taxon-images"')
+        self.assertRedirects(
+            self.client.get(reverse("species_page", args=["T-1"])),
+            f"{reverse('taxonomy_browser')}?species=T-1",
+            fetch_redirect_response=False,
+        )
         panel = self.page(panel=1)
         self.assertContains(panel, 'data-testid="glance"')
         self.assertNotContains(panel, 'data-testid="taxon-images"')
@@ -670,9 +827,10 @@ class GoToTests(KnowledgeCase):
         make_taxon("T-3", scientific_name="Testus sp. undetermined", genus="Testus", tribe="Testini", subfamily="Scolytinae")
         make_taxon("T-4", scientific_name="Testini sp. undetermined", genus="Testini", tribe="Testini", subfamily="Scolytinae")
         make_taxon("T-5", scientific_name="Zetus unus", genus="Zetus", tribe="Testini", subfamily="Scolytinae")
+        t1_browser = f"{reverse('taxonomy_browser')}?species=T-1"
         page = self.page("T-2")
         self.assertEqual((page.context["before"], page.context["after"]),
-                         (None, {"name": "Testus unus", "link": reverse("species_page", args=["T-1"])}))
+                         (None, {"name": "Testus unus", "link": t1_browser}))
         self.assertIsNone(self.page("T-1").context["after"])
         genus = self.client.get(reverse("group_page", args=["genus", "Testus"]))
         self.assertEqual((genus.context["before"], genus.context["after"]["name"]), (None, "Zetus"))
@@ -681,19 +839,21 @@ class GoToTests(KnowledgeCase):
         self.assertEqual(self.page("T-3").status_code, 200)
 
     def test_the_search_box_finds_groups_species_and_old_names(self):
+        t1_browser = f"{reverse('taxonomy_browser')}?species=T-1"
         self.assertEqual(self.names("test"), ["Testini", "Testus", "Testus duo", "Testus unus"])
         self.assertEqual(self.names("testus"), ["Testus", "Testus duo", "Testus unus"])
         self.assertEqual(self.names("unu"), ["Testus unus"])
-        self.assertEqual(knowledge.find("priscus"), [{"name": "Testus unus", "link": reverse("species_page", args=["T-1"]),
+        self.assertEqual(knowledge.find("priscus"), [{"name": "Testus unus", "link": t1_browser,
                                                       "note": "described as Bostrichus priscus", "italic": True}])
         self.assertEqual((self.names("t"), self.names("nothing")), ([], []))
 
     def test_suggestions_and_enter(self):
         url = reverse("taxon_find")
+        t1_browser = f"{reverse('taxonomy_browser')}?species=T-1"
         found = self.client.get(url, {"q": "unu", "list": 1})
-        self.assertContains(found, reverse("species_page", args=["T-1"]))
+        self.assertContains(found, t1_browser)
         self.assertContains(self.client.get(url, {"q": "<b>", "list": 1}), "Nothing found for “&lt;b&gt;”")
-        self.assertRedirects(self.client.get(url, {"q": "unu"}), reverse("species_page", args=["T-1"]), fetch_redirect_response=False)
+        self.assertRedirects(self.client.get(url, {"q": "unu"}), t1_browser, fetch_redirect_response=False)
         self.assertRedirects(self.client.get(url, {"q": "nothing"}), reverse("taxonomy_browser"), fetch_redirect_response=False)
         self.client.logout()
         self.assertRedirects(self.client.get(url), f"{reverse('login')}?next={url}", fetch_redirect_response=False)

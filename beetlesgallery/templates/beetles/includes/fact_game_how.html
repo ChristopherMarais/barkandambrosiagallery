@@ -1,23 +1,23 @@
 {% load fact_game_tags %}{# Fact Check in "How the game works": shown only when the game has something to read. #}
 {% source_game_numbers as n %}
-<section class="bg-gray-50 border border-gray-200 rounded-2xl scroll-mt-16" id="source" data-testid="how-source">
+<section class="border-b border-gray-200 scroll-mt-16" id="source" data-testid="how-source">
   <details class="group">
-  <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
+  <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
     <h2 class="text-lg font-semibold text-gray-900">Fact Check</h2>
     <i class="fi fi-rr-angle-small-down text-xl text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
   </summary>
-  <div class="px-5 pb-5">
-  <p class="text-sm text-gray-600">A reading game: <a href="{% url 'fact_game' %}" class="underline">Fact Check</a>. You get one publication and up to four fact statements about beetles. Open the source and pick the statement it supports, or choose <strong>None of the above are in the source</strong> when none match. You are checking whether the paper states the fact, not whether the paper's findings are true. <strong>Skip</strong> should only be used when you cannot access the source: it costs nothing and defers that source so it will not reappear unless no other sources remain.</p>
+  <div class="pb-4">
+  <p class="text-sm text-gray-600">A reading game: <a href="{% url 'fact_game' %}" class="underline">Fact Check</a>. You get one publication and up to four fact statements about beetles. Open the source and pick the statement it supports, or choose <strong>None of the above are in the source</strong> when none match. You are checking whether the source states the fact, not whether the source's findings are true. <strong>Skip</strong> should only be used when you cannot access the source: it costs nothing and defers that source so it will not reappear unless no other sources remain.</p>
   <ul class="mt-2 text-sm text-gray-600 list-disc pl-5 space-y-1">
     <li>Reading earns {{ n.read }} points, whatever your answer. The points are for the work.</li>
-    <li>Choosing &ldquo;None of the above are in the source&rdquo; about one of our facts goes to the editors with your optional note, and shows beside the fact on its species page.</li>
+    <li>Choosing &ldquo;None of the above are in the source&rdquo; about one of our facts goes to the editors with your optional note, and shows beside the fact in the Taxonomy browser.</li>
     <li>Some cards are checks, and they look like any other. On a decoy card, all options are made up: picking one costs {{ n.cost }} points. On a validated fact, choosing &ldquo;None of the above&rdquo; or a distractor costs the same.</li>
     <li>If fewer than {{ n.right }} of your latest {{ n.last }} checks are right, your answers earn nothing and your flags are not sent, until the checks go well again.</li>
     <li>When a fact you read is validated later, by an editor or by at least 3 proven readers, you get {{ n.bonus }} more if you answered that way. If you did not, you lose nothing.</li>
     <li>Your points follow the facts: when an editor validates, updates, or removes a fact, the answers about it are judged again.</li>
     <li>After {{ n.recall_days }} day{{ n.recall_days|pluralize }}, validated facts you read can return as memory checks without the source. Getting one right earns {{ n.recall }} points; missing costs nothing.</li>
     <li>Source points count towards your overall score and level, and each checked source counts as {{ n.beetles_per_source }} beetles towards your daily goal and streak. Your image accuracy and naming permissions stay separate.</li>
-    <li>Checking sources reliably inside a beetle group makes you a <strong>Literature expert</strong> there, giving your answers extra weight when validating facts in that group. Holding Naming, Distinction and Literature expertise in the same group makes you a <strong>Complete expert</strong> there.</li>
+    <li>Checking sources accurately inside a beetle group makes you a <strong>Literature expert</strong> there, giving your answers extra weight when validating facts in that group. Holding Naming, Distinction and Literature expertise in the same group makes you a <strong>Complete expert</strong> there.</li>
   </ul>
   </div>
   </details>

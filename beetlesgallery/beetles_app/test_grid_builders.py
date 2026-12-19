@@ -49,10 +49,14 @@ class GridCase(GameCase):
     def setUp(self):
         super().setUp()
         self.client.force_login(self.user)
-        self.level(200, 0.4)   # level 3: both grid games, every rank open
+        self.level(200, 0.55, judged=15)   # level 3: both grid games, every rank open
 
-    def level(self, score, rating=0.0):
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": score, "rating": rating})
+    def level(self, score, accuracy=0.0, judged=None):
+        n = judged if judged is not None else (50 if accuracy > 0 else 0)
+        acc = accuracy if n > 0 else None
+        PlayerScore.objects.update_or_create(
+            player=self.user, defaults={"score": score, "rating": accuracy, "accuracy": acc, "judged": n},
+        )
 
     def predict(self, roi, confidence, taxon=None, **ranks):
         taxon = taxon or roi.taxon
@@ -195,7 +199,7 @@ class FallbackTests(GridCase):
         self.assertEqual(game.build_select_items(self.user, 1), [])
 
     def test_a_focus_keeps_grids_inside_it_and_below_its_rank(self):
-        self.level(450, 0.55)   # level 4: focus on a tribe
+        self.level(450, 0.65, judged=25)   # level 4: focus on a tribe
         GamePreference.objects.create(player=self.user, focus_rank="tribe", focus_value="Xyleborini")
         at(self.user, "odd", 1)   # 4 at subfamily: at or above the focus, so the nearest rank below it
         for _ in range(3):

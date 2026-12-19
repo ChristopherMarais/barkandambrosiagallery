@@ -9,6 +9,7 @@ import random
 import re
 from collections import namedtuple
 
+from . import game_agreement
 from .orient_game_rules import canonical_orientation, is_tilted_key, view_set
 
 # Externally visible anatomical regions from KnowledgeFact.region (knowledge.BODY minus wings, genitalia, internal)
@@ -119,8 +120,9 @@ PIN_INPUT_MIN, PIN_INPUT_MAX = -0.1, 1.1
 PIN_ROI_MIN, PIN_ROI_MAX = -0.05, 1.05
 
 # Peer-review point-selection sub-mode defaults (Morphology Map)
-PIN_REVIEW_MIN_PINS = 4
-PIN_REVIEW_MAX_PINS = 4
+PIN_REVIEW_MIN_PINS = 8
+PIN_REVIEW_MAX_PINS = 8
+PIN_REVIEW_MAX_PICKS = 2
 PIN_REVIEW_DEDUP_DIST = 0.06
 PIN_REVIEW_SYNTH_MIN_DIST = 0.16
 PIN_REVIEW_SHARE = 0.45
@@ -830,9 +832,56 @@ def _extract_review_pin(raw):
     return round(x, 4), round(y, 4), answer_id
 
 
+def pin_review_max_picks(pin_count):
+    """Maximum points a player may pick in Morphology Map peer-review (2 when 8+ points are shown, else 1)."""
+    try:
+        n = int(pin_count or 0)
+    except (TypeError, ValueError):
+        return 1
+    return PIN_REVIEW_MAX_PICKS if n >= 8 else 1
+
+
+def parse_review_slot_picks(raw):
+    """
+    Parse one or more candidate pin slot indices from an int, iterable of ints, or string like
+    ``"pin_slot:2"`` or ``"pin_slot:0,2"`` into a sorted list of unique non-negative ints.
+    """
+    if raw is None or isinstance(raw, bool):
+        return []
+    if isinstance(raw, int):
+        return [raw] if raw >= 0 else []
+    if isinstance(raw, (list, tuple, set, frozenset)):
+        out = set()
+        for item in raw:
+            if isinstance(item, bool):
+                continue
+            if isinstance(item, int) and item >= 0:
+                out.add(item)
+            elif isinstance(item, str):
+                tok = item.strip().lower()
+                if tok.startswith("pin_slot:"):
+                    tok = tok[9:].strip()
+                if tok.isdigit():
+                    out.add(int(tok))
+        return sorted(out)
+    text = str(raw).strip().lower()
+    if not text:
+        return []
+    if text.startswith("pin_slot:"):
+        text = text[9:].strip()
+    out = set()
+    for part in text.split(","):
+        tok = part.strip()
+        if tok.startswith("pin_slot:"):
+            tok = tok[9:].strip()
+        if tok.isdigit():
+            out.add(int(tok))
+    return sorted(out)
+
+
 def build_review_pins(existing_pins, *, consensus_pin=None, count=PIN_REVIEW_MAX_PINS, rng=None):
     """
-    Build a shuffled list of ``count`` (default 4) distinct candidate points for Morphology Map peer-review:
+    Build a shuffled list of ``count`` (default 8) distinct candidate points for Morphology Map peer-review:
     1. Include ``consensus_pin`` first when valid and visible (``source="consensus"``).
     2. Add distinct ``existing_pins`` from other players, deduplicating within ``PIN_REVIEW_DEDUP_DIST`` (0.06).
     3. Pad remaining slots up to ``count`` with well-spaced synthetic points inside ``[0.14, 0.86]``
@@ -1025,6 +1074,46 @@ def scale_part_points(base_points, radius):
     return math.copysign(math.floor(abs(scaled) * 2.0 + 0.5 + 1e-9) / 2.0, scaled)
 
 
+def pin_peer_agreement(choice, pin_x, pin_y, peer_annotations, radius):
+    """
+    Compute weighted ``(agree, disagree)`` for a Morphology Map answer against other distinct
+    players' annotations ``(kind, x, y, weight)`` on the same ``(beetle_id, body_part)``.
+    - For ``NOT_VISIBLE``: agrees with other ``not_visible`` calls, disagrees with visible pins.
+    - For visible pins: agrees with other visible pins within ``radius``, disagrees with
+      distant pins or ``not_visible`` calls.
+    """
+    if choice not in JUDGED:
+        return 0.0, 0.0
+    agree = 0.0
+    disagree = 0.0
+    rad = float(radius)
+    if choice == NOT_VISIBLE:
+        for kind, _ox, _oy, weight in peer_annotations or ():
+            w = max(0.0, float(weight or 0.0))
+            if w <= 1e-12:
+                continue
+            if kind == "not_visible":
+                agree += w
+            elif kind == "pin":
+                disagree += w
+        return agree, disagree
+    if pin_x is None or pin_y is None or not in_roi_bounds(pin_x, pin_y):
+        return 0.0, 0.0
+    px, py = float(pin_x), float(pin_y)
+    for kind, ox, oy, weight in peer_annotations or ():
+        w = max(0.0, float(weight or 0.0))
+        if w <= 1e-12:
+            continue
+        if kind == "pin" and ox is not None and oy is not None:
+            if math.hypot(px - float(ox), py - float(oy)) <= rad + 1e-9:
+                agree += w
+            else:
+                disagree += w
+        elif kind == "not_visible":
+            disagree += w
+    return agree, disagree
+
+
 def score_check_photo(
     choice,
     kind,
@@ -1042,6 +1131,9 @@ def score_check_photo(
     not_visible_pts=NOT_VISIBLE_POINTS,
     wrong_penalty=WRONG_PENALTY_POINTS,
     scale_by_part=True,
+    peer_agree=0.0,
+    peer_disagree=0.0,
+    consensus_cap=game_agreement.DEFAULT_AGREEMENT_CAP,
 ):
     """
     Score a ``check_photo`` answer against the current consensus state (for initial scoring and rescoring alike).
@@ -1097,8 +1189,21 @@ def score_check_photo(
     if pin_check and pin_hit is False:
         return ScoreOutcome(False, False, -round(work, 2), False)
 
-    # Retroactive bonus when an unsettled pin later settles in agreement with this player's pin
-    retro_bonus = bonus if (not pin_check and has_pin and pin_hit is True) else 0.0
+    # Retroactive bonus when an unsettled pin settles in agreement, or progressive peer-agreement credit before settlement
+    if not pin_check and has_pin:
+        if settled_xy and pin_hit is True:
+            retro_bonus = bonus
+        elif not has_settled:
+            retro_bonus = game_agreement.agreement_credit(
+                bonus,
+                peer_agree,
+                peer_disagree,
+                cap=consensus_cap,
+            )
+        else:
+            retro_bonus = 0.0
+    else:
+        retro_bonus = 0.0
 
     if choice == WRONG_OPT:
         checked = bool(pin_check or kind in (SETTLED, SURE))
@@ -1143,23 +1248,26 @@ def score_pin_review(
     consensus_bonus_pts=CONSENSUS_BONUS_POINTS,
     not_visible_pts=NOT_VISIBLE_POINTS,
     is_not_visible=False,
+    peer_agree=0.0,
+    peer_disagree=0.0,
+    consensus_cap=game_agreement.DEFAULT_AGREEMENT_CAP,
 ):
     """
-    Score a Morphology Map peer-review (``pin_review``) point-selection answer.
+    Score a Morphology Map peer-review (``pin_review``) point-selection answer (1 or up to 2 chosen points).
 
+    - ``chosen_slot`` may be a single slot ``int``, an iterable of slot ``int``s, or a ``"pin_slot:0,2"`` string.
     - ``is_not_visible=True`` behaves identically to ``score_check_photo`` for ``NOT_VISIBLE``:
       earns flat ``not_visible_pts`` on open or settled ``not_visible`` photos when ``paid=True``,
       and ``0.0`` when consensus is settled visible.
     - When ``consensus`` is settled and visible:
-      - If at least one candidate pin falls within ``pin_radius(body_part, body_region)`` of
-        ``(consensus.x, consensus.y)``, ``chosen_slot`` is a hit iff it falls within that radius.
-      - Otherwise (e.g. cold-start random points that later settled), ``chosen_slot`` is a hit iff
-        it is the closest available candidate pin (within ``1e-4`` tie tolerance).
-      - Verified checks (``pin_check`` True or None): hit earns scaled ``work_pts`` with ``proof=True``;
-        miss earns ``0.0`` with ``right=False, pin_hit=False, proof=False``.
-      - Originally open reviews rescored retroactively (``pin_check=False``): hit earns scaled
-        ``open_pin_pts + consensus_bonus_pts`` with ``right=True, pin_hit=True, proof=None``;
-        miss retains scaled ``open_pin_pts`` with ``right=False, pin_hit=False, proof=None``.
+      - Target slots are all candidate pins within ``pin_radius(body_part, body_region)`` of
+        ``(consensus.x, consensus.y)`` when any fall inside; otherwise the closest candidate pin(s)
+        within ``1e-4`` tie tolerance.
+      - Let ``share = hits / len(chosen_pins)`` (1.0 for 1/1 or 2/2 hits, 0.5 for 1/2 hits, 0.0 for 0 hits).
+      - Verified checks (``pin_check`` True or None): any hit earns ``round(work_scaled * share, 2)``
+        with ``right=True, pin_hit=True, proof=True``; 0 hits earns ``0.0`` with ``right=False, pin_hit=False, proof=False``.
+      - Originally open reviews rescored retroactively (``pin_check=False``): earns scaled
+        ``open_pin_pts + round(consensus_bonus_pts * share, 2)`` with ``right=any_hit, pin_hit=any_hit, proof=None``.
     - When ``consensus`` is not settled:
       - Earns scaled ``open_pin_pts`` upfront when ``paid=True`` (``0.0`` when ``paid=False``)
         with ``right=None, pin_hit=None, proof=None``.
@@ -1185,8 +1293,12 @@ def score_pin_review(
         pts = nv_pts if paid else 0.0
         return ScoreOutcome(None, None, pts, None)
 
+    chosen_slots = parse_review_slot_picks(chosen_slot)
+    if not chosen_slots:
+        return ScoreOutcome(None, None, 0.0, None)
+
     valid_pins = []
-    chosen = None
+    pin_by_slot = {}
     for idx, pin in enumerate(review_pins or ()):
         if not isinstance(pin, dict) or pin.get("x") is None or pin.get("y") is None:
             continue
@@ -1200,38 +1312,49 @@ def score_pin_review(
         slot = int(pin["slot"]) if pin.get("slot") is not None else idx
         entry = {"slot": slot, "x": px, "y": py}
         valid_pins.append(entry)
-        if chosen_slot is not None and slot == int(chosen_slot):
-            chosen = entry
+        pin_by_slot[slot] = entry
 
-    if chosen is None:
+    chosen_pins = [pin_by_slot[s] for s in chosen_slots if s in pin_by_slot]
+    if not chosen_pins:
         return ScoreOutcome(None, None, 0.0, None)
 
     if settled_xy:
         cx = float(consensus.x)
         cy = float(consensus.y)
         dists = [(math.hypot(p["x"] - cx, p["y"] - cy), p) for p in valid_pins]
-        inside_any = any(
-            pin_within_radius(p["x"], p["y"], cx, cy, body_part, body_region)
+        in_radius = {
+            p["slot"]
             for _, p in dists
-        )
-        chosen_dist = math.hypot(chosen["x"] - cx, chosen["y"] - cy)
-        if inside_any:
-            hit = pin_within_radius(chosen["x"], chosen["y"], cx, cy, body_part, body_region)
+            if pin_within_radius(p["x"], p["y"], cx, cy, body_part, body_region)
+        }
+        if in_radius:
+            target_slots = in_radius
         else:
             min_dist = min(d for d, _ in dists)
-            hit = chosen_dist <= min_dist + 1e-4
+            target_slots = {p["slot"] for d, p in dists if d <= min_dist + 1e-4}
+
+        hits = sum(1 for p in chosen_pins if p["slot"] in target_slots)
+        any_hit = hits > 0
+        share = hits / len(chosen_pins)
 
         if pin_check is False:
             # Originally served open, now rescored against settled consensus
-            pts = round(open_scaled + (bonus_scaled if hit else 0.0), 2) if paid else 0.0
-            return ScoreOutcome(hit, hit, pts, None)
+            pts = round(open_scaled + round(bonus_scaled * share, 2), 2) if paid else 0.0
+            return ScoreOutcome(any_hit, any_hit, pts, None)
 
-        if hit:
-            return ScoreOutcome(True, True, work_scaled if paid else 0.0, True)
+        if any_hit:
+            pts = round(work_scaled * share, 2) if paid else 0.0
+            return ScoreOutcome(True, True, pts, True)
         return ScoreOutcome(False, False, 0.0, False)
 
-    # Unsettled (open community peer-review or cold-start bootstrap)
-    return ScoreOutcome(None, None, open_scaled if paid else 0.0, None)
+    # Unsettled (open community peer-review or cold-start bootstrap): progressive peer-agreement credit
+    early = game_agreement.agreement_credit(
+        bonus_scaled,
+        peer_agree,
+        peer_disagree,
+        cap=consensus_cap,
+    )
+    return ScoreOutcome(None, None, round(open_scaled + early, 2) if paid else 0.0, None)
 
 
 def score_match_beetle(choice, kind, *, paid=True, match_pts=MATCH_POINTS):

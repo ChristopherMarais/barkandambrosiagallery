@@ -1,6 +1,6 @@
 {% load beetle_tags fact_game_tags %}
 {% comment %}
-Player Morphology statistics summary (morph_game.player_stats), rendered inside #mg-history-dialog and refreshed after each answer.
+Player Morphology statistics summary (morph_game.player_stats), rendered inside #progress-pop and refreshed after each answer.
 {% endcomment %}
 {% if answers or player_stats.answers or stats.answers %}
 <dl class="mg-totals" data-testid="mg-totals">
@@ -23,7 +23,7 @@ Player Morphology statistics summary (morph_game.player_stats), rendered inside 
 </dl>
 
 {% if reliable is False %}
-<p class="mg-note" style="margin-top:0.75rem" data-testid="mg-unreliable">{{ recent_right }} of your latest {{ recent }} verified checks were right. Until {{ needs }} of them are, your answers earn nothing and your flags are not sent to curators.</p>
+<p class="mg-note" style="margin-top:0.75rem" data-testid="mg-unreliable">{{ recent_right }} of your latest {{ recent }} verified checks were correct. Until {{ needs }} of them are, your answers earn nothing and your flags are not sent to curators.</p>
 {% endif %}
 
 {% if player_stats %}
@@ -31,7 +31,7 @@ Player Morphology statistics summary (morph_game.player_stats), rendered inside 
   {% if player_stats.proven %}
   You are a proven morphology annotator: your pins count toward settling anatomy landmarks.
   {% elif least %}
-  Not a proven annotator yet. That takes {{ least }} verified checks, nearly all right; you have {{ player_stats.checks }}.
+  Not a proven annotator yet. That takes {{ least }} verified checks, nearly all correct; you have {{ player_stats.checks }}.
   {% endif %}
 </p>
 {% endif %}
@@ -49,7 +49,7 @@ Player Morphology statistics summary (morph_game.player_stats), rendered inside 
     </span>
     <span class="mg-last-pts">
       {% if one.judged is False %}
-      no pts
+      no points
       {% else %}
       <strong>{{ one.points|default:0|signed_points }} pts</strong>
       {% if one.first is not None %}<br><span class="mg-last-sub">first {{ one.first|signed_points }} pts</span>{% endif %}

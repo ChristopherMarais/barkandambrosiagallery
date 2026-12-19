@@ -82,7 +82,7 @@ class DualSliderMarkupTests(PageBehaviourCase):
         self.assertIn("hidden", cls_row_tag)
         self.assertIn('data-testid="classification-confidence-row"', cls_row_tag)
         self.assertIn('<label for="clsConfRange"', bar_html)
-        self.assertIn(">Classification</label>", bar_html)
+        self.assertIn(">Classification confidence</label>", bar_html)
         self.assertIn('id="clsConfRange" min="0" max="0.99" step="0.01" value="0"', bar_html)
         self.assertIn('data-testid="classification-slider"', bar_html)
         self.assertIn('aria-describedby="confCount"', bar_html)
@@ -93,7 +93,7 @@ class DualSliderMarkupTests(PageBehaviourCase):
         page = self.page()
         dlg_start = page.index('<dialog id="classify-info-dialog"')
         dlg = page[dlg_start:page.index("</dialog>", dlg_start) + len("</dialog>")]
-        self.assertIn("separate Detection and Classification sliders", dlg)
+        self.assertIn("separate Detection confidence and Classification confidence sliders", dlg)
         self.assertIn("single Confidence slider", dlg)
         for forbidden in ("\u2014", "\u2013", "&mdash;", "&ndash;", " - "):
             self.assertNotIn(forbidden, dlg)
@@ -324,7 +324,7 @@ class DualSliderJavaScriptTests(SimpleTestCase):
             return {
                 hasSeparate: state.hasSeparateClassification,
                 confLabel: ui.confLabel.textContent,
-                confLabelAligned: ui.confLabel.classList.contains('w-32'),
+                confLabelAligned: ui.confLabel.classList.contains('cls-slider-label'),
                 clsHidden: ui.clsConfRow.classList.contains('hidden'),
                 detVal: ui.confValue.textContent,
                 clsVal: ui.clsConfValue.textContent,
@@ -419,11 +419,11 @@ class DualSliderJavaScriptTests(SimpleTestCase):
 
         s1 = out["step1_pipeline_default"]
         self.assertTrue(s1["hasSeparate"])
-        self.assertEqual(s1["confLabel"], "Detection")
+        self.assertEqual(s1["confLabel"], "Detection confidence")
         self.assertTrue(s1["confLabelAligned"])
         self.assertFalse(s1["clsHidden"])
         self.assertEqual((s1["detVal"], s1["clsVal"], s1["clsRangeVal"]), ("25%", "0%", "0"))
-        self.assertEqual(s1["count"], "4 of 5 beetles above 25% detection")
+        self.assertEqual(s1["count"], "4 of 5 beetles above 25% detection confidence")
         self.assertEqual(s1["shownIds"], ["high_both", "high_det_low_cls", "unrec", "genus_mid"])
         self.assertEqual(s1["visibleTagIndices"], [0, 1, 2, 4])
         self.assertTrue(s1["keepHintHidden"])
@@ -431,24 +431,24 @@ class DualSliderJavaScriptTests(SimpleTestCase):
         s2 = out["step2_cls_1pct"]
         self.assertEqual(s2["clsVal"], "1%")
         self.assertEqual(s2["clsAria"], "1%")
-        self.assertEqual(s2["count"], "3 of 5 beetles above 25% detection, 1% classification")
+        self.assertEqual(s2["count"], "3 of 5 beetles above 25% detection confidence, 1% classification confidence")
         self.assertEqual(s2["shownIds"], ["high_both", "high_det_low_cls", "genus_mid"])
         self.assertEqual(s2["visibleTagIndices"], [0, 1, 4])
 
         s3 = out["step3_cls_60pct"]
-        self.assertEqual(s3["count"], "2 of 5 beetles above 25% detection, 60% classification")
+        self.assertEqual(s3["count"], "2 of 5 beetles above 25% detection confidence, 60% classification confidence")
         self.assertEqual(s3["shownIds"], ["high_both", "genus_mid"])
         self.assertEqual(s3["visibleTagIndices"], [0, 4])
 
         s4 = out["step4_det_10pct_cls_60pct"]
         self.assertEqual(s4["detVal"], "10%")
-        self.assertEqual(s4["count"], "3 of 5 beetles above 10% detection, 60% classification")
+        self.assertEqual(s4["count"], "3 of 5 beetles above 10% detection confidence, 60% classification confidence")
         self.assertEqual(s4["shownIds"], ["high_both", "low_det_high_cls", "genus_mid"])
         self.assertFalse(s4["keepHintHidden"])  # low_det_high_cls has boxScore 0.15 < 0.25
 
         s5 = out["step5_all_hidden"]
         self.assertEqual(s5["shownIds"], [])
-        self.assertEqual(s5["count"], "0 of 5 beetles above 10% detection, 99% classification")
+        self.assertEqual(s5["count"], "0 of 5 beetles above 10% detection confidence, 99% classification confidence")
         self.assertTrue(s5["keepHintHidden"])
         self.assertTrue(s5["chartHidden"])
         self.assertEqual(s5["chartLabel"], "Move the sliders left to see boxes")
@@ -459,18 +459,18 @@ class DualSliderJavaScriptTests(SimpleTestCase):
         self.assertFalse(s6["confLabelAligned"])
         self.assertTrue(s6["clsHidden"])
         self.assertEqual((s6["clsVal"], s6["clsRangeVal"]), ("0%", "0"))
-        self.assertEqual(s6["count"], "1 of 2 beetles above 25%")
+        self.assertEqual(s6["count"], "1 of 2 beetles above 25% confidence")
         self.assertEqual(s6["shownIds"], ["det_high"])
         self.assertEqual(s6["visibleTagIndices"], [0])
 
         s7 = out["step7_detector_hidden"]
         self.assertEqual(s7["shownIds"], [])
-        self.assertEqual(s7["count"], "0 of 2 beetles above 95%")
+        self.assertEqual(s7["count"], "0 of 2 beetles above 95% confidence")
         self.assertEqual(s7["chartLabel"], "Move the slider left to see boxes")
 
         s8 = out["step8_levels_fallback"]
         self.assertTrue(s8["hasSeparate"])
         self.assertFalse(s8["clsHidden"])
-        self.assertEqual(s8["confLabel"], "Detection")
-        self.assertEqual(s8["count"], "1 of 1 beetle above 25% detection")
+        self.assertEqual(s8["confLabel"], "Detection confidence")
+        self.assertEqual(s8["count"], "1 of 1 beetle above 25% detection confidence")
         self.assertGreater(out["drawCalls"], 0)

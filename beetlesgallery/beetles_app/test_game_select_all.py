@@ -22,15 +22,19 @@ class SelectCase(GameCase):
         self.rois = {t.species: [self.roi(t) for _ in range(6)] for t in (self.t_affinis, self.t_ferr, self.t_plat, self.t_xylo)}
         self.client.force_login(self.user)
 
-    def level(self, score, rating=0.0):
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": score, "rating": rating})
+    def level(self, score, accuracy=0.0, judged=None):
+        n = judged if judged is not None else (50 if accuracy > 0 else 0)
+        acc = accuracy if n > 0 else None
+        PlayerScore.objects.update_or_create(
+            player=self.user, defaults={"score": score, "rating": accuracy, "accuracy": acc, "judged": n},
+        )
 
     def name_at(self, roi_id, rank):
         return game.lineage(game.Beetles.objects.select_related("taxon").get(id=roi_id).taxon, rank)[rank]
 
     def at(self, rank, size=9):
         """Level 3, and the player on the grid ladder's step for ``size`` beetles at ``rank``."""
-        self.level(200, 0.4)
+        self.level(200, 0.55, judged=15)
         GridStep.objects.update_or_create(player=self.user, game="select",
                                           defaults={"step": game_grid_ladder.step_for(size, rank, game_key="select")})
 
@@ -49,8 +53,8 @@ class SelectCase(GameCase):
 
 class LadderTests(SelectCase):
     def test_select_all_opens_at_level_three(self):
-        self.assertNotIn("select", game_levels.games(game_levels.describe(60, 0)["perks"]))
-        self.assertIn("select", game_levels.games(game_levels.describe(200, 0.4)["perks"]))
+        self.assertNotIn("select", game_levels.games(game_levels.describe(60, None, checks=0)["perks"]))
+        self.assertIn("select", game_levels.games(game_levels.describe(200, 0.55, checks=15)["perks"]))
         self.assertEqual(game_levels.game_level("select"), 3)
         self.level(60)
         res = self.post("game_prefs", {"play_mode": "select"})
@@ -166,13 +170,14 @@ class AnswerTests(SelectCase):
             with self.subTest(picks=bad):
                 self.assertEqual(self.answer(rnd, item, picks=bad).status_code, 400)
 
-    def test_the_round_review_shows_each_beetle_and_only_names_it_as_far_as_the_grid_went(self):
+    def test_the_round_review_shows_each_beetle_with_full_taxonomy(self):
         rnd, item = self.grid("genus")
         self.answer(rnd, item, picks=self.members(rnd, item))
         game.finish_round(rnd)
         fb = game_feedback.round_feedback(rnd)["items"][0]
         self.assertEqual((len(fb["sides"]), fb["verdict"], fb["truth_select"]["rank"]), (9, "right", "genus"))
-        self.assertTrue(all(s["label"]["species"] == "" for s in fb["sides"]))
+        self.assertTrue(all(bool(s["label"]["subfamily"]) and bool(s["label"]["species"]) for s in fb["sides"]))
+        self.assertTrue(all(s["taxonomy"]["has_any"] and bool(s["taxonomy"]["species"]) for s in fb["sides"]))
         self.assertEqual(self.client.get(reverse("game_round_review", args=[rnd.id])).status_code, 200)
 
     def test_a_species_grid_gives_every_beetle_away(self):

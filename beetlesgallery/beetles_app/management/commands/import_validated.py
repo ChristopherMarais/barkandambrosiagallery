@@ -284,9 +284,9 @@ class Command(BaseCommand):
             # Build index -> manifest entry map
             by_index = {int(r["csv_index"]): r for r in rows if "csv_index" in r and "sha256" in r}
 
-            # Read CSV (single sheet)
+            # Read CSV as text so NA (Namibia) and leading-zero IDs are preserved
             try:
-                df = pd.read_csv(batch.file.path)
+                df = pd.read_csv(batch.file.path, dtype=str, keep_default_na=False)
             except Exception as e:
                 raise CommandError(f"{batch.id}: cannot open CSV: {e}")
 
@@ -409,6 +409,8 @@ class Command(BaseCommand):
                         val = _none(row.get(fname))
                         if fname == "specimen_sex":
                             val = _normalize_sex(val, row_num)
+                        elif fname == "depicts_described_name_id":
+                            val = _normalize_valid_id(val)
                         _enforce_maxlen(fname, val, maxlen, row_num)
                         values[fname] = val
 

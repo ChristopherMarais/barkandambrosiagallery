@@ -159,6 +159,50 @@ class PinReviewRulesTests(SimpleTestCase):
         self.assertEqual(sources.count("player"), 2)
         self.assertEqual(sources.count("random"), 2)
 
+    def test_build_review_pins_default_eight_points_cold_start_and_max_picks_rule(self):
+        self.assertEqual(rules.PIN_REVIEW_MAX_PINS, 8)
+        self.assertEqual(rules.PIN_REVIEW_MAX_PICKS, 2)
+        self.assertEqual(rules.pin_review_max_picks(8), 2)
+        self.assertEqual(rules.pin_review_max_picks(6), 1)
+        self.assertEqual(rules.pin_review_max_picks(4), 1)
+        pins = rules.build_review_pins([], consensus_pin=None, rng=random.Random(17))
+        self.assertEqual(len(pins), 8)
+        self.assertEqual([p["slot"] for p in pins], list(range(8)))
+        self.assertEqual([p["label"] for p in pins], [str(i + 1) for i in range(8)])
+        for i in range(len(pins)):
+            for j in range(i + 1, len(pins)):
+                dist = math.hypot(pins[i]["x"] - pins[j]["x"], pins[i]["y"] - pins[j]["y"])
+                self.assertGreaterEqual(dist, rules.PIN_REVIEW_DEDUP_DIST - 1e-6)
+
+    def test_score_pin_review_multi_pick_full_partial_and_miss(self):
+        settled = rules.ConsensusState(x=0.50, y=0.50, not_visible=False, curator_verified=True, settled=True)
+        pins = [
+            {"slot": 0, "label": "1", "x": 0.50, "y": 0.50, "source": "consensus", "answer_id": None},
+            {"slot": 1, "label": "2", "x": 0.54, "y": 0.52, "source": "player", "answer_id": 5},
+            {"slot": 2, "label": "3", "x": 0.18, "y": 0.20, "source": "random", "answer_id": None},
+            {"slot": 3, "label": "4", "x": 0.82, "y": 0.84, "source": "random", "answer_id": None},
+            {"slot": 4, "label": "5", "x": 0.18, "y": 0.82, "source": "random", "answer_id": None},
+            {"slot": 5, "label": "6", "x": 0.82, "y": 0.20, "source": "random", "answer_id": None},
+            {"slot": 6, "label": "7", "x": 0.20, "y": 0.50, "source": "random", "answer_id": None},
+            {"slot": 7, "label": "8", "x": 0.80, "y": 0.50, "source": "random", "answer_id": None},
+        ]
+        # Both picked points hit -> 100% full credit (frons = 5.0)
+        both_hit = rules.score_pin_review([0, 1], pins, "frons", settled)
+        self.assertEqual((both_hit.right, both_hit.pin_hit, both_hit.points, both_hit.proof), (True, True, 5.0, True))
+        # 1 hit + 1 miss -> 50% partial credit (frons = 2.5, pronotum = 1.75)
+        half_hit = rules.score_pin_review([0, 2], pins, "frons", settled)
+        self.assertEqual((half_hit.right, half_hit.pin_hit, half_hit.points, half_hit.proof), (True, True, 2.5, True))
+        half_large = rules.score_pin_review("pin_slot:0,2", pins, "pronotum", settled)
+        self.assertEqual((half_large.right, half_large.pin_hit, half_large.points, half_large.proof), (True, True, 1.75, True))
+        # 0 hits + 2 misses -> 0.0 pts, wrong
+        both_miss = rules.score_pin_review([2, 3], pins, "frons", settled)
+        self.assertEqual((both_miss.right, both_miss.pin_hit, both_miss.points, both_miss.proof), (False, False, 0.0, False))
+        # Retroactive rescore for open 2-pick: 1/2 hit gets open (3.0) + half bonus (1.5) = 4.5
+        retro_half = rules.score_pin_review([0, 2], pins, "frons", settled, pin_check=False)
+        self.assertEqual((retro_half.right, retro_half.pin_hit, retro_half.points, retro_half.proof), (True, True, 4.5, None))
+        retro_both = rules.score_pin_review([0, 1], pins, "frons", settled, pin_check=False)
+        self.assertEqual((retro_both.right, retro_both.pin_hit, retro_both.points, retro_both.proof), (True, True, 6.0, None))
+
     def test_score_pin_review_verified_open_retroactive_closest_and_not_visible(self):
         settled = rules.ConsensusState(x=0.50, y=0.50, not_visible=False, curator_verified=True, settled=True)
         settled_nv = rules.ConsensusState(x=None, y=None, not_visible=True, curator_verified=False, settled=True)
@@ -331,9 +375,10 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         self.assertFalse(row.shown["needs_pin"])
         self.assertTrue(row.shown["has_real_pins"])
 
-        # Server-side shown has other's pin and excludes self's pin
+        # Server-side shown has 8 pins with other's pin and excludes self's pin
         server_pins = row.shown["review_pins"]
-        self.assertEqual(len(server_pins), 4)
+        self.assertEqual(len(server_pins), 8)
+        self.assertEqual(row.shown["max_picks"], 2)
         self.assertTrue(any(p["source"] == "player" and p["answer_id"] == other_ans.pk for p in server_pins))
         self.assertFalse(any(abs(p["x"] - 0.18) < 1e-3 and abs(p["y"] - 0.22) < 1e-3 and p["source"] == "player" for p in server_pins))
 
@@ -343,7 +388,8 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         self.assertFalse(q["needs_pin"])
         self.assertEqual(q["mode"], "pin_review")
         self.assertEqual(q["mode_label"], "Morphology Map")
-        self.assertEqual(len(q["review_pins"]), 4)
+        self.assertEqual(q["review_max_picks"], 2)
+        self.assertEqual(len(q["review_pins"]), 8)
         for p in q["review_pins"]:
             self.assertEqual(set(p.keys()), {"slot", "label", "x", "y"})
 
@@ -530,17 +576,18 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         parsed_q = _parse_html(q_html)
         testids_q = [attrs.get("data-testid", "") for _tag, attrs in parsed_q.elements]
 
-        self.assertIn("Pick the point closest to the", parsed_q.visible_text)
+        self.assertIn("Pick up to 2 points closest to the", parsed_q.visible_text)
+        self.assertIn("Pick 1 or 2 points", parsed_q.visible_text)
         self.assertIn("mg-pin-review-prompt", testids_q)
         self.assertIn("mg-not-visible", testids_q)
         self.assertIn("mg-skip", testids_q)
         self.assertIn("mg-back", testids_q)
         self.assertIn("mg-answer", testids_q)
-        for slot in range(4):
+        for slot in range(8):
             self.assertIn(f"mg-review-pin-{slot}", testids_q)
             self.assertIn(f"mg-review-choice-{slot}", testids_q)
 
-        # Photo wrap sets data-needs-pin="0" and data-pin-review="1"; Submit starts disabled; hidden review-pick exists
+        # Photo wrap sets data-needs-pin="0" and data-pin-review="1"; Submit starts disabled; hidden review-pick has data-max-picks="2"
         photo_wrap = next(attrs for _t, attrs in parsed_q.elements if attrs.get("data-mg") == "photo-wrap")
         self.assertEqual(photo_wrap.get("data-needs-pin"), "0")
         self.assertEqual(photo_wrap.get("data-pin-review"), "1")
@@ -548,19 +595,26 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         self.assertIn("disabled", submit_attrs)
         review_pick_inputs = [attrs for t, attrs in parsed_q.elements if t == "input" and attrs.get("data-mg") == "review-pick"]
         self.assertEqual(len(review_pick_inputs), 1)
+        self.assertEqual(review_pick_inputs[0].get("data-max-picks"), "2")
         self.assertIsNone(PROSE_DASH_RE.search(parsed_q.visible_text))
 
         pending = MorphGameAnswer.objects.filter(player=self.player, choice="").latest("pk")
         self.assertEqual(pending.shown["mode"], "pin_review")
+        self.assertEqual(len(pending.shown["review_pins"]), 8)
 
-        # Invalid slot returns 400
+        # Invalid slot and >2 picks both return 400
         bad_res = self.client.post(
             reverse("morph_game_answer"),
             {"id": str(pending.pk), "pick": "pin_slot:9"},
         )
         self.assertEqual(bad_res.status_code, 400)
+        too_many_res = self.client.post(
+            reverse("morph_game_answer"),
+            {"id": str(pending.pk), "pick": "pin_slot:0,1,2"},
+        )
+        self.assertEqual(too_many_res.status_code, 400)
 
-        # Pick consensus slot when on M-1 (or slot 0 otherwise) -> 200 result card with numbered pins & Back/Next footer
+        # Pick consensus slot when on M-1 (or slot 0 otherwise) -> 200 result card with 8 numbered pins & Back/Next footer
         cons_slots = [p["slot"] for p in pending.shown["review_pins"] if p["source"] == "consensus"]
         chosen_slot = cons_slots[0] if cons_slots else 0
         ok_res = self.client.post(
@@ -577,7 +631,7 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         self.assertIn("mg-next", testids_r)
         self.assertIn("mg-result-summary", testids_r)
         self.assertIn(f"Point {chosen_slot + 1}", parsed_r.visible_text)
-        for slot in range(4):
+        for slot in range(8):
             self.assertIn(f"mg-result-review-pin-{slot}", testids_r)
         chosen_el = next(
             attrs for _t, attrs in parsed_r.elements
@@ -586,7 +640,7 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         self.assertIn("is-selected", chosen_el.get("class", ""))
         self.assertIsNone(PROSE_DASH_RE.search(parsed_r.visible_text))
 
-        # Test explicit verified hit vs verified miss on M-1
+        # Test explicit verified single hit, 2-pick partial hit (1 hit + 1 miss), and verified miss on M-1
         MorphGameAnswer.objects.filter(player=self.other).delete()
         with mock.patch("beetlesgallery.beetles_app.morph_game.random.random", return_value=0.10):
             row_hit = morph_game.next_question(self.other, submode="locate", region="thorax", group="species:M-1")
@@ -597,6 +651,42 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         self.assertTrue(ans_hit.pin_hit)
         self.assertTrue(ans_hit.right)
         self.assertEqual(ans_hit.points, 3.5)  # large pronotum verified check = 3.5
+
+        u_partial = User.objects.create_user("rev_partial_user", password="pw")
+        with mock.patch("beetlesgallery.beetles_app.morph_game.random.random", return_value=0.10):
+            row_partial = morph_game.next_question(u_partial, submode="locate", region="thorax", group="species:M-1")
+        p_hit_slot = next(p["slot"] for p in row_partial.shown["review_pins"] if p["source"] == "consensus")
+        p_miss_slot = next(
+            p["slot"] for p in row_partial.shown["review_pins"]
+            if not rules.pin_within_radius(p["x"], p["y"], 0.50, 0.40, "pronotum", "thorax")
+        )
+        ans_partial, _ = morph_game.answer(u_partial, row_partial.pk, f"pin_slot:{p_hit_slot},{p_miss_slot}")
+        self.assertTrue(ans_partial.pin_hit)
+        self.assertTrue(ans_partial.right)
+        self.assertEqual(ans_partial.points, 1.75)  # 50% of 3.5 large pronotum check
+        self.assertEqual(ans_partial.shown["chosen_slots"], sorted([p_hit_slot, p_miss_slot]))
+        self.assertEqual(ans_partial.shown["chosen_source"], "multi")
+        partial_ctx = morph_game.look(ans_partial)
+        self.assertEqual(partial_ctx["verdict"], "right")
+        self.assertEqual(partial_ctx["verdict_text"], "Partly correct. 1 of your 2 points matched.")
+        s_lo, s_hi = sorted([p_hit_slot, p_miss_slot])
+        self.assertEqual(partial_ctx["picked_label"], f"Points {s_lo + 1} and {s_hi + 1}")
+        rf = RequestFactory()
+        req = rf.get("/game/morphology/")
+        req.user = u_partial
+        partial_html = render_to_string("beetles/includes/morph_game_result.html", partial_ctx, req)
+        parsed_partial = _parse_html(partial_html)
+        hit_pin_cls = next(
+            attrs.get("class", "") for _t, attrs in parsed_partial.elements
+            if attrs.get("data-testid") == f"mg-result-review-pin-{p_hit_slot}"
+        )
+        miss_pin_cls = next(
+            attrs.get("class", "") for _t, attrs in parsed_partial.elements
+            if attrs.get("data-testid") == f"mg-result-review-pin-{p_miss_slot}"
+        )
+        self.assertIn("is-hit", hit_pin_cls)
+        self.assertIn("is-miss", miss_pin_cls)
+        self.assertIn("Your picks", parsed_partial.visible_text)
 
         u_miss = User.objects.create_user("rev_miss_user", password="pw")
         with mock.patch("beetlesgallery.beetles_app.morph_game.random.random", return_value=0.10):
@@ -834,17 +924,17 @@ function makeEl(tag, attrs = {}, parent = null) {
   return el;
 }
 
-function buildPinReviewQuestion(parent) {
+function buildPinReviewQuestion(parent, count = 8, maxPicks = 2) {
   parent.children = [];
   const form = makeEl("form", { class: "mg-card", action: "/game/morphology/answer/", "data-mg": "answer", "data-format": "check_photo" }, parent);
   parent.appendChild(form);
-  const pickInput = makeEl("input", { type: "hidden", name: "pick", value: "", "data-mg": "review-pick" }, form);
+  const pickInput = makeEl("input", { type: "hidden", name: "pick", value: "", "data-mg": "review-pick", "data-max-picks": String(maxPicks) }, form);
   form.appendChild(pickInput);
   const wrap = makeEl("div", { "data-mg": "photo-wrap", "data-needs-pin": "0", "data-pin-review": "1" }, form);
   form.appendChild(wrap);
   const photoPins = [];
   const sideBtns = [];
-  for (let i = 0; i < 4; i += 1) {
+  for (let i = 0; i < count; i += 1) {
     const pp = makeEl("button", { type: "button", class: "mg-review-pin", "data-mg": "review-pin", "data-slot": String(i), "aria-pressed": "false" }, wrap);
     wrap.appendChild(pp);
     photoPins.push(pp);
@@ -969,17 +1059,30 @@ const host = sandbox.window.MorphGameCard.createHost({
     fetchCount: fetchCalls.length,
   };
 
-  // Press digit 1 -> switches to slot 0 without auto-submitting
+  // Press digit 1 -> adds slot 0 (up to 2 picks), disables remaining 6 pins/buttons without auto-submitting
   host.handleKeydown({ key: "1", target: hostEl, repeat: false, preventDefault() {} });
   const afterDigit1 = {
     pickVal: q.pickInput.value,
     photo0Selected: q.photoPins[0].classList.contains("is-selected"),
     photo2Selected: q.photoPins[2].classList.contains("is-selected"),
     side0Selected: q.sideBtns[0].classList.contains("is-selected"),
+    photo5Disabled: q.photoPins[5].classList.contains("is-disabled") && q.photoPins[5].getAttribute("aria-disabled") === "true",
+    side5Disabled: q.sideBtns[5].classList.contains("is-disabled") && q.sideBtns[5].getAttribute("aria-disabled") === "true",
     fetchCount: fetchCalls.length,
   };
 
-  // Press Enter while focus is on sidebar choice button -> submits pin_slot:0
+  // Clicking a 3rd pin (slot 5) while at max 2 is ignored; clicking selected slot 2 toggles it off and re-enables slot 5
+  q.photoPins[5].click();
+  const afterBlockedThird = q.pickInput.value;
+  q.photoPins[2].click();
+  const afterUntickTwo = {
+    pickVal: q.pickInput.value,
+    photo2Selected: q.photoPins[2].classList.contains("is-selected"),
+    photo5Disabled: q.photoPins[5].classList.contains("is-disabled"),
+  };
+
+  // Add slot 7 via digit 8 and press Enter while focus is on sidebar choice button -> submits pin_slot:0,7
+  host.handleKeydown({ key: "8", target: hostEl, repeat: false, preventDefault() {} });
   host.handleKeydown({ key: "Enter", target: q.sideBtns[0], repeat: false, preventDefault() {} });
   await new Promise((r) => setImmediate(r));
   const afterEnterSubmit = {
@@ -1004,6 +1107,8 @@ const host = sandbox.window.MorphGameCard.createHost({
     initiallyDisabled,
     afterPhotoPinClick,
     afterDigit1,
+    afterBlockedThird,
+    afterUntickTwo,
     afterEnterSubmit,
     q2BackDisabled,
     result2BackDisabled,
@@ -1026,14 +1131,21 @@ const host = sandbox.window.MorphGameCard.createHost({
         self.assertFalse(res["afterPhotoPinClick"]["submitDisabled"])
         self.assertEqual(res["afterPhotoPinClick"]["fetchCount"], 0)
 
-        self.assertEqual(res["afterDigit1"]["pickVal"], "pin_slot:0")
+        self.assertEqual(res["afterDigit1"]["pickVal"], "pin_slot:0,2")
         self.assertTrue(res["afterDigit1"]["photo0Selected"])
-        self.assertFalse(res["afterDigit1"]["photo2Selected"])
+        self.assertTrue(res["afterDigit1"]["photo2Selected"])
         self.assertTrue(res["afterDigit1"]["side0Selected"])
+        self.assertTrue(res["afterDigit1"]["photo5Disabled"])
+        self.assertTrue(res["afterDigit1"]["side5Disabled"])
         self.assertEqual(res["afterDigit1"]["fetchCount"], 0)
 
+        self.assertEqual(res["afterBlockedThird"], "pin_slot:0,2")
+        self.assertEqual(res["afterUntickTwo"]["pickVal"], "pin_slot:0")
+        self.assertFalse(res["afterUntickTwo"]["photo2Selected"])
+        self.assertFalse(res["afterUntickTwo"]["photo5Disabled"])
+
         self.assertEqual(res["afterEnterSubmit"]["fetchCount"], 1)
-        self.assertEqual(res["afterEnterSubmit"]["firstPick"], "pin_slot:0")
+        self.assertEqual(res["afterEnterSubmit"]["firstPick"], "pin_slot:0,7")
         self.assertEqual(res["afterEnterSubmit"]["result1BackDisabled"], "true")
         self.assertEqual(res["q2BackDisabled"], "false")
         self.assertEqual(res["result2BackDisabled"], "false")

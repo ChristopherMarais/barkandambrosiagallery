@@ -21,7 +21,7 @@
   {# --- Page Header --- #}
   <h1 class="page-title">My data</h1>
   <p class="page-intro mb-8 max-w-2xl" data-testid="data-actions-intro">
-    To download images, use the <a href="{% url 'beetles_image_browser' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="data-browse-link">Image Browser</a>.{% if areas.upload or areas.update %} <a href="{% url 'images_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="images-data-link">Images &rarr; Data</a>{% endif %}{% if areas.bulk_facts or areas.species_tables or areas.load_data %}{% if areas.upload or areas.update %} &middot;{% endif %} <a href="{% url 'taxonomy_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="taxonomy-data-link">Taxonomy &rarr; Data</a>{% endif %}
+    To download images, use the <a href="{% url 'beetles_image_browser' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="data-browse-link">Image browser</a>.{% if areas.upload or areas.update or areas.bulk_facts or areas.species_tables or areas.load_data or areas.predictions %} Upload tools live in {% if areas.upload or areas.update %}<a href="{% url 'images_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="images-data-link">Images &rarr; Data</a>{% endif %}{% if areas.bulk_facts or areas.species_tables or areas.load_data %}{% if areas.upload or areas.update %} &middot; {% endif %}<a href="{% url 'taxonomy_data' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="taxonomy-data-link">Taxonomy &rarr; Data</a>{% endif %}{% if areas.predictions %}{% if areas.upload or areas.update or areas.bulk_facts or areas.species_tables or areas.load_data %} &middot; {% endif %}<a href="{% url 'upload_predictions' %}" class="font-semibold text-gray-800 underline hover:text-black" data-testid="ai-data-link">AI &rarr; Data</a>{% endif %}.{% endif %}
   </p>
 
   {# --- ACTIVITY LOGS --- #}
@@ -77,6 +77,10 @@
                     class="inline-flex items-center justify-center w-28 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-800 whitespace-nowrap">
                     Ready
                   </span>
+                  {% if job.error_message %}
+                  <button onclick="viewText('{{ job.error_message|escapejs }}', 'Details')"
+                    class="ml-2 text-xs text-gray-600 underline hover:no-underline hit-area">Details</button>
+                  {% endif %}
                   {% if job.expires_at %}
                   <div class="mt-1 text-xs text-gray-500" data-role="download-expires">
                     Expires {{ job.expires_at|date:"M d, H:i" }}
@@ -166,13 +170,16 @@
       </div>
 
       {# --- STAFF TABLES (Uploads & Updates) --- #}
-      {% if areas.upload or areas.update %}
+      {% if show_uploads %}
 
       {# TABLE 2: MY UPLOADS #}
       <div>
         <div class="border-t border-gray-200 mb-8"></div>
 
         <h3 class="text-base font-semibold mb-3 text-gray-900">My uploads</h3>
+        <p class="text-sm text-gray-500 mb-4">
+          Image batches you submitted from Images &rarr; Data and their import status.
+        </p>
 
         <div id="table-uploads" data-restriction="max-h-80"
           class="rounded-lg border border-gray-200 bg-white wide-table max-h-80 transition-all duration-500 ease-in-out relative">
@@ -206,6 +213,9 @@
                     {% if b.error_report_file %}
                       <button onclick="viewLog('{{ b.error_report_file.url }}', 'Details')"
                         class="ml-2 text-xs text-red-600 underline hover:no-underline hit-area">Details</button>
+                    {% elif b.error_message %}
+                      <button onclick="viewText('{{ b.error_message|escapejs }}', 'Details')"
+                        class="ml-2 text-xs text-red-600 underline hover:no-underline hit-area">Details</button>
                     {% endif %}
                   {% else %}
                     <span class="inline-flex items-center justify-center w-28 rounded-full bg-gray-200 px-2.5 py-0.5 text-xs font-medium text-gray-700 animate-pulse whitespace-nowrap">
@@ -237,12 +247,17 @@
         </div>
         {% endif %}
       </div>
+      {% endif %}
 
+      {% if show_updates %}
       {# TABLE 3: MY UPDATES #}
       <div>
         <div class="border-t border-gray-200 mb-8"></div>
 
         <h3 class="text-base font-semibold mb-3 text-gray-900">My updates</h3>
+        <p class="text-sm text-gray-500 mb-4">
+          Metadata update spreadsheets you submitted from Images &rarr; Data and their apply status.
+        </p>
 
         <div id="table-updates" data-restriction="max-h-80"
           class="rounded-lg border border-gray-200 bg-white wide-table max-h-80 transition-all duration-500 ease-in-out relative">
@@ -420,22 +435,57 @@
   });
 
   document.addEventListener('DOMContentLoaded', function () {
+    const FINAL_STATES = new Set([
+      'imported', 'rejected', 'import_failed',
+      'applied', 'apply_failed',
+      'ready', 'failed', 'expired'
+    ]);
+    const tracked = {
+      download: new Set(),
+      upload: new Set(),
+      update: new Set()
+    };
+
+    function collectActiveIds(kind, prefix) {
+      document.querySelectorAll(`[id^="${prefix}"]`).forEach(el => {
+        if (el.querySelector('.animate-pulse')) {
+          tracked[kind].add(el.id.slice(prefix.length));
+        }
+      });
+    }
+    collectActiveIds('download', 'status-download-');
+    collectActiveIds('upload', 'status-upload-');
+    collectActiveIds('update', 'status-update-');
+
     function fetchUpdates() {
-      fetch("{% url 'stream_updates' %}", { headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Silent-Loading': '1' } })
+      const params = new URLSearchParams();
+      if (tracked.download.size) params.set('download_ids', Array.from(tracked.download).join(','));
+      if (tracked.upload.size) params.set('upload_ids', Array.from(tracked.upload).join(','));
+      if (tracked.update.size) params.set('update_ids', Array.from(tracked.update).join(','));
+      const qs = params.toString();
+      const url = "{% url 'stream_updates' %}" + (qs ? `?${qs}` : '');
+      fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Silent-Loading': '1' } })
         .then(response => {
           if (!response.ok) throw new Error('Network response was not ok');
           return response.json();
         })
         .then(data => {
           for (const [key, info] of Object.entries(data)) {
+            const st = (info.status || '').toLowerCase();
             if (key.startsWith('download_')) {
-              updateDownloadRow(key.replace('download_', ''), info);
+              const id = key.replace('download_', '');
+              updateDownloadRow(id, info);
+              if (FINAL_STATES.has(st)) tracked.download.delete(id);
             }
             if (key.startsWith('upload_')) {
-              updateStatusCell(`status-upload-${key.replace('upload_', '')}`, info.status, info.status_display, info.error_log_url, info.error_message, 'Details');
+              const id = key.replace('upload_', '');
+              updateStatusCell(`status-upload-${id}`, info.status, info.status_display, info.error_log_url, info.error_message, 'Details');
+              if (FINAL_STATES.has(st)) tracked.upload.delete(id);
             }
             if (key.startsWith('update_')) {
-              updateStatusCell(`status-update-${key.replace('update_', '')}`, info.status, info.status_display, info.report_url, info.error_message, 'Details');
+              const id = key.replace('update_', '');
+              updateStatusCell(`status-update-${id}`, info.status, info.status_display, info.report_url, info.error_message, 'Details');
+              if (FINAL_STATES.has(st)) tracked.update.delete(id);
             }
           }
         })
@@ -459,7 +509,15 @@
       .replace(/>/g, '&gt;');
   }
 
-  function updateStatusCell(elementId, status, label, fileUrl, errorMessage, linkText) {
+  function escapeHtml(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function updateStatusCell(elementId, status, label, fileUrl, errorMessage, linkText, expiresAt) {
     const el = document.getElementById(elementId);
     if (!el) return;
     const safeStatus = (status ?? "").toString().trim().toLowerCase();
@@ -487,15 +545,19 @@
     } else if (errorMessage) {
       html += `<button onclick="viewText('${inlineJsArg(errorMessage)}', '${linkText}')" class="ml-2 text-xs ${linkClass} underline hover:no-underline hit-area">${linkText}</button>`;
     }
-    const expiresEl = el.querySelector('[data-role="download-expires"]');
-    if (safeStatus === 'ready' && expiresEl) {
-      html += expiresEl.outerHTML;
+    if (safeStatus === 'ready') {
+      if (expiresAt) {
+        html += `<div class="mt-1 text-xs text-gray-500" data-role="download-expires">Expires ${escapeHtml(expiresAt)}</div>`;
+      } else {
+        const expiresEl = el.querySelector('[data-role="download-expires"]');
+        if (expiresEl) html += expiresEl.outerHTML;
+      }
     }
     if (el.innerHTML.trim() !== html) el.innerHTML = html;
   }
 
   function updateDownloadRow(id, info) {
-    updateStatusCell(`status-download-${id}`, info.status, info.status_display, null, info.error_message, 'Details');
+    updateStatusCell(`status-download-${id}`, info.status, info.status_display, null, info.error_message, 'Details', info.expires_at);
     const actionEl = document.getElementById(`action-download-${id}`);
     if (actionEl && info.status === 'ready') {
       const pillClass = "inline-flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-200 transition";

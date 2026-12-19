@@ -63,7 +63,9 @@
 .kg-map-viewport[data-dragging="1"] { cursor: grabbing; }
 .kg-map svg { display: block; width: 100%; height: auto; fill: #e5e7eb; stroke: #fff; stroke-width: calc(0.6px / var(--kg-map-scale, 1)); }
 .kg-map [data-fact] { cursor: pointer; }
+.kg-map [data-kg-load] { cursor: pointer; }
 .kg-map-viewport[data-dragging="1"] [data-fact] { cursor: grabbing; }
+.kg-map-viewport[data-dragging="1"] [data-kg-load] { cursor: grabbing; }
 .kg-map use:not(:first-child):hover { stroke: #111827; stroke-width: calc(1.2px / var(--kg-map-scale, 1)); }
 .kg-map-controls { position: absolute; top: 0.45rem; right: 0.45rem; z-index: 2; display: inline-flex; align-items: center; background: rgba(255, 255, 255, 0.92); border: 1px solid #d1d5db; border-radius: 0.375rem; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
 .kg-map-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; background: transparent; color: #374151; font-size: 0.78rem; line-height: 1; cursor: pointer; transition: background-color 0.15s, color 0.15s; }
@@ -287,6 +289,15 @@ button.kg-row:hover { background: #f3f4f6; }
 .kg-source-optional[open] > .kg-source-optional-summary { border-bottom: 1px solid #f3f4f6; border-radius: 0.5rem 0.5rem 0 0; }
 .kg-source-optional[open] > .kg-source-optional-summary .kg-collapsible-chevron { transform: rotate(180deg); }
 .kg-source-optional-body { padding: 0.7rem 0.75rem 0.75rem; }
+.kg-source-lookup { display: flex; flex-direction: column; gap: 0.3rem; }
+.kg-source-results { max-height: 11rem; overflow-y: auto; border: 1px solid #d1d5db; border-radius: 0.5rem; background: #ffffff; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06); }
+.kg-source-option { display: flex; flex-direction: column; gap: 0.15rem; width: 100%; padding: 0.45rem 0.65rem; border: 0; border-bottom: 1px solid #f3f4f6; background: #ffffff; text-align: left; cursor: pointer; }
+.kg-source-option:last-child { border-bottom: 0; }
+.kg-source-option:hover, .kg-source-option:focus-visible { background: #f3f4f6; outline: none; }
+.kg-source-option-citation { font-size: 0.8125rem; color: #111827; line-height: 1.35; }
+.kg-source-option-meta { font-size: 0.72rem; color: #6b7280; overflow-wrap: anywhere; }
+.kg-source-empty { padding: 0.5rem 0.65rem; font-size: 0.78rem; color: #6b7280; font-style: italic; }
+.kg-source-picked { color: #166534; font-weight: 500; }
 .kg-edit-form:has(input[name="kind"][value="correct"]:checked) :is(.kg-for-source-only, .kg-for-remove),
 .kg-edit-form:has(input[name="kind"][value="source"]:checked) :is(.kg-for-correct, .kg-for-remove),
 .kg-edit-form:has(input[name="kind"][value="remove"]:checked) :is(.kg-for-correct, .kg-for-source, .kg-for-source-only) { display: none; }

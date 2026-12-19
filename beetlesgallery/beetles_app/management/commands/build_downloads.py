@@ -176,27 +176,34 @@ class Command(BaseCommand):
 
     def _estimate_total_bytes(self, qs, sample=50):
         """
-        Estimate total bytes by sampling up to `sample` images via storage.size().
+        Estimate total bytes by sampling up to `sample` distinct images via storage.size().
         Returns (estimated_bytes, sampled_count, sample_avg).
         """
+        from beetlesgallery.beetles_app.models import ImageAsset
+
+        distinct_image_ids = qs.exclude(image_asset_id__isnull=True).values("image_asset_id").distinct()
+        total_images = distinct_image_ids.count()
+        if total_images == 0:
+            return 0, 0, 0
+
         sampled = 0
         total_bytes = 0
-        for b in qs.select_related("image_asset").iterator(chunk_size=500):
-            if not (b.image_asset and b.image_asset.image_file):
+        sample_ids = list(distinct_image_ids.values_list("image_asset_id", flat=True)[: sample * 2])
+        for img in ImageAsset.objects.filter(pk__in=sample_ids).only("id", "image_file").iterator(chunk_size=200):
+            if not img.image_file:
                 continue
-            sz = self._storage_size(b.image_asset.image_file)
+            sz = self._storage_size(img.image_file)
             if sz:
                 total_bytes += sz
                 sampled += 1
             if sampled >= sample:
                 break
 
-        total_rows = qs.count()
         if sampled == 0:
             return 0, 0, 0
 
         avg = total_bytes / sampled
-        est = int(avg * total_rows)
+        est = int(avg * total_images)
         return est, sampled, avg
 
     def _free_bytes_at(self, path):
@@ -230,6 +237,7 @@ class Command(BaseCommand):
                 ))
                 return
             job.status = DownloadJob.Status.FAILED
+            job.total_requested = total
             job.error_message = f"Request too large: {total} records > limit {max_records}."
             job.finished_at = timezone.now()
             job.save(update_fields=["status", "error_message", "finished_at", "total_requested"])
@@ -380,6 +388,7 @@ class Command(BaseCommand):
 
             # Track which images we've already added to the ZIP to avoid duplicates
             added_images = set()
+            missing_images = 0
 
             for b in rows_iter:
                 img = b.image_asset
@@ -402,7 +411,12 @@ class Command(BaseCommand):
                                 with f_obj.storage.open(f_obj.name, "rb") as sf, zf.open(image_filename, "w") as dest:
                                     shutil.copyfileobj(sf, dest, length=1024 * 1024)
                             except Exception:
-                                pass
+                                missing_images += 1
+                                self.stderr.write(
+                                    self.style.WARNING(
+                                        f"[{job.id}] Missing original image in storage for asset {img.id} ({f_obj.name})"
+                                    )
+                                )
 
                         added_images.add(img.id)
 
@@ -467,8 +481,16 @@ class Command(BaseCommand):
         except Exception:
             retention_days = 14
         job.expires_at = job.finished_at + timedelta(days=retention_days)
+        update_fields = ["csv_file", "zip_file", "status", "finished_at", "expires_at"]
+        if missing_images:
+            noun = "image file" if missing_images == 1 else "image files"
+            job.error_message = (
+                f"Completed with warning: {missing_images} {noun} could not be read from storage and "
+                f"{'was' if missing_images == 1 else 'were'} omitted from the ZIP."
+            )
+            update_fields.append("error_message")
 
-        job.save(update_fields=["csv_file", "zip_file", "status", "finished_at", "expires_at"])
+        job.save(update_fields=update_fields)
 
         # Cleanup tmp files
         try:

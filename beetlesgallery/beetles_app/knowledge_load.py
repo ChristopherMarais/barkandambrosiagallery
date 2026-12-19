@@ -318,22 +318,30 @@ def keys(folder):
 
 def taxa(folder, glances, shared):
     members = defaultdict(dict)   # "genus:Ips" -> {species: its glance}
+    daughter_groups = defaultdict(set)  # "tribe:Ipini" -> {"genus:Ips", ...}
     sizes = {r["valid_species_id"]: r for r in rows(folder, "size_estimates") if r["method"] == "measured"}
     for row in rows(folder, "species"):
         size = sizes.get(row["species_id"].split(":")[1], {})
         glance = glances.species(row["species_id"])
         if not is_placeholder_name(row.get("name")):
-            for rank in RANKS:
-                if row.get(rank):
-                    members[f"{rank}:{row[rank]}"][row["species_id"]] = glance
+            present = [(rank, row[rank]) for rank in RANKS if row.get(rank)]
+            for idx, (rank, name) in enumerate(present):
+                parent_subj = f"{rank}:{name}"
+                members[parent_subj][row["species_id"]] = glance
+                for sub_rank, sub_name in present[idx + 1:]:
+                    daughter_groups[parent_subj].add(f"{sub_rank}:{sub_name}")
         yield KnowledgeTaxon(subject=row["species_id"], name=row["name"], length_mm=decimal(size.get("est_mm")),
                              length_min=decimal(size.get("lo_mm")), length_max=decimal(size.get("hi_mm")),
                              glance=glance)
     for row in rows(folder, "higher_taxa"):
         species = members[row["node_id"]]
+        d_groups = daughter_groups.get(row["node_id"])
         yield KnowledgeTaxon(subject=row["node_id"], name=row["name"], length_mm=decimal(row["size_median_mm"]),
                              length_min=decimal(row["size_min_mm"]), length_max=decimal(row["size_max_mm"]),
-                             glance={**glances.group(row["node_id"], species.values()), "shared": shared.group(species)})
+                             glance={
+                                 **glances.group(row["node_id"], species.values()),
+                                 "shared": shared.group(species, daughter_subjects=d_groups),
+                             })
 
 
 def replace(model, objects):
@@ -359,7 +367,7 @@ def load(folder, version, say=lambda text: None):
         def all_facts():
             for fact in facts(folder, look):
                 glances.add(fact)
-                shared.add(*(fact[i] for i in shown_in))
+                shared.add_row(tuple(fact[i] for i in shown_in))
                 yield fact
             for fact, dna_link in dna(folder):
                 links.append((fact[0], dna_link["source_id"], True, link(dna_link["url"]), None, "", "", False, False))
@@ -374,16 +382,24 @@ def load(folder, version, say=lambda text: None):
         say("The sources behind each fact...")
         kinds = {}   # paper, abstract, website, dataset...: the release says so on each record, not on the source
 
+        supporting_ev_ids = set()
+        disputing_ev_ids = set()
+
         def evidence():
             seen = set()   # a source read twice for one fact counts once
             places = {place.fact_id for one in glances.places.values() for place in one.values()}
             for r in rows(folder, "evidence"):
                 kinds.setdefault(r["source_id"], r["source_kind"])
-                line = (r["fact_id"], r["source_id"], r["role"] == "support")
+                is_support = r["role"] == "support"
+                line = (r["fact_id"], r["source_id"], is_support)
                 if line not in seen:
                     seen.add(line)
-                    if r["role"] == "support" and r["fact_id"] in places:
-                        glances.source(r["fact_id"], r["relation"])
+                    if is_support:
+                        supporting_ev_ids.add(r["fact_id"])
+                        if r["fact_id"] in places:
+                            glances.source(r["fact_id"], r["relation"])
+                    else:
+                        disputing_ev_ids.add(r["fact_id"])
                     yield line + (link(r["url"]), number(r["year"]), where(r),
                                   "" if r["relation"] in PLAIN else r["relation"].replace("_", " "),
                                   true(r["is_second_hand"]), r["method"].startswith("llm"))
@@ -405,10 +421,16 @@ def load(folder, version, say=lambda text: None):
         except IntegrityError as e:
             raise LoadError(f"The release names a fact or source that it does not have; nothing was changed. {e}")
         say("Keys, descriptions, disagreements...")
+        conflict_objs = list(conflicts(folder))
+        conflict_fids = {fid for c in conflict_objs for fid in (*c.facts_a, *c.facts_b) if fid}
+        glances.mark_sourced(supporting_ev_ids)
+        glances.mark_contested(disputing_ev_ids | conflict_fids)
+        shared.mark_sourced(supporting_ev_ids)
+        shared.mark_contested(disputing_ev_ids | conflict_fids)
         replace(KnowledgeTaxon, taxa(folder, glances, shared))
         replace(KnowledgeKey, keys(folder))
         replace(KnowledgeDescription, descriptions(folder))
-        replace(KnowledgeConflict, conflicts(folder))
+        replace(KnowledgeConflict, conflict_objs)
         say("What people changed...")
         knowledge_edits.after_load(shown)
         release = KnowledgeRelease.objects.create(version=version, facts=n_facts, sources=n_sources)

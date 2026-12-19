@@ -75,10 +75,12 @@ class VotingTests(VoteCase):
         # Both regular users and editors see the subtle Flagged badge (no public Agree tallies);
         # only editors see who flagged it and their reason
         self.assertContains(page, "kg-flagged-badge")
-        self.assertNotContains(page, "other@…")
+        self.assertNotContains(page, '<b class="kg-question">Doubtful</b>')
+        self.assertNotContains(page, "other@")
         self.client.force_login(self.editor)
         editor_card = self.client.get(reverse("fact_card", args=["f1"]))
-        self.assertContains(editor_card, '<b class="kg-question">Doubtful</b> other@…')
+        self.assertContains(editor_card, '<b class="kg-question">Doubtful</b> other')
+        self.assertNotContains(editor_card, "other@…")
         self.assertNotContains(editor_card, "other@example.org")
         self.assertContains(self.page(), "kg-flagged-badge")
         self.assertEqual((page.context["n_voted"], page.context["n_facts"]), (1, 10))

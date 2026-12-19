@@ -408,7 +408,7 @@ class UnifiedFactCheckGameplayTests(ReadingCase):
         self.assertIn("First source", badge_titles)
 
     def test_answering_distractor_on_real_settled_sure_and_made_with_refund(self):
-        # 1. REAL + distractor -> WRONG_OPT, right=False, proof=None, points=0.0, no flag, hint to add on species page
+        # 1. REAL + distractor -> WRONG_OPT, right=False, proof=None, points=0.0, no auto-flag, crisp hint to flag for review + Taxonomy browser link
         real_row = self._make_mcq(self.anna, draw=REAL, focus="hosts")
         wrong_idx = next(i for i in range(len(real_row.shown["options"])) if i != real_row.shown["candidate_index"])
         wrong_sentence = real_row.shown["options"][wrong_idx]["sentence"]
@@ -420,7 +420,14 @@ class UnifiedFactCheckGameplayTests(ReadingCase):
         self.assertEqual(real_row.flag, "")
         self.assertFalse(KnowledgeVote.objects.exists())
         self.assertIn('data-testid="fg-wrong-opt-hint"', resp["card"])
-        self.assertIn("add it on the species page", resp["card"])
+        self.assertIn("Flag the fact for review below.", resp["card"])
+        self.assertIn('data-testid="fg-flag"', resp["card"])
+        self.assertIn('data-testid="fg-taxonomy-link"', resp["card"])
+        self.assertIn(f"{reverse('taxonomy_browser')}?species=", resp["card"])
+        self.assertNotIn("add it on the species page", resp["card"])
+        self.assertNotIn("You picked", resp["card"])
+        self.assertNotIn("That costs nothing.", resp["card"])
+        self.assertNotIn("/taxonomy/species/", resp["card"])
 
         # 2. SETTLED + distractor -> WRONG_OPT, right=False, proof=False, points=COST (-35)
         self.settle()
@@ -668,7 +675,9 @@ class SkipDeferralFocusAndInfoTests(ReadingCase):
         self.assertEqual(self.client.session.get(fact_game_views.FOCUS), "")
 
         # With both taxon focus and topic focus active, Focus button summarizes both
-        PlayerScore.objects.update_or_create(player=self.anna, defaults={"score": 5000.0, "rating": 0.9})
+        PlayerScore.objects.update_or_create(
+            player=self.anna, defaults={"score": 5000.0, "rating": 0.9, "accuracy": 0.9, "judged": 80},
+        )
         GamePreference.objects.update_or_create(
             player=self.anna, defaults={"focus_rank": "genus", "focus_value": "Testus"},
         )

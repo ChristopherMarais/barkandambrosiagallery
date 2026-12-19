@@ -1,5 +1,8 @@
 {% if q %}
 <div class="og-stage" data-og-phase="question" data-row-id="{{ q.id }}" data-crop-small="{{ q.crop_small }}" data-crop-large="{{ q.crop_large }}">
+  {% if q.extra_photos %}
+  <div hidden data-og-extra-photos-json>{{ q.extra_photos|json_script:"og-card-extra-photos" }}</div>
+  {% endif %}
   <div class="og-photo-area">
     <div class="og-photo-frame" data-og-frame{% if q.aspect_ratio %} style="--og-ar: {{ q.aspect_ratio }}"{% endif %}>
       <img
@@ -11,16 +14,32 @@
         decoding="async"
       >
     </div>
-    <button type="button" class="og-zoom-reset hit-area" data-og-zoom-reset hidden aria-label="Reset zoom">
-      <i class="fi fi-rr-zoom-out" aria-hidden="true"></i><span>Reset zoom</span>
-    </button>
-    <button type="button" class="og-expand-btn hit-area" data-og-expand aria-label="Inspect specimen" title="Inspect specimen (Q)">
-      <i class="fi fi-rr-expand" aria-hidden="true"></i>
-    </button>
+    <div class="og-photo-top-right">
+      <button type="button" class="og-zoom-reset hit-area" data-og-zoom-reset hidden aria-label="Reset zoom" title="Reset zoom">
+        <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
+      </button>
+      {% if q.extra_photos %}
+      <button
+        type="button"
+        class="og-more-chip hit-area"
+        data-og-more-photos
+        data-testid="more-photos"
+        aria-label="More photos of this specimen (+{{ q.extra_photos|length }})"
+        title="More photos of this specimen (Q)"
+      >
+        <i class="fi fi-rr-images" aria-hidden="true"></i>
+        <span class="og-more-word">More photos</span>
+        <span class="og-more-badge">+{{ q.extra_photos|length }}</span>
+      </button>
+      {% endif %}
+      <button type="button" class="og-expand-btn hit-area" data-og-expand aria-label="Inspect specimen" title="Inspect specimen (Q)">
+        <i class="fi fi-rr-expand" aria-hidden="true"></i>
+      </button>
+    </div>
     <button type="button" class="og-flag-btn hit-area" data-og-flag-open data-testid="og-flag-btn" aria-label="Flag photo" title="Flag photo (R)">
       <i class="fi fi-rr-flag" aria-hidden="true"></i>
     </button>
-    <button type="button" class="og-light-btn hit-area" data-og-light-toggle aria-expanded="false" aria-controls="og-light-panel" title="Adjust photo brightness and contrast (L)">
+    <button type="button" class="og-light-btn hit-area" data-og-light-toggle aria-expanded="false" aria-controls="og-light-panel" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
       <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
     </button>
     <div id="og-light-panel" class="og-light-panel" data-og-light-panel hidden role="group" aria-label="Photo brightness and contrast">
@@ -45,52 +64,48 @@
       <p class="og-prompt">Which aspect is shown?</p>
 
       <div class="og-orient-menu" data-testid="og-orient-menu">
-        <div class="og-tilted-bar" data-og-tilted-bar>
-          <span class="og-tilted-label" id="og-tilted-label">
-            <span class="og-tilted-title">Tilted</span>
-            <span class="og-tilted-sub">2 or 3 angles</span>
-          </span>
+        <div class="og-choices" role="group" aria-label="Aspect choices" data-testid="og-choices">
+          {% for c in q.choices %}
+          {% if c.key == 'dorsal' or c.key == 'lateral' or c.key == 'ventral' or c.key == 'frontal' or c.key == 'posterior' %}
           <button
             type="button"
-            role="switch"
+            role="checkbox"
             aria-checked="false"
-            aria-labelledby="og-tilted-label"
-            class="og-switch"
-            data-og-tilted-toggle
-            data-testid="og-tilted-toggle"
-            title="Toggle tilted multi-angle mode (T)"
+            class="og-choice-btn"
+            data-choice="{{ c.key }}"
+            data-shortcut="{{ c.shortcut }}"
+            data-cardinal="1"
+            data-testid="og-choice-{{ c.key }}"
           >
-            <span class="og-switch-thumb" aria-hidden="true"></span>
+            <span class="og-choice-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
+            <span class="og-choice-text">
+              <span class="og-choice-label">{{ c.label }}</span>
+              {% if c.hint %}<span class="og-choice-hint">{{ c.hint }}</span>{% endif %}
+            </span>
           </button>
-        </div>
-
-        <div class="og-choices" role="radiogroup" aria-label="Aspect choices" data-testid="og-choices">
-          {% for c in q.choices %}
+          {% else %}
           <button
             type="button"
             role="radio"
             aria-checked="false"
             class="og-choice-btn"
             data-choice="{{ c.key }}"
-            data-shortcut="{{ c.shortcut }}"{% if c.key == 'dorsal' or c.key == 'lateral' or c.key == 'ventral' or c.key == 'frontal' or c.key == 'posterior' %}
-            data-cardinal="1"{% endif %}
+            data-shortcut="{{ c.shortcut }}"
             data-testid="og-choice-{{ c.key }}"
           >
-            {% if c.key == 'dorsal' or c.key == 'lateral' or c.key == 'ventral' or c.key == 'frontal' or c.key == 'posterior' %}
-            <span class="og-choice-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
-            {% endif %}
             <span class="og-choice-text">
               <span class="og-choice-label">{{ c.label }}</span>
               {% if c.hint %}<span class="og-choice-hint">{{ c.hint }}</span>{% endif %}
             </span>
             <span class="og-choice-tick" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
           </button>
+          {% endif %}
           {% endfor %}
         </div>
       </div>
     </div>
 
-    <p class="og-submit-hint" data-og-submit-hint data-testid="og-submit-hint">Choose an aspect</p>
+    <p class="og-submit-hint" data-og-submit-hint data-testid="og-submit-hint">Pick 1 to 3 angles</p>
     <div class="og-panel-foot og-actions-bar">
       <button type="button" class="btn-secondary og-skip-btn" data-choice="skip" data-testid="og-skip-btn" title="Skip (X)">
         <span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd>
@@ -111,8 +126,7 @@
   <p>You have classified every available specimen photo. New photos appear here as specimens are added.</p>
   <div class="og-empty-actions">
     <button type="button" class="btn-secondary og-back-btn og-empty-back" data-og-back data-testid="og-back-btn" hidden disabled aria-disabled="true" title="Last round (B)">
-      <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
-      <span>Last</span>
+      <span>Last</span><kbd class="kbd" aria-hidden="true">B</kbd>
     </button>
     <a href="{% url 'game_home' %}" class="btn-primary">Exit</a>
   </div>

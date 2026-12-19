@@ -17,7 +17,7 @@ from urllib.parse import quote
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Count
+from django.db.models import Count, F, Q
 from django.http import Http404, HttpResponseBadRequest, JsonResponse, StreamingHttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -25,9 +25,9 @@ from django.utils import dateformat, timezone
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_GET, require_POST
 
-from . import knowledge_edits as edits, scoped_access
+from . import knowledge_edits as edits, scoped_access, taxon_links
 from .areas import FACT_EDIT_AREAS, FACTS, LABELS, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, area_required
-from .knowledge_models import KnowledgeComment, KnowledgeEdit, KnowledgeVote, TaxonEditLock
+from .knowledge_models import KnowledgeComment, KnowledgeEdit, KnowledgeSource, KnowledgeVote, TaxonEditLock
 from .knowledge_people import Refused, SECTION_AREAS, can_edit_any_facts, can_edit_section, is_editor, shown_name
 from .knowledge_sheet import cell
 from .knowledge_views import Echo, _no_store_fragment, card, get_fact, tree_at
@@ -235,6 +235,29 @@ def fact_validate(request, fact_id):
     return card(request, fresh, changed=True, done=done)
 
 
+def _search_sources_json(raw_query: str) -> JsonResponse:
+    """Return up to 10 existing KnowledgeSource records matching all space-separated tokens."""
+    q = " ".join((raw_query or "").replace("\x00", "").split()).strip()
+    if len(q) < 2:
+        return JsonResponse({"sources": []})
+    qs = KnowledgeSource.objects.all()
+    for token in q.split()[:4]:
+        qs = qs.filter(Q(citation__icontains=token) | Q(doi__icontains=token) | Q(url__icontains=token))
+    rows = qs.order_by(F("year").desc(nulls_last=True), "citation")[:10]
+    return JsonResponse({
+        "sources": [
+            {
+                "source_id": s.source_id,
+                "doi": s.doi or "",
+                "url": s.url or "",
+                "citation": s.citation or "",
+                "year": s.year,
+            }
+            for s in rows
+        ]
+    })
+
+
 @scoped_access.area_or_scoped_required(FACT_EDIT_AREAS, scoped_access.has_any_taxon_assignment, page=IN_POPUP)
 def fact_add(request):
     """An editor adds a fact. Two steps in one pop-up: which kind of fact, then the form for it."""
@@ -242,6 +265,8 @@ def fact_add(request):
     subject = sent.get("taxon", "")
     allowed_sections = scoped_access.editable_sections_for_subject(request.user, subject)
     if not can_edit_any_facts(request.user) and not allowed_sections:
+        if request.method == "GET" and "sources_q" in request.GET:
+            return JsonResponse({"error": "Permission denied."}, status=403)
         return _no_store_fragment(render(
             request, IN_POPUP,
             {"area": LABELS.get(FACTS, FACTS), "can_request": True},
@@ -250,6 +275,8 @@ def fact_add(request):
     name = edits.taxon_name(subject)
     if name is None:
         raise Http404("No such species or group")
+    if request.method == "GET" and "sources_q" in request.GET:
+        return _search_sources_json(sent.get("sources_q", ""))
     kind = ADD.get(sent.get("predicate", ""))
     if kind and kind.section not in allowed_sections:
         area_key = SECTION_AREAS.get(kind.section, FACTS)
@@ -261,7 +288,15 @@ def fact_add(request):
     allowed_kinds = [one for one in ADDABLE if one.section in allowed_sections]
     holder = TaxonEditLock.active_holder(subject)
     locked_by = shown_name(holder.locked_by.username) if (holder and holder.locked_by_id != request.user.pk) else ""
-    context = {"subject": subject, "name": name, "kind": kind, "kinds": allowed_kinds, "locked_by": locked_by}
+    sources_search_url = f"{reverse('fact_add')}?{urlencode({'taxon': subject})}&sources_q="
+    context = {
+        "subject": subject,
+        "name": name,
+        "kind": kind,
+        "kinds": allowed_kinds,
+        "locked_by": locked_by,
+        "sources_search_url": sources_search_url,
+    }
     if request.method == "POST":
         if locked_by:
             context.update(error=f"This taxon is currently locked for editing by {locked_by}.", draft=sent)
@@ -378,13 +413,16 @@ def _questioned(facts):
         fact.says = fact.statement or fact.label
         fact.reasons = [(words, n) for key, words in KnowledgeVote.Reason.choices if (n := getattr(fact, f"q_{key}"))]
         fact.notes = notes_by_fact.get(fact.pk, [])
-        fact.link = f"{page_of(fact.subject)}?edit=1#fact={quote(fact.pk, safe='')}"
         fact.browser_link = f"{reverse('taxonomy_edit')}?{tree_at(fact.subject)}"
+        if fact.subject.startswith("species:"):
+            fact.link = f"{fact.browser_link}#fact={quote(fact.pk, safe='')}"
+        else:
+            fact.link = f"{page_of(fact.subject)}?edit=1#fact={quote(fact.pk, safe='')}"
 
 
 def page_of(subject):
     kind, _, name = subject.partition(":")
-    return reverse("species_page", args=[name]) if kind == "species" else reverse("group_page", args=[kind, name])
+    return taxon_links.species_browser_url(name) if kind == "species" else reverse("group_page", args=[kind, name])
 
 
 @area_required(TAXONOMY_BROWSE)

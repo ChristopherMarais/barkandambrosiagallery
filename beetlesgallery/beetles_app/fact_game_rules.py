@@ -15,6 +15,7 @@ One rule gives the first points and every later ones: judge() looks at how the s
 import re
 from collections import namedtuple
 
+from . import game_agreement
 from .knowledge_glance import split_name
 
 # Which facts are asked: those that plainly say something is so. Not the "not ..." ones, comparisons, interceptions or
@@ -157,7 +158,32 @@ def judge(choice, kind, stated, readers=(), gone=""):
     return Outcome(says, confidence, settled, check, right, proof)
 
 
-def points(choice, outcome, paid, work, bonus, wrong_cost):
+def peer_agreement_weights(choice, readers):
+    """
+    Compute weighted ``(agree, disagree)`` for ``choice`` (YES, NO, ABSENT) against an iterable of
+    peer reader stances (each ``agrees_bool`` or ``(agrees_bool, weight)``).
+    """
+    if choice not in (YES, NO, ABSENT):
+        return 0.0, 0.0
+    want_yes = choice == YES
+    agree = 0.0
+    disagree = 0.0
+    for one in readers or ():
+        if isinstance(one, tuple):
+            agrees_flag, weight = one
+        else:
+            agrees_flag, weight = one, 1.0
+        w = max(0.0, float(weight or 0.0))
+        if w <= 1e-12:
+            continue
+        if bool(agrees_flag) == want_yes:
+            agree += w
+        else:
+            disagree += w
+    return agree, disagree
+
+
+def points(choice, outcome, paid, work, bonus, wrong_cost, *, peer_agreement=None, agreement_cap=game_agreement.DEFAULT_AGREEMENT_CAP):
     """
     What an answer is worth now.
 
@@ -166,12 +192,15 @@ def points(choice, outcome, paid, work, bonus, wrong_cost):
     ``bonus``        what is added when the statement was settled the way the reader answered
     ``wrong_cost``   what a wrong claim costs for each point it earns when right (capped at 1.0x work so a missed
                      certain check stays firmly negative-EV against random guessing without wiping out hours of reading)
+    ``peer_agreement`` optional ``(agree_w, disagree_w)`` from other proven readers on an open unsettled statement;
+                     credits up to ``agreement_cap * bonus`` progressively before full settlement (never negative).
 
     A check answered right earns the work points; missed, it costs where we are certain and earns nothing where we are
     only fairly sure. Picking a distractor on an unsettled statement (WRONG_OPT) earns nothing and costs nothing,
     except when a MADE decoy pick is later confirmed in the pages (earning work + bonus when settled).
-    Anything else earns the work points whatever the answer, and the bonus once it is settled that way. An answer given
-    while the reader's checks were bad earns nothing, but a missed check still costs.
+    Anything else earns the work points whatever the answer, plus progressive agreement credit from proven readers
+    while open and the full bonus once settled that way. An answer given while the reader's checks were bad earns
+    nothing, but a missed check still costs.
     """
     if choice not in JUDGED:
         return 0.0
@@ -181,7 +210,13 @@ def points(choice, outcome, paid, work, bonus, wrong_cost):
         return 0.0
     if not paid:
         return 0.0
-    return round(work + (bonus if outcome.settled and outcome.right and not outcome.check else 0.0), 2)
+    if outcome.settled and outcome.right and not outcome.check:
+        return round(work + bonus, 2)
+    if not outcome.settled and not outcome.check and choice in (YES, NO, ABSENT) and peer_agreement is not None:
+        agree_w, disagree_w = peer_agreement
+        early = game_agreement.agreement_credit(bonus, agree_w, disagree_w, cap=agreement_cap)
+        return round(work + early, 2)
+    return round(work, 2)
 
 
 def judge_recall(choice, kind, stated, readers=(), gone=""):

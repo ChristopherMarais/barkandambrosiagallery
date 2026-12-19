@@ -44,7 +44,9 @@ class SelectedModesAndMixTests(GameCase):
             player=self.user,
             defaults={"granted_perks": ["all"], "play_mode": "both", "selected_modes": []},
         )
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 6000.0, "rating": 0.9})
+        PlayerScore.objects.update_or_create(
+            player=self.user, defaults={"score": 6000.0, "rating": 0.9, "accuracy": 0.9, "judged": 100},
+        )
 
     def test_selected_modes_defaults_to_all_unlocked(self):
         pref = GamePreference.objects.create(player=self.user)

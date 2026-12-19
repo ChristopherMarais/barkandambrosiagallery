@@ -308,9 +308,12 @@ class QualityTiersAcrossViewsTests(MediaTempMixin, PageBehaviourCase):
             self.assertIn(f'data-full-src="{self.asset.card_preview_url}"', panel)
             self.assertNotIn("/media/originals/", panel)
 
-        sp_page = self.client.get(reverse("species_page", args=["TIER-1"])).content.decode()
-        self.assertIn(f'data-full-src="{self.asset.preview_url}"', sp_page)
-        self.assertNotIn("/media/originals/", sp_page)
+        sp_redirect = self.client.get(reverse("species_page", args=["TIER-1"]))
+        self.assertRedirects(
+            sp_redirect,
+            f"{reverse('taxonomy_browser')}?species=TIER-1",
+            fetch_redirect_response=False,
+        )
 
         sp_imgs = self.client.get(reverse("species_images"), {"species_id": "TIER-1"}).json()["images"]
         self.assertEqual(sp_imgs[0]["full_url"], self.asset.card_preview_url)

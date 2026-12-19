@@ -73,18 +73,167 @@ class R7DetailTests(PageBehaviourCase):
     # --- A2: zoom, lighting and the flag in the overlay -------------------------------------------------------------
 
     def test_the_overlay_has_zoom_lighting_and_a_flag(self):
-        elements = Outline(self.page()).elements
-        for control in ("pv-zoom-in", "pv-zoom-out", "pv-zoom-level", "pv-light-btn", "pv-light-reset", "pv-flag-btn"):
+        page = self.page()
+        elements = Outline(page).elements
+        for control in (
+            "pv-zoom-in",
+            "pv-zoom-out",
+            "pv-zoom-level",
+            "pv-light-btn",
+            "pv-boxes-btn",
+            "pv-light-reset",
+            "pv-flag-btn",
+        ):
             self.assertIn("photo-viewer", elements[control]["inside"], control)
         brightness, contrast = elements["pv-brightness"], elements["pv-contrast"]
         # the game's own ranges (game_play.html)
         self.assertEqual((brightness["min"], brightness["max"], brightness["value"]), ("50", "250", "100"))
         self.assertEqual((contrast["min"], contrast["max"], contrast["value"]), ("50", "200", "100"))
         self.assertEqual(elements["pv-flag-btn"]["aria-label"], "Flag this")
+        self.assertEqual(elements["pv-boxes-btn"]["aria-pressed"], "true")
+        self.assertEqual(elements["pv-boxes-btn"]["aria-label"], "Hide the boxes")
+        self.assertIn('#pv-boxes-btn[aria-pressed="true"] .boxes-off', page)
         script = (STATIC_JS / "photo_viewer.js").read_text(encoding="utf-8")
-        for code in ('frame.addEventListener("wheel"', "pinch", "startDrag", "brightness(${b}%) contrast(${c}%)",
-                     "zoomBy: (factor)"):
+        for code in (
+            'frame.addEventListener("wheel"',
+            "pinch",
+            "startDrag",
+            "brightness(${b}%) contrast(${c}%)",
+            "zoomBy: (factor)",
+            'const boxesBtn = $("pv-boxes-btn")',
+            "syncBoxesUI(viewer.dataset.box === \"hidden\")",
+        ):
             self.assertIn(code, script)
+
+    def test_no_overlay_boxes_toggle_without_boxes(self):
+        roi = make_beetle(image=make_image(image_file="tests/photo.jpg"))
+        elements = Outline(self.page(roi)).elements
+        self.assertIn("photo-viewer", elements)
+        self.assertNotIn("pv-boxes-btn", elements)
+
+    def test_overlay_boxes_toggle_runtime_syncs_viewer_and_page(self):
+        import json
+        import shutil
+        import subprocess
+
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+
+        script = (STATIC_JS / "photo_viewer.js").read_text(encoding="utf-8")
+        probe = r"""
+        const makeEl = (id, init = {}) => {
+          const listeners = {};
+          const classes = new Set(init.classes || []);
+          const attrs = Object.assign({}, init.attrs || {});
+          const el = {
+            id,
+            dataset: Object.assign({}, init.dataset || {}),
+            style: { setProperty() {}, overflow: "" },
+            title: init.title || "",
+            value: init.value || "100",
+            textContent: init.textContent || "",
+            disabled: false,
+            children: init.children || {},
+            classList: {
+              add: (...c) => c.forEach(x => classes.add(x)),
+              remove: (...c) => c.forEach(x => classes.delete(x)),
+              toggle: (c, f) => { if (f === undefined) { classes.has(c) ? classes.delete(c) : classes.add(c); } else if (f) classes.add(c); else classes.delete(c); },
+              contains: (c) => classes.has(c),
+            },
+            setAttribute(k, v) { attrs[k] = String(v); },
+            getAttribute(k) { return k in attrs ? attrs[k] : null; },
+            querySelector(sel) { return this.children[sel] || null; },
+            querySelectorAll() { return []; },
+            getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; },
+            addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+            click() { (listeners.click || []).forEach(fn => fn({ button: 0, target: this, preventDefault() {}, stopPropagation() {} })); },
+            focus() {},
+            attrs,
+          };
+          return el;
+        };
+        const pvBoxLabel = makeEl("pv-boxes-label", { textContent: "Hide boxes" });
+        const els = {
+          "photo-viewer": makeEl("photo-viewer", { classes: ["hidden"], dataset: { src: "/media/p.jpg" } }),
+          "roi-fullsize": makeEl("roi-fullsize"),
+          "pv-img": makeEl("pv-img"),
+          "roi-photo": makeEl("roi-photo", { dataset: { box: "shown" } }),
+          "pv-zoom-in": makeEl("pv-zoom-in"),
+          "pv-zoom-out": makeEl("pv-zoom-out"),
+          "pv-zoom-level": makeEl("pv-zoom-level"),
+          "pv-light-btn": makeEl("pv-light-btn"),
+          "pv-light-panel": makeEl("pv-light-panel", { classes: ["hidden"] }),
+          "pv-boxes-btn": makeEl("pv-boxes-btn", { attrs: { "aria-pressed": "true", "aria-label": "Hide the boxes" }, children: { ".pv-boxes-label": pvBoxLabel } }),
+          "roi-boxes-btn": makeEl("roi-boxes-btn", { attrs: { "aria-pressed": "true", "aria-label": "Hide the boxes" } }),
+          "pv-brightness": makeEl("pv-brightness", { value: "100" }),
+          "pv-contrast": makeEl("pv-contrast", { value: "100" }),
+          "pv-frame": makeEl("pv-frame"),
+          "pv-zoom": makeEl("pv-zoom"),
+          "pv-close": makeEl("pv-close"),
+          "pv-light-reset": makeEl("pv-light-reset"),
+        };
+        const window = {
+          matchMedia: () => ({ matches: true }),
+          addEventListener() {},
+        };
+        const document = {
+          body: { style: { overflow: "" } },
+          activeElement: null,
+          getElementById: (id) => els[id] || null,
+          addEventListener() {},
+        };
+        const requestAnimationFrame = (fn) => { fn(); return 1; };
+        const cancelAnimationFrame = () => {};
+        """ + script + r"""
+        // 1. Open viewer with boxes shown on page -> viewer has data-box="shown", label="Hide boxes"
+        els["roi-fullsize"].click();
+        const sOpen = {
+          viewerBox: els["photo-viewer"].dataset.box,
+          pvPressed: els["pv-boxes-btn"].attrs["aria-pressed"],
+          pvLabel: pvBoxLabel.textContent,
+        };
+        // 2. Click pv-boxes-btn -> hides boxes in both viewer and page behind it
+        els["pv-boxes-btn"].click();
+        const sHidden = {
+          viewerBox: els["photo-viewer"].dataset.box,
+          pageBox: els["roi-photo"].dataset.box,
+          pvPressed: els["pv-boxes-btn"].attrs["aria-pressed"],
+          pagePressed: els["roi-boxes-btn"].attrs["aria-pressed"],
+          pvLabel: pvBoxLabel.textContent,
+        };
+        // 3. Click pv-boxes-btn again -> shows boxes in both viewer and page
+        els["pv-boxes-btn"].click();
+        const sShown = {
+          viewerBox: els["photo-viewer"].dataset.box,
+          pageBox: els["roi-photo"].dataset.box,
+          pvPressed: els["pv-boxes-btn"].attrs["aria-pressed"],
+          pagePressed: els["roi-boxes-btn"].attrs["aria-pressed"],
+          pvLabel: pvBoxLabel.textContent,
+        };
+        // 4. Close viewer, hide on page, reopen viewer -> starts hidden with "Show boxes"
+        els["pv-close"].click();
+        els["roi-photo"].dataset.box = "hidden";
+        els["roi-fullsize"].click();
+        const sReopenHidden = {
+          viewerBox: els["photo-viewer"].dataset.box,
+          pvPressed: els["pv-boxes-btn"].attrs["aria-pressed"],
+          pvLabel: pvBoxLabel.textContent,
+        };
+        process.stdout.write(JSON.stringify({ sOpen, sHidden, sShown, sReopenHidden }));
+        """
+        run = subprocess.run([node, "-e", probe], check=True, capture_output=True, text=True)
+        out = json.loads(run.stdout)
+        self.assertEqual(out["sOpen"], {"viewerBox": "shown", "pvPressed": "true", "pvLabel": "Hide boxes"})
+        self.assertEqual(
+            out["sHidden"],
+            {"viewerBox": "hidden", "pageBox": "hidden", "pvPressed": "false", "pagePressed": "false", "pvLabel": "Show boxes"},
+        )
+        self.assertEqual(
+            out["sShown"],
+            {"viewerBox": "shown", "pageBox": "shown", "pvPressed": "true", "pagePressed": "true", "pvLabel": "Hide boxes"},
+        )
+        self.assertEqual(out["sReopenHidden"], {"viewerBox": "hidden", "pvPressed": "false", "pvLabel": "Show boxes"})
 
     def test_the_overlay_flag_posts_like_the_page_flag(self):
         page = self.page()

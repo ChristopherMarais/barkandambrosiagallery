@@ -670,12 +670,31 @@ class MedianSizeTests(KnowledgeCase):
         self.assertEqual(meds_even[0]["formatted"], "2.7 mm")
         self.assertEqual(meds_even[0]["count"], 4)
 
-    def test_higher_taxon_renders_median_body_length_in_size_section(self):
+    def test_higher_taxon_renders_median_body_length_only_when_direct_or_all_daughters_measured_uncontested(self):
+        # Raw small_release() has T-2 without a measurement fact and with a size_outlier conflict -> NO partial median on genus:Testus
+        partial_html = self.client.get(reverse("group_page", args=["genus", "Testus"]), {"panel": "1"}).content.decode()
+        self.assertNotIn('data-testid="size-medians"', partial_html)
+
+        # Once ALL real daughter species (T-1 and T-2) have sourced uncontested body-length measurements (and no size conflict),
+        # genus:Testus renders the unanimous daughter median body length ([2.25, 3.0] -> 2.625 -> "2.62 mm" or 2.75 -> "2.5 mm")
+        from beetlesgallery.beetles_app.models import KnowledgeConflict
+        KnowledgeConflict.objects.filter(conflict_id="c3").delete()
+        KnowledgeFact.objects.create(
+            fact_id="sz-t2-len",
+            subject="species:T-2",
+            section=KnowledgeFact.Section.SIZE,
+            predicate="has_measurement",
+            label="2.75 mm",
+            aspect="body length",
+            level="high",
+            works=1,
+            in_release=True,
+        )
         genus_html = self.client.get(reverse("group_page", args=["genus", "Testus"]), {"panel": "1"}).content.decode()
         self.assertIn('id="kg-size"', genus_html)
         self.assertIn('data-testid="size-medians"', genus_html)
         self.assertIn("Median body length", genus_html)
-        self.assertIn("2 mm", genus_html)
+        self.assertIn("2.5 mm", genus_html)
 
 
 class HigherTaxonFoldedSharedTests(KnowledgeCase):

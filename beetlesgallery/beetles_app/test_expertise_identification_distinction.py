@@ -104,7 +104,7 @@ class DistinctionUnlocksNothingTests(ExpertCase):
     def distinction_expert(self, name):
         """A player whose labels reach the curators, a Distinction expert on Xyleborus and above, naming nothing."""
         player = self.player(name)
-        PlayerScore.objects.create(player=player, score=1600, rating=0.75)
+        PlayerScore.objects.create(player=player, score=1600, rating=0.75, accuracy=0.80, judged=45)
         self.tell_apart(player, 12)
         recompute_skills(player)
         return player
@@ -145,7 +145,7 @@ class TreeTests(ExpertCase):
         self.tell_apart(self.p, 12)
         recompute_skills(self.p)
         self.client.force_login(self.p)
-        self.page = self.client.get(reverse("game_expertise")).content.decode()
+        self.page = self.client.get(f"{reverse('game_expertise')}?panel=1").content.decode()
 
     def marks(self, name):
         """The Naming and Distinction markers (and Literature marker) just before a taxon's name on the tree."""
@@ -180,13 +180,18 @@ class TreeTests(ExpertCase):
         self.assertIn('data-testid="legend-naming"><span class="tree-dot', self.page)
         self.assertIn('data-testid="legend-apart"><span class="tree-tri', self.page)
         self.assertIn('data-testid="legend-literature"><span class="tree-lit', self.page)
-        # every colour band shows all three shapes
-        self.assertIn('data-testid="legend-good"><span class="tree-dot mark-good"></span>'
-                      '<span class="tree-tri mark-good"></span><span class="tree-lit mark-good"></span>', self.page)
-        # and the page above it says how to become each
-        self.assertIn("Distinction expert", text_of(self.page[:self.page.index('data-testid="expertise-legend"')]))
+        # the colour bands share one continuous gradient bar instead of repeating shapes per colour
+        self.assertIn('data-testid="legend-not-yet"', self.page)
+        self.assertIn('data-testid="expertise-gradient"', self.page)
+        self.assertIn('linear-gradient(90deg, #ef4444 0%, #f97316 33%, #facc15 66%, #22c55e 100%)', self.page)
+        self.assertIn('data-testid="legend-good"', self.page)
+        self.assertNotIn('data-testid="legend-good"><span class="tree-dot mark-good">', self.page)
+        # the legend names the three roles concisely right above the colour key
+        legend_roles = text_of(self.page[self.page.index('data-testid="expertise-legend"'):self.page.index('data-testid="expertise-key"')])
+        self.assertIn("Distinction expert: tells them apart in Similarity and Odd One Out.", legend_roles)
 
     def test_the_profile_lists_both_kinds(self):
+        self.client.force_login(self.user)
         page = self.client.get(reverse("game_profile", args=[self.p.id])).content.decode()
 
         def chips(testid):
@@ -199,7 +204,8 @@ class TreeTests(ExpertCase):
                          "genera of Xyleborini species of Xyleborus subfamilies tribes of Scolytinae")
 
     def test_a_new_players_profile_has_neither_yet(self):
-        page = self.client.get(reverse("game_profile", args=[self.user.id])).content.decode()
+        newcomer = self.player("newcomer")
+        page = self.client.get(reverse("game_profile", args=[newcomer.id])).content.decode()
         self.assertIn("Not a naming expert in any group yet.", page)
         self.assertIn("Not a distinction expert in any group yet.", page)
         self.assertNotIn("proven expert", page)
@@ -261,8 +267,8 @@ class WordingTests(ExpertCase):
     def test_how_it_works_defines_both_kinds(self):
         faq = text_of(self.page("game_how").split('id="faq"')[1])
         self.assertIn("What is an expert? Expertise is earned one taxon at a time. A Naming expert names "
-                      "its beetles reliably, proven on checked beetles across most of its members", faq)
-        self.assertIn("A Distinction expert tells its beetles apart just as reliably but may not know their names; "
+                      "its beetles accurately, proven on checked beetles across most of its members", faq)
+        self.assertIn("A Distinction expert tells its beetles apart just as accurately but may not know their names; "
                       "it doesn’t unlock anything.", faq)
 
     def test_only_identification_experts_skip_review(self):

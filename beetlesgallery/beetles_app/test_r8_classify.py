@@ -171,10 +171,13 @@ class WheelZoomTests(SimpleTestCase):
 
 
 class CentredPageTests(SimpleTestCase):
-    def test_title_tool_and_about_share_one_aligned_column(self):
+    def test_title_and_tool_share_one_aligned_column_without_page_footer_about_section(self):
         self.assertIn('<div class="max-w-4xl">', TEMPLATE)
         self.assertIn('<div class="max-w-4xl flex flex-col gap-6">', TEMPLATE)
-        self.assertIn('<section class="max-w-3xl mt-12', TEMPLATE)
+        self.assertNotIn('<section class="max-w-3xl mt-12', TEMPLATE)
+        dlg_start = TEMPLATE.index('<dialog id="classify-info-dialog"')
+        dlg = TEMPLATE[dlg_start:TEMPLATE.index("</dialog>", dlg_start)]
+        self.assertIn('data-testid="ibbi-about"', dlg)
 
 
 class OnlyTheSliderBetweenPhotoAndPlotTests(PageCase):

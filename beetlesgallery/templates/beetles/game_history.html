@@ -64,7 +64,7 @@
       if (u.origin === location.origin && (u.protocol === "http:" || u.protocol === "https:")) location.href = u.href;
     }
   </script>
-  <div class="hidden sm:block mb-4 p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-4">
+  <div class="hidden sm:block mb-4 p-4 bg-gray-50 rounded-xl space-y-4">
     <div>
       <div class="card-label mb-2">Game mode</div>
       <nav class="hidden sm:flex flex-col gap-1 p-1 bg-gray-100 rounded-lg" aria-label="Game" data-testid="game-filter">
@@ -88,16 +88,16 @@
   </div>
   <div class="his-main">
   {% if sessions.paginator.count %}
-  <ul class="border border-gray-200 rounded-2xl divide-y divide-gray-100 overflow-hidden" data-testid="sessions">
+  <ul class="border-t border-b border-gray-200 divide-y divide-gray-100 overflow-hidden" data-testid="sessions">
     {% for r in sessions %}
     {% ifchanged r.finished_at|date:"Y-m-d" %}<li class="px-4 py-1.5 bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-500">{{ r.finished_at|date:"l, M j" }}</li>{% endifchanged %}
     <li>
       {% if r.review_url %}
-      <a href="{{ r.review_url }}" class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50">
+      <a href="{{ r.review_url }}" target="_blank" rel="noopener" class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50" data-testid="session-review-link">
         <span class="flex-1 min-w-0">
           <span class="block text-sm font-semibold text-gray-900">{{ r.labelled|digit_groups }} round{{ r.labelled|pluralize }}
             <span class="font-normal text-gray-500">&middot; {{ r.games_label }}</span></span>
-          <span class="block text-xs text-gray-500">{{ r.finished_at|date:"H:i" }}</span>
+          <span class="block text-xs text-gray-500 tabular-nums" data-testid="session-time">{% if r.started_at %}{% if r.started_at|date:"Y-m-d" != r.finished_at|date:"Y-m-d" %}{{ r.started_at|date:"M j H:i" }}{% else %}{{ r.started_at|date:"H:i" }}{% endif %} to {% endif %}{{ r.finished_at|date:"H:i" }}</span>
         </span>
         {# green for a gain, red for a loss, matching the round review's ticks (#his-points) #}
         <span class="text-sm font-semibold tabular-nums {% if r.points and r.points < 0 %}text-red-700{% elif r.points and r.points > 0 %}text-green-700{% else %}text-gray-900{% endif %}">{% with pts=r.points|default:0|floatformat:0 %}{% if pts != "0" and r.points and r.points > 0 %}+{% endif %}{{ pts }} {% if pts == "1" or pts == "-1" %}pt{% else %}pts{% endif %}{% endwith %}</span>
@@ -108,7 +108,7 @@
         <span class="flex-1 min-w-0">
           <span class="block text-sm font-semibold text-gray-900">{{ r.labelled|digit_groups }} round{{ r.labelled|pluralize }}
             <span class="font-normal text-gray-500">&middot; {{ r.games_label }}</span></span>
-          <span class="block text-xs text-gray-500">{{ r.finished_at|date:"H:i" }}</span>
+          <span class="block text-xs text-gray-500 tabular-nums" data-testid="session-time">{% if r.started_at %}{% if r.started_at|date:"Y-m-d" != r.finished_at|date:"Y-m-d" %}{{ r.started_at|date:"M j H:i" }}{% else %}{{ r.started_at|date:"H:i" }}{% endif %} to {% endif %}{{ r.finished_at|date:"H:i" }}</span>
         </span>
         <span class="text-sm font-semibold tabular-nums {% if r.points and r.points < 0 %}text-red-700{% elif r.points and r.points > 0 %}text-green-700{% else %}text-gray-900{% endif %}">{% with pts=r.points|default:0|floatformat:0 %}{% if pts != "0" and r.points and r.points > 0 %}+{% endif %}{{ pts }} {% if pts == "1" or pts == "-1" %}pt{% else %}pts{% endif %}{% endwith %}</span>
       </div>
@@ -118,7 +118,7 @@
       <ul class="px-4 pb-3 space-y-1" data-testid="round-rows">
         {% for row in r.review_rows %}
         <li class="rv-head" data-testid="round-row">
-          <span class="rv-verdict {{ row.verdict }}" aria-hidden="true"></span>
+          <span class="rv-verdict {{ row.verdict }}"{% if row.verdict_color %} style="background-color: {{ row.verdict_color }};"{% endif %} aria-hidden="true"></span>
           <span class="min-w-0">{{ row.headline }}</span>
           {% if show_game %}<span class="rv-pill">{{ row.game }}</span>{% endif %}
         </li>
@@ -133,7 +133,7 @@
             <ul class="mt-1 space-y-1" data-testid="extra-round-rows">
               {% for row in r.extra_rows %}
               <li class="rv-head" data-testid="extra-round-row">
-                <span class="rv-verdict {{ row.verdict }}" aria-hidden="true"></span>
+                <span class="rv-verdict {{ row.verdict }}"{% if row.verdict_color %} style="background-color: {{ row.verdict_color }};"{% endif %} aria-hidden="true"></span>
                 <span class="min-w-0">{{ row.headline }}</span>
                 {% if show_game %}<span class="rv-pill">{{ row.game }}</span>{% endif %}
               </li>
@@ -185,6 +185,7 @@
 {% block extra_js %}
 {% if tab == 'checked' and new_gain > 0 %}
 <canvas id="confetti" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:95"></canvas>
+<script>window.BEETLE_LOGO_URL = "{% static 'img/IMG_5557.PNG' %}";</script>
 <script src="{% static 'js/beetle_confetti.js' %}"></script>
 <script>window.addEventListener("load", () => window.beetleConfetti(document.getElementById("confetti"), "beetles"));</script>
 {% endif %}

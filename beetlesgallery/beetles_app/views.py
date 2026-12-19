@@ -1,5 +1,7 @@
 import os
+import re
 import mimetypes
+import tempfile
 import zipfile
 import uuid
 import json
@@ -9,8 +11,8 @@ from urllib.parse import urlsplit
 from beetlesgallery.tools import ibbi_models
 from datetime import date, timedelta
 
-from django.db.models import Q, F
-from django.utils import timezone
+from django.db.models import Exists, F, OuterRef, Q
+from django.utils import dateformat, timezone
 from django.utils.cache import patch_vary_headers
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.urls import reverse
@@ -27,6 +29,7 @@ from django.contrib.auth.views import LoginView as DjangoLoginView, LogoutView
 from django.contrib.auth.forms import AuthenticationForm
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
+from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.management import CommandError, call_command
 
@@ -38,7 +41,8 @@ from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_R
 from .csv_columns import modern_columns
 from .models import (
     Beetles, UploadBatch, DownloadJob, UpdateBatch, ImageAsset, ImageLock,
-    KnowledgeEdit, KnowledgeRelease, SpeciesFeaturedImage, live_featured_asset_id_for_species,
+    KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeRelease, SpeciesFeaturedImage,
+    live_featured_asset_id_for_species,
 )
 from .schema import REQUIRED_COLS, MAX_ROWS
 from .forms import TailwindUserCreationForm, PasswordChangeFormStyled, ValidSpeciesUploadForm, DescribedNamesUploadForm
@@ -285,7 +289,7 @@ class PostOnlyLogoutView(LogoutView):
 def landing(request):
     from django.core.cache import cache
 
-    stats_cache_key = "landing:stats:v1"
+    stats_cache_key = "landing:stats:v2"
     context = cache.get(stats_cache_key)
     if context is None:
         total_images = ImageAsset.objects.filter(is_deleted=False).count()
@@ -302,11 +306,43 @@ def landing(request):
                                            .distinct()\
                                            .count()
 
+        # Count active literature records and distinct backing publications consistently with the Taxonomy Browser
+        # (in_release=True covers both active release facts and active community-added facts; accepted removals excluded).
+        removed_fact_edits = KnowledgeEdit.objects.filter(
+            fact_id=OuterRef("pk"),
+            kind=KnowledgeEdit.Kind.REMOVE,
+            status=KnowledgeEdit.Status.ACCEPTED,
+        )
+        cited_records_count = KnowledgeFact.objects.filter(
+            ~Exists(removed_fact_edits),
+            in_release=True,
+        ).count()
+
+        if cited_records_count:
+            removed_evidence_fact_edits = KnowledgeEdit.objects.filter(
+                fact_id=OuterRef("fact_id"),
+                kind=KnowledgeEdit.Kind.REMOVE,
+                status=KnowledgeEdit.Status.ACCEPTED,
+            )
+            scientific_publications_count = (
+                KnowledgeEvidence.objects.filter(
+                    ~Exists(removed_evidence_fact_edits),
+                    fact__in_release=True,
+                )
+                .values("source_id")
+                .distinct()
+                .count()
+            )
+        else:
+            scientific_publications_count = 0
+
         context = {
             'total_images': total_images,
             'total_species': total_species,
             'total_genera': total_genera,
             'type_status_count': type_status_count,
+            'cited_records_count': cited_records_count,
+            'scientific_publications_count': scientific_publications_count,
         }
         cache.set(stats_cache_key, context, 60 * 10)
 
@@ -374,7 +410,30 @@ def _upload_return_target(request):
     return "data_management"
 
 
+def keep_messages_for_reload(view):
+    """
+    The uploads page sends these forms in the background (XMLHttpRequest) and then reloads itself. A background
+    request follows the view's redirect, and the page it fetches out of sight would use up the message the view
+    left ("Update file received", "Update rejected: ...") before the reload could show it. So a background send is
+    answered with {"reload": true} instead, and the messages are kept for the reloaded page. A form sent the normal
+    way (no JavaScript, or the admin tools pages) gets the view's own answer.
+    """
+    from functools import wraps
+
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        response = view(request, *args, **kwargs)
+        background = request.method == "POST" and request.headers.get("x-requested-with") == "XMLHttpRequest"
+        page = response.status_code == 200 and response.get("Content-Type", "").startswith("text/html")
+        if background and (response.status_code in (301, 302, 303) or page):
+            messages.get_messages(request).used = False   # a page rendered for it was never seen
+            return JsonResponse({"reload": True})
+        return response
+    return wrapped
+
+
 @area_required(UPLOAD)
+@keep_messages_for_reload
 def upload_file(request):
     back = _upload_return_target(request)
     if request.method != "POST":
@@ -473,7 +532,7 @@ def upload_file(request):
 
     errors = []
     try:
-        df = pd.read_csv(batch.file.path)
+        df = pd.read_csv(batch.file.path, dtype=str, keep_default_na=False)
         df.columns = modern_columns(df.columns)
     except Exception as e:
         batch.mark_rejected_and_move(f"Cannot open CSV: {e}")
@@ -1480,19 +1539,20 @@ def data_management(request):
     """Account -> My data: personal activity logs (downloads, image uploads, metadata updates)."""
     batches = UploadBatch.objects.filter(uploaded_by=request.user).order_by("-created_at")
     download_jobs = DownloadJob.objects.filter(requested_by=request.user).order_by("-created_at")
+    update_batches = UpdateBatch.objects.filter(uploaded_by=request.user).order_by("-created_at")
 
-    if has_area(request.user, UPLOAD) or has_area(request.user, UPDATE):
-        update_batches = UpdateBatch.objects.filter(uploaded_by=request.user).order_by("-created_at")
-    else:
-        update_batches = []
+    show_uploads = has_area(request.user, UPLOAD) or batches.exists()
+    show_updates = has_area(request.user, UPDATE) or update_batches.exists()
 
     return render(
         request,
         "beetles/data_management.html",
         {
-            "batches": batches,
+            "batches": batches if show_uploads else [],
             "download_jobs": download_jobs,
-            "update_batches": update_batches,
+            "update_batches": update_batches if show_updates else [],
+            "show_uploads": show_uploads,
+            "show_updates": show_updates,
         }
     )
 
@@ -1538,7 +1598,7 @@ def download_taxonomy_archive(request, ref_type, filename):
     archive_path = f"reference/archive/{ref_type}/{filename}"
 
     # Security: ensure filename doesn't contain path traversal
-    if '..' in filename or '/' in filename:
+    if '..' in filename or '/' in filename or '\\' in filename:
         raise Http404("Invalid filename")
 
     # Ensure file exists
@@ -1556,26 +1616,60 @@ def download_taxonomy_archive(request, ref_type, filename):
 
     return resp
 
-def keep_messages_for_reload(view):
-    """
-    The uploads page sends these forms in the background (XMLHttpRequest) and then reloads itself. A background
-    request follows the view's redirect, and the page it fetches out of sight would use up the message the view
-    left ("Update file received", "Update rejected: ...") before the reload could show it. So a background send is
-    answered with {"reload": true} instead, and the messages are kept for the reloaded page. A form sent the normal
-    way (no JavaScript, or the admin tools pages) gets the view's own answer.
-    """
-    from functools import wraps
+def _sanitize_archive_label(label: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", (label or "").strip()).strip("._-")
+    return cleaned[:60]
 
-    @wraps(view)
-    def wrapped(request, *args, **kwargs):
-        response = view(request, *args, **kwargs)
-        background = request.method == "POST" and request.headers.get("x-requested-with") == "XMLHttpRequest"
-        page = response.status_code == 200 and response.get("Content-Type", "").startswith("text/html")
-        if background and (response.status_code in (301, 302, 303) or page):
-            messages.get_messages(request).used = False   # a page rendered for it was never seen
-            return JsonResponse({"reload": True})
-        return response
-    return wrapped
+
+def _replace_taxonomy_reference(ref_type: str, storage_key: str, uploaded_file, label: str = "") -> str:
+    """
+    Stage an uploaded taxonomy reference CSV in a temporary file, run migrate_taxonomy_to_db
+    against it, and only after the rebuild succeeds archive the previous live file and replace storage_key.
+    """
+    from . import species_draft
+    from .models import Synonym, Taxon
+
+    previous_bytes = None
+    if default_storage.exists(storage_key):
+        with default_storage.open(storage_key, "rb") as fh:
+            previous_bytes = fh.read()
+    elif ref_type == "valid_species" and Taxon.objects.exists():
+        previous_bytes = species_draft.export_valid_species_csv()
+    elif ref_type == "described_names" and Synonym.objects.exists():
+        previous_bytes = species_draft.export_described_names_csv()
+
+    new_bytes = uploaded_file.read()
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="wb", suffix=".csv", delete=False) as tmp:
+            tmp.write(new_bytes)
+            tmp_path = tmp.name
+        cmd_kw = {"species": tmp_path} if ref_type == "valid_species" else {"synonyms": tmp_path}
+        call_command("migrate_taxonomy_to_db", **cmd_kw)
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+    archived_path = ""
+    if previous_bytes is not None:
+        now = timezone.now()
+        stamp = timezone.localtime(now).strftime("%Y%m%d_%H%M%S")
+        safe_label = _sanitize_archive_label(label)
+        base = f"{ref_type}_{stamp}_{safe_label}" if safe_label else f"{ref_type}_{stamp}"
+        archive_dir = f"reference/archive/{ref_type}"
+        archive_path = f"{archive_dir}/{base}.csv"
+        if default_storage.exists(archive_path):
+            archive_path = f"{archive_dir}/{base}_{now.microsecond:06d}.csv"
+        default_storage.save(archive_path, ContentFile(previous_bytes))
+        archived_path = archive_path
+
+    if default_storage.exists(storage_key):
+        default_storage.delete(storage_key)
+    default_storage.save(storage_key, ContentFile(new_bytes))
+    return archived_path
 
 
 @area_required(SPECIES)
@@ -1593,23 +1687,19 @@ def admin_valid_species(request):
                 return redirect("admin_valid_species")
 
             storage_key = getattr(settings, "VALID_SPECIES_PATH", "reference/valid_species.csv")
+            label = form.cleaned_data.get("label", "")
 
-            # Overwrite the existing file in storage
-            if default_storage.exists(storage_key):
-                default_storage.delete(storage_key)
-            default_storage.save(storage_key, uploaded_file)
-
-            # Synchronously trigger the ETL pipeline
+            # Validate & rebuild DB from a temporary staged file BEFORE archiving/replacing the live CSV
             try:
-                call_command('migrate_taxonomy_to_db')
+                _replace_taxonomy_reference("valid_species", storage_key, uploaded_file, label=label)
                 messages.success(request, "Accepted species uploaded: the taxonomy was successfully rebuilt and every beetle re-linked.")
             except CommandError as e:
                 # The command's own words for a file it refuses, e.g. "... The existing taxonomy was kept."
-                messages.error(request, f"File saved, but database rebuild failed: {e}")
+                messages.error(request, f"Upload rejected; database rebuild failed: {e}")
             except Exception:
                 # Anything else goes to the server log, not into the page (CodeQL py/stack-trace-exposure)
                 logger.exception("Taxonomy rebuild after a reference upload failed")
-                messages.error(request, "File saved, but database rebuild failed. The server log has the details.")
+                messages.error(request, "Upload rejected; database rebuild failed. The existing reference file was kept. The server log has the details.")
 
             return redirect("admin_valid_species")
         else:
@@ -1634,21 +1724,18 @@ def admin_described_names(request):
                 return redirect("admin_described_names")
 
             storage_key = getattr(settings, "DESCRIBED_NAMES_PATH", "reference/described_names.csv")
-
-            if default_storage.exists(storage_key):
-                default_storage.delete(storage_key)
-            default_storage.save(storage_key, uploaded_file)
+            label = form.cleaned_data.get("label", "")
 
             try:
-                call_command('migrate_taxonomy_to_db')
+                _replace_taxonomy_reference("described_names", storage_key, uploaded_file, label=label)
                 messages.success(request, "Synonyms and old names uploaded: the taxonomy was successfully rebuilt and every beetle re-linked.")
             except CommandError as e:
                 # The command's own words for a file it refuses, e.g. "... The existing taxonomy was kept."
-                messages.error(request, f"File saved, but database rebuild failed: {e}")
+                messages.error(request, f"Upload rejected; database rebuild failed: {e}")
             except Exception:
                 # Anything else goes to the server log, not into the page (CodeQL py/stack-trace-exposure)
                 logger.exception("Taxonomy rebuild after a reference upload failed")
-                messages.error(request, "File saved, but database rebuild failed. The server log has the details.")
+                messages.error(request, "Upload rejected; database rebuild failed. The existing reference file was kept. The server log has the details.")
 
             return redirect("admin_described_names")
         else:
@@ -1727,7 +1814,7 @@ def update_upload(request):
 
     errors = []
     try:
-        df = pd.read_csv(batch.file.path)
+        df = pd.read_csv(batch.file.path, dtype=str, keep_default_na=False)
         # normalize headers (strip whitespace and UTF-8 BOM)
         df.columns = modern_columns(df.columns)
     except Exception as e:
@@ -1748,7 +1835,7 @@ def update_upload(request):
 
     if "record_id" in cols:
         # light sanity: looks like UUIDs?
-        sample_ids = df["record_id"].dropna().astype(str).head(20).tolist()
+        sample_ids = [s for s in (str(v).strip() for v in df["record_id"].head(20).tolist()) if s]
         badly_formed = []
         for s in sample_ids:
             if str(s).strip().lower() == "new":
@@ -1917,17 +2004,15 @@ def _classifier_gallery_example_ids():
 
 
 def _asset_image_size(asset, image_bytes):
-    """Pixel dimensions of the image sent to IBBI-AI, so previews at another scale map boxes cleanly."""
-    if asset.image_width and asset.image_height:
-        return asset.image_width, asset.image_height
-    try:
-        import io
-        from PIL import Image
+    """Upright pixel dimensions of the image sent to IBBI-AI, so previews at another scale map boxes cleanly."""
+    from . import classify_assist
 
-        with Image.open(io.BytesIO(image_bytes)) as im:
-            return im.size
-    except Exception:
-        return None, None
+    w, h = classify_assist.upright_image_size(image_bytes)
+    if w and h:
+        return w, h
+    if asset is not None and asset.image_width and asset.image_height:
+        return asset.image_width, asset.image_height
+    return None, None
 
 
 def _classifier_examples(user=None):
@@ -2005,9 +2090,10 @@ def tool_classify(request):
                     data = classify_assist.call_classifier(image_bytes, os.path.basename(asset.image_file.name),
                                                            'image/jpeg', architecture, threshold)
                     data["saved"], data["attached"] = _keep_ai_suggestions(request, asset, data)
-                    w, h = _asset_image_size(asset, image_bytes)
-                    if w and h:
-                        data["image_width"], data["image_height"] = w, h
+                    if not (data.get("image_width") and data.get("image_height")):
+                        w, h = _asset_image_size(asset, image_bytes)
+                        if w and h:
+                            data["image_width"], data["image_height"] = w, h
                 elif example_asset is not None:
                     with example_asset.image_file.open('rb') as fh:
                         image_bytes = fh.read()
@@ -2015,9 +2101,10 @@ def tool_classify(request):
                                                            'image/jpeg', architecture, threshold)
                     # Gallery examples are never kept or saved back onto gallery records.
                     data["saved"] = classify_assist.OPTED_OUT
-                    w, h = _asset_image_size(example_asset, image_bytes)
-                    if w and h:
-                        data["image_width"], data["image_height"] = w, h
+                    if not (data.get("image_width") and data.get("image_height")):
+                        w, h = _asset_image_size(example_asset, image_bytes)
+                        if w and h:
+                            data["image_width"], data["image_height"] = w, h
                 else:
                     image_file = request.FILES['image']
                     image_bytes = image_file.read()
@@ -2026,6 +2113,10 @@ def tool_classify(request):
                     data = classify_assist.call_classifier(image_bytes, image_file.name, image_file.content_type,
                                                            architecture, threshold)
                     data["saved"] = _keep_classifier_image(request, image_bytes, image_file.name, data, ahead)
+                    if not (data.get("image_width") and data.get("image_height")):
+                        w, h = _asset_image_size(None, image_bytes)
+                        if w and h:
+                            data["image_width"], data["image_height"] = w, h
             except classify_assist.ClassifyTimeout:
                 # The one hint worth giving: the model is starting up. A fixed text, so nothing of the error leaks.
                 logger.warning("AI classification service timed out")
@@ -2056,10 +2147,19 @@ def tool_classify(request):
                     else "detector"
                 )
             )
-            # Only users allowed to flag images get roi_id for kept boxes on the AI page
+            # Only users allowed to flag images get roi_id for kept / existing ROIs on the AI page
             if example_asset is not None or not has_area(request.user, FLAG_IMAGES):
                 for det in data.get("detections") or []:
                     det.pop("roi_id", None)
+            else:
+                flag_asset = asset
+                if flag_asset is None and data.get("saved") == classify_assist.DUPLICATE:
+                    import hashlib
+
+                    digest = hashlib.sha256(image_bytes).hexdigest()
+                    flag_asset = ImageAsset.objects.filter(image_sha256=digest, is_deleted=False).first()
+                if flag_asset is not None:
+                    classify_assist.link_existing_rois(flag_asset, data)
             from . import taxon_links
             taxon_links.add_links(data)   # each name that is in our species list leads to it; never fails the answer
             return JsonResponse(data)
@@ -2096,6 +2196,24 @@ def tool_classify_warm(request):
     started = classify_assist.warm_up(request.POST.get("architecture"))
     return JsonResponse({"status": "warming" if started else "already_warming"})
 
+def _parse_uuid_param(raw, limit=50):
+    """Parse a comma-separated list of UUID strings from a query parameter safely."""
+    ids = []
+    if not raw:
+        return ids
+    for token in str(raw).split(","):
+        token = token.strip()
+        if not token:
+            continue
+        try:
+            ids.append(uuid.UUID(token))
+        except (ValueError, TypeError):
+            continue
+        if len(ids) >= limit:
+            break
+    return ids
+
+
 @area_required(MY_DATA, on_denied="json")
 def stream_updates(request):
     """
@@ -2103,20 +2221,24 @@ def stream_updates(request):
     Replaced SSE to prevent Gunicorn synchronous worker starvation.
     """
     FINAL_STATES = {
-        'imported', 'rejected', 'import_failed', 
-        'applied', 'apply_failed', 
-        'ready', 'failed', 'expired'
+        'imported', 'rejected', 'import_failed',
+        'applied', 'apply_failed',
+        'ready', 'failed', 'expired',
     }
 
     data = {}
     now = timezone.now()
-    recent_cutoff = now - timedelta(seconds=10)
+    recent_cutoff = now - timedelta(minutes=5)
+
+    tracked_downloads = _parse_uuid_param(request.GET.get("download_ids"))
+    tracked_uploads = _parse_uuid_param(request.GET.get("upload_ids"))
+    tracked_updates = _parse_uuid_param(request.GET.get("update_ids"))
 
     # --- A. DOWNLOAD JOBS ---
-    downloads = DownloadJob.objects.filter(requested_by=request.user).filter(
-        ~Q(status__in=FINAL_STATES) | 
-        Q(finished_at__gte=recent_cutoff)
-    ).order_by('-created_at')
+    dl_filter = ~Q(status__in=FINAL_STATES) | Q(finished_at__gte=recent_cutoff)
+    if tracked_downloads:
+        dl_filter |= Q(id__in=tracked_downloads)
+    downloads = DownloadJob.objects.filter(requested_by=request.user).filter(dl_filter).order_by('-created_at')
 
     for job in downloads:
         data[f"download_{job.id}"] = {
@@ -2124,14 +2246,15 @@ def stream_updates(request):
             "status_display": job.get_status_display(),
             "csv_url": job.csv_file.url if job.csv_file else None,
             "zip_url": job.zip_file.url if job.zip_file else None,
+            "expires_at": dateformat.format(timezone.localtime(job.expires_at), "M d, H:i") if job.expires_at else None,
             "error_message": job.error_message,
         }
 
     # --- B. UPLOAD BATCHES ---
-    uploads = UploadBatch.objects.filter(uploaded_by=request.user).filter(
-        ~Q(status__in=FINAL_STATES) | 
-        Q(updated_at__gte=recent_cutoff)
-    ).order_by('-created_at')
+    up_filter = ~Q(status__in=FINAL_STATES) | Q(updated_at__gte=recent_cutoff)
+    if tracked_uploads:
+        up_filter |= Q(id__in=tracked_uploads)
+    uploads = UploadBatch.objects.filter(uploaded_by=request.user).filter(up_filter).order_by('-created_at')
 
     for batch in uploads:
         data[f"upload_{batch.id}"] = {
@@ -2143,10 +2266,10 @@ def stream_updates(request):
 
     # --- C. UPDATE BATCHES ---
     if has_area(request.user, UPDATE):
-        updates = UpdateBatch.objects.filter(uploaded_by=request.user).filter(
-            ~Q(status__in=FINAL_STATES) | 
-            Q(updated_at__gte=recent_cutoff)
-        ).order_by('-created_at')
+        upd_filter = ~Q(status__in=FINAL_STATES) | Q(updated_at__gte=recent_cutoff)
+        if tracked_updates:
+            upd_filter |= Q(id__in=tracked_updates)
+        updates = UpdateBatch.objects.filter(uploaded_by=request.user).filter(upd_filter).order_by('-created_at')
 
         for batch in updates:
             data[f"update_{batch.id}"] = {

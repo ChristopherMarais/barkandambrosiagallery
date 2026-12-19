@@ -28,7 +28,7 @@
       <a href="#known" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Validated beetles</a>
       <a href="#unknown" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Unvalidated beetles</a>
       <a href="#naming" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Naming confidence</a>
-      <a href="#rating" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Reliability and experts</a>
+      <a href="#rating" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Accuracy and experts</a>
       <a href="#difficulty" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Difficulty</a>
       <a href="#distributions" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Distributions</a>
       <a href="#examples" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Examples</a>
@@ -43,7 +43,7 @@
       <option value="known">Validated beetles</option>
       <option value="unknown">Unvalidated beetles</option>
       <option value="naming">Naming confidence</option>
-      <option value="rating">Reliability and experts</option>
+      <option value="rating">Accuracy and experts</option>
       <option value="difficulty">Difficulty</option>
       <option value="distributions">Distributions</option>
       <option value="examples">Examples</option>
@@ -68,7 +68,7 @@
       <li><strong>The truth decides where we have it.</strong> On validated beetles answers are scored against the real name. Players are never told which beetles those are, so they have to try their best on every one.</li>
       <li><strong>Elsewhere, agreement with strong players.</strong> On unvalidated beetles an answer earns points only when players with a better record (or Naming experts, or a model proven in that group) agree. A rank they dispute takes points back from the rest of the answer, which never goes below zero there, and it earns less than on validated beetles.</li>
       <li><strong>Scores follow the truth over time.</strong> When a beetle is validated or its name corrected, every answer on it is re-scored, up or down: when the player leaves the game, every night, or with "Re-score everyone" below.</li>
-      <li><strong>Levels need reliability as well as points,</strong> so playing a lot is not enough to reach the top; being correct is.</li>
+      <li><strong>Levels need accuracy as well as points,</strong> so playing a lot is not enough to reach the top; being correct across enough checks is.</li>
     </ol>
     </div>
     </details>
@@ -279,17 +279,17 @@ answer = max(0, Σ points)   (Naming answers then × weight {{ v.GAME_POINTS_CLA
   <section id="rating" class="mb-4 scroll-mt-16">
     <details class="group border-b border-gray-200 pb-4">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-2 [&::-webkit-details-marker]:hidden">
-      <h2 class="text-xl font-semibold text-gray-900">Reliability, levels and experts</h2>
+      <h2 class="text-xl font-semibold text-gray-900">Accuracy, levels and experts</h2>
       <i class="fi fi-rr-angle-small-down text-xl text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
     </summary>
     <div class="mt-2 space-y-3 text-gray-700">
     <ul class="list-disc pl-5 text-sm space-y-1">
-      <li><b>Reliability (rating)</b> is the lower end of a Wilson interval on how often the player is correct, rank by rank, the first time they see each validated beetle. A few lucky answers don't make anyone an authority: the rating rises only with many correct answers. A Find Them All grid counts once, as correct only when perfect.</li>
-      <li><b>Levels</b> need points <em>and</em> a rating (none at levels 1–2, 35% at 3, rising to 92% at the top), so the top levels are kept only while answers stay good.</li>
-      <li><b>Naming experts</b> in a taxon have named {{ v.GAME_TRUST_IMAGES_PER_SPECIES }} validated images each of at least {{ v.GAME_TRUST_CHILDREN_SHARE|floatformat:"-2" }} of its members (a genus's species, a tribe's genera, a subfamily's tribes; at least {{ v.GAME_TRUST_MIN_JUDGED }} answers in all) and been correct at least {{ v.GAME_TRUST_MIN_ACCURACY|floatformat:"-2" }} of the time, and are among the top {{ v.GAME_EXPERT_PERCENTILE|floatformat:"-2" }} of players by rating. Naming counts Naming answers and Find Them All grids: a member tapped is a correct name for its taxon, a wrong tap or a member left out a wrong one, and a grid counts once per taxon it showed, each beetle once per rank. Their agreeing labels go to curators as trusted suggestions; when two such experts agree on a beetle with no name, it is written in as an Expert ID, still unvalidated for a curator to confirm.</li>
+      <li><b>Accuracy and internal rating:</b> players see their raw accuracy (share of checked answers correct, rank by rank, the first time they see each validated beetle; a Find Them All grid counts once, as correct only when perfect). In the background, consensus judging, vote weighting, and expert ranking use the lower end of a Wilson confidence interval (<code>rating</code>) so a few lucky answers never make anyone an authority.</li>
+      <li><b>Levels</b> need points, accuracy, and a minimum number of checked answers (none at levels 1 and 2, 50% across 10+ checks at level 3, rising to 95% across 150+ checks at the top), so higher levels are kept only while answers stay accurate.</li>
+      <li><b>Naming experts</b> in a taxon have named {{ v.GAME_TRUST_IMAGES_PER_SPECIES }} validated images each of at least {{ v.GAME_TRUST_CHILDREN_SHARE|floatformat:"-2" }} of its members (a genus's species, a tribe's genera, a subfamily's tribes; at least {{ v.GAME_TRUST_MIN_JUDGED }} answers in all) and been correct at least {{ v.GAME_TRUST_MIN_ACCURACY|floatformat:"-2" }} of the time, and are among the top {{ v.GAME_EXPERT_PERCENTILE|floatformat:"-2" }} of players by internal Wilson rating. Naming counts Naming answers and Find Them All grids: a member tapped is a correct name for its taxon, a wrong tap or a member left out a wrong one, and a grid counts once per taxon it showed, each beetle once per rank. Their agreeing labels go to curators as trusted suggestions; when two such experts agree on a beetle with no name, it is written in as an Expert ID, still unvalidated for a curator to confirm.</li>
       <li><b>Distinction experts</b> reach the same coverage and accuracy telling a taxon's members apart in Similarity and Odd One Out (each judged answer covers the members it showed). It is shown on their expertise tree and profile only: it never makes a label trusted, weighs as a judge or writes anything in.</li>
       <li><b>Literature experts and proven readers</b> earn status strictly from source-shown Fact Check reading checks (memory recall is excluded): proven readers have at least {{ v.GAME_TRUST_MIN_JUDGED }} reading checks at {{ v.GAME_TRUST_MIN_ACCURACY|floatformat:"-2" }} accuracy, and Literature experts in a group also have at least {{ v.GAME_LIT_EXPERT_MIN_CHECKED }} sources checked and {{ v.GAME_LIT_EXPERT_MIN_JUDGED }} reading checks there, carrying 2.0x consensus weight.</li>
-      <li><b>Proven Aspect players</b> reach at least {{ v.GAME_ORIENT_PROVEN_MIN_CHECKS }} known-aspect checks at {{ v.GAME_ORIENT_PROVEN_ACCURACY|floatformat:"-2" }} accuracy; {{ v.GAME_ORIENT_MIN_AGREE }} reliable players at {{ v.GAME_ORIENT_MIN_SUPPORT|floatformat:"-2" }} support settle Aspect proposals, and {{ v.GAME_AUTO_APPLY_MIN_EXPERTS }} unanimous proven players trigger automatic Aspect updates (isolated from Naming and Distinction).</li>
+      <li><b>Proven Aspect players</b> reach at least {{ v.GAME_ORIENT_PROVEN_MIN_CHECKS }} known-aspect checks at {{ v.GAME_ORIENT_PROVEN_ACCURACY|floatformat:"-2" }} accuracy; {{ v.GAME_ORIENT_MIN_AGREE }} accurate players at {{ v.GAME_ORIENT_MIN_SUPPORT|floatformat:"-2" }} support settle Aspect proposals, and {{ v.GAME_AUTO_APPLY_MIN_EXPERTS }} unanimous proven players trigger automatic Aspect updates (isolated from Naming and Distinction).</li>
       <li><b>Proven Morphology annotators</b> reach at least {{ v.GAME_MORPH_PROVEN_MIN_CHECKS }} verified checks at {{ v.GAME_MORPH_PROVEN_ACCURACY|floatformat:"-2" }} accuracy across Morphology Map and Morphology Picker combined; {{ v.GAME_MORPH_MIN_PLAYERS }} proven annotators at {{ v.GAME_MORPH_CONSENSUS_SHARE|floatformat:"-2" }} agreement settle spatial landmarks (isolated from Naming, Distinction, and Literature).</li>
     </ul>
     </div>
@@ -311,7 +311,7 @@ in Naming and Similarity, over the player's last {{ v.GAME_DIFFICULTY_RECENT }} 
   share correct &lt; {{ v.GAME_DIFFICULTY_EASE_BELOW|floatformat:"-2" }}   target − {{ v.GAME_DIFFICULTY_EASE|floatformat:"-2" }}   (never below 0.05)
   share correct &gt; {{ v.GAME_DIFFICULTY_PUSH_ABOVE|floatformat:"-2" }}   target + {{ v.GAME_DIFFICULTY_PUSH|floatformat:"-2" }}   (never above max)
 start = {{ v.GAME_DIFFICULTY_START|floatformat:"-3" }}   per_batch = {{ v.GAME_DIFFICULTY_PER_ROUND|floatformat:"-3" }}   skill_weight = {{ v.GAME_DIFFICULTY_SKILL_WEIGHT|floatformat:"-2" }}   max = {{ v.GAME_DIFFICULTY_MAX|floatformat:"-2" }}</pre>
-      <p class="text-sm mt-2">The rating moves slowly; the recent answers react within a few batches, so a player who struggles gets a breather and one who is doing well keeps being stretched. Across every game mode (Naming, Similarity, Aspect, Morphology, and Fact Check), known calibration checks step down from {% widthratio v.GAME_CHECK_RATIO_NEW 1 100 %}% while calibrating to {% widthratio v.GAME_CHECK_RATIO_KNOWN 1 100 %}% once reliable, and to {% widthratio v.GAME_CHECK_RATIO_EXPERT 1 100 %}% for proven experts so most of their effort goes into open scientific data.</p>
+      <p class="text-sm mt-2">The rating moves slowly; the recent answers react within a few batches, so a player who struggles gets a breather and one who is doing well keeps being stretched. Across every game mode (Naming, Similarity, Aspect, Morphology, and Fact Check), known calibration checks step down from {% widthratio v.GAME_CHECK_RATIO_NEW 1 100 %}% while calibrating to {% widthratio v.GAME_CHECK_RATIO_KNOWN 1 100 %}% once calibrated, and to {% widthratio v.GAME_CHECK_RATIO_EXPERT 1 100 %}% for proven experts so most of their effort goes into open scientific data.</p>
     </div>
     <div class="pt-2">
       <h3 class="font-semibold text-gray-900 mb-1">What they are worth (Naming and Similarity)</h3>
@@ -358,7 +358,7 @@ gain × m,   loss (skips too) × (2 − m)                       the point for t
         {% endfor %}
       </div>
       <div class="card" data-testid="dist-ratings">
-        <h3 class="font-semibold text-gray-900 mb-2">Players' reliability (rating)</h3>
+        <h3 class="font-semibold text-gray-900 mb-2">Players' internal rating (Wilson lower bound)</h3>
         {% if distributions.ratings.total %}
         <p class="text-xs text-gray-500 mb-1">{{ distributions.ratings.total|digit_groups }} players with answers on validated beetles</p>
         <div class="h-14 flex items-end gap-0.5" aria-hidden="true">{% for b in distributions.ratings.bars %}<div class="flex-1 rounded-t bg-gray-400" style="height: {{ b.height }}%; min-height: 1px" title="{{ b.count|digit_groups_text }}"></div>{% endfor %}</div>
