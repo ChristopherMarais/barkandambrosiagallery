@@ -808,3 +808,28 @@ class BulkValidateImageDetailTests(PageBehaviourCase):
         caption_start = html.index('data-testid="bulk-caption"', thumb_start)
         self.assertLess(thumb_start, pick_start)
         self.assertLess(pick_start, caption_start)
+
+    def test_filter_drawer_stacks_above_card_checkboxes_and_sticky_bar(self):
+        self.client.force_login(self.checker)
+        html = self.client.get(reverse("bulk_validate"), {"ssr": "1"}).content.decode()
+        panel_line = html[html.index('id="bulk-filters-panel"'):]
+        panel_line = panel_line[:panel_line.index(">")]
+        self.assertIn("z-30", panel_line)
+        self.assertNotIn("z-10", panel_line)
+
+        sticky_line = html[html.index('data-testid="bulk-sticky-bar"') - 160:html.index('data-testid="bulk-sticky-bar"')]
+        self.assertIn("z-20", sticky_line)
+
+        pick_css = html[html.index(".bv-pick-badge {"):]
+        pick_css = pick_css[:pick_css.index("}")]
+        self.assertIn("z-index: 10;", pick_css)
+
+        lock_css = html[html.index(".bv-lock-badge {"):]
+        lock_css = lock_css[:lock_css.index("}")]
+        self.assertIn("z-index: 10;", lock_css)
+
+        # Keep Image Browser's filter drawer aligned at z-30 too
+        browser_html = self.client.get(reverse("beetles_image_browser")).content.decode()
+        adv_line = browser_html[browser_html.index('id="advanced-filters"'):]
+        adv_line = adv_line[:adv_line.index(">")]
+        self.assertIn("z-30", adv_line)
