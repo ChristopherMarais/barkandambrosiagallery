@@ -64,7 +64,7 @@
       if (u.origin === location.origin && (u.protocol === "http:" || u.protocol === "https:")) location.href = u.href;
     }
   </script>
-  <div class="hidden sm:block mb-4 p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-4">
+  <div class="hidden sm:block mb-4 p-4 bg-gray-50 rounded-xl space-y-4">
     <div>
       <div class="card-label mb-2">Game mode</div>
       <nav class="hidden sm:flex flex-col gap-1 p-1 bg-gray-100 rounded-lg" aria-label="Game" data-testid="game-filter">
@@ -88,7 +88,7 @@
   </div>
   <div class="his-main">
   {% if sessions.paginator.count %}
-  <ul class="border border-gray-200 rounded-2xl divide-y divide-gray-100 overflow-hidden" data-testid="sessions">
+  <ul class="border-t border-b border-gray-200 divide-y divide-gray-100 overflow-hidden" data-testid="sessions">
     {% for r in sessions %}
     {% ifchanged r.finished_at|date:"Y-m-d" %}<li class="px-4 py-1.5 bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-500">{{ r.finished_at|date:"l, M j" }}</li>{% endifchanged %}
     <li>

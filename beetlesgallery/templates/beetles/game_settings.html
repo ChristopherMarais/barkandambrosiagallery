@@ -36,7 +36,7 @@
     </div>
   </div>
 
-  <details class="mb-8 p-4 text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-lg" data-testid="expert-backed-help">
+  <details class="mb-8 p-4 text-sm text-gray-600 bg-gray-50 rounded-xl" data-testid="expert-backed-help">
     <summary class="cursor-pointer font-semibold text-gray-800">How labels become expert-backed</summary>
     <p class="mt-2">
       A player is a Naming expert at a rank within a taxon (species within a genus, genus within a tribe, tribe within a subfamily,
@@ -68,14 +68,14 @@
   {% endif %}
   <div class="space-y-2 mb-10" data-testid="reports-cards">
     {% for r in open_reports %}
-    <div class="p-3 border border-gray-200 rounded-lg">
+    <div class="p-3 bg-gray-50 rounded-xl">
       <div class="flex items-baseline gap-2">
         {% if areas.boxes %}<a class="font-mono text-xs text-gray-900 underline hover:text-gray-600" href="{% url 'tool_annotate' %}?image={{ r.roi.image_asset_id }}&roi={{ r.roi.id }}">{{ r.roi.id|stringformat:"s"|slice:":8" }}</a>{% else %}<span class="font-mono text-xs text-gray-700">{{ r.roi.id|stringformat:"s"|slice:":8" }}</span>{% endif %}
         <span class="text-sm text-gray-700">{{ r.roi.taxon.scientific_name|default:"—" }}</span>
       </div>
       {% if r.was_validated %}<div class="text-[10px] text-green-700">was validated</div>{% endif %}
       <p class="mt-1.5 text-sm text-gray-800">{{ r.get_reason_display }}{% if r.note %}<span class="block mt-0.5 text-xs text-gray-500">&ldquo;{{ r.note }}&rdquo;</span>{% endif %}</p>
-      <div class="mt-2 pt-2 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
+      <div class="mt-2 pt-2 border-t border-gray-200 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
         <span>{{ r.reporter.username }} &middot; {{ r.created_at|date:"M j" }}</span>
         {% if areas.boxes %}<a class="text-gray-900 underline hover:text-gray-600" href="{% url 'tool_annotate' %}?image={{ r.roi.image_asset_id }}&roi={{ r.roi.id }}">Open in annotator</a>{% endif %}
       </div>
@@ -90,7 +90,7 @@
   <details class="group mb-8" data-testid="section" id="players" {% if request.GET.players_page or request.GET.players_sort %}open{% endif %}>
   <summary class="cursor-pointer list-none flex items-center gap-2 mb-2"><i class="fi fi-rr-angle-small-right group-open:rotate-90 transition-transform text-gray-400"></i><h3 class="inline text-lg font-semibold text-gray-900">Players <span class="text-sm font-normal text-gray-500">({{ players.paginator.count|digit_groups }})</span></h3></summary>
   <p class="text-xs text-gray-500 mb-3">Correct / judged per rank on validated items. Click a player for their full report.</p>
-  <div class="table-scroll border border-gray-200 rounded-lg mb-10">
+  <div class="table-scroll border-t border-b border-gray-200 mb-10">
     <table class="w-full text-sm whitespace-nowrap">
       <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
         <tr>
@@ -148,7 +148,7 @@
     Percent = the winning name's share of the weighted vote; <i class="fi fi-rr-shield-check text-green-700"></i> = expert-backed.
     Most answered first unless you sort by a column; the CSV has all of them.
   </p>
-  <div class="table-scroll border border-gray-200 rounded-lg">
+  <div class="table-scroll border-t border-b border-gray-200">
     <table class="w-full text-sm whitespace-nowrap">
       <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
         <tr>
@@ -186,7 +186,7 @@
   </p>
 
   <h4 class="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">Pending aspect proposals</h4>
-  <div class="table-scroll border border-gray-200 rounded-lg mb-6" data-testid="orient-proposals-table">
+  <div class="table-scroll border-t border-b border-gray-200 mb-6" data-testid="orient-proposals-table">
     <table class="w-full text-sm whitespace-nowrap">
       <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
         <tr>
@@ -215,7 +215,7 @@
   {% include "beetles/includes/pager.html" with page=orient_proposals param="orient_page" anchor="orientation" %}
 
   <h4 class="text-xs font-semibold uppercase tracking-wider text-gray-500 mt-4 mb-2">Applied aspects</h4>
-  <div class="table-scroll border border-gray-200 rounded-lg" data-testid="orient-applied-table">
+  <div class="table-scroll border-t border-b border-gray-200" data-testid="orient-applied-table">
     <table class="w-full text-sm whitespace-nowrap">
       <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
         <tr>
@@ -264,7 +264,7 @@
 
   <div class="space-y-2">
     {% for row in rows %}
-    <form method="post" action="{% url 'game_settings' %}" id="p{{ row.user.id }}" class="p-3 border border-gray-200 rounded-2xl bg-white scroll-mt-4" data-testid="unlock-row">
+    <form method="post" action="{% url 'game_settings' %}" id="p{{ row.user.id }}" class="p-3 bg-gray-50 rounded-xl scroll-mt-4" data-testid="unlock-row">
       {% csrf_token %}
       <input type="hidden" name="player" value="{{ row.user.id }}">
       <input type="hidden" name="back" value="{{ request.GET.urlencode }}">
@@ -307,7 +307,7 @@
     </div>
 
     <h3 class="text-lg font-semibold text-gray-900 mb-2">How each game mode feeds expertise</h3>
-    <div class="table-scroll border border-gray-200 rounded-lg mb-8">
+    <div class="table-scroll border-t border-b border-gray-200 mb-8">
       <table class="table-cards w-full text-sm" data-testid="settings-expertise-systems">
         <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
           <tr>
@@ -389,7 +389,7 @@
     <p class="text-xs text-gray-500 mb-3">
       Cross-mode qualifications, verified checks, and accuracy for every active player, ordered by total qualifications then judged checks.
     </p>
-    <div class="table-scroll border border-gray-200 rounded-lg">
+    <div class="table-scroll border-t border-b border-gray-200">
       <table class="w-full text-sm whitespace-nowrap" data-testid="settings-expertise-players">
         <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
           <tr>

@@ -31,8 +31,9 @@ class SettingsPolishTests(GameCase):
 
     def test_the_expert_backed_explanation_starts_collapsed(self):
         page = self.page()
-        start = page.index('<details class="mb-8 p-4 text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-lg" data-testid="expert-backed-help">')
-        opening_tag = page[start:page.index(">", start) + 1]
+        mark = page.index('data-testid="expert-backed-help"')
+        start = page.rindex("<details", 0, mark)
+        opening_tag = page[start:page.index(">", mark) + 1]
         self.assertNotIn("open", opening_tag)
 
     def test_the_section_nav_looks_like_tabs(self):
