@@ -895,7 +895,7 @@ const flush = () => new Promise((r) => setImmediate(() => setImmediate(() => set
         # 1. All 4 ranks enabled & searchable from the start
         self.assertEqual(out["initialFindable"], {"subfamily": True, "tribe": True, "genus": True, "species": True})
         self.assertEqual(out["initialDisabled"], {"subfamily": False, "tribe": False, "genus": False, "species": False})
-        self.assertEqual(out["initialHint"], "Pick any rank")
+        self.assertEqual(out["initialHint"], "Pick any rank.")
 
         # 2. Species homonyms show genus & picking unambiguously auto-fills all parent ranks
         self.assertEqual(out["homonymLabels"], ["Platypus affinis", "Xyleborus affinis"])
