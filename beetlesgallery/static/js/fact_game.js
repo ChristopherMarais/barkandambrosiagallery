@@ -28,17 +28,12 @@
             return;
         }
         var style = form.getAttribute ? (form.getAttribute("data-fg-style") || "") : "";
-        var hasPick = Boolean(form.querySelector("input[name='pick']:checked"));
-        if (hasPick) {
-            hint.classList.add("is-hidden");
-            return;
-        }
         if (style === "recall") {
-            hint.textContent = "Pick yes or no";
+            hint.textContent = "Pick yes or no.";
         } else if (needsSourceOpen(form)) {
-            hint.textContent = "Open the source, then pick one";
+            hint.textContent = "Open the source, then pick one.";
         } else {
-            hint.textContent = "Pick one";
+            hint.textContent = "Pick one.";
         }
         hint.classList.remove("is-hidden");
     }

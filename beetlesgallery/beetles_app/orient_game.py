@@ -39,9 +39,9 @@ class Locked(Exception):
 
 def playable_orient_rois():
     """
-    All live, non-deleted boxed specimen ROIs with a live image file and no open GameReport.
-    Unlike game.playable_rois(), specimen-label photos ARE included so players can classify
-    them as "Specimen label" (helping keep them out of species-ID games).
+    All live, non-deleted boxed beetle ROIs with a live image file and no open GameReport.
+    Known specimen-label and non-beetle ROIs are excluded; players use Flag to report any
+    non-beetle photo they encounter.
     """
     return (
         Beetles.objects.filter(
@@ -55,6 +55,9 @@ def playable_orient_rois():
         )
         .exclude(image_asset__image_file="")
         .exclude(image_asset__image_file__isnull=True)
+        .exclude(game.LABEL_PHOTO)
+        .exclude(aspect__icontains="not a beetle")
+        .exclude(aspect__icontains="not_a_beetle")
         .filter(~game.reported())
     )
 
@@ -156,7 +159,7 @@ def _pick_gold_check(player, exclude_ids=None, target_difficulty=None):
         valid = []
         for roi in _sample_from_qs(qs.select_related("image_asset", "taxon"), limit=40):
             canon = rules.canonical_orientation(roi.aspect)
-            if canon and rules.is_propagatable(canon):
+            if canon and rules.is_propagatable(canon) and canon not in rules.NON_BEETLE_KEYS:
                 valid.append((roi, canon))
         if valid:
             if target_difficulty is not None and len(valid) > 1:
@@ -210,7 +213,13 @@ def _pick_unlabeled(player, exclude_ids=None, target_difficulty=None):
         if unsettled:
             chosen = _choose_roi([rois_map[rid] for rid in unsettled[:15]])
             return chosen, OrientGameAnswer.Kind.OPEN, ""
-        settled = [rid for rid in in_progress_ids if rid in rois_map and verdicts.get(rid) and verdicts[rid].settled]
+        settled = [
+            rid for rid in in_progress_ids
+            if rid in rois_map
+            and verdicts.get(rid)
+            and verdicts[rid].settled
+            and verdicts[rid].aspect not in rules.NON_BEETLE_KEYS
+        ]
         if settled:
             chosen = _choose_roi([rois_map[rid] for rid in settled[:15]])
             return chosen, OrientGameAnswer.Kind.SETTLED, verdicts[chosen.id].aspect
@@ -263,7 +272,10 @@ def next_question(player, *, exclude_ids=None):
             .first()
         )
         if pending is not None:
-            still_live = playable_orient_rois().filter(pk=pending.beetle_id).exists()
+            still_live = (
+                pending.expected not in rules.NON_BEETLE_KEYS
+                and playable_orient_rois().filter(pk=pending.beetle_id).exists()
+            )
             if still_live and (not exclude_ids or pending.beetle_id not in exclude_ids):
                 _prepare_crops(pending.beetle, info)
                 return pending
@@ -411,7 +423,7 @@ def answer(player, row_id, choice, seconds=None):
     Returns ``(row, fresh)``.
     """
     clean_choice = rules.normalize_choice(choice)
-    if not clean_choice:
+    if not clean_choice or clean_choice not in rules.PLAYABLE_CHOICES:
         raise Refused("Unknown aspect choice.")
 
     pts_cfg = orient_game_scores.point_values()
@@ -549,7 +561,7 @@ def result(row, *, info=None):
             headline = f"Correct · {choice_label}"
             detail = (
                 "Matches the recorded non-beetle label."
-                if expected_key == "label"
+                if expected_key in rules.NON_BEETLE_KEYS
                 else f"Matches the recorded {expected_label.lower()} view."
             )
     elif verdict == "partly":
@@ -589,7 +601,7 @@ def result(row, *, info=None):
             detail = f"First vote on this photo. You earn a {bonus_text} bonus once other players agree with your pick."
 
     taxon = roi.taxon if roi else None
-    taxonomy = None if expected_key == "label" else game_taxonomy.roi_taxonomy(roi, player_id=row.player_id)
+    taxonomy = None if expected_key in rules.NON_BEETLE_KEYS else game_taxonomy.roi_taxonomy(roi, player_id=row.player_id)
     species_name = (
         (taxonomy["species"] or taxonomy["genus"])
         if taxonomy

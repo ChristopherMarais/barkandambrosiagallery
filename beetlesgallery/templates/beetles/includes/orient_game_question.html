@@ -62,6 +62,7 @@
       {% if note %}<p class="og-note" role="status">{{ note }}</p>{% endif %}
       <p class="og-error" data-og-error role="alert" hidden></p>
       <p class="og-prompt">Which aspect is shown?</p>
+      <p class="og-submit-hint" data-og-submit-hint data-testid="og-submit-hint">Pick up to 3 angles.</p>
 
       <div class="og-orient-menu" data-testid="og-orient-menu">
         <div class="og-choices" role="group" aria-label="Aspect choices" data-testid="og-choices">
@@ -105,7 +106,6 @@
       </div>
     </div>
 
-    <p class="og-submit-hint" data-og-submit-hint data-testid="og-submit-hint">Pick 1 to 3 angles</p>
     <div class="og-panel-foot og-actions-bar">
       <button type="button" class="btn-secondary og-skip-btn" data-choice="skip" data-testid="og-skip-btn" title="Skip (X)">
         <span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd>

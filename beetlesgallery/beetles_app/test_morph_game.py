@@ -1681,7 +1681,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         card = res_next.json()["card"]
 
         # Clean single-step Locate prompt with indefinite article ("an elytral declivity"), zero Step 2 / binary verify
-        self.assertIn("Tap an", card)
+        self.assertIn("Tap/click an", card)
         self.assertIn('data-testid="mg-pin-prompt"', card)
         self.assertIn('name="pick" value="pin"', card)
         self.assertIn('data-testid="mg-not-visible"', card)
@@ -1780,13 +1780,14 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         self.assertNotContains(res_page, "&mdash;")
         self.assertNotContains(res_page, "\u2014")
 
-        # Locate question card: clickable term + upright info icon, JSON payload, desktop .kbd caps, ZERO inline definition text
+        # Locate question card: clickable term word opens definitions modal (redundant inline info icon removed)
         res_loc = self.client.post(reverse("morph_game_next"), {"submode": "locate", "region": "thorax"})
         self.assertEqual(res_loc.status_code, 200)
         loc_html = res_loc.json()["card"]
-        self.assertIn("Tap a", loc_html)
+        self.assertIn("Tap/click a", loc_html)
         self.assertIn('data-testid="mg-term-word"', loc_html)
-        self.assertIn('data-testid="mg-term-info-btn"', loc_html)
+        self.assertIn('title="Click for morphology definition (I)"', loc_html)
+        self.assertNotIn('data-testid="mg-term-info-btn"', loc_html)
         self.assertIn("data-mg-terms-open", loc_html)
         for cap in ('<kbd class="kbd" aria-hidden="true">Enter</kbd>', '<kbd class="kbd" aria-hidden="true">N</kbd>', '<kbd class="kbd" aria-hidden="true">X</kbd>', '<kbd class="kbd" aria-hidden="true">L</kbd>', '<kbd class="kbd" aria-hidden="true">Q</kbd>', '<kbd class="kbd" aria-hidden="true">R</kbd>'):
             self.assertIn(cap, loc_html)
@@ -1801,7 +1802,8 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         res_match = self.client.post(reverse("morph_game_next"), {"submode": "match", "region": "thorax"})
         self.assertEqual(res_match.status_code, 200)
         match_html = res_match.json()["card"]
-        self.assertIn('data-testid="mg-term-info-btn"', match_html)
+        self.assertIn('data-testid="mg-term-word"', match_html)
+        self.assertNotIn('data-testid="mg-term-info-btn"', match_html)
         for digit in ("1", "2", "3", "4"):
             self.assertIn(f'<kbd class="kbd" aria-hidden="true">{digit}</kbd>', match_html)
         match_terms, match_visible = extract_terms_and_visible_html(match_html)
@@ -1816,7 +1818,8 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         res_ans = self.client.post(reverse("morph_game_answer"), {"id": str(pending.pk), "pick": "slot:0"})
         self.assertEqual(res_ans.status_code, 200)
         ans_html = res_ans.json()["card"]
-        self.assertIn('data-testid="mg-term-info-btn"', ans_html)
+        self.assertIn('data-testid="mg-term-word"', ans_html)
+        self.assertNotIn('data-testid="mg-term-info-btn"', ans_html)
         self.assertIn('<kbd class="kbd" aria-hidden="true">Enter</kbd>', ans_html)
         ans_terms, ans_visible = extract_terms_and_visible_html(ans_html)
         self.assertTrue(len(ans_terms) >= 1)

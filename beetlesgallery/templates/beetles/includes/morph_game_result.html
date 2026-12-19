@@ -43,16 +43,10 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
             &middot;
             {% if terms %}
             <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
+              title="Click for morphology definition (I)"
               aria-haspopup="dialog" aria-controls="mg-term-dialog">{{ part_label }}</button>
             {% else %}
             {{ part_label }}
-            {% endif %}
-            {% if terms %}
-            <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
-              title="What do these morphology terms mean? (I)" aria-label="Morphology term meanings"
-              aria-haspopup="dialog" aria-controls="mg-term-dialog">
-              <i class="fi fi-rr-info" aria-hidden="true"></i>
-            </button>
             {% endif %}
           {% endif %}
         </span>
@@ -64,6 +58,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
         <div class="mg-trait-chip">
           {% if terms %}
           <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
+            title="Click for morphology definition (I)"
             aria-haspopup="dialog" aria-controls="mg-term-dialog">{% if trait_title %}{{ trait_title }}{% else %}{{ part_label|capfirst }}{% if character_label and character_label != part_label %} &middot; {{ character_label }}{% endif %}: {{ recorded_state }}{% endif %}</button>
           {% elif trait_title %}
             {{ trait_title }}
@@ -71,13 +66,6 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
             {{ part_label|capfirst }}{% if character_label and character_label != part_label %} &middot; {{ character_label }}{% endif %}: {{ recorded_state }}
           {% endif %}
         </div>
-        {% if terms %}
-        <button type="button" class="mg-term-info-btn hit-area" data-mg-terms-open data-testid="mg-term-info-btn"
-          title="What do these morphology terms mean? (I)" aria-label="Morphology term meanings"
-          aria-haspopup="dialog" aria-controls="mg-term-dialog">
-          <i class="fi fi-rr-info" aria-hidden="true"></i>
-        </button>
-        {% endif %}
       </div>
       {% endif %}
     </div>

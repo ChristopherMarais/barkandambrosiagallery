@@ -318,7 +318,7 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
         self.assertIn('data-testid="og-orient-menu"', standalone)
         self.assertNotIn('data-testid="og-tilted-toggle"', standalone)
         self.assertNotIn('role="switch"', standalone)
-        self.assertIn("Pick 1 to 3 angles", standalone)
+        self.assertIn("Pick up to 3 angles.", standalone)
         self.assertNotIn('data-testid="og-choice-tilted"', standalone)
         self.assertNotIn('data-testid="og-choice-oblique"', standalone)
         self.assertNotIn(">Oblique<", standalone)
@@ -340,11 +340,11 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
         self.assertIn('data-testid="mixed-orient-summary"', mixed)
         self.assertNotIn('data-orient="tilted"', mixed)
         self.assertNotIn('data-orient="oblique"', mixed)
-        # Verify 7 view options inside #orient-choices with direct checkboxes on cardinals and no Tilted switch
+        # Verify 6 view options inside #orient-choices with direct checkboxes on cardinals and no Not a beetle or Tilted switch
         mixed_parser = _TagCollector()
         mixed_parser.feed(mixed)
         mixed_opts = [attrs.get("data-orient") for tag, attrs in mixed_parser.tags if tag == "button" and attrs.get("data-orient")]
-        self.assertEqual(mixed_opts, ["dorsal", "lateral", "ventral", "frontal", "posterior", "label", "unclear"])
+        self.assertEqual(mixed_opts, ["dorsal", "lateral", "ventral", "frontal", "posterior", "unclear"])
         mixed_cardinals = [
             attrs for tag, attrs in mixed_parser.tags
             if tag == "button" and attrs.get("data-orient") and attrs.get("data-cardinal") == "1"
@@ -486,8 +486,7 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
           ['ventral', '3', true],
           ['frontal', '4', true],
           ['posterior', '5', true],
-          ['label', '6', false],
-          ['unclear', '7', false],
+          ['unclear', '6', false],
         ];
         const btns = {};
         btnDefs.forEach(([k, sc, isCard]) => {
@@ -502,7 +501,7 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
           btns[k] = b;
           choices.append(b);
         });
-        const hint = makeEl('p', { 'data-og-submit-hint': '', text: 'Pick 1 to 3 angles' });
+        const hint = makeEl('p', { 'data-og-submit-hint': '', text: 'Pick up to 3 angles.' });
         const submitBtn = makeEl('button', { 'data-testid': 'og-submit', disabled: true });
         const errEl = makeEl('p', { 'data-og-error': '', hidden: true });
         form.append(errEl, choices, hint, submitBtn);
@@ -625,7 +624,7 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
         self.assertFalse(out["snap1"]["submitDisabled"])
         self.assertEqual(out["snap1"]["dorsalChecked"], "true")
         self.assertEqual(out["snap1"]["ventralDisabled"], "true")
-        self.assertTrue(out["snap1"]["hintHidden"])
+        self.assertFalse(out["snap1"]["hintHidden"])
         self.assertTrue(out["ventralStillUnchecked"])
         self.assertEqual(out["snap2"]["hintText"], "Tilted: Dorsal + Lateral")
         self.assertFalse(out["snap2"]["hintHidden"])
@@ -638,7 +637,7 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
         self.assertEqual(out["snapUnclear"]["unclearChecked"], "true")
         self.assertFalse(out["snapUnclear"]["submitDisabled"])
         self.assertTrue(out["snapCleared"]["submitDisabled"])
-        self.assertEqual(out["snapCleared"]["hintText"], "Pick 1 to 3 angles")
+        self.assertEqual(out["snapCleared"]["hintText"], "Pick up to 3 angles.")
         self.assertFalse(out["snapCleared"]["hintHidden"])
         self.assertEqual(out["lastPosted"]["choice"], "dorsal+lateral")
 

@@ -565,9 +565,8 @@
         hint.classList.add("is-tilted-summary", "is-ready");
         hint.textContent = `Tilted: ${formatTiltedDisplay(selectedCardinals)}`;
       } else {
-        hint.classList.remove("is-tilted-summary", "is-ready");
-        hint.textContent = "Pick 1 to 3 angles";
-        hint.classList.toggle("is-hidden", Boolean(selectedChoice));
+        hint.classList.remove("is-hidden", "is-tilted-summary", "is-ready");
+        hint.textContent = "Pick up to 3 angles.";
       }
     }
     showInlineError("");
@@ -601,7 +600,7 @@
       return;
     }
 
-    // Exclusive option (Not a beetle / Unclear): clears any checked cardinals
+    // Exclusive option (Unclear): clears any checked cardinals
     selectedCardinals = [];
     selectedChoice = selectedChoice === key ? "" : key;
     choiceCursor = btnIdx;
@@ -1433,8 +1432,8 @@
       return;
     }
 
-    // 1-7 numeric shortcuts toggle cardinal angles or pick Not a beetle / Unclear (Submit or Enter commits)
-    if (phase === "question" && e.key >= "1" && e.key <= "7") {
+    // 1-6 numeric shortcuts toggle cardinal angles or pick Unclear (Submit or Enter commits)
+    if (phase === "question" && e.key >= "1" && e.key <= "6") {
       const btn = card ? card.querySelector(`[data-shortcut="${e.key}"]`) : null;
       if (btn) {
         e.preventDefault();

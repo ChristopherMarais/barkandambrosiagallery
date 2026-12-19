@@ -241,7 +241,7 @@ class SharedDropdownAndUnifiedExitModalTests(GameCase):
 class OrientationCleanButtonsAndBadBoxTests(GameCase):
     def test_orientation_templates_have_zero_inline_kbd_pills_and_consistent_shortcuts(self):
         q_src = (TEMPLATES / "includes/orient_game_question.html").read_text(encoding="utf-8")
-        choices_block = q_src[q_src.index('data-testid="og-choices"'):q_src.index("data-og-submit-hint")]
+        choices_block = q_src[q_src.index('data-testid="og-choices"'):q_src.index("og-actions-bar")]
         self.assertNotIn('<kbd class="kbd"', choices_block)
         self.assertIn('data-testid="og-submit"', q_src)
         self.assertIn(">Submit</span>", q_src)

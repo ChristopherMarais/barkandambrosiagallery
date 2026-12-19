@@ -43,10 +43,10 @@ class DesktopLayoutTests(SimpleTestCase):
             self.assertIn(rule, panel)
 
     def test_the_buttons_stay_at_the_foot_of_the_column(self):
-        # the tip keeps its line while answering (#642) and the buttons sit under it; on the review the tip is gone
-        # and the buttons take its place at the foot, so they never move
-        self.assertIn("#submit-hint { margin-top: auto; padding-top: 0.75rem; }", self.lg)
-        self.assertIn("#submit-hint.hidden + #actions { margin-top: auto; }", self.lg)
+        # Prompt-adjacent instructions sit below the prompt/above controls, while #actions stays pinned to the foot
+        self.assertIn("#actions { margin-top: auto; padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }", self.lg)
+        self.assertIn("#panel:not(.reviewing) > #submit-hint:not(.hidden) { margin-top: auto; margin-bottom: 0.5rem; font-size: 0.8125rem; line-height: 1.35; }", self.lg)
+        self.assertIn("#panel:not(.reviewing) > :is(#odd, #select):not(.hidden) ~ #submit-hint:not(.hidden) { margin-top: 0.35rem; margin-bottom: 0; }", self.lg)
 
     def test_naming_s_photo_fills_the_room_and_keeps_its_own_size(self):
         self.assertIn('#game[data-mode="classify"] #photos { flex: 1 1 0; max-height: none; height: 100%; }', self.lg)
