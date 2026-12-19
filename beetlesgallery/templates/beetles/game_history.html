@@ -118,7 +118,7 @@
       <ul class="px-4 pb-3 space-y-1" data-testid="round-rows">
         {% for row in r.review_rows %}
         <li class="rv-head" data-testid="round-row">
-          <span class="rv-verdict {{ row.verdict }}" aria-hidden="true"></span>
+          <span class="rv-verdict {{ row.verdict }}"{% if row.verdict_color %} style="background-color: {{ row.verdict_color }};"{% endif %} aria-hidden="true"></span>
           <span class="min-w-0">{{ row.headline }}</span>
           {% if show_game %}<span class="rv-pill">{{ row.game }}</span>{% endif %}
         </li>
@@ -133,7 +133,7 @@
             <ul class="mt-1 space-y-1" data-testid="extra-round-rows">
               {% for row in r.extra_rows %}
               <li class="rv-head" data-testid="extra-round-row">
-                <span class="rv-verdict {{ row.verdict }}" aria-hidden="true"></span>
+                <span class="rv-verdict {{ row.verdict }}"{% if row.verdict_color %} style="background-color: {{ row.verdict_color }};"{% endif %} aria-hidden="true"></span>
                 <span class="min-w-0">{{ row.headline }}</span>
                 {% if show_game %}<span class="rv-pill">{{ row.game }}</span>{% endif %}
               </li>

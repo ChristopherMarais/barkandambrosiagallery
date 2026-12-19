@@ -13,7 +13,7 @@ from django.db.models import Count, Exists, OuterRef, Q, Subquery
 from django.urls import reverse
 from django.utils import timezone
 
-from . import game, game_crops, game_difficulty, game_feedback, game_levels, game_taxonomy, orient_game_scores
+from . import game, game_agreement, game_crops, game_difficulty, game_feedback, game_levels, game_taxonomy, orient_game_scores
 from . import orient_game_rules as rules
 from . import roi_reports
 from .knowledge_people import Refused
@@ -466,6 +466,7 @@ def result(row, *, info=None):
             "correct": None,
             "verdict": "skip",
             "overlap": 0.0,
+            "agreement_score": None,
             "verdict_color": "",
             "headline": "Skipped",
             "detail": "No points lost.",
@@ -499,7 +500,26 @@ def result(row, *, info=None):
         if expected_key and row.choice not in (rules.SKIP, rules.UNCLEAR)
         else 0.0
     )
-    verdict_color = rules.partly_verdict_color(overlap) if verdict == "partly" else ""
+    agreement_score = None
+    verdict_color = ""
+    if verdict == "right":
+        agreement_score = 1.0
+        verdict_color = game_agreement.VIBRANT_GREEN
+    elif verdict == "partly":
+        agreement_score = overlap
+        verdict_color = rules.partly_verdict_color(overlap)
+    elif verdict == "wrong":
+        agreement_score = 0.0
+        verdict_color = game_agreement.VIBRANT_RED
+    elif verdict == "open":
+        p_agree, p_disagree = orient_game_scores.peer_agreement_for_answer(
+            row.beetle_id,
+            row.player_id,
+            row.choice,
+            for_points=False,
+        )
+        agreement_score = game_agreement.agreement_score(p_agree, p_disagree)
+        verdict_color = game_agreement.gradient_color(agreement_score)
 
     if verdict == "unclear":
         headline = "Recorded · Unclear"
@@ -537,12 +557,21 @@ def result(row, *, info=None):
         detail = f"You picked {choice_label}."
     else:
         headline = f"Recorded · {choice_label}"
+        open_base = orient_game_scores.point_values()["open_vote"]
+        has_early = (row.points or 0.0) > open_base + 1e-6
         if verdict_obj and verdict_obj.answers > 1:
             pct = round(verdict_obj.support * 100)
-            detail = (
-                f"{verdict_obj.answers} players have classified this photo so far "
-                f"({pct}% agree on {verdict_obj.label}). You earn a {bonus_text} bonus if consensus matches your pick."
-            )
+            if has_early:
+                detail = (
+                    f"{verdict_obj.answers} players have classified this photo so far "
+                    f"({pct}% agree on {verdict_obj.label}). Includes early credit for agreement; "
+                    f"full {bonus_text} bonus unlocks once consensus settles."
+                )
+            else:
+                detail = (
+                    f"{verdict_obj.answers} players have classified this photo so far "
+                    f"({pct}% agree on {verdict_obj.label}). You earn a {bonus_text} bonus if consensus matches your pick."
+                )
         else:
             detail = f"First vote on this photo. You earn a {bonus_text} bonus once other players agree with your pick."
 
@@ -573,6 +602,7 @@ def result(row, *, info=None):
         "correct": row.correct,
         "verdict": verdict,
         "overlap": overlap,
+        "agreement_score": agreement_score,
         "verdict_color": verdict_color,
         "headline": headline,
         "detail": detail,

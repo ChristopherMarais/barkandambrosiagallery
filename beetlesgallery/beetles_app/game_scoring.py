@@ -86,7 +86,7 @@ from django.db.models import F, Q, Value
 from django.db.models.functions import Greatest
 from django.utils import timezone
 
-from . import game, game_reference
+from . import game, game_agreement, game_reference
 from .game import PAIR_DEPTH, RANKS, game_setting
 from .models import AnswerPoints, Beetles, GameAnswer, PlayerScore, RetroCredit
 
@@ -470,7 +470,7 @@ def _grid_agreement(answer, roi_id, votes_for, judges, model_refs, base, member=
             agree += w
         else:
             disagree += w
-    c = (agree - disagree) / (agree + disagree + 1.0)
+    c = game_agreement.agreement_balance(agree, disagree)
     points = setting("GAME_POINTS_CONSENSUS_CAP", 0.6) * base * max(0.0, c)
     detail = {"agreement": {rank: round(c, 3)}}
     about = SimpleNamespace(roi_id=roi_id, player_id=answer.player_id)   # the beetle picked, not the answer's own roi
@@ -645,7 +645,7 @@ def agreement(player_id, claims, votes, judges):
                 agree += w
             else:
                 disagree += w
-        out[rank] = (agree - disagree) / (agree + disagree + 1.0)
+        out[rank] = game_agreement.agreement_balance(agree, disagree)
     return out
 
 
@@ -798,7 +798,8 @@ def _score(answer, votes_for, judges, model_refs):
             return scored[0] * retry, AnswerPoints.Basis.TRUTH, dict(scored[1], retry=repeat)
         return 0.0, AnswerPoints.Basis.NONE, {}
     if b is not None and is_truth(b):
-        points, detail = consensus_points(answer, votes_for(answer.roi_id), judges)
+        votes = votes_for(answer.roi_id)
+        points, detail = pair_consensus(answer, b, votes, judges, model_refs)
         return points * retry, AnswerPoints.Basis.CONSENSUS, detail
     return 0.0, AnswerPoints.Basis.NONE, {}
 
@@ -814,6 +815,82 @@ def _retried(detail, answer, factor):
         scaled["votes"] = {i: dict(v, points=round(float(v.get("points", 0.0)) * factor, 3))
                            for i, v in detail["votes"].items()}
     return scaled
+
+
+def pair_consensus(answer, partner, votes, judges, model_refs):
+    """
+    (points, detail) for a Similarity answer where ``answer.roi`` is unvalidated and ``partner`` is validated:
+    credits by judge agreement plus proven-expert / trusted-model references, matching Naming and grid games.
+    Also scores "different subfamilies" by agreement that the open beetle is outside the partner's subfamily.
+    Never negative.
+    """
+    depth = PAIR_DEPTH.get(answer.pair_answer)
+    if depth is None:
+        return 0.0, {"agreement": {}}
+    if depth < 0:
+        subfamily = (partner.taxon.subfamily or "").strip() if partner is not None and partner.taxon else ""
+        if not subfamily or answer.roi_id is None:
+            return 0.0, {"agreement": {}}
+        agree = disagree = 0.0
+        for judge_id, labels in votes:
+            if "subfamily" not in labels:
+                continue
+            w = judges.weight(judge_id, answer.player_id, "subfamily", labels) * getattr(labels, "weight", 1.0)
+            if not w:
+                continue
+            if labels["subfamily"].strip().lower() != subfamily.lower():
+                agree += w
+            else:
+                disagree += w
+        c = game_agreement.agreement_balance(agree, disagree)
+        base = PAIR_POINTS[-1]
+        points = setting("GAME_POINTS_CONSENSUS_CAP", 0.6) * base * max(0.0, c)
+        detail = {"agreement": {"subfamily": round(c, 3)}}
+        reference = game_reference.reference_for(answer, votes, judges, model_refs).get("subfamily")
+        if reference:
+            name, source, weight = reference
+            match = name.strip().lower() != subfamily.lower()
+            if match:
+                points = max(points, setting("GAME_POINTS_REFERENCE_CAP", 0.6) * base * weight)
+            detail["reference"] = {"subfamily": {"name": name, "source": source, "match": match, "weight": round(weight, 3)}}
+        return max(0.0, points), detail
+
+    points, detail = consensus_points(answer, votes, judges)
+    reference = game_reference.reference_for(answer, votes, judges, model_refs)
+    if reference:
+        points, detail = _pair_with_reference(answer, reference, detail)
+    return points, detail
+
+
+def _pair_with_reference(answer, reference, detail):
+    """
+    Apply proven-expert or trusted-model references rung by rung on an unvalidated Similarity answer,
+    mirroring ``_with_reference`` for Naming. Never negative in all.
+    """
+    claims = game.implied_labels(answer)
+    if not claims:
+        return 0.0, detail
+    depth = PAIR_DEPTH[answer.pair_answer]
+    cap = setting("GAME_POINTS_CONSENSUS_CAP", 0.6)
+    ref_cap = setting("GAME_POINTS_REFERENCE_CAP", 0.6)
+    points, below = 0.0, 0.0
+    shown = {}
+    for d in range(depth + 1):
+        r = RANKS[d]
+        step = PAIR_POINTS[d] - below
+        below = PAIR_POINTS[d]
+        by_agr = agreed(step, detail["agreement"].get(r, 0.0), cap)
+        if r in reference and r in claims:
+            name, source, weight = reference[r]
+            match = name.strip().lower() == claims[r].strip().lower()
+            shown[r] = {"name": name, "source": source, "match": match, "weight": round(weight, 3)}
+            if match:
+                points += max(by_agr, ref_cap * step * weight)
+            else:
+                points += min(by_agr, -wrong_cost() * ref_cap * step * weight)
+        else:
+            points += by_agr
+    return max(0.0, points), dict(detail, reference=shown) if shown else detail
 
 
 def _with_reference(answer, reference, detail):

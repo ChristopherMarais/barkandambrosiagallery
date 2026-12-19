@@ -239,14 +239,14 @@
   function selectVerdictColor(review) {
     if (!review || review.skipped || review.held) return null;
     const mode = review.mode;
-    const g = review.grid || review.truth_select || null;
+    const g = review.grid || review.truth_select || review.truth_odd || null;
     const isSelect = mode === "select" || Boolean(review.truth_select);
     const isOddMulti = mode === "odd" && g && (Number(g.count) > 1 || (Array.isArray(g.odds) && g.odds.length > 1));
-    if (!isSelect && !(isOddMulti && review.verdict === "partly")) return null;
     if (!g) return null;
     const right = Number(isSelect ? g.right : g.found);
     const members = Number(isSelect ? g.members : (Array.isArray(g.odds) && g.odds.length ? g.odds.length : g.count));
     const wrong = Number(g.wrong || 0);
+    if (!isSelect && !(isOddMulti && (review.verdict === "partly" || (right > 0 && wrong > 0)))) return null;
     if (!Number.isFinite(right) || !Number.isFinite(members) || members <= 0) return null;
     if (review.verdict == null && right === 0 && wrong === 0) return null;
     const missed = Math.max(0, members - right);
@@ -264,10 +264,10 @@
     const score = denom > 0 ? (2 * right) / denom : 0;
     if (score >= 0.5) {
       const t = Math.max(0, Math.min(1, (score - 0.5) * 2));
-      return `hsl(142, ${Math.round(10 + 61 * t)}%, ${Math.round(53 - 8 * t)}%)`;
+      return `hsl(142, ${Math.round(71 * t)}%, ${Math.round(53 - 8 * t)}%)`;
     }
     const t = Math.max(0, Math.min(1, (0.5 - score) * 2));
-    return `hsl(0, ${Math.round(10 + 74 * t)}%, ${Math.round(53 + 7 * t)}%)`;
+    return `hsl(0, ${Math.round(84 * t)}%, ${Math.round(53 + 7 * t)}%)`;
   }
   window.selectVerdictColor = selectVerdictColor;
 
@@ -281,17 +281,23 @@
         html = `<span class="gtax-dot gtax-dot--players" aria-hidden="true"></span> ${label}`;
         cls = "rv-chip-community";
       } else {
-        const orientColor = item.mode === "orient" && item.verdict === "partly" ? safeHsl(item.verdict_color) : "";
-        const selectColor = orientColor || selectVerdictColor(item);
-        if (selectColor) {
+        const dotColor = safeHsl(item.verdict_color) || selectVerdictColor(item);
+        if (dotColor) {
           const label = item.verdict === "right" ? "Correct" : item.verdict === "partly" ? "Partly correct" : "Not quite";
-          html = `<span class="rv-verdict" style="background-color:${selectColor}" aria-hidden="true"></span> ${label}`;
+          html = `<span class="rv-verdict" style="background-color:${dotColor}" aria-hidden="true"></span> ${label}`;
           cls = "bg-gray-50 text-gray-800 border-gray-200";
         } else {
           [html, cls] = VERDICT[item.verdict];
         }
       }
-    } else [html, cls] = [esc(item.status_label || "In review"), "bg-gray-100 text-gray-600 border-gray-200"];
+    } else {
+      const openColor = safeHsl(item.verdict_color);
+      const label = esc(item.status_label || "In review");
+      html = openColor
+        ? `<span class="rv-verdict" style="background-color:${openColor}" aria-hidden="true"></span> ${label}`
+        : `<span class="rv-verdict none" aria-hidden="true"></span> ${label}`;
+      cls = "bg-gray-100 text-gray-700 border-gray-200";
+    }
     return `<span class="inline-flex items-center justify-center gap-1 text-[11px] font-semibold leading-none px-2 py-1 rounded-sm border ${cls}">${html}</span>`;
   }
 

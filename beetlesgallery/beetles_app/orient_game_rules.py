@@ -8,6 +8,8 @@ import re
 from collections import Counter, namedtuple
 from itertools import combinations
 
+from . import game_agreement
+
 # Five cardinal photography angles in natural display order.
 CARDINAL_KEYS = ("dorsal", "lateral", "ventral", "frontal", "posterior")
 CARDINAL_SET = frozenset(CARDINAL_KEYS)
@@ -365,6 +367,30 @@ def partly_verdict_color(overlap):
     return f"hsl(142, {sat}%, {light}%)"
 
 
+def peer_agreement_weights(choice, peer_votes):
+    """
+    Compute weighted ``(agree, disagree)`` for ``choice`` against an iterable of
+    ``(other_choice, weight)`` tuples from other distinct players.
+    Uses ``angle_overlap`` so tilted compound angles earn proportional agreement.
+    """
+    clean = normalize_choice(choice)
+    if not clean or clean not in _PROPAGATABLE_SET:
+        return 0.0, 0.0
+    agree = 0.0
+    disagree = 0.0
+    for other_choice, weight in peer_votes or ():
+        w = max(0.0, float(weight or 0.0))
+        if w <= 1e-12:
+            continue
+        other = normalize_choice(other_choice)
+        if not other or other not in _PROPAGATABLE_SET:
+            continue
+        ov = angle_overlap(clean, other)
+        agree += w * ov
+        disagree += w * (1.0 - ov)
+    return agree, disagree
+
+
 def score_answer(
     kind,
     expected,
@@ -375,6 +401,9 @@ def score_answer(
     check_wrong=CHECK_WRONG_POINTS,
     open_vote=OPEN_VOTE_POINTS,
     consensus_bonus=CONSENSUS_BONUS_POINTS,
+    peer_agree=0.0,
+    peer_disagree=0.0,
+    consensus_cap=game_agreement.DEFAULT_AGREEMENT_CAP,
 ):
     """
     Score one Orientation answer deterministically, with proportional partial credit for overlapping views.
@@ -430,7 +459,13 @@ def score_answer(
         if overlap > 0.0:
             return ScoreOutcome(True if overlap >= 0.5 else None, round(base + float(consensus_bonus) * overlap, 2))
         return ScoreOutcome(False, round(base, 2))
-    return ScoreOutcome(None, round(base, 2))
+    early = game_agreement.agreement_credit(
+        consensus_bonus,
+        peer_agree,
+        peer_disagree,
+        cap=consensus_cap,
+    )
+    return ScoreOutcome(None, round(base + early, 2))
 
 
 def evaluate_consensus(

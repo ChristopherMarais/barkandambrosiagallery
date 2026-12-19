@@ -15,7 +15,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from . import game, game_levels, game_taxonomy
+from . import game, game_agreement, game_levels, game_taxonomy
 from .models import Beetles, GameAnswer, GameReport
 
 
@@ -191,8 +191,18 @@ def round_feedback(rnd, mode="", viewer=None):
                 name = (game.lineage(tile.taxon, a.grid_rank) or {}).get(a.grid_rank, "") if tile and tile.taxon and a.grid_rank in game.RANKS else ""
                 if name and name not in names:
                     names.append(name)
+            found_odd = sum(1 for i in picked if i in odd_places) if not a.skipped else 0
+            wrong_odd = sum(
+                1 for i in picked
+                if 0 <= i < len(a.tiles or [])
+                and str(a.tiles[i]) in tiles
+                and i not in odd_places
+                and tiles[str(a.tiles[i])].bbox_is_validated
+                and i not in set(a.flagged or [])
+            ) if not a.skipped else 0
             truth_odd = {"rank": a.grid_rank, "group": (a.grid_group or {}).get(a.grid_rank, ""),
-                         "odd_name": ", ".join(names), "count": len(odd_places)}
+                         "odd_name": ", ".join(names), "count": len(odd_places),
+                         "found": found_odd, "wrong": wrong_odd}
         else:
             sides = [_side(a.roi, player_reports, others, user=viewer_user, opinions=opinions, player_id=rnd.player_id)]
         if a.mode not in ("odd", "select") and a.roi_b_id:
@@ -204,10 +214,47 @@ def round_feedback(rnd, mode="", viewer=None):
             scored += 1
             right += verdict == "right"
         truth_pair = None
+        pair_truth_depth = None
         if a.mode == "pair" and a.roi.taxon and a.roi_b and a.roi_b.taxon and a.is_check:
             same = game.shared_ranks(a.roi.taxon, a.roi_b.taxon)
             deepest = next((r for r in reversed(game.RANKS) if same[r]), None)
             truth_pair = dict(game.GameAnswer.PairAnswer.choices).get(deepest or "different")
+            pair_truth_depth = game.PAIR_DEPTH.get(deepest or "different")
+
+        agreement_score = None
+        verdict_color = ""
+        if not a.skipped and not a.score_hold:
+            if verdict:
+                if a.mode == "classify":
+                    verdict_color = game_agreement.naming_truth_color(_results(a))
+                    agreement_score = 1.0 if verdict == "right" else (0.0 if verdict == "wrong" else 0.75)
+                elif a.mode == "pair":
+                    verdict_color = game_agreement.pair_truth_color(game.PAIR_DEPTH.get(a.pair_answer), pair_truth_depth)
+                    agreement_score = 1.0 if verdict == "right" else (0.0 if verdict == "wrong" else 0.75)
+                elif a.mode == "select" and truth_select:
+                    agreement_score = game_agreement.grid_f1_score(
+                        truth_select["right"], truth_select["members"], truth_select["wrong"],
+                    )
+                    verdict_color = game_agreement.grid_verdict_color(
+                        truth_select["right"], truth_select["members"], truth_select["wrong"],
+                    )
+                elif a.mode == "odd" and truth_odd:
+                    if truth_odd["count"] > 1:
+                        agreement_score = game_agreement.grid_f1_score(
+                            truth_odd["found"], truth_odd["count"], truth_odd["wrong"],
+                        )
+                        verdict_color = game_agreement.grid_verdict_color(
+                            truth_odd["found"], truth_odd["count"], truth_odd["wrong"],
+                        )
+                    else:
+                        agreement_score = 1.0 if verdict == "right" else 0.0
+                        verdict_color = game_agreement.VIBRANT_GREEN if verdict == "right" else game_agreement.VIBRANT_RED
+            else:
+                from . import game_answer_review
+                pts_row = game_answer_review._points_row(a)
+                agreement_score = game_agreement.classic_agreement_score(pts_row.detail if pts_row is not None else None)
+                verdict_color = game_agreement.gradient_color(agreement_score)
+
         items.append({
             "index": a.index,
             "mode": a.mode,
@@ -215,6 +262,8 @@ def round_feedback(rnd, mode="", viewer=None):
             "scored": a.is_check,
             "held": a.score_hold,
             "verdict": verdict,
+            "agreement_score": agreement_score,
+            "verdict_color": verdict_color,
             "results": _results(a),
             "answer": _answer_label(a) if a.mode == "classify" else (
                 _odd_label(a) if a.mode == "odd"

@@ -11,7 +11,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
     <div class="mg-area-prompt">
       <div class="card-label">{% if mode_label %}{{ mode_label }}{% elif format == 'match_beetle' or match_list %}Morphology Picker{% else %}Morphology Map{% endif %}</div>
       <p class="mg-verdict {% if verdict == 'right' or verdict == 'not_visible_agreed' %}{% if consensus_is_community %}mg-verdict-community{% else %}mg-verdict-right{% endif %}{% elif verdict == 'partly' %}mg-verdict-partly{% elif verdict == 'wrong' or verdict == 'pin_missed' %}mg-verdict-wrong{% else %}mg-verdict-open{% endif %}" data-testid="mg-verdict">
-        <i class="fi {% if verdict == 'right' or verdict == 'not_visible_agreed' or verdict == 'partly' %}fi-rr-check{% elif verdict == 'wrong' or verdict == 'pin_missed' %}fi-rr-cross-small{% else %}fi-rr-info{% endif %}" aria-hidden="true"></i>
+        <span class="mg-verdict-dot" data-testid="mg-verdict-dot"{% if consensus_is_community and verdict == 'right' %} style="background: #9333ea;"{% elif consensus_is_community and verdict == 'not_visible_agreed' %} style="background: #9333ea;"{% elif verdict_color %} style="background: {{ verdict_color }};"{% endif %} aria-hidden="true"></span>
         <span>
           {% if verdict_text %}{{ verdict_text }}
           {% elif verdict == "right" %}Correct.

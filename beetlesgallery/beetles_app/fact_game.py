@@ -22,7 +22,7 @@ from django.utils import timezone
 
 from . import fact_game_rules as rules
 from . import fact_game_scores as scores
-from . import game_taxonomy, knowledge_people, taxon_links
+from . import game_agreement, game_taxonomy, knowledge_people, taxon_links
 from .areas import GAME_FLAG, has_area
 from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
 from .game import game_setting
@@ -2503,6 +2503,30 @@ def look(row):
         verdict = "wrong_opt"
     else:               # settled the way they answered, or the other way; or open
         verdict = "open" if not outcome.settled else "matched" if outcome.right else "other"
+
+    agreement_score = None
+    verdict_color = ""
+    if verdict in ("passed", "matched", "recall_right"):
+        agreement_score = 1.0
+        verdict_color = game_agreement.VIBRANT_GREEN
+    elif verdict in ("failed", "recall_wrong", "wrong_opt", "missed", "other"):
+        agreement_score = 0.0
+        verdict_color = game_agreement.VIBRANT_RED
+    elif verdict == "open" and row.choice in SETTLING_CHOICES:
+        visual_peers = []
+        seen_peers = {row.player_id}
+        for other in others:
+            if other.player_id in seen_peers:
+                continue
+            seen_peers.add(other.player_id)
+            if other.player_id in proven:
+                w = (weights or {}).get(other.player_id, 1.0)
+            else:
+                w = 0.5
+            visual_peers.append((other.choice == YES, w))
+        p_agree, p_disagree = rules.peer_agreement_weights(row.choice, visual_peers)
+        agreement_score = game_agreement.agreement_score(p_agree, p_disagree)
+        verdict_color = game_agreement.gradient_color(agreement_score)
     says = statement(row)
     is_mcq = _is_mcq(row)
     made_check = row.kind == MADE and bool(outcome.check)
@@ -2568,14 +2592,24 @@ def look(row):
         flag_fact_text = f"{q_name} \u00b7 {says['what']}: {says['value']}" if q_name else f"{says['what']}: {says['value']}"
     sp_url = species_link(row)
     taxonomy = game_taxonomy.subject_taxonomy(row.subject, species_url=sp_url)
+    work = scores.work_points()
+    full_bonus = scores.settled_bonus()
+    early_credit = (
+        verdict == "open"
+        and bool(row.paid)
+        and row.source_shown
+        and (row.points or 0.0) > work + 1e-6
+    )
+    remaining_bonus = max(0.0, round(work + full_bonus - (row.points or 0.0), 1)) if early_credit else round(full_bonus)
     return {
         "row": row, "question": question(row), "says": says, "verdict": verdict, "settled": outcome.settled,
         "is_reader_consensus": outcome.settled == rules.READERS,
+        "agreement_score": agreement_score, "verdict_color": verdict_color, "early_credit": early_credit,
         "denied": denied, "is_recall": not row.source_shown, "is_mcq": is_mcq, "mcq_options": mcq_options,
         "mcq_count": mcq_count, "picked_opt": picked_opt, "record_opt": record_opt, "picked_species": picked_species,
         "is_wrong_opt": row.choice == WRONG_OPT, "picked_text": row.picked if row.choice == WRONG_OPT else "",
         "truth_says": outcome.says,
-        "made": made_check, "bonus": round(scores.settled_bonus()),
+        "made": made_check, "bonus": remaining_bonus,
         "counts": [(label, said.get(value, 0), value == row.choice) for value, label in Choice.choices[:3]], "readers": len(others),
         "species": sp_url, "taxonomy": taxonomy, "sent": row.flag == Flag.SENT, "held": row.flag == Flag.HELD,
         "can_flag": row.source_shown and has_fact and row.paid and row.flag != Flag.SENT,

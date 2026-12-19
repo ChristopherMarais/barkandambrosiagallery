@@ -3729,7 +3729,7 @@
   background: #ef4444;
 }
 .rv-verdict.partly {
-  background: #f97316;
+  background: hsl(142, 26%, 47%);
 }
 .rv-verdict.right {
   background: #22c55e;

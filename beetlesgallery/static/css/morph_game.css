@@ -803,10 +803,15 @@ body.has-kbd .mg-previous-page .kbd { display: inline-flex; }
 /* Result card */
 .mg-verdict { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0 0 0.5rem; font-size: 1rem; font-weight: 600; color: #111827; }
 .mg-verdict > i { flex: none; margin-top: 0.125rem; font-size: 1.125rem; color: #6b7280; }
+.mg-verdict-dot { flex: none; display: inline-block; width: 0.75rem; height: 0.75rem; margin-top: 0.35rem; border-radius: 9999px; background: #9ca3af; }
 .mg-verdict-right > i { color: #16a34a; }
+.mg-verdict-right .mg-verdict-dot { background: #22c55e; }
 .mg-verdict-partly > i { color: hsl(142, 26%, 47%); }
+.mg-verdict-partly .mg-verdict-dot { background: hsl(142, 26%, 47%); }
 .mg-verdict-community > i { color: #9333ea; }
+.mg-verdict-community .mg-verdict-dot { background: #9333ea; }
 .mg-verdict-wrong > i { color: #dc2626; }
+.mg-verdict-wrong .mg-verdict-dot { background: #ef4444; }
 .mg-verdict-mismatch > i, .mg-verdict-open > i { color: #6b7280; }
 .mg-points { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; padding: 0.2rem 0.625rem; border-radius: 9999px; background: #f3f4f6; color: #374151; font-size: 0.8125rem; font-weight: 700; line-height: 1.25; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mg-points.is-gain { background: #dcfce7; color: #166534; }

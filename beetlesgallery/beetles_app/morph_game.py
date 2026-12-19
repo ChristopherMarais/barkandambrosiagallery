@@ -35,7 +35,7 @@ from django.dispatch import receiver
 from django.urls import reverse
 from django.utils import timezone
 
-from . import fact_game, game, game_crops, game_difficulty, game_levels, game_taxonomy, knowledge, knowledge_people
+from . import fact_game, game, game_agreement, game_crops, game_difficulty, game_levels, game_taxonomy, knowledge, knowledge_people
 from . import morph_game_rules as rules
 from . import morph_game_scores as scores
 from . import roi_reports, taxon_links
@@ -2473,6 +2473,8 @@ def look(row, *, info=None):
     match_summary = None
     extras_map = {}
     taxonomy = None
+    agreement_score = None
+    verdict_color = ""
     if row.format == Format.MATCH_BEETLE:
         slots = shown.get("slots") or []
         slot_to_bid = {
@@ -2598,13 +2600,25 @@ def look(row, *, info=None):
             if not visible_targets:
                 verdict = "open"
                 verdict_text = "Recorded. None of the visible beetles matched."
+                if row.right is True:
+                    agreement_score = 1.0
+                    verdict_color = game_agreement.VIBRANT_GREEN
+                else:
+                    p_agree, p_disagree = scores.peer_agreement_for_row(row, for_points=False)
+                    agreement_score = game_agreement.agreement_score(p_agree, p_disagree)
+                    verdict_color = game_agreement.gradient_color(agreement_score)
             else:
                 verdict = "wrong"
+                agreement_score = 0.0
+                verdict_color = game_agreement.VIBRANT_RED
                 n_vis = len(visible_targets)
                 verdict_text = (
                     f"Not quite. {n_vis} visible beetle{'s' if n_vis != 1 else ''} matched this description."
                 )
         elif not wrong_picks and right_picks:
+            members_n = len(visible_targets | right_picks)
+            agreement_score = game_agreement.grid_f1_score(len(right_picks), members_n, 0)
+            verdict_color = game_agreement.grid_verdict_color(len(right_picks), members_n, 0)
             if len(right_picks) >= len(visible_targets):
                 verdict = "right"
                 if len(right_picks) == 1:
@@ -2618,11 +2632,16 @@ def look(row, *, info=None):
                 )
         elif right_picks and wrong_picks:
             verdict = "wrong" if (row.points or 0.0) <= 0.0 else "partly"
+            members_n = len(visible_targets | right_picks)
+            agreement_score = game_agreement.grid_f1_score(len(right_picks), members_n, len(wrong_picks))
+            verdict_color = game_agreement.grid_verdict_color(len(right_picks), members_n, len(wrong_picks))
             verdict_text = (
                 f"Partly correct. {len(right_picks)} matched and {len(wrong_picks)} did not."
             )
         else:
             verdict = "wrong"
+            agreement_score = 0.0
+            verdict_color = game_agreement.VIBRANT_RED
             verdict_text = (
                 "Not quite. Compare the matching beetle below."
                 if len(target_set) == 1
@@ -2720,6 +2739,28 @@ def look(row, *, info=None):
             verdict = "open"
             verdict_text = "Skipped"
 
+        if row.choice != Choice.SKIP:
+            if consensus_pin is not None and row.pin_hit is not None and row.choice != Choice.NOT_VISIBLE:
+                verdict_color = game_agreement.morph_pin_truth_color(
+                    row.pin_x,
+                    row.pin_y,
+                    consensus_pin["x"],
+                    consensus_pin["y"],
+                    radius,
+                    row.pin_hit,
+                )
+                agreement_score = 1.0 if row.pin_hit else 0.0
+            elif verdict in ("right", "not_visible_agreed"):
+                agreement_score = 1.0
+                verdict_color = game_agreement.VIBRANT_GREEN
+            elif verdict in ("wrong", "pin_missed") or (row.choice == Choice.NOT_VISIBLE and row.right is False):
+                agreement_score = 0.0
+                verdict_color = game_agreement.VIBRANT_RED
+            else:
+                p_agree, p_disagree = scores.peer_agreement_for_row(row, for_points=False)
+                agreement_score = game_agreement.agreement_score(p_agree, p_disagree)
+                verdict_color = game_agreement.gradient_color(agreement_score)
+
     is_pin_only_row = bool(row.format == Format.CHECK_PHOTO and shown.get("mode") == "pin")
     is_pin_review_row = bool(row.format == Format.CHECK_PHOTO and shown.get("mode") == "pin_review")
     chosen_review_slot = None
@@ -2806,6 +2847,8 @@ def look(row, *, info=None):
         "terms": result_terms,
         "verdict": verdict,
         "verdict_text": verdict_text,
+        "agreement_score": agreement_score,
+        "verdict_color": verdict_color,
         "points": row.points,
         "species_id": sp_id,
         "species_name": species_name,

@@ -480,13 +480,17 @@ body.has-kbd .fg-previous-page .kbd { display: inline-flex; }
 /* The result card: semantic verdict colors across all 9 verdicts */
 .fg-verdict { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0.75rem 0.875rem; border: 1px solid #e5e7eb; border-radius: 0.75rem; background: #f9fafb; color: #111827; min-width: 0; overflow-wrap: anywhere; }
 .fg-verdict > i { flex: none; margin-top: 0.2rem; color: #6b7280; }
-.fg-verdict > span { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+.fg-verdict > .fg-verdict-dot { flex: none; display: inline-block; width: 0.75rem; height: 0.75rem; margin-top: 0.35rem; border-radius: 9999px; background: #9ca3af; }
+.fg-verdict > span:not(.fg-verdict-dot) { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
 .fg-passed, .fg-recall_right, .fg-matched { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
 .fg-passed > i, .fg-recall_right > i, .fg-matched > i { color: #16a34a; }
+.fg-passed .fg-verdict-dot, .fg-recall_right .fg-verdict-dot, .fg-matched .fg-verdict-dot { background: #22c55e; }
 .fg-verdict.fg-verdict-community { background: #faf5ff; border-color: #e9d5ff; color: #6b21a8; }
 .fg-verdict.fg-verdict-community > i { color: #9333ea; }
+.fg-verdict.fg-verdict-community .fg-verdict-dot { background: #9333ea; }
 .fg-failed, .fg-recall_wrong, .fg-wrong_opt, .fg-missed { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
 .fg-failed > i, .fg-recall_wrong > i, .fg-wrong_opt > i, .fg-missed > i { color: #dc2626; }
+.fg-failed .fg-verdict-dot, .fg-recall_wrong .fg-verdict-dot, .fg-wrong_opt .fg-verdict-dot, .fg-missed .fg-verdict-dot { background: #ef4444; }
 .fg-open, .fg-other { background: #f9fafb; border-color: #e5e7eb; color: #111827; }
 .fg-points { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; padding: 0.2rem 0.625rem; border-radius: 9999px; background: #f3f4f6; color: #374151; font-size: 0.8125rem; font-weight: 700; line-height: 1.25; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .fg-points.is-gain { background: #dcfce7; color: #166534; }

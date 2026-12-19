@@ -59,11 +59,7 @@
   <div class="og-panel og-verdict-{{ r.verdict }}{% if r.consensus_source == 'players' and r.verdict == 'right' %} og-consensus-players{% elif r.consensus_source == 'players' and r.verdict == 'partly' %} og-consensus-players{% endif %}" data-testid="og-result-card" data-verdict="{{ r.verdict }}" data-consensus-source="{{ r.consensus_source|default:'' }}">
     <div class="og-panel-body">
       <div class="og-result-head">
-        {% if r.verdict == 'partly' %}
-        <span class="og-verdict-dot" data-testid="og-partly-dot" style="background: {% if r.consensus_source == 'players' %}#9333ea{% else %}{{ r.verdict_color }}{% endif %};" aria-hidden="true"></span>
-        {% else %}
-        <i class="fi {% if r.verdict == 'right' %}fi-rr-check-circle{% elif r.verdict == 'wrong' %}fi-rr-cross-circle{% else %}fi-rr-info{% endif %} og-verdict-icon" aria-hidden="true"></i>
-        {% endif %}
+        <span class="og-verdict-dot" data-testid="{% if r.verdict == 'partly' %}og-partly-dot{% else %}og-verdict-dot{% endif %}"{% if r.consensus_source == 'players' and r.verdict == 'right' %} style="background: #9333ea;"{% elif r.consensus_source == 'players' and r.verdict == 'partly' %} style="background: #9333ea;"{% elif r.verdict_color %} style="background: {{ r.verdict_color }};"{% endif %} aria-hidden="true"></span>
         <h2 class="og-result-title" data-testid="og-result-headline">{{ r.headline }}</h2>
         <span class="og-points-pill{% if r.points > 0 %} is-gain{% elif r.points < 0 %} is-loss{% endif %}" data-testid="og-result-points">{{ r.points_text }}</span>
       </div>
