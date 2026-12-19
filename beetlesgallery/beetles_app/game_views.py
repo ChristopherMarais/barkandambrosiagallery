@@ -23,11 +23,12 @@ from django.db.models import Count, F, Max, Q, Sum
 from django.db.models.functions import Lower
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from . import fact_game, game, game_board, game_checked, game_discoveries, game_feedback, game_mode_stats, game_queue, game_levels, game_rewards, game_scoring, game_tips, game_trust, morph_game
+from . import fact_game, fact_game_scores, game, game_board, game_checked, game_discoveries, game_feedback, game_mode_stats, game_queue, game_levels, game_rewards, game_scoring, game_tips, game_trust, morph_game
 from . import game_answer_review, game_applied, game_crops, game_history_rounds, image_previews
 from . import game_grid_ladder, game_grow, game_warm
 from . import game_taxa as taxa_tree
@@ -327,6 +328,7 @@ def game_home(request):
         "share_url": (request.build_absolute_uri(reverse("game_home")) if settings.DEBUG
                       else settings.SITE_URL.rstrip("/") + reverse("game_home")),
         "discussions": discussions_url(),
+        "game_how_modal_html": _render_game_how_modal(request),
     })
 
 
@@ -441,14 +443,16 @@ def _unlocks_context(request):
     page = Paginator(users.distinct().order_by("username"), UNLOCKS_PER_PAGE).get_page(request.GET.get("unlocks_page"))
     people = list(page.object_list)
     grants = dict(GamePreference.objects.filter(player__in=people).values_list("player_id", "granted_perks"))
-    # one query for the page's scores + bulk extra ratings, not one per player (r7 D2)
-    scores = {pid: (score, rating) for pid, score, rating in
-              PlayerScore.objects.filter(player__in=people).values_list("player_id", "score", "rating")}
-    extra_ratings = game_levels.level_ratings_for([u.id for u in people])
+    # one query for the page's scores + bulk extra checks, not one per player (r7 D2)
+    scores = {pid: (score, accuracy, judged) for pid, score, accuracy, judged in
+              PlayerScore.objects.filter(player__in=people).values_list("player_id", "score", "accuracy", "judged")}
+    extra_checks = game_levels.level_checks_for([u.id for u in people])
     rows = []
     for u in people:
-        sc, rt = scores.get(u.id, (0.0, 0.0))
-        info = game_levels.describe(sc, max(rt, extra_ratings.get(u.id, 0.0)))
+        sc, img_acc, img_judged = scores.get(u.id, (0.0, None, 0))
+        er, ec = extra_checks.get(u.id, (0, 0))
+        acc, total_checks = game_levels.combine_accuracy(img_acc, img_judged, er, ec)
+        info = game_levels.describe(sc, acc, checks=total_checks)
         mine = grants.get(u.id) or []
         rows.append({"user": u, "level": info["level"], "name": info["name"], "all": "all" in mine,
                      "perks": [{"key": k, "title": t, "level": game_levels.perk_level(k), "on": "all" in mine or k in mine,
@@ -616,8 +620,8 @@ def game_unlocks(request):
     from . import fact_game_views
     from .models import GamePreference
 
-    info = game_levels.for_player(request.user)
     pref, _ = GamePreference.objects.get_or_create(player=request.user)
+    info = game_levels.for_player(request.user, pref=pref)
     source_on = fact_game.available()
     fact_unlocks = fact_game.unlocks_for(request.user, info=info) if source_on else None
     error = ""
@@ -647,13 +651,13 @@ def game_unlocks(request):
                     raw_fact if raw_fact in fact_unlocks["unlocked_sections"] else ""
                 )
             return redirect("game_unlocks")
-    badges = game_rewards.badge_cards(request.user)
+    badges = game_rewards.badge_cards(request.user, info=info)
     saved_fact_focus = request.session.get(fact_game_views.FOCUS, "") if source_on else ""
     if source_on and saved_fact_focus not in fact_unlocks["unlocked_sections"]:
         saved_fact_focus = ""
     return render(request, "beetles/game_unlocks.html", {
         "info": info, "ladder": game_levels.table(), "pref": pref, "error": error,
-        "focus_active": game.player_focus(request.user),
+        "focus_active": game.player_focus(request.user, info=info, pref=pref),
         "focus_ranks": [(r, label, game_levels.FOCUS_PERK[r] in info["perks"]) for r, label in
                         (("subfamily", "Subfamily"), ("tribe", "Tribe"), ("genus", "Genus"))],
         "source_on": source_on,
@@ -668,11 +672,13 @@ def game_unlocks(request):
         "badges": badges,
         "badges_earned": sum(1 for b in badges if b["earned"]),
         "proposal_level": game_levels.proposal_level(),
+        "proposal_accuracy": game_levels.LEVELS[game_levels.proposal_level() - 1][1],
+        "proposal_min_checks": game_levels.min_checks_for_level(game_levels.proposal_level()),
         "per_species": game_trust.per_species(), "children_share": game_trust.children_share(),
         "trust_accuracy": game_trust.min_accuracy(),
         "min_experts": game.game_setting("GAME_AUTO_APPLY_MIN_EXPERTS", 2),
-        "ranks": game_levels.rank_for(request.user),
-        # opened from the "your labels now go to the curators" notice: the box lights up briefly, then looks normal
+        "ranks": game_levels.rank_for(request.user, info=info),
+        # opened from the "your labels now go to the curators" notice: opens the info modal and highlights briefly
         "labels_new": bool(info["proposals"]) and request.GET.get("new") == "labels",
     })
 
@@ -693,15 +699,19 @@ def _weight_label(weight):
     return int(weight) if float(weight).is_integer() else weight
 
 
-@area_required(GAME_PLAY)
-def game_how(request):
-    """How the game works and how it is scored, in plain words."""
-    return render(request, "beetles/game_how.html", {
+def _game_how_context():
+    """Shared live-settings context for 'How the game works' (standalone page and info button modals)."""
+    lit_min_checked, lit_min_judged, lit_min_accuracy = fact_game_scores.lit_expert_thresholds()
+    return {
         "discussions": discussions_url(), "levels": game_levels.table(), "goal_floor": game_rewards.daily_goal(),
         "proposal_level": game_levels.proposal_level(),
         "min_experts": game.game_setting("GAME_AUTO_APPLY_MIN_EXPERTS", 2),
         "per_species": game_trust.per_species(), "children_share": game_trust.children_share(),
         "trust_accuracy": game_trust.min_accuracy(),
+        "min_judged": int(game.game_setting("GAME_TRUST_MIN_JUDGED", 10)),
+        "lit_min_checked": lit_min_checked,
+        "lit_min_judged": lit_min_judged,
+        "lit_min_accuracy": lit_min_accuracy,
         # the short version for players (#618 how-dup); the point tables are on the Scoring page
         "confidence": round(game_scoring.confidence() * 100),
         "cap": int(game.game_setting("GAME_POINTS_CONSENSUS_CAP", 0.6) * 100),
@@ -718,7 +728,21 @@ def game_how(request):
         "recall_days": _weight_label(game.game_setting("GAME_EXPERTISE_RECALL_DAYS", 30)),
         "orient_on": orient_game.available(),
         "morph_on": morph_game.available(),
-    })
+    }
+
+
+def _render_game_how_modal(request):
+    """Render the full 'How the game works' content for embedding inside an info button modal."""
+    ctx = _game_how_context()
+    ctx["game_how_base"] = "beetles/includes/game_how_bare.html"
+    ctx["in_modal"] = True
+    return render_to_string("beetles/game_how.html", ctx, request=request)
+
+
+@area_required(GAME_PLAY)
+def game_how(request):
+    """How the game works and how it is scored, in plain words."""
+    return render(request, "beetles/game_how.html", _game_how_context())
 
 
 @area_required(GAME_PLAY)

@@ -275,8 +275,10 @@ class ProgressionRewardsAndExpertiseTests(ReadingCase):
         self.assertContains(page, 'data-testid="fg-group-locked"')
         self.assertNotContains(page, 'id="fg-focus-ranks"')
 
-        # Elevate Anna to Level 4 (score + rating)
-        PlayerScore.objects.update_or_create(player=self.anna, defaults={"score": 5000.0, "rating": 0.9})
+        # Elevate Anna to Level 4+ (score + accuracy + checks)
+        PlayerScore.objects.update_or_create(
+            player=self.anna, defaults={"score": 5000.0, "rating": 0.9, "accuracy": 0.9, "judged": 80},
+        )
         u4 = fact_game.unlocks_for(self.anna)
         self.assertGreaterEqual(u4["level"], 4)
         self.assertEqual(u4["unlocked_sections"], {"hosts", "places", "fungi", "organisms", "size"})

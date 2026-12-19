@@ -584,7 +584,7 @@ def focus_filter(player):
     return Q(taxon__genus__in=genera) | Q(taxon__tribe__in=tribes)
 
 
-def player_focus(player, info=None):
+def player_focus(player, info=None, pref=None):
     """
     (rank, value) when the player has chosen to see only one subfamily, tribe or genus and their level still
     allows it (levels can go down), else None.
@@ -592,13 +592,14 @@ def player_focus(player, info=None):
     from .game_levels import FOCUS_PERK, for_player
     from .models import GamePreference
 
-    pref = GamePreference.objects.filter(player=player).only("focus_rank", "focus_value").first()
+    if pref is None:
+        pref = GamePreference.objects.filter(player=player).only("focus_rank", "focus_value").first()
     if pref is None or not pref.focus_rank or not pref.focus_value:
         return None
     if pref.focus_rank not in FOCUS_PERK:
         return None
     if info is None:
-        info = for_player(player)
+        info = for_player(player, pref=pref)
     if FOCUS_PERK[pref.focus_rank] not in info["perks"]:
         return None
     return pref.focus_rank, pref.focus_value

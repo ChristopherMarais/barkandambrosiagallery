@@ -13,7 +13,9 @@ from beetlesgallery.beetles_app.test_game_scoring import ScoringCase
 class FocusPredictionTests(ScoringCase):
     def setUp(self):
         super().setUp()
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 900, "rating": 0.65})   # genus focus open
+        PlayerScore.objects.update_or_create(
+            player=self.user, defaults={"score": 900, "rating": 0.65, "accuracy": 0.75, "judged": 35},
+        )   # genus focus open
         GamePreference.objects.create(player=self.user, focus_rank="genus", focus_value="Xyleborus")
         self.assertEqual(game.player_focus(self.user), ("genus", "Xyleborus"))
 
