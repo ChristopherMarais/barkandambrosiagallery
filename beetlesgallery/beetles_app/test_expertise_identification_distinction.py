@@ -180,9 +180,12 @@ class TreeTests(ExpertCase):
         self.assertIn('data-testid="legend-naming"><span class="tree-dot', self.page)
         self.assertIn('data-testid="legend-apart"><span class="tree-tri', self.page)
         self.assertIn('data-testid="legend-literature"><span class="tree-lit', self.page)
-        # every colour band shows all three shapes
-        self.assertIn('data-testid="legend-good"><span class="tree-dot mark-good"></span>'
-                      '<span class="tree-tri mark-good"></span><span class="tree-lit mark-good"></span>', self.page)
+        # the colour bands share one continuous gradient bar instead of repeating shapes per colour
+        self.assertIn('data-testid="legend-not-yet"', self.page)
+        self.assertIn('data-testid="expertise-gradient"', self.page)
+        self.assertIn('linear-gradient(90deg, #ef4444 0%, #f97316 33%, #facc15 66%, #22c55e 100%)', self.page)
+        self.assertIn('data-testid="legend-good"', self.page)
+        self.assertNotIn('data-testid="legend-good"><span class="tree-dot mark-good">', self.page)
         # and the page above it says how to become each
         self.assertIn("Distinction expert", text_of(self.page[:self.page.index('data-testid="expertise-legend"')]))
 
