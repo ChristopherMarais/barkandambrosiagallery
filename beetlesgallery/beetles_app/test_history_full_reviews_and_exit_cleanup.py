@@ -141,10 +141,12 @@ class RoundReviewCleanupAndMixedVisualTests(GameCase):
         self.assertNotIn(">Keep playing</a>", html)
         self.assertNotIn(">My performance</a>", html)
 
-        # Compact icon-only flag button (no verbose "Report a problem" button label text)
+        # Compact icon-only flag button only (no verbose label and no edit / Open in annotator button in History)
         self.assertIn('aria-label="Report a problem" title="Report a problem"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>', html)
         self.assertNotIn("> Report a problem</button>", html)
-        self.assertNotIn("Open in annotator</a>", html)
+        self.assertNotIn("Open in annotator", html)
+        self.assertNotIn("open-in-annotator", html)
+        self.assertNotIn("fi-rr-edit", html)
 
         # Fully correct group is open by default so all answers show with images immediately
         self.assertIn('<details id="correct-group" open ', html)
@@ -255,11 +257,12 @@ class RoundReviewCleanupAndMixedVisualTests(GameCase):
         self.assertEqual(items[4]["fact"]["source_link"], "https://example.org/paper/mix")
         self.assertIn("Smith et al. (2025)", items[4]["fact"]["citation"])
 
-        # Sidebar losses red bar plot includes Naming, Aspect, and Morphology Picker losses
+        # Sidebar losses list includes Naming, Aspect, and Morphology Picker numbers directly without cramped bars
         self.assertIn('data-testid="losses-by-mode"', html)
-        self.assertIn('data-testid="loss-bar-classify"', html)
-        self.assertIn('data-testid="loss-bar-orient"', html)
-        self.assertIn('data-testid="loss-bar-morph_pair"', html)
+        self.assertIn('data-testid="loss-mode-classify"', html)
+        self.assertIn('data-testid="loss-mode-orient"', html)
+        self.assertIn('data-testid="loss-mode-morph_pair"', html)
+        self.assertNotIn('data-testid="loss-bar-', html)
 
         # Single classic mode filter (?game=classify) still restricts strictly to classic Naming
         only_res = self.client.get(reverse("game_round_review", args=[rnd.id]) + "?game=classify")
@@ -316,7 +319,8 @@ class StandaloneSittingVisualReviewTests(GameCase):
         self.assertNotIn(">Keep playing</a>", html)
         self.assertNotIn(">My performance</a>", html)
         self.assertNotIn("orientation", _visible_copy(html).lower())
-        self.assertIn('data-testid="loss-bar-orient"', html)
+        self.assertIn('data-testid="loss-mode-orient"', html)
+        self.assertNotIn('data-testid="loss-bar-orient"', html)
 
         items = _extract_json_script(html, "feedback-data")
         self.assertEqual(len(items), 4)
@@ -464,7 +468,8 @@ class StandaloneSittingVisualReviewTests(GameCase):
         res = self.client.get(review_url)
         self.assertEqual(res.status_code, 200)
         html = res.content.decode("utf-8")
-        self.assertIn('data-testid="loss-bar-source"', html)
+        self.assertIn('data-testid="loss-mode-source"', html)
+        self.assertNotIn('data-testid="loss-bar-source"', html)
         items = _extract_json_script(html, "feedback-data")
         self.assertEqual(len(items), 2)
 
@@ -516,3 +521,59 @@ class StandaloneSittingVisualReviewTests(GameCase):
             access_switches.set_person(
                 self.user, {areas.GAME_PLAY: EVERYONE}, self.superuser, access_switches.ACCOUNT,
             )
+
+    def test_history_sessions_open_in_new_tab_and_show_start_and_end_time(self):
+        # 1. Classic round spanning 12 minutes at midday (deterministic same-day span)
+        midday = timezone.localtime().replace(hour=14, minute=20, second=0, microsecond=0) - timedelta(days=1)
+        end_classic = midday
+        start_classic = end_classic - timedelta(minutes=12)
+        rnd = GameRound.objects.create(
+            player=self.user,
+            mode="classify",
+            finished_at=end_classic,
+            items=[{"a": str(self.roi1.id), "b": None, "check": True}],
+        )
+        GameRound.objects.filter(pk=rnd.pk).update(started_at=start_classic)
+        ans = GameAnswer.objects.create(
+            round=rnd, player=self.user, mode="classify", index=0, roi=self.roi1, is_check=True,
+            ref_subfamily="Scolytinae", ref_tribe="Xyleborini", ref_genus="Xyleborus", ref_species="affinis",
+            correct_subfamily=True, correct_tribe=True, correct_genus=True, correct_species=True,
+            **AFFINIS,
+        )
+        GameAnswer.objects.filter(pk=ans.pk).update(answered_at=start_classic + timedelta(minutes=5))
+        game_scoring.score_new_answer(ans)
+
+        # 2. Standalone Aspect sitting spanning 8 minutes earlier that day (outside merge window)
+        start_orient = start_classic - timedelta(hours=2)
+        end_orient = start_orient + timedelta(minutes=8)
+        o1 = OrientGameAnswer.objects.create(
+            player=self.user, beetle=self.roi1, kind=OrientGameAnswer.Kind.CHECK,
+            expected="dorsal", choice="dorsal", correct=True, points=2.0,
+            answered_at=start_orient,
+        )
+        OrientGameAnswer.objects.create(
+            player=self.user, beetle=self.roi2, kind=OrientGameAnswer.Kind.CHECK,
+            expected="lateral", choice="lateral", correct=True, points=2.0,
+            answered_at=end_orient,
+        )
+
+        hist_res = self.client.get(reverse("game_history") + "?day=all")
+        self.assertEqual(hist_res.status_code, 200)
+        hist_html = hist_res.content.decode("utf-8")
+
+        # Session links open in a new tab with rel="noopener"
+        classic_url = reverse("game_round_review", args=[rnd.id])
+        orient_url = reverse("game_sitting_review", args=["orient", o1.pk])
+        self.assertIn(f'href="{classic_url}" target="_blank" rel="noopener"', hist_html)
+        self.assertIn(f'href="{orient_url}" target="_blank" rel="noopener"', hist_html)
+
+        # Start and end times render on both History and the opened review tabs
+        sc_loc, ec_loc = timezone.localtime(start_classic), timezone.localtime(end_classic)
+        so_loc, eo_loc = timezone.localtime(start_orient), timezone.localtime(end_orient)
+        self.assertIn(f'data-testid="session-time">{sc_loc.strftime("%H:%M")} to {ec_loc.strftime("%H:%M")}</span>', hist_html)
+        self.assertIn(f'data-testid="session-time">{so_loc.strftime("%H:%M")} to {eo_loc.strftime("%H:%M")}</span>', hist_html)
+
+        classic_review = self.client.get(classic_url).content.decode("utf-8")
+        orient_review = self.client.get(orient_url).content.decode("utf-8")
+        self.assertIn(f"{sc_loc.strftime('%H:%M')} to {ec_loc.strftime('%H:%M')}", classic_review)
+        self.assertIn(f"{so_loc.strftime('%H:%M')} to {eo_loc.strftime('%H:%M')}", orient_review)

@@ -318,7 +318,7 @@
   <div id="tab-pane-about" class="tab-pane space-y-6">
 
     <!-- About the Dataset & Literature Scope Banner -->
-    <div class="bg-gray-50 border border-gray-200 rounded-xl p-6 shadow-xs">
+    <div class="bg-gray-50 rounded-xl p-6">
       <div class="space-y-3">
         <h2 class="text-base font-bold text-gray-900 flex items-center gap-consistent">
           <i class="fi fi-rr-bug-slash text-xl text-gray-700"></i>
@@ -359,35 +359,35 @@
 
     <!-- Summary Metric Tiles -->
     <div class="grid-5-cols">
-      <div class="bg-white border border-gray-200 rounded-lg p-4 shadow-xs flex flex-col justify-between">
+      <div class="bg-gray-50 rounded-xl p-4 flex flex-col justify-between">
         <span class="text-[11px] font-medium text-gray-500 uppercase tracking-wider">Total records</span>
         <div class="mt-2 flex items-baseline gap-2">
           <span class="text-2xl font-bold text-gray-900 leading-none">{{ stats.records|digit_groups }}</span>
           <span class="text-[11px] text-gray-500">{% if stats.first_year %}{{ stats.first_year }}–{{ stats.last_year }}{% endif %}</span>
         </div>
       </div>
-      <div class="bg-white border border-gray-200 rounded-lg p-4 shadow-xs flex flex-col justify-between">
+      <div class="bg-gray-50 rounded-xl p-4 flex flex-col justify-between">
         <span class="text-[11px] font-medium text-gray-500 uppercase tracking-wider">Beetle species</span>
         <div class="mt-2 flex items-baseline gap-2">
           <span class="text-2xl font-bold text-gray-900 leading-none">{{ stats.hosts|digit_groups }}</span>
           <span class="text-[11px] text-gray-500">{{ stats.genera|digit_groups }} genera</span>
         </div>
       </div>
-      <div class="bg-white border border-gray-200 rounded-lg p-4 shadow-xs flex flex-col justify-between">
+      <div class="bg-gray-50 rounded-xl p-4 flex flex-col justify-between">
         <span class="text-[11px] font-medium text-gray-500 uppercase tracking-wider">Candidate taxa</span>
         <div class="mt-2 flex items-baseline gap-2">
           <span class="text-2xl font-bold text-gray-900 leading-none">{{ stats.taxa|digit_groups }}</span>
           <span class="text-[11px] text-gray-500">taxa</span>
         </div>
       </div>
-      <div class="bg-white border border-gray-200 rounded-lg p-4 shadow-xs flex flex-col justify-between">
+      <div class="bg-gray-50 rounded-xl p-4 flex flex-col justify-between">
         <span class="text-[11px] font-medium text-gray-500 uppercase tracking-wider">Publications</span>
         <div class="mt-2 flex items-baseline gap-2">
           <span class="text-2xl font-bold text-gray-900 leading-none">{{ stats.sources|digit_groups }}</span>
           <span class="text-[11px] text-gray-500">primary refs</span>
         </div>
       </div>
-      <div class="bg-white border border-gray-200 rounded-lg p-4 shadow-xs flex flex-col justify-between">
+      <div class="bg-gray-50 rounded-xl p-4 flex flex-col justify-between">
         <span class="text-[11px] font-medium text-gray-500 uppercase tracking-wider">Validated tests</span>
         <div class="mt-2 flex items-baseline gap-2">
           <span class="text-2xl font-bold text-gray-900 leading-none">{{ stats.validated|digit_groups }}</span>
@@ -398,25 +398,25 @@
 
     <!-- Dataset Sections Summary (4 Columns): what the tabs above hold, not another way to navigate to them -->
     <div class="grid-4-cols">
-      <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-xs">
+      <div class="p-4 bg-gray-50 rounded-xl">
         <span class="font-semibold text-gray-900 text-sm">Browse dataset</span>
         <div class="text-[11px] text-gray-500 mt-0.5">{{ stats.records|digit_groups }} records</div>
         <p class="text-xs text-gray-500 mt-2 leading-relaxed">Explore all reported beetle-pathogen associations with filtering and details.</p>
       </div>
 
-      <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-xs">
+      <div class="p-4 bg-gray-50 rounded-xl">
         <span class="font-semibold text-gray-900 text-sm">Beetle hosts</span>
         <div class="text-[11px] text-gray-500 mt-0.5">{{ stats.hosts|digit_groups }} species</div>
         <p class="text-xs text-gray-500 mt-2 leading-relaxed">Summary of all {{ stats.hosts|digit_groups }} Scolytinae species and reported pathogen spectrum.</p>
       </div>
 
-      <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-xs">
+      <div class="p-4 bg-gray-50 rounded-xl">
         <span class="font-semibold text-gray-900 text-sm">Pathogen groups</span>
         <div class="text-[11px] text-gray-500 mt-0.5">{{ stats.groups|digit_groups }} groups</div>
         <p class="text-xs text-gray-500 mt-2 leading-relaxed">Fungi, Nematodes, Microsporidia, Protists, Bacteria, and Viruses.</p>
       </div>
 
-      <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-xs">
+      <div class="p-4 bg-gray-50 rounded-xl">
         <span class="font-semibold text-gray-900 text-sm">References</span>
         <div class="text-[11px] text-gray-500 mt-0.5">{{ stats.sources|digit_groups }} publications</div>
         <p class="text-xs text-gray-500 mt-2 leading-relaxed">Complete primary literature bibliography from 1914 to 2026.</p>
@@ -436,14 +436,14 @@
       <p class="text-sm text-gray-700 leading-relaxed">
         Importantly, inclusion in the dataset does not necessarily indicate experimentally demonstrated pathogenicity. Some records document organisms reported as pathogens or parasites by the original authors, whereas others are supported by experimental infection, pathogenicity, or virulence tests. Evidence type and validation information are retained separately to allow users to distinguish reported associations from experimentally supported interactions.
       </p>
-      <div class="mt-1 rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700 leading-relaxed">
+      <div class="mt-1 rounded-lg bg-gray-50 p-3 text-sm text-gray-700 leading-relaxed">
         Taxonomic names were reconciled to current accepted nomenclature where possible. Such standardization represents nomenclatural reconciliation rather than re-identification of the original biological material.
       </div>
       </div>
     </details>
 
     <!-- Dataset Overview & Figures Section -->
-    <div id="about-overview" class="bg-white border border-gray-200 rounded-xl p-6 shadow-xs space-y-4 scroll-mt-16">
+    <div id="about-overview" class="border-t border-gray-200 pt-6 space-y-4 scroll-mt-16">
       <div>
         <h3 class="text-base font-bold text-gray-900 mb-2">Dataset overview</h3>
         <p class="text-sm text-gray-700 leading-relaxed">
@@ -530,7 +530,7 @@
           </div>
 
           <!-- Panel B: Validation Proportion -->
-          <div class="flex flex-col justify-center bg-white p-4 rounded-lg border border-gray-200">
+          <div class="flex flex-col justify-center bg-gray-50 p-4 rounded-xl">
             <div class="text-[11px] font-semibold text-gray-500 uppercase mb-3">B) Experimental validation status</div>
             
             <div class="flex items-center justify-between mb-2">
@@ -566,7 +566,7 @@
 
         <div class="grid-3-cols">
           <!-- 1. Fungi -->
-          <div class="bg-white p-4 sm:p-5 rounded-xl border border-gray-200 shadow-xs flex flex-col justify-between hover:border-gray-300 transition">
+          <div class="bg-gray-50 p-4 sm:p-5 rounded-xl flex flex-col justify-between">
             <div>
               <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-gray-100">
                 <span class="badge-cat badge-fungi">Fungi</span>
@@ -623,7 +623,7 @@
           </div>
 
           <!-- 2. Nematodes -->
-          <div class="bg-white p-4 sm:p-5 rounded-xl border border-gray-200 shadow-xs flex flex-col justify-between hover:border-gray-300 transition">
+          <div class="bg-gray-50 p-4 sm:p-5 rounded-xl flex flex-col justify-between">
             <div>
               <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-gray-100">
                 <span class="badge-cat badge-nematode">Nematodes</span>
@@ -680,7 +680,7 @@
           </div>
 
           <!-- 3. Microsporidia -->
-          <div class="bg-white p-4 sm:p-5 rounded-xl border border-gray-200 shadow-xs flex flex-col justify-between hover:border-gray-300 transition">
+          <div class="bg-gray-50 p-4 sm:p-5 rounded-xl flex flex-col justify-between">
             <div>
               <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-gray-100">
                 <span class="badge-cat badge-microsporidia">Microsporidia</span>
@@ -737,7 +737,7 @@
           </div>
 
           <!-- 4. Protists -->
-          <div class="bg-white p-4 sm:p-5 rounded-xl border border-gray-200 shadow-xs flex flex-col justify-between hover:border-gray-300 transition">
+          <div class="bg-gray-50 p-4 sm:p-5 rounded-xl flex flex-col justify-between">
             <div>
               <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-gray-100">
                 <span class="badge-cat badge-protist">Protists</span>
@@ -794,7 +794,7 @@
           </div>
 
           <!-- 5. Bacteria -->
-          <div class="bg-white p-4 sm:p-5 rounded-xl border border-gray-200 shadow-xs flex flex-col justify-between hover:border-gray-300 transition">
+          <div class="bg-gray-50 p-4 sm:p-5 rounded-xl flex flex-col justify-between">
             <div>
               <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-gray-100">
                 <span class="badge-cat badge-bacteria">Bacteria</span>
@@ -851,7 +851,7 @@
           </div>
 
           <!-- 6. Viruses -->
-          <div class="bg-white p-4 sm:p-5 rounded-xl border border-gray-200 shadow-xs flex flex-col justify-between hover:border-gray-300 transition">
+          <div class="bg-gray-50 p-4 sm:p-5 rounded-xl flex flex-col justify-between">
             <div>
               <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-gray-100">
                 <span class="badge-cat badge-virus">Viruses</span>
@@ -1088,25 +1088,25 @@
       </div>
 
       <div class="grid-4-cols">
-        <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+        <div class="bg-gray-50 p-4 rounded-xl">
           <div class="text-xs font-semibold text-gray-500 uppercase">Pathogenicity tests</div>
           <div class="text-2xl font-bold text-gray-900 mt-1">142</div>
           <p class="text-xs text-gray-600 mt-2">Inoculation bioassays, mortality assays, and host pathogenicity verification.</p>
         </div>
 
-        <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+        <div class="bg-gray-50 p-4 rounded-xl">
           <div class="text-xs font-semibold text-gray-500 uppercase">Virulence tests</div>
           <div class="text-2xl font-bold text-gray-900 mt-1">89</div>
           <p class="text-xs text-gray-600 mt-2">Dose-response mortality bioassays, topical application, and lethal concentration experiments.</p>
         </div>
 
-        <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+        <div class="bg-gray-50 p-4 rounded-xl">
           <div class="text-xs font-semibold text-gray-500 uppercase">Infection tests</div>
           <div class="text-2xl font-bold text-gray-900 mt-1">7</div>
           <p class="text-xs text-gray-600 mt-2">Experimental cross-infections and laboratory transmission assays.</p>
         </div>
 
-        <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+        <div class="bg-gray-50 p-4 rounded-xl">
           <div class="text-xs font-semibold text-gray-500 uppercase">Morphological &amp; other</div>
           <div class="text-2xl font-bold text-gray-900 mt-1">7</div>
           <p class="text-xs text-gray-600 mt-2">Diagnostic spore or virion examinations and transmission tests.</p>
@@ -1127,7 +1127,7 @@
           Copy citation
         </button>
       </div>
-      <div id="citation-text" class="p-4 bg-gray-50 rounded-lg border border-gray-200 font-mono text-xs text-gray-800 select-all leading-relaxed whitespace-pre-line wrap-break-word">Dong Y. 2026. A global dataset of reported pathogens and parasites associated with bark and ambrosia beetles. Version 1.0.
+      <div id="citation-text" class="p-4 bg-gray-50 rounded-xl font-mono text-xs text-gray-800 select-all leading-relaxed whitespace-pre-line wrap-break-word">Dong Y. 2026. A global dataset of reported pathogens and parasites associated with bark and ambrosia beetles. Version 1.0.
 
 Data repository:
 Dong Y. 2026. A global dataset of reported pathogens and parasites associated with bark and ambrosia beetles. Figshare. https://doi.org/10.6084/m9.figshare.33869104</div>
