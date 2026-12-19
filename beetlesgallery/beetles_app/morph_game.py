@@ -1077,6 +1077,7 @@ def _make_check_photo(
     if mode == "pin_review":
         shown["review_pins"] = review_pins
         shown["has_real_pins"] = has_real_pins
+        shown["max_picks"] = rules.pin_review_max_picks(len(review_pins))
     return MorphGameAnswer.objects.create(
         player=player,
         question=chosen_key,
@@ -1804,6 +1805,7 @@ def question(row):
     spot = shown.get("spotlight_pin")
     spotlight_pin = {"x": spot["x"], "y": spot["y"], "radius": radius} if (spot and is_mcq) else None
     review_pins = []
+    review_max_picks = 1
     if is_pin_review:
         trait_title = body_part_display
         statement_prompt = ""
@@ -1820,6 +1822,7 @@ def question(row):
                 "x": float(p["x"]),
                 "y": float(p["y"]),
             })
+        review_max_picks = max(1, int(shown.get("max_picks") or rules.pin_review_max_picks(len(review_pins))))
     elif is_mcq:
         trait_title = _trait_title(body_part_display, char_label, "", sex, include_state=False)
         statement_prompt = f"Which state matches the {trait_title}?"
@@ -1858,6 +1861,7 @@ def question(row):
         "terms": terms,
         "options": shown_options,
         "review_pins": review_pins,
+        "review_max_picks": review_max_picks,
         "needs_pin": needs_pin,
         "spotlight_pin": spotlight_pin,
         "radius": radius,
@@ -2001,25 +2005,71 @@ def answer(
                 picked = "not_visible"
             elif shown.get("mode") == "pin_review":
                 review_pins = shown.get("review_pins") or []
-                slot_tok = raw_pick[9:].strip() if raw_pick.startswith("pin_slot:") else raw_pick
-                idx = _parse_int_pick(slot_tok)
-                chosen_pin = None
-                if idx is not None:
-                    for p in review_pins:
-                        if isinstance(p, dict) and p.get("slot") == idx:
-                            chosen_pin = p
-                            break
-                if chosen_pin is None:
-                    raise Refused("Please pick one of the numbered points on the photo.")
-                px = float(chosen_pin["x"])
-                py = float(chosen_pin["y"])
+                pin_by_slot = {
+                    int(p["slot"]): p
+                    for p in review_pins
+                    if isinstance(p, dict) and p.get("slot") is not None
+                }
+                max_picks = max(1, int(shown.get("max_picks") or rules.pin_review_max_picks(len(pin_by_slot))))
+                pick_prompt = (
+                    f"Please pick 1 or {max_picks} of the numbered points on the photo."
+                    if max_picks > 1
+                    else "Please pick one of the numbered points on the photo."
+                )
+                raw_source = raw_pick
+                if not raw_source and pick_slots:
+                    raw_source = ",".join(str(s) for s in pick_slots)
+                slot_str = raw_source[9:].strip() if raw_source.startswith("pin_slot:") else raw_source
+                raw_tokens = [tok.strip() for tok in slot_str.split(",") if tok.strip()] if slot_str else []
+                chosen_slots = []
+                seen_slots = set()
+                for tok in raw_tokens:
+                    idx = _parse_int_pick(tok)
+                    if idx is None or idx not in pin_by_slot:
+                        raise Refused(pick_prompt)
+                    if idx not in seen_slots:
+                        seen_slots.add(idx)
+                        chosen_slots.append(idx)
+                chosen_slots.sort()
+                if not chosen_slots:
+                    raise Refused(pick_prompt)
+                if len(chosen_slots) > max_picks:
+                    raise Refused(f"Please pick at most {max_picks} points.")
+                chosen_pins = [pin_by_slot[s] for s in chosen_slots]
+                chosen_sources = [p.get("source", "random") for p in chosen_pins]
+                if len(chosen_pins) == 1:
+                    px = float(chosen_pins[0]["x"])
+                    py = float(chosen_pins[0]["y"])
+                    chosen_source = chosen_sources[0]
+                elif (
+                    all(src in ("player", "consensus") for src in chosen_sources)
+                    and rules.pin_within_radius(
+                        chosen_pins[0]["x"],
+                        chosen_pins[0]["y"],
+                        chosen_pins[1]["x"],
+                        chosen_pins[1]["y"],
+                        row.body_part,
+                        row.body_region,
+                    )
+                ):
+                    px = round(sum(float(p["x"]) for p in chosen_pins) / len(chosen_pins), 4)
+                    py = round(sum(float(p["y"]) for p in chosen_pins) / len(chosen_pins), 4)
+                    chosen_source = "player"
+                else:
+                    px = float(chosen_pins[0]["x"])
+                    py = float(chosen_pins[0]["y"])
+                    chosen_source = "multi"
                 choice = Choice.MATCH
-                picked = f"pin_slot:{idx}"
+                picked = f"pin_slot:{','.join(str(s) for s in chosen_slots)}"
                 updated_shown = dict(shown)
-                updated_shown["chosen_slot"] = idx
-                updated_shown["chosen_source"] = chosen_pin.get("source", "random")
-                if chosen_pin.get("answer_id") is not None:
-                    updated_shown["chosen_answer_id"] = chosen_pin["answer_id"]
+                updated_shown["chosen_slots"] = chosen_slots
+                updated_shown["chosen_slot"] = chosen_slots[0]
+                updated_shown["chosen_sources"] = chosen_sources
+                updated_shown["chosen_source"] = chosen_source
+                answer_ids = [p["answer_id"] for p in chosen_pins if p.get("answer_id") is not None]
+                if answer_ids:
+                    updated_shown["chosen_answer_id"] = answer_ids[0]
+                    updated_shown["chosen_answer_ids"] = answer_ids
                 row.shown = updated_shown
                 shown_updated = True
             else:
@@ -2493,14 +2543,19 @@ def look(row):
                 verdict = "open"
                 verdict_text = "Marked not visible."
         elif is_pin_review and row.choice == Choice.MATCH:
-            rev_slot = shown.get("chosen_slot")
-            if rev_slot is None:
-                p_str = (row.picked or "").strip().lower()
-                if p_str.startswith("pin_slot:") and p_str[9:].isdigit():
-                    rev_slot = int(p_str[9:])
-                elif p_str.isdigit():
-                    rev_slot = int(p_str)
-            picked_label = f"Point {int(rev_slot) + 1}" if rev_slot is not None else f"Selected {body_part_display}"
+            rev_slots = rules.parse_review_slot_picks(shown.get("chosen_slots"))
+            if not rev_slots and shown.get("chosen_slot") is not None:
+                rev_slots = rules.parse_review_slot_picks(shown.get("chosen_slot"))
+            if not rev_slots:
+                rev_slots = rules.parse_review_slot_picks(row.picked)
+            if len(rev_slots) == 1:
+                picked_label = f"Point {rev_slots[0] + 1}"
+            elif len(rev_slots) == 2:
+                picked_label = f"Points {rev_slots[0] + 1} and {rev_slots[1] + 1}"
+            elif len(rev_slots) > 2:
+                picked_label = "Points " + ", ".join(str(s + 1) for s in rev_slots)
+            else:
+                picked_label = f"Selected {body_part_display}"
             if row.pin_hit is True:
                 verdict = "right"
                 verdict_text = "Right. Closest point matched."
@@ -2509,7 +2564,7 @@ def look(row):
                 verdict_text = "Not quite. Another point was closer."
             else:
                 verdict = "open"
-                verdict_text = "Choice recorded."
+                verdict_text = "Choices recorded." if len(rev_slots) > 1 else "Choice recorded."
         elif row.pin_check and row.pin_hit is False:
             picked_label = f"Pinned {body_part_display}" if is_pin_only else (row.picked or recorded_state)
             verdict = "wrong"
@@ -2549,17 +2604,18 @@ def look(row):
     is_pin_only_row = bool(row.format == Format.CHECK_PHOTO and shown.get("mode") == "pin")
     is_pin_review_row = bool(row.format == Format.CHECK_PHOTO and shown.get("mode") == "pin_review")
     chosen_review_slot = None
+    chosen_review_slots = []
     result_review_pins = []
     if is_pin_review_row:
-        raw_chosen = shown.get("chosen_slot")
-        if raw_chosen is None and row.choice == Choice.MATCH:
-            p_str = (row.picked or "").strip().lower()
-            if p_str.startswith("pin_slot:") and p_str[9:].isdigit():
-                raw_chosen = int(p_str[9:])
-            elif p_str.isdigit():
-                raw_chosen = int(p_str)
-        if raw_chosen is not None and row.choice != Choice.NOT_VISIBLE:
-            chosen_review_slot = int(raw_chosen)
+        if row.choice != Choice.NOT_VISIBLE:
+            chosen_review_slots = rules.parse_review_slot_picks(shown.get("chosen_slots"))
+            if not chosen_review_slots and shown.get("chosen_slot") is not None:
+                chosen_review_slots = rules.parse_review_slot_picks(shown.get("chosen_slot"))
+            if not chosen_review_slots and row.choice == Choice.MATCH:
+                chosen_review_slots = rules.parse_review_slot_picks(row.picked)
+            if chosen_review_slots:
+                chosen_review_slot = chosen_review_slots[0]
+        chosen_slots_set = set(chosen_review_slots)
         raw_rev = [
             p for p in (shown.get("review_pins") or ())
             if isinstance(p, dict) and p.get("x") is not None and p.get("y") is not None
@@ -2584,14 +2640,23 @@ def look(row):
                 target_slots_set = {sl for d, sl, _ in pin_dists if d <= min_d + 1e-4}
         for idx, p in enumerate(raw_rev):
             sl = int(p["slot"]) if p.get("slot") is not None else idx
+            is_chosen = sl in chosen_slots_set
+            is_target = sl in target_slots_set
             result_review_pins.append({
                 "slot": sl,
                 "label": str(p.get("label") or (sl + 1)),
                 "x": float(p["x"]),
                 "y": float(p["y"]),
-                "is_chosen": chosen_review_slot is not None and sl == chosen_review_slot,
-                "is_target": sl in target_slots_set,
+                "is_chosen": is_chosen,
+                "is_target": is_target,
+                "is_hit": (is_target if settled_xy else None) if is_chosen else None,
             })
+        if row.choice == Choice.MATCH and row.pin_hit is True and len(chosen_review_slots) > 1 and settled_xy:
+            hit_count = sum(1 for sl in chosen_review_slots if sl in target_slots_set)
+            if hit_count >= len(chosen_review_slots):
+                verdict_text = "Right. Both points matched."
+            elif hit_count > 0:
+                verdict_text = f"Partly right. {hit_count} of your {len(chosen_review_slots)} points matched."
 
     result_terms = (
         _question_terms(body_part_display)
@@ -2611,6 +2676,7 @@ def look(row):
         "is_pin_review": is_pin_review_row,
         "review_pins": result_review_pins,
         "chosen_slot": chosen_review_slot,
+        "chosen_slots": chosen_review_slots,
         "terms": result_terms,
         "verdict": verdict,
         "verdict_text": verdict_text,

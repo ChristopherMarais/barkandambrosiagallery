@@ -269,6 +269,7 @@ def _morph_locate_item(ans, player_reports, beetles_by_id, viewer_user):
             "y": float(p["y"]),
             "is_chosen": bool(p.get("is_chosen")),
             "is_target": bool(p.get("is_target")),
+            "is_hit": p.get("is_hit"),
         }
         for p in (looked.get("review_pins") or ())
     ]

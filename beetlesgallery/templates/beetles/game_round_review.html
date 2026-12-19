@@ -643,8 +643,9 @@
         if (!Number.isFinite(Number(p.x)) || !Number.isFinite(Number(p.y))) return;
         const pos = roiToCropPct(Number(p.x), Number(p.y));
         const pin = document.createElement("span");
+        const pinHit = p.is_hit === true || p.is_hit === false ? p.is_hit : m.pin_hit;
         pin.className = "rv-pin rv-pin-choice"
-          + (p.is_chosen ? " is-chosen" + (m.pin_hit === true ? " is-hit" : m.pin_hit === false ? " is-miss" : "") : "")
+          + (p.is_chosen ? " is-chosen" + (pinHit === true ? " is-hit" : pinHit === false ? " is-miss" : "") : "")
           + (p.is_target ? " is-target" : "");
         pin.style.left = pos.left;
         pin.style.top = pos.top;

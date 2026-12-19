@@ -10,7 +10,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
   <input type="hidden" name="seconds" value="">
   <input type="hidden" name="pin_x" value="" data-mg="pin-x">
   <input type="hidden" name="pin_y" value="" data-mg="pin-y">
-  {% if q.needs_pin %}<input type="hidden" name="pick" value="pin">{% elif q.is_pin_review %}<input type="hidden" name="pick" value="" data-mg="review-pick">{% endif %}
+  {% if q.needs_pin %}<input type="hidden" name="pick" value="pin">{% elif q.is_pin_review %}<input type="hidden" name="pick" value="" data-mg="review-pick" data-max-picks="{{ q.review_max_picks|default:'1' }}">{% endif %}
   {% if q.terms %}<div hidden data-mg-terms-json>{{ q.terms|json_script:"mg-card-terms" }}</div>{% endif %}
 
   <div class="mg-play-grid mg-play-grid--locate">
@@ -19,7 +19,11 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
       <div class="card-label">{{ q.mode_label|default:"Morphology Map" }}</div>
       {% if q.is_pin_review %}
       <p class="mg-step-prompt" data-testid="mg-pin-review-prompt">
+        {% if q.review_max_picks and q.review_max_picks > 1 %}
+        Pick up to {{ q.review_max_picks }} points closest to the
+        {% else %}
         Pick the point closest to the
+        {% endif %}
         {% if q.terms %}
         <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
           aria-haspopup="dialog" aria-controls="mg-term-dialog">{{ part_label }}</button>
@@ -194,7 +198,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
       <div class="mg-alt-actions">
         <button type="button" data-pick="not_visible" class="btn-secondary mg-tap mg-alt-btn" data-testid="mg-not-visible"><span>Not visible in this photo</span><kbd class="kbd" aria-hidden="true">N</kbd></button>
       </div>
-      <p class="mg-submit-hint" data-mg="submit-hint" data-testid="mg-submit-hint">{% if q.is_pin_review %}Pick the closest point{% elif q.needs_pin %}Tap the body part{% else %}Pick one option{% endif %}</p>
+      <p class="mg-submit-hint" data-mg="submit-hint" data-testid="mg-submit-hint">{% if q.is_pin_review %}{% if q.review_max_picks and q.review_max_picks > 1 %}Pick 1 or {{ q.review_max_picks }} points{% else %}Pick the closest point{% endif %}{% elif q.needs_pin %}Tap the body part{% else %}Pick one option{% endif %}</p>
       <div class="mg-actions mg-actions-bar">
         <button type="button" data-pick="skip" class="btn-secondary mg-tap" data-testid="mg-skip" title="Skip (X)"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
         <button type="button" data-mg="back" class="btn-secondary mg-tap mg-back-btn" data-testid="mg-back" aria-disabled="true" title="Last round (B)"><span>Last</span><kbd class="kbd" aria-hidden="true">B</kbd></button>
