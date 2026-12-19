@@ -16,7 +16,7 @@ what other readers answered (numbers only), and where the answer went. Only ever
       {% else %}
       <div class="fg-source">
         <div class="card-label">{% if is_recall %}Memory check &middot; {% endif %}{{ question.kind }}</div>
-        <h2 class="fg-ask"><i>{{ question.name }}</i></h2>
+        <h2 class="fg-ask">{% if species %}<a href="{{ species }}" target="_blank" rel="noopener" class="gtax-link" data-testid="fg-species-link"><i>{{ question.name }}</i></a>{% else %}<i>{{ question.name }}</i>{% endif %}</h2>
         <p class="fg-says"><strong>{{ says.what }} = {% if says.italic %}<i>{{ says.value }}</i>{% else %}{{ says.value }}{% endif %}</strong></p>
       </div>
       {% endif %}
@@ -26,11 +26,11 @@ what other readers answered (numbers only), and where the answer went. Only ever
         <div class="fg-side-content">
         {% if not is_recall and question.link %}
         <div class="card-label">{{ question.kind }}</div>
-        <h2 class="fg-ask"><i>{{ question.name }}</i></h2>
+        <h2 class="fg-ask">{% if species %}<a href="{{ species }}" target="_blank" rel="noopener" class="gtax-link" data-testid="fg-species-link"><i>{{ question.name }}</i></a>{% else %}<i>{{ question.name }}</i>{% endif %}</h2>
         {% if is_mcq and made %}
         <p class="fg-says"><span class="card-label">Our record</span><strong>None of the above are in our records for this source</strong></p>
         {% elif is_mcq and record_opt %}
-        <p class="fg-says"><span class="card-label">Our record</span><strong><i>{{ record_opt.species }}</i>{% if record_opt.sex %} ({{ record_opt.sex }}){% endif %} {{ record_opt.relation }} {% if record_opt.italic %}<i>{{ record_opt.value }}</i>{% else %}{{ record_opt.value }}{% endif %}</strong></p>
+        <p class="fg-says"><span class="card-label">Our record</span><strong>{% if record_opt.species_url %}<a href="{{ record_opt.species_url }}" target="_blank" rel="noopener" class="gtax-link"><i>{{ record_opt.species }}</i></a>{% else %}<i>{{ record_opt.species }}</i>{% endif %}{% if record_opt.sex %} ({{ record_opt.sex }}){% endif %} {{ record_opt.relation }} {% if record_opt.italic %}<i>{{ record_opt.value }}</i>{% else %}{{ record_opt.value }}{% endif %}</strong></p>
         {% else %}
         <p class="fg-says"><strong>{{ says.what }} = {% if says.italic %}<i>{{ says.value }}</i>{% else %}{{ says.value }}{% endif %}</strong></p>
         {% endif %}
@@ -64,7 +64,7 @@ what other readers answered (numbers only), and where the answer went. Only ever
         <ul class="fg-options fg-done" data-testid="fg-mcq-result">
           {% for opt in mcq_options %}
           <li class="fg-option{% if opt.mine %} fg-mine{% endif %}{% if opt.is_candidate %} {% if is_reader_consensus and not made %}fg-correct-community{% else %}fg-correct{% endif %}{% endif %}{% if opt.is_none %} fg-option-none{% endif %}">
-            <span>{% if opt.is_none %}{{ opt.text }}{% else %}<i>{{ opt.species }}</i>{% if opt.sex %} ({{ opt.sex }}){% endif %} {{ opt.relation }} {% if opt.italic %}<i>{{ opt.value }}</i>{% else %}{{ opt.value }}{% endif %}{% endif %}{% if opt.mine %} <span class="fg-tag">Your answer</span>{% endif %}{% if opt.is_candidate %} <span class="fg-tag {% if is_reader_consensus and not made %}fg-tag-community{% else %}fg-tag-record{% endif %}">{% if made %}All decoys{% elif is_reader_consensus %}Reader consensus{% elif settled %}Validated{% else %}Our record{% endif %}</span>{% endif %}</span>
+            <span>{% if opt.is_none %}{{ opt.text }}{% else %}{% if opt.species_url %}<a href="{{ opt.species_url }}" target="_blank" rel="noopener" class="gtax-link"><i>{{ opt.species }}</i></a>{% else %}<i>{{ opt.species }}</i>{% endif %}{% if opt.sex %} ({{ opt.sex }}){% endif %} {{ opt.relation }} {% if opt.italic %}<i>{{ opt.value }}</i>{% else %}{{ opt.value }}{% endif %}{% endif %}{% if opt.mine %} <span class="fg-tag">Your answer</span>{% endif %}{% if opt.is_candidate %} <span class="fg-tag {% if is_reader_consensus and not made %}fg-tag-community{% else %}fg-tag-record{% endif %}">{% if made %}All decoys{% elif is_reader_consensus %}Reader consensus{% elif settled %}Validated{% else %}Our record{% endif %}</span>{% endif %}</span>
           </li>
           {% endfor %}
         </ul>
@@ -76,9 +76,6 @@ what other readers answered (numbers only), and where the answer went. Only ever
         </ul>
         <p class="fg-hint">{% if readers %}The numbers: what {{ readers }} other reader{{ readers|pluralize }} answered.{% else %}No other reader has answered this one yet.{% endif %}</p>
         {% endif %}
-        {% endif %}
-        {% if taxonomy %}
-        {% include "beetles/includes/game_taxonomy_block.html" with taxonomy=taxonomy show_source=False taxonomy_testid="fg-taxonomy" %}
         {% endif %}
         {% if can_flag and areas.game_flag or sent and areas.game_flag or not is_recall and species or not is_recall and is_wrong_opt and picked_species %}
         <div class="fg-flag-row" data-fg="flag-box">

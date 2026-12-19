@@ -26,6 +26,7 @@
   const lightboxNext = document.getElementById("og-lb-next");
   const lightboxLightToggle = document.getElementById("og-lb-light-toggle");
   const lightboxLightPanel = document.getElementById("og-lb-light-panel");
+  const lightboxTaxonomy = document.getElementById("og-lb-taxonomy");
   const infoDlg = document.getElementById("og-info-dialog");
   const prevDlg = document.getElementById("og-previous-dialog");
   const prevBody = document.getElementById("og-previous-body");
@@ -242,7 +243,7 @@
   }
 
   // Clamped pan, cursor-centered wheel zoom, double-click/tap toggle, and two-finger pinch
-  function makeZoomable(frame, img, resetBtn) {
+  function makeZoomable(frame, img, resetBtn, onTap) {
     if (!frame || !img) return null;
     let scale = 1;
     let x = 0;
@@ -250,6 +251,9 @@
     const pointers = new Map();
     let drag = null;
     let pinch = null;
+    let downPt = null;
+    let moved = false;
+    let lastPointerType = "mouse";
 
     function clampPan() {
       if (scale <= 1.01) {
@@ -323,8 +327,13 @@
     }, { passive: false });
 
     frame.addEventListener("pointerdown", (e) => {
-      if (e.target && e.target.closest && e.target.closest("button")) return;
+      if (e.target && e.target.closest && e.target.closest("button, a[href]")) return;
       if (e.button !== 0 && e.pointerType === "mouse") return;
+      lastPointerType = e.pointerType || "mouse";
+      if (pointers.size === 0) {
+        downPt = { x: e.clientX, y: e.clientY };
+        moved = false;
+      }
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try { frame.setPointerCapture(e.pointerId); } catch (_err) { /* ignore */ }
       if (pointers.size === 2) {
@@ -337,6 +346,7 @@
           midY: (pts[0].y + pts[1].y) / 2,
         };
         drag = null;
+        moved = true;
         frame.classList.add("is-dragging");
       } else if (pointers.size === 1 && scale > 1.01) {
         drag = { id: e.pointerId, ox: e.clientX - x, oy: e.clientY - y };
@@ -347,6 +357,9 @@
     frame.addEventListener("pointermove", (e) => {
       if (!pointers.has(e.pointerId)) return;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (downPt && !moved && Math.hypot(e.clientX - downPt.x, e.clientY - downPt.y) > 6) {
+        moved = true;
+      }
       if (pinch && pointers.size === 2) {
         const pts = Array.from(pointers.values());
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
@@ -368,6 +381,13 @@
     }
     frame.addEventListener("pointerup", endPointer);
     frame.addEventListener("pointercancel", endPointer);
+    if (onTap) {
+      frame.addEventListener("click", (e) => {
+        if (e.target && e.target.closest && e.target.closest("button, a[href]")) return;
+        if (moved || scale > 1.01) return;
+        onTap(e, lastPointerType);
+      });
+    }
     if (resetBtn) resetBtn.addEventListener("click", reset);
 
     return { reset };
@@ -378,11 +398,13 @@
   function bindStageZoom(root) {
     const targetRoot = root || activeRoot();
     const st = targetRoot ? targetRoot.querySelector(".og-stage") : null;
+    const isResultStage = Boolean(st && (st.dataset.ogPhase === "result" || st.dataset.ogPhase === "review"));
     const zoom = st
       ? makeZoomable(
         st.querySelector("[data-og-frame]"),
         st.querySelector("[data-og-img]"),
-        st.querySelector("[data-og-zoom-reset]")
+        st.querySelector("[data-og-zoom-reset]"),
+        isResultStage ? () => openLightbox(0, st) : null
       )
       : null;
     if (targetRoot === reviewEl) reviewStageZoom = zoom;
@@ -724,6 +746,8 @@
       if (lightPanel) lightPanel.id = "og-review-light-panel";
       const extraScript = st.querySelector("#og-card-extra-photos");
       if (extraScript) extraScript.id = "og-review-extra-photos";
+      const taxScript = st.querySelector("#og-card-taxonomy");
+      if (taxScript) taxScript.id = "og-review-taxonomy";
       const lightToggle = st.querySelector("[data-og-light-toggle]");
       if (lightToggle) lightToggle.setAttribute("aria-controls", "og-review-light-panel");
       st.querySelectorAll("[autofocus]").forEach((el) => el.removeAttribute("autofocus"));
@@ -1053,6 +1077,10 @@
         openLightbox(0, e.target.closest(".og-stage"));
         return;
       }
+      if (e.target.closest("[data-og-frame]") && !e.target.closest("button, a[href]")) {
+        openLightbox(0, e.target.closest(".og-stage"));
+        return;
+      }
       if (e.target === prevDlg || e.target.closest("[data-og-previous-close]")) {
         closePreviousDialog();
       }
@@ -1198,6 +1226,103 @@
     return true;
   }
 
+  function readStageTaxonomy(stage) {
+    if (!stage || typeof stage.querySelector !== "function") return null;
+    const holder = stage.querySelector("[data-og-taxonomy-json]");
+    const scriptEl = holder ? (holder.querySelector("script") || holder) : null;
+    if (!scriptEl || !scriptEl.textContent) return null;
+    try {
+      const parsed = JSON.parse(scriptEl.textContent);
+      return parsed && parsed.has_any && Array.isArray(parsed.ranks) ? parsed : null;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  function renderLightboxTaxonomy(tax) {
+    if (!lightboxTaxonomy) return;
+    lightboxTaxonomy.textContent = "";
+    if (!tax || !tax.has_any || !Array.isArray(tax.ranks)) {
+      lightboxTaxonomy.hidden = true;
+      return;
+    }
+    const rows = tax.ranks.filter((rk) => rk && rk.name);
+    if (!rows.length) {
+      lightboxTaxonomy.hidden = true;
+      return;
+    }
+    const head = document.createElement("div");
+    head.className = "grv-lb-tax-head";
+    const title = document.createElement("span");
+    title.className = "grv-lb-tax-title";
+    title.textContent = "Taxonomy";
+    head.appendChild(title);
+    if (tax.source_label) {
+      const src = document.createElement("span");
+      src.className = "grv-lb-tax-source";
+      (tax.dots || []).forEach((d) => {
+        const safeD = ["truth", "ai", "players", "expert"].includes(d) ? d : "players";
+        const dot = document.createElement("span");
+        dot.className = `gtax-dot gtax-dot--${safeD}`;
+        dot.setAttribute("aria-hidden", "true");
+        src.appendChild(dot);
+      });
+      const txt = document.createElement("span");
+      txt.textContent = tax.source_label + (!tax.validated && tax.sure != null ? ` \u00b7 ${tax.sure}%` : "");
+      src.appendChild(txt);
+      head.appendChild(src);
+    }
+    lightboxTaxonomy.appendChild(head);
+
+    const dl = document.createElement("dl");
+    dl.className = "grv-lb-tax-list";
+    const spFallbackUrl = safeSameOriginUrl(tax.species_url || "");
+    rows.forEach((rk) => {
+      const row = document.createElement("div");
+      row.className = "grv-lb-tax-row";
+      row.setAttribute("data-tax-rank", rk.rank || "");
+      const dt = document.createElement("dt");
+      dt.textContent = rk.label || rk.rank || "";
+      const dd = document.createElement("dd");
+      if (!tax.validated && Array.isArray(rk.dots) && rk.dots.length) {
+        rk.dots.forEach((d) => {
+          const safeD = ["truth", "ai", "players", "expert"].includes(d) ? d : "players";
+          const dot = document.createElement("span");
+          dot.className = `gtax-dot gtax-dot--${safeD}`;
+          dot.setAttribute("aria-hidden", "true");
+          dd.appendChild(dot);
+        });
+      }
+      const href = safeSameOriginUrl(rk.url || (rk.rank === "species" ? spFallbackUrl : ""));
+      const labelNode = rk.italic ? document.createElement("em") : document.createElement("span");
+      labelNode.textContent = rk.name;
+      if (href) {
+        const a = document.createElement("a");
+        a.className = "rv-taxon-link";
+        a.href = href;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.appendChild(labelNode);
+        a.addEventListener("click", (ev) => ev.stopPropagation());
+        dd.appendChild(a);
+      } else {
+        dd.appendChild(labelNode);
+      }
+      if (!tax.validated && rk.sure != null) {
+        const sure = document.createElement("span");
+        const safeSrc = ["ai", "players", "expert"].includes(rk.source) ? rk.source : "";
+        sure.className = "grv-lb-tax-sure" + (safeSrc ? ` grv-lb-tax-sure--${safeSrc}` : "");
+        sure.textContent = `${rk.sure}%`;
+        dd.appendChild(sure);
+      }
+      row.appendChild(dt);
+      row.appendChild(dd);
+      dl.appendChild(row);
+    });
+    lightboxTaxonomy.appendChild(dl);
+    lightboxTaxonomy.hidden = false;
+  }
+
   function openLightbox(startIndex, sourceStage) {
     const st = sourceStage || currentStage();
     if (!st || !lightboxDlg || !lightboxImg) return;
@@ -1207,6 +1332,7 @@
     const desired = typeof startIndex === "number" ? startIndex : 0;
     lbIndex = Math.max(0, Math.min(lbGallery.length - 1, desired));
     renderLightboxPhoto();
+    renderLightboxTaxonomy(readStageTaxonomy(st));
     lbGallery.forEach((p) => {
       if (p.large) decodeImage(p.large);
     });

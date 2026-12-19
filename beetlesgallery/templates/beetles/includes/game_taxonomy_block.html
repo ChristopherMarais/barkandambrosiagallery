@@ -25,7 +25,9 @@ Context:
         {% if show_source and not taxonomy.validated and r.dots %}
         <span class="gtax-row-dots">{% for dot in r.dots %}<span class="gtax-dot gtax-dot--{{ dot }}" aria-hidden="true"></span>{% endfor %}</span>
         {% endif %}
-        {% if r.rank == "species" and taxonomy.species_url %}
+        {% if r.url %}
+        <a href="{{ r.url }}" target="_blank" rel="noopener" class="gtax-link">{% if r.italic %}<i>{{ r.name }}</i>{% else %}{{ r.name }}{% endif %}</a>
+        {% elif r.rank == "species" and taxonomy.species_url %}
         <a href="{{ taxonomy.species_url }}" target="_blank" rel="noopener" class="gtax-link"><i>{{ r.name }}</i></a>
         {% elif r.italic %}
         <i>{{ r.name }}</i>

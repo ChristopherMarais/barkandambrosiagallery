@@ -22,7 +22,7 @@ from django.utils import timezone
 
 from . import fact_game_rules as rules
 from . import fact_game_scores as scores
-from . import game_agreement, game_taxonomy, knowledge_people, taxon_links
+from . import game_agreement, knowledge_people, taxon_links
 from .areas import GAME_FLAG, has_area
 from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
 from .game import game_setting
@@ -2572,16 +2572,22 @@ def look(row):
                 fallback_aspect=shown.get("aspect", ""),
                 fallback_sex=shown.get("sex", ""),
             )
+            opt_url = (
+                species_link(row, subject=opt["subject"], section=opt.get("section") or row.section)
+                if opt.get("subject")
+                else ""
+            )
             is_mine = picked_idx == i and row.choice in (YES, WRONG_OPT)
             is_cand = cand_idx is not None and i == cand_idx and row.kind != MADE
             if is_mine and row.choice == WRONG_OPT:
                 picked_opt = disp
-                if opt.get("subject"):
-                    picked_species = species_link(row, subject=opt["subject"], section=opt.get("section") or row.section)
+                if opt_url:
+                    picked_species = opt_url
             if is_cand:
-                record_opt = disp
+                record_opt = {**disp, "species_url": opt_url}
             mcq_options.append({
                 **disp,
+                "species_url": opt_url,
                 "mine": is_mine,
                 "is_candidate": is_cand,
                 "is_none": False,
@@ -2589,6 +2595,7 @@ def look(row):
         mcq_options.append({
             "text": "None of the above are in the source",
             "species": "",
+            "species_url": "",
             "sex": "",
             "relation": "",
             "value": "",
@@ -2598,7 +2605,7 @@ def look(row):
             "is_none": True,
         })
         if record_opt is None and row.kind != MADE:
-            record_opt = _option_display(
+            rec_disp = _option_display(
                 shown.get("statement") or {},
                 fallback_species=shown.get("name", ""),
                 fallback_section=row.section,
@@ -2606,6 +2613,21 @@ def look(row):
                 fallback_aspect=shown.get("aspect", ""),
                 fallback_sex=shown.get("sex", ""),
             )
+            record_opt = {**rec_disp, "species_url": species_link(row)}
+        missing_sp = [
+            ("species", o["species"])
+            for o in mcq_options
+            if not o.get("is_none") and o.get("species") and not o.get("species_url")
+        ]
+        if record_opt and record_opt.get("species") and not record_opt.get("species_url"):
+            missing_sp.append(("species", record_opt["species"]))
+        if missing_sp:
+            sp_url_map = taxon_links.resolve_rank_urls(missing_sp, anchor=f"kg-{row.section}" if row.section else "")
+            for o in mcq_options:
+                if not o.get("is_none") and o.get("species") and not o.get("species_url"):
+                    o["species_url"] = taxon_links.lookup_rank_url(sp_url_map, "species", o["species"])
+            if record_opt and record_opt.get("species") and not record_opt.get("species_url"):
+                record_opt["species_url"] = taxon_links.lookup_rank_url(sp_url_map, "species", record_opt["species"])
     if is_mcq and record_opt:
         sex_part = f" ({record_opt['sex']})" if record_opt.get("sex") else ""
         flag_fact_text = f"{record_opt['species']}{sex_part} {record_opt['relation']} {record_opt['value']}".strip()
@@ -2613,7 +2635,6 @@ def look(row):
         q_name = row.shown.get("name", "")
         flag_fact_text = f"{q_name} \u00b7 {says['what']}: {says['value']}" if q_name else f"{says['what']}: {says['value']}"
     sp_url = species_link(row)
-    taxonomy = game_taxonomy.subject_taxonomy(row.subject, species_url=sp_url)
     work = scores.work_points()
     full_bonus = scores.settled_bonus()
     early_credit = (
@@ -2633,7 +2654,7 @@ def look(row):
         "truth_says": outcome.says,
         "made": made_check, "bonus": remaining_bonus,
         "counts": [(label, said.get(value, 0), value == row.choice) for value, label in Choice.choices[:3]], "readers": len(others),
-        "species": sp_url, "taxonomy": taxonomy, "sent": row.flag == Flag.SENT, "held": row.flag == Flag.HELD,
+        "species": sp_url, "taxonomy": None, "sent": row.flag == Flag.SENT, "held": row.flag == Flag.HELD,
         "can_flag": row.source_shown and has_fact and row.paid and row.flag != Flag.SENT,
         "flag_fact_text": flag_fact_text,
         "flag_reasons": knowledge_people.REASONS,

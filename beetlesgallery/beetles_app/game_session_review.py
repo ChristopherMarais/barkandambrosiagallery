@@ -396,6 +396,7 @@ def _morph_pair_item(ans, player_reports, beetles_by_id, viewer_user):
             "species_url": p.get("species_url") or "",
             "taxonomy": p.get("taxonomy"),
             "recorded_state": p.get("recorded_state") or "",
+            "state_display": p.get("state_display") or p.get("recorded_state") or "Unknown",
             "crop_small": p.get("small", "") if (is_owner and bid) else "",
             "crop_large": p.get("large", "") if (is_owner and bid) else "",
             "aspect_ratio": p.get("ar"),
@@ -575,6 +576,7 @@ def _fact_item(ans, fact_tax_map=None):
             mcq_options.append({
                 "text": opt.get("text") or "",
                 "species": opt.get("species") or "",
+                "species_url": opt.get("species_url") or "",
                 "sex": opt.get("sex") or "",
                 "relation": opt.get("relation") or "",
                 "value": opt.get("value") or "",
@@ -624,7 +626,6 @@ def _fact_item(ans, fact_tax_map=None):
     losses = {"kind": "source", "earned": pts, "lost": round(lost_val, 1)} if (scored or abs(pts) > 1e-9) else None
 
     sp_url = _fact_species_url(ans)
-    fact_tax = (fact_tax_map or {}).get(ans.subject) or game_taxonomy.subject_taxonomy(ans.subject, species_url=sp_url)
     is_reader_consensus = settled == fact_game_rules.READERS
     if skipped:
         fact_agr_score = None
@@ -664,7 +665,7 @@ def _fact_item(ans, fact_tax_map=None):
             "section_label": section_label,
             "species_name": species_name,
             "species_url": sp_url,
-            "taxonomy": fact_tax,
+            "taxonomy": None,
             "is_reader_consensus": is_reader_consensus,
             "citation": citation,
             "where": where,
@@ -741,11 +742,6 @@ def _serialize_extra_items(extra_items, player, viewer_user):
     verdicts_map = orient_game_scores._verdicts_for_rois(orient_beetle_ids) if orient_beetle_ids else {}
     decisions_map = orient_game_scores._latest_review_decisions(orient_beetle_ids) if orient_beetle_ids else {}
     opinions = game_taxonomy.batch_opinions(beetles_by_id.values(), player_id=player.pk) if beetles_by_id else None
-    fact_tax_map = (
-        game_taxonomy.subjects_taxonomy_map([r.subject for r in fact_map.values()])
-        if fact_map
-        else {}
-    )
     orient_peers_map = orient_game_scores.peer_votes_by_roi(orient_beetle_ids) if orient_beetle_ids else {}
 
     out = []
@@ -765,7 +761,7 @@ def _serialize_extra_items(extra_items, player, viewer_user):
         elif it.mode == "source":
             row = fact_map.get(it.obj.pk)
             if row is not None:
-                out.append((it.answered_at, 1, row.pk, _fact_item(row, fact_tax_map=fact_tax_map)))
+                out.append((it.answered_at, 1, row.pk, _fact_item(row)))
     return out
 
 

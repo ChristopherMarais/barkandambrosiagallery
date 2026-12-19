@@ -281,8 +281,9 @@ class MorphologyPickerReviewCssAndTemplateInvariantTests(SimpleTestCase):
         self.assertIn("height: 100%;", canvas_img_line)
         self.assertIn("object-fit: contain;", canvas_img_line)
 
-        meta_line = next(line for line in css.splitlines() if line.startswith(".mg-match-result-meta {"))
-        self.assertIn("flex: none;", meta_line)
+        overlay_line = next(line for line in css.splitlines() if line.startswith(".mg-tile-overlay {"))
+        self.assertIn("position: absolute;", overlay_line)
+        self.assertIn("inset: 0;", overlay_line)
         self.assertIn(".mg-pill--missed {", css)
 
         # Full-viewport in-game Previous round page sits AFTER desktop media query and preserves 2-column layout
