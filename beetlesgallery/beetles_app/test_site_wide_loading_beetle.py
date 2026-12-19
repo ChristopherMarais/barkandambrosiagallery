@@ -52,7 +52,7 @@ class SiteWideFaviconTemplateAuditTests(SimpleTestCase):
                 self.assertNotIn("async", tag, f"{rel} must load page_tabs.js without async")
 
     def test_every_page_template_extends_base_or_admin_base(self):
-        extends_re = re.compile(r'\{%\s*extends\s+["\']([^"\']+)["\']')
+        extends_re = re.compile(r'\{%\s*extends\s+(?:[a-zA-Z0-9_]+\|default:)?["\']([^"\']+)["\']')
         partial_exceptions = {
             "base.html",
             "admin/base_site.html",

@@ -10,6 +10,11 @@ class HomeWalkthroughTests(GameCase):
         home = self.client.get(reverse("game_home")).content.decode()
         how = self.client.get(reverse("game_how")).content.decode()
         tour = f'{reverse("game_play", args=["mixed"])}?tour=1'
-        self.assertNotIn(f'href="{tour}"', home)
+        modal_start = home.index('id="game-info-dialog"')
+        modal_end = home.index("</dialog>", modal_start) + len("</dialog>")
+        modal = home[modal_start:modal_end]
+        home_outside_modal = home[:modal_start] + home[modal_end:]
+        self.assertNotIn(f'href="{tour}"', home_outside_modal)
+        self.assertIn(f'href="{tour}"', modal)
         self.assertIn(f'href="{tour}"', how)
         self.assertIn('data-first="1"', self.client.get(tour).content.decode())
