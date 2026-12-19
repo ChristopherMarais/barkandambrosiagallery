@@ -75,7 +75,7 @@ class TaxonomyAndSourceColorsStaticTests(SimpleTestCase):
         self.assertIn("function buildGridTaxonomyDetails(", play_html)
         self.assertIn('details.dataset.testid = "rv-grid-taxonomy";', play_html)
         self.assertIn('buildTaxonomyBlock(r.taxonomy, true, "og-taxonomy")', play_html)
-        self.assertIn('if (isOrientCommunity) dot.style.background = "#9333ea";', play_html)
+        self.assertIn('if (isOrientCommunity) dot.style.backgroundColor = "#9333ea";', play_html)
 
         rr_html = (TEMPLATES / "game_round_review.html").read_text(encoding="utf-8")
         self.assertIn(".rv-pin-ring.is-community", rr_html)

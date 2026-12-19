@@ -23,7 +23,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.core.cache import cache
 from django.db.models import Q
 
-from . import game, game_agreement, game_crops, game_feedback, game_levels, game_scoring, image_previews
+from . import game, game_agreement, game_crops, game_feedback, game_scoring, image_previews
 from .game import RANKS, game_setting
 from .models import AnswerPoints, Beetles, GameAnswer, ModelPrediction
 from .predictions import best_predictions, rank_tips

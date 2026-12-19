@@ -668,7 +668,7 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         self.assertEqual(ans_partial.shown["chosen_source"], "multi")
         partial_ctx = morph_game.look(ans_partial)
         self.assertEqual(partial_ctx["verdict"], "right")
-        self.assertEqual(partial_ctx["verdict_text"], "Partly right. 1 of your 2 points matched.")
+        self.assertEqual(partial_ctx["verdict_text"], "Partly correct. 1 of your 2 points matched.")
         s_lo, s_hi = sorted([p_hit_slot, p_miss_slot])
         self.assertEqual(partial_ctx["picked_label"], f"Points {s_lo + 1} and {s_hi + 1}")
         rf = RequestFactory()
@@ -686,7 +686,7 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         )
         self.assertIn("is-hit", hit_pin_cls)
         self.assertIn("is-miss", miss_pin_cls)
-        self.assertIn("Your choices", parsed_partial.visible_text)
+        self.assertIn("Your picks", parsed_partial.visible_text)
 
         u_miss = User.objects.create_user("rev_miss_user", password="pw")
         with mock.patch("beetlesgallery.beetles_app.morph_game.random.random", return_value=0.10):

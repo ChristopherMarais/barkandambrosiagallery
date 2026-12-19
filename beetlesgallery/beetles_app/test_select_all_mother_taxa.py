@@ -13,7 +13,8 @@ import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
 
-from django.test import SimpleTestCase
+from django.core.cache import cache
+from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 
 from beetlesgallery.beetles_app import game, game_answer_review, game_feedback, game_views
@@ -130,8 +131,11 @@ class SelectPayloadAndReviewTests(SelectCase):
     def test_active_payload_includes_mother_taxa_up_to_rank_for_all_ranks(self):
         for rank in game.RANKS:
             with self.subTest(rank=rank):
+                cache.clear()
                 GameRound.objects.all().delete()
-                rnd, item = self.grid(rank)
+                self.at(rank)
+                with override_settings(GAME_ROUND_SIZE=1):
+                    rnd, item = self.play("select")
                 expected_ranks = list(game.RANKS[: game.RANKS.index(rank) + 1])
                 self.assertEqual([entry["rank"] for entry in item["lineage"]], expected_ranks)
                 self.assertEqual(item["lineage"][-1], {"rank": rank, "name": item["target"]})

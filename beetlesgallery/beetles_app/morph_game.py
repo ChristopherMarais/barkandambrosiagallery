@@ -2816,7 +2816,7 @@ def look(row, *, info=None):
             if hit_count >= len(chosen_review_slots):
                 verdict_text = "Right. Both points matched."
             elif hit_count > 0:
-                verdict_text = f"Partly right. {hit_count} of your {len(chosen_review_slots)} points matched."
+                verdict_text = f"Partly correct. {hit_count} of your {len(chosen_review_slots)} points matched."
 
     result_terms = (
         _question_terms(body_part_display)
