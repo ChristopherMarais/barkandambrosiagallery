@@ -23,7 +23,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.core.cache import cache
 from django.db.models import Q
 
-from . import game, game_crops, game_feedback, game_levels, game_scoring, image_previews
+from . import game, game_agreement, game_crops, game_feedback, game_levels, game_scoring, image_previews
 from .game import RANKS, game_setting
 from .models import AnswerPoints, Beetles, GameAnswer, ModelPrediction
 from .predictions import best_predictions, rank_tips
@@ -57,7 +57,7 @@ def review(answer, item):
         "mode": answer.mode, "skipped": skipped, "reported": answer.skipped and answer.score_hold, "held": held,
         # "Seen before": on each photo it applies to (seen, per photo in the order shown; a grid marks its tiles, #600)
         "again": (answer.is_retry or answer.seen_before) and answer.mode not in ("odd", "select"),
-        "images": images, "verdict": None,
+        "images": images, "verdict": None, "agreement_score": None, "verdict_color": "",
         "points": _points(row, basis, losses),
         # a big grid's sharp crops load once a photo is zoomed, as in the feed (game_crops.BIG_GRID)
         "sharp_on_zoom": game_crops.sharp_on_zoom(item),
@@ -85,6 +85,9 @@ def review(answer, item):
             out["seen"] = [t is not None and (t.id in seen or (bool(answer.is_retry) and t.id == answer.roi_id))
                            for t in shown]
         facts.update(_agreed(answer, row, basis, facts))
+        agr_score, v_color = _verdict_appearance(answer, out, basis, row, losses)
+        out["agreement_score"] = agr_score
+        out["verdict_color"] = v_color
     out["headline"] = _headline(out)
     out["celebrate"] = _celebrate(out, facts)
     return out
@@ -803,3 +806,89 @@ def _agreed(answer, row, basis, facts):
         return {"ai_agrees": _agrees_with_ai(mine, _ai([answer.roi_id]).get(answer.roi_id, {})),
                 "players_agree": bool(others) and same * 2 > len(others)}
     return {}
+
+
+def _opinions_fallback_balance(out):
+    """
+    Gentle fallback signed agreement balance in (-1, 1) from visible peer / IBBI-AI stances on an
+    unvalidated answer when qualified judges have not weighed in yet. Returns None if nobody spoke.
+    """
+    agree = disagree = 0.0
+    mode = out.get("mode")
+    if mode == "classify":
+        for entry in (out.get("classify") or {}).get("ranks") or ():
+            for src_key, w in (("players", 1.0), ("ai", 0.75)):
+                view = entry.get(src_key)
+                if not view or view.get("agrees") is None:
+                    continue
+                if view["agrees"] is True:
+                    agree += w
+                else:
+                    disagree += w
+    elif mode == "pair":
+        for side in (out.get("pair") or {}).get("sides") or ():
+            if side.get("validated"):
+                continue
+            for src_key, w in (("players", 1.0), ("ai", 0.75)):
+                view = side.get(src_key)
+                if not view or view.get("agrees") is None:
+                    continue
+                if view["agrees"] is True:
+                    agree += w
+                else:
+                    disagree += w
+    elif mode in ("odd", "select"):
+        for cell in (out.get("grid") or {}).get("tiles") or ():
+            if not cell or cell.get("state") not in ("vote", "pick"):
+                continue
+            pays = cell.get("pays")
+            if pays is True:
+                agree += 1.0
+            elif pays is False:
+                disagree += 1.0
+    if agree + disagree <= 1e-12:
+        return None
+    return game_agreement.agreement_balance(agree, disagree, prior=2.0)
+
+
+def _verdict_appearance(answer, out, basis, row, losses):
+    """
+    Return ``(agreement_score, verdict_color)`` for one non-skipped, non-held Classic review card:
+    - Validated truth: mode-appropriate smooth red-to-grey-to-green gradient color.
+    - Unvalidated / in review: smooth red-to-grey-to-green color driven by judge/reference/peer agreement.
+    """
+    if basis == "truth":
+        mode = out.get("mode")
+        verdict = out.get("verdict")
+        if mode == "classify":
+            ranks = (out.get("classify") or {}).get("ranks") or ()
+            color = game_agreement.naming_truth_color(ranks)
+            score = 1.0 if verdict == "right" else (0.0 if verdict == "wrong" else 0.75 if verdict == "partly" else None)
+            return score, color
+        if mode == "pair":
+            given_d = game.PAIR_DEPTH.get(answer.pair_answer)
+            truth_d = TRUTH_DEPTH.get((losses or {}).get("truth"))
+            color = game_agreement.pair_truth_color(given_d, truth_d)
+            score = 1.0 if verdict == "right" else (0.0 if verdict == "wrong" else 0.75 if verdict == "partly" else None)
+            return score, color
+        if mode == "select":
+            g = out.get("grid") or {}
+            score = game_agreement.grid_f1_score(g.get("right", 0), g.get("members", 0), g.get("wrong", 0))
+            color = game_agreement.grid_verdict_color(g.get("right", 0), g.get("members", 0), g.get("wrong", 0))
+            return score, color
+        if mode == "odd":
+            g = out.get("grid") or {}
+            odds_n = len(g.get("odds") or ()) or int(g.get("count") or 0)
+            if odds_n > 1:
+                score = game_agreement.grid_f1_score(g.get("found", 0), odds_n, g.get("wrong", 0))
+                color = game_agreement.grid_verdict_color(g.get("found", 0), odds_n, g.get("wrong", 0))
+                return score, color
+            if verdict == "right":
+                return 1.0, game_agreement.VIBRANT_GREEN
+            if verdict == "wrong":
+                return 0.0, game_agreement.VIBRANT_RED
+            return None, ""
+
+    fallback = _opinions_fallback_balance(out)
+    score = game_agreement.classic_agreement_score(row.detail if row is not None else None, fallback_balance=fallback)
+    return score, game_agreement.gradient_color(score)

@@ -23,13 +23,17 @@ from django.utils import timezone
 
 from . import (
     fact_game_rules,
+    fact_game_scores,
+    game_agreement,
     game_answer_review,
     game_board,
     game_history_filters as filters,
     game_history_rounds,
     game_levels,
     morph_game_rules,
+    morph_game_scores,
     orient_game_rules,
+    orient_game_scores,
 )
 from .fact_game_models import FactGameAnswer
 from .knowledge_models import KnowledgeFact
@@ -90,12 +94,12 @@ def _points_amount(value):
     return earned, f"{game_answer_review._signed(earned)} {unit}"
 
 
-def orient_row(ans):
+def orient_row(ans, *, peer_votes_map=None):
     """Format one OrientGameAnswer row in the same verdict/headline/pill shape as game_history_rounds._row."""
     earned, amount = _points_amount(ans.points)
     pill = filters.game_name("orient")
     if ans.choice == orient_game_rules.SKIP:
-        return {"verdict": "none", "headline": f"Skipped · {amount}", "game": pill}
+        return {"verdict": "none", "verdict_color": "", "headline": f"Skipped · {amount}", "game": pill}
     choice_label = orient_game_rules.orientation_label(ans.choice) or _capitalize_label(ans.choice)
     expected_label = orient_game_rules.orientation_label(ans.expected) if ans.expected else ""
     overlap = orient_game_rules.angle_overlap(ans.choice, ans.expected) if ans.expected else 0.0
@@ -104,51 +108,85 @@ def orient_row(ans):
             headline = f"{choice_label} (partial · {expected_label}) · {amount}"
         else:
             headline = f"{choice_label} (partial) · {amount}"
-        return {"verdict": "partly", "headline": headline, "game": pill}
+        return {
+            "verdict": "partly",
+            "verdict_color": orient_game_rules.partly_verdict_color(overlap),
+            "headline": headline,
+            "game": pill,
+        }
     if ans.correct is True:
-        return {"verdict": "right", "headline": f"{choice_label} · {amount}", "game": pill}
+        return {"verdict": "right", "verdict_color": game_agreement.VIBRANT_GREEN, "headline": f"{choice_label} · {amount}", "game": pill}
     if ans.correct is False:
         if expected_label and expected_label != choice_label:
             headline = f"{choice_label} (expected {expected_label}) · {amount}"
         else:
             headline = f"{choice_label} · {amount}"
-        return {"verdict": "wrong", "headline": headline, "game": pill}
+        return {"verdict": "wrong", "verdict_color": game_agreement.VIBRANT_RED, "headline": headline, "game": pill}
+    verdict_color = ""
+    if ans.choice != orient_game_rules.UNCLEAR and getattr(ans, "beetle_id", None):
+        p_agree, p_disagree = orient_game_scores.peer_agreement_for_answer(
+            ans.beetle_id,
+            ans.player_id,
+            ans.choice,
+            peer_votes_map=peer_votes_map,
+            for_points=False,
+        )
+        verdict_color = game_agreement.gradient_color(game_agreement.agreement_score(p_agree, p_disagree))
     headline = f"{choice_label} · {amount} so far" if earned > 0 else f"{choice_label} · In review"
-    return {"verdict": "none", "headline": headline, "game": pill}
+    return {"verdict": "none", "verdict_color": verdict_color, "headline": headline, "game": pill}
 
 
-def morph_locate_row(ans):
+def morph_locate_row(ans, *, peer_map=None, cons_map=None):
     """Format one Morphology Map (check_photo) MorphGameAnswer row, including pin_review rounds."""
     earned, amount = _points_amount(ans.points)
     pill = filters.game_name("morph_locate")
     if ans.choice == MorphGameAnswer.Choice.SKIP:
-        return {"verdict": "none", "headline": f"Skipped · {amount}", "game": pill}
+        return {"verdict": "none", "verdict_color": "", "headline": f"Skipped · {amount}", "game": pill}
     shown = ans.shown if isinstance(ans.shown, dict) else {}
     part = _capitalize_label(shown.get("body_part_display") or ans.body_part or ans.body_region) or "Anatomy"
     is_review = shown.get("mode") == "pin_review"
+    cons = (cons_map or {}).get((str(ans.beetle_id or ""), morph_game_rules.canonical_part(ans.body_part))) if cons_map else None
+    radius = shown.get("radius") or morph_game_rules.pin_radius(ans.body_part, ans.body_region)
+
+    def _pin_color(hit):
+        if cons is not None and cons.settled and not cons.not_visible and cons.x is not None and cons.y is not None:
+            return game_agreement.morph_pin_truth_color(ans.pin_x, ans.pin_y, cons.x, cons.y, radius, hit)
+        return game_agreement.VIBRANT_GREEN if hit else game_agreement.VIBRANT_RED
+
     if ans.choice == MorphGameAnswer.Choice.NOT_VISIBLE:
-        verdict = "right" if ans.right is True else ("wrong" if ans.right is False else "none")
-        return {"verdict": verdict, "headline": f"{part} not visible · {amount}", "game": pill}
+        if ans.right is True:
+            verdict, v_color = "right", game_agreement.VIBRANT_GREEN
+        elif ans.right is False:
+            verdict, v_color = "wrong", game_agreement.VIBRANT_RED
+        else:
+            verdict = "none"
+            p_agree, p_disagree = morph_game_scores.peer_agreement_for_row(ans, peer_map=peer_map, for_points=False)
+            v_color = game_agreement.gradient_color(game_agreement.agreement_score(p_agree, p_disagree))
+        return {"verdict": verdict, "verdict_color": v_color, "headline": f"{part} not visible · {amount}", "game": pill}
     label = f"{part} pin review" if is_review else part
     if ans.right is True:
-        return {"verdict": "right", "headline": f"{label} · {amount}", "game": pill}
+        v_color = _pin_color(True) if ans.pin_hit is True else game_agreement.VIBRANT_GREEN
+        return {"verdict": "right", "verdict_color": v_color, "headline": f"{label} · {amount}", "game": pill}
     if ans.right is False:
-        return {"verdict": "wrong", "headline": f"{label} · {amount}", "game": pill}
+        v_color = _pin_color(False) if ans.pin_hit is False else game_agreement.VIBRANT_RED
+        return {"verdict": "wrong", "verdict_color": v_color, "headline": f"{label} · {amount}", "game": pill}
     if ans.pin_hit is True:
-        return {"verdict": "right", "headline": f"{label} · {amount}", "game": pill}
+        return {"verdict": "right", "verdict_color": _pin_color(True), "headline": f"{label} · {amount}", "game": pill}
     if ans.pin_hit is False:
-        return {"verdict": "wrong", "headline": f"{label} · {amount}", "game": pill}
+        return {"verdict": "wrong", "verdict_color": _pin_color(False), "headline": f"{label} · {amount}", "game": pill}
+    p_agree, p_disagree = morph_game_scores.peer_agreement_for_row(ans, peer_map=peer_map, for_points=False)
+    v_color = game_agreement.gradient_color(game_agreement.agreement_score(p_agree, p_disagree))
     open_label = f"{part} pin review" if is_review else f"{part} pin"
     headline = f"{open_label} · {amount} so far" if earned > 0 else f"{open_label} · In review"
-    return {"verdict": "none", "headline": headline, "game": pill}
+    return {"verdict": "none", "verdict_color": v_color, "headline": headline, "game": pill}
 
 
-def morph_pair_row(ans):
+def morph_pair_row(ans, *, peer_map=None, cons_map=None):
     """Format one Morphology Picker (match_beetle) MorphGameAnswer row."""
     earned, amount = _points_amount(ans.points)
     pill = filters.game_name("morph_pair")
     if ans.choice == MorphGameAnswer.Choice.SKIP:
-        return {"verdict": "none", "headline": f"Skipped · {amount}", "game": pill}
+        return {"verdict": "none", "verdict_color": "", "headline": f"Skipped · {amount}", "game": pill}
     shown = ans.shown if isinstance(ans.shown, dict) else {}
     part = _capitalize_label(shown.get("body_part_display") or ans.body_part or ans.body_region)
     char = str(shown.get("character_label") or "").strip()
@@ -162,41 +200,66 @@ def morph_pair_row(ans):
     elif rec:
         label = _capitalize_label(rec)
     label = label or "Trait"
+
+    target_slots, picked_slots, nv_slots, none_match, is_multi = morph_game_scores._match_row_meta(ans)
+    v_color = ""
+    if is_multi and target_slots:
+        if none_match:
+            if ans.right is True:
+                v_color = game_agreement.VIBRANT_GREEN
+            elif ans.right is False:
+                v_color = game_agreement.VIBRANT_RED
+            else:
+                p_agree, p_disagree = morph_game_scores.peer_agreement_for_row(ans, peer_map=peer_map, for_points=False)
+                v_color = game_agreement.gradient_color(game_agreement.agreement_score(p_agree, p_disagree))
+        elif picked_slots:
+            t_set = set(target_slots)
+            p_set = set(picked_slots)
+            nv_set = set(nv_slots)
+            vis_targets = t_set - nv_set
+            right_n = len(p_set & t_set)
+            wrong_n = len(p_set - t_set)
+            members_n = len(vis_targets | (p_set & t_set))
+            v_color = game_agreement.grid_verdict_color(right_n, members_n, wrong_n)
+
     if ans.right is True:
-        return {"verdict": "right", "headline": f"{label} · {amount}", "game": pill}
+        return {"verdict": "right", "verdict_color": v_color or game_agreement.VIBRANT_GREEN, "headline": f"{label} · {amount}", "game": pill}
     if ans.right is False:
-        return {"verdict": "wrong", "headline": f"{label} · {amount}", "game": pill}
+        return {"verdict": "wrong", "verdict_color": v_color or game_agreement.VIBRANT_RED, "headline": f"{label} · {amount}", "game": pill}
     headline = f"{label} · {amount} so far" if earned > 0 else f"{label} · In review"
-    return {"verdict": "none", "headline": headline, "game": pill}
+    return {"verdict": "none", "verdict_color": v_color, "headline": headline, "game": pill}
 
 
-def fact_row(ans):
+def fact_row(ans, *, fact_scores=None):
     """Format one FactGameAnswer row."""
     earned, amount = _points_amount(ans.points)
     pill = filters.game_name("source")
     if ans.choice == FactGameAnswer.Choice.SKIP:
-        return {"verdict": "none", "headline": f"Skipped · {amount}", "game": pill}
+        return {"verdict": "none", "verdict_color": "", "headline": f"Skipped · {amount}", "game": pill}
     if ans.choice == FactGameAnswer.Choice.NO_ACCESS:
-        return {"verdict": "none", "headline": f"Could not open source · {amount}", "game": pill}
+        return {"verdict": "none", "verdict_color": "", "headline": f"Could not open source · {amount}", "game": pill}
     section_label = SECTION_LABELS.get(ans.section) or _capitalize_label(ans.section) or "Fact"
     topic = section_label if ans.source_shown else f"Recall ({section_label})"
     if ans.proof is True or ans.right is True:
-        return {"verdict": "right", "headline": f"{topic} · {amount}", "game": pill}
+        return {"verdict": "right", "verdict_color": game_agreement.VIBRANT_GREEN, "headline": f"{topic} · {amount}", "game": pill}
     if ans.proof is False or ans.right is False:
-        return {"verdict": "wrong", "headline": f"{topic} · {amount}", "game": pill}
+        return {"verdict": "wrong", "verdict_color": game_agreement.VIBRANT_RED, "headline": f"{topic} · {amount}", "game": pill}
+    agr_score = (fact_scores or {}).get(ans.pk) if fact_scores is not None else None
+    v_color = game_agreement.gradient_color(agr_score)
     headline = f"{topic} · {amount} so far" if earned > 0 else f"{topic} · In review"
-    return {"verdict": "none", "headline": headline, "game": pill}
+    return {"verdict": "none", "verdict_color": v_color, "headline": headline, "game": pill}
 
 
-def format_extra_row(item):
-    """Format an _ExtraItem into a review_rows entry."""
+def format_extra_row(item, *, ctx=None):
+    """Format an _ExtraItem into a review_rows entry using optional batched peer context ``ctx``."""
+    c = ctx or {}
     if item.mode == "orient":
-        return orient_row(item.obj)
+        return orient_row(item.obj, peer_votes_map=c.get("orient_peers"))
     if item.mode == "morph_locate":
-        return morph_locate_row(item.obj)
+        return morph_locate_row(item.obj, peer_map=c.get("morph_peers"), cons_map=c.get("morph_cons"))
     if item.mode == "morph_pair":
-        return morph_pair_row(item.obj)
-    return fact_row(item.obj)
+        return morph_pair_row(item.obj, peer_map=c.get("morph_peers"), cons_map=c.get("morph_cons"))
+    return fact_row(item.obj, fact_scores=c.get("fact_scores"))
 
 
 def _window_filter(qs, window):
@@ -212,7 +275,7 @@ def _fetch_extra_items(player, modes, window):
         qs = _window_filter(
             OrientGameAnswer.objects.filter(player=player, answered_at__isnull=False).exclude(choice=""),
             window,
-        ).only("id", "kind", "expected", "choice", "correct", "points", "answered_at")
+        ).only("id", "player_id", "beetle_id", "kind", "expected", "choice", "correct", "points", "answered_at")
         for ans in qs:
             items.append(
                 _ExtraItem(
@@ -237,7 +300,8 @@ def _fetch_extra_items(player, modes, window):
         else:
             qs = qs.filter(format__in=(MorphGameAnswer.Format.CHECK_PHOTO, MorphGameAnswer.Format.MATCH_BEETLE))
         qs = qs.only(
-            "id", "format", "choice", "body_part", "body_region", "shown", "pin_hit", "right", "points", "answered_at"
+            "id", "player_id", "beetle_id", "format", "choice", "picked", "body_part", "body_region",
+            "shown", "pin_x", "pin_y", "pin_hit", "right", "points", "answered_at",
         )
         for ans in qs:
             mode = "morph_locate" if ans.format == MorphGameAnswer.Format.CHECK_PHOTO else "morph_pair"
@@ -254,7 +318,7 @@ def _fetch_extra_items(player, modes, window):
         qs = _window_filter(
             FactGameAnswer.objects.filter(player=player, answered_at__isnull=False).exclude(choice=""),
             window,
-        ).only("id", "section", "source_shown", "choice", "proof", "right", "points", "answered_at")
+        ).only("id", "player_id", "question", "subject", "section", "source_shown", "choice", "proof", "right", "points", "answered_at")
         for ans in qs:
             items.append(
                 _ExtraItem(
@@ -500,9 +564,46 @@ def _classic_rounds_qs(player, game_key, window):
     )
 
 
+def _batch_extra_context(entries):
+    """Batch-load peer agreement and consensus maps for all non-classic rows on the current History page."""
+    orient_bids = set()
+    morph_rows = []
+    morph_pairs = set()
+    fact_rows = []
+    for entry in entries:
+        items = (entry.extras or []) if entry.kind == "classic" else (entry.items or [])
+        for it in items:
+            if it.mode == "orient":
+                ans = it.obj
+                if ans.correct is None and ans.choice not in (orient_game_rules.SKIP, orient_game_rules.UNCLEAR) and getattr(ans, "beetle_id", None):
+                    orient_bids.add(ans.beetle_id)
+            elif it.mode in ("morph_locate", "morph_pair"):
+                ans = it.obj
+                morph_rows.append(ans)
+                part = morph_game_rules.canonical_part(ans.body_part)
+                if it.mode == "morph_locate" and ans.right is None and ans.pin_hit is None and ans.beetle_id and part:
+                    morph_pairs.add((str(ans.beetle_id), part))
+                elif it.mode == "morph_pair" and ans.right is None and part:
+                    shown = ans.shown if isinstance(ans.shown, dict) else {}
+                    for sl in shown.get("slots") or ():
+                        if isinstance(sl, dict) and sl.get("beetle_id"):
+                            morph_pairs.add((str(sl["beetle_id"]), part))
+            elif it.mode == "source":
+                ans = it.obj
+                if ans.source_shown and ans.proof is None and ans.right is None:
+                    fact_rows.append(ans)
+    return {
+        "orient_peers": orient_game_scores.peer_votes_by_roi(orient_bids) if orient_bids else {},
+        "morph_peers": morph_game_scores.peer_annotations_for_parts(morph_pairs) if morph_pairs else {},
+        "morph_cons": morph_game_scores._consensus_map_for_rows(morph_rows) if morph_rows else {},
+        "fact_scores": fact_game_scores.peer_agreement_scores_for_rows(fact_rows) if fact_rows else {},
+    }
+
+
 def _hydrate_page(page, game_key, window, rounds_shown=None):
     """Turn the current page's _SessionEntry items into HistorySession objects (1 query for classic answers)."""
     entries = list(page.object_list)
+    extra_ctx = _batch_extra_context(entries)
     classic_ids = [e.rnd.id for e in entries if e.kind == "classic"]
     answers_by_round = {}
     if classic_ids:
@@ -537,7 +638,7 @@ def _hydrate_page(page, game_key, window, rounds_shown=None):
                     for a in classic_answers
                 ]
                 timeline.extend(
-                    (it.answered_at, 1, it.obj.pk, format_extra_row(it))
+                    (it.answered_at, 1, it.obj.pk, format_extra_row(it, ctx=extra_ctx))
                     for it in extras
                 )
                 timeline.sort(key=lambda t: (t[0], t[1], t[2]))
@@ -566,7 +667,7 @@ def _hydrate_page(page, game_key, window, rounds_shown=None):
             )
         else:
             grp = entry.items
-            rows = [format_extra_row(it) for it in grp]
+            rows = [format_extra_row(it, ctx=extra_ctx) for it in grp]
             shown_rows = rows[:limit]
             extra_rows = rows[limit:]
             labelled = sum(1 for it in grp if it.labelled)

@@ -10,7 +10,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
     <div class="mg-area-prompt">
       <div class="card-label">{% if mode_label %}{{ mode_label }}{% elif format == 'match_beetle' or match_list %}Morphology Picker{% else %}Morphology Map{% endif %}</div>
       <p class="mg-verdict {% if verdict == 'right' or verdict == 'not_visible_agreed' %}mg-verdict-right{% elif verdict == 'wrong' or verdict == 'pin_missed' %}mg-verdict-wrong{% else %}mg-verdict-open{% endif %}" data-testid="mg-verdict">
-        <i class="fi {% if verdict == 'wrong' or verdict == 'pin_missed' %}fi-rr-cross-small{% else %}fi-rr-check{% endif %}" aria-hidden="true"></i>
+        <span class="mg-verdict-dot" data-testid="mg-verdict-dot"{% if verdict_color %} style="background: {{ verdict_color }};"{% endif %} aria-hidden="true"></span>
         <span>
           {% if verdict_text %}{{ verdict_text }}
           {% elif verdict == "right" %}Right.

@@ -945,18 +945,26 @@ body.consent-showing #og-shell {
 .og-verdict-dot {
   flex: none;
   display: inline-block;
-  width: 0.875rem;
-  height: 0.875rem;
+  width: 0.75rem;
+  height: 0.75rem;
   border-radius: 9999px;
-  background: #6b7280;
+  background: #9ca3af;
 }
 
 .og-verdict-right .og-verdict-icon {
   color: #16a34a;
 }
 
+.og-verdict-right .og-verdict-dot {
+  background: #22c55e;
+}
+
 .og-verdict-wrong .og-verdict-icon {
   color: #dc2626;
+}
+
+.og-verdict-wrong .og-verdict-dot {
+  background: #ef4444;
 }
 
 .og-result-title {
