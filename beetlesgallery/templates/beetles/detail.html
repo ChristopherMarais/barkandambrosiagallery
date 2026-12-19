@@ -62,7 +62,7 @@
   #pv-frame.zoomed { cursor: grab; }
   #pv-frame.dragging { cursor: grabbing; }
   #pv-zoom { position: relative; transform-origin: 0 0; }
-  #pv-img { display: block; max-width: calc(100vw - 1.5rem); max-height: calc(100vh - 10rem); object-fit: contain;
+  #pv-img { display: block; width: auto; height: auto; max-width: calc(100vw - 1.5rem); max-height: calc(100vh - 10rem); object-fit: contain;
             filter: var(--pv-filter, none); }
   #pv-boxes { position: absolute; inset: 0; pointer-events: none; }
   #photo-viewer[data-box="hidden"] #pv-boxes { display: none; }
@@ -646,6 +646,34 @@
     const status = document.getElementById('report-roi-status');
     const viewerFlag = document.getElementById('pv-flag-btn');
     const viewerStatus = document.getElementById('pv-flag-status');
+
+    // Keep the photo container aligned with the decoded image's upright aspect ratio so overlay boxes never drift
+    // even if a legacy database row recorded pre-EXIF dimensions.
+    const photoImg = photo && photo.querySelector('[data-testid="roi-photo-img"]');
+    if (photoImg) {
+      const syncPhotoAspect = () => {
+        const nw = photoImg.naturalWidth;
+        const nh = photoImg.naturalHeight;
+        if (!nw || !nh) return;
+        const natRatio = nw / nh;
+        if (photoImg.hasAttribute('data-thumb')) {
+          const cur = (photoImg.style.aspectRatio || '').split('/').map(Number);
+          const curRatio = (cur.length === 2 && cur[0] > 0 && cur[1] > 0) ? (cur[0] / cur[1]) : 0;
+          if (!curRatio || Math.abs(curRatio - natRatio) / curRatio > 0.02) {
+            photoImg.style.aspectRatio = `${nw} / ${nh}`;
+            if (photoImg.style.width) photoImg.style.width = `calc(70vh * ${nw} / ${nh})`;
+          }
+          return;
+        }
+        photoImg.style.aspectRatio = `${nw} / ${nh}`;
+        if (photoImg.style.width) {
+          photoImg.style.width = `min(${nw}px, calc(70vh * ${nw} / ${nh}))`;
+        }
+      };
+      photoImg.addEventListener('load', syncPhotoAspect);
+      if (photoImg.complete && photoImg.naturalWidth) syncPhotoAspect();
+    }
+
     if (!photo || !boxes) return;   // no photo, or no box on it
 
     function toggleBoxes() {

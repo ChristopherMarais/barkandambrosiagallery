@@ -114,15 +114,99 @@ def _norm(name):
     return re.sub(r"\s+", " ", str(name or "").replace("_", " ")).strip().lower()
 
 
+_EXIF_ORIENTATION_TAG = 0x0112
+_EXIF_SWAP_ORIENTATIONS = frozenset({5, 6, 7, 8})
+_EXIF_ROTATE_ORIENTATIONS = frozenset({2, 3, 4, 5, 6, 7, 8})
+
+
+def _exif_orientation(img):
+    """Return the integer EXIF orientation tag (1-8) for an open PIL Image, or None."""
+    try:
+        raw = img.getexif().get(_EXIF_ORIENTATION_TAG)
+        return int(raw) if raw is not None else None
+    except Exception:
+        return None
+
+
+def upright_image_size(image_bytes):
+    """
+    Return the upright (width, height) of ``image_bytes`` after accounting for EXIF orientation,
+    without decoding full pixel data. Returns ``(None, None)`` if the bytes cannot be inspected.
+    """
+    import io
+
+    from PIL import Image
+
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as img:
+            width, height = img.size
+            if _exif_orientation(img) in _EXIF_SWAP_ORIENTATIONS:
+                return height, width
+            return width, height
+    except Exception:
+        return None, None
+
+
+def normalize_exif_orientation(image_bytes, filename="image.jpg", content_type="image/jpeg"):
+    """
+    Ensure ``image_bytes`` are physically upright before sending them to IBBI-AI.
+
+    Images without an EXIF rotation tag (or Orientation=1) are returned untouched with zero
+    re-encoding. Images with EXIF Orientation 2..8 are transposed upright and re-encoded as a
+    clean JPEG with no rotation tag so IBBI-AI's pixel boxes always match upright browser and
+    gallery coordinates.
+
+    Returns ``(bytes_to_send, filename, content_type, upright_width, upright_height)``.
+    """
+    import io
+    import os
+
+    from PIL import Image, ImageOps
+
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as img:
+            orientation = _exif_orientation(img)
+            if orientation not in _EXIF_ROTATE_ORIENTATIONS:
+                return image_bytes, filename, content_type, img.width, img.height
+            transposed = ImageOps.exif_transpose(img)
+            if transposed.mode != "RGB":
+                transposed = transposed.convert("RGB")
+            out = io.BytesIO()
+            transposed.save(out, format="JPEG", quality=95)
+            stem, ext = os.path.splitext(filename or "image.jpg")
+            out_name = filename if ext.lower() in (".jpg", ".jpeg") else f"{stem or 'image'}.jpg"
+            return out.getvalue(), out_name, "image/jpeg", transposed.width, transposed.height
+    except Exception:
+        w, h = upright_image_size(image_bytes)
+        return image_bytes, filename, content_type, w, h
+
+
+def _positive_image_size(data):
+    """Return ``(int(w), int(h))`` if ``data`` carries positive numeric image_width/image_height."""
+    if not isinstance(data, dict):
+        return None, None
+    w, h = data.get("image_width"), data.get("image_height")
+    if isinstance(w, bool) or isinstance(h, bool):
+        return None, None
+    try:
+        wi, hi = int(round(float(w))), int(round(float(h)))
+    except (TypeError, ValueError):
+        return None, None
+    return (wi, hi) if wi > 0 and hi > 0 else (None, None)
+
+
 def call_classifier(image_bytes, filename, content_type, architecture, box_threshold):
     """The Modal service's answer for one image, or ClassifyError."""
     architecture = ibbi_models.resolve(architecture)
     if architecture is None:
         raise ClassifyError("unknown_model", repr(architecture))
+    send_bytes, send_name, send_type, upright_w, upright_h = normalize_exif_orientation(
+        image_bytes, filename, content_type
+    )
     try:
         response = requests.post(
             settings.MODAL_API_URL, data={"architecture": architecture, "box_threshold": box_threshold},
-            files={"image": (filename, image_bytes, content_type)}, timeout=(CONNECT_SECONDS, ANSWER_SECONDS),
+            files={"image": (send_name, send_bytes, send_type)}, timeout=(CONNECT_SECONDS, ANSWER_SECONDS),
         )
     except requests.exceptions.Timeout:
         raise ClassifyTimeout()
@@ -136,6 +220,9 @@ def call_classifier(image_bytes, filename, content_type, architecture, box_thres
         raise ClassifyError("unreadable")
     if not isinstance(data, dict) or data.get("status") != "success":
         raise ClassifyError("failed", str(data.get("message", ""))[:200] if isinstance(data, dict) else "")
+    rw, rh = _positive_image_size(data)
+    if not (rw and rh) and upright_w and upright_h:
+        data["image_width"], data["image_height"] = upright_w, upright_h
     return data
 
 
@@ -207,12 +294,17 @@ def readable_model_name(model_name):
     return f"IBBI-AI · {spec['label'] if spec else key}"
 
 
-def _image_size(asset):
+def _image_size(asset, result=None):
+    width, height = _positive_image_size(result)
+    if width and height:
+        return width, height
     width, height = asset.image_width, asset.image_height
     if not (width and height):
         from PIL import Image
-        with asset.image_file.open("rb") as fh:
-            width, height = Image.open(fh).size
+        with asset.image_file.open("rb") as fh, Image.open(fh) as img:
+            width, height = img.size
+            if _exif_orientation(img) in _EXIF_SWAP_ORIENTATIONS:
+                width, height = height, width
     return width, height
 
 
@@ -327,7 +419,7 @@ def add_rois(asset, result, user):
     Returns {"added": new ROIs, "attached": existing ROIs that got a suggestion, "already_boxed": boxes already there
     that added nothing}.
     """
-    width, height = _image_size(asset)
+    width, height = _image_size(asset, result)
     suggestions = _Suggestions(result, user)
     now = timezone.now()
 
@@ -398,7 +490,7 @@ def attach_suggestions(asset, result, user):
     the best box that matches no other ROI is taken to be that one. Never adds an ROI or an image, and never changes
     an ROI. Only boxes sure enough to keep count (keepable). Returns how many ROIs got a suggestion.
     """
-    width, height = _image_size(asset)
+    width, height = _image_size(asset, result)
     suggestions = _Suggestions({**result, "detections": keepable(result)}, user)
     rois = list(Beetles.objects.filter(image_asset=asset, is_deleted=False))
     boxed = _boxed(rois)

@@ -256,7 +256,7 @@ def from_pipeline(raw):
     return out
 
 
-def response(key, detections):
+def response(key, detections, image_size=None):
     """The service's answer. class_names/probs repeat the candidates for pages written before ibbi 0.3."""
     class_names = []
     for det in detections:
@@ -266,5 +266,9 @@ def response(key, detections):
     for det in detections:
         by_name = {c["name"]: c["prob"] for c in det["candidates"]}
         det["probs"] = [by_name.get(name, 0.0) for name in class_names]
-    return {"status": "success", "model_used": key, "model_name": model_name(key), "ibbi_version": IBBI_VERSION,
-            "detections": detections, "class_names": class_names}
+    payload = {"status": "success", "model_used": key, "model_name": model_name(key), "ibbi_version": IBBI_VERSION,
+               "detections": detections, "class_names": class_names}
+    if image_size and len(image_size) == 2 and image_size[0] and image_size[1]:
+        payload["image_width"] = int(image_size[0])
+        payload["image_height"] = int(image_size[1])
+    return payload

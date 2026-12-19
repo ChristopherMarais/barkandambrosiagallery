@@ -2004,17 +2004,15 @@ def _classifier_gallery_example_ids():
 
 
 def _asset_image_size(asset, image_bytes):
-    """Pixel dimensions of the image sent to IBBI-AI, so previews at another scale map boxes cleanly."""
-    if asset.image_width and asset.image_height:
-        return asset.image_width, asset.image_height
-    try:
-        import io
-        from PIL import Image
+    """Upright pixel dimensions of the image sent to IBBI-AI, so previews at another scale map boxes cleanly."""
+    from . import classify_assist
 
-        with Image.open(io.BytesIO(image_bytes)) as im:
-            return im.size
-    except Exception:
-        return None, None
+    w, h = classify_assist.upright_image_size(image_bytes)
+    if w and h:
+        return w, h
+    if asset is not None and asset.image_width and asset.image_height:
+        return asset.image_width, asset.image_height
+    return None, None
 
 
 def _classifier_examples(user=None):
@@ -2092,9 +2090,10 @@ def tool_classify(request):
                     data = classify_assist.call_classifier(image_bytes, os.path.basename(asset.image_file.name),
                                                            'image/jpeg', architecture, threshold)
                     data["saved"], data["attached"] = _keep_ai_suggestions(request, asset, data)
-                    w, h = _asset_image_size(asset, image_bytes)
-                    if w and h:
-                        data["image_width"], data["image_height"] = w, h
+                    if not (data.get("image_width") and data.get("image_height")):
+                        w, h = _asset_image_size(asset, image_bytes)
+                        if w and h:
+                            data["image_width"], data["image_height"] = w, h
                 elif example_asset is not None:
                     with example_asset.image_file.open('rb') as fh:
                         image_bytes = fh.read()
@@ -2102,9 +2101,10 @@ def tool_classify(request):
                                                            'image/jpeg', architecture, threshold)
                     # Gallery examples are never kept or saved back onto gallery records.
                     data["saved"] = classify_assist.OPTED_OUT
-                    w, h = _asset_image_size(example_asset, image_bytes)
-                    if w and h:
-                        data["image_width"], data["image_height"] = w, h
+                    if not (data.get("image_width") and data.get("image_height")):
+                        w, h = _asset_image_size(example_asset, image_bytes)
+                        if w and h:
+                            data["image_width"], data["image_height"] = w, h
                 else:
                     image_file = request.FILES['image']
                     image_bytes = image_file.read()
@@ -2113,6 +2113,10 @@ def tool_classify(request):
                     data = classify_assist.call_classifier(image_bytes, image_file.name, image_file.content_type,
                                                            architecture, threshold)
                     data["saved"] = _keep_classifier_image(request, image_bytes, image_file.name, data, ahead)
+                    if not (data.get("image_width") and data.get("image_height")):
+                        w, h = _asset_image_size(None, image_bytes)
+                        if w and h:
+                            data["image_width"], data["image_height"] = w, h
             except classify_assist.ClassifyTimeout:
                 # The one hint worth giving: the model is starting up. A fixed text, so nothing of the error leaks.
                 logger.warning("AI classification service timed out")

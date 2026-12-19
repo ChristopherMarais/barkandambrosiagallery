@@ -229,7 +229,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
             <div id="imageWrapper" class="relative hidden inline-block cursor-default overflow-hidden" style="line-height: 0;">
                 {# The zoom layer: the photo and its boxes, scaled together by the mouse wheel (owner) #}
                 <div id="clsZoom" data-testid="cls-zoom">
-                <img id="previewImage" class="max-w-full max-h-[75vh] object-contain block opacity-0 transition-opacity duration-300" alt="Preview">
+                <img id="previewImage" class="w-auto h-auto max-w-full max-h-[75vh] object-contain block opacity-0 transition-opacity duration-300" alt="Preview">
                 <canvas id="detectionCanvas" class="absolute inset-0 cursor-crosshair w-full h-full"></canvas>
                 </div>
                 <button type="button" id="zoomReset" class="hidden cls-pill absolute bottom-3 left-3 z-10 bg-white/90 border border-gray-200 shadow-md text-sm font-semibold text-gray-700 hover:bg-gray-50" data-testid="zoom-reset"><i class="fi fi-rr-zoom-out cls-icon"></i><span>Reset zoom</span></button>
@@ -978,8 +978,50 @@ document.addEventListener('DOMContentLoaded', () => {
         return getDetectionColor(state.detections[index], alpha);
     }
 
+    function getPaintedImageRect() {
+        const boxW = ui.previewImage.clientWidth;
+        const boxH = ui.previewImage.clientHeight;
+        const natW = ui.previewImage.naturalWidth;
+        const natH = ui.previewImage.naturalHeight;
+        if (!boxW || !boxH || !natW || !natH) {
+            return { left: 0, top: 0, width: boxW, height: boxH };
+        }
+        const boxRatio = boxW / boxH;
+        const natRatio = natW / natH;
+        if (Math.abs(boxRatio - natRatio) <= 0.002) {
+            return { left: 0, top: 0, width: boxW, height: boxH };
+        }
+        if (natRatio > boxRatio) {
+            const paintedH = boxW / natRatio;
+            return { left: 0, top: (boxH - paintedH) / 2, width: boxW, height: paintedH };
+        }
+        const paintedW = boxH * natRatio;
+        return { left: (boxW - paintedW) / 2, top: 0, width: paintedW, height: boxH };
+    }
+
+    function syncCanvasOverlay() {
+        const box = getPaintedImageRect();
+        if (!box.width || !box.height) return;
+        const fullMatch = box.left === 0 && box.top === 0
+            && box.width === ui.previewImage.clientWidth
+            && box.height === ui.previewImage.clientHeight;
+        if (fullMatch) {
+            ui.canvas.style.left = '';
+            ui.canvas.style.top = '';
+            ui.canvas.style.width = '';
+            ui.canvas.style.height = '';
+        } else {
+            ui.canvas.style.left = `${box.left}px`;
+            ui.canvas.style.top = `${box.top}px`;
+            ui.canvas.style.width = `${box.width}px`;
+            ui.canvas.style.height = `${box.height}px`;
+        }
+    }
+
     function getNaturalCoords(clientX, clientY) {
+        syncCanvasOverlay();
         const rect = ui.canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return { x: 0, y: 0 };
         const scaleX = ui.previewImage.naturalWidth / rect.width;
         const scaleY = ui.previewImage.naturalHeight / rect.height;
         return {
@@ -991,9 +1033,11 @@ document.addEventListener('DOMContentLoaded', () => {
     function draw() {
         const ctx = ui.canvas.getContext('2d');
 
-        // 1. Sync Resolution
+        // 1. Sync Resolution and ensure canvas hugs the painted image pixels
         const imgW = ui.previewImage.naturalWidth;
         const imgH = ui.previewImage.naturalHeight;
+        if (!imgW || !imgH) return;
+        syncCanvasOverlay();
 
         if (ui.canvas.width !== imgW || ui.canvas.height !== imgH) {
             ui.canvas.width = imgW;
@@ -1425,11 +1469,16 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    let fileLoadSeq = 0;
+
     async function handleFile(original, options) {
+        const seq = ++fileLoadSeq;
         clearMessage();
         // A gallery photo is classified from the server's copy, so its preview stays as it is. Any other photo is
         // shrunk first, which also keeps its preview small enough for a phone.
         const file = options && options.asset ? original : await shrink(original);
+        if (seq !== fileLoadSeq) return;
+        resetZoom();
         state.currentFile = file;
         state.fullFile = file;
         state.cropMode = false;
@@ -1441,6 +1490,7 @@ document.addEventListener('DOMContentLoaded', () => {
         state.fullExampleAssetId = state.exampleAssetId;
 
         ui.previewImage.onerror = () => {
+            if (seq !== fileLoadSeq) return;
             state.currentFile = null;
             ui.imageWrapper.classList.add('hidden');
             ui.placeholder.classList.remove('hidden');
@@ -1448,11 +1498,16 @@ document.addEventListener('DOMContentLoaded', () => {
             updateCropUi();
             showMessage(MESSAGES.unreadable);
         };
-        ui.previewImage.src = await readAsUrl(file);
+        const dataUrl = await readAsUrl(file);
+        if (seq !== fileLoadSeq) return;
         if (ui.previewImage.dataset.thumb) {   // the thumbnail shown while it loaded: once the photo is in, it sizes itself
             delete ui.previewImage.dataset.thumb;
-            ui.previewImage.addEventListener('load', () => { ui.previewImage.style.aspectRatio = ui.previewImage.style.width = ''; }, { once: true });
         }
+        ui.previewImage.src = dataUrl;
+        try { await ui.previewImage.decode(); } catch (e) { /* onerror handles unreadable photos */ }
+        if (seq !== fileLoadSeq) return;
+        ui.previewImage.style.aspectRatio = '';
+        ui.previewImage.style.width = '';
 
         // Reset state
         clearResults();
@@ -1467,12 +1522,22 @@ document.addEventListener('DOMContentLoaded', () => {
         ui.submitBtn.disabled = false;
         if (window.innerWidth < 1024) ui.form.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-        // Clear canvas
-        setTimeout(() => {
-            const ctx = ui.canvas.getContext('2d');
-            ctx.clearRect(0,0,ui.canvas.width, ui.canvas.height);
-        }, 50);
+        // Clear canvas and keep overlay aligned with the decoded photo
+        syncCanvasOverlay();
+        const ctx = ui.canvas.getContext('2d');
+        ctx.clearRect(0, 0, ui.canvas.width, ui.canvas.height);
     }
+
+    ui.previewImage.addEventListener('load', () => {
+        if (!ui.previewImage.dataset.thumb) {
+            ui.previewImage.style.aspectRatio = '';
+            ui.previewImage.style.width = '';
+        }
+        if (state.detections.length || state.cropMode) requestAnimationFrame(draw);
+    });
+    window.addEventListener('resize', () => {
+        if (state.detections.length || state.cropMode) requestAnimationFrame(draw);
+    });
 
     // --- A gallery photo, from its specimen page (?asset=<image id>) ---
     // Only pages for specimens that have not been identified yet link here. The preview is the photo as the gallery
@@ -1509,13 +1574,21 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Examples and the "keep my image" choice ---
     document.querySelectorAll('.example-btn').forEach(btn => {
         btn.addEventListener('click', () => {
+            const pickSeq = ++fileLoadSeq;
             btn.classList.add('opacity-60', 'cursor-wait');   // a large example takes a moment on a phone
             const exampleAsset = btn.dataset.exampleAsset || null;
             fetch(btn.dataset.src).then(r => {
                 if (!r.ok) throw new Error(`HTTP ${r.status}`);
                 return r.blob();
-            }).then(blob => handleFile(new File([blob], btn.dataset.name, { type: blob.type || 'image/jpeg' }), { example: true, exampleAsset }))
-              .catch(err => { console.error('Could not load the example:', err); showMessage(MESSAGES.failed); })
+            }).then(blob => {
+                if (pickSeq !== fileLoadSeq) return;
+                return handleFile(new File([blob], btn.dataset.name, { type: blob.type || 'image/jpeg' }), { example: true, exampleAsset });
+            })
+              .catch(err => {
+                  if (pickSeq !== fileLoadSeq) return;
+                  console.error('Could not load the example:', err);
+                  showMessage(MESSAGES.failed);
+              })
               .finally(() => btn.classList.remove('opacity-60', 'cursor-wait'));
         });
     });
@@ -1597,6 +1670,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     ui.clearBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        fileLoadSeq++;
         state.currentFile = null;
         state.fullFile = null;
         state.cropMode = false;
@@ -1607,6 +1681,9 @@ document.addEventListener('DOMContentLoaded', () => {
         state.exampleAssetId = null;
         state.fullExampleAssetId = null;
         ui.fileInput.value = '';
+        delete ui.previewImage.dataset.thumb;
+        ui.previewImage.style.aspectRatio = '';
+        ui.previewImage.style.width = '';
         clearMessage();
         clearResults();
 
@@ -1758,6 +1835,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (data) {
                 clearMessage();
+                if ((!ui.previewImage.complete || !ui.previewImage.naturalWidth) && ui.previewImage.decode) {
+                    try { await ui.previewImage.decode(); } catch (e) { /* keep existing dims */ }
+                }
+                if (!ui.previewImage.dataset.thumb) {
+                    ui.previewImage.style.aspectRatio = '';
+                    ui.previewImage.style.width = '';
+                }
                 // Map full-resolution server box coordinates onto the displayed preview when their sizes differ
                 const previewW = ui.previewImage.naturalWidth;
                 const previewH = ui.previewImage.naturalHeight;
