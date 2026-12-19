@@ -15,7 +15,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from . import game, game_agreement, game_levels, game_taxonomy
+from . import game, game_agreement, game_levels, game_taxonomy, taxon_links
 from .models import Beetles, GameAnswer, GameReport
 
 
@@ -164,8 +164,30 @@ def round_feedback(rnd, mode="", viewer=None):
                     side.update(state=grid["tiles"][i], picked=i in set(a.picks or []), odd=False,
                                 flagged=i in set(a.flagged or []))
                     sides.append(side)
+            sel_lineage = game.select_lineage(a.grid_group, a.grid_rank)
+            sel_known = {}
+            for tile in shown:
+                tx = getattr(tile, "taxon", None)
+                if tx is None:
+                    continue
+                lbl = _label(tx) or {}
+                urls = taxon_links.taxon_urls_for_taxon(tx)
+                for rk in game.RANKS:
+                    if lbl.get(rk) and urls.get(rk):
+                        sel_known.setdefault((rk, taxon_links._key(lbl[rk])), urls[rk])
+            missing_lin = [
+                (e["rank"], e["name"])
+                for e in sel_lineage
+                if (e["rank"], taxon_links._key(e["name"])) not in sel_known
+            ]
+            if missing_lin:
+                sel_known.update(taxon_links.resolve_rank_urls(missing_lin))
             truth_select = {"rank": a.grid_rank, "target": (a.grid_group or {}).get(a.grid_rank, ""),
-                            "lineage": game.select_lineage(a.grid_group, a.grid_rank),
+                            "lineage": sel_lineage,
+                            "lineage_urls": {
+                                e["rank"]: sel_known.get((e["rank"], taxon_links._key(e["name"])), "")
+                                for e in sel_lineage
+                            },
                             "right": grid["right"], "wrong": grid["wrong"], "missed": grid["missed"],
                             "members": grid["members"]}
             if not a.skipped and not a.score_hold and grid["members"]:

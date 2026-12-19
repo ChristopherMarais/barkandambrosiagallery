@@ -185,3 +185,132 @@
     overflow-wrap: anywhere;
 }
 
+.gtax-dot--unknown {
+    background: #9ca3af;
+}
+
+/* Brief uniform click instruction in photo-based post-round review sidebars */
+.grv-click-hint {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0.5rem 0 0;
+    font-size: 0.75rem;
+    line-height: 1.35;
+    color: #6b7280;
+}
+.grv-click-hint i {
+    flex: none;
+    font-size: 0.8125rem;
+    color: #9ca3af;
+}
+
+/* Clickable taxon links across light surfaces, dark photo overlays, and lightboxes */
+.rv-taxon-link {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: rgba(156, 163, 175, 0.7);
+    text-underline-offset: 2px;
+    transition: opacity 0.15s ease, text-decoration-color 0.15s ease;
+}
+.rv-taxon-link:hover,
+.rv-taxon-link:focus-visible {
+    text-decoration-color: currentColor;
+}
+.rv-names .rv-taxon-link,
+.lb-names .rv-taxon-link,
+.grv-lb-taxonomy .rv-taxon-link {
+    pointer-events: auto;
+    text-decoration-color: rgba(255, 255, 255, 0.55);
+}
+.cell.names-off .rv-names .rv-taxon-link {
+    pointer-events: none;
+}
+@media (hover: hover) {
+    .cell:hover .rv-names .rv-taxon-link {
+        pointer-events: none;
+    }
+}
+.rv-names .rv-taxon-link:hover,
+.lb-names .rv-taxon-link:hover,
+.grv-lb-taxonomy .rv-taxon-link:hover {
+    text-decoration-color: #ffffff;
+}
+
+/* Shared click-on-image full taxonomy strip inside Aspect and Morphology lightboxes (mirrors #lb-names) */
+.grv-lb-taxonomy {
+    padding: 0.625rem 1rem;
+    background: #111827;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    color: #f9fafb;
+    flex: none;
+}
+.grv-lb-taxonomy[hidden] {
+    display: none;
+}
+.grv-lb-tax-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+    margin-bottom: 0.35rem;
+}
+.grv-lb-tax-title {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #9ca3af;
+}
+.grv-lb-tax-source {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #d1d5db;
+}
+.grv-lb-tax-list {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.175rem;
+}
+.grv-lb-tax-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.65rem;
+    font-size: 0.875rem;
+    line-height: 1.3;
+}
+.grv-lb-tax-row dt {
+    flex: 0 0 5rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #9ca3af;
+}
+.grv-lb-tax-row dd {
+    margin: 0;
+    min-width: 0;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    font-weight: 600;
+    color: #ffffff;
+    overflow-wrap: anywhere;
+}
+.grv-lb-tax-sure {
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: #d1d5db;
+}
+.grv-lb-tax-sure--ai { color: #93c5fd; }
+.grv-lb-tax-sure--players,
+.grv-lb-tax-sure--expert { color: #d8b4fe; }
+
+

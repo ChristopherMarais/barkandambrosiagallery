@@ -69,12 +69,16 @@ class TaxonomyAndSourceColorsStaticTests(SimpleTestCase):
             with self.subTest(template=rel):
                 self.assertIn("css/game_taxonomy.css", src)
 
-    def test_game_play_and_round_review_render_full_taxonomy_and_source_colors(self):
+    def test_game_play_and_round_review_render_unified_overlays_click_hints_and_clickable_taxa(self):
         play_html = (TEMPLATES / "game_play.html").read_text(encoding="utf-8")
-        self.assertIn("function buildTaxonomyBlock(", play_html)
-        self.assertIn("function buildGridTaxonomyDetails(", play_html)
-        self.assertIn('details.dataset.testid = "rv-grid-taxonomy";', play_html)
-        self.assertIn('buildTaxonomyBlock(r.taxonomy, true, "og-taxonomy")', play_html)
+        self.assertIn("function orientResultOverlay(", play_html)
+        self.assertIn("function applyOrientTileReview(", play_html)
+        self.assertIn("function taxonomyToBeetleNames(", play_html)
+        self.assertIn("function buildClickHint(", play_html)
+        self.assertIn('data-testid', play_html)
+        self.assertNotIn("function buildGridTaxonomyDetails(", play_html)
+        self.assertNotIn('buildTaxonomyBlock(r.taxonomy, true, "og-taxonomy")', play_html)
+        self.assertIn('node("a", "rv-taxon-link"', play_html)
         self.assertIn('if (isOrientCommunity) dot.style.backgroundColor = "#9333ea";', play_html)
 
         rr_html = (TEMPLATES / "game_round_review.html").read_text(encoding="utf-8")
@@ -84,6 +88,7 @@ class TaxonomyAndSourceColorsStaticTests(SimpleTestCase):
         self.assertIn(".rv-chip-community", rr_html)
         self.assertIn("function renderTaxonomyBlockHtml(", rr_html)
         self.assertIn('data-testid="rv-full-taxonomy"', rr_html)
+        self.assertNotIn('rv-fact-taxonomy', rr_html)
 
     def test_game_taxonomy_css_uses_canonical_green_blue_purple_palette(self):
         css = (STATIC_CSS / "game_taxonomy.css").read_text(encoding="utf-8")
@@ -186,7 +191,7 @@ class FullTaxonomyAndSourceColorsIntegrationTests(TestCase):
         )
 
     def test_roi_taxonomy_green_blue_purple_and_combined_provenance(self):
-        # 1. Validated -> Green truth
+        # 1. Validated -> Green truth + clickable Taxonomy Browser URLs on ALL 4 ranks
         val_roi = self._make_roi(taxon=self.taxon_ips, validated=True)
         t_val = game_taxonomy.roi_taxonomy(val_roi, player_id=self.player.pk)
         self.assertTrue(t_val["validated"])
@@ -197,8 +202,15 @@ class FullTaxonomyAndSourceColorsIntegrationTests(TestCase):
             (t_val["subfamily"], t_val["tribe"], t_val["genus"], t_val["species"]),
             ("Scolytinae", "Ipini", "Ips", "Ips typographus"),
         )
+        val_urls = {r["rank"]: r["url"] for r in t_val["ranks"]}
+        self.assertEqual(val_urls["subfamily"], "/taxonomy/?subfamily=Scolytinae")
+        self.assertEqual(val_urls["tribe"], "/taxonomy/?subfamily=Scolytinae&tribe=Ipini")
+        self.assertEqual(val_urls["genus"], "/taxonomy/?subfamily=Scolytinae&tribe=Ipini&genus=Ips")
+        self.assertEqual(val_urls["species"], "/taxonomy/?species=sp_ips_typo")
+        for u in val_urls.values():
+            self.assertNotIn("/taxonomy/species/", u)
 
-        # 2. Unvalidated + IBBI-AI prediction -> Blue AI ID
+        # 2. Unvalidated + IBBI-AI prediction -> Blue AI ID + resolved Taxonomy Browser URLs on all 4 ranks
         ai_roi = self._make_roi(taxon=None, validated=False)
         self._predict(ai_roi, self.taxon_ips, conf=0.88)
         t_ai = game_taxonomy.roi_taxonomy(ai_roi, player_id=self.player.pk)
@@ -211,6 +223,11 @@ class FullTaxonomyAndSourceColorsIntegrationTests(TestCase):
         self.assertEqual(t_ai["tribe"], "Ipini")
         self.assertEqual(t_ai["genus"], "Ips")
         self.assertEqual(t_ai["species"], "Ips typographus")
+        ai_urls = {r["rank"]: r["url"] for r in t_ai["ranks"]}
+        self.assertEqual(ai_urls["subfamily"], "/taxonomy/?subfamily=Scolytinae")
+        self.assertEqual(ai_urls["tribe"], "/taxonomy/?subfamily=Scolytinae&tribe=Ipini")
+        self.assertEqual(ai_urls["genus"], "/taxonomy/?subfamily=Scolytinae&tribe=Ipini&genus=Ips")
+        self.assertEqual(ai_urls["species"], "/taxonomy/?species=sp_ips_typo")
 
         # 3. Unvalidated + community player vote -> Purple Player ID
         pl_roi = self._make_roi(taxon=None, validated=False)
@@ -262,16 +279,39 @@ class FullTaxonomyAndSourceColorsIntegrationTests(TestCase):
         html = render_to_string("beetles/includes/orient_game_result.html", {"r": res}, request=req)
         self.assertIn("og-consensus-players", html)
         self.assertIn("Community consensus", html)
-        self.assertIn('data-testid="og-taxonomy"', html)
-        self.assertIn("gtax-dot--ai", html)
-        self.assertIn("Scolytinae", html)
-        self.assertIn("Ipini", html)
-        self.assertIn("Ips typographus", html)
+        # Over-image result overlay + click hint + embedded lightbox taxonomy JSON (no bulky sidebar taxonomy)
+        self.assertIn('data-testid="og-photo-overlay"', html)
+        self.assertIn('data-testid="og-overlay-answer"', html)
+        self.assertIn("Dorsal", html)
+        self.assertIn('data-testid="og-click-hint"', html)
+        self.assertIn("Click image to inspect taxonomy.", html)
+        self.assertNotIn('data-testid="og-taxonomy"', html)
+        self.assertIn("data-og-taxonomy-json", html)
+        self.assertIn("/taxonomy/?subfamily=Scolytinae", html)
+        self.assertIn("/taxonomy/?species=sp_ips_typo", html)
 
-        # Specimen label / skipped Aspect hides taxonomy
-        skip_row = OrientGameAnswer.objects.create(
+        # Unsettled open Aspect vote displays Unknown on the over-image overlay and meta row
+        open_row = OrientGameAnswer.objects.create(
             player=self.peer,
             beetle=ai_roi,
+            kind=OrientGameAnswer.Kind.OPEN,
+            expected="",
+            choice="dorsal",
+            points=1.0,
+            answered_at=timezone.now(),
+        )
+        open_res = orient_game.result(open_row)
+        self.assertEqual(open_res["overlay_label"], "Unknown")
+        self.assertFalse(open_res["overlay_known"])
+        open_html = render_to_string("beetles/includes/orient_game_result.html", {"r": open_res}, request=req)
+        self.assertIn('data-testid="og-overlay-answer">Unknown<', open_html)
+
+        # Specimen label / skipped Aspect hides taxonomy
+        skip_roi = self._make_roi(taxon=None, validated=False, aspect="")
+        self._predict(skip_roi, self.taxon_ips, conf=0.91)
+        skip_row = OrientGameAnswer.objects.create(
+            player=self.peer,
+            beetle=skip_roi,
             kind=OrientGameAnswer.Kind.OPEN,
             expected="",
             choice="skip",
@@ -348,12 +388,55 @@ class FullTaxonomyAndSourceColorsIntegrationTests(TestCase):
         self.assertIn("mg-pin-target-dot--community", loc_html)
         self.assertIn("mg-pin-tag--community", loc_html)
         self.assertIn("mg-legend-dot--target-community", loc_html)
-        self.assertIn('data-testid="mg-taxonomy"', loc_html)
-        self.assertIn("gtax-dot--ai", loc_html)
-        self.assertIn("Scolytinae", loc_html)
-        self.assertIn("Ipini", loc_html)
+        # Non-obscuring over-image status ribbon + click hint + embedded lightbox taxonomy (no bulky sidebar taxonomy)
+        self.assertIn('data-testid="mg-map-overlay"', loc_html)
+        self.assertIn('data-testid="mg-map-overlay-status">Consensus<', loc_html)
+        self.assertIn('data-testid="mg-click-hint"', loc_html)
+        self.assertIn("Click image to inspect taxonomy.", loc_html)
+        self.assertNotIn('data-testid="mg-taxonomy"', loc_html)
+        self.assertIn("data-mg-taxonomy-json", loc_html)
+        self.assertIn("/taxonomy/?subfamily=Scolytinae", loc_html)
 
-        # Morphology Picker: mixed AI-backed + validated tiles carry full ancestor taxonomy & source dots
+        # Unsettled Morphology Map pin shows Unknown on the over-image status ribbon
+        unsettled_row = MorphGameAnswer.objects.create(
+            player=self.peer,
+            question="loc:q_unknown",
+            format=MorphGameAnswer.Format.CHECK_PHOTO,
+            kind=MorphGameAnswer.Kind.REAL,
+            subject="species:sp_xyl_aff",
+            character="pronotum_shape",
+            body_part="pronotum",
+            body_region="pronotum",
+            beetle_id=str(val_roi.id),
+            shown={
+                "format": "check_photo",
+                "mode": "pin",
+                "species_id": "sp_xyl_aff",
+                "species_name": "Xyleborus affinis",
+                "beetle_id": str(val_roi.id),
+                "body_part": "pronotum",
+                "body_part_display": "Pronotum",
+                "body_region": "pronotum",
+                "radius": 0.14,
+            },
+            choice=MorphGameAnswer.Choice.MATCH,
+            picked="pin",
+            pin_x=0.5,
+            pin_y=0.4,
+            points=2.0,
+            paid=True,
+            answered_at=timezone.now(),
+        )
+        unsettled_ctx = morph_game.look(unsettled_row)
+        self.assertEqual(unsettled_ctx["map_overlay_status"], "Unknown")
+        unsettled_html = render_to_string(
+            "beetles/includes/morph_game_result.html",
+            {**unsettled_ctx, "areas": {"game_flag": True}},
+            request=req,
+        )
+        self.assertIn('data-testid="mg-map-overlay-status">Unknown<', unsettled_html)
+
+        # Morphology Picker: over-image state overlay (including Unknown when state is blank) + clickable taxonomy lightbox JSON
         pair_row = MorphGameAnswer.objects.create(
             player=self.player,
             question="pair:q1",
@@ -376,7 +459,7 @@ class FullTaxonomyAndSourceColorsIntegrationTests(TestCase):
                 "picked_slots": [0],
                 "slots": [
                     {"beetle_id": str(ai_roi.id), "species_id": "sp_ips_typo", "species_name": "Ips typographus", "state": "convex"},
-                    {"beetle_id": str(val_roi.id), "species_id": "sp_xyl_aff", "species_name": "Xyleborus affinis", "state": "flat"},
+                    {"beetle_id": str(val_roi.id), "species_id": "sp_xyl_aff", "species_name": "Xyleborus affinis", "state": ""},
                 ],
             },
             choice=MorphGameAnswer.Choice.MATCH,
@@ -388,18 +471,26 @@ class FullTaxonomyAndSourceColorsIntegrationTests(TestCase):
         )
         pair_ctx = morph_game.look(pair_row)
         self.assertEqual(pair_ctx["match_photos"][0]["taxonomy"]["source"], "ai")
-        self.assertEqual(pair_ctx["match_photos"][0]["taxonomy"]["ancestors_text"], "Scolytinae \u00b7 Ipini")
+        self.assertEqual(pair_ctx["match_photos"][0]["state_display"], "convex")
+        self.assertTrue(pair_ctx["match_photos"][0]["state_known"])
         self.assertEqual(pair_ctx["match_photos"][1]["taxonomy"]["source"], "truth")
-        self.assertEqual(pair_ctx["match_photos"][1]["taxonomy"]["ancestors_text"], "Scolytinae \u00b7 Xyleborini")
+        self.assertEqual(pair_ctx["match_photos"][1]["state_display"], "Unknown")
+        self.assertFalse(pair_ctx["match_photos"][1]["state_known"])
+        self.assertIn("0", pair_ctx["taxonomy_by_slot"])
+        self.assertIn("1", pair_ctx["taxonomy_by_slot"])
 
         pair_html = render_to_string(
             "beetles/includes/morph_game_result.html",
             {**pair_ctx, "areas": {"game_flag": True}},
             request=req,
         )
-        self.assertIn('data-testid="mg-tile-taxonomy"', pair_html)
-        self.assertIn("Scolytinae \u00b7 Ipini", pair_html)
-        self.assertIn("Scolytinae \u00b7 Xyleborini", pair_html)
+        self.assertNotIn('data-testid="mg-tile-taxonomy"', pair_html)
+        self.assertIn('data-testid="mg-tile-overlay"', pair_html)
+        self.assertIn('data-testid="mg-tile-state">convex<', pair_html)
+        self.assertIn('data-testid="mg-tile-state">Unknown<', pair_html)
+        self.assertIn('data-testid="mg-click-hint"', pair_html)
+        self.assertIn("Click an image to inspect taxonomy.", pair_html)
+        self.assertIn("data-mg-taxonomy-json", pair_html)
         self.assertIn("gtax-dot--ai", pair_html)
         self.assertIn("gtax-dot--truth", pair_html)
         self.assertIn("mg-pin-target-dot--community", pair_html)
@@ -473,10 +564,9 @@ class FullTaxonomyAndSourceColorsIntegrationTests(TestCase):
         with mock.patch.object(fact_game.scores.Pages, "judge", return_value=fake_outcome):
             ctx = fact_game.look(row)
         self.assertTrue(ctx["is_reader_consensus"])
-        self.assertEqual(ctx["taxonomy"]["subfamily"], "Scolytinae")
-        self.assertEqual(ctx["taxonomy"]["tribe"], "Ipini")
-        self.assertEqual(ctx["taxonomy"]["genus"], "Ips")
-        self.assertEqual(ctx["taxonomy"]["species"], "Ips typographus")
+        # Fact Check omits taxonomy block completely, while keeping species name clickable to Taxonomy Browser
+        self.assertIsNone(ctx["taxonomy"])
+        self.assertEqual(ctx["mcq_options"][0]["species_url"], "/taxonomy/?species=sp_ips_typo#kg-hosts")
 
         req = self.factory.get("/game/source/")
         req.user = self.player
@@ -489,15 +579,86 @@ class FullTaxonomyAndSourceColorsIntegrationTests(TestCase):
         self.assertIn("fg-correct-community", html)
         self.assertIn("fg-tag-community", html)
         self.assertIn("Reader consensus", html)
-        self.assertIn('data-testid="fg-taxonomy"', html)
-        self.assertIn("Scolytinae", html)
-        self.assertIn("Ipini", html)
+        self.assertNotIn('data-testid="fg-taxonomy"', html)
+        self.assertNotIn("Scolytinae", html)
+        self.assertNotIn("Ipini", html)
+        self.assertIn('data-testid="fg-species-link"', html)
+        self.assertIn('href="/taxonomy/?species=sp_ips_typo#kg-hosts"', html)
+        self.assertNotIn("/taxonomy/species/", html)
 
-        # History session serializer carries full taxonomy and reader consensus flag too
-        hist_item = game_session_review._fact_item(row, fact_tax_map={"species:sp_ips_typo": ctx["taxonomy"]})
+        # History session serializer also omits Fact Check taxonomy while preserving reader consensus and species link
+        hist_item = game_session_review._fact_item(row)
         self.assertTrue(hist_item["fact"]["is_reader_consensus"])
         self.assertEqual(hist_item["consensus_source"], "players")
-        self.assertEqual(hist_item["fact"]["taxonomy"]["tribe"], "Ipini")
+        self.assertIsNone(hist_item["fact"]["taxonomy"])
+        self.assertEqual(hist_item["fact"]["species_url"], "/taxonomy/?species=sp_ips_typo#kg-hosts")
+
+    def test_classic_answer_review_attaches_clickable_taxonomy_browser_urls_for_all_ranks(self):
+        val_roi = self._make_roi(taxon=self.taxon_ips, validated=True)
+        ai_roi = self._make_roi(taxon=None, validated=False)
+        self._predict(ai_roi, self.taxon_xyl, conf=0.89)
+
+        rnd = GameRound.objects.create(
+            player=self.player,
+            mode="classify",
+            items=[{"a": str(val_roi.id), "b": None, "check": True, "mode": "classify"}],
+        )
+        ans = GameAnswer.objects.create(
+            round=rnd,
+            player=self.player,
+            mode="classify",
+            index=0,
+            roi=val_roi,
+            is_check=True,
+            subfamily="Scolytinae",
+            tribe="Xyleborini",
+            genus="Xyleborus",
+            species="affinis",
+        )
+        rev = game_answer_review.review(ans, rnd.items[0])
+        beetle_urls = {r["rank"]: r["url"] for r in rev["beetles"][0]["ranks"]}
+        self.assertEqual(beetle_urls["subfamily"], "/taxonomy/?subfamily=Scolytinae")
+        self.assertEqual(beetle_urls["tribe"], "/taxonomy/?subfamily=Scolytinae&tribe=Ipini")
+        self.assertEqual(beetle_urls["genus"], "/taxonomy/?subfamily=Scolytinae&tribe=Ipini&genus=Ips")
+        self.assertEqual(beetle_urls["species"], "/taxonomy/?species=sp_ips_typo")
+
+        cls_ranks = {r["rank"]: r for r in rev["classify"]["ranks"]}
+        self.assertEqual(cls_ranks["tribe"]["yours_url"], "/taxonomy/?subfamily=Scolytinae&tribe=Xyleborini")
+        self.assertEqual(cls_ranks["species"]["yours_url"], "/taxonomy/?species=sp_xyl_aff")
+
+        # Unvalidated AI-backed ROI also gets resolved Taxonomy Browser URLs on ranks and AI column
+        rnd_open = GameRound.objects.create(
+            player=self.player,
+            mode="classify",
+            items=[{"a": str(ai_roi.id), "b": None, "check": False, "mode": "classify"}],
+        )
+        ans_open = GameAnswer.objects.create(
+            round=rnd_open,
+            player=self.player,
+            mode="classify",
+            index=0,
+            roi=ai_roi,
+            is_check=False,
+            subfamily="Scolytinae",
+        )
+        rev_open = game_answer_review.review(ans_open, rnd_open.items[0])
+        open_urls = {r["rank"]: r["url"] for r in rev_open["beetles"][0]["ranks"]}
+        self.assertEqual(open_urls["subfamily"], "/taxonomy/?subfamily=Scolytinae")
+        self.assertEqual(open_urls["tribe"], "/taxonomy/?subfamily=Scolytinae&tribe=Xyleborini")
+        self.assertEqual(open_urls["genus"], "/taxonomy/?subfamily=Scolytinae&tribe=Xyleborini&genus=Xyleborus")
+        self.assertEqual(open_urls["species"], "/taxonomy/?species=sp_xyl_aff")
+        for r in rev_open["beetles"][0]["ranks"]:
+            self.assertEqual(r["columns"]["ai"]["url"], open_urls[r["rank"]])
+
+        # game_taxonomy_block.html links all 4 ranks (subfamily, tribe, genus, species)
+        block_html = render_to_string(
+            "beetles/includes/game_taxonomy_block.html",
+            {"taxonomy": game_taxonomy.roi_taxonomy(val_roi, player_id=self.player.pk), "show_source": True},
+        )
+        self.assertIn('href="/taxonomy/?subfamily=Scolytinae"', block_html)
+        self.assertIn('href="/taxonomy/?subfamily=Scolytinae&amp;tribe=Ipini"', block_html)
+        self.assertIn('href="/taxonomy/?subfamily=Scolytinae&amp;tribe=Ipini&amp;genus=Ips"', block_html)
+        self.assertIn('href="/taxonomy/?species=sp_ips_typo"', block_html)
 
     def test_confetti_celebration_distinguishes_curator_green_vs_community_purple(self):
         green = game_answer_review.celebrate_points(10, verified=True, complete=True)

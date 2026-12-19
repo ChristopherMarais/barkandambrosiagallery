@@ -70,9 +70,89 @@ def taxon_url(rank, species_id="", subfamily="", tribe="", genus=""):
     return reverse("taxonomy_browser") + "?" + urlencode([(key, value) for key, value in query if value])
 
 
+def rank_browser_url(rank, *, species_id="", subfamily="", tribe="", genus="", anchor=""):
+    """Taxonomy Browser URL for one rank, optionally anchored to a facts section."""
+    url = taxon_url(rank, species_id=species_id, subfamily=subfamily, tribe=tribe, genus=genus)
+    clean_anchor = str(anchor or "").strip().lstrip("#")
+    return f"{url}#{clean_anchor}" if (url and clean_anchor) else url
+
+
+def taxon_urls_for_taxon(taxon, *, anchor=""):
+    """
+    Return ``{rank: url}`` for all four ranks (``subfamily``, ``tribe``, ``genus``, ``species``)
+    directly from a ``Taxon`` instance with zero extra database queries.
+    """
+    if taxon is None:
+        return {rank: "" for rank in LEVELS}
+    sf = (getattr(taxon, "subfamily", "") or "").strip()
+    tr = (getattr(taxon, "tribe", "") or "").strip()
+    gn = (getattr(taxon, "genus", "") or "").strip()
+    sp_id = (getattr(taxon, "valid_species_id", "") or "").strip()
+    return {
+        "subfamily": rank_browser_url("subfamily", subfamily=sf) if sf else "",
+        "tribe": rank_browser_url("tribe", subfamily=sf, tribe=tr) if tr else "",
+        "genus": rank_browser_url("genus", subfamily=sf, tribe=tr, genus=gn) if gn else "",
+        "species": rank_browser_url("species", species_id=sp_id, anchor=anchor) if sp_id else "",
+    }
+
+
 def _key(name):
     """A name as it is compared: the service's underscores and spacing tidied, case ignored."""
     return ibbi_models.clean(name).lower()
+
+
+def resolve_rank_urls(rank_name_pairs, *, anchor=""):
+    """
+    Resolve an iterable of ``(rank, name)`` pairs into ``{(rank, normalized_key): url}`` in one
+    batched query against ``Taxon``. Names not present in ``Taxon`` are omitted (stay plain text).
+    """
+    wanted = {rank: set() for rank in LEVELS}
+    for pair in rank_name_pairs or ():
+        if not pair or len(pair) < 2:
+            continue
+        rank, name = pair[0], pair[1]
+        if rank in wanted:
+            key = _key(name)
+            if key:
+                wanted[rank].add(key)
+    if not any(wanted.values()):
+        return {}
+
+    clean_anchor = str(anchor or "").strip().lstrip("#")
+    resolved = {}
+    for subfamily, tribe, genus, species_ep, species_id, sci_name in (
+        Taxon.objects.order_by("pk").values_list(
+            "subfamily", "tribe", "genus", "species", "valid_species_id", "scientific_name"
+        )
+    ):
+        above = [
+            (subfamily or "").strip(),
+            (tribe or "").strip(),
+            (genus or "").strip(),
+        ]
+        for depth, rank in enumerate(RANKS, 1):
+            key = _key(above[depth - 1])
+            if key and key in wanted[rank] and (rank, key) not in resolved:
+                resolved[(rank, key)] = rank_browser_url(rank, **dict(zip(RANKS[:depth], above)))
+        sp_id = (species_id or "").strip()
+        if sp_id and wanted["species"]:
+            candidates = set()
+            if sci_name:
+                candidates.add(_key(sci_name))
+            if above[2] and species_ep:
+                candidates.add(_key(f"{above[2]} {(species_ep or '').strip()}"))
+            for sp_key in candidates:
+                if sp_key and sp_key in wanted["species"] and ("species", sp_key) not in resolved:
+                    resolved[("species", sp_key)] = rank_browser_url("species", species_id=sp_id, anchor=clean_anchor)
+    return resolved
+
+
+def lookup_rank_url(url_map, rank, name):
+    """Look up a ``(rank, name)`` URL in the dict returned by ``resolve_rank_urls``."""
+    if not url_map or rank not in LEVELS:
+        return ""
+    key = _key(name)
+    return url_map.get((rank, key), "") if key else ""
 
 
 def _boxes(answer):

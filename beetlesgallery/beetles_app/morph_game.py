@@ -2544,13 +2544,31 @@ def look(row, *, info=None):
             s_small = _crop_url(row.pk, idx, "small", s.get("crop_v", ""))
             s_large = _crop_url(row.pk, idx, "large", s.get("crop_v", ""))
             s_view = s.get("aspect", "")
+            raw_state = str(s.get("state", "") or "").strip()
+            is_tgt = idx in target_set
+            is_pick = idx in picked_set
+            is_nv = idx in nv_set
+            is_miss = is_tgt and (not is_pick) and (not is_nv) and (idx not in cons_nv_slots)
+            if is_tgt and is_pick:
+                status_ring = "right"
+            elif (not is_tgt) and is_pick:
+                status_ring = "wrong"
+            elif is_miss:
+                status_ring = "missed"
+            elif is_nv:
+                status_ring = "not_visible"
+            else:
+                status_ring = "avoided"
             match_photos.append({
                 "slot": idx,
                 "species_name": s.get("species_name", ""),
                 "species_url": s_url,
                 "taxonomy": s_tax,
-                "recorded_state": s.get("state", ""),
-                "state": s.get("state", ""),
+                "recorded_state": raw_state,
+                "state": raw_state,
+                "state_display": raw_state or "Unknown",
+                "state_known": bool(raw_state),
+                "status_ring": status_ring,
                 "view": s_view,
                 "aspect": s_view,
                 "ar": s.get("photo_ar"),
@@ -2558,11 +2576,11 @@ def look(row, *, info=None):
                 "large": s_large,
                 "crop_small": s_small,
                 "crop_large": s_large,
-                "is_target": idx in target_set,
-                "is_mine": idx in picked_set,
-                "is_picked": idx in picked_set,
-                "is_not_visible": idx in nv_set,
-                "is_missed": (idx in target_set) and (idx not in picked_set) and (idx not in nv_set) and (idx not in cons_nv_slots),
+                "is_target": is_tgt,
+                "is_mine": is_pick,
+                "is_picked": is_pick,
+                "is_not_visible": is_nv,
+                "is_missed": is_miss,
                 "consensus_not_visible": idx in cons_nv_slots,
                 "consensus_pin": slot_cons.get(s_bid),
                 "extra_photos": extras_map.get(str(idx), []),
@@ -2585,6 +2603,16 @@ def look(row, *, info=None):
                         names.append(nm)
             return names
 
+        def _slot_species_items(slot_indices):
+            items = []
+            for s_idx in slot_indices:
+                if 0 <= s_idx < len(match_photos):
+                    mp = match_photos[s_idx]
+                    nm = (mp.get("species_name") or "").strip()
+                    if nm:
+                        items.append({"name": nm, "url": mp.get("species_url") or ""})
+            return items
+
         match_summary = {
             "picked_count": len(picked_slots_list),
             "target_count": len(target_slots),
@@ -2595,6 +2623,9 @@ def look(row, *, info=None):
             "target_names": _slot_species_names(target_slots),
             "picked_names": _slot_species_names(picked_slots_list),
             "not_visible_names": _slot_species_names(nv_slots_list),
+            "target_items": _slot_species_items(target_slots),
+            "picked_items": _slot_species_items(picked_slots_list),
+            "not_visible_items": _slot_species_items(nv_slots_list),
         }
         if none_match:
             if not visible_targets:
@@ -2837,6 +2868,34 @@ def look(row, *, info=None):
         and (row.pin_hit is True or (row.choice == Choice.NOT_VISIBLE and row.right is True))
     )
 
+    if row.format == Format.MATCH_BEETLE:
+        taxonomy_by_slot = {str(p["slot"]): p["taxonomy"] for p in match_photos if p.get("taxonomy")}
+        map_overlay_status = ""
+        map_overlay_source = ""
+        map_overlay_known = False
+    else:
+        taxonomy_by_slot = {"0": taxonomy} if taxonomy else {}
+        if consensus_pin and consensus_pin.get("curator_verified"):
+            map_overlay_status = "Curator"
+            map_overlay_source = "truth"
+            map_overlay_known = True
+        elif consensus_pin:
+            map_overlay_status = "Consensus"
+            map_overlay_source = "players"
+            map_overlay_known = True
+        elif consensus_not_visible:
+            map_overlay_status = "Not visible"
+            map_overlay_source = "truth" if (cons and cons.curator_verified) else "players"
+            map_overlay_known = True
+        elif not is_pin_only_row and not is_pin_review_row and recorded_state:
+            map_overlay_status = recorded_state
+            map_overlay_source = "truth"
+            map_overlay_known = True
+        else:
+            map_overlay_status = "Unknown"
+            map_overlay_source = "unknown"
+            map_overlay_known = False
+
     return {
         "row": row,
         "answer_id": row.pk,
@@ -2860,6 +2919,10 @@ def look(row, *, info=None):
         "species_name": species_name,
         "species_url": species_url,
         "taxonomy": taxonomy,
+        "taxonomy_by_slot": taxonomy_by_slot,
+        "map_overlay_status": map_overlay_status,
+        "map_overlay_source": map_overlay_source,
+        "map_overlay_known": map_overlay_known,
         "consensus_is_community": consensus_is_community,
         "body_part": body_part_display,
         "body_part_display": body_part_display,

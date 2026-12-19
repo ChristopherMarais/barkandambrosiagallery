@@ -368,9 +368,10 @@
             return `<span class="gtax-dot gtax-dot--${safeD}" aria-hidden="true"></span>`;
           }).join("")}</span>`
         : "";
+      const rankHref = safeHttpUrl(rk.url || (rk.rank === "species" ? safeUrl : ""));
       let valHtml = rk.italic ? `<em>${esc(rk.name)}</em>` : esc(rk.name);
-      if (rk.rank === "species" && safeUrl) {
-        valHtml = `<a href="${esc(safeUrl)}" target="_blank" rel="noopener" class="gtax-link"><em>${esc(rk.name)}</em></a>`;
+      if (rankHref) {
+        valHtml = `<a href="${esc(rankHref)}" target="_blank" rel="noopener" class="gtax-link">${valHtml}</a>`;
       }
       const sureHtml = showSource && !tax.validated && rk.sure != null
         ? `<span class="gtax-sure gtax-sure--${esc(rk.source || "")}">${esc(rk.sure)}%</span>`
@@ -387,9 +388,11 @@
   function dbName(side) {
     const tax = side.taxonomy;
     if (tax && tax.has_any && Array.isArray(tax.ranks)) {
-      const parts = tax.ranks.filter((rk) => rk && rk.name).map((rk) => (
-        rk.italic ? `<em>${esc(rk.name)}</em>` : esc(rk.name)
-      ));
+      const parts = tax.ranks.filter((rk) => rk && rk.name).map((rk) => {
+        const inner = rk.italic ? `<em>${esc(rk.name)}</em>` : esc(rk.name);
+        const href = safeHttpUrl(rk.url || (rk.rank === "species" ? tax.species_url : ""));
+        return href ? `<a href="${esc(href)}" target="_blank" rel="noopener" class="gtax-link">${inner}</a>` : inner;
+      });
       if (parts.length) {
         const dots = renderDotsHtml(tax.dots, tax.source_label);
         const sure = !tax.validated && tax.sure != null
@@ -572,10 +575,16 @@
     const targetHtml = hasParents
       ? `<button type="button" class="rv-select-target-btn font-semibold" data-rv-tax-toggle="${popId}" aria-expanded="false" aria-controls="${popId}" data-testid="rv-select-target-btn" title="Show taxonomy from subfamily">${taxonWordHtml(t.target || "", t.rank)}<i class="fi fi-rr-angle-small-down rv-select-target-chev" aria-hidden="true"></i></button>`
       : `<span class="font-semibold">${taxonWordHtml(t.target || "", t.rank)}</span>`;
+    const lineageUrls = t.lineage_urls && typeof t.lineage_urls === "object" ? t.lineage_urls : null;
+    const taxRowVal = (e) => {
+      const inner = taxonWordHtml(e.name, e.rank);
+      const href = lineageUrls && lineageUrls[e.rank] && typeof safeHttpUrl === "function" ? safeHttpUrl(lineageUrls[e.rank]) : "";
+      return href ? `<a href="${esc(href)}" target="_blank" rel="noopener" class="gtax-link">${inner}</a>` : inner;
+    };
     const popHtml = hasParents
       ? `<div id="${popId}" class="rv-select-tax-pop hidden" role="region" aria-label="Taxonomic lineage" data-rv-tax-pop data-testid="rv-select-taxonomy-pop">
           <div class="rv-select-tax-head">Taxonomy from subfamily</div>
-          <dl class="rv-select-tax-list">${entries.map((e) => `<div class="rv-select-tax-row${e.rank === t.rank ? " is-target" : ""}" data-rank="${esc(e.rank)}"><dt class="rv-select-tax-rank">${esc(RANK_TITLE[e.rank] || e.rank)}</dt><dd class="rv-select-tax-name">${taxonWordHtml(e.name, e.rank)}</dd></div>`).join("")}</dl>
+          <dl class="rv-select-tax-list">${entries.map((e) => `<div class="rv-select-tax-row${e.rank === t.rank ? " is-target" : ""}" data-rank="${esc(e.rank)}"><dt class="rv-select-tax-rank">${esc(RANK_TITLE[e.rank] || e.rank)}</dt><dd class="rv-select-tax-name">${taxRowVal(e)}</dd></div>`).join("")}</dl>
         </div>`
       : "";
     const found = t.members ? `Found ${t.right} of ${t.members}${t.wrong ? ` · ${t.wrong} wrong` : ""}` : "";
@@ -681,7 +690,10 @@
 
   function formatFactOption(opt) {
     if (opt.is_none) return esc(opt.text);
-    const sp = opt.species ? `<em>${esc(opt.species)}</em>` : "";
+    const optHref = safeHttpUrl(opt.species_url);
+    const sp = opt.species
+      ? (optHref ? `<a href="${esc(optHref)}" target="_blank" rel="noopener" class="gtax-link"><em>${esc(opt.species)}</em></a>` : `<em>${esc(opt.species)}</em>`)
+      : "";
     const sex = opt.sex ? ` (${esc(opt.sex)})` : "";
     const rel = opt.relation ? ` ${esc(opt.relation)} ` : " ";
     const val = opt.italic ? `<em>${esc(opt.value)}</em>` : esc(opt.value);
@@ -735,9 +747,8 @@
         : "";
       bodyHtml = stmtHtml + ansHtml;
     }
-    const taxHtml = renderTaxonomyBlockHtml(f.taxonomy, false, "rv-fact-taxonomy");
     const detail = f.verdict_text ? `<p class="mt-2 text-xs text-gray-500">${esc(f.verdict_text)}</p>` : "";
-    return `${eyebrow}${spTitle}${sourceBox}${bodyHtml}${taxHtml}${detail}`;
+    return `${eyebrow}${spTitle}${sourceBox}${bodyHtml}${detail}`;
   }
 
   function drawCrop(canvas, img, box) {
@@ -935,7 +946,8 @@
           ? `${dotsHtml}<a href="${esc(spHref)}" target="_blank" rel="noopener" class="text-xs italic font-medium text-gray-900 underline">${esc(t.species_name)}</a>`
           : `${dotsHtml}<span class="text-xs italic font-medium text-gray-900">${esc(t.species_name)}</span>`)
         : "";
-      const stateHtml = t.recorded_state ? `<div class="text-[11px] text-gray-600">${esc(t.recorded_state)}</div>` : "";
+      const stateLabel = t.state_display || t.recorded_state || "Unknown";
+      const stateHtml = `<div class="text-[11px] text-gray-600">${esc(stateLabel)}</div>`;
       const badges = [];
       if (t.is_target) badges.push('<span class="rv-mp-badge rv-mp-badge--target">Match</span>');
       if (t.is_mine) badges.push(`<span class="rv-mp-badge ${t.is_target ? "rv-mp-badge--mine" : "rv-mp-badge--wrong"}">Your pick</span>`);

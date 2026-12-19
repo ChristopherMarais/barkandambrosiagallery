@@ -63,7 +63,14 @@ def _build_payload(
     if genus and not species:
         ancestors.append(genus)
     full_parts = [
-        {"rank": r["rank"], "abbr": r["abbr"], "label": r["label"], "name": r["name"], "italic": r["italic"]}
+        {
+            "rank": r["rank"],
+            "abbr": r["abbr"],
+            "label": r["label"],
+            "name": r["name"],
+            "italic": r["italic"],
+            "url": r.get("url") or "",
+        }
         for r in ranks
         if r["name"]
     ]
@@ -107,6 +114,10 @@ def taxon_taxonomy(taxon, *, validated=True, source="truth", source_label="", do
         "genus": genus,
         "species": species,
     }
+    rank_urls = taxon_links.taxon_urls_for_taxon(taxon, anchor=anchor)
+    resolved_url = species_url or rank_urls.get("species") or _species_page_url(taxon, anchor=anchor)
+    if resolved_url:
+        rank_urls["species"] = resolved_url
     dot_list = list(dots) if dots is not None else (["truth"] if validated else [])
     ranks = []
     for rank, abbr, label, italic in RANK_META:
@@ -117,11 +128,11 @@ def taxon_taxonomy(taxon, *, validated=True, source="truth", source_label="", do
             "label": label,
             "name": name,
             "italic": italic,
+            "url": rank_urls.get(rank, "") if name else "",
             "source": source if name else "",
             "dots": list(dot_list) if name else [],
             "sure": None,
         })
-    resolved_url = species_url or _species_page_url(taxon, anchor=anchor)
     resolved_label = source_label or ("Validated ID" if validated else "Unverified ID")
     return _build_payload(
         validated=validated,
@@ -145,7 +156,7 @@ def batch_opinions(rois, player_id=None):
     return game_answer_review.Opinions(player_id, unvalidated_ids)
 
 
-def roi_taxonomy(roi, *, player_id=None, opinions=None, fallback_taxon=None, species_url="", anchor=""):
+def roi_taxonomy(roi, *, player_id=None, opinions=None, fallback_taxon=None, species_url="", anchor="", url_map=None):
     """
     Build full 4-rank taxonomy + ID provenance for a ``Beetles`` ROI.
 
@@ -184,18 +195,31 @@ def roi_taxonomy(roi, *, player_id=None, opinions=None, fallback_taxon=None, spe
         opinions = game_answer_review.Opinions(player_id, [roi.id])
     entry = game_answer_review._beetle_entry(roi, opinions)
     if entry and any(_clean(r.get("name")) for r in (entry.get("ranks") or ())):
+        resolved_map = url_map
+        if resolved_map is None:
+            pairs = [
+                (r["rank"], _clean(r.get("name")))
+                for r in entry["ranks"]
+                if _clean(r.get("name"))
+            ]
+            resolved_map = taxon_links.resolve_rank_urls(pairs, anchor=anchor) if pairs else {}
         ranks = []
         deepest = None
+        sp_rank_url = ""
         for r in entry["ranks"]:
             rk = r["rank"]
             abbr, label, italic = RANK_META_MAP[rk]
             name = _clean(r.get("name"))
+            rk_url = (r.get("url") or taxon_links.lookup_rank_url(resolved_map, rk, name)) if name else ""
+            if rk == "species" and rk_url:
+                sp_rank_url = rk_url
             item = {
                 "rank": rk,
                 "abbr": abbr,
                 "label": label,
                 "name": name,
                 "italic": italic,
+                "url": rk_url,
                 "source": r.get("source") or "",
                 "dots": list(r.get("dots") or ()),
                 "sure": r.get("sure"),
@@ -211,9 +235,13 @@ def roi_taxonomy(roi, *, player_id=None, opinions=None, fallback_taxon=None, spe
             "players" if src == "expert" else src, ""
         )
         pl_col = ((deepest or {}).get("columns") or {}).get("players") or {}
-        resolved_url = species_url or (
+        resolved_url = species_url or sp_rank_url or (
             _species_page_url(roi.taxon, anchor=anchor) if getattr(roi, "taxon", None) else ""
         )
+        if resolved_url:
+            for item in ranks:
+                if item["rank"] == "species" and item["name"] and not item["url"]:
+                    item["url"] = resolved_url
         return _build_payload(
             validated=False,
             source=src,
@@ -275,6 +303,7 @@ def subject_taxonomy(subject, *, taxa_by_sp=None, species_url="", anchor=""):
         if taxon is None:
             return None
         keep = set(game.RANKS[: game.RANKS.index(rank) + 1])
+        rank_urls = taxon_links.taxon_urls_for_taxon(taxon, anchor=anchor)
         ranks = []
         for rk, abbr, label, italic in RANK_META:
             name = _clean(getattr(taxon, rk, "")) if rk in keep else ""
@@ -284,6 +313,7 @@ def subject_taxonomy(subject, *, taxa_by_sp=None, species_url="", anchor=""):
                 "label": label,
                 "name": name,
                 "italic": italic,
+                "url": rank_urls.get(rk, "") if name else "",
                 "source": "truth" if name else "",
                 "dots": [],
                 "sure": None,

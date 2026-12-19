@@ -598,6 +598,8 @@ def result(row, *, info=None):
         "choice_label": choice_label,
         "expected": expected_key,
         "expected_label": expected_label,
+        "overlay_label": expected_label or "Unknown",
+        "overlay_known": bool(expected_label),
         "kind": row.kind,
         "correct": row.correct,
         "verdict": verdict,
