@@ -255,6 +255,45 @@
                   justify-content: center; height: 2.25rem; padding: 0 2.25rem; background: rgba(255,255,255,.92);
                   border-bottom: 1px solid #e5e7eb; }
   #odd p, #select p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  #select.has-lineage { flex-direction: column; gap: 0.0625rem; height: auto; min-height: 2.25rem; padding: 0.25rem 0.75rem; }
+  #select.tax-open { z-index: 12; }
+  #game[data-mode="select"].has-select-lineage #photos { --prompt: 3.35rem; }
+  .select-lineage { display: flex; align-items: center; justify-content: center; max-width: 100%; min-width: 0; }
+  .select-lineage.hidden { display: none; }
+  .select-lineage-btn { display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 0.25rem; max-width: 100%; min-width: 0;
+                        padding: 0.05rem 0.4rem; border: 0; border-radius: 9999px; background: transparent; color: #4b5563;
+                        font-size: 0.75rem; font-weight: 500; line-height: 1.25; cursor: pointer; transition: background-color 0.15s, color 0.15s; }
+  .select-lineage-btn:hover, .select-lineage-btn:focus-visible { background: #f3f4f6; color: #111827; outline: none; }
+  .select-lineage-btn:focus-visible { box-shadow: 0 0 0 2px #4b5563; }
+  .select-lineage-part { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .select-lineage-sep { flex: none; color: #9ca3af; font-weight: 400; }
+  .select-target-btn { display: inline; padding: 0 0.15rem; border: 0; border-bottom: 1.5px dotted #9ca3af; border-radius: 0.25rem;
+                       background: transparent; color: inherit; font: inherit; cursor: pointer; vertical-align: baseline;
+                       transition: border-color 0.15s, background-color 0.15s; }
+  .select-target-btn:hover, .select-target-btn:focus-visible, .select-target-btn[aria-expanded="true"] {
+                       border-bottom-color: #374151; background: #f3f4f6; outline: none; }
+  .select-target-btn:focus-visible { box-shadow: 0 0 0 2px #4b5563; }
+  .select-target-chev { display: inline-flex; align-items: center; justify-content: center; margin-left: 0.15rem; font-size: 0.8em;
+                        color: #6b7280; vertical-align: middle; transition: transform 0.15s ease; }
+  .select-target-btn[aria-expanded="true"] .select-target-chev { transform: rotate(180deg); }
+  .select-tax-pop { position: absolute; top: calc(100% + 0.25rem); left: 50%; transform: translateX(-50%); z-index: 15;
+                    width: min(20rem, calc(100vw - 1.5rem)); padding: 0.625rem 0.75rem; border: 1px solid #d1d5db;
+                    border-radius: 0.75rem; background: #fff; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.14); text-align: left; }
+  .select-tax-pop.hidden { display: none; }
+  .select-tax-pop.is-inline { position: static; transform: none; left: auto; top: auto; width: 100%; margin-top: 0.45rem;
+                              box-shadow: none; background: #f9fafb; border-color: #e5e7eb; }
+  .select-tax-head { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #6b7280; margin-bottom: 0.375rem; }
+  .select-tax-list { margin: 0; display: flex; flex-direction: column; gap: 0.2rem; }
+  .select-tax-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding: 0.2rem 0.4rem;
+                    border-radius: 0.375rem; font-size: 0.8125rem; line-height: 1.3; }
+  .select-tax-row.is-target { background: #f3f4f6; font-weight: 600; }
+  .select-tax-pop.is-inline .select-tax-row.is-target { background: #fff; border: 1px solid #d1d5db; }
+  .select-tax-rank { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; flex: none; }
+  .select-tax-name { margin: 0; color: #111827; text-align: right; overflow-wrap: anywhere; }
+  .rv-select-prompt { margin-bottom: 0.625rem; padding-bottom: 0.625rem; border-bottom: 1px solid #e5e7eb; }
+  .rv-select-prompt .select-lineage { justify-content: flex-start; margin-bottom: 0.15rem; }
+  .rv-select-prompt .select-lineage-btn { padding-left: 0; flex-wrap: wrap; border-radius: 0.375rem; }
+  .rv-select-prompt-line { font-size: 1rem; font-weight: 600; color: #111827; line-height: 1.35; }
   .tap-mark { position: absolute; left: 0.375rem; top: 0.375rem; z-index: 3; display: none; align-items: center; justify-content: center;
               width: 1.5rem; height: 1.5rem; border-radius: 9999px; background: #374151; color: #fff; font-size: 0.75rem; pointer-events: none; }
   .cell.tapped .tap-mark { display: inline-flex; }
@@ -690,6 +729,14 @@
     #panel.reviewing > :is(#odd, #select):not(.hidden) { margin-top: auto; }
     #panel.reviewing > #review:not(.hidden) { margin-top: 0; padding-bottom: 0.75rem; }
     #panel.reviewing:not(:has(> :is(#odd, #select):not(.hidden))) > #review:not(.hidden) { margin-top: auto; }
+    #game[data-mode="select"].has-select-lineage #photos { --prompt: 0px; }
+    #panel > #select.has-lineage { align-items: flex-start; gap: 0.2rem; padding: 0 0 0.75rem; }
+    #panel:not(.reviewing) > #select.has-lineage { padding-bottom: 0; }
+    #panel > #select .select-lineage { width: 100%; justify-content: flex-start; }
+    #panel > #select .select-lineage-btn { flex-wrap: wrap; padding-left: 0; border-radius: 0.375rem; font-size: 0.8125rem; }
+    #panel > #select .select-lineage-part { white-space: normal; overflow: visible; }
+    #panel > #select .select-tax-pop { position: static; transform: none; left: auto; top: auto; width: 100%; margin-top: 0.5rem; box-shadow: none; background: #f9fafb; border-color: #e5e7eb; }
+    #panel > #select .select-tax-row.is-target { background: #fff; border: 1px solid #d1d5db; }
     /* Back: the photos on the left and the card on the right, as in play */
     #previous:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1fr) var(--side); grid-template-rows: auto minmax(0, 1fr); }
     #previous > :first-child { grid-column: 1 / -1; }
@@ -871,7 +918,9 @@
         <p id="odd-prompt" class="text-base font-semibold text-gray-900"></p>
       </div>
       <div id="select" class="hidden" data-testid="select-panel">
+        <div id="select-lineage" class="select-lineage hidden" data-testid="select-lineage"></div>
         <p id="select-prompt" class="text-base font-semibold text-gray-900"></p>
+        <div id="select-taxonomy-pop" class="select-tax-pop hidden" role="region" aria-label="Taxonomic lineage" data-testid="select-taxonomy-pop"></div>
       </div>
       <div id="photos"></div>
       <button type="button" id="light-btn" class="hidden" aria-expanded="false" aria-controls="light-panel" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)"><i class="fi fi-rr-brightness"></i><span>Lighting</span></button>
@@ -1408,7 +1457,7 @@
       fingers.add(e.pointerId);
       if (fingers.size > 1) { start = null; return; }   // two fingers: a pinch
       const edge = e.clientX < SWIPE_EDGE || e.clientX > innerWidth - SWIPE_EDGE;
-      const busyHere = e.target.closest && e.target.closest("input, select, #light-panel, #flag-roi-dialog");
+      const busyHere = e.target.closest && e.target.closest("input, select, #light-panel, #flag-roi-dialog, #select-taxonomy-pop");
       start = edge || busyHere || !when(e) ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
     }, true);
     const end = (e) => {
@@ -2143,6 +2192,10 @@
     if ($("orient-panel")) $("orient-panel").classList.toggle("hidden", mode !== "orient");
     $("odd").classList.toggle("hidden", mode !== "odd");
     $("select").classList.toggle("hidden", mode !== "select");
+    if (mode !== "select") {
+      root.classList.remove("has-select-lineage");
+      if (typeof toggleSelectTaxPop === "function") toggleSelectTaxPop(false);
+    }
     $("skip-text").textContent = "Skip";
     $("game-title").textContent = GAME_NAMES[mode] || "Beetle Detective";
     document.querySelectorAll("#help-sheet [data-help-mode]").forEach((el) => el.classList.toggle("hidden", !el.dataset.helpMode.split(" ").includes(mode)));
@@ -2355,6 +2408,7 @@
     if (performance.now() < readyAt) return;
     const skipping = choice === "skip";
     skipBusy = skipping;
+    toggleSelectTaxPop(false);
     setPhase("send");
     if (!skipping) showPending();
     showError("");
@@ -3021,6 +3075,241 @@
   placePrompts();
   WIDE_SCREEN.addEventListener("change", placePrompts);
 
+  // Find Them All mother-taxa lineage: show parent taxa from subfamily down to target rank (never deeper).
+  const RANK_TITLE = { subfamily: "Subfamily", tribe: "Tribe", genus: "Genus", species: "Species" };
+  function normalizeSelectLineage(rawLineage, rank, target) {
+    const maxIdx = RANKS.indexOf(rank);
+    if (maxIdx < 0) return [];
+    const byRank = {};
+    if (Array.isArray(rawLineage)) {
+      rawLineage.forEach((entry) => {
+        if (!entry || typeof entry !== "object") return;
+        const idx = RANKS.indexOf(entry.rank);
+        const nm = String(entry.name || "").trim();
+        if (idx >= 0 && idx <= maxIdx && nm) byRank[entry.rank] = nm;
+      });
+    }
+    const cleanTarget = String(target || "").trim();
+    if (cleanTarget && !byRank[rank]) byRank[rank] = cleanTarget;
+    return RANKS.slice(0, maxIdx + 1)
+      .filter((r) => byRank[r])
+      .map((r) => ({ rank: r, name: byRank[r] }));
+  }
+  function buildTaxonWord(name, rank) {
+    const el = document.createElement(rank === "genus" || rank === "species" ? "em" : "span");
+    el.textContent = name;
+    return el;
+  }
+  function buildParentTrailNodes(parents) {
+    const out = [];
+    parents.forEach((entry, i) => {
+      if (i > 0) {
+        const sep = document.createElement("span");
+        sep.className = "select-lineage-sep";
+        sep.setAttribute("aria-hidden", "true");
+        sep.textContent = "\u203A";
+        out.push(sep);
+      }
+      const part = document.createElement("span");
+      part.className = "select-lineage-part";
+      part.dataset.rank = entry.rank;
+      part.title = (RANK_TITLE[entry.rank] || entry.rank) + ": " + entry.name;
+      part.append(buildTaxonWord(entry.name, entry.rank));
+      out.push(part);
+    });
+    return out;
+  }
+  function buildTaxonomyPopNodes(entries, targetRank) {
+    const head = document.createElement("div");
+    head.className = "select-tax-head";
+    head.textContent = "Taxonomy from subfamily";
+    const list = document.createElement("dl");
+    list.className = "select-tax-list";
+    entries.forEach((entry) => {
+      const row = document.createElement("div");
+      row.className = "select-tax-row" + (entry.rank === targetRank ? " is-target" : "");
+      row.dataset.rank = entry.rank;
+      const dt = document.createElement("dt");
+      dt.className = "select-tax-rank";
+      dt.textContent = RANK_TITLE[entry.rank] || entry.rank;
+      const dd = document.createElement("dd");
+      dd.className = "select-tax-name";
+      dd.append(buildTaxonWord(entry.name, entry.rank));
+      row.append(dt, dd);
+      list.append(row);
+    });
+    return [head, list];
+  }
+  function selectTaxPopOpen() {
+    const pop = $("select-taxonomy-pop");
+    if (pop && !pop.classList.contains("hidden")) return true;
+    const prev = $("previous-review");
+    if (prev && typeof prev.querySelector === "function") {
+      return Boolean(prev.querySelector(".select-tax-pop:not(.hidden)"));
+    }
+    return false;
+  }
+  function toggleSelectTaxPop(open) {
+    const pop = $("select-taxonomy-pop");
+    const box = $("select");
+    if (pop) {
+      const show = open === undefined ? pop.classList.contains("hidden") : Boolean(open);
+      pop.classList.toggle("hidden", !show);
+      if (box) {
+        box.classList.toggle("tax-open", show);
+        if (typeof box.querySelectorAll === "function") {
+          box.querySelectorAll("[data-select-tax-toggle]").forEach((btn) => btn.setAttribute("aria-expanded", String(show)));
+        }
+      }
+    }
+    if (open === false) {
+      const prev = $("previous-review");
+      if (prev && typeof prev.querySelectorAll === "function") {
+        prev.querySelectorAll(".select-tax-pop").forEach((el) => el.classList.add("hidden"));
+        prev.querySelectorAll("[data-select-tax-toggle]").forEach((btn) => btn.setAttribute("aria-expanded", "false"));
+      }
+    }
+  }
+  function renderSelectPrompt(target, rank, rawLineage) {
+    toggleSelectTaxPop(false);
+    const entries = normalizeSelectLineage(rawLineage, rank, target);
+    const parents = entries.filter((e) => e.rank !== rank);
+    const hasParents = parents.length > 0;
+    const selectBox = $("select");
+    const lineageEl = $("select-lineage");
+    const popEl = $("select-taxonomy-pop");
+    if (selectBox) selectBox.classList.toggle("has-lineage", hasParents);
+    root.classList.toggle("has-select-lineage", hasParents);
+    if (lineageEl) {
+      if (hasParents) {
+        const trailBtn = document.createElement("button");
+        trailBtn.type = "button";
+        trailBtn.className = "select-lineage-btn";
+        trailBtn.dataset.selectTaxToggle = "active";
+        trailBtn.dataset.testid = "select-lineage-btn";
+        trailBtn.setAttribute("aria-expanded", "false");
+        trailBtn.setAttribute("aria-controls", "select-taxonomy-pop");
+        trailBtn.title = "Show taxonomy from subfamily";
+        trailBtn.append(...buildParentTrailNodes(parents));
+        trailBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleSelectTaxPop(); });
+        lineageEl.replaceChildren(trailBtn);
+        lineageEl.classList.remove("hidden");
+      } else {
+        lineageEl.replaceChildren();
+        lineageEl.classList.add("hidden");
+      }
+    }
+    if (popEl) {
+      if (hasParents) popEl.replaceChildren(...buildTaxonomyPopNodes(entries, rank));
+      else popEl.replaceChildren();
+      popEl.classList.add("hidden");
+    }
+    if (!hasParents) return buildTaxonWord(target, rank);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "select-target-btn";
+    btn.dataset.selectTaxToggle = "active";
+    btn.dataset.testid = "select-target-btn";
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-controls", "select-taxonomy-pop");
+    btn.title = "Show taxonomy from subfamily";
+    const chev = document.createElement("i");
+    chev.className = "fi fi-rr-angle-small-down select-target-chev";
+    chev.setAttribute("aria-hidden", "true");
+    btn.append(buildTaxonWord(target, rank), chev);
+    btn.addEventListener("click", (e) => { e.stopPropagation(); toggleSelectTaxPop(); });
+    return btn;
+  }
+  function buildReviewSelectPrompt(grid) {
+    const rank = grid.rank;
+    const target = grid.target;
+    const entries = normalizeSelectLineage(grid.lineage, rank, target);
+    const parents = entries.filter((e) => e.rank !== rank);
+    const hasParents = parents.length > 0;
+    const wrap = document.createElement("div");
+    wrap.className = "rv-select-prompt";
+    wrap.dataset.testid = "previous-select-prompt";
+    const popId = "prev-select-taxonomy-pop";
+    let pop = null;
+    const togglePrevPop = () => {
+      if (!pop) return;
+      const show = pop.classList.contains("hidden");
+      pop.classList.toggle("hidden", !show);
+      if (typeof wrap.querySelectorAll === "function") {
+        wrap.querySelectorAll("[data-select-tax-toggle]").forEach((b) => b.setAttribute("aria-expanded", String(show)));
+      }
+    };
+    if (hasParents) {
+      const lineageRow = document.createElement("div");
+      lineageRow.className = "select-lineage";
+      lineageRow.dataset.testid = "previous-select-lineage";
+      const trailBtn = document.createElement("button");
+      trailBtn.type = "button";
+      trailBtn.className = "select-lineage-btn";
+      trailBtn.dataset.selectTaxToggle = "previous";
+      trailBtn.setAttribute("aria-expanded", "false");
+      trailBtn.setAttribute("aria-controls", popId);
+      trailBtn.title = "Show taxonomy from subfamily";
+      trailBtn.append(...buildParentTrailNodes(parents));
+      trailBtn.addEventListener("click", (e) => { e.stopPropagation(); togglePrevPop(); });
+      lineageRow.append(trailBtn);
+      wrap.append(lineageRow);
+    }
+    const line = document.createElement("p");
+    line.className = "rv-select-prompt-line";
+    if (hasParents) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "select-target-btn";
+      btn.dataset.selectTaxToggle = "previous";
+      btn.dataset.testid = "previous-select-target-btn";
+      btn.setAttribute("aria-expanded", "false");
+      btn.setAttribute("aria-controls", popId);
+      btn.title = "Show taxonomy from subfamily";
+      const chev = document.createElement("i");
+      chev.className = "fi fi-rr-angle-small-down select-target-chev";
+      chev.setAttribute("aria-hidden", "true");
+      btn.append(buildTaxonWord(target, rank), chev);
+      btn.addEventListener("click", (e) => { e.stopPropagation(); togglePrevPop(); });
+      line.append("Select every ", btn);
+      pop = document.createElement("div");
+      pop.id = popId;
+      pop.className = "select-tax-pop is-inline";
+      pop.classList.add("hidden");
+      pop.setAttribute("role", "region");
+      pop.setAttribute("aria-label", "Taxonomic lineage");
+      pop.dataset.testid = "previous-select-taxonomy-pop";
+      pop.append(...buildTaxonomyPopNodes(entries, rank));
+      wrap.append(line, pop);
+    } else {
+      line.append("Select every ", buildTaxonWord(target, rank));
+      wrap.append(line);
+    }
+    return wrap;
+  }
+  if ($("select-taxonomy-pop")) {
+    $("select-taxonomy-pop").addEventListener("click", (e) => e.stopPropagation());
+  }
+  let selectTaxPointerInside = false;
+  function closeSelectTaxPopOnOutside(e) {
+    const pop = $("select-taxonomy-pop");
+    const box = $("select");
+    if (!pop || pop.classList.contains("hidden")) { selectTaxPointerInside = false; return; }
+    const target = e.target;
+    const inside = Boolean(target && ((box && box.contains(target)) || pop.contains(target)));
+    if (e.type === "pointerdown") {
+      selectTaxPointerInside = inside;
+      if (!inside) toggleSelectTaxPop(false);
+      return;
+    }
+    const wasInside = selectTaxPointerInside;
+    selectTaxPointerInside = false;
+    if (!inside && !wasInside) toggleSelectTaxPop(false);
+  }
+  document.addEventListener("pointerdown", closeSelectTaxPopOnOutside, true);
+  document.addEventListener("click", closeSelectTaxPopOnOutside, true);
+  document.addEventListener("game:close-overlays", () => toggleSelectTaxPop(false));
+
   // Lay the tiles (#602): the new beetle's empty tiles go down at once, quickly one after another, and each photo
   // lands in its tile as soon as it is decoded (the small crop, then the sharp one). Usually the photos are in already
   // (loaded ahead); otherwise the laying covers the wait. The answer opens once every photo is in.
@@ -3177,8 +3466,7 @@
       $("odd-prompt").textContent = oddPrompt(item.rank, oddWant);
     }
     if (MODE === "select") {
-      const name = document.createElement(item.rank === "genus" || item.rank === "species" ? "em" : "span");
-      name.textContent = item.target;
+      const name = renderSelectPrompt(item.target, item.rank, item.lineage);
       $("select-prompt").replaceChildren("Select every ", name);
     }
 
@@ -3255,6 +3543,7 @@
     const skipping = !!extra.skipped || extra.pair_answer === "unsure";
     const where = { round: roundId, index: item.index };   // the answer's place, for a Flag from its review
     skipBusy = skipping;
+    toggleSelectTaxPop(false);
     setPhase("send");
     if (!skipping) showPending();   // the review's card at once, with the answer; the real review replaces it (round 5)
     showError("");
@@ -3585,7 +3874,10 @@
     const voted = votes ? [node("p", "rv-line", votes === 1 ? "1 pick is on a beetle in review: it earns as stronger players or the AI agree."
                                                  : votes + " picks are on beetles in review: they earn as stronger players or the AI agree.")] : [];
     voted.forEach((p) => { p.dataset.testid = "vote-line"; });
-    holder.replaceChildren(head, ...(line.length ? [node("p", "rv-line", ...line)] : []), ...voted);
+    const prevSelectPrompt = holder && holder.id === "previous-review" && r && r.mode === "select" && r.grid && r.grid.target
+      ? [buildReviewSelectPrompt(r.grid)]
+      : [];
+    holder.replaceChildren(...prevSelectPrompt, head, ...(line.length ? [node("p", "rv-line", ...line)] : []), ...voted);
   }
 
   // Where a name comes from, as a coloured dot (#569): green validated, blue IBBI-AI, purple the players, glowing
@@ -4634,6 +4926,7 @@
       return;
     }
     catchBack();
+    if (selectTaxPopOpen()) { toggleSelectTaxPop(false); return; }
     if (!$("light-panel").classList.contains("hidden")) { toggleLight(false); return; }
     if (!$("progress-pop").classList.contains("hidden")) { toggleProgress(false); return; }
     if (closeOverlays()) return;   // your last beetle's review, the whole photo, a sheet
@@ -4719,6 +5012,7 @@
       if (lossesModalOpen()) { closeLossesModal(); return; }
       if (flagModalOpen()) { closeReportMenu(); return; }   // the Flag modal first
       if (recapIsOpen()) return;
+      if (selectTaxPopOpen()) { toggleSelectTaxPop(false); return; }
       if (!$("light-panel").classList.contains("hidden")) { toggleLight(false); return; }
       if (!$("progress-pop").classList.contains("hidden")) { toggleProgress(false); return; }
       if (!closeOverlays()) $("exit").click();   // nothing open: Esc leaves
@@ -4740,6 +5034,7 @@
     }
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (!$("previous").classList.contains("hidden")) {
+      if (t && t.closest && t.closest("[data-select-tax-toggle]") && (key === "Enter" || key === " ")) return;
       if (is("back", key) || is("next", key)) {
         e.preventDefault();
         if (!e.repeat) hidePrevious();
@@ -4812,6 +5107,7 @@
         return;
       }
     }
+    if (t && t.closest && t.closest("[data-select-tax-toggle]") && (key === "Enter" || key === " ")) return;
     const pressed = Object.keys(KEYS).find((name) => is(name, key));
     if (!pressed) return;
     e.preventDefault();   // also keeps a focused list from opening, and Space from scrolling

@@ -887,6 +887,24 @@ def lineage(taxon, rank):
     return out
 
 
+def select_lineage(group, rank):
+    """
+    Ordered list of ``{"rank": r, "name": value}`` from subfamily down to ``rank`` (inclusive)
+    for a Find Them All group dict.
+
+    Strict anti-leak: never includes any rank deeper than ``rank``.
+    Skips missing or blank intermediate ranks cleanly (for example a genus without a tribe).
+    """
+    if rank not in RANKS or not isinstance(group, dict):
+        return []
+    out = []
+    for r in RANKS[: RANKS.index(rank) + 1]:
+        value = str(group.get(r) or "").strip()
+        if value:
+            out.append({"rank": r, "name": value})
+    return out
+
+
 def rank_q(rank, value, prefix="taxon__"):
     """Q for beetles whose taxon is ``value`` at ``rank`` (species values are "Genus species")."""
     if rank == "species":

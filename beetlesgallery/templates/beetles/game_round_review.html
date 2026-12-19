@@ -63,6 +63,33 @@
   .rv-fc-tag { display: inline-flex; align-items: center; padding: 0.05rem 0.4rem; border-radius: 9999px; font-size: 0.6875rem; font-weight: 600; background: #e5e7eb; color: #374151; }
   .rv-fc-tag.is-record { background: #dcfce7; color: #166534; }
 
+  /* Find Them All mother-taxa prompt and taxonomy card */
+  .rv-select-lineage { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem; }
+  .rv-select-lineage-btn { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0.25rem; padding: 0.05rem 0.25rem 0.05rem 0;
+                           border: 0; border-radius: 0.375rem; background: transparent; color: #4b5563; font-size: 0.75rem; font-weight: 500;
+                           line-height: 1.25; cursor: pointer; transition: background-color 0.15s, color 0.15s; }
+  .rv-select-lineage-btn:hover, .rv-select-lineage-btn:focus-visible { background: #f3f4f6; color: #111827; outline: none; }
+  .rv-select-lineage-btn:focus-visible { box-shadow: 0 0 0 2px #4b5563; }
+  .rv-select-lineage-sep { color: #9ca3af; font-weight: 400; }
+  .rv-select-target-btn { display: inline; padding: 0 0.15rem; border: 0; border-bottom: 1.5px dotted #9ca3af; border-radius: 0.25rem;
+                          background: transparent; color: inherit; font: inherit; cursor: pointer; vertical-align: baseline;
+                          transition: border-color 0.15s, background-color 0.15s; }
+  .rv-select-target-btn:hover, .rv-select-target-btn:focus-visible, .rv-select-target-btn[aria-expanded="true"] {
+                          border-bottom-color: #374151; background: #f3f4f6; outline: none; }
+  .rv-select-target-btn:focus-visible { box-shadow: 0 0 0 2px #4b5563; }
+  .rv-select-target-chev { display: inline-flex; align-items: center; justify-content: center; margin-left: 0.15rem; font-size: 0.85em;
+                           color: #6b7280; vertical-align: middle; transition: transform 0.15s ease; }
+  .rv-select-target-btn[aria-expanded="true"] .rv-select-target-chev { transform: rotate(180deg); }
+  .rv-select-tax-pop { margin-top: 0.45rem; padding: 0.55rem 0.7rem; border: 1px solid #e5e7eb; border-radius: 0.625rem; background: #f9fafb; }
+  .rv-select-tax-pop.hidden { display: none; }
+  .rv-select-tax-head { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #6b7280; margin-bottom: 0.35rem; }
+  .rv-select-tax-list { margin: 0; display: flex; flex-direction: column; gap: 0.2rem; }
+  .rv-select-tax-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding: 0.2rem 0.4rem;
+                       border-radius: 0.375rem; font-size: 0.8125rem; line-height: 1.3; }
+  .rv-select-tax-row.is-target { background: #fff; border: 1px solid #d1d5db; font-weight: 600; }
+  .rv-select-tax-rank { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; flex: none; }
+  .rv-select-tax-name { margin: 0; color: #111827; text-align: right; overflow-wrap: anywhere; }
+
   /* A computer (lg, 64rem and up): the summary and where points went in a column on the left, the answer cards two
      to a row on the right. Below lg the wrappers are plain blocks and the page is the phone's, one column. */
   @media (min-width: 64rem) {
@@ -431,10 +458,46 @@
       <div class="mt-3 space-y-2">${names}</div>`;
   }
 
-  // Select all: the group, how many found, and each beetle's name as far as the round went
+  const RANK_TITLE = { subfamily: "Subfamily", tribe: "Tribe", genus: "Genus", species: "Species" };
+  function normalizeSelectLineage(rawLineage, rank, target) {
+    const maxIdx = RANKS.indexOf(rank);
+    if (maxIdx < 0) return [];
+    const byRank = {};
+    if (Array.isArray(rawLineage)) {
+      rawLineage.forEach((entry) => {
+        if (!entry || typeof entry !== "object") return;
+        const idx = RANKS.indexOf(entry.rank);
+        const nm = String(entry.name || "").trim();
+        if (idx >= 0 && idx <= maxIdx && nm) byRank[entry.rank] = nm;
+      });
+    }
+    const cleanTarget = String(target || "").trim();
+    if (cleanTarget && !byRank[rank]) byRank[rank] = cleanTarget;
+    return RANKS.slice(0, maxIdx + 1)
+      .filter((r) => byRank[r])
+      .map((r) => ({ rank: r, name: byRank[r] }));
+  }
+  const taxonWordHtml = (v, rank) => (rank === "genus" || rank === "species" ? `<em>${esc(v)}</em>` : esc(v));
+
+  // Select all: the group (with mother taxa when deeper than subfamily), how many found, and each beetle's name as far as the round went
   function selectBody(item) {
     const t = item.truth_select || {};
-    const em = (v) => (t.rank === "genus" || t.rank === "species" ? `<em>${esc(v)}</em>` : esc(v));
+    const entries = normalizeSelectLineage(t.lineage, t.rank, t.target || "");
+    const parents = entries.filter((e) => e.rank !== t.rank);
+    const hasParents = parents.length > 0;
+    const popId = `rv-tax-pop-${esc(item.index)}`;
+    const parentTrail = hasParents
+      ? `<div class="rv-select-lineage" data-testid="rv-select-lineage"><button type="button" class="rv-select-lineage-btn" data-rv-tax-toggle="${popId}" aria-expanded="false" aria-controls="${popId}" title="Show taxonomy from subfamily">${parents.map((p, i) => `${i ? '<span class="rv-select-lineage-sep" aria-hidden="true">&rsaquo;</span>' : ""}<span data-rank="${esc(p.rank)}" title="${esc((RANK_TITLE[p.rank] || p.rank) + ": " + p.name)}">${taxonWordHtml(p.name, p.rank)}</span>`).join("")}</button></div>`
+      : "";
+    const targetHtml = hasParents
+      ? `<button type="button" class="rv-select-target-btn font-semibold" data-rv-tax-toggle="${popId}" aria-expanded="false" aria-controls="${popId}" data-testid="rv-select-target-btn" title="Show taxonomy from subfamily">${taxonWordHtml(t.target || "", t.rank)}<i class="fi fi-rr-angle-small-down rv-select-target-chev" aria-hidden="true"></i></button>`
+      : `<span class="font-semibold">${taxonWordHtml(t.target || "", t.rank)}</span>`;
+    const popHtml = hasParents
+      ? `<div id="${popId}" class="rv-select-tax-pop hidden" role="region" aria-label="Taxonomic lineage" data-rv-tax-pop data-testid="rv-select-taxonomy-pop">
+          <div class="rv-select-tax-head">Taxonomy from subfamily</div>
+          <dl class="rv-select-tax-list">${entries.map((e) => `<div class="rv-select-tax-row${e.rank === t.rank ? " is-target" : ""}" data-rank="${esc(e.rank)}"><dt class="rv-select-tax-rank">${esc(RANK_TITLE[e.rank] || e.rank)}</dt><dd class="rv-select-tax-name">${taxonWordHtml(e.name, e.rank)}</dd></div>`).join("")}</dl>
+        </div>`
+      : "";
     const found = t.members ? `Found ${t.right} of ${t.members}${t.wrong ? ` · ${t.wrong} wrong` : ""}` : "";
     const names = item.sides.map((side, i) => `
       <div class="flex items-center justify-between gap-2 text-sm">
@@ -443,7 +506,9 @@
       </div>`).join("");
     return `
       <div class="mt-3 space-y-1">
-        <p class="text-sm">Select every <span class="font-semibold">${em(t.target || "")}</span>${item.skipped ? ": skipped" : ""}</p>
+        ${parentTrail}
+        <p class="text-sm">Select every ${targetHtml}${item.skipped ? ": skipped" : ""}</p>
+        ${popHtml}
         ${found ? `<p class="text-sm">${found}</p>` : ""}
         <p class="text-xs text-gray-500">Green: tapped and in it. Red: tapped, not in it. Dashed: in it, left out.</p>
       </div>
@@ -1044,8 +1109,25 @@
     });
   }
 
+  root.addEventListener("click", (e) => {
+    const toggle = e.target.closest && e.target.closest("[data-rv-tax-toggle]");
+    if (!toggle) return;
+    const popId = toggle.getAttribute("data-rv-tax-toggle");
+    const pop = popId ? $(popId) : null;
+    if (!pop) return;
+    const show = pop.classList.contains("hidden");
+    pop.classList.toggle("hidden", !show);
+    root.querySelectorAll("[data-rv-tax-toggle]").forEach((btn) => {
+      if (btn.getAttribute("data-rv-tax-toggle") === popId) btn.setAttribute("aria-expanded", String(show));
+    });
+  });
+
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { $("lightbox").classList.add("hidden"); }
+    if (e.key === "Escape") {
+      $("lightbox").classList.add("hidden");
+      root.querySelectorAll("[data-rv-tax-pop]:not(.hidden)").forEach((pop) => pop.classList.add("hidden"));
+      root.querySelectorAll("[data-rv-tax-toggle]").forEach((btn) => btn.setAttribute("aria-expanded", "false"));
+    }
   });
 
   render();

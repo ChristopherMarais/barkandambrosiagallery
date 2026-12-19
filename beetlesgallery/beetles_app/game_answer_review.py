@@ -292,7 +292,7 @@ def _select(answer, item, basis, row, losses, opinions):
         if i in views:   # tapping a beetle says it is one of the group: that pays once it is confirmed it is
             cell.update(views[i], pays=views[i]["in"])
         cells.append(cell)
-    data = {"rank": rank, "target": target, "tiles": cells,
+    data = {"rank": rank, "target": target, "lineage": game.select_lineage(answer.grid_group, rank), "tiles": cells,
             **{k: detail.get(k, 0) if scored else 0 for k in ("right", "wrong", "missed", "members")},
             **_explain("select", tiles, cells, picked - flagged, rank, target)}
     least = game_setting("GAME_FEEDBACK_AI_MIN", 0.5)
