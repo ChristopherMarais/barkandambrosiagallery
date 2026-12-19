@@ -10,7 +10,7 @@
     </button>
   </div>
   <div class="mg-lightbox-body" data-mg="lightbox-wrap">
-    <button type="button" id="mg-lightbox-reset" class="mg-reset-zoom hit-area" data-mg="reset-zoom" hidden>
+    <button type="button" id="mg-lightbox-reset" class="mg-reset-zoom hit-area" data-mg="reset-zoom" aria-label="Reset zoom" title="Reset zoom" hidden>
       <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
     </button>
     <button type="button" id="mg-lightbox-prev" class="mg-lb-nav mg-lb-prev hit-area" data-mg="lb-prev" data-testid="mg-lb-prev" hidden aria-label="Previous photo of this specimen" title="Previous photo (A or Left Arrow)">
@@ -35,7 +35,7 @@
         {% endif %}
       </div>
       <button type="button" id="mg-lightbox-light-toggle" class="mg-tool-btn hit-area" data-mg="light-toggle"
-        aria-expanded="false" title="Adjust brightness and contrast (L)">
+        aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
         <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
       </button>
     </div>

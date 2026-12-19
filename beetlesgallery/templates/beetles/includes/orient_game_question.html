@@ -14,10 +14,10 @@
         decoding="async"
       >
     </div>
-    <button type="button" class="og-zoom-reset hit-area" data-og-zoom-reset hidden aria-label="Reset zoom">
-      <i class="fi fi-rr-zoom-out" aria-hidden="true"></i><span>Reset zoom</span>
-    </button>
     <div class="og-photo-top-right">
+      <button type="button" class="og-zoom-reset hit-area" data-og-zoom-reset hidden aria-label="Reset zoom" title="Reset zoom">
+        <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
+      </button>
       {% if q.extra_photos %}
       <button
         type="button"
@@ -39,7 +39,7 @@
     <button type="button" class="og-flag-btn hit-area" data-og-flag-open data-testid="og-flag-btn" aria-label="Flag photo" title="Flag photo (R)">
       <i class="fi fi-rr-flag" aria-hidden="true"></i>
     </button>
-    <button type="button" class="og-light-btn hit-area" data-og-light-toggle aria-expanded="false" aria-controls="og-light-panel" title="Adjust photo brightness and contrast (L)">
+    <button type="button" class="og-light-btn hit-area" data-og-light-toggle aria-expanded="false" aria-controls="og-light-panel" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
       <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
     </button>
     <div id="og-light-panel" class="og-light-panel" data-og-light-panel hidden role="group" aria-label="Photo brightness and contrast">
@@ -126,8 +126,7 @@
   <p>You have classified every available specimen photo. New photos appear here as specimens are added.</p>
   <div class="og-empty-actions">
     <button type="button" class="btn-secondary og-back-btn og-empty-back" data-og-back data-testid="og-back-btn" hidden disabled aria-disabled="true" title="Last round (B)">
-      <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
-      <span>Last</span>
+      <span>Last</span><kbd class="kbd" aria-hidden="true">B</kbd>
     </button>
     <a href="{% url 'game_home' %}" class="btn-primary">Exit</a>
   </div>

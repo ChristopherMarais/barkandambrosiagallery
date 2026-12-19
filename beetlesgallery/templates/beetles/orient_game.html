@@ -108,7 +108,7 @@
         </div>
         <div>
           <dt>Scoring and consensus</dt>
-          <dd>Known checks earn +{{ orient_pts.check_correct|floatformat:"-1" }} pts when right ({{ orient_pts.check_wrong|floatformat:"-1" }} pts when missed), and overlapping tilted views earn proportional partial credit. Open votes earn +{{ orient_pts.open_vote|floatformat:"-1" }} pt right away, plus up to +{{ orient_pts.consensus_bonus|floatformat:"-1" }} pts consensus bonus once players agree on your pick. Choosing Unclear or Skip earns 0 pts and never loses points.</dd>
+          <dd>Known checks earn {{ orient_pts.check_correct|signed_points }} pts when correct ({{ orient_pts.check_wrong|signed_points }} pts when missed), and overlapping tilted views earn proportional partial credit. Open votes earn {{ orient_pts.open_vote|signed_points }} pts right away, plus up to {{ orient_pts.consensus_bonus|signed_points }} pts consensus bonus once players agree on your pick. Choosing Unclear or Skip earns 0 pts and never loses points.</dd>
         </div>
         <div>
           <dt>Beginner starter mode</dt>
@@ -134,8 +134,8 @@
         <span id="og-lightbox-count" class="og-lightbox-count" data-testid="og-gallery-count" hidden></span>
       </div>
       <div class="og-lightbox-actions">
-        <button type="button" class="og-zoom-reset og-zoom-reset-inline hit-area" data-og-lb-reset hidden aria-label="Reset zoom">
-          <i class="fi fi-rr-zoom-out" aria-hidden="true"></i><span>Reset zoom</span>
+        <button type="button" class="og-zoom-reset og-zoom-reset-inline hit-area" data-og-lb-reset hidden aria-label="Reset zoom" title="Reset zoom">
+          <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
         </button>
         <button
           type="button"

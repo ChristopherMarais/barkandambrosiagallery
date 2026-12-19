@@ -10,20 +10,21 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
   <div class="mg-play-grid {% if format == 'match_beetle' or match_list %}mg-play-grid--match{% else %}mg-play-grid--locate{% endif %}">
     <div class="mg-area-prompt">
       <div class="card-label">{% if mode_label %}{{ mode_label }}{% elif format == 'match_beetle' or match_list %}Morphology Picker{% else %}Morphology Map{% endif %}</div>
-      <p class="mg-verdict {% if verdict == 'right' or verdict == 'not_visible_agreed' %}mg-verdict-right{% elif verdict == 'wrong' or verdict == 'pin_missed' %}mg-verdict-wrong{% else %}mg-verdict-open{% endif %}" data-testid="mg-verdict">
-        <i class="fi {% if verdict == 'wrong' or verdict == 'pin_missed' %}fi-rr-cross-small{% else %}fi-rr-check{% endif %}" aria-hidden="true"></i>
+      <p class="mg-verdict {% if verdict == 'right' or verdict == 'not_visible_agreed' %}mg-verdict-right{% elif verdict == 'partly' %}mg-verdict-partly{% elif verdict == 'wrong' or verdict == 'pin_missed' %}mg-verdict-wrong{% else %}mg-verdict-open{% endif %}" data-testid="mg-verdict">
+        <i class="fi {% if verdict == 'right' or verdict == 'not_visible_agreed' or verdict == 'partly' %}fi-rr-check{% elif verdict == 'wrong' or verdict == 'pin_missed' %}fi-rr-cross-small{% else %}fi-rr-info{% endif %}" aria-hidden="true"></i>
         <span>
           {% if verdict_text %}{{ verdict_text }}
-          {% elif verdict == "right" %}Right.
-          {% elif verdict == "not_visible_agreed" %}Right. Others also marked this part not visible from this angle.
+          {% elif verdict == "right" %}Correct.
+          {% elif verdict == "partly" %}Partly correct.
+          {% elif verdict == "not_visible_agreed" %}Correct. Others also marked this part not visible from this angle.
           {% elif verdict == "not_visible_disagreed" %}Recorded. Consensus shows this part is visible in this photo.
-          {% elif verdict == "not_visible" %}Thank you. Marked as not visible from this angle.
-          {% elif verdict == "pin_missed" %}Your pin missed the target body part.
+          {% elif verdict == "not_visible" %}Recorded. Marked as not visible from this angle.
+          {% elif verdict == "pin_missed" %}Not quite. Your pin missed the target body part.
           {% elif verdict == "wrong" %}Not quite.
-          {% elif verdict == "mismatch" %}Thank you. Mismatch recorded.
-          {% else %}Thank you. Answer recorded.{% endif %}
+          {% elif verdict == "mismatch" %}Recorded. Mismatch saved for review.
+          {% else %}Recorded. Answer saved.{% endif %}
         </span>
-        <strong class="mg-points" data-testid="mg-points">{% if points is not None %}{{ points|signed_points }} pts{% endif %}</strong>
+        <strong class="mg-points{% if points is not None and points > 0 %} is-gain{% elif points is not None and points < 0 %} is-loss{% endif %}" data-testid="mg-points">{% if points is not None %}{{ points|signed_points }} pts{% endif %}</strong>
       </p>
 
       {% if paid is False and verdict != "wrong" and verdict != "pin_missed" %}
@@ -84,7 +85,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
     <div class="mg-play-media mg-area-media">
       {% if format == "match_beetle" or match_list %}
       <div class="mg-match-toolbar">
-        <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast (L)">
+        <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
           <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
         </button>
         <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
@@ -111,7 +112,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
             <button type="button" class="mg-tile-flag hit-area" data-mg-report-open
               data-row-id="{{ row.pk|default:answer_id }}" data-slot="{{ p.slot }}" data-answered="1"
               data-testid="mg-report-tile-btn"
-              title="Flag bad photo, box, or name (R)" aria-label="Flag photo">
+              title="Flag photo (R)" aria-label="Flag photo">
               <i class="fi fi-rr-flag" aria-hidden="true"></i>
             </button>
             {% endif %}
@@ -159,7 +160,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
       <div class="mg-photo-wrap" data-mg="photo-wrap" data-crop-pad="0.25" data-needs-pin="0">
         {% if community_pins %}<div hidden data-mg-community-pins-json>{{ community_pins|json_script:"mg-community-pins" }}</div>{% endif %}
         <div class="mg-photo-top-right">
-          <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" hidden>
+          <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" aria-label="Reset zoom" title="Reset zoom" hidden>
             <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
           </button>
           {% if extra_photos %}
@@ -227,12 +228,12 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
             <button type="button" class="mg-tool-btn hit-area" data-mg-report-open
               data-row-id="{{ row.pk|default:answer_id }}" data-slot="0" data-answered="1"
               data-testid="mg-report-photo-btn"
-              title="Flag bad photo, box, or name (R)" aria-label="Flag photo">
+              title="Flag photo (R)" aria-label="Flag photo">
               <i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flag</span><kbd class="kbd" aria-hidden="true">R</kbd>
             </button>
             {% endif %}
           </div>
-          <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" title="Adjust brightness and contrast (L)">
+          <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
             <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
           </button>
         </div>
@@ -248,7 +249,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
         {% if user_pin and user_pin.x is not None %}
         <span class="mg-legend-item">
           <span class="mg-legend-dot {% if pin_hit is True %}mg-legend-dot--hit{% elif pin_hit is False %}mg-legend-dot--miss{% else %}mg-legend-dot--user{% endif %}"></span>
-          <span>{% if is_pin_review %}{% if chosen_slots|length > 1 %}Your choices{% else %}Your choice{% endif %}{% else %}Your pin{% endif %}</span>
+          <span>{% if is_pin_review %}{% if chosen_slots|length > 1 %}Your picks{% else %}Your pick{% endif %}{% else %}Your pin{% endif %}</span>
         </span>
         {% endif %}
         {% if consensus_pin and not consensus_pin.not_visible and consensus_pin.x is not None %}
@@ -291,7 +292,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
       {% elif is_pin_review %}
         {% if picked_label %}
         <dl class="mg-summary-box" data-testid="mg-result-summary">
-          <div class="mg-summary-row"><dt>{% if chosen_slots|length > 1 %}Your choices{% else %}Your choice{% endif %}</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
+          <div class="mg-summary-row"><dt>{% if chosen_slots|length > 1 %}Your picks{% else %}Your pick{% endif %}</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
         </dl>
         {% endif %}
       {% elif not is_pin_only %}

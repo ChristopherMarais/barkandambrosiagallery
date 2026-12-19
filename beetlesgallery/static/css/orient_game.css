@@ -38,7 +38,7 @@ body.consent-showing #og-shell {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.375rem;
   height: 3.5rem;
   padding: 0 0.5rem;
   border-bottom: 1px solid #e5e7eb;
@@ -125,7 +125,8 @@ body.consent-showing #og-shell {
   margin: 0;
   font-size: 1rem;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
   color: #111827;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -143,7 +144,7 @@ body.consent-showing #og-shell {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.3rem;
+  gap: 0.25rem;
   height: 2rem;
   padding: 0 0.625rem;
   border-radius: 9999px;
@@ -300,7 +301,22 @@ body.consent-showing #og-shell {
   -webkit-user-drag: none;
 }
 
-/* Photo corner controls: Flag (bottom-left), Expand (top-right), Lighting (bottom-right) */
+/* Photo corner controls: Flag (bottom-left), Reset zoom + Expand (top-right), Lighting (bottom-right) */
+.og-photo-top-right {
+  position: absolute;
+  right: 0.5rem;
+  top: 0.5rem;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  pointer-events: none;
+}
+
+.og-photo-top-right > button {
+  pointer-events: auto;
+}
+
 .og-flag-btn {
   position: absolute;
   left: 0.5rem;
@@ -313,13 +329,15 @@ body.consent-showing #og-shell {
   height: 2.5rem;
   border-radius: 9999px;
   border: 1px solid #d1d5db;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
   color: #374151;
   font-size: 1rem;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
 .og-flag-btn:hover {
+  background: #ffffff;
   border-color: #6b7280;
   color: #111827;
 }
@@ -374,38 +392,44 @@ body.consent-showing #og-shell {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.125rem;
-  height: 2.125rem;
+  width: 2rem;
+  height: 2rem;
   border-radius: 9999px;
   border: 1px solid #d1d5db;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
   color: #374151;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
 .og-expand-btn:hover {
+  background: #ffffff;
   border-color: #6b7280;
   color: #111827;
 }
 
 .og-zoom-reset {
-  position: absolute;
-  left: 0.5rem;
-  top: 0.5rem;
-  z-index: 4;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.3rem;
   height: 2rem;
   padding: 0 0.65rem;
   border-radius: 9999px;
   border: 1px solid #d1d5db;
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(255, 255, 255, 0.94);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
   color: #374151;
   font-size: 0.75rem;
   font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.og-zoom-reset:hover {
+  background: #ffffff;
+  border-color: #6b7280;
+  color: #111827;
 }
 
 .og-zoom-reset[hidden] {
@@ -419,22 +443,36 @@ body.consent-showing #og-shell {
   z-index: 4;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.3rem;
   height: 2rem;
-  padding: 0 0.75rem;
+  padding: 0 0.65rem;
   border-radius: 9999px;
   border: 1px solid #d1d5db;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
   color: #374151;
   font-size: 0.75rem;
   font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
-.og-light-btn:hover,
+.og-light-btn:hover {
+  background: #ffffff;
+  border-color: #6b7280;
+  color: #111827;
+}
+
 .og-light-btn.is-on {
   border-color: #4b5563;
+  background: #f3f4f6;
   color: #111827;
+}
+
+@media (hover: hover) {
+  .og-photo-area:hover :is(.og-flag-btn, .og-expand-btn, .og-zoom-reset, .og-light-btn):not(:hover):not(:focus-visible):not(.is-on) {
+    opacity: 0.25;
+  }
 }
 
 .og-light-panel {
@@ -943,14 +981,22 @@ body.consent-showing #og-shell {
 .og-points-pill {
   flex: none;
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0.2rem 0.625rem;
   border-radius: 9999px;
   background: #f3f4f6;
-  color: #111827;
+  color: #374151;
   font-size: 0.8125rem;
   font-weight: 700;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.og-points-pill:empty {
+  display: none;
 }
 
 .og-points-pill.is-gain {
@@ -1365,6 +1411,16 @@ body.consent-showing #og-shell {
   .og-lb-tool-btn {
     width: 2rem;
     padding: 0;
+  }
+  .og-header {
+    gap: 0.25rem;
+  }
+  .og-chip {
+    padding: 0 0.5rem;
+    font-size: 0.6875rem;
+    max-width: 46vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .og-actions-bar {
     gap: 0.375rem;

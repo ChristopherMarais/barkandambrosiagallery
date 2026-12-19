@@ -2572,20 +2572,21 @@ def look(row, *, info=None):
                     f"Not quite. {n_vis} visible beetle{'s' if n_vis != 1 else ''} matched this description."
                 )
         elif not wrong_picks and right_picks:
-            verdict = "right"
             if len(right_picks) >= len(visible_targets):
+                verdict = "right"
                 if len(right_picks) == 1:
-                    verdict_text = "Right. You matched the beetle with this description."
+                    verdict_text = "Correct. You matched the beetle with this description."
                 else:
-                    verdict_text = f"Right. You found all {len(right_picks)} matching beetles."
+                    verdict_text = f"Correct. You found all {len(right_picks)} matching beetles."
             else:
+                verdict = "partly"
                 verdict_text = (
-                    f"Good catch. You found {len(right_picks)} of {len(visible_targets)} visible matching beetles."
+                    f"Partly correct. You found {len(right_picks)} of {len(visible_targets)} visible matching beetles."
                 )
         elif right_picks and wrong_picks:
-            verdict = "wrong" if (row.points or 0.0) <= 0.0 else "open"
+            verdict = "wrong" if (row.points or 0.0) <= 0.0 else "partly"
             verdict_text = (
-                f"Partially right. {len(right_picks)} matched and {len(wrong_picks)} did not."
+                f"Partly correct. {len(right_picks)} matched and {len(wrong_picks)} did not."
             )
         else:
             verdict = "wrong"
@@ -2610,13 +2611,13 @@ def look(row, *, info=None):
             picked_label = "Not visible in this photo"
             if row.right is True:
                 verdict = "right"
-                verdict_text = "Right. Consensus agrees it is not visible."
+                verdict_text = "Correct. Consensus agrees it is not visible."
             elif row.right is False:
                 verdict = "open"
-                verdict_text = "Marked not visible. Consensus shows it here."
+                verdict_text = "Recorded. Marked not visible. Consensus shows it here."
             else:
                 verdict = "open"
-                verdict_text = "Marked not visible."
+                verdict_text = "Recorded. Marked not visible."
         elif is_pin_review and row.choice == Choice.MATCH:
             rev_slots = rules.parse_review_slot_picks(shown.get("chosen_slots"))
             if not rev_slots and shown.get("chosen_slot") is not None:
@@ -2633,33 +2634,33 @@ def look(row, *, info=None):
                 picked_label = f"Selected {body_part_display}"
             if row.pin_hit is True:
                 verdict = "right"
-                verdict_text = "Right. Closest point matched."
+                verdict_text = "Correct. Closest point matched."
             elif row.pin_hit is False:
                 verdict = "wrong"
                 verdict_text = "Not quite. Another point was closer."
             else:
                 verdict = "open"
-                verdict_text = "Choices recorded." if len(rev_slots) > 1 else "Choice recorded."
+                verdict_text = "Recorded. Choices saved." if len(rev_slots) > 1 else "Recorded. Choice saved."
         elif row.pin_check and row.pin_hit is False:
             picked_label = f"Pinned {body_part_display}" if is_pin_only else (row.picked or recorded_state)
             verdict = "wrong"
-            verdict_text = "Pin missed."
+            verdict_text = "Not quite. Pin missed."
         elif row.choice == Choice.MATCH:
             if is_pin_only:
                 picked_label = f"Pinned {body_part_display}"
                 if row.pin_hit is True:
                     verdict = "right"
-                    verdict_text = "Right. Pin on target."
+                    verdict_text = "Correct. Pin on target."
                 else:
                     verdict = "open"
-                    verdict_text = "Pin recorded."
+                    verdict_text = "Recorded. Pin saved."
             else:
                 picked_label = row.picked or recorded_state
                 verdict = "right"
                 if row.pin_hit is True:
-                    verdict_text = "Right. Pin on target and trait matched."
+                    verdict_text = "Correct. Pin on target and trait matched."
                 else:
-                    verdict_text = "Right. Matches the recorded morphological state."
+                    verdict_text = "Correct. Matches the recorded morphological state."
         elif row.choice == Choice.MISMATCH:
             picked_label = "Does not match" if row.picked in ("no", "none", "") else row.picked
             if row.right is False:
@@ -2667,14 +2668,14 @@ def look(row, *, info=None):
                 verdict_text = "Not quite. This trait is settled in the literature."
             else:
                 verdict = "mismatch"
-                verdict_text = "Thank you. Mismatch recorded."
+                verdict_text = "Recorded. Mismatch saved for review."
         elif row.choice == Choice.WRONG_OPT:
             picked_label = row.picked
             verdict = "wrong"
             verdict_text = "Not quite. Compare the recorded state below."
         else:
             verdict = "open"
-            verdict_text = "Skipped."
+            verdict_text = "Skipped"
 
     is_pin_only_row = bool(row.format == Format.CHECK_PHOTO and shown.get("mode") == "pin")
     is_pin_review_row = bool(row.format == Format.CHECK_PHOTO and shown.get("mode") == "pin_review")
