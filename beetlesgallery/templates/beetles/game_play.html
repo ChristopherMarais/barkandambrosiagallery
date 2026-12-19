@@ -1694,9 +1694,7 @@
   }
   // the whole photo's own Flag: the photo open there, whichever of the beetle's photos it is
   function openLightboxReport(toggle) {
-    const active = gallery[galleryAt];
-    const photoIdx = (active && active.photo != null) ? active.photo : galleryAt;
-    openReportMenu($("report-cog"), { image: lightboxImage, photo: photoIdx, review: lightboxReview }, toggle);
+    openReportMenu($("report-cog"), { image: lightboxImage, photo: galleryAt, review: lightboxReview }, toggle);
   }
   $("report-cog").addEventListener("click", (e) => { e.stopPropagation(); openLightboxReport(true); });
 

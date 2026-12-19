@@ -434,13 +434,27 @@
     });
   }
 
+  function safeSameOriginUrl(raw) {
+    if (!raw || typeof raw !== "string") return "";
+    try {
+      const u = new URL(raw, window.location.href);
+      if (u.origin === window.location.origin && (u.protocol === "http:" || u.protocol === "https:")) {
+        return u.href;
+      }
+    } catch (_err) {
+      return "";
+    }
+    return "";
+  }
+
   function preloadQuestionImages(q) {
     if (!q) return;
     if (q.crop_small) decodeImage(q.crop_small);
     if (q.crop_large) decodeImage(q.crop_large);
     if (Array.isArray(q.extra_photos)) {
       q.extra_photos.forEach((ep) => {
-        if (ep && ep.small) decodeImage(ep.small);
+        const safe = safeSameOriginUrl(ep && ep.small);
+        if (safe) decodeImage(safe);
       });
     }
   }
@@ -1148,11 +1162,15 @@
       large: (stage && stage.dataset && (stage.dataset.cropLarge || stage.dataset.cropSmall)) || "",
     };
     const extras = readStageExtraPhotos(stage)
-      .map((ep) => ({
-        photo: Number(ep && ep.photo) || 0,
-        small: (ep && ep.small) || "",
-        large: (ep && (ep.large || ep.small)) || "",
-      }))
+      .map((ep) => {
+        const safeSmall = safeSameOriginUrl(ep && ep.small);
+        const safeLarge = safeSameOriginUrl(ep && (ep.large || ep.small));
+        return {
+          photo: parseInt(ep && ep.photo, 10) || 0,
+          small: safeSmall,
+          large: safeLarge,
+        };
+      })
       .filter((ep) => ep.photo > 0 && (ep.large || ep.small));
     return [primary, ...extras];
   }

@@ -244,18 +244,20 @@ def report_image(request):
     note = data.get("note", "")
     raw_photo = data.get("photo", 0)
     photo_idx = game.parse_photo_index(raw_photo)
+    if photo_idx is None:
+        return JsonResponse({"error": "Unknown photo."}, status=400)
     try:
         if not sent.isdigit() or len(sent) > 15:
             raise orient_game.Gone()
         report, _, was_pending = orient_game.report_image(
-            request.user, int(sent), reason, note, photo=raw_photo,
+            request.user, int(sent), reason, note, photo=photo_idx,
         )
     except orient_game.Gone:
         return JsonResponse({"error": "Unknown aspect question."}, status=404)
-    except orient_game.Locked as exc:
-        return JsonResponse({"error": str(exc) or "Other specimen photos are not unlocked yet."}, status=403)
-    except Refused as exc:
-        return JsonResponse({"error": str(exc) or "Please choose a reason."}, status=400)
+    except orient_game.Locked:
+        return JsonResponse({"error": "Other specimen photos are not unlocked yet."}, status=403)
+    except Refused:
+        return JsonResponse({"error": "Please choose a reason."}, status=400)
 
     out = {
         "ok": True,

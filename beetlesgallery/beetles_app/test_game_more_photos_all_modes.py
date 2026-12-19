@@ -28,6 +28,7 @@ from beetlesgallery.beetles_app import (
     orient_game,
 )
 from beetlesgallery.beetles_app.models import (
+    GameAnswer,
     GamePreference,
     GameReport,
     GameRound,
@@ -166,6 +167,22 @@ class SpecimenPhotoHelpersTests(_SpecimenMediaMixin, PageBehaviourCase):
         self.assertEqual(unlocked_payload["images"][0]["more"], 1)
         self.assertEqual([p["aspect"] for p in unlocked_payload["images"][0]["photos"]], ["lateral"])
         self.assertNotIn("photos", unlocked_payload["images"][1])
+
+        # Grid review (Back) also attaches extra specimen photos for unlocked players
+        ans = GameAnswer.objects.create(
+            round=rnd,
+            index=0,
+            player=self.player,
+            mode="odd",
+            roi=dorsal,
+            tiles=tiles,
+            picks=[3],
+            grid_rank="genus",
+            grid_group={"subfamily": "Scolytinae", "tribe": "Xyleborini", "genus": "Xyleborus"},
+        )
+        rev = game_answer_review.review(ans, rnd.items[0])
+        self.assertEqual([p["aspect"] for p in rev["images"][0]["photos"]], ["lateral"])
+        self.assertNotIn("photos", rev["images"][1])
 
 
 class OrientMorePhotosTests(_SpecimenMediaMixin, PageBehaviourCase):
@@ -802,6 +819,7 @@ function fireKey(key) {{
   return prevented;
 }}
 const window = {{
+  location: {{ href: "http://testserver/game/orientation/", origin: "http://testserver" }},
   matchMedia: () => ({{ matches: true }}),
   addEventListener() {{}},
   GamePopups: {{ show(ev) {{ toasts.push(ev); }} }},
@@ -815,7 +833,7 @@ const window = {{
 class FakeImage {{ set src(_v) {{ if (this.onload) this.onload(); }} }}
 
 vm.runInNewContext({json.dumps(og_js)}, {{
-  window, document, Image: FakeImage, performance: {{ now: () => 1000 }}, getComputedStyle: () => ({{ display: "flex" }}), fetch: () => Promise.resolve({{ ok: true, json: () => Promise.resolve({{}}) }}),
+  window, document, URL, Image: FakeImage, performance: {{ now: () => 1000 }}, getComputedStyle: () => ({{ display: "flex" }}), fetch: () => Promise.resolve({{ ok: true, json: () => Promise.resolve({{}}) }}),
 }});
 
 // 1. Open via More photos chip
