@@ -92,7 +92,7 @@
   <div class="mb-4">
     <div>
       <h1 class="page-title">Your answers</h1>
-      <p class="text-sm text-gray-500">{{ review_subtitle }} &middot; {{ review_finished_at|date:"M j, Y H:i" }}</p>
+      <p class="text-sm text-gray-500 tabular-nums" data-testid="review-time">{{ review_subtitle }} &middot; {% if feedback.started_at %}{% if feedback.started_at|date:"Y-m-d" != review_finished_at|date:"Y-m-d" %}{{ feedback.started_at|date:"M j, Y H:i" }} to {{ review_finished_at|date:"M j, Y H:i" }}{% else %}{{ review_finished_at|date:"M j, Y" }} {{ feedback.started_at|date:"H:i" }} to {{ review_finished_at|date:"H:i" }}{% endif %}{% else %}{{ review_finished_at|date:"M j, Y H:i" }}{% endif %}</p>
     </div>
   </div>
 

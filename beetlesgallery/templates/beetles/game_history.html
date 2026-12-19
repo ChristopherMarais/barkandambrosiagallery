@@ -93,11 +93,11 @@
     {% ifchanged r.finished_at|date:"Y-m-d" %}<li class="px-4 py-1.5 bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-500">{{ r.finished_at|date:"l, M j" }}</li>{% endifchanged %}
     <li>
       {% if r.review_url %}
-      <a href="{{ r.review_url }}" class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50">
+      <a href="{{ r.review_url }}" target="_blank" rel="noopener" class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50" data-testid="session-review-link">
         <span class="flex-1 min-w-0">
           <span class="block text-sm font-semibold text-gray-900">{{ r.labelled|digit_groups }} round{{ r.labelled|pluralize }}
             <span class="font-normal text-gray-500">&middot; {{ r.games_label }}</span></span>
-          <span class="block text-xs text-gray-500">{{ r.finished_at|date:"H:i" }}</span>
+          <span class="block text-xs text-gray-500 tabular-nums" data-testid="session-time">{% if r.started_at %}{% if r.started_at|date:"Y-m-d" != r.finished_at|date:"Y-m-d" %}{{ r.started_at|date:"M j H:i" }}{% else %}{{ r.started_at|date:"H:i" }}{% endif %} to {% endif %}{{ r.finished_at|date:"H:i" }}</span>
         </span>
         {# green for a gain, red for a loss, matching the round review's ticks (#his-points) #}
         <span class="text-sm font-semibold tabular-nums {% if r.points and r.points < 0 %}text-red-700{% elif r.points and r.points > 0 %}text-green-700{% else %}text-gray-900{% endif %}">{% with pts=r.points|default:0|floatformat:0 %}{% if pts != "0" and r.points and r.points > 0 %}+{% endif %}{{ pts }} {% if pts == "1" or pts == "-1" %}pt{% else %}pts{% endif %}{% endwith %}</span>
@@ -108,7 +108,7 @@
         <span class="flex-1 min-w-0">
           <span class="block text-sm font-semibold text-gray-900">{{ r.labelled|digit_groups }} round{{ r.labelled|pluralize }}
             <span class="font-normal text-gray-500">&middot; {{ r.games_label }}</span></span>
-          <span class="block text-xs text-gray-500">{{ r.finished_at|date:"H:i" }}</span>
+          <span class="block text-xs text-gray-500 tabular-nums" data-testid="session-time">{% if r.started_at %}{% if r.started_at|date:"Y-m-d" != r.finished_at|date:"Y-m-d" %}{{ r.started_at|date:"M j H:i" }}{% else %}{{ r.started_at|date:"H:i" }}{% endif %} to {% endif %}{{ r.finished_at|date:"H:i" }}</span>
         </span>
         <span class="text-sm font-semibold tabular-nums {% if r.points and r.points < 0 %}text-red-700{% elif r.points and r.points > 0 %}text-green-700{% else %}text-gray-900{% endif %}">{% with pts=r.points|default:0|floatformat:0 %}{% if pts != "0" and r.points and r.points > 0 %}+{% endif %}{{ pts }} {% if pts == "1" or pts == "-1" %}pt{% else %}pts{% endif %}{% endwith %}</span>
       </div>

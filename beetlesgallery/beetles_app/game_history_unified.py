@@ -51,6 +51,7 @@ class HistorySession:
     """Consistent session view model consumed by game_history.html across all 8 game modes."""
 
     id: object
+    started_at: datetime
     finished_at: datetime
     labelled: int
     points: float
@@ -444,6 +445,7 @@ def standalone_sitting_items(player, mode, anchor_id, only=""):
         all_modes = {it.mode for it in chosen if it.labelled} or {mode}
         return {
             "items": chosen,
+            "started_at": chosen[0].answered_at,
             "finished_at": chosen[-1].answered_at,
             "modes_present": all_modes,
             "all_modes": all_modes,
@@ -473,9 +475,11 @@ def standalone_sitting_items(player, mode, anchor_id, only=""):
     else:
         items = chosen
         modes_present = all_modes
+    started_at = items[0].answered_at if items else chosen[0].answered_at
     finished_at = items[-1].answered_at if items else chosen[-1].answered_at
     return {
         "items": items,
+        "started_at": started_at,
         "finished_at": finished_at,
         "modes_present": modes_present,
         "all_modes": all_modes,
@@ -522,6 +526,7 @@ def _hydrate_page(page, game_key, window, rounds_shown=None):
             rnd = entry.rnd
             extras = entry.extras or []
             classic_answers = answers_by_round.get(rnd.id, [])
+            span_start, _ = _round_span(rnd)
             if not extras:
                 rows = [game_history_rounds._row(a) for a in classic_answers]
                 shown_rows = rows[:limit]
@@ -530,6 +535,7 @@ def _hydrate_page(page, game_key, window, rounds_shown=None):
                 points = rnd.points if rnd.points is not None else 0.0
                 more_rounds = max(0, labelled - len(shown_rows))
                 modes_present = {g for g in game_levels.GAMES if getattr(rnd, f"n_{g}", 0)}
+                started_at = span_start
                 finished_at = rnd.finished_at
             else:
                 timeline = [
@@ -550,10 +556,12 @@ def _hydrate_page(page, game_key, window, rounds_shown=None):
                 modes_present = {g for g in game_levels.GAMES if getattr(rnd, f"n_{g}", 0)} | {
                     it.mode for it in extras if it.labelled
                 }
+                started_at = min([span_start, *(it.answered_at for it in extras)])
                 finished_at = max([rnd.finished_at, *(it.answered_at for it in extras)])
             sessions.append(
                 HistorySession(
                     id=rnd.id,
+                    started_at=started_at,
                     finished_at=finished_at,
                     labelled=labelled,
                     points=points,
@@ -576,6 +584,7 @@ def _hydrate_page(page, game_key, window, rounds_shown=None):
             sessions.append(
                 HistorySession(
                     id=f"{first_it.mode}-{first_it.obj.pk}",
+                    started_at=first_it.answered_at,
                     finished_at=entry.finished_at,
                     labelled=labelled,
                     points=points,
