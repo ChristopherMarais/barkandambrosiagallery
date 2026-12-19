@@ -907,7 +907,7 @@ const flush = () => new Promise((r) => setImmediate(() => setImmediate(() => set
                 "genus": "Xyleborus",
                 "species": "affinis",
                 "submitDisabled": False,
-                "submitHint": "\u00a0",
+                "submitHint": "Pick any rank.",
             },
         )
         self.assertEqual(out["afterPlatypusAffinis"]["subfamily"], "Platypodinae")
