@@ -443,6 +443,44 @@ def next_question(request):
     return JsonResponse({"card": card, "focus_label": label})
 
 
+def _morph_celebrate(row, points_val):
+    """Build the classic confetti payload for one judged Morphology answer."""
+    if points_val <= 0:
+        return None
+    if row.format == MorphGameAnswer.Format.MATCH_BEETLE:
+        target_slots, picked_slots, nv_slots, none_match, is_multi = morph_scores._match_row_meta(row)
+        if none_match:
+            if row.right is False:
+                return None
+            return game_answer_review.celebrate_points(
+                points_val,
+                verified=bool(row.right is True),
+                complete=True,
+            )
+        if row.right is False:
+            return None
+        if is_multi:
+            cons_nv = morph_scores._consensus_not_visible_slots(row, target_slots)
+            visible_targets = set(target_slots) - (set(nv_slots) | cons_nv)
+            picked_set = set(picked_slots) - set(nv_slots)
+            wrong_picks = picked_set - set(target_slots)
+            complete = bool(picked_set and not wrong_picks and visible_targets <= picked_set)
+        else:
+            complete = row.right is True
+        return game_answer_review.celebrate_points(
+            points_val,
+            verified=True,
+            complete=complete,
+        )
+    if row.right is False or row.pin_hit is False:
+        return None
+    return game_answer_review.celebrate_points(
+        points_val,
+        verified=bool(row.right is True or row.pin_hit is True),
+        complete=True,
+    )
+
+
 @area_required(GAME_PLAY, on_denied="json")
 @require_POST
 def answer(request):
@@ -500,12 +538,11 @@ def answer(request):
         points_val = round(float(row.points or 0.0), 2)
         if fresh:
             if before is not None:
-                events = game_rewards.play_events(request.user, before, now=now)
-            celebrate = game_answer_review.celebrate_points(
-                points_val,
-                verified=bool(row.right is True or row.pin_hit is True),
-                complete=True,
-            )
+                events = game_rewards.play_events(
+                    request.user, before, now=now, answered_at=row.answered_at, source="morph",
+                )
+                events += game_views._late_level_events(request.user, before, events, now["level"], now=now)
+            celebrate = _morph_celebrate(row, points_val)
 
     payload = {"card": card, "stats": _stats_html(request), "events": events, "celebrate": celebrate}
     if points_val is not None:

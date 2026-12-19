@@ -200,6 +200,7 @@ def answer(request):
             "skipped": True,
             "skipped_card": skipped_card,
             "result": skipped_res,
+            "celebrate": None,
             "chip": _chip(request.user),
             "events": [],
         })
@@ -218,7 +219,7 @@ def answer(request):
             verified=row.kind == OrientGameAnswer.Kind.CHECK and res["verdict"] in ("right", "partly"),
             complete=res["verdict"] == "right",
         )
-        if fresh
+        if fresh and res["verdict"] != "wrong"
         else None
     )
     return JsonResponse({

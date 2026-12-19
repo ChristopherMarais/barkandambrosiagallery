@@ -38,7 +38,7 @@
   };
   const COLOURS = { green: GREEN, blue: BLUE, purple: PURPLE };   // the ID type that gave the points (#615)
   // How each kind's pieces look: [base size, how much it varies]; paper is the only kind that isn't beetles
-  const LOOK = { pop: [10, 5], partial: [13, 7], level: [26, 16], plain: [6, 6], accent: [22, 12] };
+  const LOOK = { pop: [12, 5], partial: [14, 7], level: [26, 16], plain: [6, 6], accent: [22, 12] };
   const BEETLE_LOOK = [18, 12];
   const GLOWS = { expert: "rgba(168, 85, 247, 0.9)" };   // these pieces shine
   const MASK_HEIGHT = 96;
@@ -173,8 +173,8 @@
       if (accent) list.push(["accent", 24, "centre", 300, 3200]);
       return list;
     }
-    if (kind === "pop") return [["pop", 5 + Math.round(6 * size), "centre", 0, 1200]];
-    if (kind === "partial") return [["partial", 6 + Math.round(14 * size), "centre", 0, 1500]];
+    if (kind === "pop") return [["pop", 8 + Math.round(8 * size), "centre", 0, 1400]];
+    if (kind === "partial") return [["partial", 10 + Math.round(16 * size), "centre", 0, 1600]];
     if (kind === "plain") return [["plain", 40 + Math.round(60 * size), "centre", 0, 2000]];
     if (kind === "ai" || kind === "players" || kind === "ai_players") return [[kind, 16 + Math.round(40 * size), "centre", 0, 2000]];
     if (kind === "expert") return [["expert", 14 + Math.round(36 * size), "centre", 0, 2400]];
@@ -270,6 +270,7 @@
       scene = { canvas, ctx: canvas.getContext("2d"), pieces: [], running: false, dpr: 1 };
       scenes.set(canvas, scene);
     }
+    if (!scene.ctx) return;
     fit(scene);
     const now = performance.now();
     waves(kind, size, accent).forEach(([k, count, from, delay, life]) => {
@@ -283,5 +284,10 @@
       p.fade = Math.min(p.fade, 250);
     }
     run(scene);
+  };
+
+  window.beetleConfetti.isRunning = function (canvas) {
+    const scene = canvas ? scenes.get(canvas) : null;
+    return Boolean(scene && scene.running);
   };
 })();
