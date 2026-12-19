@@ -27,7 +27,7 @@ class GamePageTests(GameCase):
 
     def test_names_in_the_identification_card_are_set_like_names(self):
         page = self.page()
-        self.assertIn('["You said ", ...joinDots(wrong.map((r) => [taxonName(r.yours, r.rank)', page)
+        self.assertIn('["You said ", ...joinDots(wrong.map((r) => [taxonName(r.yours, r.rank, r.yours_url)', page)
 
 
 
