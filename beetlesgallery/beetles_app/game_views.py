@@ -1162,19 +1162,18 @@ def _item_images(rnd, index, extras=False):
     The photos of one item: the whole photo ("url", for the whole-photo view), its box, and the crop the feed shows
     ("small" at once, "large" swapped in when it arrives; #494) with its shape ("ar", so its tile never reshapes). With ``extras``, each also says how many other photos
     there are of that same beetle ("more"), and lists them ("photos") once the player has unlocked them
-    (game_levels.SPECIMEN_PHOTOS). Odd One Out shows its beetles in a grid, each on its own (no other photos of them).
+    (game_levels.SPECIMEN_PHOTOS), across single photos, pairs, and grid tiles alike.
     """
     rois = _shown_rois(rnd.items[index])
     images = [{"url": image_previews.best_url_for(r, rnd.player), "box": _box(r), "thumb": game_answer_review.thumb_url(r),
                "small": _crop_url(rnd, index, i, r, "small"), "large": _crop_url(rnd, index, i, r, "large"),
                "ar": game_crops.aspect(r)}
               for i, r in enumerate(rois)]
-    if rnd.items[index].get("tiles"):
-        return images
     if extras:
-        unlocked = game_levels.SPECIMEN_PHOTOS in game_levels.for_player(rnd.player)["perks"]
+        unlocked = game.has_specimen_photos(rnd.player)
+        by_roi = game.specimen_photos_bulk(rois)
         for image, roi in zip(images, rois):
-            more = game.specimen_photos(roi)
+            more = by_roi.get(roi.id, [])
             if more:
                 image["more"] = len(more)
                 if unlocked:

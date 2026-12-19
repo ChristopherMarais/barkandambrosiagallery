@@ -32,6 +32,10 @@ class Gone(Exception):
     """Raised when a pending Orientation question row is missing or no longer playable."""
 
 
+class Locked(Exception):
+    """Raised when a player requests an Orientation feature gated on an unowned perk."""
+
+
 def playable_orient_rois():
     """
     All live, non-deleted boxed specimen ROIs with a live image file and no open GameReport.
@@ -215,6 +219,13 @@ def _pick_unlabeled(player, exclude_ids=None, target_difficulty=None):
     return None
 
 
+def _prepare_crops(roi, info):
+    roi_ids = [roi.id]
+    if game.has_specimen_photos(info=info):
+        roi_ids.extend(m.id for m in game.specimen_photos(roi))
+    game_crops.prepare_rois_later(roi_ids)
+
+
 def next_question(player, *, exclude_ids=None):
     """
     Return the player's next Orientation question (reusing any still-playable pending row first).
@@ -240,7 +251,7 @@ def next_question(player, *, exclude_ids=None):
         if pending is not None:
             still_live = playable_orient_rois().filter(pk=pending.beetle_id).exists()
             if still_live and (not exclude_ids or pending.beetle_id not in exclude_ids):
-                game_crops.prepare_rois_later([pending.beetle_id])
+                _prepare_crops(pending.beetle, info)
                 return pending
             if not still_live:
                 pending.delete()
@@ -291,7 +302,7 @@ def next_question(player, *, exclude_ids=None):
                         expected=expected,
                     )
                 row.beetle = roi
-                game_crops.prepare_rois_later([roi.id])
+                _prepare_crops(roi, info)
                 game_crops.precut_later()
                 return row
             except IntegrityError:
@@ -306,12 +317,40 @@ def next_question(player, *, exclude_ids=None):
         return None
 
 
-def crop_url(row_id, roi, size):
+def crop_url(row_id, roi, size, photo=0):
     """Owner-scoped crop URL for an Orientation question row (zero ROI UUID leakage)."""
-    return f"{reverse('orient_game_crop', args=[row_id, size])}?v={game_crops.crop_key(roi)}"
+    base = reverse("orient_game_crop", args=[row_id, size])
+    version = game_crops.crop_key(roi)
+    if photo:
+        return f"{base}?photo={int(photo)}&v={version}"
+    return f"{base}?v={version}"
 
 
-def question(row):
+def _extra_photos(row, roi, *, info=None):
+    """
+    Zero-leakage list of other single-beetle photos of the same specimen for ``row``,
+    strictly gated on ``game_levels.SPECIMEN_PHOTOS``. Never exposes ROI UUIDs, species names,
+    or the extra photos' recorded aspects.
+    """
+    if row is None or roi is None:
+        return []
+    if not game.has_specimen_photos(None if info is not None else row.player, info=info):
+        return []
+    others = game.specimen_photos(roi)
+    if not others:
+        return []
+    return [
+        {
+            "photo": idx,
+            "small": crop_url(row.pk, other, "small", photo=idx),
+            "large": crop_url(row.pk, other, "large", photo=idx),
+            "ar": game_crops.aspect(other),
+        }
+        for idx, other in enumerate(others, start=1)
+    ]
+
+
+def question(row, *, info=None):
     """
     Zero-leakage question payload for the browser.
     Never exposes expected orientation, question kind, beetle UUID, or species name before answering.
@@ -319,7 +358,7 @@ def question(row):
     if row is None:
         return None
     roi = row.beetle
-    return {
+    payload = {
         "id": row.pk,
         "crop_small": crop_url(row.pk, roi, "small"),
         "crop_large": crop_url(row.pk, roi, "large"),
@@ -334,6 +373,10 @@ def question(row):
             for idx, (key, label, hint) in enumerate(rules.ORIENTATIONS)
         ],
     }
+    extras = _extra_photos(row, roi, info=info)
+    if extras:
+        payload["extra_photos"] = extras
+    return payload
 
 
 def _clean_seconds(raw):
@@ -407,11 +450,12 @@ def answer(player, row_id, choice, seconds=None):
     return row, True
 
 
-def result(row):
+def result(row, *, info=None):
     """Post-answer result payload shown to the player (never leaks before answering)."""
     roi = row.beetle
+    extras = _extra_photos(row, roi, info=info)
     if row.choice == rules.SKIP:
-        return {
+        out = {
             "id": row.pk,
             "choice": row.choice,
             "choice_label": "Skipped",
@@ -431,6 +475,9 @@ def result(row):
             "crop_large": crop_url(row.pk, roi, "large"),
             "aspect_ratio": game_crops.aspect(roi),
         }
+        if extras:
+            out["extra_photos"] = extras
+        return out
 
     choice_label = rules.orientation_label(row.choice)
     expected_key = row.expected or rules.canonical_orientation(roi.aspect)
@@ -502,7 +549,7 @@ def result(row):
     pts = round(float(row.points or 0.0), 2)
     pts_text = f"+{pts:g} pts" if pts > 0 else (f"{pts:g} pts" if pts < 0 else "0 pts")
 
-    return {
+    out = {
         "id": row.pk,
         "choice": row.choice,
         "choice_label": choice_label,
@@ -522,30 +569,45 @@ def result(row):
         "crop_large": crop_url(row.pk, roi, "large"),
         "aspect_ratio": game_crops.aspect(roi),
     }
+    if extras:
+        out["extra_photos"] = extras
+    return out
 
 
-def report_image(player, row_id, reason, note=""):
+def report_image(player, row_id, reason, note="", photo=0):
     """
-    Create an OPEN GameReport for the ROI shown in ``row_id``, taking it out of play until
-    a curator reviews it. Atomically determines whether the row was still pending and skips it.
+    Create an OPEN GameReport for the ROI shown in ``row_id`` (or its ``photo``-th extra specimen photo when
+    ``photo > 0`` and ``SPECIMEN_PHOTOS`` is unlocked). Reporting the primary photo atomically determines whether
+    the row was still pending and skips it; reporting an extra photo leaves the pending question in play.
     Returns ``(report, row, was_pending)``.
     """
     clean_reason = str(reason or "").strip().lower()
     if clean_reason not in _REPORT_REASON_KEYS:
         raise Refused("Please choose a reason.")
+    photo_idx = game.parse_photo_index(photo)
+    if photo_idx is None:
+        raise Refused("Unknown photo.")
     clean_note = str(note or "").strip()[:1000]
 
     with transaction.atomic():
         row = (
             OrientGameAnswer.objects.select_for_update(of=("self",))
-            .select_related("beetle")
+            .select_related("beetle__image_asset")
             .filter(pk=row_id, player=player)
             .first()
         )
         if row is None:
             raise Gone("Unknown aspect question.")
-        was_pending = not bool(row.choice)
-        report = game_feedback.create_report(player, row.beetle, clean_reason, clean_note)
+        target_roi = row.beetle
+        if photo_idx > 0:
+            if not game.has_specimen_photos(player):
+                raise Locked("Other specimen photos are not unlocked yet.")
+            others = game.specimen_photos(row.beetle)
+            if photo_idx > len(others):
+                raise Refused("Unknown photo.")
+            target_roi = others[photo_idx - 1]
+        was_pending = (photo_idx == 0) and (not bool(row.choice))
+        report = game_feedback.create_report(player, target_roi, clean_reason, clean_note)
         if was_pending:
             row.choice = rules.SKIP
             row.correct = None

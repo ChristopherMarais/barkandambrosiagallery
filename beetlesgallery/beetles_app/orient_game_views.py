@@ -13,13 +13,14 @@ import json
 import uuid
 
 from django.db import transaction
-from django.http import FileResponse, Http404, JsonResponse
+from django.http import FileResponse, Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
 from django.views.decorators.http import require_GET, require_POST
 
 from . import (
     fact_game,
+    game,
     game_answer_review,
     game_crops,
     game_levels,
@@ -68,8 +69,8 @@ def _chip(player, state=None):
     }
 
 
-def _question_card(request, row, note=""):
-    q = orient_game.question(row) if row is not None else None
+def _question_card(request, row, note="", *, info=None):
+    q = orient_game.question(row, info=info) if row is not None else None
     html = render_to_string(
         "beetles/includes/orient_game_question.html",
         {"q": q, "note": note},
@@ -78,8 +79,8 @@ def _question_card(request, row, note=""):
     return html, q
 
 
-def _result_card(request, row):
-    res = orient_game.result(row)
+def _result_card(request, row, *, info=None):
+    res = orient_game.result(row, info=info)
     html = render_to_string(
         "beetles/includes/orient_game_result.html",
         {"r": res},
@@ -109,7 +110,7 @@ def page(request):
     rewards = game_rewards.progress(request.user)
     available = orient_game.available()
     initial_row = orient_game.next_question(request.user) if available else None
-    initial_q = orient_game.question(initial_row) if initial_row is not None else None
+    initial_q = orient_game.question(initial_row, info=info) if initial_row is not None else None
 
     available_games = set(game_levels.games(info["perks"]))
     choose_game = game_levels.CHOOSE_GAME in info["perks"]
@@ -159,8 +160,9 @@ def page(request):
 @require_POST
 def next_question(request):
     """Return the next Orientation question card HTML and preload URLs (zero leakage)."""
+    info = game_levels.for_player(request.user)
     row = orient_game.next_question(request.user)
-    html, q = _question_card(request, row)
+    html, q = _question_card(request, row, info=info)
     return JsonResponse({"card": html, "q": q})
 
 
@@ -184,16 +186,18 @@ def answer(request):
             seconds=data.get("seconds"),
         )
     except orient_game.Gone:
+        info = game_levels.for_player(request.user)
         next_row = orient_game.next_question(request.user)
-        html, q = _question_card(request, next_row, note=GONE_NOTE)
+        html, q = _question_card(request, next_row, note=GONE_NOTE, info=info)
         return JsonResponse({"card": html, "q": q, "chip": _chip(request.user)})
     except Refused:
         return JsonResponse({"error": "Please choose a valid aspect."}, status=400)
 
+    info = game_levels.for_player(request.user)
     if row.choice == rules.SKIP:
-        skipped_card, skipped_res = _result_card(request, row)
+        skipped_card, skipped_res = _result_card(request, row, info=info)
         next_row = orient_game.next_question(request.user)
-        html, q = _question_card(request, next_row)
+        html, q = _question_card(request, next_row, info=info)
         return JsonResponse({
             "card": html,
             "q": q,
@@ -211,7 +215,7 @@ def answer(request):
             request.user, before, now=after, answered_at=row.answered_at, source="orient",
         )
         events += game_views._late_level_events(request.user, before, events, after["level"], now=after)
-    html, res = _result_card(request, row)
+    html, res = _result_card(request, row, info=info)
     celebrate = (
         game_answer_review.celebrate_points(
             res["points"],
@@ -238,19 +242,34 @@ def report_image(request):
     sent = str(data.get("id", "")).strip()
     reason = data.get("reason", "")
     note = data.get("note", "")
+    raw_photo = data.get("photo", 0)
+    photo_idx = game.parse_photo_index(raw_photo)
+    if photo_idx is None:
+        return JsonResponse({"error": "Unknown photo."}, status=400)
     try:
         if not sent.isdigit() or len(sent) > 15:
             raise orient_game.Gone()
-        report, _, was_pending = orient_game.report_image(request.user, int(sent), reason, note)
+        report, _, was_pending = orient_game.report_image(
+            request.user, int(sent), reason, note, photo=photo_idx,
+        )
     except orient_game.Gone:
         return JsonResponse({"error": "Unknown aspect question."}, status=404)
+    except orient_game.Locked:
+        return JsonResponse({"error": "Other specimen photos are not unlocked yet."}, status=403)
     except Refused:
         return JsonResponse({"error": "Please choose a reason."}, status=400)
 
-    out = {"ok": True, "status": report.status, "reason": report.get_reason_display(), "advanced": was_pending}
+    out = {
+        "ok": True,
+        "status": report.status,
+        "reason": report.get_reason_display(),
+        "advanced": was_pending,
+        "photo": photo_idx or 0,
+    }
     if was_pending:
+        info = game_levels.for_player(request.user)
         next_row = orient_game.next_question(request.user)
-        html, q = _question_card(request, next_row, note="Photo flagged for curators. Here is the next one.")
+        html, q = _question_card(request, next_row, note="Photo flagged for curators. Here is the next one.", info=info)
         out["card"] = html
         out["q"] = q
         out["chip"] = _chip(request.user)
@@ -266,7 +285,18 @@ def crop(request, row_id, size):
         pk=row_id,
         player=request.user,
     )
-    return _serve_crop(row.beetle, size)
+    photo_idx = game.parse_photo_index(request.GET.get("photo"))
+    if photo_idx is None:
+        raise Http404("Unknown photo.")
+    target_roi = row.beetle
+    if photo_idx > 0:
+        if not game.has_specimen_photos(request.user):
+            return HttpResponseForbidden("Other specimen photos are not unlocked yet.")
+        others = game.specimen_photos(row.beetle)
+        if photo_idx > len(others):
+            raise Http404("Unknown photo.")
+        target_roi = others[photo_idx - 1]
+    return _serve_crop(target_roi, size)
 
 
 # ---------------------------------------------------------------------------

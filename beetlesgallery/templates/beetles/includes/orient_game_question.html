@@ -1,5 +1,8 @@
 {% if q %}
 <div class="og-stage" data-og-phase="question" data-row-id="{{ q.id }}" data-crop-small="{{ q.crop_small }}" data-crop-large="{{ q.crop_large }}">
+  {% if q.extra_photos %}
+  <div hidden data-og-extra-photos-json>{{ q.extra_photos|json_script:"og-card-extra-photos" }}</div>
+  {% endif %}
   <div class="og-photo-area">
     <div class="og-photo-frame" data-og-frame{% if q.aspect_ratio %} style="--og-ar: {{ q.aspect_ratio }}"{% endif %}>
       <img
@@ -14,9 +17,25 @@
     <button type="button" class="og-zoom-reset hit-area" data-og-zoom-reset hidden aria-label="Reset zoom">
       <i class="fi fi-rr-zoom-out" aria-hidden="true"></i><span>Reset zoom</span>
     </button>
-    <button type="button" class="og-expand-btn hit-area" data-og-expand aria-label="Inspect specimen" title="Inspect specimen (Q)">
-      <i class="fi fi-rr-expand" aria-hidden="true"></i>
-    </button>
+    <div class="og-photo-top-right">
+      {% if q.extra_photos %}
+      <button
+        type="button"
+        class="og-more-chip hit-area"
+        data-og-more-photos
+        data-testid="more-photos"
+        aria-label="More photos of this specimen (+{{ q.extra_photos|length }})"
+        title="More photos of this specimen (Q)"
+      >
+        <i class="fi fi-rr-images" aria-hidden="true"></i>
+        <span class="og-more-word">More photos</span>
+        <span class="og-more-badge">+{{ q.extra_photos|length }}</span>
+      </button>
+      {% endif %}
+      <button type="button" class="og-expand-btn hit-area" data-og-expand aria-label="Inspect specimen" title="Inspect specimen (Q)">
+        <i class="fi fi-rr-expand" aria-hidden="true"></i>
+      </button>
+    </div>
     <button type="button" class="og-flag-btn hit-area" data-og-flag-open data-testid="og-flag-btn" aria-label="Flag photo" title="Flag photo (R)">
       <i class="fi fi-rr-flag" aria-hidden="true"></i>
     </button>

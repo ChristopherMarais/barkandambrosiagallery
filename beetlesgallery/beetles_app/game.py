@@ -2208,6 +2208,56 @@ def consensus(limit=None, roi_ids=None, voters=None):
     return results[:limit] if limit else results
 
 
+def specimen_photos_bulk(rois, limit=6):
+    """
+    Bulk version of ``specimen_photos``: maps each ROI id in ``rois`` to up to ``limit`` other single-beetle photos
+    of the exact same specimen (matching ``depicts_specimen`` case-insensitively, not deleted, boxed, never a label
+    photo, ordered deterministically by ``aspect``, ``id``).
+    """
+    from django.db.models import Count
+    from django.db.models.functions import Lower, Trim
+
+    out = {r.id: [] for r in rois if r is not None}
+    valid = [
+        r for r in rois
+        if r is not None and (getattr(r, "depicts_specimen", None) or "").strip() and r.image_asset_id is not None
+    ]
+    if not valid:
+        return out
+
+    def single_beetle(image_ids):
+        if not image_ids:
+            return set()
+        rows = (Beetles.objects.filter(image_asset_id__in=image_ids, is_deleted=False)
+                .values("image_asset_id").annotate(n=Count("id")))
+        return {r["image_asset_id"] for r in rows if r["n"] == 1}
+
+    known_single = single_beetle({r.image_asset_id for r in valid})
+    single_valid = [r for r in valid if r.image_asset_id in known_single]
+    if not single_valid:
+        return out
+
+    keys = {(r.depicts_specimen or "").strip().lower() for r in single_valid}
+    candidates = list(
+        Beetles.objects.annotate(specimen=Lower(Trim("depicts_specimen")))
+        .filter(specimen__in=keys, is_deleted=False, image_asset__isnull=False,
+                image_asset__is_deleted=False, bbox_x__isnull=False, bbox_width__gt=0)
+        .exclude(LABEL_PHOTO)
+        .select_related("image_asset", "taxon").order_by("aspect", "id")
+    )
+    cand_img_ids = {c.image_asset_id for c in candidates} - known_single
+    ok = known_single | single_beetle(cand_img_ids)
+    by_key = {}
+    for c in candidates:
+        if c.image_asset_id in ok:
+            by_key.setdefault(c.specimen, []).append(c)
+
+    for r in single_valid:
+        key = (r.depicts_specimen or "").strip().lower()
+        out[r.id] = [c for c in by_key.get(key, []) if c.image_asset_id != r.image_asset_id][:limit]
+    return out
+
+
 def specimen_photos(roi, limit=6):
     """
     Other photos of exactly this beetle: ROIs with the same specimen id (depicts_specimen), each on a photo that
@@ -2215,26 +2265,37 @@ def specimen_photos(roi, limit=6):
     which is which). Not deleted, with a box, never a photo of its label. Used by the "More photos of each beetle"
     unlock.
     """
-    from django.db.models import Count
-    from django.db.models.functions import Lower, Trim
-
-    key = (getattr(roi, "depicts_specimen", None) or "").strip()
-    if not key or roi.image_asset_id is None:
+    if roi is None:
         return []
+    return specimen_photos_bulk([roi], limit=limit).get(roi.id, [])
 
-    def single_beetle(image_ids):
-        rows = (Beetles.objects.filter(image_asset_id__in=image_ids, is_deleted=False)
-                .values("image_asset_id").annotate(n=Count("id")))
-        return {r["image_asset_id"] for r in rows if r["n"] == 1}
 
-    if roi.image_asset_id not in single_beetle([roi.image_asset_id]):
-        return []
-    candidates = list(
-        Beetles.objects.annotate(specimen=Lower(Trim("depicts_specimen")))
-        .filter(specimen=key.lower(), is_deleted=False, image_asset__isnull=False,
-                image_asset__is_deleted=False, bbox_x__isnull=False, bbox_width__gt=0)
-        .exclude(image_asset_id=roi.image_asset_id).exclude(LABEL_PHOTO)
-        .select_related("image_asset", "taxon").order_by("aspect", "id")
-    )
-    ok = single_beetle({c.image_asset_id for c in candidates})
-    return [c for c in candidates if c.image_asset_id in ok][:limit]
+def has_specimen_photos(player=None, info=None):
+    """True when ``player`` has unlocked the mode-agnostic 'More photos of each beetle' perk."""
+    from beetlesgallery.beetles_app import game_levels
+
+    if info is None:
+        if player is None:
+            return False
+        info = game_levels.for_player(player)
+    return game_levels.SPECIMEN_PHOTOS in (info.get("perks") or ())
+
+
+def parse_photo_index(raw):
+    """
+    Parse a non-negative specimen gallery index (0 = primary photo, 1..K = other photos of the same specimen).
+    Returns an int >= 0, or None when ``raw`` is malformed, negative, or boolean.
+    """
+    if raw is None or raw == "":
+        return 0
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw if raw >= 0 else None
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return 0
+        if len(text) <= 6 and text.isdigit():
+            return int(text)
+    return None

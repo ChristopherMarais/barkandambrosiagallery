@@ -1450,7 +1450,9 @@
   $("lb-frame").addEventListener("click", (e) => e.stopPropagation());
   // A beetle's whole photos (#601): this one first, then the specimen's other photos once they are unlocked
   function galleryOf(im) {
-    return im && im.photos ? [{ url: im.url, box: im.box, thumb: im.thumb, aspect: im.aspect || "" }].concat(im.photos) : [];
+    return im && im.photos
+      ? [{ url: im.url, box: im.box, thumb: im.thumb || im.small || "", aspect: im.aspect || "", isOrient: Boolean(im.isOrient), photo: 0 }].concat(im.photos)
+      : [];
   }
   // One whole photo (#601): its box only once a picture of that photo is on screen, so the next photo's box never
   // shows over the one before; the photo before stays, faded, until then. Round 7 (owner): the photo takes its full
@@ -1510,6 +1512,12 @@
   }
   function showCount() {
     const p = gallery[galleryAt] || {};
+    if (MODE === "orient" || p.isOrient) {
+      $("lb-count").textContent = galleryAt === 0
+        ? "Photo in question (1 / " + gallery.length + ")"
+        : "Other view of same specimen (" + (galleryAt + 1) + " / " + gallery.length + ")";
+      return;
+    }
     $("lb-count").textContent = "Photo " + (galleryAt + 1) + " of " + gallery.length + (p.aspect ? " · " + p.aspect : "");
   }
   function showLightboxNames(p) {
@@ -1555,6 +1563,10 @@
     lbAspect = 0;
     showPhoto(gallery[0] || { url, box, thumb: own ? own.thumb : "" });
     gallery.forEach((p) => { if (p.thumb) loadImage(p.thumb).catch(() => {}); });   // the others' thumbnails, ready
+    const isOrientGallery = MODE === "orient" || Boolean(gallery[0] && gallery[0].isOrient);
+    const primaryLabel = isOrientGallery ? "Photo in question" : "The photo to name";
+    $("lb-primary").title = primaryLabel;
+    $("lb-primary").setAttribute("aria-label", primaryLabel);
     $("lb-primary").classList.toggle("hidden", gallery.length < 2);
     ["lb-prev", "lb-next", "lb-count"].forEach((id) => $(id).classList.toggle("hidden", gallery.length < 2));
     if (gallery.length > 1) showCount();
@@ -1591,8 +1603,8 @@
   $("lb-next").addEventListener("click", (e) => { e.stopPropagation(); stepGallery(1); });
   document.addEventListener("keydown", (e) => {
     if ($("lightbox").classList.contains("hidden") || gallery.length < 2 || flagModalOpen()) return;
-    if (e.key === "ArrowLeft") stepGallery(-1);
-    if (e.key === "ArrowRight") stepGallery(1);
+    if (e.key === "ArrowLeft") { e.preventDefault(); stepGallery(-1); }
+    if (e.key === "ArrowRight") { e.preventDefault(); stepGallery(1); }
   });
   $("lightbox").addEventListener("click", () => $("lightbox").classList.add("hidden"));
   // ---------- Flag photo modal: one canonical <dialog> for every Flag (photos in play, grid tiles, lightbox, review) ----------
@@ -1608,9 +1620,11 @@
     if (!window.FlagRoiModal || !target) return;
     if (toggle && flagModalOpen()) { closeReportMenu(); return; }
     if (target.review && target.review.orientRowId && prefs && prefs.all_modes && prefs.all_modes.orient_report_url) {
+      const photoIdx = Number(target.photo) || 0;
+      const payload = photoIdx > 0 ? { id: target.review.orientRowId, photo: photoIdx } : { id: target.review.orientRowId };
       window.FlagRoiModal.open({
         url: prefs.all_modes.orient_report_url,
-        payload: { id: target.review.orientRowId },
+        payload,
         contentType: "json",
         includeWrongName: false,
         onSuccess: () => {
@@ -1621,15 +1635,17 @@
       return;
     }
     if (!target.review && MODE === "orient" && orientRowId && prefs && prefs.all_modes && prefs.all_modes.orient_report_url) {
+      const photoIdx = Number(target.photo) || 0;
+      const payload = photoIdx > 0 ? { id: orientRowId, photo: photoIdx } : { id: orientRowId };
       window.FlagRoiModal.open({
         url: prefs.all_modes.orient_report_url,
-        payload: { id: orientRowId },
+        payload,
         contentType: "json",
         includeWrongName: false,
-        onSuccess: () => {
+        onSuccess: (data) => {
           $("lightbox").classList.add("hidden");
           toast({ kind: "report", title: "Thanks!", text: "Sent to the curators to check." });
-          if (phase === "answer") advanceMixed();
+          if (phase === "answer" && photoIdx === 0 && (!data || data.advanced !== false)) advanceMixed();
         },
       });
       return;
@@ -2242,6 +2258,33 @@
     syncOrientUi();
   }
 
+  function buildOrientImage(q) {
+    const img = {
+      url: q.crop_large || q.crop_small,
+      small: q.crop_small,
+      large: q.crop_large,
+      thumb: q.crop_small || "",
+      box: null,
+      ar: q.aspect_ratio || 1.3333,
+      isOrient: true,
+    };
+    const extras = Array.isArray(q.extra_photos) ? q.extra_photos : [];
+    if (extras.length) {
+      img.more = extras.length;
+      img.photos = extras.map((ep) => ({
+        url: ep.large || ep.small || "",
+        small: ep.small || "",
+        large: ep.large || "",
+        thumb: ep.small || "",
+        box: null,
+        aspect: "",
+        photo: Number(ep.photo) || 0,
+        isOrient: true,
+      }));
+    }
+    return img;
+  }
+
   async function startOrientCard() {
     if (!prefs || !prefs.all_modes || !prefs.all_modes.orient_next_url) return false;
     startTabLoading();
@@ -2259,7 +2302,7 @@
       const syntheticItem = {
         index: 0,
         mode: "orient",
-        images: [{ url: q.crop_large || q.crop_small, small: q.crop_small, large: q.crop_large, box: null, ar: q.aspect_ratio || 1.3333 }],
+        images: [buildOrientImage(q)],
         prefetch: [],
       };
       await present(syntheticItem);
@@ -2339,9 +2382,7 @@
     rv.classList.remove("hidden");
     $("panel").classList.add("reviewing");
     const orientImg = (item && item.images && item.images[0])
-      || ((r.crop_small || r.crop_large)
-        ? { url: r.crop_large || r.crop_small, small: r.crop_small, large: r.crop_large, box: null, ar: r.aspect_ratio || 1.3333 }
-        : null);
+      || ((r.crop_small || r.crop_large) ? buildOrientImage(r) : null);
     lastMixedReviewKind = "orient";
     pushMixedHistory({
       kind: "orient",
@@ -3800,7 +3841,7 @@
   function openReviewPhoto(c) {
     if (viewingPreviousOrient && c && c.closest && c.closest("#previous-photos")) {
       const oim = viewingPreviousOrient.image;
-      if (oim) openLightbox(oim.url, oim.box || null, 0, null, { orientRowId: viewingPreviousOrient.rowId });
+      if (oim) openLightbox(oim.url, oim.box || null, 0, galleryOf(oim), { orientRowId: viewingPreviousOrient.rowId });
       return;
     }
     const i = [...c.parentElement.querySelectorAll(".cell")].indexOf(c), im = previous && (previous.images || [])[i];
@@ -4615,6 +4656,10 @@
       }
       return;
     }
+    if ($("mg-lightbox") && $("mg-lightbox").open && mixedMorphHost) {
+      mixedMorphHost.handleKeydown(e);
+      return;
+    }
     const mgPrevIsOpen = window.MorphGameCard && typeof window.MorphGameCard.isPreviousOpen === "function"
       ? window.MorphGameCard.isPreviousOpen()
       : Boolean($("mg-previous-dialog") && $("mg-previous-dialog").open);
@@ -4630,7 +4675,7 @@
       return;
     }
     if (!$("lightbox").classList.contains("hidden")) {
-      if (key === "a" || key === "d") stepGallery(key === "a" ? -1 : 1);
+      if (key === "a" || key === "d") { e.preventDefault(); stepGallery(key === "a" ? -1 : 1); }
       else if (is("light", key) && !$("lb-light").classList.contains("hidden")) toggleLight();
       else if (is("report", key)) openLightboxReport(true);
       else if (is("photo", key)) { $("lightbox").classList.add("hidden"); toggleLight(false); }
