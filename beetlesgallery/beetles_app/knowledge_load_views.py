@@ -2,7 +2,7 @@
 Views for uploading bulk taxonomy facts (.csv, .csv.gz) or legacy knowledge-graph release ZIPs.
 
 Guarded by the ``load_data`` Admin area (never requestable; granted only by a superuser).
-All UI interactions live inside the ``Upload bulk facts`` modal on ``/taxonomy/data/``.
+All UI interactions live inside the ``Bulk upload facts`` modal on ``/taxonomy/data/``.
 """
 import logging
 import os
@@ -27,7 +27,7 @@ def _taxonomy_upload_url():
 @area_required(LOAD_DATA)
 def load_page(request):
     """
-    GET redirects to Taxonomy -> Data with the Upload bulk facts modal open.
+    GET redirects to Taxonomy -> Data with the Bulk upload facts modal open.
     POST validates the uploaded .csv / .csv.gz / .zip immediately and queues the Celery load job.
     """
     if request.method != "POST":

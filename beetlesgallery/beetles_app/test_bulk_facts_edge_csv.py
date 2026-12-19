@@ -5,7 +5,7 @@ Tests for PR-T2:
      deterministic fact_id, multi-source facts, taxon_name fallback, glance & shared refresh,
      and preservation of user edits/votes/comments/flags).
   2. Shared MEDIA_ROOT/.knowledge_uploads storage blocked with HTTP 404 + HEAVY_QUEUE Celery route.
-  3. 100% modal-based /taxonomy/data/ hub (Upload bulk facts, Bulk update facts, Species
+  3. 100% modal-based /taxonomy/data/ hub (Bulk upload facts, Bulk update facts, Species
      reference tables, Edit history), 1-click example CSV download, direct AJAX upload/queue,
      zero "Check release", and zero back buttons.
   4. Security rejections (extension, columns, size, gzip, javascript: URLs stripped, zero raw

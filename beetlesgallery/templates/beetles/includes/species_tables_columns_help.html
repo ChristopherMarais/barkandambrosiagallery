@@ -1,0 +1,38 @@
+<details class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600 text-left" data-testid="{{ testid|default:'species-tables-columns-help' }}">
+  <summary class="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">What do the columns mean?</summary>
+  <div class="mt-3 space-y-3 text-xs text-gray-600">
+    <p><strong>Formatting rules:</strong> Upload a comma-delimited <strong>UTF-8 CSV</strong> (with or without BOM) using the exact case-sensitive column headers below. Start by downloading the latest version so every header and existing ID stays intact. Uploading replaces the active table, archives the previous version automatically, and re-links specimen records.</p>
+
+    {% if table_mode == "valid_species" or table_mode == "both" %}
+    <div {% if table_mode == "both" %}data-species-table-panel="valid_species"{% endif %} class="space-y-1.5">
+      <p class="font-semibold text-gray-800">Accepted species (<code>valid_species.csv</code>, 12 headers)</p>
+      <ul class="list-disc pl-5 space-y-1">
+        <li><code>valid_species_id</code> (<strong>required</strong>): unique stable ID for each accepted species (rows with a blank ID are skipped). Referenced by specimen uploads (<code>depicts_valid_name_id</code>) and synonyms (<code>name_valid_species_id</code>).</li>
+        <li><code>scientificName</code>: accepted scientific name without authority (e.g. <code>Ips typographus</code>).</li>
+        <li><code>scientificNameAuthority</code>: accepted scientific name including author and year (e.g. <code>Ips typographus (Linnaeus, 1758)</code>).</li>
+        <li><code>subfamily</code>, <code>tribe</code>, <code>subtribe</code>: higher taxonomic ranks (leave <code>subtribe</code> blank when none applies).</li>
+        <li><code>genus</code>, <code>species</code>, <code>subspecies</code>: genus name, species epithet, and optional subspecies epithet.</li>
+        <li><code>authority</code>: taxonomic author name(s) (e.g. <code>Linnaeus</code> or <code>(Linnaeus)</code>).</li>
+        <li><code>authorityYear</code>: 4-digit year of original publication (e.g. <code>1758</code>).</li>
+        <li><code>originalGenus</code>: genus in which the species was originally described (blank if unchanged).</li>
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if table_mode == "described_names" or table_mode == "both" %}
+    <div {% if table_mode == "both" %}data-species-table-panel="described_names" class="hidden space-y-1.5"{% else %}class="space-y-1.5"{% endif %}>
+      <p class="font-semibold text-gray-800">Synonyms and old names (<code>described_names.csv</code>, 9 headers)</p>
+      <ul class="list-disc pl-5 space-y-1">
+        <li><code>name_id</code> (<strong>required</strong>): unique ID for each synonym or historical name row. Referenced by specimen uploads (<code>depicts_described_name_id</code>).</li>
+        <li><code>name_valid_species_id</code> (<strong>required</strong>): must match an existing <code>valid_species_id</code> in <strong>Accepted species</strong> (rows with an unknown species ID are skipped).</li>
+        <li><code>describedScientificName</code>: historical, synonym, or original combination scientific name.</li>
+        <li><code>describedScientificNameAuthority</code>: described scientific name including author and year.</li>
+        <li><code>name_genus</code>, <code>name_species</code>, <code>name_subspecies</code>: genus, species epithet, and optional subspecies epithet of the described name.</li>
+        <li><code>name_authority</code>: author name(s) for the described name.</li>
+        <li><code>name_year</code>: 4-digit publication year of the described name.</li>
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+</details>
+

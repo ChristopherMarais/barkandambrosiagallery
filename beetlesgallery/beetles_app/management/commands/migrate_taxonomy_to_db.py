@@ -155,6 +155,12 @@ class Command(BaseCommand):
 
                 reader = csv.DictReader(io.StringIO(text))
                 reader.fieldnames = [h.strip() for h in (reader.fieldnames or [])]
+                required_cols = {"name_id", "name_valid_species_id"}
+                if not required_cols.issubset(set(reader.fieldnames)):
+                    raise CommandError(
+                        "The synonyms file is missing required columns (name_id, name_valid_species_id). "
+                        "The existing taxonomy was kept."
+                    )
                 
                 for row in reader:
                     name_id = (row.get("name_id") or "").strip()
