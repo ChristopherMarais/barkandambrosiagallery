@@ -1,20 +1,239 @@
 {% extends "base.html" %}
 {% load beetle_tags %}
 
-{% block title %}Access | Bark & Ambrosia Beetle Gallery{% endblock %}
+{% block title %}Permissions | Bark & Ambrosia Beetle Gallery{% endblock %}
+
+{% block extra_css %}
+<style>
+  .access-tab-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    background: #f3f4f6;
+    border: 1px solid #e5e7eb;
+    border-radius: 0.75rem;
+  }
+  .access-tab-btn {
+    flex: 1 1 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 2.5rem;
+    padding: 0.45rem 0.85rem;
+    border: 1px solid transparent;
+    border-radius: 0.55rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #4b5563;
+    background: transparent;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
+  }
+  .access-tab-btn:hover {
+    color: #111827;
+    background: rgba(255, 255, 255, 0.7);
+  }
+  .access-tab-btn[aria-selected="true"] {
+    background: #ffffff;
+    border-color: #d1d5db;
+    color: #111827;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  }
+  .access-tab-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.35rem;
+    padding: 0.05rem 0.42rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    background: #e5e7eb;
+    color: #374151;
+  }
+  .access-tab-btn[aria-selected="true"] .access-tab-badge {
+    background: #f3f4f6;
+    color: #111827;
+  }
+  .access-subtab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.85rem;
+    border-radius: 999px;
+    border: 1px solid #d1d5db;
+    background: #ffffff;
+    color: #4b5563;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .access-subtab-btn:hover {
+    background: #f9fafb;
+    color: #111827;
+  }
+  .access-subtab-btn[aria-selected="true"] {
+    background: #1f2937;
+    border-color: #1f2937;
+    color: #ffffff;
+  }
+  .access-subtab-btn[aria-selected="true"] .access-tab-badge {
+    background: rgba(255, 255, 255, 0.2);
+    color: #ffffff;
+  }
+  .access-section-card {
+    border: 1px solid #e5e7eb;
+    border-radius: 0.75rem;
+    background: #ffffff;
+    overflow: hidden;
+  }
+  .access-section-card > summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 0.9rem 1.15rem;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    background: #ffffff;
+    transition: background-color 0.15s;
+  }
+  .access-section-card > summary::-webkit-details-marker { display: none; }
+  .access-section-card > summary:hover { background: #f9fafb; }
+  .access-section-card[open] > summary {
+    background: #f9fafb;
+    border-bottom: 1px solid #e5e7eb;
+  }
+  .access-section-chevron {
+    color: #6b7280;
+    transition: transform 0.15s ease;
+  }
+  .access-section-card[open] > summary .access-section-chevron {
+    transform: rotate(180deg);
+  }
+  .access-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.12rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .access-pill--visitors { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+  .access-pill--accounts { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+  .access-pill--ticked { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+  .access-pill--fixed { background: #f3f4f6; color: #374151; border: 1px solid #d1d5db; }
+  .access-pill--muted { background: #f9fafb; color: #4b5563; border: 1px solid #e5e7eb; }
+  .access-filter-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.7rem;
+    border-radius: 999px;
+    border: 1px solid #d1d5db;
+    background: #ffffff;
+    color: #374151;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .access-filter-pill:hover { background: #f3f4f6; color: #111827; }
+  .access-filter-pill[aria-pressed="true"] {
+    background: #1f2937;
+    border-color: #1f2937;
+    color: #ffffff;
+  }
+  .access-stat-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.85rem 1rem;
+    border-radius: 0.75rem;
+    border: 1px solid #e5e7eb;
+    background: #ffffff;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+  }
+  .access-stat-card:hover {
+    border-color: #9ca3af;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+  }
+  .access-stat-card.is-active {
+    border-color: #374151;
+    background: #f9fafb;
+  }
+</style>
+{% endblock %}
 
 {% block content %}
-<section class="max-w-5xl" data-testid="access-page">
-  <h1 class="page-title">Access</h1>
-  <p class="text-gray-600 mb-6">
-    Every switch decides who may use one part of the site. Its default says who has it without asking.
-    To give a switch to one person, or take it away, click their name. Superusers always have everything.
-    Jump to <a href="#assignments" class="underline hover:text-black">scoped assignments</a> to assign specific images or taxonomy branches.
+<section class="max-w-5xl" data-testid="access-page" data-initial-tab="{{ initial_tab }}">
+  {# --- PAGE HEADER --- #}
+  <div class="flex flex-wrap items-start justify-between gap-3 mb-2">
+    <div class="flex items-center gap-2">
+      <h1 class="page-title" style="margin-bottom: 0;">Permissions</h1>
+      <button type="button"
+              id="access-help-open"
+              data-testid="access-help-open"
+              aria-label="How permissions work"
+              title="How permissions work"
+              aria-haspopup="dialog"
+              aria-controls="access-help-dialog"
+              class="btn-info-icon hit-area">
+        <i class="fi fi-rr-info text-base" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+      <a href="{% url 'my_account' %}" class="btn-secondary text-xs py-1.5 px-3">
+        <i class="fi fi-rr-user" aria-hidden="true"></i>
+        <span>Edit individual users</span>
+      </a>
+      <a href="{% url 'access_requests' %}" class="btn-secondary text-xs py-1.5 px-3">
+        <i class="fi fi-rr-inbox-in" aria-hidden="true"></i>
+        <span>Access requests</span>
+      </a>
+    </div>
+  </div>
+  <p class="text-sm text-gray-600 mb-5">
+    Control baseline sitewide defaults, inspect who has access to each feature, grant scoped editing on specific images or taxonomy branches, and audit recent changes.
   </p>
 
+  {# --- AT-A-GLANCE OVERVIEW CARDS (clickable shortcuts to each workspace tab) --- #}
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5" data-testid="access-overview-cards">
+    <button type="button" class="access-stat-card" data-access-jump="switches" data-testid="overview-card-switches">
+      <span class="text-xs font-semibold uppercase tracking-wide text-gray-500">Site defaults</span>
+      <span class="text-xl font-bold text-gray-900">{{ stats.switches_total|digit_groups }} <span class="text-sm font-medium text-gray-500">switches</span></span>
+      <span class="text-xs text-gray-500">{{ stats.switches_visitors|digit_groups }} public &middot; {{ stats.switches_accounts|digit_groups }} accounts &middot; {{ stats.switches_ticked|digit_groups }} restricted</span>
+    </button>
+    <button type="button" class="access-stat-card" data-access-jump="who" data-testid="overview-card-who">
+      <span class="text-xs font-semibold uppercase tracking-wide text-gray-500">People</span>
+      <span class="text-xl font-bold text-gray-900">{{ stats.accounts_total|digit_groups }} <span class="text-sm font-medium text-gray-500">account{{ stats.accounts_total|pluralize }}</span></span>
+      <span class="text-xs text-gray-500">{{ stats.accounts_with_overrides|digit_groups }} with custom overrides</span>
+    </button>
+    <button type="button" class="access-stat-card" data-access-jump="assignments" data-testid="overview-card-assignments">
+      <span class="text-xs font-semibold uppercase tracking-wide text-gray-500">Scoped assignments</span>
+      <span class="text-xl font-bold text-gray-900">{{ stats.scoped_total|digit_groups }} <span class="text-sm font-medium text-gray-500">active</span></span>
+      <span class="text-xs text-gray-500">{{ stats.image_assigned_users|digit_groups }} image user{{ stats.image_assigned_users|pluralize }} &middot; {{ stats.taxon_assignments_count|digit_groups }} taxon branch{{ stats.taxon_assignments_count|pluralize:"es" }}</span>
+    </button>
+    <button type="button" class="access-stat-card" data-access-jump="changes" data-testid="overview-card-changes">
+      <span class="text-xs font-semibold uppercase tracking-wide text-gray-500">Activity log</span>
+      <span class="text-xl font-bold text-gray-900">{{ stats.changes_total|digit_groups }} <span class="text-sm font-medium text-gray-500">recent</span></span>
+      <span class="text-xs text-gray-500">{{ stats.switch_changes_count|digit_groups }} switch &middot; {{ stats.assignment_changes_count|digit_groups }} assignment</span>
+    </button>
+  </div>
+
+  {# --- CONFIRMATION QUESTION (always visible at top when changing a default) --- #}
   {% if question %}
-  {# Asked before a default changes: what it does, in plain words #}
-  <div class="mb-8 rounded-xl border border-amber-200 bg-amber-50 p-5" role="alert" data-testid="default-question">
+  <div class="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-5" role="alert" data-testid="default-question">
     <h2 class="text-lg font-bold text-gray-900">Change "{{ question.switch.label }}" from "{{ question.from_label }}" to "{{ question.to_label }}"?</h2>
     <ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-800">
       {% if question.gain %}<li data-testid="question-gain"><strong>{{ question.gain }} account{{ question.gain|pluralize }}</strong> will get it.</li>{% endif %}
@@ -37,146 +256,375 @@
   </div>
   {% endif %}
 
-  <h2 class="section-heading">Switches</h2>
-  {% for group in groups %}
-  <div class="mb-6" data-testid="switch-group">
-    <h3 class="card-label mb-2">{{ group.page }}</h3>
-    <div class="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white">
-      {% for area in group.areas %}
-      <div class="p-4 sm:flex sm:gap-4" data-testid="switch-row" data-switch="{{ area.key }}">
-        <div class="min-w-0 flex-1">
-          <p class="font-semibold text-gray-900">{{ area.label }}</p>
-          <p class="text-sm text-gray-500">{{ area.description }}</p>
-          <div class="mt-2 space-y-1 text-sm text-gray-700">
-            {% if area.given %}
-            <details data-testid="switch-given">
-              <summary class="cursor-pointer py-1">Given to {{ area.given|length }}</summary>
-              <p class="pb-1 pl-4 break-all">{% for p in area.given %}<a href="{% url 'my_account' %}?edit={{ p.id }}" class="underline hover:text-black">{{ p.username }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
-            </details>
-            {% else %}<p class="py-1 text-gray-500">Given to nobody</p>{% endif %}
-            {% if area.taken %}
-            <details data-testid="switch-taken">
-              <summary class="cursor-pointer py-1">Taken from {{ area.taken|length }}</summary>
-              <p class="pb-1 pl-4 break-all">{% for p in area.taken %}<a href="{% url 'my_account' %}?edit={{ p.id }}" class="underline hover:text-black">{{ p.username }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
-            </details>
-            {% endif %}
-          </div>
+  {# --- MAIN WORKSPACE TABS --- #}
+  <div class="access-tab-bar mb-6" role="tablist" aria-label="Permissions workspace sections" data-testid="access-tabs">
+    <button type="button" role="tab" id="tab-btn-switches" class="access-tab-btn"
+            aria-controls="panel-switches" aria-selected="{% if initial_tab == 'switches' %}true{% else %}false{% endif %}"
+            data-access-tab="switches" data-testid="access-tab-switches">
+      <i class="fi fi-rr-settings-sliders" aria-hidden="true"></i>
+      <span>Site defaults</span>
+      <span class="access-tab-badge">{{ stats.switches_total|digit_groups }}</span>
+    </button>
+    <button type="button" role="tab" id="tab-btn-who" class="access-tab-btn"
+            aria-controls="panel-who" aria-selected="{% if initial_tab == 'who' %}true{% else %}false{% endif %}"
+            data-access-tab="who" data-testid="access-tab-who">
+      <i class="fi fi-rr-users" aria-hidden="true"></i>
+      <span>Who has what</span>
+      <span class="access-tab-badge">{{ stats.accounts_total|digit_groups }}</span>
+    </button>
+    <button type="button" role="tab" id="tab-btn-assignments" class="access-tab-btn"
+            aria-controls="assignments" aria-selected="false"
+            data-access-tab="assignments" data-testid="access-tab-assignments">
+      <i class="fi fi-rr-key" aria-hidden="true"></i>
+      <span>Scoped assignments</span>
+      <span class="access-tab-badge">{{ stats.scoped_total|digit_groups }}</span>
+    </button>
+    <button type="button" role="tab" id="tab-btn-changes" class="access-tab-btn"
+            aria-controls="panel-changes" aria-selected="false"
+            data-access-tab="changes" data-testid="access-tab-changes">
+      <i class="fi fi-rr-time-past" aria-hidden="true"></i>
+      <span>Activity log</span>
+      <span class="access-tab-badge">{{ stats.changes_total|digit_groups }}</span>
+    </button>
+  </div>
+
+  {# ===================================================================== #}
+  {# PANEL 1: SITE DEFAULTS (SWITCHES)                                     #}
+  {# ===================================================================== #}
+  <div id="panel-switches" role="tabpanel" aria-labelledby="tab-btn-switches"
+       data-access-panel="switches" data-testid="access-panel-switches"
+       {% if initial_tab != 'switches' %}hidden{% endif %}>
+    <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 mb-5 space-y-3" data-testid="switches-toolbar">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="relative flex-1 min-w-[14rem]">
+          <label for="access-switch-search" class="sr-only">Search switches</label>
+          <input type="search" id="access-switch-search" data-testid="switch-search"
+                 placeholder="Search switches by name, feature, or username..."
+                 class="block h-10 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800">
         </div>
-        {% if area.levels|length > 1 %}
-        <form method="get" action="{% url 'access_switches' %}" class="mt-3 flex shrink-0 items-center gap-2 self-start">
-          <input type="hidden" name="switch" value="{{ area.key }}">
-          <select name="level" aria-label="Who has {{ area.label }} without asking" data-testid="switch-level"
-                  class="select-chevron h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800">
-            {% for value, label in area.levels %}<option value="{{ value }}" {% if value == area.level %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        <div class="flex flex-wrap items-center gap-2">
+          <label for="access-level-filter" class="sr-only">Filter by default level</label>
+          <select id="access-level-filter" data-testid="switch-level-filter"
+                  class="select-chevron h-10 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800">
+            <option value="all">All default levels</option>
+            <option value="visitors">Visitors too (Public)</option>
+            <option value="accounts">Every account</option>
+            <option value="ticked">Only people I tick (Restricted)</option>
+            <option value="overrides">Has individual overrides</option>
           </select>
-          <button type="submit" class="btn-secondary">Change</button>
-        </form>
-        {% else %}
-        <p class="mt-3 shrink-0 text-sm text-gray-700" data-testid="switch-level-fixed">{{ area.level_label }}<span class="block text-xs text-gray-500">Cannot be opened wider</span></p>
-        {% endif %}
+          <button type="button" id="access-expand-toggle" data-testid="switch-expand-toggle" class="btn-secondary text-xs py-2 px-3">
+            Expand all
+          </button>
+        </div>
       </div>
+      <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter switches by site section" data-testid="switch-section-pills">
+        <button type="button" class="access-filter-pill" data-section-filter="all" aria-pressed="true">
+          All sections ({{ stats.switches_total|digit_groups }})
+        </button>
+        {% for sec in switch_sections %}
+        <button type="button" class="access-filter-pill" data-section-filter="{{ sec.key }}" aria-pressed="false">
+          <i class="fi {{ sec.icon }} text-xs" aria-hidden="true"></i>
+          <span>{{ sec.label }} ({{ sec.total_count }})</span>
+        </button>
+        {% endfor %}
+      </div>
+      <p class="text-xs text-gray-500">
+        Click any site section below to review or adjust its default access level. To grant or revoke a switch for one person only, click their username under an override list or open <a href="{% url 'my_account' %}" class="underline hover:text-black">Account</a>.
+      </p>
+    </div>
+
+    <div id="access-switches-empty" class="hidden rounded-xl border border-gray-200 bg-white p-6 text-center mb-5" data-testid="switches-empty">
+      <p class="text-sm text-gray-600 mb-3">No switches match your current search or filters.</p>
+      <button type="button" id="access-reset-switch-filters" class="btn-secondary text-xs">Reset filters</button>
+    </div>
+
+    <div class="space-y-3" id="access-switch-sections">
+      {% for sec in switch_sections %}
+      <details class="access-section-card" data-testid="switch-section" data-js-switch-section data-section-key="{{ sec.key }}"
+               {% if question_section == sec.key %}open{% endif %}>
+        <summary>
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-700">
+              <i class="fi {{ sec.icon }} text-sm" aria-hidden="true"></i>
+            </span>
+            <div class="min-w-0">
+              <span class="font-semibold text-gray-900">{{ sec.label }}</span>
+              <span class="ml-1.5 text-xs text-gray-500">{{ sec.total_count }} switch{{ sec.total_count|pluralize:"es" }}</span>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            {% if sec.visitors_count %}<span class="access-pill access-pill--visitors">{{ sec.visitors_count }} public</span>{% endif %}
+            {% if sec.accounts_count %}<span class="access-pill access-pill--accounts">{{ sec.accounts_count }} accounts</span>{% endif %}
+            {% if sec.ticked_count %}<span class="access-pill access-pill--ticked">{{ sec.ticked_count }} restricted</span>{% endif %}
+            {% if sec.override_count %}<span class="access-pill access-pill--muted">{{ sec.override_count }} override{{ sec.override_count|pluralize }}</span>{% endif %}
+            <i class="fi fi-rr-angle-small-down access-section-chevron text-base ml-1" aria-hidden="true"></i>
+          </div>
+        </summary>
+        <div class="divide-y divide-gray-200">
+          {% for group in sec.groups %}
+          <div data-testid="switch-group" data-js-switch-group data-group-page="{{ group.page }}">
+            <div class="bg-gray-50 px-4 py-2 border-b border-gray-100">
+              <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500">{{ group.page }}</h3>
+            </div>
+            <div class="divide-y divide-gray-100">
+              {% for area in group.areas %}
+              <div class="p-4 sm:flex sm:items-start sm:justify-between sm:gap-4"
+                   data-testid="switch-row"
+                   data-js-switch-row
+                   data-switch="{{ area.key }}"
+                   data-level="{{ area.level }}"
+                   data-has-overrides="{% if area.has_overrides %}1{% else %}0{% endif %}"
+                   data-search-text="{{ area.key|lower }} {{ area.label|lower }} {{ area.description|lower }} {{ group.page|lower }} {% for p in area.given %}{{ p.username|lower }} {% endfor %}{% for p in area.taken %}{{ p.username|lower }} {% endfor %}">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <p class="font-semibold text-gray-900">{{ area.label }}</p>
+                    {% if area.levels|length <= 1 %}
+                    <span class="access-pill access-pill--fixed"><i class="fi fi-rr-lock text-[10px]" aria-hidden="true"></i>{{ area.level_label }}</span>
+                    {% elif area.level == "visitors" %}
+                    <span class="access-pill access-pill--visitors">{{ area.level_label }}</span>
+                    {% elif area.level == "accounts" %}
+                    <span class="access-pill access-pill--accounts">{{ area.level_label }}</span>
+                    {% else %}
+                    <span class="access-pill access-pill--ticked">{{ area.level_label }}</span>
+                    {% endif %}
+                    {% for parent_label in area.included_by_labels %}
+                    <span class="access-pill access-pill--muted" title="Users granted {{ parent_label }} automatically receive this switch">Includes via {{ parent_label }}</span>
+                    {% endfor %}
+                  </div>
+                  <p class="mt-1 text-sm text-gray-500">{{ area.description }}</p>
+                  <div class="mt-2 flex flex-wrap items-start gap-x-4 gap-y-1 text-xs text-gray-700">
+                    {% if area.given %}
+                    <details data-testid="switch-given">
+                      <summary class="cursor-pointer py-0.5 font-medium text-gray-800">Given to {{ area.given|length }}</summary>
+                      <p class="pt-1 pb-1 pl-3 break-all text-sm">{% for p in area.given %}<a href="{% url 'my_account' %}?edit={{ p.id }}" class="underline hover:text-black">{{ p.username }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+                    </details>
+                    {% else %}<p class="py-0.5 text-gray-500">Given to nobody</p>{% endif %}
+                    {% if area.taken %}
+                    <details data-testid="switch-taken">
+                      <summary class="cursor-pointer py-0.5 font-medium text-red-700">Taken from {{ area.taken|length }}</summary>
+                      <p class="pt-1 pb-1 pl-3 break-all text-sm">{% for p in area.taken %}<a href="{% url 'my_account' %}?edit={{ p.id }}" class="underline hover:text-black">{{ p.username }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+                    </details>
+                    {% endif %}
+                  </div>
+                </div>
+                {% if area.levels|length > 1 %}
+                <form method="get" action="{% url 'access_switches' %}" class="mt-3 sm:mt-0 flex shrink-0 items-center gap-2 self-start">
+                  <input type="hidden" name="switch" value="{{ area.key }}">
+                  <select name="level" aria-label="Who has {{ area.label }} without asking" data-testid="switch-level"
+                  class="select-chevron h-10 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-800">
+                    {% for value, label in area.levels %}<option value="{{ value }}" {% if value == area.level %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                  </select>
+                  <button type="submit" class="btn-secondary text-sm py-2 px-3">Change</button>
+                </form>
+                {% else %}
+                <p class="mt-3 sm:mt-0 shrink-0 text-xs text-gray-600 sm:text-right" data-testid="switch-level-fixed">
+                  <span class="font-medium text-gray-700">{{ area.level_label }}</span>
+                  <span class="block text-gray-500">Cannot be opened wider</span>
+                </p>
+                {% endif %}
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </details>
       {% endfor %}
     </div>
   </div>
-  {% endfor %}
 
-  <h2 class="section-heading mt-10" id="who">Who has what</h2>
-  <form method="get" action="{% url 'access_switches' %}#who" class="mb-3 flex flex-wrap items-end gap-3" data-testid="who-filter">
-    <label class="text-sm font-semibold text-gray-700">Person
-      <input type="search" name="person" value="{{ person }}" placeholder="Name or email"
-             class="mt-1 block h-11 w-64 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
-    </label>
-    <label class="text-sm font-semibold text-gray-700">Switch
-      <select name="only" class="select-chevron mt-1 block h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
-        <option value="">All switches</option>
-        {% for switch in switches %}<option value="{{ switch.key }}" {% if switch.key == only %}selected{% endif %}>{{ switch.label }}</option>{% endfor %}
-      </select>
-    </label>
-    <button type="submit" class="btn-secondary">Filter</button>
-    <a href="{{ csv_url }}" class="btn-secondary" data-testid="who-csv"><i class="fi fi-rr-download"></i><span>CSV</span></a>
-  </form>
-  <p class="mb-3 text-xs text-gray-500">{% if only_switch %}Who has "{{ only_switch.label }}", and why.{% else %}In bold: given to that person. The rest comes with every account, or with another switch.{% endif %}</p>
-  <div class="rounded-xl border border-gray-200 bg-white">
-    <table class="table-cards w-full text-sm" data-testid="who-table">
-      <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
-        <tr><th class="px-4 py-2">Person</th><th class="px-4 py-2">Role</th>{% if only_switch %}<th class="px-4 py-2">{{ only_switch.label }}</th><th class="px-4 py-2">Why</th>{% else %}<th class="px-4 py-2">Has</th><th class="px-4 py-2">Taken away</th>{% endif %}</tr>
-      </thead>
-      <tbody class="divide-y divide-gray-100">
-        {% for row in rows %}
-        <tr data-testid="who-row">
-          <td class="px-4 py-2" data-label="Person"><a href="{% url 'my_account' %}?edit={{ row.user.id }}" class="font-semibold text-gray-900 underline decoration-gray-300 underline-offset-2">{{ row.user.username }}</a></td>
-          <td class="px-4 py-2 text-gray-600" data-label="Role">{{ row.role|capfirst }}{% if not row.user.is_active %} (switched off){% endif %}</td>
-          {% if only_switch %}
-          {% with cell=row.cells.0 %}
-          <td class="px-4 py-2" data-label="{{ only_switch.label }}">{% if cell.has %}<span class="font-semibold text-gray-900">Yes</span>{% else %}<span class="text-gray-500">No</span>{% endif %}</td>
-          <td class="px-4 py-2 text-gray-600" data-label="Why">{{ cell.why|capfirst }}</td>
-          {% endwith %}
-          {% else %}
-          <td class="px-4 py-2 text-gray-700" data-label="Has">{% if row.user.is_superuser and row.user.is_active %}Everything{% else %}{% for cell in row.has %}<span {% if cell.why == "given" %}class="font-semibold text-gray-900"{% endif %}>{{ cell.switch.label }}</span>{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-gray-500">Nothing</span>{% endfor %}{% endif %}</td>
-          <td class="px-4 py-2 text-gray-700" data-label="Taken away">{% for cell in row.taken %}{{ cell.switch.label }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
-          {% endif %}
-        </tr>
-        {% empty %}
-        <tr><td colspan="4">{% include "beetles/includes/empty_state.html" with icon="fi-rr-search" text="Nobody matches." compact=True %}</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
+  {# ===================================================================== #}
+  {# PANEL 2: WHO HAS WHAT (read-only audit table, directly before Recent  #}
+  {# changes in DOM order so existing read-only assertions hold)           #}
+  {# ===================================================================== #}
+  <div id="panel-who" role="tabpanel" aria-labelledby="tab-btn-who"
+       data-access-panel="who" data-testid="access-panel-who"
+       {% if initial_tab != 'who' %}hidden{% endif %}>
+    <div id="who" class="rounded-xl border border-gray-200 bg-gray-50 p-4 mb-4">
+      <form method="get" action="{% url 'access_switches' %}#who" class="flex flex-wrap items-end gap-3" data-testid="who-filter">
+        <label class="text-sm font-semibold text-gray-700">Person
+          <input type="search" name="person" value="{{ person }}" placeholder="Name or email"
+                 class="mt-1 block h-10 w-64 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
+        </label>
+        <label class="text-sm font-semibold text-gray-700">Switch
+          <select name="only" class="select-chevron mt-1 block h-10 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
+            <option value="">All switches</option>
+            {% for switch in switches %}<option value="{{ switch.key }}" {% if switch.key == only %}selected{% endif %}>{{ switch.label }}</option>{% endfor %}
+          </select>
+        </label>
+        <button type="submit" class="btn-secondary">Filter</button>
+        {% if person or only %}
+        <a href="{% url 'access_switches' %}#who" class="btn-secondary text-sm py-2 px-3">Clear</a>
+        {% endif %}
+        <a href="{{ csv_url }}" class="btn-secondary text-sm py-2 px-3 ml-auto" data-testid="who-csv"><i class="fi fi-rr-download" aria-hidden="true"></i><span>Download CSV</span></a>
+      </form>
+      <p class="mt-3 text-xs text-gray-500">
+        {% if only_switch %}
+          Showing who has "{{ only_switch.label }}" and why. Click any username to update their switches on the Account page.
+        {% else %}
+          <strong>Bold</strong> switches were explicitly given to that person; regular switches come from the site default or a parent switch. Click any username to edit their switches on the Account page.
+        {% endif %}
+      </p>
+    </div>
+
+    <div class="rounded-xl border border-gray-200 bg-white overflow-hidden">
+      <table class="table-cards w-full text-sm" data-testid="who-table">
+        <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+          <tr><th class="px-4 py-2.5">Person</th><th class="px-4 py-2.5">Role</th>{% if only_switch %}<th class="px-4 py-2.5">{{ only_switch.label }}</th><th class="px-4 py-2.5">Why</th>{% else %}<th class="px-4 py-2.5">Has</th><th class="px-4 py-2.5">Taken away</th>{% endif %}</tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          {% for row in rows %}
+          <tr data-testid="who-row">
+            <td class="px-4 py-2.5" data-label="Person"><a href="{% url 'my_account' %}?edit={{ row.user.id }}" class="font-semibold text-gray-900 underline decoration-gray-300 underline-offset-2">{{ row.user.username }}</a></td>
+            <td class="px-4 py-2.5 text-gray-600 whitespace-nowrap" data-label="Role">{{ row.role|capfirst }}{% if not row.user.is_active %} (switched off){% endif %}</td>
+            {% if only_switch %}
+            {% with cell=row.cells.0 %}
+            <td class="px-4 py-2.5" data-label="{{ only_switch.label }}">{% if cell.has %}<span class="font-semibold text-gray-900">Yes</span>{% else %}<span class="text-gray-500">No</span>{% endif %}</td>
+            <td class="px-4 py-2.5 text-gray-600" data-label="Why">{{ cell.why|capfirst }}</td>
+            {% endwith %}
+            {% else %}
+            <td class="px-4 py-2.5 text-gray-700" data-label="Has">{% if row.user.is_superuser and row.user.is_active %}<span class="access-pill access-pill--fixed">Everything (superuser)</span>{% else %}{% for cell in row.has %}<span {% if cell.why == "given" %}class="font-semibold text-gray-900"{% endif %}>{{ cell.switch.label }}</span>{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-gray-500">Nothing</span>{% endfor %}{% endif %}</td>
+            <td class="px-4 py-2.5 text-gray-700" data-label="Taken away">{% for cell in row.taken %}{{ cell.switch.label }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+            {% endif %}
+          </tr>
+          {% empty %}
+          <tr><td colspan="4">{% include "beetles/includes/empty_state.html" with icon="fi-rr-search" text="Nobody matches." compact=True %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
 
-  <h2 class="section-heading mt-10">Recent changes</h2>
-  {% if changes %}
-  <div class="rounded-xl border border-gray-200 bg-white">
-    <table class="table-cards w-full text-sm" data-testid="access-log">
-      <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
-        <tr><th class="px-4 py-2">When</th><th class="px-4 py-2">By</th><th class="px-4 py-2">For</th><th class="px-4 py-2">Switch</th><th class="px-4 py-2">Change</th><th class="px-4 py-2">Where</th></tr>
-      </thead>
-      <tbody class="divide-y divide-gray-100">
-        {% for change in changes %}
-        <tr data-testid="access-log-row">
-          <td class="px-4 py-2 whitespace-nowrap text-gray-600" data-label="When">{{ change.created_at|date:"j M Y H:i" }}</td>
-          <td class="px-4 py-2 text-gray-600" data-label="By">{{ change.by_name|dash }}</td>
-          <td class="px-4 py-2" data-label="For">{% if change.whole_site %}<span class="font-semibold text-gray-900">The whole site</span>{% else %}{{ change.person_name }}{% endif %}</td>
-          <td class="px-4 py-2" data-label="Switch">{{ change.switch_label }}</td>
-          <td class="px-4 py-2 text-gray-700" data-label="Change">{{ change.before_label }} &rarr; {{ change.after_label }}</td>
-          <td class="px-4 py-2 text-gray-600" data-label="Where">{{ change.via_label }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+  {# ===================================================================== #}
+  {# PANEL 3: ACTIVITY LOG (Switch changes + Scoped assignment changes)    #}
+  {# ===================================================================== #}
+  <div id="panel-changes" role="tabpanel" aria-labelledby="tab-btn-changes"
+       data-access-panel="changes" data-testid="access-panel-changes" hidden>
+    <div id="changes" class="space-y-8">
+      <div>
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h2 class="text-base font-semibold text-gray-900">Recent changes</h2>
+          <span class="text-xs text-gray-500">Latest {{ changes|length }} switch update{{ changes|length|pluralize }}</span>
+        </div>
+        {% if changes %}
+        <div class="rounded-xl border border-gray-200 bg-white overflow-hidden">
+          <table class="table-cards w-full text-sm" data-testid="access-log">
+            <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+              <tr><th class="px-4 py-2.5">When</th><th class="px-4 py-2.5">By</th><th class="px-4 py-2.5">For</th><th class="px-4 py-2.5">Switch</th><th class="px-4 py-2.5">Change</th><th class="px-4 py-2.5">Where</th></tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              {% for change in changes %}
+              <tr data-testid="access-log-row">
+                <td class="px-4 py-2.5 whitespace-nowrap text-gray-600" data-label="When">{{ change.created_at|date:"j M Y H:i" }}</td>
+                <td class="px-4 py-2.5 text-gray-600" data-label="By">{{ change.by_name|dash }}</td>
+                <td class="px-4 py-2.5" data-label="For">{% if change.whole_site %}<span class="font-semibold text-gray-900">The whole site</span>{% else %}{{ change.person_name }}{% endif %}</td>
+                <td class="px-4 py-2.5" data-label="Switch">{{ change.switch_label }}</td>
+                <td class="px-4 py-2.5 text-gray-700" data-label="Change">{{ change.before_label }} &rarr; {{ change.after_label }}</td>
+                <td class="px-4 py-2.5 text-gray-600" data-label="Where">{{ change.via_label }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        {% include "beetles/includes/empty_state.html" with icon="fi-rr-time-past" text="No changes yet. Every change to a switch will be listed here." compact=True %}
+        {% endif %}
+      </div>
+
+      <div data-testid="access-assignment-audit">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h3 class="text-base font-semibold text-gray-900">Recent assignment changes</h3>
+          <span class="text-xs text-gray-500">Latest {{ assignment_audit_logs|length }} scoped grant or revocation{{ assignment_audit_logs|length|pluralize }}</span>
+        </div>
+        {% if assignment_audit_logs %}
+        <div class="rounded-xl border border-gray-200 bg-white overflow-hidden">
+          <table class="table-cards w-full text-sm" data-testid="assignment-audit-table">
+            <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+              <tr>
+                <th class="px-4 py-2.5">When</th>
+                <th class="px-4 py-2.5">By</th>
+                <th class="px-4 py-2.5">For</th>
+                <th class="px-4 py-2.5">Action</th>
+                <th class="px-4 py-2.5">Count</th>
+                <th class="px-4 py-2.5">Summary</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              {% for entry in assignment_audit_logs %}
+              <tr data-testid="assignment-audit-row">
+                <td class="px-4 py-2.5 whitespace-nowrap text-gray-600" data-label="When">{{ entry.created_at|date:"j M Y H:i" }}</td>
+                <td class="px-4 py-2.5 text-gray-600" data-label="By">{% if entry.actor %}{{ entry.actor.username }}{% else %}{{ ""|dash }}{% endif %}</td>
+                <td class="px-4 py-2.5 text-gray-900" data-label="For">{% if entry.target_user %}{{ entry.target_user.username }}{% else %}{{ ""|dash }}{% endif %}</td>
+                <td class="px-4 py-2.5 text-gray-700" data-label="Action">{{ entry.get_action_display }}</td>
+                <td class="px-4 py-2.5 text-gray-700" data-label="Count">{{ entry.count|digit_groups }}</td>
+                <td class="px-4 py-2.5 text-gray-700" data-label="Summary">{{ entry.summary }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        {% include "beetles/includes/empty_state.html" with icon="fi-rr-time-past" text="No assignment changes yet. Every grant and revocation will be listed here." compact=True %}
+        {% endif %}
+      </div>
+    </div>
   </div>
-  {% else %}
-  {% include "beetles/includes/empty_state.html" with icon="fi-rr-time-past" text="No changes yet. Every change to a switch will be listed here." compact=True %}
-  {% endif %}
 
-  {# --- SCOPED ASSIGNMENTS (Images & Per-Taxon-Branch Facts) --- #}
-  <div id="assignments" class="mt-12" data-testid="access-assignments-section">
-    <h2 class="section-heading">Scoped assignments</h2>
-    <p class="text-sm text-gray-600 mb-6">
-      Grant contributors editing access to specific unvalidated images or taxonomic branches without giving global curator switches.
-    </p>
+  {# ===================================================================== #}
+  {# PANEL 4: SCOPED ASSIGNMENTS (Images & Taxonomy Branches)              #}
+  {# ===================================================================== #}
+  <div id="assignments" role="tabpanel" aria-labelledby="tab-btn-assignments"
+       data-access-panel="assignments" data-testid="access-assignments-section" hidden>
+    <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div class="space-y-1">
+        <p class="text-sm font-semibold text-gray-900">Targeted contributor editing</p>
+        <p class="text-xs text-gray-600">
+          Grant contributors editing rights only on specific unvalidated images or one taxonomy branch, without giving sitewide curator switches. Curator-validated items lock automatically.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Scoped assignment types" data-testid="scoped-subtabs">
+        <button type="button" role="tab" class="access-subtab-btn" aria-selected="true"
+                data-scoped-tab="images" data-testid="scoped-tab-images">
+          <i class="fi fi-rr-images text-xs" aria-hidden="true"></i>
+          <span>Image assignments</span>
+          <span class="access-tab-badge">{{ stats.image_assigned_users|digit_groups }}</span>
+        </button>
+        <button type="button" role="tab" class="access-subtab-btn" aria-selected="false"
+                data-scoped-tab="taxa" data-testid="scoped-tab-taxa">
+          <i class="fi fi-rr-sitemap text-xs" aria-hidden="true"></i>
+          <span>Taxonomy branches</span>
+          <span class="access-tab-badge">{{ stats.taxon_assignments_count|digit_groups }}</span>
+        </button>
+      </div>
+    </div>
 
-    {# 1. Image assignments #}
-    <div class="mb-10" data-testid="access-image-assignments">
-      <h3 class="text-base font-semibold text-gray-900 mb-3">Image assignments</h3>
+    {# --- SUB-PANEL A: Image assignments --- #}
+    <div data-scoped-panel="images" data-testid="access-image-assignments">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h3 class="text-base font-semibold text-gray-900">Image assignments</h3>
+        <button type="button" class="text-xs text-gray-600 underline hover:text-black cursor-pointer bg-transparent border-none p-0" data-access-jump="changes">
+          View assignment history
+        </button>
+      </div>
       {% if image_assignment_summaries %}
-      <div class="rounded-xl border border-gray-200 bg-white mb-6">
+      <div class="rounded-xl border border-gray-200 bg-white overflow-hidden mb-6">
         <table class="table-cards w-full text-sm" data-testid="image-assignments-table">
           <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
             <tr>
-              <th class="px-4 py-2">Person</th>
-              <th class="px-4 py-2">Assigned images</th>
-              <th class="px-4 py-2">Uploaded images</th>
-              <th class="px-4 py-2">Latest note</th>
-              <th class="px-4 py-2 text-right">Actions</th>
+              <th class="px-4 py-2.5">Person</th>
+              <th class="px-4 py-2.5">Assigned images</th>
+              <th class="px-4 py-2.5">Uploaded images</th>
+              <th class="px-4 py-2.5">Latest note</th>
+              <th class="px-4 py-2.5 text-right">Actions</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100">
             {% for row in image_assignment_summaries %}
             <tr data-testid="image-assignment-user-row" data-user-id="{{ row.user.id }}">
-              <td class="px-4 py-2" data-label="Person">
+              <td class="px-4 py-2.5" data-label="Person">
                 <a href="{% url 'my_account' %}?edit={{ row.user.id }}" class="font-semibold text-gray-900 underline decoration-gray-300 underline-offset-2">{{ row.user.username }}</a>{% if not row.user.is_active %} <span class="text-xs text-gray-500">(switched off)</span>{% endif %}
               </td>
-              <td class="px-4 py-2 text-gray-700" data-label="Assigned images">
+              <td class="px-4 py-2.5 text-gray-700" data-label="Assigned images">
                 {% if row.assigned_total %}
                   <span class="font-semibold text-gray-900">{{ row.assigned_total|digit_groups }}</span>
                   <span class="text-xs text-gray-500">({{ row.assigned_editable|digit_groups }} editable, {{ row.assigned_validated|digit_groups }} validated)</span>
@@ -184,7 +632,7 @@
                   <span class="text-gray-500">0</span>
                 {% endif %}
               </td>
-              <td class="px-4 py-2 text-gray-700" data-label="Uploaded images">
+              <td class="px-4 py-2.5 text-gray-700" data-label="Uploaded images">
                 {% if row.uploaded_total %}
                   <span class="font-semibold text-gray-900">{{ row.uploaded_total|digit_groups }}</span>
                   <span class="text-xs text-gray-500">({{ row.uploaded_editable|digit_groups }} editable)</span>
@@ -192,8 +640,8 @@
                   <span class="text-gray-500">0</span>
                 {% endif %}
               </td>
-              <td class="px-4 py-2 text-gray-600" data-label="Latest note">{{ row.latest_note|dash }}</td>
-              <td class="px-4 py-2 text-right whitespace-nowrap" data-label="Actions">
+              <td class="px-4 py-2.5 text-gray-600" data-label="Latest note">{{ row.latest_note|dash }}</td>
+              <td class="px-4 py-2.5 text-right whitespace-nowrap" data-label="Actions">
                 {% if row.assigned_total %}
                 <div class="inline-flex flex-wrap items-center justify-end gap-2">
                   <button type="button"
@@ -228,7 +676,8 @@
       {% endif %}
 
       <div class="card" data-testid="access-assign-images-form">
-        <h4 class="card-label mb-3">Assign images</h4>
+        <h4 class="card-label mb-1">Assign images</h4>
+        <p class="text-xs text-gray-500 mb-4">You can also select and assign individual images directly from the <a href="{% url 'beetles_image_browser' %}" class="underline hover:text-black">Image browser</a>.</p>
         <form method="post" action="{% url 'scoped_assign_images' %}" class="space-y-4">
           {% csrf_token %}
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -323,38 +772,43 @@
       </div>
     </div>
 
-    {# 2. Taxonomy branch assignments #}
-    <div class="mb-10" data-testid="access-taxon-assignments">
-      <h3 class="text-base font-semibold text-gray-900 mb-3">Taxonomy branch assignments</h3>
+    {# --- SUB-PANEL B: Taxonomy branch assignments --- #}
+    <div data-scoped-panel="taxa" data-testid="access-taxon-assignments" hidden>
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h3 class="text-base font-semibold text-gray-900">Taxonomy branch assignments</h3>
+        <button type="button" class="text-xs text-gray-600 underline hover:text-black cursor-pointer bg-transparent border-none p-0" data-access-jump="changes">
+          View assignment history
+        </button>
+      </div>
       {% if taxon_assignments %}
-      <div class="rounded-xl border border-gray-200 bg-white mb-6">
+      <div class="rounded-xl border border-gray-200 bg-white overflow-hidden mb-6">
         <table class="table-cards w-full text-sm" data-testid="taxon-assignments-table">
           <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
             <tr>
-              <th class="px-4 py-2">Person</th>
-              <th class="px-4 py-2">Taxon branch</th>
-              <th class="px-4 py-2">Allowed sections</th>
-              <th class="px-4 py-2">Note</th>
-              <th class="px-4 py-2">Assigned</th>
-              <th class="px-4 py-2 text-right">Actions</th>
+              <th class="px-4 py-2.5">Person</th>
+              <th class="px-4 py-2.5">Taxon branch</th>
+              <th class="px-4 py-2.5">Allowed sections</th>
+              <th class="px-4 py-2.5">Note</th>
+              <th class="px-4 py-2.5">Assigned</th>
+              <th class="px-4 py-2.5 text-right">Actions</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100">
             {% for ta in taxon_assignments %}
             <tr data-testid="taxon-assignment-row" data-assignment-id="{{ ta.id }}">
-              <td class="px-4 py-2" data-label="Person">
+              <td class="px-4 py-2.5" data-label="Person">
                 <a href="{% url 'my_account' %}?edit={{ ta.user.id }}" class="font-semibold text-gray-900 underline decoration-gray-300 underline-offset-2">{{ ta.user.username }}</a>
               </td>
-              <td class="px-4 py-2 text-gray-900" data-label="Taxon branch">
+              <td class="px-4 py-2.5 text-gray-900" data-label="Taxon branch">
                 <span class="text-xs font-semibold uppercase tracking-wide text-gray-500">{{ ta.rank_label }}:</span>
                 {% if ta.is_italic %}<i>{{ ta.taxon_display }}</i>{% else %}{{ ta.taxon_display }}{% endif %}
               </td>
-              <td class="px-4 py-2 text-gray-700" data-label="Allowed sections">{{ ta.sections_display }}</td>
-              <td class="px-4 py-2 text-gray-600" data-label="Note">{{ ta.note|dash }}</td>
-              <td class="px-4 py-2 whitespace-nowrap text-gray-600" data-label="Assigned">
+              <td class="px-4 py-2.5 text-gray-700" data-label="Allowed sections">{{ ta.sections_display }}</td>
+              <td class="px-4 py-2.5 text-gray-600" data-label="Note">{{ ta.note|dash }}</td>
+              <td class="px-4 py-2.5 whitespace-nowrap text-gray-600" data-label="Assigned">
                 {{ ta.assigned_at|date:"j M Y H:i" }}{% if ta.assigned_by %} by {{ ta.assigned_by.username }}{% endif %}
               </td>
-              <td class="px-4 py-2 text-right whitespace-nowrap" data-label="Actions">
+              <td class="px-4 py-2.5 text-right whitespace-nowrap" data-label="Actions">
                 <form method="post" action="{% url 'scoped_revoke_taxon' assignment_id=ta.id %}" class="inline">
                   {% csrf_token %}
                   <button type="submit" class="btn-secondary text-xs px-3 py-1.5" data-testid="revoke-taxon-{{ ta.id }}">Revoke</button>
@@ -372,7 +826,8 @@
       {% endif %}
 
       <div class="card" data-testid="access-assign-taxon-form">
-        <h4 class="card-label mb-3">Assign taxon branch</h4>
+        <h4 class="card-label mb-1">Assign taxon branch</h4>
+        <p class="text-xs text-gray-500 mb-4">Contributors can edit unvalidated facts on the assigned taxon and all of its descendants.</p>
         <form method="post" action="{% url 'scoped_assign_taxon' %}" class="space-y-4">
           {% csrf_token %}
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -407,7 +862,7 @@
 
           <fieldset class="space-y-2">
             <legend class="text-sm font-semibold text-gray-700">Allowed fact sections (optional)</legend>
-            <div class="flex flex-wrap gap-3">
+            <div class="flex flex-wrap gap-2.5">
               {% for sec_val, sec_label in fact_section_choices %}
               <label class="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 text-sm text-gray-800 cursor-pointer">
                 <input type="checkbox" name="sections" value="{{ sec_val }}" class="h-4 w-4 rounded-sm border-gray-300 accent-gray-600">
@@ -431,44 +886,44 @@
         </form>
       </div>
     </div>
-
-    {# 3. Recent assignment changes #}
-    <div data-testid="access-assignment-audit">
-      <h3 class="text-base font-semibold text-gray-900 mb-3">Recent assignment changes</h3>
-      {% if assignment_audit_logs %}
-      <div class="rounded-xl border border-gray-200 bg-white">
-        <table class="table-cards w-full text-sm" data-testid="assignment-audit-table">
-          <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
-            <tr>
-              <th class="px-4 py-2">When</th>
-              <th class="px-4 py-2">By</th>
-              <th class="px-4 py-2">For</th>
-              <th class="px-4 py-2">Action</th>
-              <th class="px-4 py-2">Count</th>
-              <th class="px-4 py-2">Summary</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-100">
-            {% for entry in assignment_audit_logs %}
-            <tr data-testid="assignment-audit-row">
-              <td class="px-4 py-2 whitespace-nowrap text-gray-600" data-label="When">{{ entry.created_at|date:"j M Y H:i" }}</td>
-              <td class="px-4 py-2 text-gray-600" data-label="By">{% if entry.actor %}{{ entry.actor.username }}{% else %}{{ ""|dash }}{% endif %}</td>
-              <td class="px-4 py-2 text-gray-900" data-label="For">{% if entry.target_user %}{{ entry.target_user.username }}{% else %}{{ ""|dash }}{% endif %}</td>
-              <td class="px-4 py-2 text-gray-700" data-label="Action">{{ entry.get_action_display }}</td>
-              <td class="px-4 py-2 text-gray-700" data-label="Count">{{ entry.count|digit_groups }}</td>
-              <td class="px-4 py-2 text-gray-700" data-label="Summary">{{ entry.summary }}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% else %}
-      {% include "beetles/includes/empty_state.html" with icon="fi-rr-time-past" text="No assignment changes yet. Every grant and revocation will be listed here." compact=True %}
-      {% endif %}
-    </div>
   </div>
 
-  {# Inspect Assigned Images Dialog #}
+  {# --- HOW PERMISSIONS WORK MODAL --- #}
+  <dialog id="access-help-dialog" class="page-info-dialog" data-testid="access-help-dialog" aria-labelledby="access-help-title">
+    <div class="page-info-head">
+      <h2 id="access-help-title" class="page-info-title">How permissions work</h2>
+      <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close"><i class="fi fi-rr-cross text-xs" aria-hidden="true"></i></button>
+    </div>
+    <div class="page-info-body space-y-4 text-sm text-gray-700">
+      <p>Permissions are evaluated in four clear layers, from highest priority to lowest:</p>
+      <ol class="space-y-3 list-decimal pl-5">
+        <li>
+          <strong class="text-gray-900">Superusers always have full access.</strong>
+          Site defaults and individual revocations never block an active superuser.
+        </li>
+        <li>
+          <strong class="text-gray-900">Per-person overrides (Account page).</strong>
+          Click any username under <em>Who has what</em> or an override list to explicitly grant or revoke individual switches for that person. Explicit grants also stay intact if you later tighten a site default.
+        </li>
+        <li>
+          <strong class="text-gray-900">Scoped assignments (Images &amp; Taxonomy branches).</strong>
+          Let contributors edit only their own uploads, specific assigned images, or unvalidated facts inside one assigned taxonomy branch without receiving sitewide curator permissions. Curator-validated records lock read-only for scoped editors.
+        </li>
+        <li>
+          <strong class="text-gray-900">Site defaults (Switches).</strong>
+          Every feature switch has a sitewide default: <em>Visitors too</em> (public), <em>Every account</em> (all signed-in users), or <em>Only people I tick</em> (restricted). Site-level admin tools cannot be opened wider.
+        </li>
+      </ol>
+      <div class="rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600">
+        <strong>Parent switches:</strong> A few switches automatically include narrower switches when granted to a person (shown with an <em>Includes via</em> tag). Changing a parent switch's site default does not automatically open its child switches.
+      </div>
+    </div>
+    <div class="page-info-foot">
+      <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
+    </div>
+  </dialog>
+
+  {# --- INSPECT ASSIGNED IMAGES DIALOG --- #}
   <dialog id="access-inspect-dialog" class="page-info-dialog" data-testid="access-inspect-dialog" aria-labelledby="access-inspect-title">
     <div class="page-info-head">
       <h2 id="access-inspect-title" class="page-info-title">Assigned images</h2>
@@ -495,9 +950,11 @@
 (function () {
   const TAXON_SEARCH_URL = "{% url 'scoped_taxon_search' %}";
   const REVOKE_IMAGES_URL = "{% url 'scoped_revoke_images' %}";
+  const pageRoot = document.querySelector('[data-testid="access-page"]');
 
   function getCsrfToken() {
-    const input = document.querySelector('#assignments input[name="csrfmiddlewaretoken"]');
+    const input = document.querySelector('#assignments input[name="csrfmiddlewaretoken"]') ||
+      document.querySelector('input[name="csrfmiddlewaretoken"]');
     return input ? input.value : '';
   }
 
@@ -512,6 +969,192 @@
       return '';
     }
   }
+
+  // 0. Top-level workspace tabs + hash navigation + overview card shortcuts
+  const tabBtns = Array.from(document.querySelectorAll('[data-access-tab]'));
+  const tabPanels = Array.from(document.querySelectorAll('[data-access-panel]'));
+  const overviewCards = Array.from(document.querySelectorAll('[data-access-jump]'));
+  const VALID_TABS = new Set(['switches', 'who', 'assignments', 'changes']);
+
+  function activateTab(tabName, updateHash) {
+    const target = VALID_TABS.has(tabName) ? tabName : 'switches';
+    tabBtns.forEach(btn => {
+      const active = btn.getAttribute('data-access-tab') === target;
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    tabPanels.forEach(panel => {
+      const active = panel.getAttribute('data-access-panel') === target;
+      panel.hidden = !active;
+    });
+    overviewCards.forEach(card => {
+      if (card.classList.contains('access-stat-card')) {
+        card.classList.toggle('is-active', card.getAttribute('data-access-jump') === target);
+      }
+    });
+    if (updateHash && window.history && typeof window.history.replaceState === 'function') {
+      const nextHash = target === 'switches' ? '' : ('#' + target);
+      const nextUrl = window.location.pathname + window.location.search + nextHash;
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }
+
+  function tabFromHash() {
+    const h = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+    if (VALID_TABS.has(h)) return h;
+    if (h === 'assignments-taxa') return 'assignments';
+    return '';
+  }
+
+  tabBtns.forEach(btn => {
+    btn.addEventListener('click', function () {
+      activateTab(btn.getAttribute('data-access-tab'), true);
+    });
+  });
+
+  overviewCards.forEach(btn => {
+    btn.addEventListener('click', function () {
+      const target = btn.getAttribute('data-access-jump');
+      activateTab(target, true);
+    });
+  });
+
+  window.addEventListener('hashchange', function () {
+    const h = tabFromHash();
+    if (h) activateTab(h, false);
+  });
+
+  // Scoped assignments sub-tabs (Images vs Taxonomy branches)
+  const scopedTabBtns = Array.from(document.querySelectorAll('[data-scoped-tab]'));
+  const scopedPanels = Array.from(document.querySelectorAll('[data-scoped-panel]'));
+  function activateScopedSubtab(name) {
+    const target = name === 'taxa' ? 'taxa' : 'images';
+    scopedTabBtns.forEach(btn => {
+      btn.setAttribute('aria-selected', btn.getAttribute('data-scoped-tab') === target ? 'true' : 'false');
+    });
+    scopedPanels.forEach(panel => {
+      panel.hidden = panel.getAttribute('data-scoped-panel') !== target;
+    });
+    try { window.sessionStorage.setItem('access_scoped_subtab', target); } catch (_) {}
+  }
+  scopedTabBtns.forEach(btn => {
+    btn.addEventListener('click', function () {
+      activateScopedSubtab(btn.getAttribute('data-scoped-tab'));
+    });
+  });
+  let savedScoped = '';
+  try { savedScoped = window.sessionStorage.getItem('access_scoped_subtab') || ''; } catch (_) {}
+  if ((window.location.hash || '').toLowerCase() === '#assignments-taxa') savedScoped = 'taxa';
+  activateScopedSubtab(savedScoped || 'images');
+
+  const initialTab = tabFromHash() || (pageRoot && pageRoot.getAttribute('data-initial-tab')) || 'switches';
+  activateTab(initialTab, false);
+
+  // Help dialog wiring
+  const helpBtn = document.getElementById('access-help-open');
+  const helpDialog = document.getElementById('access-help-dialog');
+  if (helpBtn && helpDialog) {
+    helpBtn.addEventListener('click', function () {
+      if (typeof helpDialog.showModal === 'function') helpDialog.showModal();
+      else helpDialog.setAttribute('open', '');
+    });
+  }
+
+  // Site defaults (Switches): search, section pills, level filter, expand/collapse all
+  const switchSearchEl = document.getElementById('access-switch-search');
+  const levelFilterEl = document.getElementById('access-level-filter');
+  const sectionPills = Array.from(document.querySelectorAll('[data-section-filter]'));
+  const sectionCards = Array.from(document.querySelectorAll('[data-js-switch-section]'));
+  const expandToggleBtn = document.getElementById('access-expand-toggle');
+  const switchesEmptyEl = document.getElementById('access-switches-empty');
+  const resetFiltersBtn = document.getElementById('access-reset-switch-filters');
+
+  let activeSectionFilter = 'all';
+
+  function updateExpandToggleLabel() {
+    if (!expandToggleBtn) return;
+    const visibleCards = sectionCards.filter(c => !c.hidden);
+    const allOpen = visibleCards.length > 0 && visibleCards.every(c => c.open);
+    expandToggleBtn.textContent = allOpen ? 'Collapse all' : 'Expand all';
+  }
+
+  function applySwitchFilters() {
+    const q = (switchSearchEl ? switchSearchEl.value : '').trim().toLowerCase();
+    const levelVal = levelFilterEl ? levelFilterEl.value : 'all';
+    const isFiltering = Boolean(q || levelVal !== 'all' || activeSectionFilter !== 'all');
+    let totalVisible = 0;
+
+    sectionCards.forEach(secCard => {
+      const secKey = secCard.getAttribute('data-section-key') || '';
+      const secAllowed = activeSectionFilter === 'all' || activeSectionFilter === secKey;
+      let secVisibleRows = 0;
+
+      secCard.querySelectorAll('[data-js-switch-group]').forEach(groupEl => {
+        let groupVisibleRows = 0;
+        groupEl.querySelectorAll('[data-js-switch-row]').forEach(rowEl => {
+          const text = rowEl.getAttribute('data-search-text') || '';
+          const rowLevel = rowEl.getAttribute('data-level') || '';
+          const hasOverrides = rowEl.getAttribute('data-has-overrides') === '1';
+
+          const matchesSearch = !q || text.indexOf(q) !== -1;
+          let matchesLevel = true;
+          if (levelVal === 'overrides') matchesLevel = hasOverrides;
+          else if (levelVal !== 'all') matchesLevel = rowLevel === levelVal;
+
+          const show = secAllowed && matchesSearch && matchesLevel;
+          rowEl.hidden = !show;
+          if (show) groupVisibleRows++;
+        });
+        groupEl.hidden = groupVisibleRows === 0;
+        secVisibleRows += groupVisibleRows;
+      });
+
+      secCard.hidden = secVisibleRows === 0;
+      if (isFiltering && secVisibleRows > 0) {
+        secCard.open = true;
+      }
+      totalVisible += secVisibleRows;
+    });
+
+    if (switchesEmptyEl) {
+      switchesEmptyEl.classList.toggle('hidden', totalVisible > 0);
+    }
+    updateExpandToggleLabel();
+  }
+
+  if (switchSearchEl) {
+    switchSearchEl.addEventListener('input', applySwitchFilters);
+  }
+  if (levelFilterEl) {
+    levelFilterEl.addEventListener('change', applySwitchFilters);
+  }
+  sectionPills.forEach(pill => {
+    pill.addEventListener('click', function () {
+      activeSectionFilter = pill.getAttribute('data-section-filter') || 'all';
+      sectionPills.forEach(p => p.setAttribute('aria-pressed', p === pill ? 'true' : 'false'));
+      applySwitchFilters();
+    });
+  });
+  if (expandToggleBtn) {
+    expandToggleBtn.addEventListener('click', function () {
+      const visibleCards = sectionCards.filter(c => !c.hidden);
+      const shouldOpen = !visibleCards.every(c => c.open);
+      visibleCards.forEach(c => { c.open = shouldOpen; });
+      updateExpandToggleLabel();
+    });
+  }
+  sectionCards.forEach(c => c.addEventListener('toggle', updateExpandToggleLabel));
+  if (resetFiltersBtn) {
+    resetFiltersBtn.addEventListener('click', function () {
+      if (switchSearchEl) switchSearchEl.value = '';
+      if (levelFilterEl) levelFilterEl.value = 'all';
+      activeSectionFilter = 'all';
+      sectionPills.forEach(p => p.setAttribute('aria-pressed', p.getAttribute('data-section-filter') === 'all' ? 'true' : 'false'));
+      applySwitchFilters();
+      sectionCards.forEach(c => { c.open = false; });
+      updateExpandToggleLabel();
+    });
+  }
+  updateExpandToggleLabel();
 
   // 1. Assign images source mode switcher
   const modeSelect = document.getElementById('assign-images-mode');
