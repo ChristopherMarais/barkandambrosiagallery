@@ -286,7 +286,11 @@ class TaxaApiTests(GameCase):
 
         species = self.client.get(url, {"rank": "species", "genus": "Xyleborus"}).json()["options"]
         self.assertEqual([o["value"] for o in species], ["affinis", "ferrugineus"])
-        self.assertEqual(self.client.get(url, {"rank": "species"}).json()["options"], [])
+        all_species = self.client.get(url, {"rank": "species"}).json()["options"]
+        self.assertEqual(
+            [(o["genus"], o["value"]) for o in all_species],
+            [("Platypus", "cylindrus"), ("Xyleborus", "affinis"), ("Xyleborus", "ferrugineus")],
+        )
         self.assertEqual(self.client.get(url, {"rank": "kingdom"}).status_code, 400)
 
     def test_no_global_search(self):

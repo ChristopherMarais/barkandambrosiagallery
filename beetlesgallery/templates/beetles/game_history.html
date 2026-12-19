@@ -152,7 +152,7 @@
   {% include "beetles/includes/game_history_pager.html" with page=sessions %}
   <p class="mt-3 text-xs text-gray-500">Open a session to see each answer with its photo and where you lost points.</p>
   {% else %}
-  {% url 'game_play' 'mixed' as play_url %}
+  {% url 'game_play' 'mixed' as base_play_url %}{% with play_url=base_play_url|add:'?new_session=1' %}
   {% if heading %}
   {% firstof "" as for_part %}{% if game_label %}{% firstof " for "|add:game_label as for_part %}{% endif %}
   {% firstof "" as when_part %}{% if window %}{% if window.key == 'today' %}{% firstof " today" as when_part %}{% elif window.key == 'month' %}{% firstof " this month" as when_part %}{% elif window.key == 'year' %}{% firstof " this year" as when_part %}{% elif window.key == 'streak' %}{% firstof " in this streak" as when_part %}{% else %}{% firstof " on this day" as when_part %}{% endif %}{% endif %}
@@ -160,6 +160,7 @@
   {% else %}
   {% include "beetles/includes/empty_state.html" with icon="fi-rr-time-past" text="No sessions yet. Each round you play will appear here." action_url=play_url action_label="Play" %}
   {% endif %}
+  {% endwith %}
   {% endif %}
   </div>
 
@@ -173,8 +174,9 @@
   {% include "beetles/includes/game_checked_list.html" %}
   {% include "beetles/includes/game_history_pager.html" with page=checked %}
   {% else %}
-  {% url 'game_play' 'mixed' as play_url %}
+  {% url 'game_play' 'mixed' as base_play_url %}{% with play_url=base_play_url|add:'?new_session=1' %}
   {% include "beetles/includes/empty_state.html" with icon="fi-rr-shield-check" text="No curator reviews yet. Beetles you name that nobody has checked will appear here once curators check them." action_url=play_url action_label="Play" %}
+  {% endwith %}
   {% endif %}
   </div>
   {% endif %}

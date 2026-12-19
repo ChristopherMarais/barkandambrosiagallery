@@ -163,7 +163,7 @@
           </details>
         </li>
         {% empty %}
-        <li>{% url 'game_play' 'mixed' as play_url %}{% if branch_rank and branch_value %}{% with text="No players to show for "|add:branch_value|add:" in this period. Players who score in it will appear here." %}{% include "beetles/includes/empty_state.html" with icon="fi-rr-trophy" text=text action_url=play_url action_label="Play" compact=True %}{% endwith %}{% else %}{% include "beetles/includes/empty_state.html" with icon="fi-rr-trophy" text="No players to show. Players who score in this period will appear here." action_url=play_url action_label="Play" compact=True %}{% endif %}</li>
+        <li>{% url 'game_play' 'mixed' as base_play_url %}{% with play_url=base_play_url|add:'?new_session=1' %}{% if branch_rank and branch_value %}{% with text="No players to show for "|add:branch_value|add:" in this period. Players who score in it will appear here." %}{% include "beetles/includes/empty_state.html" with icon="fi-rr-trophy" text=text action_url=play_url action_label="Play" compact=True %}{% endwith %}{% else %}{% include "beetles/includes/empty_state.html" with icon="fi-rr-trophy" text="No players to show. Players who score in this period will appear here." action_url=play_url action_label="Play" compact=True %}{% endif %}{% endwith %}</li>
         {% endfor %}
       </ol>
       {% if period == 'week' and last_week and not branch_value %}{% include "beetles/includes/game_last_week.html" %}{% endif %}

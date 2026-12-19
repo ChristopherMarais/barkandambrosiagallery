@@ -112,8 +112,11 @@ def options(rank, parents):
     if rank == "subfamily":
         return [{"value": s} for s in data["subfamilies"]]
     if rank == "tribe":
-        return [{"value": t} for t, sf in sorted(data["tribes"].items())
-                if not want.get("subfamily") or sf.lower() == want["subfamily"]]
+        return [
+            {"value": t, "subfamily": sf}
+            for t, sf in sorted(data["tribes"].items())
+            if not want.get("subfamily") or sf.lower() == want["subfamily"]
+        ]
     if rank == "genus":
         out = []
         for genus, (subfamily, tribe) in sorted(data["genera"].items()):
@@ -124,8 +127,26 @@ def options(rank, parents):
             out.append({"value": genus, "subfamily": subfamily, "tribe": tribe})
         return out
     if rank == "species":
-        genus = next((g for g in data["species"] if g.lower() == want.get("genus")), None)
-        return [{"value": s} for s in data["species"].get(genus, [])]
+        out = []
+        want_genus = want.get("genus")
+        want_subfamily = want.get("subfamily")
+        want_tribe = want.get("tribe")
+        for genus, epithets in sorted(data["species"].items()):
+            if want_genus and genus.lower() != want_genus:
+                continue
+            subfamily, tribe = data["genera"].get(genus, ("", ""))
+            if want_subfamily and subfamily.lower() != want_subfamily:
+                continue
+            if want_tribe and tribe.lower() != want_tribe:
+                continue
+            for epithet in epithets:
+                out.append({
+                    "value": epithet,
+                    "genus": genus,
+                    "tribe": tribe,
+                    "subfamily": subfamily,
+                })
+        return out
     return []
 
 
