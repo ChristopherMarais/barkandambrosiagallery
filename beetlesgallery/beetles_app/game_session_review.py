@@ -487,13 +487,13 @@ def _fact_species_url(ans):
 
 def _fact_verdict_text(verdict, made, settled, is_mcq, is_recall):
     if verdict == "recall_right":
-        return "Right. You remembered this fact from your earlier reading."
+        return "Correct. You remembered this fact from your earlier reading."
     if verdict == "recall_wrong":
         return "Not quite. Missing a memory check costs nothing."
     if verdict == "passed":
         if made:
-            return "Right. Those options were made up as a check." if is_mcq else "Right. This statement was made up as a check."
-        return "Right. This fact is validated." if settled else "Right. Matches our record."
+            return "Correct. Those options were made up as a check." if is_mcq else "Correct. This statement was made up as a check."
+        return "Correct. This fact is validated." if settled else "Correct. Matches our record."
     if verdict == "failed":
         if made:
             return "Not quite. Those options were made up as a check." if is_mcq else "Not quite. This statement was made up as a check."
@@ -585,7 +585,7 @@ def _fact_item(ans, fact_tax_map=None):
         verdict_text = "Could not open source."
     else:
         if ans.proof is True or ans.right is True:
-            verdict_text = "Right."
+            verdict_text = "Correct."
         elif ans.proof is False or ans.right is False:
             verdict_text = "Not quite."
         else:

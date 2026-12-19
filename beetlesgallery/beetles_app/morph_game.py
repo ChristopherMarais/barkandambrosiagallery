@@ -2814,9 +2814,15 @@ def look(row, *, info=None):
         if row.choice == Choice.MATCH and row.pin_hit is True and len(chosen_review_slots) > 1 and settled_xy:
             hit_count = sum(1 for sl in chosen_review_slots if sl in target_slots_set)
             if hit_count >= len(chosen_review_slots):
-                verdict_text = "Right. Both points matched."
+                verdict_text = "Correct. Both points matched."
+                agreement_score = 1.0
+                verdict_color = game_agreement.VIBRANT_GREEN
             elif hit_count > 0:
+                verdict = "partly"
                 verdict_text = f"Partly correct. {hit_count} of your {len(chosen_review_slots)} points matched."
+                miss_count = len(chosen_review_slots) - hit_count
+                agreement_score = game_agreement.grid_f1_score(hit_count, max(1, hit_count), miss_count)
+                verdict_color = game_agreement.gradient_color(agreement_score)
 
     result_terms = (
         _question_terms(body_part_display)

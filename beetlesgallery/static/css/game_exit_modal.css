@@ -320,7 +320,8 @@
 .gem-loss-bar-row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: space-between;
+  gap: 0.75rem;
   font-size: 0.75rem;
 }
 
@@ -328,16 +329,10 @@
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  width: 8rem;
-  flex: none;
+  min-width: 0;
+  flex: 1 1 auto;
   color: #374151;
   overflow: hidden;
-}
-
-@media (min-width: 640px) {
-  .gem-loss-bar-name {
-    width: 9rem;
-  }
 }
 
 .gem-loss-bar-name i {
@@ -352,27 +347,8 @@
   white-space: nowrap;
 }
 
-.gem-loss-bar-track {
-  flex: 1 1 auto;
-  height: 0.5rem;
-  background: #e5e7eb;
-  border-radius: 9999px;
-  overflow: hidden;
-}
-
-.gem-loss-bar-fill {
-  height: 100%;
-  border-radius: 9999px;
-  background: #ef4444;
-}
-
-.gem-loss-bar-fill--top {
-  background: #b91c1c;
-}
-
 .gem-loss-bar-val {
   flex: none;
-  width: 6rem;
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;

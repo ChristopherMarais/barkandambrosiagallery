@@ -329,7 +329,7 @@ class StreamlinedWorkspaceTests(AccessTabCase):
             self.assertIn(f'data-section-key="{sec_key}"', html)
 
         # Parent-switch inclusion hint shown for child switches (e.g. boxes included via annotate)
-        self.assertIn("Includes via Edit names and records", html)
+        self.assertIn("Included via Edit names and records", html)
 
         # Overview stats counts accurately reflect site switches and non-superuser accounts with overrides
         stats = res.context["stats"]

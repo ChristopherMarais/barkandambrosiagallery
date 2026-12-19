@@ -2153,7 +2153,7 @@ def tool_classify(request):
                     det.pop("roi_id", None)
             else:
                 flag_asset = asset
-                if flag_asset is None and data.get("saved") == classify_assist.DUPLICATE:
+                if flag_asset is None and data.get("saved") in (classify_assist.SAVED, classify_assist.DUPLICATE):
                     import hashlib
 
                     digest = hashlib.sha256(image_bytes).hexdigest()

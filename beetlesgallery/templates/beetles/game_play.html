@@ -244,8 +244,7 @@
                      color: #374151; font-size: 0.75rem; font-weight: 600; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
   .reset-zoom-chip:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
   .reset-zoom-chip[hidden] { display: none; }
-  #game[data-mode="pair"] #photos .cell .reset-zoom-chip { right: 0.5rem; top: 0.5rem; }
-  #game[data-mode="pair"] #photos .cell:nth-child(1) .reset-zoom-chip { right: auto; left: 0.5rem; }
+  #game[data-mode="pair"] #photos .cell .reset-zoom-chip { left: 50%; right: auto; top: 0.5rem; transform: translateX(-50%); }
   #previous-photos .cell .reset-zoom-chip { right: 0.5rem; top: 0.5rem; }
   #lb-reset-zoom { right: 0.5rem; top: 0.5rem; z-index: 5; }
   #lb-light { height: 2rem; padding: 0 0.65rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); color: #374151; font-size: 0.75rem; font-weight: 600; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
@@ -404,6 +403,7 @@
   #open-help:hover, #open-help:focus-visible { background: #f3f4f6; color: #111827; }
   #progress-btn { width: 2.25rem; height: 2.25rem; min-width: 2.25rem; border: 1px solid #d1d5db; border-radius: 0.5rem; background: #fff; color: #374151; transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
   #progress-btn:hover { background: #f9fafb; border-color: #9ca3af; color: #111827; }
+  #progress-btn[aria-expanded="true"] { background: #f3f4f6; border-color: #6b7280; color: #111827; }
   /* Flag a bad photo: always on the photo itself, bottom left, so nobody has to hunt for it. The same icon-button
      look as the detail page's Flag (#play-flag: it used to be a pale pill with small text, easy to miss on the
      photo): a solid 40px circle, gray-700 icon, no label (its name is in the aria-label and title). */
@@ -663,9 +663,12 @@
   #lb-photo.soft #lb-soft { opacity: 1; transition: none; }
   @media (prefers-reduced-motion: reduce) { #lb-soft { transition: none; } }
   #lightbox-box { border-radius: 0.5rem; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.7), inset 0 0 0 1px rgba(0,0,0,.7), 0 0 0 9999px rgba(0,0,0,.35); }
-  .more-chip { position: absolute; right: 0.375rem; top: 0.375rem; z-index: 2; display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem;
-               border-radius: 9999px; background: rgba(17,24,39,.78); color: #fff; font-size: 0.75rem; font-weight: 600; }
-  #game[data-mode="classify"] #photos .more-chip { right: auto; left: 0.5rem; top: 0.5rem; }
+  .more-chip { position: absolute; right: 0.375rem; top: 0.375rem; z-index: 2; display: inline-flex; align-items: center; gap: 0.3rem; height: 2rem; padding: 0 0.65rem;
+               border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); color: #374151; font-size: 0.75rem; font-weight: 600;
+               transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
+  .more-chip:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
+  #game[data-mode="classify"] #photos .more-chip,
+  #game[data-mode="orient"] #photos .more-chip { right: auto; left: 0.5rem; top: 0.5rem; }
   @media (max-width: 639px) { .more-chip .more-word { display: none; } }
   .more-chip.locked { background: rgba(255,255,255,.92); color: #6b7280; border: 1px solid #d1d5db; }
   .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); padding: 0.75rem; color: #fff; font-size: 1.5rem; }
@@ -5142,14 +5145,19 @@
   window.addEventListener("blur", () => { ctrlAlone = false; });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (mixedMorphHost && mixedMorphHost.handleEscape()) return;
-      if (mixedFactHost && mixedFactHost.handleEscape()) return;
       if (lossesModalOpen()) { closeLossesModal(); return; }
       if (flagModalOpen()) { closeReportMenu(); return; }   // the Flag modal first
       if (recapIsOpen()) return;
+      if (document.querySelector("dialog[open]")) {
+        if (mixedMorphHost && mixedMorphHost.handleEscape()) return;
+        if (mixedFactHost && mixedFactHost.handleEscape()) return;
+        return;
+      }
       if (selectTaxPopOpen()) { toggleSelectTaxPop(false); return; }
       if (!$("light-panel").classList.contains("hidden")) { toggleLight(false); return; }
       if (!$("progress-pop").classList.contains("hidden")) { toggleProgress(false); return; }
+      if (mixedMorphHost && mixedMorphHost.handleEscape()) return;
+      if (mixedFactHost && mixedFactHost.handleEscape()) return;
       if (!closeOverlays()) $("exit").click();   // nothing open: Esc leaves
       return;
     }
@@ -5168,6 +5176,13 @@
       return;
     }
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (!$("lightbox").classList.contains("hidden")) {
+      if (key === "a" || key === "d") { e.preventDefault(); stepGallery(key === "a" ? -1 : 1); }
+      else if (is("light", key) && !$("lb-light").classList.contains("hidden")) toggleLight();
+      else if (is("report", key)) openLightboxReport(true);
+      else if (is("photo", key)) { $("lightbox").classList.add("hidden"); toggleLight(false); }
+      return;
+    }
     if (!$("previous").classList.contains("hidden")) {
       if (t && t.closest && t.closest("[data-select-tax-toggle]") && (key === "Enter" || key === " ")) return;
       if (is("back", key) || is("next", key)) {
@@ -5192,13 +5207,6 @@
       : Boolean($("fg-previous-dialog") && $("fg-previous-dialog").open);
     if (fgPrevIsOpen && mixedFactHost) {
       mixedFactHost.handleKeydown(e);
-      return;
-    }
-    if (!$("lightbox").classList.contains("hidden")) {
-      if (key === "a" || key === "d") { e.preventDefault(); stepGallery(key === "a" ? -1 : 1); }
-      else if (is("light", key) && !$("lb-light").classList.contains("hidden")) toggleLight();
-      else if (is("report", key)) openLightboxReport(true);
-      else if (is("photo", key)) { $("lightbox").classList.add("hidden"); toggleLight(false); }
       return;
     }
     if (flagModalOpen() || document.querySelector("[data-overlay-open]")) return;

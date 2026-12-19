@@ -535,3 +535,60 @@ class UpdateTests(UnanimousFamilyCase, EditCase):
         # Refresh also persists the exclusion
         edits.refresh_groups(["species:T-4"], [])
         self.assertNotIn("hosts", self.shared())
+
+    def test_sharing_excludes_blocked_species_citations_and_keeps_valid_country_with_doubted_subdivision(self):
+        # Species T-4 has an extra supporting host fact with its own source; blocking T-4 must exclude BOTH its facts' citations
+        extra_src = KnowledgeSource.objects.create(
+            source_id="doi:extra-leak", citation="Leak (2025). Must not appear.", doi="10.1000/leak", year=2025,
+        )
+        extra_host = KnowledgeFact.objects.create(
+            fact_id="h4-extra", subject="species:T-4", section=KnowledgeFact.Section.HOSTS,
+            predicate="has_host", target="gbif:3", label="Picea abies", group="Pinaceae", works=1, in_release=True,
+        )
+        KnowledgeEvidence.objects.create(fact=extra_host, source=extra_src, supports=True, url="https://example.org/leak", year=2025)
+        dispute_src = KnowledgeSource.objects.get(pk="doi:c")
+        KnowledgeEvidence.objects.create(fact_id="h4", source=dispute_src, supports=False)
+
+        host_popup = self.behind(kind="hosts", level="family", value="Pinaceae")
+        self.assertEqual(host_popup.status_code, 200)
+        self.assertNotIn("Leak (2025). Must not appear.", host_popup.content.decode("utf-8"))
+
+        # Valid uncontested country:DE fact plus a separate doubted subdivision:DE-BY fact must NOT 404 on country map click
+        de_src = KnowledgeSource.objects.create(
+            source_id="doi:de-ok", citation="Mueller (2024). German beetles.", doi="10.1000/de-ok", year=2024,
+        )
+        de_country = KnowledgeFact.objects.create(
+            fact_id="p-de-country", subject="species:T-1", section=KnowledgeFact.Section.PLACES,
+            predicate="occurs_in", target="country:DE", label="Germany", group="Germany", region="Europe",
+            works=1, in_release=True,
+        )
+        de_sub = KnowledgeFact.objects.create(
+            fact_id="p-de-sub", subject="species:T-1", section=KnowledgeFact.Section.PLACES,
+            predicate="occurs_in", target="subdivision:DE-BY", label="Bavaria", group="Germany", region="Europe",
+            works=1, in_release=True,
+        )
+        KnowledgeEvidence.objects.create(fact=de_country, source=de_src, supports=True, url="https://example.org/de", year=2024)
+        KnowledgeEvidence.objects.create(fact=de_sub, source=de_src, supports=True, url="https://example.org/de", year=2024)
+        KnowledgeEvidence.objects.create(fact=de_sub, source=dispute_src, supports=False)
+
+        de_popup = self.behind(kind="places", level="country", value="Germany", code="DE")
+        self.assertEqual(de_popup.status_code, 200)
+        self.assertContains(de_popup, "Mueller (2024). German beetles.")
+
+    def test_summary_length_does_not_link_to_non_body_length_measurement(self):
+        # Replace T-1 size facts with a non-body-length measurement (pronotum width)
+        KnowledgeFact.objects.filter(subject="species:T-1", section=KnowledgeFact.Section.SIZE).delete()
+        pw_fact = KnowledgeFact.objects.create(
+            fact_id="pw-1", subject="species:T-1", section=KnowledgeFact.Section.SIZE,
+            predicate="has_measurement", target="", label="1.1 mm", aspect="pronotum width",
+            level="high", works=2, in_release=True,
+        )
+        KnowledgeEvidence.objects.create(
+            fact=pw_fact, source=KnowledgeSource.objects.get(pk="doi:a"), supports=True,
+            url="https://example.org/pw", year=1990,
+        )
+        summary = self.page("T-1").context["glance"]
+        self.assertEqual(summary["length"], "")
+        self.assertEqual(summary["length_fact_id"], "")
+        self.assertEqual(summary["length_source_url"], "")
+

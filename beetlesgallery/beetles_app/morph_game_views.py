@@ -484,25 +484,62 @@ def _morph_celebrate(row, points_val):
     if row.right is False or row.pin_hit is False:
         return None
     is_verified_win = bool(row.right is True or row.pin_hit is True)
+    complete = True
     if row.format == MorphGameAnswer.Format.CHECK_PHOTO and (
         row.pin_hit is True or (row.choice == MorphGameAnswer.Choice.NOT_VISIBLE and row.right is True)
     ):
-        curator_gold = bool(
-            row.beetle_id
-            and row.body_part
-            and MorphPartConsensus.objects.filter(
+        cons = (
+            MorphPartConsensus.objects.filter(
                 beetle_id=row.beetle_id,
                 body_part=row.body_part,
                 settled=True,
-                curator_verified=True,
-            ).exists()
+            ).first()
+            if (row.beetle_id and row.body_part)
+            else None
         )
+        curator_gold = bool(cons is not None and cons.curator_verified)
         # Community-settled pin/not-visible matches celebrate in player purple; curator gold targets celebrate in green
         is_verified_win = curator_gold or (row.choice == MorphGameAnswer.Choice.MATCH and row.right is True and not row.pin_check)
+        if (
+            morph_scores.is_pin_review(row)
+            and row.choice == MorphGameAnswer.Choice.MATCH
+            and row.pin_hit is True
+            and cons is not None
+            and not cons.not_visible
+            and cons.x is not None
+            and cons.y is not None
+        ):
+            shown = row.shown if isinstance(row.shown, dict) else {}
+            chosen_slots = rules.parse_review_slot_picks(shown.get("chosen_slots"))
+            if not chosen_slots and shown.get("chosen_slot") is not None:
+                chosen_slots = rules.parse_review_slot_picks(shown.get("chosen_slot"))
+            if not chosen_slots:
+                chosen_slots = rules.parse_review_slot_picks(row.picked)
+            if len(chosen_slots) > 1:
+                cx, cy = float(cons.x), float(cons.y)
+                pin_dists = []
+                for idx, p in enumerate(shown.get("review_pins") or ()):
+                    if not isinstance(p, dict) or p.get("x") is None or p.get("y") is None:
+                        continue
+                    sl = int(p["slot"]) if p.get("slot") is not None else idx
+                    px, py = float(p["x"]), float(p["y"])
+                    d = ((px - cx) ** 2 + (py - cy) ** 2) ** 0.5
+                    pin_dists.append((d, sl, rules.pin_within_radius(px, py, cx, cy, row.body_part, row.body_region)))
+                in_rad = {sl for _, sl, ok in pin_dists if ok}
+                if in_rad:
+                    target_slots = in_rad
+                elif pin_dists:
+                    min_d = min(d for d, _, _ in pin_dists)
+                    target_slots = {sl for d, sl, _ in pin_dists if d <= min_d + 1e-4}
+                else:
+                    target_slots = set()
+                hit_count = sum(1 for sl in chosen_slots if sl in target_slots)
+                if 0 < hit_count < len(chosen_slots):
+                    complete = False
     return game_answer_review.celebrate_points(
         points_val,
         verified=is_verified_win,
-        complete=True,
+        complete=complete,
     )
 
 

@@ -882,7 +882,11 @@ def _render_report(request, player):
         "submitted_for_review": submitted_for_review,
         "can_view_expertise": has_area(request.user, GAME_EXPERTISE),
         "expertise_proven_count": len(report["proven"]) + len(fact_summary["lit_experts"]),
-        "expertise_panel_url": f"{reverse('game_expertise')}?panel=1",
+        "expertise_panel_url": (
+            f"{reverse('game_expertise')}?panel=1"
+            if player == request.user
+            else f"{reverse('game_player_expertise', args=[player.id])}?panel=1"
+        ),
     })
 
 

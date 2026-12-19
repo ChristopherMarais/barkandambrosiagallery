@@ -468,3 +468,39 @@ class ProbabilisticConfidenceToggleAndImpactTests(PageBehaviourCase):
         self.assertIn("tk-choice-confidence", js_src)
         self.assertIn("tk-choice-toggle", js_src)
 
+    def test_taxonomy_key_js_zero_confidence_single_click_reenable_and_post_reset_auto_open(self):
+        import shutil
+        import subprocess
+
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node executable not available")
+        js_src = (ROOT / "static" / "js" / "taxonomy_key.js").read_text(encoding="utf-8")
+        self.assertNotIn("suppressPanelToggle", js_src)
+        self.assertIn("choicesPanelExpectedOpen", js_src)
+        script = r"""
+const fs = require("fs");
+const src = fs.readFileSync(0, "utf8");
+// Verify toggleObservationAt checks both enabled !== false AND confidence > 0
+const fnMatch = src.match(/function toggleObservationAt\([\s\S]*?\n  \}/);
+if (!fnMatch) throw new Error("toggleObservationAt not found");
+const fnCode = fnMatch[0];
+const state = { observations: [{ enabled: true, confidence: 0 }], pendingFocusKey: "" };
+let fetched = 0;
+function fetchStep() { fetched += 1; }
+eval(fnCode);
+toggleObservationAt(0, "k0");
+if (state.observations[0].enabled !== true || state.observations[0].confidence !== 1.0 || fetched !== 1) {
+  throw new Error("First click on 0% observation failed: " + JSON.stringify(state.observations[0]));
+}
+// Second click now pauses it cleanly
+toggleObservationAt(0, "k0");
+if (state.observations[0].enabled !== false || fetched !== 2) {
+  throw new Error("Second click did not pause: " + JSON.stringify(state.observations[0]));
+}
+process.stdout.write(JSON.stringify({ ok: true }));
+"""
+        proc = subprocess.run([node, "-e", script], input=js_src, capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, f"Node check failed:\nSTDOUT: {proc.stdout}\nSTDERR: {proc.stderr}")
+
+

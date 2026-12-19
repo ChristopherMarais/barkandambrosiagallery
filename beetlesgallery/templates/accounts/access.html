@@ -388,7 +388,7 @@
                     <span class="access-pill access-pill--ticked">{{ area.level_label }}</span>
                     {% endif %}
                     {% for parent_label in area.included_by_labels %}
-                    <span class="access-pill access-pill--muted" title="Users granted {{ parent_label }} automatically receive this switch">Includes via {{ parent_label }}</span>
+                    <span class="access-pill access-pill--muted" title="Users granted {{ parent_label }} automatically receive this switch">Included via {{ parent_label }}</span>
                     {% endfor %}
                   </div>
                   <p class="mt-1 text-sm text-gray-500">{{ area.description }}</p>

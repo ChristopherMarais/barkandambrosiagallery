@@ -342,16 +342,6 @@ body.consent-showing #og-shell {
   color: #111827;
 }
 
-.og-photo-top-right {
-  position: absolute;
-  right: 0.5rem;
-  top: 0.5rem;
-  z-index: 4;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-
 .og-more-chip {
   display: inline-flex;
   align-items: center;
@@ -1530,9 +1520,7 @@ body.consent-showing #og-shell {
 @media (prefers-reduced-motion: reduce) {
   .og-level-fill,
   .og-photo-img,
-  .og-choice-btn,
-  .og-switch,
-  .og-switch-thumb {
+  .og-choice-btn {
     transition: none;
   }
 }

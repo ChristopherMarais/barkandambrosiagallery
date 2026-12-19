@@ -122,7 +122,7 @@
     </div>
     <div class="game-info-body text-left">
       {% if r.losses.answers or r.losses.lost or r.losses.wrong %}
-      {% include "beetles/includes/game_losses.html" with losses=r.losses period="this session" embedded=True include_info_dialog=False %}
+      {% include "beetles/includes/game_losses.html" with losses=r.losses period="this session" embedded=True include_info_dialog=False hide_bars=True %}
       {% else %}
       <div class="flex items-center justify-between gap-2">
         <p class="text-sm text-gray-600">No points were lost, well done!</p>

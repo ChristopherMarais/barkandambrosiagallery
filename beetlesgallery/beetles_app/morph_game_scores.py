@@ -432,6 +432,30 @@ def peer_agreement_for_row(row, *, peer_map=None, for_points=False):
             if pid != row.player_id
         ]
         radius = rules.pin_radius(part, row.body_region)
+        if is_pin_review(row) and row.choice == rules.MATCH:
+            shown = row.shown if isinstance(row.shown, dict) else {}
+            chosen_slots = rules.parse_review_slot_picks(shown.get("chosen_slots"))
+            if not chosen_slots and shown.get("chosen_slot") is not None:
+                chosen_slots = rules.parse_review_slot_picks(shown.get("chosen_slot"))
+            if not chosen_slots:
+                chosen_slots = rules.parse_review_slot_picks(row.picked)
+            pin_by_slot = {}
+            for idx, p in enumerate(shown.get("review_pins") or ()):
+                if isinstance(p, dict) and p.get("x") is not None and p.get("y") is not None:
+                    sl = int(p["slot"]) if p.get("slot") is not None else idx
+                    pin_by_slot[sl] = (float(p["x"]), float(p["y"]))
+            chosen_coords = [pin_by_slot[s] for s in chosen_slots if s in pin_by_slot]
+            if len(chosen_coords) > 1:
+                total_a = total_d = 0.0
+                for px, py in chosen_coords:
+                    a_w, d_w = rules.pin_peer_agreement(row.choice, px, py, peers, radius)
+                    total_a += a_w
+                    total_d += d_w
+                n_pins = float(len(chosen_coords))
+                return total_a / n_pins, total_d / n_pins
+            if len(chosen_coords) == 1:
+                px, py = chosen_coords[0]
+                return rules.pin_peer_agreement(row.choice, px, py, peers, radius)
         return rules.pin_peer_agreement(row.choice, row.pin_x, row.pin_y, peers, radius)
     if row.format == MorphGameAnswer.Format.MATCH_BEETLE:
         target_slots, _, nv_slots, none_match, _ = _match_row_meta(row)

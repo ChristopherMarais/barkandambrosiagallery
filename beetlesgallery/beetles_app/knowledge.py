@@ -1243,6 +1243,8 @@ def glance(
         and (not length_fact.aspect or "length" in length_fact.aspect.lower() or "body" in length_fact.aspect.lower())
         else ""
     )
+    if not fallback_len:
+        length_fact = None
     if rank:
         if have_facts:
             if length_fact is not None and fallback_len:
@@ -1881,6 +1883,7 @@ def sharing(rank, name, kind, level, value, character="", sex="", code=""):
             else set()
         )
         blocked_subjs = set()
+        fact_ids_by_subj = defaultdict(set)
         for fact in by_support(live_places):
             continent = "Ocean islands" if fact.region == OCEAN else fact.region
             f_code = (fact.target or "").partition(":")[2].split("-")[0].upper()
@@ -1891,6 +1894,9 @@ def sharing(rank, name, kind, level, value, character="", sex="", code=""):
             if not matched:
                 continue
             if fact.pk in contested_ids:
+                # For country-level map popups, a doubted subdivision does not invalidate an uncontested country fact
+                if level == "country" and (fact.target or "").startswith("subdivision:"):
+                    continue
                 blocked_subjs.add(fact.subject)
                 continue
             if (fact.works or 0) <= 0 and fact.pk not in zero_sourced:
@@ -1905,10 +1911,12 @@ def sharing(rank, name, kind, level, value, character="", sex="", code=""):
             ):
                 continue
             has.setdefault(fact.subject, fact.pk)
+            fact_ids_by_subj[fact.subject].add(fact.pk)
             matching_fact_ids.add(fact.pk)
         for s in blocked_subjs:
+            matching_fact_ids -= fact_ids_by_subj.get(s, set())
             if s in has:
-                matching_fact_ids.discard(has.pop(s))
+                has.pop(s)
                 others.add(s)
     else:
         pred = TRAIT if kind == "traits" else next((predicate for predicate, one in KINDS.items() if one == kind), "")
@@ -1929,6 +1937,7 @@ def sharing(rank, name, kind, level, value, character="", sex="", code=""):
             )
             neg_pairs = not_host_pairs if kind == "hosts" else not_assoc_pairs
             blocked_subjs = set()
+            fact_ids_by_subj = defaultdict(set)
             for fact in live_facts:
                 if fact.predicate != pred:
                     continue
@@ -1954,11 +1963,13 @@ def sharing(rank, name, kind, level, value, character="", sex="", code=""):
                 if (fact.works or 0) <= 0 and fact.pk not in zero_sourced:
                     continue
                 has.setdefault(fact.subject, fact.pk)
+                fact_ids_by_subj[fact.subject].add(fact.pk)
                 matching_fact_ids.add(fact.pk)
                 about = about or f"{fact.group}, {fact.aspect}"
             for s in blocked_subjs:
+                matching_fact_ids -= fact_ids_by_subj.get(s, set())
                 if s in has:
-                    matching_fact_ids.discard(has.pop(s))
+                    has.pop(s)
 
     sources = []
     if matching_fact_ids:

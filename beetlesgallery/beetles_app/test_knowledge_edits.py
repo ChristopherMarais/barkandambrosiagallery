@@ -895,3 +895,34 @@ class AllFactKindsAndSourceSearchTests(EditCase):
         self.assertIn('<select name="aspect"', html)
         self.assertIn('<option selected>body length</option>', html)
         self.assertIn('<option>body width</option>', html)
+
+    def test_relationship_how_field_is_constrained_dropdown_and_omitted_for_negative_predicates(self):
+        self.as_editor()
+        for predicate, expected_opt in (
+            ("has_host", "breeding host"),
+            ("has_fungal_associate", "ambrosia fungus (larval food)"),
+            ("has_natural_enemy", "parasitoid"),
+            ("has_associated_organism", "phoretic (carried)"),
+            ("occurs_in", "native"),
+        ):
+            with self.subTest(predicate=predicate):
+                resp = self.client.get(reverse("fact_add"), {"taxon": "species:T-1", "predicate": predicate})
+                self.assertEqual(resp.status_code, 200)
+                html = resp.content.decode("utf-8")
+                self.assertIn('<select name="aspect"', html)
+                self.assertNotIn('<input name="aspect"', html)
+                self.assertIn(f"<option>{expected_opt}</option>", html)
+
+        # Negative predicates have no relationship subtype, so "How" is omitted
+        neg_resp = self.client.get(reverse("fact_add"), {"taxon": "species:T-1", "predicate": "not_a_host"})
+        self.assertEqual(neg_resp.status_code, 200)
+        neg_html = neg_resp.content.decode("utf-8")
+        self.assertNotIn('name="aspect"', neg_html)
+
+        # Editing an existing fact preserves a legacy non-default aspect value in the dropdown
+        KnowledgeFact.objects.filter(pk="f1").update(aspect="legacy custom relation")
+        card = self.client.get(reverse("fact_card", args=["f1"]), {"edit": "1"})
+        card_html = card.content.decode("utf-8")
+        self.assertIn('<select name="aspect"', card_html)
+        self.assertIn("<option selected>legacy custom relation</option>", card_html)
+

@@ -59,7 +59,7 @@ def _row(answer):
             )
         elif answer.mode == "odd":
             lead = VERDICT_LEAD.get(verdict, "Checked")
-            odds_n = max(int(detail.get("odds") or 0), len(answer.picks or []))
+            odds_n = int(detail.get("odds") or 0) or len(answer.picks or [])
             if odds_n > 1:
                 verdict_color = game_agreement.grid_verdict_color(
                     detail.get("found", 0), odds_n, detail.get("wrong", 0),

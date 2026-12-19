@@ -741,3 +741,87 @@ process.stdout.write(JSON.stringify({
         for key, val in out.items():
             self.assertTrue(val, f"Expected {key} to be True; full output={out}")
 
+    def test_morph_game_non_escape_keydown_does_not_throw_reference_error(self):
+        morph_js = _read(STATIC_JS / "morph_game.js")
+        self.assertNotIn("historyDialog", morph_js)
+        script = r"""
+const fs = require("fs");
+const vm = require("vm");
+
+const { morphJs } = JSON.parse(fs.readFileSync(0, "utf8"));
+const docListeners = {};
+const stubEl = {
+  id: "",
+  hidden: false,
+  open: false,
+  dataset: {},
+  style: {},
+  classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+  addEventListener() {},
+  querySelector() { return null; },
+  querySelectorAll() { return []; },
+  getAttribute() { return null; },
+  setAttribute() {},
+  closest() { return null; },
+};
+const rootEl = {
+  ...stubEl,
+  id: "morph-game",
+  dataset: { nextUrl: "/game/morphology/next/", answerUrl: "/game/morphology/answer/" },
+};
+const doc = {
+  readyState: "complete",
+  activeElement: null,
+  body: stubEl,
+  getElementById(id) { return id === "morph-game" ? rootEl : null; },
+  querySelector() { return null; },
+  querySelectorAll() { return []; },
+  addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
+};
+const win = {
+  document: doc,
+  addEventListener() {},
+  matchMedia() { return { matches: false, addEventListener() {} }; },
+  sessionStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
+  localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
+  location: { pathname: "/game/morphology/", search: "", href: "http://localhost/game/morphology/" },
+  history: { replaceState() {} },
+};
+const ctx = {
+  window: win,
+  document: doc,
+  navigator: { userAgent: "" },
+  performance: { now: () => 0 },
+  setTimeout,
+  clearTimeout,
+  requestAnimationFrame(fn) { return setTimeout(fn, 0); },
+  cancelAnimationFrame: clearTimeout,
+  console,
+  URL,
+  URLSearchParams,
+  CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+};
+vm.createContext(ctx);
+vm.runInContext(morphJs, ctx);
+let threw = null;
+try {
+  (docListeners["keydown"] || []).forEach((fn) => fn({
+    key: "s",
+    target: stubEl,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    repeat: false,
+    defaultPrevented: false,
+    preventDefault() {},
+  }));
+} catch (err) {
+  threw = String(err);
+}
+process.stdout.write(JSON.stringify({ keydownHandlers: (docListeners["keydown"] || []).length, threw }));
+"""
+        out = self._run_node(script, {"morphJs": morph_js})
+        self.assertGreater(out["keydownHandlers"], 0)
+        self.assertIsNone(out["threw"], f"Non-Escape keydown threw in morph_game.js: {out['threw']}")
+
+

@@ -10,7 +10,7 @@ from django.core.cache import cache
 from django.db.models import Count
 
 from .knowledge_glance import split_name
-from .knowledge_load import decimal, number, span, subdivision_names
+from .knowledge_load import PLAIN, SECTIONS, decimal, number, span, subdivision_names
 from .knowledge_models import KnowledgeFact, KnowledgeSource
 from .knowledge_people import Refused
 
@@ -47,6 +47,18 @@ ADDABLE = [
     Addable("has_character_state", S.TRAITS, "Morphology", ("shape", "colour", "sculpture", "length")),
 ]
 ADD = {one.predicate: one for one in ADDABLE}
+# Closed KG relationship vocabularies for the "How" dropdown (S.HOSTS / S.FUNGI / S.ORGANISMS / S.PLACES).
+# Predicates with no relationship subtype omit the "How" field on add/edit.
+HOW_PREDICATES = {
+    "has_host": ADD["has_host"].hows,
+    "recorded_on_plant": ("recorded on the plant",),
+    "has_fungal_associate": ADD["has_fungal_associate"].hows,
+    "has_natural_enemy": ADD["has_natural_enemy"].hows,
+    "has_associated_organism": ADD["has_associated_organism"].hows,
+    "occurs_in": ADD["occurs_in"].hows,
+}
+NO_HOW_PREDICATES = frozenset({"not_a_host", "not_associated_with"})
+DEFAULT_NO_HOW_ASPECTS = frozenset({"", "not a host", "not associated"})
 # What the boxes of a form are called, by section: the parts of a fact people can write
 BOXES = {
     S.HOSTS: {"label": "Plant", "aspect": "How"},
@@ -319,17 +331,42 @@ def read_source(text, citation, known):
     return Source(source_id, doi, url, citation)
 
 
+def how_choices(predicate):
+    """Canonical KG relationship types for ``predicate``: curated defaults plus distinct release values."""
+    if predicate in NO_HOW_PREDICATES:
+        return ()
+    base = list(HOW_PREDICATES.get(predicate, ()))
+    seen = {one.lower() for one in base}
+    extra = _kept(
+        f"hows-{predicate}",
+        lambda: sorted(
+            KnowledgeFact.objects.filter(predicate=predicate, by_people=False, in_release=True)
+            .exclude(aspect="")
+            .values_list("aspect", flat=True)
+            .distinct()[:200]
+        ),
+    )
+    for one in extra:
+        clean_one = " ".join(str(one or "").split())
+        low = clean_one.lower()
+        if not clean_one or len(clean_one) > 60 or low in PLAIN or low in seen:
+            continue
+        seen.add(low)
+        base.append(clean_one)
+    return tuple(base)
+
+
 def suggestions(predicate, known=None):
     """What a form proposes for each box: {"label": [...], "group": [...], "aspect": [...]}"""
     if predicate == "occurs_in":
         return {"label": _kept("countries", lambda: sorted(name for name, _ in (known or Known()).countries.values())),
-                "aspect": ADD[predicate].hows}
+                "aspect": how_choices(predicate)}
     if predicate.startswith("has_character"):
         return {"group": _kept("body", lambda: sorted(part for part, _ in (known or Known()).body[0].values())),
                 "aspect": ADD["has_character_state"].hows}
     add_info = ADD.get(predicate)
-    if add_info and add_info.section in PARTNERS:
-        sec = add_info.section
+    sec = add_info.section if add_info else SECTIONS.get(predicate)
+    if sec in PARTNERS:
         return {
             "label": _kept(
                 f"partners-{sec}",
@@ -340,7 +377,7 @@ def suggestions(predicate, known=None):
                     .distinct()[:500]
                 ),
             ),
-            "aspect": add_info.hows,
+            "aspect": how_choices(predicate),
         }
     return {"aspect": add_info.hows if add_info else ()}
 
@@ -365,6 +402,16 @@ def boxes(predicate, section, now=None):
             allow_blank = False
             if not value:
                 value = MEASURES[0]
+        elif name == "aspect" and section in (*PARTNERS, S.PLACES):
+            if predicate in NO_HOW_PREDICATES:
+                if (value or "").strip().lower() in DEFAULT_NO_HOW_ASPECTS:
+                    continue
+                choices = (value,)
+            else:
+                hows = list(how_choices(predicate))
+                if value and value not in hows:
+                    hows.append(value)
+                choices = tuple(hows)
         sugg = () if choices else proposed.get(name, ())
         if name == "aspect" and sugg:
             placeholder = f"such as {sugg[0]}"

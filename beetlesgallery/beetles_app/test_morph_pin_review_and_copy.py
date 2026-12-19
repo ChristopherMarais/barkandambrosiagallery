@@ -667,8 +667,16 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         self.assertEqual(ans_partial.shown["chosen_slots"], sorted([p_hit_slot, p_miss_slot]))
         self.assertEqual(ans_partial.shown["chosen_source"], "multi")
         partial_ctx = morph_game.look(ans_partial)
-        self.assertEqual(partial_ctx["verdict"], "right")
+        self.assertEqual(partial_ctx["verdict"], "partly")
         self.assertEqual(partial_ctx["verdict_text"], "Partly correct. 1 of your 2 points matched.")
+        self.assertAlmostEqual(partial_ctx["agreement_score"], 0.6667, places=3)
+        self.assertIn("hsl(142,", partial_ctx["verdict_color"])
+        from beetlesgallery.beetles_app import morph_game_views as mgv
+        partial_cel = mgv._morph_celebrate(ans_partial, ans_partial.points)
+        self.assertIsNotNone(partial_cel)
+        self.assertIn(partial_cel["kind"], ("partial", "pop"))
+        self.assertNotEqual(partial_cel["kind"], "validated")
+        self.assertEqual(mgv._morph_celebrate(ans_partial, 20.0)["kind"], "partial")
         s_lo, s_hi = sorted([p_hit_slot, p_miss_slot])
         self.assertEqual(partial_ctx["picked_label"], f"Points {s_lo + 1} and {s_hi + 1}")
         rf = RequestFactory()
@@ -757,6 +765,44 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         self.assertNotIn("too many of your latest", html)
         self.assertNotIn("earns nothing just now", html)
         self.assertIsNone(PROSE_DASH_RE.search(parsed.visible_text))
+
+    def test_two_pick_unsettled_pin_review_evaluates_both_chosen_slots(self):
+        from beetlesgallery.beetles_app import morph_game_scores as morph_scores
+
+        data = self._seed_four_species()
+        beetle = data["M-1"]["beetle"]
+        row = MorphGameAnswer.objects.create(
+            player=self.player,
+            question="two-pick-peer-agr",
+            format=MorphGameAnswer.Format.CHECK_PHOTO,
+            kind=MorphGameAnswer.Kind.REAL,
+            beetle_id=str(beetle.id),
+            subject="species:M-1",
+            body_part="pronotum",
+            body_region="thorax",
+            choice=MorphGameAnswer.Choice.MATCH,
+            picked="pin_slot:0,1",
+            pin_x=0.10,
+            pin_y=0.10,
+            paid=True,
+            shown={
+                "mode": "pin_review",
+                "chosen_slot": 0,
+                "chosen_slots": [0, 1],
+                "review_pins": [
+                    {"slot": 0, "x": 0.10, "y": 0.10},
+                    {"slot": 1, "x": 0.85, "y": 0.85},
+                ],
+                "beetle_id": str(beetle.id),
+                "body_part": "pronotum",
+                "body_region": "thorax",
+            },
+        )
+        # Peer matches slot 1 (0.85, 0.85) and misses slot 0 (0.10, 0.10) -> balanced 0.5 / 0.5 (not 0.0 / 1.0)
+        peer_map = {(str(beetle.id), "pronotum"): [(self.other.id, "pin", 0.85, 0.85, True, 0.9)]}
+        agree, disagree = morph_scores.peer_agreement_for_row(row, peer_map=peer_map, for_points=False)
+        self.assertGreater(agree, 0.0)
+        self.assertAlmostEqual(agree, disagree, places=4)
 
 
 class FactCheckFriendlyUnpaidCopyTests(ReadingCase):

@@ -3896,7 +3896,6 @@
             || (focusDlg && focusDlg.open)
             || (infoDlg && infoDlg.open)
             || flagModalOpen()
-            || (historyDialog && historyDialog.open)
         ) {
             return;
         }

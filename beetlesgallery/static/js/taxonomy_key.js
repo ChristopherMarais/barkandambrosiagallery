@@ -98,7 +98,7 @@
     choicesOrderKeys: null,
     choicesPanelUserToggled: false,
     choicesPanelOpen: false,
-    suppressPanelToggle: false,
+    choicesPanelExpectedOpen: false,
     confTimer: null,
     pendingFocusKey: "",
   };
@@ -422,9 +422,11 @@
   function toggleObservationAt(idx, focusKey) {
     if (idx < 0 || idx >= state.observations.length) return;
     var obs = state.observations[idx];
-    var nextEnabled = obs.enabled === false;
+    var confVal = typeof obs.confidence === "number" && isFinite(obs.confidence) ? obs.confidence : 1.0;
+    var isActive = obs.enabled !== false && confVal > 0;
+    var nextEnabled = !isActive;
     obs.enabled = nextEnabled;
-    if (nextEnabled && Number(obs.confidence || 0) <= 0) {
+    if (nextEnabled && confVal <= 0) {
       obs.confidence = 1.0;
     }
     state.pendingFocusKey = focusKey || "";
@@ -557,6 +559,10 @@
       state.choicesOrderKeys = null;
       state.choicesPanelUserToggled = false;
       state.choicesPanelOpen = false;
+      state.choicesPanelExpectedOpen = false;
+      if (els.choicesPanel.open) {
+        els.choicesPanel.open = false;
+      }
       return;
     }
     els.choicesPanel.classList.remove("hidden");
@@ -595,10 +601,9 @@
             data.has_soft_weights ||
             disabledCount > 0
         );
+    state.choicesPanelExpectedOpen = shouldOpen;
     if (els.choicesPanel.open !== shouldOpen) {
-      state.suppressPanelToggle = true;
       els.choicesPanel.open = shouldOpen;
-      state.suppressPanelToggle = false;
     }
     state.choicesPanelOpen = els.choicesPanel.open;
 
@@ -1973,9 +1978,13 @@
 
     if (els.choicesPanel) {
       els.choicesPanel.addEventListener("toggle", function () {
-        if (state.suppressPanelToggle) return;
+        if (state.choicesPanelExpectedOpen !== undefined && els.choicesPanel.open === state.choicesPanelExpectedOpen) {
+          state.choicesPanelOpen = els.choicesPanel.open;
+          return;
+        }
         state.choicesPanelUserToggled = true;
         state.choicesPanelOpen = els.choicesPanel.open;
+        state.choicesPanelExpectedOpen = els.choicesPanel.open;
       });
     }
 

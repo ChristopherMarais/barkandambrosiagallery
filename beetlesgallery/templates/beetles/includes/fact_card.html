@@ -5,7 +5,7 @@
   {% if fact.validated %}
   <p class="kg-validated-banner" data-testid="fact-card-validated-pill">
     <span class="kg-validated-badge" data-testid="fact-validated-badge"><i class="fi fi-rr-check-circle" aria-hidden="true"></i> Validated</span>
-    <span class="kg-validated-meta">Validated by {{ fact.validated_by_name|default:fact.validated.decided_by.username|default:"an editor" }}{% if fact.validated_at %} on {{ fact.validated_at|date:"j M Y" }}{% elif fact.validated.decided_at %} on {{ fact.validated.decided_at|date:"j M Y" }}{% endif %}.</span>
+    <span class="kg-validated-meta">Validated by {{ fact.validated_by_name|default:fact.validated.decided_by.username|player_name|default:"an editor" }}{% if fact.validated_at %} on {{ fact.validated_at|date:"j M Y" }}{% elif fact.validated.decided_at %} on {{ fact.validated.decided_at|date:"j M Y" }}{% endif %}.</span>
   </p>
   {% endif %}
   {% if done %}<p class="kg-done" role="status"{% if changed %} data-kg-changed{% endif %}>{{ done }}</p>{% endif %}
@@ -71,5 +71,5 @@
 
   {% include "beetles/includes/fact_comments.html" %}
   <template data-kg-tally="{{ fact.fact_id }}">{% with f=fact %}{% include "beetles/includes/fact_tally.html" %}{% endwith %}</template>
-  <template data-kg-validated="{{ fact.fact_id }}" data-validated="{% if fact.validated %}1{% else %}0{% endif %}" data-title="{% if fact.validated %}Validated by {{ fact.validated_by_name|default:fact.validated.decided_by.username|default:'an editor' }}{% if fact.validated_at %} on {{ fact.validated_at|date:'j M Y' }}{% elif fact.validated.decided_at %} on {{ fact.validated.decided_at|date:'j M Y' }}{% endif %}{% endif %}"></template>
+  <template data-kg-validated="{{ fact.fact_id }}" data-validated="{% if fact.validated %}1{% else %}0{% endif %}" data-title="{% if fact.validated %}Validated by {{ fact.validated_by_name|default:fact.validated.decided_by.username|player_name|default:'an editor' }}{% if fact.validated_at %} on {{ fact.validated_at|date:'j M Y' }}{% elif fact.validated.decided_at %} on {{ fact.validated.decided_at|date:'j M Y' }}{% endif %}{% endif %}"></template>
 </div>
