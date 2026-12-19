@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="{% static 'css/game_exit_modal.css' %}">
 <link rel="stylesheet" href="{% static 'css/flag_fact_modal.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_popups.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_progress_popover.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_shortcuts.css' %}">
 {% endblock %}
 
@@ -38,17 +39,21 @@
         <span id="fg-goal-text">{{ today_done }} today &middot; goal {{ today_goal }}</span>
         <i id="fg-goal-check" class="fi fi-rr-check fg-goal-check"{% if not goal_met %} hidden{% endif %} aria-hidden="true"></i>
       </span>
-      {% if available %}
-      <button type="button" id="fg-history-btn" data-testid="fg-history-btn"
-        data-info-dialog-open="fg-history-dialog" aria-haspopup="dialog" aria-controls="fg-history-dialog"
-        class="btn-secondary h-9 w-9 p-0 justify-center shrink-0 hit-area"
-        title="Reading stats and recent answers" aria-label="Reading stats and recent answers">
+      <button type="button" id="fg-history-btn" data-testid="fg-history-btn" data-pp-trigger
+        aria-haspopup="true" aria-expanded="false" aria-controls="progress-pop"
+        class="btn-secondary h-9 w-9 p-0 justify-center shrink-0 hit-area pp-trigger"
+        title="Session stats, unlocks &amp; reading history" aria-label="Session stats, unlocks and reading history">
         <i class="fi fi-rr-stats text-base leading-none" aria-hidden="true"></i>
+        <span id="progress-dot" class="pp-dot hidden" aria-hidden="true" data-testid="progress-dot"></span>
       </button>
-      {% endif %}
       {% include "beetles/includes/info_button.html" with dialog_id="fg-info-dialog" btn_id="fg-info-btn" testid="fg-info-btn" label="How Fact Check works" %}
     </div>
   </header>
+  {% if available %}
+  {% include "beetles/includes/game_progress_popover.html" with pp_chip=progress_chip pp_mode="fact" %}
+  {% else %}
+  {% include "beetles/includes/game_progress_popover.html" with pp_chip=progress_chip %}
+  {% endif %}
 
   <div class="fg-level-track" aria-hidden="true">
     <div id="fg-level-bar" class="fg-level-fill" data-testid="fg-level-bar" style="width:{{ level_pct }}%"></div>
@@ -87,24 +92,6 @@
       {% endif %}
     </div>
   </div>
-
-  {% if available %}
-  <dialog id="fg-history-dialog" class="page-info-dialog fg-history-dialog" data-testid="fg-history-dialog" aria-labelledby="fg-history-title">
-    <div class="page-info-head">
-      <h2 id="fg-history-title" class="page-info-title">Reading stats &amp; history</h2>
-      <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close">
-        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
-      </button>
-    </div>
-    <div class="page-info-body">
-      <section id="fg-reading" class="fg-reading">{% include "beetles/includes/fact_game_reading.html" %}</section>
-    </div>
-    <div class="page-info-foot fg-info-foot">
-      <a href="{% url 'game_report' %}" class="fg-link">Full report</a>
-      <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
-    </div>
-  </dialog>
-  {% endif %}
 
   <dialog id="fg-info-dialog" class="page-info-dialog" data-testid="fg-info-dialog" aria-labelledby="fg-info-title">
     <div class="page-info-head">
@@ -213,6 +200,7 @@
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
 {% if areas.game_flag %}<script src="{% static 'js/flag_fact_modal.js' %}"></script>{% endif %}
 <script src="{% static 'js/game_popups.js' %}"></script>
+<script src="{% static 'js/game_progress_popover.js' %}"></script>
 <script src="{% static 'js/game_shortcuts.js' %}"></script>
 {% if available %}<script src="{% static 'js/fact_game.js' %}"></script>{% endif %}
 {% endblock %}

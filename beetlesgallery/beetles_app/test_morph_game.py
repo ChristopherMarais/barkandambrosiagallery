@@ -1119,7 +1119,8 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
             'data-testid="mg-level-bar"',
             'data-testid="mg-goal-chip"',
             'data-testid="mg-history-btn"',
-            'data-testid="mg-history-dialog"',
+            'data-testid="progress-pop"',
+            'data-testid="mg-mode-stats-section"',
             'data-mg-preloaded="1"',
             "0 today &middot; goal 20",
         ):
@@ -1151,7 +1152,13 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         self.assertIn("stats", body_ans)
         self.assertIn("events", body_ans)
         self.assertIn("progress", body_ans)
-        self.assertEqual(set(body_ans["progress"]), {"today", "goal", "goal_met", "streak", "streak_step", "level_pct"})
+        self.assertEqual(
+            set(body_ans["progress"]),
+            {
+                "today", "goal", "goal_met", "streak", "streak_step", "level_pct",
+                "level", "level_name", "level_icon", "level_progress", "score", "next_at",
+            },
+        )
 
         # Also exercise Match the Beetle question + result rendering end-to-end
         res_match = self.client.post(reverse("morph_game_next"), {"submode": "match", "region": "thorax"})
@@ -1968,7 +1975,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         self.assertLess(idx_locate, idx_fact)
         self.assertLess(idx_fact, idx_pair)
 
-        # Stats partial inside #mg-history-dialog uses Verified checks + pts labels
+        # Stats partial inside #progress-pop uses Verified checks + pts labels
         row = MorphGameAnswer.objects.filter(player=self.player, choice="").latest("pk")
         if row.format == MorphGameAnswer.Format.CHECK_PHOTO:
             if row.shown.get("mode") == "pin_review":
@@ -1990,7 +1997,7 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         for token in (
             "prefetchNext", "consumeNext", "clearPrefetch", "AbortController", "loadDecoded",
             "MASH_GUARD_MS", "makeZoomable", "updateProgressBar", "setButtonBusy",
-            "scrollIntoView", "HAS_KEYBOARD", "mg-history-dialog", "Level ",
+            "scrollIntoView", "HAS_KEYBOARD", "GameProgressPopover", "Level ",
         ):
             self.assertIn(token, js_src)
         self.assertIn('\\u00b7 Level "', js_src)

@@ -4,8 +4,21 @@
   "use strict";
 
   var SESSION_KEY = "bag:game-session-since";
+  var SESSION_ACH_KEY = "bag:game-session-achievements";
   var MAX_SESSION_AGE_MS = 12 * 60 * 60 * 1000;
   var switchingMode = false;
+
+  function resetProgressPopover() {
+    if (window.GameProgressPopover && typeof window.GameProgressPopover.resetSession === "function") {
+      window.GameProgressPopover.resetSession();
+      return;
+    }
+    try {
+      window.sessionStorage.removeItem(SESSION_ACH_KEY);
+    } catch (_err) {
+      /* ignore */
+    }
+  }
 
   function readSessionSince() {
     var now = Date.now();
@@ -31,6 +44,7 @@
     } catch (_err) {
       /* ignore */
     }
+    resetProgressPopover();
     return currentSince;
   }
 
@@ -41,6 +55,7 @@
     } catch (_err) {
       /* ignore */
     }
+    resetProgressPopover();
   }
 
   window.GameSession = {

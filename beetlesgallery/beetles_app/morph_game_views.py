@@ -128,13 +128,21 @@ def _row_is_locked_pair(user, raw_id, info):
 
 def _progress_payload(prog):
     streak = int(prog.get("streak") or 0)
+    level = int(prog.get("level") or 1)
+    level_progress = float(prog.get("level_progress") or 0.0)
     return {
         "today": int(prog.get("today") or 0),
         "goal": int(prog.get("goal") or 0),
         "goal_met": bool(prog.get("goal_met")),
         "streak": streak,
         "streak_step": game_scale.streak_step(streak),
-        "level_pct": round(float(prog.get("level_progress") or 0.0) * 100),
+        "level": level,
+        "level_name": prog.get("level_name") or "",
+        "level_icon": game_levels.level_icon(level),
+        "level_progress": round(level_progress, 3),
+        "level_pct": round(level_progress * 100),
+        "score": prog.get("score") if prog.get("score") is not None else 0,
+        "next_at": prog.get("next_at"),
     }
 
 
@@ -374,6 +382,7 @@ def _render_page(request, *, forced_submode=None):
         "goal_met": prog_payload["goal_met"],
         "streak_days": prog_payload["streak"],
         "streak_step": prog_payload["streak_step"],
+        "progress_chip": prog_payload,
         "submode": submode,
         "region": region,
         "group": group,

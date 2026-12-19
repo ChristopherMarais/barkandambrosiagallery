@@ -3,7 +3,7 @@
 // monotonic generation + bounded img.decode() cache), single-tap toggleable pin placement (PAD = 0.25),
 // smooth pan & zoom (wheel, pinch, drag, resize re-clamp), lighting controls (card + lightbox), Morphology Picker
 // adaptive multi-select grids (4, 6, or 9 tiles), Focus modal synced with /game/api/prefs/ & /game/api/taxa/, Lightbox inspection,
-// on-demand morphology term definitions, in-game photo flagging, History stats modal, live goal/level bar,
+// on-demand morphology term definitions, in-game photo flagging, unified stats popover, live goal/level bar,
 // game_play.html keyboard shortcuts + desktop-only .kbd caps, live reward toasts, and fact flag submission.
 (function () {
     "use strict";
@@ -2123,8 +2123,6 @@
     var goalFlame = document.getElementById("mg-goal-flame");
     var goalText = document.getElementById("mg-goal-text");
     var levelBar = document.getElementById("mg-level-bar");
-    var historyBtn = document.getElementById("mg-history-btn");
-    var historyDialog = document.getElementById("mg-history-dialog");
     var lightbox = document.getElementById("mg-lightbox");
     var lightboxViewport = document.getElementById("mg-lightbox-viewport");
     var lightboxCanvas = document.getElementById("mg-lightbox-canvas");
@@ -2229,6 +2227,9 @@
         if (levelBar && typeof prog.level_pct === "number") {
             var pct = Math.max(0, Math.min(100, prog.level_pct));
             levelBar.style.width = pct + "%";
+        }
+        if (window.GameProgressPopover && typeof window.GameProgressPopover.update === "function") {
+            window.GameProgressPopover.update(prog);
         }
     }
 
@@ -2437,43 +2438,6 @@
         });
     }
 
-    function openHistoryDialog() {
-        if (!historyDialog) {
-            return;
-        }
-        if (typeof historyDialog.showModal === "function") {
-            if (!historyDialog.open) {
-                historyDialog.showModal();
-            }
-        } else {
-            historyDialog.setAttribute("open", "");
-        }
-    }
-
-    function closeHistoryDialog() {
-        if (!historyDialog) {
-            return;
-        }
-        if (typeof historyDialog.close === "function" && historyDialog.open) {
-            historyDialog.close();
-        } else {
-            historyDialog.removeAttribute("open");
-        }
-    }
-
-    if (historyBtn && historyDialog) {
-        historyBtn.addEventListener("click", openHistoryDialog);
-        var histClose = document.getElementById("mg-history-close");
-        var histCloseBtn = document.getElementById("mg-history-close-btn");
-        if (histClose) histClose.addEventListener("click", closeHistoryDialog);
-        if (histCloseBtn) histCloseBtn.addEventListener("click", closeHistoryDialog);
-        historyDialog.addEventListener("click", function (event) {
-            if (event.target === historyDialog) {
-                closeHistoryDialog();
-            }
-        });
-    }
-
     function readCardTerms(scopeEl) {
         return readCardTermsFrom(scopeEl || card);
     }
@@ -2618,6 +2582,9 @@
     function showEvents(events) {
         if (!Array.isArray(events) || !events.length) {
             return;
+        }
+        if (window.GameProgressPopover && typeof window.GameProgressPopover.recordEvents === "function") {
+            window.GameProgressPopover.recordEvents(events);
         }
         if (window.GamePopups) {
             window.GamePopups.showAll(events, { container: toasts });
@@ -2868,6 +2835,18 @@
         }
         post(form, extra).then(function (body) {
             if (body.ok) {
+                if (
+                    form.getAttribute
+                    && form.getAttribute("data-mg") === "answer"
+                    && window.GameProgressPopover
+                    && typeof window.GameProgressPopover.recordAnswer === "function"
+                ) {
+                    if (body.progress) {
+                        window.GameProgressPopover.recordAnswer(true);
+                    } else if (extra && extra.pick === "skip") {
+                        window.GameProgressPopover.recordAnswer(false);
+                    }
+                }
                 done(body);
             } else {
                 fail(form, body.error, body.status >= 500 ? retry : null);
@@ -3361,9 +3340,9 @@
                 closePreviousDialog();
                 return;
             }
-            if (historyDialog && historyDialog.open) {
+            if (window.GameProgressPopover && typeof window.GameProgressPopover.isOpen === "function" && window.GameProgressPopover.isOpen()) {
                 event.preventDefault();
-                closeHistoryDialog();
+                window.GameProgressPopover.close();
                 return;
             }
             if (focusDlg && focusDlg.open) {

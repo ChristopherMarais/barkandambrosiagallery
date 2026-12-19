@@ -913,6 +913,9 @@
             var pct = Math.max(0, Math.min(100, prog.level_pct));
             levelBar.style.width = pct + "%";
         }
+        if (window.GameProgressPopover && typeof window.GameProgressPopover.update === "function") {
+            window.GameProgressPopover.update(prog);
+        }
     }
 
     function csrfToken() {
@@ -995,6 +998,9 @@
     function showEvents(events) {
         if (!Array.isArray(events) || !events.length) {
             return;
+        }
+        if (window.GameProgressPopover && typeof window.GameProgressPopover.recordEvents === "function") {
+            window.GameProgressPopover.recordEvents(events);
         }
         if (window.GamePopups) {
             window.GamePopups.showAll(events, { container: toasts });
@@ -1308,6 +1314,19 @@
         }
         post(form, extra).then(function (body) {
             if (body.ok) {
+                if (
+                    form
+                    && form.getAttribute
+                    && form.getAttribute("data-fg") === "answer"
+                    && window.GameProgressPopover
+                    && typeof window.GameProgressPopover.recordAnswer === "function"
+                ) {
+                    if (body.progress) {
+                        window.GameProgressPopover.recordAnswer(true);
+                    } else if (extra && (extra.pick === "skip" || extra.pick === "no_access")) {
+                        window.GameProgressPopover.recordAnswer(false);
+                    }
+                }
                 done(body);
             } else if (body.requires_source) {
                 remindOpenSource(form);
@@ -1526,6 +1545,11 @@
                 } else {
                     openDialog.removeAttribute("open");
                 }
+                return;
+            }
+            if (window.GameProgressPopover && typeof window.GameProgressPopover.isOpen === "function" && window.GameProgressPopover.isOpen()) {
+                event.preventDefault();
+                window.GameProgressPopover.close();
                 return;
             }
             if (!event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target)) {
