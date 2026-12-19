@@ -176,7 +176,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
               {% endif %}
               {% if is_pin_review and review_pins %}
               {% for p in review_pins %}
-              <span class="mg-review-pin mg-review-pin--result{% if p.is_chosen %} is-selected{% if pin_hit is True %} is-hit{% elif pin_hit is False %} is-miss{% endif %}{% elif p.is_target %} is-target{% endif %}"
+              <span class="mg-review-pin mg-review-pin--result{% if p.is_chosen %} is-selected{% if p.is_hit is True %} is-hit{% elif p.is_hit is False %} is-miss{% elif p.is_hit is None and pin_hit is True %} is-hit{% elif p.is_hit is None and pin_hit is False %} is-miss{% endif %}{% elif p.is_target %} is-target{% endif %}"
                 data-mg="result-pin"
                 data-slot="{{ p.slot }}"
                 data-roi-x="{{ p.x }}"
@@ -220,7 +220,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
         {% if user_pin and user_pin.x is not None %}
         <span class="mg-legend-item">
           <span class="mg-legend-dot {% if pin_hit is True %}mg-legend-dot--hit{% elif pin_hit is False %}mg-legend-dot--miss{% else %}mg-legend-dot--user{% endif %}"></span>
-          <span>{% if is_pin_review %}Your choice{% else %}Your pin{% endif %}</span>
+          <span>{% if is_pin_review %}{% if chosen_slots|length > 1 %}Your choices{% else %}Your choice{% endif %}{% else %}Your pin{% endif %}</span>
         </span>
         {% endif %}
         {% if consensus_pin and not consensus_pin.not_visible and consensus_pin.x is not None %}
@@ -263,7 +263,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
       {% elif is_pin_review %}
         {% if picked_label %}
         <dl class="mg-summary-box" data-testid="mg-result-summary">
-          <div class="mg-summary-row"><dt>Your choice</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
+          <div class="mg-summary-row"><dt>{% if chosen_slots|length > 1 %}Your choices{% else %}Your choice{% endif %}</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
         </dl>
         {% endif %}
       {% elif not is_pin_only %}

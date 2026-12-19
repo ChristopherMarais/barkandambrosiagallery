@@ -334,17 +334,13 @@ def score_answer(row, consensus=None, *, consensus_map=None):
         if row.choice == rules.SKIP:
             return rules.ScoreOutcome(None, None, 0.0, None)
         review_pins = shown.get("review_pins") or []
-        chosen_slot = shown.get("chosen_slot")
-        if chosen_slot is None:
-            picked_str = (row.picked or "").strip().lower()
-            if picked_str.startswith("pin_slot:"):
-                tok = picked_str[9:].strip()
-                if tok.isdigit():
-                    chosen_slot = int(tok)
-            elif picked_str.isdigit():
-                chosen_slot = int(picked_str)
+        chosen_slots = rules.parse_review_slot_picks(shown.get("chosen_slots"))
+        if not chosen_slots and shown.get("chosen_slot") is not None:
+            chosen_slots = rules.parse_review_slot_picks(shown.get("chosen_slot"))
+        if not chosen_slots:
+            chosen_slots = rules.parse_review_slot_picks(row.picked)
         return rules.score_pin_review(
-            chosen_slot,
+            chosen_slots,
             review_pins,
             row.body_part,
             state,
