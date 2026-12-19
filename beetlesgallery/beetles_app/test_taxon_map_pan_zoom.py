@@ -134,16 +134,19 @@ class TaxonMapPanZoomTemplateTests(KnowledgeCase):
             self.assertNotIn("mt-", icon_cls)
 
     def test_species_page_and_panel_render_pan_zoom_map_with_clickable_countries(self):
-        for query in ({}, {"panel": "1"}):
-            with self.subTest(query=query):
-                resp = self.page("T-1", **query)
-                self.assertEqual(resp.status_code, 200)
-                parsed = _parse_map(resp.content.decode("utf-8"))
-                self._assert_controls_markup(parsed)
-                fact_uses = [u for u in parsed.uses if u.get("data-fact") == "f4"]
-                self.assertEqual(len(fact_uses), 1)
-                self.assertIn("world.svg#MX", fact_uses[0].get("href", ""))
-                self.assertIn("Recorded", "".join(parsed.figcaption_text))
+        self.assertRedirects(
+            self.client.get(reverse("species_page", args=["T-1"])),
+            f"{reverse('taxonomy_browser')}?species=T-1",
+            fetch_redirect_response=False,
+        )
+        resp = self.page("T-1", panel="1")
+        self.assertEqual(resp.status_code, 200)
+        parsed = _parse_map(resp.content.decode("utf-8"))
+        self._assert_controls_markup(parsed)
+        fact_uses = [u for u in parsed.uses if u.get("data-fact") == "f4"]
+        self.assertEqual(len(fact_uses), 1)
+        self.assertIn("world.svg#MX", fact_uses[0].get("href", ""))
+        self.assertIn("Recorded", "".join(parsed.figcaption_text))
 
     def test_group_page_and_panel_render_pan_zoom_map_with_species_legend(self):
         for rank, name in (("genus", "Testus"), ("tribe", "Testini"), ("subfamily", "Scolytinae")):

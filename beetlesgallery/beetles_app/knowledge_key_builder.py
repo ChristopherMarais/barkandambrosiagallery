@@ -2549,6 +2549,7 @@ def serialize_couplet(split):
 
 
 def _species_summary(rec):
+    browser_url = f"{reverse('taxonomy_browser')}?{urlencode({'species': rec.species_id})}"
     return {
         "species_id": rec.species_id,
         "subject": rec.subject,
@@ -2558,8 +2559,8 @@ def _species_summary(rec):
         "tribe": rec.tribe,
         "subfamily": rec.subfamily,
         "key_count": rec.key_count,
-        "species_url": reverse("species_page", args=[rec.species_id]),
-        "browser_url": f"{reverse('taxonomy_browser')}?{urlencode({'species': rec.species_id})}",
+        "species_url": browser_url,
+        "browser_url": browser_url,
     }
 
 

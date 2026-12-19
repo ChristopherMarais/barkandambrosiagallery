@@ -45,22 +45,30 @@ class TabsCase(EditCase):
 
 class WhoSeesTheTabsTests(TabsCase):
     def test_an_ordinary_account_reads_and_has_no_strip(self):
-        for url in (self.browser, self.species, self.genus, self.updates):
+        for url in (self.browser, self.genus, self.updates):
             self.assertEqual(self.tabs(url), ({}, []), url)   # one tab left: no strip
             self.assertEqual(self.tabs(url, edit=1), ({}, []), url)
+        self.assertRedirects(self.client.get(self.species), self.at[self.species], fetch_redirect_response=False)
+        self.assertRedirects(self.client.get(self.species, {"edit": 1}), self.at[self.species], fetch_redirect_response=False)
 
     def test_another_tab_of_the_section_does_not_bring_edit(self):
         AreaGrant.objects.create(user=self.user, area="bulk_facts")
-        for url in (self.browser, self.species, self.updates):
+        for url in (self.browser, self.updates):
             links, current = self.tabs(url, edit=1)
             self.assertEqual((sorted(links), current), (["browse", "data"], ["browse"]), url)
+        self.assertRedirects(self.client.get(self.species, {"edit": 1}), self.at[self.species], fetch_redirect_response=False)
 
     def test_an_editor_has_both_and_edit_tab_always_opens_taxonomy_edit(self):
         self.as_editor()
-        for url in (self.species, self.genus):
-            there = {"browse": self.at[url], "edit": self.edit_tab}
-            self.assertEqual(self.tabs(url), (there, ["browse"]))
-            self.assertEqual(self.tabs(url, edit=1), (there, ["browse"]))
+        self.assertRedirects(self.client.get(self.species), self.at[self.species], fetch_redirect_response=False)
+        self.assertRedirects(
+            self.client.get(self.species, {"edit": 1}),
+            f"{self.edit_tab}?species=T-1",
+            fetch_redirect_response=False,
+        )
+        there = {"browse": self.at[self.genus], "edit": self.edit_tab}
+        self.assertEqual(self.tabs(self.genus), (there, ["browse"]))
+        self.assertEqual(self.tabs(self.genus, edit=1), (there, ["browse"]))
 
     def test_for_the_browser_the_edit_side_is_the_dedicated_edit_tab(self):
         self.as_editor()
@@ -79,14 +87,16 @@ class ReadingTests(TabsCase):
     def test_it_has_nothing_that_updates_a_fact_for_an_editor_either(self):
         for who in (None, self.as_editor):
             if who: who()
-            for url in (self.species, self.genus):
-                self.assertEqual(self.has(url, *ON_PAGE, 'data-testid="open-group"'), [], url)
+            self.assertEqual(self.has(self.species, *ON_PAGE, 'data-testid="open-group"', panel=1), [])
+            self.assertEqual(self.has(self.genus, *ON_PAGE, 'data-testid="open-group"'), [])
             self.assertEqual(self.has(self.popup, *IN_POPUP), [])
 
     def test_it_keeps_what_everyone_reads_and_says(self):
-        html = self.client.get(self.species).content.decode()
+        html = self.client.get(self.genus).content.decode()
         for kept in ('data-testid="facts-csv"', 'data-testid="changes-link"', "flag it for review"):
             self.assertIn(kept, html)
+        sp_panel = self.client.get(self.species, {"panel": 1}).content.decode()
+        self.assertIn("Flag this fact for editor review", sp_panel)
         self.assertEqual(self.has(self.popup, 'data-testid="flag-review"', 'data-testid="flag-fact-btn"', "Pinus radiata"),
                          ['data-testid="flag-review"', 'data-testid="flag-fact-btn"', "Pinus radiata"])
         self.assertEqual(self.has(self.popup, 'data-testid="comments"', "✓ Agree"), [])
@@ -102,7 +112,8 @@ class ReadingTests(TabsCase):
 class EditTests(TabsCase):
     def test_an_editor_gets_everything_that_updates_a_fact(self):
         self.as_editor()
-        self.assertEqual(self.has(self.species, *ON_PAGE, edit=1), list(ON_PAGE))
+        self.assertEqual(self.has(self.species, 'class="kg-add"', 'data-testid="add-fact"', panel=1, edit=1),
+                         ['class="kg-add"', 'data-testid="add-fact"'])
         self.assertEqual(self.has(self.genus, 'data-kg-edit', 'data-testid="add-fact"', edit=1),
                          ['data-kg-edit', 'data-testid="add-fact"'])
         self.assertNotIn('data-testid="open-group"', self.client.get(self.genus, {"edit": 1}).content.decode())
@@ -110,8 +121,8 @@ class EditTests(TabsCase):
         self.assertContains(self.client.get(self.updates), "data-kg-edit")
 
     def test_the_address_alone_gives_it_to_nobody(self):
-        for url in (self.species, self.genus):
-            self.assertEqual(self.has(url, *ON_PAGE, 'data-testid="open-group"', edit=1), [], url)
+        self.assertEqual(self.has(self.species, *ON_PAGE, 'data-testid="open-group"', panel=1, edit=1), [])
+        self.assertEqual(self.has(self.genus, *ON_PAGE, 'data-testid="open-group"', edit=1), [])
         self.assertEqual(self.has(self.popup, *IN_POPUP, edit=1), [])
         self.assertNotContains(self.client.get(self.updates), "data-kg-edit")
 

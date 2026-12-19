@@ -157,11 +157,6 @@
     return spId ? "/taxonomy/?species=" + encodeURIComponent(spId) : "/taxonomy/";
   }
 
-  function speciesPageHref(sp) {
-    var spId = sp && sp.species_id ? String(sp.species_id) : "";
-    return spId ? "/taxonomy/species/" + encodeURIComponent(spId) + "/" : "/taxonomy/";
-  }
-
   function setLoading(isLoading) {
     var active = Boolean(isLoading);
     if (els.loading) {
@@ -980,11 +975,6 @@
       browserLink.href = speciesBrowserHref(topMatch);
       browserLink.textContent = "Taxonomy browser";
       links.appendChild(browserLink);
-
-      var pageLink = el("a", "btn-secondary");
-      pageLink.href = speciesPageHref(topMatch);
-      pageLink.textContent = "Species page";
-      links.appendChild(pageLink);
 
       if (obsList.length > 0) {
         var resetBtn = el("button", "btn-secondary", "Reset");

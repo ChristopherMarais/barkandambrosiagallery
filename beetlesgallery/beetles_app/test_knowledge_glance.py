@@ -498,7 +498,11 @@ class GlancePageTests(KnowledgeCase):
     def test_the_panel_leaves_the_photos_to_the_taxonomy_browser(self):
         self.load()
         self.photo(self.one, "unus")
-        self.assertContains(self.page(), 'data-testid="taxon-images"')
+        self.assertRedirects(
+            self.client.get(reverse("species_page", args=["T-1"])),
+            f"{reverse('taxonomy_browser')}?species=T-1",
+            fetch_redirect_response=False,
+        )
         panel = self.page(panel=1)
         self.assertContains(panel, 'data-testid="glance"')
         self.assertNotContains(panel, 'data-testid="taxon-images"')
@@ -823,9 +827,10 @@ class GoToTests(KnowledgeCase):
         make_taxon("T-3", scientific_name="Testus sp. undetermined", genus="Testus", tribe="Testini", subfamily="Scolytinae")
         make_taxon("T-4", scientific_name="Testini sp. undetermined", genus="Testini", tribe="Testini", subfamily="Scolytinae")
         make_taxon("T-5", scientific_name="Zetus unus", genus="Zetus", tribe="Testini", subfamily="Scolytinae")
+        t1_browser = f"{reverse('taxonomy_browser')}?species=T-1"
         page = self.page("T-2")
         self.assertEqual((page.context["before"], page.context["after"]),
-                         (None, {"name": "Testus unus", "link": reverse("species_page", args=["T-1"])}))
+                         (None, {"name": "Testus unus", "link": t1_browser}))
         self.assertIsNone(self.page("T-1").context["after"])
         genus = self.client.get(reverse("group_page", args=["genus", "Testus"]))
         self.assertEqual((genus.context["before"], genus.context["after"]["name"]), (None, "Zetus"))
@@ -834,19 +839,21 @@ class GoToTests(KnowledgeCase):
         self.assertEqual(self.page("T-3").status_code, 200)
 
     def test_the_search_box_finds_groups_species_and_old_names(self):
+        t1_browser = f"{reverse('taxonomy_browser')}?species=T-1"
         self.assertEqual(self.names("test"), ["Testini", "Testus", "Testus duo", "Testus unus"])
         self.assertEqual(self.names("testus"), ["Testus", "Testus duo", "Testus unus"])
         self.assertEqual(self.names("unu"), ["Testus unus"])
-        self.assertEqual(knowledge.find("priscus"), [{"name": "Testus unus", "link": reverse("species_page", args=["T-1"]),
+        self.assertEqual(knowledge.find("priscus"), [{"name": "Testus unus", "link": t1_browser,
                                                       "note": "described as Bostrichus priscus", "italic": True}])
         self.assertEqual((self.names("t"), self.names("nothing")), ([], []))
 
     def test_suggestions_and_enter(self):
         url = reverse("taxon_find")
+        t1_browser = f"{reverse('taxonomy_browser')}?species=T-1"
         found = self.client.get(url, {"q": "unu", "list": 1})
-        self.assertContains(found, reverse("species_page", args=["T-1"]))
+        self.assertContains(found, t1_browser)
         self.assertContains(self.client.get(url, {"q": "<b>", "list": 1}), "Nothing found for “&lt;b&gt;”")
-        self.assertRedirects(self.client.get(url, {"q": "unu"}), reverse("species_page", args=["T-1"]), fetch_redirect_response=False)
+        self.assertRedirects(self.client.get(url, {"q": "unu"}), t1_browser, fetch_redirect_response=False)
         self.assertRedirects(self.client.get(url, {"q": "nothing"}), reverse("taxonomy_browser"), fetch_redirect_response=False)
         self.client.logout()
         self.assertRedirects(self.client.get(url), f"{reverse('login')}?next={url}", fetch_redirect_response=False)

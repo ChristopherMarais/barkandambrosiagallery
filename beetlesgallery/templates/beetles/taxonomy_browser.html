@@ -1041,7 +1041,7 @@
     var sp = params.get("species");
     if (sp) return { rank: "species", target: sp };
     var deepRank = null, deepName = null;
-    ["subfamily", "tribe", "genus"].forEach(function (level) {
+    ["subfamily", "tribe", "subtribe", "genus"].forEach(function (level) {
       var val = params.get(level);
       if (val) { deepRank = level; deepName = val; }
     });
@@ -1069,7 +1069,7 @@
         });
       } else {
         var cur = new URLSearchParams(window.location.search);
-        ["subfamily", "tribe", "genus"].forEach(function (level) {
+        ["subfamily", "tribe", "subtribe", "genus"].forEach(function (level) {
           if (level === rank) return;
           var existing = cur.get(level);
           if (existing) url.searchParams.set(level, existing);
@@ -1086,6 +1086,7 @@
     var navState = { taxNav: true, rank: rank || null, target: target || null };
     var currentPath = window.location.pathname + window.location.search;
     if (_historyMode === "replace") {
+      if (window.location.hash && url === currentPath) url = url + window.location.hash;
       history.replaceState(navState, "", url);
     } else if (url !== currentPath) {
       history.pushState(navState, "", url);
@@ -1110,6 +1111,9 @@
     var url = buildTaxonBrowserUrl(parsed.rank, parsed.target);
     var state = { taxSpecies: speciesId, taxNav: true, rank: parsed.rank, target: parsed.target };
     if (_historyMode === "replace") {
+      if (window.location.hash && url === (window.location.pathname + window.location.search)) {
+        url = url + window.location.hash;
+      }
       history.replaceState(state, "", url);
     } else if (alreadyOpen || (history.state && history.state.taxSpecies)) {
       if (url !== (window.location.pathname + window.location.search)) {
@@ -2065,7 +2069,7 @@
     var params = new URLSearchParams(window.location.search);
     if (params.get("species")) return;
     var scope = rootEl, target = null;
-    ["subfamily", "tribe", "genus"].forEach(function (level) {
+    ["subfamily", "tribe", "subtribe", "genus"].forEach(function (level) {
       var name = params.get(level);
       if (!name || !scope) return;
       var found = Array.prototype.find.call(scope.querySelectorAll('li.tree-branch[data-level="' + level + '"]'),
@@ -2117,7 +2121,7 @@
       return;
     }
     var deepRank = null, deepName = null;
-    ["subfamily", "tribe", "genus"].forEach(function (level) {
+    ["subfamily", "tribe", "subtribe", "genus"].forEach(function (level) {
       var val = params.get(level);
       if (val) { deepRank = level; deepName = val; }
     });

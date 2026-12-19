@@ -88,6 +88,18 @@ def _no_store_fragment(response):
 def species_page(request, species_id):
     mode = editing(request)   # worked out here, not read back from the sections: without a release there are none
     is_panel = bool(request.GET.get("panel"))
+    if not is_panel:
+        get_object_or_404(Taxon, valid_species_id=species_id)
+        params = [("species", species_id)]
+        if mode:
+            for key in ("flagged", "contentious"):
+                val = (request.GET.get(key) or "").strip().lower()
+                if val in ("1", "true", "yes"):
+                    params.append((key, "1"))
+            target = reverse("taxonomy_edit")
+        else:
+            target = reverse("taxonomy_browser")
+        return redirect(f"{target}?{urlencode(params)}")
     if not mode:
         base = taxonomy_cache.get_species_panel_data(species_id)
         context = taxonomy_cache.overlay_user_votes(base, request.user, knowledge.species_subject(species_id))
@@ -109,25 +121,13 @@ def species_page(request, species_id):
         context["above"] = [(rank, getattr(taxon, rank)) for rank in ("subfamily", "tribe", "genus") if getattr(taxon, rank)]
         context["before"], context["after"] = knowledge.beside("species", "", taxon)
     contentious_filter = (request.GET.get("contentious") or "").strip().lower() in ("1", "true", "yes")
-    if is_panel:
-        return _no_store_fragment(
-            render(
-                request,
-                "beetles/includes/taxon_facts.html",
-                {**context, "panel": True, "contentious_filter": contentious_filter},
-            )
+    return _no_store_fragment(
+        render(
+            request,
+            "beetles/includes/taxon_facts.html",
+            {**context, "panel": True, "contentious_filter": contentious_filter},
         )
-    response = render(
-        request,
-        "beetles/taxon_page.html",
-        {
-            **context,
-            "contentious_filter": contentious_filter,
-            **tabs_of(reverse("species_page", args=[species_id]), mode, context["tree"]),
-        },
     )
-    patch_vary_headers(response, ("X-Requested-With",))
-    return response
 
 
 @area_required(TAXONOMY_BROWSE)

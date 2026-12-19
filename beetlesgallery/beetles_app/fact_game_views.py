@@ -33,8 +33,8 @@ _SAFE_REFUSED = {
     "Please answer first.": "Please answer first.",
     "There is no fact to flag here.": "There is no fact to flag here.",
     "You already flagged this fact.": "You already flagged this fact.",
-    "Your flags are not sent just now. You can still question the fact on its species page.": (
-        "Your flags are not sent just now. You can still question the fact on its species page."
+    "Your flags are not sent just now. You can still question the fact in the Taxonomy browser.": (
+        "Your flags are not sent just now. You can still question the fact in the Taxonomy browser."
     ),
     "Please say why you are flagging this fact.": "Please say why you are flagging this fact.",
     "Please explain it in a note.": "Please explain it in a note.",

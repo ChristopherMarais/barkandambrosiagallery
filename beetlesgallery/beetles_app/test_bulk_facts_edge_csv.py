@@ -265,9 +265,9 @@ class EdgeCsvLoaderTests(PageBehaviourCase):
         self.assertIn("shared", kt_genus.glance)
         self.assertIn("hosts", kt_genus.glance["shared"])
 
-        # Taxonomy Browser immediately renders uploaded facts on species & genus pages
+        # Taxonomy Browser immediately renders uploaded facts on species & genus panels
         self.client.force_login(self.user)
-        sp_resp = self.client.get(reverse("species_page", args=["T-1"]))
+        sp_resp = self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"})
         self.assertContains(sp_resp, "Pinus alpha")
         self.assertContains(sp_resp, "Key to Testus")
 

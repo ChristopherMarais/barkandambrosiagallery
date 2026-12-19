@@ -113,13 +113,16 @@ class BackButtonCssProtectionTests(KnowledgeCase):
                 self.assertEqual(resp.get("Cache-Control"), "private, no-store")
                 self.assertIn("x-requested-with", resp.get("Vary", "").lower())
 
-        # Full standalone pages keep style.css and Vary: X-Requested-With
-        for url in (reverse("species_page", args=["T-1"]), reverse("group_page", args=["genus", "Testus"])):
-            with self.subTest(full_url=url):
-                resp = self.client.get(url)
-                self.assertEqual(resp.status_code, 200)
-                self.assertIn("style.css", resp.content.decode())
-                self.assertIn("x-requested-with", resp.get("Vary", "").lower())
+        # Standalone legacy species URL redirects to Taxonomy Browser; group page keeps style.css and Vary
+        self.assertRedirects(
+            self.client.get(reverse("species_page", args=["T-1"])),
+            f"{reverse('taxonomy_browser')}?species=T-1",
+            fetch_redirect_response=False,
+        )
+        grp_resp = self.client.get(reverse("group_page", args=["genus", "Testus"]))
+        self.assertEqual(grp_resp.status_code, 200)
+        self.assertIn("style.css", grp_resp.content.decode())
+        self.assertIn("x-requested-with", grp_resp.get("Vary", "").lower())
 
     def test_image_browser_js_uses_partial_param_strips_it_from_history_and_handles_pageshow(self):
         self.client.force_login(self.user)
@@ -377,10 +380,11 @@ class TaxonomyCsrfAndUserIsolationTests(KnowledgeCase):
         client_ed.force_login(self.editor)
 
         sp_url = reverse("species_page", args=["T-1"])
+        browser_url = f"{reverse('taxonomy_browser')}?species=T-1"
 
         # Full pages have distinct per-session CSRF tokens
-        full_a = client_a.get(sp_url)
-        full_b = client_b.get(sp_url)
+        full_a = client_a.get(browser_url)
+        full_b = client_b.get(browser_url)
         self.assertEqual(full_a.status_code, 200)
         self.assertEqual(full_b.status_code, 200)
         tok_a = _CSRF_META_RE.search(full_a.content.decode())

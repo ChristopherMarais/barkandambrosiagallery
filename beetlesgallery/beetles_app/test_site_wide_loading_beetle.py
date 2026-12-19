@@ -125,7 +125,7 @@ class SiteWideRenderedRouteFaviconTests(PageBehaviourCase):
             ("taxonomy", reverse("taxonomy_browser")),
             ("taxonomy_edit", reverse("taxonomy_edit")),
             ("taxonomy_data", reverse("taxonomy_data")),
-            ("species_page", reverse("species_page", args=[taxon.valid_species_id])),
+            ("taxonomy_species_focus", f"{reverse('taxonomy_browser')}?species={taxon.valid_species_id}"),
             ("classify", reverse("tool_classify")),
             ("key", reverse("ai_key")),
             ("annotate", reverse("tool_annotate")),
