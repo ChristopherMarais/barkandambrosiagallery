@@ -386,7 +386,8 @@ class PageTests(ReadingCase):
             "css/fact_game.css", "js/fact_game.js", 'id="fg-card"', 'id="fg-toasts"',
             'data-testid="fg-header"', 'data-testid="fg-exit"', f'href="{reverse("game_home")}"',
             'data-testid="fg-level-bar"', 'data-testid="fg-goal-chip"', "0 today &middot; goal 20",
-            'data-testid="fg-history-btn"', 'data-testid="fg-history-dialog"',
+            'data-testid="fg-history-btn"', 'data-testid="progress-pop"',
+            'data-testid="fg-mode-stats-section"',
             'data-fg-preloaded="1"', 'data-testid="fg-question"',
             'data-testid="fg-focus-btn"', 'data-testid="fg-focus-dialog"',
             'data-testid="fg-info-btn"', 'data-testid="fg-info-dialog"',
@@ -695,7 +696,7 @@ class PageTests(ReadingCase):
             '<kbd class="kbd" aria-hidden="true">Esc</kbd>',
             "Keyboard shortcuts",
             'include "beetles/includes/game_shortcuts_content.html"',
-            "fg-history-dialog",
+            'include "beetles/includes/game_progress_popover.html"',
         ):
             self.assertIn(cap, tpl)
         for cap in ('<kbd class="kbd" aria-hidden="true">O</kbd>', '<kbd class="kbd" aria-hidden="true">Enter</kbd>', '<kbd class="kbd" aria-hidden="true">X</kbd>'):
@@ -726,7 +727,13 @@ class PageTests(ReadingCase):
         pick = f"opt:{cand}" if row.shown.get("style") == "mcq" and cand is not None else "none"
         resp = self.client.post(reverse("fact_game_answer"), {"id": row.pk, "pick": pick}).json()
         self.assertIn("progress", resp)
-        self.assertEqual(set(resp["progress"]), {"today", "goal", "goal_met", "level_pct", "streak", "streak_step"})
+        self.assertEqual(
+            set(resp["progress"]),
+            {
+                "today", "goal", "goal_met", "level_pct", "streak", "streak_step",
+                "level", "level_name", "level_icon", "level_progress", "score", "next_at",
+            },
+        )
 
     def test_routine_next_does_not_wipe_game_preference_and_level_gate_blocks_when_defined(self):
         from beetlesgallery.beetles_app import game_levels

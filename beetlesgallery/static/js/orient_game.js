@@ -456,6 +456,9 @@
       const track = levelBar.parentElement;
       if (track) track.setAttribute("aria-valuenow", String(pct));
     }
+    if (window.GameProgressPopover && typeof window.GameProgressPopover.update === "function") {
+      window.GameProgressPopover.update(chip);
+    }
   }
 
   function showToast(ev, delay) {
@@ -465,6 +468,9 @@
 
   function showEvents(events) {
     if (!Array.isArray(events) || !events.length) return;
+    if (window.GameProgressPopover && typeof window.GameProgressPopover.recordEvents === "function") {
+      window.GameProgressPopover.recordEvents(events);
+    }
     if (window.GamePopups) {
       window.GamePopups.showAll(events, { container: toastsEl });
     }
@@ -838,6 +844,9 @@
         showInlineError((res.data && res.data.error) || "Could not record your answer. Please try again.");
         return;
       }
+      if (window.GameProgressPopover && typeof window.GameProgressPopover.recordAnswer === "function") {
+        window.GameProgressPopover.recordAnswer(!res.data.skipped);
+      }
       if (res.data.chip) updateChip(res.data.chip);
       if (window.GameConfetti) {
         if (res.data.celebrate) {
@@ -1189,6 +1198,11 @@
       if (openDialog) {
         e.preventDefault();
         openDialog.close();
+        return;
+      }
+      if (window.GameProgressPopover && typeof window.GameProgressPopover.isOpen === "function" && window.GameProgressPopover.isOpen()) {
+        e.preventDefault();
+        window.GameProgressPopover.close();
         return;
       }
       const root = activeRoot();

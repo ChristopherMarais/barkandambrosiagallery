@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">
 <link rel="stylesheet" href="{% static 'css/flag_fact_modal.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_popups.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_progress_popover.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_shortcuts.css' %}">
 <style>
   /* The game is one fixed screen: header, photos, answer panel. Nothing moves between beetles, so the buttons are
@@ -709,38 +710,6 @@
     #actions { gap: 0.375rem; }
     #actions button { font-size: 0.9375rem; padding: 0 0.375rem; gap: 0.3rem; }
   }
-
-  /* Session stats popover (#progress-pop): clear one-word metric labels + unlocks/badges earned this session */
-  #progress-btn { position: relative; }
-  #progress-dot { position: absolute; top: 0.4rem; right: 0.4rem; width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: #16a34a; box-shadow: 0 0 0 2px #fff; pointer-events: none; }
-  #progress-dot.hidden { display: none; }
-  #progress-pop { width: min(19.5rem, calc(100vw - 1rem)); max-height: min(74vh, 30rem); overflow-y: auto; }
-  .pp-level-box { display: flex; flex-direction: column; gap: 0.45rem; }
-  #progress-pop #level-chip { width: 100%; height: auto; min-height: 2rem; padding: 0.375rem 0.625rem; justify-content: space-between; flex-wrap: wrap; row-gap: 0.15rem; }
-  .pp-level-left { display: inline-flex; align-items: center; gap: 0.35rem; color: #111827; }
-  .pp-level-pts { font-weight: 600; color: #4b5563; }
-  .pp-bar-row { display: flex; align-items: center; gap: 0.45rem; font-size: 0.6875rem; font-weight: 600; color: #6b7280; }
-  .pp-bar-track { flex: 1 1 0; height: 0.375rem; border-radius: 9999px; background: #e5e7eb; overflow: hidden; }
-  .pp-bar-fill { height: 100%; border-radius: 9999px; background: #374151; transition: width 0.4s ease; }
-  .pp-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.375rem; }
-  .pp-metric { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0.45rem 0.25rem; border-radius: 0.625rem; background: #f9fafb; border: 1px solid #f3f4f6; text-align: center; }
-  .pp-metric-k { font-size: 0.625rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; line-height: 1.2; }
-  .pp-metric-v { font-size: 0.875rem; font-weight: 700; color: #111827; line-height: 1.25; margin-top: 0.1rem; font-variant-numeric: tabular-nums; }
-  .pp-metric-u { font-size: 0.6875rem; color: #6b7280; line-height: 1.2; }
-  .pp-combo-note { font-weight: 500; opacity: 0.8; margin-left: 0.15rem; }
-  .pp-ach-section { border-top: 1px solid #e5e7eb; padding-top: 0.55rem; margin-top: 0.1rem; }
-  .pp-ach-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.4rem; font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #4b5563; }
-  .pp-ach-count { display: inline-flex; align-items: center; justify-content: center; min-width: 1.25rem; height: 1.15rem; padding: 0 0.35rem; border-radius: 9999px; background: #e5e7eb; color: #1f2937; font-size: 0.6875rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .pp-ach-count.hidden { display: none; }
-  .pp-ach-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; max-height: 11.5rem; overflow-y: auto; }
-  .pp-ach-item { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.4rem 0.5rem; border-radius: 0.5rem; background: #f9fafb; border: 1px solid #e5e7eb; }
-  .pp-ach-icon { width: 1.5rem; height: 1.5rem; border-radius: 9999px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; background: #e5e7eb; color: #374151; font-size: 0.75rem; margin-top: 0.05rem; }
-  .pp-ach-body { flex: 1 1 0; min-width: 0; }
-  .pp-ach-top { display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; }
-  .pp-ach-title { font-size: 0.75rem; font-weight: 600; color: #111827; line-height: 1.3; overflow-wrap: anywhere; }
-  .pp-ach-kind { flex-shrink: 0; font-size: 0.625rem; font-weight: 600; padding: 0.05rem 0.4rem; border-radius: 9999px; background: #ffffff; border: 1px solid #d1d5db; color: #4b5563; }
-  .pp-ach-desc { font-size: 0.6875rem; color: #6b7280; line-height: 1.3; margin-top: 0.1rem; }
-  .pp-ach-empty { font-size: 0.75rem; color: #6b7280; margin: 0; line-height: 1.35; }
 </style>
 {% endblock %}
 
@@ -779,13 +748,13 @@
     <span id="chip" class="hidden items-center justify-center gap-1 px-2.5 h-8 rounded-full bg-gray-100 text-xs font-semibold leading-none text-gray-600 tabular-nums" title="Today's beetles and your daily goal">
       <i class="fi fi-rr-bullseye" id="chip-flame"></i><span id="chip-text"></span><i class="fi fi-rr-check hidden" id="chip-check" aria-hidden="true" data-testid="chip-check"></i>
     </span>
-    <button type="button" id="progress-btn" class="hidden icon-btn" aria-haspopup="true" aria-expanded="false" aria-controls="progress-pop" title="Session stats, unlocks &amp; badges" data-testid="progress-btn">
-      <i class="fi fi-rr-stats text-lg"></i>
-      <span id="progress-dot" class="hidden" aria-hidden="true" data-testid="progress-dot"></span>
+    <button type="button" id="progress-btn" class="hidden btn-secondary h-9 w-9 p-0 justify-center shrink-0 hit-area pp-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="progress-pop" title="Session stats, unlocks &amp; badges" aria-label="Session stats, unlocks and badges" data-testid="progress-btn">
+      <i class="fi fi-rr-stats text-base leading-none" aria-hidden="true"></i>
+      <span id="progress-dot" class="pp-dot hidden" aria-hidden="true" data-testid="progress-dot"></span>
     </button>
     <button type="button" id="open-help" class="icon-btn" aria-label="How to play" title="How to play and shortcuts (?)" data-testid="open-help"><i class="fi fi-rr-info text-lg"></i></button>
   </header>
-  <div id="progress-pop" class="hidden absolute right-2 top-14 z-10 flex flex-col gap-2.5 p-3 rounded-xl border border-gray-200 bg-white shadow-lg" role="group" aria-label="Session stats, unlocks and badges" data-testid="progress-pop">
+  <div id="progress-pop" class="hidden pp-popover" role="group" aria-label="Session stats, unlocks and badges" data-testid="progress-pop">
     <div class="pp-level-box">
       <span id="level-chip" class="hidden items-center justify-center gap-1 px-2.5 h-8 rounded-full bg-gray-100 text-xs font-semibold leading-none text-gray-700 tabular-nums" title="Points toward the next level" data-testid="level-chip"></span>
       <div id="pp-bar-row" class="pp-bar-row hidden" data-testid="progress-level-bar">
@@ -2111,12 +2080,23 @@
     if (!prog) return;
     if (prog.today !== undefined && prog.goal !== undefined) {
       goalMet = !!prog.goal_met;
-      updateChip({
+      const chipPatch = {
         today: prog.today,
         goal: prog.goal,
         streak: prog.streak || 0,
         goal_met: !!prog.goal_met,
-      });
+      };
+      if (prog.level) {
+        chipPatch.level = prog.level;
+        chipPatch.level_name = prog.level_name || "";
+        chipPatch.level_icon = prog.level_icon || "";
+        chipPatch.score = prog.score !== undefined ? prog.score : 0;
+        chipPatch.next_at = prog.next_at !== undefined ? prog.next_at : null;
+        chipPatch.level_progress = typeof prog.level_progress === "number"
+          ? prog.level_progress
+          : (typeof prog.level_pct === "number" ? prog.level_pct / 100 : 0);
+      }
+      updateChip(chipPatch);
     }
     if (typeof prog.level_pct === "number" && $("level-bar")) {
       $("level-bar").style.width = Math.max(0, Math.min(100, prog.level_pct)) + "%";
@@ -4133,7 +4113,6 @@
     $("progress-btn").classList.toggle("hidden", !show);
   }
   $("progress-btn").addEventListener("click", () => toggleProgress());
-  $("progress-pop").addEventListener("click", (e) => e.stopPropagation());
   let progressPointerInside = false;
   function closeProgressOnOutside(e) {
     const pop = $("progress-pop");
