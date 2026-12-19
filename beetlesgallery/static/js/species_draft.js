@@ -1,4 +1,4 @@
-// Inline species & synonym draft editor for Taxonomy Edit mode (PR-T3).
+// Inline species & synonym draft editor for Taxonomy Edit mode (PR-T3+).
 // Self-contained module: activates ONLY when #taxonomy-browser-root has [data-kg-edit]
 // AND /taxonomy/species-draft/status/ returns { can_edit_species: true }.
 (function () {
@@ -91,9 +91,12 @@
       ".sd-pill--draft{background:#fef3c7;border-color:#f59e0b;color:#78350f;}",
       ".sd-pill--locked{background:#fee2e2;border-color:#fca5a5;color:#991b1b;}",
       ".sd-pill--new{background:#dcfce7;border-color:#86efac;color:#166534;}",
+      ".sd-pill--split{background:#dbeafe;border-color:#93c5fd;color:#1e40af;}",
       ".sd-pill--remove{background:#fee2e2;border-color:#fca5a5;color:#991b1b;}",
       ".sd-new-species-list{display:flex;flex-wrap:wrap;gap:0.4rem;padding-top:0.45rem;border-top:1px solid #e5e7eb;}",
       ".sd-new-chip{display:inline-flex;flex-wrap:wrap;align-items:center;gap:0.4rem;padding:0.25rem 0.55rem;border:1px solid #bbf7d0;border-radius:0.5rem;background:#f0fdf4;font-size:0.8rem;color:#14532d;}",
+      ".sd-new-chip--split{border-color:#bfdbfe;background:#eff6ff;color:#1e3a8a;}",
+      ".sd-new-chip--merge{border-color:#fecaca;background:#fef2f2;color:#7f1d1d;}",
       ".sd-btn-xs{padding:0.2rem 0.55rem;font-size:0.75rem;line-height:1.25;border-radius:0.375rem;border:1px solid #d1d5db;background:#fff;color:#374151;font-weight:600;cursor:pointer;}",
       ".sd-btn-xs:hover:not(:disabled){background:#f3f4f6;color:#111827;}",
       ".sd-btn-xs:disabled{opacity:0.5;cursor:not-allowed;}",
@@ -102,7 +105,10 @@
       ".sd-btn-sm{padding:0.35rem 0.7rem;font-size:0.8rem;line-height:1.25;}",
       ".sd-inline-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.55rem;padding-bottom:0.45rem;border-bottom:1px solid #f3f4f6;}",
       ".sd-inline-meta{display:flex;flex-wrap:wrap;align-items:center;gap:0.4rem;}",
+      ".sd-inline-actions{display:inline-flex;flex-wrap:wrap;align-items:center;gap:0.35rem;}",
       ".sd-staged-preview{margin:0 0 0.6rem;padding:0.5rem 0.65rem;border:1px solid #fde68a;border-radius:0.5rem;background:#fffbeb;font-size:0.8rem;color:#78350f;}",
+      ".sd-staged-preview--split{border-color:#bfdbfe;background:#eff6ff;color:#1e3a8a;}",
+      ".sd-staged-preview--merge{border-color:#fecaca;background:#fef2f2;color:#7f1d1d;}",
       ".sd-staged-preview ul{list-style:none;margin:0.35rem 0 0;padding:0;}",
       ".sd-staged-preview li{padding:0.15rem 0;}",
       ".sd-syn-list{list-style:none;margin:0;padding:0;}",
@@ -112,7 +118,7 @@
       ".sd-syn-row--added{background:#f0fdf4;padding-left:0.45rem;padding-right:0.45rem;border-radius:0.375rem;}",
       ".sd-syn-main{display:flex;flex-wrap:wrap;align-items:baseline;gap:0.35rem;min-width:0;flex:1 1 auto;}",
       ".sd-syn-actions{display:inline-flex;align-items:center;gap:0.3rem;flex-shrink:0;}",
-      ".sd-dialog{width:min(44rem,calc(100vw - 1.5rem));max-height:min(88vh,52rem);padding:0;border:0;border-radius:0.875rem;box-shadow:0 20px 50px rgba(0,0,0,0.28);background:#fff;color:#111827;}",
+      ".sd-dialog{width:min(44rem,calc(100vw - 1.5rem));max-height:min(88vh,54rem);padding:0;border:0;border-radius:0.875rem;box-shadow:0 20px 50px rgba(0,0,0,0.28);background:#fff;color:#111827;}",
       ".sd-dialog[open]{display:flex;flex-direction:column;}",
       ".sd-dialog::backdrop{background:rgba(17,24,39,0.5);}",
       ".sd-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:0.75rem;padding:1rem 1.25rem;border-bottom:1px solid #e5e7eb;}",
@@ -126,9 +132,24 @@
       ".sd-field{display:flex;flex-direction:column;gap:0.25rem;font-size:0.8125rem;color:#374151;}",
       ".sd-field--wide{grid-column:1 / -1;}",
       ".sd-field label{font-weight:600;color:#374151;}",
-      ".sd-field input,.sd-field textarea{width:100%;box-sizing:border-box;padding:0.45rem 0.65rem;font-size:0.875rem;color:#111827;background:#fff;border:1px solid #d1d5db;border-radius:0.5rem;}",
+      ".sd-field input,.sd-field textarea,.sd-field select{width:100%;box-sizing:border-box;padding:0.45rem 0.65rem;font-size:0.875rem;color:#111827;background:#fff;border:1px solid #d1d5db;border-radius:0.5rem;}",
       ".sd-field input[readonly]{background:#f3f4f6;color:#6b7280;}",
       ".sd-field small{font-size:0.75rem;color:#6b7280;}",
+      ".sd-details{margin-top:0.75rem;border:1px solid #e5e7eb;border-radius:0.5rem;padding:0.55rem 0.75rem;background:#f9fafb;}",
+      ".sd-details summary{cursor:pointer;font-size:0.8125rem;font-weight:600;color:#374151;user-select:none;}",
+      ".sd-details[open] summary{margin-bottom:0.65rem;}",
+      ".sd-check-section{margin-top:0.75rem;}",
+      ".sd-check-title{font-size:0.8125rem;font-weight:600;color:#374151;margin:0 0 0.35rem;}",
+      ".sd-check-list{display:flex;flex-direction:column;gap:0.35rem;max-height:10.5rem;overflow-y:auto;padding:0.5rem 0.65rem;border:1px solid #e5e7eb;border-radius:0.5rem;background:#fff;}",
+      ".sd-check-item{display:flex;align-items:flex-start;gap:0.5rem;font-size:0.82rem;color:#1f2937;cursor:pointer;line-height:1.35;}",
+      ".sd-check-item input[type='checkbox']{width:auto;margin:0.15rem 0 0;flex-shrink:0;}",
+      ".sd-picker-results{max-height:11.5rem;overflow-y:auto;border:1px solid #d1d5db;border-radius:0.5rem;background:#fff;margin-top:0.35rem;}",
+      ".sd-picker-opt{display:flex;align-items:baseline;justify-content:space-between;gap:0.5rem;width:100%;text-align:left;padding:0.45rem 0.65rem;border:0;border-bottom:1px solid #f3f4f6;background:#fff;cursor:pointer;font-size:0.84rem;color:#111827;}",
+      ".sd-picker-opt:last-child{border-bottom:0;}",
+      ".sd-picker-opt:hover{background:#f3f4f6;}",
+      ".sd-picker-opt--selected{background:#ecfdf5;color:#065f46;font-weight:600;}",
+      ".sd-picker-opt--selected:hover{background:#d1fae5;}",
+      ".sd-picker-meta{font-size:0.74rem;color:#6b7280;flex-shrink:0;}",
       ".sd-alert{margin:0 0 0.75rem;padding:0.55rem 0.75rem;border-radius:0.5rem;font-size:0.85rem;}",
       ".sd-alert--error{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;}",
       ".sd-alert--info{background:#f9fafb;border:1px solid #e5e7eb;color:#374151;}",
@@ -193,6 +214,28 @@
     return null;
   }
 
+  function findStagedMergeForSource(speciesId) {
+    var changes = getStagedChanges();
+    for (var i = 0; i < changes.length; i++) {
+      if (changes[i].kind === "merge_species" && changes[i].target_id === speciesId) {
+        return changes[i];
+      }
+    }
+    return null;
+  }
+
+  function findStagedSplitsForSource(speciesId) {
+    var out = [];
+    var changes = getStagedChanges();
+    for (var i = 0; i < changes.length; i++) {
+      var ch = changes[i];
+      if (ch.kind === "split_species" && ch.after && ch.after.source_species_id === speciesId) {
+        out.push(ch);
+      }
+    }
+    return out;
+  }
+
   function getStagedSynonymMap(speciesId) {
     var byId = {};
     var added = [];
@@ -207,6 +250,196 @@
       }
     }
     return { byId: byId, added: added };
+  }
+
+  // ---------- Taxonomy autocomplete & autofill helpers ----------
+  function parseBinomial(name) {
+    var parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+    return {
+      genus: parts[0] || "",
+      species: parts[1] || "",
+      subspecies: parts.length >= 3 ? parts.slice(2).join(" ") : ""
+    };
+  }
+
+  function composeAuthority(auth, year) {
+    var a = String(auth || "").trim();
+    var y = String(year || "").trim();
+    if (!a && !y) return "";
+    if (a && y) {
+      if (a.indexOf(y) !== -1) return a;
+      if (a.charAt(0) === "(" && a.charAt(a.length - 1) === ")") {
+        var inner = a.slice(1, -1).trim().replace(/,\s*$/, "");
+        return inner ? "(" + inner + ", " + y + ")" : y;
+      }
+      return a.replace(/,\s*$/, "") + ", " + y;
+    }
+    return a || y;
+  }
+
+  function getTaxonLookup() {
+    var browserData = typeof window.getTaxonomyBrowserData === "function"
+      ? (window.getTaxonomyBrowserData() || {})
+      : {};
+    var speciesMap = browserData.speciesMap || {};
+    var subfamilies = {};
+    var tribes = {};
+    var subtribes = {};
+    var genera = {};
+    var genusLineages = {};
+    var allSpecies = [];
+    var seenIds = {};
+
+    function registerTaxon(id, rec, isStaged) {
+      if (!rec) return;
+      var sf = String(rec.subfamily || "").trim();
+      var tr = String(rec.tribe || "").trim();
+      var st = String(rec.subtribe || "").trim();
+      var gn = String(rec.genus || "").trim();
+      var sci = String(rec.scientificName || rec.scientific_name || "").trim();
+      var auth = String(rec.scientificNameAuthority || rec.scientific_name_authority || "").trim();
+      if (sf) subfamilies[sf] = true;
+      if (tr) tribes[tr] = true;
+      if (st) subtribes[st] = true;
+      if (gn) {
+        genera[gn] = true;
+        var key = gn.toLowerCase();
+        if (!genusLineages[key]) {
+          genusLineages[key] = { sf: {}, tr: {}, st: {} };
+        }
+        if (sf) genusLineages[key].sf[sf] = true;
+        if (tr) genusLineages[key].tr[tr] = true;
+        if (st) genusLineages[key].st[st] = true;
+      }
+      if (id && !seenIds[id]) {
+        seenIds[id] = true;
+        allSpecies.push({
+          id: String(id),
+          name: sci || String(id),
+          subfamily: sf,
+          tribe: tr,
+          subtribe: st,
+          genus: gn,
+          authority: auth,
+          staged: Boolean(isStaged)
+        });
+      }
+    }
+
+    Object.keys(speciesMap).forEach(function (sid) {
+      registerTaxon(sid, speciesMap[sid], false);
+    });
+
+    getStagedChanges().forEach(function (ch) {
+      if ((ch.kind === "add_species" || ch.kind === "split_species") && ch.after) {
+        registerTaxon(ch.target_id, ch.after, true);
+      }
+    });
+
+    var genusToLineage = {};
+    Object.keys(genusLineages).forEach(function (key) {
+      var sfs = Object.keys(genusLineages[key].sf);
+      var trs = Object.keys(genusLineages[key].tr);
+      var sts = Object.keys(genusLineages[key].st);
+      genusToLineage[key] = {
+        subfamily: sfs.length === 1 ? sfs[0] : "",
+        tribe: trs.length === 1 ? trs[0] : "",
+        subtribe: sts.length === 1 ? sts[0] : ""
+      };
+    });
+
+    allSpecies.sort(function (a, b) {
+      return a.name.localeCompare(b.name);
+    });
+
+    return {
+      subfamilies: Object.keys(subfamilies).sort(),
+      tribes: Object.keys(tribes).sort(),
+      subtribes: Object.keys(subtribes).sort(),
+      genera: Object.keys(genera).sort(),
+      genusToLineage: genusToLineage,
+      allSpecies: allSpecies
+    };
+  }
+
+  function findGroupAncestors(nodes, rank, name, path) {
+    if (!Array.isArray(nodes)) return null;
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (n.level === rank && n.name === name) {
+        return path.concat([n]);
+      }
+      if (n.children && n.children.length) {
+        var found = findGroupAncestors(n.children, rank, name, path.concat([n]));
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
+  function getCurrentContextLineage() {
+    var browserData = typeof window.getTaxonomyBrowserData === "function"
+      ? (window.getTaxonomyBrowserData() || {})
+      : {};
+    var activeId = browserData.activeSpeciesId || currentOpenSpeciesId();
+    var speciesMap = browserData.speciesMap || {};
+    if (activeId) {
+      var live = (state.speciesCache[activeId] && state.speciesCache[activeId].species) || speciesMap[activeId];
+      if (live) {
+        return {
+          subfamily: live.subfamily || "",
+          tribe: live.tribe || "",
+          subtribe: live.subtribe || "",
+          genus: live.genus || "",
+          label: live.scientificName || live.scientific_name || activeId
+        };
+      }
+    }
+    var shown = browserData.shownTaxon;
+    if (shown && String(shown).indexOf(":") > 0) {
+      var idx = String(shown).indexOf(":");
+      var rank = String(shown).slice(0, idx);
+      var name = String(shown).slice(idx + 1);
+      var chain = findGroupAncestors(browserData.tree || [], rank, name, []);
+      if (chain) {
+        var out = { subfamily: "", tribe: "", subtribe: "", genus: "", label: name };
+        chain.forEach(function (node) {
+          if (node.level === "subfamily") out.subfamily = node.name || "";
+          else if (node.level === "tribe") out.tribe = node.name || "";
+          else if (node.level === "subtribe") out.subtribe = node.name || "";
+          else if (node.level === "genus") out.genus = node.name || "";
+        });
+        return out;
+      }
+    }
+    return null;
+  }
+
+  function renderDatalistHtml(id, values) {
+    return '<datalist id="' + esc(id) + '">' +
+      (values || []).map(function (v) { return '<option value="' + esc(v) + '"></option>'; }).join("") +
+    '</datalist>';
+  }
+
+  function lookupSpeciesLabel(speciesId) {
+    if (!speciesId) return "";
+    var cached = state.speciesCache[speciesId];
+    if (cached && cached.species && cached.species.scientific_name) {
+      return cached.species.scientific_name;
+    }
+    var browserData = typeof window.getTaxonomyBrowserData === "function"
+      ? (window.getTaxonomyBrowserData() || {})
+      : {};
+    var rec = browserData.speciesMap && browserData.speciesMap[speciesId];
+    if (rec && rec.scientificName) return rec.scientificName;
+    var changes = getStagedChanges();
+    for (var i = 0; i < changes.length; i++) {
+      var ch = changes[i];
+      if ((ch.kind === "add_species" || ch.kind === "split_species") && ch.target_id === speciesId && ch.after && ch.after.scientific_name) {
+        return ch.after.scientific_name;
+      }
+    }
+    return speciesId;
   }
 
   function renderBar() {
@@ -253,20 +486,42 @@
         '<button type="button" class="btn-secondary sd-btn-sm" data-sd-action="open-versions" data-testid="sd-versions-btn">Versions (' + versions.length + ')</button>';
     }
 
-    var newSpeciesChips = "";
+    var chipsHtml = "";
     if (st.is_mine) {
-      var addedSpecies = changes.filter(function (c) { return c.kind === "add_species"; });
-      if (addedSpecies.length > 0) {
-        newSpeciesChips = '<div class="sd-new-species-list" data-testid="sd-staged-new-species">' +
-          addedSpecies.map(function (ch) {
+      var notable = changes.filter(function (c) {
+        return c.kind === "add_species" || c.kind === "split_species" || c.kind === "merge_species";
+      });
+      if (notable.length > 0) {
+        chipsHtml = '<div class="sd-new-species-list" data-testid="sd-staged-new-species">' +
+          notable.map(function (ch) {
             var after = ch.after || {};
-            var synCount = changes.filter(function (c) { return c.kind === "add_synonym" && c.species_id === ch.target_id; }).length;
-            return '<div class="sd-new-chip">' +
-              '<span class="sd-pill sd-pill--new">Draft: new</span>' +
-              '<i>' + esc(after.scientific_name || ch.target_id) + '</i>' +
-              '<span>(ID ' + esc(ch.target_id) + (synCount ? ', ' + synCount + ' syn.' : '') + ')</span>' +
-              '<button type="button" class="sd-btn-xs" data-sd-action="edit-staged-species" data-species-id="' + esc(ch.target_id) + '">Edit</button>' +
-              '<button type="button" class="sd-btn-xs" data-sd-action="add-synonym" data-species-id="' + esc(ch.target_id) + '">+ Synonym</button>' +
+            if (ch.kind === "add_species") {
+              var synCount = changes.filter(function (c) { return c.kind === "add_synonym" && c.species_id === ch.target_id; }).length;
+              return '<div class="sd-new-chip">' +
+                '<span class="sd-pill sd-pill--new">Draft: new</span>' +
+                '<i>' + esc(after.scientific_name || ch.target_id) + '</i>' +
+                '<span>(ID ' + esc(ch.target_id) + (synCount ? ', ' + synCount + ' syn.' : '') + ')</span>' +
+                '<button type="button" class="sd-btn-xs" data-sd-action="edit-staged-species" data-species-id="' + esc(ch.target_id) + '">Edit</button>' +
+                '<button type="button" class="sd-btn-xs" data-sd-action="add-synonym" data-species-id="' + esc(ch.target_id) + '">+ Synonym</button>' +
+                '<button type="button" class="sd-btn-xs sd-btn-xs--danger" data-sd-action="unstage" data-change-id="' + esc(ch.id) + '">Undo</button>' +
+              '</div>';
+            }
+            if (ch.kind === "split_species") {
+              var sBefore = ch.before || {};
+              var srcName = sBefore.source_scientific_name || after.source_species_name || lookupSpeciesLabel(after.source_species_id) || after.source_species_id || "";
+              return '<div class="sd-new-chip sd-new-chip--split" data-testid="sd-staged-split-chip">' +
+                '<span class="sd-pill sd-pill--split">Draft: split</span>' +
+                '<i>' + esc(srcName) + '</i> &rarr; <i>' + esc(after.scientific_name || ch.target_id) + '</i>' +
+                '<span>(ID ' + esc(ch.target_id) + ')</span>' +
+                '<button type="button" class="sd-btn-xs sd-btn-xs--danger" data-sd-action="unstage" data-change-id="' + esc(ch.id) + '">Undo</button>' +
+              '</div>';
+            }
+            var before = ch.before || {};
+            var mergeSrc = before.scientific_name || lookupSpeciesLabel(ch.target_id) || ch.target_id;
+            var mergeDst = after.merge_into_scientific_name || after.merge_into_species_name || lookupSpeciesLabel(after.merge_into_species_id) || after.merge_into_species_id || "";
+            return '<div class="sd-new-chip sd-new-chip--merge" data-testid="sd-staged-merge-chip">' +
+              '<span class="sd-pill sd-pill--remove">Draft: merge</span>' +
+              '<i>' + esc(mergeSrc) + '</i> &rarr; <i>' + esc(mergeDst) + '</i>' +
               '<button type="button" class="sd-btn-xs sd-btn-xs--danger" data-sd-action="unstage" data-change-id="' + esc(ch.id) + '">Undo</button>' +
             '</div>';
           }).join("") +
@@ -278,7 +533,7 @@
       '<div class="sd-bar-row">' +
         '<div class="sd-bar-left"><span class="sd-bar-title">Species &amp; synonyms</span>' + pillHtml + '</div>' +
         '<div class="sd-bar-actions">' + actionsHtml + '</div>' +
-      '</div>' + newSpeciesChips;
+      '</div>' + chipsHtml;
   }
 
   function currentOpenSpeciesId() {
@@ -288,16 +543,28 @@
     return code ? (code.textContent || "").trim() : null;
   }
 
+  function cacheSpeciesFromStatus(speciesId, data) {
+    if (!speciesId || !data) return;
+    if (data.species !== undefined || data.synonyms !== undefined) {
+      state.speciesCache[speciesId] = {
+        species: data.species || null,
+        synonyms: data.synonyms || [],
+        roi_count: data.roi_count || 0,
+        rois: data.rois || [],
+        fact_count: data.fact_count || 0
+      };
+    }
+  }
+
   function fetchSpeciesDetails(speciesId, force) {
-    if (!speciesId) return;
-    if (!force && state.speciesCache[speciesId]) return;
-    if (state.speciesFetching[speciesId]) return;
+    if (!speciesId) return Promise.resolve();
+    if (!force && state.speciesCache[speciesId]) return Promise.resolve();
+    if (state.speciesFetching[speciesId]) return state.speciesFetching[speciesId];
     if (!force && state.speciesFetchFailedAt[speciesId] &&
         (Date.now() - state.speciesFetchFailedAt[speciesId]) < FETCH_RETRY_COOLDOWN_MS) {
-      return;
+      return Promise.resolve();
     }
-    state.speciesFetching[speciesId] = true;
-    apiGet(STATUS_URL + "?species_id=" + encodeURIComponent(speciesId))
+    var req = apiGet(STATUS_URL + "?species_id=" + encodeURIComponent(speciesId))
       .then(function (res) {
         delete state.speciesFetching[speciesId];
         if (!res.ok || !res.data || !res.data.can_edit_species) {
@@ -306,10 +573,7 @@
         }
         delete state.speciesFetchFailedAt[speciesId];
         state.status = res.data;
-        state.speciesCache[speciesId] = {
-          species: res.data.species || null,
-          synonyms: res.data.synonyms || []
-        };
+        cacheSpeciesFromStatus(speciesId, res.data);
         renderBar();
         decorateDetailPanel();
       })
@@ -317,6 +581,8 @@
         delete state.speciesFetching[speciesId];
         state.speciesFetchFailedAt[speciesId] = Date.now();
       });
+    state.speciesFetching[speciesId] = req;
+    return req;
   }
 
   function observePanel() {
@@ -397,43 +663,115 @@
     var lockedBy = (state.status && state.status.locked_by) || "";
     var isMine = Boolean(state.status && state.status.is_mine);
     var staged = isMine ? findStagedSpeciesEdit(speciesId) : null;
-    var wantsPreview = Boolean(staged && staged.diffs && staged.diffs.length > 0);
+    var stagedMerge = isMine ? findStagedMergeForSource(speciesId) : null;
+    var stagedSplits = isMine ? findStagedSplitsForSource(speciesId) : [];
+
+    var wantsEditPreview = Boolean(staged && staged.diffs && staged.diffs.length > 0);
+    var wantsAnyPreview = wantsEditPreview || Boolean(stagedMerge) || stagedSplits.length > 0;
     var renderKey = JSON.stringify([
       speciesId,
       blocked ? 1 : 0,
       lockedBy,
       isMine ? 1 : 0,
-      staged ? { id: staged.id, u: staged.updated_at || "", d: staged.diffs || [] } : null
+      staged ? { id: staged.id, u: staged.updated_at || "", d: staged.diffs || [] } : null,
+      stagedMerge ? { id: stagedMerge.id, a: stagedMerge.after || {} } : null,
+      stagedSplits.map(function (sp) { return { id: sp.id, t: sp.target_id, a: sp.after || {} }; })
     ]);
 
     var oldBar = body.querySelector("[data-sd-species-toolbar]");
-    var oldPreview = body.querySelector("[data-sd-species-preview]");
+    var oldPreviews = body.querySelectorAll("[data-sd-species-preview]");
     if (oldBar && oldBar.getAttribute("data-sd-render-key") === renderKey &&
-        wantsPreview === Boolean(oldPreview)) {
+        wantsAnyPreview === (oldPreviews.length > 0)) {
       return;
     }
 
     if (oldBar) oldBar.remove();
-    if (oldPreview) oldPreview.remove();
+    oldPreviews.forEach(function (el) { el.remove(); });
 
     var toolbar = document.createElement("div");
     toolbar.className = "sd-inline-toolbar";
     toolbar.setAttribute("data-sd-species-toolbar", speciesId);
     toolbar.setAttribute("data-sd-render-key", renderKey);
 
-    var metaHtml = staged
-      ? '<span class="sd-pill sd-pill--draft" data-testid="sd-species-draft-badge">Draft: ' + (staged.diffs || []).length + ' change' + ((staged.diffs || []).length === 1 ? '' : 's') + '</span>' +
+    var metaParts = [];
+    if (stagedMerge) {
+      var dstName = (stagedMerge.after && (stagedMerge.after.merge_into_scientific_name || stagedMerge.after.merge_into_species_name)) ||
+        lookupSpeciesLabel(stagedMerge.after && stagedMerge.after.merge_into_species_id) || "";
+      metaParts.push(
+        '<span class="sd-pill sd-pill--remove" data-testid="sd-species-merge-badge">Draft: merging into ' + esc(dstName) + '</span>' +
+        '<button type="button" class="sd-btn-xs sd-btn-xs--danger" data-sd-action="unstage" data-change-id="' + esc(stagedMerge.id) + '">Undo merge</button>'
+      );
+    } else if (staged) {
+      metaParts.push(
+        '<span class="sd-pill sd-pill--draft" data-testid="sd-species-draft-badge">Draft: ' + (staged.diffs || []).length + ' change' + ((staged.diffs || []).length === 1 ? '' : 's') + '</span>' +
         '<button type="button" class="sd-btn-xs sd-btn-xs--danger" data-sd-action="unstage" data-change-id="' + esc(staged.id) + '">Undo draft</button>'
-      : '<span style="font-size:0.78rem;color:#6b7280;">Accepted species record</span>';
+      );
+    }
+    if (stagedSplits.length > 0) {
+      metaParts.push(
+        '<span class="sd-pill sd-pill--split" data-testid="sd-species-split-badge">Draft: ' + stagedSplits.length + ' split' + (stagedSplits.length === 1 ? '' : 's') + '</span>'
+      );
+    }
+    if (metaParts.length === 0) {
+      metaParts.push('<span style="font-size:0.78rem;color:#6b7280;">Accepted species record</span>');
+    }
+
+    var lockTitle = blocked ? (' title="Locked by ' + esc(lockedBy) + '"') : '';
+    var disableEditOrSplit = blocked || Boolean(stagedMerge);
+    var disableMerge = blocked || stagedSplits.length > 0;
 
     toolbar.innerHTML =
-      '<div class="sd-inline-meta">' + metaHtml + '</div>' +
-      '<button type="button" class="sd-btn-xs" data-sd-action="edit-species" data-species-id="' + esc(speciesId) + '" data-testid="sd-edit-species-btn"' +
-      (blocked ? ' disabled title="Locked by ' + esc(lockedBy) + '"' : '') + '>Edit species</button>';
+      '<div class="sd-inline-meta">' + metaParts.join("") + '</div>' +
+      '<div class="sd-inline-actions">' +
+        '<button type="button" class="sd-btn-xs" data-sd-action="edit-species" data-species-id="' + esc(speciesId) + '" data-testid="sd-edit-species-btn"' +
+          (disableEditOrSplit ? ' disabled' + (stagedMerge ? ' title="Unstage merge first"' : lockTitle) : '') + '>Edit species</button>' +
+        '<button type="button" class="sd-btn-xs" data-sd-action="split-species" data-species-id="' + esc(speciesId) + '" data-testid="sd-split-species-btn"' +
+          (disableEditOrSplit ? ' disabled' + (stagedMerge ? ' title="Unstage merge first"' : lockTitle) : '') + '>Split</button>' +
+        '<button type="button" class="sd-btn-xs sd-btn-xs--danger" data-sd-action="merge-species" data-species-id="' + esc(speciesId) + '" data-testid="sd-merge-species-btn"' +
+          (disableMerge ? ' disabled' + (stagedSplits.length ? ' title="Unstage splits first"' : lockTitle) : '') + '>Join / Merge</button>' +
+      '</div>';
 
     body.prepend(toolbar);
 
-    if (wantsPreview) {
+    var anchor = toolbar;
+
+    if (stagedMerge) {
+      var ma = stagedMerge.after || {};
+      var mergePreview = document.createElement("div");
+      mergePreview.className = "sd-staged-preview sd-staged-preview--merge";
+      mergePreview.setAttribute("data-sd-species-preview", speciesId);
+      mergePreview.innerHTML =
+        '<strong>Staged merge (not live until published):</strong>' +
+        '<ul>' +
+          '<li>Merge into: <i>' + esc(ma.merge_into_scientific_name || ma.merge_into_species_name || ma.merge_into_species_id || "") + '</i> (ID ' + esc(ma.merge_into_species_id || "") + ')</li>' +
+          '<li>Record as synonym: ' + (ma.add_as_synonym === false ? 'No' : 'Yes') + ' &middot; Move literature facts: ' + (ma.move_facts === false ? 'No' : 'Yes') + '</li>' +
+        '</ul>';
+      anchor.insertAdjacentElement("afterend", mergePreview);
+      anchor = mergePreview;
+    }
+
+    if (stagedSplits.length > 0) {
+      var splitPreview = document.createElement("div");
+      splitPreview.className = "sd-staged-preview sd-staged-preview--split";
+      splitPreview.setAttribute("data-sd-species-preview", speciesId);
+      splitPreview.innerHTML =
+        '<strong>Staged split(s) from this species (not live until published):</strong>' +
+        '<ul>' + stagedSplits.map(function (sp) {
+          var sa = sp.after || {};
+          var movedSyns = (sa.move_synonym_ids || []).length;
+          var movedRois = (sa.move_roi_ids || []).length;
+          return '<li style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">' +
+            '<span>New species <i>' + esc(sa.scientific_name || sp.target_id) + '</i> (ID ' + esc(sp.target_id) + ')' +
+            (movedSyns ? ', ' + movedSyns + ' syn.' : '') +
+            (movedRois ? ', ' + movedRois + ' ROI' + (movedRois === 1 ? '' : 's') : '') + '</span>' +
+            '<button type="button" class="sd-btn-xs sd-btn-xs--danger" data-sd-action="unstage" data-change-id="' + esc(sp.id) + '">Undo</button>' +
+          '</li>';
+        }).join("") + '</ul>';
+      anchor.insertAdjacentElement("afterend", splitPreview);
+      anchor = splitPreview;
+    }
+
+    if (wantsEditPreview) {
       var preview = document.createElement("div");
       preview.className = "sd-staged-preview";
       preview.setAttribute("data-sd-species-preview", speciesId);
@@ -444,7 +782,7 @@
             '<del class="sd-diff-del">' + esc(d.before || "(empty)") + '</del> &rarr; ' +
             '<ins class="sd-diff-ins">' + esc(d.after || "(empty)") + '</ins></li>';
         }).join("") + '</ul>';
-      toolbar.insertAdjacentElement("afterend", preview);
+      anchor.insertAdjacentElement("afterend", preview);
     }
   }
 
@@ -470,7 +808,6 @@
     var stagedCount = Object.keys(stagedMap.byId).length + stagedMap.added.length;
 
     if (!cached) {
-      // Cache still loading: still show the toolbar button immediately
       var loadingKey = JSON.stringify(["loading", speciesId, blocked ? 1 : 0, lockedBy]);
       var existingBar = body.querySelector("[data-sd-syn-toolbar]");
       if (existingBar && existingBar.getAttribute("data-sd-render-key") === loadingKey) {
@@ -597,14 +934,71 @@
     return dlg;
   }
 
+  function wireSpeciesAutofill(form, lookup, options) {
+    options = options || {};
+    var sciEl = form.querySelector('input[name="scientific_name"]');
+    var sfEl = form.querySelector('input[name="subfamily"]');
+    var trEl = form.querySelector('input[name="tribe"]');
+    var stEl = form.querySelector('input[name="subtribe"]');
+    var gnEl = form.querySelector('input[name="genus"]');
+    var spEl = form.querySelector('input[name="species"]');
+    var sspEl = form.querySelector('input[name="subspecies"]');
+    var authEl = form.querySelector('input[name="authority"]');
+    var yrEl = form.querySelector('input[name="authority_year"]');
+    var sciAuthEl = form.querySelector('input[name="scientific_name_authority"]');
+    var touched = {};
+
+    function markTouched(el, key) {
+      if (!el) return;
+      el.addEventListener("input", function () { touched[key] = true; });
+    }
+    markTouched(sfEl, "subfamily");
+    markTouched(trEl, "tribe");
+    markTouched(stEl, "subtribe");
+    markTouched(gnEl, "genus");
+    markTouched(spEl, "species");
+    markTouched(sspEl, "subspecies");
+    markTouched(sciAuthEl, "scientific_name_authority");
+
+    function applyGenusLookup(genusVal) {
+      var key = String(genusVal || "").trim().toLowerCase();
+      if (!key || !lookup || !lookup.genusToLineage) return;
+      var lineage = lookup.genusToLineage[key];
+      if (!lineage) return;
+      if (sfEl && !touched.subfamily && lineage.subfamily) sfEl.value = lineage.subfamily;
+      if (trEl && !touched.tribe && lineage.tribe) trEl.value = lineage.tribe;
+      if (stEl && !touched.subtribe && lineage.subtribe) stEl.value = lineage.subtribe;
+    }
+
+    function syncFromSciName() {
+      if (!sciEl) return;
+      var parsed = parseBinomial(sciEl.value);
+      if (gnEl && !touched.genus) gnEl.value = parsed.genus;
+      if (spEl && !touched.species) spEl.value = parsed.species;
+      if (sspEl && !touched.subspecies) sspEl.value = parsed.subspecies;
+      if (options.autoLookupGenus !== false && parsed.genus) {
+        applyGenusLookup(parsed.genus);
+      }
+    }
+
+    function syncAuthority() {
+      if (!sciAuthEl || touched.scientific_name_authority) return;
+      sciAuthEl.value = composeAuthority(authEl ? authEl.value : "", yrEl ? yrEl.value : "");
+    }
+
+    if (sciEl) sciEl.addEventListener("input", syncFromSciName);
+    if (gnEl && options.autoLookupGenus !== false) {
+      gnEl.addEventListener("input", function () { applyGenusLookup(gnEl.value); });
+    }
+    if (authEl) authEl.addEventListener("input", syncAuthority);
+    if (yrEl) yrEl.addEventListener("input", syncAuthority);
+
+    return { syncFromSciName: syncFromSciName, syncAuthority: syncAuthority, resetTouched: function () { touched = {}; } };
+  }
+
   function openSpeciesDialog(mode, speciesId) {
     if (mode === "edit" && speciesId && !state.speciesCache[speciesId] && !findStagedSpeciesEdit(speciesId)) {
-      apiGet(STATUS_URL + "?species_id=" + encodeURIComponent(speciesId)).then(function (res) {
-        if (res.ok && res.data && res.data.can_edit_species) {
-          applyStatusUpdate(res.data, speciesId);
-        }
-        renderSpeciesDialog(mode, speciesId);
-      }).catch(function () {
+      fetchSpeciesDetails(speciesId, true).then(function () {
         renderSpeciesDialog(mode, speciesId);
       });
       return;
@@ -614,14 +1008,27 @@
 
   function renderSpeciesDialog(mode, speciesId) {
     var dlg = ensureDialog("sd-species-dialog", mode === "add" ? "Add species" : "Edit species");
+    var lookup = getTaxonLookup();
     var initial = {};
+    var prefilledFrom = "";
+
     if (mode === "edit") {
       var staged = findStagedSpeciesEdit(speciesId);
       var live = (state.speciesCache[speciesId] && state.speciesCache[speciesId].species) || {};
       initial = staged ? Object.assign({}, live, staged.after || {}) : Object.assign({}, live);
       initial.valid_species_id = speciesId;
+    } else {
+      var ctx = getCurrentContextLineage();
+      if (ctx && (ctx.subfamily || ctx.tribe || ctx.subtribe || ctx.genus)) {
+        initial.subfamily = ctx.subfamily || "";
+        initial.tribe = ctx.tribe || "";
+        initial.subtribe = ctx.subtribe || "";
+        initial.genus = ctx.genus || "";
+        prefilledFrom = ctx.label || "";
+      }
     }
 
+    var moreOpen = mode === "edit" && Boolean(initial.subtribe || initial.subspecies || initial.original_genus);
     var title = mode === "add" ? "Add new species to draft" : "Edit species in draft";
     dlg.innerHTML =
       '<div class="sd-dialog-head">' +
@@ -631,58 +1038,70 @@
       '<form id="sd-species-form" novalidate>' +
         '<div class="sd-dialog-body">' +
           '<div id="sd-species-error" class="sd-alert sd-alert--error" style="display:none;" role="alert"></div>' +
+          (prefilledFrom
+            ? '<div class="sd-alert sd-alert--info" data-testid="sd-prefill-note">Hierarchy prefilled from <strong>' + esc(prefilledFrom) + '</strong>. Type a scientific name below and adjust any field if needed.</div>'
+            : '') +
           '<div class="sd-form-grid">' +
-            '<div class="sd-field">' +
-              '<label for="sd-sp-id">Valid species ID</label>' +
-              '<input id="sd-sp-id" name="valid_species_id" type="text" value="' + esc(initial.valid_species_id || "") + '"' +
-                (mode === "edit" ? ' readonly' : ' placeholder="Leave blank to auto-generate"') + '>' +
-              (mode === "add" ? '<small>Optional custom ID; auto-generates next numeric ID if blank.</small>' : '') +
-            '</div>' +
-            '<div class="sd-field">' +
+            '<div class="sd-field sd-field--wide">' +
               '<label for="sd-sp-sci">Scientific name *</label>' +
               '<input id="sd-sp-sci" name="scientific_name" type="text" required value="' + esc(initial.scientific_name || "") + '" placeholder="e.g. Ips typographus">' +
-            '</div>' +
-            '<div class="sd-field sd-field--wide">' +
-              '<label for="sd-sp-sci-auth">Scientific name authority</label>' +
-              '<input id="sd-sp-sci-auth" name="scientific_name_authority" type="text" value="' + esc(initial.scientific_name_authority || "") + '" placeholder="e.g. (Linnaeus, 1758)">' +
+              '<small>Genus, species epithet, and known subfamily/tribe fill automatically as you type.</small>' +
             '</div>' +
             '<div class="sd-field">' +
               '<label for="sd-sp-subfamily">Subfamily *</label>' +
-              '<input id="sd-sp-subfamily" name="subfamily" type="text" required value="' + esc(initial.subfamily || "") + '" placeholder="e.g. Scolytinae">' +
+              '<input id="sd-sp-subfamily" name="subfamily" type="text" required list="sd-dl-subfamily" value="' + esc(initial.subfamily || "") + '" placeholder="e.g. Scolytinae">' +
             '</div>' +
             '<div class="sd-field">' +
               '<label for="sd-sp-tribe">Tribe</label>' +
-              '<input id="sd-sp-tribe" name="tribe" type="text" value="' + esc(initial.tribe || "") + '">' +
-            '</div>' +
-            '<div class="sd-field">' +
-              '<label for="sd-sp-subtribe">Subtribe</label>' +
-              '<input id="sd-sp-subtribe" name="subtribe" type="text" value="' + esc(initial.subtribe || "") + '">' +
-            '</div>' +
-            '<div class="sd-field">' +
-              '<label for="sd-sp-genus">Genus *</label>' +
-              '<input id="sd-sp-genus" name="genus" type="text" required value="' + esc(initial.genus || "") + '">' +
-            '</div>' +
-            '<div class="sd-field">' +
-              '<label for="sd-sp-species">Species epithet</label>' +
-              '<input id="sd-sp-species" name="species" type="text" value="' + esc(initial.species || "") + '">' +
-            '</div>' +
-            '<div class="sd-field">' +
-              '<label for="sd-sp-subspecies">Subspecies</label>' +
-              '<input id="sd-sp-subspecies" name="subspecies" type="text" value="' + esc(initial.subspecies || "") + '">' +
+              '<input id="sd-sp-tribe" name="tribe" type="text" list="sd-dl-tribe" value="' + esc(initial.tribe || "") + '" placeholder="Optional">' +
             '</div>' +
             '<div class="sd-field">' +
               '<label for="sd-sp-authority">Authority</label>' +
-              '<input id="sd-sp-authority" name="authority" type="text" value="' + esc(initial.authority || "") + '">' +
+              '<input id="sd-sp-authority" name="authority" type="text" value="' + esc(initial.authority || "") + '" placeholder="e.g. Linnaeus">' +
             '</div>' +
             '<div class="sd-field">' +
               '<label for="sd-sp-year">Authority year</label>' +
-              '<input id="sd-sp-year" name="authority_year" type="text" value="' + esc(initial.authority_year || "") + '">' +
-            '</div>' +
-            '<div class="sd-field sd-field--wide">' +
-              '<label for="sd-sp-orig-genus">Original genus</label>' +
-              '<input id="sd-sp-orig-genus" name="original_genus" type="text" value="' + esc(initial.original_genus || "") + '">' +
+              '<input id="sd-sp-year" name="authority_year" type="text" value="' + esc(initial.authority_year || "") + '" placeholder="e.g. 1758">' +
             '</div>' +
           '</div>' +
+          '<details class="sd-details" data-testid="sd-species-more-fields"' + (moreOpen ? ' open' : '') + '>' +
+            '<summary>More taxonomy fields (optional)</summary>' +
+            '<div class="sd-form-grid">' +
+              '<div class="sd-field">' +
+                '<label for="sd-sp-genus">Genus</label>' +
+                '<input id="sd-sp-genus" name="genus" type="text" list="sd-dl-genus" value="' + esc(initial.genus || "") + '">' +
+              '</div>' +
+              '<div class="sd-field">' +
+                '<label for="sd-sp-species">Species epithet</label>' +
+                '<input id="sd-sp-species" name="species" type="text" value="' + esc(initial.species || "") + '">' +
+              '</div>' +
+              '<div class="sd-field">' +
+                '<label for="sd-sp-subspecies">Subspecies</label>' +
+                '<input id="sd-sp-subspecies" name="subspecies" type="text" value="' + esc(initial.subspecies || "") + '">' +
+              '</div>' +
+              '<div class="sd-field">' +
+                '<label for="sd-sp-subtribe">Subtribe</label>' +
+                '<input id="sd-sp-subtribe" name="subtribe" type="text" list="sd-dl-subtribe" value="' + esc(initial.subtribe || "") + '">' +
+              '</div>' +
+              '<div class="sd-field">' +
+                '<label for="sd-sp-orig-genus">Original genus</label>' +
+                '<input id="sd-sp-orig-genus" name="original_genus" type="text" value="' + esc(initial.original_genus || "") + '">' +
+              '</div>' +
+              '<div class="sd-field">' +
+                '<label for="sd-sp-id">Valid species ID</label>' +
+                '<input id="sd-sp-id" name="valid_species_id" type="text" value="' + esc(initial.valid_species_id || "") + '"' +
+                  (mode === "edit" ? ' readonly' : ' placeholder="Auto-generated if blank"') + '>' +
+              '</div>' +
+              '<div class="sd-field sd-field--wide">' +
+                '<label for="sd-sp-sci-auth">Formatted authority</label>' +
+                '<input id="sd-sp-sci-auth" name="scientific_name_authority" type="text" value="' + esc(initial.scientific_name_authority || "") + '" placeholder="Auto-filled from authority and year">' +
+              '</div>' +
+            '</div>' +
+          '</details>' +
+          renderDatalistHtml("sd-dl-subfamily", lookup.subfamilies) +
+          renderDatalistHtml("sd-dl-tribe", lookup.tribes) +
+          renderDatalistHtml("sd-dl-subtribe", lookup.subtribes) +
+          renderDatalistHtml("sd-dl-genus", lookup.genera) +
         '</div>' +
         '<div class="sd-dialog-foot">' +
           '<button type="button" class="btn-secondary sd-btn-sm" data-sd-close>Cancel</button>' +
@@ -697,6 +1116,8 @@
     var form = dlg.querySelector("#sd-species-form");
     var errEl = dlg.querySelector("#sd-species-error");
     var submitBtn = dlg.querySelector('[data-testid="sd-species-submit"]');
+    wireSpeciesAutofill(form, lookup, { autoLookupGenus: mode === "add" });
+
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
       errEl.style.display = "none";
@@ -727,6 +1148,8 @@
     });
 
     if (!dlg.open) dlg.showModal();
+    var sciInput = dlg.querySelector("#sd-sp-sci");
+    if (sciInput && mode === "add") sciInput.focus();
   }
 
   function openSynonymDialog(mode, speciesId, nameId) {
@@ -750,6 +1173,7 @@
       initial.name_id = nameId;
     }
 
+    var spLabel = lookupSpeciesLabel(speciesId);
     var title = mode === "add" ? "Add synonym to draft" : "Edit synonym in draft";
     dlg.innerHTML =
       '<div class="sd-dialog-head">' +
@@ -758,43 +1182,49 @@
       '</div>' +
       '<form id="sd-synonym-form" novalidate>' +
         '<div class="sd-dialog-body">' +
-          '<div class="sd-alert sd-alert--info">Target accepted species ID: <code>' + esc(speciesId) + '</code></div>' +
+          '<div class="sd-alert sd-alert--info">Target accepted species: <i>' + esc(spLabel) + '</i> (<code>' + esc(speciesId) + '</code>)</div>' +
           '<div id="sd-synonym-error" class="sd-alert sd-alert--error" style="display:none;" role="alert"></div>' +
           '<div class="sd-form-grid">' +
-            '<div class="sd-field">' +
-              '<label for="sd-syn-id">Name ID</label>' +
-              '<input id="sd-syn-id" name="name_id" type="text" value="' + esc(initial.name_id || "") + '"' +
-                (mode === "edit" ? ' readonly' : ' placeholder="Leave blank to auto-generate"') + '>' +
-            '</div>' +
-            '<div class="sd-field">' +
+            '<div class="sd-field sd-field--wide">' +
               '<label for="sd-syn-name">Described scientific name *</label>' +
               '<input id="sd-syn-name" name="described_scientific_name" type="text" required value="' + esc(initial.described_scientific_name || "") + '" placeholder="e.g. Bostrichus typographus">' +
-            '</div>' +
-            '<div class="sd-field sd-field--wide">' +
-              '<label for="sd-syn-auth-full">Described name authority</label>' +
-              '<input id="sd-syn-auth-full" name="described_scientific_name_authority" type="text" value="' + esc(initial.described_scientific_name_authority || "") + '" placeholder="e.g. Linnaeus, 1758">' +
-            '</div>' +
-            '<div class="sd-field">' +
-              '<label for="sd-syn-genus">Genus</label>' +
-              '<input id="sd-syn-genus" name="genus" type="text" value="' + esc(initial.genus || "") + '">' +
-            '</div>' +
-            '<div class="sd-field">' +
-              '<label for="sd-syn-species">Species epithet</label>' +
-              '<input id="sd-syn-species" name="species" type="text" value="' + esc(initial.species || "") + '">' +
-            '</div>' +
-            '<div class="sd-field">' +
-              '<label for="sd-syn-subspecies">Subspecies</label>' +
-              '<input id="sd-syn-subspecies" name="subspecies" type="text" value="' + esc(initial.subspecies || "") + '">' +
+              '<small>Genus and species epithet fill automatically from the name.</small>' +
             '</div>' +
             '<div class="sd-field">' +
               '<label for="sd-syn-authority">Authority</label>' +
-              '<input id="sd-syn-authority" name="authority" type="text" value="' + esc(initial.authority || "") + '">' +
+              '<input id="sd-syn-authority" name="authority" type="text" value="' + esc(initial.authority || "") + '" placeholder="e.g. Linnaeus">' +
             '</div>' +
             '<div class="sd-field">' +
               '<label for="sd-syn-year">Year</label>' +
-              '<input id="sd-syn-year" name="year" type="text" value="' + esc(initial.year || "") + '">' +
+              '<input id="sd-syn-year" name="year" type="text" value="' + esc(initial.year || "") + '" placeholder="e.g. 1758">' +
             '</div>' +
           '</div>' +
+          '<details class="sd-details" data-testid="sd-synonym-more-fields">' +
+            '<summary>More details (optional)</summary>' +
+            '<div class="sd-form-grid">' +
+              '<div class="sd-field">' +
+                '<label for="sd-syn-genus">Genus</label>' +
+                '<input id="sd-syn-genus" name="genus" type="text" value="' + esc(initial.genus || "") + '">' +
+              '</div>' +
+              '<div class="sd-field">' +
+                '<label for="sd-syn-species">Species epithet</label>' +
+                '<input id="sd-syn-species" name="species" type="text" value="' + esc(initial.species || "") + '">' +
+              '</div>' +
+              '<div class="sd-field">' +
+                '<label for="sd-syn-subspecies">Subspecies</label>' +
+                '<input id="sd-syn-subspecies" name="subspecies" type="text" value="' + esc(initial.subspecies || "") + '">' +
+              '</div>' +
+              '<div class="sd-field">' +
+                '<label for="sd-syn-id">Name ID</label>' +
+                '<input id="sd-syn-id" name="name_id" type="text" value="' + esc(initial.name_id || "") + '"' +
+                  (mode === "edit" ? ' readonly' : ' placeholder="Auto-generated if blank"') + '>' +
+              '</div>' +
+              '<div class="sd-field sd-field--wide">' +
+                '<label for="sd-syn-auth-full">Described name authority</label>' +
+                '<input id="sd-syn-auth-full" name="described_scientific_name_authority" type="text" value="' + esc(initial.described_scientific_name_authority || "") + '" placeholder="Auto-filled from authority and year">' +
+              '</div>' +
+            '</div>' +
+          '</details>' +
         '</div>' +
         '<div class="sd-dialog-foot">' +
           '<button type="button" class="btn-secondary sd-btn-sm" data-sd-close>Cancel</button>' +
@@ -809,6 +1239,39 @@
     var form = dlg.querySelector("#sd-synonym-form");
     var errEl = dlg.querySelector("#sd-synonym-error");
     var submitBtn = dlg.querySelector('[data-testid="sd-synonym-submit"]');
+
+    var nameEl = form.querySelector("#sd-syn-name");
+    var gnEl = form.querySelector("#sd-syn-genus");
+    var spEl = form.querySelector("#sd-syn-species");
+    var sspEl = form.querySelector("#sd-syn-subspecies");
+    var authEl = form.querySelector("#sd-syn-authority");
+    var yrEl = form.querySelector("#sd-syn-year");
+    var fullAuthEl = form.querySelector("#sd-syn-auth-full");
+    var synTouched = {};
+    [
+      [gnEl, "genus"],
+      [spEl, "species"],
+      [sspEl, "subspecies"],
+      [fullAuthEl, "full"]
+    ].forEach(function (pair) {
+      if (pair[0]) pair[0].addEventListener("input", function () { synTouched[pair[1]] = true; });
+    });
+    if (nameEl) {
+      nameEl.addEventListener("input", function () {
+        var parsed = parseBinomial(nameEl.value);
+        if (gnEl && !synTouched.genus) gnEl.value = parsed.genus;
+        if (spEl && !synTouched.species) spEl.value = parsed.species;
+        if (sspEl && !synTouched.subspecies) sspEl.value = parsed.subspecies;
+      });
+    }
+    function syncSynAuth() {
+      if (fullAuthEl && !synTouched.full) {
+        fullAuthEl.value = composeAuthority(authEl ? authEl.value : "", yrEl ? yrEl.value : "");
+      }
+    }
+    if (authEl) authEl.addEventListener("input", syncSynAuth);
+    if (yrEl) yrEl.addEventListener("input", syncSynAuth);
+
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
       errEl.style.display = "none";
@@ -839,6 +1302,456 @@
     });
 
     if (!dlg.open) dlg.showModal();
+    if (nameEl && mode === "add") nameEl.focus();
+  }
+
+  // ---------- Split Species dialog ----------
+  function openSplitDialog(speciesId) {
+    if (!speciesId) return;
+    if (!state.speciesCache[speciesId] || state.speciesCache[speciesId].rois === undefined) {
+      fetchSpeciesDetails(speciesId, true).then(function () {
+        renderSplitDialog(speciesId);
+      });
+      return;
+    }
+    renderSplitDialog(speciesId);
+  }
+
+  function renderSplitDialog(speciesId) {
+    var dlg = ensureDialog("sd-split-dialog", "Split species");
+    var cached = state.speciesCache[speciesId] || {};
+    var src = cached.species || {};
+    var liveSynonyms = cached.synonyms || [];
+    var rois = cached.rois || [];
+    var roiCount = cached.roi_count || 0;
+    var lookup = getTaxonLookup();
+
+    // Exclude synonyms already staged to move in another split
+    var claimedSynIds = {};
+    getStagedChanges().forEach(function (ch) {
+      if (ch.kind === "split_species" && ch.after) {
+        (ch.after.move_synonym_ids || []).forEach(function (id) { claimedSynIds[String(id)] = true; });
+        if (ch.after.promote_synonym_id) claimedSynIds[String(ch.after.promote_synonym_id)] = true;
+      }
+    });
+    var availableSyns = liveSynonyms.filter(function (s) { return !claimedSynIds[String(s.name_id)]; });
+
+    var promoteHtml = "";
+    if (availableSyns.length > 0) {
+      promoteHtml =
+        '<div class="sd-field sd-field--wide">' +
+          '<label for="sd-split-promote">Start from an existing synonym (optional)</label>' +
+          '<select id="sd-split-promote" name="promote_synonym_id" data-testid="sd-split-promote">' +
+            '<option value="">Enter a new scientific name below</option>' +
+            availableSyns.map(function (syn) {
+              var tail = formatSynonymAuthority(syn);
+              return '<option value="' + esc(syn.name_id) + '">' +
+                esc(syn.described_scientific_name || syn.name_id) + (tail ? ' (' + esc(tail) + ')' : '') +
+              '</option>';
+            }).join("") +
+          '</select>' +
+          '<small>Pick a synonym to reinstate it as a valid species and prefill its name and authority.</small>' +
+        '</div>';
+    }
+
+    var synsCheckHtml = "";
+    if (availableSyns.length > 0) {
+      synsCheckHtml =
+        '<div class="sd-check-section">' +
+          '<div class="sd-check-title">Move synonyms to the new species (optional)</div>' +
+          '<div class="sd-check-list" data-testid="sd-split-synonyms">' +
+            availableSyns.map(function (syn) {
+              var tail = formatSynonymAuthority(syn);
+              return '<label class="sd-check-item">' +
+                '<input type="checkbox" name="move_synonym_ids" value="' + esc(syn.name_id) + '">' +
+                '<span><i>' + esc(syn.described_scientific_name || syn.name_id) + '</i>' +
+                (tail ? ' <span style="color:#6b7280;">' + esc(tail) + '</span>' : '') + '</span>' +
+              '</label>';
+            }).join("") +
+          '</div>' +
+        '</div>';
+    }
+
+    var roisCheckHtml = "";
+    if (roiCount > 0 && rois.length > 0) {
+      roisCheckHtml =
+        '<details class="sd-details" data-testid="sd-split-rois">' +
+          '<summary>Reassign specimen ROIs to the new species (optional, ' + esc(roiCount) + ' on source)</summary>' +
+          '<div class="sd-check-list">' +
+            rois.map(function (r) {
+              var meta = [r.specimen_id, r.aspect].filter(Boolean).map(esc).join(" &middot; ");
+              return '<label class="sd-check-item">' +
+                '<input type="checkbox" name="move_roi_ids" value="' + esc(r.id) + '">' +
+                '<span><code>' + esc(r.alias_id) + '</code>' + (meta ? ' <span style="color:#6b7280;">' + meta + '</span>' : '') + '</span>' +
+              '</label>';
+            }).join("") +
+          '</div>' +
+          (roiCount > rois.length
+            ? '<p style="font-size:0.75rem;color:#6b7280;margin:0.4rem 0 0;">Showing first ' + esc(rois.length) + ' of ' + esc(roiCount) + ' ROIs. Remaining ROIs can be reassigned later in Multi-validate.</p>'
+            : '') +
+        '</details>';
+    }
+
+    dlg.innerHTML =
+      '<div class="sd-dialog-head">' +
+        '<h3>Split species into a new species</h3>' +
+        '<button type="button" class="sd-dialog-close" data-sd-close aria-label="Close">&times;</button>' +
+      '</div>' +
+      '<form id="sd-split-form" novalidate>' +
+        '<div class="sd-dialog-body">' +
+          '<div class="sd-alert sd-alert--info">Splitting from <i>' + esc(src.scientific_name || speciesId) + '</i> (<code>' + esc(speciesId) + '</code>). Subfamily, tribe, and genus are inherited automatically.</div>' +
+          '<div id="sd-split-error" class="sd-alert sd-alert--error" style="display:none;" role="alert"></div>' +
+          '<div class="sd-form-grid">' +
+            promoteHtml +
+            '<div class="sd-field sd-field--wide">' +
+              '<label for="sd-split-sci">New species scientific name *</label>' +
+              '<input id="sd-split-sci" name="scientific_name" type="text" required value="" placeholder="e.g. ' + esc((src.genus || "Ips") + " novus") + '">' +
+            '</div>' +
+            '<div class="sd-field">' +
+              '<label for="sd-split-auth">Authority</label>' +
+              '<input id="sd-split-auth" name="authority" type="text" value="" placeholder="Optional">' +
+            '</div>' +
+            '<div class="sd-field">' +
+              '<label for="sd-split-year">Authority year</label>' +
+              '<input id="sd-split-year" name="authority_year" type="text" value="" placeholder="Optional">' +
+            '</div>' +
+          '</div>' +
+          synsCheckHtml +
+          roisCheckHtml +
+          '<details class="sd-details" data-testid="sd-split-more-fields">' +
+            '<summary>Taxonomy placement &amp; ID (inherited from source)</summary>' +
+            '<div class="sd-form-grid">' +
+              '<div class="sd-field">' +
+                '<label for="sd-split-subfamily">Subfamily *</label>' +
+                '<input id="sd-split-subfamily" name="subfamily" type="text" list="sd-dl-split-subfamily" value="' + esc(src.subfamily || "") + '">' +
+              '</div>' +
+              '<div class="sd-field">' +
+                '<label for="sd-split-tribe">Tribe</label>' +
+                '<input id="sd-split-tribe" name="tribe" type="text" list="sd-dl-split-tribe" value="' + esc(src.tribe || "") + '">' +
+              '</div>' +
+              '<div class="sd-field">' +
+                '<label for="sd-split-subtribe">Subtribe</label>' +
+                '<input id="sd-split-subtribe" name="subtribe" type="text" list="sd-dl-split-subtribe" value="' + esc(src.subtribe || "") + '">' +
+              '</div>' +
+              '<div class="sd-field">' +
+                '<label for="sd-split-genus">Genus</label>' +
+                '<input id="sd-split-genus" name="genus" type="text" list="sd-dl-split-genus" value="' + esc(src.genus || "") + '">' +
+              '</div>' +
+              '<div class="sd-field">' +
+                '<label for="sd-split-species">Species epithet</label>' +
+                '<input id="sd-split-species" name="species" type="text" value="">' +
+              '</div>' +
+              '<div class="sd-field">' +
+                '<label for="sd-split-subspecies">Subspecies</label>' +
+                '<input id="sd-split-subspecies" name="subspecies" type="text" value="">' +
+              '</div>' +
+              '<div class="sd-field">' +
+                '<label for="sd-split-orig-genus">Original genus</label>' +
+                '<input id="sd-split-orig-genus" name="original_genus" type="text" value="">' +
+              '</div>' +
+              '<div class="sd-field">' +
+                '<label for="sd-split-new-id">New species ID</label>' +
+                '<input id="sd-split-new-id" name="new_valid_species_id" type="text" value="" placeholder="Auto-generated if blank">' +
+              '</div>' +
+              '<div class="sd-field sd-field--wide">' +
+                '<label for="sd-split-sci-auth">Formatted authority</label>' +
+                '<input id="sd-split-sci-auth" name="scientific_name_authority" type="text" value="" placeholder="Auto-filled from authority and year">' +
+              '</div>' +
+            '</div>' +
+          '</details>' +
+          renderDatalistHtml("sd-dl-split-subfamily", lookup.subfamilies) +
+          renderDatalistHtml("sd-dl-split-tribe", lookup.tribes) +
+          renderDatalistHtml("sd-dl-split-subtribe", lookup.subtribes) +
+          renderDatalistHtml("sd-dl-split-genus", lookup.genera) +
+        '</div>' +
+        '<div class="sd-dialog-foot">' +
+          '<button type="button" class="btn-secondary sd-btn-sm" data-sd-close>Cancel</button>' +
+          '<button type="submit" class="btn-primary sd-btn-sm" data-testid="sd-split-submit">Stage split</button>' +
+        '</div>' +
+      '</form>';
+
+    dlg.querySelectorAll("[data-sd-close]").forEach(function (btn) {
+      btn.addEventListener("click", function () { dlg.close(); });
+    });
+
+    var form = dlg.querySelector("#sd-split-form");
+    var errEl = dlg.querySelector("#sd-split-error");
+    var submitBtn = dlg.querySelector('[data-testid="sd-split-submit"]');
+    var autofill = wireSpeciesAutofill(form, lookup, { autoLookupGenus: false });
+
+    var promoteSel = form.querySelector("#sd-split-promote");
+    if (promoteSel) {
+      promoteSel.addEventListener("change", function () {
+        var synId = promoteSel.value;
+        if (!synId) return;
+        var chosen = null;
+        for (var i = 0; i < availableSyns.length; i++) {
+          if (String(availableSyns[i].name_id) === synId) { chosen = availableSyns[i]; break; }
+        }
+        if (!chosen) return;
+        autofill.resetTouched();
+        var sciEl = form.querySelector("#sd-split-sci");
+        var authEl = form.querySelector("#sd-split-auth");
+        var yrEl = form.querySelector("#sd-split-year");
+        var sciAuthEl = form.querySelector("#sd-split-sci-auth");
+        var origEl = form.querySelector("#sd-split-orig-genus");
+        var name = chosen.described_scientific_name || [chosen.genus, chosen.species].filter(Boolean).join(" ");
+        if (sciEl) sciEl.value = name;
+        if (authEl) authEl.value = chosen.authority || "";
+        if (yrEl) yrEl.value = chosen.year || "";
+        if (origEl && chosen.genus) origEl.value = chosen.genus;
+        autofill.syncFromSciName();
+        if (sciAuthEl) sciAuthEl.value = chosen.described_scientific_name_authority || composeAuthority(chosen.authority, chosen.year);
+        form.querySelectorAll('input[name="move_synonym_ids"]').forEach(function (cb) {
+          if (cb.value === synId) cb.checked = true;
+        });
+      });
+    }
+
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      errEl.style.display = "none";
+      var fields = {};
+      [
+        "scientific_name", "scientific_name_authority", "subfamily", "tribe", "subtribe",
+        "genus", "species", "subspecies", "authority", "authority_year", "original_genus"
+      ].forEach(function (k) {
+        var el = form.querySelector('[name="' + k + '"]');
+        if (el) fields[k] = String(el.value || "").trim();
+      });
+      var moveSynIds = [];
+      form.querySelectorAll('input[name="move_synonym_ids"]:checked').forEach(function (el) {
+        moveSynIds.push(el.value);
+      });
+      var moveRoiIds = [];
+      form.querySelectorAll('input[name="move_roi_ids"]:checked').forEach(function (el) {
+        moveRoiIds.push(String(el.value));
+      });
+      var newIdEl = form.querySelector("#sd-split-new-id");
+      var payload = {
+        kind: "split_species",
+        target_id: speciesId,
+        fields: fields,
+        new_valid_species_id: newIdEl ? String(newIdEl.value || "").trim() : "",
+        promote_synonym_id: promoteSel ? promoteSel.value : "",
+        move_synonym_ids: moveSynIds,
+        move_roi_ids: moveRoiIds
+      };
+      submitBtn.disabled = true;
+      apiPost(STAGE_URL, payload).then(function (res) {
+        submitBtn.disabled = false;
+        if (!res.ok || !res.data || !res.data.ok) {
+          errEl.textContent = (res.data && res.data.error) || "Could not stage species split.";
+          errEl.style.display = "";
+          return;
+        }
+        applyStatusUpdate(res.data.status, speciesId);
+        dlg.close();
+      }).catch(function () {
+        submitBtn.disabled = false;
+        errEl.textContent = "Network error while staging species split.";
+        errEl.style.display = "";
+      });
+    });
+
+    if (!dlg.open) dlg.showModal();
+    var sciFocus = dlg.querySelector("#sd-split-sci");
+    if (sciFocus) sciFocus.focus();
+  }
+
+  // ---------- Join / Merge Species dialog ----------
+  function openMergeDialog(speciesId) {
+    if (!speciesId) return;
+    if (!state.speciesCache[speciesId] || state.speciesCache[speciesId].fact_count === undefined) {
+      fetchSpeciesDetails(speciesId, true).then(function () {
+        renderMergeDialog(speciesId);
+      });
+      return;
+    }
+    renderMergeDialog(speciesId);
+  }
+
+  function renderMergeDialog(speciesId) {
+    var dlg = ensureDialog("sd-merge-dialog", "Join or merge species");
+    var cached = state.speciesCache[speciesId] || {};
+    var src = cached.species || {};
+    var srcName = src.scientific_name || lookupSpeciesLabel(speciesId) || speciesId;
+    var synCount = (cached.synonyms || []).length;
+    var roiCount = cached.roi_count || 0;
+    var factCount = cached.fact_count || 0;
+    var lookup = getTaxonLookup();
+
+    var mergeSources = {};
+    getStagedChanges().forEach(function (ch) {
+      if (ch.kind === "merge_species") mergeSources[String(ch.target_id)] = true;
+    });
+    var candidates = lookup.allSpecies.filter(function (sp) {
+      return sp.id !== String(speciesId) && !mergeSources[sp.id];
+    });
+
+    var existingMerge = findStagedMergeForSource(speciesId);
+    var selectedId = (existingMerge && existingMerge.after && existingMerge.after.merge_into_species_id) || "";
+    var addAsSynDefault = existingMerge && existingMerge.after ? (existingMerge.after.add_as_synonym !== false) : true;
+    var moveFactsDefault = existingMerge && existingMerge.after ? (existingMerge.after.move_facts !== false) : true;
+
+    dlg.innerHTML =
+      '<div class="sd-dialog-head">' +
+        '<h3>Join / merge species</h3>' +
+        '<button type="button" class="sd-dialog-close" data-sd-close aria-label="Close">&times;</button>' +
+      '</div>' +
+      '<form id="sd-merge-form" novalidate>' +
+        '<div class="sd-dialog-body">' +
+          '<div class="sd-alert sd-alert--warn">' +
+            '<strong>Merging <i>' + esc(srcName) + '</i> (<code>' + esc(speciesId) + '</code>):</strong> ' +
+            'this species will be merged into the target species you select below and removed as a separate accepted species when published.<br>' +
+            '<span style="font-size:0.78rem;">Records on this species: <strong>' + esc(roiCount) + '</strong> specimen ROI' + (roiCount === 1 ? '' : 's') +
+            ' &middot; <strong>' + esc(synCount) + '</strong> synonym' + (synCount === 1 ? '' : 's') +
+            ' &middot; <strong>' + esc(factCount) + '</strong> literature fact' + (factCount === 1 ? '' : 's') + '.</span>' +
+          '</div>' +
+          '<div id="sd-merge-error" class="sd-alert sd-alert--error" style="display:none;" role="alert"></div>' +
+          '<div class="sd-field">' +
+            '<label for="sd-merge-search">Target species to keep *</label>' +
+            '<input id="sd-merge-search" type="search" autocomplete="off" data-testid="sd-merge-search" placeholder="Search by species name, genus, or ID...">' +
+            '<input id="sd-merge-target-id" name="merge_into_species_id" type="hidden" value="' + esc(selectedId) + '">' +
+            '<div id="sd-merge-selected" data-testid="sd-merge-selected" style="font-size:0.8rem;color:#065f46;min-height:1.2rem;"></div>' +
+            '<div id="sd-merge-results" class="sd-picker-results" role="listbox" aria-label="Target species matches"></div>' +
+          '</div>' +
+          '<div class="sd-check-section">' +
+            '<div class="sd-check-list">' +
+              '<label class="sd-check-item">' +
+                '<input type="checkbox" name="add_as_synonym"' + (addAsSynDefault ? ' checked' : '') + '>' +
+                '<span>Record <i>' + esc(srcName) + '</i> as a synonym of the target species</span>' +
+              '</label>' +
+              '<label class="sd-check-item">' +
+                '<input type="checkbox" name="move_facts"' + (moveFactsDefault ? ' checked' : '') + '>' +
+                '<span>Move literature facts and descriptions to the target species (duplicate facts merge cleanly)</span>' +
+              '</label>' +
+            '</div>' +
+            '<p style="font-size:0.75rem;color:#6b7280;margin:0.4rem 0 0;">All specimen ROIs and existing synonyms always transfer to the target species so no records are orphaned.</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="sd-dialog-foot">' +
+          '<button type="button" class="btn-secondary sd-btn-sm" data-sd-close>Cancel</button>' +
+          '<button type="submit" class="btn-primary sd-btn-sm" data-testid="sd-merge-submit">Stage merge</button>' +
+        '</div>' +
+      '</form>';
+
+    dlg.querySelectorAll("[data-sd-close]").forEach(function (btn) {
+      btn.addEventListener("click", function () { dlg.close(); });
+    });
+
+    var form = dlg.querySelector("#sd-merge-form");
+    var errEl = dlg.querySelector("#sd-merge-error");
+    var submitBtn = dlg.querySelector('[data-testid="sd-merge-submit"]');
+    var searchEl = dlg.querySelector("#sd-merge-search");
+    var hiddenEl = dlg.querySelector("#sd-merge-target-id");
+    var selectedEl = dlg.querySelector("#sd-merge-selected");
+    var resultsEl = dlg.querySelector("#sd-merge-results");
+
+    function updateSelectedLabel() {
+      var sid = hiddenEl.value;
+      if (!sid) {
+        selectedEl.textContent = "Select a target species from the list below.";
+        selectedEl.style.color = "#6b7280";
+        return;
+      }
+      var found = null;
+      for (var i = 0; i < candidates.length; i++) {
+        if (candidates[i].id === sid) { found = candidates[i]; break; }
+      }
+      var label = found ? found.name : lookupSpeciesLabel(sid);
+      selectedEl.style.color = "#065f46";
+      selectedEl.innerHTML = 'Selected target: <i>' + esc(label) + '</i> (ID <code>' + esc(sid) + '</code>)';
+    }
+
+    function renderCandidates(query) {
+      var q = String(query || "").trim().toLowerCase();
+      var sameGenus = String(src.genus || "").toLowerCase();
+      var matches = candidates.filter(function (sp) {
+        if (!q) return true;
+        return sp.name.toLowerCase().indexOf(q) !== -1 ||
+          sp.id.toLowerCase().indexOf(q) !== -1 ||
+          sp.genus.toLowerCase().indexOf(q) !== -1;
+      });
+      if (!q && sameGenus) {
+        matches.sort(function (a, b) {
+          var ag = a.genus.toLowerCase() === sameGenus ? 0 : 1;
+          var bg = b.genus.toLowerCase() === sameGenus ? 0 : 1;
+          if (ag !== bg) return ag - bg;
+          return a.name.localeCompare(b.name);
+        });
+      }
+      var slice = matches.slice(0, 40);
+      if (slice.length === 0) {
+        resultsEl.innerHTML = '<div style="padding:0.55rem 0.65rem;font-size:0.82rem;color:#6b7280;font-style:italic;">No matching species found.</div>';
+        return;
+      }
+      resultsEl.innerHTML = slice.map(function (sp) {
+        var isSel = sp.id === hiddenEl.value;
+        var meta = [sp.subfamily, "ID " + sp.id].filter(Boolean).map(esc).join(" &middot; ");
+        return '<button type="button" role="option" aria-selected="' + (isSel ? 'true' : 'false') + '" class="sd-picker-opt' + (isSel ? ' sd-picker-opt--selected' : '') + '" data-sd-pick-target="' + esc(sp.id) + '">' +
+          '<span><i>' + esc(sp.name) + '</i>' + (sp.staged ? ' <span class="sd-pill sd-pill--new">staged</span>' : '') + '</span>' +
+          '<span class="sd-picker-meta">' + meta + '</span>' +
+        '</button>';
+      }).join("");
+      if (matches.length > slice.length) {
+        resultsEl.innerHTML += '<div style="padding:0.35rem 0.65rem;font-size:0.75rem;color:#6b7280;background:#f9fafb;">Showing first ' + slice.length + ' of ' + matches.length + ' matches. Type more to narrow down.</div>';
+      }
+    }
+
+    resultsEl.addEventListener("click", function (ev) {
+      var opt = ev.target.closest("[data-sd-pick-target]");
+      if (!opt) return;
+      hiddenEl.value = opt.getAttribute("data-sd-pick-target") || "";
+      updateSelectedLabel();
+      renderCandidates(searchEl.value);
+    });
+
+    searchEl.addEventListener("input", function () {
+      renderCandidates(searchEl.value);
+    });
+
+    updateSelectedLabel();
+    renderCandidates("");
+
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      errEl.style.display = "none";
+      var destId = String(hiddenEl.value || "").trim();
+      if (!destId) {
+        errEl.textContent = "Please choose a target species to keep.";
+        errEl.style.display = "";
+        searchEl.focus();
+        return;
+      }
+      var addSynEl = form.querySelector('input[name="add_as_synonym"]');
+      var moveFactsEl = form.querySelector('input[name="move_facts"]');
+      var payload = {
+        kind: "merge_species",
+        target_id: speciesId,
+        merge_into_species_id: destId,
+        add_as_synonym: addSynEl ? addSynEl.checked : true,
+        move_facts: moveFactsEl ? moveFactsEl.checked : true
+      };
+      submitBtn.disabled = true;
+      apiPost(STAGE_URL, payload).then(function (res) {
+        submitBtn.disabled = false;
+        if (!res.ok || !res.data || !res.data.ok) {
+          errEl.textContent = (res.data && res.data.error) || "Could not stage species merge.";
+          errEl.style.display = "";
+          return;
+        }
+        applyStatusUpdate(res.data.status, speciesId);
+        dlg.close();
+      }).catch(function () {
+        submitBtn.disabled = false;
+        errEl.textContent = "Network error while staging species merge.";
+        errEl.style.display = "";
+      });
+    });
+
+    if (!dlg.open) dlg.showModal();
+    searchEl.focus();
   }
 
   function renderReviewDialogContent(dlg) {
@@ -851,9 +1764,14 @@
     var itemsHtml = items.length === 0
       ? '<p style="font-size:0.875rem;color:#6b7280;font-style:italic;">No staged changes remaining.</p>'
       : items.map(function (item) {
-          var pillClass = item.kind === "add_species" || item.kind === "add_synonym"
-            ? "sd-pill sd-pill--new"
-            : (item.kind === "delete_synonym" ? "sd-pill sd-pill--remove" : "sd-pill sd-pill--draft");
+          var pillClass = "sd-pill sd-pill--draft";
+          if (item.kind === "add_species" || item.kind === "add_synonym") {
+            pillClass = "sd-pill sd-pill--new";
+          } else if (item.kind === "split_species") {
+            pillClass = "sd-pill sd-pill--split";
+          } else if (item.kind === "delete_synonym" || item.kind === "merge_species") {
+            pillClass = "sd-pill sd-pill--remove";
+          }
           var blast = item.blast_radius || { specimen_rois: 0, knowledge_facts: 0 };
           var diffsHtml = (item.diffs || []).map(function (d) {
             return '<li><strong>' + esc(d.label) + ':</strong> ' +
@@ -1022,12 +1940,7 @@
   function applyStatusUpdate(newStatus, speciesId) {
     if (!newStatus || !newStatus.can_edit_species) return;
     state.status = newStatus;
-    if (speciesId && (newStatus.species !== undefined || newStatus.synonyms !== undefined)) {
-      state.speciesCache[speciesId] = {
-        species: newStatus.species || null,
-        synonyms: newStatus.synonyms || []
-      };
-    }
+    cacheSpeciesFromStatus(speciesId, newStatus);
     renderBar();
     decorateDetailPanel();
   }
@@ -1043,6 +1956,10 @@
       openSpeciesDialog("add", "");
     } else if (action === "edit-species" || action === "edit-staged-species") {
       openSpeciesDialog("edit", btn.getAttribute("data-species-id") || "");
+    } else if (action === "split-species") {
+      openSplitDialog(btn.getAttribute("data-species-id") || "");
+    } else if (action === "merge-species") {
+      openMergeDialog(btn.getAttribute("data-species-id") || "");
     } else if (action === "add-synonym") {
       openSynonymDialog("add", btn.getAttribute("data-species-id") || "", "");
     } else if (action === "edit-synonym") {
@@ -1141,12 +2058,7 @@
       }
       state.canEdit = true;
       state.status = res.data;
-      if (openId) {
-        state.speciesCache[openId] = {
-          species: res.data.species || null,
-          synonyms: res.data.synonyms || []
-        };
-      }
+      cacheSpeciesFromStatus(openId, res.data);
       if (!isEditMode()) return;
       state.active = true;
       injectStyles();

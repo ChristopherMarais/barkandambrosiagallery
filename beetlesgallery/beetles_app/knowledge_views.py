@@ -382,6 +382,7 @@ def card(request, fact, **more):
         "boxes": fact_boxes,
         "edit_kind": edit_kind,
         "source_open": source_open,
+        "sources_search_url": f"{reverse('fact_add')}?{urlencode({'taxon': fact.subject})}&sources_q=" if can_edit else "",
         **more,
     }, status=status_code if status_code is not None else (400 if more.get("error") else 200)))
 

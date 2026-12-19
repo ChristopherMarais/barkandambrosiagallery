@@ -754,6 +754,15 @@
     clear: clientCacheClear
   };
 
+  window.getTaxonomyBrowserData = function () {
+    return {
+      tree: TREE,
+      speciesMap: SPECIES_MAP,
+      shownTaxon: shownTaxon,
+      activeSpeciesId: activeSpeciesId
+    };
+  };
+
   // ---------- DOM refs ----------
   const browserSection = document.getElementById("taxonomy-browser-root");
   const lockStatusEl = document.getElementById("taxonomy-lock-status");

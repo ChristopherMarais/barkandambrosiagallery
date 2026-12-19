@@ -47,6 +47,8 @@ class SpeciesDraftChange(models.Model):
     class Kind(models.TextChoices):
         EDIT_SPECIES = "edit_species", "Edit species"
         ADD_SPECIES = "add_species", "Add species"
+        SPLIT_SPECIES = "split_species", "Split species"
+        MERGE_SPECIES = "merge_species", "Join / merge species"
         ADD_SYNONYM = "add_synonym", "Add synonym"
         EDIT_SYNONYM = "edit_synonym", "Edit synonym"
         DELETE_SYNONYM = "delete_synonym", "Delete synonym"

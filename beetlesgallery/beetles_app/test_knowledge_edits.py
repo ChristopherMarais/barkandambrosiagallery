@@ -792,3 +792,106 @@ class ManySourcesTests(EditCase):
         self.assertNotContains(every, "data-kg-every")
         self.assertLess(card.content.count(b"Work "), 20)
         self.assertGreaterEqual(every.content.count(b"Work "), 80)
+
+
+class AllFactKindsAndSourceSearchTests(EditCase):
+    """Verify every addable fact type, subdivision-country & glossary body-part fallbacks, newly added species, and source autocomplete."""
+
+    def test_all_eight_addable_fact_predicates_succeed_end_to_end(self):
+        self.as_editor()
+        cases = (
+            ("has_host", {"label": "Abies alba", "aspect": "breeding host"}),
+            ("not_a_host", {"label": "Quercus robur"}),
+            ("has_fungal_associate", {"label": "Raffaelea lauricola", "aspect": "ambrosia fungus (larval food)"}),
+            ("has_natural_enemy", {"label": "Thanasimus formicarius", "aspect": "predator"}),
+            ("has_associated_organism", {"label": "Tarsonemus ips", "aspect": "phoretic (carried)"}),
+            ("occurs_in", {"label": "Germany", "aspect": "native"}),
+            ("has_measurement", {"label": "3.2-4.1", "aspect": "body length", "sex": "female"}),
+            ("has_character_state", {"group": "pronotum", "aspect": "sculpture", "label": "coarsely asperate", "sex": "male"}),
+        )
+        for predicate, fields in cases:
+            with self.subTest(predicate=predicate):
+                get_resp = self.client.get(reverse("fact_add"), {"taxon": "species:T-1", "predicate": predicate})
+                self.assertEqual(get_resp.status_code, 200)
+                self.assertContains(get_resp, 'data-kg-source-search')
+                post_resp = self.add(predicate=predicate, taxon="species:T-1", **fields)
+                self.assertEqual(post_resp.status_code, 200, post_resp.content.decode("utf-8"))
+                self.assertContains(post_resp, "Added.")
+
+        added_predicates = set(KnowledgeFact.objects.filter(subject="species:T-1", by_people=True).values_list("predicate", flat=True))
+        self.assertEqual(added_predicates, {p for p, _ in cases})
+        # Glossary fallback body part "pronotum" resolves to canonical region "thorax"
+        pronotum_fact = KnowledgeFact.objects.get(subject="species:T-1", by_people=True, predicate="has_character_state")
+        self.assertEqual((pronotum_fact.group, pronotum_fact.region), ("pronotum", "thorax"))
+
+    def test_country_resolved_even_when_release_only_has_subdivision_facts(self):
+        # small_release() has subdivision:MX-CHP (group="Mexico") and NO country:MX fact
+        self.load(small_release(), "v_subdiv_only")
+        self.as_editor()
+        resp = self.add(predicate="occurs_in", taxon="species:T-2", label="Mexico", aspect="native")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Added.")
+        added = KnowledgeFact.objects.get(subject="species:T-2", by_people=True, predicate="occurs_in")
+        self.assertEqual((added.target, added.label, added.region), ("country:MX", "Mexico", "North America"))
+
+    def test_newly_published_species_can_immediately_receive_facts_and_render_add_button(self):
+        from beetlesgallery.beetles_app import species_draft
+        AreaGrant.objects.create(user=self.editor, area="species_tables")
+        self.as_editor()
+        staged = species_draft.stage_change(
+            self.editor,
+            kind="add_species",
+            fields={"scientific_name": "Testus novus", "subfamily": "Scolytinae", "tribe": "Testini"},
+        )
+        new_id = staged["change"]["target_id"]
+        species_draft.publish_draft(self.editor, "Add Testus novus for fact test")
+
+        # Edit panel for the brand-new species shows "+ Add a fact" even with 0 facts
+        panel_before = self.client.get(reverse("species_page", args=[new_id]), {"panel": "1", "edit": "1"})
+        self.assertEqual(panel_before.status_code, 200)
+        self.assertContains(panel_before, 'data-testid="add-fact"')
+
+        # Adding a host plant fact to the newly published species succeeds and refreshes its panel
+        resp = self.add(predicate="has_host", taxon=f"species:{new_id}", label="Picea abies", aspect="breeding host")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Added.")
+
+        panel_after = self.client.get(reverse("species_page", args=[new_id]), {"panel": "1", "edit": "1"})
+        self.assertContains(panel_after, "Picea abies")
+
+    def test_source_search_autocomplete_matches_and_enforces_permissions(self):
+        KnowledgeSource.objects.create(
+            source_id="doi:10.9999/wood1982",
+            doi="10.9999/wood1982",
+            url="https://doi.org/10.9999/wood1982",
+            citation="Wood, S.L. 1982. The bark and ambrosia beetles of North and Central America.",
+            year=1982,
+        )
+        # Unprivileged user gets 403
+        self.client.force_login(self.user)
+        denied = self.client.get(reverse("fact_add"), {"taxon": "species:T-1", "sources_q": "Wood"})
+        self.assertEqual(denied.status_code, 403)
+
+        # Editor gets matching publications by author + year or DOI
+        self.as_editor()
+        short = self.client.get(reverse("fact_add"), {"taxon": "species:T-1", "sources_q": "W"})
+        self.assertEqual(short.status_code, 200)
+        self.assertEqual(short.json()["sources"], [])
+
+        hit = self.client.get(reverse("fact_add"), {"taxon": "species:T-1", "sources_q": "Wood 1982"})
+        self.assertEqual(hit.status_code, 200)
+        sources = hit.json()["sources"]
+        self.assertEqual(len(sources), 1)
+        self.assertEqual(sources[0]["doi"], "10.9999/wood1982")
+
+        doi_hit = self.client.get(reverse("fact_add"), {"taxon": "species:T-1", "sources_q": "10.9999/wood1982"})
+        self.assertEqual(len(doi_hit.json()["sources"]), 1)
+
+    def test_size_form_uses_select_with_body_length_default(self):
+        self.as_editor()
+        resp = self.client.get(reverse("fact_add"), {"taxon": "species:T-1", "predicate": "has_measurement"})
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode("utf-8")
+        self.assertIn('<select name="aspect"', html)
+        self.assertIn('<option selected>body length</option>', html)
+        self.assertIn('<option>body width</option>', html)
